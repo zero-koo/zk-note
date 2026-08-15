@@ -15,6 +15,20 @@ export function createWebAdapter(): PlatformAdapter {
     },
 
     /**
+     * Nothing to do: `signIn` already pointed this tab at Google, and the
+     * authorization code returns as `?code=` on the next load, where
+     * `ConvexAuthProvider` consumes it before the app ever renders.
+     *
+     * So this is the browser's whole side of ADR-0004's two-way split, and
+     * `null` is a complete answer rather than a placeholder — the caller has
+     * no follow-up to make. Doing anything with `authorizationUrl` here would
+     * open a *second* copy of the login screen.
+     */
+    async startOAuthFlow(): Promise<null> {
+      return null;
+    },
+
+    /**
      * Trigger a file download using a temporary anchor element.
      * Creates an object URL, clicks the link, then immediately revokes to
      * avoid holding the Blob in memory beyond the download initiation.

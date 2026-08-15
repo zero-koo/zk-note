@@ -95,7 +95,10 @@ zk-note/
 │
 ├── convex/                        # Convex 백엔드 (모든 플랫폼 공유)
 │   ├── schema.ts
-│   ├── auth.ts                    # 인증 설정 (Google OAuth)
+│   ├── auth.ts                    # Convex Auth 설정 + currentUser (ADR-0007)
+│   ├── auth.config.ts             # 배포가 신뢰할 JWT 발급자
+│   ├── http.ts                    # /api/auth/* — Google 이 되돌아오는 곳
+│   ├── owner.ts                   # 소유자 module — 신원 해석은 여기 하나뿐 (ADR-0002)
 │   ├── notes.ts
 │   ├── tasks.ts
 │   ├── folders.ts
@@ -178,7 +181,8 @@ zk-note/
 
 | 테이블 | 담는 것 | 소유자 |
 |---|---|---|
-| `users` | 로그인한 사용자. `tokenIdentifier`(Google OAuth sub)로 찾는다 | — (사용자 본인) |
+| `users` | 로그인한 사용자. 문서의 `_id` 가 곧 신원이다 (ADR-0007) | — (사용자 본인) |
+| `authSessions` 외 auth 테이블 | Convex Auth 가 소유하는 세션·계정·토큰 (ADR-0007). Google `sub` 은 `authAccounts` 에 있다 | — (라이브러리) |
 | `folders` | 노트를 담는 그릇. `parentId` 로 중첩된다 | `userId` |
 | `notes` | 마크다운 본문(`content`)이 원본인 글 한 편 (ADR-0003) | `userId` |
 | `tasks` | 노트와 별개로 존재하는 할 일. `linkedNoteId` 로 노트를 가리킬 수 있다 | `userId` |
@@ -337,11 +341,16 @@ Mark.create({
   시그니처(메뉴 핸들러·전역 단축키·내장 터미널, 그리고 양쪽 다 throw 하던
   `startOAuthFlow`, 웹 구현이 없던 `setWindowTitle`)는 모두 제거했다. 두 번째 어댑터가
   생기는 시점에 다시 넣는다.
-- **OAuth 는 지금 이 경계에 없다.** ADR-0004 는 `tauri.ts` 의 `startOAuthFlow` 스텁을
-  루프백 흐름이 채울 자리로 지목했지만 그 스텁은 지워졌다. 웹(#4)·데스크탑(#5) 로그인을
-  구현할 때 이 경계로 **되돌아온다** — ADR-0004 가 "웹과 갈라지는 곳은 브라우저를 어떻게
-  여는가와 `?code=` 를 어디서 줍는가 두 군데뿐"이라고 적은 그 두 곳이 여기다.
-  커스텀 스킴 딥링크는 쓰지 않는다.
+- **OAuth 는 돌아왔다 (#4, 2026-08-16).** `startOAuthFlow(authorizationUrl)` 이 그 자리다.
+  ADR-0004 가 "웹과 갈라지는 곳은 브라우저를 어떻게 여는가와 `?code=` 를 어디서 줍는가
+  두 군데뿐"이라고 적은 그 두 곳이 이 한 호출 뒤에 있다. 웹은 `null` 을 돌려준다 —
+  라이브러리가 이미 탭을 옮겼고 코드는 URL 로 돌아오므로 **호출부가 할 일이 없다는 완결된
+  답**이며, `checkForUpdate()` 가 웹에서 `null` 인 것과 같은 형태다. 커스텀 스킴 딥링크는
+  쓰지 않는다.
+- **`startOAuthFlow` 는 이 interface 에서 유일하게 한쪽만 구현된 멤버다.** 데스크탑은 #5 까지
+  명시적 에러로 거부한다. 위에서 지운 옛 스텁과 다른 점 두 가지가 이 예외의 근거다:
+  (1) 웹 구현이 임시가 아니라 영구적으로 옳은 답이고, (2) 호출부가 실재하며 양쪽 분기를
+  테스트가 태운다. 조용히 아무것도 하지 않는 대신 큰 소리로 실패하는 쪽을 골랐다.
 
 ### 런타임 분기
 
@@ -409,29 +418,38 @@ await platform.saveFile("note.md", new Blob([markdown]));
 
 ## 8. 인증 흐름
 
+> **결정됨 (2026-08-16, ADR-0007): 세션은 `@convex-dev/auth` 가 소유한다.**
+> `convex/auth.ts` 의 Option A/B 게이트는 이것으로 닫혔다. 웹은 구현 완료(#4),
+> 데스크탑은 #5.
+
 ### 8.1 공통 흐름
 
 ```
 앱 진입
   │
   ▼
-Convex Auth 세션 확인
+AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
   │
-  ├── 세션 있음 → 앱 진입
+  ├── 인증됨 → 앱 진입 (여기서부터만 구독이 열린다)
   │
-  └── 세션 없음 → 로그인 페이지
+  ├── 확인 중 → "로그인 상태를 확인하는 중…"
+  │
+  └── 미인증 → 로그인 화면 (SignInScreen)
         │
         ▼
-      Google OAuth 버튼 클릭 → platform.startOAuthFlow("google")
+      Google 버튼 → signIn("google", { redirectTo: "/auth/callback" })
+        │
+        ▼
+      platform.startOAuthFlow(redirect)   ← 웹/데스크탑이 갈라지는 유일한 지점
         │
         ▼
       [플랫폼별 분기 — 8.2 / 8.3 참고]
         │
         ▼
-      Convex Auth 토큰 저장
+      ConvexAuthProvider 가 토큰 쌍을 저장하고 만료 전에 갱신한다
         │
         ▼
-      users 테이블 upsert (최초 가입 시 생성)
+      users 레코드는 로그인 처리 중 서버가 이미 만들었다 (upsert 함수 없음)
         │
         ▼
       /daily 로 redirect
@@ -439,7 +457,24 @@ Convex Auth 세션 확인
 
 ### 8.2 웹 환경 (브라우저)
 
-표준 OAuth redirect 흐름. Google → `/auth/callback` 라우트 → Convex Auth 토큰 교환.
+표준 OAuth redirect 흐름. `signIn` 이 현재 탭을 Google 로 옮기고 → 배포가
+`convex.site/api/auth/callback/google` 에서 코드를 교환한 뒤 → `/auth/callback?code=…` 로
+되돌린다. `ConvexAuthProvider` 가 그 `code` 를 세션으로 바꾸고 URL 에서 지운다.
+`startOAuthFlow` 는 여기서 `null` 이다 — 브라우저가 이미 다 했다.
+
+### 8.2.1 배포 준비 (레포 밖 작업, 한 번만)
+
+이 세 가지가 없으면 로그인은 코드와 무관하게 실패한다.
+
+1. **Google Cloud** — OAuth 클라이언트를 **Web application** 타입으로 만들고, 승인된
+   redirect URI 에 `https://<deployment>.convex.site/api/auth/callback/google` 을 넣는다.
+   (Desktop 타입이 아니다 — ADR-0004 가 밝힌 대로 Google 이 보는 구간은 배포 쪽이다.)
+2. **`npx @convex-dev/auth`** — JWT_PRIVATE_KEY·JWKS·SITE_URL 을 배포에 써 준다.
+   **SITE_URL 값을 확인할 것**: 이 앱의 dev 서버는 3000 번인데(`vite.config.ts`,
+   `strictPort: true`) 도구가 Vite 기본값 5173 을 가정할 수 있다. 어긋나면 로그인 후
+   되돌아오지 못한다.
+3. **`npx convex env set AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`** — 클라이언트 자격증명.
+   앱 번들이 아니라 배포에 둔다. `.env.local` 에 넣으면 브라우저로 새어 나간다.
 
 ### 8.3 데스크탑 환경 (Tauri)
 
@@ -471,6 +506,15 @@ Convex Auth 세션 확인
   거부한다. open redirect 표면이므로 화이트리스트로만 쓴다.
 - **CSP에 `http:`를 열지 않는다.** 루프백 소켓은 Rust가 소유하고 결과는 이벤트로 오므로 WebView는
   `http://127.0.0.1`로 통신하지 않는다.
+
+**#4 를 구현하며 추가로 드러난 것 두 가지** (상세는 ADR-0007):
+
+- **`signIn` 이 스스로 현재 창을 옮긴다.** `navigator.product !== "ReactNative"` 이면
+  `window.location.href` 를 직접 바꾼다(@convex-dev/auth 0.0.95 확인). Tauri WebView 가 여기
+  걸리면 `startOAuthFlow` 가 불리기도 전에 WKWebView 안에서 Google 화면이 열린다.
+  **어댑터를 채우는 것만으로는 부족하고, 이 분기를 먼저 무력화해야 한다.**
+- **되돌아온 코드를 상환할 때는 provider 를 넘기지 않는다.** 서버 구현이 `provider === null`
+  일 때만 `params.code` 를 상환하고, provider 를 주면 새 흐름을 시작한다.
 
 ---
 
@@ -575,6 +619,8 @@ Convex content (마크다운) → HTML comment 제거 → .md 파일 다운로�
 8. ~~**Tauri 자동 업데이트 호스팅**~~ → **해결됨 (2026-08-15, ADR-0006)**: **GitHub Releases**. 아티팩트와 manifest 가 같은 릴리스에 함께 올라가 둘이 어긋날 여지가 구조적으로 없는 것이 결정적. 엔드포인트는 버전 무관 고정 URL `releases/latest/download/latest.json`, 릴리스는 `v*` 태그 push 가 GitHub Actions 로 만든다. Convex Storage 는 채널을 앱 백엔드에 묶어 "독립 인프라" 전제가 깨져 기각
 9. **데스크탑 코드 서명**: macOS 공증 / Windows 코드 서명 적용 시점 (개인 사용 단계에서는 생략) — **자가 업데이트만 놓고 보면 공증 없이 동작함이 실측됐다 (2026-08-15, ADR-0006).** updater 가 Rust 파일 I/O 로 번들을 써 quarantine 이 붙지 않아 Gatekeeper 를 구조적으로 지나간다. **다만 브라우저로 받는 첫 설치는 막힌다** — quarantine 이 붙은 미공증 앱은 실행되지 않고 macOS 가 휴지통으로 옮기며, ad-hoc 재서명으로도 풀리지 않는다. 현재는 터미널 설치(`tar` 추출)로 우회 중이며, 이 우회를 그만두고 싶어지는 시점이 곧 공증 도입 시점이다
 10. **모바일 PWA 한계**: iOS Safari의 PWA 제약 (오프라인, 설치 UX) 파악 후 native 래퍼 필요 시점 결정
+12. ~~**인증 방식 (A 커스텀 users 테이블 vs B `@convex-dev/auth`)**~~ → **해결됨 (2026-08-16, ADR-0007)**: **B 채택.** 브라우저가 들고 있는 Google ID 토큰은 한 시간짜리이고 갱신 수단이 없어 A 로는 세션이 유지되지 않으며, 제대로 고치는 방법이 곧 이 라이브러리를 손으로 짓는 것이었던 점이 결정적. `users.tokenIdentifier`·`by_token`·`upsertUser` 가 사라지고 신원 해석은 `convex/owner.ts` 하나에 남는다
+13. **부트 게이트 공통화** → **닫힘 (2026-08-16, ADR-0008)**: ADR-0005 가 예고한 셋째 게이트(인증)가 실물이 됐고, 셋을 나란히 본 결론은 **합치지 않는다**. 판단 기준이 개수에서 모양으로 바뀌었다 — 넷째가 생기는 것 자체는 신호가 아니다
 
 ---
 

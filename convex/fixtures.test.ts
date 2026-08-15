@@ -21,10 +21,24 @@ import type { Id } from "./_generated/dataModel";
 // Resolved relative to convex/, the same as in each test file.
 const modules = import.meta.glob("./**/*.*s");
 
-export const ME = "google|owner";
-export const THEM = "google|other";
-
 type TestConvex = ReturnType<typeof convexTest>;
+
+/**
+ * Build the identity Convex Auth would hand a signed-in 사용자 (ADR-0007).
+ *
+ * The library packs `<userId>|<sessionId>` into the token's `sub` claim, and
+ * `getAuthUserId()` — the one call `convex/owner.ts` makes — reads back the
+ * first half. Nothing in this codebase reads the session half yet, so it is a
+ * literal marker rather than a real `authSessions` id; the day something calls
+ * `getAuthSessionId()`, this is the line that has to grow up.
+ *
+ * Identities are derived from the id rather than fixed strings because under
+ * Convex Auth the `users` document IS the identity — there is no longer a
+ * `tokenIdentifier` column to agree on in advance.
+ */
+export function identityOf(userId: Id<"users">) {
+  return { subject: `${userId}|session` };
+}
 
 /**
  * A backend seeded with two 소유자 — the caller and a stranger — and nothing
@@ -34,13 +48,13 @@ type TestConvex = ReturnType<typeof convexTest>;
 export async function twoOwners() {
   const t = convexTest(schema, modules);
   const { me, them } = await t.run(async (ctx) => ({
-    me: await ctx.db.insert("users", { tokenIdentifier: ME }),
-    them: await ctx.db.insert("users", { tokenIdentifier: THEM }),
+    me: await ctx.db.insert("users", { name: "나" }),
+    them: await ctx.db.insert("users", { name: "남" }),
   }));
 
   return {
     t,
-    asMe: t.withIdentity({ tokenIdentifier: ME }),
+    asMe: t.withIdentity(identityOf(me)),
     me,
     them,
   };

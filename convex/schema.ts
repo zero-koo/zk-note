@@ -7,14 +7,36 @@
 // Do NOT build critical logic around this field until the PoC decision is made.
 
 import { defineSchema, defineTable } from "convex/server";
+import { authTables } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  // Convex Auth owns the session/account/refresh-token/verifier tables
+  // (ADR-0007). They are spread in verbatim — the library queries them by the
+  // index names it defines, so editing them here breaks sign-in.
+  ...authTables,
+
+  // `users` is the one auth table we extend, so it is inlined rather than
+  // taken from the spread above (which the key below overrides). The fields up
+  // to `isAnonymous` are Convex Auth's own definition copied verbatim, along
+  // with both of its indexes — the library writes and queries them.
+  //
+  // The 사용자 is now identified by this document's `_id`, which is what
+  // `getAuthUserId()` returns. The old `tokenIdentifier` column and its
+  // `by_token` index are gone: Convex Auth's `authAccounts` table holds the
+  // Google `sub`, and owner resolution no longer looks an identity up by hand.
+  // `avatarUrl` is now `image` because that is the field Convex Auth fills in
+  // from the OAuth profile (ADR-0007).
   users: defineTable({
-    tokenIdentifier: v.string(), // Google OAuth sub
     name: v.optional(v.string()),
+    image: v.optional(v.string()),
     email: v.optional(v.string()),
-    avatarUrl: v.optional(v.string()),
+    emailVerificationTime: v.optional(v.number()),
+    phone: v.optional(v.string()),
+    phoneVerificationTime: v.optional(v.number()),
+    isAnonymous: v.optional(v.boolean()),
+    // Ours. Optional, because Convex Auth creates the record on first sign-in
+    // and knows nothing about it.
     settings: v.optional(
       v.object({
         theme: v.union(
@@ -25,7 +47,9 @@ export default defineSchema({
         dailyNoteTemplate: v.optional(v.string()), // markdown template
       }),
     ),
-  }).index("by_token", ["tokenIdentifier"]),
+  })
+    .index("email", ["email"])
+    .index("phone", ["phone"]),
 
   folders: defineTable({
     userId: v.id("users"),

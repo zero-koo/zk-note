@@ -62,7 +62,6 @@ describe("BackendStatus", () => {
     useQueryMock.mockReturnValue({
       _id: "users:1",
       _creationTime: 0,
-      tokenIdentifier: "google|sub123",
       name: "Zero Koo",
       email: "zero@example.com",
     });

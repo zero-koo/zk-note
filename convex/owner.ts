@@ -10,6 +10,7 @@
 // kind of file under convex/ that imports `query`/`mutation` from
 // `./_generated/server` (see owner.test.ts, which asserts exactly that).
 
+import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -26,24 +27,51 @@ export type OwnerQueryCtx = QueryCtx & { owner: Owner };
 export type OwnerMutationCtx = MutationCtx & { owner: Owner };
 
 /**
- * Resolve the 소유자 from the caller's verified identity.
+ * Resolve the 소유자 from the caller's verified identity, or `null` when there
+ * is nobody to resolve.
+ *
+ * THIS IS THE ONLY PLACE IN THE BACKEND THAT READS AN IDENTITY (ADR-0002,
+ * ADR-0007). `getAuthUserId` is imported here and nowhere else, and
+ * `owner.test.ts` fails the build if a second file imports it. That is what
+ * makes the auth library a one-module swap rather than a 20-function one — the
+ * previous implementation read `ctx.auth.getUserIdentity()` and looked the
+ * 사용자 up by `tokenIdentifier`, and replacing it touched only these lines.
+ *
+ * `normalizeId` is not ceremony: `getAuthUserId` hands back the first half of
+ * the token's `sub` claim, typed as an id but never checked against this
+ * deployment's tables. Passing it to `ctx.db.get` unchecked would throw a raw
+ * Convex error on a malformed token instead of the "not authenticated" this
+ * module promises.
+ */
+export async function currentOwner(
+  ctx: QueryCtx | MutationCtx,
+): Promise<Owner | null> {
+  const userId = await getAuthUserId(ctx);
+  return userId === null ? null : await ownerById(ctx, userId);
+}
+
+async function ownerById(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+): Promise<Owner | null> {
+  const normalized = ctx.db.normalizeId("users", userId);
+  return normalized === null ? null : await ctx.db.get(normalized);
+}
+
+/**
+ * Resolve the 소유자 or reject.
  *
  * Rejects when the owner cannot be resolved — either the caller is
- * unauthenticated, or it is authenticated but has no `users` record yet
- * (first login). Creating that record is the job of `auth.upsertUser`,
- * which runs ahead of this wrapper; read functions cannot write, so they
- * cannot create it on demand.
+ * unauthenticated, or it holds a token whose 사용자 record is gone (a deleted
+ * account whose session outlived it). Creating that record is Convex Auth's
+ * job during sign-in, ahead of this wrapper; read functions cannot write, so
+ * they could not create it on demand even if they wanted to.
  */
 async function resolveOwner(ctx: QueryCtx | MutationCtx): Promise<Owner> {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Not authenticated");
+  const userId = await getAuthUserId(ctx);
+  if (userId === null) throw new Error("Not authenticated");
 
-  const owner = await ctx.db
-    .query("users")
-    .withIndex("by_token", (q) =>
-      q.eq("tokenIdentifier", identity.tokenIdentifier),
-    )
-    .unique();
+  const owner = await ownerById(ctx, userId);
   if (!owner) throw new Error("No user record for the authenticated identity");
 
   return owner;

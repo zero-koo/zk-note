@@ -1,138 +1,75 @@
 // convex/auth.ts
 //
-// OPEN DECISION — Convex Auth vs custom users table.
-// (Unblocked as of ADR-0004; still unmade. See the gate note below.)
+// DECISION MADE — Convex Auth (`@convex-dev/auth`), formerly "Option B".
+// See docs/adr/0007-convex-auth-owns-the-session.md for why, and for what was
+// given up. The short version: Option A (raw `getUserIdentity()` + a custom
+// `users` table keyed by the Google `sub`) had no answer for keeping a browser
+// session alive — Google hands a browser a one-hour ID token and no way to
+// renew it — and building one meant rebuilding this library inside the repo.
 //
-// ARCHITECTURE §3 defines a custom `users` table keyed by `tokenIdentifier`
-// (Google OAuth sub). There are two paths to wire this:
+// What that decision put here:
+//   - Google is registered as a **Web application** client, and its redirect URI
+//     is `https://<deployment>.convex.site/api/auth/callback/google`. The whole
+//     code-for-token exchange happens inside the deployment (see ./http.ts);
+//     no client secret ever reaches the app.
+//   - The deployment needs AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET, plus the
+//     JWT_PRIVATE_KEY / JWKS / SITE_URL that `npx @convex-dev/auth` writes.
+//     Setup steps live in docs/ARCHITECTURE.md §8.
 //
-//   Option A (custom table, current stubs):
-//     Use `ctx.auth.getUserIdentity()` (Convex built-in JWT verification) to
-//     read the raw identity, then look up / upsert the `users` table manually.
-//     Gives full control over the users record; requires a server action or
-//     mutation to perform the upsert on first login. This is what the stubs
-//     below implement.
-//
-//   Option B (convex-auth library):
-//     Use the `@convex-dev/auth` package, which manages its own session /
-//     account tables and provides React hooks (useAuthActions, etc.).
-//     Simpler OAuth wiring, but the built-in user model may conflict with the
-//     custom `users` table schema above, requiring a migration or adapter layer.
-//
-// GATE STATUS — LIFTED, CHOICE NOT YET MADE.
-// The old gate was the Tauri OAuth PoC: "until the desktop callback pattern
-// (deep-link vs localhost) is validated, do NOT commit to either option."
-// That PoC is done and ADR-0004 settled the pattern: loopback server, no
-// custom scheme. ADR-0004 is explicit that this does NOT decide A vs B —
-// "두 갈래 모두 루프백으로 수렴하므로, 이 결정은 auth Option A/B 결정을
-// 기다릴 필요가 없다." So the blocker is gone and the choice is now simply
-// open. Nothing here is waiting on evidence any more.
-//
-// What ADR-0004 pins for whichever option is picked:
-//   Option A — Google applies its Desktop-client rules directly, and loopback
-//     is then the only permitted redirect. No extra work beyond this file.
-//   Option B — `callbacks.redirect` MUST be overridden here. Convex Auth's
-//     default prefix-matches SITE_URL and would reject an arbitrary port like
-//     http://127.0.0.1:51004. That override is an open-redirect surface, so it
-//     is a whitelist ("127.0.0.1, any port") and nothing looser. It does not
-//     exist yet.
-//
-// For now, stubs use Option A (getUserIdentity + custom table lookup).
+// STILL MISSING, AND DELIBERATELY SO — `callbacks.redirect` (issue #5).
+// ADR-0004 requires an override here before the desktop build can come back
+// through `http://127.0.0.1:<port>`: the library's default accepts only URLs
+// prefixed with SITE_URL and would reject an arbitrary loopback port. It is not
+// written yet because this ticket is web-only and the override is an
+// open-redirect surface — it must arrive as a whitelist ("127.0.0.1, any port",
+// nothing looser) together with the tests that pin it, not as an unused hook.
 //
 // ─────────────────────────────────────────────────────────────────────────
-// THE ONLY TWO FUNCTIONS THAT MAY SKIP THE 소유자 WRAPPER (ADR-0002).
+// FUNCTIONS DECLARED HERE THAT SKIP THE 소유자 WRAPPER (ADR-0002).
 //
-// Every other public backend function is declared with `ownerQuery` /
-// `ownerMutation` from ./owner, so the owner is resolved before the handler
-// body runs. These two cannot be, and the rule would quietly rot at its
-// exceptions, so the reasons are stated here rather than left to be guessed:
+// Every backend function that touches a 노트·태스크·폴더·첨부 is declared with
+// `ownerQuery` / `ownerMutation` from ./owner, so the owner is resolved before
+// the handler body runs. This file is the documented exception, and it now
+// holds two kinds of exception:
 //
-//   upsertUser  — creates the `users` record that owner resolution looks up.
-//                 It has to run BEFORE the wrapper can ever succeed; wrapping
-//                 it would make first login impossible (a chicken-and-egg
-//                 deadlock: no record → wrapper rejects → record never made).
+//   currentUser  — must answer "nobody" instead of throwing when logged out.
+//                  The UI gates subscriptions on this answer, so a rejection
+//                  here would break the gate that keeps every wrapped function
+//                  from being called unauthenticated in the first place.
+//                  It does NOT read the identity itself: it asks ./owner, so
+//                  identity resolution stays in one module.
 //
-//   currentUser — must answer "nobody" instead of throwing when logged out.
-//                 The UI gates subscriptions on this answer, so a rejection
-//                 here would break the gate that keeps every wrapped function
-//                 from being called unauthenticated in the first place.
+//   the convexAuth exports below — `signIn`, `signOut`, `store`,
+//                  `isAuthenticated` are public functions the library declares.
+//                  They run *before* a 사용자 can exist (signing in is what
+//                  creates the record owner resolution reads), and they touch
+//                  only the auth tables, never an owned document. Because the
+//                  library declares them, they carry no `_generated/server`
+//                  import for owner.test.ts's audit to see — so that audit
+//                  names this file's `convexAuth` import explicitly instead.
 //
-// Both still verify identity themselves via ctx.auth.getUserIdentity().
-// Adding a third exception is a change to ADR-0002, not a local decision.
+// `upsertUser` is GONE. Convex Auth creates the `users` record during sign-in,
+// server-side, which is what the old stub's own comment said the real thing
+// should do. Adding a public mutation back that writes the 사용자 record is a
+// change to ADR-0002 and ADR-0007, not a local decision.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { mutation, query } from "./_generated/server";
-import { v } from "convex/values";
+import Google from "@auth/core/providers/google";
+import { convexAuth } from "@convex-dev/auth/server";
+import { query } from "./_generated/server";
+import { currentOwner } from "./owner";
+
+export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
+  providers: [Google],
+});
 
 /**
- * Returns the currently authenticated 사용자 record from the `users` table,
- * or null if the caller is not authenticated.
- *
- * Uses Option A: raw getUserIdentity() + custom table lookup by_token.
+ * Returns the signed-in 사용자's record, or null when nobody is signed in.
  *
  * WRAPPER EXCEPTION (ADR-0002): deliberately declared with the raw `query`.
  * Returning null on logout is the point — the UI gate depends on it.
  */
 export const currentUser = query({
   args: {},
-  handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return null;
-
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_token", (q) =>
-        q.eq("tokenIdentifier", identity.tokenIdentifier),
-      )
-      .unique();
-
-    return user;
-  },
-});
-
-/**
- * Upsert the authenticated user into the `users` table.
- * Call this once after a successful OAuth login to ensure the record exists.
- *
- * IMPORTANT: In a full implementation this should be triggered server-side
- * (e.g. via a Convex Auth webhook or http action) rather than exposed as a
- * public mutation. For now it is a plain mutation guarded by identity check.
- *
- * WRAPPER EXCEPTION (ADR-0002): deliberately declared with the raw `mutation`.
- * This function creates the record that owner resolution reads, so it must be
- * able to run before an owner can be resolved.
- */
-export const upsertUser = mutation({
-  args: {
-    name: v.optional(v.string()),
-    email: v.optional(v.string()),
-    avatarUrl: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
-
-    const existing = await ctx.db
-      .query("users")
-      .withIndex("by_token", (q) =>
-        q.eq("tokenIdentifier", identity.tokenIdentifier),
-      )
-      .unique();
-
-    if (existing) {
-      await ctx.db.patch(existing._id, {
-        name: args.name ?? existing.name,
-        email: args.email ?? existing.email,
-        avatarUrl: args.avatarUrl ?? existing.avatarUrl,
-      });
-      return existing._id;
-    }
-
-    return await ctx.db.insert("users", {
-      tokenIdentifier: identity.tokenIdentifier,
-      name: args.name,
-      email: args.email,
-      avatarUrl: args.avatarUrl,
-    });
-  },
+  handler: async (ctx) => await currentOwner(ctx),
 });

@@ -7,15 +7,22 @@
  * mounting the app — the app must never die silently without a backend
  * (issue #1 AC #5).
  *
- * AUTH DECISION GATE (convex/auth.ts Option A/B): this mounts the plain
- * `ConvexProvider`, which sends no auth token. That is correct only while no
- * login flow exists — once the desktop OAuth ticket lands, this must become
- * `ConvexProviderWithAuth` (or convex-auth's provider), otherwise
- * `ctx.auth.getUserIdentity()` stays null forever.
+ * AUTH (ADR-0007): this mounts `ConvexAuthProvider`, which wraps Convex's own
+ * `ConvexProviderWithAuth` and additionally owns the token lifecycle — it
+ * stores the access/refresh token pair in `localStorage`, renews it before it
+ * expires, and consumes the `?code=` the OAuth redirect leaves in the URL on
+ * the load right after sign-in. Downgrading this back to the plain
+ * `ConvexProvider` would leave `ctx.auth.getUserIdentity()` null forever and
+ * every wrapped backend function refusing.
+ *
+ * It provides state, not a gate. Deciding what to render for a signed-out
+ * 사용자 belongs to `<AuthGate>`; this file's only failure mode is still the
+ * missing/invalid deployment URL.
  */
 
 import type { ReactElement, ReactNode } from "react";
-import { ConvexProvider, ConvexReactClient } from "convex/react";
+import { ConvexReactClient } from "convex/react";
+import { ConvexAuthProvider } from "@convex-dev/auth/react";
 
 /**
  * Module-level singleton — one WebSocket per app, survives React remounts.
@@ -79,5 +86,5 @@ export function ConvexClientProvider({
     );
   }
 
-  return <ConvexProvider client={client}>{children}</ConvexProvider>;
+  return <ConvexAuthProvider client={client}>{children}</ConvexAuthProvider>;
 }

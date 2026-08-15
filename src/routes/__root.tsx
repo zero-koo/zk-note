@@ -7,6 +7,8 @@ import {
 } from "@tanstack/react-router";
 import { ConvexClientProvider } from "~/lib/convex";
 import { PlatformProvider } from "~/lib/platform";
+import { AuthGate } from "~/components/auth/AuthGate";
+import { SessionBar } from "~/components/auth/SessionBar";
 import { UpdatePrompt } from "~/components/UpdatePrompt";
 import "../styles/globals.css";
 
@@ -31,7 +33,16 @@ function RootLayout() {
           or auth with the backend (ADR-0006). */}
       <PlatformProvider>
         <ConvexClientProvider>
-          <Outlet />
+          {/* AuthGate innermost of the three: it needs the Convex auth context
+              to know whether anyone is signed in, and SignInScreen needs the
+              platform adapter to hand the OAuth flow off. Every route lives
+              behind it, so no page can open a subscription while signed out
+              (ADR-0002). The gates stay three separate things on purpose —
+              ADR-0008. */}
+          <AuthGate>
+            <SessionBar />
+            <Outlet />
+          </AuthGate>
         </ConvexClientProvider>
         <UpdatePrompt />
       </PlatformProvider>

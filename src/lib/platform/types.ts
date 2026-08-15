@@ -39,6 +39,32 @@ export interface PlatformAdapter {
   kind: "tauri" | "web";
 
   /**
+   * Carry an OAuth sign-in through the user-agent and bring the authorization
+   * code back, if this platform is the one that has to fetch it.
+   *
+   * Called with the authorization URL Convex Auth's `signIn` hands back
+   * (ADR-0007). ADR-0004 found that web and desktop diverge in exactly two
+   * places — how the browser is opened, and where `?code=` is picked up — and
+   * both of them are behind this one call.
+   *
+   * - **Web**: resolves `null`. `signIn` has already navigated this tab, and
+   *   the code comes back through the URL on the next load, where
+   *   `ConvexAuthProvider` picks it up. `null` means "nothing left for the
+   *   caller to do", the same answer `checkForUpdate()` gives on web — not
+   *   "failed".
+   * - **Desktop**: opens the system browser (never the WebView — Google
+   *   refuses WKWebView with `disallowed_useragent`), waits on the loopback
+   *   listener, and resolves with the code so the caller can finish with
+   *   `signIn(undefined, { code })`.
+   *
+   * The desktop half is issue #5 and rejects until then. It is the one member
+   * of this interface that is not implemented on both sides; §5.4 of
+   * ARCHITECTURE.md records why that is allowed here and was not for the stub
+   * this replaces.
+   */
+  startOAuthFlow(authorizationUrl: URL): Promise<string | null>;
+
+  /**
    * Open a URL in the user's default browser.
    * - Desktop: delegates to the OS via `@tauri-apps/plugin-opener`.
    * - Web: `window.open(url, "_blank", "noopener")`.
