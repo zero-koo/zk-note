@@ -12,7 +12,7 @@ import { describe, it, expect } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "./schema";
 import { api } from "./_generated/api";
-import { seedFolder, twoOwners } from "./fixtures.test";
+import { identityOf, seedFolder, twoOwners } from "./fixtures.test";
 
 const modules = import.meta.glob("./**/*.*s");
 
@@ -63,11 +63,42 @@ function declaresRawFunctions(src: string): boolean {
   return false;
 }
 
+/**
+ * Which backend files import `name` from `@convex-dev/auth/server`?
+ *
+ * The wrapper audit above reads `_generated/server` imports, and that is all it
+ * can see. Convex Auth declares public functions of its own (`signIn`,
+ * `signOut`, `store`, `isAuthenticated`) from inside the library, so they carry
+ * no such import and the audit is blind to them (ADR-0007). These checks close
+ * that gap the only way that stays honest: by pinning the *declaration sites*.
+ * One import per concern, each in exactly one file.
+ */
+function importsFromAuthLibrary(src: string, name: string): boolean {
+  // `[^;{}]` is the same guard `declaresRawFunctions` spells `[^;]`: without
+  // it the lazy body happily swallows an earlier import's closing brace and
+  // reports whatever binding list it lands on. Newlines are still allowed, so
+  // a clause split over several lines matches.
+  const importRe =
+    /import\s+(type\s+)?\{([^;{}]*)\}\s+from\s+['"]@convex-dev\/auth\/server['"]/g;
+
+  for (const match of src.matchAll(importRe)) {
+    if (match[1]) continue; // `import type { ... }` generates no code.
+    const bindings = match[2].split(",").map((binding) => binding.trim());
+    if (bindings.some((b) => new RegExp(`^${name}\\b`).test(b))) return true;
+  }
+  return false;
+}
+
 const backendFiles = Object.keys(sources).filter(
   (path) =>
     !path.endsWith(".test.ts") &&
     !path.startsWith("./_generated/") &&
     path !== "./schema.ts",
+);
+
+/** Every non-generated source under convex/, schema included. */
+const allSourceFiles = Object.keys(sources).filter(
+  (path) => !path.endsWith(".test.ts") && !path.startsWith("./_generated/"),
 );
 
 describe("owner resolution", () => {
@@ -79,11 +110,28 @@ describe("owner resolution", () => {
     );
   });
 
-  it("rejects an authenticated caller who has no 사용자 record yet", async () => {
-    const t = convexTest(schema, modules);
-    const firstLogin = t.withIdentity({ tokenIdentifier: "google|newcomer" });
+  // Under Convex Auth (ADR-0007) signing in is what creates the record, so
+  // "authenticated but no record" is no longer first login — it is a token
+  // that outlived the 사용자 it names. The wrapper must still refuse rather
+  // than fall through to an undefined owner.
+  it("rejects a token whose 사용자 record is gone", async () => {
+    const { t, me } = await twoOwners();
+    await t.run(async (ctx) => await ctx.db.delete(me));
 
-    await expect(firstLogin.query(api.folders.list, {})).rejects.toThrow(
+    await expect(
+      t.withIdentity(identityOf(me)).query(api.folders.list, {}),
+    ).rejects.toThrow(/no user record/i);
+  });
+
+  // getAuthUserId() slices the token's `sub` claim and hands the result back
+  // typed as an id without ever checking it against this deployment. The
+  // module normalizes it, so a forged subject is refused the same way as a
+  // missing record instead of blowing up inside ctx.db.get.
+  it("rejects a token whose subject is not an id at all", async () => {
+    const t = convexTest(schema, modules);
+    const forged = t.withIdentity({ subject: "not-an-id|session" });
+
+    await expect(forged.query(api.folders.list, {})).rejects.toThrow(
       /no user record/i,
     );
   });
@@ -164,8 +212,13 @@ describe("the wrapper is structural, not a convention", () => {
   it("covers the whole backend, not an empty file list", () => {
     expect(backendFiles.sort()).toEqual([
       "./attachments.ts",
+      // auth.config.ts declares no functions — it names the JWT issuer the
+      // deployment trusts. In scope so that it cannot grow one unnoticed.
+      "./auth.config.ts",
       "./auth.ts",
       "./folders.ts",
+      // http.ts mounts Convex Auth's routes and declares none of its own.
+      "./http.ts",
       // limits.ts declares no functions — it holds the read caps the list
       // queries take(). It is in the audit's scope so that adding functions
       // to it later cannot slip past the wrapper check.
@@ -177,25 +230,96 @@ describe("the wrapper is structural, not a convention", () => {
   });
 });
 
-describe("the two documented wrapper exceptions", () => {
+describe("the auth library has one seat per concern", () => {
+  // The invariant ADR-0002 traded on and ADR-0007 had to keep: swapping the
+  // auth library is a one-module change. If identity resolution leaks into a
+  // second file, this is what says so.
+  it("resolves an identity in exactly one module", () => {
+    const readers = allSourceFiles.filter((path) =>
+      importsFromAuthLibrary(sources[path], "getAuthUserId"),
+    );
+
+    expect(readers).toEqual(["./owner.ts"]);
+  });
+
+  // `convexAuth()` is what declares signIn/signOut/store/isAuthenticated —
+  // public functions that never pass the 소유자 wrapper. One call site means
+  // one place to read to know what they are.
+  it("declares the library's public functions in exactly one module", () => {
+    const declarers = allSourceFiles.filter((path) =>
+      importsFromAuthLibrary(sources[path], "convexAuth"),
+    );
+
+    expect(declarers).toEqual(["./auth.ts"]);
+  });
+
+  it("owns the auth tables in exactly one module", () => {
+    const definers = allSourceFiles.filter((path) =>
+      importsFromAuthLibrary(sources[path], "authTables"),
+    );
+
+    expect(definers).toEqual(["./schema.ts"]);
+  });
+
+  // Keeps the detector above honest — it has to be capable of saying "no".
+  it.each([
+    ["a type-only import", 'import type { GenericActionCtx } from "@convex-dev/auth/server";'],
+    ["a different binding", 'import { authTables } from "@convex-dev/auth/server";'],
+    ["another package", 'import { getAuthUserId } from "somewhere/else";'],
+  ])("does not report getAuthUserId for %s", (_label, src) => {
+    expect(importsFromAuthLibrary(src, "getAuthUserId")).toBe(false);
+  });
+
+  it.each([
+    ["a lone binding", 'import { getAuthUserId } from "@convex-dev/auth/server";'],
+    [
+      "one binding among several",
+      'import { authTables, getAuthUserId } from "@convex-dev/auth/server";',
+    ],
+    [
+      "a renamed binding",
+      'import { getAuthUserId as whoIsIt } from "@convex-dev/auth/server";',
+    ],
+    [
+      "a multiline clause",
+      'import {\n  convexAuth,\n  getAuthUserId,\n} from "@convex-dev/auth/server";',
+    ],
+    // The bug this detector shipped with: the match started at an earlier
+    // import's brace and smeared over the statement boundary, so the real
+    // binding list was never read and every file came back clean.
+    [
+      "an import preceded by an unrelated one",
+      'import { defineSchema } from "convex/server";\nimport { getAuthUserId } from "@convex-dev/auth/server";',
+    ],
+  ])("reports getAuthUserId for %s", (_label, src) => {
+    expect(importsFromAuthLibrary(src, "getAuthUserId")).toBe(true);
+  });
+});
+
+describe("the documented wrapper exception", () => {
   it("answers 'nobody' rather than throwing when logged out, so the UI can gate", async () => {
     const t = convexTest(schema, modules);
 
     expect(await t.query(api.auth.currentUser, {})).toBeNull();
   });
 
-  it("creates the 사용자 record that owner resolution needs on first login", async () => {
-    const t = convexTest(schema, modules);
-    const firstLogin = t.withIdentity({ tokenIdentifier: "google|newcomer" });
+  it("answers with the 사용자's own record once they are signed in", async () => {
+    const { asMe, me } = await twoOwners();
 
-    // Before: every wrapped function is closed to them.
-    await expect(firstLogin.query(api.folders.list, {})).rejects.toThrow(
-      /no user record/i,
-    );
+    expect(await asMe.query(api.auth.currentUser, {})).toMatchObject({
+      _id: me,
+    });
+  });
 
-    await firstLogin.mutation(api.auth.upsertUser, { name: "새 사용자" });
+  // The gate has to keep working for a token that outlived its 사용자 — the
+  // screen behind it is closed either way, and a rejection here would turn a
+  // stale session into an error screen instead of a login screen.
+  it("still answers 'nobody' when the token's 사용자 record is gone", async () => {
+    const { t, me } = await twoOwners();
+    await t.run(async (ctx) => await ctx.db.delete(me));
 
-    // After: the wrapper resolves them and the backend opens up.
-    expect(await firstLogin.query(api.folders.list, {})).toEqual([]);
+    expect(
+      await t.withIdentity(identityOf(me)).query(api.auth.currentUser, {}),
+    ).toBeNull();
   });
 });

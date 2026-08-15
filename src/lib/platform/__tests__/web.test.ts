@@ -90,6 +90,30 @@ describe("createWebAdapter", () => {
     });
   });
 
+  describe("startOAuthFlow", () => {
+    // The browser's whole side of ADR-0004's split: `signIn` already moved this
+    // tab, and the code returns as `?code=` on the next load. Answering null
+    // says "nothing left to do" — if this ever resolved with a code, the caller
+    // would redeem a code the provider is already redeeming.
+    it("reports that there is no code for the caller to redeem", async () => {
+      const adapter = createWebAdapter();
+
+      await expect(
+        adapter.startOAuthFlow(new URL("https://accounts.google.com/o/oauth2")),
+      ).resolves.toBeNull();
+    });
+
+    it("does not open a second window for the authorization URL", async () => {
+      const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+      const adapter = createWebAdapter();
+
+      await adapter.startOAuthFlow(new URL("https://accounts.google.com/o"));
+
+      expect(openSpy).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+    });
+  });
+
   describe("checkForUpdate", () => {
     // The web build must never self-update. Answering null (rather than
     // omitting the method) is what lets UpdatePrompt ask every platform the

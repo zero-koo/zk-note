@@ -194,8 +194,9 @@ Task (독립 DB)
 | 항목 | 명세 |
 |---|---|
 | 로그인 방식 | Google OAuth 전용 |
-| 세션 | Convex 인증 시스템 활용 |
-| 향후 | GitHub, Apple 로그인 추가 고려 |
+| 세션 | `@convex-dev/auth` 가 소유 — 배포가 자체 JWT + refresh token 을 발급하고 갱신한다 (2026-08-16, ADR-0007) |
+| 로그아웃 상태 | 데이터 구독을 열지 않는다. 에러 화면이 아니라 로그인 화면 (ADR-0002 · ADR-0008) |
+| 향후 | GitHub, Apple 로그인 추가 고려 — 프로바이더를 `convex/auth.ts` 에 추가하면 된다 |
 
 ---
 
@@ -205,7 +206,7 @@ Task (독립 DB)
 
 - [ ] **Tauri 데스크탑 셸 (macOS 우선, Windows/Linux 빌드 검증)**
 - [ ] **플랫폼 추상화 레이어** (Tauri / 웹 분기 격리)
-- [ ] Google OAuth 인증 (데스크탑 콜백 포함)
+- [ ] Google OAuth 인증 — 웹 완료(#4, ADR-0007), 데스크탑 루프백 콜백 남음(#5)
 - [ ] TipTap WYSIWYG 에디터 (마크다운 저장)
 - [ ] 폴더/파일 트리 사이드바
 - [ ] Daily Note 자동 생성

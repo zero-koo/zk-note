@@ -28,6 +28,10 @@ export default defineConfig({
           environment: "happy-dom",
           globals: false,
           include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+          // Fills happy-dom's missing localStorage, which ConvexAuthProvider
+          // requires to mount at all. See the file for why it lives here
+          // rather than in the app.
+          setupFiles: ["./src/test-setup.ts"],
         },
       },
       {

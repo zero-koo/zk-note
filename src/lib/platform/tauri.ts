@@ -34,6 +34,35 @@ export function createTauriAdapter(): PlatformAdapter {
     },
 
     /**
+     * NOT IMPLEMENTED — issue #5. Rejects loudly rather than opening anything.
+     *
+     * The desktop flow is settled (ADR-0004): open the authorization URL in the
+     * system browser with `openExternal`, run a temporary loopback listener in
+     * Rust, and resolve with the `code` it receives. What is missing is the
+     * Rust half, and half a flow is worse than none — the browser would be left
+     * holding a code with nowhere to deliver it.
+     *
+     * TWO THINGS #5 MUST HANDLE, both found while implementing the web side:
+     *
+     *  1. `signIn` navigates the current window itself unless
+     *     `navigator.product === "ReactNative"` (verified in
+     *     @convex-dev/auth 0.0.95, react/client.js). Inside the WebView that is
+     *     the `disallowed_useragent` failure ADR-0004 forbids, and it happens
+     *     *before* this method is ever called. Filling this method in is not
+     *     enough on its own; that branch has to be defused first.
+     *  2. `callbacks.redirect` in convex/auth.ts still has to be overridden to
+     *     accept `http://127.0.0.1:<any port>` — as a whitelist and nothing
+     *     looser, because it is an open-redirect surface.
+     */
+    async startOAuthFlow(): Promise<string | null> {
+      throw new Error(
+        "startOAuthFlow is not implemented on desktop yet (issue #5): the " +
+          "loopback listener that receives the OAuth code does not exist. " +
+          "See ADR-0004 and the notes on this method.",
+      );
+    },
+
+    /**
      * Show an OS native save-file dialog and write the Blob to the chosen path.
      * CAPABILITIES: `dialog:allow-save` + `fs:allow-write-binary-file`.
      */
