@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "design/comps/a-riso/index.html"
+        ],
+        "createdAt": "2026-12-13T15:55:06.258Z",
+        "reason": "m-back <details> has 12px/14px padding and is display:none on desktop (mobile-only); detector reads it unrendered"
+      }
+    ]
+  }
+}

@@ -138,6 +138,7 @@ html[data-screen="tasks"] .work { grid-template-columns: 1fr; }
 
 /* 모바일 */
 .tabbar { display: none; }
+.m-back { padding: 12px 14px; border-radius: 8px; }
 @media (max-width: 760px) {
   .mobile-only { display: flex !important; }
   .desk-only { display: none !important; }
