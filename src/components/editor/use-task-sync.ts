@@ -15,6 +15,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
+import { detailCodec } from "~/lib/editor/task-detail";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
   checkboxes,
@@ -40,15 +41,22 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes">): void {
   const [idKey, setIdKey] = useState("[]");
   const ids = useMemo(() => JSON.parse(idKey) as string[], [idKey]);
   const answer = useQuery(api.tasks.lookup, ids.length > 0 ? { taskIds: ids } : "skip");
+  const codec = useMemo(() => (editor ? detailCodec(editor) : null), [editor]);
   const known = useMemo(
     () =>
       new Map<string, KnownTask>(
         (answer ?? []).map(({ taskId, task }) => [
           taskId,
-          task && { id: task._id, title: task.title, done: task.status === "done" },
+          task && {
+            id: task._id,
+            title: task.title,
+            done: task.status === "done",
+            // Read and written back, so it compares with what a 노트 holds.
+            detail: task.detail === undefined || !codec ? null : codec.write(codec.read(task.detail)),
+          },
         ]),
       ),
-    [answer],
+    [answer, codec],
   );
 
   const agreed = useRef(new Map<string, Agreed>());
@@ -60,31 +68,68 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes">): void {
   // on its checkbox any more. Those wait for the next open.
   const sync = useRef((_editor: Editor, _closing = false) => {});
   sync.current = (editor, closing) => {
-    const plan = planTaskSync(checkboxes(editor.state.doc), known, agreed.current);
+    const codec = detailCodec(editor);
+    const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), known, agreed.current);
     agreed.current = plan.agreed;
 
+    // A sent change that fails leaves the 태스크 as it was. Forgetting what
+    // this 노트 settled on makes the next plan show the 태스크 again.
+    const forget = (taskId: string) => () => {
+      agreed.current.delete(taskId);
+      if (!closed.current) sync.current(editor);
+    };
+
     const { tr } = editor.state;
+    // Positions come from the document as planned; earlier retitles shift them.
+    // A checkbox inside detail an earlier step replaced is gone; the next
+    // plan sees the one that took its place.
+    const item = (pos: number) => {
+      const mapped = tr.mapping.mapResult(pos);
+      const node = mapped.deleted ? null : tr.doc.nodeAt(mapped.pos);
+      return node?.type.name === "taskItem" ? { pos: mapped.pos, node } : null;
+    };
     for (const step of plan.steps) {
       if (closing && step.kind === "create") continue;
       switch (step.kind) {
         case "check": {
-          const node = tr.doc.nodeAt(step.pos)!;
-          tr.setNodeMarkup(step.pos, undefined, { ...node.attrs, checked: step.checked });
+          const it = item(step.pos);
+          if (it) tr.setNodeMarkup(it.pos, undefined, { ...it.node.attrs, checked: step.checked });
           break;
         }
+        case "retitle": {
+          const it = item(step.pos);
+          if (!it) break;
+          // The line is the item's first child; its content starts two past the item.
+          const from = it.pos + 2;
+          const text = step.title === "" ? [] : editor.schema.text(step.title);
+          tr.replaceWith(from, from + it.node.firstChild!.content.size, text);
+          break;
+        }
+        case "redetail": {
+          const it = item(step.pos);
+          if (!it) break;
+          const from = it.pos + 1 + it.node.firstChild!.nodeSize;
+          tr.replaceWith(from, it.pos + it.node.nodeSize - 1, codec.read(step.detail));
+          break;
+        }
+        case "setDetail":
+          updateTask({ taskId: step.taskId, detail: step.detail }).catch(forget(step.taskId));
+          break;
         case "create": {
           const key = crypto.randomUUID();
           for (const pos of step.positions) {
-            const node = tr.doc.nodeAt(pos)!;
-            tr.setNodeMarkup(pos, undefined, { ...node.attrs, pendingKey: key });
+            const it = item(pos);
+            if (it) tr.setNodeMarkup(it.pos, undefined, { ...it.node.attrs, pendingKey: key });
           }
           create({
             title: step.title,
             status: step.done ? "done" : "todo",
+            detail: step.detail,
             linkedNoteId: noteId,
           }).then(
             (taskId) => {
-              agreed.current.set(taskId, { done: step.done, text: step.title });
+              const face = { title: step.title, done: step.done, detail: step.detail };
+              agreed.current.set(taskId, { server: face, doc: face });
               // The 노트 closed before the id could be put on its checkbox,
               // so the saved markdown has none and the next open makes the
               // 태스크 again. Keep only that one.
@@ -95,10 +140,12 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes">): void {
           break;
         }
         case "rename":
-          void updateTask({ taskId: step.taskId, title: step.title });
+          updateTask({ taskId: step.taskId, title: step.title }).catch(forget(step.taskId));
           break;
         case "setDone":
-          void setStatus({ taskId: step.taskId, status: step.done ? "done" : "todo" });
+          setStatus({ taskId: step.taskId, status: step.done ? "done" : "todo" }).catch(
+            forget(step.taskId),
+          );
           break;
       }
     }
@@ -116,7 +163,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes">): void {
         else sync.current(editor);
       }, TASK_SYNC_DELAY_MS);
     };
-    const trackIds = () => setIdKey(JSON.stringify(taskIds(checkboxes(editor.state.doc))));
+    const trackIds = () => setIdKey(JSON.stringify(taskIds(editor.state.doc)));
     const onUpdate = ({ transaction }: { transaction: Transaction }) => {
       trackIds();
       if (!transaction.getMeta(OWN_CHANGE)) schedule();

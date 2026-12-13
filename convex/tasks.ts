@@ -90,7 +90,12 @@ export const lookup = ownerQuery({
         const task = await findOwned(ctx, "tasks", taskId);
         return {
           taskId,
-          task: task && { _id: task._id, title: task.title, status: task.status },
+          task: task && {
+            _id: task._id,
+            title: task.title,
+            status: task.status,
+            detail: task.detail,
+          },
         };
       }),
     );
