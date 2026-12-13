@@ -15,7 +15,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
-import { detailCodec, isLegacyDetail } from "~/lib/editor/task-detail";
+import { detailCodec } from "~/lib/editor/task-detail";
 import { showFolded } from "~/lib/editor/task-fold";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
@@ -64,19 +64,6 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
       ),
     [answer, codec],
   );
-
-  // A detail still in markdown is stored as JSON the first time it is shown.
-  const migrated = useRef(new Set<string>());
-  useEffect(() => {
-    if (!codec) return;
-    for (const { taskId, task } of answer ?? []) {
-      if (!task || !isLegacyDetail(task.detail) || migrated.current.has(taskId)) continue;
-      migrated.current.add(taskId);
-      updateTask({ taskId: task._id, detail: codec.write(codec.read(task.detail!)) }).catch(() =>
-        migrated.current.delete(taskId),
-      );
-    }
-  }, [answer, codec, updateTask]);
 
   const agreed = useRef(new Map<string, Agreed>());
   // Set when the 노트 closes. TipTap destroys the editor a moment later, so

@@ -7,7 +7,7 @@
  * nothing else is "".
  */
 
-import { createNodeFromContent, type Editor } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { DocNode } from "../../../convex/noteDoc";
 import { parseDetail, stripTasks } from "./task-refs";
@@ -17,12 +17,7 @@ export interface DetailCodec {
   read(detail: string): Fragment;
 }
 
-interface MarkdownStorage {
-  markdown: { parser: { parse(markdown: string): string } };
-}
-
 export function detailCodec(editor: Editor): DetailCodec {
-  const { markdown } = editor.storage as unknown as MarkdownStorage;
   return {
     write(blocks) {
       const kept: ProseMirrorNode[] = [];
@@ -32,20 +27,9 @@ export function detailCodec(editor: Editor): DetailCodec {
       return JSON.stringify(kept.map((block) => stripTasks(block.toJSON() as DocNode)));
     },
     read(detail) {
-      const blocks = parseDetail(detail);
-      if (blocks) return Fragment.fromJSON(editor.schema, blocks);
-      const content = createNodeFromContent(markdown.parser.parse(detail), editor.schema);
-      return content instanceof Fragment ? content : Fragment.from(content);
+      return Fragment.fromJSON(editor.schema, parseDetail(detail));
     },
   };
-}
-
-/**
- * A detail written as markdown, before ADR-0014. Reading one gives the
- * blocks it meant; writing them back stores it as JSON from then on.
- */
-export function isLegacyDetail(detail: string | undefined): boolean {
-  return detail !== undefined && parseDetail(detail) === null;
 }
 
 function isEmptyLine(block: ProseMirrorNode): boolean {

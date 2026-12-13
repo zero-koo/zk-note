@@ -122,22 +122,16 @@ async function bodyOf(ctx: { db: OwnerQueryCtx["db"] }, noteId: Id<"notes">) {
 }
 
 /**
- * A 노트's body: the stored document and its version, or — for a 노트 not
- * opened since bodies moved out of markdown — the markdown it still has,
- * which the editor moves over by saving it at version 0 (ADR-0014).
+ * A 노트's body: the stored document and its version. Every 노트 is made
+ * with one (`insertEmptyBody`, ADR-0014).
  */
 export const getBody = ownerQuery({
   args: { noteId: v.id("notes") },
-  handler: async (
-    ctx,
-    args,
-  ): Promise<
-    { kind: "doc"; doc: string; version: number } | { kind: "markdown"; markdown: string }
-  > => {
+  handler: async (ctx, args): Promise<{ doc: string; version: number }> => {
     const note = await getOwned(ctx, "notes", args.noteId);
     const body = await bodyOf(ctx, note._id);
-    if (body === null) return { kind: "markdown", markdown: note.content ?? "" };
-    return { kind: "doc", doc: body.doc, version: body.version };
+    if (body === null) throw new Error("Note has no body");
+    return { doc: body.doc, version: body.version };
   },
 });
 
@@ -145,8 +139,8 @@ export const getBody = ownerQuery({
 const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
 
 /**
- * Save a 노트's body, if nobody else has since `baseVersion` — the version
- * the editor started from, 0 for a 노트 that has no body yet.
+ * Save a 노트's body, if nobody else has since `baseVersion`, the version
+ * the editor started from.
  *
  * A stale base is not an error but an expected outcome (ADR-0014). The 노트
  * keeps what was saved first, and the refused document goes into a 충돌
@@ -155,8 +149,7 @@ const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
  * again — a retry, or later edits on the same stale base — updates that
  * 사본 rather than making another, unless the 사본 has been edited since.
  * A refused document the 노트 already holds loses nothing, so it is
- * answered as saved: a save replayed after it landed, or two devices moving
- * the same markdown 노트 over.
+ * answered as saved: a save replayed after it landed.
  *
  * The search text and `linkedNoteIds` are derived here from the document.
  * Links to anything that is not one of the 소유자's 노트 are left out.
@@ -177,12 +170,13 @@ export const saveBody = ownerMutation({
   > => {
     const note = await getOwned(ctx, "notes", args.noteId);
     const body = await bodyOf(ctx, note._id);
-    const current = body?.version ?? 0;
+    if (body === null) throw new Error("Note has no body");
+    const current = body.version;
     if (args.baseVersion === current) {
       const version = await writeBody(ctx, note._id, body, args.doc, args.saveKey);
       return { status: "saved", version };
     }
-    if (body?.doc === args.doc) return { status: "saved", version: current };
+    if (body.doc === args.doc) return { status: "saved", version: current };
 
     const lastCopy = await ctx.db
       .query("notes")

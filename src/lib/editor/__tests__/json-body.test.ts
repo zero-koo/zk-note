@@ -1,7 +1,7 @@
 /**
  * A 노트 body stored as one ProseMirror JSON document (ADR-0014), through the
  * real 노트 extension set: a document saved and opened again is the same
- * document, and a body still in markdown moves over without losing anything.
+ * document.
  * A checkbox with an id is stored as a reference (ADR-0014): what it showed
  * is its 태스크's, so it is not part of what the 노트 keeps.
  *
@@ -11,8 +11,8 @@
  */
 import { describe, it, expect } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
-import { CASES } from "./roundtrip-cases";
-import { getMarkdown, noteExtensions, storedDoc } from "../extensions";
+import { noteExtensions, storedDoc } from "../extensions";
+import { IMAGE, TABLE, link, task, tasks } from "./html";
 import { docLinkIds, docText, type DocNode } from "../../../../convex/noteDoc";
 
 function open(content: string | JSONContent): Editor {
@@ -32,27 +32,17 @@ function depth(node: unknown): number {
   return 0;
 }
 
+const NESTED = "<ul><li><p><strong>1단</strong></p><ul><li><p><strong>2단</strong></p><ul><li><p><strong>3단</strong></p></li></ul></li></ul></li></ul>";
+
 const RICH = [
-  "# 회의",
-  "",
-  "**굵게**, *기울임*, `코드`, ~~취소선~~",
-  "",
-  "- **1단**",
-  "  - **2단**",
-  "    - **3단**",
-  "      - **4단**",
-  "",
-  "- [ ] 장보기 <!-- task:abc123 -->",
-  "  - [x] 우유 <!-- task:def456 -->",
-  "",
-  "[[회의록]]<!-- note:a1 --> 와 [[손으로 쓴 링크]]",
-  "",
-  "![스크린샷](https://example.convex.cloud/storage/abc)",
-  "",
-  "| **항목** | 값 |",
-  "| --- | --- |",
-  "| 가 | 1 |",
-].join("\n");
+  "<h1>회의</h1>",
+  "<p><strong>굵게</strong>, <em>기울임</em>, <code>코드</code>, <s>취소선</s></p>",
+  "<ul><li><p><strong>1단</strong></p><ul><li><p><strong>2단</strong></p><ul><li><p><strong>3단</strong></p><ul><li><p><strong>4단</strong></p></li></ul></li></ul></li></ul></li></ul>",
+  tasks(task("장보기", { id: "abc123" }, tasks(task("우유", { id: "def456", done: true })))),
+  `<p>${link("회의록", "a1")} 와 ${link("손으로 쓴 링크")}</p>`,
+  IMAGE,
+  TABLE.replace("<p>항목</p>", "<p><strong>항목</strong></p>"),
+].join("");
 
 describe("본문 JSON 저장과 다시 열기", () => {
   it("opens a saved 노트 as the same document: 서식, 표, 이미지, 노트 링크, 체크박스", () => {
@@ -69,8 +59,15 @@ describe("본문 JSON 저장과 다시 열기", () => {
     expect(html).toContain("<table");
   });
 
+  it("opens a body saved while the editor carried the Markdown extension, whose list attribute it drops", () => {
+    const item = { type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "가" }] }] };
+    const editor = open({ type: "doc", content: [{ type: "bulletList", attrs: { tight: true }, content: [item] }] });
+
+    expect(JSON.parse(storedDoc(editor))).toEqual({ type: "doc", content: [{ type: "bulletList", content: [item] }] });
+  });
+
   it("needs a string: a list with bold text three levels deep is past Convex's nesting limit as an object", () => {
-    const doc = open("- **1단**\n  - **2단**\n    - **3단**").getJSON();
+    const doc = open(NESTED).getJSON();
 
     expect(depth(doc)).toBeGreaterThan(16);
   });
@@ -78,7 +75,7 @@ describe("본문 JSON 저장과 다시 열기", () => {
 
 describe("태스크를 만드는 중이라는 표시", () => {
   it("is not stored, so a checkbox saved mid-create is made a 태스크 on the next open", () => {
-    const editor = open("- [ ] 우유 사기");
+    const editor = open(tasks(task("우유 사기")));
     editor.commands.command(({ tr }) => {
       tr.setNodeMarkup(1, undefined, { ...tr.doc.nodeAt(1)!.attrs, pendingKey: "k1" });
       return true;
@@ -88,23 +85,6 @@ describe("태스크를 만드는 중이라는 표시", () => {
     expect(storedDoc(editor)).not.toContain("pendingKey");
     expect(saveAndReopen(editor).state.doc.nodeAt(1)?.attrs.pendingKey).toBeNull();
   });
-});
-
-describe("마크다운 본문 이전 — ADR-0003 의 16 케이스", () => {
-  it.each(CASES.map((c) => [c.name, c.markdown] as const))(
-    "moves %s to a document without loss",
-    (_name, markdown) => {
-      const fromMarkdown = open(markdown);
-
-      const moved = saveAndReopen(fromMarkdown);
-
-      expect(storedDoc(moved)).toBe(storedDoc(fromMarkdown));
-      if (!markdown.includes("<!-- task:")) {
-        expect(moved.getJSON()).toEqual(fromMarkdown.getJSON());
-        expect(getMarkdown(moved)).toBe(getMarkdown(fromMarkdown));
-      }
-    },
-  );
 });
 
 describe("서버가 문서에서 뽑는 값", () => {

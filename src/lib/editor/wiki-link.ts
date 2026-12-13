@@ -4,25 +4,18 @@
  * at; the editor shows the target's current title, and the stored name is
  * the stand-in for a target that is gone.
  *
- * The markdown form below is what legacy markdown bodies hold and what
- * export writes. The id rides along hidden, the way a 태스크 carries its id:
+ * Export writes a link as markdown, with the id hidden after it the way a
+ * 태스크 carries its id:
  *
  *   [[회의록]]<!-- note:k57abc -->   linked to a 노트
  *   [[회의록]]                       written by hand, not linked yet
- *
- * Parsing follows ADR-0003 함정 2: tiptap-markdown renders markdown to HTML
- * with markdown-it and parses that HTML, so the inline rule needs a renderer
- * or the link evaporates. The id comment is consumed by the same rule that
- * reads the brackets, so a comment only ever belongs to the link right before
- * it, and code spans and blocks — which inline rules never see — cannot
- * produce a link at all.
  */
 
 import { Node, mergeAttributes, nodeInputRule, type Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { NodeViewRenderer } from "@tiptap/core";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
-import type { MarkdownIt, MarkdownSerializerState } from "./markdown-types";
+import type { MarkdownSerializerState } from "./markdown-types";
 
 /** What a link node holds. `noteId` is null for a link not tied to a 노트. */
 export interface WikiLinkAttrs {
@@ -36,13 +29,10 @@ export interface LinkCandidate {
   title: string;
 }
 
-/** What may appear in `note:…`: Convex ids, kept narrow so stray comments are not read as one. */
-const NOTE_COMMENT = /^<!-- note:([A-Za-z0-9_-]+) -->/;
-
 /**
  * A title as it can stand between `[[` and `]]`. Brackets and line breaks
- * would end the link early on the next parse, so they are dropped; the id,
- * not the name, says where the link goes.
+ * would end the link early, so they are dropped; the id, not the name, says
+ * where the link goes.
  */
 export function linkName(title: string): string {
   return title.replace(/[[\]\r\n]/g, "");
@@ -138,58 +128,10 @@ export const WikiLink = Node.create<WikiLinkOptions>({
           // front of this link instead of before the paragraph.
           state.text(`[[${linkName(target)}]]${noteId ? `<!-- note:${noteId} -->` : ""}`, false);
         },
-        parse: {
-          setup(md: MarkdownIt) {
-            md.inline.ruler.before("link", "wiki_link", wikiLinkRule);
-            md.renderer.rules.wiki_link = (tokens, idx) => {
-              const esc = md.utils.escapeHtml;
-              const target = esc(tokens[idx].attrGet?.("target") ?? "");
-              const noteId = tokens[idx].attrGet?.("noteId");
-              const idAttr = noteId ? ` data-note-id="${esc(noteId)}"` : "";
-              return `<span data-wiki-link data-target="${target}"${idAttr}>[[${target}]]</span>`;
-            };
-          },
-        },
       },
     };
   },
 });
-
-/**
- * markdown-it inline rule: `[[target]]`, plus the `<!-- note:id -->` right
- * after it if there is one, → a `wiki_link` token.
- */
-function wikiLinkRule(
-  state: {
-    src: string;
-    pos: number;
-    posMax: number;
-    push: (type: string, tag: string, nesting: number) => { attrs?: unknown[][] | null };
-  },
-  silent: boolean,
-): boolean {
-  const start = state.pos;
-  if (state.src.charCodeAt(start) !== 0x5b /* [ */) return false;
-  if (state.src.charCodeAt(start + 1) !== 0x5b) return false;
-
-  const close = state.src.indexOf("]]", start + 2);
-  if (close === -1 || close > state.posMax) return false;
-
-  const target = state.src.slice(start + 2, close);
-  if (target.includes("[") || target.includes("]") || target.includes("\n")) return false;
-
-  let end = close + 2;
-  const comment = NOTE_COMMENT.exec(state.src.slice(end, state.posMax));
-  if (comment) end += comment[0].length;
-
-  if (!silent) {
-    const token = state.push("wiki_link", "span", 0);
-    token.attrs = [["target", target]];
-    if (comment) token.attrs.push(["noteId", comment[1]]);
-  }
-  state.pos = end;
-  return true;
-}
 
 /**
  * The `[[query` the cursor is sitting at the end of, if any. A `]` ends it:

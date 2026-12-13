@@ -72,23 +72,27 @@ export async function seedFolder(
   );
 }
 
-/** Seed a 노트 owned by `owner`. */
+/** Seed a 노트 owned by `owner`, its body one paragraph of `text`. */
 export async function seedNote(
   t: TestConvex,
   owner: Id<"users">,
-  { title = "남의 노트", content = "비밀" } = {},
+  { title = "남의 노트", text = "비밀" } = {},
 ): Promise<Id<"notes">> {
   return await t.run(async (ctx) => {
-    const now = Date.now();
-    return await ctx.db.insert("notes", {
+    const noteId = await ctx.db.insert("notes", {
       userId: owner,
       title,
-      content,
       tags: [],
       linkedNoteIds: [],
       isDailyNote: false,
-      updatedAt: now,
+      updatedAt: Date.now(),
     });
+    const doc = JSON.stringify({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+    });
+    await ctx.db.insert("noteBodies", { userId: owner, noteId, doc, version: 1, text });
+    return noteId;
   });
 }
 
