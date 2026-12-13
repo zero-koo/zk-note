@@ -1,0 +1,116 @@
+/**
+ * The 48px line above the editor (DESIGN.md 「Components › 브레드크럼 줄」):
+ * "상위 / 현재", the ⌘K trigger, a slot for the save state, and the right
+ * panel toggle. There is no full-width top bar; this line is the only one.
+ */
+import type { ReactElement } from "react";
+import { useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
+import { dayLabel } from "~/components/sidebar/day-label";
+import { NEW_NOTE_TITLE } from "~/components/sidebar/Sidebar";
+import { Icon } from "./icons";
+import type { Screen } from "./screen";
+import { FOCUS_RING, ICON_BUTTON } from "./ui";
+
+type Crumbs = { parent?: string; current: string };
+
+export function BreadcrumbBar({
+  screen,
+  sidebarOpen,
+  onOpenSidebar,
+  panel,
+  onSearch,
+}: {
+  screen: Screen;
+  sidebarOpen: boolean;
+  onOpenSidebar: () => void;
+  /** Absent on screens without a right panel. */
+  panel?: { open: boolean; toggle: () => void };
+  onSearch: () => void;
+}): ReactElement {
+  const crumbs = useCrumbs(screen);
+
+  return (
+    <header className="flex h-[48px] shrink-0 items-center gap-[12px] border-b pr-[16px] pl-[20px]">
+      {!sidebarOpen && (
+        <button
+          type="button"
+          aria-label="사이드바 펼치기"
+          title="사이드바 펼치기"
+          onClick={onOpenSidebar}
+          className={`-ml-[8px] ${ICON_BUTTON}`}
+        >
+          <Icon name="panelLeft" />
+        </button>
+      )}
+      <nav
+        aria-label="위치"
+        className="flex min-w-0 items-baseline gap-[6px] truncate text-[13px] text-muted"
+      >
+        {crumbs.parent !== undefined && (
+          <>
+            <span>{crumbs.parent}</span>
+            <span aria-hidden="true">/</span>
+          </>
+        )}
+        <b aria-current="page" className="truncate font-semibold text-foreground">
+          {crumbs.current}
+        </b>
+      </nav>
+      <button
+        type="button"
+        onClick={onSearch}
+        aria-label="검색 열기"
+        aria-keyshortcuts="Meta+K Control+K"
+        className={`ml-auto flex h-[30px] w-[240px] shrink-0 items-center gap-[8px] rounded-lg border border-border-strong bg-sidebar pr-[8px] pl-[10px] text-[14px] text-muted ${FOCUS_RING}`}
+      >
+        <Icon name="search" />
+        <span className="flex-1 text-left">검색</span>
+        <kbd className="rounded border border-border-strong bg-canvas px-[5px] font-sans text-[11px] text-subtle">
+          ⌘K
+        </kbd>
+      </button>
+      {/* 저장 상태 자리. NoteEditor 의 표시를 옮기는 일은 에디터 본문 티켓이 한다. */}
+      <span data-slot="save-state" className="text-[12px] text-subtle" />
+      {panel !== undefined && (
+        <button
+          type="button"
+          aria-label="우측 패널"
+          title={panel.open ? "우측 패널 접기" : "우측 패널 펼치기"}
+          aria-pressed={panel.open}
+          onClick={panel.toggle}
+          className={`${ICON_BUTTON} ${panel.open ? "bg-selected text-foreground" : ""}`}
+        >
+          <Icon name="panelRight" />
+        </button>
+      )}
+    </header>
+  );
+}
+
+function useCrumbs(screen: Screen): Crumbs {
+  const isNote = screen.kind === "note";
+  const tree = useQuery(api.tree.get, isNote ? {} : "skip");
+  const days = useQuery(api.dailyNotes.list, isNote ? {} : "skip");
+
+  switch (screen.kind) {
+    case "note": {
+      const day = days?.find((d) => d._id === screen.noteId);
+      if (day !== undefined) {
+        return { parent: "데일리 노트", current: dayLabel(day.date, "long") };
+      }
+      const note = tree?.notes.find((n) => n._id === screen.noteId);
+      if (note === undefined) return { current: "" };
+      const folder = tree?.folders.find((f) => f._id === note.folderId);
+      return { parent: folder?.name ?? "노트", current: note.title || NEW_NOTE_TITLE };
+    }
+    case "daily":
+      return { parent: "데일리 노트", current: "오늘" };
+    case "tasks":
+      return { parent: "태스크", current: "전체 목록" };
+    case "calendar":
+      return { current: "캘린더" };
+    case "other":
+      return { current: "ZK-Note" };
+  }
+}

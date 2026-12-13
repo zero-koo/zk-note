@@ -1,50 +1,92 @@
 /**
- * The 데일리 노트 section of the sidebar (issue #8): a way back to today, and
- * every past day that has a 데일리 노트. 데일리 노트 stay out of the 폴더
- * tree (convex/tree.ts), so this list is where a past day is found again.
+ * The 데일리 노트 section of the sidebar (issues #8, #43): the most recent
+ * days with how many of their 태스크 are done, and the rest one click away.
+ * 데일리 노트 stay out of the 폴더 tree (convex/tree.ts), so this list is
+ * where a past day is found again.
  */
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { useQuery } from "convex/react";
 import { Link, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { Icon } from "~/components/layout/icons";
+import { COUNT, ICON_BUTTON_SM, ROW, ROW_SELECTED } from "~/components/layout/ui";
+import { dayLabel } from "./day-label";
+import { SectionHeader } from "./SectionHeader";
+
+export const RECENT_DAYS = 5;
 
 export function DailyNotes(): ReactElement {
   const days = useQuery(api.dailyNotes.list);
   const { noteId: activeNoteId } = useParams({ strict: false }) as {
     noteId?: string;
   };
+  const [showAll, setShowAll] = useState(false);
+
+  const shown = days === undefined || showAll ? days : days.slice(0, RECENT_DAYS);
 
   return (
-    <nav aria-label="데일리 노트" className="flex flex-col text-sm">
-      <div className="flex items-center justify-between px-3 py-2">
-        <span className="font-semibold">데일리 노트</span>
-        <Link to="/daily" className="rounded px-1.5 text-muted hover:bg-hover">
-          오늘
+    <nav aria-label="데일리 노트" className="flex flex-col px-[8px] pt-[8px]">
+      <SectionHeader title="데일리 노트">
+        <Link
+          to="/daily"
+          aria-label="오늘의 데일리 노트 열기"
+          title="오늘의 데일리 노트 열기"
+          className={ICON_BUTTON_SM}
+        >
+          <Icon name="plus" size={14} />
         </Link>
-      </div>
-      {days === undefined ? (
-        <p className="px-3 pb-2 text-muted">불러오는 중…</p>
+      </SectionHeader>
+      {shown === undefined ? (
+        <p className="px-[8px] py-[4px] text-subtle">불러오는 중…</p>
       ) : (
-        <ul aria-label="날짜별 데일리 노트" className="max-h-48 overflow-auto px-1 pb-2">
-          {days.map((day) => {
-            const active = day._id === activeNoteId;
-            return (
-              <li key={day._id}>
-                <Link
-                  to="/notes/$noteId"
-                  params={{ noteId: day._id }}
-                  aria-current={active ? "page" : undefined}
-                  className={`block rounded px-2 py-0.5 hover:bg-hover ${
-                    active ? "bg-accent-subtle" : ""
-                  }`}
-                >
-                  {day.date}
-                </Link>
-              </li>
-            );
-          })}
+        <ul aria-label="날짜별 데일리 노트">
+          {shown.map((day) => (
+            <DayRow key={day._id} id={day._id} date={day.date} active={day._id === activeNoteId} />
+          ))}
         </ul>
       )}
+      {days !== undefined && days.length > RECENT_DAYS && (
+        <button
+          type="button"
+          onClick={() => setShowAll((v) => !v)}
+          className={`${ROW} text-[12px] text-subtle`}
+        >
+          {showAll ? "최근 것만 보기" : `지난 날 모두 보기 (${days.length})`}
+        </button>
+      )}
     </nav>
+  );
+}
+
+function DayRow({
+  id,
+  date,
+  active,
+}: {
+  id: Id<"notes">;
+  date: string;
+  active: boolean;
+}): ReactElement {
+  const tasks = useQuery(api.tasks.list, { linkedDate: date });
+  const done = tasks?.filter((t) => t.status === "done").length ?? 0;
+
+  return (
+    <li>
+      <Link
+        to="/notes/$noteId"
+        params={{ noteId: id }}
+        aria-current={active ? "page" : undefined}
+        className={`${ROW} ${active ? ROW_SELECTED : ""}`}
+      >
+        <Icon name="calendar" className="text-subtle" />
+        <span className="min-w-0 flex-1 truncate">{dayLabel(date, "short")}</span>
+        {tasks !== undefined && tasks.length > 0 && (
+          <span className={COUNT} title={`태스크 ${done}/${tasks.length} 완료`}>
+            {done}/{tasks.length}
+          </span>
+        )}
+      </Link>
+    </li>
   );
 }

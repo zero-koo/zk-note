@@ -1,0 +1,211 @@
+/**
+ * The app shell (issue #43): sidebar | editor | right panel, each side
+ * collapsible and remembered per device, the breadcrumb line, and the ⌘K
+ * palette shell.
+ *
+ * `convex/react`, the auth actions and the router are external boundaries and
+ * are mocked; the sidebar's own tree behaviour is tested in sidebar.test.tsx.
+ */
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import React from "react";
+import { useMutation, useQuery } from "convex/react";
+import { getFunctionName } from "convex/server";
+import { AppShell, PANEL_KEY, SIDEBAR_KEY } from "../AppShell";
+
+vi.mock("convex/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("convex/react")>()),
+  useQuery: vi.fn(),
+  useMutation: vi.fn(),
+}));
+
+const signOut = vi.fn();
+vi.mock("@convex-dev/auth/react", () => ({
+  useAuthActions: () => ({ signOut }),
+}));
+
+let pathname = "/notes/n-plan";
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    to,
+    params,
+    children,
+    activeProps: _activeProps,
+    ...rest
+  }: {
+    to: string;
+    params?: { noteId: string };
+    children: React.ReactNode;
+    activeProps?: unknown;
+  }) => (
+    <a href={params ? `/notes/${params.noteId}` : to} {...rest}>
+      {children}
+    </a>
+  ),
+  useNavigate: () => vi.fn(),
+  useParams: () => {
+    const [, first, second] = pathname.split("/");
+    return first === "notes" ? { noteId: second } : {};
+  },
+  useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => string }) =>
+    select({ location: { pathname } }),
+}));
+
+const DATA: Record<string, unknown> = {
+  "tree:get": {
+    folders: [{ _id: "f-proj", name: "프로젝트", sortOrder: 1 }],
+    notes: [{ _id: "n-plan", title: "계획", folderId: "f-proj" }],
+  },
+  "dailyNotes:list": [{ _id: "n-1214", date: "2026-12-14" }],
+  "auth:currentUser": { name: "zero-koo" },
+  "tasks:list": [],
+};
+
+beforeEach(() => {
+  pathname = "/notes/n-plan";
+  window.localStorage.clear();
+  window.innerWidth = 1440;
+  vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) =>
+    args === "skip" ? undefined : DATA[getFunctionName(ref)]) as never);
+  vi.mocked(useMutation).mockReturnValue(vi.fn() as never);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const shell = () =>
+  render(
+    <AppShell>
+      <p>에디터</p>
+    </AppShell>,
+  );
+
+const sidebar = () => screen.queryByRole("complementary", { name: "사이드바" });
+const panel = () => screen.queryByRole("complementary", { name: "우측 패널" });
+const palette = () => screen.queryByRole("dialog", { name: "검색" });
+
+describe("AppShell", () => {
+  it("frames the page with the sidebar, the breadcrumb line and the right panel", () => {
+    shell();
+
+    const side = sidebar();
+    expect(side).not.toBeNull();
+    for (const name of ["주요 화면", "데일리 노트", "폴더 트리"]) {
+      expect(within(side!).getByRole("navigation", { name })).toBeTruthy();
+    }
+    expect(within(side!).getByText("zero-koo")).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe("프로젝트/계획");
+    expect(screen.getByText("에디터")).toBeTruthy();
+    expect(panel()).not.toBeNull();
+  });
+
+  it("counts the 태스크 still to do or in progress beside 태스크", () => {
+    vi.mocked(useQuery).mockImplementation(((ref: never, args?: { status?: string }) => {
+      if (getFunctionName(ref) !== "tasks:list") return DATA[getFunctionName(ref)];
+      if (args?.status === "todo") return [{}, {}];
+      if (args?.status === "in_progress") return [{}];
+      return [];
+    }) as never);
+    shell();
+
+    const nav = screen.getByRole("navigation", { name: "주요 화면" });
+    expect(within(nav).getByLabelText("남은 태스크 3개")).toBeTruthy();
+  });
+
+  it("names a 데일리 노트 by its date in the breadcrumb", () => {
+    pathname = "/notes/n-1214";
+    shell();
+
+    expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe(
+      "데일리 노트/12월 14일 월요일",
+    );
+  });
+
+  it("has no right panel, and no toggle for one, on the 태스크 목록", () => {
+    pathname = "/tasks";
+    shell();
+
+    expect(panel()).toBeNull();
+    expect(screen.queryByRole("button", { name: "우측 패널" })).toBeNull();
+  });
+
+  it("collapses and reopens the sidebar, and remembers it", () => {
+    shell();
+    fireEvent.click(screen.getByRole("button", { name: "사이드바 접기" }));
+    expect(sidebar()).toBeNull();
+
+    cleanup();
+    shell();
+    expect(sidebar()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "사이드바 펼치기" }));
+    expect(sidebar()).not.toBeNull();
+    expect(window.localStorage.getItem(SIDEBAR_KEY)).toBe("open");
+  });
+
+  it("collapses the right panel from the breadcrumb line, and remembers it", () => {
+    shell();
+    const toggle = screen.getByRole("button", { name: "우측 패널" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(toggle);
+    expect(panel()).toBeNull();
+
+    cleanup();
+    shell();
+    expect(panel()).toBeNull();
+    expect(screen.getByRole("button", { name: "우측 패널" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+  });
+
+  it("starts with the right panel collapsed below 1280px until the 사용자 opens it", () => {
+    window.innerWidth = 1100;
+    shell();
+    expect(panel()).toBeNull();
+
+    window.localStorage.setItem(PANEL_KEY, "open");
+    cleanup();
+    shell();
+    expect(panel()).not.toBeNull();
+  });
+
+  it.each([
+    ["⌘K", { metaKey: true }],
+    ["Ctrl+K", { ctrlKey: true }],
+  ])("opens the search palette with %s and closes it with Esc", (_name, mods) => {
+    shell();
+    expect(palette()).toBeNull();
+
+    fireEvent.keyDown(window, { key: "k", ...mods });
+    expect(within(palette()!).getByText("검색은 준비 중")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "검색어" }));
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(palette()).toBeNull();
+  });
+
+  it("opens the search palette from the trigger in the breadcrumb line", () => {
+    shell();
+    fireEvent.click(screen.getByRole("button", { name: "검색 열기" }));
+    expect(palette()).not.toBeNull();
+  });
+
+  it("signs out from the account menu", () => {
+    shell();
+    fireEvent.click(screen.getByRole("button", { name: "계정 메뉴" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "로그아웃" }));
+
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("closes the account menu with Esc", () => {
+    shell();
+    fireEvent.click(screen.getByRole("button", { name: "계정 메뉴" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(signOut).not.toHaveBeenCalled();
+  });
+});
