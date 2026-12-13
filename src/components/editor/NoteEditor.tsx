@@ -2,13 +2,12 @@
  * One 노트, open for editing: its title and its body, saved back as one
  * ProseMirror JSON document (ADR-0014).
  *
- * The body is loaded into the editor once, when the 노트 is first read.
- * Later answers from the live query — including the echo of our own saves —
- * are not pushed back into the editor: doing so would reset the cursor on
- * every save. Each body save names the version it started from, so another
- * device's save in the meantime is refused rather than overwritten, and this
- * screen says the edit was not saved. Taking in that other save, and keeping
- * the refused edit as a 충돌 사본, is #37's work.
+ * A body saved elsewhere is swapped into the editor once this one has
+ * nothing unsaved and no 한글 is being composed; the echo of our own saves
+ * carries the version we already have and changes nothing. Each body save
+ * names the version it started from. When another device saved in between,
+ * the 노트 keeps that save and our edits go into a 충돌 사본, which this
+ * screen points to; the editor then takes in the other save.
  *
  * A 노트 last saved as markdown opens from that markdown and is saved as a
  * document straight away, which moves it over for good.
@@ -22,6 +21,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { createAutosave, type AutosaveStatus } from "~/lib/editor/autosave";
+import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import {
   LINK_NAME_SYNC,
   linkedNoteIds,
@@ -68,13 +68,18 @@ const STATUS_LABEL: Record<AutosaveStatus, string> = {
   error: "저장 실패 — 다음 편집 때 다시 시도합니다",
 };
 
-/** Why the body was not saved, when the reason is not a passing failure. */
-type Refusal = "conflict" | "tooLarge";
+const TOO_LARGE_LABEL = "저장 안 됨 — 노트가 너무 큽니다 (1MB 초과). 내용을 줄이면 다시 저장합니다";
 
-const REFUSAL_LABEL: Record<Refusal, string> = {
-  conflict: "저장 안 됨 — 다른 곳에서 이 노트를 먼저 저장했습니다",
-  tooLarge: "저장 안 됨 — 노트가 너무 큽니다 (1MB 초과). 내용을 줄이면 다시 저장합니다",
-};
+/**
+ * The body version this editor's content descends from, and the key its
+ * saves carry. Edits on one base that end up refused all go into one 충돌
+ * 사본, so the key changes only with the base.
+ */
+interface Base {
+  version: number;
+  saveKey: string;
+}
+const baseAt = (version: number): Base => ({ version, saveKey: crypto.randomUUID() });
 
 function LoadedNoteEditor({
   note,
@@ -88,28 +93,31 @@ function LoadedNoteEditor({
   const update = useMutation(api.notes.update);
   const saveBody = useMutation(api.notes.saveBody);
   const [status, setStatus] = useState<AutosaveStatus>("saved");
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
-  // The body version this editor's content descends from. A markdown 노트
-  // has none yet: its first save creates version 1.
-  const version = useRef(body.kind === "doc" ? body.version : 0);
+  // Read outside renders: whether a body from elsewhere may replace this one.
+  const statusRef = useRef(status);
+  const [tooLarge, setTooLarge] = useState(false);
+  const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
+  // A markdown 노트 has no version yet: its first save creates version 1.
+  const base = useRef(baseAt(body.kind === "doc" ? body.version : 0));
 
   const [autosave] = useState(() =>
     createAutosave({
       save: async ({ title, doc }) => {
         if (title !== undefined) await update({ noteId: note._id, title });
         if (doc === undefined) return;
-        setRefusal(null);
         // Thrown so autosave keeps the edit pending, as for any failed save.
-        const refuse = (why: Refusal): never => {
-          setRefusal(why);
-          throw new Error(why);
-        };
-        if (docBytes(doc) > BODY_MAX_BYTES) refuse("tooLarge");
-        const result = await saveBody({ noteId: note._id, baseVersion: version.current, doc });
-        if (result.status === "conflict") refuse("conflict");
-        version.current = result.version;
+        const large = docBytes(doc) > BODY_MAX_BYTES;
+        setTooLarge(large);
+        if (large) throw new Error("tooLarge");
+        const { version, saveKey } = base.current;
+        const result = await saveBody({ noteId: note._id, baseVersion: version, doc, saveKey });
+        if (result.status === "conflict") setCopyId(result.copyId);
+        else base.current = baseAt(result.version);
       },
-      onStatus: setStatus,
+      onStatus: (next) => {
+        statusRef.current = next;
+        setStatus(next);
+      },
     }),
   );
 
@@ -147,12 +155,38 @@ function LoadedNoteEditor({
     },
     onUpdate: ({ editor, transaction }) => {
       trackLinks(editor.state.doc);
-      if (transaction.getMeta(LINK_NAME_SYNC)) return;
+      if (transaction.getMeta(LINK_NAME_SYNC) || transaction.getMeta(ADOPTED_DOC)) return;
       autosave.change({ doc: storedDoc(editor) });
     },
   });
 
   useTaskSync(editor, note._id);
+
+  // Unsaved edits are never replaced: saving them either lands or makes a
+  // 충돌 사본, and the body is taken in after that.
+  useEffect(() => {
+    if (!editor || body.kind !== "doc") return;
+    const adopt = () => {
+      if (editor.isDestroyed || editor.view.composing || statusRef.current !== "saved") return;
+      if (body.version <= base.current.version) return;
+      adoptDoc(editor, JSON.parse(body.doc));
+      base.current = baseAt(body.version);
+    };
+    adopt();
+    // ProseMirror takes in the composed text up to 20ms after the composition
+    // ends; that edit, if any, holds the body back like any other.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const afterComposing = () => {
+      clearTimeout(timer);
+      timer = setTimeout(adopt, 50);
+    };
+    const dom = editor.view.dom;
+    dom.addEventListener("compositionend", afterComposing);
+    return () => {
+      clearTimeout(timer);
+      dom.removeEventListener("compositionend", afterComposing);
+    };
+  }, [editor, body, status]);
 
   const targets = useQuery(
     api.notes.linkTargets,
@@ -189,8 +223,6 @@ function LoadedNoteEditor({
 
   // Closing the window with unsaved edits: try to save, and ask the browser to
   // hold the page while it does.
-  const statusRef = useRef(status);
-  statusRef.current = status;
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (statusRef.current === "saved") return;
@@ -212,9 +244,17 @@ function LoadedNoteEditor({
           onChange={(e) => autosave.change({ title: e.target.value })}
         />
         <span role="status" className="shrink-0 text-sm text-muted">
-          {refusal !== null && status !== "saved" ? REFUSAL_LABEL[refusal] : STATUS_LABEL[status]}
+          {tooLarge && status !== "saved" ? TOO_LARGE_LABEL : STATUS_LABEL[status]}
         </span>
       </header>
+      {copyId !== null && (
+        <p role="alert" className="text-sm">
+          다른 곳에서 이 노트를 먼저 저장했습니다. 이 기기에서 고친 내용은 충돌 사본으로 저장했습니다.{" "}
+          <button type="button" className="underline" onClick={() => onOpenNote(copyId)}>
+            충돌 사본 열기
+          </button>
+        </p>
+      )}
       <NoteLinksContext.Provider value={links}>
         <EditorContent editor={editor} />
       </NoteLinksContext.Provider>
