@@ -65,3 +65,58 @@
     height: 100%;
   }
 }
+
+/* ─── 노트 본문 ───────────────────────────────────────────────────────────
+ * Preflight strips list markers, heading sizes and margins, so the editor's
+ * content gets its typography back here. Scoped to .note-body (set by
+ * NoteEditor) so nothing else inherits it.
+ */
+@layer components {
+  .note-body {
+    min-height: 60vh;
+    outline: none;
+  }
+  .note-body > * + * {
+    margin-top: 0.75em;
+  }
+  .note-body h1 { font-size: 1.75em; font-weight: 700; }
+  .note-body h2 { font-size: 1.4em; font-weight: 700; }
+  .note-body h3 { font-size: 1.2em; font-weight: 600; }
+  .note-body ul { list-style: disc; padding-left: 1.5em; }
+  .note-body ol { list-style: decimal; padding-left: 1.5em; }
+  .note-body ul[data-type="taskList"] { list-style: none; padding-left: 0.25em; }
+  /* The task item's node view renders a bare <li> (no data-type). */
+  .note-body ul[data-type="taskList"] > li { display: flex; gap: 0.5em; }
+  .note-body ul[data-type="taskList"] > li > label { flex-shrink: 0; user-select: none; }
+  .note-body ul[data-type="taskList"] > li > div { flex: 1; }
+  .note-body blockquote {
+    border-left: 3px solid var(--color-border-strong);
+    padding-left: 1em;
+    color: var(--color-muted);
+  }
+  .note-body code {
+    font-family: var(--font-mono);
+    background: var(--color-surface-muted);
+    border-radius: 4px;
+    padding: 0.1em 0.3em;
+  }
+  .note-body pre {
+    font-family: var(--font-mono);
+    background: var(--color-surface-subtle);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    padding: 0.75em 1em;
+    overflow-x: auto;
+  }
+  .note-body pre code { background: none; padding: 0; }
+  .note-body a { color: var(--color-accent); text-decoration: underline; }
+  .note-body img { max-width: 100%; }
+  .note-body table { border-collapse: collapse; }
+  .note-body th,
+  .note-body td {
+    border: 1px solid var(--color-border-strong);
+    padding: 0.25em 0.75em;
+  }
+  .note-body th { background: var(--color-surface-subtle); font-weight: 600; }
+  .note-body .wiki-link { color: var(--color-accent); }
+}
