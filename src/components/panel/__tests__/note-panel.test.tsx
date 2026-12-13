@@ -1,0 +1,121 @@
+/**
+ * The 노트 screen's right panel (issue #45): this 노트's 태스크 with a
+ * progress bar and checkboxes, the backlinks placeholder, and an outline that
+ * scrolls the editor. `convex/react` is the external boundary and is mocked;
+ * the editor is stood in for by the DOM it draws.
+ */
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { useMutation, useQuery } from "convex/react";
+import { getFunctionName } from "convex/server";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { draftsWrapper } from "../../drafts/testing";
+import { NotePanel } from "../NotePanel";
+
+vi.mock("convex/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("convex/react")>()),
+  useQuery: vi.fn(),
+  useMutation: vi.fn(),
+}));
+
+let answer: unknown;
+const mutations: Record<string, ReturnType<typeof vi.fn>> = {};
+
+beforeEach(() => {
+  answer = {
+    tasks: [
+      { _id: "t-review", title: "PR 리뷰 반영", status: "in_progress" },
+      { _id: "t-done", title: "회의록 정리", status: "done" },
+      { _id: "t-key", title: "서명 키 교체", status: "todo" },
+      { _id: "t-book", title: "다음 책 고르기", status: "todo" },
+    ],
+    outline: [
+      { level: 2, text: "배경", index: 0 },
+      { level: 3, text: "세부", index: 1 },
+    ],
+  };
+  vi.mocked(useQuery).mockImplementation(((ref: never) =>
+    getFunctionName(ref) === "notePanel:get" ? answer : undefined) as never);
+  vi.mocked(useMutation).mockImplementation(((ref: never) => {
+    const name = getFunctionName(ref);
+    mutations[name] ??= vi.fn().mockResolvedValue(null);
+    return mutations[name];
+  }) as never);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  for (const name of Object.keys(mutations)) delete mutations[name];
+  document.body.innerHTML = "";
+});
+
+const panel = () =>
+  render(<NotePanel noteId={"n-plan" as Id<"notes">} />, { wrapper: draftsWrapper() });
+
+const section = (name: string) => screen.getByRole("region", { name });
+
+describe("NotePanel", () => {
+  it("shows the 노트's progress and the 태스크 still left, done ones hidden", () => {
+    panel();
+
+    const tasks = section("이 노트의 태스크");
+    expect(within(tasks).getByRole("heading").textContent).toBe("이 노트의 태스크1/4");
+    expect(within(tasks).getByRole("img").getAttribute("aria-label")).toBe(
+      "4개 중 1개 완료, 1개 진행 중",
+    );
+    expect(within(tasks).getAllByRole("checkbox").map((c) => c.getAttribute("aria-label"))).toEqual([
+      "PR 리뷰 반영",
+      "서명 키 교체",
+      "다음 책 고르기",
+    ]);
+  });
+
+  it("marks a 태스크 done when its checkbox is checked", () => {
+    panel();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "서명 키 교체" }));
+
+    expect(mutations["tasks:updateStatus"]).toHaveBeenCalledWith({ taskId: "t-key", status: "done" });
+  });
+
+  it("says so when the 노트 has no 태스크", () => {
+    answer = { tasks: [], outline: [] };
+    panel();
+
+    expect(within(section("이 노트의 태스크")).getByText("이 노트에는 태스크가 없습니다")).toBeTruthy();
+    expect(within(section("이 노트의 태스크")).queryByRole("img")).toBeNull();
+  });
+
+  it("holds the backlinks' place with an empty state", () => {
+    panel();
+
+    expect(within(section("백링크")).getByText("백링크는 준비 중")).toBeTruthy();
+  });
+
+  it("scrolls the editor to an outline heading, skipping headings in a 태스크's detail", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div aria-label="노트 본문">
+        <h2>배경</h2>
+        <ul><li data-task-id="t-key"><h3>상세 속 제목</h3></li></ul>
+        <h3>세부</h3>
+      </div>`,
+    );
+    const [background, , detail] = [...document.querySelectorAll("h2, h3")] as HTMLElement[];
+    for (const h of [background, detail]) h.scrollIntoView = vi.fn();
+    panel();
+
+    fireEvent.click(within(section("아웃라인")).getByRole("button", { name: "세부" }));
+
+    expect(detail.scrollIntoView).toHaveBeenCalled();
+    expect(background.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing for a 노트 that is not the 소유자's", () => {
+    answer = null;
+    const { container } = panel();
+
+    expect(container.textContent).toBe("");
+  });
+});
