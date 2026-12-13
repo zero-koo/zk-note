@@ -16,13 +16,13 @@
 //     JWT_PRIVATE_KEY / JWKS / SITE_URL that `npx @convex-dev/auth` writes.
 //     Setup steps live in docs/ARCHITECTURE.md §8.
 //
-// STILL MISSING, AND DELIBERATELY SO — `callbacks.redirect` (issue #5).
-// ADR-0004 requires an override here before the desktop build can come back
-// through `http://127.0.0.1:<port>`: the library's default accepts only URLs
-// prefixed with SITE_URL and would reject an arbitrary loopback port. It is not
-// written yet because this ticket is web-only and the override is an
-// open-redirect surface — it must arrive as a whitelist ("127.0.0.1, any port",
-// nothing looser) together with the tests that pin it, not as an unused hook.
+// REDIRECT WHITELIST — `callbacks.redirect` (issue #5, ADR-0004).
+// The desktop build comes back through `http://127.0.0.1:<port>/callback`, and
+// the library's default accepts only URLs under SITE_URL, so it is overridden
+// below. The override is an open-redirect surface — the authorization code is
+// appended to whatever it returns — so the rules live in ./authRedirect as a
+// whitelist (the library default, plus that exact loopback shape) with the
+// tests that pin it beside them. Loosen it there, never inline here.
 //
 // ─────────────────────────────────────────────────────────────────────────
 // FUNCTIONS DECLARED HERE THAT SKIP THE 소유자 WRAPPER (ADR-0002).
@@ -58,9 +58,19 @@ import Google from "@auth/core/providers/google";
 import { convexAuth } from "@convex-dev/auth/server";
 import { query } from "./_generated/server";
 import { currentOwner } from "./owner";
+import { resolveRedirect } from "./authRedirect";
 
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   providers: [Google],
+  callbacks: {
+    async redirect({ redirectTo }) {
+      const siteUrl = process.env.SITE_URL;
+      if (siteUrl === undefined) {
+        throw new Error("Missing environment variable `SITE_URL`");
+      }
+      return resolveRedirect(redirectTo, siteUrl);
+    },
+  },
 });
 
 /**

@@ -5,7 +5,7 @@
  * `usePlatform()`.
  *
  * The interface carries only what BOTH adapters actually implement today.
- * Future capabilities (OAuth flow, window title, menus, global shortcuts,
+ * Future capabilities (window title, menus, global shortcuts,
  * embedded terminal — see ARCHITECTURE §8 and Phase 2/3) are added by the
  * ticket that first consumes them, together with their real implementations.
  */
@@ -34,35 +34,58 @@ export interface PendingUpdate {
   installAndRelaunch(): Promise<void>;
 }
 
+/** One OAuth sign-in in progress. See {@link PlatformAdapter.beginOAuthFlow}. */
+export interface OAuthFlow {
+  /** Pass to `signIn(provider, { redirectTo })`. */
+  redirectTo: string;
+  /**
+   * Carry the user through the authorization URL `signIn` handed back and
+   * bring the code home, if this platform is the one that has to.
+   * `null` means "nothing left for the caller to do" — not "failed".
+   * Rejects with {@link OAuthCancelledError} after {@link OAuthFlow.cancel}.
+   */
+  finish(authorizationUrl: URL): Promise<string | null>;
+  /**
+   * Give up on this flow: release whatever it holds (the desktop listener's
+   * port) and make a pending `finish` reject with {@link OAuthCancelledError}.
+   * Safe to call at any point, any number of times, including after `finish`
+   * settled.
+   */
+  cancel(): void;
+}
+
+/** A flow ended because someone called {@link OAuthFlow.cancel}, not because it broke. */
+export class OAuthCancelledError extends Error {
+  constructor() {
+    super("Sign-in was cancelled.");
+    this.name = "OAuthCancelledError";
+  }
+}
+
 export interface PlatformAdapter {
   /** Discriminator — lets call-sites branch without `instanceof`. */
   kind: "tauri" | "web";
 
   /**
-   * Carry an OAuth sign-in through the user-agent and bring the authorization
-   * code back, if this platform is the one that has to fetch it.
+   * Prepare an OAuth sign-in on this platform (ADR-0004, ADR-0007, ADR-0009).
    *
-   * Called with the authorization URL Convex Auth's `signIn` hands back
-   * (ADR-0007). ADR-0004 found that web and desktop diverge in exactly two
-   * places — how the browser is opened, and where `?code=` is picked up — and
-   * both of them are behind this one call.
+   * ADR-0004 found that web and desktop diverge in exactly two places — where
+   * the browser comes back to, and who picks up `?code=` there — and both are
+   * behind the {@link OAuthFlow} this returns. It is two-phase because the
+   * first answer is needed *before* `signIn`: the return address goes into
+   * `signIn`'s `redirectTo`, and on desktop that address is a port that does
+   * not exist until a listener is opened.
    *
-   * - **Web**: resolves `null`. `signIn` has already navigated this tab, and
-   *   the code comes back through the URL on the next load, where
-   *   `ConvexAuthProvider` picks it up. `null` means "nothing left for the
-   *   caller to do", the same answer `checkForUpdate()` gives on web — not
-   *   "failed".
-   * - **Desktop**: opens the system browser (never the WebView — Google
-   *   refuses WKWebView with `disallowed_useragent`), waits on the loopback
-   *   listener, and resolves with the code so the caller can finish with
-   *   `signIn(undefined, { code })`.
-   *
-   * The desktop half is issue #5 and rejects until then. It is the one member
-   * of this interface that is not implemented on both sides; §5.4 of
-   * ARCHITECTURE.md records why that is allowed here and was not for the stub
-   * this replaces.
+   * - **Web**: `redirectTo` is the app's own `/auth/callback`; `finish`
+   *   resolves `null` because `signIn` has already navigated the tab and
+   *   `ConvexAuthProvider` redeems `?code=` on the next load.
+   * - **Desktop**: opens a loopback listener in Rust; `redirectTo` is
+   *   `http://127.0.0.1:<port>/callback`; `finish` opens the system browser
+   *   (never the WebView — Google refuses WKWebView with
+   *   `disallowed_useragent`) and resolves with the code the listener
+   *   received, so the caller can redeem it with `signIn(undefined, { code })`.
    */
-  startOAuthFlow(authorizationUrl: URL): Promise<string | null>;
+  beginOAuthFlow(): Promise<OAuthFlow>;
 
   /**
    * Open a URL in the user's default browser.

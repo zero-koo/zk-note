@@ -2,48 +2,47 @@
  * The screen a signed-out 사용자 sees. One button, one provider.
  *
  * This is the only place in the app that starts an OAuth flow, and it is
- * written once for both platforms: the two things that differ (who opens the
- * browser, where `?code=` is picked up) are behind
- * `platform.startOAuthFlow()`. ADR-0004 found those to be the only two, so
- * issue #5 should be able to land by filling in the Tauri adapter rather than
- * by editing this file.
- */
-
-import { useState, type ReactElement } from "react";
-import { useAuthActions } from "@convex-dev/auth/react";
-import { usePlatform } from "~/lib/platform";
-
-/**
- * Where the deployment sends the 사용자 after Google is done with them.
+ * written once for both platforms: the two things that differ (where the
+ * browser comes back to, who picks up `?code=` there) are behind
+ * `platform.beginOAuthFlow()`. ADR-0004 found those to be the only two.
  *
- * Relative on purpose: Convex Auth's default redirect callback resolves a
- * leading-slash path against the deployment's `SITE_URL`, so this works
- * unchanged across local dev and any deployed origin, and it cannot be talked
- * into pointing off-site.
+ * Issue #5 did have to touch this file once, to split that call in two: on
+ * desktop the return address is a loopback port that only exists after a
+ * listener is opened, and `signIn` needs it up front (ADR-0009).
  */
-const RETURN_TO = "/auth/callback";
+
+import { useRef, useState, type ReactElement } from "react";
+import { useAuthActions } from "@convex-dev/auth/react";
+import { OAuthCancelledError, usePlatform, type OAuthFlow } from "~/lib/platform";
 
 export function SignInScreen(): ReactElement {
   const { signIn } = useAuthActions();
   const platform = usePlatform();
   const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const flowRef = useRef<OAuthFlow | null>(null);
 
   async function handleSignIn(): Promise<void> {
     setError(null);
     setSigningIn(true);
+    let flow: OAuthFlow | null = null;
     try {
-      const { redirect } = await signIn("google", { redirectTo: RETURN_TO });
+      flow = await platform.beginOAuthFlow();
+      flowRef.current = flow;
+
+      const { redirect } = await signIn("google", {
+        redirectTo: flow.redirectTo,
+      });
 
       // No redirect means the session came back without a round trip through
       // Google; there is nothing for a platform to carry.
       if (redirect === undefined) return;
 
-      const code = await platform.startOAuthFlow(redirect);
+      const code = await flow.finish(redirect);
 
       // Web answers null: the tab is already on its way to Google and the code
       // returns through the URL. A code here means the platform fetched it
-      // out-of-band (desktop loopback, issue #5) and we finish the exchange.
+      // out-of-band (desktop loopback) and we finish the exchange.
       //
       // The provider argument really must be absent for that second call —
       // @convex-dev/auth 0.0.95 only treats `params.code` as a code to redeem
@@ -54,10 +53,16 @@ export function SignInScreen(): ReactElement {
         await signIn(undefined as unknown as string, { code });
       }
     } catch (err) {
+      // Cancelling is the user's own choice, not something to report back.
+      if (err instanceof OAuthCancelledError) return;
       // Never leave the button spinning with no explanation — a failed sign-in
       // that looks like a hang is indistinguishable from a dead app.
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      // Releases the desktop listener on every exit that did not use it
+      // (signIn threw, no redirect was needed); a no-op once it settled.
+      flow?.cancel();
+      if (flowRef.current === flow) flowRef.current = null;
       setSigningIn(false);
     }
   }
@@ -77,8 +82,21 @@ export function SignInScreen(): ReactElement {
         disabled={signingIn}
         className="rounded border px-4 py-2 font-medium"
       >
-        {signingIn ? "Google 로 이동하는 중…" : "Google 계정으로 로그인"}
+        {signingIn ? "브라우저에서 로그인을 마쳐 주세요…" : "Google 계정으로 로그인"}
       </button>
+
+      {signingIn && (
+        // The desktop flow waits on another app (the system browser) for as
+        // long as the user takes there. Without a way out, closing that tab
+        // would leave this screen stuck until the listener times out.
+        <button
+          type="button"
+          onClick={() => flowRef.current?.cancel()}
+          className="text-sm text-muted underline"
+        >
+          취소
+        </button>
+      )}
 
       {error !== null && (
         <div role="alert" className="text-danger">

@@ -8,6 +8,7 @@
   "permissions": [
     "core:default",
     "core:app:allow-version",
+    "opener:default",
     "shell:default",
     "updater:default",
     "process:default"

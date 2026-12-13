@@ -1,36 +1,158 @@
 /**
- * The desktop adapter's OAuth seat is empty until issue #5, and this pins the
- * shape of "empty".
+ * The desktop OAuth flow (ADR-0004, ADR-0009), with the Tauri bridge mocked.
  *
- * Every other method here reaches for a Tauri plugin and so cannot be
- * meaningfully exercised outside a WebView; `startOAuthFlow` is the exception,
- * because its whole current behaviour is to refuse. That refusal is load-bearing
- * — a silent no-op would leave the desktop build showing a login button that
- * does nothing, which is the failure mode this codebase keeps designing against.
+ * The Rust half (listener, timeout, socket closing) has its own tests in
+ * src-tauri/src/oauth_loopback.rs. What this file pins is the JS half's
+ * contract with it: which commands it calls, which event it trusts, and that
+ * the authorization URL goes to the *system* browser — never to this WebView.
  */
-import { describe, it, expect } from "vitest";
-import { createTauriAdapter } from "../tauri";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import {
+  createTauriAdapter,
+  LOOPBACK_EVENT,
+  loopbackRedirect,
+  type LoopbackEvent,
+} from "../tauri";
+import { OAuthCancelledError } from "../types";
+
+const invoke = vi.fn();
+const openUrl = vi.fn();
+const unlisten = vi.fn();
+let emit: ((payload: LoopbackEvent) => void) | null = null;
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invoke(...args),
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (
+    name: string,
+    handler: (event: { payload: LoopbackEvent }) => void,
+  ) => {
+    expect(name).toBe(LOOPBACK_EVENT);
+    emit = (payload) => handler({ payload });
+    return unlisten;
+  },
+}));
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: (...args: unknown[]) => openUrl(...args),
+}));
+
+const PORT = 51004;
+const AUTH_URL = new URL("https://elated-chipmunk-307.convex.site/api/auth/signin/google?code=v");
 
 describe("createTauriAdapter", () => {
+  beforeEach(() => {
+    invoke.mockReset();
+    openUrl.mockReset();
+    unlisten.mockReset();
+    emit = null;
+    invoke.mockImplementation(async (cmd: string) =>
+      cmd === "start_oauth_listener" ? PORT : undefined,
+    );
+    openUrl.mockResolvedValue(undefined);
+  });
+
   it('returns an adapter with kind === "tauri"', () => {
     expect(createTauriAdapter().kind).toBe("tauri");
   });
 
-  describe("startOAuthFlow", () => {
-    it("rejects rather than pretending the flow completed", async () => {
-      const adapter = createTauriAdapter();
+  describe("beginOAuthFlow", () => {
+    it("opens a listener and returns through its port on the literal loopback IP", async () => {
+      const flow = await createTauriAdapter().beginOAuthFlow();
 
-      await expect(
-        adapter.startOAuthFlow(new URL("https://accounts.google.com/o/oauth2")),
-      ).rejects.toThrow(/not implemented on desktop/i);
+      expect(invoke).toHaveBeenCalledWith("start_oauth_listener");
+      expect(flow.redirectTo).toBe("http://127.0.0.1:51004/callback");
+      expect(loopbackRedirect(PORT)).toBe(flow.redirectTo);
     });
 
-    it("names the ticket that fills it in, so the error is actionable", async () => {
-      const adapter = createTauriAdapter();
+    it("opens the system browser and resolves with the code the listener got", async () => {
+      const flow = await createTauriAdapter().beginOAuthFlow();
 
-      await expect(
-        adapter.startOAuthFlow(new URL("https://accounts.google.com/o/oauth2")),
-      ).rejects.toThrow(/#5/);
+      const pending = flow.finish(AUTH_URL);
+      await vi.waitFor(() => expect(openUrl).toHaveBeenCalled());
+      emit!({ kind: "code", port: PORT, code: "the-code" });
+
+      await expect(pending).resolves.toBe("the-code");
+      expect(openUrl).toHaveBeenCalledWith(AUTH_URL.toString());
+      expect(unlisten).toHaveBeenCalled();
+    });
+
+    // The WebView must never be pointed at Google (disallowed_useragent).
+    it("never navigates the WebView itself", async () => {
+      const before = window.location.href;
+      const flow = await createTauriAdapter().beginOAuthFlow();
+
+      const pending = flow.finish(AUTH_URL);
+      await vi.waitFor(() => expect(openUrl).toHaveBeenCalled());
+      emit!({ kind: "code", port: PORT, code: "c" });
+      await pending;
+
+      expect(window.location.href).toBe(before);
+    });
+
+    it("ignores a result from a listener it does not own", async () => {
+      const flow = await createTauriAdapter().beginOAuthFlow();
+
+      const pending = flow.finish(AUTH_URL);
+      await vi.waitFor(() => expect(openUrl).toHaveBeenCalled());
+      emit!({ kind: "code", port: PORT + 1, code: "someone-elses" });
+      emit!({ kind: "code", port: PORT, code: "mine" });
+
+      await expect(pending).resolves.toBe("mine");
+    });
+
+    it("rejects with a readable reason when the listener gives up", async () => {
+      const flow = await createTauriAdapter().beginOAuthFlow();
+
+      const pending = flow.finish(AUTH_URL);
+      await vi.waitFor(() => expect(openUrl).toHaveBeenCalled());
+      emit!({ kind: "timedOut", port: PORT });
+
+      await expect(pending).rejects.toThrow(/다시 시도/);
+    });
+
+    it("rejects when the browser came back without a code", async () => {
+      const flow = await createTauriAdapter().beginOAuthFlow();
+
+      const pending = flow.finish(AUTH_URL);
+      await vi.waitFor(() => expect(openUrl).toHaveBeenCalled());
+      emit!({ kind: "failed", port: PORT, reason: "access_denied" });
+
+      await expect(pending).rejects.toThrow(/access_denied/);
+    });
+
+    it("cancel closes its own listener and rejects the wait as cancelled", async () => {
+      const flow = await createTauriAdapter().beginOAuthFlow();
+
+      const pending = flow.finish(AUTH_URL);
+      await vi.waitFor(() => expect(openUrl).toHaveBeenCalled());
+      flow.cancel();
+
+      await expect(pending).rejects.toBeInstanceOf(OAuthCancelledError);
+      expect(invoke).toHaveBeenCalledWith("cancel_oauth_listener", { port: PORT });
+      expect(unlisten).toHaveBeenCalled();
+    });
+
+    it("cancel after the code arrived does nothing", async () => {
+      const flow = await createTauriAdapter().beginOAuthFlow();
+
+      const pending = flow.finish(AUTH_URL);
+      await vi.waitFor(() => expect(openUrl).toHaveBeenCalled());
+      emit!({ kind: "code", port: PORT, code: "c" });
+      await pending;
+      flow.cancel();
+
+      expect(invoke).not.toHaveBeenCalledWith("cancel_oauth_listener", expect.anything());
+    });
+
+    it("cancel before finish does not leave an unhandled rejection", async () => {
+      const flow = await createTauriAdapter().beginOAuthFlow();
+      flow.cancel();
+
+      expect(invoke).toHaveBeenCalledWith("cancel_oauth_listener", { port: PORT });
+      expect(openUrl).not.toHaveBeenCalled();
     });
   });
 });
