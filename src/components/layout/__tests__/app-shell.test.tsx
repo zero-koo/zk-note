@@ -7,11 +7,12 @@
  * are mocked; the sidebar's own tree behaviour is tested in sidebar.test.tsx.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
+import { act, render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
 import React from "react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { AppShell, PANEL_KEY, SIDEBAR_KEY } from "../AppShell";
+import { MOBILE_QUERY } from "../use-mobile";
 import { draftsWrapper } from "../../drafts/testing";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -229,5 +230,100 @@ describe("AppShell", () => {
 
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(signOut).not.toHaveBeenCalled();
+  });
+});
+
+describe("AppShell at 760px and below", () => {
+  let narrow = true;
+  const listeners = new Set<() => void>();
+  const resize = (toNarrow: boolean) =>
+    act(() => {
+      narrow = toNarrow;
+      for (const l of listeners) l();
+    });
+
+  beforeEach(() => {
+    narrow = true;
+    listeners.clear();
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          get matches() {
+            return query === MOBILE_QUERY && narrow;
+          },
+          addEventListener: (_: string, l: () => void) => listeners.add(l),
+          removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+        }) as unknown as MediaQueryList,
+    );
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  const tabs = () => screen.queryByRole("navigation", { name: "하단 탭" });
+  const drawer = () => screen.queryByRole("dialog", { name: "사이드바" });
+
+  it("hides the sidebar and right panel and shows the bottom tabs", () => {
+    shell();
+
+    expect(sidebar()).toBeNull();
+    expect(panel()).toBeNull();
+    expect(screen.queryByRole("button", { name: "우측 패널" })).toBeNull();
+    const links = within(tabs()!).getAllByRole("link");
+    expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+      ["오늘", "/daily"],
+      ["노트", "/notes"],
+      ["태스크", "/tasks"],
+    ]);
+    expect(within(tabs()!).getByRole("link", { name: "노트" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("marks 오늘 on today's 데일리 노트 and 태스크 on the 태스크 목록", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 14, 9), toFake: ["Date"] });
+    pathname = "/notes/n-1214";
+    shell();
+    expect(within(tabs()!).getByRole("link", { name: "오늘" }).getAttribute("aria-current")).toBe("page");
+    vi.useRealTimers();
+
+    cleanup();
+    pathname = "/tasks";
+    shell();
+    expect(within(tabs()!).getByRole("link", { name: "태스크" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("opens the search palette from the 검색 tab", async () => {
+    shell();
+    fireEvent.click(within(tabs()!).getByRole("button", { name: "검색" }));
+    expect(await screen.findByRole("dialog", { name: "검색" })).toBeTruthy();
+  });
+
+  it("opens the sidebar as a drawer from the menu button and closes it with Esc", async () => {
+    shell();
+    fireEvent.click(screen.getByRole("button", { name: "메뉴" }));
+    const opened = await screen.findByRole("dialog", { name: "사이드바" });
+    expect(within(opened).getByRole("navigation", { name: "폴더 트리" })).toBeTruthy();
+
+    fireEvent.keyDown(opened, { key: "Escape" });
+    await waitFor(() => expect(drawer()).toBeNull());
+  });
+
+  it("returns to the desktop shell above 760px without remounting the page", () => {
+    const mounts = vi.fn();
+    const Page = () => {
+      React.useEffect(() => mounts(), []);
+      return <p>에디터</p>;
+    };
+    render(
+      <AppShell>
+        <Page />
+      </AppShell>,
+      { wrapper: draftsWrapper() },
+    );
+    expect(tabs()).not.toBeNull();
+
+    resize(false);
+    expect(tabs()).toBeNull();
+    expect(sidebar()).not.toBeNull();
+    expect(panel()).not.toBeNull();
+    expect(mounts).toHaveBeenCalledOnce();
   });
 });
