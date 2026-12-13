@@ -1,25 +1,19 @@
 /**
- * A 태스크's detail, opened from the 태스크 list for editing (issue #12,
- * ADR-0013). It is the same detail a 노트 shows under the 태스크's
- * checkbox, edited the same way: the 노트's extension set, child checkboxes
- * that are 태스크 of their own, and the view rule of ADR-0012. An edit here
- * goes to the 태스크 once typing pauses, and a change made elsewhere shows
- * up here unless this view changed the detail too, in which case this view
- * wins, as a 노트 does.
+ * A 태스크's detail, opened from the 태스크 list for editing. It is edited
+ * the way a 노트 edits it, by the view rule of ADR-0012 (ADR-0013).
  */
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { useMutation } from "convex/react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
-import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { settle, type Side } from "~/lib/editor/task-sync";
-import { TASK_SYNC_DELAY_MS, useTaskSync } from "../editor/use-task-sync";
+import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
@@ -75,21 +69,9 @@ function useDetailSync(editor: Editor | null, taskId: Id<"tasks">, detail: strin
 
   useEffect(() => {
     if (!editor) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (editor.view.composing) schedule();
-        else sync.current(editor);
-      }, TASK_SYNC_DELAY_MS);
-    };
-    const onUpdate = ({ transaction }: { transaction: Transaction }) => {
-      if (!transaction.getMeta(OWN_CHANGE)) schedule();
-    };
-    editor.on("update", onUpdate);
+    const stop = whenTypingPauses(editor, OWN_CHANGE, () => sync.current(editor));
     return () => {
-      clearTimeout(timer);
-      editor.off("update", onUpdate);
+      stop();
       sync.current(editor, true);
     };
   }, [editor]);
