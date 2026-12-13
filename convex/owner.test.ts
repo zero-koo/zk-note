@@ -232,6 +232,11 @@ describe("the wrapper is structural, not a convention", () => {
       "./noteDoc.ts",
       "./notes.ts",
       "./owner.ts",
+      // The ⌘K palette's read (issue #48).
+      "./search.ts",
+      // searchTerms.ts declares no functions — it reads a search query, for
+      // search.ts and for the palette's rows.
+      "./searchTerms.ts",
       "./tasks.ts",
       // tree.ts is the 사이드바 트리 read model (issue #7).
       "./tree.ts",
