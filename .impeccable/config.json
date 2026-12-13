@@ -29,6 +29,15 @@
         ],
         "createdAt": "2026-12-13T16:09:06.392Z",
         "reason": "brand name inherits --color-foreground via light-dark(); detector cannot resolve light-dark() and reads black"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "hahmlet",
+        "files": [
+          "design/comps/b-diary/index.html"
+        ],
+        "createdAt": "2026-12-13T16:10:01.071Z",
+        "reason": "B 는 채택되지 않은 비교 시안이라 자기 글꼴을 그대로 기록으로 남긴다; 제품 기준은 d-final/DESIGN.md"
       }
     ]
   }
