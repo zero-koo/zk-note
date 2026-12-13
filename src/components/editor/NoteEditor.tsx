@@ -19,6 +19,7 @@ import { createAutosave, type AutosaveStatus } from "~/lib/editor/autosave";
 import { linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
+import { useTaskSync } from "./task-sync";
 
 interface LinkRefs {
   ids: string[];
@@ -97,6 +98,8 @@ function LoadedNoteEditor({
       autosave.change({ content: getMarkdown(editor) });
     },
   });
+
+  useTaskSync(editor, note._id);
 
   const targets = useQuery(
     api.notes.linkTargets,
