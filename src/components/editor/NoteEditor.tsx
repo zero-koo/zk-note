@@ -16,9 +16,16 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { getMarkdown, noteExtensions } from "~/lib/editor/extensions";
 import { createAutosave, type AutosaveStatus } from "~/lib/editor/autosave";
-import { linkedNoteIds, syncLinkNames } from "~/lib/editor/wiki-link";
+import { linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
+
+interface LinkRefs {
+  ids: string[];
+  names: string[];
+}
+const NO_LINKS = JSON.stringify({ ids: [], names: [] } satisfies LinkRefs);
+type EditorDoc = Parameters<typeof linkedNoteIds>[0];
 
 interface NoteEditorProps {
   noteId: Id<"notes">;
@@ -68,10 +75,13 @@ function LoadedNoteEditor({
       picker: picker.render,
     }),
   );
-  // Which 노트 the body links to, kept as a joined key so an edit that
-  // leaves the set alone does not restart the title subscription.
-  const [linkKey, setLinkKey] = useState("");
-  const noteIds = useMemo(() => (linkKey ? linkKey.split(" ") : []), [linkKey]);
+  // Which 노트 the body links to and which id-less names it holds, kept as
+  // a serialized key so an edit that leaves both alone does not restart the
+  // subscriptions.
+  const [linkKey, setLinkKey] = useState(NO_LINKS);
+  const refs = useMemo(() => JSON.parse(linkKey) as LinkRefs, [linkKey]);
+  const trackLinks = (doc: EditorDoc) =>
+    setLinkKey(JSON.stringify({ ids: linkedNoteIds(doc), names: unlinkedNames(doc) }));
 
   const editor = useEditor({
     extensions,
@@ -81,23 +91,28 @@ function LoadedNoteEditor({
     editorProps: {
       attributes: { class: "note-body", "aria-label": "노트 본문" },
     },
-    onCreate: ({ editor }) => setLinkKey(linkedNoteIds(editor.state.doc).join(" ")),
+    onCreate: ({ editor }) => trackLinks(editor.state.doc),
     onUpdate: ({ editor }) => {
-      setLinkKey(linkedNoteIds(editor.state.doc).join(" "));
+      trackLinks(editor.state.doc);
       autosave.change({ content: getMarkdown(editor) });
     },
   });
 
   const targets = useQuery(
     api.notes.linkTargets,
-    noteIds.length > 0 ? { noteIds } : "skip",
+    refs.ids.length > 0 ? { noteIds: refs.ids } : "skip",
+  );
+  const matches = useQuery(
+    api.notes.resolveTitles,
+    refs.names.length > 0 ? { titles: refs.names } : "skip",
   );
   const links = useMemo<NoteLinks>(
     () => ({
       titles: new Map((targets ?? []).map((t) => [t.noteId, t.title])),
+      matches: new Map((matches ?? []).map((m) => [m.title, m.noteId])),
       open: (id) => onOpenNote(id as Id<"notes">),
     }),
-    [targets, onOpenNote],
+    [targets, matches, onOpenNote],
   );
 
   // A renamed target renames the link in the markdown too (ADR-0011). The

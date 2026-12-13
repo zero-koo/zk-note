@@ -176,6 +176,23 @@ describe("노트 링크 — 이름 + 숨은 노트 id (ADR-0011)", () => {
     expect(result.output.trimEnd()).toBe(markdown);
   });
 
+  it("keeps a link inside a later paragraph in that paragraph", () => {
+    // The serializer once wrote the previous paragraph's blank line in front
+    // of the link, splitting "뒤 문단의" from its link and gluing it onto the
+    // paragraph before.
+    const markdown = [
+      "앞 문단의 [[가]]<!-- note:a1 -->",
+      "",
+      "뒤 문단의 [[나]]<!-- note:b2 --> 와 [[다]]",
+      "",
+      "끝 문단",
+    ].join("\n");
+    const result = roundTrip(markdown);
+
+    expect(result.output.trimEnd()).toBe(markdown);
+    expect(verdict(result)).toBe("보존");
+  });
+
   it("still reads a link without an id, as one not tied to a 노트", () => {
     const result = roundTrip("[[회의록]] 참고.");
 

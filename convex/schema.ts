@@ -77,6 +77,8 @@ export default defineSchema({
     .index("by_folder", ["userId", "folderId"])
     .index("by_daily_date", ["userId", "isDailyNote", "dailyNoteDate"])
     .index("by_updated", ["userId", "updatedAt"])
+    // An id-less 노트 link is tied to the one 노트 with exactly its title (ADR-0011).
+    .index("by_title", ["userId", "title"])
     .searchIndex("search_notes", {
       searchField: "content",
       filterFields: ["userId", "tags"],

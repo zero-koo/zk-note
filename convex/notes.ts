@@ -214,3 +214,26 @@ export const linkTargets = ownerQuery({
     );
   },
 });
+
+/**
+ * For each name of an id-less 노트 link, the one 노트 with exactly that
+ * title, or `null` when there is none or more than one — a name that fits two
+ * 노트 says nothing about which was meant (ADR-0011).
+ */
+export const resolveTitles = ownerQuery({
+  args: { titles: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const titles = [...new Set(args.titles)].slice(0, LIST_LIMIT);
+    return await Promise.all(
+      titles.map(async (title) => {
+        const matches = await ctx.db
+          .query("notes")
+          .withIndex("by_title", (q) =>
+            q.eq("userId", ctx.owner._id).eq("title", title),
+          )
+          .take(2);
+        return { title, noteId: matches.length === 1 ? matches[0]._id : null };
+      }),
+    );
+  },
+});

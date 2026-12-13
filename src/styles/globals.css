@@ -119,8 +119,10 @@
   }
   .note-body th { background: var(--color-surface-subtle); font-weight: 600; }
   .note-body .wiki-link { color: var(--color-accent); }
-  .note-body .wiki-link[data-link-state="linked"] { cursor: pointer; }
-  .note-body .wiki-link[data-link-state="linked"]:hover { text-decoration: underline; }
+  .note-body .wiki-link[data-link-state="linked"],
+  .note-body .wiki-link[data-link-state="matched"] { cursor: pointer; }
+  .note-body .wiki-link[data-link-state="linked"]:hover,
+  .note-body .wiki-link[data-link-state="matched"]:hover { text-decoration: underline; }
   .note-body .wiki-link[data-link-state="unlinked"] {
     color: var(--color-muted);
     text-decoration: underline dotted;

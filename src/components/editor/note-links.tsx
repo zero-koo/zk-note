@@ -1,7 +1,8 @@
 /**
  * What a 노트 link needs from the screen around the editor: its target's
- * current title, and a way to open it. Node views render inside the editor,
- * so they reach this through context rather than props.
+ * current title, the 노트 an id-less link's name points at, and a way to open
+ * a 노트. Node views render inside the editor, so they reach this through
+ * context rather than props.
  */
 
 import { createContext, useContext, type MouseEvent, type ReactElement } from "react";
@@ -11,36 +12,55 @@ import type { WikiLinkAttrs } from "~/lib/editor/wiki-link";
 export interface NoteLinks {
   /** Linked id → current title, or null when the target is gone. Absent = not looked up yet. */
   titles: ReadonlyMap<string, string | null>;
+  /** Id-less link name → the one 노트 with exactly that title, or null. Absent = not looked up yet. */
+  matches: ReadonlyMap<string, string | null>;
   open: (noteId: string) => void;
 }
 
 export const NoteLinksContext = createContext<NoteLinks>({
   titles: new Map(),
+  matches: new Map(),
   open: () => {},
 });
 
-type LinkState = "linked" | "broken" | "unlinked" | "loading";
+/**
+ * - linked: has an id whose 노트 exists. Click opens it.
+ * - matched: no id, but exactly one 노트 has its name. Click ties the link to
+ *   that 노트 — the id is saved from then on — and opens it.
+ * - broken: has an id whose 노트 is gone.
+ * - unlinked: no id, and no single 노트 has its name.
+ * - loading: not looked up yet.
+ */
+type LinkState = "linked" | "matched" | "broken" | "unlinked" | "loading";
 
-function linkState(noteId: string | null, titles: NoteLinks["titles"]): LinkState {
-  if (noteId === null) return "unlinked";
-  if (!titles.has(noteId)) return "loading";
-  return titles.get(noteId) === null ? "broken" : "linked";
+function linkState(attrs: WikiLinkAttrs, links: NoteLinks): LinkState {
+  const { noteId, target } = attrs;
+  if (noteId === null) {
+    if (!links.matches.has(target)) return "loading";
+    return links.matches.get(target) ? "matched" : "unlinked";
+  }
+  if (!links.titles.has(noteId)) return "loading";
+  return links.titles.get(noteId) === null ? "broken" : "linked";
 }
 
 const LINK_HINT: Record<LinkState, string | undefined> = {
   linked: undefined,
   loading: undefined,
+  matched: undefined,
   broken: "연결된 노트가 지워졌습니다",
-  unlinked: "어떤 노트와도 연결되지 않은 링크입니다",
+  unlinked: "이 이름의 노트가 없거나 여러 개라 연결할 수 없습니다. [[ 로 노트를 골라 링크를 다시 넣어 주세요",
 };
 
-export function WikiLinkView({ node }: ReactNodeViewProps): ReactElement {
-  const { titles, open } = useContext(NoteLinksContext);
-  const { target, noteId } = node.attrs as WikiLinkAttrs;
-  const state = linkState(noteId, titles);
+export function WikiLinkView({ node, updateAttributes }: ReactNodeViewProps): ReactElement {
+  const links = useContext(NoteLinksContext);
+  const attrs = node.attrs as WikiLinkAttrs;
+  const state = linkState(attrs, links);
   // The name in the node trails a rename until the sync lands; the title
   // from the query is the current one.
-  const shown = (noteId && titles.get(noteId)) || target;
+  const shown = (attrs.noteId && links.titles.get(attrs.noteId)) || attrs.target;
+
+  const target =
+    state === "linked" ? attrs.noteId : state === "matched" ? links.matches.get(attrs.target) : null;
 
   return (
     <NodeViewWrapper
@@ -48,11 +68,12 @@ export function WikiLinkView({ node }: ReactNodeViewProps): ReactElement {
       className="wiki-link"
       data-link-state={state}
       title={LINK_HINT[state]}
-      role={state === "linked" ? "link" : undefined}
+      role={target ? "link" : undefined}
       onClick={(event: MouseEvent) => {
-        if (state !== "linked" || !noteId) return;
+        if (!target) return;
         event.preventDefault();
-        open(noteId);
+        if (state === "matched") updateAttributes({ noteId: target });
+        links.open(target);
       }}
     >
       [[{shown}]]

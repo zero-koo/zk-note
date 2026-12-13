@@ -24,6 +24,7 @@ export interface MarkdownIt {
 
 export interface MarkdownSerializerState {
   write: (content: string) => void;
+  text: (text: string, escape?: boolean) => void;
   renderInline: (parent: ProseMirrorNode) => void;
   render: (node: ProseMirrorNode, parent: ProseMirrorNode, index: number) => void;
   closeBlock: (node: ProseMirrorNode) => void;

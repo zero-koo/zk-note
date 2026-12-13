@@ -56,6 +56,8 @@ let openNote: Mock<(noteId: Id<"notes">) => void>;
 interface Backend {
   /** linkTargets' answer: id → current title, null when deleted. */
   titles?: Record<string, string | null>;
+  /** resolveTitles' answer: exact title → the one 노트 with it. */
+  byTitle?: Record<string, string>;
   /** searchTitles' answer, whatever the query. */
   candidates?: Array<{ _id: string; title: string }>;
 }
@@ -71,6 +73,11 @@ function serve(doc: Doc<"notes"> | undefined, backend: Backend = {}) {
         return (args as { noteIds: string[] }).noteIds.map((noteId) => ({
           noteId,
           title: backend.titles?.[noteId] ?? null,
+        }));
+      case "notes:resolveTitles":
+        return (args as { titles: string[] }).titles.map((title) => ({
+          title,
+          noteId: backend.byTitle?.[title] ?? null,
         }));
       case "notes:searchTitles":
         return backend.candidates ?? [];
@@ -112,7 +119,9 @@ describe("<NoteEditor />", () => {
 
     const root = await screen.findByLabelText("노트 본문");
     expect(root.querySelector('ul[data-type="taskList"] > li[data-task-id="abc123"]')).toBeTruthy();
-    expect(root.querySelector('[data-link-state="unlinked"]')?.textContent).toBe("[[회의록]]");
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-link-state="unlinked"]')?.textContent).toBe("[[회의록]]"),
+    );
     expect(root.querySelector('img[src="https://example.convex.cloud/storage/abc"]')).toBeTruthy();
     expect(root.querySelector("table")).toBeTruthy();
     expect((screen.getByLabelText("노트 제목") as HTMLInputElement).value).toBe("회의");
@@ -243,14 +252,34 @@ describe("노트 링크", () => {
     expect(openNote).not.toHaveBeenCalled();
   });
 
-  it("marks a link without an id as not linked", async () => {
+  it("marks a link without an id as not linked when no single 노트 has its name, and does not follow it", async () => {
     serve(note("[[손으로 쓴 링크]]"));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
     const root = await screen.findByLabelText("노트 본문");
-    await vi.waitFor(() =>
-      expect(root.querySelector('[data-link-state="unlinked"]')).toBeTruthy(),
-    );
+    const link = await vi.waitFor(() => {
+      const found = root.querySelector('[data-link-state="unlinked"]');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    fireEvent.click(link);
+    expect(openNote).not.toHaveBeenCalled();
+  });
+
+  it("follows a link without an id to the one 노트 with its name, and saves the id from then on", async () => {
+    serve(note("[[안녕하세요]] 와 [[없는 노트]]"), {
+      byTitle: { 안녕하세요: "h1" },
+      titles: { h1: "안녕하세요" },
+    });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    const link = await screen.findByRole("link");
+    expect(link.textContent).toBe("[[안녕하세요]]");
+    fireEvent.click(link);
+    expect(openNote).toHaveBeenCalledWith("h1");
+
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(savedContent()?.trimEnd()).toBe("[[안녕하세요]]<!-- note:h1 --> 와 [[없는 노트]]");
   });
 
   it("opens a picker on [[ and links the chosen 노트 by id", async () => {

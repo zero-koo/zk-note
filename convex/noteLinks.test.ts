@@ -70,3 +70,29 @@ describe("notes.linkTargets", () => {
     ]);
   });
 });
+
+describe("notes.resolveTitles", () => {
+  it("ties a name to the one 노트 with exactly that title", async () => {
+    const { t, asMe, them } = await twoOwners();
+    await seedNote(t, them, { title: "안녕하세요" });
+    const mine = await asMe.mutation(api.notes.create, { title: "안녕하세요", content: "" });
+    await asMe.mutation(api.notes.create, { title: "안녕하세요 2", content: "" });
+
+    const resolved = await asMe.query(api.notes.resolveTitles, { titles: ["안녕하세요"] });
+
+    expect(resolved).toEqual([{ title: "안녕하세요", noteId: mine }]);
+  });
+
+  it("answers null for a name with no 노트 or with two", async () => {
+    const { asMe } = await twoOwners();
+    await asMe.mutation(api.notes.create, { title: "겹침", content: "" });
+    await asMe.mutation(api.notes.create, { title: "겹침", content: "" });
+
+    const resolved = await asMe.query(api.notes.resolveTitles, { titles: ["겹침", "없는 노트"] });
+
+    expect(resolved).toEqual([
+      { title: "겹침", noteId: null },
+      { title: "없는 노트", noteId: null },
+    ]);
+  });
+});

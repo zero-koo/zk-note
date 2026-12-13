@@ -131,8 +131,11 @@ export const WikiLink = Node.create<WikiLinkOptions>({
       markdown: {
         serialize(state: MarkdownSerializerState, node: ProseMirrorNode) {
           const { target, noteId } = node.attrs as WikiLinkAttrs;
-          state.write(`[[${linkName(target)}]]`);
-          if (noteId) state.write(`<!-- note:${noteId} -->`);
+          // text(…, false), not write(): inside a paragraph the serializer
+          // buffers inline output, and write() flushes the previous block's
+          // pending blank line into that buffer — the break would land in
+          // front of this link instead of before the paragraph.
+          state.text(`[[${linkName(target)}]]${noteId ? `<!-- note:${noteId} -->` : ""}`, false);
         },
         parse: {
           setup(md: MarkdownIt) {
@@ -223,6 +226,15 @@ export function linkedNoteIds(doc: ProseMirrorNode): string[] {
     if (node.type.name === "wikiLink" && node.attrs.noteId) ids.add(node.attrs.noteId);
   });
   return [...ids];
+}
+
+/** The names of links not tied to a 노트, without repeats, in document order. */
+export function unlinkedNames(doc: ProseMirrorNode): string[] {
+  const names = new Set<string>();
+  doc.descendants((node) => {
+    if (node.type.name === "wikiLink" && !node.attrs.noteId) names.add(node.attrs.target);
+  });
+  return [...names];
 }
 
 /**
