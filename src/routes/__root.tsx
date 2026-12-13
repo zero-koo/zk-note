@@ -10,6 +10,8 @@ import { PlatformProvider } from "~/lib/platform";
 import { AuthGate } from "~/components/auth/AuthGate";
 import { AppShell } from "~/components/layout/AppShell";
 import { UpdatePrompt } from "~/components/UpdatePrompt";
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+import "@fontsource-variable/jetbrains-mono";
 import "../styles/globals.css";
 
 export const Route = createRootRoute({

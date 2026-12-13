@@ -100,7 +100,7 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
     <div
       role="listbox"
       aria-label="링크할 노트"
-      className="fixed z-50 min-w-64 max-w-96 overflow-hidden rounded-md border border-border bg-surface text-sm shadow-lg"
+      className="fixed z-50 min-w-64 max-w-96 overflow-hidden rounded-md border border-border bg-surface text-sm shadow-popover"
       style={style}
     >
       {results === undefined ? (
@@ -115,7 +115,7 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
             role="option"
             aria-selected={i === active}
             className={`block w-full truncate px-3 py-1.5 text-left ${
-              i === active ? "bg-accent-subtle" : "hover:bg-surface-subtle"
+              i === active ? "bg-accent-subtle" : "hover:bg-hover"
             }`}
             // Keep focus in the editor so the command lands at the caret.
             onMouseDown={(e) => e.preventDefault()}

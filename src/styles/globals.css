@@ -1,50 +1,51 @@
 @import "tailwindcss";
 
 /* ─── Design tokens ───────────────────────────────────────────────────────
- * Semantic tokens promoted into Tailwind's @theme so they generate
- * utilities (bg-surface, text-muted, border-strong, …). Each value is
- * defined ONCE via light-dark() — the browser picks the side from
- * color-scheme, so there is no duplicated dark-mode block. A future theme
- * toggle only has to set .dark / .light (see below).
+ * DESIGN.md 「Colors › 구현」. Each value is one light-dark() pair; the
+ * browser picks the side from the OS via color-scheme, so dark mode needs no
+ * JS and no class toggle.
  */
 @theme {
-  --color-surface: light-dark(#ffffff, #111827);
-  --color-surface-subtle: light-dark(#f9fafb, #1f2937);
-  --color-surface-muted: light-dark(#f3f4f6, #374151);
+  --color-canvas: light-dark(#FFFFFF, #17181C);
+  --color-sidebar: light-dark(#F7F7F8, #131417);
+  --color-surface: light-dark(#FFFFFF, #1F2025);
+  --color-foreground: light-dark(#1A1B1F, #E8E9EC);
+  --color-muted: light-dark(#5F6169, #A0A2AA);
+  --color-subtle: light-dark(#6F717A, #8A8C95);
+  --color-border: light-dark(#ECECEF, #26272D);
+  --color-border-strong: light-dark(#DCDDE1, #33353C);
+  --color-hover: light-dark(#EFEFF2, #24252B);
+  --color-selected: light-dark(#E8E8EC, #2B2C33);
+  --color-accent: light-dark(#2563EB, #60A5FA);
+  --color-accent-fg: light-dark(#1D4FD8, #93C2FD);
+  --color-accent-subtle: light-dark(#E8F0FE, #172B4D);
+  --color-on-accent: light-dark(#FFFFFF, #0B1220);
+  --color-warning: light-dark(#C2410C, #F59E6B);
+  --color-success: light-dark(#15803D, #6EE7A0);
+  --color-danger: light-dark(#DC2626, #F87171);
+  --color-code-bg: light-dark(#F4F4F6, #212228);
+  --color-selection: light-dark(#C9DBFD, #1E3A6E);
+  --color-syntax-keyword: light-dark(#B4235A, #F38BB3);
+  --color-syntax-string: light-dark(#0F7B6C, #5FD3C0);
 
-  --color-border: light-dark(#e5e7eb, #374151);
-  --color-border-strong: light-dark(#d1d5db, #4b5563);
+  --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
 
-  --color-foreground: light-dark(#111827, #f9fafb);
-  --color-muted: light-dark(#6b7280, #9ca3af);
-  --color-subtle: light-dark(#9ca3af, #6b7280);
-
-  --color-accent: light-dark(#2563eb, #3b82f6);
-  --color-accent-hover: light-dark(#1d4ed8, #2563eb);
-  --color-accent-subtle: light-dark(#eff6ff, #1e3a5f);
-
-  --color-sidebar: light-dark(#f9fafb, #1f2937);
-
-  --color-danger: light-dark(#dc2626, #f87171);
-
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  --radius-2xs: 2px;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --shadow-segment: 0 1px 2px rgb(0 0 0 / .08);
+  --shadow-popover: 0 16px 40px -12px rgb(15 15 30 / .25), 0 2px 6px rgb(15 15 30 / .06);
 }
 
-/* Layout constants (not colors — plain custom properties, no utilities). */
 :root {
-  --sidebar-width: 260px;
-  --panel-width: 280px;
-
-  /* Follow the OS by default; .dark / .light below override for a toggle. */
+  --sidebar-width: 248px;
+  --panel-width: 272px;
+  --editor-measure: 700px;
   color-scheme: light dark;
-}
-
-.dark {
-  color-scheme: dark;
-}
-.light {
-  color-scheme: light;
 }
 
 /* ─── Base ────────────────────────────────────────────────────────────────
@@ -54,15 +55,28 @@
   html,
   body {
     height: 100%;
-    background-color: var(--color-surface);
+    background-color: var(--color-canvas);
     color: var(--color-foreground);
     font-size: 15px;
     line-height: 1.6;
+    accent-color: var(--color-accent);
     -webkit-font-smoothing: antialiased;
   }
 
   #app-root {
     height: 100%;
+  }
+
+  /* Tailwind v4 borders default to currentColor; bare `border` utilities
+   * should draw the 선 token instead. */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+
+  ::selection {
+    background-color: var(--color-selection);
   }
 }
 
@@ -116,7 +130,7 @@
     inset: 0.3em auto 0.3em 0;
     width: 8em;
     border-radius: 0.25em;
-    background: var(--color-surface-muted);
+    background: var(--color-hover);
   }
   .note-body blockquote {
     border-left: 3px solid var(--color-border-strong);
@@ -125,20 +139,20 @@
   }
   .note-body code {
     font-family: var(--font-mono);
-    background: var(--color-surface-muted);
+    background: var(--color-code-bg);
     border-radius: 4px;
     padding: 0.1em 0.3em;
   }
   .note-body pre {
     font-family: var(--font-mono);
-    background: var(--color-surface-subtle);
+    background: var(--color-code-bg);
     border: 1px solid var(--color-border);
     border-radius: 6px;
     padding: 0.75em 1em;
     overflow-x: auto;
   }
   .note-body pre code { background: none; padding: 0; }
-  .note-body a { color: var(--color-accent); text-decoration: underline; }
+  .note-body a { color: var(--color-accent-fg); text-decoration: underline; }
   .note-body img { max-width: 100%; }
   .note-body table { border-collapse: collapse; }
   .note-body th,
@@ -146,8 +160,8 @@
     border: 1px solid var(--color-border-strong);
     padding: 0.25em 0.75em;
   }
-  .note-body th { background: var(--color-surface-subtle); font-weight: 600; }
-  .note-body .wiki-link { color: var(--color-accent); }
+  .note-body th { background: var(--color-sidebar); font-weight: 600; }
+  .note-body .wiki-link { color: var(--color-accent-fg); }
   .note-body .wiki-link[data-link-state="linked"],
   .note-body .wiki-link[data-link-state="matched"] { cursor: pointer; }
   .note-body .wiki-link[data-link-state="linked"]:hover,

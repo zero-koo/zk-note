@@ -18,7 +18,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       >
         <Link
           to="/tasks"
-          className="px-3 py-2 text-sm font-semibold hover:bg-surface-muted"
+          className="px-3 py-2 text-sm font-semibold hover:bg-hover"
           activeProps={{ className: "bg-accent-subtle" }}
         >
           태스크
