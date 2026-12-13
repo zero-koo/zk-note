@@ -33,6 +33,13 @@ function headless(): Editor {
   return editor;
 }
 
+/** The shared headless editor, loaded with `markdown`. */
+export function load(markdown: string): Editor {
+  const e = headless();
+  e.commands.setContent(markdown);
+  return e;
+}
+
 export function roundTrip(markdown: string): RoundTrip {
   try {
     const e = headless();

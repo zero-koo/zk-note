@@ -9,15 +9,24 @@
  * it is REQUIREMENTS §10-9's work, not this component's.
  */
 
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { getMarkdown, noteExtensions } from "~/lib/editor/extensions";
 import { createAutosave, type AutosaveStatus } from "~/lib/editor/autosave";
+import { linkedNoteIds, syncLinkNames } from "~/lib/editor/wiki-link";
+import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
+import { LinkPicker, createLinkPicker } from "./LinkPicker";
 
-export function NoteEditor({ noteId }: { noteId: Id<"notes"> }): ReactElement {
+interface NoteEditorProps {
+  noteId: Id<"notes">;
+  /** Follow a 노트 link. The screen decides what opening a 노트 means. */
+  onOpenNote: (noteId: Id<"notes">) => void;
+}
+
+export function NoteEditor({ noteId, onOpenNote }: NoteEditorProps): ReactElement {
   const note = useQuery(api.notes.get, { noteId });
 
   if (note === undefined) {
@@ -25,7 +34,7 @@ export function NoteEditor({ noteId }: { noteId: Id<"notes"> }): ReactElement {
   }
   // Keyed so that moving to another 노트 starts a fresh editor and autosave —
   // the previous one flushes on unmount and cannot save into the new 노트.
-  return <LoadedNoteEditor key={note._id} note={note} />;
+  return <LoadedNoteEditor key={note._id} note={note} onOpenNote={onOpenNote} />;
 }
 
 const STATUS_LABEL: Record<AutosaveStatus, string> = {
@@ -35,7 +44,13 @@ const STATUS_LABEL: Record<AutosaveStatus, string> = {
   error: "저장 실패 — 다음 편집 때 다시 시도합니다",
 };
 
-function LoadedNoteEditor({ note }: { note: Doc<"notes"> }): ReactElement {
+function LoadedNoteEditor({
+  note,
+  onOpenNote,
+}: {
+  note: Doc<"notes">;
+  onOpenNote: NoteEditorProps["onOpenNote"];
+}): ReactElement {
   const update = useMutation(api.notes.update);
   const [status, setStatus] = useState<AutosaveStatus>("saved");
 
@@ -46,18 +61,50 @@ function LoadedNoteEditor({ note }: { note: Doc<"notes"> }): ReactElement {
     }),
   );
 
+  const [picker] = useState(createLinkPicker);
+  const [extensions] = useState(() =>
+    noteExtensions({
+      nodeView: ReactNodeViewRenderer(WikiLinkView),
+      picker: picker.render,
+    }),
+  );
+  // Which 노트 the body links to, kept as a joined key so an edit that
+  // leaves the set alone does not restart the title subscription.
+  const [linkKey, setLinkKey] = useState("");
+  const noteIds = useMemo(() => (linkKey ? linkKey.split(" ") : []), [linkKey]);
+
   const editor = useEditor({
-    extensions: noteExtensions(),
+    extensions,
     content: note.content,
     // SPA shell is prerendered (vite.config.ts); the editor only exists in the browser.
     immediatelyRender: false,
     editorProps: {
       attributes: { class: "note-body", "aria-label": "노트 본문" },
     },
+    onCreate: ({ editor }) => setLinkKey(linkedNoteIds(editor.state.doc).join(" ")),
     onUpdate: ({ editor }) => {
+      setLinkKey(linkedNoteIds(editor.state.doc).join(" "));
       autosave.change({ content: getMarkdown(editor) });
     },
   });
+
+  const targets = useQuery(
+    api.notes.linkTargets,
+    noteIds.length > 0 ? { noteIds } : "skip",
+  );
+  const links = useMemo<NoteLinks>(
+    () => ({
+      titles: new Map((targets ?? []).map((t) => [t.noteId, t.title])),
+      open: (id) => onOpenNote(id as Id<"notes">),
+    }),
+    [targets, onOpenNote],
+  );
+
+  // A renamed target renames the link in the markdown too (ADR-0011). The
+  // rewrite is an edit like any other, so autosave picks it up.
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) syncLinkNames(editor, links.titles);
+  }, [editor, links]);
 
   // Leaving the 노트 (navigation or unmount) saves what is pending rather than
   // waiting out the debounce.
@@ -97,7 +144,10 @@ function LoadedNoteEditor({ note }: { note: Doc<"notes"> }): ReactElement {
           {STATUS_LABEL[status]}
         </span>
       </header>
-      <EditorContent editor={editor} />
+      <NoteLinksContext.Provider value={links}>
+        <EditorContent editor={editor} />
+      </NoteLinksContext.Provider>
+      <LinkPicker bridge={picker} />
     </article>
   );
 }

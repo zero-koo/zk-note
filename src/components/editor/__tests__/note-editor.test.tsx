@@ -4,11 +4,12 @@
  * matters to the 사용자 — open, edit, save, open again — runs through the
  * real editor and extension set; only Convex is replaced.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { render, screen, cleanup, act, fireEvent } from "@testing-library/react";
 import React from "react";
 import type { Editor } from "@tiptap/core";
 import { useMutation, useQuery } from "convex/react";
+import { getFunctionName } from "convex/server";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { NoteEditor } from "../NoteEditor";
 import { getMarkdown } from "~/lib/editor/extensions";
@@ -50,9 +51,33 @@ function note(content: string, title = "회의"): Doc<"notes"> {
 }
 
 let update: ReturnType<typeof vi.fn>;
+let openNote: Mock<(noteId: Id<"notes">) => void>;
 
-function serve(doc: Doc<"notes"> | undefined) {
-  vi.mocked(useQuery).mockReturnValue(doc as never);
+interface Backend {
+  /** linkTargets' answer: id → current title, null when deleted. */
+  titles?: Record<string, string | null>;
+  /** searchTitles' answer, whatever the query. */
+  candidates?: Array<{ _id: string; title: string }>;
+}
+
+/** Answer each query the screen makes, by function name. */
+function serve(doc: Doc<"notes"> | undefined, backend: Backend = {}) {
+  vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
+    if (args === "skip") return undefined;
+    switch (getFunctionName(ref)) {
+      case "notes:get":
+        return doc;
+      case "notes:linkTargets":
+        return (args as { noteIds: string[] }).noteIds.map((noteId) => ({
+          noteId,
+          title: backend.titles?.[noteId] ?? null,
+        }));
+      case "notes:searchTitles":
+        return backend.candidates ?? [];
+      default:
+        throw new Error(`unexpected query ${getFunctionName(ref)}`);
+    }
+  }) as never);
 }
 
 /** TipTap hangs the editor instance on its root element. */
@@ -64,6 +89,7 @@ async function editorInstance(): Promise<Editor> {
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   update = vi.fn().mockResolvedValue(null);
+  openNote = vi.fn();
   vi.mocked(useMutation).mockReturnValue(update as never);
 });
 afterEach(() => {
@@ -75,18 +101,18 @@ afterEach(() => {
 describe("<NoteEditor />", () => {
   it("shows a loading line until the 노트 arrives", () => {
     serve(undefined);
-    render(<NoteEditor noteId={NOTE_ID} />);
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
     expect(screen.getByText("불러오는 중…")).toBeTruthy();
   });
 
   it("opens the 노트's markdown with 태스크, 위키링크, 이미지 and 표 intact", async () => {
     serve(note(BODY));
-    render(<NoteEditor noteId={NOTE_ID} />);
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
     const root = await screen.findByLabelText("노트 본문");
     expect(root.querySelector('ul[data-type="taskList"] > li[data-task-id="abc123"]')).toBeTruthy();
-    expect(root.querySelector('[data-wiki-link][data-target="회의록"]')).toBeTruthy();
+    expect(root.querySelector('[data-link-state="unlinked"]')?.textContent).toBe("[[회의록]]");
     expect(root.querySelector('img[src="https://example.convex.cloud/storage/abc"]')).toBeTruthy();
     expect(root.querySelector("table")).toBeTruthy();
     expect((screen.getByLabelText("노트 제목") as HTMLInputElement).value).toBe("회의");
@@ -94,7 +120,7 @@ describe("<NoteEditor />", () => {
 
   it("does not save just because the 노트 was opened", async () => {
     serve(note(BODY));
-    render(<NoteEditor noteId={NOTE_ID} />);
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await editorInstance();
 
     await act(() => vi.advanceTimersByTimeAsync(2000));
@@ -103,7 +129,7 @@ describe("<NoteEditor />", () => {
 
   it("saves an edit as markdown after the debounce", async () => {
     serve(note(BODY));
-    render(<NoteEditor noteId={NOTE_ID} />);
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
 
     act(() => {
@@ -125,7 +151,7 @@ describe("<NoteEditor />", () => {
 
   it("reopens a saved 노트 with the edit in place", async () => {
     serve(note(BODY));
-    const first = render(<NoteEditor noteId={NOTE_ID} />);
+    const first = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
 
     act(() => {
@@ -136,7 +162,7 @@ describe("<NoteEditor />", () => {
     first.unmount();
 
     serve(note(saved));
-    render(<NoteEditor noteId={NOTE_ID} />);
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const reopened = await editorInstance();
 
     expect(reopened.getText()).toContain("다시 열어도 남는다");
@@ -145,7 +171,7 @@ describe("<NoteEditor />", () => {
 
   it("saves a title change", async () => {
     serve(note(BODY));
-    render(<NoteEditor noteId={NOTE_ID} />);
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await editorInstance();
 
     fireEvent.change(screen.getByLabelText("노트 제목"), { target: { value: "새 제목" } });
@@ -156,7 +182,7 @@ describe("<NoteEditor />", () => {
 
   it("saves pending edits right away when the 노트 is closed", async () => {
     serve(note(BODY));
-    const view = render(<NoteEditor noteId={NOTE_ID} />);
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await editorInstance();
 
     fireEvent.change(screen.getByLabelText("노트 제목"), { target: { value: "닫기 직전" } });
@@ -168,15 +194,131 @@ describe("<NoteEditor />", () => {
 
   it("does not reset the editor when the live query echoes a save", async () => {
     serve(note(BODY));
-    const view = render(<NoteEditor noteId={NOTE_ID} />);
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
 
     act(() => {
       editor.commands.insertContentAt(editor.state.doc.content.size, "<p>입력 중</p>");
     });
     serve(note("서버가 돌려준 옛 본문"));
-    view.rerender(<NoteEditor noteId={NOTE_ID} />);
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
     expect((await editorInstance()).getText()).toContain("입력 중");
+  });
+});
+
+describe("노트 링크", () => {
+  const savedContent = () => update.mock.calls.at(-1)?.[0].content as string | undefined;
+
+  it("shows a link by its target's current title and opens the target on click", async () => {
+    serve(note("[[옛 이름]]<!-- note:a1 --> 참고"), { titles: { a1: "새 이름" } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    const link = await screen.findByRole("link");
+    expect(link.textContent).toBe("[[새 이름]]");
+
+    fireEvent.click(link);
+    expect(openNote).toHaveBeenCalledWith("a1");
+  });
+
+  it("saves a renamed target's new title into the markdown", async () => {
+    serve(note("[[옛 이름]]<!-- note:a1 --> 참고"), { titles: { a1: "새 이름" } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await screen.findByRole("link");
+
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(savedContent()?.trimEnd()).toBe("[[새 이름]]<!-- note:a1 --> 참고");
+  });
+
+  it("marks a link to a deleted 노트 as broken and does not follow it", async () => {
+    serve(note("[[사라진 노트]]<!-- note:gone -->"), { titles: { gone: null } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    const root = await screen.findByLabelText("노트 본문");
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-link-state="broken"]')?.textContent).toBe("[[사라진 노트]]"),
+    );
+    fireEvent.click(root.querySelector('[data-link-state="broken"]')!);
+    expect(openNote).not.toHaveBeenCalled();
+  });
+
+  it("marks a link without an id as not linked", async () => {
+    serve(note("[[손으로 쓴 링크]]"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    const root = await screen.findByLabelText("노트 본문");
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-link-state="unlinked"]')).toBeTruthy(),
+    );
+  });
+
+  it("opens a picker on [[ and links the chosen 노트 by id", async () => {
+    serve(note(""), {
+      candidates: [
+        { _id: "a1", title: "회의록" },
+        { _id: "b2", title: "회의록" },
+      ],
+    });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    act(() => {
+      editor.chain().focus().insertContent("참고 [[회의").run();
+    });
+    const picker = await screen.findByRole("listbox", { name: "링크할 노트" });
+    const options = await vi.waitFor(() => {
+      const found = picker.querySelectorAll('[role="option"]');
+      expect(found).toHaveLength(2);
+      return found;
+    });
+
+    fireEvent.click(options[1]);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(savedContent()?.trimEnd()).toBe("참고 [[회의록]]<!-- note:b2 -->");
+  });
+
+  it("moves through the picker with the arrow keys and links with Enter", async () => {
+    serve(note(""), {
+      candidates: [
+        { _id: "a1", title: "가" },
+        { _id: "b2", title: "나" },
+      ],
+    });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    act(() => {
+      editor.chain().focus().insertContent("[[").run();
+    });
+    const picker = await screen.findByRole("listbox", { name: "링크할 노트" });
+    await vi.waitFor(() => expect(picker.querySelectorAll('[role="option"]')).toHaveLength(2));
+
+    const body = screen.getByLabelText("노트 본문");
+    fireEvent.keyDown(body, { key: "ArrowDown" });
+    await vi.waitFor(() =>
+      expect(picker.querySelector('[aria-selected="true"]')?.textContent).toBe("나"),
+    );
+    fireEvent.keyDown(body, { key: "Enter" });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(savedContent()?.trimEnd()).toBe("[[나]]<!-- note:b2 -->");
+  });
+
+  it("turns a fully typed [[name]] into an unlinked link instead of escaped text", async () => {
+    serve(note(""));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    act(() => {
+      editor.chain().focus().insertContent("[[손으로]").run();
+      const { from, to } = editor.state.selection;
+      editor.view.someProp("handleTextInput", (f) => f(editor.view, from, to, "]", () => editor.state.tr));
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(savedContent()?.trimEnd()).toBe("[[손으로]]");
   });
 });

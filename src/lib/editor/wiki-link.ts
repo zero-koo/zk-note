@@ -1,70 +1,148 @@
 /**
- * `[[노트이름]]` — a link from one 노트 to another, kept in the markdown as
- * the literal text the 사용자 typed (ADR-0003).
+ * 노트 link. The name stays readable in the markdown and the target's id
+ * rides along hidden, the way a 태스크 carries its id (ADR-0011):
  *
- * Moved from the ADR-0003 prototype (commit 55bb32a) without behavioural
- * change. The one thing that is easy to get wrong here, and that the
- * prototype paid for: tiptap-markdown parses markdown by rendering it to HTML
- * with markdown-it and handing that HTML to TipTap's parser. A markdown-it
- * rule alone produces a token nothing renders, and the link evaporates — the
- * renderer below is what turns the token into a `<span>` TipTap can read
- * back as this node (ADR-0003 함정 2).
+ *   [[회의록]]<!-- note:k57abc -->   linked to a 노트
+ *   [[회의록]]                       written by hand, not linked yet
+ *
+ * The id is what the link points at. The name is a copy of the target's
+ * title, kept current by `syncLinkNames`, so the file still reads sensibly
+ * in any other markdown viewer.
+ *
+ * Parsing follows ADR-0003 함정 2: tiptap-markdown renders markdown to HTML
+ * with markdown-it and parses that HTML, so the inline rule needs a renderer
+ * or the link evaporates. The id comment is consumed by the same rule that
+ * reads the brackets, so a comment only ever belongs to the link right before
+ * it, and code spans and blocks — which inline rules never see — cannot
+ * produce a link at all.
  */
 
-import { Node, mergeAttributes } from "@tiptap/core";
+import { Node, mergeAttributes, nodeInputRule, type Editor } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { NodeViewRenderer } from "@tiptap/core";
+import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
 import type { MarkdownIt, MarkdownSerializerState } from "./markdown-types";
 
-export const WikiLink = Node.create({
+/** What a link node holds. `noteId` is null for a link not tied to a 노트. */
+export interface WikiLinkAttrs {
+  target: string;
+  noteId: string | null;
+}
+
+/** A 노트 the picker offers. */
+export interface LinkCandidate {
+  _id: string;
+  title: string;
+}
+
+/** What may appear in `note:…`: Convex ids, kept narrow so stray comments are not read as one. */
+const NOTE_COMMENT = /^<!-- note:([A-Za-z0-9_-]+) -->/;
+
+/**
+ * A title as it can stand between `[[` and `]]`. Brackets and line breaks
+ * would end the link early on the next parse, so they are dropped; the id,
+ * not the name, says where the link goes.
+ */
+export function linkName(title: string): string {
+  return title.replace(/[[\]\r\n]/g, "");
+}
+
+export interface WikiLinkOptions {
+  /** How a link is drawn in the editor. Absent in headless use (tests). */
+  nodeView: NodeViewRenderer | null;
+  /** The `[[` picker's rendering. Absent in headless use. */
+  picker: SuggestionOptions<LinkCandidate>["render"] | null;
+}
+
+export const WikiLink = Node.create<WikiLinkOptions>({
   name: "wikiLink",
   group: "inline",
   inline: true,
   atom: true,
 
+  addOptions() {
+    return { nodeView: null, picker: null };
+  },
+
   addAttributes() {
     return {
-      target: { default: "" },
+      target: {
+        default: "",
+        parseHTML: (el: HTMLElement) => el.getAttribute("data-target") ?? "",
+        renderHTML: (attrs: Record<string, unknown>) => ({
+          "data-target": String(attrs.target),
+        }),
+      },
+      noteId: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute("data-note-id"),
+        renderHTML: (attrs: Record<string, unknown>) =>
+          attrs.noteId ? { "data-note-id": String(attrs.noteId) } : {},
+      },
     };
   },
 
   parseHTML() {
-    return [
-      {
-        tag: "span[data-wiki-link]",
-        getAttrs: (el: HTMLElement) => ({
-          target: el.getAttribute("data-target") ?? "",
-        }),
-      },
-    ];
+    return [{ tag: "span[data-wiki-link]" }];
   },
 
   renderHTML({ HTMLAttributes, node }) {
     return [
       "span",
-      mergeAttributes(HTMLAttributes, {
-        "data-wiki-link": "",
-        "data-target": node.attrs.target,
-        class: "wiki-link",
-      }),
+      mergeAttributes(HTMLAttributes, { "data-wiki-link": "", class: "wiki-link" }),
       `[[${node.attrs.target}]]`,
+    ];
+  },
+
+  addNodeView() {
+    return this.options.nodeView;
+  },
+
+  addInputRules() {
+    // Typing `[[name]]` out in full, without picking from the list, still
+    // makes a link — an unlinked one, shown as such — instead of text that
+    // the serializer would escape to `\[\[name\]\]`.
+    return [
+      nodeInputRule({
+        // No capture group: with one, nodeInputRule replaces only the group
+        // and leaves the brackets around the new node.
+        find: /\[\[[^[\]\n]+\]\]$/,
+        type: this.type,
+        getAttributes: (match) => ({ target: match[0].slice(2, -2), noteId: null }),
+      }),
+    ];
+  },
+
+  addProseMirrorPlugins() {
+    if (!this.options.picker) return [];
+    return [
+      Suggestion<LinkCandidate>({
+        editor: this.editor,
+        char: "[[",
+        findSuggestionMatch: ({ $position }) => findLinkQuery($position),
+        render: this.options.picker,
+        command: ({ editor, range, props }) => insertLink(editor, range, props),
+      }),
     ];
   },
 
   addStorage() {
     return {
       markdown: {
-        serialize(
-          state: MarkdownSerializerState,
-          node: { attrs: { target: string } },
-        ) {
-          state.write(`[[${node.attrs.target}]]`);
+        serialize(state: MarkdownSerializerState, node: ProseMirrorNode) {
+          const { target, noteId } = node.attrs as WikiLinkAttrs;
+          state.write(`[[${linkName(target)}]]`);
+          if (noteId) state.write(`<!-- note:${noteId} -->`);
         },
         parse: {
           setup(md: MarkdownIt) {
             md.inline.ruler.before("link", "wiki_link", wikiLinkRule);
             md.renderer.rules.wiki_link = (tokens, idx) => {
-              const target = tokens[idx].attrGet?.("target") ?? "";
-              const esc = md.utils.escapeHtml(target);
-              return `<span data-wiki-link data-target="${esc}">[[${esc}]]</span>`;
+              const esc = md.utils.escapeHtml;
+              const target = esc(tokens[idx].attrGet?.("target") ?? "");
+              const noteId = tokens[idx].attrGet?.("noteId");
+              const idAttr = noteId ? ` data-note-id="${esc(noteId)}"` : "";
+              return `<span data-wiki-link data-target="${target}"${idAttr}>[[${target}]]</span>`;
             };
           },
         },
@@ -73,17 +151,16 @@ export const WikiLink = Node.create({
   },
 });
 
-/** markdown-it inline rule: `[[target]]` → a `wiki_link` token. */
+/**
+ * markdown-it inline rule: `[[target]]`, plus the `<!-- note:id -->` right
+ * after it if there is one, → a `wiki_link` token.
+ */
 function wikiLinkRule(
   state: {
     src: string;
     pos: number;
     posMax: number;
-    push: (
-      type: string,
-      tag: string,
-      nesting: number,
-    ) => { attrs?: unknown[][] | null };
+    push: (type: string, tag: string, nesting: number) => { attrs?: unknown[][] | null };
   },
   silent: boolean,
 ): boolean {
@@ -95,13 +172,80 @@ function wikiLinkRule(
   if (close === -1 || close > state.posMax) return false;
 
   const target = state.src.slice(start + 2, close);
-  if (target.includes("[") || target.includes("]") || target.includes("\n"))
-    return false;
+  if (target.includes("[") || target.includes("]") || target.includes("\n")) return false;
+
+  let end = close + 2;
+  const comment = NOTE_COMMENT.exec(state.src.slice(end, state.posMax));
+  if (comment) end += comment[0].length;
 
   if (!silent) {
     const token = state.push("wiki_link", "span", 0);
     token.attrs = [["target", target]];
+    if (comment) token.attrs.push(["noteId", comment[1]]);
   }
-  state.pos = close + 2;
+  state.pos = end;
+  return true;
+}
+
+/**
+ * The `[[query` the cursor is sitting at the end of, if any. A `]` ends it:
+ * from there on the input rule, not the picker, decides.
+ */
+export function findLinkQuery($position: {
+  pos: number;
+  nodeBefore: ProseMirrorNode | null;
+}): { range: { from: number; to: number }; query: string; text: string } | null {
+  const text = $position.nodeBefore?.isText ? ($position.nodeBefore.text ?? "") : "";
+  const match = /\[\[([^[\]\n]*)$/.exec(text);
+  if (!match) return null;
+  const from = $position.pos - match[0].length;
+  return { range: { from, to: $position.pos }, query: match[1], text: match[0] };
+}
+
+/** Replace the typed `[[query` with a link to `note`. */
+export function insertLink(
+  editor: Editor,
+  range: { from: number; to: number },
+  note: LinkCandidate,
+): void {
+  const attrs: WikiLinkAttrs = { target: linkName(note.title), noteId: note._id };
+  editor
+    .chain()
+    .focus()
+    .insertContentAt(range, { type: "wikiLink", attrs })
+    .run();
+}
+
+/** Every linked 노트 id in a document, without repeats, in document order. */
+export function linkedNoteIds(doc: ProseMirrorNode): string[] {
+  const ids = new Set<string>();
+  doc.descendants((node) => {
+    if (node.type.name === "wikiLink" && node.attrs.noteId) ids.add(node.attrs.noteId);
+  });
+  return [...ids];
+}
+
+/**
+ * Rewrite each link's name to its target's current title, so the markdown
+ * follows a rename (ADR-0011). A target that is gone (`null`) or not yet
+ * known (absent) keeps its last name. Not undoable: the 사용자 did not make
+ * this change. Returns whether anything changed.
+ */
+export function syncLinkNames(
+  editor: Editor,
+  titles: ReadonlyMap<string, string | null>,
+): boolean {
+  const { tr } = editor.state;
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name !== "wikiLink" || !node.attrs.noteId) return;
+    const title = titles.get(node.attrs.noteId);
+    if (typeof title !== "string") return;
+    const name = linkName(title);
+    if (name !== node.attrs.target) {
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, target: name });
+    }
+  });
+  if (!tr.docChanged) return false;
+  editor.view.dispatch(tr.setMeta("addToHistory", false));
   return true;
 }

@@ -8,7 +8,7 @@
  */
 
 import type { ReactElement } from "react";
-import { createFileRoute, type ErrorComponentProps } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, type ErrorComponentProps } from "@tanstack/react-router";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { NoteEditor } from "~/components/editor/NoteEditor";
 
@@ -20,10 +20,14 @@ export const Route = createFileRoute("/notes/$noteId")({
 
 function NotePage(): ReactElement {
   const { noteId } = Route.useParams();
+  const navigate = useNavigate();
 
   return (
     <main className="mx-auto max-w-[720px] p-8">
-      <NoteEditor noteId={noteId as Id<"notes">} />
+      <NoteEditor
+        noteId={noteId as Id<"notes">}
+        onOpenNote={(id) => navigate({ to: "/notes/$noteId", params: { noteId: id } })}
+      />
     </main>
   );
 }

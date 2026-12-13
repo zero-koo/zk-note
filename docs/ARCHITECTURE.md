@@ -314,6 +314,9 @@ Node.create({
 ### 5.3 커스텀 WikiLink 명세
 
 ```typescript
+// 실제 구현은 Mark 가 아니라 인라인 atom Node 이고, 직렬화는
+// [[노트이름]]<!-- note:id --> 다 (ADR-0011, src/lib/editor/wiki-link.ts).
+// 아래는 초기 스케치로 남긴다.
 // WikiLink: [[노트 이름]] → 클릭 시 해당 노트로 이동
 Mark.create({
   name: "wikiLink",
@@ -625,7 +628,7 @@ Convex content (마크다운) → HTML comment 제거 → .md 파일 다운로�
 ## 12. 미결 설계 이슈
 
 1. **태스크 마크다운 직렬화**: `<!-- task:id -->` HTML 주석 방식이 모든 마크다운 뷰어에서 안전하게 무시되는지 검증 필요
-2. **양방향 링크 resolve**: `[[노트이름]]` → noteId 변환 시점 (저장 시 vs 렌더 시)
+2. ~~**양방향 링크 resolve**: `[[노트이름]]` → noteId 변환 시점 (저장 시 vs 렌더 시)~~ → **해결됨 (2026-12-13, ADR-0011)**: 이름으로 resolve 하지 않는다. 링크는 `[[` 목록에서 고를 때 id 를 얻어 `[[이름]]<!-- note:id -->` 로 저장되고, 이름은 렌더 시 대상의 현재 제목을 따라 저장 때 마크다운에도 반영된다. 제목은 겹칠 수 있어 id 없는 `[[이름]]` 은 자동 연결하지 않는다
 3. **Daily Note 템플릿**: 사용자 정의 템플릿 저장 위치 (users.settings vs 별도 템플릿 테이블)
 4. **태스크 상세(detail) 에디터**: 별도 TipTap 인스턴스 vs 간단한 textarea
 5. **영구 오프라인(Phase 2)**: 직접 IndexedDB 캐시를 만들기보다 Convex 공식 sync 엔진(`curvilinear`) alpha 졸업 시점에 맞춰 채택. MVP는 미동기 버퍼 로컬 보존으로 한정(§9)

@@ -16,16 +16,21 @@ import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
 import { Markdown } from "tiptap-markdown";
 import { TaskNode } from "./task-node";
-import { WikiLink } from "./wiki-link";
+import { WikiLink, type WikiLinkOptions } from "./wiki-link";
 
-export function noteExtensions(): Extensions {
+/**
+ * `links` plugs in the parts of 노트 links that need the running app — how a
+ * link is drawn and the `[[` picker. Headless use leaves them out; parsing
+ * and serializing do not depend on them.
+ */
+export function noteExtensions(links: Partial<WikiLinkOptions> = {}): Extensions {
   return [
     StarterKit,
     TaskList,
     // Without `nested`, a 태스크 indented under another 태스크 is parsed as a
     // sibling list and comes back un-indented.
     TaskNode.configure({ nested: true }),
-    WikiLink,
+    WikiLink.configure(links),
     // Inline, because tiptap-markdown writes an image as inline text and
     // never closes a block after it: a block image swallows the next block
     // onto its line — a table after it is no longer a table.

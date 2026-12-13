@@ -80,6 +80,11 @@ export default defineSchema({
     .searchIndex("search_notes", {
       searchField: "content",
       filterFields: ["userId", "tags"],
+    })
+    // The 노트 link picker finds link targets by title (ADR-0011).
+    .searchIndex("search_titles", {
+      searchField: "title",
+      filterFields: ["userId"],
     }),
 
   tasks: defineTable({

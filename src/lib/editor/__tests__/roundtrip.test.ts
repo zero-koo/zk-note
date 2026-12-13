@@ -10,7 +10,9 @@
  */
 import { describe, it, expect } from "vitest";
 import { CASES } from "./roundtrip-cases";
-import { roundTrip, verdict, type Verdict } from "./roundtrip";
+import { load, roundTrip, verdict, type Verdict } from "./roundtrip";
+import { getMarkdown } from "../extensions";
+import { linkName, linkedNoteIds, syncLinkNames } from "../wiki-link";
 
 /** ADR-0003 §"근거 1 — 왕복은 성립한다 (실측)". */
 const ADR_0003_TABLE: Record<Verdict, number> = {
@@ -159,6 +161,99 @@ describe("위키링크", () => {
 
     expect(nodesOfType(result.doc, "wikiLink")).toHaveLength(0);
     expect(verdict(result)).toBe("보존");
+  });
+});
+
+describe("노트 링크 — 이름 + 숨은 노트 id (ADR-0011)", () => {
+  const links = (doc: unknown) =>
+    nodesOfType(doc, "wikiLink").map((n) => [n.attrs?.target, n.attrs?.noteId]);
+
+  it("reads the id comment onto the link and writes it back byte for byte", () => {
+    const markdown = "어제 쓴 [[회의록]]<!-- note:k57abc --> 을 보자.";
+    const result = roundTrip(markdown);
+
+    expect(links(result.doc)).toEqual([["회의록", "k57abc"]]);
+    expect(result.output.trimEnd()).toBe(markdown);
+  });
+
+  it("still reads a link without an id, as one not tied to a 노트", () => {
+    const result = roundTrip("[[회의록]] 참고.");
+
+    expect(links(result.doc)).toEqual([["회의록", null]]);
+    expect(result.output.trimEnd()).toBe("[[회의록]] 참고.");
+  });
+
+  it("keeps two links with the same name pointing at their own 노트", () => {
+    const markdown = "[[회의록]]<!-- note:a1 --> 과 [[회의록]]<!-- note:b2 -->";
+    const result = roundTrip(markdown);
+
+    expect(links(result.doc)).toEqual([
+      ["회의록", "a1"],
+      ["회의록", "b2"],
+    ]);
+    expect(result.output.trimEnd()).toBe(markdown);
+  });
+
+  it("writes the target's current title after a rename, keeping the id", () => {
+    const editor = load("[[옛 이름]]<!-- note:a1 --> 와 [[그대로]]<!-- note:b2 -->");
+
+    const changed = syncLinkNames(editor, new Map([["a1", "새 이름"], ["b2", "그대로"]]));
+
+    expect(changed).toBe(true);
+    expect(getMarkdown(editor).trimEnd()).toBe(
+      "[[새 이름]]<!-- note:a1 --> 와 [[그대로]]<!-- note:b2 -->",
+    );
+  });
+
+  it("keeps the last name of a deleted target, and of one not looked up yet", () => {
+    const markdown = "[[지워짐]]<!-- note:gone --> [[모름]]<!-- note:unknown --> [[손으로]]";
+    const editor = load(markdown);
+
+    const changed = syncLinkNames(editor, new Map([["gone", null]]));
+
+    expect(changed).toBe(false);
+    expect(getMarkdown(editor).trimEnd()).toBe(markdown);
+  });
+
+  it("drops brackets from a title so the renamed link still parses as one", () => {
+    const editor = load("[[이름]]<!-- note:a1 -->");
+    syncLinkNames(editor, new Map([["a1", "배열 [[0]] 정리"]]));
+
+    const result = roundTrip(getMarkdown(editor));
+
+    expect(links(result.doc)).toEqual([[linkName("배열 [[0]] 정리"), "a1"]]);
+    expect(verdict(result)).toBe("보존");
+  });
+
+  it("lists each linked 노트 once", () => {
+    const editor = load("[[가]]<!-- note:a1 --> [[가]]<!-- note:a1 --> [[나]]<!-- note:b2 --> [[다]]");
+
+    expect(linkedNoteIds(editor.state.doc)).toEqual(["a1", "b2"]);
+  });
+
+  it("does not read a link out of a code block or inline code", () => {
+    const markdown = [
+      "```md",
+      "[[회의록]]<!-- note:notreal -->",
+      "```",
+      "",
+      "`[[회의록]]<!-- note:alsonot -->`",
+    ].join("\n");
+    const result = roundTrip(markdown);
+
+    expect(nodesOfType(result.doc, "wikiLink")).toHaveLength(0);
+    expect(result.output).toContain("[[회의록]]<!-- note:notreal -->");
+    expect(result.output).toContain("`[[회의록]]<!-- note:alsonot -->`");
+    expect(verdict(result)).not.toBe("손실");
+  });
+
+  it("gives an id comment only to the link right before it", () => {
+    const result = roundTrip("[[가]] 사이 <!-- note:stray --> [[나]]<!-- note:b2 -->");
+
+    expect(links(result.doc)).toEqual([
+      ["가", null],
+      ["나", "b2"],
+    ]);
   });
 });
 
