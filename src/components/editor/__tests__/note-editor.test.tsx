@@ -450,17 +450,39 @@ describe("태스크", () => {
     expect(savedContent()?.trimEnd()).toBe("- [x] 예전에 쓴 할일 <!-- task:newtask -->");
   });
 
-  it("gives a copied checkbox its own 태스크 instead of sharing the first one's", async () => {
-    serve(note("- [ ] 장보기 <!-- task:abc123 -->\n- [ ] 장보기 <!-- task:abc123 -->"));
+  it("shows a copied checkbox as the same 태스크, wherever it is pasted", async () => {
+    serve(note("- [ ] 장보기 <!-- task:abc123 -->"));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
-    await editorInstance();
+    const editor = await editorInstance();
 
-    await act(() => vi.advanceTimersByTimeAsync(500));
+    act(() => {
+      const copy = editor.state.doc.firstChild!;
+      editor.commands.insertContentAt(0, copy.toJSON());
+    });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(createTask).toHaveBeenCalledTimes(1);
-    expect(savedContent()).toContain("- [ ] 장보기 <!-- task:abc123 -->");
-    expect(savedContent()).toContain("- [ ] 장보기 <!-- task:newtask -->");
+    expect(createTask).not.toHaveBeenCalled();
+    expect(savedContent()?.match(/<!-- task:abc123 -->/g)).toHaveLength(2);
+  });
+
+  it("ticks every copy when one copy is ticked", async () => {
+    serve(note("- [ ] 장보기 <!-- task:abc123 -->\n\n위\n\n- [ ] 장보기 <!-- task:abc123 -->"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    const boxes = root.querySelectorAll('li[data-task-id="abc123"] input[type="checkbox"]');
+    fireEvent.click(boxes[1]);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    // The other copy is ticked by the plan, and saved one debounce later.
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(setTaskStatus).toHaveBeenCalledWith({ taskId: "abc123", status: "done" });
+    const states = [...root.querySelectorAll('li[data-task-id="abc123"]')].map((li) =>
+      li.getAttribute("data-checked"),
+    );
+    expect(states).toEqual(["true", "true"]);
+    expect(savedContent()?.match(/- \[x\] 장보기 <!-- task:abc123 -->/g)).toHaveLength(2);
   });
 
   it("marks the 태스크 done when its checkbox is ticked in the 노트", async () => {
