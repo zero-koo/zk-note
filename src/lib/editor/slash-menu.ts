@@ -8,7 +8,6 @@
 
 import { Extension, type Editor, type Range } from "@tiptap/core";
 import { PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
-import { canJoin } from "@tiptap/pm/transform";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
 
 export type SlashBlock = "task" | "dailyLink" | "noteLink" | "codeBlock" | "table";
@@ -163,8 +162,11 @@ export function insertCheckbox(editor: Editor, task: { title: string } | { taskI
   // Into the list, the item and its line, then past the title.
   tr.setSelection(TextSelection.create(tr.doc, start + 3 + line.content.size));
   // Next to a checkbox list, it joins that list rather than starting another.
+  // Only list to list: `canJoin` also allows an empty paragraph, which `join`
+  // then refuses.
   for (const edge of [start + list.nodeSize, start]) {
-    if (canJoin(tr.doc, edge)) tr.join(edge);
+    const $edge = tr.doc.resolve(edge);
+    if ($edge.nodeBefore?.type === list.type && $edge.nodeAfter?.type === list.type) tr.join(edge);
   }
   editor.view.dispatch(tr.scrollIntoView());
   editor.view.focus();

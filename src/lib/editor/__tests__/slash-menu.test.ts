@@ -117,6 +117,63 @@ describe("insertCheckbox", () => {
     expect(editor.state.doc.child(1).type.name).not.toBe("taskList");
   });
 
+  /** The top-level blocks: a checkbox list as its items' lines, a paragraph as `p:` and its text. */
+  const blocks = (editor: Editor) => {
+    const out: string[] = [];
+    editor.state.doc.forEach((node) => {
+      if (node.type.name === "taskList") {
+        const items: string[] = [];
+        node.forEach((item) => items.push(item.attrs.taskId ? `#${item.attrs.taskId}` : item.firstChild!.textContent));
+        out.push(`tasks[${items.join(",")}]`);
+      } else out.push(`${node.type.name === "paragraph" ? "p" : node.type.name}:${node.textContent}`);
+    });
+    return out;
+  };
+  const both = [
+    ["a new 태스크", { title: "새것" }, "새것"],
+    ["a copy of a 태스크", { taskId: "x" }, "#x"],
+  ] as const;
+
+  describe.each(both)("for %s, wherever the empty line is", (_, task, shown) => {
+    it("right after a checkbox list, with an empty line below (the list is left by Enter twice)", () => {
+      const editor = empty(`${h.tasks(h.task("하나", { id: "a" }))}<p>/</p><p></p>`);
+      insertCheckbox(editor, task);
+      expect(blocks(editor)).toEqual([`tasks[#a,${shown}]`, "p:"]);
+    });
+
+    it("right before a checkbox list", () => {
+      const editor = empty(`<p>위</p><p>/</p>${h.tasks(h.task("하나", { id: "a" }))}`);
+      insertCheckbox(editor, task);
+      expect(blocks(editor).slice(0, 2)).toEqual(["p:위", `tasks[${shown},#a]`]);
+    });
+
+    it("between two checkbox lists, which become one", () => {
+      const editor = empty(`${h.tasks(h.task("하나", { id: "a" }))}<p>/</p>${h.tasks(h.task("셋", { id: "c" }))}`);
+      insertCheckbox(editor, task);
+      expect(blocks(editor)[0]).toBe(`tasks[#a,${shown},#c]`);
+    });
+
+    it("between empty lines, which stay", () => {
+      const editor = empty("<p>위</p><p></p><p>/</p><p></p><p>아래</p>");
+      insertCheckbox(editor, task);
+      expect(blocks(editor)).toEqual(["p:위", "p:", `tasks[${shown}]`, "p:", "p:아래"]);
+    });
+
+    it("at the end of the 노트", () => {
+      const editor = empty("<p>위</p><p>/</p>");
+      insertCheckbox(editor, task);
+      expect(blocks(editor).slice(0, 2)).toEqual(["p:위", `tasks[${shown}]`]);
+    });
+
+    it("in a bullet list's line, where a checkbox list cannot stand, right after it", () => {
+      const editor = empty("<ul><li><p>/</p></li></ul>");
+      insertCheckbox(editor, task);
+      const item = editor.state.doc.firstChild!.firstChild!;
+      expect(item.childCount).toBe(2);
+      expect(item.lastChild!.type.name).toBe("taskList");
+    });
+  });
+
   it("makes a checkbox under another's line a checkbox of its detail", () => {
     const editor = empty(h.tasks(h.task("하나", { id: "a" }, "<p>/</p>")));
     insertCheckbox(editor, { title: "하위" });
