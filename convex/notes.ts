@@ -107,11 +107,20 @@ export const update = ownerMutation({
   },
 });
 
-/** Delete a 노트 by ID. */
+/**
+ * Delete a 노트 by ID. Its 태스크 outlive it (CONTEXT.md, ADR-0012): they
+ * stay, and only stop pointing at the 노트.
+ */
 export const remove = ownerMutation({
   args: { noteId: v.id("notes") },
   handler: async (ctx, args) => {
     const note = await getOwned(ctx, "notes", args.noteId);
+    const tasks = ctx.db
+      .query("tasks")
+      .withIndex("by_linked_note", (q) => q.eq("linkedNoteId", note._id));
+    for await (const task of tasks) {
+      await ctx.db.patch(task._id, { linkedNoteId: undefined });
+    }
     await ctx.db.delete(note._id);
   },
 });

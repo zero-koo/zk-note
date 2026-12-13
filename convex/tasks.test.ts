@@ -103,4 +103,48 @@ describe("tasks", () => {
     const mine = await asMe.query(api.tasks.list, {});
     expect(mine[0].linkedNoteId).toBe(myNote);
   });
+
+  it("looks up the 소유자's 태스크 by id, and answers null for anything else", async () => {
+    const { asMe, theirs } = await setup();
+    const mine = await asMe.mutation(api.tasks.create, { title: "내 태스크" });
+
+    const found = await asMe.query(api.tasks.lookup, {
+      taskIds: [mine, theirs.task, "not-an-id", mine],
+    });
+
+    expect(found).toEqual([
+      { taskId: mine, task: { title: "내 태스크", status: "todo" } },
+      { taskId: theirs.task, task: null },
+      { taskId: "not-an-id", task: null },
+    ]);
+  });
+
+  it("dates a 태스크 made from a 데일리 노트's checkbox with that day", async () => {
+    const { asMe } = await setup();
+    const daily = await asMe.mutation(api.dailyNotes.open, { date: "2026-12-13" });
+
+    await asMe.mutation(api.tasks.create, { title: "오늘 할 일", linkedNoteId: daily });
+
+    const [task] = await asMe.query(api.tasks.list, { linkedDate: "2026-12-13" });
+    expect(task.title).toBe("오늘 할 일");
+  });
+
+  it("keeps a 노트's 태스크 when the 노트 is deleted, no longer pointing at it", async () => {
+    const { asMe } = await setup();
+    const noteId = (await asMe.mutation(api.notes.create, {
+      title: "지울 노트",
+      content: "- [ ] 하나\n- [ ] 둘",
+    })) as Id<"notes">;
+    for (const title of ["하나", "둘"]) {
+      await asMe.mutation(api.tasks.create, { title, linkedNoteId: noteId });
+    }
+
+    await asMe.mutation(api.notes.remove, { noteId });
+
+    const left = await asMe.query(api.tasks.list, {});
+    expect(left.map((t) => [t.title, t.linkedNoteId])).toEqual([
+      ["하나", undefined],
+      ["둘", undefined],
+    ]);
+  });
 });
