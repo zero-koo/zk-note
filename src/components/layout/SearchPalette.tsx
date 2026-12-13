@@ -1,52 +1,158 @@
 /**
- * The ⌘K palette's shell (issue #43). Search itself is its own ticket; until
- * then the palette opens, takes focus, says search is coming, and closes.
+ * The ⌘K palette (issue #48): 노트 by title or body and 태스크 by title, in one
+ * list grouped 노트 / 태스크. Opened empty it offers the recent 노트. A 태스크
+ * opens the 노트 its checkbox is in, or the 태스크 목록, at its line
+ * (`useRevealTask`).
  */
-import { useEffect, useRef, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
+import { useQuery } from "convex/react";
+import { useNavigate } from "@tanstack/react-router";
+import { api } from "../../../convex/_generated/api";
+import type { PaletteNote, PaletteTask } from "../../../convex/search";
+import { matchRuns, searchTerms } from "../../../convex/searchTerms";
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "~/components/ui/command";
 import { Icon } from "./icons";
+import { revealHash } from "./use-reveal-task";
 
-export function SearchPalette({ onClose }: { onClose: () => void }): ReactElement {
-  const input = useRef<HTMLInputElement>(null);
+export function SearchPalette({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}): ReactElement {
+  return (
+    <CommandDialog
+      title="검색"
+      open={open}
+      onOpenChange={onOpenChange}
+      className="top-[20%] w-[560px] translate-y-0"
+    >
+      <Palette onDone={() => onOpenChange(false)} />
+    </CommandDialog>
+  );
+}
+
+type Results = { query: string; notes: PaletteNote[]; tasks: PaletteTask[] };
+
+const noteKey = (n: PaletteNote) => `note:${n._id}`;
+const taskKey = (t: PaletteTask) => `task:${t._id}`;
+
+function Palette({ onDone }: { onDone: () => void }): ReactElement {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const live = useQuery(api.search.palette, { query });
+  // Typing changes the subscription; keep the last answer on screen until
+  // the new one lands so the list does not blink empty on every key. The
+  // headings and highlights follow the query that answer is for.
+  const [results, setResults] = useState<Results | undefined>(undefined);
+  const [selected, setSelected] = useState("");
 
   useEffect(() => {
-    const returnTo = document.activeElement;
-    input.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      if (returnTo instanceof HTMLElement) returnTo.focus();
-    };
-  }, [onClose]);
+    if (live === undefined) return;
+    setResults({ query, ...live });
+    const first = live.notes[0] ? noteKey(live.notes[0]) : live.tasks[0] && taskKey(live.tasks[0]);
+    setSelected(first ?? "");
+  }, [live, query]);
+
+  const shownFor = results?.query ?? query;
+  const terms = searchTerms(shownFor);
+  const recent = shownFor.trim() === "";
+
+  const openNote = (note: PaletteNote) => {
+    onDone();
+    void navigate({ to: "/notes/$noteId", params: { noteId: note._id } });
+  };
+  const openTask = (task: PaletteTask) => {
+    onDone();
+    const hash = revealHash(task._id);
+    void (task.noteId
+      ? navigate({ to: "/notes/$noteId", params: { noteId: task.noteId }, hash })
+      : navigate({ to: "/tasks", hash }));
+  };
 
   return (
-    <div className="fixed inset-0 z-50" onMouseDown={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="검색"
-        onMouseDown={(e) => e.stopPropagation()}
-        className="absolute left-1/2 top-[20%] w-[560px] max-w-[calc(100vw-32px)] -translate-x-1/2 overflow-hidden rounded-lg border border-border-strong bg-surface text-[14px] shadow-popover"
-      >
-        <div className="flex h-[44px] items-center gap-[8px] border-b px-[14px] text-muted">
-          <Icon name="search" />
-          <input
-            ref={input}
-            aria-label="검색어"
-            placeholder="노트·태스크·명령 검색"
-            className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-subtle"
-          />
-          <kbd className="rounded border border-border-strong px-[6px] text-[11px] text-subtle">
+    <Command label="검색어" shouldFilter={false} loop value={selected} onValueChange={setSelected}>
+      <CommandInput
+        placeholder="노트·태스크 검색"
+        value={query}
+        onValueChange={setQuery}
+        trailing={
+          <kbd className="rounded-sm border border-border-strong px-[6px] text-[11px] text-subtle">
             Esc
           </kbd>
-        </div>
-        <p className="px-[8px] py-[24px] text-center text-[13px] text-subtle">검색은 준비 중</p>
-      </div>
-    </div>
+        }
+      />
+      <CommandList>
+        {results === undefined ? (
+          <p className="py-[24px] text-center text-[13px] text-subtle">불러오는 중…</p>
+        ) : (
+          <CommandEmpty>{recent ? "아직 노트가 없습니다" : "찾은 것이 없습니다"}</CommandEmpty>
+        )}
+        {results && results.notes.length > 0 && (
+          <CommandGroup heading={recent ? "최근 노트" : "노트"}>
+            {results.notes.map((note) => (
+              <CommandItem key={note._id} value={noteKey(note)} onSelect={() => openNote(note)}>
+                <Icon name="file" className="shrink-0 text-muted" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">
+                    <Marked text={note.title || "제목 없음"} terms={terms} />
+                  </span>
+                  {note.excerpt && (
+                    <span className="block truncate text-[12px] text-muted">
+                      <Marked text={note.excerpt} terms={terms} />
+                    </span>
+                  )}
+                </span>
+                {note.place && <Place>{note.place}</Place>}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+        {results && results.tasks.length > 0 && (
+          <CommandGroup heading="태스크">
+            {results.tasks.map((task) => (
+              <CommandItem key={task._id} value={taskKey(task)} onSelect={() => openTask(task)}>
+                <Icon name="checks" className="shrink-0 text-muted" />
+                <span
+                  className={`min-w-0 flex-1 truncate ${task.status === "done" ? "text-muted line-through" : ""}`}
+                >
+                  <Marked text={task.title} terms={terms} />
+                </span>
+                {task.dueDate && <Place>{task.dueDate}</Place>}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+      </CommandList>
+    </Command>
   );
+}
+
+function Marked({ text, terms }: { text: string; terms: string[] }): ReactElement {
+  return (
+    <>
+      {matchRuns(text, terms).map((run, i) =>
+        run.hit ? (
+          <mark key={i} className="rounded-xs bg-accent-subtle text-accent-fg">
+            {run.text}
+          </mark>
+        ) : (
+          run.text
+        ),
+      )}
+    </>
+  );
+}
+
+function Place({ children }: { children: string }): ReactElement {
+  return <span className="shrink-0 text-[12px] text-subtle tabular-nums">{children}</span>;
 }

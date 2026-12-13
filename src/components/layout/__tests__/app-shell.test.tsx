@@ -7,7 +7,7 @@
  * are mocked; the sidebar's own tree behaviour is tested in sidebar.test.tsx.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
 import React from "react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
@@ -25,6 +25,7 @@ vi.mock("@convex-dev/auth/react", () => ({
 }));
 
 let pathname = "/notes/n-plan";
+const navigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
     to,
@@ -42,13 +43,16 @@ vi.mock("@tanstack/react-router", () => ({
       {children}
     </a>
   ),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
   useParams: () => {
     const [, first, second] = pathname.split("/");
     return first === "notes" ? { noteId: second } : {};
   },
-  useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => string }) =>
-    select({ location: { pathname } }),
+  useRouterState: ({
+    select,
+  }: {
+    select: (s: { location: { pathname: string; hash: string } }) => string;
+  }) => select({ location: { pathname, hash: "" } }),
 }));
 
 const DATA: Record<string, unknown> = {
@@ -59,6 +63,7 @@ const DATA: Record<string, unknown> = {
   "dailyNotes:list": [{ _id: "n-1214", date: "2026-12-14" }],
   "auth:currentUser": { name: "zero-koo" },
   "tasks:list": [],
+  "search:palette": { notes: [{ _id: "n-plan", title: "계획", place: "프로젝트", excerpt: null }], tasks: [] },
 };
 
 beforeEach(() => {
@@ -173,39 +178,41 @@ describe("AppShell", () => {
   it.each([
     ["⌘K", { metaKey: true }],
     ["Ctrl+K", { ctrlKey: true }],
-  ])("opens the search palette with %s and closes it with Esc", (_name, mods) => {
+  ])("opens the search palette with %s and closes it with Esc", async (_name, mods) => {
     shell();
     expect(palette()).toBeNull();
 
     fireEvent.keyDown(window, { key: "k", ...mods });
-    expect(within(palette()!).getByText("검색은 준비 중")).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "검색어" }));
+    const input = await screen.findByRole("combobox", { name: "검색어" });
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(within(palette()!).getByText("최근 노트")).toBeTruthy();
 
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(palette()).toBeNull();
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(palette()).toBeNull());
   });
 
-  it("opens the search palette from the trigger in the breadcrumb line", () => {
+  it("opens the search palette from the trigger in the breadcrumb line", async () => {
     shell();
     fireEvent.click(screen.getByRole("button", { name: "검색 열기" }));
-    expect(palette()).not.toBeNull();
+    expect(await screen.findByRole("dialog", { name: "검색" })).toBeTruthy();
   });
 
-  it("signs out from the account menu", () => {
+  it("signs out from the account menu", async () => {
     shell();
     fireEvent.click(screen.getByRole("button", { name: "계정 메뉴" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "로그아웃" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
 
     expect(signOut).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("menu")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
-  it("closes the account menu with Esc", () => {
+  it("closes the account menu with Esc", async () => {
     shell();
     fireEvent.click(screen.getByRole("button", { name: "계정 메뉴" }));
-    fireEvent.keyDown(window, { key: "Escape" });
+    const menu = await screen.findByRole("menu");
+    fireEvent.keyDown(menu, { key: "Escape" });
 
-    expect(screen.queryByRole("menu")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(signOut).not.toHaveBeenCalled();
   });
 });

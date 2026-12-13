@@ -5,7 +5,7 @@
  * `<AuthGate>`, so the sidebar's subscriptions never open for a signed-out
  * 사용자 (ADR-0002).
  */
-import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { AccountRow } from "~/components/sidebar/AccountRow";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
@@ -16,6 +16,7 @@ import { Icon } from "./icons";
 import { hasRightPanel, screenOf } from "./screen";
 import { SearchPalette } from "./SearchPalette";
 import { ICON_BUTTON } from "./ui";
+import { useRevealTask } from "./use-reveal-task";
 import { useStoredOpen } from "./use-stored-open";
 
 export const SIDEBAR_KEY = "zk-note.shell.sidebar";
@@ -32,7 +33,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
     () => window.innerWidth >= PANEL_AUTO_OPEN_MIN_WIDTH,
   );
   const [searching, setSearching] = useState(false);
-  const closeSearch = useCallback(() => setSearching(false), []);
+  useRevealTask();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -100,7 +101,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
           )}
         </div>
       </div>
-      {searching && <SearchPalette onClose={closeSearch} />}
+      <SearchPalette open={searching} onOpenChange={setSearching} />
     </div>
   );
 }

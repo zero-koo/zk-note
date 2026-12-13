@@ -40,7 +40,7 @@ export function TaskList(): ReactElement {
         const noteTitle = task.linkedNoteId && noteTitles.get(task.linkedNoteId);
         const isOpen = open.has(task._id);
         return (
-          <li key={task._id}>
+          <li key={task._id} data-task-id={task._id}>
             <div className="flex items-center gap-2">
               <button
                 type="button"

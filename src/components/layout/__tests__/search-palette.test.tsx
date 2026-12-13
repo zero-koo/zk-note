@@ -1,0 +1,120 @@
+/**
+ * The ⌘K palette (issue #48): what it lists for a query and where Enter
+ * takes the 사용자. The backend read is tested in convex/search.test.ts;
+ * here `convex/react` and the router are mocked boundaries.
+ */
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { useQuery } from "convex/react";
+import { getFunctionName } from "convex/server";
+import { SearchPalette } from "../SearchPalette";
+
+vi.mock("convex/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("convex/react")>()),
+  useQuery: vi.fn(),
+}));
+
+const navigate = vi.fn();
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => navigate,
+}));
+
+const RESULTS: Record<string, unknown> = {
+  "": {
+    notes: [{ _id: "n-recent", title: "어제 쓴 것", place: null, excerpt: null }],
+    tasks: [],
+  },
+  보고: {
+    notes: [
+      { _id: "n-report", title: "주간 보고", place: "업무", excerpt: null },
+      { _id: "n-body", title: "잡동사니", place: null, excerpt: "…다음 보고 때 낼 것" },
+    ],
+    tasks: [
+      { _id: "t-in-note", title: "보고서 쓰기", status: "todo", noteId: "n-report", dueDate: "2026-12-20" },
+      { _id: "t-alone", title: "보고 일정 잡기", status: "done", noteId: null, dueDate: null },
+    ],
+  },
+  없는말: { notes: [], tasks: [] },
+};
+
+const onOpenChange = vi.fn();
+
+beforeEach(() => {
+  vi.mocked(useQuery).mockImplementation(((ref: never, args: { query: string }) =>
+    getFunctionName(ref) === "search:palette" ? RESULTS[args.query] : undefined) as never);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const open = () => render(<SearchPalette open onOpenChange={onOpenChange} />);
+const input = () => screen.getByRole("combobox", { name: "검색어" });
+const type = (text: string) => fireEvent.change(input(), { target: { value: text } });
+const key = (k: string) => fireEvent.keyDown(input(), { key: k });
+
+describe("SearchPalette", () => {
+  it("offers the recent 노트 before anything is typed", () => {
+    open();
+
+    expect(screen.getByText("최근 노트")).toBeTruthy();
+    expect(screen.getByRole("option", { name: /어제 쓴 것/ })).toBeTruthy();
+  });
+
+  it("lists 노트 and 태스크 under their own headings, the match highlighted", () => {
+    open();
+    type("보고");
+
+    expect(screen.getByText("노트")).toBeTruthy();
+    expect(screen.getByText("태스크")).toBeTruthy();
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "주간 보고업무",
+      "잡동사니…다음 보고 때 낼 것",
+      "보고서 쓰기2026-12-20",
+      "보고 일정 잡기",
+    ]);
+    const marks = [...document.querySelectorAll("mark")].map((m) => m.textContent);
+    expect(marks).toEqual(["보고", "보고", "보고", "보고"]);
+  });
+
+  it("opens the first 노트 on Enter and closes", () => {
+    open();
+    type("보고");
+    key("Enter");
+
+    expect(navigate).toHaveBeenCalledWith({ to: "/notes/$noteId", params: { noteId: "n-report" } });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("moves with the arrow keys and opens a 태스크 at its line in its 노트", () => {
+    open();
+    type("보고");
+    key("ArrowDown");
+    key("ArrowDown");
+    key("Enter");
+
+    expect(navigate).toHaveBeenCalledWith({
+      to: "/notes/$noteId",
+      params: { noteId: "n-report" },
+      hash: "task-t-in-note",
+    });
+  });
+
+  it("opens a 태스크 that is in no 노트 in the 태스크 목록", () => {
+    open();
+    type("보고");
+    key("ArrowUp");
+    key("Enter");
+
+    expect(navigate).toHaveBeenCalledWith({ to: "/tasks", hash: "task-t-alone" });
+  });
+
+  it("says so when nothing matches", () => {
+    open();
+    type("없는말");
+
+    expect(screen.getByText("찾은 것이 없습니다")).toBeTruthy();
+    expect(screen.queryAllByRole("option")).toEqual([]);
+  });
+});

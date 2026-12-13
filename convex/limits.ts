@@ -17,6 +17,9 @@ export const LIST_LIMIT = 200;
 /** Search returns fewer: past this, relevance beats completeness. */
 export const SEARCH_LIMIT = 50;
 
+/** Rows per group (노트 · 태스크) in the ⌘K palette. */
+export const PALETTE_LIMIT = 8;
+
 /** A picker is read at a glance; more rows than this is a list, not a choice. */
 export const LINK_PICKER_LIMIT = 10;
 

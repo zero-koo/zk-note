@@ -130,7 +130,13 @@ export default defineSchema({
     .index("by_status", ["userId", "status"])
     .index("by_due_date", ["userId", "dueDate"])
     .index("by_linked_date", ["userId", "linkedDate"])
-    .index("by_linked_note", ["linkedNoteId"]),
+    .index("by_linked_note", ["linkedNoteId"])
+    // 태스크 text is not in any 노트 body (ADR-0014), so the ⌘K palette
+    // searches 태스크 titles here.
+    .searchIndex("search_title", {
+      searchField: "title",
+      filterFields: ["userId"],
+    }),
 
   attachments: defineTable({
     userId: v.id("users"),
