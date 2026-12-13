@@ -18,6 +18,8 @@ import { TableKit } from "@tiptap/extension-table";
 import { Markdown } from "tiptap-markdown";
 import { TaskNode } from "./task-node";
 import { WikiLink, type WikiLinkOptions } from "./wiki-link";
+import { stripTasks } from "./task-refs";
+import type { DocNode } from "../../../convex/noteDoc";
 
 /**
  * `links` plugs in the parts of 노트 links that need the running app — how a
@@ -43,14 +45,20 @@ export function noteExtensions(links: Partial<WikiLinkOptions> = {}): Extensions
 }
 
 /**
- * The editor's document as a 노트 body is stored (ADR-0014). `pendingKey`
- * marks a checkbox only while this editor waits for its 태스크 to be made;
- * stored, it would leave the checkbox waiting forever on the next open.
+ * The editor's document as a 노트 body is stored (ADR-0014): a checkbox with
+ * an id is kept as a reference to its 태스크 once it has shown the 태스크
+ * (`stripTasks`).
  */
 export function storedDoc(editor: Editor): string {
-  return JSON.stringify(editor.getJSON(), (key, value) =>
-    key === "pendingKey" ? undefined : value,
-  );
+  return JSON.stringify(stripTasks(editor.getJSON() as DocNode, { keepUnfilled: true }));
+}
+
+/**
+ * What a saved body says, apart from the 태스크 its checkboxes show. Two
+ * documents with the same `bodyKey` need not be saved over each other.
+ */
+export function bodyKey(editor: Editor): string {
+  return JSON.stringify(stripTasks(editor.getJSON() as DocNode));
 }
 
 /** The editor's document as markdown, the form legacy bodies were stored in. */

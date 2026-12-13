@@ -19,15 +19,30 @@ const known = (entries: Record<string, Answer>) =>
       t && { id: id as Id<"tasks">, detail: "", ...t },
     ]),
   );
-const boxes = (markdown: string) => {
+/**
+ * The checkboxes of a 노트 written as markdown. Read from storage they are
+ * unfilled; `filled` stands for a 노트 that has shown its 태스크 already.
+ */
+const boxes = (markdown: string, filled = false) => {
   const editor = load(markdown);
-  return checkboxes(editor.state.doc, detailCodec(editor).write);
+  return checkboxes(editor.state.doc, detailCodec(editor).write).map((c) => ({ ...c, filled }));
 };
+/** Without `agreed` the 노트 has just opened; with it, it has shown its 태스크. */
 const plan = (
   markdown: string,
   tasks: Record<string, Answer>,
   agreed: Record<string, Agreed> = {},
-) => planTaskSync(boxes(markdown), known(tasks), new Map(Object.entries(agreed)));
+) =>
+  planTaskSync(
+    boxes(markdown, Object.keys(agreed).length > 0),
+    known(tasks),
+    new Map(Object.entries(agreed)),
+  );
+/** A detail as stored, written as markdown. */
+const d = (markdown: string) => {
+  const editor = load(markdown);
+  return detailCodec(editor).write(editor.state.doc.content);
+};
 
 const kinds = (steps: { kind: string }[]) => steps.map((s) => s.kind);
 
@@ -48,6 +63,7 @@ describe("planTaskSync", () => {
     const { steps } = plan("- [x] 남의 할일 <!-- task:theirs -->", { theirs: null });
     expect(steps).toEqual([
       { kind: "create", positions: [expect.any(Number)], title: "남의 할일", done: true, detail: "" },
+      { kind: "fill", pos: expect.any(Number) },
     ]);
   });
 
@@ -56,6 +72,7 @@ describe("planTaskSync", () => {
     expect(steps).toEqual([
       { kind: "check", pos: expect.any(Number), checked: true },
       { kind: "retitle", pos: expect.any(Number), title: "새 제목" },
+      { kind: "fill", pos: expect.any(Number) },
     ]);
   });
 
@@ -116,6 +133,32 @@ describe("planTaskSync", () => {
         done: false,
         detail: "",
       },
+      { kind: "fill", pos: expect.any(Number) },
+      { kind: "fill", pos: expect.any(Number) },
+    ]);
+  });
+
+  it("fills a checkbox read from storage with its 태스크", () => {
+    const { steps } = plan("- [ ] <!-- task:a -->", task("장보기", true, d("메모")));
+    expect(steps).toEqual([
+      { kind: "check", pos: expect.any(Number), checked: true },
+      { kind: "retitle", pos: expect.any(Number), title: "장보기" },
+      { kind: "redetail", pos: expect.any(Number), detail: d("메모") },
+      { kind: "fill", pos: expect.any(Number) },
+    ]);
+  });
+
+  it("does not take an unfilled copy for an edit, and fills it", () => {
+    const items = [
+      ...boxes("- [x] 장보기 <!-- task:a -->", true),
+      ...boxes("- [ ] <!-- task:a -->", false).map((c) => ({ ...c, pos: 100 })),
+    ];
+    const agreed = new Map(Object.entries(settled("장보기", true)));
+    const { steps } = planTaskSync(items, known(task("장보기", true)), agreed);
+    expect(steps).toEqual([
+      { kind: "check", pos: 100, checked: true },
+      { kind: "retitle", pos: 100, title: "장보기" },
+      { kind: "fill", pos: 100 },
     ]);
   });
 });
@@ -128,24 +171,34 @@ describe("planTaskSync, the detail under a checkbox", () => {
     const md = `${withDetail("메모")}\n- [ ] 장보기 <!-- task:a -->`;
     const { steps } = plan(md, task("장보기"), settled());
     expect(steps).toEqual([
-      { kind: "setDetail", taskId: "a", detail: "메모" },
-      { kind: "redetail", pos: expect.any(Number), detail: "메모" },
+      { kind: "setDetail", taskId: "a", detail: d("메모") },
+      { kind: "redetail", pos: expect.any(Number), detail: d("메모") },
     ]);
   });
 
   it("shows detail changed elsewhere under every copy", () => {
-    const { steps } = plan(withDetail("옛 메모"), task("장보기", false, "새 메모"), settled("장보기", false, "옛 메모"));
-    expect(steps).toEqual([{ kind: "redetail", pos: expect.any(Number), detail: "새 메모" }]);
+    const { steps } = plan(
+      withDetail("옛 메모"),
+      task("장보기", false, d("새 메모")),
+      settled("장보기", false, d("옛 메모")),
+    );
+    expect(steps).toEqual([{ kind: "redetail", pos: expect.any(Number), detail: d("새 메모") }]);
   });
 
   it("keeps what a 노트 had under a checkbox when the 태스크 has no detail yet", () => {
     const { steps } = plan(withDetail("예전 메모"), task("장보기", false, null));
-    expect(steps).toEqual([{ kind: "setDetail", taskId: "a", detail: "예전 메모" }]);
+    expect(steps).toEqual([
+      { kind: "setDetail", taskId: "a", detail: d("예전 메모") },
+      { kind: "fill", pos: expect.any(Number) },
+    ]);
   });
 
   it("shows the 태스크's detail over the 노트's when the 노트 opens", () => {
-    const { steps } = plan(withDetail("예전 메모"), task("장보기", false, "새 메모"));
-    expect(steps).toEqual([{ kind: "redetail", pos: expect.any(Number), detail: "새 메모" }]);
+    const { steps } = plan(withDetail("예전 메모"), task("장보기", false, d("새 메모")));
+    expect(steps).toEqual([
+      { kind: "redetail", pos: expect.any(Number), detail: d("새 메모") },
+      { kind: "fill", pos: expect.any(Number) },
+    ]);
   });
 });
 
@@ -158,8 +211,14 @@ describe("checkboxes", () => {
 
   it("reads a checkbox under another as its own 태스크 and as part of its parent's detail", () => {
     const [parent, child] = boxes("- [ ] 부모 <!-- task:p -->\n  - [ ] 자식 <!-- task:c -->");
-    expect(parent.detail).toBe("- [ ] 자식 <!-- task:c -->");
+    // The detail holds the child only as a reference.
+    expect(parent.detail).toBe(d("- [ ] <!-- task:c -->"));
     expect(child).toMatchObject({ taskId: "c", title: "자식" });
+  });
+
+  it("leaves out a checkbox inside the detail of its own 태스크", () => {
+    const found = boxes("- [ ] 나 <!-- task:a -->\n  - [ ] 또 나 <!-- task:a -->\n  - [ ] 자식 <!-- task:c -->");
+    expect(found.map((c) => c.title)).toEqual(["나", "자식"]);
   });
 });
 

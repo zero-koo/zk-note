@@ -103,6 +103,21 @@
   .note-body li:hover > div > .task-fold[data-look="empty"],
   .note-body .task-fold[data-look="empty"]:focus-visible { opacity: 1; }
   .note-body li[data-folded] > div > :not(.task-fold):not(.task-fold + *) { display: none; }
+  /* A checkbox whose 태스크 has not been looked up yet (task-node.ts `filled`). */
+  /* Not clickable: what is typed here is replaced by the 태스크 once it arrives. */
+  .note-body li[data-task-unfilled] > div > .task-fold + p {
+    position: relative;
+    color: transparent;
+    pointer-events: none;
+  }
+  .note-body li[data-task-unfilled] > div > .task-fold + p::after {
+    content: "";
+    position: absolute;
+    inset: 0.3em auto 0.3em 0;
+    width: 8em;
+    border-radius: 0.25em;
+    background: var(--color-surface-muted);
+  }
   .note-body blockquote {
     border-left: 3px solid var(--color-border-strong);
     padding-left: 1em;

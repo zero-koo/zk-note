@@ -128,7 +128,7 @@ export default defineSchema({
       v.literal("in_progress"),
       v.literal("done"),
     ),
-    detail: v.optional(v.string()), // markdown (toggle detail content)
+    detail: v.optional(v.string()), // JSON of the detail blocks, checkboxes as references (ADR-0014)
     detailFolded: v.optional(v.boolean()), // detail hidden under its line (ADR-0013)
     dueDate: v.optional(v.string()), // YYYY-MM-DD
     tags: v.array(v.string()),

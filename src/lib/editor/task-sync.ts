@@ -3,9 +3,9 @@
  *
  * The 태스크 is the original. A checkbox with an id is a view of it: it shows
  * the 태스크's current title and done-ness, and editing it edits the 태스크.
- * The `- [ ] 제목 <!-- task:id -->` the 노트 saves is a snapshot of that view
- * (ADR-0003). This module decides what to do when a view and its 태스크
- * disagree. It only plans — the editor screen carries the plan out — so the
+ * The 노트 saves only the checkbox's id (ADR-0014), so a checkbox opens
+ * unfilled and shows its 태스크 once it is looked up. This module decides
+ * what to do when a view and its 태스크 disagree. It only plans — the editor screen carries the plan out — so the
  * rules can be checked without an editor or a backend.
  *
  *   - A checkbox with a title and no 태스크 gets one: no id, or an id that is
@@ -18,8 +18,8 @@
  *   - Each of title, done-ness and detail goes the way it changed: a copy edited here
  *     since the last plan is sent to the 태스크 and shown in every copy; a
  *     태스크 changed elsewhere is shown in every copy. When both changed, the
- *     edit here wins — it is the line being typed in. On first sight the
- *     태스크 wins.
+ *     edit here wins — it is the line being typed in. A copy not filled yet
+ *     has nothing of its own to send: it shows the 태스크.
  */
 
 import type { Fragment, Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -31,10 +31,12 @@ export interface Checkbox {
   taskId: string | null;
   /** Its 태스크 is being created. */
   pending: boolean;
+  /** It shows its 태스크. False for a checkbox just read from storage or pasted. */
+  filled: boolean;
   title: string;
   /** The line holds plain text only: no marks, no 노트 links. */
   plain: boolean;
-  /** Markdown of the blocks under the line. */
+  /** The blocks under the line, as `tasks.detail` stores them. */
   detail: string;
   checked: boolean;
 }
@@ -79,27 +81,45 @@ export type TaskSyncStep =
   /** Show the 태스크's title as the checkbox's text, replacing what is there. */
   | { kind: "retitle"; pos: number; title: string }
   /** Show the 태스크's detail under the checkbox, replacing what is there. */
-  | { kind: "redetail"; pos: number; detail: string };
+  | { kind: "redetail"; pos: number; detail: string }
+  /** The checkbox now shows its 태스크, or that it has none. */
+  | { kind: "fill"; pos: number };
 
-/** @param writeDetail  Markdown for the blocks under a line (`detailCodec`). */
+/**
+ * A checkbox inside the detail of its own 태스크 is left out: showing it
+ * would show that detail again inside itself, without end.
+ *
+ * @param writeDetail  The blocks under a line as stored (`detailCodec`).
+ */
 export function checkboxes(
   doc: ProseMirrorNode,
   writeDetail: (blocks: Fragment) => string,
 ): Checkbox[] {
   const found: Checkbox[] = [];
-  doc.descendants((node, pos) => {
-    if (node.type.name !== "taskItem") return;
-    const line = node.firstChild;
-    found.push({
-      pos,
-      taskId: node.attrs.taskId ?? null,
-      pending: node.attrs.pendingKey != null,
-      title: line ? titleOf(line) : "",
-      plain: line ? isPlain(line) : true,
-      detail: writeDetail(node.content.cut(line?.nodeSize ?? 0)),
-      checked: node.attrs.checked === true,
+  const visit = (parent: ProseMirrorNode, start: number, open: ReadonlySet<string>) => {
+    parent.forEach((node, offset) => {
+      const pos = start + offset;
+      if (node.type.name !== "taskItem") {
+        visit(node, pos + 1, open);
+        return;
+      }
+      const taskId: string | null = node.attrs.taskId ?? null;
+      if (taskId !== null && open.has(taskId)) return;
+      const line = node.firstChild;
+      found.push({
+        pos,
+        taskId,
+        pending: node.attrs.pendingKey != null,
+        filled: node.attrs.filled === true,
+        title: line ? titleOf(line) : "",
+        plain: line ? isPlain(line) : true,
+        detail: writeDetail(node.content.cut(line?.nodeSize ?? 0)),
+        checked: node.attrs.checked === true,
+      });
+      visit(node, pos + 1, taskId === null ? open : new Set(open).add(taskId));
     });
-  });
+  };
+  visit(doc, 0, new Set());
   return found;
 }
 
@@ -171,6 +191,7 @@ export function planTaskSync(
           detail: first.detail,
         });
       }
+      for (const c of group) if (!c.filled) steps.push({ kind: "fill", pos: c.pos });
       continue;
     }
 
@@ -187,8 +208,9 @@ export function planTaskSync(
         }
       }
     } else {
+      const edited = group.filter((c) => c.filled);
       const title = settle(
-        group.find((c) => c.title !== "" && c.title !== last.doc.title)?.title,
+        edited.find((c) => c.title !== "" && c.title !== last.doc.title)?.title,
         server.title,
         side(last, "title"),
       );
@@ -196,7 +218,7 @@ export function planTaskSync(
       if (title.send) steps.push({ kind: "rename", taskId: task.id, title: title.shown });
 
       const done = settle(
-        group.find((c) => c.checked !== last.doc.done)?.checked,
+        edited.find((c) => c.checked !== last.doc.done)?.checked,
         server.done,
         side(last, "done"),
       );
@@ -204,7 +226,7 @@ export function planTaskSync(
       if (done.send) steps.push({ kind: "setDone", taskId: task.id, done: done.shown });
 
       const detail = settle(
-        group.find((c) => c.detail !== last.doc.detail)?.detail,
+        edited.find((c) => c.detail !== last.doc.detail)?.detail,
         server.detail,
         side(last, "detail"),
       );
@@ -216,11 +238,12 @@ export function planTaskSync(
       if (c.checked !== shown.done) steps.push({ kind: "check", pos: c.pos, checked: shown.done });
       // An emptied line is being retyped; filling it back in would fight the
       // 사용자. It shows the title again the next time the 노트 opens.
-      const emptied = c.title === "" && last !== undefined;
+      const emptied = c.title === "" && c.filled && last !== undefined;
       if ((c.title !== shown.title || !c.plain) && !emptied) {
         steps.push({ kind: "retitle", pos: c.pos, title: shown.title });
       }
       if (c.detail !== shown.detail) steps.push({ kind: "redetail", pos: c.pos, detail: shown.detail });
+      if (!c.filled) steps.push({ kind: "fill", pos: c.pos });
     }
     nextAgreed.set(task.id, { server, doc: shown });
   }
