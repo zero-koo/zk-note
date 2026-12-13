@@ -142,7 +142,7 @@ export const getBody = ownerQuery({
 });
 
 /** What a 충돌 사본's title adds to the title of the 노트 it was refused from. */
-export const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
+const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
 
 /**
  * Save a 노트's body, if nobody else has since `baseVersion` — the version
@@ -153,7 +153,10 @@ export const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
  * 사본: a new 노트 in the same 폴더, whose id the answer carries. `saveKey`
  * names the run of edits the document came from. The same key arriving
  * again — a retry, or later edits on the same stale base — updates that
- * 사본 rather than making another.
+ * 사본 rather than making another, unless the 사본 has been edited since.
+ * A refused document the 노트 already holds loses nothing, so it is
+ * answered as saved: a save replayed after it landed, or two devices moving
+ * the same markdown 노트 over.
  *
  * The search text and `linkedNoteIds` are derived here from the document.
  * Links to anything that is not one of the 소유자's 노트 are left out.
@@ -176,17 +179,22 @@ export const saveBody = ownerMutation({
     const body = await bodyOf(ctx, note._id);
     const current = body?.version ?? 0;
     if (args.baseVersion === current) {
-      return { status: "saved", version: await writeBody(ctx, note._id, body, args.doc) };
+      const version = await writeBody(ctx, note._id, body, args.doc, args.saveKey);
+      return { status: "saved", version };
     }
+    if (body?.doc === args.doc) return { status: "saved", version: current };
 
-    const earlier = await ctx.db
+    const lastCopy = await ctx.db
       .query("notes")
-      .withIndex("by_conflict_key", (q) =>
-        q.eq("userId", ctx.owner._id).eq("conflictKey", args.saveKey),
+      .withIndex("by_save_key", (q) =>
+        q.eq("userId", ctx.owner._id).eq("saveKey", args.saveKey),
       )
-      .unique();
+      .order("desc")
+      .first();
+    const lastCopyBody = lastCopy && (await bodyOf(ctx, lastCopy._id));
+    const copy = lastCopyBody?.saveKey === args.saveKey ? lastCopyBody : null;
     const copyId =
-      earlier?._id ??
+      copy?.noteId ??
       (await ctx.db.insert("notes", {
         userId: ctx.owner._id,
         title: note.title + CONFLICT_COPY_SUFFIX,
@@ -194,10 +202,10 @@ export const saveBody = ownerMutation({
         tags: note.tags,
         linkedNoteIds: [],
         isDailyNote: false,
-        conflictKey: args.saveKey,
+        saveKey: args.saveKey,
         updatedAt: Date.now(),
       }));
-    await writeBody(ctx, copyId, earlier && (await bodyOf(ctx, copyId)), args.doc);
+    await writeBody(ctx, copyId, copy, args.doc, args.saveKey);
     return { status: "conflict", version: current, copyId };
   },
 });
@@ -211,6 +219,7 @@ async function writeBody(
   noteId: Id<"notes">,
   body: Doc<"noteBodies"> | null,
   doc: string,
+  saveKey: string,
 ): Promise<number> {
   const size = docBytes(doc);
   if (size > BODY_MAX_BYTES) throw new Error("Note body is too large");
@@ -225,9 +234,9 @@ async function writeBody(
 
   const version = (body?.version ?? 0) + 1;
   if (body === null) {
-    await ctx.db.insert("noteBodies", { userId: ctx.owner._id, noteId, doc, version, text });
+    await ctx.db.insert("noteBodies", { userId: ctx.owner._id, noteId, doc, version, text, saveKey });
   } else {
-    await ctx.db.patch(body._id, { doc, version, text });
+    await ctx.db.patch(body._id, { doc, version, text, saveKey });
   }
   await ctx.db.patch(noteId, { linkedNoteIds: linked, updatedAt: Date.now() });
   return version;
