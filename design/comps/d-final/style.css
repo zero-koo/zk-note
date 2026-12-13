@@ -81,7 +81,7 @@ html[data-screen="tasks"] .primary .tasks-link { background: var(--color-selecte
 .wiki-link[data-link-state="broken"] { background: none; color: var(--color-danger); text-decoration: line-through; }
 
 /* 체크박스 3상태 */
-.cb { border: 1.5px solid var(--color-border-strong); border-radius: 5px; color: #fff; background: var(--color-canvas); }
+.cb { border: 1.5px solid var(--color-border-strong); border-radius: 4px; color: #fff; background: var(--color-canvas); }
 .cb.xs { border-radius: 3px; }
 .cb[data-status="done"] { background: var(--color-accent); border-color: var(--color-accent); }
 .cb[data-status="in_progress"] { border-color: var(--color-accent); }

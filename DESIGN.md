@@ -50,6 +50,17 @@ typography:
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.5
+  title-mobile:
+    fontFamily: "Pretendard Variable, Pretendard, system-ui, sans-serif"
+    fontSize: "26px"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "-0.025em"
+  caption:
+    fontFamily: "Pretendard Variable, Pretendard, system-ui, sans-serif"
+    fontSize: "11px"
+    fontWeight: 500
+    lineHeight: 1.4
   label:
     fontFamily: "Pretendard Variable, Pretendard, system-ui, sans-serif"
     fontSize: "12px"
@@ -61,6 +72,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.65
 rounded:
+  2xs: "2px"
   xs: "3px"
   sm: "4px"
   md: "6px"
@@ -111,7 +123,7 @@ components:
     padding: "48px 48px 120px"
   checkbox:
     backgroundColor: "{colors.canvas}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.sm}"
     size: "18px"
   checkbox-done:
     backgroundColor: "{colors.indigo}"
@@ -186,7 +198,7 @@ ZK-Note 는 하루 종일 켜 두는 업무 도구다. 밝은 사무실에서 �
 
 **Key Characteristics:**
 - 중립 회색 두 면 + 인디고 하나. 인디고는 선택·완료·노트 링크·오늘 기한에만 쓴다.
-- Pretendard 한 가족, 코드만 JetBrains Mono. 크기 단계는 12 / 13 / 14 / 15 / 16 / 20 / 32.
+- Pretendard 한 가족, 코드만 JetBrains Mono. 크기 단계는 11 / 12 / 13 / 14 / 15 / 16 / 20 / 26 / 32.
 - 촘촘한 밀도: 사이드바 줄 28px, 태스크 줄 40px, 본문 15px.
 - 그림자는 떠 있는 것(팝오버·선택된 세그먼트)에만. 나머지 구분은 1px 선과 면 색.
 - 라이트가 주 테마, 다크는 같은 토큰의 반대편 값(OS 추종).
@@ -252,7 +264,7 @@ ZK-Note 는 하루 종일 켜 두는 업무 도구다. 밝은 사무실에서 �
   --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --radius-xs: 3px; --radius-sm: 4px; --radius-md: 6px; --radius-lg: 8px; --radius-xl: 10px;
+  --radius-2xs: 2px; --radius-xs: 3px; --radius-sm: 4px; --radius-md: 6px; --radius-lg: 8px; --radius-xl: 10px;
   --shadow-segment: 0 1px 2px rgb(0 0 0 / .08);
   --shadow-popover: 0 16px 40px -12px rgb(15 15 30 / .25), 0 2px 6px rgb(15 15 30 / .06);
 }
@@ -267,12 +279,13 @@ ZK-Note 는 하루 종일 켜 두는 업무 도구다. 밝은 사무실에서 �
 **코드 글꼴:** JetBrains Mono. 코드블록과 인라인 코드에만 쓰고 "기술적 느낌" 장식으로 쓰지 않는다.
 
 ### Hierarchy
-- **Title** (700, 32px, 1.25, -0.025em): 노트 제목, 화면 제목("태스크"). 모바일 26px.
+- **Title** (700, 32px, 1.25, -0.025em): 노트 제목, 화면 제목("태스크"). 모바일은 **Title Mobile** 26px.
 - **Heading** (700, 20px, 1.4, -0.015em): 본문 h2. 위 36px, 아래 14px.
 - **Subheading** (600, 16px, 1.5): 본문 h3. 위 28px.
 - **Body** (400, 15px, 1.7): 노트 본문. 줄 길이 최대 700px(한글 약 45자, 라틴 약 80자).
 - **UI** (400–600, 14px, 1.5): 사이드바 줄, 태스크 줄 제목, 표, 메뉴.
-- **Small** (400, 13px): 브레드크럼, 메타, 우측 패널 목록, 백링크 미리보기(12.5px).
+- **Small** (400, 13px): 브레드크럼, 메타, 우측 패널 목록, 백링크 미리보기.
+- **Caption** (500, 11px): 개수, kbd, 언어 표시, 모바일 탭 라벨, "준비 중".
 - **Label** (600, 12px): 섹션 제목(데일리 노트·노트·백링크), 표 머리, 기한 칩, 배지. 대문자 변환·자간 확대 없음.
 - **Code** (400, 13px, 1.65): 코드블록. 인라인 코드는 본문의 0.86em.
 
@@ -301,7 +314,7 @@ ZK-Note 는 하루 종일 켜 두는 업무 도구다. 밝은 사무실에서 �
 
 ## Shapes
 
-- 반경: 3px(노트 링크 바탕), 4px(칩·배지·인라인 코드·kbd), 6px(줄·아이콘 버튼·체크박스 5px), 8px(입력·메뉴·코드블록·태스크 상세·세그먼트), 10px(태스크 묶음 상자), 999px(상태 배지 pill·아바타).
+- 반경: 2px(진행 막대 칸, 진행 중 체크박스 안 네모), 3px(노트 링크 바탕, 작은 체크박스), 4px(칩·배지·인라인 코드·kbd·체크박스), 6px(줄·아이콘 버튼), 8px(입력·메뉴·코드블록·태스크 상세·세그먼트), 10px(태스크 묶음 상자), 999px(상태 배지 pill·아바타).
 - 선: 1px 고정. 체크박스 테두리만 1.5px. 점선(1px dashed)은 "아직 연결되지 않은 노트 링크"와 필터 칩(값 없음)에만.
 - 한쪽 면에만 두는 굵은 막대(left border accent)는 쓰지 않는다.
 
@@ -317,7 +330,7 @@ ZK-Note 는 하루 종일 켜 두는 업무 도구다. 밝은 사무실에서 �
 제목(Title) 아래 메타 줄: "데일리 노트" 배지(코드 바탕, 4px) + "태스크 1/4 완료" + "수정 10:58". 본문은 Body, 블록 사이 14px.
 
 ### 체크박스 (태스크 3상태)
-18px 네모, 반경 5px, 1.5px 진한 선 테두리, 캔버스 바탕.
+18px 네모, 반경 4px, 1.5px 진한 선 테두리, 캔버스 바탕.
 - **할 일:** 빈 상자.
 - **진행 중:** 인디고 테두리 + 가운데 50% 크기 인디고 네모(반경 2px).
 - **완료:** 인디고 면 + 흰 체크(2px 선). 제목은 옅음 + 취소선.
@@ -337,7 +350,7 @@ UI 14px, 칸마다 1px 선 격자, 칸 여백 8px 12px. 머리 = 사이드바 �
 ### 우측 패널
 캔버스 바탕, 왼쪽 1px 선, 20px 여백, 섹션 간 28px, 섹션 제목 = Label(옅음) + 개수.
 - **이 노트의 태스크:** 6px 진행 막대(완료 = 인디고, 진행 중 = 인디고 45%, 남음 = 선 색, 칸 사이 2px) + 남은 태스크 목록(12px 체크박스 + 13px 제목). 완료한 것은 숨긴다.
-- **백링크:** 노트 아이콘 + 제목(13px 600) + 두 줄 미리보기(12.5px 흐림, 이 노트를 가리키는 부분은 인디고 워시 강조). 개수 0이면 "아직 이 노트를 가리키는 노트가 없습니다".
+- **백링크:** 노트 아이콘 + 제목(13px 600) + 두 줄 미리보기(13px 흐림, 이 노트를 가리키는 부분은 인디고 워시 강조). 개수 0이면 "아직 이 노트를 가리키는 노트가 없습니다".
 - **아웃라인:** h2/h3 목록, h3 는 14px 더 들여씀. 현재 보고 있는 제목 = 선택 면 + 600.
 
 ### 슬래시 메뉴
