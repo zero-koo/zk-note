@@ -53,7 +53,7 @@ export function storedDoc(editor: Editor): string {
   );
 }
 
-/** The editor's document as markdown: how legacy bodies and export read. */
+/** The editor's document as markdown, the form legacy bodies were stored in. */
 export function getMarkdown(editor: Editor): string {
   return (
     editor.storage as unknown as { markdown: { getMarkdown: () => string } }

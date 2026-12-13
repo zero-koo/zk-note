@@ -20,7 +20,7 @@ import {
   ownerQuery,
 } from "./owner";
 import { LINK_PICKER_LIMIT, LIST_LIMIT, NOTE_TASK_LIMIT, SEARCH_LIMIT } from "./limits";
-import { BODY_MAX_BYTES, EMPTY_DOC, bodyBytes, docLinkIds, docText, parseDoc } from "./noteDoc";
+import { BODY_MAX_BYTES, EMPTY_DOC, docBytes, docLinkIds, parseDoc, searchText } from "./noteDoc";
 
 /** List 노트 for the 소유자, optionally filtered by 폴더. */
 export const list = ownerQuery({
@@ -165,9 +165,10 @@ export const saveBody = ownerMutation({
     const current = body?.version ?? 0;
     if (args.baseVersion !== current) return { status: "conflict", version: current };
 
+    const size = docBytes(args.doc);
+    if (size > BODY_MAX_BYTES) throw new Error("Note body is too large");
     const parsed = parseDoc(args.doc);
-    const text = docText(parsed);
-    if (bodyBytes(args.doc, text) > BODY_MAX_BYTES) throw new Error("Note body is too large");
+    const text = searchText(parsed, size);
 
     const linked: Id<"notes">[] = [];
     for (const id of docLinkIds(parsed)) {
