@@ -11,6 +11,7 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import {
+  findOwned,
   getOwned,
   getOwnedIfPresent,
   ownerMutation,
@@ -74,7 +75,31 @@ export const list = ownerQuery({
   },
 });
 
-/** Create a new 태스크. */
+/**
+ * The 태스크 behind each id a 노트's checkboxes carry, or `null` for an id
+ * that is not one of the 소유자's 태스크. Ids arrive as plain strings: they
+ * are read out of 노트 markdown, which a 소유자 can edit by hand.
+ */
+export const lookup = ownerQuery({
+  args: { taskIds: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const ids = [...new Set(args.taskIds)].slice(0, LIST_LIMIT);
+    return await Promise.all(
+      ids.map(async (taskId) => {
+        const task = await findOwned(ctx, "tasks", taskId);
+        return {
+          taskId,
+          task: task && { title: task.title, status: task.status },
+        };
+      }),
+    );
+  },
+});
+
+/**
+ * Create a new 태스크. One made from a 데일리 노트's checkbox takes that
+ * 노트's date as its `linkedDate`.
+ */
 export const create = ownerMutation({
   args: {
     title: v.string(),
@@ -87,7 +112,7 @@ export const create = ownerMutation({
     sortOrder: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await getOwnedIfPresent(ctx, "notes", args.linkedNoteId);
+    const note = await getOwnedIfPresent(ctx, "notes", args.linkedNoteId);
 
     const now = Date.now();
     return await ctx.db.insert("tasks", {
@@ -98,7 +123,7 @@ export const create = ownerMutation({
       dueDate: args.dueDate,
       tags: args.tags ?? [],
       linkedNoteId: args.linkedNoteId,
-      linkedDate: args.linkedDate,
+      linkedDate: args.linkedDate ?? note?.dailyNoteDate,
       sortOrder: args.sortOrder ?? now, // use timestamp as default sort
       updatedAt: now,
     });
