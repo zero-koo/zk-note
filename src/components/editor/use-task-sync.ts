@@ -7,7 +7,7 @@
  * is written, not letter by letter), and when the 노트 closes (a toggle made
  * just before leaving still reaches its 태스크). Editor changes made here are
  * not undoable: the 사용자 did not make them. They are edits like any other,
- * so autosave writes them into the markdown.
+ * so autosave writes them into the 노트's body.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -137,7 +137,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
               const face = { title: step.title, done: step.done, detail: step.detail };
               agreed.current.set(taskId, { server: face, doc: face });
               // The 노트 closed before the id could be put on its checkbox,
-              // so the saved markdown has none and the next open makes the
+              // so the saved body has none and the next open makes the
               // 태스크 again. Keep only that one.
               if (closed.current || !settle(editor, key, taskId)) void remove({ taskId });
             },

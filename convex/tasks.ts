@@ -79,7 +79,7 @@ export const list = ownerQuery({
 /**
  * The 태스크 behind each id a 노트's checkboxes carry, or `null` for an id
  * that is not one of the 소유자's 태스크. Ids arrive as plain strings: they
- * are read out of 노트 markdown, which a 소유자 can edit by hand.
+ * are read out of a 노트's body, which is whatever the client saved.
  */
 export const lookup = ownerQuery({
   args: { taskIds: v.array(v.string()) },

@@ -144,7 +144,7 @@ export async function getOwned<T extends OwnedTable>(
  * The same check, answering `null` instead of throwing — for reads where a
  * missing target is an expected state rather than a bad request, such as a
  * 노트 link whose target was deleted. Takes any string because such ids come
- * out of 노트 markdown, which a 소유자 can edit by hand.
+ * out of a 노트's body, which is whatever the client saved.
  *
  * "Missing" and "not yours" are still one answer, for the same reason.
  */

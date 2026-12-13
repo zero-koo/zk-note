@@ -17,7 +17,6 @@ describe("list caps", () => {
         await ctx.db.insert("notes", {
           userId: me!._id,
           title: `노트 ${i}`,
-          content: "",
           tags: [],
           linkedNoteIds: [],
           isDailyNote: false,
@@ -35,14 +34,20 @@ describe("list caps", () => {
     const me = await asMe.query(api.auth.currentUser, {});
     await t.run(async (ctx) => {
       for (let i = 0; i < SEARCH_LIMIT + 5; i++) {
-        await ctx.db.insert("notes", {
+        const noteId = await ctx.db.insert("notes", {
           userId: me!._id,
           title: `노트 ${i}`,
-          content: "회의록 내용",
           tags: [],
           linkedNoteIds: [],
           isDailyNote: false,
           updatedAt: i,
+        });
+        await ctx.db.insert("noteBodies", {
+          userId: me!._id,
+          noteId,
+          doc: "{}",
+          version: 1,
+          text: "회의록",
         });
       }
     });
@@ -93,7 +98,6 @@ describe("list caps", () => {
     const me = await asMe.query(api.auth.currentUser, {});
     const noteId = await asMe.mutation(api.notes.create, {
       title: "내 노트",
-      content: "",
     });
     await t.run(async (ctx) => {
       for (let i = 0; i < ATTACHMENT_LIMIT + 5; i++) {

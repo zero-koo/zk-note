@@ -12,6 +12,7 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { ownerMutation, ownerQuery } from "./owner";
 import { LIST_LIMIT } from "./limits";
+import { insertEmptyBody } from "./notes";
 
 /** Refuse anything that is not a real calendar day written `YYYY-MM-DD`. */
 function assertCalendarDate(value: string): void {
@@ -25,7 +26,7 @@ function assertCalendarDate(value: string): void {
 }
 
 /**
- * The 데일리 노트 for `date`, created first if there is none. The date comes
+ * The 데일리 노트 for `date`, created first — with an empty body — if there is none. The date comes
  * from the client because only the client knows the 사용자's time zone.
  */
 export const open = ownerMutation({
@@ -44,16 +45,17 @@ export const open = ownerMutation({
       .unique();
     if (existing !== null) return existing._id;
 
-    return await ctx.db.insert("notes", {
+    const noteId = await ctx.db.insert("notes", {
       userId: ctx.owner._id,
       title: date,
-      content: "",
       tags: [],
       linkedNoteIds: [],
       isDailyNote: true,
       dailyNoteDate: date,
       updatedAt: Date.now(),
     });
+    await insertEmptyBody(ctx, noteId);
+    return noteId;
   },
 });
 

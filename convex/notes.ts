@@ -5,12 +5,13 @@
 // through `getOwned`, which also covers the references handed in as arguments
 // — the 폴더 a note belongs to, and the 노트 it links to.
 //
-// NOTE — content field dependency: all read/write paths here treat
-// notes.content as the markdown source of truth (§10.1 Option A, settled in
-// ADR-0003).
+// A 노트's body lives in `noteBodies`, one ProseMirror JSON document per
+// 노트, written only through `saveBody` (ADR-0014). Everything else here
+// works on the metadata in `notes` and never reads a body.
 
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { OwnerMutationCtx, OwnerQueryCtx } from "./owner";
 import {
   findOwned,
   getOwned,
@@ -19,6 +20,7 @@ import {
   ownerQuery,
 } from "./owner";
 import { LINK_PICKER_LIMIT, LIST_LIMIT, NOTE_TASK_LIMIT, SEARCH_LIMIT } from "./limits";
+import { BODY_MAX_BYTES, EMPTY_DOC, bodyBytes, docLinkIds, docText, parseDoc } from "./noteDoc";
 
 /** List 노트 for the 소유자, optionally filtered by 폴더. */
 export const list = ownerQuery({
@@ -52,58 +54,141 @@ export const get = ownerQuery({
   },
 });
 
-/** Create a new 노트. 데일리 노트 come from `dailyNotes.open` instead. */
+/** Create a new 노트 with an empty body. 데일리 노트 come from `dailyNotes.open` instead. */
 export const create = ownerMutation({
   args: {
     title: v.string(),
-    content: v.string(),
     folderId: v.optional(v.id("folders")),
     tags: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     await getOwnedIfPresent(ctx, "folders", args.folderId);
 
-    const now = Date.now();
-    return await ctx.db.insert("notes", {
+    const noteId = await ctx.db.insert("notes", {
       userId: ctx.owner._id,
       title: args.title,
-      content: args.content,
       folderId: args.folderId,
       tags: args.tags ?? [],
       linkedNoteIds: [],
       isDailyNote: false,
-      updatedAt: now,
+      updatedAt: Date.now(),
     });
+    await insertEmptyBody(ctx, noteId);
+    return noteId;
   },
 });
 
-/** Update 노트 content and/or title. Bumps updatedAt. */
+/** The body every new 노트 starts with, 데일리 노트 included. */
+export async function insertEmptyBody(
+  ctx: OwnerMutationCtx,
+  noteId: Id<"notes">,
+): Promise<void> {
+  await ctx.db.insert("noteBodies", {
+    userId: ctx.owner._id,
+    noteId,
+    doc: EMPTY_DOC,
+    version: 1,
+    text: "",
+  });
+}
+
+/** Update a 노트's title, 폴더 or tags. Bumps updatedAt. The body goes through `saveBody`. */
 // `isDailyNote` and `dailyNoteDate` are intentionally NOT updatable here —
 // daily-note identity is immutable after creation (CONTEXT.md).
 export const update = ownerMutation({
   args: {
     noteId: v.id("notes"),
     title: v.optional(v.string()),
-    content: v.optional(v.string()),
     folderId: v.optional(v.id("folders")),
     tags: v.optional(v.array(v.string())),
-    linkedNoteIds: v.optional(v.array(v.id("notes"))),
   },
   handler: async (ctx, args) => {
     const note = await getOwned(ctx, "notes", args.noteId);
     await getOwnedIfPresent(ctx, "folders", args.folderId);
-    for (const linkedNoteId of args.linkedNoteIds ?? []) {
-      await getOwned(ctx, "notes", linkedNoteId);
-    }
 
     const patch: Partial<Doc<"notes">> = { updatedAt: Date.now() };
     if (args.title !== undefined) patch.title = args.title;
-    if (args.content !== undefined) patch.content = args.content;
     if (args.folderId !== undefined) patch.folderId = args.folderId;
     if (args.tags !== undefined) patch.tags = args.tags;
-    if (args.linkedNoteIds !== undefined)
-      patch.linkedNoteIds = args.linkedNoteIds;
     await ctx.db.patch(note._id, patch);
+  },
+});
+
+async function bodyOf(ctx: { db: OwnerQueryCtx["db"] }, noteId: Id<"notes">) {
+  return await ctx.db
+    .query("noteBodies")
+    .withIndex("by_note", (q) => q.eq("noteId", noteId))
+    .unique();
+}
+
+/**
+ * A 노트's body: the stored document and its version, or — for a 노트 not
+ * opened since bodies moved out of markdown — the markdown it still has,
+ * which the editor moves over by saving it at version 0 (ADR-0014).
+ */
+export const getBody = ownerQuery({
+  args: { noteId: v.id("notes") },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<
+    { kind: "doc"; doc: string; version: number } | { kind: "markdown"; markdown: string }
+  > => {
+    const note = await getOwned(ctx, "notes", args.noteId);
+    const body = await bodyOf(ctx, note._id);
+    if (body === null) return { kind: "markdown", markdown: note.content ?? "" };
+    return { kind: "doc", doc: body.doc, version: body.version };
+  },
+});
+
+/**
+ * Save a 노트's body, if nobody else has since `baseVersion` — the version
+ * the editor started from, 0 for a 노트 that has no body yet. A stale base
+ * is not an error but an expected outcome (ADR-0014): nothing is written and
+ * the answer says so.
+ *
+ * The search text and `linkedNoteIds` are derived here from the document.
+ * Links to anything that is not one of the 소유자's 노트 are left out.
+ */
+export const saveBody = ownerMutation({
+  args: {
+    noteId: v.id("notes"),
+    baseVersion: v.number(),
+    doc: v.string(),
+  },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ status: "saved" | "conflict"; version: number }> => {
+    const note = await getOwned(ctx, "notes", args.noteId);
+    const body = await bodyOf(ctx, note._id);
+    const current = body?.version ?? 0;
+    if (args.baseVersion !== current) return { status: "conflict", version: current };
+
+    const parsed = parseDoc(args.doc);
+    const text = docText(parsed);
+    if (bodyBytes(args.doc, text) > BODY_MAX_BYTES) throw new Error("Note body is too large");
+
+    const linked: Id<"notes">[] = [];
+    for (const id of docLinkIds(parsed)) {
+      const target = await findOwned(ctx, "notes", id);
+      if (target !== null) linked.push(target._id);
+    }
+
+    const version = current + 1;
+    if (body === null) {
+      await ctx.db.insert("noteBodies", {
+        userId: ctx.owner._id,
+        noteId: note._id,
+        doc: args.doc,
+        version,
+        text,
+      });
+    } else {
+      await ctx.db.patch(body._id, { doc: args.doc, version, text });
+    }
+    await ctx.db.patch(note._id, { linkedNoteIds: linked, updatedAt: Date.now() });
+    return { status: "saved", version };
   },
 });
 
@@ -125,6 +210,8 @@ export const remove = ownerMutation({
     for (const task of tasks) {
       await ctx.db.patch(task._id, { linkedNoteId: undefined });
     }
+    const body = await bodyOf(ctx, note._id);
+    if (body !== null) await ctx.db.delete(body._id);
     await ctx.db.delete(note._id);
   },
 });
@@ -149,9 +236,8 @@ export const move = ownerMutation({
 });
 
 /**
- * Full-text search over 노트 content, scoped to the 소유자.
- * Optionally filter by a single tag (Convex search index supports one
- * filter field per query call).
+ * Full-text search over 노트 bodies — their text and their links' names —
+ * scoped to the 소유자. Optionally filtered by a single tag.
  */
 export const search = ownerQuery({
   args: {
@@ -159,23 +245,25 @@ export const search = ownerQuery({
     tag: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const results = await ctx.db
-      .query("notes")
-      .withSearchIndex("search_notes", (q) =>
-        q.search("content", args.query).eq("userId", ctx.owner._id),
+    const bodies = await ctx.db
+      .query("noteBodies")
+      .withSearchIndex("search_text", (q) =>
+        q.search("text", args.query).eq("userId", ctx.owner._id),
       )
       // Bounded by relevance order: the tag filter below narrows this page,
       // it does not reach past it.
       .take(SEARCH_LIMIT);
+    const notes = (await Promise.all(bodies.map((b) => ctx.db.get(b.noteId)))).filter(
+      (n): n is Doc<"notes"> => n !== null,
+    );
 
-    // If a tag filter was requested, apply it in memory (Convex search index
-    // supports array field filter only as an existence check, not element match).
+    // Tags live on the 노트, not the body, so the filter runs in memory.
     // An empty string counts as "no filter", as it always has.
     const tag = args.tag;
     if (tag) {
-      return results.filter((n) => n.tags.includes(tag));
+      return notes.filter((n) => n.tags.includes(tag));
     }
-    return results;
+    return notes;
   },
 });
 
@@ -209,8 +297,8 @@ export const searchTitles = ownerQuery({
  * was never the 소유자's). The editor shows links by these titles, so a
  * renamed target is followed and a deleted one shows as broken (ADR-0011).
  *
- * Ids arrive as plain strings: they are read out of 노트 markdown, which a
- * 소유자 can edit by hand.
+ * Ids arrive as plain strings: they are read out of a 노트's body, which is
+ * whatever the client saved.
  */
 export const linkTargets = ownerQuery({
   args: { noteIds: v.array(v.string()) },

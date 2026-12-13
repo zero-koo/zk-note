@@ -5,7 +5,7 @@
 // hierarchy without one query per 폴더.
 //
 // 노트 come back as summaries — id, title, folder — because the tree never
-// shows a body, and shipping every 노트's markdown on each change would make
+// shows a body, and shipping every 노트's body on each change would make
 // the sidebar's cost grow with how much the 소유자 writes.
 //
 // 데일리 노트 are left out: they are reached by date (/daily), not filed in

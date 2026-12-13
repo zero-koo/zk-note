@@ -54,7 +54,6 @@ describe("attachments", () => {
     const { asMe, theirs } = await setup();
     const myNote = (await asMe.mutation(api.notes.create, {
       title: "내 노트",
-      content: "안녕",
     })) as Id<"notes">;
 
     await expect(
@@ -72,7 +71,6 @@ describe("attachments", () => {
     const { t, asMe, theirs } = await setup();
     const myNote = (await asMe.mutation(api.notes.create, {
       title: "내 노트",
-      content: "안녕",
     })) as Id<"notes">;
 
     await expect(
@@ -114,7 +112,6 @@ describe("attachments", () => {
     const { t, asMe } = await setup();
     const myNote = (await asMe.mutation(api.notes.create, {
       title: "내 노트",
-      content: "안녕",
     })) as Id<"notes">;
     const storageId = await t.run(async (ctx) =>
       ctx.storage.store(new Blob(["내 파일"])),

@@ -1,8 +1,12 @@
 /**
  * <NoteEditor /> against a stand-in for the backend: `useQuery` serves one
- * 노트 and `useMutation` records what would be saved. The round trip that
- * matters to the 사용자 — open, edit, save, open again — runs through the
- * real editor and extension set; only Convex is replaced.
+ * 노트 and its body, and `useMutation` records what would be saved. The
+ * round trip that matters to the 사용자 — open, edit, save, open again —
+ * runs through the real editor and extension set; only Convex is replaced.
+ *
+ * Bodies are written in the tests as markdown for readability: `note()`
+ * turns one into the stored document, and `savedContent()` turns the saved
+ * document back into markdown.
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { render, screen, cleanup, act, fireEvent } from "@testing-library/react";
@@ -12,7 +16,8 @@ import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { NoteEditor } from "../NoteEditor";
-import { getMarkdown } from "~/lib/editor/extensions";
+import { getMarkdown, noteExtensions, storedDoc } from "~/lib/editor/extensions";
+import { Editor as HeadlessEditor } from "@tiptap/core";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -36,13 +41,31 @@ const BODY = [
   "| 가 | 1 |",
 ].join("\n");
 
-function note(content: string, title = "회의"): Doc<"notes"> {
+interface Served {
+  note: Doc<"notes">;
+  body: { kind: "doc"; doc: string; version: number } | { kind: "markdown"; markdown: string };
+}
+
+const headless = new HeadlessEditor({ extensions: noteExtensions(), content: "" });
+
+/** The stored document for a body written as markdown. */
+function docOf(markdown: string): string {
+  headless.commands.setContent(markdown);
+  return JSON.stringify(headless.getJSON());
+}
+
+/** The markdown a stored document reads as. */
+function markdownOf(doc: string): string {
+  headless.commands.setContent(JSON.parse(doc));
+  return getMarkdown(headless);
+}
+
+function metadata(title: string): Doc<"notes"> {
   return {
     _id: NOTE_ID,
     _creationTime: 0,
     userId: "u1" as Id<"users">,
     title,
-    content,
     tags: [],
     linkedNoteIds: [],
     isDailyNote: false,
@@ -50,7 +73,18 @@ function note(content: string, title = "회의"): Doc<"notes"> {
   };
 }
 
+/** A 노트 whose body, at version 1, is the document `markdown` reads as. */
+function note(markdown: string, title = "회의"): Served {
+  return { note: metadata(title), body: { kind: "doc", doc: docOf(markdown), version: 1 } };
+}
+
+/** A 노트 not opened since bodies moved out of markdown. */
+function markdownNote(markdown: string, title = "회의"): Served {
+  return { note: metadata(title), body: { kind: "markdown", markdown } };
+}
+
 let update: ReturnType<typeof vi.fn>;
+let saveBody: ReturnType<typeof vi.fn>;
 let createTask: ReturnType<typeof vi.fn>;
 let renameTask: ReturnType<typeof vi.fn>;
 let setTaskStatus: ReturnType<typeof vi.fn>;
@@ -85,13 +119,15 @@ function createdTask(taskId: string) {
 }
 
 /** Answer each query the screen makes, by function name. */
-function serve(doc: Doc<"notes"> | undefined, backend: Backend = {}) {
+function serve(served: Served | undefined, backend: Backend = {}) {
   const lookups = new Map<string, unknown>();
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
     if (args === "skip") return undefined;
     switch (getFunctionName(ref)) {
       case "notes:get":
-        return doc;
+        return served?.note;
+      case "notes:getBody":
+        return served?.body;
       case "notes:linkTargets":
         return (args as { noteIds: string[] }).noteIds.map((noteId) => ({
           noteId,
@@ -128,9 +164,21 @@ async function editorInstance(): Promise<Editor> {
   return (el as unknown as { editor: Editor }).editor;
 }
 
+/** The last body saved, read back as markdown. */
+function savedContent(): string | undefined {
+  const doc = saveBody.mock.calls.at(-1)?.[0].doc as string | undefined;
+  return doc === undefined ? undefined : markdownOf(doc);
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   update = vi.fn().mockResolvedValue(null);
+  saveBody = vi
+    .fn()
+    .mockImplementation(async ({ baseVersion }: { baseVersion: number }) => ({
+      status: "saved",
+      version: baseVersion + 1,
+    }));
   createTask = vi.fn().mockResolvedValue("newtask");
   renameTask = vi.fn().mockResolvedValue(null);
   setTaskStatus = vi.fn().mockResolvedValue(null);
@@ -138,6 +186,7 @@ beforeEach(() => {
   openNote = vi.fn();
   const mutations: Record<string, unknown> = {
     "notes:update": update,
+    "notes:saveBody": saveBody,
     "tasks:create": createTask,
     "tasks:update": renameTask,
     "tasks:updateStatus": setTaskStatus,
@@ -180,9 +229,10 @@ describe("<NoteEditor />", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(update).not.toHaveBeenCalled();
+    expect(saveBody).not.toHaveBeenCalled();
   });
 
-  it("saves an edit as markdown after the debounce", async () => {
+  it("saves an edit as a document, from the version it opened, after the debounce", async () => {
     serve(note(BODY));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
@@ -193,15 +243,33 @@ describe("<NoteEditor />", () => {
     });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(update).toHaveBeenCalledTimes(1);
-    const saved = update.mock.calls[0][0];
-    expect(saved.noteId).toBe(NOTE_ID);
-    expect(saved.content).toContain("추가한 줄");
+    expect(saveBody).toHaveBeenCalledTimes(1);
+    const saved = saveBody.mock.calls[0][0];
+    expect(saved).toMatchObject({ noteId: NOTE_ID, baseVersion: 1 });
+    expect(JSON.parse(saved.doc).type).toBe("doc");
+    const markdown = savedContent();
+    expect(markdown).toContain("추가한 줄");
     // Everything that was there survives the save.
-    expect(saved.content).toContain("- [ ] 장보기 <!-- task:abc123 -->");
-    expect(saved.content).toContain("[[회의록]]");
-    expect(saved.content).toContain("![스크린샷](https://example.convex.cloud/storage/abc)");
-    expect(saved.content).toContain("| 가 | 1 |");
+    expect(markdown).toContain("- [ ] 장보기 <!-- task:abc123 -->");
+    expect(markdown).toContain("[[회의록]]");
+    expect(markdown).toContain("![스크린샷](https://example.convex.cloud/storage/abc)");
+    expect(markdown).toContain("| 가 | 1 |");
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("saves the next edit from the version the last save made", async () => {
+    serve(note(BODY));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    for (const line of ["하나", "둘"]) {
+      act(() => {
+        editor.commands.insertContentAt(editor.state.doc.content.size, `<p>${line}</p>`);
+      });
+      await act(() => vi.advanceTimersByTimeAsync(500));
+    }
+
+    expect(saveBody.mock.calls.map(([args]) => args.baseVersion)).toEqual([1, 2]);
   });
 
   it("reopens a saved 노트 with the edit in place", async () => {
@@ -213,15 +281,15 @@ describe("<NoteEditor />", () => {
       editor.commands.insertContentAt(editor.state.doc.content.size, "<p>다시 열어도 남는다</p>");
     });
     await act(() => vi.advanceTimersByTimeAsync(500));
-    const saved: string = update.mock.calls[0][0].content;
+    const saved: string = saveBody.mock.calls[0][0].doc;
     first.unmount();
 
-    serve(note(saved));
+    serve({ note: metadata("회의"), body: { kind: "doc", doc: saved, version: 2 } });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const reopened = await editorInstance();
 
     expect(reopened.getText()).toContain("다시 열어도 남는다");
-    expect(getMarkdown(reopened)).toBe(saved);
+    expect(storedDoc(reopened)).toBe(saved);
   });
 
   it("saves a title change", async () => {
@@ -262,8 +330,51 @@ describe("<NoteEditor />", () => {
   });
 });
 
+describe("저장이 받아들여지지 않을 때", () => {
+  const status = () => screen.getByRole("status").textContent;
+
+  it("says the edit was not saved when another device saved first", async () => {
+    saveBody.mockResolvedValue({ status: "conflict", version: 5 });
+    serve(note(BODY));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    act(() => {
+      editor.commands.insertContentAt(editor.state.doc.content.size, "<p>늦은 편집</p>");
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(status()).toBe("저장 안 됨 — 다른 곳에서 이 노트를 먼저 저장했습니다");
+  });
+
+  it("does not send a body past the size limit, and says why", async () => {
+    serve(note(""));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    act(() => {
+      editor.commands.insertContent(`<p>${"가".repeat(300_000)}</p>`);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(saveBody).not.toHaveBeenCalled();
+    expect(status()).toMatch(/노트가 너무 큽니다/);
+  });
+});
+
+describe("마크다운으로 저장됐던 노트 (ADR-0014)", () => {
+  it("opens from the markdown and saves it as a document right away, from version 0", async () => {
+    serve(markdownNote(BODY));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+
+    await vi.waitFor(() => expect(saveBody).toHaveBeenCalledTimes(1));
+    expect(saveBody.mock.calls[0][0]).toMatchObject({ noteId: NOTE_ID, baseVersion: 0 });
+    expect(savedContent()).toBe(markdownOf(docOf(BODY)));
+  });
+});
+
 describe("노트 링크", () => {
-  const savedContent = () => update.mock.calls.at(-1)?.[0].content as string | undefined;
 
   it("shows a link by its target's current title and opens the target on click", async () => {
     serve(note("[[옛 이름]]<!-- note:a1 --> 참고"), { titles: { a1: "새 이름" } });
@@ -276,14 +387,21 @@ describe("노트 링크", () => {
     expect(openNote).toHaveBeenCalledWith("a1");
   });
 
-  it("saves a renamed target's new title into the markdown", async () => {
+  it("does not save because a target was renamed, and carries the new name with the next edit", async () => {
     serve(note("[[옛 이름]]<!-- note:a1 --> 참고"), { titles: { a1: "새 이름" } });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await screen.findByRole("link");
+    const editor = await editorInstance();
 
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(saveBody).not.toHaveBeenCalled();
+
+    act(() => {
+      editor.commands.insertContentAt(editor.state.doc.content.size, "<p>덧붙임</p>");
+    });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(savedContent()?.trimEnd()).toBe("[[새 이름]]<!-- note:a1 --> 참고");
+    expect(savedContent()).toContain("[[새 이름]]<!-- note:a1 --> 참고");
   });
 
   it("marks a link to a deleted 노트 as broken and does not follow it", async () => {
@@ -399,7 +517,6 @@ describe("노트 링크", () => {
 });
 
 describe("태스크", () => {
-  const savedContent = () => update.mock.calls.at(-1)?.[0].content as string | undefined;
   const checkboxList = (title: string, checked = false) =>
     `<ul data-type="taskList"><li data-type="taskItem" data-checked="${checked}"><p>${title}</p></li></ul>`;
 
@@ -692,7 +809,7 @@ describe("태스크", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detail: "예전 메모" });
-    expect(update).not.toHaveBeenCalled();
+    expect(saveBody).not.toHaveBeenCalled();
   });
 
   it("writes a formatted checkbox line back as plain text", async () => {
