@@ -1,5 +1,8 @@
 # ZK-Note 디자인 시안 (2026-12-14)
 
+> **결정 (2026-12-14, 오너):** C 기본형의 시각 언어 + A 의 레이아웃(상단 GNB 없음, 사이드바 + 에디터 + 탭 없이 쌓은 우측 패널), 다크는 OS 추종.
+> 이 조합이 **`d-final/`** 이고, 디자인 기준은 루트 `DESIGN.md` 다. 아래 A·B·C 는 비교 기록으로 남긴다.
+
 앱 전체의 시각 방향 3안. 오너가 하나를 고르면 그 안이 DESIGN.md 와 이후 UI 티켓의 기준이 된다.
 제품 코드(`src/`)와 무관한 정적 프로토타입이며 데이터는 합성이다.
 
@@ -7,6 +10,7 @@
 
 ```sh
 cd design/comps && python3 -m http.server 8765
+# http://localhost:8765/d-final/         확정안 (a-riso, b-diary, c-standard 는 비교안)
 # http://localhost:8765/a-riso/          노트 화면
 # http://localhost:8765/a-riso/?screen=tasks   태스크 목록
 # ?theme=dark | ?theme=light (생략하면 OS 설정)   ?at=h-memo (본문 아래쪽)

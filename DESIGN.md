@@ -1,0 +1,370 @@
+---
+name: ZK-Note
+description: 노트와 태스크가 한 곳에서 맞물리는 개인 노트 앱의 디자인 기준
+colors:
+  canvas: "#FFFFFF"
+  sidebar: "#F7F7F8"
+  surface: "#FFFFFF"
+  foreground: "#1A1B1F"
+  muted: "#5F6169"
+  subtle: "#6F717A"
+  border: "#ECECEF"
+  border-strong: "#DCDDE1"
+  hover: "#EFEFF2"
+  selected: "#E8E8EC"
+  indigo: "#5B57D9"
+  indigo-ink: "#4743C2"
+  indigo-wash: "#EEEDFC"
+  warning: "#C2410C"
+  success: "#15803D"
+  danger: "#DC2626"
+  code-bg: "#F4F4F6"
+  selection: "#DAD8FA"
+  syntax-keyword: "#B4235A"
+  syntax-string: "#0F7B6C"
+typography:
+  title:
+    fontFamily: "Pretendard Variable, Pretendard, system-ui, sans-serif"
+    fontSize: "32px"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "-0.025em"
+  heading:
+    fontFamily: "Pretendard Variable, Pretendard, system-ui, sans-serif"
+    fontSize: "20px"
+    fontWeight: 700
+    lineHeight: 1.4
+    letterSpacing: "-0.015em"
+  subheading:
+    fontFamily: "Pretendard Variable, Pretendard, system-ui, sans-serif"
+    fontSize: "16px"
+    fontWeight: 600
+    lineHeight: 1.5
+  body:
+    fontFamily: "Pretendard Variable, Pretendard, system-ui, sans-serif"
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.7
+  ui:
+    fontFamily: "Pretendard Variable, Pretendard, system-ui, sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.5
+  label:
+    fontFamily: "Pretendard Variable, Pretendard, system-ui, sans-serif"
+    fontSize: "12px"
+    fontWeight: 600
+    lineHeight: 1.5
+  code:
+    fontFamily: "JetBrains Mono, ui-monospace, monospace"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: 1.65
+rounded:
+  xs: "3px"
+  sm: "4px"
+  md: "6px"
+  lg: "8px"
+  xl: "10px"
+  full: "999px"
+spacing:
+  "1": "4px"
+  "2": "8px"
+  "3": "12px"
+  "4": "16px"
+  "5": "20px"
+  "6": "24px"
+  "7": "28px"
+  "8": "32px"
+  "10": "40px"
+  "12": "48px"
+components:
+  sidebar:
+    backgroundColor: "{colors.sidebar}"
+    textColor: "{colors.foreground}"
+    width: "248px"
+  sidebar-row:
+    textColor: "{colors.foreground}"
+    typography: "{typography.ui}"
+    rounded: "{rounded.md}"
+    height: "28px"
+    padding: "0 8px"
+  sidebar-row-hover:
+    backgroundColor: "{colors.hover}"
+  sidebar-row-selected:
+    backgroundColor: "{colors.selected}"
+  breadcrumb-bar:
+    backgroundColor: "{colors.canvas}"
+    height: "48px"
+    padding: "0 16px 0 20px"
+  search-trigger:
+    backgroundColor: "{colors.sidebar}"
+    textColor: "{colors.muted}"
+    rounded: "{rounded.lg}"
+    height: "30px"
+    width: "240px"
+  editor:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body}"
+    width: "700px"
+    padding: "48px 48px 120px"
+  checkbox:
+    backgroundColor: "{colors.canvas}"
+    rounded: "{rounded.md}"
+    size: "18px"
+  checkbox-done:
+    backgroundColor: "{colors.indigo}"
+    textColor: "#FFFFFF"
+  note-link:
+    backgroundColor: "{colors.indigo-wash}"
+    textColor: "{colors.indigo-ink}"
+    rounded: "{rounded.xs}"
+    padding: "0 3px"
+  note-link-unlinked:
+    textColor: "{colors.muted}"
+  note-link-broken:
+    textColor: "{colors.danger}"
+  due-chip:
+    backgroundColor: "{colors.indigo-wash}"
+    textColor: "{colors.indigo-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "1px 6px"
+  task-detail:
+    backgroundColor: "{colors.sidebar}"
+    rounded: "{rounded.lg}"
+    padding: "12px 14px"
+  code-block:
+    backgroundColor: "{colors.code-bg}"
+    typography: "{typography.code}"
+    rounded: "{rounded.lg}"
+    padding: "14px 16px"
+  table-header:
+    backgroundColor: "{colors.sidebar}"
+    textColor: "{colors.muted}"
+    typography: "{typography.label}"
+    padding: "8px 12px"
+  right-panel:
+    backgroundColor: "{colors.canvas}"
+    width: "272px"
+    padding: "20px"
+  slash-menu:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.lg}"
+    width: "248px"
+    padding: "6px"
+  slash-menu-option-selected:
+    backgroundColor: "{colors.hover}"
+  segmented:
+    backgroundColor: "{colors.sidebar}"
+    rounded: "{rounded.lg}"
+    padding: "3px"
+  segmented-selected:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.md}"
+  task-list-group:
+    backgroundColor: "{colors.canvas}"
+    rounded: "{rounded.xl}"
+  mobile-tabbar:
+    backgroundColor: "{colors.sidebar}"
+    textColor: "{colors.subtle}"
+    height: "60px"
+---
+
+# Design System: ZK-Note
+
+## Overview
+
+**Creative North Star: "정돈된 작업대"**
+
+ZK-Note 는 하루 종일 켜 두는 업무 도구다. 밝은 사무실에서 데일리 노트에 할 일을 적고, 낮 동안 태스크를 처리하며, 틈틈이 코드·표가 섞인 노트를 쓴다. 화면은 그 일을 방해하지 않는 작업대여야 한다: 중립 회색 면 두 겹(사이드바·패널 / 에디터)과 인디고 한 색만으로 위치와 상태를 알려 주고, 나머지는 글이 차지한다. 이 분야의 표준(Linear·Notion 급 정돈)을 의도적으로 택했다 — 배우는 비용이 없고, 오래 봐도 피로하지 않으며, 기능이 늘어도 같은 어휘로 확장된다.
+
+시안 비교(design/comps/, 2026-12-14)에서 오너가 C 기본형의 시각 언어와 A 의 레이아웃을 골랐다: 전체 폭 상단 바(GNB) 없음, 사이드바 + 에디터 + 우측 패널, 우측 패널은 탭 없이 세로로 쌓는다. 다크 모드는 OS 설정을 따르며 별도 토글은 두지 않는다(필요하면 나중에). 기준 시안은 `design/comps/d-final/` 이다.
+
+버린 것: 리소그래프 두 잉크(A 의 색), 북클로스·세리프 다이어리(B), Tailwind 기본 회색 + 파란 accent 를 기능마다 덧댄 지금 화면.
+
+**Key Characteristics:**
+- 중립 회색 두 면 + 인디고 하나. 인디고는 선택·완료·노트 링크·오늘 기한에만 쓴다.
+- Pretendard 한 가족, 코드만 JetBrains Mono. 크기 단계는 12 / 13 / 14 / 15 / 16 / 20 / 32.
+- 촘촘한 밀도: 사이드바 줄 28px, 태스크 줄 40px, 본문 15px.
+- 그림자는 떠 있는 것(팝오버·선택된 세그먼트)에만. 나머지 구분은 1px 선과 면 색.
+- 라이트가 주 테마, 다크는 같은 토큰의 반대편 값(OS 추종).
+
+## Colors
+
+중립 회색 두 겹 위에 인디고 하나를 얹은 Restrained 팔레트. 모든 색은 라이트/다크 쌍이며, 제품에는 `light-dark()` 한 줄로 옮긴다(아래 구현 블록).
+
+### Primary
+- **인디고** (#5B57D9 / 다크 #8B88F5): 체크박스 완료 면, 진행 중 표시, 진행 막대, 아바타. 면으로 쓰는 색.
+- **인디고 잉크** (#4743C2 / 다크 #A9A7FA): 인디고 위가 아닌 곳의 글자 — 노트 링크 글자, 기한 "오늘", 모바일 탭 선택. 연한 바탕 위 AA 대비(6.4:1).
+- **인디고 워시** (#EEEDFC / 다크 #2A2950): 노트 링크·기한 칩·진행 중 배지·백링크 하이라이트의 바탕.
+
+### Neutral
+- **캔버스** (#FFFFFF / #17181C): 에디터·우측 패널·태스크 목록 바탕. 글이 놓이는 면.
+- **사이드바** (#F7F7F8 / #131417): 사이드바, 세그먼트 컨트롤 바탕, 태스크 상세 상자, 표 머리, 모바일 탭바.
+- **서피스** (#FFFFFF / #1F2025): 떠 있는 것 — 슬래시 메뉴, 선택된 세그먼트.
+- **전경** (#1A1B1F / #E8E9EC): 본문과 제목.
+- **흐림** (#5F6169 / #A0A2AA): 보조 글자(메타, 표 머리, 브레드크럼, 백링크 미리보기).
+- **옅음** (#6F717A / #8A8C95): 아이콘, 개수, 섹션 제목, 완료된 태스크 글자. 사이드바 위에서도 4.5:1.
+- **선** (#ECECEF / #26272D), **진한 선** (#DCDDE1 / #33353C): 면 구분과 입력·체크박스 테두리.
+- **호버** (#EFEFF2 / #24252B), **선택** (#E8E8EC / #2B2C33): 줄의 상태.
+- **코드 바탕** (#F4F4F6 / #212228), **선택 영역** (#DAD8FA / #3B3A78).
+
+### 상태
+- **경고 오렌지** (#C2410C / #F59E6B): 기한 지남. 그룹 제목과 날짜 글자에만.
+- **성공 초록** (#15803D / #6EE7A0): 표 안 "완료" 배지.
+- **위험 빨강** (#DC2626 / #F87171): 깨진 노트 링크, 오류 문구.
+- **문법 강조**: 키워드 #B4235A / #F38BB3, 문자열·숫자 #0F7B6C / #5FD3C0, 함수 = 인디고 잉크, 주석 = 옅음.
+
+### Named Rules
+**The One Accent Rule.** 인디고 말고 다른 색은 상태(경고·성공·위험)와 코드 문법에만 쓴다. 장식용 색, 폴더별 색, 그라데이션은 없다.
+
+**The Same Token Both Sides Rule.** 새 색은 반드시 라이트/다크 쌍으로 추가하고, 다크 값은 "어둡게 만든 라이트"가 아니라 그 바탕에서 같은 대비를 내는 값으로 고른다.
+
+### 구현 (src/styles/globals.css 의 `@theme`)
+
+지금 globals.css 와 같은 방식(`light-dark()` + `color-scheme`)이라 이름과 값만 바꾸면 Tailwind 유틸리티(`bg-canvas`, `text-muted`, `border-border-strong` …)가 생긴다. `:root { color-scheme: light dark; }` 만 두고 `.dark`/`.light` 토글 클래스는 쓰지 않는다(OS 추종).
+
+```css
+@theme {
+  --color-canvas: light-dark(#FFFFFF, #17181C);
+  --color-sidebar: light-dark(#F7F7F8, #131417);
+  --color-surface: light-dark(#FFFFFF, #1F2025);
+  --color-foreground: light-dark(#1A1B1F, #E8E9EC);
+  --color-muted: light-dark(#5F6169, #A0A2AA);
+  --color-subtle: light-dark(#6F717A, #8A8C95);
+  --color-border: light-dark(#ECECEF, #26272D);
+  --color-border-strong: light-dark(#DCDDE1, #33353C);
+  --color-hover: light-dark(#EFEFF2, #24252B);
+  --color-selected: light-dark(#E8E8EC, #2B2C33);
+  --color-accent: light-dark(#5B57D9, #8B88F5);
+  --color-accent-fg: light-dark(#4743C2, #A9A7FA);
+  --color-accent-subtle: light-dark(#EEEDFC, #2A2950);
+  --color-warning: light-dark(#C2410C, #F59E6B);
+  --color-success: light-dark(#15803D, #6EE7A0);
+  --color-danger: light-dark(#DC2626, #F87171);
+  --color-code-bg: light-dark(#F4F4F6, #212228);
+  --color-selection: light-dark(#DAD8FA, #3B3A78);
+  --color-syntax-keyword: light-dark(#B4235A, #F38BB3);
+  --color-syntax-string: light-dark(#0F7B6C, #5FD3C0);
+
+  --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --radius-xs: 3px; --radius-sm: 4px; --radius-md: 6px; --radius-lg: 8px; --radius-xl: 10px;
+  --shadow-segment: 0 1px 2px rgb(0 0 0 / .08);
+  --shadow-popover: 0 16px 40px -12px rgb(15 15 30 / .25), 0 2px 6px rgb(15 15 30 / .06);
+}
+:root { --sidebar-width: 248px; --panel-width: 272px; --editor-measure: 700px; color-scheme: light dark; }
+```
+
+간격은 Tailwind 기본 4px 단위(`p-1`=4px … `p-12`=48px)를 그대로 쓴다. 지금 globals.css 의 `--color-accent`·`--color-surface`·`--color-sidebar` 등은 이름이 같으므로 값만 바뀐다. `surface-subtle`/`surface-muted` 는 `sidebar`/`hover` 로, `accent-hover` 는 지운다(호버는 면 색으로 표시).
+
+## Typography
+
+**UI·본문 글꼴:** Pretendard Variable (fallback system-ui). 한글과 라틴의 굵기·폭이 고르고, 한 가족으로 제목부터 라벨까지 해결한다.
+**코드 글꼴:** JetBrains Mono. 코드블록과 인라인 코드에만 쓰고 "기술적 느낌" 장식으로 쓰지 않는다.
+
+### Hierarchy
+- **Title** (700, 32px, 1.25, -0.025em): 노트 제목, 화면 제목("태스크"). 모바일 26px.
+- **Heading** (700, 20px, 1.4, -0.015em): 본문 h2. 위 36px, 아래 14px.
+- **Subheading** (600, 16px, 1.5): 본문 h3. 위 28px.
+- **Body** (400, 15px, 1.7): 노트 본문. 줄 길이 최대 700px(한글 약 45자, 라틴 약 80자).
+- **UI** (400–600, 14px, 1.5): 사이드바 줄, 태스크 줄 제목, 표, 메뉴.
+- **Small** (400, 13px): 브레드크럼, 메타, 우측 패널 목록, 백링크 미리보기(12.5px).
+- **Label** (600, 12px): 섹션 제목(데일리 노트·노트·백링크), 표 머리, 기한 칩, 배지. 대문자 변환·자간 확대 없음.
+- **Code** (400, 13px, 1.65): 코드블록. 인라인 코드는 본문의 0.86em.
+
+**The Fixed Scale Rule.** 크기는 위 단계만 쓰고 fluid(clamp) 크기는 쓰지 않는다. 숫자(개수·날짜·진행)는 `tabular-nums`.
+
+## Layout
+
+**구성 (ARCHITECTURE §7):** 사이드바 248px | 에디터(flex 1) | 우측 패널 272px. 전체 폭 상단 바(GNB)는 없다. 에디터 위 48px 브레드크럼 줄이 화면 제목, 검색 ⌘K(240px), 저장 상태, 우측 패널 토글을 가진다. 사이드바와 우측 패널은 각각 접을 수 있다(사이드바 머리의 토글, 브레드크럼 줄의 토글).
+
+- **사이드바** 위에서부터: 브랜드 줄(48px, 접기 버튼) → 주요 화면(오늘·태스크·캘린더) → 데일리 노트(최근 4~5개, 태스크 완료 수) → 노트(폴더 트리, 스크롤) → 계정 줄.
+- **에디터:** 본문 최대 700px 가운데 정렬, 안쪽 여백 48px(위) 48px(좌우) 120px(아래). 태스크 접기 버튼은 체크박스 왼쪽 28px 여백에 걸린다.
+- **우측 패널:** 탭 없이 세로로 쌓는다 — 이 노트의 태스크(진행 막대 + 남은 태스크) → 백링크 → 아웃라인. 섹션 간 28px.
+- **태스크 목록 화면:** 우측 패널 없이 목록이 700px 폭. 세그먼트(전체·할 일·진행 중·완료) + 필터 칩, 기한 묶음(지난 기한·오늘·이번 주·날짜 없음·완료 접힘)별 테두리 상자.
+- **간격 리듬:** 4px 단위. 묶음 안 2–8px, 묶음 사이 24–28px, 제목 위가 아래보다 넓다.
+- **반응형:** 760px 이하에서 사이드바·우측 패널을 숨기고 하단 탭(오늘·노트·태스크·검색, 60px)을 띄운다. 브레드크럼 줄은 메뉴 버튼 + 제목 + 검색 아이콘. 백링크는 노트 끝 접이식 줄로 내려오고 슬래시 메뉴는 같은 모양. 태스크 줄은 두 줄(제목·기한 / 출처 노트)로 접힌다. 760–1280px 은 우측 패널을 기본으로 접는다.
+
+## Elevation & Depth
+
+평평한 면 두 겹(사이드바 #F7F7F8 / 캔버스 #FFFFFF)과 1px 선으로 구조를 나누고, 그림자는 위에 떠 있는 것에만 쓴다.
+
+**Shadow Vocabulary**
+- **segment** (`0 1px 2px rgb(0 0 0 / .08)` + `0 0 0 1px` 선 색): 세그먼트 컨트롤의 선택된 칸.
+- **popover** (`0 16px 40px -12px rgb(15 15 30 / .25), 0 2px 6px rgb(15 15 30 / .06)`): 슬래시 메뉴, ⌘K 팔레트, 노트 링크 선택기, 드롭다운.
+
+**The Flat Unless Floating Rule.** 카드·목록·패널에는 그림자를 넣지 않는다. 떠서 다른 내용을 가리는 것만 그림자를 가진다.
+
+## Shapes
+
+- 반경: 3px(노트 링크 바탕), 4px(칩·배지·인라인 코드·kbd), 6px(줄·아이콘 버튼·체크박스 5px), 8px(입력·메뉴·코드블록·태스크 상세·세그먼트), 10px(태스크 묶음 상자), 999px(상태 배지 pill·아바타).
+- 선: 1px 고정. 체크박스 테두리만 1.5px. 점선(1px dashed)은 "아직 연결되지 않은 노트 링크"와 필터 칩(값 없음)에만.
+- 한쪽 면에만 두는 굵은 막대(left border accent)는 쓰지 않는다.
+
+## Components
+
+### 사이드바 · 폴더 트리
+조용한 2차 면. 줄 28px, 좌우 8px, 반경 6px, 깊이마다 14px 들여쓰기. 아이콘 16px(옅음) + 이름(전경) + 오른쪽 개수(옅음, 11px). 상태: 호버 = 호버 면, 현재 화면/노트 = 선택 면 + 600 굵기, 포커스 = 2px 인디고 링(offset 2px). 폴더는 셰브런(14px)으로 펼침/접힘. 이름 바꾸기는 줄 안 입력으로, 이동은 드래그와 "이동" 피커 둘 다(키보드 경로 유지). 섹션 제목은 Label + 오른쪽 아이콘 버튼(22px)들.
+
+### 브레드크럼 줄 · 검색 ⌘K
+높이 48px, 아래 1px 선. 왼쪽 "상위 / **현재**"(13px). 오른쪽 검색 트리거(240×30, 사이드바 면, 진한 선, 반경 8px, 돋보기 + "검색" + `⌘K` kbd) → 저장 상태(12px 옅음: 저장됨 / 저장 중… / 오프라인) → 우측 패널 토글(28px 아이콘 버튼, 켜짐 = 선택 면). ⌘K 를 누르면 popover 그림자의 팔레트(폭 560px, 화면 위 20%)가 뜬다 — 노트·태스크·명령을 한 목록으로.
+
+### 에디터 본문
+제목(Title) 아래 메타 줄: "데일리 노트" 배지(코드 바탕, 4px) + "태스크 1/4 완료" + "수정 10:58". 본문은 Body, 블록 사이 14px.
+
+### 체크박스 (태스크 3상태)
+18px 네모, 반경 5px, 1.5px 진한 선 테두리, 캔버스 바탕.
+- **할 일:** 빈 상자.
+- **진행 중:** 인디고 테두리 + 가운데 50% 크기 인디고 네모(반경 2px).
+- **완료:** 인디고 면 + 흰 체크(2px 선). 제목은 옅음 + 취소선.
+- 호버: 테두리 인디고. 포커스: 인디고 링. 하위 태스크는 15px, 우측 패널 요약은 12px.
+- **기한 칩:** Label 12px, 1px 6px, 반경 4px. 오늘 = 인디고 워시 + 인디고 잉크, 지난 기한 = 경고 오렌지 글자, 그 밖은 흐림 글자.
+- **상세 토글:** 체크박스 왼쪽 여백의 셰브런. 상세가 있으면 흐림, 없으면 호버 때만 보인다. 펼친 상세는 사이드바 면 + 1px 선 + 반경 8px 상자(12px 14px), 노트처럼 편집된다.
+
+### 노트 링크
+인디고 워시 바탕 + 인디고 잉크 글자, 좌우 3px, 반경 3px, 밑줄 없음. 호버 = 밑줄. 상태: 연결되지 않음 = 바탕 없이 흐림 글자 + 1px 점선 밑줄, 깨짐 = 위험 빨강 + 취소선.
+
+### 표
+UI 14px, 칸마다 1px 선 격자, 칸 여백 8px 12px. 머리 = 사이드바 면 + Label(흐림). 숫자 열 오른쪽 정렬 + tabular-nums. 상태 배지 = pill 12px(완료 성공 초록 14% 바탕, 진행 중 인디고 워시, 대기 코드 바탕).
+
+### 코드블록
+코드 바탕, 반경 8px, 14px 16px, Code 13px. 오른쪽 위 언어 표시(11px 옅음). 강조는 문법 색 토큰만. 선 없음.
+
+### 우측 패널
+캔버스 바탕, 왼쪽 1px 선, 20px 여백, 섹션 간 28px, 섹션 제목 = Label(옅음) + 개수.
+- **이 노트의 태스크:** 6px 진행 막대(완료 = 인디고, 진행 중 = 인디고 45%, 남음 = 선 색, 칸 사이 2px) + 남은 태스크 목록(12px 체크박스 + 13px 제목). 완료한 것은 숨긴다.
+- **백링크:** 노트 아이콘 + 제목(13px 600) + 두 줄 미리보기(12.5px 흐림, 이 노트를 가리키는 부분은 인디고 워시 강조). 개수 0이면 "아직 이 노트를 가리키는 노트가 없습니다".
+- **아웃라인:** h2/h3 목록, h3 는 14px 더 들여씀. 현재 보고 있는 제목 = 선택 면 + 600.
+
+### 슬래시 메뉴
+줄 앞에서 `/` 를 치면 커서 아래 4px 에 뜬다. 폭 248px, 서피스 + 진한 선 + popover 그림자, 반경 8px, 안쪽 6px. 머리 "블록 삽입"(11px 옅음). 항목 32px: 아이콘(흐림) + 이름 + 오른쪽 단축 표기(mono 11px 옅음). 선택 = 호버 면. 순서: 태스크, 데일리 노트 링크, 노트 링크, 코드블록, 표, 수식, 이미지. 입력하면 걸러진다.
+
+### 세그먼트 · 필터 칩
+세그먼트: 사이드바 면 3px 안쪽, 칸 28px, 선택 칸 = 서피스 + segment 그림자 + 600. 필터 칩: 30px, 1px 점선(값 없음) / 실선 + 값 표시(적용됨).
+
+### 태스크 목록 줄
+묶음 제목(Label + 개수, 지난 기한은 경고 오렌지) 아래 1px 선 상자(반경 10px). 줄 40px 격자: 접기 20px · 체크박스 18px · 제목(14px, 말줄임) · 출처 노트 칩(코드 바탕, 아이콘 + 이름, 데일리면 달력 아이콘, 없으면 "노트 없음") · 기한(64px, 오른쪽 정렬). 펼친 줄은 상세 상자를 들여 보여 준다. 완료 묶음은 접힌 채 개수만.
+
+### 모바일 하단 탭
+60px, 사이드바 면 + 위 1px 선. 네 칸(오늘·노트·태스크·검색), 아이콘 20px + 11px 라벨, 선택 = 인디고 잉크 + 600.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** 새 색은 `light-dark(라이트, 다크)` 쌍 토큰으로 globals.css `@theme` 에 추가하고 컴포넌트에서는 유틸리티로만 쓴다.
+- **Do** 인디고는 선택·완료·진행·노트 링크·오늘 기한에만 쓴다.
+- **Do** 본문 폭은 700px 를 넘기지 않는다.
+- **Do** 모든 상호작용 요소에 호버·포커스(2px 인디고 링)·비활성 상태를 준다.
+- **Do** 아직 없는 기능(검색·백링크·캘린더)은 자리를 두되 "준비 중"이라고 정직하게 표시한다.
+
+### Don't:
+- **Don't** 전체 폭 상단 바(GNB)를 다시 만들지 않는다. 검색은 브레드크럼 줄에 있다.
+- **Don't** 우측 패널을 탭으로 나누지 않는다.
+- **Don't** 다크 모드 토글을 만들지 않는다(OS 추종이 결정이다). 필요해지면 DESIGN.md 부터 고친다.
+- **Don't** 카드·목록에 그림자를 넣지 않는다. 그림자는 popover·segment 둘뿐이다.
+- **Don't** 한쪽 면 굵은 막대, 그라데이션 글자, 이모지 아이콘을 쓰지 않는다. 아이콘은 Lucide 계열 1.75px 선 하나로.
+- **Don't** Pretendard 밖의 글꼴을 UI 에 들이지 않는다. 코드 외에 mono 를 쓰지 않는다.
