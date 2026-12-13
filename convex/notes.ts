@@ -20,7 +20,16 @@ import {
   ownerQuery,
 } from "./owner";
 import { LINK_PICKER_LIMIT, LIST_LIMIT, NOTE_TASK_LIMIT, SEARCH_LIMIT } from "./limits";
-import { BODY_MAX_BYTES, EMPTY_DOC, docBytes, docLinkIds, parseDoc, searchText } from "./noteDoc";
+import {
+  BODY_MAX_BYTES,
+  EMPTY_DOC,
+  type DocNode,
+  type LinkContext,
+  docBytes,
+  docLinkContexts,
+  parseDoc,
+  searchText,
+} from "./noteDoc";
 
 /** List 노트 for the 소유자, optionally filtered by 폴더. */
 export const list = ownerQuery({
@@ -151,7 +160,8 @@ const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
  * A refused document the 노트 already holds loses nothing, so it is
  * answered as saved: a save replayed after it landed.
  *
- * The search text and `linkedNoteIds` are derived here from the document.
+ * The search text, `linkedNoteIds` and the `noteLinks` rows behind
+ * backlinks are derived here from the document.
  * Links to anything that is not one of the 소유자's 노트 are left out.
  */
 export const saveBody = ownerMutation({
@@ -220,11 +230,7 @@ async function writeBody(
   const parsed = parseDoc(doc);
   const text = searchText(parsed, size);
 
-  const linked: Id<"notes">[] = [];
-  for (const id of docLinkIds(parsed)) {
-    const target = await findOwned(ctx, "notes", id);
-    if (target !== null) linked.push(target._id);
-  }
+  const linked = await indexLinks(ctx, noteId, parsed);
 
   const version = (body?.version ?? 0) + 1;
   if (body === null) {
@@ -235,6 +241,76 @@ async function writeBody(
   await ctx.db.patch(noteId, { linkedNoteIds: linked, updatedAt: Date.now() });
   return version;
 }
+
+/**
+ * Match the `noteLinks` rows from `sourceId` to the links in `doc`: one per
+ * linked 노트 of the 소유자 other than itself, carrying the text around the
+ * first link to it. Returns every linked 노트 of the 소유자, in document order.
+ */
+export async function indexLinks(
+  ctx: Pick<OwnerMutationCtx, "db" | "owner">,
+  sourceId: Id<"notes">,
+  doc: DocNode,
+): Promise<Id<"notes">[]> {
+  const linked: Id<"notes">[] = [];
+  const wanted = new Map<Id<"notes">, LinkContext>();
+  for (const [id, context] of docLinkContexts(doc)) {
+    const target = await findOwned(ctx, "notes", id);
+    if (target === null) continue;
+    linked.push(target._id);
+    if (target._id !== sourceId) wanted.set(target._id, context);
+  }
+  // Bounded by the links one body can hold, which the loop above already read.
+  const rows = await ctx.db
+    .query("noteLinks")
+    .withIndex("by_source", (q) => q.eq("sourceId", sourceId))
+    .collect();
+  for (const row of rows) {
+    const context = wanted.get(row.targetId);
+    wanted.delete(row.targetId);
+    if (context === undefined) await ctx.db.delete(row._id);
+    else if (context.before !== row.before || context.after !== row.after) {
+      await ctx.db.patch(row._id, context);
+    }
+  }
+  for (const [targetId, context] of wanted) {
+    await ctx.db.insert("noteLinks", { userId: ctx.owner._id, sourceId, targetId, ...context });
+  }
+  return linked;
+}
+
+/**
+ * The 노트 whose bodies link to this one, most recently edited first, each
+ * with the text around its link.
+ */
+export const backlinks = ownerQuery({
+  args: { noteId: v.id("notes") },
+  handler: async (ctx, args) => {
+    const note = await getOwned(ctx, "notes", args.noteId);
+    const rows = await ctx.db
+      .query("noteLinks")
+      .withIndex("by_target", (q) => q.eq("targetId", note._id))
+      .take(LIST_LIMIT);
+    const links = await Promise.all(
+      rows.map(async (row) => {
+        const source = await ctx.db.get(row.sourceId);
+        return source === null
+          ? null
+          : {
+              noteId: source._id,
+              title: source.title,
+              isDailyNote: source.isDailyNote,
+              updatedAt: source.updatedAt,
+              before: row.before,
+              after: row.after,
+            };
+      }),
+    );
+    return links
+      .filter((link) => link !== null)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+});
 
 /**
  * Delete a 노트 by ID. Its 태스크 outlive it (CONTEXT.md, ADR-0012): they
@@ -254,6 +330,7 @@ export const remove = ownerMutation({
     for (const task of tasks) {
       await ctx.db.patch(task._id, { linkedNoteId: undefined });
     }
+    await indexLinks(ctx, note._id, parseDoc(EMPTY_DOC));
     const body = await bodyOf(ctx, note._id);
     if (body !== null) await ctx.db.delete(body._id);
     await ctx.db.delete(note._id);

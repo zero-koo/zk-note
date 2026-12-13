@@ -13,7 +13,7 @@ import { describe, it, expect } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { noteExtensions, storedDoc } from "../extensions";
 import { IMAGE, TABLE, link, task, tasks } from "./html";
-import { docLinkIds, docText, type DocNode } from "../../../../convex/noteDoc";
+import { docLinkContexts, docLinkIds, docText, type DocNode } from "../../../../convex/noteDoc";
 
 function open(content: string | JSONContent): Editor {
   return new Editor({ extensions: noteExtensions(), content });
@@ -100,5 +100,39 @@ describe("서버가 문서에서 뽑는 값", () => {
     expect(text).toContain("손으로 쓴 링크");
     expect(text).toContain("항목");
     expect(docLinkIds(doc)).toEqual(["a1"]);
+  });
+
+  it("keeps the text around each linked 노트's first link, cut so the link stays in view", () => {
+    const wiki = (target: string, noteId: string): DocNode => ({ type: "wikiLink", attrs: { target, noteId } });
+    const doc: DocNode = {
+      type: "doc",
+      content: [
+        {
+          type: "bulletList",
+          content: [
+            {
+              type: "listItem",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    { type: "text", text: `${"앞".repeat(50)} ` },
+                    wiki("회의록", "a1"),
+                    { type: "text", text: " 과 " },
+                    wiki("장보기", "b2"),
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        { type: "paragraph", content: [wiki("회의록", "a1"), { type: "text", text: " 두 번째" }] },
+      ],
+    };
+
+    expect(Object.fromEntries(docLinkContexts(doc))).toEqual({
+      a1: { before: `…${"앞".repeat(39)} `, after: " 과 장보기" },
+      b2: { before: `${"앞".repeat(50)} 회의록 과 `.slice(-40).replace(/^/, "…"), after: "" },
+    });
   });
 });

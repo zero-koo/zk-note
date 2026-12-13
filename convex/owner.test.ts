@@ -165,7 +165,9 @@ describe("the wrapper is structural, not a convention", () => {
       declaresRawFunctions(sources[path]),
     );
 
-    expect(bypassing.sort()).toEqual(["./auth.ts", "./owner.ts"]);
+    // backfillNoteLinks.ts is a one-off internal migration (#49), run from the
+    // CLI with no caller to resolve; it is deleted once it has run.
+    expect(bypassing.sort()).toEqual(["./auth.ts", "./backfillNoteLinks.ts", "./owner.ts"]);
   });
 
   // Keeps the check above honest: these two files really do use the raw
@@ -219,6 +221,7 @@ describe("the wrapper is structural, not a convention", () => {
       // authRedirect.ts declares no functions — it is the pure redirect
       // whitelist auth.ts hands to Convex Auth (ADR-0004, issue #5).
       "./authRedirect.ts",
+      "./backfillNoteLinks.ts",
       "./dailyNotes.ts",
       "./folders.ts",
       // http.ts mounts Convex Auth's routes and declares none of its own.

@@ -76,6 +76,56 @@ function attrIds(doc: DocNode, type: string, attr: string): string[] {
   return [...ids];
 }
 
+/** The text around a 노트 link in its block, which a backlink previews. */
+export interface LinkContext {
+  before: string;
+  after: string;
+}
+
+const CONTEXT_BEFORE_CHARS = 40;
+const CONTEXT_AFTER_CHARS = 160;
+
+/**
+ * For each 노트 id the body links to, the text of the block around its first
+ * link. Other links in the block read as their names. The text before is cut
+ * from the front so the link stays in a two-line preview.
+ */
+export function docLinkContexts(doc: DocNode): Map<string, LinkContext> {
+  const contexts = new Map<string, LinkContext>();
+  const walk = (node: DocNode) => {
+    const inline = node.content ?? [];
+    if (!inline.some(isInline)) {
+      inline.forEach(walk);
+      return;
+    }
+    const parts = inline.map(inlinePart);
+    inline.forEach((child, i) => {
+      const id = child.type === "wikiLink" ? child.attrs?.noteId : undefined;
+      if (typeof id !== "string" || id === "" || contexts.has(id)) return;
+      const before = parts.slice(0, i).join("").trimStart();
+      const after = parts.slice(i + 1).join("").trimEnd();
+      contexts.set(id, {
+        before:
+          before.length > CONTEXT_BEFORE_CHARS
+            ? `…${before.slice(-CONTEXT_BEFORE_CHARS).trimStart()}`
+            : before,
+        after: after.slice(0, CONTEXT_AFTER_CHARS),
+      });
+    });
+  };
+  walk(doc);
+  return contexts;
+}
+
+const isInline = (node: DocNode) =>
+  node.type === "text" || node.type === "wikiLink" || node.type === "hardBreak";
+
+function inlinePart(node: DocNode): string {
+  if (node.type === "text") return node.text ?? "";
+  if (node.type === "wikiLink") return String(node.attrs?.target ?? "");
+  return " ";
+}
+
 /** A document's size as it is stored, in UTF-8 bytes. */
 export function docBytes(doc: string): number {
   return new TextEncoder().encode(doc).length;
