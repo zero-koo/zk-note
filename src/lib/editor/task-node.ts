@@ -29,10 +29,16 @@ export const TaskNode = TaskItem.extend({
       ...this.parent?.(),
       taskId: {
         default: null,
+        // Enter at the end of an item would otherwise hand the new, empty item
+        // the same id — two checkboxes claiming one 태스크.
+        keepOnSplit: false,
         parseHTML: (el: HTMLElement) => el.getAttribute("data-task-id"),
         renderHTML: (attrs: Record<string, unknown>) =>
           attrs.taskId ? { "data-task-id": String(attrs.taskId) } : {},
       },
+      // Marks an item whose 태스크 is being created, so the id can be put on
+      // the right item when the answer arrives. Never saved.
+      pendingKey: { default: null, keepOnSplit: false, rendered: false },
     };
   },
 

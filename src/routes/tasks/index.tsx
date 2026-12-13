@@ -1,14 +1,16 @@
+import type { ReactElement } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { TaskList } from "~/components/tasks/TaskList";
 
 export const Route = createFileRoute("/tasks/")({
   component: TasksPage,
 });
 
-function TasksPage() {
+function TasksPage(): ReactElement {
   return (
-    <main className="p-8">
-      <h1 className="text-2xl font-bold">Tasks</h1>
-      <p className="text-muted">Coming soon.</p>
+    <main className="mx-auto max-w-[720px] p-8">
+      <h1 className="mb-4 text-2xl font-bold">태스크</h1>
+      <TaskList />
     </main>
   );
 }

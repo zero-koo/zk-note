@@ -51,6 +51,9 @@ function note(content: string, title = "회의"): Doc<"notes"> {
 }
 
 let update: ReturnType<typeof vi.fn>;
+let createTask: ReturnType<typeof vi.fn>;
+let renameTask: ReturnType<typeof vi.fn>;
+let setTaskStatus: ReturnType<typeof vi.fn>;
 let openNote: Mock<(noteId: Id<"notes">) => void>;
 
 interface Backend {
@@ -60,6 +63,17 @@ interface Backend {
   byTitle?: Record<string, string>;
   /** searchTitles' answer, whatever the query. */
   candidates?: Array<{ _id: string; title: string }>;
+  /** tasks.lookup's answer: the 소유자's 태스크 by id. */
+  tasks?: Record<string, { title: string; status: "todo" | "in_progress" | "done" }>;
+}
+
+/** BODY's checkbox is a 태스크 the backend knows, unless a test says otherwise. */
+const BODY_TASKS: Backend["tasks"] = { abc123: { title: "장보기", status: "todo" } };
+
+/** What tasks.create made, once the editor looks its id up. */
+function createdTask(taskId: string) {
+  const made = createTask.mock.calls.at(-1)?.[0];
+  return taskId === "newtask" && made ? { title: made.title, status: made.status } : null;
 }
 
 /** Answer each query the screen makes, by function name. */
@@ -81,6 +95,11 @@ function serve(doc: Doc<"notes"> | undefined, backend: Backend = {}) {
         }));
       case "notes:searchTitles":
         return backend.candidates ?? [];
+      case "tasks:lookup":
+        return (args as { taskIds: string[] }).taskIds.map((taskId) => ({
+          taskId,
+          task: (backend.tasks ?? BODY_TASKS)?.[taskId] ?? createdTask(taskId),
+        }));
       default:
         throw new Error(`unexpected query ${getFunctionName(ref)}`);
     }
@@ -96,8 +115,17 @@ async function editorInstance(): Promise<Editor> {
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   update = vi.fn().mockResolvedValue(null);
+  createTask = vi.fn().mockResolvedValue("newtask");
+  renameTask = vi.fn().mockResolvedValue(null);
+  setTaskStatus = vi.fn().mockResolvedValue(null);
   openNote = vi.fn();
-  vi.mocked(useMutation).mockReturnValue(update as never);
+  const mutations: Record<string, unknown> = {
+    "notes:update": update,
+    "tasks:create": createTask,
+    "tasks:update": renameTask,
+    "tasks:updateStatus": setTaskStatus,
+  };
+  vi.mocked(useMutation).mockImplementation(((ref: never) => mutations[getFunctionName(ref)]) as never);
 });
 afterEach(() => {
   cleanup();
@@ -349,5 +377,131 @@ describe("노트 링크", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(savedContent()?.trimEnd()).toBe("[[손으로]]");
+  });
+});
+
+describe("태스크", () => {
+  const savedContent = () => update.mock.calls.at(-1)?.[0].content as string | undefined;
+  const checkboxList = (title: string, checked = false) =>
+    `<ul data-type="taskList"><li data-type="taskItem" data-checked="${checked}"><p>${title}</p></li></ul>`;
+
+  it("makes a 태스크 for a new checkbox and saves its id into the 노트", async () => {
+    serve(note(""));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    act(() => {
+      editor.commands.insertContent(checkboxList("우유 사기"));
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(createTask).toHaveBeenCalledTimes(1);
+    expect(createTask).toHaveBeenCalledWith({
+      title: "우유 사기",
+      status: "todo",
+      linkedNoteId: NOTE_ID,
+    });
+    expect(savedContent()?.trimEnd()).toBe("- [ ] 우유 사기 <!-- task:newtask -->");
+  });
+
+  it("makes no 태스크 for a checkbox with nothing written on it yet", async () => {
+    serve(note(""));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    act(() => {
+      editor.commands.insertContent(checkboxList(""));
+    });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect(createTask).not.toHaveBeenCalled();
+  });
+
+  it("gives a checkbox saved without an id a 태스크 when the 노트 opens", async () => {
+    serve(note("- [x] 예전에 쓴 할일"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(createTask).toHaveBeenCalledTimes(1);
+    expect(createTask).toHaveBeenCalledWith({
+      title: "예전에 쓴 할일",
+      status: "done",
+      linkedNoteId: NOTE_ID,
+    });
+    expect(savedContent()?.trimEnd()).toBe("- [x] 예전에 쓴 할일 <!-- task:newtask -->");
+  });
+
+  it("gives a copied checkbox its own 태스크 instead of sharing the first one's", async () => {
+    serve(note("- [ ] 장보기 <!-- task:abc123 -->\n- [ ] 장보기 <!-- task:abc123 -->"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(createTask).toHaveBeenCalledTimes(1);
+    expect(savedContent()).toContain("- [ ] 장보기 <!-- task:abc123 -->");
+    expect(savedContent()).toContain("- [ ] 장보기 <!-- task:newtask -->");
+  });
+
+  it("marks the 태스크 done when its checkbox is ticked in the 노트", async () => {
+    serve(note(BODY));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+
+    fireEvent.click(root.querySelector('li[data-task-id="abc123"] input[type="checkbox"]')!);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(setTaskStatus).toHaveBeenCalledWith({ taskId: "abc123", status: "done" });
+    expect(savedContent()).toContain("- [x] 장보기 <!-- task:abc123 -->");
+  });
+
+  it("ticks the checkbox when the 태스크 is marked done elsewhere, and saves it", async () => {
+    serve(note(BODY));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    serve(note(BODY), { tasks: { abc123: { title: "장보기", status: "done" } } });
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    const box = root.querySelector('li[data-task-id="abc123"]')!;
+    expect(box.getAttribute("data-checked")).toBe("true");
+    expect(savedContent()).toContain("- [x] 장보기 <!-- task:abc123 -->");
+    expect(setTaskStatus).not.toHaveBeenCalled();
+  });
+
+  it("shows the 태스크's status over a stale checkbox when the 노트 opens", async () => {
+    serve(note(BODY), { tasks: { abc123: { title: "장보기", status: "done" } } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('li[data-task-id="abc123"]')!.getAttribute("data-checked")).toBe("true"),
+    );
+    expect(setTaskStatus).not.toHaveBeenCalled();
+  });
+
+  it("renames the 태스크 when its checkbox text changes", async () => {
+    serve(note("- [ ] 장보기 <!-- task:abc123 -->"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    act(() => {
+      let end = 0;
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === "장보기") end = pos + node.nodeSize;
+      });
+      editor.chain().setTextSelection(end).insertContent(" 목록").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", title: "장보기 목록" });
+    expect(createTask).not.toHaveBeenCalled();
   });
 });
