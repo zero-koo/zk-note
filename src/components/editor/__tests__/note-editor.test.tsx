@@ -449,14 +449,13 @@ describe("다른 곳에서 저장한 본문 (ADR-0014)", () => {
     serve(note("첫 줄"));
     const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
-    const input = (editor.view as unknown as { input: { composing: boolean } }).input;
 
-    input.composing = true;
+    fireEvent.compositionStart(editor.view.dom);
+    expect(editor.view.composing).toBe(true);
     serve(savedElsewhere("다른 기기의 본문", 2));
     view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     expect(editor.getText()).not.toContain("다른 기기의 본문");
 
-    input.composing = false;
     fireEvent.compositionEnd(editor.view.dom);
     await act(() => vi.advanceTimersByTimeAsync(50));
     expect(editor.getText()).toContain("다른 기기의 본문");

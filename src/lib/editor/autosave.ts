@@ -8,9 +8,10 @@
  * newer one. A failed save keeps its patch pending and is retried on the next
  * edit or flush rather than dropped.
  *
- * Not here: what a refused save means. `save` decides that (a body saved
- * from a stale version is refused, ADR-0014) and reports it by throwing,
- * which keeps the patch pending like any other failure.
+ * Not here: what a refused save means. `save` decides that, and reports a
+ * refusal it cannot get past (a body over the size limit) by throwing, which
+ * keeps the patch pending like any other failure. A body saved from a stale
+ * version is not one: it lands in a 충돌 사본 (ADR-0014).
  */
 
 /** `doc` is the body as the ProseMirror JSON string it is stored as. */
