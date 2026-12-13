@@ -632,7 +632,7 @@ Convex content (마크다운) → HTML comment 제거 → .md 파일 다운로�
 1. **태스크 마크다운 직렬화**: `<!-- task:id -->` HTML 주석 방식이 모든 마크다운 뷰어에서 안전하게 무시되는지 검증 필요
 2. ~~**양방향 링크 resolve**: `[[노트이름]]` → noteId 변환 시점 (저장 시 vs 렌더 시)~~ → **해결됨 (2026-12-13, ADR-0011)**: 이름으로 resolve 하지 않는다. 링크는 `[[` 목록에서 고를 때 id 를 얻어 `[[이름]]<!-- note:id -->` 로 저장되고, 이름은 렌더 시 대상의 현재 제목을 따라 저장 때 마크다운에도 반영된다. id 없는 `[[이름]]` 은 제목이 정확히 같은 노트가 하나뿐일 때만 따라가고, 누를 때 id 를 붙인다
 3. **Daily Note 템플릿**: 사용자 정의 템플릿 저장 위치 (users.settings vs 별도 템플릿 테이블)
-4. **태스크 상세(detail) 에디터**: 별도 TipTap 인스턴스 vs 간단한 textarea
+4. ~~**태스크 상세(detail) 에디터**: 별도 TipTap 인스턴스 vs 간단한 textarea~~ → **해결됨 (2026-12-13, ADR-0013)**: 노트와 같은 확장 세트의 별도 TipTap 인스턴스. 상세는 노트의 서식과 하위 체크박스(별도 태스크, `<!-- task:id -->`)를 담는 마크다운이라(ADR-0012) textarea 로는 원문과 id 주석이 노출된다. 접힘은 태스크의 값(`tasks.detailFolded`)이다
 5. **영구 오프라인(Phase 2)**: 직접 IndexedDB 캐시를 만들기보다 Convex 공식 sync 엔진(`curvilinear`) alpha 졸업 시점에 맞춰 채택. MVP는 미동기 버퍼 로컬 보존으로 한정(§9)
 6. ~~**Tauri OAuth 콜백 패턴**~~ → **해결됨 (2026-08-14, ADR-0004)**: 임시 루프백 서버(`http://127.0.0.1:<port>`). Tauri 딥링크가 macOS 런타임 등록 불가라 현 개발 흐름으로 검증 불가능한 것이 결정적. Google·RFC 8252도 데스크탑에 루프백을 권장. 구현체는 자체 구현으로 확정 (2026-12-13, ADR-0009)
 7. ~~**Convex × Tauri WebView 연결성**~~ → **해결됨 (2026-08-14, ADR-0001)**: 빌드된 앱의 `tauri://localhost` origin + 현행 CSP에서 WebSocket이 0.7초 만에 연결되고 약 4분간 재연결 0회로 유지됨. Convex는 WS 핸드셰이크에서 Origin을 검사하지 않음. **CSP 수정 불필요.** 측정 방법과 함정은 `docs/adr/0001-convex-websocket-over-tauri-webview.md` 참고
