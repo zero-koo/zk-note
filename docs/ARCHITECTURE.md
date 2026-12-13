@@ -188,7 +188,8 @@ zk-note/
 | `users` | 로그인한 사용자. 문서의 `_id` 가 곧 신원이다 (ADR-0007) | — (사용자 본인) |
 | `authSessions` 외 auth 테이블 | Convex Auth 가 소유하는 세션·계정·토큰 (ADR-0007). Google `sub` 은 `authAccounts` 에 있다 | — (라이브러리) |
 | `folders` | 노트를 담는 그릇. `parentId` 로 중첩된다 | `userId` |
-| `notes` | 마크다운 본문(`content`)이 원본인 글 한 편 (ADR-0003) | `userId` |
+| `notes` | 글 한 편의 메타데이터(제목·폴더·태그·링크). 본문은 `noteBodies` (ADR-0014) | `userId` |
+| `noteBodies` | 노트 하나의 본문. ProseMirror JSON 문자열, 저장 버전, 검색용 평문 (ADR-0014. #34 의 하위 티켓이 만든다) | `userId` |
 | `tasks` | 노트와 별개로 존재하는 할 일. `linkedNoteId` 로 노트를 가리킬 수 있다 | `userId` |
 | `attachments` | 노트에 딸린 파일. 실제 바이트는 Convex File Storage | `userId` |
 
@@ -201,13 +202,15 @@ zk-note/
   소유자를 정하므로, 이미 남이 claim 한 `storageId` 는 거절한다(`by_storage` 인덱스).
 - 데일리 노트는 날짜가 정체성이라 만들어진 뒤 `dailyNoteDate` 가 바뀌지 않는다.
 
-> **`notes.content` 의존성 — 결정됨**: §10.1 의 갈림길은 ADR-0003 으로 닫혔다. 안 A(마크다운 = source of truth)를 택했으므로 `content` 필드와 `search_notes` 인덱스는 잠정안이 아니다. 뒤집으려면 ADR-0003 의 "이 결정을 뒤집어야 할 신호"를 먼저 확인할 것.
+> **`notes.content` 는 없어진다 (ADR-0014, 2026-12-14)**: ADR-0003 의 마크다운 원본은 대체됐다. 노트 본문은 `noteBodies` 의 JSON 문서이고, 검색은 그 평문(`text`)을 본다. 마크다운은 `.md` 내보내기에서만 만든다. 옮기는 동안 `content` 는 이전 전 데이터로만 남는다.
 
 ---
 
 ## 4. 핵심 데이터 흐름
 
 ### 4.1 노트 편집 → 저장 흐름
+
+> **바뀜 (ADR-0014)**: 아래 그림의 마크다운 직렬화 단계는 없어진다. 에디터의 문서를 JSON 으로 보내고(태스크 체크박스는 id 만 남기고 걷어낸 채), 저장은 기준 버전이 서버와 같을 때만 쓴다. 다르면 충돌 사본을 만든다.
 
 ```
 사용자 타이핑
@@ -563,17 +566,21 @@ Convex는 현재 **온라인 우선** 모델이다. 기본 제공 오프라인�
 
 Convex Object Sync Engine / `curvilinear`가 GA 되면 영구 오프라인(IndexedDB→SQLite, 서버 reconciliation)을 그것으로 전환한다. **직접 오프라인 엔진을 만들지 않는다**(공식판 출시 시 폐기될 코드).
 
+> **보류됨 (2026-12-14)**: `curvilinear` 는 2026-09-24 아카이브됐고 Convex 는 공식 오프라인 sync 를 낼 계획이 없다고 밝혔다. 영구 오프라인은 계획에서 빠지고, #31 의 버퍼가 남는다 (ADR-0014).
+
 ### 9.3 충돌 해결
 
 - 기본: Last-Write-Wins(`updatedAt` 비교).
-- 단, **노트 본문**은 통짜 마크다운 문자열이라 LWW 덮어쓰기 시 동시편집분이 통째로 유실된다. step 단위 병합(`prosemirror-sync`) 채택을 §10에서 별도 검토.
+- **노트 본문**은 덮어쓰지 않는다. 저장은 기준 버전을 싣고, 서버 버전과 다르면 쓰지 않으며 이 기기의 내용을 충돌 사본으로 남긴다 (ADR-0014). 자동 병합은 없다.
 - 태스크는 필드 단위로 작아 LWW 허용(미결: detail 필드 동시수정 — REQUIREMENTS §10-3).
 
 ---
 
 ## 10. 마크다운 직렬화 전략
 
-**핵심 원칙**: Convex에는 항상 표준 마크다운 문자열로 저장.
+> **대체됨 (ADR-0014, 2026-12-14)**: Convex 에는 ProseMirror JSON 을 저장한다. 아래는 마크다운이 원본이던 때의 설계다. 마크다운 직렬화는 이제 `.md` 내보내기(#13)에서 한 방향으로만 쓰고, id 주석은 쓰지 않는다.
+
+**(옛) 핵심 원칙**: Convex에는 항상 표준 마크다운 문자열로 저장.
 
 ````
 TipTap (ProseMirror JSON)
@@ -606,7 +613,9 @@ Convex content (마크다운) → HTML comment 제거 → .md 파일 다운로�
 | 단순성 | 높음(이식성·외부 .md 호환 직관적) | 낮음(컴포넌트 데이터 모델에 종속) |
 | 제약 | — | 문서 1MB 미만, Yjs 불가, **오프라인 편집 미지원(예정)** |
 
-> **결정됨 (2026-08-14, ADR-0003): A — 마크다운이 원본.** 프로토타입에서 커스텀 노드(TaskNode·WikiLink)를 품은 마크다운 왕복을 16개 케이스로 측정해 **내용 손실 0건**을 확인했다. B의 제약인 오프라인 편집 미지원이 Phase 2 로드맵과 충돌하는 것이 결정적이었다 — 이 선택은 "안전 vs 단순"이 아니라 **동시편집이냐 오프라인이냐**의 교환이었고, 개인용 앱에서 후자를 택했다. 남는 대가(LWW 유실 위험, 저장 시 재포맷)와 구현 시 반드시 지켜야 할 항목은 `docs/adr/0003-markdown-is-the-note-source-of-truth.md` 참고.
+> **다시 결정됨 (2026-12-14, ADR-0014): 노트 단위 ProseMirror JSON.** 공식 오프라인 엔진(`curvilinear`)이 2026-09-24 아카이브돼 아래 A 의 결정적 근거가 사라졌다. B 의 오프라인 미지원은 여전하다(prosemirror-sync 0.3.0).
+>
+> **결정됨 (2026-08-14, ADR-0003, 대체됨): A — 마크다운이 원본.** 프로토타입에서 커스텀 노드(TaskNode·WikiLink)를 품은 마크다운 왕복을 16개 케이스로 측정해 **내용 손실 0건**을 확인했다. B의 제약인 오프라인 편집 미지원이 Phase 2 로드맵과 충돌하는 것이 결정적이었다 — 이 선택은 "안전 vs 단순"이 아니라 **동시편집이냐 오프라인이냐**의 교환이었고, 개인용 앱에서 후자를 택했다. 남는 대가(LWW 유실 위험, 저장 시 재포맷)와 구현 시 반드시 지켜야 할 항목은 `docs/adr/0003-markdown-is-the-note-source-of-truth.md` 참고.
 
 ---
 
@@ -617,8 +626,8 @@ Convex content (마크다운) → HTML comment 제거 → .md 파일 다운로�
 | **데스크탑 셸**            | **Tauri (vs Electron)**                            | 번들 사이즈 (~3MB → 앱 < 30MB vs Electron 150MB+), 메모리 가벼움, Rust 셸로 향후 OS 통합(터미널 등) 안전하게 확장 |
 | **플랫폼 코드 공유**       | **단일 React 코드 + `lib/platform/` 추상화**       | 데스크탑/웹/모바일 ≥ 95% 코드 공유. UI는 플랫폼 무관, 분기는 한 곳에 격리                                         |
 | **TanStack Start 모드**    | **SPA 모드 (Tauri) + selective SSR (웹 공유 페이지)** | Start 정식 SPA 모드(`spa.enabled` + prerender)로 Node 서버 없는 Tauri WebView에서 동작(공개 Tauri 2.0+Start 템플릿으로 검증). 웹 빌드에서는 라우트별 SSR로 향후 공개 노트 공유 페이지만 SEO 가능. 노트 공유 미계획 시 TanStack Router+Vite로 대체 가능(이주 비용 낮음) |
-| 에디터 내부 포맷           | ProseMirror JSON (메모리) + Markdown (저장)        | 편집 성능 vs 호환성 분리                                                                                          |
-| 태스크-노트 연결           | HTML 주석으로 taskId 보존                          | 마크다운 호환성 깨지지 않으면서 ID 유지                                                                           |
+| 에디터 내부 포맷           | ProseMirror JSON (메모리·저장), Markdown 은 내보내기 전용 | 마크다운에 구조를 숨겨 싣는 장치(id 주석·스냅숏)를 없앤다 (ADR-0014)                                              |
+| 태스크-노트 연결           | 노트에는 태스크 참조(id)만 저장                    | 제목·완료·상세는 태스크만 가진다. 스냅숏이 낡지 않는다 (ADR-0014)                                                 |
 | 실시간 동기화              | Convex WebSocket                                   | 별도 구현 없이 실시간 반영                                                                                        |
 | 파일 스토리지              | Convex File Storage                                | 백엔드 단일화, 모든 플랫폼 공통                                                                                   |
 | 스타일링                   | Tailwind CSS + CSS 변수                            | 다크모드 테마 전환 용이                                                                                           |
@@ -629,11 +638,11 @@ Convex content (마크다운) → HTML comment 제거 → .md 파일 다운로�
 
 ## 12. 미결 설계 이슈
 
-1. **태스크 마크다운 직렬화**: `<!-- task:id -->` HTML 주석 방식이 모든 마크다운 뷰어에서 안전하게 무시되는지 검증 필요
+1. ~~**태스크 마크다운 직렬화**: `<!-- task:id -->` HTML 주석 방식이 모든 마크다운 뷰어에서 안전하게 무시되는지 검증 필요~~ → **해소됨 (2026-12-14, ADR-0014)**: 저장 형식이 JSON 이 됐고 내보내기는 id 주석을 쓰지 않는다
 2. ~~**양방향 링크 resolve**: `[[노트이름]]` → noteId 변환 시점 (저장 시 vs 렌더 시)~~ → **해결됨 (2026-12-13, ADR-0011)**: 이름으로 resolve 하지 않는다. 링크는 `[[` 목록에서 고를 때 id 를 얻어 `[[이름]]<!-- note:id -->` 로 저장되고, 이름은 렌더 시 대상의 현재 제목을 따라 저장 때 마크다운에도 반영된다. id 없는 `[[이름]]` 은 제목이 정확히 같은 노트가 하나뿐일 때만 따라가고, 누를 때 id 를 붙인다
 3. **Daily Note 템플릿**: 사용자 정의 템플릿 저장 위치 (users.settings vs 별도 템플릿 테이블)
 4. ~~**태스크 상세(detail) 에디터**: 별도 TipTap 인스턴스 vs 간단한 textarea~~ → **해결됨 (2026-12-13, ADR-0013)**: 노트와 같은 확장 세트의 별도 TipTap 인스턴스. 상세는 노트의 서식과 하위 체크박스(별도 태스크, `<!-- task:id -->`)를 담는 마크다운이라(ADR-0012) textarea 로는 원문과 id 주석이 노출된다. 접힘은 태스크의 값(`tasks.detailFolded`)이다
-5. **영구 오프라인(Phase 2)**: 직접 IndexedDB 캐시를 만들기보다 Convex 공식 sync 엔진(`curvilinear`) alpha 졸업 시점에 맞춰 채택. MVP는 미동기 버퍼 로컬 보존으로 한정(§9)
+5. **영구 오프라인(Phase 2)**: 직접 IndexedDB 캐시를 만들기보다 Convex 공식 sync 엔진(`curvilinear`) alpha 졸업 시점에 맞춰 채택. MVP는 미동기 버퍼 로컬 보존으로 한정(§9) — **전제가 무너짐 (2026-12-14)**: `curvilinear` 는 2026-09-24 아카이브됐고 Convex 는 공식 오프라인 sync 계획이 없다고 밝혔다(ADR-0014 출처 2·3). 미동기 버퍼(#31)가 오프라인의 전부다
 6. ~~**Tauri OAuth 콜백 패턴**~~ → **해결됨 (2026-08-14, ADR-0004)**: 임시 루프백 서버(`http://127.0.0.1:<port>`). Tauri 딥링크가 macOS 런타임 등록 불가라 현 개발 흐름으로 검증 불가능한 것이 결정적. Google·RFC 8252도 데스크탑에 루프백을 권장. 구현체는 자체 구현으로 확정 (2026-12-13, ADR-0009)
 7. ~~**Convex × Tauri WebView 연결성**~~ → **해결됨 (2026-08-14, ADR-0001)**: 빌드된 앱의 `tauri://localhost` origin + 현행 CSP에서 WebSocket이 0.7초 만에 연결되고 약 4분간 재연결 0회로 유지됨. Convex는 WS 핸드셰이크에서 Origin을 검사하지 않음. **CSP 수정 불필요.** 측정 방법과 함정은 `docs/adr/0001-convex-websocket-over-tauri-webview.md` 참고
 11. ~~**노트 source of truth (A 마크다운 vs B `prosemirror-sync`)**~~ → **해결됨 (2026-08-14, ADR-0003)**: A 채택. 왕복 손실 0건 실측, B의 오프라인 미지원 제약이 로드맵과 충돌. 스키마·검색·Export는 현 설계 유지
