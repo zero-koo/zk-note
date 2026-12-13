@@ -15,7 +15,7 @@ import { LIST_LIMIT } from "./limits";
 import { insertEmptyBody } from "./notes";
 
 /** Refuse anything that is not a real calendar day written `YYYY-MM-DD`. */
-function assertCalendarDate(value: string): void {
+export function assertCalendarDate(value: string): void {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (match === null) throw new Error(`Not a YYYY-MM-DD date: ${value}`);
   const [year, month, day] = match.slice(1).map(Number);

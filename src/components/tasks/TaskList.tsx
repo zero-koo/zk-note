@@ -425,7 +425,7 @@ function TaskRow({
 }
 
 /** The 3-state box of DESIGN.md 「체크박스」. */
-function StatusBox({ status }: { status: Status }): ReactElement {
+export function StatusBox({ status }: { status: Status }): ReactElement {
   return (
     <span
       aria-hidden="true"
