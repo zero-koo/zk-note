@@ -10,15 +10,11 @@
 
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import type { OwnerQueryCtx } from "./owner";
 import { ownerMutation, ownerQuery } from "./owner";
 import { LIST_LIMIT } from "./limits";
 
-/** A calendar date as `YYYY-MM-DD`, the 데일리 노트's identity. */
-export type DailyNoteDate = string & { readonly __brand: "DailyNoteDate" };
-
-/** Parse `YYYY-MM-DD`, refusing anything that is not a real calendar day. */
-export function parseDailyNoteDate(value: string): DailyNoteDate {
+/** Refuse anything that is not a real calendar day written `YYYY-MM-DD`. */
+function assertCalendarDate(value: string): void {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (match === null) throw new Error(`Not a YYYY-MM-DD date: ${value}`);
   const [year, month, day] = match.slice(1).map(Number);
@@ -26,19 +22,6 @@ export function parseDailyNoteDate(value: string): DailyNoteDate {
   if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
     throw new Error(`Not a calendar date: ${value}`);
   }
-  return value as DailyNoteDate;
-}
-
-async function findDailyNote(ctx: OwnerQueryCtx, date: DailyNoteDate) {
-  return await ctx.db
-    .query("notes")
-    .withIndex("by_daily_date", (q) =>
-      q
-        .eq("userId", ctx.owner._id)
-        .eq("isDailyNote", true)
-        .eq("dailyNoteDate", date),
-    )
-    .first();
 }
 
 /**
@@ -48,8 +31,17 @@ async function findDailyNote(ctx: OwnerQueryCtx, date: DailyNoteDate) {
 export const open = ownerMutation({
   args: { date: v.string() },
   handler: async (ctx, args): Promise<Id<"notes">> => {
-    const date = parseDailyNoteDate(args.date);
-    const existing = await findDailyNote(ctx, date);
+    const { date } = args;
+    assertCalendarDate(date);
+    const existing = await ctx.db
+      .query("notes")
+      .withIndex("by_daily_date", (q) =>
+        q
+          .eq("userId", ctx.owner._id)
+          .eq("isDailyNote", true)
+          .eq("dailyNoteDate", date),
+      )
+      .unique();
     if (existing !== null) return existing._id;
 
     return await ctx.db.insert("notes", {
@@ -76,6 +68,8 @@ export const list = ownerQuery({
       )
       .order("desc")
       .take(LIST_LIMIT);
-    return notes.map((n) => ({ _id: n._id, date: n.dailyNoteDate as string }));
+    return notes.flatMap((n) =>
+      n.dailyNoteDate === undefined ? [] : [{ _id: n._id, date: n.dailyNoteDate }],
+    );
   },
 });

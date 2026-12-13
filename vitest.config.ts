@@ -32,6 +32,9 @@ export default defineConfig({
           // requires to mount at all. See the file for why it lives here
           // rather than in the app.
           setupFiles: ["./src/test-setup.ts"],
+          // A zone ahead of UTC, so a test of the 사용자's local date can
+          // tell it apart from the UTC date (src/lib/local-date.ts).
+          env: { TZ: "Asia/Seoul" },
         },
       },
       {
