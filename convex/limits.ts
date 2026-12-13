@@ -19,3 +19,17 @@ export const SEARCH_LIMIT = 50;
 
 /** 첨부 belong to a single 노트, so this cap is generous by design. */
 export const ATTACHMENT_LIMIT = 100;
+
+/**
+ * How many direct children (하위 폴더 + 노트 together, each counted on its
+ * own) a 폴더 may have and still be deleted in one transaction. Deleting lifts
+ * every child to the parent (ADR-0010), so all of them are written in the same
+ * mutation; past this the delete is refused rather than half-done.
+ */
+export const FOLDER_CHILD_LIMIT = 1000;
+
+/**
+ * How deep the 폴더 chain is walked when checking a move for cycles. Far past
+ * any real tree; it only exists so a corrupted parent loop cannot spin.
+ */
+export const FOLDER_DEPTH_LIMIT = 100;
