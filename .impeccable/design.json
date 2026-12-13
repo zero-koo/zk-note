@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-14T00:00:00Z",
+  "generatedAt": "2026-12-14T01:10:00Z",
   "title": "Design System: ZK-Note",
   "extensions": {
     "colorMeta": {
@@ -166,6 +166,26 @@
       "breadcrumbBar": "48px",
       "mobileTabbar": "60px"
     },
-    "reference": "design/comps/d-final/"
+    "reference": "design/comps/d-final/",
+    "typeScale": {
+      "caption": "11px",
+      "label": "12px",
+      "small": "13px",
+      "ui": "14px",
+      "body": "15px",
+      "subheading": "16px",
+      "heading": "20px",
+      "title-mobile": "26px",
+      "title": "32px"
+    },
+    "radii": {
+      "2xs": "2px",
+      "xs": "3px",
+      "sm": "4px",
+      "md": "6px",
+      "lg": "8px",
+      "xl": "10px",
+      "full": "999px"
+    }
   }
 }
