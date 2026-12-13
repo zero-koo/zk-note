@@ -7,6 +7,7 @@
  */
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
+import { NotePanel } from "~/components/panel/NotePanel";
 import { AccountRow } from "~/components/sidebar/AccountRow";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
 import { PrimaryNav } from "~/components/sidebar/PrimaryNav";
@@ -97,7 +98,9 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
               aria-label="우측 패널"
               className="shrink-0 overflow-y-auto border-l bg-canvas p-[20px]"
               style={{ width: "var(--panel-width)" }}
-            />
+            >
+              {screen.kind === "note" && <NotePanel key={screen.noteId} noteId={screen.noteId} />}
+            </aside>
           )}
         </div>
       </div>

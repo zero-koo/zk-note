@@ -18,6 +18,7 @@ import {
   ownerQuery,
 } from "./owner";
 import { LIST_LIMIT } from "./limits";
+import { docTaskIds, parseDoc } from "./noteDoc";
 
 const taskStatus = v.union(
   v.literal("todo"),
@@ -100,6 +101,39 @@ export const lookup = ownerQuery({
         };
       }),
     );
+  },
+});
+
+/**
+ * A 노트's 태스크 for the 노트 screen's right panel (issue #45): first in
+ * the order their checkboxes stand in the body, then any whose checkbox is
+ * not in it, by `sortOrder`. `null` when the id is not one of the 소유자's
+ * 노트: the panel sits outside the 노트 screen's error handling, so a bad id
+ * is answered rather than thrown.
+ */
+export const forNote = ownerQuery({
+  args: { noteId: v.string() },
+  handler: async (ctx, args) => {
+    const note = await findOwned(ctx, "notes", args.noteId);
+    if (note === null) return null;
+
+    // `by_linked_note` is not keyed by 소유자, so each 태스크 is checked too (ADR-0002).
+    const tasks = (
+      await ctx.db
+        .query("tasks")
+        .withIndex("by_linked_note", (q) => q.eq("linkedNoteId", note._id))
+        .take(LIST_LIMIT)
+    ).filter((task) => task.userId === ctx.owner._id);
+
+    const body = await ctx.db
+      .query("noteBodies")
+      .withIndex("by_note", (q) => q.eq("noteId", note._id))
+      .unique();
+    const place = new Map((body ? docTaskIds(parseDoc(body.doc)) : []).map((id, i) => [id, i]));
+    const rank = (task: Doc<"tasks">) => place.get(task._id) ?? Number.MAX_SAFE_INTEGER;
+    tasks.sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder);
+
+    return tasks.map((task) => ({ _id: task._id, title: task.title, status: task.status }));
   },
 });
 

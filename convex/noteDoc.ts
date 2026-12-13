@@ -60,11 +60,16 @@ export function docText(doc: DocNode): string {
 }
 
 /** The 노트 ids the body's links carry, without repeats, in document order. */
-export function docLinkIds(doc: DocNode): string[] {
+export const docLinkIds = (doc: DocNode): string[] => attrIds(doc, "wikiLink", "noteId");
+
+/** The 태스크 ids the body's checkboxes carry, without repeats, in document order. */
+export const docTaskIds = (doc: DocNode): string[] => attrIds(doc, "taskItem", "taskId");
+
+function attrIds(doc: DocNode, type: string, attr: string): string[] {
   const ids = new Set<string>();
   const walk = (node: DocNode) => {
-    const noteId = node.type === "wikiLink" ? node.attrs?.noteId : undefined;
-    if (typeof noteId === "string" && noteId !== "") ids.add(noteId);
+    const id = node.type === type ? node.attrs?.[attr] : undefined;
+    if (typeof id === "string" && id !== "") ids.add(id);
     for (const child of node.content ?? []) walk(child);
   };
   walk(doc);

@@ -12,6 +12,7 @@ import React from "react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { AppShell, PANEL_KEY, SIDEBAR_KEY } from "../AppShell";
+import { draftsWrapper } from "../../drafts/testing";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -85,6 +86,7 @@ const shell = () =>
     <AppShell>
       <p>에디터</p>
     </AppShell>,
+    { wrapper: draftsWrapper() },
   );
 
 const sidebar = () => screen.queryByRole("complementary", { name: "사이드바" });
@@ -162,6 +164,19 @@ describe("AppShell", () => {
     expect(screen.getByRole("button", { name: "우측 패널" }).getAttribute("aria-pressed")).toBe(
       "false",
     );
+  });
+
+  it("stops reading the 노트's panel data while the right panel is collapsed", () => {
+    const readsPanel = () =>
+      vi.mocked(useQuery).mock.calls.some(([ref]) => getFunctionName(ref) === "tasks:forNote");
+    shell();
+    expect(readsPanel()).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "우측 패널" }));
+    vi.mocked(useQuery).mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "사이드바 접기" }));
+
+    expect(readsPanel()).toBe(false);
   });
 
   it("starts with the right panel collapsed below 1280px until the 사용자 opens it", () => {
