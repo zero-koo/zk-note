@@ -8,7 +8,7 @@ import {
 import { ConvexClientProvider } from "~/lib/convex";
 import { PlatformProvider } from "~/lib/platform";
 import { AuthGate } from "~/components/auth/AuthGate";
-import { SessionBar } from "~/components/auth/SessionBar";
+import { AppShell } from "~/components/layout/AppShell";
 import { UpdatePrompt } from "~/components/UpdatePrompt";
 import "../styles/globals.css";
 
@@ -40,8 +40,9 @@ function RootLayout() {
               (ADR-0002). The gates stay three separate things on purpose —
               ADR-0008. */}
           <AuthGate>
-            <SessionBar />
-            <Outlet />
+            <AppShell>
+              <Outlet />
+            </AppShell>
           </AuthGate>
         </ConvexClientProvider>
         <UpdatePrompt />

@@ -120,6 +120,25 @@ export const remove = ownerMutation({
 });
 
 /**
+ * Move a 노트 into a 폴더, or to root when folderId is undefined.
+ *
+ * Separate from `update` because there an absent folderId means "leave it",
+ * so `update` cannot file a 노트 back at root. A move is not an edit, so
+ * updatedAt is left alone.
+ */
+export const move = ownerMutation({
+  args: {
+    noteId: v.id("notes"),
+    folderId: v.optional(v.id("folders")),
+  },
+  handler: async (ctx, args) => {
+    const note = await getOwned(ctx, "notes", args.noteId);
+    await getOwnedIfPresent(ctx, "folders", args.folderId);
+    await ctx.db.patch(note._id, { folderId: args.folderId });
+  },
+});
+
+/**
  * Full-text search over 노트 content, scoped to the 소유자.
  * Optionally filter by a single tag (Convex search index supports one
  * filter field per query call).
