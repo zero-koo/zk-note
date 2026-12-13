@@ -1,23 +1,28 @@
 /**
  * Keeping a 노트's checkboxes and their 태스크 in step (issue #9, ADR-0012).
  *
- * A 태스크 lives in the database; a checkbox is how a 노트 shows it, tied to
- * it by the id comment (ADR-0003). This module decides what to do when the
- * two disagree. It only plans — the editor screen carries the plan out — so
- * the rules can be checked without an editor or a backend.
+ * The 태스크 is the original. A checkbox with an id is a view of it: it shows
+ * the 태스크's current title and done-ness, and editing it edits the 태스크.
+ * The `- [ ] 제목 <!-- task:id -->` the 노트 saves is a snapshot of that view
+ * (ADR-0003). This module decides what to do when a view and its 태스크
+ * disagree. It only plans — the editor screen carries the plan out — so the
+ * rules can be checked without an editor or a backend.
  *
  *   - A checkbox with a title and no 태스크 gets one: no id, or an id that is
  *     not one of the 소유자's 태스크. An empty checkbox is not a 태스크 yet.
- *   - Checkboxes with the same id — copies — show the same 태스크, in one
- *     노트 as across 노트. Ticking one ticks them all.
- *   - The 태스크's title follows the text of the first copy in the 노트,
- *     when that text changes. Other copies' text is theirs to keep.
- *   - Done-ness goes whichever way changed since the two last agreed. On first
- *     sight the 태스크 wins: it is the source of truth for status, the
- *     checkbox a copy.
+ *   - Checkboxes with the same id — copies — are views of one 태스크, in one
+ *     노트 as across 노트.
+ *   - The blocks under a checkbox's line are the 태스크's detail, shown in
+ *     every copy like the title. A title is plain text: a line with marks
+ *     or 노트 links is rewritten as plain text.
+ *   - Each of title, done-ness and detail goes the way it changed: a copy edited here
+ *     since the last plan is sent to the 태스크 and shown in every copy; a
+ *     태스크 changed elsewhere is shown in every copy. When both changed, the
+ *     edit here wins — it is the line being typed in. On first sight the
+ *     태스크 wins.
  */
 
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { Fragment, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Id } from "../../../convex/_generated/dataModel";
 
 /** A 태스크 checkbox as the 노트 holds it. */
@@ -27,6 +32,10 @@ export interface Checkbox {
   /** Its 태스크 is being created. */
   pending: boolean;
   title: string;
+  /** The line holds plain text only: no marks, no 노트 links. */
+  plain: boolean;
+  /** Markdown of the blocks under the line. */
+  detail: string;
   checked: boolean;
 }
 
@@ -34,36 +43,84 @@ export interface Checkbox {
  * What the backend says about an id: the 태스크, or null when it is not the
  * 소유자's. `id` is the checked form of the string the markdown carried.
  */
-export type KnownTask = { id: Id<"tasks">; title: string; done: boolean } | null;
-
-/** Per 태스크, what this 노트 last settled on: done-ness, and its first copy's text. */
-export interface Agreed {
+export type KnownTask = {
+  id: Id<"tasks">;
+  title: string;
   done: boolean;
-  text: string;
+  /** In the form a checkbox's `detail` takes; null when never set. */
+  detail: string | null;
+} | null;
+
+/** A 태스크's title, done-ness and detail, as one side holds them. */
+export interface TaskFace {
+  title: string;
+  done: boolean;
+  detail: string;
+}
+
+/**
+ * Per 태스크, what this 노트 last saw from the backend and last settled its
+ * copies on. A side that differs from its entry has changed since.
+ */
+export interface Agreed {
+  server: TaskFace;
+  doc: TaskFace;
 }
 
 export type TaskSyncStep =
   /** One 태스크 for every checkbox at `positions`: a checkbox and its copies. */
-  | { kind: "create"; positions: number[]; title: string; done: boolean }
+  | { kind: "create"; positions: number[]; title: string; done: boolean; detail: string }
   | { kind: "rename"; taskId: Id<"tasks">; title: string }
+  | { kind: "setDetail"; taskId: Id<"tasks">; detail: string }
   /** The checkbox was toggled: carry it to the 태스크. */
   | { kind: "setDone"; taskId: Id<"tasks">; done: boolean }
-  /** The 태스크 was toggled elsewhere: carry it to the checkbox. */
-  | { kind: "check"; pos: number; checked: boolean };
+  /** Show the 태스크's done-ness in the checkbox. */
+  | { kind: "check"; pos: number; checked: boolean }
+  /** Show the 태스크's title as the checkbox's text, replacing what is there. */
+  | { kind: "retitle"; pos: number; title: string }
+  /** Show the 태스크's detail under the checkbox, replacing what is there. */
+  | { kind: "redetail"; pos: number; detail: string };
 
-export function checkboxes(doc: ProseMirrorNode): Checkbox[] {
+/** @param writeDetail  Markdown for the blocks under a line (`detailCodec`). */
+export function checkboxes(
+  doc: ProseMirrorNode,
+  writeDetail: (blocks: Fragment) => string,
+): Checkbox[] {
   const found: Checkbox[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== "taskItem") return;
+    const line = node.firstChild;
     found.push({
       pos,
       taskId: node.attrs.taskId ?? null,
       pending: node.attrs.pendingKey != null,
-      title: node.firstChild?.textContent.trim() ?? "",
+      title: line ? titleOf(line) : "",
+      plain: line ? isPlain(line) : true,
+      detail: writeDetail(node.content.cut(line?.nodeSize ?? 0)),
       checked: node.attrs.checked === true,
     });
   });
   return found;
+}
+
+function isPlain(line: ProseMirrorNode): boolean {
+  let plain = true;
+  line.forEach((child) => {
+    if (!child.isText || child.marks.length > 0) plain = false;
+  });
+  return plain;
+}
+
+/**
+ * The line's text as a 태스크 title: plain text, marks dropped. A 노트 link
+ * counts as its `[[name]]`, so a title that mentions one still says so.
+ */
+function titleOf(line: ProseMirrorNode): string {
+  return line
+    .textBetween(0, line.content.size, "", (leaf) =>
+      leaf.type.name === "wikiLink" ? `[[${leaf.attrs.target}]]` : "",
+    )
+    .trim();
 }
 
 /**
@@ -85,7 +142,13 @@ export function planTaskSync(
     if (item.pending) continue;
     if (item.taskId === null) {
       if (item.title !== "") {
-        steps.push({ kind: "create", positions: [item.pos], title: item.title, done: item.checked });
+        steps.push({
+          kind: "create",
+          positions: [item.pos],
+          title: item.title,
+          done: item.checked,
+          detail: item.detail,
+        });
       }
       continue;
     }
@@ -105,36 +168,76 @@ export function planTaskSync(
           positions: group.map((c) => c.pos),
           title: titled.title,
           done: first.checked,
+          detail: first.detail,
         });
       }
       continue;
     }
 
     const last = agreed.get(task.id);
-    // Only an edit is sent: two 노트 open at once with different text would
-    // otherwise rename the 태스크 back and forth.
-    const edited = first.title !== (last?.text ?? task.title);
-    if (first.title !== "" && edited && first.title !== task.title) {
-      steps.push({ kind: "rename", taskId: task.id, title: first.title });
-    }
+    const server: TaskFace = { title: task.title, done: task.done, detail: task.detail ?? "" };
+    const shown: TaskFace = { ...server };
+    if (last === undefined) {
+      // A 태스크 whose detail was never set takes the 노트's: what is under
+      // the line was written before details were the 태스크's, and is kept.
+      if (task.detail === null) {
+        shown.detail = first.detail;
+        if (first.detail !== "") {
+          steps.push({ kind: "setDetail", taskId: task.id, detail: first.detail });
+        }
+      }
+    } else {
+      const edited = group.find((c) => c.title !== "" && c.title !== last.doc.title);
+      if (edited) {
+        shown.title = edited.title;
+        if (edited.title !== task.title) {
+          steps.push({ kind: "rename", taskId: task.id, title: edited.title });
+        }
+      } else if (server.title === last.server.title) {
+        shown.title = last.doc.title;
+      }
 
-    let done = task.done;
-    if (last !== undefined && task.done === last.done) {
-      const toggled = group.find((c) => c.checked !== last.done);
+      const toggled = group.find((c) => c.checked !== last.doc.done);
       if (toggled) {
-        done = toggled.checked;
-        steps.push({ kind: "setDone", taskId: task.id, done });
+        shown.done = toggled.checked;
+        if (toggled.checked !== task.done) {
+          steps.push({ kind: "setDone", taskId: task.id, done: toggled.checked });
+        }
+      } else if (server.done === last.server.done) {
+        shown.done = last.doc.done;
+      }
+
+      const rewritten = group.find((c) => c.detail !== last.doc.detail);
+      if (rewritten) {
+        shown.detail = rewritten.detail;
+        if (rewritten.detail !== server.detail) {
+          steps.push({ kind: "setDetail", taskId: task.id, detail: rewritten.detail });
+        }
+      } else if (server.detail === last.server.detail) {
+        shown.detail = last.doc.detail;
       }
     }
+
     for (const c of group) {
-      if (c.checked !== done) steps.push({ kind: "check", pos: c.pos, checked: done });
+      if (c.checked !== shown.done) steps.push({ kind: "check", pos: c.pos, checked: shown.done });
+      // An emptied line is being retyped; filling it back in would fight the
+      // 사용자. It shows the title again the next time the 노트 opens.
+      const emptied = c.title === "" && last !== undefined;
+      if ((c.title !== shown.title || !c.plain) && !emptied) {
+        steps.push({ kind: "retitle", pos: c.pos, title: shown.title });
+      }
+      if (c.detail !== shown.detail) steps.push({ kind: "redetail", pos: c.pos, detail: shown.detail });
     }
-    nextAgreed.set(task.id, { done, text: first.title });
+    nextAgreed.set(task.id, { server, doc: shown });
   }
   return { steps, agreed: nextAgreed };
 }
 
 /** The ids the 노트's checkboxes carry, without repeats, in document order. */
-export function taskIds(items: readonly Checkbox[]): string[] {
-  return [...new Set(items.flatMap((i) => (i.taskId ? [i.taskId] : [])))];
+export function taskIds(doc: ProseMirrorNode): string[] {
+  const ids = new Set<string>();
+  doc.descendants((node) => {
+    if (node.type.name === "taskItem" && node.attrs.taskId) ids.add(node.attrs.taskId);
+  });
+  return [...ids];
 }

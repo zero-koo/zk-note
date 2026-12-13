@@ -65,7 +65,7 @@ interface Backend {
   /** searchTitles' answer, whatever the query. */
   candidates?: Array<{ _id: string; title: string }>;
   /** tasks.lookup's answer: the 소유자's 태스크 by id. */
-  tasks?: Record<string, { title: string; status: "todo" | "in_progress" | "done" }>;
+  tasks?: Record<string, { title: string; status: "todo" | "in_progress" | "done"; detail?: string }>;
 }
 
 /** BODY's checkbox is a 태스크 the backend knows, unless a test says otherwise. */
@@ -415,6 +415,7 @@ describe("태스크", () => {
     expect(createTask).toHaveBeenCalledWith({
       title: "우유 사기",
       status: "todo",
+      detail: "",
       linkedNoteId: NOTE_ID,
     });
     expect(savedContent()?.trimEnd()).toBe("- [ ] 우유 사기 <!-- task:newtask -->");
@@ -445,6 +446,7 @@ describe("태스크", () => {
     expect(createTask).toHaveBeenCalledWith({
       title: "예전에 쓴 할일",
       status: "done",
+      detail: "",
       linkedNoteId: NOTE_ID,
     });
     expect(savedContent()?.trimEnd()).toBe("- [x] 예전에 쓴 할일 <!-- task:newtask -->");
@@ -578,5 +580,125 @@ describe("태스크", () => {
     await act(() => vi.advanceTimersByTimeAsync(3000));
 
     expect(createTask).toHaveBeenCalledTimes(1);
+  });
+
+  const lineTexts = (root: HTMLElement) =>
+    [...root.querySelectorAll('li[data-task-id="abc123"] p')].map((p) => p.textContent);
+  const endOf = (editor: Editor, text: string, nth = 0) => {
+    const ends: number[] = [];
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === text) ends.push(pos + node.nodeSize);
+    });
+    return ends[nth];
+  };
+
+  it("shows a rename made elsewhere in the open 노트, and saves it", async () => {
+    serve(note(BODY));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    serve(note(BODY), { tasks: { abc123: { title: "우유 사기", status: "todo" } } });
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(lineTexts(root)).toEqual(["우유 사기"]);
+    expect(savedContent()).toContain("- [ ] 우유 사기 <!-- task:abc123 -->");
+    expect(renameTask).not.toHaveBeenCalled();
+  });
+
+  it("shows the 태스크's title over the one the 노트 saved last time", async () => {
+    serve(note("- [ ] 옛 제목 <!-- task:abc123 -->"), {
+      tasks: { abc123: { title: "새 제목", status: "todo" } },
+    });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+
+    await vi.waitFor(() => expect(lineTexts(root)).toEqual(["새 제목"]));
+    expect(renameTask).not.toHaveBeenCalled();
+  });
+
+  it("carries an edit in one copy to the 태스크 and to the other copy", async () => {
+    serve(note("- [ ] 장보기 <!-- task:abc123 -->\n\n사이\n\n- [ ] 장보기 <!-- task:abc123 -->"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    const root = await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    act(() => {
+      editor.chain().setTextSelection(endOf(editor, "장보기", 1)).insertContent(" 목록").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", title: "장보기 목록" });
+    expect(lineTexts(root)).toEqual(["장보기 목록", "장보기 목록"]);
+  });
+
+  it("shows the 태스크's title again when a rename could not be sent", async () => {
+    renameTask.mockRejectedValue(new Error("offline"));
+    serve(note("- [ ] 장보기 <!-- task:abc123 -->"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    const root = await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    act(() => {
+      editor.chain().setTextSelection(endOf(editor, "장보기")).insertContent(" 목록").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(lineTexts(root)).toEqual(["장보기"]);
+  });
+
+  it("shows detail written elsewhere under the checkbox, and saves it", async () => {
+    serve(note(BODY));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    serve(note(BODY), { tasks: { abc123: { title: "장보기", status: "todo", detail: "우유와 **빵**" } } });
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(savedContent()).toMatch(/- \[ \] 장보기 <!-- task:abc123 -->\n\n\s+우유와 \*\*빵\*\*/);
+  });
+
+  it("carries detail written under one copy to the 태스크 and to the other copy", async () => {
+    serve(note("- [ ] 장보기 <!-- task:abc123 -->\n\n사이\n\n- [ ] 장보기 <!-- task:abc123 -->"), {
+      tasks: { abc123: { title: "장보기", status: "todo", detail: "" } },
+    });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    act(() => {
+      editor.chain().setTextSelection(endOf(editor, "장보기")).splitBlock().insertContent("우유").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detail: "우유" });
+    expect(savedContent()?.match(/<!-- task:abc123 -->\n\n\s+우유/g)).toHaveLength(2);
+  });
+
+  it("keeps what was under a checkbox when its 태스크 has no detail yet", async () => {
+    serve(note("- [ ] 장보기 <!-- task:abc123 -->\n\n  예전 메모"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detail: "예전 메모" });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("writes a formatted checkbox line back as plain text", async () => {
+    serve(note("- [ ] **장보기** <!-- task:abc123 -->"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(savedContent()?.trimEnd()).toBe("- [ ] 장보기 <!-- task:abc123 -->");
   });
 });
