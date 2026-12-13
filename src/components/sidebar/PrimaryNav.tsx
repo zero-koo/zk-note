@@ -38,7 +38,6 @@ export function PrimaryNav(): ReactElement {
       <Link to="/calendar" className={ROW} activeProps={{ className: ROW_SELECTED }}>
         <Icon name="calendar" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">캘린더</span>
-        <span className="text-[11px] text-subtle">준비 중</span>
       </Link>
     </nav>
   );

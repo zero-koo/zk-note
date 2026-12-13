@@ -222,6 +222,8 @@ describe("the wrapper is structural, not a convention", () => {
       // whitelist auth.ts hands to Convex Auth (ADR-0004, issue #5).
       "./authRedirect.ts",
       "./backfillNoteLinks.ts",
+      // The 캘린더 월간 뷰's read (issue #51).
+      "./calendar.ts",
       "./dailyNotes.ts",
       "./folders.ts",
       // http.ts mounts Convex Auth's routes and declares none of its own.

@@ -8,6 +8,7 @@
  */
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
+import { CalendarPanel } from "~/components/calendar/CalendarPanel";
 import { NotePanel } from "~/components/panel/NotePanel";
 import { AccountRow } from "~/components/sidebar/AccountRow";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
@@ -102,6 +103,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
               style={{ width: "var(--panel-width)" }}
             >
               {screen.kind === "note" && <NotePanel key={screen.noteId} noteId={screen.noteId} />}
+              {screen.kind === "calendar" && <CalendarPanel />}
             </aside>
           )}
         </div>
