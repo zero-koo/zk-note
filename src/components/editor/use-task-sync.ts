@@ -16,7 +16,13 @@ import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { checkboxes, planTaskSync, taskIds, type KnownTask } from "~/lib/editor/task-sync";
+import {
+  checkboxes,
+  planTaskSync,
+  taskIds,
+  type Agreed,
+  type KnownTask,
+} from "~/lib/editor/task-sync";
 
 /** How long typing must pause before a checkbox's text is sent as its title. */
 export const TASK_SYNC_DELAY_MS = 500;
@@ -45,7 +51,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes">): void {
     [answer],
   );
 
-  const agreed = useRef(new Map<string, boolean>());
+  const agreed = useRef(new Map<string, Agreed>());
   // Set when the 노트 closes. TipTap destroys the editor a moment later, so
   // `isDestroyed` alone would let a late answer edit a 노트 that is no longer
   // being saved.
@@ -68,15 +74,17 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes">): void {
         }
         case "create": {
           const key = crypto.randomUUID();
-          const node = tr.doc.nodeAt(step.pos)!;
-          tr.setNodeMarkup(step.pos, undefined, { ...node.attrs, pendingKey: key });
+          for (const pos of step.positions) {
+            const node = tr.doc.nodeAt(pos)!;
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, pendingKey: key });
+          }
           create({
             title: step.title,
             status: step.done ? "done" : "todo",
             linkedNoteId: noteId,
           }).then(
             (taskId) => {
-              agreed.current.set(taskId, step.done);
+              agreed.current.set(taskId, { done: step.done, text: step.title });
               // The 노트 closed before the id could be put on its checkbox,
               // so the saved markdown has none and the next open makes the
               // 태스크 again. Keep only that one.
@@ -134,8 +142,8 @@ function dispatchOwn(editor: Editor, tr: Transaction): void {
 }
 
 /**
- * Put the new 태스크's id on the checkbox that asked for it, wherever that
- * checkbox has moved since. When creating failed, clear the mark instead: the
+ * Put the new 태스크's id on the checkboxes that asked for it, wherever they
+ * have moved since. When creating failed, clear the mark instead: the
  * next edit tries again. Returns false when the editor is gone and nothing
  * could be put anywhere. A checkbox deleted in the meantime leaves the
  * 태스크 behind, as a deleted checkbox always does (ADR-0012).
