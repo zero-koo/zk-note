@@ -19,6 +19,7 @@ import { api } from "../../../convex/_generated/api";
 import { detailCodec } from "~/lib/editor/task-detail";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { showFolded } from "~/lib/editor/task-fold";
+import { showInProgress } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
   checkboxes,
@@ -186,6 +187,12 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
   }, [editor, known]);
+
+  useEffect(() => {
+    if (!editor) return;
+    const running = (answer ?? []).flatMap(({ taskId, task }) => (task?.status === "in_progress" ? [taskId] : []));
+    showInProgress(editor, running);
+  }, [editor, answer]);
 
   // Folding is the 태스크's too (ADR-0013), settled like its other values:
   // a fold made here is not undone by an answer that predates it.

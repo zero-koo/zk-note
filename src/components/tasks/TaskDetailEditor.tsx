@@ -11,6 +11,7 @@ import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
 import { TaskFold } from "~/lib/editor/task-fold";
+import { TaskStatus } from "~/lib/editor/task-status";
 import { settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
 import { useSendTask } from "../drafts/DraftsProvider";
@@ -19,7 +20,7 @@ import { useSendTask } from "../drafts/DraftsProvider";
 const OWN_CHANGE = "detailSync";
 
 export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement {
-  const [extensions] = useState(() => [...noteExtensions(), TaskFold]);
+  const [extensions] = useState(() => [...noteExtensions(), TaskFold, TaskStatus]);
   const editor = useEditor({
     extensions,
     // The detail is put in by the first sync below, as on every later change.
