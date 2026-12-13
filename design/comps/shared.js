@@ -6,6 +6,8 @@
 const params = new URLSearchParams(location.search);
 const theme = params.get("theme");
 if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
+const primary = params.get("primary");
+if (primary) document.documentElement.dataset.primary = primary;
 const screen = params.get("screen") === "tasks" ? "tasks" : "note";
 document.documentElement.dataset.screen = screen;
 
