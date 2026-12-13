@@ -4,7 +4,6 @@
  */
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { useMutation } from "convex/react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { api } from "../../../convex/_generated/api";
@@ -14,6 +13,7 @@ import { detailCodec } from "~/lib/editor/task-detail";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
+import { useSendTask } from "../drafts/DraftsProvider";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
@@ -37,7 +37,7 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
 }
 
 function useDetailSync(editor: Editor | null, taskId: Id<"tasks">, detail: string | undefined): void {
-  const updateTask = useMutation(api.tasks.update);
+  const sendTask = useSendTask();
   // What this view last saw from the backend and last showed. Null until
   // the first plan, and again after a failed send: the 태스크 then wins.
   const last = useRef<Side<string> | null>(null);
@@ -56,7 +56,7 @@ function useDetailSync(editor: Editor | null, taskId: Id<"tasks">, detail: strin
     last.current = { server, doc: shown };
 
     if (send) {
-      updateTask({ taskId, detail: shown }).catch(() => {
+      sendTask(taskId, { detail: shown }).catch(() => {
         last.current = null;
         if (!editor.isDestroyed) sync.current(editor);
       });

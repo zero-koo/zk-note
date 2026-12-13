@@ -17,6 +17,7 @@
  *   - `@tauri-apps/plugin-process` → capability: `process:default`
  */
 
+import type { DraftStorage } from "../drafts/book";
 import {
   OAuthCancelledError,
   type OAuthFlow,
@@ -53,9 +54,27 @@ function describeFailure(
     : `브라우저가 로그인 없이 돌아왔습니다 (${event.reason}).`;
 }
 
+/**
+ * Drafts as files under the app data directory (ADR-0015), through the app's
+ * own commands in src-tauri/src/drafts.rs. App commands need no capability.
+ */
+function tauriDraftStorage(): DraftStorage {
+  const call = async <T>(command: string, args: Record<string, string>) => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<T>(command, args);
+  };
+  return {
+    list: (userId) => call<Array<[string, string]>>("drafts_list", { userId }),
+    put: (userId, key, value) => call<void>("drafts_put", { userId, key, value }),
+    remove: (userId, key) => call<void>("drafts_remove", { userId, key }),
+  };
+}
+
 export function createTauriAdapter(): PlatformAdapter {
   return {
     kind: "tauri",
+
+    drafts: tauriDraftStorage(),
 
     /**
      * Open a URL in the OS default browser.

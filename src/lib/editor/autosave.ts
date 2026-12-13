@@ -26,6 +26,8 @@ export interface Autosave {
   flush(): Promise<void>;
   /** Stop the timer. Pending edits are not saved — call `flush` first for that. */
   dispose(): void;
+  /** The edits not saved yet, in flight or pending; null when everything is saved. */
+  unsaved(): NotePatch | null;
 }
 
 export interface AutosaveOptions {
@@ -43,6 +45,8 @@ export function createAutosave({
 }: AutosaveOptions): Autosave {
   /** Edits not yet handed to `save`. */
   let pending: NotePatch | null = null;
+  /** Edits handed to the save in flight. */
+  let sending: NotePatch | null = null;
   /** The save in flight, if any. */
   let active: Promise<void> | null = null;
   /** The debounce fired while a save was in flight; go again when it lands. */
@@ -64,10 +68,13 @@ export function createAutosave({
   const saveOnce = async () => {
     const patch = pending!;
     pending = null;
+    sending = patch;
     try {
       await save(patch);
       failed = false;
+      sending = null;
     } catch {
+      sending = null;
       // Edits made while this save was out are newer than `patch`. (The cast
       // undoes TS narrowing `pending` to null across the await.)
       pending = { ...patch, ...(pending as NotePatch | null) };
@@ -116,6 +123,10 @@ export function createAutosave({
 
     dispose() {
       clearTimer();
+    },
+
+    unsaved() {
+      return sending || pending ? { ...sending, ...pending } : null;
     },
   };
 }

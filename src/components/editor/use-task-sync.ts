@@ -8,6 +8,7 @@
  * just before leaving still reaches its 태스크). Editor changes made here are
  * not undoable: the 사용자 did not make them. Filling a checkbox in does not
  * change the 노트 as stored, which holds only the 태스크's id (ADR-0014).
+ * A change sent to a 태스크 is kept as a draft until it lands (ADR-0015).
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import { detailCodec } from "~/lib/editor/task-detail";
+import { useSendTask } from "../drafts/DraftsProvider";
 import { showFolded } from "~/lib/editor/task-fold";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
@@ -40,7 +42,7 @@ const OWN_CHANGE = "taskSync";
 export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefined): void {
   const create = useMutation(api.tasks.create);
   const updateTask = useMutation(api.tasks.update);
-  const setStatus = useMutation(api.tasks.updateStatus);
+  const sendTask = useSendTask();
   const remove = useMutation(api.tasks.remove);
 
   // Serialized so an edit that keeps the same ids does not restart the query.
@@ -124,7 +126,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
           break;
         }
         case "setDetail":
-          updateTask({ taskId: step.taskId, detail: step.detail }).catch(forget(step.taskId));
+          sendTask(step.taskId, { detail: step.detail }).catch(forget(step.taskId));
           break;
         case "create": {
           const key = crypto.randomUUID();
@@ -151,12 +153,10 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
           break;
         }
         case "rename":
-          updateTask({ taskId: step.taskId, title: step.title }).catch(forget(step.taskId));
+          sendTask(step.taskId, { title: step.title }).catch(forget(step.taskId));
           break;
         case "setDone":
-          setStatus({ taskId: step.taskId, status: step.done ? "done" : "todo" }).catch(
-            forget(step.taskId),
-          );
+          sendTask(step.taskId, { done: step.done }).catch(forget(step.taskId));
           break;
       }
     }

@@ -9,6 +9,7 @@ import { ConvexClientProvider } from "~/lib/convex";
 import { PlatformProvider } from "~/lib/platform";
 import { AuthGate } from "~/components/auth/AuthGate";
 import { AppShell } from "~/components/layout/AppShell";
+import { DraftsProvider } from "~/components/drafts/DraftsProvider";
 import { UpdatePrompt } from "~/components/UpdatePrompt";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
@@ -42,9 +43,11 @@ function RootLayout() {
               (ADR-0002). The gates stay three separate things on purpose —
               ADR-0008. */}
           <AuthGate>
-            <AppShell>
-              <Outlet />
-            </AppShell>
+            <DraftsProvider>
+              <AppShell>
+                <Outlet />
+              </AppShell>
+            </DraftsProvider>
           </AuthGate>
         </ConvexClientProvider>
         <UpdatePrompt />

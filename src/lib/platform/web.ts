@@ -4,6 +4,7 @@
  */
 
 import type { OAuthFlow, PlatformAdapter } from "./types";
+import { createWebDraftStorage } from "./web-drafts";
 
 /** Where the deployment sends the browser back to after Google (routes/auth/callback.tsx). */
 export const WEB_RETURN_TO = "/auth/callback";
@@ -11,6 +12,8 @@ export const WEB_RETURN_TO = "/auth/callback";
 export function createWebAdapter(): PlatformAdapter {
   return {
     kind: "web",
+
+    drafts: createWebDraftStorage(),
 
     /** Open a URL in a new browser tab without opener access. */
     async openExternal(url: string): Promise<void> {

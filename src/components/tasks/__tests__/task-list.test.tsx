@@ -5,7 +5,9 @@
  * A 태스크 opens here to edit its detail (issue #12).
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
+import { render as renderBare, screen, cleanup, fireEvent, act } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { draftsWrapper } from "../../drafts/testing";
 import { Editor as HeadlessEditor, type Editor } from "@tiptap/core";
 import React from "react";
 import { useMutation, useQuery } from "convex/react";
@@ -14,6 +16,8 @@ import { TaskList } from "../TaskList";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
 import * as h from "~/lib/editor/__tests__/html";
+
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper() });
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),

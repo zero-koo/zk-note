@@ -9,6 +9,9 @@
  * the 노트 keeps that save and our edits go into a 충돌 사본, which this
  * screen points to; the editor then takes in the other save.
  *
+ * Until an edit is saved it is also kept on this device as a draft, so
+ * closing the app offline does not lose it (ADR-0015).
+ *
  * Only a change to what the body says is saved. Showing each checkbox's
  * 태스크 is not one: the stored body holds only the 태스크's id (ADR-0014),
  * so opening a 노트 does not save it. A body that still holds a checkbox's
@@ -37,6 +40,7 @@ import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
+import { useDrafts } from "../drafts/DraftsProvider";
 
 interface LinkRefs {
   ids: string[];
@@ -106,8 +110,19 @@ function LoadedNoteEditor({
   // body as it opened; null until the editor is mounted.
   const lastKey = useRef<string | null>(null);
 
-  const [autosave] = useState(() =>
-    createAutosave({
+  const drafts = useDrafts();
+  const [autosave] = useState(() => {
+    // The draft key last written, so a draft is dropped once its base moves on.
+    let draftKey: string | null = null;
+    const keepDraft = () => {
+      const unsaved = autosave.unsaved();
+      const { version, saveKey } = base.current;
+      const key = unsaved ? saveKey : null;
+      if (draftKey !== null && draftKey !== key) drafts.dropNote(draftKey);
+      draftKey = key;
+      if (unsaved) drafts.putNote({ kind: "note", noteId: note._id, baseVersion: version, saveKey, ...unsaved });
+    };
+    const autosave = createAutosave({
       save: async ({ title, doc }) => {
         if (title !== undefined) await update({ noteId: note._id, title });
         if (doc === undefined) return;
@@ -121,11 +136,13 @@ function LoadedNoteEditor({
         else base.current = baseAt(result.version);
       },
       onStatus: (next) => {
+        keepDraft();
         statusRef.current = next;
         setStatus(next);
       },
-    }),
-  );
+    });
+    return autosave;
+  });
 
   const [picker] = useState(createLinkPicker);
   const [extensions] = useState(() => [

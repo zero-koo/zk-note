@@ -2,6 +2,7 @@
 // App logic lives in the React frontend (src/).
 // This shell exposes only OS-level features via IPC commands.
 
+mod drafts;
 mod navigation_guard;
 mod oauth_loopback;
 
@@ -112,7 +113,13 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_shell::init())
         .manage(LoopbackSlot::default())
-        .invoke_handler(tauri::generate_handler![start_oauth_listener, cancel_oauth_listener])
+        .invoke_handler(tauri::generate_handler![
+            start_oauth_listener,
+            cancel_oauth_listener,
+            drafts::drafts_list,
+            drafts::drafts_put,
+            drafts::drafts_remove,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
