@@ -3,7 +3,10 @@
 // What is left of 노트 bodies and 태스크 details from before ADR-0014.
 // #38 removes `notes.content` once this counts nothing.
 
+import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery } from "./_generated/server";
+import { docBytes, docLinkIds, parseDoc, searchText } from "./noteDoc";
 
 function isJsonDetail(detail: string): boolean {
   if (detail === "") return true;
@@ -53,5 +56,47 @@ export const clearContent = internalMutation({
       cleared += 1;
     }
     return cleared;
+  },
+});
+
+/** Give a markdown 노트 its body, the document the editor reads it as. */
+export const moveNote = internalMutation({
+  args: { noteId: v.id("notes"), doc: v.string() },
+  handler: async (ctx, args) => {
+    const note = await ctx.db.get(args.noteId);
+    if (note === null) throw new Error("no such note");
+    const existing = await ctx.db
+      .query("noteBodies")
+      .withIndex("by_note", (q) => q.eq("noteId", note._id))
+      .unique();
+    if (existing !== null) throw new Error("note already has a body");
+    const parsed = parseDoc(args.doc);
+    const linked: Id<"notes">[] = [];
+    for (const id of docLinkIds(parsed)) {
+      const target = ctx.db.normalizeId("notes", id);
+      const doc = target && (await ctx.db.get(target));
+      if (doc && doc.userId === note.userId) linked.push(doc._id);
+    }
+    await ctx.db.insert("noteBodies", {
+      userId: note.userId,
+      noteId: note._id,
+      doc: args.doc,
+      version: 1,
+      text: searchText(parsed, docBytes(args.doc)),
+    });
+    await ctx.db.patch(note._id, { linkedNoteIds: linked });
+  },
+});
+
+/** Store a markdown 태스크 detail as the JSON the editor reads it as. */
+export const moveDetail = internalMutation({
+  args: { taskId: v.id("tasks"), detail: v.string() },
+  handler: async (ctx, args) => {
+    const task = await ctx.db.get(args.taskId);
+    if (task === null || task.detail === undefined || isJsonDetail(task.detail)) {
+      throw new Error("not a markdown detail");
+    }
+    if (!isJsonDetail(args.detail)) throw new Error("not JSON");
+    await ctx.db.patch(task._id, { detail: args.detail });
   },
 });
