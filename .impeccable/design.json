@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-14T00:00:00Z",
+  "title": "Design System: ZK-Note",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "캔버스",
+        "light": "#FFFFFF",
+        "dark": "#17181C"
+      },
+      "sidebar": {
+        "role": "neutral",
+        "displayName": "사이드바",
+        "light": "#F7F7F8",
+        "dark": "#131417"
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "서피스",
+        "light": "#FFFFFF",
+        "dark": "#1F2025"
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "전경",
+        "light": "#1A1B1F",
+        "dark": "#E8E9EC"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "흐림",
+        "light": "#5F6169",
+        "dark": "#A0A2AA"
+      },
+      "subtle": {
+        "role": "neutral",
+        "displayName": "옅음",
+        "light": "#6F717A",
+        "dark": "#8A8C95"
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "선",
+        "light": "#ECECEF",
+        "dark": "#26272D"
+      },
+      "border-strong": {
+        "role": "neutral",
+        "displayName": "진한 선",
+        "light": "#DCDDE1",
+        "dark": "#33353C"
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "호버",
+        "light": "#EFEFF2",
+        "dark": "#24252B"
+      },
+      "selected": {
+        "role": "neutral",
+        "displayName": "선택",
+        "light": "#E8E8EC",
+        "dark": "#2B2C33"
+      },
+      "indigo": {
+        "role": "primary",
+        "displayName": "인디고",
+        "light": "#5B57D9",
+        "dark": "#8B88F5"
+      },
+      "indigo-ink": {
+        "role": "primary",
+        "displayName": "인디고 잉크",
+        "light": "#4743C2",
+        "dark": "#A9A7FA"
+      },
+      "indigo-wash": {
+        "role": "primary",
+        "displayName": "인디고 워시",
+        "light": "#EEEDFC",
+        "dark": "#2A2950"
+      },
+      "warning": {
+        "role": "state",
+        "displayName": "경고 오렌지",
+        "light": "#C2410C",
+        "dark": "#F59E6B"
+      },
+      "success": {
+        "role": "state",
+        "displayName": "성공 초록",
+        "light": "#15803D",
+        "dark": "#6EE7A0"
+      },
+      "danger": {
+        "role": "state",
+        "displayName": "위험 빨강",
+        "light": "#DC2626",
+        "dark": "#F87171"
+      },
+      "code-bg": {
+        "role": "neutral",
+        "displayName": "코드 바탕",
+        "light": "#F4F4F6",
+        "dark": "#212228"
+      },
+      "selection": {
+        "role": "neutral",
+        "displayName": "선택 영역",
+        "light": "#DAD8FA",
+        "dark": "#3B3A78"
+      },
+      "syntax-keyword": {
+        "role": "syntax",
+        "displayName": "문법 키워드",
+        "light": "#B4235A",
+        "dark": "#F38BB3"
+      },
+      "syntax-string": {
+        "role": "syntax",
+        "displayName": "문법 문자열",
+        "light": "#0F7B6C",
+        "dark": "#5FD3C0"
+      }
+    },
+    "theme": {
+      "strategy": "OS 추종 (color-scheme: light dark + light-dark()), 토글 없음"
+    },
+    "shadows": [
+      {
+        "name": "segment",
+        "value": "0 1px 2px rgb(0 0 0 / .08)",
+        "purpose": "세그먼트 선택 칸"
+      },
+      {
+        "name": "popover",
+        "value": "0 16px 40px -12px rgb(15 15 30 / .25), 0 2px 6px rgb(15 15 30 / .06)",
+        "purpose": "슬래시 메뉴, ⌘K, 선택기, 드롭다운"
+      }
+    ],
+    "motion": [
+      {
+        "name": "state",
+        "value": "150ms ease-out",
+        "purpose": "호버·선택·접기 상태 전환. 장식 모션 없음"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile",
+        "value": "760px",
+        "purpose": "이하: 사이드바·우측 패널 숨김, 하단 탭"
+      },
+      {
+        "name": "panel",
+        "value": "1280px",
+        "purpose": "이하: 우측 패널 기본 접힘"
+      }
+    ],
+    "layout": {
+      "sidebarWidth": "248px",
+      "panelWidth": "272px",
+      "editorMeasure": "700px",
+      "breadcrumbBar": "48px",
+      "mobileTabbar": "60px"
+    },
+    "reference": "design/comps/d-final/"
+  }
+}
