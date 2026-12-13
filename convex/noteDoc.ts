@@ -16,13 +16,15 @@ export interface DocNode {
 /** What a new 노트 starts with: the document TipTap makes for an empty editor. */
 export const EMPTY_DOC = JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] });
 
-/**
- * The most a body may take, counting the document and its search text
- * together — both live in one `noteBodies` record, and Convex refuses a
- * record past 1 MiB. The rest of 1 MiB is headroom for the record's other
- * fields.
- */
+/** The largest document a body may hold, in UTF-8 bytes. */
 export const BODY_MAX_BYTES = 1_000_000;
+
+/**
+ * What one `noteBodies` record may take: under Convex's 1 MiB, leaving room
+ * for the record's other fields. The search text gets what the document
+ * leaves of it.
+ */
+const RECORD_MAX_BYTES = 1_040_000;
 
 /** Parse a stored or submitted body. Throws on anything that is not a document. */
 export function parseDoc(json: string): DocNode {
@@ -69,8 +71,20 @@ export function docLinkIds(doc: DocNode): string[] {
   return [...ids];
 }
 
-/** Bytes a body takes in its record: the document plus its search text. */
-export function bodyBytes(doc: string, text: string): number {
-  const encoder = new TextEncoder();
-  return encoder.encode(doc).length + encoder.encode(text).length;
+/** A document's size as it is stored, in UTF-8 bytes. */
+export function docBytes(doc: string): number {
+  return new TextEncoder().encode(doc).length;
+}
+
+/**
+ * `docText`, cut to fit in the record beside a document of `docSize` bytes.
+ * Only a note near the size limit loses the end of its text from search.
+ */
+export function searchText(doc: DocNode, docSize: number): string {
+  const text = docText(doc);
+  const bytes = new TextEncoder().encode(text);
+  const room = RECORD_MAX_BYTES - docSize;
+  if (bytes.length <= room) return text;
+  // A cut through a multi-byte character decodes to U+FFFD; drop it.
+  return new TextDecoder().decode(bytes.slice(0, room)).replace(/\uFFFD$/, "");
 }

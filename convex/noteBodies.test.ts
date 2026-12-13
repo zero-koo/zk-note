@@ -88,11 +88,23 @@ describe("notes.saveBody", () => {
   it("refuses a body past the size limit", async () => {
     const { asMe } = await twoOwners();
     const noteId = await myNote(asMe);
-    const big = doc(paragraph(text("가".repeat(BODY_MAX_BYTES / 4))));
+    const big = doc(paragraph(text("가".repeat(BODY_MAX_BYTES / 3))));
 
     await expect(
       asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 1, doc: big }),
     ).rejects.toThrow(/too large/);
+  });
+
+  it("saves a body of nearly all text up to the limit, still found by its opening words", async () => {
+    const { asMe } = await twoOwners();
+    const noteId = await myNote(asMe);
+    const nearLimit = doc(paragraph(text(`첫머리 ${"가".repeat(BODY_MAX_BYTES / 3 - 100)}`)));
+
+    const result = await asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 1, doc: nearLimit });
+
+    expect(result).toEqual({ status: "saved", version: 2 });
+    const hits = await asMe.query(api.notes.search, { query: "첫머리" });
+    expect(hits.map((n) => n._id)).toEqual([noteId]);
   });
 
   it("keeps only the 소유자's existing 노트 in linkedNoteIds", async () => {
@@ -120,6 +132,15 @@ describe("notes.saveBody", () => {
 
     const note = await asMe.query(api.notes.get, { noteId });
     expect(note.linkedNoteIds).toEqual([target]);
+  });
+
+  it("refuses to read another 소유자's body", async () => {
+    const { t, asMe, them } = await twoOwners();
+    const theirs = await seedNote(t, them);
+
+    await expect(asMe.query(api.notes.getBody, { noteId: theirs })).rejects.toThrow(
+      /not found or not owned/i,
+    );
   });
 
   it("refuses to save another 소유자's 노트", async () => {

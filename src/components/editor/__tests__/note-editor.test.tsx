@@ -353,12 +353,30 @@ describe("저장이 받아들여지지 않을 때", () => {
     const editor = await editorInstance();
 
     act(() => {
-      editor.commands.insertContent(`<p>${"가".repeat(300_000)}</p>`);
+      editor.commands.insertContent(`<p>${"가".repeat(400_000)}</p>`);
     });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(saveBody).not.toHaveBeenCalled();
     expect(status()).toMatch(/노트가 너무 큽니다/);
+  });
+
+  it("stops saying the body was too large once a later save fails for another reason", async () => {
+    serve(note(""));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => {
+      editor.commands.insertContent(`<p>${"가".repeat(400_000)}</p>`);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    saveBody.mockRejectedValue(new Error("offline"));
+    act(() => {
+      editor.commands.setContent("<p>짧게</p>");
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(status()).toBe("저장 실패 — 다음 편집 때 다시 시도합니다");
   });
 });
 

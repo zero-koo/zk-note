@@ -28,7 +28,7 @@ import {
   syncLinkNames,
   unlinkedNames,
 } from "~/lib/editor/wiki-link";
-import { BODY_MAX_BYTES, bodyBytes, docText, type DocNode } from "../../../convex/noteDoc";
+import { BODY_MAX_BYTES, docBytes } from "../../../convex/noteDoc";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { useTaskSync } from "./use-task-sync";
@@ -98,16 +98,16 @@ function LoadedNoteEditor({
       save: async ({ title, doc }) => {
         if (title !== undefined) await update({ noteId: note._id, title });
         if (doc === undefined) return;
+        setRefusal(null);
         // Thrown so autosave keeps the edit pending, as for any failed save.
         const refuse = (why: Refusal): never => {
           setRefusal(why);
           throw new Error(why);
         };
-        if (bodyBytes(doc, docText(JSON.parse(doc) as DocNode)) > BODY_MAX_BYTES) refuse("tooLarge");
+        if (docBytes(doc) > BODY_MAX_BYTES) refuse("tooLarge");
         const result = await saveBody({ noteId: note._id, baseVersion: version.current, doc });
         if (result.status === "conflict") refuse("conflict");
         version.current = result.version;
-        setRefusal(null);
       },
       onStatus: setStatus,
     }),
