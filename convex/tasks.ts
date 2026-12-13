@@ -71,6 +71,7 @@ export const list = ownerQuery({
     return await ctx.db
       .query("tasks")
       .withIndex("by_user", (q) => q.eq("userId", ownerId))
+      .order("desc")
       .take(LIST_LIMIT);
   },
 });
@@ -89,7 +90,7 @@ export const lookup = ownerQuery({
         const task = await findOwned(ctx, "tasks", taskId);
         return {
           taskId,
-          task: task && { title: task.title, status: task.status },
+          task: task && { _id: task._id, title: task.title, status: task.status },
         };
       }),
     );

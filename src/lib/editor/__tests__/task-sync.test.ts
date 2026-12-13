@@ -8,11 +8,16 @@ import { describe, it, expect } from "vitest";
 import { checkboxes, planTaskSync, type KnownTask } from "../task-sync";
 import { getMarkdown } from "../extensions";
 import { load } from "./roundtrip";
+import type { Id } from "../../../../convex/_generated/dataModel";
 
-const known = (entries: Record<string, KnownTask>) => new Map(Object.entries(entries));
+type Answer = { title: string; done: boolean } | null;
+const known = (entries: Record<string, Answer>) =>
+  new Map<string, KnownTask>(
+    Object.entries(entries).map(([id, t]) => [id, t && { id: id as Id<"tasks">, ...t }]),
+  );
 const plan = (
   markdown: string,
-  tasks: Record<string, KnownTask>,
+  tasks: Record<string, Answer>,
   agreed: Record<string, boolean> = {},
 ) => planTaskSync(checkboxes(load(markdown).state.doc), known(tasks), new Map(Object.entries(agreed)));
 
@@ -26,7 +31,7 @@ describe("planTaskSync", () => {
     expect(steps).toEqual([{ kind: "create", pos: expect.any(Number), title: "남의 할일", done: true }]);
   });
 
-  it("lets the 태스크 win when both sides changed since they last agreed", () => {
+  it("takes agreement reached on both sides as the new agreement", () => {
     const { steps, agreed } = plan(
       "- [ ] 장보기 <!-- task:a -->",
       { a: { title: "장보기", done: false } },

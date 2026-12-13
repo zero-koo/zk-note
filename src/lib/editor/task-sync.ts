@@ -11,11 +11,12 @@
  *     already holds (a copy). An empty checkbox is not a 태스크 yet.
  *   - The 태스크's title follows the checkbox's text.
  *   - Done-ness goes whichever way changed since the two last agreed. On first
- *     sight, and when both changed, the 태스크 wins: it is the source of truth
- *     for status, the checkbox a copy.
+ *     sight the 태스크 wins: it is the source of truth for status, the
+ *     checkbox a copy.
  */
 
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { Id } from "../../../convex/_generated/dataModel";
 
 /** A 태스크 checkbox as the 노트 holds it. */
 export interface Checkbox {
@@ -27,14 +28,17 @@ export interface Checkbox {
   checked: boolean;
 }
 
-/** What the backend says about an id: the 태스크, or null when it is not the 소유자's. */
-export type KnownTask = { title: string; done: boolean } | null;
+/**
+ * What the backend says about an id: the 태스크, or null when it is not the
+ * 소유자's. `id` is the checked form of the string the markdown carried.
+ */
+export type KnownTask = { id: Id<"tasks">; title: string; done: boolean } | null;
 
 export type TaskSyncStep =
   | { kind: "create"; pos: number; title: string; done: boolean }
-  | { kind: "rename"; taskId: string; title: string }
+  | { kind: "rename"; taskId: Id<"tasks">; title: string }
   /** The checkbox was toggled: carry it to the 태스크. */
-  | { kind: "setDone"; taskId: string; done: boolean }
+  | { kind: "setDone"; taskId: Id<"tasks">; done: boolean }
   /** The 태스크 was toggled elsewhere: carry it to the checkbox. */
   | { kind: "check"; pos: number; checked: boolean };
 
@@ -70,8 +74,8 @@ export function planTaskSync(
 
   for (const item of items) {
     if (item.pending) continue;
-    const ownsId = item.taskId !== null && !seen.has(item.taskId);
-    const task = ownsId ? known.get(item.taskId!) : null;
+    const ownId = item.taskId !== null && !seen.has(item.taskId) ? item.taskId : null;
+    const task = ownId === null ? null : known.get(ownId);
     if (task === undefined) continue;
 
     if (task === null) {
@@ -81,21 +85,20 @@ export function planTaskSync(
       continue;
     }
 
-    const taskId = item.taskId!;
-    seen.add(taskId);
+    seen.add(task.id);
     if (item.title !== "" && item.title !== task.title) {
-      steps.push({ kind: "rename", taskId, title: item.title });
+      steps.push({ kind: "rename", taskId: task.id, title: item.title });
     }
 
-    const last = agreed.get(taskId);
+    const last = agreed.get(task.id);
     if (last === undefined || task.done !== last) {
       if (item.checked !== task.done) {
         steps.push({ kind: "check", pos: item.pos, checked: task.done });
       }
-      nextAgreed.set(taskId, task.done);
+      nextAgreed.set(task.id, task.done);
     } else if (item.checked !== last) {
-      steps.push({ kind: "setDone", taskId, done: item.checked });
-      nextAgreed.set(taskId, item.checked);
+      steps.push({ kind: "setDone", taskId: task.id, done: item.checked });
+      nextAgreed.set(task.id, item.checked);
     }
   }
   return { steps, agreed: nextAgreed };

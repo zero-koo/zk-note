@@ -54,6 +54,7 @@ let update: ReturnType<typeof vi.fn>;
 let createTask: ReturnType<typeof vi.fn>;
 let renameTask: ReturnType<typeof vi.fn>;
 let setTaskStatus: ReturnType<typeof vi.fn>;
+let removeTask: ReturnType<typeof vi.fn>;
 let openNote: Mock<(noteId: Id<"notes">) => void>;
 
 interface Backend {
@@ -70,6 +71,10 @@ interface Backend {
 /** BODY's checkbox is a 태스크 the backend knows, unless a test says otherwise. */
 const BODY_TASKS: Backend["tasks"] = { abc123: { title: "장보기", status: "todo" } };
 
+function withId<T extends object>(taskId: string, task: T | null) {
+  return task && { _id: taskId, ...task };
+}
+
 /** What tasks.create made, once the editor looks its id up. */
 function createdTask(taskId: string) {
   const made = createTask.mock.calls.at(-1)?.[0];
@@ -78,6 +83,7 @@ function createdTask(taskId: string) {
 
 /** Answer each query the screen makes, by function name. */
 function serve(doc: Doc<"notes"> | undefined, backend: Backend = {}) {
+  const lookups = new Map<string, unknown>();
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
     if (args === "skip") return undefined;
     switch (getFunctionName(ref)) {
@@ -95,11 +101,18 @@ function serve(doc: Doc<"notes"> | undefined, backend: Backend = {}) {
         }));
       case "notes:searchTitles":
         return backend.candidates ?? [];
-      case "tasks:lookup":
-        return (args as { taskIds: string[] }).taskIds.map((taskId) => ({
+      case "tasks:lookup": {
+        // Convex hands back the same result until it changes; so does this.
+        const key = JSON.stringify(args);
+        const answer = (args as { taskIds: string[] }).taskIds.map((taskId) => ({
           taskId,
-          task: (backend.tasks ?? BODY_TASKS)?.[taskId] ?? createdTask(taskId),
+          task: withId(taskId, (backend.tasks ?? BODY_TASKS)?.[taskId] ?? createdTask(taskId)),
         }));
+        const last = lookups.get(key);
+        if (last && JSON.stringify(last) === JSON.stringify(answer)) return last;
+        lookups.set(key, answer);
+        return answer;
+      }
       default:
         throw new Error(`unexpected query ${getFunctionName(ref)}`);
     }
@@ -118,12 +131,14 @@ beforeEach(() => {
   createTask = vi.fn().mockResolvedValue("newtask");
   renameTask = vi.fn().mockResolvedValue(null);
   setTaskStatus = vi.fn().mockResolvedValue(null);
+  removeTask = vi.fn().mockResolvedValue(null);
   openNote = vi.fn();
   const mutations: Record<string, unknown> = {
     "notes:update": update,
     "tasks:create": createTask,
     "tasks:update": renameTask,
     "tasks:updateStatus": setTaskStatus,
+    "tasks:remove": removeTask,
   };
   vi.mocked(useMutation).mockImplementation(((ref: never) => mutations[getFunctionName(ref)]) as never);
 });
@@ -503,5 +518,43 @@ describe("태스크", () => {
 
     expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", title: "장보기 목록" });
     expect(createTask).not.toHaveBeenCalled();
+  });
+
+  it("carries a toggle made just before the 노트 closes to the 태스크", async () => {
+    serve(note(BODY));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    fireEvent.click(root.querySelector('li[data-task-id="abc123"] input[type="checkbox"]')!);
+    view.unmount();
+
+    expect(setTaskStatus).toHaveBeenCalledWith({ taskId: "abc123", status: "done" });
+  });
+
+  it("deletes a 태스크 whose 노트 closed before its id could be saved", async () => {
+    let answer!: (id: string) => void;
+    createTask.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    serve(note("- [ ] 서두른 할일"));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(createTask).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+    await act(async () => answer("late"));
+
+    expect(removeTask).toHaveBeenCalledWith({ taskId: "late" });
+  });
+
+  it("does not try again on its own after a 태스크 could not be made", async () => {
+    createTask.mockRejectedValue(new Error("offline"));
+    serve(note("- [ ] 할일"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+
+    expect(createTask).toHaveBeenCalledTimes(1);
   });
 });
