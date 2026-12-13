@@ -2,7 +2,7 @@
 import sys, os
 from PIL import Image, ImageDraw, ImageFont
 out = sys.argv[1]
-names = ["indigo", "blue", "teal", "amber", "rose", "graphite"]
+names = ["blue", "indigo", "teal", "amber", "rose", "graphite"]
 crops = {"note-light": (248, 48, 1440, 520), "note-dark": (248, 48, 1440, 520), "tasks-light": (480, 230, 1210, 660)}
 try: font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 28)
 except Exception: font = ImageFont.load_default()
@@ -13,7 +13,7 @@ for key, box in crops.items():
     d = ImageDraw.Draw(sheet)
     for i, (n, t) in enumerate(zip(names, tiles)):
         x = (i % cols) * (w + 10); y = (i // cols) * (h + lab)
-        d.rectangle([x, y, x + w, y + lab], fill=(30, 30, 34)); d.text((x + 14, y + 8), n + (" (current)" if n == "indigo" else ""), fill=(255, 255, 255), font=font)
+        d.rectangle([x, y, x + w, y + lab], fill=(30, 30, 34)); d.text((x + 14, y + 8), n + (" (chosen)" if n == "blue" else ""), fill=(255, 255, 255), font=font)
         sheet.paste(t, (x, y + lab))
     sheet.save(os.path.join(out, f"compare-{key}.png"))
 print("ok")

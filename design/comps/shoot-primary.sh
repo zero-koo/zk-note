@@ -4,7 +4,7 @@
 IMP=/Users/zerokoo/.claude/plugins/cache/impeccable/impeccable/4.13.8/skills/impeccable/scripts/impeccable
 export PUPPETEER_EXECUTABLE_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 here="$(cd "$(dirname "$0")" && pwd)"; out="$here/d-final/shots/primary"; mkdir -p "$out"
-for p in indigo blue teal amber rose graphite; do
+for p in blue indigo teal amber rose graphite; do
   for v in "note light" "note dark" "tasks light"; do set -- $v
     rm -rf "$out/tmp"; mkdir -p "$out/tmp"
     "$IMP" shot "http://localhost:8765/d-final/?primary=$p&screen=$1&theme=$2" --viewport 1440x900 --out "$out/tmp" >/dev/null 2>&1
