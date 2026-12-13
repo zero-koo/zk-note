@@ -75,3 +75,20 @@ cd design/comps && python3 -m http.server 8765
 - impeccable 의 init(PRODUCT.md, 레포 루트) → new-work 방향 굴리기(operate 모드, seed:758ebf0e701f7bcc). 굴림이 7개 후보 중 6번(리소그래프)을 배정했고 그것이 A, 내 1순위 후보(양장 다이어리)가 B, 분야 표준이 C 다.
 - 굴림이 함께 낸 카탈로그 도전자(비트맵 타입 견본, 스트리밍 포스터 벽, 탑승권·출발 안내판, 매뉴얼 아세테이트 탭, 라바노테이션, 암실 노출 기록)는 모두 A 에 밀렸다. 출발 안내판(기한 순으로 태스크가 다시 줄 서는 목록)만 한 축에서 경쟁력이 있어 다음 굴림 후보로 남긴다. 암실 노출 기록에서 "무채색은 번호 붙은 램프 하나" 규율을, 비트맵 견본에서 "한 글꼴을 엄격한 크기 단계로" 규율을 A 에 들였다.
 - 결정 페이지 대신 이 README 와 스크린샷으로 오너에게 올린다(코디네이터 경유라 브라우저 결정 페이지에 답할 사람이 없다).
+
+## primary 색 변형 (2026-12-14, 오너 요청)
+
+d-final 의 레이아웃·글꼴·나머지 토큰은 그대로 두고 primary 계열(`--color-accent` 면, `--color-accent-fg` 글자, `--color-accent-subtle` 워시, `--color-selection`, 면 위 글리프 `--color-on-accent`)만 바꾼 변형. `d-final/primary.css`, 보기: `http://localhost:8765/d-final/?primary=teal` (`&theme=dark`, `&screen=tasks`). DESIGN.md 는 오너가 고른 뒤에 바꾼다.
+
+| 변형 | accent (라이트 / 다크) | 글자 accent-fg | 워시 | 인상 |
+|---|---|---|---|---|
+| indigo (지금) | #5B57D9 / #8B88F5 | #4743C2 / #A9A7FA | #EEEDFC / #2A2950 | 차분하고 "앱" 같은 보라기 도는 파랑 |
+| blue | #2563EB / #60A5FA | #1D4FD8 / #93C2FD | #E8F0FE / #172B4D | 가장 익숙하다. 링크가 곧바로 링크로 읽힌다 |
+| teal | #0D8A7E / #2CC4B2 | #0A6F66 / #5FDCCB | #E0F3F0 / #11332F | 차분하고 산뜻하다. 완료가 "끝냄"으로 읽힌다. 표의 성공 초록과 가깝다 |
+| amber | #B45F06 / #F0A23B | #8F4A04 / #F7BD6E | #FCF0E0 / #3A2810 | 따뜻하고 문구류 같다. 지난 기한 경고 오렌지와 겹쳐 "오늘"과 "지남"이 헷갈린다 |
+| rose | #D23A6A / #F2709A | #AF2853 / #F7A2BE | #FCE8EF / #3D1A27 | 개성이 가장 세다. 완료 체크가 경고처럼 보일 수 있다 |
+| graphite | #2E3038 / #D9DAE0 | #2E3038 / #E8E9EC | #E9EAEE / #30323A | 무채색, 가장 조용하다. 노트 링크·오늘 칩이 덜 눈에 띈다 |
+
+모든 변형에서 accent-fg 는 캔버스·워시 위 4.5:1 이상(최저 teal 라이트 5.2:1), 체크 글리프는 accent 면 위 3:1 이상이다. 다크에서는 밝은 accent 위 체크를 어두운 색으로 바꿨다(`--color-on-accent`).
+
+스크린샷 `d-final/shots/primary/`: 변형마다 `<변형>-note-light.png`, `<변형>-note-dark.png`, `<변형>-tasks-light.png` (1440×900), 같은 크롭으로 나란히 붙인 `compare-note-light.png`, `compare-note-dark.png`, `compare-tasks-light.png`. 다시 찍기: `./shoot-primary.sh`.

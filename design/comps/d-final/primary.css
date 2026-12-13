@@ -1,0 +1,44 @@
+/* primary 색 변형 (?primary=<이름>). 레이아웃·글꼴·나머지 토큰은 d-final 그대로.
+   바뀌는 것: --color-accent(면: 체크박스 완료·진행 막대·아바타·포커스),
+   --color-accent-fg(글자: 노트 링크·오늘 기한·진행 중 배지·탭 선택),
+   --color-accent-subtle(워시 바탕), --color-selection, --color-on-accent(면 위 체크 글리프).
+   DESIGN.md 는 오너가 고른 뒤에 바꾼다. */
+:root { --color-on-accent: #FFFFFF; }
+:root[data-primary="blue"] {
+  --color-accent: light-dark(#2563EB, #60A5FA);
+  --color-accent-fg: light-dark(#1D4FD8, #93C2FD);
+  --color-accent-subtle: light-dark(#E8F0FE, #172B4D);
+  --color-selection: light-dark(#C9DBFD, #1E3A6E);
+  --color-on-accent: light-dark(#FFFFFF, #0B1220);
+}
+:root[data-primary="teal"] {
+  --color-accent: light-dark(#0D8A7E, #2CC4B2);
+  --color-accent-fg: light-dark(#0A6F66, #5FDCCB);
+  --color-accent-subtle: light-dark(#E0F3F0, #11332F);
+  --color-selection: light-dark(#BFE6DF, #1A4A44);
+  --color-on-accent: light-dark(#FFFFFF, #06201D);
+}
+:root[data-primary="amber"] {
+  --color-accent: light-dark(#B45F06, #F0A23B);
+  --color-accent-fg: light-dark(#8F4A04, #F7BD6E);
+  --color-accent-subtle: light-dark(#FCF0E0, #3A2810);
+  --color-selection: light-dark(#F8DDB8, #4F3714);
+  --color-on-accent: light-dark(#FFFFFF, #241500);
+}
+:root[data-primary="rose"] {
+  --color-accent: light-dark(#D23A6A, #F2709A);
+  --color-accent-fg: light-dark(#AF2853, #F7A2BE);
+  --color-accent-subtle: light-dark(#FCE8EF, #3D1A27);
+  --color-selection: light-dark(#F8CCDA, #57233A);
+  --color-on-accent: light-dark(#FFFFFF, #2A0A15);
+}
+:root[data-primary="graphite"] {
+  --color-accent: light-dark(#2E3038, #D9DAE0);
+  --color-accent-fg: light-dark(#2E3038, #E8E9EC);
+  --color-accent-subtle: light-dark(#E9EAEE, #30323A);
+  --color-selection: light-dark(#D6D8DE, #3A3C45);
+  --color-on-accent: light-dark(#FFFFFF, #17181C);
+}
+/* 면 위 글리프 색을 토큰으로 */
+.cb { color: var(--color-on-accent); }
+.avatar { color: var(--color-on-accent); }
