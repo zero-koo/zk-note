@@ -6,10 +6,11 @@
  * one-per-date rule are tested against convex-test in convex/dailyNotes.test.ts.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { getFunctionName } from "convex/server";
 import React from "react";
 import { useMutation, useQuery } from "convex/react";
-import { DailyNotes } from "../DailyNotes";
+import { DailyNotes, RECENT_DAYS } from "../DailyNotes";
 import { DailyPage } from "~/routes/daily";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -81,30 +82,69 @@ describe("DailyPage", () => {
   });
 });
 
+const DAYS = [
+  { _id: "n-1214", date: "2026-12-14" },
+  { _id: "n-1213", date: "2026-12-13" },
+  { _id: "n-1212", date: "2026-12-12" },
+  { _id: "n-1211", date: "2026-12-11" },
+  { _id: "n-1210", date: "2026-12-10" },
+  { _id: "n-1209", date: "2026-12-09" },
+];
+
+/** `dailyNotes.list` gives the days; `tasks.list` gives each day's 태스크. */
+function serve(days: typeof DAYS, tasksByDate: Record<string, string[]> = {}) {
+  vi.mocked(useQuery).mockImplementation(((ref: never, args?: { linkedDate?: string }) =>
+    getFunctionName(ref) === "dailyNotes:list"
+      ? days
+      : (tasksByDate[args?.linkedDate ?? ""] ?? []).map((status) => ({ status }))) as never);
+}
+
+const dayLinks = () =>
+  [...screen.getByRole("list", { name: "날짜별 데일리 노트" }).querySelectorAll("a")].map(
+    (a) => [a.textContent, a.getAttribute("href")],
+  );
+
 describe("DailyNotes", () => {
-  it("lists each day's 노트 as a link and marks the open one", () => {
-    vi.mocked(useQuery).mockReturnValue([
-      { _id: "n-1213", date: "2026-12-13" },
-      { _id: "n-1212", date: "2026-12-12" },
-    ]);
+  it("lists the recent days by date and weekday, and marks the open one", () => {
+    serve(DAYS.slice(1, 3));
 
     render(<DailyNotes />);
 
-    const links = screen
-      .getByRole("list", { name: "날짜별 데일리 노트" })
-      .querySelectorAll("a");
-    expect([...links].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["2026-12-13", "/notes/n-1213"],
-      ["2026-12-12", "/notes/n-1212"],
+    expect(dayLinks()).toEqual([
+      ["12월 13일 일", "/notes/n-1213"],
+      ["12월 12일 토", "/notes/n-1212"],
     ]);
-    expect(screen.getByRole("link", { current: "page" }).textContent).toBe("2026-12-12");
+    expect(screen.getByRole("link", { current: "page" }).textContent).toBe("12월 12일 토");
+  });
+
+  it("shows how many of a day's 태스크 are done, and nothing for a day without any", () => {
+    serve(DAYS.slice(1, 3), { "2026-12-13": ["done", "todo", "in_progress"] });
+
+    render(<DailyNotes />);
+
+    expect(dayLinks()).toEqual([
+      ["12월 13일 일1/3", "/notes/n-1213"],
+      ["12월 12일 토", "/notes/n-1212"],
+    ]);
+  });
+
+  it("shows the five most recent days and reaches the older ones on request", () => {
+    serve(DAYS);
+
+    render(<DailyNotes />);
+
+    expect(dayLinks()).toHaveLength(RECENT_DAYS);
+    fireEvent.click(screen.getByRole("button", { name: "지난 날 모두 보기 (6)" }));
+    expect(dayLinks().at(-1)).toEqual(["12월 9일 수", "/notes/n-1209"]);
   });
 
   it("links back to today", () => {
-    vi.mocked(useQuery).mockReturnValue([]);
+    serve([]);
 
     render(<DailyNotes />);
 
-    expect(screen.getByRole("link", { name: "오늘" }).getAttribute("href")).toBe("/daily");
+    expect(
+      screen.getByRole("link", { name: "오늘의 데일리 노트 열기" }).getAttribute("href"),
+    ).toBe("/daily");
   });
 });

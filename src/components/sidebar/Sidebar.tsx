@@ -32,6 +32,14 @@ import {
   type TreeFolder,
   type TreeNote,
 } from "./tree";
+import { Icon, type IconName } from "~/components/layout/icons";
+import {
+  COUNT,
+  FOCUS_RING,
+  ICON_BUTTON_SM,
+  ROW_SELECTED,
+} from "~/components/layout/ui";
+import { SectionHeader } from "./SectionHeader";
 
 export const NEW_NOTE_TITLE = "제목 없음";
 export const NEW_FOLDER_NAME = "새 폴더";
@@ -136,7 +144,7 @@ export function Sidebar(): ReactElement {
 
   if (data === undefined) {
     return (
-      <nav aria-label="폴더 트리" className="p-3 text-sm text-muted">
+      <nav aria-label="폴더 트리" className="px-[16px] py-[8px] text-subtle">
         불러오는 중…
       </nav>
     );
@@ -164,20 +172,13 @@ export function Sidebar(): ReactElement {
   };
 
   return (
-    <nav aria-label="폴더 트리" className="flex h-full flex-col text-sm">
-      <div className="flex items-center justify-between px-3 py-2">
-        <span className="font-semibold">노트</span>
-        <span className="flex gap-1">
-          <IconButton label="새 노트" onClick={() => void onNewNote()}>
-            ＋노트
-          </IconButton>
-          <IconButton label="새 폴더" onClick={() => void onNewFolder()}>
-            ＋폴더
-          </IconButton>
-        </span>
-      </div>
+    <nav aria-label="폴더 트리" className="flex h-full flex-col px-[8px] pt-[8px]">
+      <SectionHeader title="노트">
+        <IconButton label="새 폴더" icon="folderPlus" onClick={() => void onNewFolder()} />
+        <IconButton label="새 노트" icon="plus" onClick={() => void onNewNote()} />
+      </SectionHeader>
       {error !== null && (
-        <p role="alert" className="px-3 pb-2 text-danger">
+        <p role="alert" className="px-[8px] pb-[8px] text-[13px] text-danger">
           {error}
         </p>
       )}
@@ -185,13 +186,13 @@ export function Sidebar(): ReactElement {
         target={undefined}
         folders={data.folders}
         onMove={onMove}
-        className="flex-1 overflow-auto px-1 pb-4"
+        className="min-h-0 flex-1 overflow-auto pb-[16px]"
       >
         <ul role="tree" aria-label="노트와 폴더">
           <Level ctx={ctx} folders={tree.folders} notes={tree.notes} depth={0} />
         </ul>
         {tree.folders.length === 0 && tree.notes.length === 0 && (
-          <p className="px-2 py-1 text-muted">아직 노트가 없습니다.</p>
+          <p className="px-[8px] py-[4px] text-subtle">아직 노트가 없습니다.</p>
         )}
       </DropZone>
     </nav>
@@ -257,54 +258,65 @@ function FolderRow({
     <li role="treeitem" aria-expanded={open} aria-label={folder.name}>
       <DropZone target={folder._id} folders={ctx.folders} onMove={ctx.onMove}>
         <Row depth={depth} item={item}>
-          <button
-            type="button"
-            aria-label={open ? `${folder.name} 접기` : `${folder.name} 펼치기`}
-            onClick={() => ctx.toggle(folder._id)}
-            className="w-4 shrink-0 text-muted"
-          >
-            {open ? "▾" : "▸"}
-          </button>
           {sameItem(ctx.editing, item) ? (
-            <RenameInput
-              initial={folder.name}
-              onDone={(value) => void ctx.onRename(item, value)}
-              onCancel={() => ctx.setEditing(null)}
-            />
+            <>
+              <Icon
+                name={open ? "chevronDown" : "chevronRight"}
+                size={14}
+                className="text-subtle"
+              />
+              <RenameInput
+                initial={folder.name}
+                onDone={(value) => void ctx.onRename(item, value)}
+                onCancel={() => ctx.setEditing(null)}
+              />
+            </>
           ) : (
-            <span className="min-w-0 flex-1 truncate">📁 {folder.name}</span>
+            <button
+              type="button"
+              aria-label={open ? `${folder.name} 접기` : `${folder.name} 펼치기`}
+              onClick={() => ctx.toggle(folder._id)}
+              className={`flex h-full min-w-0 flex-1 items-center gap-[8px] rounded-md text-left ${FOCUS_RING}`}
+            >
+              <Icon
+                name={open ? "chevronDown" : "chevronRight"}
+                size={14}
+                className="text-subtle"
+              />
+              <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+              {!open && (
+                <span className={`${COUNT} group-focus-within:hidden group-hover:hidden`}>
+                  {countNotes(node)}
+                </span>
+              )}
+            </button>
           )}
           <RowActions>
             <IconButton
               label={`${folder.name}에 새 노트`}
+              icon="plus"
               onClick={() => void ctx.onNewNote(folder._id)}
-            >
-              ＋
-            </IconButton>
+            />
             <IconButton
               label={`${folder.name}에 새 폴더`}
+              icon="folderPlus"
               onClick={() => void ctx.onNewFolder(folder._id)}
-            >
-              📁
-            </IconButton>
+            />
             <IconButton
               label={`${folder.name} 이름 변경`}
+              icon="pencil"
               onClick={() => ctx.setEditing(item)}
-            >
-              ✎
-            </IconButton>
+            />
             <IconButton
               label={`${folder.name} 이동`}
+              icon="move"
               onClick={() => ctx.setMoving(item)}
-            >
-              ⇄
-            </IconButton>
+            />
             <IconButton
               label={`${folder.name} 삭제`}
+              icon="trash"
               onClick={() => ctx.setDeleting(folder._id)}
-            >
-              🗑
-            </IconButton>
+            />
           </RowActions>
         </Row>
       </DropZone>
@@ -313,7 +325,7 @@ function FolderRow({
       )}
       {ctx.deleting === folder._id && (
         <div
-          className="flex flex-wrap items-center gap-2 py-1 text-xs"
+          className="flex flex-wrap items-center gap-[8px] py-[4px] text-[12px]"
           style={{ paddingLeft: indent(depth + 1) }}
         >
           <span className="text-muted">
@@ -322,14 +334,14 @@ function FolderRow({
           <button
             type="button"
             onClick={() => void ctx.onRemove(folder._id)}
-            className="rounded border border-danger px-1 text-danger"
+            className={`rounded-sm border border-danger px-[4px] text-danger ${FOCUS_RING}`}
           >
             삭제 확인
           </button>
           <button
             type="button"
             onClick={() => ctx.setDeleting(null)}
-            className="rounded border px-1"
+            className={`rounded-sm border border-border-strong px-[4px] ${FOCUS_RING}`}
           >
             취소
           </button>
@@ -365,7 +377,7 @@ function NoteRow({
   return (
     <li role="treeitem" aria-label={title} aria-selected={active}>
       <Row depth={depth} item={item} active={active}>
-        <span className="w-4 shrink-0" />
+        <Icon name="file" className="text-subtle" />
         {sameItem(ctx.editing, item) ? (
           <RenameInput
             initial={note.title}
@@ -376,21 +388,18 @@ function NoteRow({
           <Link
             to="/notes/$noteId"
             params={{ noteId: note._id }}
-            className="min-w-0 flex-1 truncate"
+            className={`min-w-0 flex-1 truncate rounded-md ${FOCUS_RING}`}
           >
-            📄 {title}
+            {title}
           </Link>
         )}
         <RowActions>
           <IconButton
             label={`${title} 이름 변경`}
+            icon="pencil"
             onClick={() => ctx.setEditing(item)}
-          >
-            ✎
-          </IconButton>
-          <IconButton label={`${title} 이동`} onClick={() => ctx.setMoving(item)}>
-            ⇄
-          </IconButton>
+          />
+          <IconButton label={`${title} 이동`} icon="move" onClick={() => ctx.setMoving(item)} />
         </RowActions>
       </Row>
       {sameItem(ctx.moving, item) && (
@@ -400,7 +409,11 @@ function NoteRow({
   );
 }
 
-const indent = (depth: number) => `${depth * 12 + 4}px`;
+/** 깊이마다 14px (DESIGN.md 「사이드바 · 폴더 트리」). */
+const indent = (depth: number) => `${depth * 14 + 8}px`;
+
+const countNotes = (node: FolderNode): number =>
+  node.notes.length + node.folders.reduce((n, child) => n + countNotes(child), 0);
 
 function Row({
   depth,
@@ -420,8 +433,8 @@ function Row({
         e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(item));
         e.dataTransfer.effectAllowed = "move";
       }}
-      className={`group flex items-center gap-1 rounded px-1 py-0.5 hover:bg-hover ${
-        active ? "bg-accent-subtle" : ""
+      className={`group flex h-[28px] items-center gap-[8px] rounded-md pr-[8px] whitespace-nowrap hover:bg-hover ${
+        active ? ROW_SELECTED : ""
       }`}
       style={{ paddingLeft: indent(depth) }}
     >
@@ -432,7 +445,7 @@ function Row({
 
 function RowActions({ children }: { children: ReactNode }): ReactElement {
   return (
-    <span className="flex shrink-0 gap-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+    <span className="hidden shrink-0 gap-[2px] group-focus-within:flex group-hover:flex">
       {children}
     </span>
   );
@@ -440,12 +453,12 @@ function RowActions({ children }: { children: ReactNode }): ReactElement {
 
 function IconButton({
   label,
+  icon,
   onClick,
-  children,
 }: {
   label: string;
+  icon: IconName;
   onClick: () => void;
-  children: ReactNode;
 }): ReactElement {
   return (
     <button
@@ -453,9 +466,9 @@ function IconButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="rounded px-1 text-muted hover:bg-hover hover:text-foreground"
+      className={ICON_BUTTON_SM}
     >
-      {children}
+      <Icon name={icon} size={14} />
     </button>
   );
 }
@@ -491,7 +504,7 @@ function RenameInput({
         if (e.key === "Escape") settle(onCancel);
       }}
       onBlur={() => settle(() => onDone(value))}
-      className="min-w-0 flex-1 rounded border border-border-strong bg-surface px-1"
+      className="h-[24px] min-w-0 flex-1 rounded-md border border-border-strong bg-surface px-[6px] outline-none focus:border-accent"
     />
   );
 }
@@ -515,7 +528,7 @@ function MovePicker({
 
   return (
     <div
-      className="flex items-center gap-2 py-1 text-xs"
+      className="flex items-center gap-[8px] py-[4px] text-[12px]"
       style={{ paddingLeft: indent(depth + 1) }}
     >
       <select
@@ -529,7 +542,7 @@ function MovePicker({
             value === ROOT ? undefined : (value as Id<"folders">),
           );
         }}
-        className="min-w-0 flex-1 rounded border bg-surface"
+        className={`min-w-0 flex-1 rounded-md border border-border-strong bg-surface ${FOCUS_RING}`}
       >
         {targets.map((t) => (
           <option key={t.id ?? ROOT} value={t.id ?? ROOT}>
@@ -540,7 +553,7 @@ function MovePicker({
       <button
         type="button"
         onClick={() => ctx.setMoving(null)}
-        className="rounded border px-1"
+        className={`rounded-sm border border-border-strong px-[4px] ${FOCUS_RING}`}
       >
         취소
       </button>
@@ -568,7 +581,7 @@ function DropZone({
 
   return (
     <div
-      className={`${className ?? ""} ${over ? "rounded ring-1 ring-accent" : ""}`}
+      className={`${className ?? ""} ${over ? "rounded-md ring-1 ring-accent" : ""}`}
       onDragOver={(e) => {
         if (!accepts(e)) return;
         e.preventDefault();

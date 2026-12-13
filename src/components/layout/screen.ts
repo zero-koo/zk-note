@@ -1,0 +1,27 @@
+/**
+ * Which screen the shell is framing, read from the path. The shell's parts
+ * (breadcrumb, right panel) decide what to show from this one value instead
+ * of each matching routes on its own.
+ */
+import type { Id } from "../../../convex/_generated/dataModel";
+
+export type Screen =
+  | { kind: "note"; noteId: Id<"notes"> }
+  | { kind: "daily" }
+  | { kind: "tasks" }
+  | { kind: "calendar" }
+  | { kind: "other" };
+
+export function screenOf(pathname: string): Screen {
+  const [first, second] = pathname.split("/").filter(Boolean);
+  if (first === "notes" && second !== undefined) {
+    return { kind: "note", noteId: decodeURIComponent(second) as Id<"notes"> };
+  }
+  if (first === "daily") return { kind: "daily" };
+  if (first === "tasks") return { kind: "tasks" };
+  if (first === "calendar") return { kind: "calendar" };
+  return { kind: "other" };
+}
+
+/** The 태스크 목록 is 700px wide on its own; it has no right panel (DESIGN.md 「Layout」). */
+export const hasRightPanel = (screen: Screen): boolean => screen.kind !== "tasks";

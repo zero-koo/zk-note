@@ -1,0 +1,17 @@
+/**
+ * Class strings shared by the shell's rows and buttons, so hover · selected ·
+ * focus look the same everywhere (DESIGN.md 「Components › 사이드바 · 폴더 트리」).
+ */
+
+export const FOCUS_RING =
+  "outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+export const ROW = `flex h-[28px] items-center gap-[8px] rounded-md px-[8px] whitespace-nowrap text-foreground hover:bg-hover ${FOCUS_RING}`;
+
+export const ROW_SELECTED = "bg-selected font-semibold";
+
+export const ICON_BUTTON = `inline-flex size-[28px] shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`;
+
+export const ICON_BUTTON_SM = `inline-flex size-[22px] shrink-0 items-center justify-center rounded-md text-subtle hover:bg-hover hover:text-foreground ${FOCUS_RING}`;
+
+export const COUNT = "text-[11px] tabular-nums text-subtle";
