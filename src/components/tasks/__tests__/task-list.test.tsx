@@ -2,9 +2,11 @@
  * The 태스크 list (issue #9): every 태스크 with the 노트 it came from, and
  * a checkbox that changes the 태스크 itself. A 노트 showing that checkbox
  * follows through the editor's own sync, tested in note-editor.test.tsx.
+ * A 태스크 opens here to edit its detail (issue #12).
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
+import type { Editor } from "@tiptap/core";
 import React from "react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
@@ -23,19 +25,34 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const setStatus = vi.fn();
+const updateTask = vi.fn();
 
-function task(id: string, title: string, status: string, sortOrder: number, linkedNoteId?: string) {
-  return { _id: id, _creationTime: 0, title, status, sortOrder, linkedNoteId, tags: [], updatedAt: 0 };
+function task(
+  id: string,
+  title: string,
+  status: string,
+  sortOrder: number,
+  linkedNoteId?: string,
+  detail?: string,
+) {
+  return { _id: id, _creationTime: 0, title, status, sortOrder, linkedNoteId, detail, tags: [], updatedAt: 0 };
 }
 
+/** The 장보기 태스크's detail as the backend holds it. */
+let shoppingDetail: string | undefined;
+
 beforeEach(() => {
-  vi.mocked(useMutation).mockReturnValue(setStatus as never);
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  shoppingDetail = "우유";
+  updateTask.mockResolvedValue(null);
+  vi.mocked(useMutation).mockImplementation(((ref: never) =>
+    getFunctionName(ref) === "tasks:update" ? updateTask : setStatus) as never);
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
     if (args === "skip") return undefined;
     if (getFunctionName(ref) === "tasks:list") {
       return [
         task("t2", "보고서 쓰기", "done", 2),
-        task("t1", "장보기", "todo", 1, "n1"),
+        task("t1", "장보기", "todo", 1, "n1", shoppingDetail),
       ];
     }
     return [{ noteId: "n1", title: "2026-12-13" }];
@@ -44,8 +61,15 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
+
+async function openDetail(title: string): Promise<Editor> {
+  fireEvent.click(screen.getByRole("button", { name: `${title} 상세` }));
+  const el = await screen.findByLabelText(`${title} 상세`, { selector: "[contenteditable]" });
+  return (el as unknown as { editor: Editor }).editor;
+}
 
 describe("<TaskList />", () => {
   it("lists 태스크 in order with their status and the 노트 they came from", () => {
@@ -69,5 +93,72 @@ describe("<TaskList />", () => {
       [{ taskId: "t1", status: "done" }],
       [{ taskId: "t2", status: "todo" }],
     ]);
+  });
+
+  it("keeps every 태스크 closed until it is opened", () => {
+    render(<TaskList />);
+
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((b) => b.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
+    expect(document.querySelector("[contenteditable]")).toBeNull();
+  });
+
+  it("opens a 태스크 to show its detail, and closes it again", async () => {
+    render(<TaskList />);
+
+    const editor = await openDetail("장보기");
+    expect(editor.getText()).toBe("우유");
+    expect(screen.getByRole("button", { name: "장보기 상세" }).getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "장보기 상세" }));
+    expect(document.querySelector("[contenteditable]")).toBeNull();
+  });
+
+  it("saves what is written in the detail once typing pauses", async () => {
+    render(<TaskList />);
+    const editor = await openDetail("장보기");
+
+    act(() => {
+      editor.chain().focus("end").insertContent(" 두 통").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(updateTask).toHaveBeenCalledWith({ taskId: "t1", detail: "우유 두 통" });
+  });
+
+  it("starts a detail for a 태스크 that has none", async () => {
+    shoppingDetail = undefined;
+    render(<TaskList />);
+    const editor = await openDetail("장보기");
+
+    act(() => {
+      editor.chain().focus().insertContent("새 메모").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(updateTask).toHaveBeenCalledWith({ taskId: "t1", detail: "새 메모" });
+  });
+
+  it("shows a detail changed elsewhere while it is open", async () => {
+    const { rerender } = render(<TaskList />);
+    const editor = await openDetail("장보기");
+
+    shoppingDetail = "우유와 **빵**";
+    rerender(<TaskList />);
+
+    expect(editor.getHTML()).toContain("<strong>빵</strong>");
+    expect(updateTask).not.toHaveBeenCalled();
+  });
+
+  it("sends a closing edit before the pause is over", async () => {
+    render(<TaskList />);
+    const editor = await openDetail("장보기");
+
+    act(() => {
+      editor.chain().focus("end").insertContent("!").run();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "장보기 상세" }));
+
+    expect(updateTask).toHaveBeenCalledWith({ taskId: "t1", detail: "우유!" });
   });
 });
