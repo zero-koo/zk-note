@@ -11,7 +11,10 @@
  * checkbox has no title.
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
-import { render, screen, cleanup, act, fireEvent } from "@testing-library/react";
+import { render as renderBare, screen, cleanup, act, fireEvent } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { draftsWrapper } from "../../drafts/testing";
+import { createDraftBook, memoryDraftStorage } from "~/lib/drafts/book";
 import React from "react";
 import type { Editor } from "@tiptap/core";
 import { useMutation, useQuery } from "convex/react";
@@ -24,6 +27,8 @@ import * as h from "~/lib/editor/__tests__/html";
 import { detailCodec } from "~/lib/editor/task-detail";
 import type { DocNode } from "../../../../convex/noteDoc";
 import { Editor as HeadlessEditor } from "@tiptap/core";
+
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper() });
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -595,6 +600,90 @@ describe("참조만 남기기 전에 저장된 노트 (ADR-0014)", () => {
 
     // A 태스크 whose detail was never set takes this when the 노트 next opens (ADR-0012).
     expect(savedContent()).toMatch(/^- \[ \] 장보기 <!-- task:abc123 -->\n\n\s+예전 메모\n+추가/);
+  });
+});
+
+describe("미동기 편집의 임시 저장 (ADR-0015)", () => {
+  function typeAtEnd(editor: Editor, line: string) {
+    act(() => {
+      editor.commands.insertContentAt(editor.state.doc.content.size, `<p>${line}</p>`);
+    });
+  }
+
+  async function stored(storage: ReturnType<typeof memoryDraftStorage>) {
+    return (await storage.list("user")).map(([, value]) => JSON.parse(value));
+  }
+
+  it("keeps an edit on this device while its save is out, and drops it once the save lands", async () => {
+    const storage = memoryDraftStorage();
+    const book = createDraftBook(storage, "user");
+    let land!: () => void;
+    // Offline, the save does not come back.
+    saveBody.mockImplementationOnce(
+      ({ baseVersion }: { baseVersion: number }) =>
+        new Promise((resolve) => {
+          land = () => resolve({ status: "saved", version: baseVersion + 1 });
+        }),
+    );
+    serve(note("첫 줄"));
+    renderBare(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />, { wrapper: draftsWrapper(book) });
+    const editor = await editorInstance();
+
+    typeAtEnd(editor, "오프라인 편집");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    await book.idle();
+
+    const [draft] = await stored(storage);
+    const sent = saveBody.mock.calls[0][0];
+    expect(draft).toEqual({
+      kind: "note",
+      noteId: NOTE_ID,
+      baseVersion: 1,
+      saveKey: sent.saveKey,
+      doc: sent.doc,
+    });
+    expect(markdownOf(draft.doc)).toContain("오프라인 편집");
+
+    await act(async () => land());
+    await book.idle();
+    expect(await stored(storage)).toEqual([]);
+  });
+
+  it("keeps a later edit from the version the landed save made", async () => {
+    const storage = memoryDraftStorage();
+    const book = createDraftBook(storage, "user");
+    serve(note("첫 줄"));
+    renderBare(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />, { wrapper: draftsWrapper(book) });
+    const editor = await editorInstance();
+
+    typeAtEnd(editor, "하나");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    saveBody.mockImplementationOnce(() => new Promise(() => {}));
+    typeAtEnd(editor, "둘");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    await book.idle();
+
+    const drafts = await stored(storage);
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toMatchObject({ baseVersion: 2, saveKey: saveBody.mock.calls[1][0].saveKey });
+    expect(markdownOf(drafts[0].doc)).toMatch(/하나\n+둘/);
+  });
+
+  it("keeps a title edit without the body it did not touch", async () => {
+    const storage = memoryDraftStorage();
+    const book = createDraftBook(storage, "user");
+    update.mockImplementationOnce(() => new Promise(() => {}));
+    serve(note("첫 줄"));
+    renderBare(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />, { wrapper: draftsWrapper(book) });
+    await editorInstance();
+
+    fireEvent.change(screen.getByLabelText("노트 제목"), { target: { value: "새 제목" } });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    await book.idle();
+
+    const [draft] = await stored(storage);
+    expect(draft).toMatchObject({ kind: "note", title: "새 제목" });
+    expect(draft.doc).toBeUndefined();
   });
 });
 

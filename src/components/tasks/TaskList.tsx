@@ -6,15 +6,16 @@
  * 태스크's, but here every row starts closed (ADR-0013).
  */
 import { useState, type ReactElement } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { TaskDetailEditor } from "./TaskDetailEditor";
+import { useSendTask } from "../drafts/DraftsProvider";
 
 export function TaskList(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
-  const setStatus = useMutation(api.tasks.updateStatus);
+  const sendTask = useSendTask();
   const noteIds = [...new Set((tasks ?? []).flatMap((t) => t.linkedNoteId ?? []))];
   const notes = useQuery(api.notes.linkTargets, noteIds.length > 0 ? { noteIds } : "skip");
   const noteTitles = new Map((notes ?? []).map((n) => [n.noteId, n.title]));
@@ -54,7 +55,7 @@ export function TaskList(): ReactElement {
                 type="checkbox"
                 aria-label={task.title}
                 checked={done}
-                onChange={() => void setStatus({ taskId: task._id, status: done ? "todo" : "done" })}
+                onChange={() => void sendTask(task._id, { done: !done }).catch(() => {})}
               />
               <span className={`min-w-0 flex-1 truncate ${done ? "text-muted line-through" : ""}`}>
                 {task.title}

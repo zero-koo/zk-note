@@ -10,6 +10,8 @@
  * ticket that first consumes them, together with their real implementations.
  */
 
+import type { DraftStorage } from "../drafts/book";
+
 /**
  * A newer version found on the update channel, plus the action that applies it.
  *
@@ -28,8 +30,8 @@ export interface PendingUpdate {
    *
    * The running process is replaced, so this normally does not return — treat
    * any code after the await as unreachable. Callers MUST NOT invoke this
-   * without user consent: there is no unsynced-editor-buffer safety net yet
-   * (ARCHITECTURE §9.1), so an unannounced relaunch loses in-flight edits.
+   * without user consent: a note editor that restarts mid-edit is interrupted,
+   * even though its unsaved edits survive as drafts (ADR-0015).
    */
   installAndRelaunch(): Promise<void>;
 }
@@ -63,6 +65,14 @@ export class OAuthCancelledError extends Error {
 }
 
 export interface PlatformAdapter {
+  /**
+   * Where unsaved edits are kept on this device (issue #31, ADR-0015).
+   * - Desktop: one file per draft under the app data directory, through
+   *   the app's own commands.
+   * - Web: IndexedDB.
+   */
+  drafts: DraftStorage;
+
   /** Discriminator — lets call-sites branch without `instanceof`. */
   kind: "tauri" | "web";
 
