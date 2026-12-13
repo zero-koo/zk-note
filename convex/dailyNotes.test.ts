@@ -33,7 +33,9 @@ describe("dailyNotes.open", () => {
     expect(await asMe.query(api.dailyNotes.list, {})).toHaveLength(1);
   });
 
-  it("makes one 노트 when the same date is opened twice at once", async () => {
+  // convex-test runs mutations one at a time, so this pins the outcome, not
+  // the race; across devices the guarantee is Convex's serializable mutations.
+  it("ends with one 노트 when the same date is opened twice together", async () => {
     const { asMe } = await twoOwners();
 
     const [a, b] = await Promise.all([

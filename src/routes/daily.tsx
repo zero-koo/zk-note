@@ -19,11 +19,19 @@ export function DailyPage(): ReactElement {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    // Leaving /daily before the answer arrives must not pull the 사용자 back.
+    let left = false;
     openDaily({ date: localDate(new Date()) }).then(
-      (noteId) =>
-        navigate({ to: "/notes/$noteId", params: { noteId }, replace: true }),
-      () => setFailed(true),
+      (noteId) => {
+        if (!left) void navigate({ to: "/notes/$noteId", params: { noteId }, replace: true });
+      },
+      () => {
+        if (!left) setFailed(true);
+      },
     );
+    return () => {
+      left = true;
+    };
   }, [openDaily, navigate]);
 
   return (
