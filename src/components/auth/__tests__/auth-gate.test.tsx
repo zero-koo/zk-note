@@ -4,8 +4,7 @@
  * login screen rather than an error screen.
  *
  * `useConvexAuth` is Convex's own hook and the boundary this component is built
- * on, so it is mocked to drive the three states — the same treatment
- * `backend-status.test.tsx` gives `useQuery`.
+ * on, so it is mocked to drive the three states.
  *
  * The assertion that matters is the negative one: `children` must be ABSENT,
  * not merely hidden. A hidden child still mounts, still calls `useQuery`, and

@@ -32,12 +32,7 @@ describe("tree.get", () => {
 
   it("leaves 데일리 노트 out of the tree", async () => {
     const { asMe } = await twoOwners();
-    await asMe.mutation(api.notes.create, {
-      title: "2026-12-13",
-      content: "",
-      isDailyNote: true,
-      dailyNoteDate: "2026-12-13",
-    });
+    await asMe.mutation(api.dailyNotes.open, { date: "2026-12-13" });
 
     const tree = await asMe.query(api.tree.get, {});
 

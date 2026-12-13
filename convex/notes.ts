@@ -52,15 +52,13 @@ export const get = ownerQuery({
   },
 });
 
-/** Create a new 노트. */
+/** Create a new 노트. 데일리 노트 come from `dailyNotes.open` instead. */
 export const create = ownerMutation({
   args: {
     title: v.string(),
     content: v.string(),
     folderId: v.optional(v.id("folders")),
     tags: v.optional(v.array(v.string())),
-    isDailyNote: v.optional(v.boolean()),
-    dailyNoteDate: v.optional(v.string()), // YYYY-MM-DD
   },
   handler: async (ctx, args) => {
     await getOwnedIfPresent(ctx, "folders", args.folderId);
@@ -73,8 +71,7 @@ export const create = ownerMutation({
       folderId: args.folderId,
       tags: args.tags ?? [],
       linkedNoteIds: [],
-      isDailyNote: args.isDailyNote ?? false,
-      dailyNoteDate: args.dailyNoteDate,
+      isDailyNote: false,
       updatedAt: now,
     });
   },
@@ -82,7 +79,7 @@ export const create = ownerMutation({
 
 /** Update 노트 content and/or title. Bumps updatedAt. */
 // `isDailyNote` and `dailyNoteDate` are intentionally NOT updatable here —
-// daily-note identity is immutable after creation (see REQUIREMENTS §5.2).
+// daily-note identity is immutable after creation (CONTEXT.md).
 export const update = ownerMutation({
   args: {
     noteId: v.id("notes"),
