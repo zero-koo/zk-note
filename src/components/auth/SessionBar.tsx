@@ -4,10 +4,9 @@
  * Mounted inside `<AuthGate>`, so its `currentUser` subscription only ever
  * opens for a signed-in 사용자 — the same rule the rest of the app follows.
  *
- * This is chrome standing in for an app shell that does not exist yet. When the
- * 폴더 트리 사이드바 (issue #7) brings a real shell, the sign-out control moves
- * into it and this file goes away; it is here now because "로그아웃이 된다" needs
- * to be reachable from somewhere.
+ * It sits at the top of the content column of `<AppShell>` (issue #7), beside
+ * the 폴더 트리 사이드바 rather than inside it — the sidebar is about 노트, and
+ * this is about who is signed in.
  */
 
 import type { ReactElement } from "react";

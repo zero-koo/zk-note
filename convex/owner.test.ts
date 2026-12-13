@@ -229,6 +229,8 @@ describe("the wrapper is structural, not a convention", () => {
       "./notes.ts",
       "./owner.ts",
       "./tasks.ts",
+      // tree.ts is the 사이드바 트리 read model (issue #7).
+      "./tree.ts",
     ]);
   });
 });

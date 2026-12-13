@@ -1,0 +1,594 @@
+/**
+ * 폴더 트리 사이드바 (issue #7).
+ *
+ * One subscription (`tree.get`) feeds the whole tree; every change goes
+ * through a mutation and comes back through that subscription, so there is no
+ * local copy of the tree to keep in step.
+ *
+ * Moving has two routes to the same mutations: drag-and-drop, and an "이동"
+ * picker on each row. The picker is not a fallback for tests — it is the path
+ * that works without a pointer, and the one that works in the desktop webview
+ * if the OS file-drop handler ever swallows HTML drag events.
+ *
+ * 노트 body, editor and saving are the 노트 화면's business (issue #6); the
+ * sidebar only creates a 노트, names it, files it, and navigates to it.
+ */
+import {
+  useState,
+  type DragEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { useMutation, useQuery } from "convex/react";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import {
+  buildTree,
+  canMoveFolder,
+  moveTargets,
+  type FolderNode,
+  type Tree,
+  type TreeFolder,
+  type TreeNote,
+} from "./tree";
+
+export const NEW_NOTE_TITLE = "제목 없음";
+export const NEW_FOLDER_NAME = "새 폴더";
+
+type Item =
+  | { kind: "folder"; id: Id<"folders"> }
+  | { kind: "note"; id: Id<"notes"> };
+
+const DRAG_TYPE = "application/x-zk-tree-item";
+
+const sameItem = (a: Item | null, b: Item) =>
+  a !== null && a.kind === b.kind && a.id === b.id;
+
+export function Sidebar(): ReactElement {
+  const data = useQuery(api.tree.get);
+  const createFolder = useMutation(api.folders.create);
+  const renameFolder = useMutation(api.folders.rename);
+  const moveFolder = useMutation(api.folders.move);
+  const removeFolder = useMutation(api.folders.remove);
+  const createNote = useMutation(api.notes.create);
+  const renameNote = useMutation(api.notes.update);
+  const moveNote = useMutation(api.notes.move);
+  const navigate = useNavigate();
+  const { noteId: activeNoteId } = useParams({ strict: false }) as {
+    noteId?: string;
+  };
+
+  const [editing, setEditing] = useState<Item | null>(null);
+  const [moving, setMoving] = useState<Item | null>(null);
+  const [deleting, setDeleting] = useState<Id<"folders"> | null>(null);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+
+  /** Run a mutation, surfacing a refusal instead of an unhandled rejection. */
+  const run = async <T,>(work: Promise<T>): Promise<T | undefined> => {
+    setError(null);
+    try {
+      return await work;
+    } catch {
+      setError("작업을 완료하지 못했습니다.");
+      return undefined;
+    }
+  };
+
+  const expand = (id: Id<"folders"> | undefined) => {
+    if (id === undefined) return;
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  };
+
+  const toggle = (id: Id<"folders">) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  const onNewNote = async (folderId?: Id<"folders">) => {
+    const noteId = await run(
+      createNote({ title: NEW_NOTE_TITLE, content: "", folderId }),
+    );
+    if (noteId === undefined) return;
+    expand(folderId);
+    await navigate({ to: "/notes/$noteId", params: { noteId } });
+  };
+
+  const onNewFolder = async (parentId?: Id<"folders">) => {
+    const id = await run(createFolder({ name: NEW_FOLDER_NAME, parentId }));
+    if (id === undefined) return;
+    expand(parentId);
+    setEditing({ kind: "folder", id });
+  };
+
+  const onRename = async (item: Item, value: string) => {
+    setEditing(null);
+    const name = value.trim();
+    if (name === "") return;
+    await run(
+      item.kind === "folder"
+        ? renameFolder({ folderId: item.id, name })
+        : renameNote({ noteId: item.id, title: name }),
+    );
+  };
+
+  const onMove = async (item: Item, target: Id<"folders"> | undefined) => {
+    setMoving(null);
+    const done = await run(
+      item.kind === "folder"
+        ? moveFolder({ folderId: item.id, parentId: target })
+        : moveNote({ noteId: item.id, folderId: target }),
+    );
+    if (done !== undefined) expand(target);
+  };
+
+  const onRemove = async (id: Id<"folders">) => {
+    setDeleting(null);
+    await run(removeFolder({ folderId: id }));
+  };
+
+  if (data === undefined) {
+    return (
+      <nav aria-label="폴더 트리" className="p-3 text-sm text-muted">
+        불러오는 중…
+      </nav>
+    );
+  }
+
+  const tree = buildTree(data.folders, data.notes);
+
+  const ctx: RowContext = {
+    tree,
+    folders: data.folders,
+    activeNoteId,
+    editing,
+    moving,
+    deleting,
+    collapsed,
+    setEditing,
+    setMoving,
+    setDeleting,
+    toggle,
+    onNewNote,
+    onNewFolder,
+    onRename,
+    onMove,
+    onRemove,
+  };
+
+  return (
+    <nav aria-label="폴더 트리" className="flex h-full flex-col text-sm">
+      <div className="flex items-center justify-between px-3 py-2">
+        <span className="font-semibold">노트</span>
+        <span className="flex gap-1">
+          <IconButton label="새 노트" onClick={() => void onNewNote()}>
+            ＋노트
+          </IconButton>
+          <IconButton label="새 폴더" onClick={() => void onNewFolder()}>
+            ＋폴더
+          </IconButton>
+        </span>
+      </div>
+      {error !== null && (
+        <p role="alert" className="px-3 pb-2 text-danger">
+          {error}
+        </p>
+      )}
+      <DropZone
+        target={undefined}
+        folders={data.folders}
+        onMove={onMove}
+        className="flex-1 overflow-auto px-1 pb-4"
+      >
+        <ul role="tree" aria-label="노트와 폴더">
+          <Level ctx={ctx} folders={tree.folders} notes={tree.notes} depth={0} />
+        </ul>
+        {tree.folders.length === 0 && tree.notes.length === 0 && (
+          <p className="px-2 py-1 text-muted">아직 노트가 없습니다.</p>
+        )}
+      </DropZone>
+    </nav>
+  );
+}
+
+type RowContext = {
+  tree: Tree;
+  folders: TreeFolder[];
+  activeNoteId: string | undefined;
+  editing: Item | null;
+  moving: Item | null;
+  deleting: Id<"folders"> | null;
+  collapsed: ReadonlySet<string>;
+  setEditing: (item: Item | null) => void;
+  setMoving: (item: Item | null) => void;
+  setDeleting: (id: Id<"folders"> | null) => void;
+  toggle: (id: Id<"folders">) => void;
+  onNewNote: (folderId?: Id<"folders">) => Promise<void>;
+  onNewFolder: (parentId?: Id<"folders">) => Promise<void>;
+  onRename: (item: Item, value: string) => Promise<void>;
+  onMove: (item: Item, target: Id<"folders"> | undefined) => Promise<void>;
+  onRemove: (id: Id<"folders">) => Promise<void>;
+};
+
+function Level({
+  ctx,
+  folders,
+  notes,
+  depth,
+}: {
+  ctx: RowContext;
+  folders: FolderNode[];
+  notes: TreeNote[];
+  depth: number;
+}): ReactElement {
+  return (
+    <>
+      {folders.map((node) => (
+        <FolderRow key={node.folder._id} ctx={ctx} node={node} depth={depth} />
+      ))}
+      {notes.map((note) => (
+        <NoteRow key={note._id} ctx={ctx} note={note} depth={depth} />
+      ))}
+    </>
+  );
+}
+
+function FolderRow({
+  ctx,
+  node,
+  depth,
+}: {
+  ctx: RowContext;
+  node: FolderNode;
+  depth: number;
+}): ReactElement {
+  const { folder } = node;
+  const item: Item = { kind: "folder", id: folder._id };
+  const open = !ctx.collapsed.has(folder._id);
+
+  return (
+    <li role="treeitem" aria-expanded={open} aria-label={folder.name}>
+      <DropZone target={folder._id} folders={ctx.folders} onMove={ctx.onMove}>
+        <Row depth={depth} item={item}>
+          <button
+            type="button"
+            aria-label={open ? `${folder.name} 접기` : `${folder.name} 펼치기`}
+            onClick={() => ctx.toggle(folder._id)}
+            className="w-4 shrink-0 text-muted"
+          >
+            {open ? "▾" : "▸"}
+          </button>
+          {sameItem(ctx.editing, item) ? (
+            <RenameInput
+              initial={folder.name}
+              onDone={(value) => void ctx.onRename(item, value)}
+              onCancel={() => ctx.setEditing(null)}
+            />
+          ) : (
+            <span className="min-w-0 flex-1 truncate">📁 {folder.name}</span>
+          )}
+          <RowActions>
+            <IconButton
+              label={`${folder.name}에 새 노트`}
+              onClick={() => void ctx.onNewNote(folder._id)}
+            >
+              ＋
+            </IconButton>
+            <IconButton
+              label={`${folder.name}에 새 폴더`}
+              onClick={() => void ctx.onNewFolder(folder._id)}
+            >
+              📁
+            </IconButton>
+            <IconButton
+              label={`${folder.name} 이름 변경`}
+              onClick={() => ctx.setEditing(item)}
+            >
+              ✎
+            </IconButton>
+            <IconButton
+              label={`${folder.name} 이동`}
+              onClick={() => ctx.setMoving(item)}
+            >
+              ⇄
+            </IconButton>
+            <IconButton
+              label={`${folder.name} 삭제`}
+              onClick={() => ctx.setDeleting(folder._id)}
+            >
+              🗑
+            </IconButton>
+          </RowActions>
+        </Row>
+      </DropZone>
+      {sameItem(ctx.moving, item) && (
+        <MovePicker ctx={ctx} item={item} current={folder.parentId} depth={depth} />
+      )}
+      {ctx.deleting === folder._id && (
+        <div
+          className="flex flex-wrap items-center gap-2 py-1 text-xs"
+          style={{ paddingLeft: indent(depth + 1) }}
+        >
+          <span className="text-muted">
+            폴더만 지우고 안의 항목은 위로 옮깁니다.
+          </span>
+          <button
+            type="button"
+            onClick={() => void ctx.onRemove(folder._id)}
+            className="rounded border border-danger px-1 text-danger"
+          >
+            삭제 확인
+          </button>
+          <button
+            type="button"
+            onClick={() => ctx.setDeleting(null)}
+            className="rounded border px-1"
+          >
+            취소
+          </button>
+        </div>
+      )}
+      {open && (node.folders.length > 0 || node.notes.length > 0) && (
+        <ul role="group">
+          <Level
+            ctx={ctx}
+            folders={node.folders}
+            notes={node.notes}
+            depth={depth + 1}
+          />
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function NoteRow({
+  ctx,
+  note,
+  depth,
+}: {
+  ctx: RowContext;
+  note: TreeNote;
+  depth: number;
+}): ReactElement {
+  const item: Item = { kind: "note", id: note._id };
+  const title = note.title || NEW_NOTE_TITLE;
+  const active = ctx.activeNoteId === note._id;
+
+  return (
+    <li role="treeitem" aria-label={title} aria-selected={active}>
+      <Row depth={depth} item={item} active={active}>
+        <span className="w-4 shrink-0" />
+        {sameItem(ctx.editing, item) ? (
+          <RenameInput
+            initial={note.title}
+            onDone={(value) => void ctx.onRename(item, value)}
+            onCancel={() => ctx.setEditing(null)}
+          />
+        ) : (
+          <Link
+            to="/notes/$noteId"
+            params={{ noteId: note._id }}
+            className="min-w-0 flex-1 truncate"
+          >
+            📄 {title}
+          </Link>
+        )}
+        <RowActions>
+          <IconButton
+            label={`${title} 이름 변경`}
+            onClick={() => ctx.setEditing(item)}
+          >
+            ✎
+          </IconButton>
+          <IconButton label={`${title} 이동`} onClick={() => ctx.setMoving(item)}>
+            ⇄
+          </IconButton>
+        </RowActions>
+      </Row>
+      {sameItem(ctx.moving, item) && (
+        <MovePicker ctx={ctx} item={item} current={note.folderId} depth={depth} />
+      )}
+    </li>
+  );
+}
+
+const indent = (depth: number) => `${depth * 12 + 4}px`;
+
+function Row({
+  depth,
+  item,
+  active = false,
+  children,
+}: {
+  depth: number;
+  item: Item;
+  active?: boolean;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <div
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(item));
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      className={`group flex items-center gap-1 rounded px-1 py-0.5 hover:bg-surface-muted ${
+        active ? "bg-accent-subtle" : ""
+      }`}
+      style={{ paddingLeft: indent(depth) }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function RowActions({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <span className="flex shrink-0 gap-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+      {children}
+    </span>
+  );
+}
+
+function IconButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="rounded px-1 text-muted hover:bg-surface-subtle hover:text-foreground"
+    >
+      {children}
+    </button>
+  );
+}
+
+function RenameInput({
+  initial,
+  onDone,
+  onCancel,
+}: {
+  initial: string;
+  onDone: (value: string) => void;
+  onCancel: () => void;
+}): ReactElement {
+  const [value, setValue] = useState(initial);
+  // Enter and blur both commit; the flag stops blur firing a second commit
+  // after Enter / Escape already settled it.
+  const [settled, setSettled] = useState(false);
+  const settle = (fn: () => void) => {
+    if (settled) return;
+    setSettled(true);
+    fn();
+  };
+
+  return (
+    <input
+      aria-label="새 이름"
+      autoFocus
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") settle(() => onDone(value));
+        if (e.key === "Escape") settle(onCancel);
+      }}
+      onBlur={() => settle(() => onDone(value))}
+      className="min-w-0 flex-1 rounded border border-border-strong bg-surface px-1"
+    />
+  );
+}
+
+function MovePicker({
+  ctx,
+  item,
+  current,
+  depth,
+}: {
+  ctx: RowContext;
+  item: Item;
+  current: Id<"folders"> | undefined;
+  depth: number;
+}): ReactElement {
+  const targets = moveTargets(
+    ctx.tree,
+    item.kind === "folder" ? item.id : undefined,
+  );
+  const ROOT = "";
+
+  return (
+    <div
+      className="flex items-center gap-2 py-1 text-xs"
+      style={{ paddingLeft: indent(depth + 1) }}
+    >
+      <select
+        aria-label="이동할 위치"
+        autoFocus
+        value={current ?? ROOT}
+        onChange={(e) => {
+          const value = e.target.value;
+          void ctx.onMove(
+            item,
+            value === ROOT ? undefined : (value as Id<"folders">),
+          );
+        }}
+        className="min-w-0 flex-1 rounded border bg-surface"
+      >
+        {targets.map((t) => (
+          <option key={t.id ?? ROOT} value={t.id ?? ROOT}>
+            {t.label.replace(/^( +)/, (s) => " ".repeat(s.length))}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        onClick={() => ctx.setMoving(null)}
+        className="rounded border px-1"
+      >
+        취소
+      </button>
+    </div>
+  );
+}
+
+/** A drop target for dragged tree rows; `target` undefined means root. */
+function DropZone({
+  target,
+  folders,
+  onMove,
+  className,
+  children,
+}: {
+  target: Id<"folders"> | undefined;
+  folders: TreeFolder[];
+  onMove: (item: Item, target: Id<"folders"> | undefined) => Promise<void>;
+  className?: string;
+  children: ReactNode;
+}): ReactElement {
+  const [over, setOver] = useState(false);
+
+  const accepts = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE);
+
+  return (
+    <div
+      className={`${className ?? ""} ${over ? "rounded ring-1 ring-accent" : ""}`}
+      onDragOver={(e) => {
+        if (!accepts(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        if (!accepts(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(false);
+        const item = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as Item;
+        if (item.kind === "folder" && !canMoveFolder(folders, item.id, target)) {
+          return;
+        }
+        void onMove(item, target);
+      }}
+    >
+      {children}
+    </div>
+  );
+}
