@@ -45,7 +45,7 @@ export function BacklinkList({
             />
             <span className="min-w-0 truncate">{link.title}</span>
           </Link>
-          <p className="mt-[3px] ml-[20px] line-clamp-2 text-[13px] leading-[1.5] text-muted">
+          <p className="mt-[3px] ml-[20px] line-clamp-2 text-[13px] leading-[1.5] break-keep text-muted">
             {link.before}
             <mark className="rounded-[2px] bg-accent-subtle font-semibold text-accent-fg">
               {backlinks.title}

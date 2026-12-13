@@ -32,7 +32,7 @@ function NotePage(): ReactElement {
         onOpenNote={(id) => navigate({ to: "/notes/$noteId", params: { noteId: id } })}
       />
       {/* The right panel's 백링크, folded under the 노트 where there is no panel (DESIGN.md 「반응형」). */}
-      {mobile && <BacklinksFold noteId={noteId as Id<"notes">} />}
+      {mobile && <BacklinksFold key={noteId} noteId={noteId as Id<"notes">} />}
     </main>
   );
 }
