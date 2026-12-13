@@ -109,6 +109,20 @@ export default defineSchema({
       filterFields: ["userId"],
     }),
 
+  // One per pair of 노트 where the source's body links to the target,
+  // matched to the body on every save. The target's backlinks read it by
+  // `by_target`. `before`/`after` are the text around the source's first link
+  // to the target, so a backlink previews without reading the body.
+  noteLinks: defineTable({
+    userId: v.id("users"),
+    sourceId: v.id("notes"),
+    targetId: v.id("notes"),
+    before: v.string(),
+    after: v.string(),
+  })
+    .index("by_source", ["sourceId"])
+    .index("by_target", ["targetId"]),
+
   tasks: defineTable({
     userId: v.id("users"),
     title: v.string(),

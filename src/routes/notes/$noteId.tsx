@@ -11,6 +11,8 @@ import type { ReactElement } from "react";
 import { createFileRoute, useNavigate, type ErrorComponentProps } from "@tanstack/react-router";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { NoteEditor } from "~/components/editor/NoteEditor";
+import { useIsMobile } from "~/components/layout/use-mobile";
+import { BacklinksFold } from "~/components/panel/Backlinks";
 
 export const Route = createFileRoute("/notes/$noteId")({
   component: NotePage,
@@ -21,6 +23,7 @@ export const Route = createFileRoute("/notes/$noteId")({
 function NotePage(): ReactElement {
   const { noteId } = Route.useParams();
   const navigate = useNavigate();
+  const mobile = useIsMobile();
 
   return (
     <main className="mx-auto max-w-[720px] p-8 mobile:px-[20px] mobile:pt-[24px] mobile:pb-[40px]">
@@ -29,10 +32,7 @@ function NotePage(): ReactElement {
         onOpenNote={(id) => navigate({ to: "/notes/$noteId", params: { noteId: id } })}
       />
       {/* The right panel's 백링크, folded under the 노트 where there is no panel (DESIGN.md 「반응형」). */}
-      <details className="mt-[32px] hidden rounded-lg bg-sidebar px-[14px] py-[12px] text-[14px] mobile:block">
-        <summary className="cursor-pointer font-semibold">이 노트를 가리키는 노트</summary>
-        <p className="mt-[8px] text-[11px] font-medium text-subtle">백링크는 준비 중</p>
-      </details>
+      {mobile && <BacklinksFold key={noteId} noteId={noteId as Id<"notes">} />}
     </main>
   );
 }

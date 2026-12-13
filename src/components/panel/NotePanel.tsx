@@ -13,18 +13,20 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { COUNT, FOCUS_RING } from "../layout/ui";
+import { BacklinkList, useBacklinks } from "./Backlinks";
 import { scrollToHeading, useEditorOutline } from "./editor-headings";
 
 type PanelTask = NonNullable<FunctionReturnType<typeof api.tasks.forNote>>[number];
 
 export function NotePanel({ noteId }: { noteId: Id<"notes"> }): ReactElement | null {
   const tasks = useQuery(api.tasks.forNote, { noteId });
-  if (tasks === null) return null;
+  const backlinks = useBacklinks(noteId);
+  if (tasks === null || backlinks === null) return null;
   return (
     <div className="flex flex-col gap-[28px] text-[13px] leading-normal">
       <NoteTasks tasks={tasks} />
-      <Section title="백링크">
-        <Empty>백링크는 준비 중</Empty>
+      <Section title="백링크" count={backlinks?.links.length}>
+        {backlinks && <BacklinkList backlinks={backlinks} />}
       </Section>
       <Outline />
     </div>
