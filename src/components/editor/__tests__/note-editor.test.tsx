@@ -133,6 +133,7 @@ let createTask: ReturnType<typeof vi.fn>;
 let renameTask: ReturnType<typeof vi.fn>;
 let setTaskStatus: ReturnType<typeof vi.fn>;
 let removeTask: ReturnType<typeof vi.fn>;
+let openDaily: ReturnType<typeof vi.fn>;
 let openNote: Mock<(noteId: Id<"notes">) => void>;
 
 interface Backend {
@@ -142,6 +143,8 @@ interface Backend {
   byTitle?: Record<string, string>;
   /** searchTitles' answer, whatever the query. */
   candidates?: Array<{ _id: string; title: string }>;
+  /** The 태스크 the slash menu's 태스크 picker finds, whatever is typed. */
+  pickable?: Array<{ _id: string; title: string; status: "todo" | "in_progress" | "done" }>;
   /** tasks.lookup's answer: the 소유자's 태스크 by id. */
   tasks?: Record<
     string,
@@ -184,6 +187,10 @@ function serve(served: Served | undefined, backend: Backend = {}) {
         }));
       case "notes:searchTitles":
         return backend.candidates ?? [];
+      case "search:palette":
+        return { notes: [], tasks: backend.pickable ?? [] };
+      case "tasks:list":
+        return backend.pickable ?? [];
       case "tasks:lookup": {
         // Convex hands back the same result until it changes; so does this.
         const key = JSON.stringify(args);
@@ -227,6 +234,7 @@ beforeEach(() => {
   renameTask = vi.fn().mockResolvedValue(null);
   setTaskStatus = vi.fn().mockResolvedValue(null);
   removeTask = vi.fn().mockResolvedValue(null);
+  openDaily = vi.fn().mockResolvedValue("daily1");
   openNote = vi.fn();
   const mutations: Record<string, unknown> = {
     "notes:update": update,
@@ -235,6 +243,7 @@ beforeEach(() => {
     "tasks:update": renameTask,
     "tasks:updateStatus": setTaskStatus,
     "tasks:remove": removeTask,
+    "dailyNotes:open": openDaily,
   };
   vi.mocked(useMutation).mockImplementation(((ref: never) => mutations[getFunctionName(ref)]) as never);
 });
@@ -826,6 +835,162 @@ describe("노트 링크", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(savedContent()?.trimEnd()).toBe("[[손으로]]");
+  });
+});
+
+describe("슬래시 메뉴", () => {
+  /** Type `text` on the empty 노트's line and wait for the menu. */
+  async function slash(text = "/") {
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => {
+      editor.chain().focus().insertContent(text).run();
+    });
+    const menu = await screen.findByRole("listbox", { name: "블록 삽입" });
+    return { editor, menu, body: screen.getByLabelText("노트 본문") };
+  }
+  const optionNames = (menu: HTMLElement) =>
+    [...menu.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+  const savedDoc = () => JSON.parse(saveBody.mock.calls.at(-1)?.[0].doc) as DocNode;
+
+  it("opens on / at the start of an empty line, listing the blocks in order", async () => {
+    serve(note(""));
+    const { menu } = await slash();
+    expect(optionNames(menu)).toEqual(["태스크[ ]", "데일리 노트 링크", "노트 링크[[", "코드블록```", "표"]);
+    expect(menu.querySelector('[aria-selected="true"]')?.textContent).toBe("태스크[ ]");
+  });
+
+  it("does not open for / in the middle of a line", async () => {
+    serve(note("앞"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => {
+      editor.chain().focus("end").insertContent("/").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(screen.queryByRole("listbox", { name: "블록 삽입" })).toBeNull();
+  });
+
+  it("narrows the list to what is typed and puts a 3×3 표 in with Enter", async () => {
+    serve(note(""));
+    const { menu, body } = await slash("/표");
+    await vi.waitFor(() => expect(optionNames(menu)).toEqual(["표"]));
+
+    fireEvent.keyDown(body, { key: "Enter" });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    const table = savedDoc().content![0];
+    expect(table.type).toBe("table");
+    expect(table.content).toHaveLength(3);
+    for (const row of table.content!) expect(row.content).toHaveLength(3);
+    expect(screen.queryByRole("listbox", { name: "블록 삽입" })).toBeNull();
+  });
+
+  it("leaves keys to the IME while 한글 is being composed", async () => {
+    serve(note(""));
+    const { editor, body } = await slash();
+
+    // Enter that ends a syllable, not a pick. Safari sends it just after
+    // the composition has ended, still marked as the IME's (229).
+    fireEvent.keyDown(body, { key: "Enter", keyCode: 229 });
+    await act(() => vi.advanceTimersByTimeAsync(50));
+
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(editor.state.doc.firstChild?.textContent).toBe("/");
+  });
+
+  it("links today's 데일리 노트, making it if need be", async () => {
+    serve(note(""));
+    const { body } = await slash("/daily");
+    fireEvent.keyDown(body, { key: "Enter" });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(openDaily).toHaveBeenCalledWith({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    const date = openDaily.mock.calls[0][0].date;
+    expect(savedContent()?.trimEnd()).toBe(`[[${date}]]<!-- note:daily1 -->`);
+  });
+
+  it("puts the 데일리 노트 link where / was typed, even when the 노트 changed while waiting", async () => {
+    serve(note(""));
+    let answer: (noteId: string) => void = () => {};
+    openDaily.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { editor, body } = await slash("/daily");
+    fireEvent.keyDown(body, { key: "Enter" });
+
+    act(() => {
+      editor.commands.insertContentAt(0, "<p>위에 쓴 줄</p>");
+    });
+    await act(async () => answer("daily1"));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    const date = openDaily.mock.calls[0][0].date;
+    expect(savedContent()?.trimEnd()).toBe(`위에 쓴 줄\n\n[[${date}]]<!-- note:daily1 -->`);
+  });
+
+  it("hands 노트 링크 over to the [[ picker", async () => {
+    serve(note(""), { candidates: [{ _id: "a1", title: "회의록" }] });
+    const { body } = await slash("/link");
+    fireEvent.keyDown(body, { key: "ArrowDown" });
+    fireEvent.keyDown(body, { key: "Enter" });
+    expect(await screen.findByRole("listbox", { name: "링크할 노트" })).toBeTruthy();
+  });
+
+  describe("태스크", () => {
+    const pickerInput = () => screen.findByRole("combobox");
+    async function openPicker() {
+      const { body } = await slash();
+      fireEvent.keyDown(body, { key: "Enter" });
+      return pickerInput();
+    }
+
+    it("makes a new 태스크 titled as typed in the picker, and saves its checkbox", async () => {
+      serve(note(""));
+      const input = await openPicker();
+      fireEvent.change(input, { target: { value: "우유 사기" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      await act(() => vi.advanceTimersByTimeAsync(500));
+
+      expect(createTask).toHaveBeenCalledTimes(1);
+      expect(createTask).toHaveBeenCalledWith({
+        title: "우유 사기",
+        status: "todo",
+        detail: "",
+        linkedNoteId: NOTE_ID,
+      });
+      expect(savedTasks()).toEqual([ref("newtask")]);
+    });
+
+    it("puts in a copy of the 태스크 picked, without making another", async () => {
+      serve(note(""), {
+        pickable: [{ _id: "abc123", title: "장보기", status: "todo" }],
+        tasks: { abc123: { title: "장보기", status: "todo" } },
+      });
+      const input = await openPicker();
+      fireEvent.change(input, { target: { value: "장보기" } });
+      await vi.waitFor(() =>
+        expect(screen.getByRole("option", { selected: true }).textContent).toBe("장보기"),
+      );
+      fireEvent.keyDown(input, { key: "Enter" });
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      await act(() => vi.advanceTimersByTimeAsync(500));
+
+      expect(createTask).not.toHaveBeenCalled();
+      expect(savedTasks().map((t) => t.attrs?.taskId)).toEqual(["abc123"]);
+      expect(screen.getByLabelText("노트 본문").textContent).toContain("장보기");
+    });
+
+    it("offers recent open 태스크 before anything is typed", async () => {
+      serve(note(""), {
+        pickable: [
+          { _id: "t1", title: "열린 것", status: "todo" },
+          { _id: "t2", title: "끝난 것", status: "done" },
+        ],
+      });
+      await openPicker();
+      const names = screen.getAllByRole("option").map((o) => o.textContent);
+      expect(names).toEqual(["새 태스크", "열린 것"]);
+    });
   });
 });
 

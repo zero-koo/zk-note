@@ -38,6 +38,8 @@ import {
 import { BODY_MAX_BYTES, docBytes, type DocNode } from "../../../convex/noteDoc";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
+import { SlashMenu, createSlashMenu } from "./SlashMenu";
+import { SlashMenuExtension } from "~/lib/editor/slash-menu";
 import { useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
@@ -146,11 +148,13 @@ function LoadedNoteEditor({
   });
 
   const [picker] = useState(createLinkPicker);
+  const [slash] = useState(createSlashMenu);
   const [extensions] = useState(() => [
     ...noteExtensions({
       nodeView: ReactNodeViewRenderer(WikiLinkView),
       picker: picker.render,
     }),
+    SlashMenuExtension.configure({ render: slash.render }),
     TaskFold,
     TaskStatus,
   ]);
@@ -292,6 +296,7 @@ function LoadedNoteEditor({
         <EditorContent editor={editor} />
       </NoteLinksContext.Provider>
       <LinkPicker bridge={picker} />
+      <SlashMenu bridge={slash} />
     </article>
   );
 }

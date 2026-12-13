@@ -6,9 +6,9 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import { useQuery } from "convex/react";
-import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
 import { api } from "../../../convex/_generated/api";
 import type { LinkCandidate } from "~/lib/editor/wiki-link";
+import { createSuggestionBridge } from "./suggestion-bridge";
 
 interface PickerSession {
   query: string;
@@ -16,43 +16,12 @@ interface PickerSession {
   choose: (note: LinkCandidate) => void;
 }
 
-/**
- * Bridges the suggestion plugin's callbacks to React. One per editor.
- */
-export function createLinkPicker() {
-  let session: PickerSession | null = null;
-  let onKey: ((event: KeyboardEvent) => boolean) | null = null;
-  const listeners = new Set<() => void>();
-
-  const set = (next: PickerSession | null) => {
-    session = next;
-    for (const l of listeners) l();
-  };
-  const fromProps = (props: SuggestionProps<LinkCandidate>): PickerSession => ({
+export const createLinkPicker = () =>
+  createSuggestionBridge<LinkCandidate, PickerSession>((props) => ({
     query: props.query,
     rect: props.clientRect?.() ?? null,
     choose: (note) => props.command(note),
-  });
-
-  const render: NonNullable<SuggestionOptions<LinkCandidate>["render"]> = () => ({
-    onStart: (props) => set(fromProps(props)),
-    onUpdate: (props) => set(fromProps(props)),
-    onExit: () => set(null),
-    onKeyDown: ({ event }) => onKey?.(event) ?? false,
-  });
-
-  return {
-    render,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getSnapshot: () => session,
-    handleKeys(handler: ((event: KeyboardEvent) => boolean) | null) {
-      onKey = handler;
-    },
-  };
-}
+  }));
 
 export type LinkPickerBridge = ReturnType<typeof createLinkPicker>;
 
