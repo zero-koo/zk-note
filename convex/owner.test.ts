@@ -230,7 +230,6 @@ describe("the wrapper is structural, not a convention", () => {
       // noteDoc.ts declares no functions — it reads a 노트 body's JSON
       // document, for notes.ts and for the editor (ADR-0014).
       "./noteDoc.ts",
-      "./notePanel.ts",
       "./notes.ts",
       "./owner.ts",
       // The ⌘K palette's read (issue #48).

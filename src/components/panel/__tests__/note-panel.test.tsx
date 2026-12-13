@@ -2,10 +2,10 @@
  * The 노트 screen's right panel (issue #45): this 노트's 태스크 with a
  * progress bar and checkboxes, the backlinks placeholder, and an outline that
  * scrolls the editor. `convex/react` is the external boundary and is mocked;
- * the editor is stood in for by the DOM it draws.
+ * the editor is stood in for by the DOM it draws, which is what the outline reads.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within, act } from "@testing-library/react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -22,20 +22,14 @@ let answer: unknown;
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {};
 
 beforeEach(() => {
-  answer = {
-    tasks: [
-      { _id: "t-review", title: "PR 리뷰 반영", status: "in_progress" },
-      { _id: "t-done", title: "회의록 정리", status: "done" },
-      { _id: "t-key", title: "서명 키 교체", status: "todo" },
-      { _id: "t-book", title: "다음 책 고르기", status: "todo" },
-    ],
-    outline: [
-      { level: 2, text: "배경", index: 0 },
-      { level: 3, text: "세부", index: 1 },
-    ],
-  };
+  answer = [
+    { _id: "t-review", title: "PR 리뷰 반영", status: "in_progress" },
+    { _id: "t-done", title: "회의록 정리", status: "done" },
+    { _id: "t-key", title: "서명 키 교체", status: "todo" },
+    { _id: "t-book", title: "다음 책 고르기", status: "todo" },
+  ];
   vi.mocked(useQuery).mockImplementation(((ref: never) =>
-    getFunctionName(ref) === "notePanel:get" ? answer : undefined) as never);
+    getFunctionName(ref) === "tasks:forNote" ? answer : undefined) as never);
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
     mutations[name] ??= vi.fn().mockResolvedValue(null);
@@ -80,7 +74,7 @@ describe("NotePanel", () => {
   });
 
   it("says so when the 노트 has no 태스크", () => {
-    answer = { tasks: [], outline: [] };
+    answer = [];
     panel();
 
     expect(within(section("이 노트의 태스크")).getByText("이 노트에는 태스크가 없습니다")).toBeTruthy();
@@ -96,7 +90,7 @@ describe("NotePanel", () => {
   it("scrolls the editor to an outline heading, skipping headings in a 태스크's detail", () => {
     document.body.insertAdjacentHTML(
       "beforeend",
-      `<div aria-label="노트 본문">
+      `<div class="note-body">
         <h2>배경</h2>
         <ul><li data-task-id="t-key"><h3>상세 속 제목</h3></li></ul>
         <h3>세부</h3>
@@ -108,8 +102,28 @@ describe("NotePanel", () => {
 
     fireEvent.click(within(section("아웃라인")).getByRole("button", { name: "세부" }));
 
+    expect(within(section("아웃라인")).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "배경",
+      "세부",
+    ]);
     expect(detail.scrollIntoView).toHaveBeenCalled();
     expect(background.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("follows a heading typed into the editor before it is saved", async () => {
+    document.body.insertAdjacentHTML("beforeend", `<div class="note-body"><h2>배경</h2></div>`);
+    panel();
+
+    await act(async () => {
+      document.querySelector(".note-body")!.insertAdjacentHTML("afterbegin", "<h2>새 제목</h2>");
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+
+    expect(within(section("아웃라인")).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "새 제목",
+      "배경",
+    ]);
   });
 
   it("shows nothing for a 노트 that is not the 소유자's", () => {

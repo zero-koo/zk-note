@@ -158,4 +158,37 @@ describe("tasks", () => {
       ["하나", undefined],
     ]);
   });
+
+  it("lists a 노트's 태스크 in the order their checkboxes stand in its body", async () => {
+    const { asMe } = await setup();
+    const noteId = (await asMe.mutation(api.notes.create, { title: "계획" })) as Id<"notes">;
+    const first = await asMe.mutation(api.tasks.create, { title: "먼저 만든", linkedNoteId: noteId });
+    const second = await asMe.mutation(api.tasks.create, { title: "나중에 만든", linkedNoteId: noteId });
+    const loose = await asMe.mutation(api.tasks.create, { title: "본문에 없는", linkedNoteId: noteId });
+    await asMe.mutation(api.tasks.create, { title: "다른 노트 것" });
+    await asMe.mutation(api.tasks.updateStatus, { taskId: first, status: "done" });
+    const checkbox = (taskId: string) => ({
+      type: "taskList",
+      content: [{ type: "taskItem", attrs: { checked: false, taskId }, content: [{ type: "paragraph" }] }],
+    });
+    await asMe.mutation(api.notes.saveBody, {
+      noteId,
+      baseVersion: 1,
+      saveKey: "k",
+      doc: JSON.stringify({ type: "doc", content: [checkbox(second), checkbox(first)] }),
+    });
+
+    expect(await asMe.query(api.tasks.forNote, { noteId })).toEqual([
+      { _id: second, title: "나중에 만든", status: "todo" },
+      { _id: first, title: "먼저 만든", status: "done" },
+      { _id: loose, title: "본문에 없는", status: "todo" },
+    ]);
+  });
+
+  it("answers null for another 소유자's 노트, or an id that is not one, instead of throwing", async () => {
+    const { asMe, theirs } = await setup();
+
+    expect(await asMe.query(api.tasks.forNote, { noteId: theirs.note })).toBeNull();
+    expect(await asMe.query(api.tasks.forNote, { noteId: "not-an-id" })).toBeNull();
+  });
 });

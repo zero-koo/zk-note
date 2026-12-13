@@ -1,52 +1,82 @@
 /**
- * The open 노트 editor's h2 and h3 as the outline counts them
- * (`docOutline`): in the 노트 body, outside any 태스크's line. A stored
- * body holds only a checkbox's id (ADR-0014), so headings in a 태스크's
- * detail are the 태스크's, not the 노트's.
- *
- * Read from the page rather than the editor, so the panel needs nothing from
- * `NoteEditor`; the same way `useRevealTask` finds a 태스크's line.
+ * The open 노트's outline, read from the editor on the page: its h2 and h3,
+ * outside any 태스크's line (a heading in a 태스크's detail is the
+ * 태스크's, not the 노트's). Reading the page rather than the saved body
+ * keeps the list, the scroll target and the current heading one source, and
+ * follows typing before the save lands. It needs nothing from `NoteEditor`;
+ * `useRevealTask` finds a 태스크's line the same way.
  */
 import { useEffect, useState } from "react";
-import type { Heading } from "../../../convex/notePanel";
+
+export interface Heading {
+  level: 2 | 3;
+  text: string;
+}
+
+export interface Outline {
+  headings: Heading[];
+  /** Index into `headings` of the one being read. */
+  current: number | null;
+}
 
 /** How far below the top of the page a heading may sit and still be the one being read. */
 const READING_LINE_PX = 96;
 
-export function editorHeadings(): HTMLElement[] {
-  const body = document.querySelector('[aria-label="노트 본문"]');
+function headingElements(): HTMLElement[] {
+  const body = document.querySelector(".note-body:not(.task-detail-body)");
   if (body === null) return [];
   return [...body.querySelectorAll<HTMLElement>("h2, h3")].filter(
     (h) => h.closest("li[data-task-id]") === null,
   );
 }
 
-/** The `index` of the last heading scrolled up to the reading line; the first until one is. */
-export function useCurrentHeading(outline: Heading[] | undefined): number | null {
-  const [current, setCurrent] = useState<number | null>(null);
+export function scrollToHeading(index: number): void {
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  headingElements()[index]?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+}
+
+function read(): Outline {
+  const elements = headingElements();
+  let current: number | null = elements.length > 0 ? 0 : null;
+  elements.forEach((h, i) => {
+    if (h.getBoundingClientRect().top <= READING_LINE_PX) current = i;
+  });
+  return {
+    headings: elements.map((h) => ({
+      level: h.tagName === "H2" ? 2 : 3,
+      text: h.textContent?.trim() ?? "",
+    })),
+    current,
+  };
+}
+
+const same = (a: Outline, b: Outline) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Re-read on every change to the page and every scroll, at most once a frame. */
+export function useEditorOutline(): Outline {
+  const [outline, setOutline] = useState<Outline>(read);
 
   useEffect(() => {
     let frame = 0;
-    const measure = () => {
+    const update = () => {
       frame = 0;
-      const headings = editorHeadings();
-      let found: number | null = headings.length > 0 ? 0 : null;
-      headings.forEach((h, i) => {
-        if (h.getBoundingClientRect().top <= READING_LINE_PX) found = i;
-      });
-      setCurrent(found);
+      const next = read();
+      setOutline((prev) => (same(prev, next) ? prev : next));
     };
-    const onScroll = () => {
-      if (frame === 0) frame = requestAnimationFrame(measure);
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(update);
     };
-    measure();
+    update();
+    const observer = new MutationObserver(schedule);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
     // Capturing, so the editor's own scroll container is heard without naming it.
-    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    document.addEventListener("scroll", schedule, { capture: true, passive: true });
     return () => {
-      document.removeEventListener("scroll", onScroll, { capture: true });
+      observer.disconnect();
+      document.removeEventListener("scroll", schedule, { capture: true });
       cancelAnimationFrame(frame);
     };
-  }, [outline]);
+  }, []);
 
-  return current;
+  return outline;
 }

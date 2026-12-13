@@ -168,7 +168,7 @@ describe("AppShell", () => {
 
   it("stops reading the 노트's panel data while the right panel is collapsed", () => {
     const readsPanel = () =>
-      vi.mocked(useQuery).mock.calls.some(([ref]) => getFunctionName(ref) === "notePanel:get");
+      vi.mocked(useQuery).mock.calls.some(([ref]) => getFunctionName(ref) === "tasks:forNote");
     shell();
     expect(readsPanel()).toBe(true);
 

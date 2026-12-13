@@ -3,7 +3,7 @@
  * 패널」): this 노트's 태스크, backlinks, and outline stacked without tabs.
  *
  * Mounted only while the panel is open, so collapsing it ends its
- * subscription. Checking a 태스크 here changes the 태스크; the 노트's
+ * subscription and its watch on the editor. Checking a 태스크 here changes the 태스크; the 노트's
  * checkbox follows, as it does for a toggle in the 태스크 목록 (ADR-0012).
  */
 import type { ReactElement, ReactNode } from "react";
@@ -11,24 +11,22 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import type { Heading } from "../../../convex/notePanel";
 import { useSendTask } from "../drafts/DraftsProvider";
-import { FOCUS_RING } from "../layout/ui";
-import { editorHeadings, useCurrentHeading } from "./editor-headings";
+import { COUNT, FOCUS_RING } from "../layout/ui";
+import { scrollToHeading, useEditorOutline } from "./editor-headings";
 
-type Panel = NonNullable<FunctionReturnType<typeof api.notePanel.get>>;
-type PanelTask = Panel["tasks"][number];
+type PanelTask = NonNullable<FunctionReturnType<typeof api.tasks.forNote>>[number];
 
 export function NotePanel({ noteId }: { noteId: Id<"notes"> }): ReactElement | null {
-  const panel = useQuery(api.notePanel.get, { noteId });
-  if (panel === null) return null;
+  const tasks = useQuery(api.tasks.forNote, { noteId });
+  if (tasks === null) return null;
   return (
     <div className="flex flex-col gap-[28px] text-[13px] leading-normal">
-      <NoteTasks tasks={panel?.tasks} />
+      <NoteTasks tasks={tasks} />
       <Section title="백링크">
         <Empty>백링크는 준비 중</Empty>
       </Section>
-      <Outline outline={panel?.outline} />
+      <Outline />
     </div>
   );
 }
@@ -47,7 +45,7 @@ function Section({
       <h2 className="mb-[10px] flex items-baseline gap-[6px] text-[12px] font-semibold text-subtle">
         {title}
         {count !== undefined && (
-          <span className="font-medium text-muted tabular-nums">{count}</span>
+          <span className={`${COUNT} font-medium`}>{count}</span>
         )}
       </h2>
       {children}
@@ -127,27 +125,27 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
 const BarPart = ({ count, className }: { count: number; className: string }) =>
   count === 0 ? null : <span className={`rounded-2xs ${className}`} style={{ flex: count }} />;
 
-function Outline({ outline }: { outline: Heading[] | undefined }): ReactElement {
-  const current = useCurrentHeading(outline);
+function Outline(): ReactElement {
+  const { headings, current } = useEditorOutline();
   return (
     <Section title="아웃라인">
-      {outline === undefined ? null : outline.length === 0 ? (
+      {headings.length === 0 ? (
         <Empty>소제목(h2·h3)이 없습니다</Empty>
       ) : (
         <ol aria-label="아웃라인">
-          {outline.map((heading) => {
-            const isCurrent = heading.index === current;
+          {headings.map((heading, index) => {
+            const isCurrent = index === current;
             return (
-              <li key={heading.index}>
+              <li key={index}>
                 <button
                   type="button"
                   aria-current={isCurrent ? "location" : undefined}
-                  onClick={() => goTo(heading.index)}
+                  onClick={() => scrollToHeading(index)}
                   className={`block w-full truncate rounded-sm py-[3px] pr-[8px] text-left hover:bg-hover ${
                     heading.level === 3 ? "pl-[22px]" : "pl-[8px]"
                   } ${isCurrent ? "bg-selected font-semibold text-foreground" : "text-muted"} ${FOCUS_RING}`}
                 >
-                  {heading.text}
+                  {heading.text || <span className="text-subtle">제목 없음</span>}
                 </button>
               </li>
             );
@@ -156,9 +154,4 @@ function Outline({ outline }: { outline: Heading[] | undefined }): ReactElement 
       )}
     </Section>
   );
-}
-
-function goTo(index: number): void {
-  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  editorHeadings()[index]?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
 }
