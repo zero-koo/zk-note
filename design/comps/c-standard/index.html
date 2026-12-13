@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C · 기본형</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div class="app">
+  <header class="appbar">
+    <div class="appbar-l">
+      <button class="iconbtn" data-icon="panelLeft" aria-label="사이드바 접기"></button>
+      <span class="logo" aria-hidden="true">Z</span><span class="bname">ZK-Note</span>
+    </div>
+    <button class="search" aria-label="검색 열기"><span class="sicon" data-icon="search"></span><span class="ph">노트, 태스크, 명령 검색</span><kbd>⌘K</kbd></button>
+    <div class="appbar-r"><button class="iconbtn" data-icon="sun" aria-label="테마 바꾸기"></button><span class="avatar">Z</span></div>
+  </header>
+
+  <aside class="side" aria-label="사이드바">
+    <nav class="primary" aria-label="주요 화면">
+      <a class="row today-link" href="?" data-icon="home"><span class="name">오늘</span></a>
+      <a class="row tasks-link" href="?screen=tasks" data-icon="checks"><span class="name">태스크</span><span class="count">7</span></a>
+      <a class="row" href="#" data-icon="calendar"><span class="name">캘린더</span><span class="soon">준비 중</span></a>
+    </nav>
+    <div class="sec">
+      <div class="sec-h"><span>데일리 노트</span><button class="iconbtn sm" data-icon="plus" aria-label="데일리 노트 열기"></button></div>
+      <div data-slot="daily"></div>
+    </div>
+    <div class="sec grow">
+      <div class="sec-h"><span>노트</span><span class="acts"><button class="iconbtn sm" data-icon="folder" aria-label="새 폴더"></button><button class="iconbtn sm" data-icon="plus" aria-label="새 노트"></button></span></div>
+      <div data-slot="tree"></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <button class="iconbtn mobile-only" data-icon="menu" aria-label="메뉴"></button>
+      <div class="crumbs"><span class="c-note">데일리 노트</span><span class="c-tasks">태스크</span><span class="sep">/</span><b class="c-note">12월 14일 월요일</b><b class="c-tasks">전체</b></div>
+      <span class="saved c-note">저장됨</span>
+      <button class="iconbtn mobile-only" data-icon="search" aria-label="검색"></button>
+      <button class="iconbtn c-note" data-icon="more" aria-label="더보기"></button>
+      <button class="iconbtn desk-only c-note" data-icon="panelRight" aria-label="우측 패널" aria-pressed="true"></button>
+    </header>
+    <div class="work">
+      <article class="page note-screen">
+        <div class="ptitle">
+          <h1>12월 14일 월요일</h1>
+          <p class="meta"><span class="badge">데일리 노트</span><span>태스크 1/4 완료</span><span>수정 10:58</span></p>
+        </div>
+        <div class="note-body" data-slot="body"></div>
+      </article>
+      <aside class="panel note-screen" aria-label="우측 패널">
+        <div class="ptabs" role="tablist"><button role="tab" aria-selected="true">백링크 <span>2</span></button><button role="tab">태스크 <span>4</span></button><button role="tab">아웃라인</button></div>
+        <div data-slot="backlinks"></div>
+        <section class="unl"><h2 class="ph2">연결되지 않은 언급 <span>1</span></h2><p>“…<b>12월 14일</b> 배포 전에 서명 키 확인” — Tauri 업데이터 배포</p></section>
+      </aside>
+      <section class="page tasks-screen" aria-label="태스크 목록">
+        <div class="ptitle"><h1>태스크</h1></div>
+        <div class="tbar">
+          <div class="tabs" role="tablist"><button role="tab" aria-selected="true">전체 <span>9</span></button><button role="tab">할 일</button><button role="tab">진행 중</button><button role="tab">완료</button></div>
+          <div class="filters"><button class="fchip" data-icon="calendar">기한</button><button class="fchip" data-icon="file">노트</button><button class="fchip" data-icon="list">묶기: 기한</button></div>
+        </div>
+        <div class="tlist" data-slot="tasks"></div>
+      </section>
+    </div>
+  </div>
+
+  <nav class="tabbar mobile-only" aria-label="하단 탭">
+    <a href="?" class="t-note" data-icon="home"><span>오늘</span></a>
+    <a href="#" data-icon="folder"><span>노트</span></a>
+    <a href="?screen=tasks" class="t-tasks" data-icon="checks"><span>태스크</span></a>
+    <a href="#" data-icon="search"><span>검색</span></a>
+  </nav>
+</div>
+<script type="module">
+import { fill, renderTree, renderDaily, renderNoteBody, renderTaskRows, BACKLINKS, TREE, icon } from "../shared.js";
+fill({
+  tree: renderTree(TREE),
+  daily: renderDaily(3),
+  body: renderNoteBody(),
+  tasks: renderTaskRows(),
+  backlinks: `<ul class="blinks">${BACKLINKS.map(b => `<li><a href="#">${icon("file")}<span>${b.title}</span></a><p>${b.snippet}</p></li>`).join("")}</ul>`,
+});
+</script>
+</body>
+</html>
