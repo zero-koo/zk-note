@@ -48,6 +48,9 @@
   color-scheme: light dark;
 }
 
+/* DESIGN.md 「Layout › 반응형」. `MOBILE_QUERY` in layout/use-mobile.ts is the same width. */
+@custom-variant mobile (@media (width <= 760px));
+
 /* ─── Base ────────────────────────────────────────────────────────────────
  * Tailwind preflight already handles box-sizing and margin resets.
  */

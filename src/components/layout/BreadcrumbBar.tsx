@@ -5,6 +5,7 @@
  */
 import type { ReactElement } from "react";
 import { useQuery } from "convex/react";
+import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
 import { dayLabel } from "~/components/sidebar/day-label";
 import { NEW_NOTE_TITLE } from "~/components/sidebar/Sidebar";
@@ -88,6 +89,37 @@ export function BreadcrumbBar({
   );
 }
 
+/**
+ * The same line on a narrow screen: the menu that opens the sidebar drawer,
+ * the screen's own name, and a search icon. Save state and the right panel
+ * toggle have no room here.
+ */
+export function MobileBreadcrumbBar({
+  screen,
+  onOpenMenu,
+  onSearch,
+}: {
+  screen: Screen;
+  onOpenMenu: () => void;
+  onSearch: () => void;
+}): ReactElement {
+  const crumbs = useCrumbs(screen);
+
+  return (
+    <header className="flex h-[48px] shrink-0 items-center gap-[4px] border-b pr-[8px] pl-[4px]">
+      <button type="button" aria-label="메뉴" onClick={onOpenMenu} className={cn(ICON_BUTTON, "size-[36px]")}>
+        <Icon name="menu" />
+      </button>
+      <b aria-current="page" className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+        {crumbs.current}
+      </b>
+      <button type="button" aria-label="검색 열기" onClick={onSearch} className={cn(ICON_BUTTON, "size-[36px]")}>
+        <Icon name="search" />
+      </button>
+    </header>
+  );
+}
+
 function useCrumbs(screen: Screen): Crumbs {
   const isNote = screen.kind === "note";
   const tree = useQuery(api.tree.get, isNote ? {} : "skip");
@@ -106,6 +138,8 @@ function useCrumbs(screen: Screen): Crumbs {
     }
     case "daily":
       return { parent: "데일리 노트", current: "오늘" };
+    case "notes":
+      return { current: "노트" };
     case "tasks":
       return { parent: "태스크", current: "전체 목록" };
     case "calendar":

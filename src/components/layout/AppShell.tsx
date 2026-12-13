@@ -1,7 +1,8 @@
 /**
  * The signed-in app's frame (issue #43, DESIGN.md 「Layout」):
  * 사이드바 248px | 에디터 | 우측 패널 272px, with no full-width top bar.
- * Sidebar and right panel each collapse, remembered per device. Mounted inside
+ * Sidebar and right panel each collapse, remembered per device. At 760px and
+ * below both give way to a sidebar drawer and bottom tabs (issue #47). Mounted inside
  * `<AuthGate>`, so the sidebar's subscriptions never open for a signed-out
  * 사용자 (ADR-0002).
  */
@@ -12,11 +13,14 @@ import { AccountRow } from "~/components/sidebar/AccountRow";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
 import { PrimaryNav } from "~/components/sidebar/PrimaryNav";
 import { Sidebar } from "~/components/sidebar/Sidebar";
-import { BreadcrumbBar } from "./BreadcrumbBar";
+import { Sheet, SheetContent } from "~/components/ui/sheet";
+import { BreadcrumbBar, MobileBreadcrumbBar } from "./BreadcrumbBar";
 import { Icon } from "./icons";
 import { hasRightPanel, screenOf } from "./screen";
 import { SearchPalette } from "./SearchPalette";
+import { TabBar } from "./TabBar";
 import { ICON_BUTTON } from "./ui";
+import { useIsMobile } from "./use-mobile";
 import { useRevealTask } from "./use-reveal-task";
 import { useStoredOpen } from "./use-stored-open";
 
@@ -28,11 +32,14 @@ export const PANEL_AUTO_OPEN_MIN_WIDTH = 1280;
 export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const screen = screenOf(pathname);
+  const mobile = useIsMobile();
   const [sidebarOpen, toggleSidebar] = useStoredOpen(SIDEBAR_KEY, () => true);
   const [panelOpen, togglePanel] = useStoredOpen(
     PANEL_KEY,
     () => window.innerWidth >= PANEL_AUTO_OPEN_MIN_WIDTH,
   );
+  // The drawer belongs to the screen it was opened on, so following a link in it closes it.
+  const [drawerOn, setDrawerOn] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   useRevealTask();
 
@@ -47,50 +54,45 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const withPanel = hasRightPanel(screen);
+  const withPanel = !mobile && hasRightPanel(screen);
+  const search = () => setSearching(true);
 
+  // `children` keeps its place in the tree across the breakpoint, so resizing never remounts the editor.
   return (
     <div className="flex h-full overflow-hidden">
-      {sidebarOpen && (
+      {!mobile && sidebarOpen && (
         <aside
           aria-label="사이드바"
           className="flex shrink-0 flex-col overflow-hidden border-r bg-sidebar text-[14px] leading-normal"
           style={{ width: "var(--sidebar-width)" }}
         >
-          <div className="flex h-[48px] shrink-0 items-center gap-[8px] pr-[10px] pl-[16px]">
-            <span
-              aria-hidden="true"
-              className="grid size-[22px] place-items-center rounded-md bg-foreground text-[12px] font-extrabold text-canvas"
-            >
-              Z
-            </span>
-            <span className="flex-1 font-bold">ZK-Note</span>
-            <button
-              type="button"
-              aria-label="사이드바 접기"
-              title="사이드바 접기"
-              onClick={toggleSidebar}
-              className={ICON_BUTTON}
-            >
-              <Icon name="panelLeft" />
-            </button>
-          </div>
-          <PrimaryNav />
-          <DailyNotes />
-          <div className="min-h-0 flex-1">
-            <Sidebar />
-          </div>
-          <AccountRow />
+          <SidebarContents
+            action={
+              <button
+                type="button"
+                aria-label="사이드바 접기"
+                title="사이드바 접기"
+                onClick={toggleSidebar}
+                className={ICON_BUTTON}
+              >
+                <Icon name="panelLeft" />
+              </button>
+            }
+          />
         </aside>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <BreadcrumbBar
-          screen={screen}
-          sidebarOpen={sidebarOpen}
-          onOpenSidebar={toggleSidebar}
-          panel={withPanel ? { open: panelOpen, toggle: togglePanel } : undefined}
-          onSearch={() => setSearching(true)}
-        />
+        {mobile ? (
+          <MobileBreadcrumbBar screen={screen} onOpenMenu={() => setDrawerOn(pathname)} onSearch={search} />
+        ) : (
+          <BreadcrumbBar
+            screen={screen}
+            sidebarOpen={sidebarOpen}
+            onOpenSidebar={toggleSidebar}
+            panel={withPanel ? { open: panelOpen, toggle: togglePanel } : undefined}
+            onSearch={search}
+          />
+        )}
         <div className="flex min-h-0 flex-1">
           <div className="min-w-0 flex-1 overflow-auto">{children}</div>
           {withPanel && panelOpen && (
@@ -103,8 +105,46 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
             </aside>
           )}
         </div>
+        {mobile && <TabBar screen={screen} onSearch={search} />}
       </div>
+      {mobile && (
+        <Sheet open={drawerOn === pathname} onOpenChange={(open) => setDrawerOn(open ? pathname : null)}>
+          <SheetContent
+            aria-label="사이드바"
+            className="text-[14px] leading-normal"
+            style={{ width: "var(--sidebar-width)" }}
+            // A link to the screen already open changes no path, and still means "take me there".
+            onClick={(e) => (e.target as Element).closest("a") !== null && setDrawerOn(null)}
+          >
+            <SidebarContents />
+          </SheetContent>
+        </Sheet>
+      )}
       <SearchPalette open={searching} onOpenChange={setSearching} />
     </div>
+  );
+}
+
+/** What the sidebar holds, docked on a wide screen or in the drawer on a narrow one. */
+function SidebarContents({ action }: { action?: ReactNode }): ReactElement {
+  return (
+    <>
+      <div className="flex h-[48px] shrink-0 items-center gap-[8px] pr-[10px] pl-[16px]">
+        <span
+          aria-hidden="true"
+          className="grid size-[22px] place-items-center rounded-md bg-foreground text-[12px] font-extrabold text-canvas"
+        >
+          Z
+        </span>
+        <span className="flex-1 font-bold">ZK-Note</span>
+        {action}
+      </div>
+      <PrimaryNav />
+      <DailyNotes />
+      <div className="min-h-0 flex-1">
+        <Sidebar />
+      </div>
+      <AccountRow />
+    </>
   );
 }

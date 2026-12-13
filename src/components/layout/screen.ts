@@ -8,6 +8,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 export type Screen =
   | { kind: "note"; noteId: Id<"notes"> }
   | { kind: "daily" }
+  | { kind: "notes" }
   | { kind: "tasks" }
   | { kind: "calendar" }
   | { kind: "other" };
@@ -17,6 +18,7 @@ export function screenOf(pathname: string): Screen {
   if (first === "notes" && second !== undefined) {
     return { kind: "note", noteId: decodeURIComponent(second) as Id<"notes"> };
   }
+  if (first === "notes") return { kind: "notes" };
   if (first === "daily") return { kind: "daily" };
   if (first === "tasks") return { kind: "tasks" };
   if (first === "calendar") return { kind: "calendar" };

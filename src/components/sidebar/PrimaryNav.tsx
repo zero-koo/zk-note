@@ -3,21 +3,16 @@
  */
 import type { ReactElement } from "react";
 import { useQuery } from "convex/react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
-import { localDate } from "~/lib/local-date";
 import { Icon } from "~/components/layout/icons";
 import { COUNT, ROW, ROW_SELECTED } from "~/components/layout/ui";
+import { useOnToday } from "./use-on-today";
 
 export function PrimaryNav(): ReactElement {
   const todo = useQuery(api.tasks.list, { status: "todo" });
   const inProgress = useQuery(api.tasks.list, { status: "in_progress" });
-  const days = useQuery(api.dailyNotes.list);
-  const { noteId } = useParams({ strict: false }) as { noteId?: string };
-
-  const today = localDate(new Date());
-  const onToday =
-    noteId !== undefined && days?.some((d) => d._id === noteId && d.date === today) === true;
+  const onToday = useOnToday();
   const remaining =
     todo !== undefined && inProgress !== undefined ? todo.length + inProgress.length : undefined;
 

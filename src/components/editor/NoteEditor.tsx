@@ -271,7 +271,7 @@ function LoadedNoteEditor({
       <header className="flex items-center gap-3">
         <input
           aria-label="노트 제목"
-          className="min-w-0 flex-1 bg-transparent text-2xl font-bold outline-none"
+          className="min-w-0 flex-1 bg-transparent text-2xl font-bold outline-none mobile:text-[26px]"
           defaultValue={note.title}
           placeholder="제목 없음"
           onChange={(e) => autosave.change({ title: e.target.value })}

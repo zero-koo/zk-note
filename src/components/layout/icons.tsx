@@ -5,6 +5,7 @@
 import type { ReactElement } from "react";
 
 const PATHS = {
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   chevronRight: '<path d="m9 18 6-6-6-6"/>',
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
@@ -35,7 +36,7 @@ export function Icon({
   className = "",
 }: {
   name: IconName;
-  size?: 14 | 16;
+  size?: 14 | 16 | 20;
   className?: string;
 }): ReactElement {
   return (

@@ -76,7 +76,7 @@ export function TaskList(): ReactElement {
   const remaining = (tasks ?? []).filter((t) => t.status !== "done").length;
   const header = (
     <header className="mb-[24px]">
-      <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em]">태스크</h1>
+      <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">태스크</h1>
       {tasks !== undefined && (
         <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 체크박스가 모두 여기 모인다</p>
       )}
@@ -122,7 +122,7 @@ export function TaskList(): ReactElement {
   return (
     <>
       {header}
-      <div className="mb-[28px] flex flex-wrap items-center justify-between gap-[8px]">
+      <div className="mb-[28px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
         <div role="group" aria-label="상태" className="flex rounded-lg bg-sidebar p-[3px]">
           {SEGMENTS.map(({ key, label }) => (
             <button
@@ -130,7 +130,7 @@ export function TaskList(): ReactElement {
               type="button"
               aria-pressed={segment === key}
               onClick={() => setSegment(key)}
-              className={`flex h-[28px] items-center gap-[6px] rounded-md px-[12px] text-[13px] ${FOCUS_RING} ${
+              className={`flex h-[28px] items-center justify-center gap-[6px] rounded-md px-[12px] text-[13px] mobile:flex-1 ${FOCUS_RING} ${
                 segment === key
                   ? "bg-surface font-semibold text-foreground shadow-[var(--shadow-segment),0_0_0_1px_var(--color-border)]"
                   : "text-muted hover:text-foreground"
@@ -328,16 +328,16 @@ function TaskRow({
   return (
     <li data-task-id={task._id} data-status={task.status} className="border-t first:border-t-0">
       <ContextMenu>
-        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px] items-center gap-[10px] px-[10px] hover:bg-hover/40">
+        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px] items-center gap-[10px] px-[10px] hover:bg-hover/40 mobile:h-auto mobile:grid-cols-[20px_18px_minmax(0,1fr)_auto_22px] mobile:gap-x-[8px] mobile:gap-y-[2px] mobile:px-[12px] mobile:py-[8px]">
           <button
             type="button"
             aria-label={`${task.title} 상세`}
             aria-expanded={isOpen}
             onClick={onToggleOpen}
-            className={`grid size-[20px] place-items-center rounded-sm hover:text-foreground ${FOCUS_RING} ${
+            className={`grid size-[20px] place-items-center rounded-sm hover:text-foreground mobile:row-start-1 ${FOCUS_RING} ${
               task.detail || isOpen
                 ? "text-subtle"
-                : "text-subtle opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                : "text-subtle opacity-0 group-hover:opacity-100 focus-visible:opacity-100 mobile:opacity-100"
             }`}
           >
             <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
@@ -348,7 +348,7 @@ function TaskRow({
             aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
             aria-label={task.title}
             onClick={() => void sendTask(task._id, { done: !done }).catch(() => {})}
-            className={`group/box grid size-[18px] place-items-center rounded-sm ${FOCUS_RING}`}
+            className={`group/box grid size-[18px] place-items-center rounded-sm mobile:row-start-1 ${FOCUS_RING}`}
           >
             <StatusBox status={task.status} />
           </button>
@@ -367,14 +367,14 @@ function TaskRow({
                   e.currentTarget.blur();
                 }
               }}
-              className="-mx-[6px] h-[28px] min-w-0 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent"
+              className="-mx-[6px] h-[28px] min-w-0 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent mobile:row-start-1"
             />
           ) : (
             <button
               type="button"
               title="눌러서 제목 고치기"
               onClick={() => setEditing(true)}
-              className={`min-w-0 cursor-text truncate rounded-sm text-left text-[14px] ${FOCUS_RING} ${
+              className={`min-w-0 cursor-text truncate rounded-sm text-left text-[14px] mobile:row-start-1 mobile:whitespace-normal ${FOCUS_RING} ${
                 done ? "text-subtle line-through" : "text-foreground"
               }`}
             >
@@ -385,15 +385,15 @@ function TaskRow({
             <Link
               to="/notes/$noteId"
               params={{ noteId: source.noteId }}
-              className={`flex h-[22px] max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground ${FOCUS_RING}`}
+              className={`flex h-[22px] max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground mobile:col-start-3 mobile:col-end-6 mobile:row-start-2 mobile:justify-self-start ${FOCUS_RING}`}
             >
               <Icon name={source.daily ? "calendar" : "file"} size={14} className="text-subtle" />
               <span className="truncate">{source.title}</span>
             </Link>
           ) : (
-            <span className="px-[6px] text-[12px] text-subtle">{source === null && "노트 없음"}</span>
+            <span className="px-[6px] text-[12px] text-subtle mobile:col-start-3 mobile:col-end-6 mobile:row-start-2 mobile:px-0">{source === null && "노트 없음"}</span>
           )}
-          <span className="justify-self-end text-[12px] tabular-nums">
+          <span className="justify-self-end text-[12px] tabular-nums mobile:col-start-4 mobile:row-start-1">
             {task.dueDate &&
               (group === "today" ? (
                 <span className="rounded-sm bg-accent-subtle px-[6px] py-[1px] font-semibold text-accent-fg">오늘</span>
@@ -406,7 +406,7 @@ function TaskRow({
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`${task.title} 메뉴`}
-              className={`${ICON_BUTTON_SM} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100`}
+              className={`${ICON_BUTTON_SM} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 mobile:row-start-1 mobile:opacity-100`}
             >
               <Icon name="more" size={14} />
             </DropdownMenuTrigger>
@@ -416,7 +416,7 @@ function TaskRow({
         <ContextMenuContent>{menu}</ContextMenuContent>
       </ContextMenu>
       {isOpen && (
-        <div className="mr-[10px] mb-[10px] ml-[68px] rounded-lg border bg-sidebar px-[14px] py-[12px]">
+        <div className="mr-[10px] mb-[10px] ml-[68px] rounded-lg border bg-sidebar px-[14px] py-[12px] mobile:mr-[4px] mobile:ml-[66px]">
           <TaskDetailEditor task={task} />
         </div>
       )}
