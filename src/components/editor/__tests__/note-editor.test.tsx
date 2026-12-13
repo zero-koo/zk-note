@@ -333,20 +333,6 @@ describe("<NoteEditor />", () => {
 describe("저장이 받아들여지지 않을 때", () => {
   const status = () => screen.getByRole("status").textContent;
 
-  it("says the edit was not saved when another device saved first", async () => {
-    saveBody.mockResolvedValue({ status: "conflict", version: 5 });
-    serve(note(BODY));
-    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
-    const editor = await editorInstance();
-
-    act(() => {
-      editor.commands.insertContentAt(editor.state.doc.content.size, "<p>늦은 편집</p>");
-    });
-    await act(() => vi.advanceTimersByTimeAsync(500));
-
-    expect(status()).toBe("저장 안 됨 — 다른 곳에서 이 노트를 먼저 저장했습니다");
-  });
-
   it("does not send a body past the size limit, and says why", async () => {
     serve(note(""));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
@@ -377,6 +363,159 @@ describe("저장이 받아들여지지 않을 때", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(status()).toBe("저장 실패 — 다음 편집 때 다시 시도합니다");
+  });
+});
+
+describe("다른 곳에서 저장한 본문 (ADR-0014)", () => {
+  const COPY_ID = "copy1" as Id<"notes">;
+
+  /** The same 노트, with `markdown` saved elsewhere as `version`. */
+  function savedElsewhere(markdown: string, version: number): Served {
+    return { note: metadata("회의"), body: { kind: "doc", doc: docOf(markdown), version } };
+  }
+
+  function typeAtEnd(editor: Editor, line: string) {
+    act(() => {
+      editor.commands.insertContentAt(editor.state.doc.content.size, `<p>${line}</p>`);
+    });
+  }
+
+  /** saveBody answering the way the backend does once another device saved `version`. */
+  function refuseBelow(version: number) {
+    saveBody.mockImplementation(async ({ baseVersion }: { baseVersion: number }) =>
+      baseVersion < version
+        ? { status: "conflict", version, copyId: COPY_ID }
+        : { status: "saved", version: baseVersion + 1 },
+    );
+  }
+
+  it("shows a save made elsewhere in the open 노트, without saving it back", async () => {
+    serve(note("첫 줄"));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    serve(savedElsewhere("첫 줄\n\n다른 기기에서 쓴 줄", 2));
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    expect(editor.getText()).toContain("다른 기기에서 쓴 줄");
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(saveBody).not.toHaveBeenCalled();
+  });
+
+  it("saves the next edit from the version it took in", async () => {
+    serve(note("첫 줄"));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    serve(savedElsewhere("첫 줄\n\n다른 기기", 4));
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    typeAtEnd(editor, "이어서 쓴 줄");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(saveBody.mock.calls[0][0].baseVersion).toBe(4);
+    expect(savedContent()).toContain("다른 기기");
+    expect(savedContent()).toContain("이어서 쓴 줄");
+  });
+
+  it("keeps the cursor where it was when another part of the 노트 changes", async () => {
+    serve(note("커서가 있는 줄\n\n바뀔 줄"));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => {
+      editor.commands.setTextSelection(4);
+    });
+
+    serve(savedElsewhere("커서가 있는 줄\n\n다른 기기가 바꾼 줄", 2));
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    expect(editor.getText()).toContain("다른 기기가 바꾼 줄");
+    expect(editor.state.selection.from).toBe(4);
+  });
+
+  it("does not replace edits that are not saved yet", async () => {
+    serve(note("첫 줄"));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    typeAtEnd(editor, "아직 저장 안 한 줄");
+    serve(savedElsewhere("다른 기기의 본문", 2));
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    expect(editor.getText()).toContain("아직 저장 안 한 줄");
+    expect(editor.getText()).not.toContain("다른 기기의 본문");
+  });
+
+  it("does not replace the body while 한글 is being composed, and takes it in afterwards", async () => {
+    serve(note("첫 줄"));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    const input = (editor.view as unknown as { input: { composing: boolean } }).input;
+
+    input.composing = true;
+    serve(savedElsewhere("다른 기기의 본문", 2));
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    expect(editor.getText()).not.toContain("다른 기기의 본문");
+
+    input.composing = false;
+    fireEvent.compositionEnd(editor.view.dom);
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(editor.getText()).toContain("다른 기기의 본문");
+  });
+
+  it("keeps a refused edit as a 충돌 사본, says so, and then shows what was saved first", async () => {
+    refuseBelow(2);
+    serve(note("첫 줄"));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+
+    typeAtEnd(editor, "이 기기의 편집");
+    serve(savedElsewhere("다른 기기가 먼저 저장한 본문", 2));
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(saveBody.mock.calls[0][0]).toMatchObject({ baseVersion: 1 });
+    expect(savedContent()).toContain("이 기기의 편집");
+    expect(screen.getByRole("alert").textContent).toMatch(/충돌 사본으로 저장했습니다/);
+    expect(editor.getText()).toContain("다른 기기가 먼저 저장한 본문");
+    expect(editor.getText()).not.toContain("이 기기의 편집");
+    expect(screen.getByRole("status").textContent).toBe("저장됨");
+
+    fireEvent.click(screen.getByRole("button", { name: "충돌 사본 열기" }));
+    expect(openNote).toHaveBeenCalledWith(COPY_ID);
+  });
+
+  it("sends every retry of a refused run of edits with one key, and a new key once it moves on", async () => {
+    refuseBelow(2);
+    serve(note("첫 줄"));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    let release!: () => void;
+    // The refused save is still out when the next edit arrives.
+    saveBody.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ status: "conflict", version: 2, copyId: COPY_ID });
+        }),
+    );
+
+    typeAtEnd(editor, "하나");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    typeAtEnd(editor, "둘");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    serve(savedElsewhere("먼저 저장된 본문", 2));
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(async () => release());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    typeAtEnd(editor, "셋");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    const calls = saveBody.mock.calls.map(([args]) => args);
+    expect(calls.map((c) => c.baseVersion)).toEqual([1, 1, 2]);
+    expect(calls[0].saveKey).toBe(calls[1].saveKey);
+    expect(calls[2].saveKey).not.toBe(calls[0].saveKey);
+    expect(markdownOf(calls[1].doc)).toContain("둘");
+    expect(editor.getText()).toContain("먼저 저장된 본문");
   });
 });
 
