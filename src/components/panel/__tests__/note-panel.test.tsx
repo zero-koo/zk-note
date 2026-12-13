@@ -1,6 +1,6 @@
 /**
  * The 노트 screen's right panel (issue #45): this 노트's 태스크 with a
- * progress bar and checkboxes, the backlinks placeholder, and an outline that
+ * progress bar and checkboxes, the 노트 linking here (#49), and an outline that
  * scrolls the editor. `convex/react` is the external boundary and is mocked;
  * the editor is stood in for by the DOM it draws, which is what the outline reads.
  */
@@ -18,7 +18,14 @@ vi.mock("convex/react", async (importOriginal) => ({
   useMutation: vi.fn(),
 }));
 
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ params, children }: { params: { noteId: string }; children: React.ReactNode }) => (
+    <a href={`/notes/${params.noteId}`}>{children}</a>
+  ),
+}));
+
 let answer: unknown;
+let backlinks: unknown;
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {};
 
 beforeEach(() => {
@@ -28,8 +35,15 @@ beforeEach(() => {
     { _id: "t-key", title: "서명 키 교체", status: "todo" },
     { _id: "t-book", title: "다음 책 고르기", status: "todo" },
   ];
+  backlinks = {
+    title: "계획",
+    links: [
+      { noteId: "n-meeting", title: "주간 회의", isDailyNote: false, before: "…다음 주까지 ", after: " 대로 진행" },
+      { noteId: "n-day", title: "2026-12-14", isDailyNote: true, before: "", after: "" },
+    ],
+  };
   vi.mocked(useQuery).mockImplementation(((ref: never) =>
-    getFunctionName(ref) === "tasks:forNote" ? answer : undefined) as never);
+    ({ "tasks:forNote": answer, "notes:backlinks": backlinks })[getFunctionName(ref)]) as never);
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
     mutations[name] ??= vi.fn().mockResolvedValue(null);
@@ -81,10 +95,23 @@ describe("NotePanel", () => {
     expect(within(section("이 노트의 태스크")).queryByRole("img")).toBeNull();
   });
 
-  it("holds the backlinks' place with an empty state", () => {
+  it("lists the 노트 linking here, each previewing its link by this 노트's title", () => {
     panel();
 
-    expect(within(section("백링크")).getByText("백링크는 준비 중")).toBeTruthy();
+    const list = section("백링크");
+    expect(within(list).getByRole("heading").textContent).toBe("백링크2");
+    const items = within(list).getAllByRole("listitem");
+    expect(within(items[0]).getByRole("link").getAttribute("href")).toBe("/notes/n-meeting");
+    expect(items[0].querySelector("p")?.textContent).toBe("…다음 주까지 계획 대로 진행");
+    expect(items[0].querySelector("mark")?.textContent).toBe("계획");
+    expect(within(items[1]).getByRole("link").textContent).toBe("2026-12-14");
+  });
+
+  it("says so when no 노트 links here", () => {
+    backlinks = { title: "계획", links: [] };
+    panel();
+
+    expect(within(section("백링크")).getByText("아직 이 노트를 가리키는 노트가 없습니다")).toBeTruthy();
   });
 
   it("scrolls the editor to an outline heading, skipping headings in a 태스크's detail", () => {

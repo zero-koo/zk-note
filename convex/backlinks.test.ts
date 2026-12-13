@@ -25,7 +25,7 @@ async function save(asMe: Me, noteId: Id<"notes">, body: string) {
 }
 
 const titles = async (asMe: Me, noteId: Id<"notes">) =>
-  (await asMe.query(api.notes.backlinks, { noteId })).map((b) => b.title);
+  (await asMe.query(api.notes.backlinks, { noteId }))!.links.map((b) => b.title);
 
 describe("notes.backlinks", () => {
   it("lists a 노트 once its body links here, with the text around the link", async () => {
@@ -35,9 +35,10 @@ describe("notes.backlinks", () => {
 
     await save(asMe, a, doc(paragraph(text("다음 주까지 "), link("B", b), text(" 에 정리"))));
 
-    expect(await asMe.query(api.notes.backlinks, { noteId: b })).toMatchObject([
-      { noteId: a, title: "A", before: "다음 주까지 ", after: " 에 정리" },
-    ]);
+    expect(await asMe.query(api.notes.backlinks, { noteId: b })).toMatchObject({
+      title: "B",
+      links: [{ noteId: a, title: "A", before: "다음 주까지 ", after: " 에 정리" }],
+    });
   });
 
   it("drops the 노트 once its body no longer links here", async () => {
@@ -90,11 +91,12 @@ describe("notes.backlinks", () => {
     expect(await titles(asMe, b)).toEqual([]);
   });
 
-  it("refuses another 소유자's 노트", async () => {
+  it("answers null for another 소유자's 노트 and a malformed id", async () => {
     const { t, asMe, them } = await twoOwners();
     const theirs = await seedNote(t, them);
 
-    await expect(asMe.query(api.notes.backlinks, { noteId: theirs })).rejects.toThrow();
+    expect(await asMe.query(api.notes.backlinks, { noteId: theirs })).toBeNull();
+    expect(await asMe.query(api.notes.backlinks, { noteId: "not-an-id" })).toBeNull();
   });
 });
 
@@ -114,8 +116,8 @@ describe("backfillNoteLinks.run", () => {
 
     await t.mutation(internal.backfillNoteLinks.run, {});
 
-    expect(await asMe.query(api.notes.backlinks, { noteId: b })).toMatchObject([
-      { noteId: a, before: "옛 링크 " },
-    ]);
+    expect(await asMe.query(api.notes.backlinks, { noteId: b })).toMatchObject({
+      links: [{ noteId: a, before: "옛 링크 " }],
+    });
   });
 });

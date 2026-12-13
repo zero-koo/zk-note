@@ -281,12 +281,15 @@ export async function indexLinks(
 
 /**
  * The 노트 whose bodies link to this one, most recently edited first, each
- * with the text around its link.
+ * with the text around its link, and this 노트's title for the previews to
+ * mark. `null` when the id is not one of the 소유자's 노트: the right panel
+ * sits outside the 노트 screen's error handling, as for `tasks.forNote`.
  */
 export const backlinks = ownerQuery({
-  args: { noteId: v.id("notes") },
+  args: { noteId: v.string() },
   handler: async (ctx, args) => {
-    const note = await getOwned(ctx, "notes", args.noteId);
+    const note = await findOwned(ctx, "notes", args.noteId);
+    if (note === null) return null;
     const rows = await ctx.db
       .query("noteLinks")
       .withIndex("by_target", (q) => q.eq("targetId", note._id))
@@ -294,7 +297,7 @@ export const backlinks = ownerQuery({
     const links = await Promise.all(
       rows.map(async (row) => {
         const source = await ctx.db.get(row.sourceId);
-        return source === null
+        return source === null || source.userId !== ctx.owner._id
           ? null
           : {
               noteId: source._id,
@@ -306,9 +309,10 @@ export const backlinks = ownerQuery({
             };
       }),
     );
-    return links
-      .filter((link) => link !== null)
-      .sort((a, b) => b.updatedAt - a.updatedAt);
+    return {
+      title: note.title,
+      links: links.filter((link) => link !== null).sort((a, b) => b.updatedAt - a.updatedAt),
+    };
   },
 });
 
