@@ -187,35 +187,29 @@ export function planTaskSync(
         }
       }
     } else {
-      const edited = group.find((c) => c.title !== "" && c.title !== last.doc.title);
-      if (edited) {
-        shown.title = edited.title;
-        if (edited.title !== task.title) {
-          steps.push({ kind: "rename", taskId: task.id, title: edited.title });
-        }
-      } else if (server.title === last.server.title) {
-        shown.title = last.doc.title;
-      }
+      const title = settle(
+        group.find((c) => c.title !== "" && c.title !== last.doc.title)?.title,
+        server.title,
+        { server: last.server.title, doc: last.doc.title },
+      );
+      shown.title = title.shown;
+      if (title.send) steps.push({ kind: "rename", taskId: task.id, title: title.shown });
 
-      const toggled = group.find((c) => c.checked !== last.doc.done);
-      if (toggled) {
-        shown.done = toggled.checked;
-        if (toggled.checked !== task.done) {
-          steps.push({ kind: "setDone", taskId: task.id, done: toggled.checked });
-        }
-      } else if (server.done === last.server.done) {
-        shown.done = last.doc.done;
-      }
+      const done = settle(
+        group.find((c) => c.checked !== last.doc.done)?.checked,
+        server.done,
+        { server: last.server.done, doc: last.doc.done },
+      );
+      shown.done = done.shown;
+      if (done.send) steps.push({ kind: "setDone", taskId: task.id, done: done.shown });
 
-      const rewritten = group.find((c) => c.detail !== last.doc.detail);
-      if (rewritten) {
-        shown.detail = rewritten.detail;
-        if (rewritten.detail !== server.detail) {
-          steps.push({ kind: "setDetail", taskId: task.id, detail: rewritten.detail });
-        }
-      } else if (server.detail === last.server.detail) {
-        shown.detail = last.doc.detail;
-      }
+      const detail = settle(
+        group.find((c) => c.detail !== last.doc.detail)?.detail,
+        server.detail,
+        { server: last.server.detail, doc: last.doc.detail },
+      );
+      shown.detail = detail.shown;
+      if (detail.send) steps.push({ kind: "setDetail", taskId: task.id, detail: detail.shown });
     }
 
     for (const c of group) {
@@ -231,6 +225,24 @@ export function planTaskSync(
     nextAgreed.set(task.id, { server, doc: shown });
   }
   return { steps, agreed: nextAgreed };
+}
+
+/** One value of a 태스크 as a view and the backend last agreed on it. */
+export interface Side<T> {
+  server: T;
+  doc: T;
+}
+
+/**
+ * Settle one value between a view and its 태스크. `edit` is the value
+ * edited in this view since `last`, if any: it wins and is sent unless the
+ * backend already holds it. Otherwise the view shows a value changed on the
+ * backend, or keeps what it showed while the backend has not moved — a sent
+ * value that has not arrived yet is not undone.
+ */
+export function settle<T>(edit: T | undefined, server: T, last: Side<T>): { shown: T; send: boolean } {
+  if (edit !== undefined) return { shown: edit, send: edit !== server };
+  return { shown: server === last.server ? last.doc : server, send: false };
 }
 
 /** The ids the 노트's checkboxes carry, without repeats, in document order. */
