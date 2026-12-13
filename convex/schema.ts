@@ -73,6 +73,9 @@ export default defineSchema({
     linkedNoteIds: v.array(v.id("notes")),
     isDailyNote: v.boolean(),
     dailyNoteDate: v.optional(v.string()), // YYYY-MM-DD (Daily Notes only)
+    // Set on a 충돌 사본: the key of the refused save it holds. That save
+    // retried updates this 노트 rather than making a second one (ADR-0014).
+    conflictKey: v.optional(v.string()),
     updatedAt: v.number(),
   })
     .index("by_user", ["userId"])
@@ -81,6 +84,7 @@ export default defineSchema({
     .index("by_updated", ["userId", "updatedAt"])
     // An id-less 노트 link is tied to the one 노트 with exactly its title (ADR-0011).
     .index("by_title", ["userId", "title"])
+    .index("by_conflict_key", ["userId", "conflictKey"])
     // Searches the legacy markdown. Nothing queries it; #38 removes it with
     // `content`.
     .searchIndex("search_notes", {
