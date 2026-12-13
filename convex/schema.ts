@@ -1,10 +1,9 @@
 // convex/schema.ts
 //
-// NOTE — notes.content field is PROVISIONAL (§10.1 "Option A: markdown = source of truth").
-// If the editor PoC selects Option B (prosemirror-sync), this field and the
-// search_notes index will be redesigned: the note body moves to component
-// snapshots+steps, and content becomes a derived snapshot used only for search.
-// Do NOT build critical logic around this field until the PoC decision is made.
+// A 노트's body is one ProseMirror JSON document in `noteBodies`, apart from
+// the 노트's metadata in `notes` (ADR-0014). `notes.content` is the markdown
+// body from before that decision, kept only until every 노트 has been opened
+// once and moved over; #38 removes it.
 
 import { defineSchema, defineTable } from "convex/server";
 import { authTables } from "@convex-dev/auth/server";
@@ -44,7 +43,8 @@ export default defineSchema({
           v.literal("dark"),
           v.literal("system"),
         ),
-        dailyNoteTemplate: v.optional(v.string()), // markdown template
+        // Not built yet. Stored as a ProseMirror JSON document when it is (ADR-0014).
+        dailyNoteTemplate: v.optional(v.string()),
       }),
     ),
   })
@@ -63,12 +63,14 @@ export default defineSchema({
   notes: defineTable({
     userId: v.id("users"),
     title: v.string(),
-    // PROVISIONAL (§10.1 Option A): standard markdown string as source of truth.
-    // Under Option B (prosemirror-sync), this becomes a snapshot-derived field.
-    content: v.string(),
+    // Legacy markdown body. A 노트 without a `noteBodies` record is moved
+    // from this the first time it is opened (ADR-0014). New 노트 have none.
+    content: v.optional(v.string()),
     folderId: v.optional(v.id("folders")),
     tags: v.array(v.string()),
-    linkedNoteIds: v.array(v.id("notes")), // used for backlink calculation
+    // The 소유자's 노트 the body links to, derived from the body on every
+    // save. Used for backlinks.
+    linkedNoteIds: v.array(v.id("notes")),
     isDailyNote: v.boolean(),
     dailyNoteDate: v.optional(v.string()), // YYYY-MM-DD (Daily Notes only)
     updatedAt: v.number(),
@@ -79,6 +81,8 @@ export default defineSchema({
     .index("by_updated", ["userId", "updatedAt"])
     // An id-less 노트 link is tied to the one 노트 with exactly its title (ADR-0011).
     .index("by_title", ["userId", "title"])
+    // Searches the legacy markdown. Nothing queries it; #38 removes it with
+    // `content`.
     .searchIndex("search_notes", {
       searchField: "content",
       filterFields: ["userId", "tags"],
@@ -86,6 +90,26 @@ export default defineSchema({
     // The 노트 link picker finds link targets by title (ADR-0011).
     .searchIndex("search_titles", {
       searchField: "title",
+      filterFields: ["userId"],
+    }),
+
+  // One per 노트 (ADR-0014). Kept off `notes` so lists and the 폴더 tree
+  // never read body bytes.
+  noteBodies: defineTable({
+    userId: v.id("users"),
+    noteId: v.id("notes"),
+    // ProseMirror JSON as a string: as an object a three-level list with
+    // bold text already passes Convex's nesting limit of 16.
+    doc: v.string(),
+    // Rises by one on every save. A save names the version it started from
+    // and is refused when that is no longer the current one.
+    version: v.number(),
+    // Derived from `doc` on save: what body search matches.
+    text: v.string(),
+  })
+    .index("by_note", ["noteId"])
+    .searchIndex("search_text", {
+      searchField: "text",
       filterFields: ["userId"],
     }),
 

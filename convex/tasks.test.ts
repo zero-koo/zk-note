@@ -92,7 +92,6 @@ describe("tasks", () => {
     const { asMe } = await setup();
     const myNote = (await asMe.mutation(api.notes.create, {
       title: "내 노트",
-      content: "안녕",
     })) as Id<"notes">;
 
     await asMe.mutation(api.tasks.create, {
@@ -146,7 +145,6 @@ describe("tasks", () => {
     const { asMe } = await setup();
     const noteId = (await asMe.mutation(api.notes.create, {
       title: "지울 노트",
-      content: "- [ ] 하나\n- [ ] 둘",
     })) as Id<"notes">;
     for (const title of ["하나", "둘"]) {
       await asMe.mutation(api.tasks.create, { title, linkedNoteId: noteId });

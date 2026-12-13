@@ -149,7 +149,6 @@ describe("folders.remove — children move up (ADR-0010)", () => {
     })) as Id<"folders">;
     const note = (await asMe.mutation(api.notes.create, {
       title: "안의 노트",
-      content: "본문",
       folderId: b,
     })) as Id<"notes">;
 
@@ -164,7 +163,7 @@ describe("folders.remove — children move up (ADR-0010)", () => {
     expect(after.grandchild?.parentId).toBe(a);
     expect(after.note?.folderId).toBe(a);
     // a 노트 is never deleted with its 폴더
-    expect(after.note?.content).toBe("본문");
+    expect(after.note).not.toBeNull();
   });
 
   it("lifts children to root when the deleted 폴더 was at root", async () => {
@@ -172,7 +171,6 @@ describe("folders.remove — children move up (ADR-0010)", () => {
     const { a, b } = await chain(asMe);
     const note = (await asMe.mutation(api.notes.create, {
       title: "노트",
-      content: "",
       folderId: a,
     })) as Id<"notes">;
 

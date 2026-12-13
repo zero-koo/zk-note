@@ -1,12 +1,13 @@
 /**
- * The one extension set a 노트 is edited with. Every place that turns a 노트's
- * markdown into a document and back — the editor screen and the round-trip
- * tests — goes through this list, so the tests exercise the real path.
+ * The one extension set a 노트 is edited with. Every place that opens a 노트's
+ * body — the editor screen and the tests, from a stored JSON document or from
+ * legacy markdown — goes through this list, so the tests exercise the real path.
  *
- * Registration is where silent data loss hides (ADR-0003 함정 1): StarterKit v3
- * ships neither Image nor Table, and a node type the schema does not know is
- * simply dropped on parse. Removing either line below deletes every image or
- * table in a 노트 on its next save.
+ * The stored document follows this set's schema (ADR-0014): removing or
+ * renaming a node type makes every 노트 holding one fail to open. From
+ * markdown the loss is silent instead (ADR-0003 함정 1): StarterKit v3 ships
+ * neither Image nor Table, and a node type the schema does not know is
+ * dropped on parse.
  */
 
 import type { Editor, Extensions } from "@tiptap/core";
@@ -41,7 +42,18 @@ export function noteExtensions(links: Partial<WikiLinkOptions> = {}): Extensions
   ];
 }
 
-/** The 노트's markdown as it would be saved. */
+/**
+ * The editor's document as a 노트 body is stored (ADR-0014). `pendingKey`
+ * marks a checkbox only while this editor waits for its 태스크 to be made;
+ * stored, it would leave the checkbox waiting forever on the next open.
+ */
+export function storedDoc(editor: Editor): string {
+  return JSON.stringify(editor.getJSON(), (key, value) =>
+    key === "pendingKey" ? undefined : value,
+  );
+}
+
+/** The editor's document as markdown: how legacy bodies and export read. */
 export function getMarkdown(editor: Editor): string {
   return (
     editor.storage as unknown as { markdown: { getMarkdown: () => string } }

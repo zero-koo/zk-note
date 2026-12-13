@@ -227,6 +227,9 @@ describe("the wrapper is structural, not a convention", () => {
       // queries take(). It is in the audit's scope so that adding functions
       // to it later cannot slip past the wrapper check.
       "./limits.ts",
+      // noteDoc.ts declares no functions — it reads a 노트 body's JSON
+      // document, for notes.ts and for the editor (ADR-0014).
+      "./noteDoc.ts",
       "./notes.ts",
       "./owner.ts",
       "./tasks.ts",

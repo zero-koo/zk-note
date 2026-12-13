@@ -41,7 +41,7 @@ export interface Checkbox {
 
 /**
  * What the backend says about an id: the 태스크, or null when it is not the
- * 소유자's. `id` is the checked form of the string the markdown carried.
+ * 소유자's. `id` is the checked form of the string the 노트 carried.
  */
 export type KnownTask = {
   id: Id<"tasks">;

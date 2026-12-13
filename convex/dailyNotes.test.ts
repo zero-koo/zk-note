@@ -6,6 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { api } from "./_generated/api";
 import { identityOf, twoOwners } from "./fixtures.test";
+import { EMPTY_DOC } from "./noteDoc";
 
 describe("dailyNotes.open", () => {
   it("creates the 데일리 노트 for a date that has none, titled by the date", async () => {
@@ -16,9 +17,13 @@ describe("dailyNotes.open", () => {
     const note = await asMe.query(api.notes.get, { noteId });
     expect(note).toMatchObject({
       title: "2026-12-13",
-      content: "",
       isDailyNote: true,
       dailyNoteDate: "2026-12-13",
+    });
+    expect(await asMe.query(api.notes.getBody, { noteId })).toEqual({
+      kind: "doc",
+      doc: EMPTY_DOC,
+      version: 1,
     });
   });
 
@@ -85,7 +90,7 @@ describe("dailyNotes.list", () => {
     const { asMe } = await twoOwners();
     const older = await asMe.mutation(api.dailyNotes.open, { date: "2026-11-30" });
     const newer = await asMe.mutation(api.dailyNotes.open, { date: "2026-12-13" });
-    await asMe.mutation(api.notes.create, { title: "일반 노트", content: "" });
+    await asMe.mutation(api.notes.create, { title: "일반 노트" });
 
     expect(await asMe.query(api.dailyNotes.list, {})).toEqual([
       { _id: newer, date: "2026-12-13" },

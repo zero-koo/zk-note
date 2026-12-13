@@ -1,13 +1,14 @@
 /**
- * 노트 link. The name stays readable in the markdown and the target's id
- * rides along hidden, the way a 태스크 carries its id (ADR-0011):
+ * 노트 link: a node whose attributes are the target 노트's id and the name
+ * it was last seen by (ADR-0011, ADR-0014). The id is what the link points
+ * at; the editor shows the target's current title, and the stored name is
+ * the stand-in for a target that is gone.
+ *
+ * The markdown form below is what legacy markdown bodies hold and what
+ * export writes. The id rides along hidden, the way a 태스크 carries its id:
  *
  *   [[회의록]]<!-- note:k57abc -->   linked to a 노트
  *   [[회의록]]                       written by hand, not linked yet
- *
- * The id is what the link points at. The name is a copy of the target's
- * title, kept current by `syncLinkNames`, so the file still reads sensibly
- * in any other markdown viewer.
  *
  * Parsing follows ADR-0003 함정 2: tiptap-markdown renders markdown to HTML
  * with markdown-it and parses that HTML, so the inline rule needs a renderer
@@ -237,11 +238,16 @@ export function unlinkedNames(doc: ProseMirrorNode): string[] {
   return [...names];
 }
 
+/** Marks the transaction `syncLinkNames` makes, which is not an edit to save. */
+export const LINK_NAME_SYNC = "linkNameSync";
+
 /**
- * Rewrite each link's name to its target's current title, so the markdown
- * follows a rename (ADR-0011). A target that is gone (`null`) or not yet
- * known (absent) keeps its last name. Not undoable: the 사용자 did not make
- * this change. Returns whether anything changed.
+ * Rewrite each link's name to its target's current title (ADR-0011). The
+ * stored name is only the last title seen, a stand-in for when the target is
+ * gone (ADR-0014), so this change is not saved on its own: the next save
+ * carries it. A target that is gone (`null`) or not yet known (absent) keeps
+ * its last name. Not undoable: the 사용자 did not make this change. Returns
+ * whether anything changed.
  */
 export function syncLinkNames(
   editor: Editor,
@@ -258,6 +264,6 @@ export function syncLinkNames(
     }
   });
   if (!tr.docChanged) return false;
-  editor.view.dispatch(tr.setMeta("addToHistory", false));
+  editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta(LINK_NAME_SYNC, true));
   return true;
 }

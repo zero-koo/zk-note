@@ -18,7 +18,6 @@ describe("tree.get", () => {
     })) as Id<"folders">;
     await asMe.mutation(api.notes.create, {
       title: "내 노트",
-      content: "본문",
       folderId: folder,
     });
 

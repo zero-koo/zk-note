@@ -1,18 +1,20 @@
 /**
  * Debounced saving of a 노트's edits (ARCHITECTURE §4.1: debounce 500ms).
  *
- * Edits arrive as patches — a new title, new markdown, or both — and are
- * merged into one pending patch, so a burst of typing becomes a single
- * `notes.update`. At most one save is in flight; edits made while it runs are
+ * Edits arrive as patches — a new title, a new body document, or both — and
+ * are merged into one pending patch, so a burst of typing becomes a single
+ * save. At most one save is in flight; edits made while it runs are
  * held and sent after it, so a slow save never lets an older body overwrite a
  * newer one. A failed save keeps its patch pending and is retried on the next
  * edit or flush rather than dropped.
  *
- * Not here: detecting that another device saved in the meantime. Saving is
- * last-writer-wins (ADR-0003); warning about it is REQUIREMENTS §10-9's work.
+ * Not here: what a refused save means. `save` decides that (a body saved
+ * from a stale version is refused, ADR-0014) and reports it by throwing,
+ * which keeps the patch pending like any other failure.
  */
 
-export type NotePatch = { title?: string; content?: string };
+/** `doc` is the body as the ProseMirror JSON string it is stored as. */
+export type NotePatch = { title?: string; doc?: string };
 
 export type AutosaveStatus = "saved" | "pending" | "saving" | "error";
 

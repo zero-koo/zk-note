@@ -23,43 +23,43 @@ describe("createAutosave", () => {
     const save = vi.fn().mockResolvedValue(undefined);
     const autosave = createAutosave({ save, delayMs: 500 });
 
-    autosave.change({ content: "a" });
+    autosave.change({ doc: "a" });
     await vi.advanceTimersByTimeAsync(300);
     autosave.change({ title: "제목" });
-    autosave.change({ content: "ab" });
+    autosave.change({ doc: "ab" });
     await vi.advanceTimersByTimeAsync(499);
     expect(save).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1);
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith({ title: "제목", content: "ab" });
+    expect(save).toHaveBeenCalledWith({ title: "제목", doc: "ab" });
   });
 
   it("never runs two saves at once, and sends edits made during a save after it", async () => {
     const { save, calls } = deferredSave();
     const autosave = createAutosave({ save, delayMs: 500 });
 
-    autosave.change({ content: "v1" });
+    autosave.change({ doc: "v1" });
     await vi.advanceTimersByTimeAsync(500);
     expect(calls).toHaveLength(1);
 
-    autosave.change({ content: "v2" });
+    autosave.change({ doc: "v2" });
     await vi.advanceTimersByTimeAsync(500);
     expect(calls).toHaveLength(1); // still waiting on v1
 
     calls[0].resolve();
     await vi.advanceTimersByTimeAsync(0);
     expect(calls).toHaveLength(2);
-    expect(calls[1].patch).toEqual({ content: "v2" });
+    expect(calls[1].patch).toEqual({ doc: "v2" });
   });
 
   it("flush saves immediately and waits for everything, including an in-flight save", async () => {
     const { save, calls } = deferredSave();
     const autosave = createAutosave({ save, delayMs: 500 });
 
-    autosave.change({ content: "v1" });
+    autosave.change({ doc: "v1" });
     await vi.advanceTimersByTimeAsync(500);
-    autosave.change({ content: "v2" });
+    autosave.change({ doc: "v2" });
 
     let done = false;
     const flushed = autosave.flush().then(() => (done = true));
@@ -68,7 +68,7 @@ describe("createAutosave", () => {
 
     calls[0].resolve();
     await vi.advanceTimersByTimeAsync(0);
-    expect(calls[1].patch).toEqual({ content: "v2" });
+    expect(calls[1].patch).toEqual({ doc: "v2" });
     expect(done).toBe(false);
 
     calls[1].resolve();
@@ -81,15 +81,15 @@ describe("createAutosave", () => {
     const statuses: AutosaveStatus[] = [];
     const autosave = createAutosave({ save, delayMs: 500, onStatus: (s) => statuses.push(s) });
 
-    autosave.change({ title: "t", content: "v1" });
+    autosave.change({ title: "t", doc: "v1" });
     await vi.advanceTimersByTimeAsync(500);
     calls[0].reject(new Error("offline"));
     await vi.advanceTimersByTimeAsync(0);
     expect(statuses.at(-1)).toBe("error");
 
-    autosave.change({ content: "v2" });
+    autosave.change({ doc: "v2" });
     await vi.advanceTimersByTimeAsync(500);
-    expect(calls[1].patch).toEqual({ title: "t", content: "v2" });
+    expect(calls[1].patch).toEqual({ title: "t", doc: "v2" });
     calls[1].resolve();
     await vi.advanceTimersByTimeAsync(0);
     expect(statuses.at(-1)).toBe("saved");
@@ -99,7 +99,7 @@ describe("createAutosave", () => {
     const save = vi.fn().mockRejectedValue(new Error("offline"));
     const autosave = createAutosave({ save, delayMs: 500 });
 
-    autosave.change({ content: "v1" });
+    autosave.change({ doc: "v1" });
     await autosave.flush();
     expect(save).toHaveBeenCalledTimes(1);
   });
@@ -112,7 +112,7 @@ describe("createAutosave", () => {
       onStatus: (s) => statuses.push(s),
     });
 
-    autosave.change({ content: "a" });
+    autosave.change({ doc: "a" });
     await vi.advanceTimersByTimeAsync(500);
     expect(statuses).toEqual(["pending", "saving", "saved"]);
   });
@@ -121,7 +121,7 @@ describe("createAutosave", () => {
     const save = vi.fn().mockResolvedValue(undefined);
     const autosave = createAutosave({ save, delayMs: 500 });
 
-    autosave.change({ content: "a" });
+    autosave.change({ doc: "a" });
     autosave.dispose();
     await vi.advanceTimersByTimeAsync(1000);
     expect(save).not.toHaveBeenCalled();

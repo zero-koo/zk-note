@@ -133,7 +133,6 @@ describe("Sidebar", () => {
     );
     expect(mutations["notes:create"]).toHaveBeenCalledWith({
       title: NEW_NOTE_TITLE,
-      content: "",
       folderId: undefined,
     });
   });

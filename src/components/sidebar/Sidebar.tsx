@@ -94,7 +94,7 @@ export function Sidebar(): ReactElement {
 
   const onNewNote = async (folderId?: Id<"folders">) => {
     const noteId = await run(
-      createNote({ title: NEW_NOTE_TITLE, content: "", folderId }),
+      createNote({ title: NEW_NOTE_TITLE, folderId }),
     );
     if (noteId === undefined) return;
     expand(folderId);

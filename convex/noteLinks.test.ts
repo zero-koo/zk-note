@@ -12,8 +12,8 @@ describe("notes.searchTitles", () => {
   it("finds the 소유자's 노트 by title, never someone else's", async () => {
     const { t, asMe, them } = await twoOwners();
     await seedNote(t, them, { title: "회의록" });
-    await asMe.mutation(api.notes.create, { title: "회의록", content: "" });
-    await asMe.mutation(api.notes.create, { title: "장보기", content: "회의록" });
+    await asMe.mutation(api.notes.create, { title: "회의록" });
+    await asMe.mutation(api.notes.create, { title: "장보기" });
 
     const hits = await asMe.query(api.notes.searchTitles, { query: "회의록" });
 
@@ -27,7 +27,6 @@ describe("notes.searchTitles", () => {
         await ctx.db.insert("notes", {
           userId: me,
           title,
-          content: "",
           tags: [],
           linkedNoteIds: [],
           isDailyNote: false,
@@ -45,7 +44,7 @@ describe("notes.searchTitles", () => {
 describe("notes.linkTargets", () => {
   it("answers each link with its target's current title", async () => {
     const { asMe } = await twoOwners();
-    const a = await asMe.mutation(api.notes.create, { title: "처음 이름", content: "" });
+    const a = await asMe.mutation(api.notes.create, { title: "처음 이름" });
     await asMe.mutation(api.notes.update, { noteId: a, title: "바뀐 이름" });
 
     const targets = await asMe.query(api.notes.linkTargets, { noteIds: [a] });
@@ -55,7 +54,7 @@ describe("notes.linkTargets", () => {
 
   it("answers null for a deleted target, someone else's 노트, and a malformed id", async () => {
     const { t, asMe, them } = await twoOwners();
-    const gone = await asMe.mutation(api.notes.create, { title: "지울 것", content: "" });
+    const gone = await asMe.mutation(api.notes.create, { title: "지울 것" });
     await asMe.mutation(api.notes.remove, { noteId: gone });
     const theirs = await seedNote(t, them);
 
@@ -75,8 +74,8 @@ describe("notes.resolveTitles", () => {
   it("ties a name to the one 노트 with exactly that title", async () => {
     const { t, asMe, them } = await twoOwners();
     await seedNote(t, them, { title: "안녕하세요" });
-    const mine = await asMe.mutation(api.notes.create, { title: "안녕하세요", content: "" });
-    await asMe.mutation(api.notes.create, { title: "안녕하세요 2", content: "" });
+    const mine = await asMe.mutation(api.notes.create, { title: "안녕하세요" });
+    await asMe.mutation(api.notes.create, { title: "안녕하세요 2" });
 
     const resolved = await asMe.query(api.notes.resolveTitles, { titles: ["안녕하세요"] });
 
@@ -85,8 +84,8 @@ describe("notes.resolveTitles", () => {
 
   it("answers null for a name with no 노트 or with two", async () => {
     const { asMe } = await twoOwners();
-    await asMe.mutation(api.notes.create, { title: "겹침", content: "" });
-    await asMe.mutation(api.notes.create, { title: "겹침", content: "" });
+    await asMe.mutation(api.notes.create, { title: "겹침" });
+    await asMe.mutation(api.notes.create, { title: "겹침" });
 
     const resolved = await asMe.query(api.notes.resolveTitles, { titles: ["겹침", "없는 노트"] });
 
