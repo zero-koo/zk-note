@@ -7,7 +7,7 @@
 import { describe, it, expect } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { seedNote, twoOwners } from "./fixtures.test";
+import { identityOf, seedNote, seedTask, twoOwners } from "./fixtures.test";
 import { BODY_MAX_BYTES, type DocNode } from "./noteDoc";
 
 const text = (t: string, bold = false): DocNode =>
@@ -45,7 +45,7 @@ describe("notes.saveBody", () => {
     const noteId = await myNote(asMe);
     const deep = doc(nestedList(4));
 
-    const result = await asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 1, doc: deep });
+    const result = await asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: deep });
 
     expect(result).toEqual({ status: "saved", version: 2 });
     expect(await asMe.query(api.notes.getBody, { noteId })).toEqual({
@@ -57,18 +57,19 @@ describe("notes.saveBody", () => {
     expect(typeof stored?.doc).toBe("string");
   });
 
-  it("refuses a save from a stale version and writes nothing", async () => {
+  it("keeps the first save in the 노트 when a second one comes from a stale version", async () => {
     const { asMe } = await twoOwners();
     const noteId = await myNote(asMe);
-    await asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 1, doc: doc(paragraph(text("먼저"))) });
+    await asMe.mutation(api.notes.saveBody, { saveKey: "a", noteId, baseVersion: 1, doc: doc(paragraph(text("먼저"))) });
 
     const result = await asMe.mutation(api.notes.saveBody, {
+      saveKey: "b",
       noteId,
       baseVersion: 1,
       doc: doc(paragraph(text("나중"))),
     });
 
-    expect(result).toEqual({ status: "conflict", version: 2 });
+    expect(result).toMatchObject({ status: "conflict", version: 2 });
     const body = await asMe.query(api.notes.getBody, { noteId });
     expect(body).toMatchObject({ version: 2, doc: doc(paragraph(text("먼저"))) });
   });
@@ -78,10 +79,10 @@ describe("notes.saveBody", () => {
     const noteId = await myNote(asMe);
 
     await expect(
-      asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 1, doc: "# 마크다운" }),
+      asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: "# 마크다운" }),
     ).rejects.toThrow(/not JSON/);
     await expect(
-      asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 1, doc: "[]" }),
+      asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: "[]" }),
     ).rejects.toThrow(/not a document/);
   });
 
@@ -91,7 +92,7 @@ describe("notes.saveBody", () => {
     const big = doc(paragraph(text("가".repeat(BODY_MAX_BYTES / 3))));
 
     await expect(
-      asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 1, doc: big }),
+      asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: big }),
     ).rejects.toThrow(/too large/);
   });
 
@@ -100,7 +101,7 @@ describe("notes.saveBody", () => {
     const noteId = await myNote(asMe);
     const nearLimit = doc(paragraph(text(`첫머리 ${"가".repeat(BODY_MAX_BYTES / 3 - 100)}`)));
 
-    const result = await asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 1, doc: nearLimit });
+    const result = await asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: nearLimit });
 
     expect(result).toEqual({ status: "saved", version: 2 });
     const hits = await asMe.query(api.notes.search, { query: "첫머리" });
@@ -116,6 +117,7 @@ describe("notes.saveBody", () => {
     const theirs = await seedNote(t, them);
 
     await asMe.mutation(api.notes.saveBody, {
+      saveKey: "k",
       noteId,
       baseVersion: 1,
       doc: doc(
@@ -148,7 +150,7 @@ describe("notes.saveBody", () => {
     const theirs = await seedNote(t, them);
 
     await expect(
-      asMe.mutation(api.notes.saveBody, { noteId: theirs, baseVersion: 0, doc: doc() }),
+      asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId: theirs, baseVersion: 0, doc: doc() }),
     ).rejects.toThrow(/not found or not owned/i);
   });
 
@@ -168,6 +170,7 @@ describe("notes.search", () => {
     const noteId = await myNote(asMe);
     await seedNote(t, them, { content: "비밀" });
     await asMe.mutation(api.notes.saveBody, {
+      saveKey: "k",
       noteId,
       baseVersion: 1,
       doc: doc(paragraph(text("비밀 계획은"), link("회의록", null), text("참고"))),
@@ -188,7 +191,7 @@ describe("notes.search", () => {
     })) as Id<"notes">;
     const plain = await myNote(asMe, "태그 없는 노트");
     for (const noteId of [tagged, plain]) {
-      await asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 1, doc: doc(paragraph(text("비밀"))) });
+      await asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: doc(paragraph(text("비밀"))) });
     }
 
     const filtered = await asMe.query(api.notes.search, { query: "비밀", tag: "일기" });
@@ -203,7 +206,7 @@ describe("노트 bodies stay out of lists", () => {
   it("lists 노트 and the 폴더 tree without any body in them", async () => {
     const { asMe } = await twoOwners();
     const noteId = await myNote(asMe);
-    await asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 1, doc: doc(paragraph(text("본문 글자"))) });
+    await asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: doc(paragraph(text("본문 글자"))) });
 
     const listed = JSON.stringify([
       await asMe.query(api.notes.list, {}),
@@ -226,7 +229,7 @@ describe("moving a markdown 노트 over (ADR-0014)", () => {
 
     const moved = doc({ type: "heading", attrs: { level: 1 }, content: [text("옛 본문")] });
     expect(
-      await asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 0, doc: moved }),
+      await asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 0, doc: moved }),
     ).toEqual({ status: "saved", version: 1 });
     expect(await asMe.query(api.notes.getBody, { noteId })).toEqual({
       kind: "doc",
@@ -238,10 +241,155 @@ describe("moving a markdown 노트 over (ADR-0014)", () => {
   it("lets only one device move a 노트 over", async () => {
     const { t, me, asMe } = await twoOwners();
     const noteId = await seedNote(t, me, { content: "옛 본문" });
-    await asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 0, doc: doc() });
+    await asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 0, doc: doc() });
 
-    const second = await asMe.mutation(api.notes.saveBody, { noteId, baseVersion: 0, doc: doc() });
+    const second = await asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 0, doc: doc() });
 
-    expect(second).toEqual({ status: "conflict", version: 1 });
+    expect(second).toMatchObject({ status: "conflict", version: 1 });
+  });
+});
+
+describe("충돌 사본 (ADR-0014)", () => {
+  /** A 노트 saved once from version 1, so that another save from 1 is stale. */
+  async function savedElsewhere(asMe: Awaited<ReturnType<typeof twoOwners>>["asMe"], noteId: Id<"notes">) {
+    await asMe.mutation(api.notes.saveBody, {
+      saveKey: "other-device",
+      noteId,
+      baseVersion: 1,
+      doc: doc(paragraph(text("다른 기기"))),
+    });
+  }
+
+  async function lateSave(
+    asMe: Awaited<ReturnType<typeof twoOwners>>["asMe"],
+    noteId: Id<"notes">,
+    late: string,
+    saveKey = "this-device",
+  ) {
+    const result = await asMe.mutation(api.notes.saveBody, { saveKey, noteId, baseVersion: 1, doc: late });
+    if (result.status !== "conflict") throw new Error("expected a conflict");
+    return result.copyId;
+  }
+
+  it("keeps the refused document in a new 노트 in the same 폴더, marked in its title", async () => {
+    const { asMe } = await twoOwners();
+    const folderId = (await asMe.mutation(api.folders.create, { name: "회사" })) as Id<"folders">;
+    const noteId = (await asMe.mutation(api.notes.create, {
+      title: "회의",
+      folderId,
+      tags: ["업무"],
+    })) as Id<"notes">;
+    await savedElsewhere(asMe, noteId);
+    const late = doc(paragraph(text("이 기기의 편집")));
+
+    const copyId = await lateSave(asMe, noteId, late);
+
+    expect(copyId).not.toBe(noteId);
+    expect(await asMe.query(api.notes.get, { noteId: copyId })).toMatchObject({
+      title: "회의 (충돌 사본)",
+      folderId,
+      tags: ["업무"],
+      isDailyNote: false,
+    });
+    expect(await asMe.query(api.notes.getBody, { noteId: copyId })).toMatchObject({ kind: "doc", doc: late });
+    expect(await asMe.query(api.notes.getBody, { noteId })).toMatchObject({
+      doc: doc(paragraph(text("다른 기기"))),
+    });
+    const hits = await asMe.query(api.notes.search, { query: "편집" });
+    expect(hits.map((n) => n._id)).toEqual([copyId]);
+  });
+
+  it("makes one 사본 however often the same save is retried, holding the latest document", async () => {
+    const { t, asMe } = await twoOwners();
+    const noteId = await myNote(asMe, "회의");
+    await savedElsewhere(asMe, noteId);
+
+    const first = await lateSave(asMe, noteId, doc(paragraph(text("첫 시도"))));
+    const retried = await lateSave(asMe, noteId, doc(paragraph(text("첫 시도"))));
+    const more = await lateSave(asMe, noteId, doc(paragraph(text("첫 시도 뒤에 더 쓴 것"))));
+
+    expect(new Set([first, retried, more])).toEqual(new Set([first]));
+    const notes = await t.run(async (ctx) => await ctx.db.query("notes").collect());
+    expect(notes.map((n) => n.title).sort()).toEqual(["회의", "회의 (충돌 사본)"]);
+    expect(await asMe.query(api.notes.getBody, { noteId: first })).toMatchObject({
+      doc: doc(paragraph(text("첫 시도 뒤에 더 쓴 것"))),
+    });
+  });
+
+  it("makes a 사본 of its own for each refused run of edits", async () => {
+    const { asMe } = await twoOwners();
+    const noteId = await myNote(asMe);
+    await savedElsewhere(asMe, noteId);
+
+    const one = await lateSave(asMe, noteId, doc(paragraph(text("탭 하나"))), "tab-1");
+    const two = await lateSave(asMe, noteId, doc(paragraph(text("탭 둘"))), "tab-2");
+
+    expect(one).not.toBe(two);
+  });
+
+  it("shows a 태스크 checkbox in the 사본 as the same 태스크, making no new one", async () => {
+    const { t, me, asMe } = await twoOwners();
+    const taskId = await seedTask(t, me, "장보기");
+    const noteId = await myNote(asMe);
+    await savedElsewhere(asMe, noteId);
+    const late = doc({
+      type: "taskList",
+      content: [
+        {
+          type: "taskItem",
+          attrs: { checked: false, taskId },
+          content: [paragraph(text("장보기"))],
+        },
+      ],
+    });
+
+    const copyId = await lateSave(asMe, noteId, late);
+
+    const body = await asMe.query(api.notes.getBody, { noteId: copyId });
+    expect(body.kind === "doc" && body.doc).toContain(`"taskId":"${taskId}"`);
+    const tasks = await t.run(async (ctx) => await ctx.db.query("tasks").collect());
+    expect(tasks.map((task) => task._id)).toEqual([taskId]);
+  });
+
+  it("makes a plain 노트 of a 데일리 노트's 사본, leaving the date to the 데일리 노트", async () => {
+    const { asMe } = await twoOwners();
+    const noteId = await asMe.mutation(api.dailyNotes.open, { date: "2026-12-14" });
+    await savedElsewhere(asMe, noteId);
+
+    const copyId = await lateSave(asMe, noteId, doc(paragraph(text("늦은 일기"))));
+
+    expect(await asMe.query(api.notes.get, { noteId: copyId })).toMatchObject({
+      title: "2026-12-14 (충돌 사본)",
+      isDailyNote: false,
+    });
+    expect(await asMe.mutation(api.dailyNotes.open, { date: "2026-12-14" })).toBe(noteId);
+  });
+
+  it("does not make a 사본 from a body it would refuse anyway", async () => {
+    const { t, asMe } = await twoOwners();
+    const noteId = await myNote(asMe);
+    await savedElsewhere(asMe, noteId);
+
+    await expect(lateSave(asMe, noteId, "[]")).rejects.toThrow(/not a document/);
+
+    const notes = await t.run(async (ctx) => await ctx.db.query("notes").collect());
+    expect(notes).toHaveLength(1);
+  });
+
+  it("does not reach another 소유자's 사본 through its key", async () => {
+    const { t, them, asMe } = await twoOwners();
+    const asThem = t.withIdentity(identityOf(them));
+    const mine = await myNote(asMe);
+    const theirs = (await asThem.mutation(api.notes.create, { title: "남의 노트" })) as Id<"notes">;
+    await savedElsewhere(asMe, mine);
+    await savedElsewhere(asThem, theirs);
+    const theirCopy = await lateSave(asThem, theirs, doc(paragraph(text("남의 사본"))), "same-key");
+
+    const myCopy = await lateSave(asMe, mine, doc(paragraph(text("내 사본"))), "same-key");
+
+    expect(myCopy).not.toBe(theirCopy);
+    expect(await asThem.query(api.notes.getBody, { noteId: theirCopy })).toMatchObject({
+      doc: doc(paragraph(text("남의 사본"))),
+    });
   });
 });

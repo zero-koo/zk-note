@@ -141,11 +141,19 @@ export const getBody = ownerQuery({
   },
 });
 
+/** What a 충돌 사본's title adds to the title of the 노트 it was refused from. */
+export const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
+
 /**
  * Save a 노트's body, if nobody else has since `baseVersion` — the version
- * the editor started from, 0 for a 노트 that has no body yet. A stale base
- * is not an error but an expected outcome (ADR-0014): nothing is written and
- * the answer says so.
+ * the editor started from, 0 for a 노트 that has no body yet.
+ *
+ * A stale base is not an error but an expected outcome (ADR-0014). The 노트
+ * keeps what was saved first, and the refused document goes into a 충돌
+ * 사본: a new 노트 in the same 폴더, whose id the answer carries. `saveKey`
+ * names the run of edits the document came from. The same key arriving
+ * again — a retry, or later edits on the same stale base — updates that
+ * 사본 rather than making another.
  *
  * The search text and `linkedNoteIds` are derived here from the document.
  * Links to anything that is not one of the 소유자's 노트 are left out.
@@ -155,43 +163,75 @@ export const saveBody = ownerMutation({
     noteId: v.id("notes"),
     baseVersion: v.number(),
     doc: v.string(),
+    saveKey: v.string(),
   },
   handler: async (
     ctx,
     args,
-  ): Promise<{ status: "saved" | "conflict"; version: number }> => {
+  ): Promise<
+    | { status: "saved"; version: number }
+    | { status: "conflict"; version: number; copyId: Id<"notes"> }
+  > => {
     const note = await getOwned(ctx, "notes", args.noteId);
     const body = await bodyOf(ctx, note._id);
     const current = body?.version ?? 0;
-    if (args.baseVersion !== current) return { status: "conflict", version: current };
-
-    const size = docBytes(args.doc);
-    if (size > BODY_MAX_BYTES) throw new Error("Note body is too large");
-    const parsed = parseDoc(args.doc);
-    const text = searchText(parsed, size);
-
-    const linked: Id<"notes">[] = [];
-    for (const id of docLinkIds(parsed)) {
-      const target = await findOwned(ctx, "notes", id);
-      if (target !== null) linked.push(target._id);
+    if (args.baseVersion === current) {
+      return { status: "saved", version: await writeBody(ctx, note._id, body, args.doc) };
     }
 
-    const version = current + 1;
-    if (body === null) {
-      await ctx.db.insert("noteBodies", {
+    const earlier = await ctx.db
+      .query("notes")
+      .withIndex("by_conflict_key", (q) =>
+        q.eq("userId", ctx.owner._id).eq("conflictKey", args.saveKey),
+      )
+      .unique();
+    const copyId =
+      earlier?._id ??
+      (await ctx.db.insert("notes", {
         userId: ctx.owner._id,
-        noteId: note._id,
-        doc: args.doc,
-        version,
-        text,
-      });
-    } else {
-      await ctx.db.patch(body._id, { doc: args.doc, version, text });
-    }
-    await ctx.db.patch(note._id, { linkedNoteIds: linked, updatedAt: Date.now() });
-    return { status: "saved", version };
+        title: note.title + CONFLICT_COPY_SUFFIX,
+        folderId: note.folderId,
+        tags: note.tags,
+        linkedNoteIds: [],
+        isDailyNote: false,
+        conflictKey: args.saveKey,
+        updatedAt: Date.now(),
+      }));
+    await writeBody(ctx, copyId, earlier && (await bodyOf(ctx, copyId)), args.doc);
+    return { status: "conflict", version: current, copyId };
   },
 });
+
+/**
+ * Write `doc` as the body of `noteId` at the version after `body`'s, with
+ * what is derived from it. Returns the new version.
+ */
+async function writeBody(
+  ctx: OwnerMutationCtx,
+  noteId: Id<"notes">,
+  body: Doc<"noteBodies"> | null,
+  doc: string,
+): Promise<number> {
+  const size = docBytes(doc);
+  if (size > BODY_MAX_BYTES) throw new Error("Note body is too large");
+  const parsed = parseDoc(doc);
+  const text = searchText(parsed, size);
+
+  const linked: Id<"notes">[] = [];
+  for (const id of docLinkIds(parsed)) {
+    const target = await findOwned(ctx, "notes", id);
+    if (target !== null) linked.push(target._id);
+  }
+
+  const version = (body?.version ?? 0) + 1;
+  if (body === null) {
+    await ctx.db.insert("noteBodies", { userId: ctx.owner._id, noteId, doc, version, text });
+  } else {
+    await ctx.db.patch(body._id, { doc, version, text });
+  }
+  await ctx.db.patch(noteId, { linkedNoteIds: linked, updatedAt: Date.now() });
+  return version;
+}
 
 /**
  * Delete a 노트 by ID. Its 태스크 outlive it (CONTEXT.md, ADR-0012): they
