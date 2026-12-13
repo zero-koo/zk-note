@@ -85,6 +85,9 @@ zk-note/
 ├── src-tauri/                     # ⭐ Tauri 데스크탑 셸 (Rust)
 │   ├── src/
 │   │   ├── main.rs                # 엔트리포인트
+│   │   ├── lib.rs                 # 플러그인 등록 + OAuth 리스너 커맨드
+│   │   ├── oauth_loopback.rs      # 데스크탑 OAuth 루프백 리스너 (ADR-0009)
+│   │   ├── navigation_guard.rs    # 메인 WebView 가 앱 밖으로 나가지 못하게 (ADR-0009)
 │   │   ├── menu.rs                # 앱 메뉴 정의
 │   │   ├── shortcuts.rs           # 전역 단축키 (Phase 2)
 │   │   └── commands.rs            # IPC 커맨드 (향후 터미널/FS 등)
@@ -97,6 +100,7 @@ zk-note/
 │   ├── schema.ts
 │   ├── auth.ts                    # Convex Auth 설정 + currentUser (ADR-0007)
 │   ├── auth.config.ts             # 배포가 신뢰할 JWT 발급자
+│   ├── authRedirect.ts            # 로그인 후 redirect 화이트리스트 (ADR-0009)
 │   ├── http.ts                    # /api/auth/* — Google 이 되돌아오는 곳
 │   ├── owner.ts                   # 소유자 module — 신원 해석은 여기 하나뿐 (ADR-0002)
 │   ├── notes.ts
@@ -341,16 +345,16 @@ Mark.create({
   시그니처(메뉴 핸들러·전역 단축키·내장 터미널, 그리고 양쪽 다 throw 하던
   `startOAuthFlow`, 웹 구현이 없던 `setWindowTitle`)는 모두 제거했다. 두 번째 어댑터가
   생기는 시점에 다시 넣는다.
-- **OAuth 는 돌아왔다 (#4, 2026-08-16).** `startOAuthFlow(authorizationUrl)` 이 그 자리다.
-  ADR-0004 가 "웹과 갈라지는 곳은 브라우저를 어떻게 여는가와 `?code=` 를 어디서 줍는가
-  두 군데뿐"이라고 적은 그 두 곳이 이 한 호출 뒤에 있다. 웹은 `null` 을 돌려준다 —
-  라이브러리가 이미 탭을 옮겼고 코드는 URL 로 돌아오므로 **호출부가 할 일이 없다는 완결된
-  답**이며, `checkForUpdate()` 가 웹에서 `null` 인 것과 같은 형태다. 커스텀 스킴 딥링크는
-  쓰지 않는다.
-- **`startOAuthFlow` 는 이 interface 에서 유일하게 한쪽만 구현된 멤버다.** 데스크탑은 #5 까지
-  명시적 에러로 거부한다. 위에서 지운 옛 스텁과 다른 점 두 가지가 이 예외의 근거다:
-  (1) 웹 구현이 임시가 아니라 영구적으로 옳은 답이고, (2) 호출부가 실재하며 양쪽 분기를
-  테스트가 태운다. 조용히 아무것도 하지 않는 대신 큰 소리로 실패하는 쪽을 골랐다.
+- **OAuth 는 돌아왔다 (#4, 2026-08-16).** ADR-0004 가 "웹과 갈라지는 곳은 브라우저가 어디로
+  돌아오는가와 `?code=` 를 누가 줍는가 두 군데뿐"이라고 적은 그 두 곳이 `beginOAuthFlow()` 뒤에
+  있다. 커스텀 스킴 딥링크는 쓰지 않는다.
+- **#5 에서 두 단계가 됐다 (2026-12-13, ADR-0009).** `beginOAuthFlow()` 가
+  `{ redirectTo, finish(url), cancel() }` 을 돌려준다. 처음의 `startOAuthFlow(url)` 한 호출로는
+  부족했다 — 돌아올 주소가 `signIn` **전에** 필요한데, 데스크탑에서 그 주소는 리스너를 열어야
+  생기는 포트다. 웹은 `redirectTo` 가 `/auth/callback`, `finish` 가 `null` 이다 — 라이브러리가
+  이미 탭을 옮겼고 코드는 URL 로 돌아오므로 **호출부가 할 일이 없다는 완결된 답**이며,
+  `checkForUpdate()` 가 웹에서 `null` 인 것과 같은 형태다. 이로써 이 interface 의 모든 멤버가
+  양쪽에 실제 구현을 갖는다.
 
 ### 런타임 분기
 
@@ -437,10 +441,13 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
   └── 미인증 → 로그인 화면 (SignInScreen)
         │
         ▼
-      Google 버튼 → signIn("google", { redirectTo: "/auth/callback" })
+      Google 버튼 → flow = platform.beginOAuthFlow()   ← 웹/데스크탑이 갈라지는 지점
+        │                                  (웹: /auth/callback, 데스크탑: 127.0.0.1:<port>/callback)
+        ▼
+      signIn("google", { redirectTo: flow.redirectTo })
         │
         ▼
-      platform.startOAuthFlow(redirect)   ← 웹/데스크탑이 갈라지는 유일한 지점
+      flow.finish(redirect)
         │
         ▼
       [플랫폼별 분기 — 8.2 / 8.3 참고]
@@ -460,7 +467,7 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
 표준 OAuth redirect 흐름. `signIn` 이 현재 탭을 Google 로 옮기고 → 배포가
 `convex.site/api/auth/callback/google` 에서 코드를 교환한 뒤 → `/auth/callback?code=…` 로
 되돌린다. `ConvexAuthProvider` 가 그 `code` 를 세션으로 바꾸고 URL 에서 지운다.
-`startOAuthFlow` 는 여기서 `null` 이다 — 브라우저가 이미 다 했다.
+`finish` 는 여기서 `null` 이다 — 브라우저가 이미 다 했다.
 
 ### 8.2.1 배포 준비 (레포 밖 작업, 한 번만)
 
@@ -487,15 +494,23 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
 > 근거와 미확인 항목은 `docs/adr/0004-desktop-oauth-uses-loopback-callback.md` 및
 > `docs/research/tauri-desktop-oauth-callback.md` 참고.
 
+> **구현됨 (2026-12-13, #5, ADR-0009)**: 리스너는 `tauri-plugin-oauth` 대신 자체 구현
+> (`src-tauri/src/oauth_loopback.rs`). 선택 근거는 ADR-0009.
+
 흐름:
 
 ```
-앱 → 임시 루프백 서버 기동 (Rust 측, 임의 포트)
-  → 시스템 기본 브라우저로 인증 URL 열기 (plugin-opener)
+beginOAuthFlow → invoke("start_oauth_listener")
+                 → Rust 가 127.0.0.1:0 에 바인드 (OS 가 포트 지정), 5분 기한
+  → signIn("google", { redirectTo: "http://127.0.0.1:<port>/callback" })
+      └ signIn 이 WebView 를 Google 로 옮기려 함 → navigation guard(Rust)가 거부
+  → finish: 시스템 기본 브라우저로 인증 URL 열기 (plugin-opener)
   → 사용자가 브라우저에서 로그인
-  → Convex가 http://127.0.0.1:<port>/callback?code=... 로 302
-  → Rust가 code 수신 → 이벤트로 프론트에 전달 → 서버 종료
-  → signIn(provider, { code }) 재호출 → 토큰이 Convex 클라이언트에 세팅
+  → Convex 가 redirect 화이트리스트(convex/authRedirect.ts)를 통과시켜
+    http://127.0.0.1:<port>/callback?code=... 로 302
+  → Rust 가 code 수신 → 브라우저에 완료 페이지 → 소켓 닫음
+    → "oauth-loopback" 이벤트로 프론트에 전달 → 앱 창을 앞으로
+  → signIn(undefined, { code }) → 토큰이 Convex 클라이언트에 세팅
 ```
 
 **반드시 지킬 것 세 가지** (상세는 ADR-0004):
@@ -511,8 +526,9 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
 
 - **`signIn` 이 스스로 현재 창을 옮긴다.** `navigator.product !== "ReactNative"` 이면
   `window.location.href` 를 직접 바꾼다(@convex-dev/auth 0.0.95 확인). Tauri WebView 가 여기
-  걸리면 `startOAuthFlow` 가 불리기도 전에 WKWebView 안에서 Google 화면이 열린다.
+  걸리면 `finish` 가 불리기도 전에 WKWebView 안에서 Google 화면이 열린다.
   **어댑터를 채우는 것만으로는 부족하고, 이 분기를 먼저 무력화해야 한다.**
+  → #5 는 `src-tauri/src/navigation_guard.rs` 로 메인 WebView 의 외부 `http(s)` 이동을 거부한다.
 - **되돌아온 코드를 상환할 때는 provider 를 넘기지 않는다.** 서버 구현이 `provider === null`
   일 때만 `params.code` 를 상환하고, provider 를 주면 새 흐름을 시작한다.
 
@@ -613,7 +629,7 @@ Convex content (마크다운) → HTML comment 제거 → .md 파일 다운로�
 3. **Daily Note 템플릿**: 사용자 정의 템플릿 저장 위치 (users.settings vs 별도 템플릿 테이블)
 4. **태스크 상세(detail) 에디터**: 별도 TipTap 인스턴스 vs 간단한 textarea
 5. **영구 오프라인(Phase 2)**: 직접 IndexedDB 캐시를 만들기보다 Convex 공식 sync 엔진(`curvilinear`) alpha 졸업 시점에 맞춰 채택. MVP는 미동기 버퍼 로컬 보존으로 한정(§9)
-6. ~~**Tauri OAuth 콜백 패턴**~~ → **해결됨 (2026-08-14, ADR-0004)**: 임시 루프백 서버(`http://127.0.0.1:<port>`). Tauri 딥링크가 macOS 런타임 등록 불가라 현 개발 흐름으로 검증 불가능한 것이 결정적. Google·RFC 8252도 데스크탑에 루프백을 권장
+6. ~~**Tauri OAuth 콜백 패턴**~~ → **해결됨 (2026-08-14, ADR-0004)**: 임시 루프백 서버(`http://127.0.0.1:<port>`). Tauri 딥링크가 macOS 런타임 등록 불가라 현 개발 흐름으로 검증 불가능한 것이 결정적. Google·RFC 8252도 데스크탑에 루프백을 권장. 구현체는 자체 구현으로 확정 (2026-12-13, ADR-0009)
 7. ~~**Convex × Tauri WebView 연결성**~~ → **해결됨 (2026-08-14, ADR-0001)**: 빌드된 앱의 `tauri://localhost` origin + 현행 CSP에서 WebSocket이 0.7초 만에 연결되고 약 4분간 재연결 0회로 유지됨. Convex는 WS 핸드셰이크에서 Origin을 검사하지 않음. **CSP 수정 불필요.** 측정 방법과 함정은 `docs/adr/0001-convex-websocket-over-tauri-webview.md` 참고
 11. ~~**노트 source of truth (A 마크다운 vs B `prosemirror-sync`)**~~ → **해결됨 (2026-08-14, ADR-0003)**: A 채택. 왕복 손실 0건 실측, B의 오프라인 미지원 제약이 로드맵과 충돌. 스키마·검색·Export는 현 설계 유지
 8. ~~**Tauri 자동 업데이트 호스팅**~~ → **해결됨 (2026-08-15, ADR-0006)**: **GitHub Releases**. 아티팩트와 manifest 가 같은 릴리스에 함께 올라가 둘이 어긋날 여지가 구조적으로 없는 것이 결정적. 엔드포인트는 버전 무관 고정 URL `releases/latest/download/latest.json`, 릴리스는 `v*` 태그 push 가 GitHub Actions 로 만든다. Convex Storage 는 채널을 앱 백엔드에 묶어 "독립 인프라" 전제가 깨져 기각
@@ -630,7 +646,7 @@ Convex content (마크다운) → HTML comment 제거 → .md 파일 다운로�
    - ~~Convex React Client WebSocket이 Tauri WebView(`tauri://localhost`)에서 실시간 구독을 유지하는가~~ → **유지된다 (2026-08-14, ADR-0001).** CSP 수정 불필요
    - ~~Start SPA 모드 prerender 산출물이 Tauri에서 라우팅 정상 동작 확인~~ → 확인됨. 빌드된 앱에서 SPA 셸이 뜨고 클라이언트 라우팅으로 딥링크 라우트까지 도달함
    - ~~Google OAuth 데스크탑 콜백 패턴 결정 (8.3)~~ → **루프백으로 확정 (2026-08-14, ADR-0004)**
-   - **남음** — 인증 토큰이 붙은 뒤에도 WS 동작이 같은지. 이번 측정은 미인증 상태로만 했다(ADR-0001 "뒤집어야 할 신호")
+   - **남음** — 인증 토큰이 붙은 뒤에도 WS 동작이 같은지. 이번 측정은 미인증 상태로만 했다(ADR-0001 "뒤집어야 할 신호"). 코드 경로 확인과 사람이 할 측정 절차는 ADR-0009 "인증 이후 Convex 연결"
 2. ~~**에디터 PoC**~~ — 완료 (2026-08-14, ADR-0003):
    - ~~노트 source of truth A/B 결정 (§10.1)~~ → **A 채택**
    - ~~`tiptap-markdown`이 커스텀 노드(TaskNode/WikiLink) 직렬화를 지원하는지, 마크다운 라운드트립 검증~~ → 16개 케이스 **내용 손실 0건**. 구현 시 지켜야 할 함정 4가지는 ADR-0003 참고

@@ -208,4 +208,5 @@ export function usePlatform(): PlatformAdapter {
   return adapter;
 }
 
-export type { PlatformAdapter } from "./types";
+export type { PlatformAdapter, OAuthFlow } from "./types";
+export { OAuthCancelledError } from "./types";

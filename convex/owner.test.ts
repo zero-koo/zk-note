@@ -216,6 +216,9 @@ describe("the wrapper is structural, not a convention", () => {
       // deployment trusts. In scope so that it cannot grow one unnoticed.
       "./auth.config.ts",
       "./auth.ts",
+      // authRedirect.ts declares no functions — it is the pure redirect
+      // whitelist auth.ts hands to Convex Auth (ADR-0004, issue #5).
+      "./authRedirect.ts",
       "./folders.ts",
       // http.ts mounts Convex Auth's routes and declares none of its own.
       "./http.ts",

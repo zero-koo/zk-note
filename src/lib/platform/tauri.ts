@@ -10,14 +10,48 @@
  * https://v2.tauri.app/security/capabilities/
  *
  * Required plugins:
- *   - `@tauri-apps/plugin-opener`  → capability: `core:opener`
+ *   - `@tauri-apps/plugin-opener`  → capability: `opener:default`
  *   - `@tauri-apps/plugin-dialog`  → capability: `dialog:allow-save`
  *   - `@tauri-apps/plugin-fs`      → capability: `fs:allow-write-binary-file`
  *   - `@tauri-apps/plugin-updater` → capability: `updater:default`
  *   - `@tauri-apps/plugin-process` → capability: `process:default`
  */
 
-import type { PlatformAdapter } from "./types";
+import {
+  OAuthCancelledError,
+  type OAuthFlow,
+  type PlatformAdapter,
+} from "./types";
+
+/** Must match `LOOPBACK_EVENT` in src-tauri/src/lib.rs. */
+export const LOOPBACK_EVENT = "oauth-loopback";
+
+/**
+ * Payload of {@link LOOPBACK_EVENT} — the serde shape of `LoopbackEvent` in
+ * src-tauri/src/lib.rs.
+ */
+export type LoopbackEvent =
+  | { kind: "code"; port: number; code: string }
+  | { kind: "failed"; port: number; reason: string }
+  | { kind: "timedOut"; port: number }
+  | { kind: "cancelled"; port: number };
+
+/**
+ * The return address the deployment's redirect whitelist accepts for desktop
+ * (convex/authRedirect.ts). The literal IP, not `localhost`: the Rust listener
+ * binds IPv4 only, and a name could resolve to `::1` first (RFC 8252 §8.3).
+ */
+export function loopbackRedirect(port: number): string {
+  return `http://127.0.0.1:${port}/callback`;
+}
+
+function describeFailure(
+  event: Extract<LoopbackEvent, { kind: "failed" | "timedOut" }>,
+): string {
+  return event.kind === "timedOut"
+    ? "브라우저에서 로그인이 끝나지 않아 기다리기를 멈췄습니다. 다시 시도하세요."
+    : `브라우저가 로그인 없이 돌아왔습니다 (${event.reason}).`;
+}
 
 export function createTauriAdapter(): PlatformAdapter {
   return {
@@ -25,7 +59,7 @@ export function createTauriAdapter(): PlatformAdapter {
 
     /**
      * Open a URL in the OS default browser.
-     * CAPABILITY: `core:opener` must be in the app's capability list.
+     * CAPABILITY: `opener:default` must be in the app's capability list.
      */
     async openExternal(url: string): Promise<void> {
       // NOTE: Requires `@tauri-apps/plugin-opener` to be registered in Rust.
@@ -34,32 +68,72 @@ export function createTauriAdapter(): PlatformAdapter {
     },
 
     /**
-     * NOT IMPLEMENTED — issue #5. Rejects loudly rather than opening anything.
+     * Desktop sign-in through a loopback listener (ADR-0004, ADR-0009).
      *
-     * The desktop flow is settled (ADR-0004): open the authorization URL in the
-     * system browser with `openExternal`, run a temporary loopback listener in
-     * Rust, and resolve with the `code` it receives. What is missing is the
-     * Rust half, and half a flow is worse than none — the browser would be left
-     * holding a code with nowhere to deliver it.
+     * 1. Rust opens `127.0.0.1:<port>` (`start_oauth_listener`) and we
+     *    subscribe to its result *before* anything can produce one.
+     * 2. The caller passes `redirectTo` to `signIn`. `signIn` then tries to
+     *    navigate this WebView to Google itself; the navigation guard in
+     *    `src-tauri/src/navigation_guard.rs` refuses that, so the window stays
+     *    put (ADR-0007's first trap).
+     * 3. `finish` opens the authorization URL in the *system* browser and waits
+     *    for the listener's event. Rust closes the socket before emitting, and
+     *    brings the window forward when a code arrives.
      *
-     * TWO THINGS #5 MUST HANDLE, both found while implementing the web side:
+     * The WebView never talks to the listener over HTTP — the result arrives
+     * as a Tauri event — so the CSP keeps `http:` closed.
      *
-     *  1. `signIn` navigates the current window itself unless
-     *     `navigator.product === "ReactNative"` (verified in
-     *     @convex-dev/auth 0.0.95, react/client.js). Inside the WebView that is
-     *     the `disallowed_useragent` failure ADR-0004 forbids, and it happens
-     *     *before* this method is ever called. Filling this method in is not
-     *     enough on its own; that branch has to be defused first.
-     *  2. `callbacks.redirect` in convex/auth.ts still has to be overridden to
-     *     accept `http://127.0.0.1:<any port>` — as a whitelist and nothing
-     *     looser, because it is an open-redirect surface.
+     * CAPABILITIES: app commands need no grant; `core:default` covers event
+     * listening; `opener:default` covers `openUrl` for https.
      */
-    async startOAuthFlow(): Promise<string | null> {
-      throw new Error(
-        "startOAuthFlow is not implemented on desktop yet (issue #5): the " +
-          "loopback listener that receives the OAuth code does not exist. " +
-          "See ADR-0004 and the notes on this method.",
+    async beginOAuthFlow(): Promise<OAuthFlow> {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const { listen } = await import("@tauri-apps/api/event");
+
+      const port = await invoke<number>("start_oauth_listener");
+
+      let settle!: { resolve(code: string): void; reject(err: Error): void };
+      const outcome = new Promise<string>((resolve, reject) => {
+        settle = { resolve, reject };
+      });
+      // `cancel` can reject before anyone awaits `finish`; that must not
+      // surface as an unhandled rejection.
+      outcome.catch(() => {});
+
+      let unlisten: (() => void) | null = await listen<LoopbackEvent>(
+        LOOPBACK_EVENT,
+        (event) => {
+          const result = event.payload;
+          // A replaced flow's listener reports too (as cancelled); not ours.
+          if (result.port !== port) return;
+          release();
+          if (result.kind === "code") settle.resolve(result.code);
+          else if (result.kind === "cancelled") settle.reject(new OAuthCancelledError());
+          else settle.reject(new Error(describeFailure(result)));
+        },
       );
+
+      function release(): void {
+        unlisten?.();
+        unlisten = null;
+      }
+
+      return {
+        redirectTo: loopbackRedirect(port),
+
+        async finish(authorizationUrl: URL): Promise<string> {
+          const { openUrl } = await import("@tauri-apps/plugin-opener");
+          await openUrl(authorizationUrl.toString());
+          return await outcome;
+        },
+
+        cancel(): void {
+          if (unlisten === null) return; // already settled
+          release();
+          settle.reject(new OAuthCancelledError());
+          void invoke("cancel_oauth_listener", { port }).catch(() => {});
+        },
+      };
     },
 
     /**

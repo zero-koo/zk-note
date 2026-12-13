@@ -91,10 +91,12 @@ Google Identity Services 가 주는 ID 토큰은 유효기간이 한 시간이�
 - **`callbacks.redirect` 재정의가 아직 없다.** ADR-0004 는 데스크탑 루프백을 위해 이것을
   요구하지만, 이 티켓은 웹 전용이고 그 재정의는 open redirect 표면이다. 쓰이지 않는 훅으로
   미리 열어 두는 대신, 화이트리스트와 그것을 고정하는 테스트가 함께 오는 #5 로 미뤘다.
+  → **#5 에서 들어왔다 (ADR-0009):** `convex/authRedirect.ts` + 거부 사례 테스트.
 - **`signIn` 은 `navigator.product !== "ReactNative"` 일 때 스스로 `window.location.href` 를
   바꾼다** (0.0.95 `react/client.js` 에서 확인). Tauri WebView 는 여기에 걸려 WKWebView 안에서
   Google 로그인 화면을 열고 `disallowed_useragent` 를 맞는다 — ADR-0004 가 금지한 바로 그것이다.
   **#5 는 어댑터를 채우는 것만으로 끝나지 않는다.** 이 분기를 먼저 무력화해야 한다.
+  → **#5 에서 Rust 의 navigation guard 가 그 이동을 거부한다 (ADR-0009).**
 - **`{ code }` 교환은 provider 를 넘기지 않아야만 동작한다.** 서버 구현이 `provider === null`
   일 때만 코드를 상환하고, provider 를 주면 새 흐름을 시작한다. 그런데 공개 타입은
   `provider: string` 이라 `SignInScreen` 에 캐스트가 하나 있다. 라이브러리 타입의 구멍이다.
@@ -105,7 +107,7 @@ Google Identity Services 가 주는 ID 토큰은 유효기간이 한 시간이�
 ## 확인하지 못한 것
 
 - **인증 상태에서의 Convex WebSocket 동작.** ADR-0001·ADR-0004 가 남긴 같은 숙제가 그대로다.
-  토큰이 붙은 뒤의 재연결·갱신은 아직 측정하지 않았다.
+  토큰이 붙은 뒤의 재연결·갱신은 아직 측정하지 않았다. 코드 경로와 측정 절차는 ADR-0009.
 - **`npx @convex-dev/auth` 가 SITE_URL 을 어떤 값으로 쓰는지.** 이 앱의 dev 서버는 3000 번인데
   (vite.config.ts, `strictPort`) 도구는 Vite 기본값 5173 을 가정할 수 있다. 설정 후 값을
   확인할 것.

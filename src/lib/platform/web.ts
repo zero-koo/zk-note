@@ -3,7 +3,10 @@
  * Imported lazily by `index.tsx` when `window.__TAURI__` is absent.
  */
 
-import type { PlatformAdapter } from "./types";
+import type { OAuthFlow, PlatformAdapter } from "./types";
+
+/** Where the deployment sends the browser back to after Google (routes/auth/callback.tsx). */
+export const WEB_RETURN_TO = "/auth/callback";
 
 export function createWebAdapter(): PlatformAdapter {
   return {
@@ -15,17 +18,25 @@ export function createWebAdapter(): PlatformAdapter {
     },
 
     /**
-     * Nothing to do: `signIn` already pointed this tab at Google, and the
-     * authorization code returns as `?code=` on the next load, where
-     * `ConvexAuthProvider` consumes it before the app ever renders.
+     * The browser's whole side of ADR-0004's two-way split.
      *
-     * So this is the browser's whole side of ADR-0004's two-way split, and
-     * `null` is a complete answer rather than a placeholder — the caller has
-     * no follow-up to make. Doing anything with `authorizationUrl` here would
-     * open a *second* copy of the login screen.
+     * `redirectTo` is relative on purpose: Convex Auth resolves a leading-slash
+     * path against the deployment's `SITE_URL`, so it works unchanged across
+     * local dev and any deployed origin and cannot point off-site.
+     *
+     * `finish` has nothing to do: `signIn` already pointed this tab at Google,
+     * and the code returns as `?code=` on the next load, where
+     * `ConvexAuthProvider` consumes it before the app renders. Doing anything
+     * with the URL here would open a *second* copy of the login screen.
      */
-    async startOAuthFlow(): Promise<null> {
-      return null;
+    async beginOAuthFlow(): Promise<OAuthFlow> {
+      return {
+        redirectTo: WEB_RETURN_TO,
+        async finish(): Promise<null> {
+          return null;
+        },
+        cancel(): void {},
+      };
     },
 
     /**
