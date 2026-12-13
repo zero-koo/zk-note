@@ -1,6 +1,6 @@
 # ZK-Note 디자인 시안 (2026-12-14)
 
-> **결정 (2026-12-14, 오너):** C 기본형의 시각 언어 + A 의 레이아웃(상단 GNB 없음, 사이드바 + 에디터 + 탭 없이 쌓은 우측 패널), 다크는 OS 추종.
+> **결정 (2026-12-14, 오너):** C 기본형의 시각 언어 + A 의 레이아웃(상단 GNB 없음, 사이드바 + 에디터 + 탭 없이 쌓은 우측 패널), 다크는 OS 추종. primary 는 **blue**(#2563EB / 다크 #60A5FA, 아래 변형 비교에서 오너가 고름).
 > 이 조합이 **`d-final/`** 이고, 디자인 기준은 루트 `DESIGN.md` 다. 아래 A·B·C 는 비교 기록으로 남긴다.
 
 앱 전체의 시각 방향 3안. 오너가 하나를 고르면 그 안이 DESIGN.md 와 이후 UI 티켓의 기준이 된다.
@@ -78,12 +78,12 @@ cd design/comps && python3 -m http.server 8765
 
 ## primary 색 변형 (2026-12-14, 오너 요청)
 
-d-final 의 레이아웃·글꼴·나머지 토큰은 그대로 두고 primary 계열(`--color-accent` 면, `--color-accent-fg` 글자, `--color-accent-subtle` 워시, `--color-selection`, 면 위 글리프 `--color-on-accent`)만 바꾼 변형. `d-final/primary.css`, 보기: `http://localhost:8765/d-final/?primary=teal` (`&theme=dark`, `&screen=tasks`). DESIGN.md 는 오너가 고른 뒤에 바꾼다.
+d-final 의 레이아웃·글꼴·나머지 토큰은 그대로 두고 primary 계열(`--color-accent` 면, `--color-accent-fg` 글자, `--color-accent-subtle` 워시, `--color-selection`, 면 위 글리프 `--color-on-accent`)만 바꾼 변형. `d-final/primary.css`, 보기: `http://localhost:8765/d-final/?primary=teal` (`&theme=dark`, `&screen=tasks`). **오너가 blue 를 골랐다** — d-final 기본값과 DESIGN.md 를 blue 로 바꿨고, 처음 기준이던 indigo 는 `?primary=indigo` 로 남겼다.
 
 | 변형 | accent (라이트 / 다크) | 글자 accent-fg | 워시 | 인상 |
 |---|---|---|---|---|
-| indigo (지금) | #5B57D9 / #8B88F5 | #4743C2 / #A9A7FA | #EEEDFC / #2A2950 | 차분하고 "앱" 같은 보라기 도는 파랑 |
-| blue | #2563EB / #60A5FA | #1D4FD8 / #93C2FD | #E8F0FE / #172B4D | 가장 익숙하다. 링크가 곧바로 링크로 읽힌다 |
+| indigo (처음 기준) | #5B57D9 / #8B88F5 | #4743C2 / #A9A7FA | #EEEDFC / #2A2950 | 차분하고 "앱" 같은 보라기 도는 파랑 |
+| **blue (채택)** | #2563EB / #60A5FA | #1D4FD8 / #93C2FD | #E8F0FE / #172B4D | 가장 익숙하다. 링크가 곧바로 링크로 읽힌다 |
 | teal | #0D8A7E / #2CC4B2 | #0A6F66 / #5FDCCB | #E0F3F0 / #11332F | 차분하고 산뜻하다. 완료가 "끝냄"으로 읽힌다. 표의 성공 초록과 가깝다 |
 | amber | #B45F06 / #F0A23B | #8F4A04 / #F7BD6E | #FCF0E0 / #3A2810 | 따뜻하고 문구류 같다. 지난 기한 경고 오렌지와 겹쳐 "오늘"과 "지남"이 헷갈린다 |
 | rose | #D23A6A / #F2709A | #AF2853 / #F7A2BE | #FCE8EF / #3D1A27 | 개성이 가장 세다. 완료 체크가 경고처럼 보일 수 있다 |

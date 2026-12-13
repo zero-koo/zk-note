@@ -1,5 +1,5 @@
 @import "../base.css";
-/* D · 확정안 — C 기본형의 시각 언어(중립 회색 + 인디고, Pretendard) + A 의 레이아웃
+/* D · 확정안 — C 기본형의 시각 언어(중립 회색 + 블루, Pretendard) + A 의 레이아웃
    (상단 GNB 없음, 사이드바 + 에디터 + 세로로 쌓은 우측 패널). 다크는 OS 를 따른다.
    토큰은 DESIGN.md 와 같은 이름이며 light-dark() 한 줄로 두 테마를 정한다(src/styles/globals.css 방식). */
 :root {
@@ -15,14 +15,15 @@
   --color-border-strong: light-dark(#DCDDE1, #33353C);
   --color-hover:         light-dark(#EFEFF2, #24252B);
   --color-selected:      light-dark(#E8E8EC, #2B2C33);
-  --color-accent:        light-dark(#5B57D9, #8B88F5);
-  --color-accent-fg:     light-dark(#4743C2, #A9A7FA);
-  --color-accent-subtle: light-dark(#EEEDFC, #2A2950);
+  --color-accent:        light-dark(#2563EB, #60A5FA);
+  --color-accent-fg:     light-dark(#1D4FD8, #93C2FD);
+  --color-accent-subtle: light-dark(#E8F0FE, #172B4D);
+  --color-on-accent:     light-dark(#FFFFFF, #0B1220); /* 블루 면 위 체크·글자 */
   --color-warning:       light-dark(#C2410C, #F59E6B);
   --color-success:       light-dark(#15803D, #6EE7A0);
   --color-danger:        light-dark(#DC2626, #F87171);
   --color-code-bg:       light-dark(#F4F4F6, #212228);
-  --color-selection:     light-dark(#DAD8FA, #3B3A78);
+  --color-selection:     light-dark(#C9DBFD, #1E3A6E);
   --color-syntax-keyword: light-dark(#B4235A, #F38BB3);
   --color-syntax-string:  light-dark(#0F7B6C, #5FD3C0);
 
@@ -59,7 +60,7 @@ html[data-screen="tasks"] .primary .tasks-link { background: var(--color-selecte
 .sec-h { color: var(--color-subtle); }
 .me { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 16px; border-top: 1px solid var(--color-border); font-size: 13px; color: var(--color-muted); }
 .me span:nth-child(2) { flex: 1; }
-.avatar { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent); color: #fff; font-weight: 700; font-size: 11px; }
+.avatar { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent); color: var(--color-on-accent); font-weight: 700; font-size: 11px; }
 .iconbtn:hover { background: var(--color-hover); }
 .iconbtn[aria-pressed="true"] { color: var(--color-foreground); background: var(--color-selected); }
 
@@ -81,7 +82,7 @@ html[data-screen="tasks"] .primary .tasks-link { background: var(--color-selecte
 .wiki-link[data-link-state="broken"] { background: none; color: var(--color-danger); text-decoration: line-through; }
 
 /* 체크박스 3상태 */
-.cb { border: 1.5px solid var(--color-border-strong); border-radius: 4px; color: #fff; background: var(--color-canvas); }
+.cb { border: 1.5px solid var(--color-border-strong); border-radius: 4px; color: var(--color-on-accent); background: var(--color-canvas); }
 .cb.xs { border-radius: 3px; }
 .cb[data-status="done"] { background: var(--color-accent); border-color: var(--color-accent); }
 .cb[data-status="in_progress"] { border-color: var(--color-accent); }
