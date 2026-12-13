@@ -98,6 +98,7 @@ export default defineSchema({
       v.literal("done"),
     ),
     detail: v.optional(v.string()), // markdown (toggle detail content)
+    detailFolded: v.optional(v.boolean()), // detail hidden under its line (ADR-0013)
     dueDate: v.optional(v.string()), // YYYY-MM-DD
     tags: v.array(v.string()),
     linkedNoteId: v.optional(v.id("notes")), // note reference

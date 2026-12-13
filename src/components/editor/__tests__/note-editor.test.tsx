@@ -65,7 +65,10 @@ interface Backend {
   /** searchTitles' answer, whatever the query. */
   candidates?: Array<{ _id: string; title: string }>;
   /** tasks.lookup's answer: the 소유자's 태스크 by id. */
-  tasks?: Record<string, { title: string; status: "todo" | "in_progress" | "done"; detail?: string }>;
+  tasks?: Record<
+    string,
+    { title: string; status: "todo" | "in_progress" | "done"; detail?: string; detailFolded?: boolean }
+  >;
 }
 
 /** BODY's checkbox is a 태스크 the backend knows, unless a test says otherwise. */
@@ -700,5 +703,77 @@ describe("태스크", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(savedContent()?.trimEnd()).toBe("- [ ] 장보기 <!-- task:abc123 -->");
+  });
+
+  describe("folding a 태스크's detail", () => {
+    const LONG = "- [ ] 장보기 <!-- task:abc123 -->\n\n  우유와 빵";
+    const withDetail = (detailFolded: boolean) => ({
+      tasks: { abc123: { title: "장보기", status: "todo" as const, detail: "우유와 빵", detailFolded } },
+    });
+    const item = (root: HTMLElement) => root.querySelector('li[data-task-id="abc123"]')!;
+
+    it("folds the detail away under its checkbox, for every view of the 태스크", async () => {
+      serve(note(LONG), withDetail(false));
+      render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const root = await screen.findByLabelText("노트 본문");
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      fireEvent.click(screen.getByRole("button", { name: "상세 접기" }));
+
+      expect(item(root).hasAttribute("data-folded")).toBe(true);
+      expect(screen.getByRole("button", { name: "상세 펼치기" }).getAttribute("aria-expanded")).toBe("false");
+      expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detailFolded: true });
+      // Folding hides the detail; the 노트 still holds it.
+      const editor = await editorInstance();
+      expect(getMarkdown(editor)).toContain("우유와 빵");
+    });
+
+    it("opens a 노트 with a 태스크 folded the way the 태스크 was left", async () => {
+      serve(note(LONG), withDetail(true));
+      render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const root = await screen.findByLabelText("노트 본문");
+
+      await vi.waitFor(() => expect(item(root).hasAttribute("data-folded")).toBe(true));
+      fireEvent.click(screen.getByRole("button", { name: "상세 펼치기" }));
+
+      expect(item(root).hasAttribute("data-folded")).toBe(false);
+      expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detailFolded: false });
+    });
+
+    it("puts a new checkbox after a folded one, leaving its detail where it was", async () => {
+      serve(note(LONG), withDetail(true));
+      render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const root = await screen.findByLabelText("노트 본문");
+      const editor = await editorInstance();
+      await vi.waitFor(() => expect(item(root).hasAttribute("data-folded")).toBe(true));
+
+      act(() => {
+        editor.chain().focus().setTextSelection(endOf(editor, "장보기")).run();
+      });
+      fireEvent.keyDown(editor.view.dom, { key: "Enter" });
+      act(() => {
+        editor.commands.insertContent("빨래");
+      });
+
+      expect(getMarkdown(editor)).toMatch(
+        /^- \[ \] 장보기 <!-- task:abc123 -->\n\n\s+우유와 빵\n\n- \[ \] 빨래/,
+      );
+    });
+
+    it("starts a detail under a checkbox that has none, and sends what is written there", async () => {
+      serve(note(BODY));
+      render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const editor = await editorInstance();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      fireEvent.click(screen.getByRole("button", { name: "상세 쓰기" }));
+      act(() => {
+        editor.commands.insertContent("우유");
+      });
+      await act(() => vi.advanceTimersByTimeAsync(500));
+
+      expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detail: "우유" });
+      expect(savedContent()).toMatch(/<!-- task:abc123 -->\n\n\s+우유/);
+    });
   });
 });
