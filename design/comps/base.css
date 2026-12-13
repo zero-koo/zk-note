@@ -113,7 +113,7 @@ html[data-screen="tasks"] .work { grid-template-columns: 1fr; }
 .mini li { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; }
 .blinks li + li { margin-top: 12px; }
 .blinks a { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
-.blinks p { margin: 3px 0 0 22px; font-size: 12.5px; line-height: 1.5; }
+.blinks p { margin: 3px 0 0 22px; font-size: 13px; line-height: 1.5; }
 .outline li a { display: block; padding: 3px 8px; font-size: 13px; border-radius: 4px; }
 .outline li.l3 a { padding-left: 22px; }
 
