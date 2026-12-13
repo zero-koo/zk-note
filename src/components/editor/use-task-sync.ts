@@ -16,13 +16,15 @@ import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import { detailCodec } from "~/lib/editor/task-detail";
-import { showFolded, type TaskFoldStorage } from "~/lib/editor/task-fold";
+import { showFolded } from "~/lib/editor/task-fold";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
   checkboxes,
   planTaskSync,
+  settle as settleValue,
   taskIds,
   type Agreed,
+  type Side,
   type KnownTask,
 } from "~/lib/editor/task-sync";
 
@@ -158,26 +160,12 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
 
   useEffect(() => {
     if (!editor) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        // Changing a checkbox mid-composition breaks the IME's input.
-        if (editor.view.composing) schedule();
-        else sync.current(editor);
-      }, TASK_SYNC_DELAY_MS);
-    };
     const trackIds = () => setIdKey(JSON.stringify(taskIds(editor.state.doc)));
-    const onUpdate = ({ transaction }: { transaction: Transaction }) => {
-      trackIds();
-      if (!transaction.getMeta(OWN_CHANGE)) schedule();
-    };
     // Opening plans once, from the effect below.
     trackIds();
-    editor.on("update", onUpdate);
+    const stop = whenTypingPauses(editor, OWN_CHANGE, () => sync.current(editor), trackIds);
     return () => {
-      clearTimeout(timer);
-      editor.off("update", onUpdate);
+      stop();
       sync.current(editor, true);
       closed.current = true;
     };
@@ -187,21 +175,67 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
     if (editor && !editor.view.composing) sync.current(editor);
   }, [editor, known]);
 
-  // Folding is the 태스크's too (ADR-0013): shown as the backend has it, and
-  // a fold here goes to the 태스크 so every view of it folds.
+  // Folding is the 태스크's too (ADR-0013), settled like its other values:
+  // a fold made here is not undone by an answer that predates it.
+  const folds = useRef(new Map<string, Side<boolean>>());
+  const showFolds = useRef(() => {});
+  showFolds.current = () => {
+    if (!editor) return;
+    const ids: string[] = [];
+    for (const { taskId, task } of answer ?? []) {
+      if (!task) continue;
+      const last = folds.current.get(taskId);
+      const shown = last ? settleValue(undefined, task.detailFolded, last).shown : task.detailFolded;
+      folds.current.set(taskId, { server: task.detailFolded, doc: shown });
+      if (shown) ids.push(taskId);
+    }
+    showFolded(editor, ids);
+  };
   useEffect(() => {
     if (!editor) return;
-    const storage = (editor.storage as unknown as { taskFold?: TaskFoldStorage }).taskFold;
-    if (!storage) return;
-    storage.onFold = (taskId, folded) => {
+    editor.storage.taskFold.onFold = (taskId, folded) => {
       const task = known.get(taskId);
-      if (task) void updateTask({ taskId: task.id, detailFolded: folded });
+      if (!task) return;
+      const server = folds.current.get(taskId)?.server ?? !folded;
+      folds.current.set(taskId, { server, doc: folded });
+      updateTask({ taskId: task.id, detailFolded: folded }).catch(() => {
+        folds.current.delete(taskId);
+        showFolds.current();
+      });
     };
-    showFolded(
-      editor,
-      (answer ?? []).flatMap(({ taskId, task }) => (task?.detailFolded ? [taskId] : [])),
-    );
+    showFolds.current();
   }, [editor, answer, known, updateTask]);
+}
+
+/**
+ * Run `sync` once typing pauses, waiting out IME composition: changing the
+ * document mid-composition breaks the IME's input. Changes tagged `ownChange`
+ * were made by a sync and do not schedule one. Returns a function that stops
+ * listening.
+ */
+export function whenTypingPauses(
+  editor: Editor,
+  ownChange: string,
+  sync: () => void,
+  onEveryUpdate: () => void = () => {},
+): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (editor.view.composing) schedule();
+      else sync();
+    }, TASK_SYNC_DELAY_MS);
+  };
+  const onUpdate = ({ transaction }: { transaction: Transaction }) => {
+    onEveryUpdate();
+    if (!transaction.getMeta(ownChange)) schedule();
+  };
+  editor.on("update", onUpdate);
+  return () => {
+    clearTimeout(timer);
+    editor.off("update", onUpdate);
+  };
 }
 
 function dispatchOwn(editor: Editor, tr: Transaction): void {

@@ -760,6 +760,48 @@ describe("태스크", () => {
       );
     });
 
+    it("splits a folded checkbox's line without moving its detail", async () => {
+      serve(note(LONG), withDetail(true));
+      render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const root = await screen.findByLabelText("노트 본문");
+      const editor = await editorInstance();
+      await vi.waitFor(() => expect(item(root).hasAttribute("data-folded")).toBe(true));
+
+      act(() => {
+        editor.chain().focus().setTextSelection(endOf(editor, "장보기") - 1).run();
+      });
+      fireEvent.keyDown(editor.view.dom, { key: "Enter" });
+
+      expect(getMarkdown(editor)).toMatch(
+        /^- \[ \] 장보 <!-- task:abc123 -->\n\n\s+우유와 빵\n\n- \[ \] 기/,
+      );
+    });
+
+    it("shows the 태스크 unfolded again when folding could not be sent", async () => {
+      serve(note(LONG), withDetail(false));
+      renameTask.mockRejectedValueOnce(new Error("offline"));
+      render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const root = await screen.findByLabelText("노트 본문");
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      fireEvent.click(screen.getByRole("button", { name: "상세 접기" }));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      expect(item(root).hasAttribute("data-folded")).toBe(false);
+    });
+
+    it("has nothing to fold under an empty line", async () => {
+      serve(note(BODY));
+      render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      await editorInstance();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      fireEvent.click(screen.getByRole("button", { name: "상세 쓰기" }));
+
+      expect(screen.getByRole("button", { name: "상세 쓰기" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "상세 접기" })).toBeNull();
+    });
+
     it("starts a detail under a checkbox that has none, and sends what is written there", async () => {
       serve(note(BODY));
       render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);

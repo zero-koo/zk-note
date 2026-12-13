@@ -190,7 +190,7 @@ export function planTaskSync(
       const title = settle(
         group.find((c) => c.title !== "" && c.title !== last.doc.title)?.title,
         server.title,
-        { server: last.server.title, doc: last.doc.title },
+        side(last, "title"),
       );
       shown.title = title.shown;
       if (title.send) steps.push({ kind: "rename", taskId: task.id, title: title.shown });
@@ -198,7 +198,7 @@ export function planTaskSync(
       const done = settle(
         group.find((c) => c.checked !== last.doc.done)?.checked,
         server.done,
-        { server: last.server.done, doc: last.doc.done },
+        side(last, "done"),
       );
       shown.done = done.shown;
       if (done.send) steps.push({ kind: "setDone", taskId: task.id, done: done.shown });
@@ -206,7 +206,7 @@ export function planTaskSync(
       const detail = settle(
         group.find((c) => c.detail !== last.doc.detail)?.detail,
         server.detail,
-        { server: last.server.detail, doc: last.doc.detail },
+        side(last, "detail"),
       );
       shown.detail = detail.shown;
       if (detail.send) steps.push({ kind: "setDetail", taskId: task.id, detail: detail.shown });
@@ -225,6 +225,10 @@ export function planTaskSync(
     nextAgreed.set(task.id, { server, doc: shown });
   }
   return { steps, agreed: nextAgreed };
+}
+
+function side<K extends keyof TaskFace>(agreed: Agreed, key: K): Side<TaskFace[K]> {
+  return { server: agreed.server[key], doc: agreed.doc[key] };
 }
 
 /** One value of a 태스크 as a view and the backend last agreed on it. */
