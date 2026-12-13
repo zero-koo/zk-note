@@ -13,6 +13,7 @@ import { getFunctionName } from "convex/server";
 import { TaskList } from "../TaskList";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
+import * as h from "~/lib/editor/__tests__/html";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -28,9 +29,9 @@ vi.mock("@tanstack/react-router", () => ({
 
 const headless = new HeadlessEditor({ extensions: noteExtensions(), content: "" });
 
-/** A detail as `tasks.detail` stores it, written as markdown. */
-function detailOf(markdown: string): string {
-  headless.commands.setContent(markdown);
+/** A detail as `tasks.detail` stores it: one paragraph of text, or the blocks `html` holds. */
+function detailOf(html: string): string {
+  headless.commands.setContent(html.startsWith("<") ? html : `<p>${html}</p>`);
   return detailCodec(headless).write(headless.state.doc.content);
 }
 
@@ -163,7 +164,7 @@ describe("<TaskList />", () => {
     const { rerender } = render(<TaskList />);
     const editor = await openDetail("장보기");
 
-    shoppingDetail = detailOf("우유와 **빵**");
+    shoppingDetail = detailOf("<p>우유와 <strong>빵</strong></p>");
     rerender(<TaskList />);
 
     expect(editor.getHTML()).toContain("<strong>빵</strong>");
@@ -183,7 +184,7 @@ describe("<TaskList />", () => {
   });
 
   it("shows a checkbox in the detail as its own 태스크, and sends the detail holding only its reference", async () => {
-    shoppingDetail = detailOf("우유\n\n- [ ] <!-- task:c -->");
+    shoppingDetail = detailOf("<p>우유</p>" + h.tasks(h.task("", { id: "c" })));
     referred = { c: { title: "빵 사기", status: "done" } };
     render(<TaskList />);
     const editor = await openDetail("장보기");
@@ -199,23 +200,7 @@ describe("<TaskList />", () => {
 
     expect(updateTask).toHaveBeenCalledWith({
       taskId: "t1",
-      detail: detailOf("저지방 우유\n\n- [ ] <!-- task:c -->"),
+      detail: detailOf("<p>저지방 우유</p>" + h.tasks(h.task("", { id: "c" }))),
     });
-  });
-
-  it("stores a detail still in markdown as JSON when it is opened, losing nothing", async () => {
-    shoppingDetail = "우유와 **빵**\n\n- [ ] 빵 사기 <!-- task:c -->";
-    referred = { c: { title: "빵 사기", status: "todo" } };
-    render(<TaskList />);
-    const editor = await openDetail("장보기");
-    await act(() => vi.advanceTimersByTimeAsync(0));
-
-    expect(updateTask).toHaveBeenCalledTimes(1);
-    expect(updateTask).toHaveBeenCalledWith({
-      taskId: "t1",
-      detail: detailOf("우유와 **빵**\n\n- [ ] 빵 사기 <!-- task:c -->"),
-    });
-    expect(editor.getHTML()).toContain("<strong>빵</strong>");
-    expect(editor.getText()).toContain("빵 사기");
   });
 });

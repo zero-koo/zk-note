@@ -37,7 +37,7 @@ describe("notes.saveBody", () => {
 
     const body = await asMe.query(api.notes.getBody, { noteId });
 
-    expect(body).toMatchObject({ kind: "doc", version: 1 });
+    expect(body).toMatchObject({ version: 1 });
   });
 
   it("saves the document as a string and raises the version", async () => {
@@ -49,7 +49,6 @@ describe("notes.saveBody", () => {
 
     expect(result).toEqual({ status: "saved", version: 2 });
     expect(await asMe.query(api.notes.getBody, { noteId })).toEqual({
-      kind: "doc",
       doc: deep,
       version: 2,
     });
@@ -150,7 +149,7 @@ describe("notes.saveBody", () => {
     const theirs = await seedNote(t, them);
 
     await expect(
-      asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId: theirs, baseVersion: 0, doc: doc() }),
+      asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId: theirs, baseVersion: 1, doc: doc() }),
     ).rejects.toThrow(/not found or not owned/i);
   });
 
@@ -168,7 +167,7 @@ describe("notes.search", () => {
   it("finds a 노트 by its body text and by a link's name, only the 소유자's", async () => {
     const { t, asMe, them } = await twoOwners();
     const noteId = await myNote(asMe);
-    await seedNote(t, them, { content: "비밀" });
+    await seedNote(t, them, { text: "비밀" });
     await asMe.mutation(api.notes.saveBody, {
       saveKey: "k",
       noteId,
@@ -217,55 +216,6 @@ describe("노트 bodies stay out of lists", () => {
   });
 });
 
-describe("moving a markdown 노트 over (ADR-0014)", () => {
-  it("serves the markdown of a 노트 with no body, then the document once it is saved at version 0", async () => {
-    const { t, me, asMe } = await twoOwners();
-    const noteId = await seedNote(t, me, { title: "옛 노트", content: "# 옛 본문" });
-
-    expect(await asMe.query(api.notes.getBody, { noteId })).toEqual({
-      kind: "markdown",
-      markdown: "# 옛 본문",
-    });
-
-    const moved = doc({ type: "heading", attrs: { level: 1 }, content: [text("옛 본문")] });
-    expect(
-      await asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 0, doc: moved }),
-    ).toEqual({ status: "saved", version: 1 });
-    expect(await asMe.query(api.notes.getBody, { noteId })).toEqual({
-      kind: "doc",
-      doc: moved,
-      version: 1,
-    });
-  });
-
-  it("lets only one device move a 노트 over", async () => {
-    const { t, me, asMe } = await twoOwners();
-    const noteId = await seedNote(t, me, { content: "옛 본문" });
-    await asMe.mutation(api.notes.saveBody, {
-      saveKey: "device-1",
-      noteId,
-      baseVersion: 0,
-      doc: doc(paragraph(text("옛 본문"))),
-    });
-
-    const same = await asMe.mutation(api.notes.saveBody, {
-      saveKey: "device-2",
-      noteId,
-      baseVersion: 0,
-      doc: doc(paragraph(text("옛 본문"))),
-    });
-    const edited = await asMe.mutation(api.notes.saveBody, {
-      saveKey: "device-3",
-      noteId,
-      baseVersion: 0,
-      doc: doc(paragraph(text("옛 본문을 고친 것"))),
-    });
-
-    expect(same).toEqual({ status: "saved", version: 1 });
-    expect(edited).toMatchObject({ status: "conflict", version: 1 });
-  });
-});
-
 describe("충돌 사본 (ADR-0014)", () => {
   /** A 노트 saved once from version 1, so that another save from 1 is stale. */
   async function savedElsewhere(asMe: Awaited<ReturnType<typeof twoOwners>>["asMe"], noteId: Id<"notes">) {
@@ -308,7 +258,7 @@ describe("충돌 사본 (ADR-0014)", () => {
       tags: ["업무"],
       isDailyNote: false,
     });
-    expect(await asMe.query(api.notes.getBody, { noteId: copyId })).toMatchObject({ kind: "doc", doc: late });
+    expect(await asMe.query(api.notes.getBody, { noteId: copyId })).toMatchObject({ doc: late });
     expect(await asMe.query(api.notes.getBody, { noteId })).toMatchObject({
       doc: doc(paragraph(text("다른 기기"))),
     });
@@ -399,7 +349,7 @@ describe("충돌 사본 (ADR-0014)", () => {
     const copyId = await lateSave(asMe, noteId, late);
 
     const body = await asMe.query(api.notes.getBody, { noteId: copyId });
-    expect(body.kind === "doc" && body.doc).toContain(`"taskId":"${taskId}"`);
+    expect(body.doc).toContain(`"taskId":"${taskId}"`);
     const tasks = await t.run(async (ctx) => await ctx.db.query("tasks").collect());
     expect(tasks.map((task) => task._id)).toEqual([taskId]);
   });

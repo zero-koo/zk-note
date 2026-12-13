@@ -9,9 +9,6 @@
  * the 노트 keeps that save and our edits go into a 충돌 사본, which this
  * screen points to; the editor then takes in the other save.
  *
- * A 노트 last saved as markdown opens from that markdown and is saved as a
- * document straight away, which moves it over for good.
- *
  * Only a change to what the body says is saved. Showing each checkbox's
  * 태스크 is not one: the stored body holds only the 태스크's id (ADR-0014),
  * so opening a 노트 does not save it. A body that still holds a checkbox's
@@ -104,8 +101,7 @@ function LoadedNoteEditor({
   const statusRef = useRef(status);
   const [tooLarge, setTooLarge] = useState(false);
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
-  // A markdown 노트 has no version yet: its first save creates version 1.
-  const base = useRef(baseAt(body.kind === "doc" ? body.version : 0));
+  const base = useRef(baseAt(body.version));
   // The `bodyKey` of what last went to autosave or was taken in, or of the
   // body as it opened; null until the editor is mounted.
   const lastKey = useRef<string | null>(null);
@@ -149,8 +145,7 @@ function LoadedNoteEditor({
 
   const editor = useEditor({
     extensions,
-    // A string is markdown, which the Markdown extension parses.
-    content: body.kind === "doc" ? JSON.parse(body.doc) : body.markdown,
+    content: JSON.parse(body.doc),
     // SPA shell is prerendered (vite.config.ts); the editor only exists in the browser.
     immediatelyRender: false,
     editorProps: {
@@ -165,10 +160,6 @@ function LoadedNoteEditor({
     },
     onCreate: ({ editor }) => {
       trackLinks(editor.state.doc);
-      if (body.kind === "markdown") {
-        autosave.change({ doc: storedDoc(editor) });
-        void autosave.flush();
-      }
     },
     onUpdate: ({ editor, transaction }) => {
       trackLinks(editor.state.doc);
@@ -186,7 +177,7 @@ function LoadedNoteEditor({
   // Unsaved edits are never replaced: saving them either lands or makes a
   // 충돌 사본, and the body is taken in after that.
   useEffect(() => {
-    if (!editor || body.kind !== "doc") return;
+    if (!editor) return;
     const adopt = () => {
       if (editor.isDestroyed || editor.view.composing || statusRef.current !== "saved") return;
       if (body.version <= base.current.version) return;

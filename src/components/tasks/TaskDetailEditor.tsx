@@ -10,7 +10,7 @@ import type { Editor } from "@tiptap/core";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { noteExtensions } from "~/lib/editor/extensions";
-import { detailCodec, isLegacyDetail } from "~/lib/editor/task-detail";
+import { detailCodec } from "~/lib/editor/task-detail";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
@@ -49,11 +49,10 @@ function useDetailSync(editor: Editor | null, taskId: Id<"tasks">, detail: strin
     // Read and written back, so it compares with what the editor holds.
     const server = detail === undefined ? "" : codec.write(codec.read(detail));
     const prev = last.current;
-    // On first sight the 태스크 wins, as in a 노트. A detail still in
-    // markdown is sent back as JSON then.
+    // On first sight the 태스크 wins, as in a 노트.
     const { shown, send } = prev
       ? settle(doc !== prev.doc ? doc : undefined, server, prev)
-      : { shown: server, send: isLegacyDetail(detail) };
+      : { shown: server, send: false };
     last.current = { server, doc: shown };
 
     if (send) {

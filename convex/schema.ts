@@ -1,9 +1,7 @@
 // convex/schema.ts
 //
 // A 노트's body is one ProseMirror JSON document in `noteBodies`, apart from
-// the 노트's metadata in `notes` (ADR-0014). `notes.content` is the markdown
-// body from before that decision, kept only until every 노트 has been opened
-// once and moved over; #38 removes it.
+// the 노트's metadata in `notes` (ADR-0014).
 
 import { defineSchema, defineTable } from "convex/server";
 import { authTables } from "@convex-dev/auth/server";
@@ -63,9 +61,6 @@ export default defineSchema({
   notes: defineTable({
     userId: v.id("users"),
     title: v.string(),
-    // Legacy markdown body. A 노트 without a `noteBodies` record is moved
-    // from this the first time it is opened (ADR-0014). New 노트 have none.
-    content: v.optional(v.string()),
     folderId: v.optional(v.id("folders")),
     tags: v.array(v.string()),
     // The 소유자's 노트 the body links to, derived from the body on every
@@ -85,12 +80,6 @@ export default defineSchema({
     // An id-less 노트 link is tied to the one 노트 with exactly its title (ADR-0011).
     .index("by_title", ["userId", "title"])
     .index("by_save_key", ["userId", "saveKey"])
-    // Searches the legacy markdown. Nothing queries it; #38 removes it with
-    // `content`.
-    .searchIndex("search_notes", {
-      searchField: "content",
-      filterFields: ["userId", "tags"],
-    })
     // The 노트 link picker finds link targets by title (ADR-0011).
     .searchIndex("search_titles", {
       searchField: "title",

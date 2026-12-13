@@ -46,22 +46,9 @@ export interface TaskContent {
   detail?: string;
 }
 
-/**
- * The blocks a stored detail holds, or null for a detail still in markdown
- * (written before ADR-0014, moved to JSON the first time an editor shows
- * it). The empty detail holds no blocks.
- */
-export function parseDetail(detail: string): DocNode[] | null {
-  if (detail === "") return [];
-  let blocks: unknown;
-  try {
-    blocks = JSON.parse(detail);
-  } catch {
-    return null;
-  }
-  const isNode = (b: unknown) =>
-    typeof b === "object" && b !== null && typeof (b as DocNode).type === "string";
-  return Array.isArray(blocks) && blocks.every(isNode) ? (blocks as DocNode[]) : null;
+/** The blocks a stored detail holds. The empty detail holds none. */
+export function parseDetail(detail: string): DocNode[] {
+  return detail === "" ? [] : (JSON.parse(detail) as DocNode[]);
 }
 
 /**
@@ -81,8 +68,7 @@ export function fillTasks(doc: DocNode, tasks: ReadonlyMap<string, TaskContent>)
         attrs: { ...node.attrs, checked: task.done },
         content: [
           { type: "paragraph", ...(task.title ? { content: [{ type: "text", text: task.title }] } : {}) },
-          // A detail still in markdown needs an editor to read; it shows none here.
-          ...(parseDetail(task.detail ?? "") ?? []).map((block) => fill(block, inside)),
+          ...parseDetail(task.detail ?? "").map((block) => fill(block, inside)),
         ],
       };
     }

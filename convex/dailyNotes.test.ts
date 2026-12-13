@@ -21,7 +21,6 @@ describe("dailyNotes.open", () => {
       dailyNoteDate: "2026-12-13",
     });
     expect(await asMe.query(api.notes.getBody, { noteId })).toEqual({
-      kind: "doc",
       doc: EMPTY_DOC,
       version: 1,
     });
