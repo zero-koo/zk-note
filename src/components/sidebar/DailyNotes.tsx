@@ -18,7 +18,7 @@ export function DailyNotes(): ReactElement {
     <nav aria-label="데일리 노트" className="flex flex-col text-sm">
       <div className="flex items-center justify-between px-3 py-2">
         <span className="font-semibold">데일리 노트</span>
-        <Link to="/daily" className="rounded px-1.5 text-muted hover:bg-surface-muted">
+        <Link to="/daily" className="rounded px-1.5 text-muted hover:bg-hover">
           오늘
         </Link>
       </div>
@@ -34,7 +34,7 @@ export function DailyNotes(): ReactElement {
                   to="/notes/$noteId"
                   params={{ noteId: day._id }}
                   aria-current={active ? "page" : undefined}
-                  className={`block rounded px-2 py-0.5 hover:bg-surface-muted ${
+                  className={`block rounded px-2 py-0.5 hover:bg-hover ${
                     active ? "bg-accent-subtle" : ""
                   }`}
                 >

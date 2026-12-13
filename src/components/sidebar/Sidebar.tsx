@@ -420,7 +420,7 @@ function Row({
         e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(item));
         e.dataTransfer.effectAllowed = "move";
       }}
-      className={`group flex items-center gap-1 rounded px-1 py-0.5 hover:bg-surface-muted ${
+      className={`group flex items-center gap-1 rounded px-1 py-0.5 hover:bg-hover ${
         active ? "bg-accent-subtle" : ""
       }`}
       style={{ paddingLeft: indent(depth) }}
@@ -453,7 +453,7 @@ function IconButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="rounded px-1 text-muted hover:bg-surface-subtle hover:text-foreground"
+      className="rounded px-1 text-muted hover:bg-hover hover:text-foreground"
     >
       {children}
     </button>

@@ -48,7 +48,7 @@ export function UpdatePrompt(): ReactElement | null {
     <div
       role="status"
       data-testid="update-prompt"
-      className="fixed inset-x-0 bottom-0 flex items-center gap-3 border-t border-strong bg-surface-subtle px-4 py-3 text-sm"
+      className="fixed inset-x-0 bottom-0 flex items-center gap-3 border-t border-border-strong bg-sidebar px-4 py-3 text-sm"
     >
       <span className="flex-1">
         새 버전 <strong>{update.version}</strong> 이 있습니다.
@@ -67,7 +67,7 @@ export function UpdatePrompt(): ReactElement | null {
             setInstalling(false);
           });
         }}
-        className="rounded bg-accent px-3 py-1.5 text-surface hover:bg-accent-hover disabled:cursor-wait disabled:opacity-60"
+        className="rounded bg-accent px-3 py-1.5 text-on-accent disabled:cursor-wait disabled:opacity-60"
       >
         지금 설치
       </button>
@@ -76,7 +76,7 @@ export function UpdatePrompt(): ReactElement | null {
         type="button"
         disabled={installing}
         onClick={() => setDismissed(true)}
-        className="rounded border border-strong px-3 py-1.5 hover:bg-surface-muted disabled:opacity-60"
+        className="rounded border border-border-strong px-3 py-1.5 hover:bg-hover disabled:opacity-60"
       >
         나중에
       </button>
