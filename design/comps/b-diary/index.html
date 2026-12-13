@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B · 양장 다이어리</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="사이드바">
+    <div class="brand"><span class="bname">ZK-Note</span><button class="iconbtn" data-icon="panelLeft" aria-label="사이드바 접기"></button></div>
+    <button class="search" aria-label="검색 열기"><span class="sicon" data-icon="search"></span><span class="ph">검색</span><kbd>⌘K</kbd></button>
+    <nav class="primary" aria-label="주요 화면">
+      <a class="row today-link" href="?" data-icon="calendar"><span class="name">오늘</span><span class="rib" aria-hidden="true"></span></a>
+      <a class="row tasks-link" href="?screen=tasks" data-icon="checks"><span class="name">태스크</span><span class="chip">7</span></a>
+      <a class="row" href="#" data-icon="calendar"><span class="name">캘린더</span><span class="soon">준비 중</span></a>
+    </nav>
+    <div class="sec grow">
+      <div class="sec-h"><span>폴더</span><span class="acts"><button class="iconbtn sm" data-icon="folder" aria-label="새 폴더"></button><button class="iconbtn sm" data-icon="plus" aria-label="새 노트"></button></span></div>
+      <a class="row daily-folder" href="#" data-icon="calendar"><span class="name">데일리 노트</span><span class="count">48</span></a>
+      <div data-slot="tree"></div>
+    </div>
+    <div class="me"><span class="avatar">Z</span><span>zero-koo</span><button class="iconbtn sm" data-icon="sun" aria-label="테마 바꾸기"></button></div>
+  </aside>
+
+  <section class="list" aria-label="노트 목록">
+    <div class="list-h">
+      <h2 class="c-note">최근 노트</h2><h2 class="c-tasks">보기</h2>
+      <button class="iconbtn c-note" data-icon="plus" aria-label="새 노트"></button>
+    </div>
+    <ul class="notes c-note" data-slot="notelist"></ul>
+    <ul class="views c-tasks">
+      <li class="v active"><span data-icon="checks"></span><span class="name">전체</span><span class="count">9</span></li>
+      <li class="v late"><span data-icon="calendar"></span><span class="name">지난 기한</span><span class="count">1</span></li>
+      <li class="v"><span data-icon="calendar"></span><span class="name">오늘</span><span class="count">4</span></li>
+      <li class="v"><span data-icon="calendar"></span><span class="name">이번 주</span><span class="count">2</span></li>
+      <li class="v"><span data-icon="square"></span><span class="name">날짜 없음</span><span class="count">2</span></li>
+      <li class="v sep"><span data-icon="checks"></span><span class="name">완료</span><span class="count">12</span></li>
+    </ul>
+  </section>
+
+  <div class="main">
+    <header class="top">
+      <button class="iconbtn mobile-only" data-icon="chevronRight" aria-label="노트 목록으로"></button>
+      <div class="crumbs"><span class="c-note">데일리 노트</span><span class="c-tasks">태스크</span><span class="sep">/</span><b class="c-note">2026-12-14</b><b class="c-tasks">전체</b></div>
+      <span class="saved c-note">저장됨</span>
+      <button class="iconbtn mobile-only" data-icon="search" aria-label="검색"></button>
+      <button class="iconbtn desk-only c-note" data-icon="panelRight" aria-label="목차·백링크" aria-pressed="true"></button>
+    </header>
+    <div class="work">
+      <article class="page note-screen">
+        <div class="ptitle">
+          <span class="ribbon" aria-label="오늘의 데일리 노트"></span>
+          <p class="kick">2026년 12월</p>
+          <h1>14일 월요일</h1>
+          <p class="meta"><span class="tsum">태스크 <b>1</b>/4 완료</span><span>데일리 노트</span></p>
+        </div>
+        <div class="note-body" data-slot="body"></div>
+        <section class="backs">
+          <h2>이 노트를 가리키는 노트 <span>2</span></h2>
+          <div data-slot="backlinks"></div>
+        </section>
+      </article>
+      <aside class="panel note-screen" aria-label="목차">
+        <section><h2 class="ph2">목차</h2><div data-slot="outline"></div></section>
+        <section><h2 class="ph2">이 노트의 태스크</h2>
+          <ul class="mini">
+            <li data-status="in_progress"><span class="cb xs" data-status="in_progress"></span>PR 리뷰 반영</li>
+            <li data-status="todo"><span class="cb xs" data-status="todo"></span>서명 키 교체</li>
+            <li data-status="todo"><span class="cb xs" data-status="todo"></span>다음 책 고르기</li>
+            <li data-status="done"><span class="cb xs" data-status="done"></span>회의 안건 정리</li>
+          </ul></section>
+      </aside>
+      <section class="page tasks-screen" aria-label="태스크 목록">
+        <div class="ptitle"><h1>태스크</h1><p class="meta"><span class="tsum"><b>7</b>개 남음</span><span>노트의 체크박스가 모두 여기 모인다</span></p></div>
+        <div class="tbar">
+          <div class="tabs" role="tablist"><button role="tab" aria-selected="true">전체</button><button role="tab">할 일</button><button role="tab">진행 중</button><button role="tab">완료</button></div>
+          <div class="filters"><button class="fchip" data-icon="filter">필터</button></div>
+        </div>
+        <div class="tlist" data-slot="tasks"></div>
+      </section>
+    </div>
+  </div>
+
+  <nav class="tabbar mobile-only" aria-label="하단 탭">
+    <a href="?" class="t-note" data-icon="calendar"><span>오늘</span></a>
+    <a href="#" data-icon="folder"><span>노트</span></a>
+    <a href="?screen=tasks" class="t-tasks" data-icon="checks"><span>태스크</span></a>
+    <a href="#" data-icon="search"><span>검색</span></a>
+  </nav>
+</div>
+<script type="module">
+import { fill, renderTree, renderNoteBody, renderTaskRows, BACKLINKS, OUTLINE, TREE, NOTE_LIST, icon } from "../shared.js";
+fill({
+  tree: renderTree(TREE),
+  notelist: NOTE_LIST.map((n, i) => `<li class="nitem${i === 0 ? " active" : ""}${n.today ? " today" : ""}">
+    <div class="nt"><span class="title">${n.title}</span><span class="when">${n.when}</span></div>
+    <p class="snip">${n.snippet}</p>
+    <div class="nf">${n.daily ? `<span class="tag">${icon("calendar")}데일리</span>` : `<span class="tag">${icon("folder")}${n.folder}</span>`}${n.tasks ? `<span class="tk">${icon("checks")}${n.tasks[0]}/${n.tasks[1]}</span>` : ""}</div>
+  </li>`).join(""),
+  body: renderNoteBody(),
+  tasks: renderTaskRows(),
+  backlinks: `<ul class="blinks">${BACKLINKS.map(b => `<li><a href="#">${icon("file")}<span>${b.title}</span></a><p>${b.snippet}</p></li>`).join("")}</ul>`,
+  outline: `<ol class="outline">${OUTLINE.map((o,i) => `<li class="l${o.level}${i===0?" cur":""}"><a href="#">${o.text}</a></li>`).join("")}</ol>`,
+});
+</script>
+</body>
+</html>
