@@ -12,12 +12,13 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import {
+  findOwned,
   getOwned,
   getOwnedIfPresent,
   ownerMutation,
   ownerQuery,
 } from "./owner";
-import { LIST_LIMIT, SEARCH_LIMIT } from "./limits";
+import { LINK_PICKER_LIMIT, LIST_LIMIT, SEARCH_LIMIT } from "./limits";
 
 /** List 노트 for the 소유자, optionally filtered by 폴더. */
 export const list = ownerQuery({
@@ -165,5 +166,74 @@ export const search = ownerQuery({
       return results.filter((n) => n.tags.includes(tag));
     }
     return results;
+  },
+});
+
+/**
+ * 노트 link targets for the picker the editor opens on `[[`, matched by title.
+ * An empty query offers the most recently edited 노트 instead (ADR-0011).
+ */
+export const searchTitles = ownerQuery({
+  args: { query: v.string() },
+  handler: async (ctx, args) => {
+    const query = args.query.trim();
+    const notes =
+      query === ""
+        ? await ctx.db
+            .query("notes")
+            .withIndex("by_updated", (q) => q.eq("userId", ctx.owner._id))
+            .order("desc")
+            .take(LINK_PICKER_LIMIT)
+        : await ctx.db
+            .query("notes")
+            .withSearchIndex("search_titles", (q) =>
+              q.search("title", query).eq("userId", ctx.owner._id),
+            )
+            .take(LINK_PICKER_LIMIT);
+    return notes.map((n) => ({ _id: n._id, title: n.title }));
+  },
+});
+
+/**
+ * The current title of each linked 노트, or `null` for one that is gone (or
+ * was never the 소유자's). The editor shows links by these titles, so a
+ * renamed target is followed and a deleted one shows as broken (ADR-0011).
+ *
+ * Ids arrive as plain strings: they are read out of 노트 markdown, which a
+ * 소유자 can edit by hand.
+ */
+export const linkTargets = ownerQuery({
+  args: { noteIds: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const ids = [...new Set(args.noteIds)].slice(0, LIST_LIMIT);
+    return await Promise.all(
+      ids.map(async (noteId) => {
+        const note = await findOwned(ctx, "notes", noteId);
+        return { noteId, title: note?.title ?? null };
+      }),
+    );
+  },
+});
+
+/**
+ * For each name of an id-less 노트 link, the one 노트 with exactly that
+ * title, or `null` when there is none or more than one — a name that fits two
+ * 노트 says nothing about which was meant (ADR-0011).
+ */
+export const resolveTitles = ownerQuery({
+  args: { titles: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const titles = [...new Set(args.titles)].slice(0, LIST_LIMIT);
+    return await Promise.all(
+      titles.map(async (title) => {
+        const matches = await ctx.db
+          .query("notes")
+          .withIndex("by_title", (q) =>
+            q.eq("userId", ctx.owner._id).eq("title", title),
+          )
+          .take(2);
+        return { title, noteId: matches.length === 1 ? matches[0]._id : null };
+      }),
+    );
   },
 });

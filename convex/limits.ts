@@ -17,6 +17,9 @@ export const LIST_LIMIT = 200;
 /** Search returns fewer: past this, relevance beats completeness. */
 export const SEARCH_LIMIT = 50;
 
+/** A picker is read at a glance; more rows than this is a list, not a choice. */
+export const LINK_PICKER_LIMIT = 10;
+
 /** 첨부 belong to a single 노트, so this cap is generous by design. */
 export const ATTACHMENT_LIMIT = 100;
 

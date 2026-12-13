@@ -133,14 +133,32 @@ export async function getOwned<T extends OwnedTable>(
   table: T,
   id: Id<T>,
 ): Promise<Doc<T>> {
+  const doc = await findOwned(ctx, table, id);
+  if (doc === null) {
+    throw new Error(`Not found or not owned: ${table}`);
+  }
+  return doc;
+}
+
+/**
+ * The same check, answering `null` instead of throwing — for reads where a
+ * missing target is an expected state rather than a bad request, such as a
+ * 노트 link whose target was deleted. Takes any string because such ids come
+ * out of 노트 markdown, which a 소유자 can edit by hand.
+ *
+ * "Missing" and "not yours" are still one answer, for the same reason.
+ */
+export async function findOwned<T extends OwnedTable>(
+  ctx: { db: QueryCtx["db"]; owner: Owner },
+  table: T,
+  id: string,
+): Promise<Doc<T> | null> {
   // normalizeId also confirms the id really belongs to `table`, so a 소유자
   // cannot smuggle a 폴더 id into a 노트 lookup.
   const normalized = ctx.db.normalizeId(table, id);
   const doc = normalized === null ? null : await ctx.db.get(normalized);
 
-  if (doc === null || doc.userId !== ctx.owner._id) {
-    throw new Error(`Not found or not owned: ${table}`);
-  }
+  if (doc === null || doc.userId !== ctx.owner._id) return null;
   return doc as Doc<T>;
 }
 

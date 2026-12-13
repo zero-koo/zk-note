@@ -1,0 +1,118 @@
+/**
+ * Debounced saving of a 노트's edits (ARCHITECTURE §4.1: debounce 500ms).
+ *
+ * Edits arrive as patches — a new title, new markdown, or both — and are
+ * merged into one pending patch, so a burst of typing becomes a single
+ * `notes.update`. At most one save is in flight; edits made while it runs are
+ * held and sent after it, so a slow save never lets an older body overwrite a
+ * newer one. A failed save keeps its patch pending and is retried on the next
+ * edit or flush rather than dropped.
+ *
+ * Not here: detecting that another device saved in the meantime. Saving is
+ * last-writer-wins (ADR-0003); warning about it is REQUIREMENTS §10-9's work.
+ */
+
+export type NotePatch = { title?: string; content?: string };
+
+export type AutosaveStatus = "saved" | "pending" | "saving" | "error";
+
+export interface Autosave {
+  /** Record an edit. Starts (or restarts) the debounce. */
+  change(patch: NotePatch): void;
+  /** Save whatever is pending now. Resolves once nothing is pending or in flight. */
+  flush(): Promise<void>;
+  /** Stop the timer. Pending edits are not saved — call `flush` first for that. */
+  dispose(): void;
+}
+
+export interface AutosaveOptions {
+  save: (patch: NotePatch) => Promise<unknown>;
+  delayMs?: number;
+  onStatus?: (status: AutosaveStatus) => void;
+}
+
+export const AUTOSAVE_DELAY_MS = 500;
+
+export function createAutosave({
+  save,
+  delayMs = AUTOSAVE_DELAY_MS,
+  onStatus,
+}: AutosaveOptions): Autosave {
+  /** Edits not yet handed to `save`. */
+  let pending: NotePatch | null = null;
+  /** The save in flight, if any. */
+  let active: Promise<void> | null = null;
+  /** The debounce fired while a save was in flight; go again when it lands. */
+  let rerun = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let failed = false;
+
+  const report = () => {
+    if (active) onStatus?.("saving");
+    else if (pending) onStatus?.(failed ? "error" : "pending");
+    else onStatus?.("saved");
+  };
+
+  const clearTimer = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+
+  const saveOnce = async () => {
+    const patch = pending!;
+    pending = null;
+    try {
+      await save(patch);
+      failed = false;
+    } catch {
+      // Edits made while this save was out are newer than `patch`. (The cast
+      // undoes TS narrowing `pending` to null across the await.)
+      pending = { ...patch, ...(pending as NotePatch | null) };
+      failed = true;
+    }
+  };
+
+  const run = (): Promise<void> => {
+    if (active) {
+      rerun = true;
+      return active;
+    }
+    if (!pending) return Promise.resolve();
+
+    active = saveOnce().finally(() => {
+      active = null;
+      const again = rerun && pending !== null && !failed;
+      rerun = false;
+      if (again) void run();
+      else report();
+    });
+    report();
+    return active;
+  };
+
+  return {
+    change(patch) {
+      pending = { ...pending, ...patch };
+      failed = false;
+      clearTimer();
+      timer = setTimeout(() => {
+        timer = null;
+        void run();
+      }, delayMs);
+      report();
+    },
+
+    async flush() {
+      clearTimer();
+      failed = false;
+      while (active || pending) {
+        await (active ?? run());
+        if (failed) return;
+      }
+    },
+
+    dispose() {
+      clearTimer();
+    },
+  };
+}

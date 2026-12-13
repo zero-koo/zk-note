@@ -7,3 +7,10 @@ packages:
 allowBuilds:
   "@parcel/watcher": true
   esbuild: true
+
+# @tiptap/react pulls its menu extensions as optional deps with a caret range,
+# which resolves past the pinned core/pm and leaves their peers unmet. Every
+# @tiptap/* package moves together; ADR-0003 measured the round trip on 3.30.0.
+overrides:
+  "@tiptap/extension-bubble-menu": 3.30.0
+  "@tiptap/extension-floating-menu": 3.30.0
