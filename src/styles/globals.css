@@ -119,6 +119,25 @@
   .note-body li:hover > div > .task-fold[data-look="empty"],
   .note-body .task-fold[data-look="empty"]:focus-visible { opacity: 1; }
   .note-body li[data-folded] > div > :not(.task-fold):not(.task-fold + *) { display: none; }
+  /* A checkbox whose 태스크 is in progress (task-status.ts): blue box, blue square inside. */
+  .note-body li[data-status="in_progress"] > label > input {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    width: 13px;
+    height: 13px;
+    vertical-align: 3px;
+    border: 1.5px solid var(--color-accent);
+    border-radius: var(--radius-xs);
+    background: var(--color-canvas);
+  }
+  .note-body li[data-status="in_progress"] > label > input::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-2xs);
+    background: var(--color-accent);
+  }
   /* A checkbox whose 태스크 has not been looked up yet (task-node.ts `filled`). */
   /* Not clickable: what is typed here is replaced by the 태스크 once it arrives. */
   .note-body li[data-task-unfilled] > div > .task-fold + p {

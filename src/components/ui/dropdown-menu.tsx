@@ -63,9 +63,55 @@ function DropdownMenuItem({
   )
 }
 
+function DropdownMenuRadioGroup({ ...props }: MenuPrimitive.RadioGroup.Props) {
+  return <MenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />
+}
+
+function DropdownMenuRadioItem({
+  className,
+  children,
+  closeOnClick = true,
+  ...props
+}: MenuPrimitive.RadioItem.Props) {
+  return (
+    <MenuPrimitive.RadioItem
+      data-slot="dropdown-menu-radio-item"
+      closeOnClick={closeOnClick}
+      className={cn(
+        "relative flex h-[32px] cursor-default items-center gap-[10px] rounded-md pr-[32px] pl-[8px] select-none data-checked:font-semibold data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-50",
+        FOCUS_RING,
+        className
+      )}
+      {...props}
+    >
+      {children}
+      <span className="pointer-events-none absolute right-[8px] text-accent">
+        <MenuPrimitive.RadioItemIndicator>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+        </MenuPrimitive.RadioItemIndicator>
+      </span>
+    </MenuPrimitive.RadioItem>
+  )
+}
+
+function DropdownMenuSeparator({ className, ...props }: MenuPrimitive.Separator.Props) {
+  return (
+    <MenuPrimitive.Separator
+      data-slot="dropdown-menu-separator"
+      className={cn("-mx-[6px] my-[6px] h-px bg-border", className)}
+      {...props}
+    />
+  )
+}
+
 export {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 }

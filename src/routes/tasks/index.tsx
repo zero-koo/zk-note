@@ -8,8 +8,7 @@ export const Route = createFileRoute("/tasks/")({
 
 function TasksPage(): ReactElement {
   return (
-    <main className="mx-auto max-w-[720px] p-8">
-      <h1 className="mb-4 text-2xl font-bold">태스크</h1>
+    <main className="mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pt-[48px] pb-[120px]">
       <TaskList />
     </main>
   );

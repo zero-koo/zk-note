@@ -40,6 +40,7 @@ import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
+import { TaskStatus } from "~/lib/editor/task-status";
 import { useDrafts } from "../drafts/DraftsProvider";
 
 interface LinkRefs {
@@ -151,6 +152,7 @@ function LoadedNoteEditor({
       picker: picker.render,
     }),
     TaskFold,
+    TaskStatus,
   ]);
   // Which 노트 the body links to and which id-less names it holds, kept as
   // a serialized key so an edit that leaves both alone does not restart the

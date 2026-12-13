@@ -1,25 +1,61 @@
 /**
- * Every 태스크 of the 소유자, oldest first, each with the 노트 it came from.
- * Toggling here changes the 태스크; a 노트 showing its checkbox follows
- * (issue #9, ADR-0012). A 태스크 opens here to edit its detail (issue #12).
- * Which rows are open is this screen's own: a 노트's folding is the
- * 태스크's, but here every row starts closed (ADR-0013).
+ * Every 태스크 of the 소유자, in due groups (issue #46, DESIGN.md
+ * 「태스크 목록 줄」). Changing a 태스크 here changes the 태스크; a 노트
+ * showing its checkbox follows (ADR-0012). A 태스크 opens here to edit its
+ * detail (issue #12). Which rows are open is this screen's own: a 노트's
+ * folding is the 태스크's, but here every row starts closed (ADR-0013).
  */
-import { useState, type ReactElement } from "react";
-import { useQuery } from "convex/react";
+import { useState, type ReactElement, type ReactNode } from "react";
+import { useMutation, useQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import { localDate } from "~/lib/local-date";
 import { TaskDetailEditor } from "./TaskDetailEditor";
 import { useSendTask } from "../drafts/DraftsProvider";
+import { Icon, type IconName } from "../layout/icons";
+import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
+import { NEW_NOTE_TITLE } from "../sidebar/Sidebar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
+import {
+  DUE_GROUPS,
+  SEGMENTS,
+  STATUSES,
+  dueGroup,
+  dueLabel,
+  groupTasks,
+  type Filters,
+  type Segment,
+  type Status,
+} from "./task-groups";
+
+type Task = Doc<"tasks">;
+
+/** Where a 태스크's 노트 chip points, and how it is drawn. */
+interface Source {
+  noteId: Id<"notes">;
+  title: string;
+  daily: boolean;
+}
 
 export function TaskList(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
-  const sendTask = useSendTask();
   const noteIds = [...new Set((tasks ?? []).flatMap((t) => t.linkedNoteId ?? []))];
   const notes = useQuery(api.notes.linkTargets, noteIds.length > 0 ? { noteIds } : "skip");
   const noteTitles = new Map((notes ?? []).map((n) => [n.noteId, n.title]));
+  const [segment, setSegment] = useState<Segment>("all");
+  const [filters, setFilters] = useState<Filters>({});
   const [open, setOpen] = useState<ReadonlySet<Id<"tasks">>>(new Set());
+  const [doneOpen, setDoneOpen] = useState(false);
   const toggle = (taskId: Id<"tasks">) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -27,57 +63,386 @@ export function TaskList(): ReactElement {
       return next;
     });
 
-  if (tasks === undefined) return <p className="text-muted">불러오는 중…</p>;
+  /** Undefined while the 노트 titles are on their way. */
+  const source = (task: Task): Source | null | undefined => {
+    if (!task.linkedNoteId) return null;
+    if (notes === undefined) return undefined;
+    const title = noteTitles.get(task.linkedNoteId);
+    if (title == null) return null;
+    // `linkedDate` is the date of the 데일리 노트 a 태스크 was made in.
+    return { noteId: task.linkedNoteId, title: title || NEW_NOTE_TITLE, daily: task.linkedDate !== undefined };
+  };
+
+  const remaining = (tasks ?? []).filter((t) => t.status !== "done").length;
+  const header = (
+    <header className="mb-[24px]">
+      <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em]">태스크</h1>
+      {tasks !== undefined && (
+        <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 체크박스가 모두 여기 모인다</p>
+      )}
+    </header>
+  );
+
+  if (tasks === undefined) {
+    return (
+      <>
+        {header}
+        <p className="text-muted">불러오는 중…</p>
+      </>
+    );
+  }
   if (tasks.length === 0) {
-    return <p className="text-muted">아직 태스크가 없습니다. 노트에 체크박스를 쓰면 여기 나타납니다.</p>;
+    return (
+      <>
+        {header}
+        <p className="text-muted">아직 태스크가 없습니다. 노트에 체크박스를 쓰면 여기 나타납니다.</p>
+      </>
+    );
   }
 
-  const sorted = [...tasks].sort((a, b) => a.sortOrder - b.sortOrder);
+  const today = localDate(new Date());
+  const { open: groups, done } = groupTasks(tasks, segment, filters, today);
+  const showDone = segment === "done" || doneOpen;
+  const row = (task: Task) => (
+    <TaskRow
+      key={task._id}
+      task={task}
+      source={source(task)}
+      today={today}
+      isOpen={open.has(task._id)}
+      onToggleOpen={() => toggle(task._id)}
+    />
+  );
+
+  const noteOptions = noteIds.flatMap((noteId) => {
+    const title = noteTitles.get(noteId);
+    return title == null ? [] : [{ value: noteId, label: title || NEW_NOTE_TITLE }];
+  });
+
   return (
-    <ul aria-label="태스크 목록" className="flex flex-col gap-1">
-      {sorted.map((task) => {
-        const done = task.status === "done";
-        const noteTitle = task.linkedNoteId && noteTitles.get(task.linkedNoteId);
-        const isOpen = open.has(task._id);
-        return (
-          <li key={task._id} data-task-id={task._id}>
-            <div className="flex items-center gap-2">
+    <>
+      {header}
+      <div className="mb-[28px] flex flex-wrap items-center justify-between gap-[8px]">
+        <div role="group" aria-label="상태" className="flex rounded-lg bg-sidebar p-[3px]">
+          {SEGMENTS.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={segment === key}
+              onClick={() => setSegment(key)}
+              className={`flex h-[28px] items-center gap-[6px] rounded-md px-[12px] text-[13px] ${FOCUS_RING} ${
+                segment === key
+                  ? "bg-surface font-semibold text-foreground shadow-[var(--shadow-segment),0_0_0_1px_var(--color-border)]"
+                  : "text-muted hover:text-foreground"
+              }`}
+            >
+              {label}
+              {key === "all" && <span className="text-[12px] font-normal tabular-nums text-subtle">{tasks.length}</span>}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-[8px]">
+          <FilterChip
+            icon="calendar"
+            name="기한"
+            value={filters.due}
+            options={DUE_GROUPS.map(({ key, label }) => ({ value: key, label }))}
+            onChange={(due) => setFilters((f) => ({ ...f, due }))}
+          />
+          <FilterChip
+            icon="file"
+            name="노트"
+            value={filters.note}
+            options={[...noteOptions, { value: "none" as const, label: "노트 없음" }]}
+            onChange={(note) => setFilters((f) => ({ ...f, note }))}
+          />
+        </div>
+      </div>
+
+      {groups.length === 0 && (done === null || done.length === 0) && (
+        <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
+      )}
+
+      {groups.map((group) => (
+        <Group
+          key={group.key}
+          title={
+            <>
+              <span className={group.key === "overdue" ? "text-warning" : ""}>{group.label}</span>
+              <Count n={group.tasks.length} />
+            </>
+          }
+        >
+          <ul aria-label={group.label} className="overflow-hidden rounded-xl border">
+            {group.tasks.map(row)}
+          </ul>
+        </Group>
+      ))}
+
+      {done !== null && done.length > 0 && (
+        <Group
+          title={
+            segment === "done" ? (
+              <>
+                완료
+                <Count n={done.length} />
+              </>
+            ) : (
               <button
                 type="button"
-                aria-label={`${task.title} 상세`}
-                aria-expanded={isOpen}
-                className={`w-4 shrink-0 ${task.detail ? "" : "text-muted"}`}
-                onClick={() => toggle(task._id)}
+                aria-expanded={showDone}
+                onClick={() => setDoneOpen((v) => !v)}
+                className={`-ml-[4px] flex items-center gap-[4px] rounded-sm px-[4px] hover:text-foreground ${FOCUS_RING}`}
               >
-                {isOpen ? "▾" : "▸"}
+                <Icon name={showDone ? "chevronDown" : "chevronRight"} size={14} />
+                완료
+                <Count n={done.length} />
               </button>
-              <input
-                type="checkbox"
-                aria-label={task.title}
-                checked={done}
-                onChange={() => void sendTask(task._id, { done: !done }).catch(() => {})}
-              />
-              <span className={`min-w-0 flex-1 truncate ${done ? "text-muted line-through" : ""}`}>
-                {task.title}
-              </span>
-              {task.linkedNoteId && noteTitle && (
-                <Link
-                  to="/notes/$noteId"
-                  params={{ noteId: task.linkedNoteId }}
-                  className="shrink-0 text-sm text-muted hover:underline"
-                >
-                  {noteTitle}
-                </Link>
-              )}
-            </div>
-            {isOpen && (
-              <div className="mb-2 ml-12 mt-1">
-                <TaskDetailEditor task={task} />
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+            )
+          }
+          muted
+        >
+          {showDone && (
+            <ul aria-label="완료" className="overflow-hidden rounded-xl border">
+              {done.map(row)}
+            </ul>
+          )}
+        </Group>
+      )}
+    </>
+  );
+}
+
+const Count = ({ n }: { n: number }) => <span className="font-normal tabular-nums text-subtle">{n}</span>;
+
+function Group({
+  title,
+  muted = false,
+  children,
+}: {
+  title: ReactNode;
+  muted?: boolean;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <section className="mb-[28px]">
+      <h2
+        className={`mb-[8px] flex items-center gap-[8px] text-[12px] font-semibold ${muted ? "text-subtle" : "text-muted"}`}
+      >
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function FilterChip<V extends string>({
+  icon,
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  icon: IconName;
+  name: string;
+  value: V | undefined;
+  options: { value: V; label: string }[];
+  onChange: (value: V | undefined) => void;
+}): ReactElement {
+  const chosen = options.find((o) => o.value === value);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={chosen ? `${name}: ${chosen.label}` : name}
+        className={`flex h-[30px] max-w-[220px] items-center gap-[6px] rounded-md border px-[10px] text-[13px] hover:bg-hover ${FOCUS_RING} ${
+          chosen ? "border-solid border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"
+        }`}
+      >
+        <Icon name={icon} size={14} className="text-subtle" />
+        <span className="truncate">{chosen ? chosen.label : name}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={value ?? null} onValueChange={(v: V) => onChange(v)}>
+          {options.map((o) => (
+            <DropdownMenuRadioItem key={o.value} value={o.value}>
+              <span className="truncate">{o.label}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        {chosen && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => onChange(undefined)}>{name} 필터 해제</DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function TaskRow({
+  task,
+  source,
+  today,
+  isOpen,
+  onToggleOpen,
+}: {
+  task: Task;
+  source: Source | null | undefined;
+  today: string;
+  isOpen: boolean;
+  onToggleOpen: () => void;
+}): ReactElement {
+  const sendTask = useSendTask();
+  const updateStatus = useMutation(api.tasks.updateStatus);
+  const [editing, setEditing] = useState(false);
+  const done = task.status === "done";
+  const setStatus = (status: Status) => {
+    if (status !== task.status) void updateStatus({ taskId: task._id, status }).catch(() => {});
+  };
+  const rename = (title: string) => {
+    setEditing(false);
+    const next = title.trim();
+    if (next !== "" && next !== task.title) void sendTask(task._id, { title: next }).catch(() => {});
+  };
+
+  const menu = (
+    <>
+      <DropdownMenuRadioGroup value={task.status} onValueChange={(s: Status) => setStatus(s)}>
+        {STATUSES.map(({ key, label }) => (
+          <DropdownMenuRadioItem key={key} value={key}>
+            <StatusBox status={key} />
+            {label}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => setEditing(true)}>
+        <Icon name="pencil" size={14} className="text-muted" />
+        제목 고치기
+      </DropdownMenuItem>
+    </>
+  );
+
+  const group = dueGroup(task.dueDate, today);
+  return (
+    <li data-task-id={task._id} data-status={task.status} className="border-t first:border-t-0">
+      <ContextMenu>
+        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px] items-center gap-[10px] px-[10px] hover:bg-hover/40">
+          <button
+            type="button"
+            aria-label={`${task.title} 상세`}
+            aria-expanded={isOpen}
+            onClick={onToggleOpen}
+            className={`grid size-[20px] place-items-center rounded-sm hover:text-foreground ${FOCUS_RING} ${
+              task.detail || isOpen
+                ? "text-subtle"
+                : "text-subtle opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            }`}
+          >
+            <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
+          </button>
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
+            aria-label={task.title}
+            onClick={() => void sendTask(task._id, { done: !done }).catch(() => {})}
+            className={`group/box grid size-[18px] place-items-center rounded-sm ${FOCUS_RING}`}
+          >
+            <StatusBox status={task.status} />
+          </button>
+          {editing ? (
+            <input
+              aria-label="태스크 제목"
+              defaultValue={task.title}
+              autoFocus
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={(e) => rename(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key === "Escape") {
+                  e.currentTarget.value = task.title;
+                  e.currentTarget.blur();
+                }
+              }}
+              className="-mx-[6px] h-[28px] min-w-0 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent"
+            />
+          ) : (
+            <button
+              type="button"
+              title="눌러서 제목 고치기"
+              onClick={() => setEditing(true)}
+              className={`min-w-0 cursor-text truncate rounded-sm text-left text-[14px] ${FOCUS_RING} ${
+                done ? "text-subtle line-through" : "text-foreground"
+              }`}
+            >
+              {task.title}
+            </button>
+          )}
+          {source ? (
+            <Link
+              to="/notes/$noteId"
+              params={{ noteId: source.noteId }}
+              className={`flex h-[22px] max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground ${FOCUS_RING}`}
+            >
+              <Icon name={source.daily ? "calendar" : "file"} size={14} className="text-subtle" />
+              <span className="truncate">{source.title}</span>
+            </Link>
+          ) : (
+            <span className="px-[6px] text-[12px] text-subtle">{source === null && "노트 없음"}</span>
+          )}
+          <span className="justify-self-end text-[12px] tabular-nums">
+            {task.dueDate &&
+              (group === "today" ? (
+                <span className="rounded-sm bg-accent-subtle px-[6px] py-[1px] font-semibold text-accent-fg">오늘</span>
+              ) : (
+                <span className={group === "overdue" && !done ? "font-semibold text-warning" : "text-muted"}>
+                  {dueLabel(task.dueDate, today)}
+                </span>
+              ))}
+          </span>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`${task.title} 메뉴`}
+              className={`${ICON_BUTTON_SM} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100`}
+            >
+              <Icon name="more" size={14} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{menu}</DropdownMenuContent>
+          </DropdownMenu>
+        </ContextMenuTrigger>
+        <ContextMenuContent>{menu}</ContextMenuContent>
+      </ContextMenu>
+      {isOpen && (
+        <div className="mr-[10px] mb-[10px] ml-[68px] rounded-lg border bg-sidebar px-[14px] py-[12px]">
+          <TaskDetailEditor task={task} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** The 3-state box of DESIGN.md 「체크박스」. */
+function StatusBox({ status }: { status: Status }): ReactElement {
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid size-[18px] shrink-0 place-items-center rounded-sm border-[1.5px] group-hover/box:border-accent ${
+        status === "done"
+          ? "border-accent bg-accent text-on-accent"
+          : status === "in_progress"
+            ? "border-accent bg-canvas"
+            : "border-border-strong bg-canvas"
+      }`}
+    >
+      {status === "done" && (
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      )}
+      {status === "in_progress" && <span className="size-[50%] rounded-2xs bg-accent" />}
+    </span>
   );
 }

@@ -947,6 +947,29 @@ describe("태스크", () => {
     expect(setTaskStatus).not.toHaveBeenCalled();
   });
 
+  it("draws a checkbox as in progress while its 태스크 is, without saving the 노트", async () => {
+    serve(note(BODY));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    const box = () => root.querySelector('li[data-task-id="abc123"]')!;
+    expect(box().getAttribute("data-status")).toBeNull();
+
+    serve(note(BODY), { tasks: { abc123: { title: "장보기", status: "in_progress" } } });
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(box().getAttribute("data-status")).toBe("in_progress");
+    expect(box().getAttribute("data-checked")).toBe("false");
+
+    serve(note(BODY), { tasks: { abc123: { title: "장보기", status: "done" } } });
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(box().getAttribute("data-status")).toBeNull();
+    expect(saveBody).not.toHaveBeenCalled();
+  });
+
   it("shows the 태스크's status over a stale checkbox when the 노트 opens", async () => {
     serve(snapshotNote(BODY), { tasks: { abc123: { title: "장보기", status: "done" } } });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
