@@ -20,6 +20,7 @@ import { linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-l
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { useTaskSync } from "./use-task-sync";
+import { TaskFold } from "~/lib/editor/task-fold";
 
 interface LinkRefs {
   ids: string[];
@@ -70,12 +71,13 @@ function LoadedNoteEditor({
   );
 
   const [picker] = useState(createLinkPicker);
-  const [extensions] = useState(() =>
-    noteExtensions({
+  const [extensions] = useState(() => [
+    ...noteExtensions({
       nodeView: ReactNodeViewRenderer(WikiLinkView),
       picker: picker.render,
     }),
-  );
+    TaskFold,
+  ]);
   // Which 노트 the body links to and which id-less names it holds, kept as
   // a serialized key so an edit that leaves both alone does not restart the
   // subscriptions.

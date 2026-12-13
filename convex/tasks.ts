@@ -95,6 +95,7 @@ export const lookup = ownerQuery({
             title: task.title,
             status: task.status,
             detail: task.detail,
+            detailFolded: task.detailFolded === true,
           },
         };
       }),
@@ -151,12 +152,13 @@ export const updateStatus = ownerMutation({
   },
 });
 
-/** Update 태스크 detail fields (title, detail, dueDate, tags). */
+/** Update 태스크 detail fields (title, detail, folding, dueDate, tags). */
 export const update = ownerMutation({
   args: {
     taskId: v.id("tasks"),
     title: v.optional(v.string()),
     detail: v.optional(v.string()),
+    detailFolded: v.optional(v.boolean()),
     dueDate: v.optional(v.string()),
     tags: v.optional(v.array(v.string())),
     sortOrder: v.optional(v.number()),
@@ -167,6 +169,7 @@ export const update = ownerMutation({
     const patch: Partial<Doc<"tasks">> = { updatedAt: Date.now() };
     if (args.title !== undefined) patch.title = args.title;
     if (args.detail !== undefined) patch.detail = args.detail;
+    if (args.detailFolded !== undefined) patch.detailFolded = args.detailFolded;
     if (args.dueDate !== undefined) patch.dueDate = args.dueDate;
     if (args.tags !== undefined) patch.tags = args.tags;
     if (args.sortOrder !== undefined) patch.sortOrder = args.sortOrder;

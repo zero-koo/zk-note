@@ -16,6 +16,7 @@ import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import { detailCodec } from "~/lib/editor/task-detail";
+import { showFolded, type TaskFoldStorage } from "~/lib/editor/task-fold";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
   checkboxes,
@@ -31,7 +32,10 @@ export const TASK_SYNC_DELAY_MS = 500;
 /** Marks the editor changes this hook makes, so they do not schedule another plan. */
 const OWN_CHANGE = "taskSync";
 
-export function useTaskSync(editor: Editor | null, noteId: Id<"notes">): void {
+/**
+ * @param noteId  The 노트 a new 태스크 is made from, if the editor shows one.
+ */
+export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefined): void {
   const create = useMutation(api.tasks.create);
   const updateTask = useMutation(api.tasks.update);
   const setStatus = useMutation(api.tasks.updateStatus);
@@ -182,6 +186,22 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes">): void {
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
   }, [editor, known]);
+
+  // Folding is the 태스크's too (ADR-0013): shown as the backend has it, and
+  // a fold here goes to the 태스크 so every view of it folds.
+  useEffect(() => {
+    if (!editor) return;
+    const storage = (editor.storage as unknown as { taskFold?: TaskFoldStorage }).taskFold;
+    if (!storage) return;
+    storage.onFold = (taskId, folded) => {
+      const task = known.get(taskId);
+      if (task) void updateTask({ taskId: task.id, detailFolded: folded });
+    };
+    showFolded(
+      editor,
+      (answer ?? []).flatMap(({ taskId, task }) => (task?.detailFolded ? [taskId] : [])),
+    );
+  }, [editor, answer, known, updateTask]);
 }
 
 function dispatchOwn(editor: Editor, tr: Transaction): void {

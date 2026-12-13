@@ -113,10 +113,23 @@ describe("tasks", () => {
     });
 
     expect(found).toEqual([
-      { taskId: mine, task: { _id: mine, title: "내 태스크", status: "todo" } },
+      { taskId: mine, task: { _id: mine, title: "내 태스크", status: "todo", detailFolded: false } },
       { taskId: theirs.task, task: null },
       { taskId: "not-an-id", task: null },
     ]);
+  });
+
+  it("keeps a 태스크's detail folded until it is unfolded", async () => {
+    const { asMe } = await setup();
+    const mine = await asMe.mutation(api.tasks.create, { title: "긴 태스크", detail: "상세" });
+    const folded = async () =>
+      (await asMe.query(api.tasks.lookup, { taskIds: [mine] }))[0].task?.detailFolded;
+
+    await asMe.mutation(api.tasks.update, { taskId: mine, detailFolded: true });
+    expect(await folded()).toBe(true);
+
+    await asMe.mutation(api.tasks.update, { taskId: mine, detailFolded: false });
+    expect(await folded()).toBe(false);
   });
 
   it("dates a 태스크 made from a 데일리 노트's checkbox with that day", async () => {
