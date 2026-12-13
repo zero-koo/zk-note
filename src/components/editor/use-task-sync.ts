@@ -6,8 +6,8 @@
  * shows up at once), after the 사용자 pauses typing (a title is sent once it
  * is written, not letter by letter), and when the 노트 closes (a toggle made
  * just before leaving still reaches its 태스크). Editor changes made here are
- * not undoable: the 사용자 did not make them. They are edits like any other,
- * so autosave writes them into the 노트's body.
+ * not undoable: the 사용자 did not make them. Filling a checkbox in does not
+ * change the 노트 as stored, which holds only the 태스크's id (ADR-0014).
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -15,7 +15,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
-import { detailCodec } from "~/lib/editor/task-detail";
+import { detailCodec, isLegacyDetail } from "~/lib/editor/task-detail";
 import { showFolded } from "~/lib/editor/task-fold";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
@@ -64,6 +64,19 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
       ),
     [answer, codec],
   );
+
+  // A detail still in markdown is stored as JSON the first time it is shown.
+  const migrated = useRef(new Set<string>());
+  useEffect(() => {
+    if (!codec) return;
+    for (const { taskId, task } of answer ?? []) {
+      if (!task || !isLegacyDetail(task.detail) || migrated.current.has(taskId)) continue;
+      migrated.current.add(taskId);
+      updateTask({ taskId: task._id, detail: codec.write(codec.read(task.detail!)) }).catch(() =>
+        migrated.current.delete(taskId),
+      );
+    }
+  }, [answer, codec, updateTask]);
 
   const agreed = useRef(new Map<string, Agreed>());
   // Set when the 노트 closes. TipTap destroys the editor a moment later, so
@@ -118,6 +131,11 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
           tr.replaceWith(from, it.pos + it.node.nodeSize - 1, codec.read(step.detail));
           break;
         }
+        case "fill": {
+          const it = item(step.pos);
+          if (it) tr.setNodeMarkup(it.pos, undefined, { ...it.node.attrs, filled: true });
+          break;
+        }
         case "setDetail":
           updateTask({ taskId: step.taskId, detail: step.detail }).catch(forget(step.taskId));
           break;
@@ -155,7 +173,14 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
           break;
       }
     }
-    if (tr.docChanged && !editor.isDestroyed) dispatchOwn(editor, tr);
+    if (!tr.docChanged || editor.isDestroyed) return;
+    dispatchOwn(editor, tr);
+    // A detail shown here brings checkboxes of its own, unfilled. When their
+    // 태스크 are known already, no new answer will come to fill them.
+    const unfilled = checkboxes(editor.state.doc, codec.write).some(
+      (c) => !c.filled && !c.pending && c.taskId !== null && known.has(c.taskId),
+    );
+    if (unfilled && !closing) sync.current(editor);
   };
 
   useEffect(() => {
@@ -258,6 +283,7 @@ function settle(editor: Editor, key: string, taskId: string | null): boolean {
         ...node.attrs,
         pendingKey: null,
         taskId: taskId ?? node.attrs.taskId,
+        filled: taskId !== null || node.attrs.filled,
       });
     }
   });

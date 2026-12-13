@@ -5,7 +5,7 @@
 // through `getOwned`, which also covers the 노트 a task points at.
 //
 // Task model per REQUIREMENTS §6.4:
-//   title, status (todo|in_progress|done), detail (markdown), dueDate,
+//   title, status (todo|in_progress|done), detail (JSON blocks, ADR-0014), dueDate,
 //   tags, linkedNoteId, linkedDate (Daily Note date), sortOrder.
 
 import { v } from "convex/values";

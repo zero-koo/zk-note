@@ -11,6 +11,12 @@
  *
  * A 노트 last saved as markdown opens from that markdown and is saved as a
  * document straight away, which moves it over for good.
+ *
+ * Only a change to what the body says is saved. Showing each checkbox's
+ * 태스크 is not one: the stored body holds only the 태스크's id (ADR-0014),
+ * so opening a 노트 does not save it. A body that still holds a checkbox's
+ * old title and detail loses them with its next save, once the checkbox has
+ * shown its 태스크.
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
@@ -19,7 +25,8 @@ import type { FunctionReturnType } from "convex/server";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { noteExtensions, storedDoc } from "~/lib/editor/extensions";
+import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
+import { withShownTasks } from "~/lib/editor/task-refs";
 import { createAutosave, type AutosaveStatus } from "~/lib/editor/autosave";
 import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import {
@@ -28,7 +35,7 @@ import {
   syncLinkNames,
   unlinkedNames,
 } from "~/lib/editor/wiki-link";
-import { BODY_MAX_BYTES, docBytes } from "../../../convex/noteDoc";
+import { BODY_MAX_BYTES, docBytes, type DocNode } from "../../../convex/noteDoc";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { useTaskSync } from "./use-task-sync";
@@ -99,6 +106,9 @@ function LoadedNoteEditor({
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
   // A markdown 노트 has no version yet: its first save creates version 1.
   const base = useRef(baseAt(body.kind === "doc" ? body.version : 0));
+  // The `bodyKey` of what last went to autosave or was taken in, or of the
+  // body as it opened; null until the editor is mounted.
+  const lastKey = useRef<string | null>(null);
 
   const [autosave] = useState(() =>
     createAutosave({
@@ -146,6 +156,13 @@ function LoadedNoteEditor({
     editorProps: {
       attributes: { class: "note-body", "aria-label": "노트 본문" },
     },
+    onMount: ({ editor }) => {
+      // Plugins that settle a fresh document (TrailingNode's empty last
+      // line) do so on its first transaction. Run one now, so that is not
+      // taken for an edit later.
+      editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
+      lastKey.current = bodyKey(editor);
+    },
     onCreate: ({ editor }) => {
       trackLinks(editor.state.doc);
       if (body.kind === "markdown") {
@@ -155,7 +172,11 @@ function LoadedNoteEditor({
     },
     onUpdate: ({ editor, transaction }) => {
       trackLinks(editor.state.doc);
-      if (transaction.getMeta(LINK_NAME_SYNC) || transaction.getMeta(ADOPTED_DOC)) return;
+      if (lastKey.current === null || transaction.getMeta(LINK_NAME_SYNC)) return;
+      const key = bodyKey(editor);
+      if (transaction.getMeta(ADOPTED_DOC)) lastKey.current = key;
+      if (key === lastKey.current) return;
+      lastKey.current = key;
       autosave.change({ doc: storedDoc(editor) });
     },
   });
@@ -169,7 +190,9 @@ function LoadedNoteEditor({
     const adopt = () => {
       if (editor.isDestroyed || editor.view.composing || statusRef.current !== "saved") return;
       if (body.version <= base.current.version) return;
-      adoptDoc(editor, JSON.parse(body.doc));
+      // Checkboxes this editor already shows stay shown rather than drawn
+      // again as placeholders: the body carries only their ids.
+      adoptDoc(editor, withShownTasks(JSON.parse(body.doc), editor.getJSON() as DocNode));
       base.current = baseAt(body.version);
     };
     adopt();

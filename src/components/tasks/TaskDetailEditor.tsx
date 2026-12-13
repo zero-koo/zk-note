@@ -10,7 +10,7 @@ import type { Editor } from "@tiptap/core";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { noteExtensions } from "~/lib/editor/extensions";
-import { detailCodec } from "~/lib/editor/task-detail";
+import { detailCodec, isLegacyDetail } from "~/lib/editor/task-detail";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
@@ -22,7 +22,8 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
   const [extensions] = useState(() => [...noteExtensions(), TaskFold]);
   const editor = useEditor({
     extensions,
-    content: task.detail ?? "",
+    // The detail is put in by the first sync below, as on every later change.
+    content: "",
     immediatelyRender: false,
     editorProps: {
       attributes: { class: "note-body task-detail-body", "aria-label": `${task.title} 상세` },
@@ -48,10 +49,11 @@ function useDetailSync(editor: Editor | null, taskId: Id<"tasks">, detail: strin
     // Read and written back, so it compares with what the editor holds.
     const server = detail === undefined ? "" : codec.write(codec.read(detail));
     const prev = last.current;
-    // On first sight the 태스크 wins, as in a 노트.
+    // On first sight the 태스크 wins, as in a 노트. A detail still in
+    // markdown is sent back as JSON then.
     const { shown, send } = prev
       ? settle(doc !== prev.doc ? doc : undefined, server, prev)
-      : { shown: server, send: false };
+      : { shown: server, send: isLegacyDetail(detail) };
     last.current = { server, doc: shown };
 
     if (send) {

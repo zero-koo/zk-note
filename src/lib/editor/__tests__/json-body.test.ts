@@ -2,6 +2,8 @@
  * A 노트 body stored as one ProseMirror JSON document (ADR-0014), through the
  * real 노트 extension set: a document saved and opened again is the same
  * document, and a body still in markdown moves over without losing anything.
+ * A checkbox with an id is stored as a reference (ADR-0014): what it showed
+ * is its 태스크's, so it is not part of what the 노트 keeps.
  *
  * Editors are built the way the editor screen builds one — content handed in
  * at creation — because that path, unlike `setContent`, runs no transaction
@@ -58,11 +60,10 @@ describe("본문 JSON 저장과 다시 열기", () => {
 
     const reopened = saveAndReopen(editor);
 
-    expect(reopened.getJSON()).toEqual(editor.getJSON());
-    expect(getMarkdown(reopened)).toBe(getMarkdown(editor));
+    expect(storedDoc(reopened)).toBe(storedDoc(editor));
     const html = reopened.getHTML();
     expect(html).toContain("<strong>4단</strong>");
-    expect(html).toContain('data-task-id="def456"');
+    expect(html).toContain('data-task-id="abc123"');
     expect(html).toContain('data-note-id="a1"');
     expect(html).toContain('src="https://example.convex.cloud/storage/abc"');
     expect(html).toContain("<table");
@@ -97,8 +98,11 @@ describe("마크다운 본문 이전 — ADR-0003 의 16 케이스", () => {
 
       const moved = saveAndReopen(fromMarkdown);
 
-      expect(moved.getJSON()).toEqual(fromMarkdown.getJSON());
-      expect(getMarkdown(moved)).toBe(getMarkdown(fromMarkdown));
+      expect(storedDoc(moved)).toBe(storedDoc(fromMarkdown));
+      if (!markdown.includes("<!-- task:")) {
+        expect(moved.getJSON()).toEqual(fromMarkdown.getJSON());
+        expect(getMarkdown(moved)).toBe(getMarkdown(fromMarkdown));
+      }
     },
   );
 });

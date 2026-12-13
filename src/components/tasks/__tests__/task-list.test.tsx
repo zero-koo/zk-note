@@ -6,11 +6,13 @@
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
-import type { Editor } from "@tiptap/core";
+import { Editor as HeadlessEditor, type Editor } from "@tiptap/core";
 import React from "react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { TaskList } from "../TaskList";
+import { noteExtensions } from "~/lib/editor/extensions";
+import { detailCodec } from "~/lib/editor/task-detail";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -23,6 +25,17 @@ vi.mock("@tanstack/react-router", () => ({
     <a href={`/notes/${params.noteId}`}>{children}</a>
   ),
 }));
+
+const headless = new HeadlessEditor({ extensions: noteExtensions(), content: "" });
+
+/** A detail as `tasks.detail` stores it, written as markdown. */
+function detailOf(markdown: string): string {
+  headless.commands.setContent(markdown);
+  return detailCodec(headless).write(headless.state.doc.content);
+}
+
+/** tasks.lookup's answer: the 태스크 a detail's checkboxes refer to. */
+let referred: Record<string, { title: string; status: string }>;
 
 const setStatus = vi.fn();
 const updateTask = vi.fn();
@@ -43,7 +56,8 @@ let shoppingDetail: string | undefined;
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  shoppingDetail = "우유";
+  shoppingDetail = detailOf("우유");
+  referred = {};
   updateTask.mockResolvedValue(null);
   vi.mocked(useMutation).mockImplementation(((ref: never) =>
     getFunctionName(ref) === "tasks:update" ? updateTask : setStatus) as never);
@@ -54,6 +68,12 @@ beforeEach(() => {
         task("t2", "보고서 쓰기", "done", 2),
         task("t1", "장보기", "todo", 1, "n1", shoppingDetail),
       ];
+    }
+    if (getFunctionName(ref) === "tasks:lookup") {
+      return (args as { taskIds: string[] }).taskIds.map((taskId) => {
+        const t = referred[taskId];
+        return { taskId, task: t ? { _id: taskId, detailFolded: false, ...t } : null };
+      });
     }
     return [{ noteId: "n1", title: "2026-12-13" }];
   }) as never);
@@ -123,7 +143,7 @@ describe("<TaskList />", () => {
     });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(updateTask).toHaveBeenCalledWith({ taskId: "t1", detail: "우유 두 통" });
+    expect(updateTask).toHaveBeenCalledWith({ taskId: "t1", detail: detailOf("우유 두 통") });
   });
 
   it("starts a detail for a 태스크 that has none", async () => {
@@ -136,14 +156,14 @@ describe("<TaskList />", () => {
     });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(updateTask).toHaveBeenCalledWith({ taskId: "t1", detail: "새 메모" });
+    expect(updateTask).toHaveBeenCalledWith({ taskId: "t1", detail: detailOf("새 메모") });
   });
 
   it("shows a detail changed elsewhere while it is open", async () => {
     const { rerender } = render(<TaskList />);
     const editor = await openDetail("장보기");
 
-    shoppingDetail = "우유와 **빵**";
+    shoppingDetail = detailOf("우유와 **빵**");
     rerender(<TaskList />);
 
     expect(editor.getHTML()).toContain("<strong>빵</strong>");
@@ -159,6 +179,43 @@ describe("<TaskList />", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "장보기 상세" }));
 
-    expect(updateTask).toHaveBeenCalledWith({ taskId: "t1", detail: "우유!" });
+    expect(updateTask).toHaveBeenCalledWith({ taskId: "t1", detail: detailOf("우유!") });
+  });
+
+  it("shows a checkbox in the detail as its own 태스크, and sends the detail holding only its reference", async () => {
+    shoppingDetail = detailOf("우유\n\n- [ ] <!-- task:c -->");
+    referred = { c: { title: "빵 사기", status: "done" } };
+    render(<TaskList />);
+    const editor = await openDetail("장보기");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(editor.getHTML()).toMatch(/data-task-id="c"[^>]*>.*빵 사기/);
+    expect(editor.getHTML()).toContain('data-checked="true"');
+
+    act(() => {
+      editor.chain().focus().setTextSelection(1).insertContent("저지방 ").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(updateTask).toHaveBeenCalledWith({
+      taskId: "t1",
+      detail: detailOf("저지방 우유\n\n- [ ] <!-- task:c -->"),
+    });
+  });
+
+  it("stores a detail still in markdown as JSON when it is opened, losing nothing", async () => {
+    shoppingDetail = "우유와 **빵**\n\n- [ ] 빵 사기 <!-- task:c -->";
+    referred = { c: { title: "빵 사기", status: "todo" } };
+    render(<TaskList />);
+    const editor = await openDetail("장보기");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(updateTask).toHaveBeenCalledTimes(1);
+    expect(updateTask).toHaveBeenCalledWith({
+      taskId: "t1",
+      detail: detailOf("우유와 **빵**\n\n- [ ] 빵 사기 <!-- task:c -->"),
+    });
+    expect(editor.getHTML()).toContain("<strong>빵</strong>");
+    expect(editor.getText()).toContain("빵 사기");
   });
 });
