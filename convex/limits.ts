@@ -36,3 +36,10 @@ export const FOLDER_CHILD_LIMIT = 1000;
  * any real tree; it only exists so a corrupted parent loop cannot spin.
  */
 export const FOLDER_DEPTH_LIMIT = 100;
+
+/**
+ * How many 태스크 a 노트 may have and still be deleted in one transaction.
+ * Its 태스크 are kept and unlinked in the same mutation (ADR-0012); past
+ * this the delete is refused rather than half-done.
+ */
+export const NOTE_TASK_LIMIT = 1000;

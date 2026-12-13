@@ -113,7 +113,7 @@ describe("tasks", () => {
     });
 
     expect(found).toEqual([
-      { taskId: mine, task: { title: "내 태스크", status: "todo" } },
+      { taskId: mine, task: { _id: mine, title: "내 태스크", status: "todo" } },
       { taskId: theirs.task, task: null },
       { taskId: "not-an-id", task: null },
     ]);
@@ -143,8 +143,8 @@ describe("tasks", () => {
 
     const left = await asMe.query(api.tasks.list, {});
     expect(left.map((t) => [t.title, t.linkedNoteId])).toEqual([
-      ["하나", undefined],
       ["둘", undefined],
+      ["하나", undefined],
     ]);
   });
 });

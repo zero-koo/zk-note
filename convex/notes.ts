@@ -18,7 +18,7 @@ import {
   ownerMutation,
   ownerQuery,
 } from "./owner";
-import { LINK_PICKER_LIMIT, LIST_LIMIT, SEARCH_LIMIT } from "./limits";
+import { LINK_PICKER_LIMIT, LIST_LIMIT, NOTE_TASK_LIMIT, SEARCH_LIMIT } from "./limits";
 
 /** List 노트 for the 소유자, optionally filtered by 폴더. */
 export const list = ownerQuery({
@@ -115,10 +115,14 @@ export const remove = ownerMutation({
   args: { noteId: v.id("notes") },
   handler: async (ctx, args) => {
     const note = await getOwned(ctx, "notes", args.noteId);
-    const tasks = ctx.db
+    const tasks = await ctx.db
       .query("tasks")
-      .withIndex("by_linked_note", (q) => q.eq("linkedNoteId", note._id));
-    for await (const task of tasks) {
+      .withIndex("by_linked_note", (q) => q.eq("linkedNoteId", note._id))
+      .take(NOTE_TASK_LIMIT + 1);
+    if (tasks.length > NOTE_TASK_LIMIT) {
+      throw new Error("Note has too many tasks to delete at once");
+    }
+    for (const task of tasks) {
       await ctx.db.patch(task._id, { linkedNoteId: undefined });
     }
     await ctx.db.delete(note._id);
