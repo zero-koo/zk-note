@@ -159,13 +159,14 @@ describe("tasks", () => {
     ]);
   });
 
-  it("lists a 노트's 태스크 in the order their checkboxes stand in its body", async () => {
-    const { asMe } = await setup();
+  it("lists the 태스크 behind the body's checkboxes in body order, whichever 노트 made them", async () => {
+    const { asMe, theirs } = await setup();
     const noteId = (await asMe.mutation(api.notes.create, { title: "계획" })) as Id<"notes">;
+    const otherNote = (await asMe.mutation(api.notes.create, { title: "다른 노트" })) as Id<"notes">;
     const first = await asMe.mutation(api.tasks.create, { title: "먼저 만든", linkedNoteId: noteId });
     const second = await asMe.mutation(api.tasks.create, { title: "나중에 만든", linkedNoteId: noteId });
-    const loose = await asMe.mutation(api.tasks.create, { title: "본문에 없는", linkedNoteId: noteId });
-    await asMe.mutation(api.tasks.create, { title: "다른 노트 것" });
+    await asMe.mutation(api.tasks.create, { title: "본문에서 지운", linkedNoteId: noteId });
+    const referenced = await asMe.mutation(api.tasks.create, { title: "참조한", linkedNoteId: otherNote });
     await asMe.mutation(api.tasks.updateStatus, { taskId: first, status: "done" });
     const checkbox = (taskId: string) => ({
       type: "taskList",
@@ -175,13 +176,16 @@ describe("tasks", () => {
       noteId,
       baseVersion: 1,
       saveKey: "k",
-      doc: JSON.stringify({ type: "doc", content: [checkbox(second), checkbox(first)] }),
+      doc: JSON.stringify({
+        type: "doc",
+        content: [second, referenced, first, second, theirs.task, "not-an-id"].map(checkbox),
+      }),
     });
 
     expect(await asMe.query(api.tasks.forNote, { noteId })).toEqual([
       { _id: second, title: "나중에 만든", status: "todo" },
+      { _id: referenced, title: "참조한", status: "todo" },
       { _id: first, title: "먼저 만든", status: "done" },
-      { _id: loose, title: "본문에 없는", status: "todo" },
     ]);
   });
 
