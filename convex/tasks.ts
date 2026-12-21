@@ -30,7 +30,8 @@ import {
   type Reader,
 } from "./owner";
 import { LIST_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT } from "./limits";
-import { docTaskIds, parseDoc, type DocNode } from "./noteDoc";
+import { docTaskIds, parseDetail, parseDoc, type DocNode } from "./noteDoc";
+import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
 import { recordStatusChange } from "./taskEvents";
 import { isWebUrl } from "./taskLinks";
 import {
@@ -182,7 +183,7 @@ export async function createTask(ctx: Actor, args: ObjectType<typeof createArgs>
 
   const now = Date.now();
   const status = args.status ?? "todo";
-  return await ctx.db.insert("tasks", {
+  const taskId = await ctx.db.insert("tasks", {
     ...closedFields(null, status, undefined, now),
     userId: ctx.owner._id,
     title: args.title,
@@ -199,6 +200,8 @@ export async function createTask(ctx: Actor, args: ObjectType<typeof createArgs>
     createdBy: ctx.author,
     ...numbered,
   });
+  if (args.detail !== undefined) await indexAttachmentRefs(ctx, taskId, readDetail(args.detail));
+  return taskId;
 }
 
 export const updateStatus = ownerMutation({
@@ -294,7 +297,10 @@ export async function updateTask(
   }
   if (args.links !== undefined) patch.links = checkLinks(args.links);
   await ctx.db.patch(task._id, patch);
-  if (args.detail !== undefined) await adoptDetailChildren(ctx, task, args.detail);
+  if (args.detail !== undefined) {
+    await adoptDetailChildren(ctx, task, args.detail);
+    await indexAttachmentRefs(ctx, task._id, readDetail(args.detail));
+  }
 }
 
 export const setProject = ownerMutation({
@@ -463,7 +469,7 @@ export async function adoptDetailChildren(
 ): Promise<number> {
   if (parent.deletedAt !== undefined) return 0;
   let adopted = 0;
-  for (const id of detailTaskIds(detail)) {
+  for (const id of docTaskIds(readDetail(detail))) {
     const childId = ctx.db.normalizeId("tasks", id);
     const child = childId && (await ctx.db.get(childId));
     if (
@@ -481,15 +487,16 @@ export async function adoptDetailChildren(
   return adopted;
 }
 
-/** The 태스크 a stored detail's checkboxes carry. A detail still in markdown (ADR-0012) has none to read. */
-function detailTaskIds(detail: string): string[] {
-  let blocks: unknown;
+/**
+ * A stored detail as one document, for what reads a 노트 body. A detail
+ * still in markdown (ADR-0012) reads as empty.
+ */
+export function readDetail(detail: string): DocNode {
   try {
-    blocks = JSON.parse(detail);
+    return parseDetail(detail);
   } catch {
-    return [];
+    return { type: "doc", content: [] };
   }
-  return Array.isArray(blocks) ? docTaskIds({ type: "doc", content: blocks as DocNode[] }) : [];
 }
 
 type Link = { url: string; title?: string };
@@ -516,7 +523,8 @@ export const remove = ownerMutation({
  * Delete a 태스크, the rows saying which 노트 bodies refer to it, and its
  * timeline. Its 하위 태스크 stay, with no parent. Bodies are left as they
  * are (ADR-0017), and so are other 태스크's `blockedBy` and `duplicateOf`:
- * readers skip an id that is gone.
+ * readers skip an id that is gone. The 첨부 its detail showed are
+ * forgotten (ADR-0019).
  */
 export async function deleteTask(ctx: Pick<MutationCtx, "db">, taskId: Id<"tasks">): Promise<void> {
   for await (const ref of ctx.db.query("noteTaskRefs").withIndex("by_task", (q) => q.eq("taskId", taskId))) {
@@ -528,6 +536,7 @@ export async function deleteTask(ctx: Pick<MutationCtx, "db">, taskId: Id<"tasks
   for await (const child of ctx.db.query("tasks").withIndex("by_parent", (q) => q.eq("parentId", taskId))) {
     await ctx.db.patch(child._id, { parentId: undefined });
   }
+  await dropAttachmentRefs(ctx, taskId);
   await ctx.db.delete(taskId);
 }
 

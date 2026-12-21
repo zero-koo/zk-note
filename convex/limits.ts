@@ -23,9 +23,6 @@ export const PALETTE_LIMIT = 8;
 /** A picker is read at a glance; more rows than this is a list, not a choice. */
 export const LINK_PICKER_LIMIT = 10;
 
-/** 첨부 belong to a single 노트, so this cap is generous by design. */
-export const ATTACHMENT_LIMIT = 100;
-
 /**
  * How many direct children (하위 폴더 + 노트 together, each counted on its
  * own) a 폴더 may have and still be deleted in one transaction. Deleting lifts
@@ -46,13 +43,6 @@ export const FOLDER_DEPTH_LIMIT = 100;
  * this the delete is refused rather than half-done.
  */
 export const NOTE_TASK_LIMIT = 1000;
-
-/**
- * How many 첨부 a 노트 may have and still be deleted in one transaction.
- * Each one's stored file goes with it; past this the delete is refused rather
- * than half-done.
- */
-export const NOTE_ATTACHMENT_LIMIT = 1000;
 
 /** How many 선행 작업 or links one 태스크 may hold (issue #71). */
 export const TASK_REF_LIMIT = 50;

@@ -65,6 +65,20 @@ export const docLinkIds = (doc: DocNode): string[] => attrIds(doc, "wikiLink", "
 /** The 태스크 ids the body's checkboxes carry, without repeats, in document order. */
 export const docTaskIds = (doc: DocNode): string[] => attrIds(doc, "taskItem", "taskId");
 
+/** The 첨부 ids the body's 첨부 blocks carry, without repeats, in document order. */
+export const docAttachmentIds = (doc: DocNode): string[] => attrIds(doc, "attachment", "attachmentId");
+
+/**
+ * A 태스크's detail as stored (`tasks.detail`, the JSON of its blocks) as
+ * one document, so what reads a 노트 body reads it too. The empty detail
+ * holds no blocks.
+ */
+export function parseDetail(detail: string): DocNode {
+  const content: unknown = detail === "" ? [] : JSON.parse(detail);
+  if (!Array.isArray(content)) throw new Error("Task detail is not a list of blocks");
+  return { type: "doc", content: content as DocNode[] };
+}
+
 function attrIds(doc: DocNode, type: string, attr: string): string[] {
   const ids = new Set<string>();
   const walk = (node: DocNode) => {

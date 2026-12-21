@@ -173,6 +173,7 @@ describe("the wrapper is structural, not a convention", () => {
     // agentQuery/agentMutation that resolves one from the API 토큰.
     expect(bypassing.sort()).toEqual([
       "./auth.ts",
+      "./backfillAttachmentRefs.ts",
       "./backfillNoteLinks.ts",
       "./backfillNoteTaskRefs.ts",
       "./backfillTaskParents.ts",
@@ -237,6 +238,7 @@ describe("the wrapper is structural, not a convention", () => {
       // authRedirect.ts declares no functions — it is the pure redirect
       // whitelist auth.ts hands to Convex Auth (ADR-0004, issue #5).
       "./authRedirect.ts",
+      "./backfillAttachmentRefs.ts",
       "./backfillNoteLinks.ts",
       "./backfillNoteTaskRefs.ts",
       "./backfillTaskParents.ts",

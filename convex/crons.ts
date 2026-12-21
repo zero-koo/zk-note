@@ -7,6 +7,7 @@ import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { TRASH_RETENTION_MS, deleteTask } from "./tasks";
+import { ORPHAN_RETENTION_MS, purgeAttachment } from "./attachments";
 
 const PURGE_BATCH = 100;
 
@@ -30,8 +31,29 @@ export const purgeTrash = internalMutation({
   },
 });
 
+/**
+ * Delete for good the 첨부 no body has shown for `ORPHAN_RETENTION_MS`,
+ * their stored files with them, a batch at a time (ADR-0019).
+ */
+export const purgeOrphanedAttachments = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const cutoff = Date.now() - ORPHAN_RETENTION_MS;
+    const expired = await ctx.db
+      .query("attachments")
+      .withIndex("by_orphaned_at", (q) => q.gt("orphanedAt", 0).lt("orphanedAt", cutoff))
+      .take(PURGE_BATCH);
+    for (const attachment of expired) await purgeAttachment(ctx, attachment);
+    if (expired.length === PURGE_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.crons.purgeOrphanedAttachments, {});
+    }
+    return { purged: expired.length };
+  },
+});
+
 const crons = cronJobs();
 
 crons.interval("purge trash", { hours: 24 }, internal.crons.purgeTrash, {});
+crons.interval("purge orphaned attachments", { hours: 24 }, internal.crons.purgeOrphanedAttachments, {});
 
 export default crons;
