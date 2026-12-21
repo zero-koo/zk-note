@@ -112,7 +112,7 @@ describe("tasks", () => {
     });
 
     expect(found).toEqual([
-      { taskId: mine, task: { _id: mine, title: "내 태스크", status: "todo", detailFolded: false } },
+      { taskId: mine, task: { _id: mine, title: "내 태스크", status: "todo", detailFolded: false, deleted: false } },
       { taskId: theirs.task, task: null },
       { taskId: "not-an-id", task: null },
     ]);

@@ -165,9 +165,16 @@ describe("the wrapper is structural, not a convention", () => {
       declaresRawFunctions(sources[path]),
     );
 
-    // backfillNoteLinks.ts is a one-off internal migration (#49), run from the
-    // CLI with no caller to resolve; it is deleted once it has run.
-    expect(bypassing.sort()).toEqual(["./auth.ts", "./backfillNoteLinks.ts", "./owner.ts"]);
+    // The backfills are one-off internal migrations (#49, ADR-0016), run from
+    // the CLI with no caller to resolve; each is deleted once it has run.
+    // crons.ts holds the scheduled 휴지통 purge, which has no caller either.
+    expect(bypassing.sort()).toEqual([
+      "./auth.ts",
+      "./backfillNoteLinks.ts",
+      "./backfillNoteTaskRefs.ts",
+      "./crons.ts",
+      "./owner.ts",
+    ]);
   });
 
   // Keeps the check above honest: these two files really do use the raw
@@ -222,8 +229,11 @@ describe("the wrapper is structural, not a convention", () => {
       // whitelist auth.ts hands to Convex Auth (ADR-0004, issue #5).
       "./authRedirect.ts",
       "./backfillNoteLinks.ts",
+      "./backfillNoteTaskRefs.ts",
       // The 캘린더 월간 뷰's read (issue #51).
       "./calendar.ts",
+      // The scheduled 휴지통 purge (ADR-0016).
+      "./crons.ts",
       "./dailyNotes.ts",
       "./folders.ts",
       // http.ts mounts Convex Auth's routes and declares none of its own.
