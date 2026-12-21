@@ -498,6 +498,28 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
 3. **`npx convex env set AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`** — 클라이언트 자격증명.
    앱 번들이 아니라 배포에 둔다. `.env.local` 에 넣으면 브라우저로 새어 나간다.
 
+### 8.2.2 배포는 둘이다 (2026-12-21)
+
+| | dev `elated-chipmunk-307` | prod `dependable-dragon-182` |
+|---|---|---|
+| 쓰는 곳 | `pnpm dev`(localhost:3000), 워커 QA | 설치된 데스크탑 앱 |
+| 앱이 URL 을 읽는 곳 | `.env.local` (커밋 안 함) | `.env.production` (커밋함) |
+| 함수 배포 | `npx convex dev` | `npx convex deploy` |
+| SITE_URL | `http://localhost:3000` | `tauri://localhost` |
+
+- DB 는 나뉜다. dev 에서 만든 노트는 데스크탑 앱에 보이지 않는다.
+- Vite 는 `vite build` 때 `.env.production` 을 `.env.local` 보다 위에 둔다. 그래서
+  로컬 데스크탑 빌드와 CI 릴리스(`release.yml`)가 둘 다 prod 를 본다. `.env.local` 을
+  고칠 필요가 없다.
+- 로컬에서 설치용 앱을 만들 때는 `pnpm desktop:build` 를 쓴다. updater 서명 키는
+  CI 에만 있으므로 updater 산출물을 끄고 `.app` 하나만 만든다. 결과는
+  `src-tauri/target/release/bundle/macos/ZK-Note.app`.
+- prod 의 SITE_URL 은 웹이 없어서 앱 origin 을 적었다. 데스크탑은 언제나 루프백
+  절대 주소를 `redirectTo` 로 보내므로(ADR-0004) SITE_URL 로 돌아가는 경로는 없다.
+  prod 에 웹을 올리게 되면 그 주소로 바꾼다.
+- Google 클라이언트는 dev 와 같은 Web application 클라이언트 하나를 쓴다. 승인된
+  redirect URI 에 두 배포의 `/api/auth/callback/google` 이 함께 들어 있어야 한다.
+
 ### 8.3 데스크탑 환경 (Tauri)
 
 브라우저 redirect를 그대로 쓸 수 없으므로 콜백을 앱으로 되돌릴 방법이 필요하다.
