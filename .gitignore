@@ -24,6 +24,8 @@ skills-lock.json
 .env
 .env.local
 .env.*.local
+# Committed on purpose: it holds only the public prod URL (docs/ARCHITECTURE.md §8.2.2).
+!.env.production
 
 # Editor / OS
 .DS_Store
