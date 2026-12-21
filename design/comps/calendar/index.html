@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>캘린더 개선 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="./cal.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="사이드바">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">Z</span>
+      <span class="bname">ZK-Note</span>
+      <button class="iconbtn" data-icon="panelLeft" aria-label="사이드바 접기"></button>
+    </div>
+    <nav class="primary" aria-label="주요 화면">
+      <a class="row" href="#" data-icon="home"><span class="name">오늘</span></a>
+      <a class="row" href="#" data-icon="checks"><span class="name">태스크</span><span class="count">11</span></a>
+      <a class="row on" href="#" data-icon="calendar" aria-current="page"><span class="name">캘린더</span></a>
+    </nav>
+    <div class="sec">
+      <div class="sec-h"><span>데일리 노트</span><button class="iconbtn sm" data-icon="plus" aria-label="데일리 노트 열기"></button></div>
+      <div data-slot="daily"></div>
+    </div>
+    <div class="sec grow">
+      <div class="sec-h"><span>노트</span><span class="acts"><button class="iconbtn sm" data-icon="folder" aria-label="새 폴더"></button><button class="iconbtn sm" data-icon="plus" aria-label="새 노트"></button></span></div>
+      <div data-slot="tree"></div>
+    </div>
+    <div class="me"><span class="avatar">Z</span><span>zero-koo</span><button class="iconbtn sm" data-icon="more" aria-label="계정 메뉴"></button></div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <button class="iconbtn mobile-only" data-icon="menu" aria-label="메뉴"></button>
+      <div class="crumbs"><b>캘린더</b></div>
+      <button class="search" aria-label="검색 열기"><span class="sicon" data-icon="search"></span><span class="ph">검색</span><kbd>⌘K</kbd></button>
+      <button class="iconbtn desk-only" data-icon="panelRight" aria-label="우측 패널" aria-pressed="true"></button>
+    </header>
+    <div class="work">
+      <section class="cal" id="main" aria-label="캘린더"></section>
+      <aside class="panel" id="panel" aria-label="우측 패널"></aside>
+    </div>
+    <div id="sheet"></div>
+  </div>
+
+  <nav class="tabbar mobile-only" aria-label="하단 탭" data-slot="tabbar"></nav>
+</div>
+<script type="module" src="./cal.js"></script>
+</body>
+</html>
