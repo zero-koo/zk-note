@@ -58,6 +58,35 @@ describe("<TrashList />", () => {
     expect(restore).toHaveBeenCalledWith({ taskId: "t1" });
   });
 
+  it("brings the 노트's checkboxes back at once on 복원", () => {
+    let update: ((store: unknown, args: { taskId: string }) => void) | undefined;
+    vi.mocked(useMutation).mockImplementation((() =>
+      Object.assign(restore, {
+        withOptimisticUpdate: (fn: typeof update) => {
+          update = fn;
+          return restore;
+        },
+      })) as never);
+    trashed = [{ _id: "t1", title: "어제 지운", status: "todo", deletedAt: NOW - DAY, purgeAt: NOW + 29 * DAY }];
+    render(<TrashList />);
+    const cached = new Map<string, unknown>([
+      ["tasks:trashed", trashed],
+      ["tasks:lookup", [{ taskId: "t1", task: { _id: "t1", title: "어제 지운", status: "todo", deleted: true } }]],
+    ]);
+    const store = {
+      getQuery: (ref: never) => cached.get(getFunctionName(ref)),
+      getAllQueries: (ref: never) => [{ args: {}, value: cached.get(getFunctionName(ref)) }],
+      setQuery: (ref: never, _args: unknown, value: unknown) => cached.set(getFunctionName(ref), value),
+    };
+
+    update!(store, { taskId: "t1" });
+
+    expect(cached.get("tasks:trashed")).toEqual([]);
+    expect(cached.get("tasks:lookup")).toEqual([
+      { taskId: "t1", task: { _id: "t1", title: "어제 지운", status: "todo", deleted: false } },
+    ]);
+  });
+
   it("says when the 휴지통 is empty", () => {
     trashed = [];
     render(<TrashList />);

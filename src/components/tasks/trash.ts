@@ -5,6 +5,7 @@
  */
 import { useCallback, useMemo } from "react";
 import { useMutation } from "convex/react";
+import type { OptimisticLocalStore } from "convex/browser";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 
@@ -22,16 +23,7 @@ export function useTrashTask(): (taskId: Id<"tasks">) => void {
         for (const { args, value } of store.getAllQueries(api.tasks.forNote)) {
           if (value) store.setQuery(api.tasks.forNote, args, value.filter(other));
         }
-        for (const { args, value } of store.getAllQueries(api.tasks.lookup)) {
-          if (!value) continue;
-          store.setQuery(
-            api.tasks.lookup,
-            args,
-            value.map((item) =>
-              item.task?._id === taskId ? { ...item, task: { ...item.task, deleted: true } } : item,
-            ),
-          );
-        }
+        markDeleted(store, taskId, true);
       }),
     [mutation],
   );
@@ -45,10 +37,23 @@ export function useRestoreTask(): (taskId: Id<"tasks">) => void {
       mutation.withOptimisticUpdate((store, { taskId }) => {
         const value = store.getQuery(api.tasks.trashed, {});
         if (value) store.setQuery(api.tasks.trashed, {}, value.filter((task) => task._id !== taskId));
+        markDeleted(store, taskId, false);
       }),
     [mutation],
   );
   return useCallback((taskId) => void restore({ taskId }).catch(() => {}), [restore]);
+}
+
+/** What a 노트's checkboxes show for the 태스크, before the backend answers. */
+function markDeleted(store: OptimisticLocalStore, taskId: Id<"tasks">, deleted: boolean): void {
+  for (const { args, value } of store.getAllQueries(api.tasks.lookup)) {
+    if (!value) continue;
+    store.setQuery(
+      api.tasks.lookup,
+      args,
+      value.map((item) => (item.task?._id === taskId ? { ...item, task: { ...item.task, deleted } } : item)),
+    );
+  }
 }
 
 /** Whole days until `purgeAt`, rounded up: what the 휴지통 says is left. */
