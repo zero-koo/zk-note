@@ -15,7 +15,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
-import { COUNT, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
+import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { StatusRadioItems, useSetTaskStatus } from "../tasks/StatusMenu";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -132,7 +132,7 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         aria-label={`${task.title} 메뉴`}
-                        className={`${ICON_BUTTON_SM} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 mobile:opacity-100`}
+                        className={ROW_MENU_TRIGGER}
                       >
                         <Icon name="more" size={14} />
                       </DropdownMenuTrigger>

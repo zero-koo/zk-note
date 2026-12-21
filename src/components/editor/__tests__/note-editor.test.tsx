@@ -1618,6 +1618,23 @@ describe("태스크 상태 (issue #69)", () => {
     expect(saveBody).not.toHaveBeenCalled();
   });
 
+  it("keeps the 태스크 in progress when ⌘⇧↵ follows a tick before it was sent", async () => {
+    serve(note(BODY));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    caretAtEndOf(editor, "장보기");
+    fireEvent.click(checkbox(view.container).querySelector("input")!);
+    act(() => {
+      editor.commands.keyboardShortcut("Mod-Shift-Enter");
+    });
+    await act(() => vi.advanceTimersByTimeAsync(600));
+
+    expect(setTaskStatus.mock.calls).toEqual([[{ taskId: "abc123", status: "in_progress" }]]);
+    expect(view.container.querySelector('li[data-task-id="abc123"]')!.getAttribute("data-checked")).toBe("false");
+  });
+
   it("leaves ⌘⇧↵ alone on a line that is not a checkbox", async () => {
     serve(note(BODY));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);

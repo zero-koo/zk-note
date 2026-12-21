@@ -6,8 +6,7 @@
  */
 import { useEffect, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
-import type { Id } from "../../../convex/_generated/dataModel";
-import type { StatusMenuTarget } from "~/lib/editor/task-status";
+import { setCheckboxStatus, type StatusMenuTarget } from "~/lib/editor/task-status";
 import { DropdownMenu, DropdownMenuContent } from "../ui/dropdown-menu";
 import { StatusRadioItems, useSetTaskStatus } from "../tasks/StatusMenu";
 
@@ -16,14 +15,14 @@ const SHORTCUT =
     ? "⌘⇧↵"
     : "Ctrl+Shift+Enter";
 
-export function TaskStatusMenu({ editor }: { editor: Editor | null }): ReactElement | null {
+export function CheckboxStatusMenu({ editor }: { editor: Editor | null }): ReactElement | null {
   const setTaskStatus = useSetTaskStatus();
   // `refocus`: the editor had focus when the menu opened, so it gets it back.
   const [target, setTarget] = useState<(StatusMenuTarget & { refocus: boolean }) | null>(null);
 
   useEffect(() => {
     if (!editor) return;
-    editor.storage.taskStatus.onStatus = (taskId, status) => setTaskStatus(taskId as Id<"tasks">, status);
+    editor.storage.taskStatus.onStatus = setTaskStatus;
     editor.storage.taskStatus.onMenu = (next) => setTarget({ ...next, refocus: editor.isFocused });
   }, [editor, setTaskStatus]);
 
@@ -40,7 +39,7 @@ export function TaskStatusMenu({ editor }: { editor: Editor | null }): ReactElem
       <DropdownMenuContent anchor={target.anchor} finalFocus={false}>
         <StatusRadioItems
           status={target.status}
-          onChange={(status) => setTaskStatus(target.taskId as Id<"tasks">, status)}
+          onChange={(status) => setCheckboxStatus(editor, target.taskId, status)}
           shortcut={SHORTCUT}
         />
       </DropdownMenuContent>

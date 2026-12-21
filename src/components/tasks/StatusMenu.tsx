@@ -80,29 +80,29 @@ export function useSetTaskStatus(): (taskId: Id<"tasks">, status: Status) => voi
   );
 }
 
-function patchStatus(store: OptimisticLocalStore, taskId: Id<"tasks">, status: Status): void {
+/**
+ * Show `status` on the 태스크 in every cached task query. A list filtered by
+ * status drops a 태스크 that left the filter; one that joined it cannot be
+ * added from here and shows up when the backend answers.
+ */
+export function patchStatus(store: OptimisticLocalStore, taskId: Id<"tasks">, status: Status): void {
+  const patched = <T extends { _id: Id<"tasks">; status: Status }>(task: T): T =>
+    task._id === taskId ? { ...task, status } : task;
+
   for (const { args, value } of store.getAllQueries(api.tasks.lookup)) {
     if (!value) continue;
     store.setQuery(
       api.tasks.lookup,
       args,
-      value.map((item) => (item.task?._id === taskId ? { ...item, task: { ...item.task, status } } : item)),
+      value.map((item) => (item.task ? { ...item, task: patched(item.task) } : item)),
     );
   }
   for (const { args, value } of store.getAllQueries(api.tasks.forNote)) {
-    if (!value) continue;
-    store.setQuery(
-      api.tasks.forNote,
-      args,
-      value.map((task) => (task._id === taskId ? { ...task, status } : task)),
-    );
+    if (value) store.setQuery(api.tasks.forNote, args, value.map(patched));
   }
   for (const { args, value } of store.getAllQueries(api.tasks.list)) {
     if (!value) continue;
-    store.setQuery(
-      api.tasks.list,
-      args,
-      value.map((task) => (task._id === taskId ? { ...task, status } : task)),
-    );
+    const tasks = value.map(patched);
+    store.setQuery(api.tasks.list, args, args.status ? tasks.filter((task) => task.status === args.status) : tasks);
   }
 }

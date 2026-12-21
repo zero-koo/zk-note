@@ -14,7 +14,7 @@ import { localDate } from "~/lib/local-date";
 import { TaskDetailEditor } from "./TaskDetailEditor";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon, type IconName } from "../layout/icons";
-import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
+import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { NEW_NOTE_TITLE } from "../sidebar/Sidebar";
 import {
   DropdownMenu,
@@ -399,7 +399,7 @@ function TaskRow({
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`${task.title} 메뉴`}
-              className={`${ICON_BUTTON_SM} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 mobile:row-start-1 mobile:opacity-100`}
+              className={`${ROW_MENU_TRIGGER} mobile:row-start-1`}
             >
               <Icon name="more" size={14} />
             </DropdownMenuTrigger>

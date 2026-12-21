@@ -6,27 +6,28 @@
  *
  * The status of a checkbox's 태스크 is set from the checkbox too (issue
  * #69): ⌘⇧↵ / Ctrl+Shift+Enter on its line toggles 진행 중, and a right
- * click or long press on the box asks for the status menu. Both only tell the
- * screen (`storage.taskStatus`), which changes the 태스크; the checkbox and
- * its look follow from the 태스크 like any other change to it.
+ * click or long press on the box asks for the status menu. Both go through
+ * `setCheckboxStatus`, which tells the screen (`storage.taskStatus`) to
+ * change the 태스크; the look follows from the 태스크 like any other change.
  */
 
 import { Extension, type Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
 
-export type CheckboxStatus = "todo" | "in_progress" | "done";
+type Status = Doc<"tasks">["status"];
 
 /** A checkbox the status menu was asked for, and where to show the menu. */
 export interface StatusMenuTarget {
-  taskId: string;
-  status: CheckboxStatus;
+  taskId: Id<"tasks">;
+  status: Status;
   anchor: HTMLElement;
 }
 
 export interface TaskStatusStorage {
-  onStatus: (taskId: string, status: CheckboxStatus) => void;
+  onStatus: (taskId: Id<"tasks">, status: Status) => void;
   onMenu: (target: StatusMenuTarget) => void;
 }
 
@@ -42,6 +43,15 @@ interface StatusState {
 }
 
 const statusKey = new PluginKey<StatusState>("taskStatus");
+
+/**
+ * A touch on a checkbox: resting on it, or past the long press that opened
+ * the menu, whose own click must not tick the box.
+ */
+type Press =
+  | { kind: "idle" }
+  | { kind: "pressing"; timer: ReturnType<typeof setTimeout>; x: number; y: number }
+  | { kind: "opened" };
 
 /** How long a touch must rest on a checkbox to open its status menu. */
 const LONG_PRESS_MS = 500;
@@ -65,7 +75,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
         const item = $from.node(depth);
         if (item.type.name !== "taskItem" || $from.index(depth) !== 0 || !showsTask(item)) return false;
         const next = checkboxStatus(item, inProgressOf(state)) === "in_progress" ? "todo" : "in_progress";
-        this.storage.onStatus(String(item.attrs.taskId), next);
+        setCheckboxStatus(editor, taskIdOf(item), next);
         return true;
       },
     };
@@ -75,17 +85,16 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
     const storage = this.storage;
     const openMenu = (view: EditorView, label: HTMLElement, item: ProseMirrorNode) =>
       storage.onMenu({
-        taskId: String(item.attrs.taskId),
+        taskId: taskIdOf(item),
         status: checkboxStatus(item, inProgressOf(view.state)),
         anchor: label,
       });
 
-    let press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
-    // After a long press opened the menu, the tap's own click must not tick the box.
-    let swallowClick = false;
+    let press: Press = { kind: "idle" };
     const cancelPress = () => {
-      if (press) clearTimeout(press.timer);
-      press = null;
+      if (press.kind !== "pressing") return;
+      clearTimeout(press.timer);
+      press = { kind: "idle" };
     };
 
     return [
@@ -109,36 +118,36 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
               event.preventDefault();
               // A touch's long press brings this event too (Android), before
               // or after the press's own timer: the menu opens once either way.
-              if (press) {
-                cancelPress();
-                swallowClick = true;
-              } else if (swallowClick) {
-                return true;
+              if (press.kind === "opened") return true;
+              if (press.kind === "pressing") {
+                clearTimeout(press.timer);
+                press = { kind: "opened" };
               }
               openMenu(view, box.label, box.item);
               return true;
             },
             pointerdown(view, event) {
               cancelPress();
-              swallowClick = false;
+              press = { kind: "idle" };
               if (event.pointerType !== "touch") return false;
               const box = checkboxAt(view, event.target);
               if (!box) return false;
               press = {
+                kind: "pressing",
                 x: event.clientX,
                 y: event.clientY,
                 timer: setTimeout(() => {
-                  press = null;
+                  press = { kind: "idle" };
                   const again = checkboxAt(view, box.label);
                   if (!again) return;
-                  swallowClick = true;
+                  press = { kind: "opened" };
                   openMenu(view, again.label, again.item);
                 }, LONG_PRESS_MS),
               };
               return false;
             },
             pointermove(_view, event) {
-              if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > PRESS_SLOP_PX) {
+              if (press.kind === "pressing" && Math.hypot(event.clientX - press.x, event.clientY - press.y) > PRESS_SLOP_PX) {
                 cancelPress();
               }
               return false;
@@ -152,8 +161,8 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
               return false;
             },
             click(view, event) {
-              if (!swallowClick || !checkboxAt(view, event.target)) return false;
-              swallowClick = false;
+              if (press.kind !== "opened" || !checkboxAt(view, event.target)) return false;
+              press = { kind: "idle" };
               event.preventDefault();
               return true;
             },
@@ -166,10 +175,32 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
 });
 
 /** The status a checkbox shows: done by its own tick, in progress by its 태스크. */
-export function checkboxStatus(item: ProseMirrorNode, inProgress: ReadonlySet<string>): CheckboxStatus {
+export function checkboxStatus(item: ProseMirrorNode, inProgress: ReadonlySet<string>): Status {
   if (item.attrs.checked) return "done";
-  return inProgress.has(String(item.attrs.taskId)) ? "in_progress" : "todo";
+  return inProgress.has(taskIdOf(item)) ? "in_progress" : "todo";
 }
+
+/**
+ * Set a checkbox's 태스크 to `status`. The 노트's copies of the checkbox show
+ * its done-ness first, so a tick made just before, not yet sent, is not sent
+ * after this and does not undo it: the late sync finds the box as the 태스크
+ * now has it.
+ */
+export function setCheckboxStatus(editor: Editor, taskId: Id<"tasks">, status: Status): void {
+  if (editor.isDestroyed) return;
+  const checked = status === "done";
+  const { tr } = editor.state;
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name === "taskItem" && node.attrs.taskId === taskId && node.attrs.checked !== checked) {
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked });
+    }
+  });
+  if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false));
+  editor.storage.taskStatus.onStatus(taskId, status);
+}
+
+/** A checkbox's 태스크 id, as the node holds it untyped. */
+const taskIdOf = (item: ProseMirrorNode) => String(item.attrs.taskId) as Id<"tasks">;
 
 /** Whether a checkbox stands for a 태스크 already looked up, so it has one to change. */
 const showsTask = (item: ProseMirrorNode) => Boolean(item.attrs.taskId) && item.attrs.filled === true;

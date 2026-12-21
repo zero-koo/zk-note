@@ -16,7 +16,7 @@ import { settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { AttachmentView } from "../editor/AttachmentView";
-import { TaskStatusMenu } from "../editor/TaskStatusMenu";
+import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
@@ -43,7 +43,7 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
   return (
     <>
       <EditorContent editor={editor} />
-      <TaskStatusMenu editor={editor} />
+      <CheckboxStatusMenu editor={editor} />
     </>
   );
 }
