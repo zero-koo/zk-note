@@ -30,9 +30,8 @@ export const range = ownerQuery({
     const tasks = await ctx.db
       .query("tasks")
       .withIndex("by_due_date", (q) =>
-        q.eq("userId", ownerId).gte("dueDate", from).lte("dueDate", to),
+        q.eq("userId", ownerId).eq("deletedAt", undefined).gte("dueDate", from).lte("dueDate", to),
       )
-      .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .take(LIST_LIMIT);
     return {
       dailyNotes: notes.flatMap((n) =>

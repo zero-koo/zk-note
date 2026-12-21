@@ -10,6 +10,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { seedTask, twoOwners } from "./fixtures.test";
 import { TRASH_RETENTION_MS } from "./tasks";
+import { LIST_LIMIT, PALETTE_LIMIT } from "./limits";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 type Me = Setup["asMe"];
@@ -60,6 +61,50 @@ describe("tasks.trash", () => {
       ids((await asMe.query(api.calendar.range, { from: "2026-12-01", to: "2026-12-31" })).tasks),
     ).toEqual([kept]);
     expect(ids((await asMe.query(api.search.palette, { query: "보고서" })).tasks)).toEqual([kept]);
+  });
+
+  it("fills every list with live 태스크 when the 휴지통 holds more", async () => {
+    const { t, me, asMe } = await twoOwners();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < LIST_LIMIT + PALETTE_LIMIT; i++) {
+        await ctx.db.insert("tasks", {
+          userId: me,
+          title: `보고서 ${i}`,
+          status: "todo",
+          tags: [],
+          sortOrder: i,
+          updatedAt: 0,
+          dueDate: "2026-12-21",
+          linkedDate: "2026-12-21",
+          deletedAt: 1,
+        });
+      }
+      for (let i = 0; i < LIST_LIMIT; i++) {
+        await ctx.db.insert("tasks", {
+          userId: me,
+          title: `보고서 ${i}`,
+          status: "todo",
+          tags: [],
+          sortOrder: i,
+          updatedAt: 0,
+          dueDate: "2026-12-21",
+          linkedDate: "2026-12-21",
+        });
+      }
+    });
+
+    const liveCount = (tasks: { _id: Id<"tasks"> }[]) =>
+      t.run(async (ctx) => {
+        const docs = await Promise.all(tasks.map((task) => ctx.db.get(task._id)));
+        return docs.filter((doc) => doc !== null && doc.deletedAt === undefined).length;
+      });
+    for (const args of [{}, { status: "todo" as const }, { linkedDate: "2026-12-21" }, { dueDate: "2026-12-21" }]) {
+      expect(await liveCount(await asMe.query(api.tasks.list, args))).toBe(LIST_LIMIT);
+    }
+    const { tasks } = await asMe.query(api.calendar.range, { from: "2026-12-01", to: "2026-12-31" });
+    expect(await liveCount(tasks)).toBe(LIST_LIMIT);
+    const palette = await asMe.query(api.search.palette, { query: "보고서" });
+    expect(await liveCount(palette.tasks)).toBe(PALETTE_LIMIT);
   });
 
   it("still answers the 노트's checkbox, marked deleted", async () => {

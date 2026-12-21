@@ -9,8 +9,7 @@
 //   tags, linkedNoteId, linkedDate (Daily Note date), sortOrder.
 
 import { v } from "convex/values";
-import type { FilterBuilder, NamedTableInfo } from "convex/server";
-import type { DataModel, Doc, Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import {
   findOwned,
@@ -21,8 +20,6 @@ import {
 } from "./owner";
 import { LIST_LIMIT } from "./limits";
 import { docTaskIds, parseDoc } from "./noteDoc";
-
-type TaskTable = NamedTableInfo<DataModel, "tasks">;
 
 /** How long a 태스크 stays in the 휴지통 before it is purged (ADR-0016). */
 export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -50,34 +47,30 @@ export const list = ownerQuery({
   },
   handler: async (ctx, args) => {
     const ownerId = ctx.owner._id;
-    const live = (q: FilterBuilder<TaskTable>) => q.eq(q.field("deletedAt"), undefined);
 
     if (args.status !== undefined) {
       const status = args.status;
       return await ctx.db
         .query("tasks")
         .withIndex("by_status", (q) =>
-          q.eq("userId", ownerId).eq("status", status),
+          q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status),
         )
-        .filter(live)
         .take(LIST_LIMIT);
     }
     if (args.linkedDate !== undefined) {
       return await ctx.db
         .query("tasks")
         .withIndex("by_linked_date", (q) =>
-          q.eq("userId", ownerId).eq("linkedDate", args.linkedDate),
+          q.eq("userId", ownerId).eq("deletedAt", undefined).eq("linkedDate", args.linkedDate),
         )
-        .filter(live)
         .take(LIST_LIMIT);
     }
     if (args.dueDate !== undefined) {
       return await ctx.db
         .query("tasks")
         .withIndex("by_due_date", (q) =>
-          q.eq("userId", ownerId).eq("dueDate", args.dueDate),
+          q.eq("userId", ownerId).eq("deletedAt", undefined).eq("dueDate", args.dueDate),
         )
-        .filter(live)
         .take(LIST_LIMIT);
     }
     return await ctx.db
