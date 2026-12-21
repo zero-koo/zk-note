@@ -1,0 +1,22 @@
+// convex/tokenHash.ts
+//
+// API 토큰 (ADR-0020). The app makes a token in the browser and sends only its
+// hash; the MCP route hashes what an agent presents and looks that up. Both
+// sides import these, so they cannot disagree on the format.
+
+const TOKEN_PREFIX = "zkn_";
+
+/** A new token: a prefix that says what it is, then 32 random bytes in base64url. */
+export function newToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const base64 = btoa(String.fromCharCode(...bytes));
+  return TOKEN_PREFIX + base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** The hex SHA-256 of a token, which is all `apiTokens` keeps of it. */
+export async function hashToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export const isTokenHash = (value: string): boolean => /^[0-9a-f]{64}$/.test(value);

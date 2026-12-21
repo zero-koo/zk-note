@@ -161,6 +161,9 @@ export default defineSchema({
     parentId: v.optional(v.id("tasks")),
     blockedBy: v.optional(v.array(v.id("tasks"))),
     links: v.optional(v.array(v.object({ url: v.string(), title: v.optional(v.string()) }))),
+    // The API 토큰 name of the agent that made it (ADR-0020). Absent when the
+    // 소유자 made it in the app.
+    createdBy: v.optional(v.string()),
   })
     .index("by_user", ["userId"])
     .index("by_status", ["userId", "deletedAt", "status"])
@@ -170,6 +173,8 @@ export default defineSchema({
     .index("by_linked_date", ["userId", "deletedAt", "linkedDate"])
     .index("by_linked_note", ["linkedNoteId"])
     .index("by_parent", ["parentId", "deletedAt"])
+    // An agent names a 태스크 as `프로젝트#번호` (ADR-0020).
+    .index("by_number", ["projectId", "number"])
     // 태스크 text is not in any 노트 body (ADR-0014), so the ⌘K palette
     // searches 태스크 titles here.
     .searchIndex("search_title", {
@@ -207,6 +212,16 @@ export default defineSchema({
       }),
     ),
   ).index("by_task", ["taskId"]),
+
+  // An agent acts as the 소유자 with an API 토큰, under its name (ADR-0020).
+  // Only the token's SHA-256 is kept.
+  apiTokens: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    hash: v.string(),
+  })
+    .index("by_user", ["userId", "name"])
+    .index("by_hash", ["hash"]),
 
   attachments: defineTable({
     userId: v.id("users"),
