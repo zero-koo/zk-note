@@ -6,6 +6,10 @@
 export const FOCUS_RING =
   "outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-accent";
 
+/** FOCUS_RING for a box whose focusable part is an input inside it. */
+export const FOCUS_WITHIN_RING =
+  "outline-hidden focus-within:outline-2 focus-within:outline-solid focus-within:outline-offset-2 focus-within:outline-accent";
+
 export const ROW = `flex h-[28px] items-center gap-[8px] rounded-md px-[8px] whitespace-nowrap text-foreground hover:bg-hover ${FOCUS_RING}`;
 
 export const ROW_SELECTED = "bg-selected font-semibold";

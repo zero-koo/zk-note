@@ -14,7 +14,7 @@ import { localDate } from "~/lib/local-date";
 import { TaskDetailEditor } from "./TaskDetailEditor";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon, type IconName } from "../layout/icons";
-import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
+import { FOCUS_RING, FOCUS_WITHIN_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { NEW_NOTE_TITLE } from "../sidebar/Sidebar";
 import {
   DropdownMenu,
@@ -307,7 +307,9 @@ function FilterChip<V extends string>({
 /** The line at the top of the list that makes a 태스크 on Enter, then clears for the next one. */
 function NewTaskInput({ onCreate }: { onCreate: (title: string) => void }): ReactElement {
   return (
-    <label className="mb-[28px] grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)] items-center gap-[10px] rounded-xl border px-[10px] focus-within:border-accent mobile:px-[12px]">
+    <label
+      className={`mb-[28px] grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)] items-center gap-[10px] rounded-lg border px-[10px] mobile:px-[12px] ${FOCUS_WITHIN_RING}`}
+    >
       <Icon name="plus" size={14} className="col-start-2 justify-self-center text-subtle" />
       <input
         aria-label="새 태스크"
