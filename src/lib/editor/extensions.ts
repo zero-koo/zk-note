@@ -15,6 +15,7 @@ import { TableKit } from "@tiptap/extension-table";
 import { TaskNode } from "./task-node";
 import { WikiLink, type WikiLinkOptions } from "./wiki-link";
 import { Attachment, type AttachmentOptions } from "./attachment";
+import { CodeBlock } from "./code-block";
 import { stripTasks } from "./task-refs";
 import type { DocNode } from "../../../convex/noteDoc";
 
@@ -31,7 +32,8 @@ export function noteExtensions({
   attachments?: Partial<AttachmentOptions>;
 } = {}): Extensions {
   return [
-    StarterKit,
+    StarterKit.configure({ codeBlock: false }),
+    CodeBlock,
     TaskList,
     // A 태스크 may hold 태스크 under it.
     TaskNode.configure({ nested: true }),
