@@ -11,7 +11,7 @@ import type { ReactElement } from "react";
 import { draftsWrapper } from "../../drafts/testing";
 import { Editor as HeadlessEditor, type Editor } from "@tiptap/core";
 import React from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { TaskList } from "../TaskList";
 import { noteExtensions } from "~/lib/editor/extensions";
@@ -25,11 +25,12 @@ vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
   useMutation: vi.fn(),
+  useConvex: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ params, children }: { params: { noteId: string }; children: React.ReactNode }) => (
-    <a href={`/notes/${params.noteId}`}>{children}</a>
+  Link: ({ to, params, children }: { to: string; params?: { noteId: string }; children: React.ReactNode }) => (
+    <a href={params ? to.replace("$noteId", params.noteId) : to}>{children}</a>
   ),
 }));
 
@@ -46,6 +47,10 @@ let referred: Record<string, { title: string; status: string }>;
 
 const setStatus = vi.fn();
 const updateTask = vi.fn();
+const createTask = vi.fn();
+const trashTask = vi.fn();
+/** tasks.references's answer: how many 노트 have a checkbox for the 태스크. */
+const references = vi.fn();
 
 function task(
   id: string,
@@ -63,20 +68,41 @@ let shoppingDetail: string | undefined;
 /** tasks.list's answer beside 장보기, which tests that need more add to. */
 let others: ReturnType<typeof task>[];
 
+/** tasks.trashed's answer. */
+let trashed: { _id: string }[];
+
+/** Whether tasks.list answers with no 태스크 at all. */
+let empty: boolean;
+
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   // Monday 2026-12-14: its week runs to Sunday 12-20.
   vi.setSystemTime(new Date(2026, 11, 14, 10));
   shoppingDetail = detailOf("우유");
   others = [task("t2", "보고서 쓰기", "done", 2)];
+  trashed = [];
+  empty = false;
   referred = {};
   updateTask.mockResolvedValue(null);
+  createTask.mockResolvedValue("t-new");
+  trashTask.mockResolvedValue(null);
+  references.mockResolvedValue(0);
+  const mutations: Record<string, typeof setStatus> = {
+    "tasks:update": updateTask,
+    "tasks:create": createTask,
+    "tasks:trash": trashTask,
+  };
   vi.mocked(useMutation).mockImplementation(((ref: never) =>
-    mutationOf(getFunctionName(ref) === "tasks:update" ? updateTask : setStatus)) as never);
+    mutationOf(mutations[getFunctionName(ref)] ?? setStatus)) as never);
+  vi.mocked(useConvex).mockReturnValue({
+    query: (ref: never, args: unknown) =>
+      getFunctionName(ref) === "tasks:references" ? references(args) : Promise.reject(new Error("unexpected query")),
+  } as never);
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
     if (args === "skip") return undefined;
+    if (getFunctionName(ref) === "tasks:trashed") return trashed;
     if (getFunctionName(ref) === "tasks:list") {
-      return [...others, task("t1", "장보기", "todo", 1, { linkedNoteId: "n1", detail: shoppingDetail })];
+      return empty ? [] : [...others, task("t1", "장보기", "todo", 1, { linkedNoteId: "n1", detail: shoppingDetail })];
     }
     if (getFunctionName(ref) === "tasks:lookup") {
       return (args as { taskIds: string[] }).taskIds.map((taskId) => {
@@ -296,5 +322,105 @@ describe("<TaskList />", () => {
       taskId: "t1",
       detail: detailOf("<p>저지방 우유</p>" + h.tasks(h.task("", { id: "c" }))),
     });
+  });
+  it("makes a 태스크 on Enter, then clears the line for the next one", () => {
+    render(<TaskList />);
+    const input = screen.getByRole("textbox", { name: "새 태스크" });
+    input.focus();
+
+    fireEvent.change(input, { target: { value: "  우유 사기  " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.change(input, { target: { value: "빵 사" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.change(input, { target: { value: "   " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(createTask.mock.calls).toEqual([[{ title: "우유 사기", status: "todo" }]]);
+    expect((input as HTMLInputElement).value).toBe("   ");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("makes the 태스크 in the segment's status, due today under the 오늘 filter", async () => {
+    render(<TaskList />);
+    fireEvent.click(screen.getByRole("button", { name: "진행 중" }));
+    fireEvent.click(screen.getByRole("button", { name: "기한" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "오늘" }));
+
+    const input = screen.getByRole("textbox", { name: "새 태스크" });
+    fireEvent.change(input, { target: { value: "회의 준비" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(createTask).toHaveBeenCalledWith({ title: "회의 준비", status: "in_progress", dueDate: "2026-12-14" });
+    expect(screen.getByRole("button", { name: "기한: 오늘" })).toBeTruthy();
+  });
+
+  it("lets go of a filter the new 태스크 cannot meet, so it shows", async () => {
+    render(<TaskList />);
+    fireEvent.click(screen.getByRole("button", { name: "노트" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "2026-12-13" }));
+
+    const input = screen.getByRole("textbox", { name: "새 태스크" });
+    fireEvent.change(input, { target: { value: "회의 준비" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(createTask).toHaveBeenCalledWith({ title: "회의 준비", status: "todo" });
+    expect(screen.getByRole("button", { name: "노트" })).toBeTruthy();
+  });
+
+  it("offers the line to make a 태스크 when there are none yet", () => {
+    empty = true;
+    render(<TaskList />);
+
+    const input = screen.getByRole("textbox", { name: "새 태스크" });
+    fireEvent.change(input, { target: { value: "첫 태스크" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(screen.getByText(/아직 태스크가 없습니다/)).toBeTruthy();
+    expect(createTask).toHaveBeenCalledWith({ title: "첫 태스크", status: "todo" });
+  });
+
+  it("moves a 태스크 no 노트 shows to the 휴지통 without asking", async () => {
+    render(<TaskList />);
+
+    fireEvent.click(screen.getByRole("button", { name: "장보기 메뉴" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "휴지통으로 옮기기" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(references).toHaveBeenCalledWith({ taskId: "t1" });
+    expect(trashTask).toHaveBeenCalledWith({ taskId: "t1" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("asks before moving a 태스크 that 노트 show, saying how many", async () => {
+    references.mockResolvedValue(2);
+    render(<TaskList />);
+
+    fireEvent.click(screen.getByRole("button", { name: "장보기 메뉴" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "휴지통으로 옮기기" }));
+    const dialog = await screen.findByRole("alertdialog");
+
+    expect(dialog.textContent).toContain("노트 2곳에 이 태스크의 체크박스가 있습니다");
+    expect(trashTask).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "휴지통으로 옮기기" }));
+    expect(trashTask).toHaveBeenCalledWith({ taskId: "t1" });
+  });
+
+  it("keeps the 태스크 when the question is cancelled", async () => {
+    references.mockResolvedValue(1);
+    render(<TaskList />);
+
+    fireEvent.click(screen.getByRole("button", { name: "장보기 메뉴" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "휴지통으로 옮기기" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "취소" }));
+
+    expect(trashTask).not.toHaveBeenCalled();
+  });
+
+  it("links to the 휴지통 with how many 태스크 are in it", () => {
+    trashed = [{ _id: "x1" }, { _id: "x2" }];
+    render(<TaskList />);
+
+    expect(screen.getByRole("link", { name: "휴지통 2" }).getAttribute("href")).toBe("/tasks/trash");
   });
 });

@@ -6,7 +6,7 @@
  * folding is the 태스크's, but here every row starts closed (ADR-0013).
  */
 import { useState, type ReactElement, type ReactNode } from "react";
-import { useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
@@ -26,13 +26,22 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
 import { StatusBox, StatusRadioItems, useSetTaskStatus } from "./StatusMenu";
+import { useTrashTask } from "./trash";
 import {
   DUE_GROUPS,
   SEGMENTS,
   dueGroup,
   dueLabel,
   groupTasks,
+  newTask,
   type Filters,
   type Segment,
   type Status,
@@ -49,6 +58,8 @@ interface Source {
 
 export function TaskList(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
+  const trashed = useQuery(api.tasks.trashed, {});
+  const createTask = useMutation(api.tasks.create);
   const noteIds = [...new Set((tasks ?? []).flatMap((t) => t.linkedNoteId ?? []))];
   const notes = useQuery(api.notes.linkTargets, noteIds.length > 0 ? { noteIds } : "skip");
   const noteTitles = new Map((notes ?? []).map((n) => [n.noteId, n.title]));
@@ -76,7 +87,17 @@ export function TaskList(): ReactElement {
   const remaining = (tasks ?? []).filter((t) => t.status !== "done").length;
   const header = (
     <header className="mb-[24px]">
-      <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">태스크</h1>
+      <div className="flex items-center justify-between gap-[12px]">
+        <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">태스크</h1>
+        <Link
+          to="/tasks/trash"
+          className={`flex h-[28px] shrink-0 items-center gap-[6px] rounded-md px-[8px] text-[13px] text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`}
+        >
+          <Icon name="trash" size={14} className="text-subtle" />
+          휴지통
+          {trashed !== undefined && trashed.length > 0 && <Count n={trashed.length} />}
+        </Link>
+      </div>
       {tasks !== undefined && (
         <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 체크박스가 모두 여기 모인다</p>
       )}
@@ -91,16 +112,13 @@ export function TaskList(): ReactElement {
       </>
     );
   }
-  if (tasks.length === 0) {
-    return (
-      <>
-        {header}
-        <p className="text-muted">아직 태스크가 없습니다. 노트에 체크박스를 쓰면 여기 나타납니다.</p>
-      </>
-    );
-  }
 
   const today = localDate(new Date());
+  const create = (title: string) => {
+    const made = newTask(segment, filters, today);
+    void createTask({ title, ...made.task }).catch(() => {});
+    setFilters(made.filters);
+  };
   const { open: groups, done } = groupTasks(tasks, segment, filters, today);
   const showDone = segment === "done" || doneOpen;
   const row = (task: Task) => (
@@ -122,45 +140,51 @@ export function TaskList(): ReactElement {
   return (
     <>
       {header}
-      <div className="mb-[28px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
-        <div role="group" aria-label="상태" className="flex rounded-lg bg-sidebar p-[3px]">
-          {SEGMENTS.map(({ key, label }) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={segment === key}
-              onClick={() => setSegment(key)}
-              className={`flex h-[28px] items-center justify-center gap-[6px] rounded-md px-[12px] text-[13px] mobile:flex-1 ${FOCUS_RING} ${
-                segment === key
-                  ? "bg-surface font-semibold text-foreground shadow-[var(--shadow-segment),0_0_0_1px_var(--color-border)]"
-                  : "text-muted hover:text-foreground"
-              }`}
-            >
-              {label}
-              {key === "all" && <span className="text-[12px] font-normal tabular-nums text-subtle">{tasks.length}</span>}
-            </button>
-          ))}
+      {tasks.length > 0 && (
+        <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
+          <div role="group" aria-label="상태" className="flex rounded-lg bg-sidebar p-[3px]">
+            {SEGMENTS.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={segment === key}
+                onClick={() => setSegment(key)}
+                className={`flex h-[28px] items-center justify-center gap-[6px] rounded-md px-[12px] text-[13px] mobile:flex-1 ${FOCUS_RING} ${
+                  segment === key
+                    ? "bg-surface font-semibold text-foreground shadow-[var(--shadow-segment),0_0_0_1px_var(--color-border)]"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                {label}
+                {key === "all" && <span className="text-[12px] font-normal tabular-nums text-subtle">{tasks.length}</span>}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-[8px]">
+            <FilterChip
+              icon="calendar"
+              name="기한"
+              value={filters.due}
+              options={DUE_GROUPS.map(({ key, label }) => ({ value: key, label }))}
+              onChange={(due) => setFilters((f) => ({ ...f, due }))}
+            />
+            <FilterChip
+              icon="file"
+              name="노트"
+              value={filters.note}
+              options={[...noteOptions, { value: "none" as const, label: "노트 없음" }]}
+              onChange={(note) => setFilters((f) => ({ ...f, note }))}
+            />
+          </div>
         </div>
-        <div className="flex gap-[8px]">
-          <FilterChip
-            icon="calendar"
-            name="기한"
-            value={filters.due}
-            options={DUE_GROUPS.map(({ key, label }) => ({ value: key, label }))}
-            onChange={(due) => setFilters((f) => ({ ...f, due }))}
-          />
-          <FilterChip
-            icon="file"
-            name="노트"
-            value={filters.note}
-            options={[...noteOptions, { value: "none" as const, label: "노트 없음" }]}
-            onChange={(note) => setFilters((f) => ({ ...f, note }))}
-          />
-        </div>
-      </div>
+      )}
+      <NewTaskInput onCreate={create} />
 
-      {groups.length === 0 && (done === null || done.length === 0) && (
-        <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
+      {tasks.length === 0 ? (
+        <p className="text-[14px] text-muted">아직 태스크가 없습니다. 여기 적거나 노트에 체크박스를 쓰면 모입니다.</p>
+      ) : (
+        groups.length === 0 &&
+        (done === null || done.length === 0) && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
       )}
 
       {groups.map((group) => (
@@ -280,6 +304,27 @@ function FilterChip<V extends string>({
   );
 }
 
+/** The line at the top of the list that makes a 태스크 on Enter, then clears for the next one. */
+function NewTaskInput({ onCreate }: { onCreate: (title: string) => void }): ReactElement {
+  return (
+    <label className="mb-[28px] grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)] items-center gap-[10px] rounded-xl border px-[10px] focus-within:border-accent mobile:px-[12px]">
+      <Icon name="plus" size={14} className="col-start-2 justify-self-center text-subtle" />
+      <input
+        aria-label="새 태스크"
+        placeholder="새 태스크"
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          const title = e.currentTarget.value.trim();
+          if (title === "") return;
+          onCreate(title);
+          e.currentTarget.value = "";
+        }}
+        className="min-w-0 bg-transparent text-[14px] text-foreground outline-hidden placeholder:text-subtle"
+      />
+    </label>
+  );
+}
+
 function TaskRow({
   task,
   source,
@@ -295,7 +340,11 @@ function TaskRow({
 }): ReactElement {
   const sendTask = useSendTask();
   const setTaskStatus = useSetTaskStatus();
+  const trashTask = useTrashTask();
+  const convex = useConvex();
   const [editing, setEditing] = useState(false);
+  /** How many 노트 have a checkbox for this 태스크, while asking before it goes to the 휴지통. */
+  const [confirming, setConfirming] = useState<number | null>(null);
   const done = task.status === "done";
   const setStatus = (status: Status) => {
     if (status !== task.status) setTaskStatus(task._id, status);
@@ -305,6 +354,13 @@ function TaskRow({
     const next = title.trim();
     if (next !== "" && next !== task.title) void sendTask(task._id, { title: next }).catch(() => {});
   };
+  // A 태스크 no 노트 shows goes without asking: the 휴지통 gives it back
+  // anyway. One that 노트 show is asked about, since those checkboxes change.
+  const askToTrash = async () => {
+    const notes = await convex.query(api.tasks.references, { taskId: task._id });
+    if (notes > 0) setConfirming(notes);
+    else trashTask(task._id);
+  };
 
   const menu = (
     <>
@@ -313,6 +369,10 @@ function TaskRow({
       <DropdownMenuItem onClick={() => setEditing(true)}>
         <Icon name="pencil" size={14} className="text-muted" />
         제목 고치기
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => void askToTrash().catch(() => {})} className="text-danger">
+        <Icon name="trash" size={14} />
+        휴지통으로 옮기기
       </DropdownMenuItem>
     </>
   );
@@ -408,6 +468,32 @@ function TaskRow({
         </ContextMenuTrigger>
         <ContextMenuContent>{menu}</ContextMenuContent>
       </ContextMenu>
+      <AlertDialog open={confirming !== null} onOpenChange={(next) => !next && setConfirming(null)}>
+        <AlertDialogContent>
+          <AlertDialogTitle>이 태스크를 휴지통으로 옮길까요?</AlertDialogTitle>
+          <AlertDialogDescription>
+            노트 {confirming}곳에 이 태스크의 체크박스가 있습니다. 그 체크박스는 삭제된 태스크로 흐리게 보이고, 휴지통에서
+            복원하면 돌아옵니다. 30일 뒤에는 완전히 지워집니다.
+          </AlertDialogDescription>
+          <div className="mt-[20px] flex justify-end gap-[8px]">
+            <AlertDialogClose
+              className={`h-[30px] rounded-md border border-border-strong px-[12px] text-[13px] hover:bg-hover ${FOCUS_RING}`}
+            >
+              취소
+            </AlertDialogClose>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirming(null);
+                trashTask(task._id);
+              }}
+              className={`h-[30px] rounded-md border border-danger px-[12px] text-[13px] font-semibold text-danger hover:bg-hover ${FOCUS_RING}`}
+            >
+              휴지통으로 옮기기
+            </button>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
       {isOpen && (
         <div className="mr-[10px] mb-[10px] ml-[68px] rounded-lg border bg-sidebar px-[14px] py-[12px] mobile:mr-[4px] mobile:ml-[66px]">
           <TaskDetailEditor task={task} />

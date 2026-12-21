@@ -14,6 +14,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as TasksIndexRouteImport } from './routes/tasks/index'
 import { Route as NotesIndexRouteImport } from './routes/notes/index'
 import { Route as CalendarIndexRouteImport } from './routes/calendar/index'
+import { Route as TasksTrashRouteImport } from './routes/tasks/trash'
 import { Route as NotesNoteIdRouteImport } from './routes/notes/$noteId'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 
@@ -42,6 +43,11 @@ const CalendarIndexRoute = CalendarIndexRouteImport.update({
   path: '/calendar/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TasksTrashRoute = TasksTrashRouteImport.update({
+  id: '/tasks/trash',
+  path: '/tasks/trash',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NotesNoteIdRoute = NotesNoteIdRouteImport.update({
   id: '/notes/$noteId',
   path: '/notes/$noteId',
@@ -58,6 +64,7 @@ export interface FileRoutesByFullPath {
   '/daily': typeof DailyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
+  '/tasks/trash': typeof TasksTrashRoute
   '/calendar/': typeof CalendarIndexRoute
   '/notes/': typeof NotesIndexRoute
   '/tasks/': typeof TasksIndexRoute
@@ -67,6 +74,7 @@ export interface FileRoutesByTo {
   '/daily': typeof DailyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
+  '/tasks/trash': typeof TasksTrashRoute
   '/calendar': typeof CalendarIndexRoute
   '/notes': typeof NotesIndexRoute
   '/tasks': typeof TasksIndexRoute
@@ -77,6 +85,7 @@ export interface FileRoutesById {
   '/daily': typeof DailyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
+  '/tasks/trash': typeof TasksTrashRoute
   '/calendar/': typeof CalendarIndexRoute
   '/notes/': typeof NotesIndexRoute
   '/tasks/': typeof TasksIndexRoute
@@ -88,6 +97,7 @@ export interface FileRouteTypes {
     | '/daily'
     | '/auth/callback'
     | '/notes/$noteId'
+    | '/tasks/trash'
     | '/calendar/'
     | '/notes/'
     | '/tasks/'
@@ -97,6 +107,7 @@ export interface FileRouteTypes {
     | '/daily'
     | '/auth/callback'
     | '/notes/$noteId'
+    | '/tasks/trash'
     | '/calendar'
     | '/notes'
     | '/tasks'
@@ -106,6 +117,7 @@ export interface FileRouteTypes {
     | '/daily'
     | '/auth/callback'
     | '/notes/$noteId'
+    | '/tasks/trash'
     | '/calendar/'
     | '/notes/'
     | '/tasks/'
@@ -116,6 +128,7 @@ export interface RootRouteChildren {
   DailyRoute: typeof DailyRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   NotesNoteIdRoute: typeof NotesNoteIdRoute
+  TasksTrashRoute: typeof TasksTrashRoute
   CalendarIndexRoute: typeof CalendarIndexRoute
   NotesIndexRoute: typeof NotesIndexRoute
   TasksIndexRoute: typeof TasksIndexRoute
@@ -158,6 +171,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CalendarIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tasks/trash': {
+      id: '/tasks/trash'
+      path: '/tasks/trash'
+      fullPath: '/tasks/trash'
+      preLoaderRoute: typeof TasksTrashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/notes/$noteId': {
       id: '/notes/$noteId'
       path: '/notes/$noteId'
@@ -180,6 +200,7 @@ const rootRouteChildren: RootRouteChildren = {
   DailyRoute: DailyRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   NotesNoteIdRoute: NotesNoteIdRoute,
+  TasksTrashRoute: TasksTrashRoute,
   CalendarIndexRoute: CalendarIndexRoute,
   NotesIndexRoute: NotesIndexRoute,
   TasksIndexRoute: TasksIndexRoute,

@@ -108,3 +108,22 @@ export function groupTasks<T extends Groupable>(
   const done = segment === "all" || segment === "done" ? shown.filter((t) => t.status === "done") : null;
   return { open, done };
 }
+
+/** What a 태스크 made from the 태스크 탭 is created with. It has no 노트 (ADR-0016). */
+export interface NewTask {
+  status: Status;
+  dueDate?: string;
+}
+
+/**
+ * A 태스크 made at the top of the list takes the segment's status (전체
+ * makes 할 일) and the due filter's day when that filter names one day or
+ * none. A filter it cannot meet is dropped, so the new 태스크 is in view.
+ */
+export function newTask(segment: Segment, filters: Filters, today: string): { task: NewTask; filters: Filters } {
+  const status = segment === "all" ? "todo" : segment;
+  const kept: Filters = {};
+  if (filters.due === "today" || filters.due === "none") kept.due = filters.due;
+  if (filters.note === "none") kept.note = "none";
+  return { task: kept.due === "today" ? { status, dueDate: today } : { status }, filters: kept };
+}
