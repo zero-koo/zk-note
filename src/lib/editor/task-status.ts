@@ -21,7 +21,7 @@ import { Extension, type Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { isClosed, type Status } from "../../../convex/taskStatus";
+import { isClosed, type ClosedStatus, type Status } from "../../../convex/taskStatus";
 import type { Id } from "../../../convex/_generated/dataModel";
 
 /** A checkbox the status menu was asked for, and where to show the menu. */
@@ -209,13 +209,16 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
  */
 export function checkboxStatus(item: ProseMirrorNode, statuses: ReadonlyMap<string, Status>): Status {
   const status = statuses.get(taskIdOf(item));
-  if (item.attrs.checked) return status === "canceled" ? "canceled" : "done";
-  return status !== undefined && !isClosed(status) ? status : "todo";
+  if (item.attrs.checked) return status !== undefined && isClosed(status) ? status : PLAIN_LOOK.closed;
+  return status !== undefined && !isClosed(status) ? status : PLAIN_LOOK.open;
 }
+
+/** What the plain box says by itself: ticked or not. */
+const PLAIN_LOOK: { closed: ClosedStatus; open: Exclude<Status, ClosedStatus> } = { closed: "done", open: "todo" };
 
 /** The look drawn over a checkbox, or none where the plain box already says it. */
 function overlayOf(status: Status): Status | null {
-  return status === "done" || status === "todo" ? null : status;
+  return status === PLAIN_LOOK[isClosed(status) ? "closed" : "open"] ? null : status;
 }
 
 /**

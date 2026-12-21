@@ -22,7 +22,7 @@ export const STATUS_LABEL: Record<Status, string> = {
 
 /** Why a `canceled` 태스크 was closed, as its row and page say it. */
 export const CANCELED_REASON_LABEL: Record<ClosedReason, string> = {
-  not_planned: "안 하기로 함",
+  not_planned: STATUS_LABEL.canceled,
   duplicate: "중복",
 };
 

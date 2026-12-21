@@ -30,6 +30,7 @@ import { KIND_LABEL, KIND_OPTIONS } from "./labels";
 import { StatusBox, StatusRadioItems, useSetTaskStatus } from "./StatusMenu";
 import { TaskDetailEditor } from "./TaskDetailEditor";
 import { TaskPicker, type PickableTask } from "./TaskPicker";
+import { isWebUrl } from "../../../convex/taskLinks";
 import { readLink, type LinkKind } from "./task-links";
 import { absoluteTime, closedLabel, relativeTime, statusChangeText } from "./timeline";
 import { useRestoreTask } from "./trash";
@@ -240,7 +241,7 @@ function StatusProperty({
         <time
           dateTime={new Date(task.closedAt).toISOString()}
           title={absoluteTime(task.closedAt)}
-          className="text-[13px] text-subtle"
+          className="text-[12px] text-subtle"
         >
           {relativeTime(task.closedAt, Date.now())} 닫음
         </time>
@@ -538,12 +539,17 @@ function LinkForm({
 }): ReactElement {
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
+  const [refused, setRefused] = useState(false);
   return (
     <form
       aria-label="링크 추가"
       onSubmit={(e) => {
         e.preventDefault();
         if (url.trim() === "") return;
+        if (!isWebUrl(url.trim())) {
+          setRefused(true);
+          return;
+        }
         onAdd(title.trim() ? { url: url.trim(), title: title.trim() } : { url: url.trim() });
       }}
       onKeyDown={(e) => {
@@ -556,7 +562,12 @@ function LinkForm({
         placeholder="https://github.com/…/pull/75"
         autoFocus
         value={url}
-        onChange={(e) => setUrl(e.target.value)}
+        aria-invalid={refused}
+        aria-describedby={refused ? "link-form-error" : undefined}
+        onChange={(e) => {
+          setUrl(e.target.value);
+          setRefused(false);
+        }}
         className={`${INPUT} flex-[2_1_220px]`}
       />
       <input
@@ -576,6 +587,11 @@ function LinkForm({
       <button type="button" onClick={onCancel} className={`h-[30px] rounded-md px-[8px] text-[13px] text-muted hover:bg-hover ${FOCUS_RING}`}>
         취소
       </button>
+      {refused && (
+        <p id="link-form-error" role="alert" className="w-full text-[12px] text-danger">
+          http:// 나 https:// 로 시작하는 주소만 넣을 수 있습니다. 브랜치는 GitHub 의 브랜치 주소로 넣어 주세요.
+        </p>
+      )}
     </form>
   );
 }

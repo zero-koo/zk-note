@@ -13,10 +13,8 @@ import { STATUS_LABEL } from "./labels";
 
 export type { Status };
 
-type OpenStatus = Exclude<Status, "done" | "canceled">;
-
-/** 완료 holds every closed 태스크, 안 하기로 함 too. */
-export type Segment = "all" | OpenStatus | "done";
+/** Each status is a segment of its own; 전체 is every one. */
+export type Segment = "all" | Status;
 
 /** In the order the control shows them; `rare` ones only while some 태스크 has that status. */
 const SEGMENT_ORDER: readonly { key: Segment; label: string; rare?: true }[] = [
@@ -26,10 +24,11 @@ const SEGMENT_ORDER: readonly { key: Segment; label: string; rare?: true }[] = [
   { key: "in_progress", label: STATUS_LABEL.in_progress },
   { key: "in_review", label: STATUS_LABEL.in_review, rare: true },
   { key: "done", label: STATUS_LABEL.done },
+  { key: "canceled", label: STATUS_LABEL.canceled, rare: true },
 ];
 
 /**
- * The segments to show over these 태스크. 초안 and 리뷰 중 come and go with
+ * The segments to show over these 태스크. 초안, 리뷰 중 and 안 하기로 함 come and go with
  * the 태스크 in them, but the chosen one stays so the choice stays visible.
  */
 export function segmentsFor(
@@ -41,8 +40,7 @@ export function segmentsFor(
   ).map(({ key, label }) => ({ key, label }));
 }
 
-const inSegment = (status: Status, segment: Segment) =>
-  segment === "all" || (isClosed(status) ? segment === "done" : segment === status);
+const inSegment = (status: Status, segment: Segment) => segment === "all" || segment === status;
 
 export type DueGroup = "overdue" | "today" | "week" | "later" | "none";
 
@@ -97,8 +95,8 @@ export function dueLabel(dueDate: string, today: string): string {
 export interface Grouped<T> {
   /** Open 태스크 by due group, in `DUE_GROUPS` order, empty groups left out. */
   open: { key: DueGroup; label: string; tasks: T[] }[];
-  /** Closed 태스크 (done or canceled), or null when the segment hides them. */
-  done: T[] | null;
+  /** Closed 태스크, or null when the segment shows only open ones. */
+  closed: T[] | null;
 }
 
 type Groupable = Pick<
@@ -136,8 +134,8 @@ export function groupTasks<T extends Groupable>(
     tasks: rows.filter((t) => !isClosed(t.status) && dueGroup(t.dueDate, today) === key),
   })).filter((g) => g.tasks.length > 0);
 
-  const done = segment === "all" || segment === "done" ? rows.filter((t) => isClosed(t.status)) : null;
-  return { open, done };
+  const closed = segment === "all" || isClosed(segment) ? rows.filter((t) => isClosed(t.status)) : null;
+  return { open, closed };
 }
 
 /** How many of a 태스크's 하위 태스크 are closed, of how many. */

@@ -13,18 +13,17 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../ui/dropdown-menu";
 import type { Status } from "../../../convex/taskStatus";
 import { STATUS_OPTIONS } from "./labels";
+import { Icon } from "../layout/icons";
 
 /** How each status's box is drawn (DESIGN.md 「체크박스」): the box itself, then what sits in it. */
-const BOX: Record<Status, { box: string; mark?: "check" | "cross" | "dot" | "hole" }> = {
+const BOX: Record<Status, { box: string; mark?: "check" | "x" | "dot" | "hole" }> = {
   draft: { box: "border-dashed border-border-strong bg-canvas" },
   todo: { box: "border-border-strong bg-canvas" },
   in_progress: { box: "border-accent bg-canvas", mark: "dot" },
   in_review: { box: "border-accent bg-accent", mark: "hole" },
   done: { box: "border-accent bg-accent text-on-accent", mark: "check" },
-  canceled: { box: "border-subtle bg-subtle text-canvas", mark: "cross" },
+  canceled: { box: "border-subtle bg-subtle text-canvas", mark: "x" },
 };
-
-const MARK_PATH = { check: "M20 6 9 17l-5-5", cross: "M18 6 6 18M6 6l12 12" };
 
 /** The box of DESIGN.md 「체크박스」, one look per status. `sm` is the right panel's 12px box. */
 export function StatusBox({ status, size = "md" }: { status: Status; size?: "md" | "sm" }): ReactElement {
@@ -37,20 +36,7 @@ export function StatusBox({ status, size = "md" }: { status: Status; size?: "md"
         size === "sm" ? "size-[12px] rounded-xs" : "size-[18px] rounded-sm"
       } ${box}`}
     >
-      {(mark === "check" || mark === "cross") && (
-        <svg
-          width={size === "sm" ? 8 : 12}
-          height={size === "sm" ? 8 : 12}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d={MARK_PATH[mark]} />
-        </svg>
-      )}
+      {(mark === "check" || mark === "x") && <Icon name={mark} size={size === "sm" ? 8 : 12} strokeWidth={3} />}
       {mark === "dot" && <span className="size-[50%] rounded-2xs bg-accent" />}
       {mark === "hole" && <span className="size-[40%] rounded-2xs bg-canvas" />}
     </span>

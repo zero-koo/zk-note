@@ -48,7 +48,7 @@ import {
   type Segment,
   type Status,
 } from "./task-groups";
-import { CANCELED_REASON_LABEL, KIND_LABEL, KIND_OPTIONS } from "./labels";
+import { CANCELED_REASON_LABEL, KIND_LABEL, KIND_OPTIONS, STATUS_LABEL } from "./labels";
 import { isClosed } from "../../../convex/taskStatus";
 
 type Task = Doc<"tasks">;
@@ -71,7 +71,7 @@ export function TaskList(): ReactElement {
   const [segment, setSegment] = useState<Segment>("all");
   const [filters, setFilters] = useState<Filters>({});
   const [open, setOpen] = useState<ReadonlySet<Id<"tasks">>>(new Set());
-  const [doneOpen, setDoneOpen] = useState(false);
+  const [closedOpen, setClosedOpen] = useState(false);
   const toggle = (taskId: Id<"tasks">) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -124,9 +124,10 @@ export function TaskList(): ReactElement {
     void createTask({ title, ...made.task }).catch(() => {});
     setFilters(made.filters);
   };
-  const { open: groups, done } = groupTasks(tasks, segment, filters, today);
+  const { open: groups, closed } = groupTasks(tasks, segment, filters, today);
   const relations = relationsOf(tasks);
-  const showDone = segment === "done" || doneOpen;
+  const closedLabel = segment === "all" ? "닫힘" : STATUS_LABEL[segment];
+  const showClosed = segment !== "all" || closedOpen;
   const row = (task: Task) => (
     <TaskRow
       key={task._id}
@@ -153,14 +154,14 @@ export function TaskList(): ReactElement {
       {header}
       {tasks.length > 0 && (
         <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
-          <div role="group" aria-label="상태" className="flex rounded-lg bg-sidebar p-[3px]">
+          <div role="group" aria-label="상태" className="flex rounded-lg bg-sidebar p-[3px] mobile:overflow-x-auto">
             {segmentsFor(tasks, segment).map(({ key, label }) => (
               <button
                 key={key}
                 type="button"
                 aria-pressed={segment === key}
                 onClick={() => setSegment(key)}
-                className={`flex h-[28px] items-center justify-center gap-[6px] rounded-md px-[12px] text-[13px] mobile:flex-1 ${FOCUS_RING} ${
+                className={`flex h-[28px] items-center justify-center gap-[6px] whitespace-nowrap rounded-md px-[12px] text-[13px] mobile:flex-auto mobile:px-[8px] ${FOCUS_RING} ${
                   segment === key
                     ? "bg-surface font-semibold text-foreground shadow-[var(--shadow-segment),0_0_0_1px_var(--color-border)]"
                     : "text-muted hover:text-foreground"
@@ -212,7 +213,7 @@ export function TaskList(): ReactElement {
         <p className="text-[14px] text-muted">아직 태스크가 없습니다. 여기 적거나 노트에 체크박스를 쓰면 모입니다.</p>
       ) : (
         groups.length === 0 &&
-        (done === null || done.length === 0) && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
+        (closed === null || closed.length === 0) && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
       )}
 
       {groups.map((group) => (
@@ -231,32 +232,32 @@ export function TaskList(): ReactElement {
         </Group>
       ))}
 
-      {done !== null && done.length > 0 && (
+      {closed !== null && closed.length > 0 && (
         <Group
           title={
-            segment === "done" ? (
-              <>
-                완료
-                <Count n={done.length} />
-              </>
-            ) : (
+            segment === "all" ? (
               <button
                 type="button"
-                aria-expanded={showDone}
-                onClick={() => setDoneOpen((v) => !v)}
+                aria-expanded={showClosed}
+                onClick={() => setClosedOpen((v) => !v)}
                 className={`-ml-[4px] flex items-center gap-[4px] rounded-sm px-[4px] hover:text-foreground ${FOCUS_RING}`}
               >
-                <Icon name={showDone ? "chevronDown" : "chevronRight"} size={14} />
-                완료
-                <Count n={done.length} />
+                <Icon name={showClosed ? "chevronDown" : "chevronRight"} size={14} />
+                {closedLabel}
+                <Count n={closed.length} />
               </button>
+            ) : (
+              <>
+                {closedLabel}
+                <Count n={closed.length} />
+              </>
             )
           }
           muted
         >
-          {showDone && (
-            <ul aria-label="완료" className="overflow-hidden rounded-xl border">
-              {done.map(row)}
+          {showClosed && (
+            <ul aria-label={closedLabel} className="overflow-hidden rounded-xl border">
+              {closed.map(row)}
             </ul>
           )}
         </Group>

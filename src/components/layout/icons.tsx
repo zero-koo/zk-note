@@ -50,10 +50,13 @@ export type IconName = keyof typeof PATHS;
 export function Icon({
   name,
   size = 16,
+  strokeWidth = 1.75,
   className = "",
 }: {
   name: IconName;
-  size?: 14 | 16 | 20;
+  /** 8 and 12 are the marks inside a checkbox, drawn with a heavier stroke. */
+  size?: 8 | 12 | 14 | 16 | 20;
+  strokeWidth?: number;
   className?: string;
 }): ReactElement {
   return (
@@ -63,7 +66,7 @@ export function Icon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.75}
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

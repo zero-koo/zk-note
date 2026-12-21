@@ -59,26 +59,27 @@ describe("groupTasks", () => {
     const free = t("todo", 3);
     const byDue = groupTasks([late, doneLate, free], "all", { due: "overdue" }, MONDAY);
     expect(byDue.open.flatMap((g) => g.tasks)).toEqual([late]);
-    expect(byDue.done).toEqual([doneLate]);
+    expect(byDue.closed).toEqual([doneLate]);
 
     const noNote = groupTasks([late, doneLate, free], "all", { note: "none" }, MONDAY);
     expect(noNote.open.flatMap((g) => g.tasks)).toEqual([free]);
-    expect(noNote.done).toEqual([doneLate]);
+    expect(noNote.closed).toEqual([doneLate]);
   });
 
-  it("hides done 태스크 outside the 전체 and 완료 segments, and open ones in 완료", () => {
+  it("hides closed 태스크 in an open status's segment, and open ones in 완료", () => {
     const tasks = [t("todo", 1), t("in_progress", 2), t("done", 3)];
     expect(groupTasks(tasks, "in_progress", {}, MONDAY)).toEqual({
       open: [{ key: "none", label: "날짜 없음", tasks: [tasks[1]] }],
-      done: null,
+      closed: null,
     });
-    expect(groupTasks(tasks, "done", {}, MONDAY)).toEqual({ open: [], done: [tasks[2]] });
+    expect(groupTasks(tasks, "done", {}, MONDAY)).toEqual({ open: [], closed: [tasks[2]] });
   });
 
-  it("puts 안 하기로 함 with 완료, and 초안 and 리뷰 중 in their own segments", () => {
+  it("closes 완료 and 안 하기로 함 together under 전체, and gives each status its own segment", () => {
     const tasks = [t("draft", 1), t("in_review", 2), t("done", 3), t("canceled", 4)];
-    expect(groupTasks(tasks, "all", {}, MONDAY).done).toEqual([tasks[2], tasks[3]]);
-    expect(groupTasks(tasks, "done", {}, MONDAY).done).toEqual([tasks[2], tasks[3]]);
+    expect(groupTasks(tasks, "all", {}, MONDAY).closed).toEqual([tasks[2], tasks[3]]);
+    expect(groupTasks(tasks, "done", {}, MONDAY).closed).toEqual([tasks[2]]);
+    expect(groupTasks(tasks, "canceled", {}, MONDAY).closed).toEqual([tasks[3]]);
     expect(groupTasks(tasks, "draft", {}, MONDAY).open.flatMap((g) => g.tasks)).toEqual([tasks[0]]);
     expect(groupTasks(tasks, "in_review", {}, MONDAY).open.flatMap((g) => g.tasks)).toEqual([tasks[1]]);
   });
@@ -103,7 +104,7 @@ describe("groupTasks", () => {
     const openChild = t("todo", 5, { parentId: 4 });
     const grouped = groupTasks([parent, child, grandchild, closedParent, openChild], "all", {}, MONDAY);
     expect(grouped.open.flatMap((g) => g.tasks)).toEqual([parent]);
-    expect(grouped.done).toEqual([closedParent]);
+    expect(grouped.closed).toEqual([closedParent]);
   });
 
   it("gives a 하위 태스크 its own row when its 상위 is filtered out", () => {
@@ -118,9 +119,17 @@ describe("segmentsFor", () => {
   const labels = (statuses: Status[], chosen: Parameters<typeof segmentsFor>[1] = "all") =>
     segmentsFor(statuses.map((status) => ({ status })), chosen).map((s) => s.label);
 
-  it("shows 초안 and 리뷰 중 only while some 태스크 has that status", () => {
+  it("shows 초안, 리뷰 중 and 안 하기로 함 only while some 태스크 has that status", () => {
     expect(labels(["todo", "done"])).toEqual(["전체", "할 일", "진행 중", "완료"]);
-    expect(labels(["draft", "in_review"])).toEqual(["전체", "초안", "할 일", "진행 중", "리뷰 중", "완료"]);
+    expect(labels(["draft", "in_review", "canceled"])).toEqual([
+      "전체",
+      "초안",
+      "할 일",
+      "진행 중",
+      "리뷰 중",
+      "완료",
+      "안 하기로 함",
+    ]);
   });
 
   it("keeps the chosen segment after its last 태스크 leaves it", () => {

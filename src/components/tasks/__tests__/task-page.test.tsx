@@ -267,6 +267,23 @@ describe("<TaskPage />", () => {
     expect(openExternal).toHaveBeenCalledWith("https://github.com/zero-koo/zk-note/pull/75");
   });
 
+  it("refuses a link that is not an http or https address, saying so, until it is fixed", () => {
+    render(<TaskPage taskId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "링크 추가" }));
+    const address = screen.getByRole("textbox", { name: "주소" });
+    fireEvent.change(address, { target: { value: "main" } });
+    fireEvent.click(screen.getByRole("button", { name: "추가" }));
+
+    expect(called("tasks:update")).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("https://");
+    expect(address.getAttribute("aria-invalid")).toBe("true");
+
+    fireEvent.change(address, { target: { value: "https://github.com/zero-koo/zk-note/tree/main" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "추가" }));
+    expect(called("tasks:update")).toHaveBeenCalledTimes(1);
+  });
+
   it("lists status changes and comments with who and when", () => {
     render(<TaskPage taskId="t1" />);
     const lines = within(screen.getByRole("list", { name: "타임라인" })).getAllByRole("listitem");

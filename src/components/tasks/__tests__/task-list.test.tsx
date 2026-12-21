@@ -178,14 +178,18 @@ describe("<TaskList />", () => {
     expect(screen.getByText("12.12 토").className).toContain("text-warning");
     expect(screen.getByText("5개 남음 · 노트의 체크박스가 모두 여기 모인다")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "완료 1" }));
-    expect(within(screen.getByRole("list", { name: "완료" })).getByRole("checkbox").getAttribute("aria-label")).toBe(
+    fireEvent.click(screen.getByRole("button", { name: "닫힘 1" }));
+    expect(within(screen.getByRole("list", { name: "닫힘" })).getByRole("checkbox").getAttribute("aria-label")).toBe(
       "보고서 쓰기",
     );
   });
 
-  it("narrows the list to one status with the segment", () => {
-    others = [task("t2", "보고서 쓰기", "done", 2), task("t4", "리뷰 반영", "in_progress", 4)];
+  it("narrows the list to one status with the segment, 완료 and 안 하기로 함 apart", () => {
+    others = [
+      task("t2", "보고서 쓰기", "done", 2),
+      task("t4", "리뷰 반영", "in_progress", 4),
+      task("t5", "안 할 일", "canceled", 5),
+    ];
     render(<TaskList />);
     const shown = () => screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"));
 
@@ -195,7 +199,9 @@ describe("<TaskList />", () => {
     expect(shown()).toEqual(["장보기"]);
     fireEvent.click(screen.getByRole("button", { name: "완료" }));
     expect(shown()).toEqual(["보고서 쓰기"]);
-    fireEvent.click(screen.getByRole("button", { name: "전체 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "안 하기로 함" }));
+    expect(shown()).toEqual(["안 할 일"]);
+    fireEvent.click(screen.getByRole("button", { name: "전체 4" }));
     expect(shown()).toEqual(["장보기", "리뷰 반영"]);
   });
 
@@ -209,7 +215,7 @@ describe("<TaskList />", () => {
 
   it("marks a 태스크 done, and back, from its checkbox", () => {
     render(<TaskList />);
-    fireEvent.click(screen.getByRole("button", { name: "완료 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "닫힘 1" }));
 
     fireEvent.click(screen.getByRole("checkbox", { name: "장보기" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "보고서 쓰기" }));
@@ -466,8 +472,8 @@ describe("<TaskList />", () => {
     expect(within(row).getByText("막힘")).toBeTruthy();
     expect(within(row).getByLabelText("하위 태스크 2개 중 1개 닫힘").textContent).toBe("하위 1/2");
 
-    fireEvent.click(screen.getByRole("button", { name: /완료/, expanded: false }));
-    const closed = screen.getByRole("list", { name: "완료" });
+    fireEvent.click(screen.getByRole("button", { name: /닫힘/, expanded: false }));
+    const closed = screen.getByRole("list", { name: "닫힘" });
     expect(within(closed).getByText("중복")).toBeTruthy();
   });
 
@@ -489,15 +495,19 @@ describe("<TaskList />", () => {
     expect(screen.queryByText("막힘")).toBeNull();
   });
 
-  it("shows 초안 and 리뷰 중 segments only when some 태스크 is in them", () => {
+  it("shows 초안, 리뷰 중 and 안 하기로 함 segments only when some 태스크 is in them", () => {
     const segments = () => within(screen.getByRole("group", { name: "상태" })).getAllByRole("button").map((b) => b.firstChild?.textContent);
     render(<TaskList />);
     expect(segments()).toEqual(["전체", "할 일", "진행 중", "완료"]);
     cleanup();
 
-    others = [task("t2", "설계 메모", "draft", 2), task("t3", "PR 보기", "in_review", 3)];
+    others = [
+      task("t2", "설계 메모", "draft", 2),
+      task("t3", "PR 보기", "in_review", 3),
+      task("t4", "안 할 일", "canceled", 4),
+    ];
     render(<TaskList />);
-    expect(segments()).toEqual(["전체", "초안", "할 일", "진행 중", "리뷰 중", "완료"]);
+    expect(segments()).toEqual(["전체", "초안", "할 일", "진행 중", "리뷰 중", "완료", "안 하기로 함"]);
   });
 
   it("makes a 태스크 in the 프로젝트 and 종류 the filters name", async () => {
