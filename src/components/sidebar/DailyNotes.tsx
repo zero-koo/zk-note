@@ -13,6 +13,7 @@ import { Icon } from "~/components/layout/icons";
 import { COUNT, ICON_BUTTON_SM, ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { dayLabel } from "./day-label";
 import { SectionHeader } from "./SectionHeader";
+import { isClosed } from "../../../convex/taskStatus";
 
 export const RECENT_DAYS = 5;
 
@@ -69,7 +70,7 @@ function DayRow({
   active: boolean;
 }): ReactElement {
   const tasks = useQuery(api.tasks.list, { linkedDate: date });
-  const done = tasks?.filter((t) => t.status === "done").length ?? 0;
+  const done = tasks?.filter((t) => isClosed(t.status)).length ?? 0;
 
   return (
     <li>

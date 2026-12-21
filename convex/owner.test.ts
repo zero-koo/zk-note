@@ -172,6 +172,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./auth.ts",
       "./backfillNoteLinks.ts",
       "./backfillNoteTaskRefs.ts",
+      "./backfillTaskParents.ts",
       "./crons.ts",
       "./owner.ts",
     ]);
@@ -230,6 +231,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./authRedirect.ts",
       "./backfillNoteLinks.ts",
       "./backfillNoteTaskRefs.ts",
+      "./backfillTaskParents.ts",
       // The 캘린더 월간 뷰's read (issue #51).
       "./calendar.ts",
       // The scheduled 휴지통 purge (ADR-0017).
@@ -247,11 +249,21 @@ describe("the wrapper is structural, not a convention", () => {
       "./noteDoc.ts",
       "./notes.ts",
       "./owner.ts",
+      // 프로젝트 that number 태스크 (issue #71).
+      "./projects.ts",
       // The ⌘K palette's read (issue #48).
       "./search.ts",
       // searchTerms.ts declares no functions — it reads a search query, for
       // search.ts and for the palette's rows.
       "./searchTerms.ts",
+      // A 태스크's timeline (issue #71).
+      "./taskEvents.ts",
+      // taskLinks.ts declares no functions — it says which 태스크 links are
+      // taken, for the backend and the app.
+      "./taskLinks.ts",
+      // taskStatus.ts declares no functions — it holds the 태스크 status,
+      // closed reason and kind vocabulary, for the backend and the app.
+      "./taskStatus.ts",
       "./tasks.ts",
       // tree.ts is the 사이드바 트리 read model (issue #7).
       "./tree.ts",

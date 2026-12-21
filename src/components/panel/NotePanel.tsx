@@ -21,6 +21,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/conte
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { BacklinkList, useBacklinks } from "./Backlinks";
 import { scrollToHeading, useEditorOutline } from "./editor-headings";
+import { isClosed } from "../../../convex/taskStatus";
 
 type PanelTask = NonNullable<FunctionReturnType<typeof api.tasks.forNote>>[number];
 
@@ -75,9 +76,9 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
     );
   }
 
-  const done = tasks.filter((t) => t.status === "done").length;
+  const done = tasks.filter((t) => isClosed(t.status)).length;
   const running = tasks.filter((t) => t.status === "in_progress").length;
-  const left = tasks.filter((t) => t.status !== "done");
+  const left = tasks.filter((t) => !isClosed(t.status));
   return (
     <Section
       title="이 노트의 태스크"

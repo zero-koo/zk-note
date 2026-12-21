@@ -6,6 +6,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { authTables } from "@convex-dev/auth/server";
 import { v } from "convex/values";
+import { closedReasonValidator, statusValidator, taskKindValidator } from "./taskStatus";
 
 export default defineSchema({
   // Convex Auth owns the session/account/refresh-token/verifier tables
@@ -137,11 +138,7 @@ export default defineSchema({
   tasks: defineTable({
     userId: v.id("users"),
     title: v.string(),
-    status: v.union(
-      v.literal("todo"),
-      v.literal("in_progress"),
-      v.literal("done"),
-    ),
+    status: statusValidator,
     detail: v.optional(v.string()), // JSON of the detail blocks, checkboxes as references (ADR-0014)
     detailFolded: v.optional(v.boolean()), // detail hidden under its line (ADR-0013)
     dueDate: v.optional(v.string()), // YYYY-MM-DD
@@ -152,6 +149,18 @@ export default defineSchema({
     updatedAt: v.number(),
     // Set while the 태스크 is in the 휴지통 (ADR-0017). Purged a while after.
     deletedAt: v.optional(v.number()),
+    // Set iff `projectId` is: 1, 2, ... per 프로젝트, never reused (issue #71).
+    projectId: v.optional(v.id("projects")),
+    number: v.optional(v.number()),
+    kind: v.optional(taskKindValidator),
+    // Set when the status enters done/canceled from an open one, cleared when it leaves them.
+    closedAt: v.optional(v.number()),
+    // Only while `canceled`. `duplicateOf` only with `duplicate`.
+    closedReason: v.optional(closedReasonValidator),
+    duplicateOf: v.optional(v.id("tasks")),
+    parentId: v.optional(v.id("tasks")),
+    blockedBy: v.optional(v.array(v.id("tasks"))),
+    links: v.optional(v.array(v.object({ url: v.string(), title: v.optional(v.string()) }))),
   })
     .index("by_user", ["userId"])
     .index("by_status", ["userId", "deletedAt", "status"])
@@ -160,12 +169,44 @@ export default defineSchema({
     .index("by_due_date", ["userId", "deletedAt", "dueDate"])
     .index("by_linked_date", ["userId", "deletedAt", "linkedDate"])
     .index("by_linked_note", ["linkedNoteId"])
+    .index("by_parent", ["parentId", "deletedAt"])
     // 태스크 text is not in any 노트 body (ADR-0014), so the ⌘K palette
     // searches 태스크 titles here.
     .searchIndex("search_title", {
       searchField: "title",
       filterFields: ["userId", "deletedAt"],
     }),
+
+  // A 프로젝트 numbers its 태스크 from `nextNumber` (issue #71). Names are
+  // unique per 소유자, so an agent can name one (#72).
+  projects: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    nextNumber: v.number(),
+  }).index("by_name", ["userId", "name"]),
+
+  // A 태스크's timeline: comments and status changes, in `_creationTime`
+  // order. `author` absent means the 소유자 through the app.
+  taskEvents: defineTable(
+    v.union(
+      v.object({
+        userId: v.id("users"),
+        taskId: v.id("tasks"),
+        author: v.optional(v.string()),
+        kind: v.literal("comment"),
+        body: v.string(),
+      }),
+      v.object({
+        userId: v.id("users"),
+        taskId: v.id("tasks"),
+        author: v.optional(v.string()),
+        kind: v.literal("status"),
+        from: statusValidator,
+        to: statusValidator,
+        closedReason: v.optional(closedReasonValidator),
+      }),
+    ),
+  ).index("by_task", ["taskId"]),
 
   attachments: defineTable({
     userId: v.id("users"),

@@ -4,6 +4,7 @@
  * and nothing here touches a time zone.
  */
 import { localDate } from "~/lib/local-date";
+import { isClosed, type Status } from "../../../convex/taskStatus";
 
 export const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
@@ -44,7 +45,7 @@ export function monthGrid(date: string): string[] {
 }
 
 export interface DayTask {
-  status: "todo" | "in_progress" | "done";
+  status: Status;
   dueDate: string;
 }
 
@@ -69,7 +70,7 @@ export function summarize(
     days.set(task.dueDate, {
       ...day,
       total: day.total + 1,
-      left: day.left + (task.status === "done" ? 0 : 1),
+      left: day.left + (isClosed(task.status) ? 0 : 1),
     });
   }
   return days;
