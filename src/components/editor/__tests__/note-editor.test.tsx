@@ -28,6 +28,7 @@ import { detailCodec } from "~/lib/editor/task-detail";
 import type { DocNode } from "../../../../convex/noteDoc";
 import { Editor as HeadlessEditor } from "@tiptap/core";
 import { PlatformProvider } from "~/lib/platform";
+import { mutationOf } from "~/test-mutation";
 
 const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper() });
 
@@ -262,7 +263,10 @@ beforeEach(() => {
     "attachments:create": createAttachment,
     "attachments:remove": removeAttachment,
   };
-  vi.mocked(useMutation).mockImplementation(((ref: never) => mutations[getFunctionName(ref)]) as never);
+  vi.mocked(useMutation).mockImplementation(((ref: never) => {
+    const mutation = mutations[getFunctionName(ref)];
+    return mutation && mutationOf(mutation);
+  }) as never);
 });
 afterEach(() => {
   cleanup();
@@ -1577,6 +1581,101 @@ describe("태스크", () => {
       expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detail: detailOf("우유") });
       expect(toMarkdown(editor.getJSON())).toMatch(/<!-- task:abc123 -->\n\n\s+우유/);
     });
+  });
+});
+
+describe("태스크 상태 (issue #69)", () => {
+  const caretAtEndOf = (editor: Editor, text: string) => {
+    let end = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === text) end = pos + node.nodeSize;
+    });
+    act(() => {
+      editor.commands.setTextSelection(end);
+    });
+  };
+  const checkbox = (root: HTMLElement) => root.querySelector<HTMLElement>('li[data-task-id="abc123"] > label')!;
+
+  it("sets the 태스크 in progress with ⌘⇧↵ on its line, and back to 할 일", async () => {
+    serve(note(BODY));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    caretAtEndOf(editor, "장보기");
+    act(() => {
+      editor.commands.keyboardShortcut("Mod-Shift-Enter");
+    });
+    expect(setTaskStatus).toHaveBeenLastCalledWith({ taskId: "abc123", status: "in_progress" });
+
+    serve(note(BODY), { tasks: { abc123: { title: "장보기", status: "in_progress" } } });
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => {
+      editor.commands.keyboardShortcut("Mod-Shift-Enter");
+    });
+    expect(setTaskStatus).toHaveBeenLastCalledWith({ taskId: "abc123", status: "todo" });
+    expect(saveBody).not.toHaveBeenCalled();
+  });
+
+  it("leaves ⌘⇧↵ alone on a line that is not a checkbox", async () => {
+    serve(note(BODY));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    caretAtEndOf(editor, "회의");
+    act(() => {
+      editor.commands.keyboardShortcut("Mod-Shift-Enter");
+    });
+
+    expect(setTaskStatus).not.toHaveBeenCalled();
+  });
+
+  it("opens the status menu on a right click on the checkbox, and sets what is chosen", async () => {
+    serve(note(BODY));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    fireEvent.contextMenu(checkbox(root));
+
+    const items = await screen.findAllByRole("menuitemradio");
+    expect(items.map((item) => item.textContent)).toEqual(["할 일", expect.stringMatching(/^진행 중(⌘⇧↵|Ctrl\+Shift\+Enter)$/), "완료"]);
+    expect(items[0].getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(items[1]);
+
+    expect(setTaskStatus).toHaveBeenCalledWith({ taskId: "abc123", status: "in_progress" });
+    await vi.waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("opens the status menu on a long press on the checkbox, without ticking it", async () => {
+    serve(note(BODY));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    fireEvent.pointerDown(checkbox(root), { pointerType: "touch", clientX: 5, clientY: 5 });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    fireEvent.pointerUp(checkbox(root), { pointerType: "touch" });
+    fireEvent.click(checkbox(root).querySelector("input")!);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(await screen.findAllByRole("menuitemradio")).toHaveLength(3);
+    expect(root.querySelector('li[data-task-id="abc123"]')!.getAttribute("data-checked")).toBe("false");
+    expect(setTaskStatus).not.toHaveBeenCalled();
+  });
+
+  it("keeps the system menu everywhere else in the 노트", async () => {
+    serve(note(BODY));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    const event = fireEvent.contextMenu(root.querySelector("h1")!);
+
+    expect(event).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });
 

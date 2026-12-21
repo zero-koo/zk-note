@@ -14,6 +14,7 @@ import { getFunctionName } from "convex/server";
 import { AppShell, PANEL_KEY, SIDEBAR_KEY } from "../AppShell";
 import { MOBILE_QUERY } from "../use-mobile";
 import { draftsWrapper } from "../../drafts/testing";
+import { mutationOf } from "~/test-mutation";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -74,7 +75,7 @@ beforeEach(() => {
   window.innerWidth = 1440;
   vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) =>
     args === "skip" ? undefined : DATA[getFunctionName(ref)]) as never);
-  vi.mocked(useMutation).mockReturnValue(vi.fn() as never);
+  vi.mocked(useMutation).mockReturnValue(mutationOf(vi.fn()) as never);
 });
 
 afterEach(() => {

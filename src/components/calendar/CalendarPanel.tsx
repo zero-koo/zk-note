@@ -8,7 +8,7 @@ import { useSendTask } from "~/components/drafts/DraftsProvider";
 import { COUNT, FOCUS_RING, ROW } from "~/components/layout/ui";
 import { Icon } from "~/components/layout/icons";
 import { dayLabel } from "~/components/sidebar/day-label";
-import { StatusBox } from "~/components/tasks/TaskList";
+import { StatusBox } from "~/components/tasks/StatusMenu";
 import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar";
 
 export function CalendarPanel(): ReactElement {

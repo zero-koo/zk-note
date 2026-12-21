@@ -40,6 +40,7 @@ import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { AttachmentView } from "./AttachmentView";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { SlashMenu, createSlashMenu } from "./SlashMenu";
+import { TaskStatusMenu } from "./TaskStatusMenu";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
 import { useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
@@ -330,6 +331,7 @@ function LoadedNoteEditor({
       </NoteLinksContext.Provider>
       <LinkPicker bridge={picker} />
       <SlashMenu bridge={slash} />
+      <TaskStatusMenu editor={editor} />
     </article>
   );
 }

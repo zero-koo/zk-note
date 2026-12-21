@@ -16,6 +16,7 @@ import { settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { AttachmentView } from "../editor/AttachmentView";
+import { TaskStatusMenu } from "../editor/TaskStatusMenu";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
@@ -39,7 +40,12 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
   useTaskSync(editor, task.linkedNoteId);
   useDetailSync(editor, task._id, task.detail);
 
-  return <EditorContent editor={editor} />;
+  return (
+    <>
+      <EditorContent editor={editor} />
+      <TaskStatusMenu editor={editor} />
+    </>
+  );
 }
 
 function useDetailSync(editor: Editor | null, taskId: Id<"tasks">, detail: string | undefined): void {
