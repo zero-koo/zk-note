@@ -1,6 +1,6 @@
 /**
  * Marks the checkboxes whose 태스크 is in progress (issue #46) or in the
- * 휴지통 (ADR-0016), so a 노트 draws them in the 진행 중 and 삭제된 태스크
+ * 휴지통 (ADR-0017), so a 노트 draws them in the 진행 중 and 삭제된 태스크
  * looks of DESIGN.md 「체크박스」. A checkbox holds only done or not
  * (ADR-0012), so these are drawn over it, never stored: the screen feeds in
  * which 태스크 are which (`showTaskStates`).

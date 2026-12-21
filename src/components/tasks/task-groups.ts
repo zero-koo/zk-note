@@ -109,7 +109,7 @@ export function groupTasks<T extends Groupable>(
   return { open, done };
 }
 
-/** What a 태스크 made from the 태스크 탭 is created with. It has no 노트 (ADR-0016). */
+/** What a 태스크 made from the 태스크 탭 is created with. It has no 노트 (ADR-0017). */
 export interface NewTask {
   status: Status;
   dueDate?: string;

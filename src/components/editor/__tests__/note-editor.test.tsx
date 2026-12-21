@@ -160,7 +160,7 @@ interface Backend {
       status: "todo" | "in_progress" | "done";
       detail?: string;
       detailFolded?: boolean;
-      /** In the 휴지통 (ADR-0016). */
+      /** In the 휴지통 (ADR-0017). */
       deleted?: boolean;
     }
   >;
@@ -1703,7 +1703,7 @@ describe("태스크 상태 (issue #69)", () => {
   });
 });
 
-describe("휴지통의 태스크 (ADR-0016)", () => {
+describe("휴지통의 태스크 (ADR-0017)", () => {
   const TRASHED: Backend["tasks"] = { abc123: { title: "장보기", status: "in_progress", deleted: true } };
   const item = (root: HTMLElement) => root.querySelector<HTMLElement>('li[data-task-id="abc123"]')!;
 

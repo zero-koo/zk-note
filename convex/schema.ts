@@ -125,7 +125,7 @@ export default defineSchema({
 
   // One per pair of 노트 and 태스크 where the 노트's body has a checkbox for
   // the 태스크, matched to the body on every save like `noteLinks`. Says how
-  // many 노트 a 태스크 sent to the 휴지통 still shows in (ADR-0016).
+  // many 노트 a 태스크 sent to the 휴지통 still shows in (ADR-0017).
   noteTaskRefs: defineTable({
     userId: v.id("users"),
     noteId: v.id("notes"),
@@ -150,7 +150,7 @@ export default defineSchema({
     linkedDate: v.optional(v.string()), // Daily Note date
     sortOrder: v.number(),
     updatedAt: v.number(),
-    // Set while the 태스크 is in the 휴지통 (ADR-0016). Purged a while after.
+    // Set while the 태스크 is in the 휴지통 (ADR-0017). Purged a while after.
     deletedAt: v.optional(v.number()),
   })
     .index("by_user", ["userId"])

@@ -12,7 +12,7 @@ const PURGE_BATCH = 100;
 
 /**
  * Delete for good the 태스크 that have sat in the 휴지통 past
- * `TRASH_RETENTION_MS`, every 소유자's, a batch at a time (ADR-0016).
+ * `TRASH_RETENTION_MS`, every 소유자's, a batch at a time (ADR-0017).
  */
 export const purgeTrash = internalMutation({
   args: {},

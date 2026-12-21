@@ -1,6 +1,6 @@
 // convex/backfillNoteTaskRefs.ts
 //
-// One-off: fill `noteTaskRefs` for 노트 saved before the 휴지통 (ADR-0016).
+// One-off: fill `noteTaskRefs` for 노트 saved before the 휴지통 (ADR-0017).
 // Every later save keeps the rows matched, so this file goes once it has run
 // on every deployment.
 //

@@ -1,5 +1,5 @@
 /**
- * The 휴지통 (ADR-0016): 태스크 deleted from the 태스크 탭, most recently
+ * The 휴지통 (ADR-0017): 태스크 deleted from the 태스크 탭, most recently
  * deleted first, each with the days left before it is purged and a way back.
  */
 import type { ReactElement } from "react";

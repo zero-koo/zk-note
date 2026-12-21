@@ -21,7 +21,7 @@ import {
 import { LIST_LIMIT } from "./limits";
 import { docTaskIds, parseDoc } from "./noteDoc";
 
-/** How long a 태스크 stays in the 휴지통 before it is purged (ADR-0016). */
+/** How long a 태스크 stays in the 휴지통 before it is purged (ADR-0017). */
 export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const taskStatus = v.union(
@@ -31,7 +31,7 @@ const taskStatus = v.union(
 );
 
 /**
- * List the 소유자's 태스크, leaving out the 휴지통 (ADR-0016). Supports optional filter by status
+ * List the 소유자's 태스크, leaving out the 휴지통 (ADR-0017). Supports optional filter by status
  * and/or linkedDate (Daily Note date, YYYY-MM-DD). Falls back to a full
  * owner scan when no specific index can be used.
  *
@@ -221,7 +221,7 @@ export const remove = ownerMutation({
   },
 });
 
-/** Delete a 태스크 and the rows saying which 노트 bodies refer to it. Bodies are left as they are (ADR-0016). */
+/** Delete a 태스크 and the rows saying which 노트 bodies refer to it. Bodies are left as they are (ADR-0017). */
 export async function deleteTask(ctx: Pick<MutationCtx, "db">, taskId: Id<"tasks">): Promise<void> {
   for await (const ref of ctx.db.query("noteTaskRefs").withIndex("by_task", (q) => q.eq("taskId", taskId))) {
     await ctx.db.delete(ref._id);
@@ -229,7 +229,7 @@ export async function deleteTask(ctx: Pick<MutationCtx, "db">, taskId: Id<"tasks
   await ctx.db.delete(taskId);
 }
 
-/** Move a 태스크 to the 휴지통 (ADR-0016). Every reader but `lookup` and `trashed` stops showing it. */
+/** Move a 태스크 to the 휴지통 (ADR-0017). Every reader but `lookup` and `trashed` stops showing it. */
 export const trash = ownerMutation({
   args: { taskId: v.id("tasks") },
   handler: async (ctx, args) => {

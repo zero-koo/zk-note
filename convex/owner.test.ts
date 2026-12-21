@@ -165,7 +165,7 @@ describe("the wrapper is structural, not a convention", () => {
       declaresRawFunctions(sources[path]),
     );
 
-    // The backfills are one-off internal migrations (#49, ADR-0016), run from
+    // The backfills are one-off internal migrations (#49, ADR-0017), run from
     // the CLI with no caller to resolve; each is deleted once it has run.
     // crons.ts holds the scheduled 휴지통 purge, which has no caller either.
     expect(bypassing.sort()).toEqual([
@@ -232,7 +232,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./backfillNoteTaskRefs.ts",
       // The 캘린더 월간 뷰's read (issue #51).
       "./calendar.ts",
-      // The scheduled 휴지통 purge (ADR-0016).
+      // The scheduled 휴지통 purge (ADR-0017).
       "./crons.ts",
       "./dailyNotes.ts",
       "./folders.ts",

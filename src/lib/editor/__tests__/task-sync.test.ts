@@ -208,7 +208,7 @@ describe("planTaskSync, the detail under a checkbox", () => {
   });
 });
 
-describe("planTaskSync, a 태스크 in the 휴지통 (ADR-0016)", () => {
+describe("planTaskSync, a 태스크 in the 휴지통 (ADR-0017)", () => {
   const trashed = (title: string, done = false, detail: string | null = "") => ({
     a: { title, done, detail, deleted: true },
   });

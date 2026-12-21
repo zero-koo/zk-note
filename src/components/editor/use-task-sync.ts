@@ -219,7 +219,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
     if (!editor) return;
     editor.storage.taskFold.onFold = (taskId, folded) => {
       const task = known.get(taskId);
-      // A 태스크 in the 휴지통 is sent nothing (ADR-0016); the fold stays on this screen.
+      // A 태스크 in the 휴지통 is sent nothing (ADR-0017); the fold stays on this screen.
       if (!task || task.deleted) return;
       const server = folds.current.get(taskId)?.server ?? !folded;
       folds.current.set(taskId, { server, doc: folded });

@@ -20,7 +20,7 @@
  *     태스크 changed elsewhere is shown in every copy. When both changed, the
  *     edit here wins — it is the line being typed in. A copy not filled yet
  *     has nothing of its own to send: it shows the 태스크.
- *   - A 태스크 in the 휴지통 (ADR-0016) always wins and is sent nothing, so
+ *   - A 태스크 in the 휴지통 (ADR-0017) always wins and is sent nothing, so
  *     what is typed into its checkbox goes back and never makes a 태스크.
  */
 

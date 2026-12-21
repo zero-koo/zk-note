@@ -1,5 +1,5 @@
 /**
- * The 휴지통 (ADR-0016): deleted 태스크, each with the days left before it
+ * The 휴지통 (ADR-0017): deleted 태스크, each with the days left before it
  * is purged, and a 복원 that brings it back.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";

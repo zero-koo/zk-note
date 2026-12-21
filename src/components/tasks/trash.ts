@@ -1,5 +1,5 @@
 /**
- * Moving a 태스크 to the 휴지통 and back (ADR-0016). Every view on screen
+ * Moving a 태스크 to the 휴지통 and back (ADR-0017). Every view on screen
  * shows the move before the backend answers; a refused one rolls back with
  * Convex's optimistic update.
  */

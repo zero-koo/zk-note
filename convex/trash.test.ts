@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 /**
- * The 휴지통 (ADR-0016): a deleted 태스크 leaves every reader but `lookup`
+ * The 휴지통 (ADR-0017): a deleted 태스크 leaves every reader but `lookup`
  * and the 휴지통 itself, comes back on restore, and is purged for good once
  * it has sat there past the retention. The 태스크 탭 counts the 노트 whose
  * bodies refer to a 태스크 before it deletes it.
