@@ -258,6 +258,9 @@ describe("the wrapper is structural, not a convention", () => {
       "./searchTerms.ts",
       // A 태스크's timeline (issue #71).
       "./taskEvents.ts",
+      // taskLinks.ts declares no functions — it says which 태스크 links are
+      // taken, for the backend and the app.
+      "./taskLinks.ts",
       // taskStatus.ts declares no functions — it holds the 태스크 status,
       // closed reason and kind vocabulary, for the backend and the app.
       "./taskStatus.ts",

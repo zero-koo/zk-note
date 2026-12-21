@@ -169,8 +169,7 @@ export default defineSchema({
     .index("by_due_date", ["userId", "deletedAt", "dueDate"])
     .index("by_linked_date", ["userId", "deletedAt", "linkedDate"])
     .index("by_linked_note", ["linkedNoteId"])
-    .index("by_parent", ["parentId"])
-    .index("by_project_number", ["projectId", "number"])
+    .index("by_parent", ["parentId", "deletedAt"])
     // 태스크 text is not in any 노트 body (ADR-0014), so the ⌘K palette
     // searches 태스크 titles here.
     .searchIndex("search_title", {
@@ -184,7 +183,7 @@ export default defineSchema({
     userId: v.id("users"),
     name: v.string(),
     nextNumber: v.number(),
-  }).index("by_user", ["userId", "name"]),
+  }).index("by_name", ["userId", "name"]),
 
   // A 태스크's timeline: comments and status changes, in `_creationTime`
   // order. `author` absent means the 소유자 through the app.

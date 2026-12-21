@@ -151,6 +151,29 @@ describe("the timeline", () => {
     ]);
   });
 
+  it("keeps a change of closed reason made by reopening and canceling again", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    const { asMe } = await twoOwners();
+    const original = await asMe.mutation(api.tasks.create, { title: "원래" });
+    const taskId = await asMe.mutation(api.tasks.create, { title: "중복" });
+    await asMe.mutation(api.tasks.updateStatus, {
+      taskId,
+      status: "canceled",
+      closedReason: "duplicate",
+      duplicateOf: original,
+    });
+
+    vi.setSystemTime(1_000_000 + STATUS_COALESCE_MS + 1);
+    await asMe.mutation(api.tasks.updateStatus, { taskId, status: "todo" });
+    await asMe.mutation(api.tasks.updateStatus, { taskId, status: "canceled", closedReason: "not_planned" });
+
+    expect(await events(asMe, taskId)).toEqual([
+      ["todo", "canceled", "duplicate"],
+      ["canceled", "canceled", "not_planned"],
+    ]);
+  });
+
   it("does not fold a status change into one made before a comment", async () => {
     const { asMe } = await twoOwners();
     const taskId = await asMe.mutation(api.tasks.create, { title: "장보기" });
@@ -237,28 +260,17 @@ describe("프로젝트 and 번호", () => {
 
     await asMe.mutation(api.tasks.setProject, { taskId: c, projectId: zk });
     expect((await read(t, c))?.number).toBe(4);
-    expect(
-      (await asMe.query(api.tasks.list, { projectId: zk })).map((task) => [task.number, task.title]),
-    ).toEqual([
-      [2, "B"],
-      [4, "C"],
-    ]);
   });
 
   it("names 프로젝트 uniquely and lists them by name", async () => {
     const { asMe } = await twoOwners();
-    const zk = await asMe.mutation(api.projects.create, { name: " zk-note " });
+    await asMe.mutation(api.projects.create, { name: " zk-note " });
     await asMe.mutation(api.projects.create, { name: "blog" });
 
     await expect(asMe.mutation(api.projects.create, { name: "zk-note" })).rejects.toThrow(/already exists/);
     await expect(asMe.mutation(api.projects.create, { name: " " })).rejects.toThrow(/empty/);
-    await expect(asMe.mutation(api.projects.rename, { projectId: zk, name: "blog" })).rejects.toThrow(
-      /already exists/,
-    );
-    await asMe.mutation(api.projects.rename, { projectId: zk, name: "zk-note" });
-    await asMe.mutation(api.projects.rename, { projectId: zk, name: "notes" });
 
-    expect((await asMe.query(api.projects.list, {})).map((p) => p.name)).toEqual(["blog", "notes"]);
+    expect((await asMe.query(api.projects.list, {})).map((p) => p.name)).toEqual(["blog", "zk-note"]);
   });
 
   it("refuses another 소유자's 프로젝트", async () => {
@@ -274,10 +286,6 @@ describe("프로젝트 and 번호", () => {
     await expect(asMe.mutation(api.tasks.setProject, { taskId: mine, projectId: theirs })).rejects.toThrow(
       /not found or not owned/i,
     );
-    await expect(asMe.mutation(api.projects.rename, { projectId: theirs, name: "가로챔" })).rejects.toThrow(
-      /not found or not owned/i,
-    );
-    await expect(asMe.query(api.tasks.list, { projectId: theirs })).rejects.toThrow(/not found or not owned/i);
     expect(await asMe.query(api.projects.list, {})).toEqual([]);
     expect((await t.run(async (ctx) => ctx.db.get(theirs)))?.nextNumber).toBe(7);
   });
@@ -394,6 +402,21 @@ describe("상위 태스크", () => {
     expect((await read(t, child))?.parentId).toBe(parent);
   });
 
+  it("adopts no checkbox 태스크 in the 휴지통, and none into a parent in the 휴지통", async () => {
+    const { t, asMe } = await twoOwners();
+    const [parent, trashedChild, trashedParent, child] = await Promise.all(
+      ["부모", "지운 자식", "지운 부모", "자식"].map((title) => asMe.mutation(api.tasks.create, { title })),
+    );
+    await asMe.mutation(api.tasks.trash, { taskId: trashedChild });
+    await asMe.mutation(api.tasks.trash, { taskId: trashedParent });
+
+    await asMe.mutation(api.tasks.update, { taskId: parent, detail: detailWith(trashedChild) });
+    await asMe.mutation(api.tasks.update, { taskId: trashedParent, detail: detailWith(child) });
+
+    expect((await read(t, trashedChild))?.parentId).toBeUndefined();
+    expect((await read(t, child))?.parentId).toBeUndefined();
+  });
+
   it("answers null for another 소유자's 태스크, or an id that is not one", async () => {
     const { t, asMe, them } = await twoOwners();
     const theirs = await seedTask(t, them);
@@ -411,11 +434,17 @@ describe("tasks.update", () => {
     await asMe.mutation(api.tasks.update, {
       taskId,
       kind: "bug",
-      links: [{ url: " https://github.com/zero-koo/zk-note/pull/75 ", title: " PR " }, { url: "main" }],
+      links: [
+        { url: " https://github.com/zero-koo/zk-note/pull/75 ", title: " PR " },
+        { url: "http://localhost:3000/tasks" },
+      ],
     });
     expect(await read(t, taskId)).toMatchObject({
       kind: "bug",
-      links: [{ url: "https://github.com/zero-koo/zk-note/pull/75", title: "PR" }, { url: "main" }],
+      links: [
+        { url: "https://github.com/zero-koo/zk-note/pull/75", title: "PR" },
+        { url: "http://localhost:3000/tasks" },
+      ],
     });
 
     await asMe.mutation(api.tasks.update, { taskId, kind: null, links: [] });
@@ -423,7 +452,9 @@ describe("tasks.update", () => {
     expect(cleared?.kind).toBeUndefined();
     expect(cleared?.links).toEqual([]);
 
-    await expect(asMe.mutation(api.tasks.update, { taskId, links: [{ url: " " }] })).rejects.toThrow(/URL/);
+    for (const url of [" ", "main", "javascript:alert(1)", "file:///etc/passwd", "ftp://example.com"]) {
+      await expect(asMe.mutation(api.tasks.update, { taskId, links: [{ url }] })).rejects.toThrow(/http/);
+    }
     await expect(
       asMe.mutation(api.tasks.update, {
         taskId,

@@ -15,7 +15,8 @@ export const STATUS_COALESCE_MS = 60_000;
 /**
  * Record that a 태스크 went from `from` to `to`. A checkbox toggled back and
  * forth amends the latest status event instead of adding one each time, and
- * drops it when the status is back where that event started.
+ * drops it when the status is back where that event started. Back at
+ * `canceled` it is amended instead, since the closed reason may have changed.
  */
 export async function recordStatusChange(
   ctx: Pick<OwnerMutationCtx, "db" | "owner">,
@@ -32,7 +33,7 @@ export async function recordStatusChange(
     latest.author === change.author &&
     Date.now() - latest._creationTime < STATUS_COALESCE_MS
   ) {
-    if (latest.from === change.to) {
+    if (latest.from === change.to && change.to !== "canceled") {
       await ctx.db.delete(latest._id);
     } else {
       await ctx.db.patch(latest._id, { to: change.to, closedReason: change.closedReason });

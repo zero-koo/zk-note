@@ -26,7 +26,15 @@ import {
 import { LIST_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT } from "./limits";
 import { docTaskIds, parseDoc, type DocNode } from "./noteDoc";
 import { recordStatusChange } from "./taskEvents";
-import { closedReasonValidator, isClosed, statusValidator, taskKindValidator } from "./taskStatus";
+import { isWebUrl } from "./taskLinks";
+import {
+  closedReasonValidator,
+  isClosed,
+  statusValidator,
+  taskKindValidator,
+  type ClosedReason,
+  type Status,
+} from "./taskStatus";
 
 /** How long a 태스크 stays in the 휴지통 before it is purged (ADR-0017). */
 export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -47,19 +55,9 @@ export const list = ownerQuery({
     status: v.optional(statusValidator),
     linkedDate: v.optional(v.string()), // YYYY-MM-DD
     dueDate: v.optional(v.string()), // YYYY-MM-DD
-    projectId: v.optional(v.id("projects")), // by 번호
   },
   handler: async (ctx, args) => {
     const ownerId = ctx.owner._id;
-
-    if (args.projectId !== undefined) {
-      const project = await getOwned(ctx, "projects", args.projectId);
-      return await ctx.db
-        .query("tasks")
-        .withIndex("by_project_number", (q) => q.eq("projectId", project._id))
-        .filter((q) => q.eq(q.field("deletedAt"), undefined))
-        .take(LIST_LIMIT);
-    }
 
     if (args.status !== undefined) {
       const status = args.status;
@@ -177,6 +175,7 @@ export const create = ownerMutation({
     const now = Date.now();
     const status = args.status ?? "todo";
     return await ctx.db.insert("tasks", {
+      ...closedFields(null, status, undefined, now),
       userId: ctx.owner._id,
       title: args.title,
       status,
@@ -187,8 +186,6 @@ export const create = ownerMutation({
       linkedDate: args.linkedDate ?? note?.dailyNoteDate,
       sortOrder: args.sortOrder ?? now, // use timestamp as default sort
       updatedAt: now,
-      closedAt: isClosed(status) ? now : undefined,
-      closedReason: status === "canceled" ? "not_planned" : undefined,
       parentId: parent?._id,
       kind: args.kind,
       ...numbered,
@@ -221,23 +218,26 @@ export const updateStatus = ownerMutation({
     const original = await getOwnedIfPresent(ctx, "tasks", args.duplicateOf);
     if (original?._id === task._id) throw new Error("A task cannot duplicate itself");
 
-    const closedReason = args.status === "canceled" ? (args.closedReason ?? "not_planned") : undefined;
+    const now = Date.now();
+    const closed = closedFields(task, args.status, args.closedReason, now);
     if (
       args.status === task.status &&
-      closedReason === task.closedReason &&
+      closed.closedReason === task.closedReason &&
       original?._id === task.duplicateOf
     ) {
       return;
     }
-    const now = Date.now();
     await ctx.db.patch(task._id, {
       status: args.status,
-      closedAt: !isClosed(args.status) ? undefined : isClosed(task.status) ? task.closedAt : now,
-      closedReason,
+      ...closed,
       duplicateOf: original?._id,
       updatedAt: now,
     });
-    await recordStatusChange(ctx, task._id, { from: task.status, to: args.status, closedReason });
+    await recordStatusChange(ctx, task._id, {
+      from: task.status,
+      to: args.status,
+      closedReason: closed.closedReason,
+    });
   },
 });
 
@@ -340,8 +340,7 @@ export const get = ownerQuery({
     const blockers = await Promise.all((task.blockedBy ?? []).map(find));
     const children = await ctx.db
       .query("tasks")
-      .withIndex("by_parent", (q) => q.eq("parentId", task._id))
-      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .withIndex("by_parent", (q) => q.eq("parentId", task._id).eq("deletedAt", undefined))
       .take(LIST_LIMIT);
 
     return {
@@ -354,6 +353,23 @@ export const get = ownerQuery({
     };
   },
 });
+
+/**
+ * `closedAt` and `closedReason` for a 태스크 going to `status` from `previous`
+ * (`null` for a new one). `closedAt` keeps its time between closed statuses.
+ */
+function closedFields(
+  previous: { status: Status; closedAt?: number } | null,
+  status: Status,
+  reason: ClosedReason | undefined,
+  now: number,
+): { closedAt: number | undefined; closedReason: ClosedReason | undefined } {
+  if (!isClosed(status)) return { closedAt: undefined, closedReason: undefined };
+  return {
+    closedAt: previous !== null && isClosed(previous.status) ? previous.closedAt : now,
+    closedReason: status === "canceled" ? (reason ?? "not_planned") : undefined,
+  };
+}
 
 function summary(task: Doc<"tasks">) {
   return {
@@ -381,33 +397,49 @@ export async function checkParent(
   taskId: Id<"tasks">,
   parentId: Id<"tasks">,
 ): Promise<Id<"tasks">> {
-  let ancestor: Doc<"tasks"> | null = await getOwned(ctx, "tasks", parentId);
-  for (let depth = 0; ancestor !== null && depth < TASK_DEPTH_LIMIT; depth++) {
-    if (ancestor._id === taskId) throw new Error("A task cannot be its own ancestor");
-    ancestor = ancestor.parentId === undefined ? null : await ctx.db.get(ancestor.parentId);
+  const parent = await getOwned(ctx, "tasks", parentId);
+  if (await isAncestorOrSelf(ctx.db, taskId, parent._id)) throw new Error("A task cannot be its own ancestor");
+  return parent._id;
+}
+
+/** Whether `taskId` is `parentId` or above it, walking up at most `TASK_DEPTH_LIMIT` steps. */
+async function isAncestorOrSelf(
+  db: MutationCtx["db"],
+  taskId: Id<"tasks">,
+  parentId: Id<"tasks">,
+): Promise<boolean> {
+  let id: Id<"tasks"> | undefined = parentId;
+  for (let depth = 0; id !== undefined && depth < TASK_DEPTH_LIMIT; depth++) {
+    if (id === taskId) return true;
+    id = (await db.get(id))?.parentId;
   }
-  return parentId;
+  return false;
 }
 
 /**
  * Give each 태스크 whose checkbox sits in `detail` this 태스크 as its
  * 상위, when it has none (ADR-0018). A checkbox is a 하위 태스크 wherever its
  * detail is edited, in a 노트 or on the 태스크 탭, so this runs on the save.
- * One that would make a loop is skipped.
+ * One that would make a loop, or a 태스크 in the 휴지통 on either side, is
+ * skipped.
  */
 export async function adoptDetailChildren(
   ctx: { db: MutationCtx["db"]; owner: Owner },
   parent: Doc<"tasks">,
   detail: string,
 ): Promise<number> {
+  if (parent.deletedAt !== undefined) return 0;
   let adopted = 0;
   for (const id of detailTaskIds(detail)) {
     const childId = ctx.db.normalizeId("tasks", id);
     const child = childId && (await ctx.db.get(childId));
-    if (!child || child.userId !== ctx.owner._id || child.parentId !== undefined || child._id === parent._id) continue;
-    try {
-      await checkParent(ctx, child._id, parent._id);
-    } catch {
+    if (
+      !child ||
+      child.userId !== ctx.owner._id ||
+      child.parentId !== undefined ||
+      child.deletedAt !== undefined ||
+      (await isAncestorOrSelf(ctx.db, child._id, parent._id))
+    ) {
       continue;
     }
     await ctx.db.patch(child._id, { parentId: parent._id });
@@ -433,7 +465,7 @@ function checkLinks(links: Link[]): Link[] {
   if (links.length > TASK_REF_LIMIT) throw new Error(`At most ${TASK_REF_LIMIT} links`);
   return links.map(({ url, title }) => {
     const trimmed = url.trim();
-    if (trimmed === "") throw new Error("A link needs a URL");
+    if (!isWebUrl(trimmed)) throw new Error("A link needs an http or https URL");
     return title?.trim() ? { url: trimmed, title: title.trim() } : { url: trimmed };
   });
 }
