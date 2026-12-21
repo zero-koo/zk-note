@@ -134,6 +134,17 @@ function TaskBody({ page }: { page: Page }): ReactElement {
         <ParentProperty page={page} tasks={tasks ?? []} projectName={projectName} />
         <BlockersProperty page={page} tasks={tasks ?? []} projectName={projectName} />
         <LinksProperty task={task} />
+        <Property label="만든 이">
+          <span className="pt-[6px] text-[14px] mobile:pt-0">
+            {task.createdBy ?? "나"}
+            <time
+              dateTime={new Date(task._creationTime).toISOString()}
+              className="ml-[8px] text-[12px] text-subtle"
+            >
+              {absoluteTime(task._creationTime)}
+            </time>
+          </span>
+        </Property>
       </dl>
 
       <Children page={page} />

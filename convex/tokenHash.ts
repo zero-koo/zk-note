@@ -6,6 +6,9 @@
 
 const TOKEN_PREFIX = "zkn_";
 
+/** Long enough for "워커 2", short enough to sit beside a comment's time. */
+export const TOKEN_NAME_MAX = 40;
+
 /** A new token: a prefix that says what it is, then 32 random bytes in base64url. */
 export function newToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));

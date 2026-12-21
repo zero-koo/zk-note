@@ -7,10 +7,7 @@
 import { v } from "convex/values";
 import { getOwned, ownerMutation, ownerQuery } from "./owner";
 import { LIST_LIMIT } from "./limits";
-import { isTokenHash } from "./tokenHash";
-
-/** Long enough for "워커 2", short enough to sit beside a comment's time. */
-export const TOKEN_NAME_MAX = 40;
+import { isTokenHash, TOKEN_NAME_MAX } from "./tokenHash";
 
 /** The 소유자's tokens by name, without their hashes. */
 export const list = ownerQuery({
