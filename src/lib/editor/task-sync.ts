@@ -20,6 +20,8 @@
  *     태스크 changed elsewhere is shown in every copy. When both changed, the
  *     edit here wins — it is the line being typed in. A copy not filled yet
  *     has nothing of its own to send: it shows the 태스크.
+ *   - A 태스크 in the 휴지통 (ADR-0016) always wins and is sent nothing, so
+ *     what is typed into its checkbox goes back and never makes a 태스크.
  */
 
 import type { Fragment, Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -51,6 +53,8 @@ export type KnownTask = {
   done: boolean;
   /** In the form a checkbox's `detail` takes; null when never set. */
   detail: string | null;
+  /** In the 휴지통: still the 소유자's, but nothing here changes it. */
+  deleted: boolean;
 } | null;
 
 /** A 태스크's title, done-ness and detail, as one side holds them. */
@@ -195,7 +199,9 @@ export function planTaskSync(
       continue;
     }
 
-    const last = agreed.get(task.id);
+    // A 태스크 in the 휴지통 is always seen as for the first time, so the
+    // first plan after it is restored has no edit from before to send.
+    const last = task.deleted ? undefined : agreed.get(task.id);
     const server: TaskFace = { title: task.title, done: task.done, detail: task.detail ?? "" };
     const shown: TaskFace = { ...server };
     if (last === undefined) {
@@ -203,7 +209,7 @@ export function planTaskSync(
       // the line was written before details were the 태스크's, and is kept.
       if (task.detail === null) {
         shown.detail = first.detail;
-        if (first.detail !== "") {
+        if (first.detail !== "" && !task.deleted) {
           steps.push({ kind: "setDetail", taskId: task.id, detail: first.detail });
         }
       }
@@ -245,7 +251,8 @@ export function planTaskSync(
       if (c.detail !== shown.detail) steps.push({ kind: "redetail", pos: c.pos, detail: shown.detail });
       if (!c.filled) steps.push({ kind: "fill", pos: c.pos });
     }
-    nextAgreed.set(task.id, { server, doc: shown });
+    if (task.deleted) nextAgreed.delete(task.id);
+    else nextAgreed.set(task.id, { server, doc: shown });
   }
   return { steps, agreed: nextAgreed };
 }

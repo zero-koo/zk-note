@@ -1,8 +1,14 @@
 /**
- * Marks the checkboxes whose 태스크 is in progress (issue #46), so a 노트
- * draws them in the 진행 중 look of DESIGN.md 「체크박스」. A checkbox holds
- * only done or not (ADR-0012), so the status is drawn over it, never stored:
- * the screen feeds in which 태스크 are in progress (`showInProgress`).
+ * Marks the checkboxes whose 태스크 is in progress (issue #46) or in the
+ * 휴지통 (ADR-0016), so a 노트 draws them in the 진행 중 and 삭제된 태스크
+ * looks of DESIGN.md 「체크박스」. A checkbox holds only done or not
+ * (ADR-0012), so these are drawn over it, never stored: the screen feeds in
+ * which 태스크 are which (`showTaskStates`).
+ *
+ * A checkbox whose 태스크 is in the 휴지통 takes no change: its box does not
+ * tick, its status menu and ⌘⇧↵ do nothing, and no edit of the 사용자's may
+ * change it, however it comes (typing, Backspace joining the next line in,
+ * paste, drop). It can still be deleted as a whole.
  *
  * The status of a checkbox's 태스크 is set from the checkbox too (issue
  * #69): ⌘⇧↵ / Ctrl+Shift+Enter on its line toggles 진행 중, and a right
@@ -13,7 +19,7 @@
 
 import { Extension, type Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 
@@ -37,10 +43,20 @@ declare module "@tiptap/core" {
   }
 }
 
-interface StatusState {
+/** Which 태스크, by id, the checkboxes of this editor draw as what. */
+export interface TaskStates {
   inProgress: ReadonlySet<string>;
+  deleted: ReadonlySet<string>;
+}
+
+interface StatusState extends TaskStates {
   decorations: DecorationSet;
 }
+
+const NO_STATES: TaskStates = { inProgress: new Set(), deleted: new Set() };
+
+/** What a checkbox in the 휴지통 says when pointed at or read out. */
+const DELETED_HINT = "삭제된 태스크 · 휴지통에서 복원할 수 있습니다";
 
 const statusKey = new PluginKey<StatusState>("taskStatus");
 
@@ -74,7 +90,10 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
         if (depth < 1) return false;
         const item = $from.node(depth);
         if (item.type.name !== "taskItem" || $from.index(depth) !== 0 || !showsTask(item)) return false;
-        const next = checkboxStatus(item, inProgressOf(state)) === "in_progress" ? "todo" : "in_progress";
+        const states = statesOf(state);
+        // Swallowed, not passed on: nothing else should act on a line in the 휴지통.
+        if (states.deleted.has(taskIdOf(item))) return true;
+        const next = checkboxStatus(item, states.inProgress) === "in_progress" ? "todo" : "in_progress";
         setCheckboxStatus(editor, taskIdOf(item), next);
         return true;
       },
@@ -86,7 +105,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
     const openMenu = (view: EditorView, label: HTMLElement, item: ProseMirrorNode) =>
       storage.onMenu({
         taskId: taskIdOf(item),
-        status: checkboxStatus(item, inProgressOf(view.state)),
+        status: checkboxStatus(item, statesOf(view.state).inProgress),
         anchor: label,
       });
 
@@ -101,14 +120,15 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
       new Plugin<StatusState>({
         key: statusKey,
         state: {
-          init: (_, state) => ({ inProgress: new Set(), decorations: draw(state.doc, new Set()) }),
+          init: (_, state) => ({ ...NO_STATES, decorations: draw(state.doc, NO_STATES) }),
           apply(tr, prev) {
-            const inProgress: ReadonlySet<string> | undefined = tr.getMeta(statusKey);
-            if (!inProgress && !tr.docChanged) return prev;
-            const next = inProgress ?? prev.inProgress;
-            return { inProgress: next, decorations: draw(tr.doc, next) };
+            const fed: TaskStates | undefined = tr.getMeta(statusKey);
+            if (!fed && !tr.docChanged) return prev;
+            const next = fed ?? prev;
+            return { inProgress: next.inProgress, deleted: next.deleted, decorations: draw(tr.doc, next) };
           },
         },
+        filterTransaction: (tr, state) => !changesDeletedItem(tr, state),
         props: {
           decorations: (state) => statusKey.getState(state)?.decorations,
           handleDOMEvents: {
@@ -116,6 +136,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
               const box = checkboxAt(view, event.target);
               if (!box) return false;
               event.preventDefault();
+              if (isDeleted(view.state, box.item)) return true;
               // A touch's long press brings this event too (Android), before
               // or after the press's own timer: the menu opens once either way.
               if (press.kind === "opened") return true;
@@ -139,7 +160,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
                 timer: setTimeout(() => {
                   press = { kind: "idle" };
                   const again = checkboxAt(view, box.label);
-                  if (!again) return;
+                  if (!again || isDeleted(view.state, again.item)) return;
                   press = { kind: "opened" };
                   openMenu(view, again.label, again.item);
                 }, LONG_PRESS_MS),
@@ -161,7 +182,15 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
               return false;
             },
             click(view, event) {
-              if (press.kind !== "opened" || !checkboxAt(view, event.target)) return false;
+              const box = checkboxAt(view, event.target);
+              if (!box) return false;
+              // A cancelled click leaves the box as it was and fires no change,
+              // so the checkbox's own handler never ticks it.
+              if (isDeleted(view.state, box.item)) {
+                event.preventDefault();
+                return true;
+              }
+              if (press.kind !== "opened") return false;
               press = { kind: "idle" };
               event.preventDefault();
               return true;
@@ -205,8 +234,31 @@ const taskIdOf = (item: ProseMirrorNode) => String(item.attrs.taskId) as Id<"tas
 /** Whether a checkbox stands for a 태스크 already looked up, so it has one to change. */
 const showsTask = (item: ProseMirrorNode) => Boolean(item.attrs.taskId) && item.attrs.filled === true;
 
-const inProgressOf = (state: EditorState): ReadonlySet<string> =>
-  statusKey.getState(state)?.inProgress ?? new Set();
+const statesOf = (state: EditorState): TaskStates => statusKey.getState(state) ?? NO_STATES;
+
+const isDeleted = (state: EditorState, item: ProseMirrorNode) => statesOf(state).deleted.has(taskIdOf(item));
+
+/**
+ * Whether an edit of the 사용자's changes a checkbox in the 휴지통 that it
+ * leaves standing. The 태스크 wins every value of such a checkbox
+ * (task-sync.ts), so the change would only be taken back, along with
+ * whatever it carried in. Changes the editor makes itself, such as the
+ * sync's and a body taken in from elsewhere, are kept out of undo and pass.
+ */
+function changesDeletedItem(tr: Transaction, state: EditorState): boolean {
+  const { deleted } = statesOf(state);
+  if (deleted.size === 0 || !tr.docChanged || tr.getMeta("addToHistory") === false) return false;
+  let changed = false;
+  state.doc.descendants((node, pos) => {
+    if (changed) return false;
+    if (node.type.name !== "taskItem" || !deleted.has(taskIdOf(node))) return true;
+    const from = tr.mapping.map(pos, 1);
+    const to = tr.mapping.map(pos + node.nodeSize, -1);
+    changed = from < to && !tr.doc.nodeAt(from)?.eq(node);
+    return false;
+  });
+  return changed;
+}
 
 /** The checkbox (TaskItem's `li > label`) an event landed on, and its item. */
 function checkboxAt(
@@ -222,24 +274,32 @@ function checkboxAt(
   return item.type.name === "taskItem" && showsTask(item) ? { label, item } : null;
 }
 
-/** Draw exactly these 태스크 as in progress in this editor. */
-export function showInProgress(editor: Editor, taskIds: Iterable<string>): void {
-  const current = statusKey.getState(editor.state)?.inProgress;
+/** Draw exactly these 태스크 as in progress, and these as in the 휴지통, in this editor. */
+export function showTaskStates(editor: Editor, states: { inProgress: Iterable<string>; deleted: Iterable<string> }): void {
+  const current = statusKey.getState(editor.state);
   if (editor.isDestroyed || !current) return;
-  const next = new Set(taskIds);
-  if (current.size === next.size && [...next].every((id) => current.has(id))) return;
+  const next: TaskStates = { inProgress: new Set(states.inProgress), deleted: new Set(states.deleted) };
+  if (sameIds(current.inProgress, next.inProgress) && sameIds(current.deleted, next.deleted)) return;
   editor.view.dispatch(editor.state.tr.setMeta(statusKey, next).setMeta("addToHistory", false));
 }
 
-function draw(doc: ProseMirrorNode, inProgress: ReadonlySet<string>): DecorationSet {
-  if (inProgress.size === 0) return DecorationSet.empty;
+const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...b].every((id) => a.has(id));
+
+function draw(doc: ProseMirrorNode, { inProgress, deleted }: TaskStates): DecorationSet {
+  if (inProgress.size === 0 && deleted.size === 0) return DecorationSet.empty;
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== "taskItem" || !node.attrs.taskId) return;
+    const id = String(node.attrs.taskId);
+    const attrs: Record<string, string> = {};
     // A checked box is done here, whatever the 태스크 said a moment ago.
-    if (!node.attrs.checked && inProgress.has(String(node.attrs.taskId))) {
-      decorations.push(Decoration.node(pos, pos + node.nodeSize, { "data-status": "in_progress" }));
+    if (!node.attrs.checked && inProgress.has(id)) attrs["data-status"] = "in_progress";
+    if (deleted.has(id)) {
+      // The whole item, detail too: the 태스크 wins every value (task-sync.ts),
+      // so anything written under it would only be taken back.
+      Object.assign(attrs, { "data-task-deleted": "", contenteditable: "false", title: DELETED_HINT });
     }
+    if (Object.keys(attrs).length > 0) decorations.push(Decoration.node(pos, pos + node.nodeSize, attrs));
   });
   return DecorationSet.create(doc, decorations);
 }

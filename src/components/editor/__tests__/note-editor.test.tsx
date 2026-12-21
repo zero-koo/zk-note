@@ -155,7 +155,14 @@ interface Backend {
   /** tasks.lookup's answer: the 소유자's 태스크 by id. */
   tasks?: Record<
     string,
-    { title: string; status: "todo" | "in_progress" | "done"; detail?: string; detailFolded?: boolean }
+    {
+      title: string;
+      status: "todo" | "in_progress" | "done";
+      detail?: string;
+      detailFolded?: boolean;
+      /** In the 휴지통 (ADR-0016). */
+      deleted?: boolean;
+    }
   >;
 }
 
@@ -1693,6 +1700,135 @@ describe("태스크 상태 (issue #69)", () => {
 
     expect(event).toBe(true);
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("휴지통의 태스크 (ADR-0016)", () => {
+  const TRASHED: Backend["tasks"] = { abc123: { title: "장보기", status: "in_progress", deleted: true } };
+  const item = (root: HTMLElement) => root.querySelector<HTMLElement>('li[data-task-id="abc123"]')!;
+
+  async function openTrashed() {
+    serve(note(BODY), { tasks: TRASHED });
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    return { view, root, editor };
+  }
+
+  it("draws its checkbox as a 삭제된 태스크 showing the 태스크, and takes no typing there, without saving the 노트", async () => {
+    const { root } = await openTrashed();
+
+    expect(item(root).hasAttribute("data-task-deleted")).toBe(true);
+    expect(item(root).getAttribute("title")).toBe("삭제된 태스크 · 휴지통에서 복원할 수 있습니다");
+    expect(item(root).getAttribute("contenteditable")).toBe("false");
+    expect(item(root).getAttribute("data-status")).toBe("in_progress");
+    expect(item(root).textContent).toContain("장보기");
+    expect(root.querySelector("h1")!.closest('[contenteditable="false"]')).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(saveBody).not.toHaveBeenCalled();
+  });
+
+  it("does not tick, open the status menu or take ⌘⇧↵", async () => {
+    const { root, editor } = await openTrashed();
+
+    fireEvent.click(item(root).querySelector("input")!);
+    fireEvent.contextMenu(item(root).querySelector("label")!);
+    let end = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === "장보기") end = pos + node.nodeSize;
+    });
+    act(() => {
+      editor.commands.setTextSelection(end);
+      editor.commands.keyboardShortcut("Mod-Shift-Enter");
+    });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect(item(root).getAttribute("data-checked")).toBe("false");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(setTaskStatus).not.toHaveBeenCalled();
+    expect(renameTask).not.toHaveBeenCalled();
+  });
+
+  it("takes back text put into its line instead of renaming or making a 태스크, while the rest of the 노트 takes typing", async () => {
+    const { root, editor } = await openTrashed();
+
+    act(() => {
+      editor.commands.insertContentAt(1, "x");
+    });
+    let end = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === "장보기") end = pos + node.nodeSize;
+    });
+    act(() => {
+      editor.commands.insertContentAt(end, " 목록");
+    });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect(item(root).querySelector("p")!.textContent).toBe("장보기");
+    expect(root.querySelector("h1")!.textContent).toBe("x회의");
+    expect(renameTask).not.toHaveBeenCalled();
+    expect(createTask).not.toHaveBeenCalled();
+  });
+
+  it("does not pull the next line into it on Backspace, so that line's text is kept", async () => {
+    const { root, editor } = await openTrashed();
+
+    let start = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === "paragraph" && node.textContent.endsWith("참고.")) start = pos + 1;
+    });
+    act(() => {
+      editor.commands.setTextSelection(start);
+      editor.commands.keyboardShortcut("Backspace");
+    });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect([...item(root).querySelectorAll("p")].map((p) => p.textContent)).toEqual(["장보기"]);
+    expect(root.querySelector(":scope > p")!.textContent).toContain("참고.");
+    expect(renameTask).not.toHaveBeenCalled();
+  });
+
+  it("can still be deleted as a whole line", async () => {
+    const { root, editor } = await openTrashed();
+
+    act(() => {
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === "taskList") editor.commands.deleteRange({ from: pos, to: pos + node.nodeSize });
+      });
+    });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect(root.querySelector('li[data-task-id="abc123"]')).toBeNull();
+    expect(savedTasks()).toEqual([]);
+  });
+
+  it("shows the 태스크's title when it changes elsewhere", async () => {
+    const { view, root } = await openTrashed();
+
+    serve(note(BODY), { tasks: { abc123: { ...TRASHED.abc123!, title: "장보기 목록" } } });
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect(item(root).querySelector("p")!.textContent).toBe("장보기 목록");
+    expect(item(root).hasAttribute("data-task-deleted")).toBe(true);
+    expect(renameTask).not.toHaveBeenCalled();
+  });
+
+  it("is a checkbox like any other again once the 태스크 is restored", async () => {
+    const { view, root } = await openTrashed();
+
+    serve(note(BODY), { tasks: { abc123: { title: "장보기", status: "todo" } } });
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(item(root).hasAttribute("data-task-deleted")).toBe(false);
+    expect(item(root).hasAttribute("contenteditable")).toBe(false);
+    fireEvent.click(item(root).querySelector("input")!);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(setTaskStatus).toHaveBeenCalledWith({ taskId: "abc123", status: "done" });
+    expect(renameTask).not.toHaveBeenCalled();
+    expect(saveBody).not.toHaveBeenCalled();
   });
 });
 
