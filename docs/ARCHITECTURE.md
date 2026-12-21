@@ -283,7 +283,8 @@ Convex DB 업데이트
 | `Markdown`          | ProseMirror ↔ Markdown 직렬화 | `tiptap-markdown` |
 | `CodeBlockLowlight` | 신택스 하이라이트             | TipTap 공식       |
 | `Mathematics`       | LaTeX/KaTeX 렌더링            | TipTap 공식       |
-| `Image`             | 이미지 업로드/렌더링          | TipTap 공식       |
+| `Image`             | 외부 이미지(`src`) 렌더링     | TipTap 공식       |
+| **`Attachment`**    | 첨부 블록(첨부 id 만 저장, #10) | **커스텀**      |
 | `TaskList`          | `- [ ]` 체크리스트 (베이스)   | TipTap 공식       |
 | **`TaskNode`**      | Convex 태스크 DB 연동 토글    | **커스텀**        |
 | **`WikiLink`**      | `[[노트이름]]` 양방향 링크    | **커스텀**        |

@@ -130,4 +130,74 @@ describe("attachments", () => {
     });
     expect(listed.map((a) => a.fileName)).toEqual(["mine.png"]);
   });
+
+  it("shows my own 첨부 by id, with a URL to its file", async () => {
+    const { t, asMe } = await setup();
+    const myNote = (await asMe.mutation(api.notes.create, { title: "내 노트" })) as Id<"notes">;
+    const storageId = await t.run(async (ctx) => ctx.storage.store(new Blob(["그림"])));
+    const attachmentId = await asMe.mutation(api.attachments.create, {
+      noteId: myNote,
+      storageId,
+      fileName: "그림.png",
+      mimeType: "image/png",
+      size: 6,
+    });
+
+    const shown = await asMe.query(api.attachments.get, { attachmentId });
+    expect(shown).toMatchObject({ fileName: "그림.png", mimeType: "image/png", size: 6 });
+    expect(shown?.url).toMatch(/^https?:/);
+  });
+
+  it("shows nothing for another 소유자's 첨부, or an id that is not one", async () => {
+    const { asMe, theirs } = await setup();
+
+    expect(await asMe.query(api.attachments.get, { attachmentId: theirs.attachment })).toBeNull();
+    expect(await asMe.query(api.attachments.get, { attachmentId: "not-an-id" })).toBeNull();
+  });
+
+  it("deletes the stored file along with the 첨부", async () => {
+    const { t, asMe } = await setup();
+    const myNote = (await asMe.mutation(api.notes.create, { title: "내 노트" })) as Id<"notes">;
+    const storageId = await t.run(async (ctx) => ctx.storage.store(new Blob(["그림"])));
+    const attachmentId = await asMe.mutation(api.attachments.create, {
+      noteId: myNote,
+      storageId,
+      fileName: "그림.png",
+      mimeType: "image/png",
+      size: 6,
+    });
+
+    await asMe.mutation(api.attachments.remove, { attachmentId });
+
+    expect(await t.run(async (ctx) => ctx.storage.getUrl(storageId))).toBeNull();
+    expect(await asMe.query(api.attachments.get, { attachmentId })).toBeNull();
+  });
+
+  it("deletes a 노트's 첨부 and their stored files with the 노트", async () => {
+    const { t, asMe } = await setup();
+    const myNote = (await asMe.mutation(api.notes.create, { title: "내 노트" })) as Id<"notes">;
+    const storageId = await t.run(async (ctx) => ctx.storage.store(new Blob(["그림"])));
+    const attachmentId = await asMe.mutation(api.attachments.create, {
+      noteId: myNote,
+      storageId,
+      fileName: "그림.png",
+      mimeType: "image/png",
+      size: 6,
+    });
+
+    await asMe.mutation(api.notes.remove, { noteId: myNote });
+
+    expect(await t.run(async (ctx) => ctx.db.get(attachmentId))).toBeNull();
+    expect(await t.run(async (ctx) => ctx.storage.getUrl(storageId))).toBeNull();
+  });
+
+  it("refuses a second 첨부 on a stored file I already attached", async () => {
+    const { t, asMe } = await setup();
+    const myNote = (await asMe.mutation(api.notes.create, { title: "내 노트" })) as Id<"notes">;
+    const storageId = await t.run(async (ctx) => ctx.storage.store(new Blob(["그림"])));
+    const meta = { noteId: myNote, storageId, fileName: "그림.png", mimeType: "image/png", size: 6 };
+    await asMe.mutation(api.attachments.create, meta);
+
+    await expect(asMe.mutation(api.attachments.create, meta)).rejects.toThrow(/not found or not owned/i);
+  });
 });

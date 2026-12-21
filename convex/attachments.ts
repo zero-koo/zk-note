@@ -8,11 +8,13 @@
 // Attachment handling using Convex File Storage.
 // Upload flow:
 //   1. Client calls generateUploadUrl() to get a short-lived upload URL.
-//   2. Client PUTs the file to that URL (returns a storageId).
+//   2. Client POSTs the file to that URL (returns a storageId).
 //   3. Client calls create() with the storageId + metadata.
 
 import { v } from "convex/values";
-import { getOwned, ownerMutation, ownerQuery } from "./owner";
+import { findOwned, getOwned, ownerMutation, ownerQuery } from "./owner";
+import type { MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
 import { ATTACHMENT_LIMIT } from "./limits";
 
 /** List all 첨부 for a given 노트. */
@@ -24,6 +26,24 @@ export const listByNote = ownerQuery({
       .query("attachments")
       .withIndex("by_note", (q) => q.eq("noteId", note._id))
       .take(ATTACHMENT_LIMIT);
+  },
+});
+
+/**
+ * What a 노트 body needs to show one 첨부, or null when it is gone or not the
+ * 소유자's. The body holds only the id (ADR-0014), so the file's URL is looked
+ * up each time it is shown. Takes any string because the id comes out of a
+ * body, which is whatever the client saved.
+ */
+export const get = ownerQuery({
+  args: { attachmentId: v.string() },
+  handler: async (ctx, args) => {
+    const attachment = await findOwned(ctx, "attachments", args.attachmentId);
+    if (attachment === null) return null;
+    const url = await ctx.storage.getUrl(attachment.storageId);
+    if (url === null) return null;
+    const { _id, fileName, mimeType, size } = attachment;
+    return { _id, fileName, mimeType, size, url };
   },
 });
 
@@ -52,20 +72,21 @@ export const create = ownerMutation({
     const note = await getOwned(ctx, "notes", args.noteId);
 
     // The stored file is a reference argument too. Files have no 소유자 field,
-    // so the attachment records pointing at one are what establish who it
-    // belongs to: refuse a file another 소유자 has already claimed. Otherwise a
-    // 소유자 could hang someone else's file off their own 노트 and then delete
-    // it through `remove` below.
+    // so the attachment record pointing at one is what establishes who it
+    // belongs to: refuse a file already claimed. Otherwise a 소유자 could hang
+    // someone else's file off their own 노트 and then delete it through
+    // `remove` below — and two records of one 소유자 sharing a file would lose
+    // it to the first `remove`.
     //
     // Residual gap: a file uploaded but not yet attached is claimed by nobody,
     // so this cannot catch it. Closing that needs an owner recorded at upload
     // time, which is a schema change beyond ADR-0002 — storage ids are
     // unguessable, so the exposure is a caller re-using an id they already saw.
-    const claimants = await ctx.db
+    const claimed = await ctx.db
       .query("attachments")
       .withIndex("by_storage", (q) => q.eq("storageId", args.storageId))
-      .collect();
-    if (claimants.some((claim) => claim.userId !== ctx.owner._id)) {
+      .first();
+    if (claimed !== null) {
       throw new Error("Not found or not owned: _storage");
     }
 
@@ -86,8 +107,12 @@ export const create = ownerMutation({
 export const remove = ownerMutation({
   args: { attachmentId: v.id("attachments") },
   handler: async (ctx, args) => {
-    const attachment = await getOwned(ctx, "attachments", args.attachmentId);
-    await ctx.storage.delete(attachment.storageId);
-    await ctx.db.delete(attachment._id);
+    await removeAttachment(ctx, await getOwned(ctx, "attachments", args.attachmentId));
   },
 });
+
+/** A record alone would leave its file behind with nothing pointing at it. */
+export async function removeAttachment(ctx: MutationCtx, attachment: Doc<"attachments">): Promise<void> {
+  await ctx.storage.delete(attachment.storageId);
+  await ctx.db.delete(attachment._id);
+}

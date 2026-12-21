@@ -27,6 +27,7 @@ import * as h from "~/lib/editor/__tests__/html";
 import { detailCodec } from "~/lib/editor/task-detail";
 import type { DocNode } from "../../../../convex/noteDoc";
 import { Editor as HeadlessEditor } from "@tiptap/core";
+import { PlatformProvider } from "~/lib/platform";
 
 const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper() });
 
@@ -135,6 +136,9 @@ let setTaskStatus: ReturnType<typeof vi.fn>;
 let removeTask: ReturnType<typeof vi.fn>;
 let openDaily: ReturnType<typeof vi.fn>;
 let openNote: Mock<(noteId: Id<"notes">) => void>;
+let generateUploadUrl: ReturnType<typeof vi.fn>;
+let createAttachment: ReturnType<typeof vi.fn>;
+let removeAttachment: ReturnType<typeof vi.fn>;
 
 interface Backend {
   /** linkTargets' answer: id → current title, null when deleted. */
@@ -145,6 +149,8 @@ interface Backend {
   candidates?: Array<{ _id: string; title: string }>;
   /** The 태스크 the slash menu's 태스크 picker finds, whatever is typed. */
   pickable?: Array<{ _id: string; title: string; status: "todo" | "in_progress" | "done" }>;
+  /** attachments.get's answer by id; absent = not the 소유자's or gone. */
+  attachments?: Record<string, { fileName: string; mimeType: string; size: number; url: string }>;
   /** tasks.lookup's answer: the 소유자's 태스크 by id. */
   tasks?: Record<
     string,
@@ -187,6 +193,11 @@ function serve(served: Served | undefined, backend: Backend = {}) {
         }));
       case "notes:searchTitles":
         return backend.candidates ?? [];
+      case "attachments:get": {
+        const { attachmentId } = args as { attachmentId: string };
+        const found = backend.attachments?.[attachmentId];
+        return found ? { _id: attachmentId, ...found } : null;
+      }
       case "search:palette":
         return { notes: [], tasks: backend.pickable ?? [] };
       case "tasks:list":
@@ -236,6 +247,9 @@ beforeEach(() => {
   removeTask = vi.fn().mockResolvedValue(null);
   openDaily = vi.fn().mockResolvedValue("daily1");
   openNote = vi.fn();
+  generateUploadUrl = vi.fn().mockResolvedValue("https://upload.example/u1");
+  createAttachment = vi.fn().mockResolvedValue("att-new");
+  removeAttachment = vi.fn().mockResolvedValue(null);
   const mutations: Record<string, unknown> = {
     "notes:update": update,
     "notes:saveBody": saveBody,
@@ -244,6 +258,9 @@ beforeEach(() => {
     "tasks:updateStatus": setTaskStatus,
     "tasks:remove": removeTask,
     "dailyNotes:open": openDaily,
+    "attachments:generateUploadUrl": generateUploadUrl,
+    "attachments:create": createAttachment,
+    "attachments:remove": removeAttachment,
   };
   vi.mocked(useMutation).mockImplementation(((ref: never) => mutations[getFunctionName(ref)]) as never);
 });
@@ -856,7 +873,7 @@ describe("슬래시 메뉴", () => {
   it("opens on / at the start of an empty line, listing the blocks in order", async () => {
     serve(note(""));
     const { menu } = await slash();
-    expect(optionNames(menu)).toEqual(["태스크[ ]", "데일리 노트 링크", "노트 링크[[", "코드블록```", "표"]);
+    expect(optionNames(menu)).toEqual(["태스크[ ]", "데일리 노트 링크", "노트 링크[[", "코드블록```", "표", "이미지·파일"]);
     expect(menu.querySelector('[aria-selected="true"]')?.textContent).toBe("태스크[ ]");
   });
 
@@ -1560,5 +1577,94 @@ describe("태스크", () => {
       expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detail: detailOf("우유") });
       expect(toMarkdown(editor.getJSON())).toMatch(/<!-- task:abc123 -->\n\n\s+우유/);
     });
+  });
+});
+
+describe("첨부 (issue #10)", () => {
+  const IMAGE_FILE = { fileName: "스크린샷.png", mimeType: "image/png", size: 2048, url: "https://files.example/img" };
+  const PDF_FILE = { fileName: "회의록.pdf", mimeType: "application/pdf", size: 3 * 1024 * 1024, url: "https://files.example/pdf" };
+  const block = (id: string) => `<div data-attachment-id="${id}"></div>`;
+  const renderWithPlatform = () =>
+    renderBare(
+      <PlatformProvider>
+        <NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />
+      </PlatformProvider>,
+      { wrapper: draftsWrapper() },
+    );
+  const savedAttachmentIds = () =>
+    (JSON.parse(saveBody.mock.calls.at(-1)?.[0].doc).content as DocNode[])
+      .filter((b) => b.type === "attachment")
+      .map((b) => b.attrs?.attachmentId);
+
+  it("shows an image as itself, another file as a card, and says when a 첨부 is gone", async () => {
+    serve(note(`<p>위</p>${block("img1")}${block("pdf1")}${block("gone")}`), {
+      attachments: { img1: IMAGE_FILE, pdf1: PDF_FILE },
+    });
+    renderWithPlatform();
+
+    const image = (await screen.findByAltText("스크린샷.png")) as HTMLImageElement;
+    expect(image.src).toBe("https://files.example/img");
+    expect(screen.getByText("회의록.pdf")).toBeTruthy();
+    expect(screen.getByText("3.0 MB")).toBeTruthy();
+    expect(screen.getByText("첨부를 찾을 수 없습니다")).toBeTruthy();
+  });
+
+  it("deletes the 첨부 from its menu, saves the body without it, and does not undo into a missing file", async () => {
+    serve(note(`<p>위</p>${block("pdf1")}`), { attachments: { pdf1: PDF_FILE } });
+    renderWithPlatform();
+    await screen.findByText("회의록.pdf");
+
+    fireEvent.click(screen.getByRole("button", { name: "첨부 메뉴" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "첨부 삭제" }));
+
+    expect(removeAttachment).toHaveBeenCalledWith({ attachmentId: "pdf1" });
+    await vi.waitFor(() => expect(saveBody).toHaveBeenCalled());
+    expect(savedAttachmentIds()).toEqual([]);
+    const editor = await editorInstance();
+    editor.commands.undo();
+    expect(JSON.stringify(editor.getJSON())).not.toContain("pdf1");
+  });
+
+  it("uploads a pasted image and saves the body holding the new 첨부's id, not a URL", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ storageId: "st1" })));
+    vi.stubGlobal("fetch", fetchMock);
+    serve(note("<p></p>"), { attachments: { "att-new": IMAGE_FILE } });
+    renderWithPlatform();
+    const root = await screen.findByLabelText("노트 본문");
+
+    const files = new DataTransfer();
+    files.items.add(new File(["png"], "image.png", { type: "image/png" }));
+    fireEvent.paste(root, { clipboardData: files });
+
+    await screen.findByAltText("스크린샷.png");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://upload.example/u1",
+      expect.objectContaining({ method: "POST", headers: { "Content-Type": "image/png" } }),
+    );
+    expect(createAttachment).toHaveBeenCalledWith({
+      noteId: NOTE_ID,
+      storageId: "st1",
+      fileName: "image.png",
+      mimeType: "image/png",
+      size: 3,
+    });
+    await vi.waitFor(() => expect(savedAttachmentIds()).toEqual(["att-new"]));
+    expect(saveBody.mock.calls.at(-1)?.[0].doc).not.toMatch(/https?:/);
+    vi.unstubAllGlobals();
+  });
+
+  it("says which file could not be uploaded", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 500 })));
+    serve(note("<p></p>"));
+    renderWithPlatform();
+    const root = await screen.findByLabelText("노트 본문");
+
+    const files = new DataTransfer();
+    files.items.add(new File(["zip"], "자료.zip", { type: "application/zip" }));
+    fireEvent.paste(root, { clipboardData: files });
+
+    expect((await screen.findByRole("alert")).textContent).toContain("자료.zip");
+    expect(createAttachment).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

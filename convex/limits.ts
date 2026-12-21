@@ -46,3 +46,10 @@ export const FOLDER_DEPTH_LIMIT = 100;
  * this the delete is refused rather than half-done.
  */
 export const NOTE_TASK_LIMIT = 1000;
+
+/**
+ * How many 첨부 a 노트 may have and still be deleted in one transaction.
+ * Each one's stored file goes with it; past this the delete is refused rather
+ * than half-done.
+ */
+export const NOTE_ATTACHMENT_LIMIT = 1000;

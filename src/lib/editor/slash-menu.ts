@@ -10,7 +10,7 @@ import { Extension, type Editor, type Range } from "@tiptap/core";
 import { PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
 
-export type SlashBlock = "task" | "dailyLink" | "noteLink" | "codeBlock" | "table";
+export type SlashBlock = "task" | "dailyLink" | "noteLink" | "codeBlock" | "table" | "attachment";
 
 export interface SlashItem {
   block: SlashBlock;
@@ -21,13 +21,14 @@ export interface SlashItem {
   aliases: readonly string[];
 }
 
-/** In the order DESIGN.md lists them. 수식 and 이미지 wait for their blocks. */
+/** In the order DESIGN.md lists them. 수식 waits for its block. */
 export const SLASH_ITEMS: readonly SlashItem[] = [
   { block: "task", name: "태스크", hint: "[ ]", aliases: ["할 일", "체크박스", "todo", "task", "checkbox"] },
   { block: "dailyLink", name: "데일리 노트 링크", hint: null, aliases: ["오늘", "daily", "today"] },
   { block: "noteLink", name: "노트 링크", hint: "[[", aliases: ["링크", "위키", "link", "note", "wiki"] },
   { block: "codeBlock", name: "코드블록", hint: "```", aliases: ["code", "codeblock"] },
   { block: "table", name: "표", hint: null, aliases: ["테이블", "table"] },
+  { block: "attachment", name: "이미지·파일", hint: null, aliases: ["파일", "첨부", "사진", "image", "file", "attachment"] },
 ];
 
 const INITIALS = [..."ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"];
@@ -120,7 +121,7 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
 export function insertSimpleBlock(
   editor: Editor,
   range: Range,
-  block: Exclude<SlashBlock, "task" | "dailyLink">,
+  block: Exclude<SlashBlock, "task" | "dailyLink" | "attachment">,
 ): void {
   const chain = editor.chain().focus().deleteRange(range);
   switch (block) {

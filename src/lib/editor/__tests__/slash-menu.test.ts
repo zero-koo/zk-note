@@ -28,7 +28,7 @@ const slashRange = (editor: Editor) => {
 
 describe("matchSlashItems", () => {
   it("lists every block in DESIGN.md's order when nothing is typed", () => {
-    expect(names("")).toEqual(["태스크", "데일리 노트 링크", "노트 링크", "코드블록", "표"]);
+    expect(names("")).toEqual(["태스크", "데일리 노트 링크", "노트 링크", "코드블록", "표", "이미지·파일"]);
   });
 
   it("finds a block by part of its name, an English alias, or its initial consonants", () => {

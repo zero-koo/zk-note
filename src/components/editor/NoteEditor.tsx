@@ -37,6 +37,7 @@ import {
 } from "~/lib/editor/wiki-link";
 import { BODY_MAX_BYTES, docBytes, type DocNode } from "../../../convex/noteDoc";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
+import { AttachmentView } from "./AttachmentView";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { SlashMenu, createSlashMenu } from "./SlashMenu";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
@@ -103,6 +104,10 @@ function LoadedNoteEditor({
 }): ReactElement {
   const update = useMutation(api.notes.update);
   const saveBody = useMutation(api.notes.saveBody);
+  const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
+  const createAttachment = useMutation(api.attachments.create);
+  const removeAttachment = useMutation(api.attachments.remove);
+  const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const [status, setStatus] = useState<AutosaveStatus>("saved");
   // Read outside renders: whether a body from elsewhere may replace this one.
   const statusRef = useRef(status);
@@ -151,8 +156,31 @@ function LoadedNoteEditor({
   const [slash] = useState(createSlashMenu);
   const [extensions] = useState(() => [
     ...noteExtensions({
-      nodeView: ReactNodeViewRenderer(WikiLinkView),
-      picker: picker.render,
+      links: { nodeView: ReactNodeViewRenderer(WikiLinkView), picker: picker.render },
+      attachments: {
+        nodeView: ReactNodeViewRenderer(AttachmentView),
+        upload: async (file) => {
+          setUploadFailed(null);
+          const mimeType = file.type || "application/octet-stream";
+          const sent = await fetch(await generateUploadUrl(), {
+            method: "POST",
+            headers: { "Content-Type": mimeType },
+            body: file,
+          });
+          if (!sent.ok) throw new Error(`upload ${sent.status}`);
+          const { storageId } = (await sent.json()) as { storageId?: unknown };
+          if (typeof storageId !== "string") throw new Error("upload answered no storageId");
+          return await createAttachment({
+            noteId: note._id,
+            storageId: storageId as Id<"_storage">,
+            fileName: file.name,
+            mimeType,
+            size: file.size,
+          });
+        },
+        discard: (attachmentId) => void removeAttachment({ attachmentId: attachmentId as Id<"attachments"> }),
+        onUploadError: (file) => setUploadFailed(file.name),
+      },
     }),
     SlashMenuExtension.configure({ render: slash.render }),
     TaskFold,
@@ -290,6 +318,11 @@ function LoadedNoteEditor({
           <button type="button" className="underline" onClick={() => onOpenNote(copyId)}>
             충돌 사본 열기
           </button>
+        </p>
+      )}
+      {uploadFailed !== null && (
+        <p role="alert" className="text-sm text-danger">
+          {uploadFailed} 을(를) 올리지 못했습니다. 연결을 확인한 뒤 다시 넣어 주세요.
         </p>
       )}
       <NoteLinksContext.Provider value={links}>

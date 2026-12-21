@@ -49,6 +49,7 @@ const ICON: Record<SlashBlock, IconName> = {
   noteLink: "link",
   codeBlock: "code",
   table: "table",
+  attachment: "image",
 };
 
 /**
@@ -68,6 +69,9 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
   // The editor the 태스크 picker puts its checkbox into, at the cursor.
   const [taskEditor, setTaskEditor] = useState<Editor | null>(null);
   const openDaily = useMutation(api.dailyNotes.open);
+  const filePicker = useRef<HTMLInputElement>(null);
+  // The editor the file picker's files go into, at the cursor.
+  const fileEditor = useRef<Editor | null>(null);
 
   const items = session?.items ?? [];
   const itemsKey = items.map((item) => item.block).join();
@@ -97,6 +101,11 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
           .finally(() => editor.off("transaction", follow));
         return;
       }
+      case "attachment":
+        editor.chain().focus().deleteRange(range).run();
+        fileEditor.current = editor;
+        filePicker.current?.click();
+        return;
       default:
         insertSimpleBlock(editor, range, item.block);
     }
@@ -170,6 +179,19 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
         </PopoverContent>
       </Popover>
       {taskEditor && <TaskPicker editor={taskEditor} onDone={() => setTaskEditor(null)} />}
+      <input
+        ref={filePicker}
+        type="file"
+        multiple
+        hidden
+        aria-label="첨부할 파일"
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          event.target.value = "";
+          const editor = fileEditor.current;
+          if (editor && !editor.isDestroyed) editor.chain().focus().uploadFiles(files).run();
+        }}
+      />
     </>
   );
 }
