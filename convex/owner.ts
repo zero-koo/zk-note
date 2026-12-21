@@ -39,6 +39,13 @@ export type AgentQueryCtx = OwnerQueryCtx & { author: string };
 export type AgentMutationCtx = OwnerMutationCtx & { author: string };
 
 /**
+ * Who makes a change, for the helpers the app's functions and the agent's
+ * tools share: the 소유자, and the token's name when an agent makes it.
+ */
+export type Actor = Pick<OwnerMutationCtx, "db" | "owner"> & { author?: string };
+export type Reader = Pick<OwnerQueryCtx, "db" | "owner">;
+
+/**
  * Resolve the 소유자 from the caller's verified identity, or `null` when there
  * is nobody to resolve.
  *

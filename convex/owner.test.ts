@@ -221,6 +221,8 @@ describe("the wrapper is structural, not a convention", () => {
 
   it("covers the whole backend, not an empty file list", () => {
     expect(backendFiles.sort()).toEqual([
+      // API 토큰 the 소유자 makes for agents (ADR-0020).
+      "./apiTokens.ts",
       "./attachments.ts",
       // auth.config.ts declares no functions — it names the JWT issuer the
       // deployment trusts. In scope so that it cannot grow one unnoticed.
@@ -265,6 +267,9 @@ describe("the wrapper is structural, not a convention", () => {
       // closed reason and kind vocabulary, for the backend and the app.
       "./taskStatus.ts",
       "./tasks.ts",
+      // tokenHash.ts declares no functions — it makes and hashes API 토큰,
+      // for the app and the MCP route.
+      "./tokenHash.ts",
       // tree.ts is the 사이드바 트리 read model (issue #7).
       "./tree.ts",
     ]);

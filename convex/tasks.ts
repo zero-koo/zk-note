@@ -10,8 +10,13 @@
 // Issue #71 adds what managing a project's issues takes: 프로젝트 and 번호,
 // six statuses with a closed reason and time, 종류, 상위 태스크, 선행 작업,
 // links, and a timeline (`taskEvents.ts`).
+//
+// Each change is an exported helper taking an `Actor` and, where there is
+// one, the already-owned 태스크; the app's functions below and the agent's
+// tools (`agentTools.ts`, ADR-0020) are thin calls into them, so both follow
+// the same rules. An agent's `author` lands in `createdBy` and the timeline.
 
-import { v } from "convex/values";
+import { v, type ObjectType } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import {
@@ -20,8 +25,9 @@ import {
   getOwnedIfPresent,
   ownerMutation,
   ownerQuery,
+  type Actor,
   type Owner,
-  type OwnerMutationCtx,
+  type Reader,
 } from "./owner";
 import { LIST_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT } from "./limits";
 import { docTaskIds, parseDoc, type DocNode } from "./noteDoc";
@@ -39,7 +45,7 @@ import {
 /** How long a 태스크 stays in the 휴지통 before it is purged (ADR-0017). */
 export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-const linkValidator = v.object({ url: v.string(), title: v.optional(v.string()) });
+export const linkValidator = v.object({ url: v.string(), title: v.optional(v.string()) });
 
 /**
  * List the 소유자's 태스크, leaving out the 휴지통 (ADR-0017). Supports optional filter by status
@@ -149,48 +155,60 @@ export const forNote = ownerQuery({
   },
 });
 
+const createArgs = {
+  title: v.string(),
+  status: v.optional(statusValidator),
+  detail: v.optional(v.string()),
+  dueDate: v.optional(v.string()),
+  tags: v.optional(v.array(v.string())),
+  linkedNoteId: v.optional(v.id("notes")),
+  linkedDate: v.optional(v.string()),
+  sortOrder: v.optional(v.number()),
+  parentId: v.optional(v.id("tasks")),
+  projectId: v.optional(v.id("projects")),
+  kind: v.optional(taskKindValidator),
+};
+
+export const create = ownerMutation({ args: createArgs, handler: createTask });
+
 /**
  * Create a new 태스크. One made from a 데일리 노트's checkbox takes that
  * 노트's date as its `linkedDate`.
  */
-export const create = ownerMutation({
-  args: {
-    title: v.string(),
-    status: v.optional(statusValidator),
-    detail: v.optional(v.string()),
-    dueDate: v.optional(v.string()),
-    tags: v.optional(v.array(v.string())),
-    linkedNoteId: v.optional(v.id("notes")),
-    linkedDate: v.optional(v.string()),
-    sortOrder: v.optional(v.number()),
-    parentId: v.optional(v.id("tasks")),
-    projectId: v.optional(v.id("projects")),
-    kind: v.optional(taskKindValidator),
-  },
-  handler: async (ctx, args) => {
-    const note = await getOwnedIfPresent(ctx, "notes", args.linkedNoteId);
-    const parent = await getOwnedIfPresent(ctx, "tasks", args.parentId);
-    const numbered = args.projectId === undefined ? {} : await takeNumber(ctx, args.projectId);
+export async function createTask(ctx: Actor, args: ObjectType<typeof createArgs>): Promise<Id<"tasks">> {
+  const note = await getOwnedIfPresent(ctx, "notes", args.linkedNoteId);
+  const parent = await getOwnedIfPresent(ctx, "tasks", args.parentId);
+  const numbered = args.projectId === undefined ? {} : await takeNumber(ctx, args.projectId);
 
-    const now = Date.now();
-    const status = args.status ?? "todo";
-    return await ctx.db.insert("tasks", {
-      ...closedFields(null, status, undefined, now),
-      userId: ctx.owner._id,
-      title: args.title,
-      status,
-      detail: args.detail,
-      dueDate: args.dueDate,
-      tags: args.tags ?? [],
-      linkedNoteId: args.linkedNoteId,
-      linkedDate: args.linkedDate ?? note?.dailyNoteDate,
-      sortOrder: args.sortOrder ?? now, // use timestamp as default sort
-      updatedAt: now,
-      parentId: parent?._id,
-      kind: args.kind,
-      ...numbered,
-    });
+  const now = Date.now();
+  const status = args.status ?? "todo";
+  return await ctx.db.insert("tasks", {
+    ...closedFields(null, status, undefined, now),
+    userId: ctx.owner._id,
+    title: args.title,
+    status,
+    detail: args.detail,
+    dueDate: args.dueDate,
+    tags: args.tags ?? [],
+    linkedNoteId: args.linkedNoteId,
+    linkedDate: args.linkedDate ?? note?.dailyNoteDate,
+    sortOrder: args.sortOrder ?? now, // use timestamp as default sort
+    updatedAt: now,
+    parentId: parent?._id,
+    kind: args.kind,
+    createdBy: ctx.author,
+    ...numbered,
+  });
+}
+
+export const updateStatus = ownerMutation({
+  args: {
+    taskId: v.id("tasks"),
+    status: statusValidator,
+    closedReason: v.optional(closedReasonValidator),
+    duplicateOf: v.optional(v.id("tasks")),
   },
+  handler: async (ctx, { taskId, ...args }) => await setStatus(ctx, await getOwned(ctx, "tasks", taskId), args),
 });
 
 /**
@@ -200,131 +218,131 @@ export const create = ownerMutation({
  * (`not_planned` unless told), and `duplicateOf` only with `duplicate`.
  * The change goes on the timeline.
  */
-export const updateStatus = ownerMutation({
-  args: {
-    taskId: v.id("tasks"),
-    status: statusValidator,
-    closedReason: v.optional(closedReasonValidator),
-    duplicateOf: v.optional(v.id("tasks")),
-  },
-  handler: async (ctx, args) => {
-    const task = await getOwned(ctx, "tasks", args.taskId);
-    if (args.closedReason !== undefined && args.status !== "canceled") {
-      throw new Error("Only a canceled task has a closed reason");
-    }
-    if (args.duplicateOf !== undefined && args.closedReason !== "duplicate") {
-      throw new Error("Only a duplicate names the task it duplicates");
-    }
-    const original = await getOwnedIfPresent(ctx, "tasks", args.duplicateOf);
-    if (original?._id === task._id) throw new Error("A task cannot duplicate itself");
+export async function setStatus(
+  ctx: Actor,
+  task: Doc<"tasks">,
+  args: { status: Status; closedReason?: ClosedReason; duplicateOf?: Id<"tasks"> },
+): Promise<void> {
+  if (args.closedReason !== undefined && args.status !== "canceled") {
+    throw new Error("Only a canceled task has a closed reason");
+  }
+  if (args.duplicateOf !== undefined && args.closedReason !== "duplicate") {
+    throw new Error("Only a duplicate names the task it duplicates");
+  }
+  const original = await getOwnedIfPresent(ctx, "tasks", args.duplicateOf);
+  if (original?._id === task._id) throw new Error("A task cannot duplicate itself");
 
-    const now = Date.now();
-    const closed = closedFields(task, args.status, args.closedReason, now);
-    if (
-      args.status === task.status &&
-      closed.closedReason === task.closedReason &&
-      original?._id === task.duplicateOf
-    ) {
-      return;
-    }
-    await ctx.db.patch(task._id, {
-      status: args.status,
-      ...closed,
-      duplicateOf: original?._id,
-      updatedAt: now,
-    });
-    await recordStatusChange(ctx, task._id, {
-      from: task.status,
-      to: args.status,
-      closedReason: closed.closedReason,
-    });
-  },
+  const now = Date.now();
+  const closed = closedFields(task, args.status, args.closedReason, now);
+  if (
+    args.status === task.status &&
+    closed.closedReason === task.closedReason &&
+    original?._id === task.duplicateOf
+  ) {
+    return;
+  }
+  await ctx.db.patch(task._id, {
+    status: args.status,
+    ...closed,
+    duplicateOf: original?._id,
+    updatedAt: now,
+  });
+  await recordStatusChange(ctx, task._id, {
+    from: task.status,
+    to: args.status,
+    closedReason: closed.closedReason,
+    author: ctx.author,
+  });
+}
+
+const updateFields = {
+  title: v.optional(v.string()),
+  detail: v.optional(v.string()),
+  detailFolded: v.optional(v.boolean()),
+  dueDate: v.optional(v.union(v.string(), v.null())),
+  tags: v.optional(v.array(v.string())),
+  sortOrder: v.optional(v.number()),
+  kind: v.optional(v.union(taskKindValidator, v.null())),
+  parentId: v.optional(v.union(v.id("tasks"), v.null())),
+  links: v.optional(v.array(linkValidator)),
+};
+
+export const update = ownerMutation({
+  args: { taskId: v.id("tasks"), ...updateFields },
+  handler: async (ctx, { taskId, ...args }) => await updateTask(ctx, await getOwned(ctx, "tasks", taskId), args),
 });
 
 /**
- * Update 태스크 detail fields. `null` clears `kind` and `parentId`; `links`
- * replaces the whole list.
+ * Update 태스크 detail fields. `null` clears `dueDate`, `kind` and
+ * `parentId`; `links` replaces the whole list.
  */
-export const update = ownerMutation({
-  args: {
-    taskId: v.id("tasks"),
-    title: v.optional(v.string()),
-    detail: v.optional(v.string()),
-    detailFolded: v.optional(v.boolean()),
-    dueDate: v.optional(v.string()),
-    tags: v.optional(v.array(v.string())),
-    sortOrder: v.optional(v.number()),
-    kind: v.optional(v.union(taskKindValidator, v.null())),
-    parentId: v.optional(v.union(v.id("tasks"), v.null())),
-    links: v.optional(v.array(linkValidator)),
-  },
-  handler: async (ctx, args) => {
-    const task = await getOwned(ctx, "tasks", args.taskId);
+export async function updateTask(
+  ctx: Actor,
+  task: Doc<"tasks">,
+  args: ObjectType<typeof updateFields>,
+): Promise<void> {
+  const patch: Partial<Doc<"tasks">> = { updatedAt: Date.now() };
+  if (args.title !== undefined) patch.title = args.title;
+  if (args.detail !== undefined) patch.detail = args.detail;
+  if (args.detailFolded !== undefined) patch.detailFolded = args.detailFolded;
+  if (args.dueDate !== undefined) patch.dueDate = args.dueDate ?? undefined;
+  if (args.tags !== undefined) patch.tags = args.tags;
+  if (args.sortOrder !== undefined) patch.sortOrder = args.sortOrder;
+  if (args.kind !== undefined) patch.kind = args.kind ?? undefined;
+  if (args.parentId !== undefined) {
+    patch.parentId = args.parentId === null ? undefined : await checkParent(ctx, task._id, args.parentId);
+  }
+  if (args.links !== undefined) patch.links = checkLinks(args.links);
+  await ctx.db.patch(task._id, patch);
+  if (args.detail !== undefined) await adoptDetailChildren(ctx, task, args.detail);
+}
 
-    const patch: Partial<Doc<"tasks">> = { updatedAt: Date.now() };
-    if (args.title !== undefined) patch.title = args.title;
-    if (args.detail !== undefined) patch.detail = args.detail;
-    if (args.detailFolded !== undefined) patch.detailFolded = args.detailFolded;
-    if (args.dueDate !== undefined) patch.dueDate = args.dueDate;
-    if (args.tags !== undefined) patch.tags = args.tags;
-    if (args.sortOrder !== undefined) patch.sortOrder = args.sortOrder;
-    if (args.kind !== undefined) patch.kind = args.kind ?? undefined;
-    if (args.parentId !== undefined) {
-      patch.parentId = args.parentId === null ? undefined : await checkParent(ctx, task._id, args.parentId);
-    }
-    if (args.links !== undefined) patch.links = checkLinks(args.links);
-    await ctx.db.patch(task._id, patch);
-    if (args.detail !== undefined) await adoptDetailChildren(ctx, task, args.detail);
-  },
+export const setProject = ownerMutation({
+  args: { taskId: v.id("tasks"), projectId: v.union(v.id("projects"), v.null()) },
+  handler: async (ctx, args) => await putInProject(ctx, await getOwned(ctx, "tasks", args.taskId), args.projectId),
 });
 
 /** Put a 태스크 in a 프로젝트, taking its next 번호, or (`null`) in none. */
-export const setProject = ownerMutation({
-  args: { taskId: v.id("tasks"), projectId: v.union(v.id("projects"), v.null()) },
-  handler: async (ctx, args) => {
-    const task = await getOwned(ctx, "tasks", args.taskId);
-    if (args.projectId === (task.projectId ?? null)) return;
-    const numbered =
-      args.projectId === null
-        ? { projectId: undefined, number: undefined }
-        : await takeNumber(ctx, args.projectId);
-    await ctx.db.patch(task._id, { ...numbered, updatedAt: Date.now() });
-  },
+export async function putInProject(ctx: Actor, task: Doc<"tasks">, projectId: Id<"projects"> | null): Promise<void> {
+  if (projectId === (task.projectId ?? null)) return;
+  const numbered =
+    projectId === null ? { projectId: undefined, number: undefined } : await takeNumber(ctx, projectId);
+  await ctx.db.patch(task._id, { ...numbered, updatedAt: Date.now() });
+}
+
+export const addBlocker = ownerMutation({
+  args: { taskId: v.id("tasks"), blockerId: v.id("tasks") },
+  handler: async (ctx, args) => await blockOn(ctx, await getOwned(ctx, "tasks", args.taskId), args.blockerId),
 });
 
 /** Say a 태스크 waits on another (선행 작업). */
-export const addBlocker = ownerMutation({
+export async function blockOn(ctx: Actor, task: Doc<"tasks">, blockerId: Id<"tasks">): Promise<void> {
+  const blocker = await getOwned(ctx, "tasks", blockerId);
+  const blockedBy = task.blockedBy ?? [];
+  if (blocker._id === task._id) throw new Error("A task cannot block itself");
+  if (blockedBy.includes(blocker._id)) throw new Error("Already a blocker");
+  if (blockedBy.length >= TASK_REF_LIMIT) throw new Error(`At most ${TASK_REF_LIMIT} blockers`);
+  await ctx.db.patch(task._id, { blockedBy: [...blockedBy, blocker._id], updatedAt: Date.now() });
+}
+
+export const removeBlocker = ownerMutation({
   args: { taskId: v.id("tasks"), blockerId: v.id("tasks") },
-  handler: async (ctx, args) => {
-    const task = await getOwned(ctx, "tasks", args.taskId);
-    const blocker = await getOwned(ctx, "tasks", args.blockerId);
-    const blockedBy = task.blockedBy ?? [];
-    if (blocker._id === task._id) throw new Error("A task cannot block itself");
-    if (blockedBy.includes(blocker._id)) throw new Error("Already a blocker");
-    if (blockedBy.length >= TASK_REF_LIMIT) throw new Error(`At most ${TASK_REF_LIMIT} blockers`);
-    await ctx.db.patch(task._id, { blockedBy: [...blockedBy, blocker._id], updatedAt: Date.now() });
-  },
+  handler: async (ctx, args) => await unblock(ctx, await getOwned(ctx, "tasks", args.taskId), args.blockerId),
 });
 
 /** The blocker is not looked up: it may be gone for good. */
-export const removeBlocker = ownerMutation({
-  args: { taskId: v.id("tasks"), blockerId: v.id("tasks") },
-  handler: async (ctx, args) => {
-    const task = await getOwned(ctx, "tasks", args.taskId);
-    const blockedBy = task.blockedBy ?? [];
-    if (!blockedBy.includes(args.blockerId)) return;
-    await ctx.db.patch(task._id, {
-      blockedBy: blockedBy.filter((id) => id !== args.blockerId),
-      updatedAt: Date.now(),
-    });
-  },
-});
+export async function unblock(ctx: Actor, task: Doc<"tasks">, blockerId: Id<"tasks">): Promise<void> {
+  const blockedBy = task.blockedBy ?? [];
+  if (!blockedBy.includes(blockerId)) return;
+  await ctx.db.patch(task._id, {
+    blockedBy: blockedBy.filter((id) => id !== blockerId),
+    updatedAt: Date.now(),
+  });
+}
 
 /**
- * One 태스크 for its page: the 태스크 and what it points at, resolved.
- * `null` for an id that is not one of the 소유자's 태스크. A 선행 작업 or
- * 상위 태스크 in the 휴지통 is marked deleted; one purged is left out.
- * 하위 태스크 in the 휴지통 are left out.
+ * One 태스크 for its page. `null` for an id that is not one of the 소유자's
+ * 태스크.
  */
 export const get = ownerQuery({
   args: { taskId: v.string() },
@@ -332,27 +350,42 @@ export const get = ownerQuery({
     const task = await findOwned(ctx, "tasks", args.taskId);
     if (task === null) return null;
 
-    const find = async (id: Id<"tasks"> | undefined) =>
-      id === undefined ? null : await findOwned(ctx, "tasks", id);
-    const project = task.projectId && (await findOwned(ctx, "projects", task.projectId));
-    const parent = await find(task.parentId);
-    const duplicateOf = await find(task.duplicateOf);
-    const blockers = await Promise.all((task.blockedBy ?? []).map(find));
-    const children = await ctx.db
-      .query("tasks")
-      .withIndex("by_parent", (q) => q.eq("parentId", task._id).eq("deletedAt", undefined))
-      .take(LIST_LIMIT);
-
+    const view = await taskView(ctx, task);
     return {
       task,
-      project: project ? { _id: project._id, name: project.name } : null,
-      parent: parent && summary(parent),
-      duplicateOf: duplicateOf && summary(duplicateOf),
-      blockers: blockers.flatMap((blocker) => (blocker ? [summary(blocker)] : [])),
-      children: children.map(summary),
+      project: view.project ? { _id: view.project._id, name: view.project.name } : null,
+      parent: view.parent && summary(view.parent),
+      duplicateOf: view.duplicateOf && summary(view.duplicateOf),
+      blockers: view.blockers.map(summary),
+      children: view.children.map(summary),
     };
   },
 });
+
+/**
+ * What a 태스크 points at, resolved. A 선행 작업 or 상위 태스크 in the
+ * 휴지통 is kept, for the reader to mark; one purged is left out. 하위 태스크
+ * in the 휴지통 are left out.
+ */
+export async function taskView(ctx: Reader, task: Doc<"tasks">) {
+  const find = async (id: Id<"tasks"> | undefined) =>
+    id === undefined ? null : await findOwned(ctx, "tasks", id);
+  const project = task.projectId ? await findOwned(ctx, "projects", task.projectId) : null;
+  const parent = await find(task.parentId);
+  const duplicateOf = await find(task.duplicateOf);
+  const blockers = await Promise.all((task.blockedBy ?? []).map(find));
+  const children = await ctx.db
+    .query("tasks")
+    .withIndex("by_parent", (q) => q.eq("parentId", task._id).eq("deletedAt", undefined))
+    .take(LIST_LIMIT);
+  return {
+    project,
+    parent,
+    duplicateOf,
+    blockers: blockers.flatMap((blocker) => (blocker ? [blocker] : [])),
+    children,
+  };
+}
 
 /**
  * `closedAt` and `closedReason` for a 태스크 going to `status` from `previous`
@@ -383,7 +416,7 @@ function summary(task: Doc<"tasks">) {
 
 /** The next 번호 in an owned 프로젝트, counted as taken. */
 async function takeNumber(
-  ctx: Pick<OwnerMutationCtx, "db" | "owner">,
+  ctx: Actor,
   projectId: Id<"projects">,
 ): Promise<{ projectId: Id<"projects">; number: number }> {
   const project = await getOwned(ctx, "projects", projectId);
@@ -498,14 +531,15 @@ export async function deleteTask(ctx: Pick<MutationCtx, "db">, taskId: Id<"tasks
   await ctx.db.delete(taskId);
 }
 
-/** Move a 태스크 to the 휴지통 (ADR-0017). Every reader but `lookup` and `trashed` stops showing it. */
 export const trash = ownerMutation({
   args: { taskId: v.id("tasks") },
-  handler: async (ctx, args) => {
-    const task = await getOwned(ctx, "tasks", args.taskId);
-    await ctx.db.patch(task._id, { deletedAt: Date.now() });
-  },
+  handler: async (ctx, args) => await trashTask(ctx, await getOwned(ctx, "tasks", args.taskId)),
 });
+
+/** Move a 태스크 to the 휴지통 (ADR-0017). Every reader but `lookup` and `trashed` stops showing it. */
+export async function trashTask(ctx: Actor, task: Doc<"tasks">): Promise<void> {
+  await ctx.db.patch(task._id, { deletedAt: Date.now() });
+}
 
 /** Bring a 태스크 back from the 휴지통. Its checkboxes in 노트 come back with it. */
 export const restore = ownerMutation({
