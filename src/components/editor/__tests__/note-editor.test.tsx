@@ -856,7 +856,7 @@ describe("슬래시 메뉴", () => {
   it("opens on / at the start of an empty line, listing the blocks in order", async () => {
     serve(note(""));
     const { menu } = await slash();
-    expect(optionNames(menu)).toEqual(["태스크[ ]", "데일리 노트 링크", "노트 링크[[", "코드블록```", "표"]);
+    expect(optionNames(menu)).toEqual(["태스크[ ]", "데일리 노트 링크", "노트 링크[[", "코드블록```", "표", "이미지"]);
     expect(menu.querySelector('[aria-selected="true"]')?.textContent).toBe("태스크[ ]");
   });
 

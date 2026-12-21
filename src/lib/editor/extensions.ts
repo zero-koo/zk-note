@@ -14,15 +14,22 @@ import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
 import { TaskNode } from "./task-node";
 import { WikiLink, type WikiLinkOptions } from "./wiki-link";
+import { Attachment, type AttachmentOptions } from "./attachment";
 import { stripTasks } from "./task-refs";
 import type { DocNode } from "../../../convex/noteDoc";
 
 /**
- * `links` plugs in the parts of 노트 links that need the running app — how a
- * link is drawn and the `[[` picker. Headless use leaves them out; parsing
- * and serializing do not depend on them.
+ * `links` and `attachments` plug in the parts that need the running app —
+ * how a link or an 첨부 is drawn, the `[[` picker, uploading. Headless use
+ * leaves them out; parsing and serializing do not depend on them.
  */
-export function noteExtensions(links: Partial<WikiLinkOptions> = {}): Extensions {
+export function noteExtensions({
+  links = {},
+  attachments = {},
+}: {
+  links?: Partial<WikiLinkOptions>;
+  attachments?: Partial<AttachmentOptions>;
+} = {}): Extensions {
   return [
     StarterKit,
     TaskList,
@@ -34,6 +41,7 @@ export function noteExtensions(links: Partial<WikiLinkOptions> = {}): Extensions
     // onto its line. Stored bodies hold inline images, so this stays.
     Image.configure({ inline: true }),
     TableKit,
+    Attachment.configure(attachments),
   ];
 }
 

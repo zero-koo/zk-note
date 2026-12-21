@@ -1,0 +1,183 @@
+/**
+ * 첨부 in a 노트 body (issue #10): a block that holds only the 첨부's id.
+ * The file's URL is looked up each time the block is shown, so nothing in a
+ * stored body goes stale when a storage URL changes (ADR-0014).
+ *
+ * A file pasted or dropped into the editor is uploaded first. Until the
+ * upload lands, a placeholder stands where it will go; it is a decoration,
+ * not part of the document, so a body saved meanwhile holds nothing of it.
+ * Edits made meanwhile move the placeholder along with the text around it.
+ */
+
+import { Node, type NodeViewRenderer } from "@tiptap/core";
+import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+
+/** What an 첨부 block holds. */
+export interface AttachmentAttrs {
+  attachmentId: string | null;
+}
+
+export interface AttachmentOptions {
+  /** How the block is drawn in the editor. Absent in headless use (tests). */
+  nodeView: NodeViewRenderer | null;
+  /** Upload a file and make it an 첨부 of this 노트, answering its id. Absent where nothing can be attached. */
+  upload: ((file: File) => Promise<string>) | null;
+  /** A file that could not be uploaded. Its placeholder is already gone. */
+  onUploadError: (file: File) => void;
+}
+
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    attachment: {
+      /** Upload `files` and put each in at the cursor once it lands. */
+      uploadFiles: (files: readonly File[]) => ReturnType;
+    };
+  }
+}
+
+export const Attachment = Node.create<AttachmentOptions>({
+  name: "attachment",
+  group: "block",
+  atom: true,
+  draggable: true,
+
+  addOptions() {
+    return { nodeView: null, upload: null, onUploadError: () => {} };
+  },
+
+  addAttributes() {
+    return {
+      attachmentId: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute("data-attachment-id"),
+        renderHTML: (attrs: Record<string, unknown>) =>
+          attrs.attachmentId ? { "data-attachment-id": String(attrs.attachmentId) } : {},
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: "div[data-attachment-id]" }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ["div", { ...HTMLAttributes, class: "attachment" }];
+  },
+
+  addNodeView() {
+    return this.options.nodeView;
+  },
+
+  addCommands() {
+    return {
+      uploadFiles:
+        (files) =>
+        ({ view, state }) => {
+          const { upload, onUploadError } = this.options;
+          if (!upload || files.length === 0) return false;
+          for (const file of files) startUpload(view, file, state.selection.from, upload, onUploadError);
+          return true;
+        },
+    };
+  },
+
+  addProseMirrorPlugins() {
+    const { upload, onUploadError } = this.options;
+    if (!upload) return [];
+    return [
+      new Plugin<DecorationSet>({
+        key: UPLOADS,
+        state: {
+          init: () => DecorationSet.empty,
+          apply: (tr, set) => {
+            const mapped = set.map(tr.mapping, tr.doc);
+            const meta = tr.getMeta(UPLOADS) as UploadMeta | undefined;
+            if (meta?.add) {
+              const { id, at, name } = meta.add;
+              return mapped.add(tr.doc, [Decoration.widget(at, () => placeholder(name), { id })]);
+            }
+            if (meta?.remove) return mapped.remove(mapped.find(undefined, undefined, (spec) => spec.id === meta.remove));
+            return mapped;
+          },
+        },
+        props: {
+          decorations: (state) => UPLOADS.getState(state),
+          handlePaste: (view, event) => {
+            const files = [...(event.clipboardData?.files ?? [])];
+            // Copying from an office app or a page puts a picture of the
+            // selection next to its text. The text is what was meant.
+            if (files.length === 0 || event.clipboardData?.getData("text/plain")) return false;
+            view.dispatch(view.state.tr.deleteSelection());
+            for (const file of files) startUpload(view, file, view.state.selection.from, upload, onUploadError);
+            return true;
+          },
+          handleDrop: (view, event, _slice, moved) => {
+            const files = [...(event.dataTransfer?.files ?? [])];
+            if (moved || files.length === 0) return false;
+            event.preventDefault();
+            const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.from;
+            for (const file of files) startUpload(view, file, at, upload, onUploadError);
+            return true;
+          },
+        },
+      }),
+    ];
+  },
+});
+
+const UPLOADS = new PluginKey<DecorationSet>("attachmentUploads");
+
+interface UploadMeta {
+  add?: { id: object; at: number; name: string };
+  remove?: object;
+}
+
+function placeholder(name: string): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "attachment-uploading";
+  el.setAttribute("role", "status");
+  el.textContent = `${name} 올리는 중…`;
+  return el;
+}
+
+/** Where the upload `id`'s placeholder is now, or null when the text around it was deleted. */
+function placeholderAt(state: EditorState, id: object): number | null {
+  const found = UPLOADS.getState(state)?.find(undefined, undefined, (spec) => spec.id === id) ?? [];
+  return found.length > 0 ? found[0].from : null;
+}
+
+function startUpload(
+  view: EditorView,
+  file: File,
+  at: number,
+  upload: (file: File) => Promise<string>,
+  onError: (file: File) => void,
+): void {
+  const id = {};
+  view.dispatch(view.state.tr.setMeta(UPLOADS, { add: { id, at, name: file.name } } satisfies UploadMeta));
+  upload(file).then(
+    (attachmentId) => {
+      if (view.isDestroyed) return;
+      const pos = placeholderAt(view.state, id);
+      const tr = view.state.tr.setMeta(UPLOADS, { remove: id } satisfies UploadMeta);
+      if (pos !== null) {
+        const block = view.state.schema.nodes.attachment.create({ attachmentId } satisfies AttachmentAttrs);
+        const $pos = tr.doc.resolve(pos);
+        const line = $pos.parent.isTextblock && $pos.depth > 0;
+        // An empty line becomes the 첨부. At either end of a line it goes
+        // beside the line rather than leaving an empty one; mid-line, the
+        // line splits around it.
+        if (line && $pos.parent.content.size === 0) tr.replaceWith($pos.before(), $pos.after(), block);
+        else if (line && pos === $pos.end()) tr.insert($pos.after(), block);
+        else if (line && pos === $pos.start()) tr.insert($pos.before(), block);
+        else tr.insert(pos, block);
+      }
+      view.dispatch(tr);
+    },
+    () => {
+      if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(UPLOADS, { remove: id } satisfies UploadMeta));
+      onError(file);
+    },
+  );
+}
