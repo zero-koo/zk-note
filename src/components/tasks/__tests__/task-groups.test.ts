@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { dueGroup, dueLabel, groupTasks, newTask, weekEnd } from "../task-groups";
+import type { Status } from "../../../../convex/taskStatus";
+import { dueGroup, dueLabel, groupTasks, newTask, relationsOf, segmentsFor, weekEnd } from "../task-groups";
 
 const MONDAY = "2026-12-14";
 
@@ -29,14 +30,18 @@ describe("dueLabel", () => {
 
 describe("groupTasks", () => {
   const t = (
-    status: "todo" | "in_progress" | "done",
+    status: Status,
     sortOrder: number,
-    more: { dueDate?: string; linkedNoteId?: string } = {},
+    more: { dueDate?: string; linkedNoteId?: string; parentId?: number; projectId?: string; kind?: "bug" | "docs" } = {},
   ) => ({
+    _id: `t${sortOrder}` as Id<"tasks">,
     status,
     sortOrder,
     dueDate: more.dueDate,
     linkedNoteId: more.linkedNoteId as Id<"notes"> | undefined,
+    parentId: more.parentId === undefined ? undefined : (`t${more.parentId}` as Id<"tasks">),
+    projectId: more.projectId as Id<"projects"> | undefined,
+    kind: more.kind,
   });
 
   it("orders a group by due date, then by sortOrder", () => {
@@ -69,6 +74,92 @@ describe("groupTasks", () => {
     });
     expect(groupTasks(tasks, "done", {}, MONDAY)).toEqual({ open: [], done: [tasks[2]] });
   });
+
+  it("puts 안 하기로 함 with 완료, and 초안 and 리뷰 중 in their own segments", () => {
+    const tasks = [t("draft", 1), t("in_review", 2), t("done", 3), t("canceled", 4)];
+    expect(groupTasks(tasks, "all", {}, MONDAY).done).toEqual([tasks[2], tasks[3]]);
+    expect(groupTasks(tasks, "done", {}, MONDAY).done).toEqual([tasks[2], tasks[3]]);
+    expect(groupTasks(tasks, "draft", {}, MONDAY).open.flatMap((g) => g.tasks)).toEqual([tasks[0]]);
+    expect(groupTasks(tasks, "in_review", {}, MONDAY).open.flatMap((g) => g.tasks)).toEqual([tasks[1]]);
+  });
+
+  it("narrows by 프로젝트 and by 종류, or to those with none", () => {
+    const zk = t("todo", 1, { projectId: "p1", kind: "bug" });
+    const other = t("todo", 2, { projectId: "p2", kind: "docs" });
+    const loose = t("todo", 3);
+    const rows = (filters: Parameters<typeof groupTasks>[2]) =>
+      groupTasks([zk, other, loose], "all", filters, MONDAY).open.flatMap((g) => g.tasks);
+    expect(rows({ project: "p1" as Id<"projects"> })).toEqual([zk]);
+    expect(rows({ project: "none" })).toEqual([loose]);
+    expect(rows({ kind: "docs" })).toEqual([other]);
+    expect(rows({ kind: "none" })).toEqual([loose]);
+  });
+
+  it("folds a 하위 태스크 under a 상위 in view, all the way down", () => {
+    const parent = t("todo", 1);
+    const child = t("todo", 2, { parentId: 1 });
+    const grandchild = t("done", 3, { parentId: 2 });
+    const closedParent = t("done", 4);
+    const openChild = t("todo", 5, { parentId: 4 });
+    const grouped = groupTasks([parent, child, grandchild, closedParent, openChild], "all", {}, MONDAY);
+    expect(grouped.open.flatMap((g) => g.tasks)).toEqual([parent]);
+    expect(grouped.done).toEqual([closedParent]);
+  });
+
+  it("gives a 하위 태스크 its own row when its 상위 is filtered out", () => {
+    const parent = t("done", 1);
+    const child = t("todo", 2, { parentId: 1, kind: "bug" });
+    expect(groupTasks([parent, child], "todo", {}, MONDAY).open.flatMap((g) => g.tasks)).toEqual([child]);
+    expect(groupTasks([parent, child], "all", { kind: "bug" }, MONDAY).open.flatMap((g) => g.tasks)).toEqual([child]);
+  });
+});
+
+describe("segmentsFor", () => {
+  const labels = (statuses: Status[], chosen: Parameters<typeof segmentsFor>[1] = "all") =>
+    segmentsFor(statuses.map((status) => ({ status })), chosen).map((s) => s.label);
+
+  it("shows 초안 and 리뷰 중 only while some 태스크 has that status", () => {
+    expect(labels(["todo", "done"])).toEqual(["전체", "할 일", "진행 중", "완료"]);
+    expect(labels(["draft", "in_review"])).toEqual(["전체", "초안", "할 일", "진행 중", "리뷰 중", "완료"]);
+  });
+
+  it("keeps the chosen segment after its last 태스크 leaves it", () => {
+    expect(labels(["todo"], "in_review")).toEqual(["전체", "할 일", "진행 중", "리뷰 중", "완료"]);
+  });
+});
+
+describe("relationsOf", () => {
+  const id = (n: number) => `t${n}` as Id<"tasks">;
+  const r = (n: number, status: Status, more: { blockedBy?: number[]; parentId?: number } = {}) => ({
+    _id: id(n),
+    status,
+    blockedBy: more.blockedBy?.map(id),
+    parentId: more.parentId === undefined ? undefined : id(more.parentId),
+  });
+
+  it("is 막힘 while a 선행 작업 is open, not once it is closed or out of the list", () => {
+    const { blocked } = relationsOf([
+      r(1, "in_review"),
+      r(2, "canceled"),
+      r(3, "todo", { blockedBy: [1] }),
+      r(4, "todo", { blockedBy: [2] }),
+      r(5, "todo", { blockedBy: [9] }),
+      r(6, "todo", { blockedBy: [2, 1] }),
+    ]);
+    expect([...blocked].sort()).toEqual([id(3), id(6)]);
+  });
+
+  it("counts a 상위's 하위 태스크 and how many are closed", () => {
+    const { progress } = relationsOf([
+      r(1, "todo"),
+      r(2, "done", { parentId: 1 }),
+      r(3, "canceled", { parentId: 1 }),
+      r(4, "in_progress", { parentId: 1 }),
+      r(5, "todo"),
+    ]);
+    expect(progress.get(id(1))).toEqual({ closed: 2, total: 3 });
+    expect(progress.has(id(5))).toBe(false);
+  });
 });
 
 describe("newTask", () => {
@@ -100,5 +191,17 @@ describe("newTask", () => {
       filters: { due: "today" },
     });
     expect(newTask("all", { note: "none" }, MONDAY).filters).toEqual({ note: "none" });
+  });
+
+  it("goes into the 프로젝트 and takes the 종류 the filters name, keeping them", () => {
+    const project = "p1" as Id<"projects">;
+    expect(newTask("all", { project, kind: "bug" }, MONDAY)).toEqual({
+      task: { status: "todo", projectId: project, kind: "bug" },
+      filters: { project, kind: "bug" },
+    });
+    expect(newTask("in_review", { project: "none", kind: "none" }, MONDAY)).toEqual({
+      task: { status: "in_review" },
+      filters: { project: "none", kind: "none" },
+    });
   });
 });

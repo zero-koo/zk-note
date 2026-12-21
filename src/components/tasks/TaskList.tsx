@@ -37,15 +37,18 @@ import { StatusBox, StatusRadioItems, useSetTaskStatus } from "./StatusMenu";
 import { useTrashTask } from "./trash";
 import {
   DUE_GROUPS,
-  SEGMENTS,
   dueGroup,
   dueLabel,
   groupTasks,
   newTask,
+  relationsOf,
+  segmentsFor,
   type Filters,
+  type Progress,
   type Segment,
   type Status,
 } from "./task-groups";
+import { CANCELED_REASON_LABEL, KIND_LABEL, KIND_OPTIONS } from "./labels";
 import { isClosed } from "../../../convex/taskStatus";
 
 type Task = Doc<"tasks">;
@@ -60,6 +63,7 @@ interface Source {
 export function TaskList(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
   const trashed = useQuery(api.tasks.trashed, {});
+  const projects = useQuery(api.projects.list, {});
   const createTask = useMutation(api.tasks.create);
   const noteIds = [...new Set((tasks ?? []).flatMap((t) => t.linkedNoteId ?? []))];
   const notes = useQuery(api.notes.linkTargets, noteIds.length > 0 ? { noteIds } : "skip");
@@ -121,6 +125,7 @@ export function TaskList(): ReactElement {
     setFilters(made.filters);
   };
   const { open: groups, done } = groupTasks(tasks, segment, filters, today);
+  const relations = relationsOf(tasks);
   const showDone = segment === "done" || doneOpen;
   const row = (task: Task) => (
     <TaskRow
@@ -128,10 +133,15 @@ export function TaskList(): ReactElement {
       task={task}
       source={source(task)}
       today={today}
+      blocked={relations.blocked.has(task._id)}
+      progress={relations.progress.get(task._id)}
       isOpen={open.has(task._id)}
       onToggleOpen={() => toggle(task._id)}
     />
   );
+  const projectOptions = [...(projects ?? [])]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((p) => ({ value: p._id, label: p.name }));
 
   const noteOptions = noteIds.flatMap((noteId) => {
     const title = noteTitles.get(noteId);
@@ -144,7 +154,7 @@ export function TaskList(): ReactElement {
       {tasks.length > 0 && (
         <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
           <div role="group" aria-label="상태" className="flex rounded-lg bg-sidebar p-[3px]">
-            {SEGMENTS.map(({ key, label }) => (
+            {segmentsFor(tasks, segment).map(({ key, label }) => (
               <button
                 key={key}
                 type="button"
@@ -161,7 +171,7 @@ export function TaskList(): ReactElement {
               </button>
             ))}
           </div>
-          <div className="flex gap-[8px]">
+          <div className="flex flex-wrap gap-[8px]">
             <FilterChip
               icon="calendar"
               name="기한"
@@ -175,6 +185,23 @@ export function TaskList(): ReactElement {
               value={filters.note}
               options={[...noteOptions, { value: "none" as const, label: "노트 없음" }]}
               onChange={(note) => setFilters((f) => ({ ...f, note }))}
+            />
+            <FilterChip
+              icon="hash"
+              name="프로젝트"
+              value={filters.project}
+              options={[...projectOptions, { value: "none" as const, label: "프로젝트 없음" }]}
+              onChange={(project) => setFilters((f) => ({ ...f, project }))}
+            />
+            <FilterChip
+              icon="tag"
+              name="종류"
+              value={filters.kind}
+              options={[
+                ...KIND_OPTIONS.map(({ key, label }) => ({ value: key, label })),
+                { value: "none" as const, label: "종류 없음" },
+              ]}
+              onChange={(kind) => setFilters((f) => ({ ...f, kind }))}
             />
           </div>
         </div>
@@ -332,12 +359,16 @@ function TaskRow({
   task,
   source,
   today,
+  blocked,
+  progress,
   isOpen,
   onToggleOpen,
 }: {
   task: Task;
   source: Source | null | undefined;
   today: string;
+  blocked: boolean;
+  progress: Progress | undefined;
   isOpen: boolean;
   onToggleOpen: () => void;
 }): ReactElement {
@@ -408,35 +439,41 @@ function TaskRow({
           >
             <StatusBox status={task.status} />
           </button>
-          {editing ? (
-            <input
-              aria-label="태스크 제목"
-              defaultValue={task.title}
-              autoFocus
-              onFocus={(e) => e.currentTarget.select()}
-              onBlur={(e) => rename(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (e.key === "Enter") e.currentTarget.blur();
-                if (e.key === "Escape") {
-                  e.currentTarget.value = task.title;
-                  e.currentTarget.blur();
-                }
-              }}
-              className="-mx-[6px] h-[28px] min-w-0 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent mobile:row-start-1"
-            />
-          ) : (
-            <button
-              type="button"
-              title="눌러서 제목 고치기"
-              onClick={() => setEditing(true)}
-              className={`min-w-0 cursor-text truncate rounded-sm text-left text-[14px] mobile:row-start-1 mobile:whitespace-normal ${FOCUS_RING} ${
-                done ? "text-subtle line-through" : "text-foreground"
-              }`}
-            >
-              {task.title}
-            </button>
-          )}
+          <div className="flex min-w-0 items-center gap-[8px] mobile:row-start-1 mobile:flex-wrap mobile:gap-y-[2px]">
+            {task.number !== undefined && (
+              <span className="shrink-0 text-[13px] tabular-nums text-subtle">#{task.number}</span>
+            )}
+            {editing ? (
+              <input
+                aria-label="태스크 제목"
+                defaultValue={task.title}
+                autoFocus
+                onFocus={(e) => e.currentTarget.select()}
+                onBlur={(e) => rename(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Escape") {
+                    e.currentTarget.value = task.title;
+                    e.currentTarget.blur();
+                  }
+                }}
+                className="-mx-[6px] h-[28px] min-w-0 flex-1 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent"
+              />
+            ) : (
+              <button
+                type="button"
+                title="눌러서 제목 고치기"
+                onClick={() => setEditing(true)}
+                className={`min-w-0 shrink cursor-text truncate rounded-sm text-left text-[14px] mobile:whitespace-normal ${FOCUS_RING} ${
+                  done ? "text-subtle line-through" : "text-foreground"
+                }`}
+              >
+                {task.title}
+              </button>
+            )}
+            <RowMarkers task={task} blocked={blocked} progress={progress} />
+          </div>
           {source ? (
             <Link
               to="/notes/$noteId"
@@ -503,5 +540,45 @@ function TaskRow({
         </div>
       )}
     </li>
+  );
+}
+
+/** What a row says beyond its title (DESIGN.md 「태스크 목록 줄」): 종류, 막힘, 하위 진행, why it was not done. */
+function RowMarkers({
+  task,
+  blocked,
+  progress,
+}: {
+  task: Task;
+  blocked: boolean;
+  progress: Progress | undefined;
+}): ReactElement {
+  return (
+    <>
+      {task.kind && (
+        <span className="shrink-0 rounded-sm border border-border-strong px-[5px] text-[12px] text-muted">
+          {KIND_LABEL[task.kind]}
+        </span>
+      )}
+      {blocked && !isClosed(task.status) && (
+        <span title="닫히지 않은 선행 작업이 있습니다" className="flex shrink-0 items-center gap-[3px] text-[12px] font-semibold text-warning">
+          <Icon name="ban" size={14} />
+          막힘
+        </span>
+      )}
+      {progress && (
+        <span
+          aria-label={`하위 태스크 ${progress.total}개 중 ${progress.closed}개 닫힘`}
+          className="shrink-0 text-[12px] tabular-nums text-subtle"
+        >
+          하위 {progress.closed}/{progress.total}
+        </span>
+      )}
+      {task.status === "canceled" && (
+        <span className="shrink-0 rounded-sm bg-code-bg px-[6px] text-[12px] text-muted">
+          {CANCELED_REASON_LABEL[task.closedReason ?? "not_planned"]}
+        </span>
+      )}
+    </>
   );
 }
