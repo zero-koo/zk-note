@@ -162,6 +162,23 @@
     border-radius: 0.25em;
     background: var(--color-hover);
   }
+  /* A checkbox whose 태스크 is in the 휴지통 (task-status.ts): faded, taking no press or typing. */
+  .note-body li[data-task-deleted] > label { opacity: 0.5; cursor: not-allowed; }
+  .note-body li[data-task-deleted] > div { color: var(--color-subtle); cursor: default; }
+  /* Said in the line too: the hover title never shows on touch. */
+  .note-body li[data-task-deleted] > div > .task-fold + p::after {
+    content: "삭제된 태스크";
+    margin-left: 8px;
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--color-code-bg);
+    color: var(--color-muted);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  /* Starting a detail would write under a 태스크 that takes nothing back. */
+  .note-body li[data-task-deleted] .task-fold[data-look="empty"] { display: none; }
   .note-body blockquote {
     border-left: 3px solid var(--color-border-strong);
     padding-left: 1em;

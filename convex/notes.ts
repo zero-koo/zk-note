@@ -34,6 +34,7 @@ import {
   type LinkContext,
   docBytes,
   docLinkContexts,
+  docTaskIds,
   parseDoc,
   searchText,
 } from "./noteDoc";
@@ -167,8 +168,8 @@ const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
  * A refused document the 노트 already holds loses nothing, so it is
  * answered as saved: a save replayed after it landed.
  *
- * The search text, `linkedNoteIds` and the `noteLinks` rows behind
- * backlinks are derived here from the document.
+ * The search text, `linkedNoteIds`, the `noteLinks` rows behind
+ * backlinks and the `noteTaskRefs` rows are derived here from the document.
  * Links to anything that is not one of the 소유자's 노트 are left out.
  */
 export const saveBody = ownerMutation({
@@ -238,6 +239,7 @@ async function writeBody(
   const text = searchText(parsed, size);
 
   const linked = await indexLinks(ctx, noteId, parsed);
+  await indexTaskRefs(ctx, noteId, parsed);
 
   const version = (body?.version ?? 0) + 1;
   if (body === null) {
@@ -284,6 +286,33 @@ export async function indexLinks(
     await ctx.db.insert("noteLinks", { userId: ctx.owner._id, sourceId, targetId, ...context });
   }
   return linked;
+}
+
+/**
+ * Match the `noteTaskRefs` rows of `noteId` to the checkboxes in `doc`: one
+ * per 태스크 of the 소유자 it has a checkbox for, in the 휴지통 or not.
+ */
+export async function indexTaskRefs(
+  ctx: Pick<OwnerMutationCtx, "db" | "owner">,
+  noteId: Id<"notes">,
+  doc: DocNode,
+): Promise<void> {
+  const wanted = new Set<Id<"tasks">>();
+  for (const id of new Set(docTaskIds(doc))) {
+    const task = await findOwned(ctx, "tasks", id);
+    if (task !== null) wanted.add(task._id);
+  }
+  // Bounded by the checkboxes one body can hold, which the loop above already read.
+  const rows = await ctx.db
+    .query("noteTaskRefs")
+    .withIndex("by_note", (q) => q.eq("noteId", noteId))
+    .collect();
+  for (const row of rows) {
+    if (!wanted.delete(row.taskId)) await ctx.db.delete(row._id);
+  }
+  for (const taskId of wanted) {
+    await ctx.db.insert("noteTaskRefs", { userId: ctx.owner._id, noteId, taskId });
+  }
 }
 
 /**
@@ -351,6 +380,7 @@ export const remove = ownerMutation({
       await ctx.db.patch(task._id, { linkedNoteId: undefined });
     }
     await indexLinks(ctx, note._id, parseDoc(EMPTY_DOC));
+    await indexTaskRefs(ctx, note._id, parseDoc(EMPTY_DOC));
     const body = await bodyOf(ctx, note._id);
     if (body !== null) await ctx.db.delete(body._id);
     await ctx.db.delete(note._id);

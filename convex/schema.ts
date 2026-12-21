@@ -123,6 +123,17 @@ export default defineSchema({
     .index("by_source", ["sourceId"])
     .index("by_target", ["targetId"]),
 
+  // One per pair of 노트 and 태스크 where the 노트's body has a checkbox for
+  // the 태스크, matched to the body on every save like `noteLinks`. Says how
+  // many 노트 a 태스크 sent to the 휴지통 still shows in (ADR-0017).
+  noteTaskRefs: defineTable({
+    userId: v.id("users"),
+    noteId: v.id("notes"),
+    taskId: v.id("tasks"),
+  })
+    .index("by_note", ["noteId"])
+    .index("by_task", ["taskId"]),
+
   tasks: defineTable({
     userId: v.id("users"),
     title: v.string(),
@@ -139,17 +150,21 @@ export default defineSchema({
     linkedDate: v.optional(v.string()), // Daily Note date
     sortOrder: v.number(),
     updatedAt: v.number(),
+    // Set while the 태스크 is in the 휴지통 (ADR-0017). Purged a while after.
+    deletedAt: v.optional(v.number()),
   })
     .index("by_user", ["userId"])
-    .index("by_status", ["userId", "status"])
-    .index("by_due_date", ["userId", "dueDate"])
-    .index("by_linked_date", ["userId", "linkedDate"])
+    .index("by_status", ["userId", "deletedAt", "status"])
+    .index("by_deleted", ["userId", "deletedAt"])
+    .index("by_deleted_at", ["deletedAt"])
+    .index("by_due_date", ["userId", "deletedAt", "dueDate"])
+    .index("by_linked_date", ["userId", "deletedAt", "linkedDate"])
     .index("by_linked_note", ["linkedNoteId"])
     // 태스크 text is not in any 노트 body (ADR-0014), so the ⌘K palette
     // searches 태스크 titles here.
     .searchIndex("search_title", {
       searchField: "title",
-      filterFields: ["userId"],
+      filterFields: ["userId", "deletedAt"],
     }),
 
   attachments: defineTable({

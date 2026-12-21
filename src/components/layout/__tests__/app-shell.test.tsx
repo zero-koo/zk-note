@@ -132,6 +132,14 @@ describe("AppShell", () => {
     );
   });
 
+  it("names the 휴지통 under 태스크 in the breadcrumb, with no right panel", () => {
+    pathname = "/tasks/trash";
+    shell();
+
+    expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe("태스크/휴지통");
+    expect(panel()).toBeNull();
+  });
+
   it("has no right panel, and no toggle for one, on the 태스크 목록", () => {
     pathname = "/tasks";
     shell();

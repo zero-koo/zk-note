@@ -142,6 +142,8 @@ function useCrumbs(screen: Screen): Crumbs {
       return { current: "노트" };
     case "tasks":
       return { parent: "태스크", current: "전체 목록" };
+    case "trash":
+      return { parent: "태스크", current: "휴지통" };
     case "calendar":
       return { current: "캘린더" };
     case "other":

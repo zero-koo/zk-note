@@ -9,7 +9,8 @@
 //   tags, linkedNoteId, linkedDate (Daily Note date), sortOrder.
 
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import {
   findOwned,
   getOwned,
@@ -20,6 +21,9 @@ import {
 import { LIST_LIMIT } from "./limits";
 import { docTaskIds, parseDoc } from "./noteDoc";
 
+/** How long a 태스크 stays in the 휴지통 before it is purged (ADR-0017). */
+export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
 const taskStatus = v.union(
   v.literal("todo"),
   v.literal("in_progress"),
@@ -27,7 +31,7 @@ const taskStatus = v.union(
 );
 
 /**
- * List 태스크 for the 소유자. Supports optional filter by status
+ * List the 소유자's 태스크, leaving out the 휴지통 (ADR-0017). Supports optional filter by status
  * and/or linkedDate (Daily Note date, YYYY-MM-DD). Falls back to a full
  * owner scan when no specific index can be used.
  *
@@ -49,7 +53,7 @@ export const list = ownerQuery({
       return await ctx.db
         .query("tasks")
         .withIndex("by_status", (q) =>
-          q.eq("userId", ownerId).eq("status", status),
+          q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status),
         )
         .take(LIST_LIMIT);
     }
@@ -57,7 +61,7 @@ export const list = ownerQuery({
       return await ctx.db
         .query("tasks")
         .withIndex("by_linked_date", (q) =>
-          q.eq("userId", ownerId).eq("linkedDate", args.linkedDate),
+          q.eq("userId", ownerId).eq("deletedAt", undefined).eq("linkedDate", args.linkedDate),
         )
         .take(LIST_LIMIT);
     }
@@ -65,13 +69,13 @@ export const list = ownerQuery({
       return await ctx.db
         .query("tasks")
         .withIndex("by_due_date", (q) =>
-          q.eq("userId", ownerId).eq("dueDate", args.dueDate),
+          q.eq("userId", ownerId).eq("deletedAt", undefined).eq("dueDate", args.dueDate),
         )
         .take(LIST_LIMIT);
     }
     return await ctx.db
       .query("tasks")
-      .withIndex("by_user", (q) => q.eq("userId", ownerId))
+      .withIndex("by_deleted", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined))
       .order("desc")
       .take(LIST_LIMIT);
   },
@@ -97,6 +101,7 @@ export const lookup = ownerQuery({
             status: task.status,
             detail: task.detail,
             detailFolded: task.detailFolded === true,
+            deleted: task.deletedAt !== undefined,
           },
         };
       }),
@@ -125,8 +130,11 @@ export const forNote = ownerQuery({
     const tasks = await Promise.all(ids.map((id) => findOwned(ctx, "tasks", id)));
 
     return tasks
-      .filter((task) => task !== null)
-      .map((task) => ({ _id: task._id, title: task.title, status: task.status }));
+      .flatMap((task) =>
+        task === null || task.deletedAt !== undefined
+          ? []
+          : [{ _id: task._id, title: task.title, status: task.status }],
+      );
   },
 });
 
@@ -204,11 +212,83 @@ export const update = ownerMutation({
   },
 });
 
-/** Delete a 태스크 by ID. */
+/** Delete a 태스크 by ID, for good. The 태스크 탭 moves one to the 휴지통 instead (`trash`). */
 export const remove = ownerMutation({
   args: { taskId: v.id("tasks") },
   handler: async (ctx, args) => {
     const task = await getOwned(ctx, "tasks", args.taskId);
-    await ctx.db.delete(task._id);
+    await deleteTask(ctx, task._id);
+  },
+});
+
+/** Delete a 태스크 and the rows saying which 노트 bodies refer to it. Bodies are left as they are (ADR-0017). */
+export async function deleteTask(ctx: Pick<MutationCtx, "db">, taskId: Id<"tasks">): Promise<void> {
+  for await (const ref of ctx.db.query("noteTaskRefs").withIndex("by_task", (q) => q.eq("taskId", taskId))) {
+    await ctx.db.delete(ref._id);
+  }
+  await ctx.db.delete(taskId);
+}
+
+/** Move a 태스크 to the 휴지통 (ADR-0017). Every reader but `lookup` and `trashed` stops showing it. */
+export const trash = ownerMutation({
+  args: { taskId: v.id("tasks") },
+  handler: async (ctx, args) => {
+    const task = await getOwned(ctx, "tasks", args.taskId);
+    await ctx.db.patch(task._id, { deletedAt: Date.now() });
+  },
+});
+
+/** Bring a 태스크 back from the 휴지통. Its checkboxes in 노트 come back with it. */
+export const restore = ownerMutation({
+  args: { taskId: v.id("tasks") },
+  handler: async (ctx, args) => {
+    const task = await getOwned(ctx, "tasks", args.taskId);
+    await ctx.db.patch(task._id, { deletedAt: undefined });
+  },
+});
+
+/**
+ * The 휴지통: the 소유자's deleted 태스크, most recently deleted first, each
+ * with when it will be purged.
+ */
+export const trashed = ownerQuery({
+  args: {},
+  handler: async (ctx) => {
+    const tasks = await ctx.db
+      .query("tasks")
+      // A live 태스크 has no `deletedAt`, which sorts before every number.
+      .withIndex("by_deleted", (q) => q.eq("userId", ctx.owner._id).gt("deletedAt", 0))
+      .order("desc")
+      .take(LIST_LIMIT);
+    return tasks.flatMap((task) =>
+      task.deletedAt === undefined
+        ? []
+        : [
+            {
+              _id: task._id,
+              title: task.title,
+              status: task.status,
+              deletedAt: task.deletedAt,
+              purgeAt: task.deletedAt + TRASH_RETENTION_MS,
+            },
+          ],
+    );
+  },
+});
+
+/**
+ * How many 노트 bodies have a checkbox for this 태스크, from `noteTaskRefs`.
+ * The 태스크 탭 asks before moving such a 태스크 to the 휴지통. Counts up
+ * to `LIST_LIMIT`.
+ */
+export const references = ownerQuery({
+  args: { taskId: v.id("tasks") },
+  handler: async (ctx, args): Promise<number> => {
+    const task = await getOwned(ctx, "tasks", args.taskId);
+    const refs = await ctx.db
+      .query("noteTaskRefs")
+      .withIndex("by_task", (q) => q.eq("taskId", task._id))
+      .take(LIST_LIMIT);
+    return refs.length;
   },
 });

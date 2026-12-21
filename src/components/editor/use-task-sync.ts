@@ -19,7 +19,7 @@ import { api } from "../../../convex/_generated/api";
 import { detailCodec } from "~/lib/editor/task-detail";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { showFolded } from "~/lib/editor/task-fold";
-import { showInProgress } from "~/lib/editor/task-status";
+import { showTaskStates } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useCachedQuery } from "~/lib/query-cache";
 import {
@@ -63,6 +63,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
             done: task.status === "done",
             // Read and written back, so it compares with what a 노트 holds.
             detail: task.detail === undefined || !codec ? null : codec.write(codec.read(task.detail)),
+            deleted: task.deleted,
           },
         ]),
       ),
@@ -191,8 +192,11 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
 
   useEffect(() => {
     if (!editor) return;
-    const running = (answer ?? []).flatMap(({ taskId, task }) => (task?.status === "in_progress" ? [taskId] : []));
-    showInProgress(editor, running);
+    const answered = answer ?? [];
+    showTaskStates(editor, {
+      inProgress: answered.flatMap(({ taskId, task }) => (task?.status === "in_progress" ? [taskId] : [])),
+      deleted: answered.flatMap(({ taskId, task }) => (task?.deleted ? [taskId] : [])),
+    });
   }, [editor, answer]);
 
   // Folding is the 태스크's too (ADR-0013), settled like its other values:
@@ -215,7 +219,8 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
     if (!editor) return;
     editor.storage.taskFold.onFold = (taskId, folded) => {
       const task = known.get(taskId);
-      if (!task) return;
+      // A 태스크 in the 휴지통 is sent nothing (ADR-0017); the fold stays on this screen.
+      if (!task || task.deleted) return;
       const server = folds.current.get(taskId)?.server ?? !folded;
       folds.current.set(taskId, { server, doc: folded });
       updateTask({ taskId: task.id, detailFolded: folded }).catch(() => {

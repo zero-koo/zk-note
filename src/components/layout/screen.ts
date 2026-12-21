@@ -10,6 +10,7 @@ export type Screen =
   | { kind: "daily" }
   | { kind: "notes" }
   | { kind: "tasks" }
+  | { kind: "trash" }
   | { kind: "calendar" }
   | { kind: "other" };
 
@@ -20,10 +21,11 @@ export function screenOf(pathname: string): Screen {
   }
   if (first === "notes") return { kind: "notes" };
   if (first === "daily") return { kind: "daily" };
-  if (first === "tasks") return { kind: "tasks" };
+  if (first === "tasks") return second === "trash" ? { kind: "trash" } : { kind: "tasks" };
   if (first === "calendar") return { kind: "calendar" };
   return { kind: "other" };
 }
 
-/** The 태스크 목록 is 700px wide on its own; it has no right panel (DESIGN.md 「Layout」). */
-export const hasRightPanel = (screen: Screen): boolean => screen.kind !== "tasks";
+/** The 태스크 목록 and its 휴지통 are 700px wide on their own; they have no right panel (DESIGN.md 「Layout」). */
+export const hasRightPanel = (screen: Screen): boolean =>
+  screen.kind !== "tasks" && screen.kind !== "trash";

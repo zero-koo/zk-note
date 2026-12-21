@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { dueGroup, dueLabel, groupTasks, weekEnd } from "../task-groups";
+import { dueGroup, dueLabel, groupTasks, newTask, weekEnd } from "../task-groups";
 
 const MONDAY = "2026-12-14";
 
@@ -68,5 +68,37 @@ describe("groupTasks", () => {
       done: null,
     });
     expect(groupTasks(tasks, "done", {}, MONDAY)).toEqual({ open: [], done: [tasks[2]] });
+  });
+});
+
+describe("newTask", () => {
+  const note = "n1" as Id<"notes">;
+
+  it("takes the segment's status, 할 일 for 전체", () => {
+    expect(newTask("all", {}, MONDAY)).toEqual({ task: { status: "todo" }, filters: {} });
+    expect(newTask("in_progress", {}, MONDAY).task).toEqual({ status: "in_progress" });
+    expect(newTask("done", {}, MONDAY).task).toEqual({ status: "done" });
+  });
+
+  it("is due today under the 오늘 filter and undated under 날짜 없음, keeping the filter", () => {
+    expect(newTask("all", { due: "today" }, MONDAY)).toEqual({
+      task: { status: "todo", dueDate: MONDAY },
+      filters: { due: "today" },
+    });
+    expect(newTask("all", { due: "none" }, MONDAY)).toEqual({
+      task: { status: "todo" },
+      filters: { due: "none" },
+    });
+  });
+
+  it("drops a filter the new 태스크 cannot meet, so it shows", () => {
+    for (const due of ["overdue", "week", "later"] as const) {
+      expect(newTask("todo", { due }, MONDAY)).toEqual({ task: { status: "todo" }, filters: {} });
+    }
+    expect(newTask("all", { due: "today", note }, MONDAY)).toEqual({
+      task: { status: "todo", dueDate: MONDAY },
+      filters: { due: "today" },
+    });
+    expect(newTask("all", { note: "none" }, MONDAY).filters).toEqual({ note: "none" });
   });
 });

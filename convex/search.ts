@@ -58,7 +58,9 @@ export const palette = ownerQuery({
         .take(PALETTE_LIMIT),
       ctx.db
         .query("tasks")
-        .withSearchIndex("search_title", (q) => q.search("title", query).eq("userId", userId))
+        .withSearchIndex("search_title", (q) =>
+          q.search("title", query).eq("userId", userId).eq("deletedAt", undefined),
+        )
         .take(PALETTE_LIMIT),
     ]);
 

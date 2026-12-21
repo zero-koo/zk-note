@@ -13,12 +13,12 @@ import { toMarkdown } from "../markdown";
 import * as h from "./html";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
-type Answer = { title: string; done: boolean; detail?: string | null } | null;
+type Answer = { title: string; done: boolean; detail?: string | null; deleted?: boolean } | null;
 const known = (entries: Record<string, Answer>) =>
   new Map<string, KnownTask>(
     Object.entries(entries).map(([id, t]) => [
       id,
-      t && { id: id as Id<"tasks">, detail: "", ...t },
+      t && { id: id as Id<"tasks">, detail: "", deleted: false, ...t },
     ]),
   );
 const load = (html: string) => new Editor({ extensions: noteExtensions(), content: html });
@@ -205,6 +205,47 @@ describe("planTaskSync, the detail under a checkbox", () => {
       { kind: "redetail", pos: expect.any(Number), detail: d("새 메모") },
       { kind: "fill", pos: expect.any(Number) },
     ]);
+  });
+});
+
+describe("planTaskSync, a 태스크 in the 휴지통 (ADR-0017)", () => {
+  const trashed = (title: string, done = false, detail: string | null = "") => ({
+    a: { title, done, detail, deleted: true },
+  });
+
+  it("sends nothing and takes back a title, a tick and detail changed here", () => {
+    const html = h.tasks(h.task("장보기 목록", { id: "a", done: true }, "<p>메모</p>"), h.task("장보기", { id: "a" }));
+    const { steps } = plan(html, trashed("장보기"), settled());
+    expect(steps).toEqual([
+      { kind: "check", pos: expect.any(Number), checked: false },
+      { kind: "retitle", pos: expect.any(Number), title: "장보기" },
+      { kind: "redetail", pos: expect.any(Number), detail: "" },
+    ]);
+  });
+
+  it("writes the title back into an emptied line", () => {
+    expect(plan(one("", "a"), trashed("장보기"), settled()).steps).toEqual([
+      { kind: "retitle", pos: expect.any(Number), title: "장보기" },
+    ]);
+  });
+
+  it("shows the 태스크 when the 노트 opens, and keeps the 노트's detail without sending it when it never had one", () => {
+    const { steps } = plan(one("", "a", false, "<p>예전 메모</p>"), trashed("장보기", true, null));
+    expect(steps).toEqual([
+      { kind: "check", pos: expect.any(Number), checked: true },
+      { kind: "retitle", pos: expect.any(Number), title: "장보기" },
+      { kind: "fill", pos: expect.any(Number) },
+    ]);
+  });
+
+  it("syncs as usual once restored, without sending what was typed while it was in the 휴지통", () => {
+    const deleted = plan(one("장보기 목록", "a"), trashed("장보기"), settled());
+
+    const restored = planTaskSync(boxes(one("장보기 목록", "a"), true), known(task("장보기")), deleted.agreed);
+    expect(restored.steps).toEqual([{ kind: "retitle", pos: expect.any(Number), title: "장보기" }]);
+
+    const edited = planTaskSync(boxes(one("우유", "a"), true), known(task("장보기")), restored.agreed);
+    expect(edited.steps).toEqual([{ kind: "rename", taskId: "a", title: "우유" }]);
   });
 });
 
