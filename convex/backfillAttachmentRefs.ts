@@ -4,8 +4,9 @@
 // then mark the 첨부 no body shows as orphaned (ADR-0019). Every later save
 // keeps the rows matched, so this file goes once it has run on every
 // deployment. It walks 노트 bodies, then 태스크 details, then 첨부, and
-// can run again from the start. A body that does not parse is skipped and
-// counted, so one bad row cannot stop the run; its 첨부 end up orphaned.
+// can run again from the start. A 노트 body that does not parse is skipped
+// and counted, so one bad row cannot stop the run; its 첨부 end up orphaned.
+// A detail still in markdown shows none.
 //
 //   npx convex run backfillAttachmentRefs:run
 
@@ -15,7 +16,8 @@ import { internalMutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { type AttachmentHolder, indexAttachmentRefs, orphanIfUnshown } from "./attachments";
-import { type DocNode, parseDetail, parseDoc } from "./noteDoc";
+import { type DocNode, parseDoc } from "./noteDoc";
+import { readDetail } from "./tasks";
 
 const PAGE_SIZE = 50;
 
@@ -55,11 +57,10 @@ const RUN_STEP: Record<Step, (ctx: MutationCtx, page: Page) => Promise<PageDone>
   },
   tasks: async (ctx, page) => {
     const tasks = await ctx.db.query("tasks").paginate(page);
-    let skipped = 0;
     for (const { detail, userId, _id } of tasks.page) {
-      if (detail !== undefined && !(await indexAs(ctx, userId, _id, () => parseDetail(detail)))) skipped++;
+      if (detail !== undefined) await indexAs(ctx, userId, _id, () => readDetail(detail));
     }
-    return { done: tasks.isDone, continueCursor: tasks.continueCursor, skipped };
+    return { done: tasks.isDone, continueCursor: tasks.continueCursor, skipped: 0 };
   },
   orphans: async (ctx, page) => {
     const attachments = await ctx.db.query("attachments").paginate(page);

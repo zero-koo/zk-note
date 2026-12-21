@@ -268,7 +268,7 @@ describe("backfillAttachmentRefs", () => {
     });
   }
 
-  it("counts what bodies and details show and orphans the rest, past a detail it cannot read, and can run again", async () => {
+  it("counts what bodies and details show and orphans the rest, past a detail still in markdown, and can run again", async () => {
     const owners = await setup();
     const { t, shown, later, purge } = owners;
     const { inBody, inDetail, unshown } = await savedBeforeCounting(owners);
