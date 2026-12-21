@@ -20,12 +20,6 @@ export const SEGMENTS: readonly { key: Segment; label: string }[] = [
   { key: "done", label: "완료" },
 ];
 
-export const STATUSES: readonly { key: Status; label: string }[] = [
-  { key: "todo", label: "할 일" },
-  { key: "in_progress", label: "진행 중" },
-  { key: "done", label: "완료" },
-];
-
 export type DueGroup = "overdue" | "today" | "week" | "later" | "none";
 
 /** In the order the list shows them. */

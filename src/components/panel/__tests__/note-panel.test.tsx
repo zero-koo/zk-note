@@ -93,8 +93,8 @@ describe("NotePanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "서명 키 교체 메뉴" }));
     const items = await screen.findAllByRole("menuitemradio");
-    expect(items.map((item) => item.textContent)).toEqual(["할 일", "진행 중", "완료"]);
-    fireEvent.click(items[1]);
+    expect(items.map((item) => item.textContent)).toEqual(["초안", "할 일", "진행 중", "리뷰 중", "완료", "안 하기로 함"]);
+    fireEvent.click(items[2]);
 
     expect(mutations["tasks:updateStatus"]).toHaveBeenCalledWith({ taskId: "t-key", status: "in_progress" });
   });

@@ -128,8 +128,12 @@
   .note-body li:hover > div > .task-fold[data-look="empty"],
   .note-body .task-fold[data-look="empty"]:focus-visible { opacity: 1; }
   .note-body li[data-folded] > div > :not(.task-fold):not(.task-fold + *) { display: none; }
-  /* A checkbox whose 태스크 is in progress (task-status.ts): blue box, blue square inside. */
-  .note-body li[data-status="in_progress"] > label > input {
+  /*
+   * A checkbox whose 태스크 is in a status the tick cannot say (task-status.ts),
+   * drawn like StatusBox: 초안 dashed, 진행 중 a blue square inside, 리뷰 중
+   * blue with a hollow inside, 안 하기로 함 grey with an X.
+   */
+  .note-body li[data-status] > label > input {
     appearance: none;
     display: inline-grid;
     place-content: center;
@@ -140,12 +144,36 @@
     border-radius: var(--radius-xs);
     background: var(--color-canvas);
   }
-  .note-body li[data-status="in_progress"] > label > input::before {
+  .note-body li[data-status] > label > input::before {
     content: "";
+    border-radius: var(--radius-2xs);
+  }
+  .note-body li[data-status="draft"] > label > input {
+    border-style: dashed;
+    border-color: var(--color-border-strong);
+  }
+  .note-body li[data-status="in_progress"] > label > input::before {
     width: 6px;
     height: 6px;
-    border-radius: var(--radius-2xs);
     background: var(--color-accent);
+  }
+  .note-body li[data-status="in_review"] > label > input { background: var(--color-accent); }
+  .note-body li[data-status="in_review"] > label > input::before {
+    width: 4px;
+    height: 4px;
+    background: var(--color-canvas);
+  }
+  .note-body li[data-status="canceled"] > label > input {
+    border-color: var(--color-subtle);
+    background: var(--color-subtle);
+  }
+  .note-body li[data-status="canceled"] > label > input::before {
+    width: 7px;
+    height: 7px;
+    border-radius: 0;
+    background:
+      linear-gradient(45deg, transparent 40%, var(--color-canvas) 40% 60%, transparent 60%),
+      linear-gradient(-45deg, transparent 40%, var(--color-canvas) 40% 60%, transparent 60%);
   }
   /* A checkbox whose 태스크 has not been looked up yet (task-node.ts `filled`). */
   /* Not clickable: what is typed here is replaced by the 태스크 once it arrives. */

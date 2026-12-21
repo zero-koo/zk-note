@@ -16,7 +16,7 @@ import { useCachedQuery } from "~/lib/query-cache";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
 import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
-import { StatusRadioItems, useSetTaskStatus } from "../tasks/StatusMenu";
+import { StatusBox, StatusRadioItems, useSetTaskStatus } from "../tasks/StatusMenu";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { BacklinkList, useBacklinks } from "./Backlinks";
@@ -77,7 +77,8 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
   }
 
   const done = tasks.filter((t) => isClosed(t.status)).length;
-  const running = tasks.filter((t) => t.status === "in_progress").length;
+  // 리뷰 중 is still being worked on, as far as the bar can tell.
+  const running = tasks.filter((t) => t.status === "in_progress" || t.status === "in_review").length;
   const left = tasks.filter((t) => !isClosed(t.status));
   return (
     <Section
@@ -118,16 +119,7 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
                       onClick={() => void sendTask(task._id, { done: true }).catch(() => {})}
                       className={`group/box grid size-[20px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                     >
-                      <span
-                        aria-hidden="true"
-                        className={`grid size-[12px] place-items-center rounded-xs border-[1.5px] bg-canvas group-hover/box:border-accent ${
-                          task.status === "in_progress" ? "border-accent" : "border-border-strong"
-                        }`}
-                      >
-                        {task.status === "in_progress" && (
-                          <span className="size-[50%] rounded-2xs bg-accent" />
-                        )}
-                      </span>
+                      <StatusBox status={task.status} size="sm" />
                     </button>
                     <span className="min-w-0 flex-1 truncate text-foreground">{task.title}</span>
                     <DropdownMenu>

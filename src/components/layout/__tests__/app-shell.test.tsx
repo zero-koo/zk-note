@@ -110,12 +110,10 @@ describe("AppShell", () => {
     expect(panel()).not.toBeNull();
   });
 
-  it("counts the 태스크 still to do or in progress beside 태스크", () => {
-    vi.mocked(useQuery).mockImplementation(((ref: never, args?: { status?: string }) => {
+  it("counts the 태스크 not yet closed beside 태스크", () => {
+    vi.mocked(useQuery).mockImplementation(((ref: never) => {
       if (getFunctionName(ref) !== "tasks:list") return DATA[getFunctionName(ref)];
-      if (args?.status === "todo") return [{}, {}];
-      if (args?.status === "in_progress") return [{}];
-      return [];
+      return ["draft", "todo", "in_review", "done", "canceled"].map((status) => ({ status }));
     }) as never);
     shell();
 
