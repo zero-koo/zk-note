@@ -1,0 +1,302 @@
+/**
+ * The 태스크 page (issue #71, ADR-0018): what it shows of a 태스크 and its
+ * ties, and which backend change each control asks for.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render as renderBare, screen, within } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
+import { useMutation, useQuery } from "convex/react";
+import { getFunctionName } from "convex/server";
+import { draftsWrapper } from "../../drafts/testing";
+import { mutationOf } from "~/test-mutation";
+import { TaskPage } from "../TaskPage";
+
+vi.mock("convex/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("convex/react")>()),
+  useQuery: vi.fn(),
+  useMutation: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, params = {}, children }: { to: string; params?: Record<string, string>; children: ReactNode }) => (
+    <a href={to.replace(/\$(\w+)/g, (_, key: string) => params[key])}>{children}</a>
+  ),
+}));
+
+const openExternal = vi.fn();
+vi.mock("~/lib/platform", () => ({ usePlatform: () => ({ openExternal }) }));
+
+// The detail editor is the 태스크 목록's and tested there.
+vi.mock("../TaskDetailEditor", () => ({ TaskDetailEditor: () => <div>상세 편집기</div> }));
+
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper() });
+
+const NOW = new Date(2026, 11, 21, 19, 0).getTime();
+
+const summary = (_id: string, title: string, status: string, number?: number) => ({
+  _id,
+  title,
+  status,
+  number,
+  deleted: false,
+});
+
+function taskDoc(more: Record<string, unknown> = {}) {
+  return {
+    _id: "t1",
+    _creationTime: 0,
+    userId: "u1",
+    title: "로그인 고치기",
+    status: "in_progress",
+    sortOrder: 1,
+    tags: [],
+    updatedAt: 0,
+    number: 12,
+    projectId: "p1",
+    kind: "bug",
+    parentId: "t9",
+    blockedBy: ["t3"],
+    links: [{ url: "https://github.com/zero-koo/zk-note/pull/75", title: "세션 고침" }],
+    ...more,
+  };
+}
+
+let page: Record<string, unknown>;
+let events: Record<string, unknown>[];
+
+/** tasks.list: every live 태스크, the pickers' candidates. */
+const LIST = [
+  { _id: "t1", title: "로그인 고치기", status: "in_progress", number: 12, projectId: "p1", parentId: "t9" },
+  { _id: "t2", title: "재현 조건 적기", status: "done", parentId: "t1" },
+  { _id: "t3", title: "세션 정리", status: "todo", number: 3, projectId: "p1" },
+  { _id: "t4", title: "문서 쓰기", status: "todo", number: 4, projectId: "p1" },
+  { _id: "t5", title: "하위의 하위", status: "todo", parentId: "t2" },
+  { _id: "t9", title: "인증 개편", status: "todo", number: 9, projectId: "p1" },
+];
+
+const mutations: Record<string, ReturnType<typeof vi.fn>> = {};
+const called = (name: string) => mutations[name];
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(NOW);
+  page = {
+    task: taskDoc(),
+    project: { _id: "p1", name: "zk-note" },
+    parent: summary("t9", "인증 개편", "todo", 9),
+    duplicateOf: null,
+    blockers: [summary("t3", "세션 정리", "todo", 3)],
+    children: [summary("t2", "재현 조건 적기", "done"), summary("t6", "테스트 추가", "todo")],
+  };
+  events = [
+    { _id: "e1", _creationTime: NOW - 3 * 3_600_000, kind: "status", from: "todo", to: "in_progress" },
+    { _id: "e2", _creationTime: NOW - 5 * 60_000, kind: "comment", body: "재현했다" },
+    { _id: "e3", _creationTime: NOW - 60_000 * 2, kind: "comment", body: "PR 올림", author: "codex" },
+  ];
+  for (const name of Object.keys(mutations)) delete mutations[name];
+  vi.mocked(useMutation).mockImplementation(((ref: never) => {
+    const name = getFunctionName(ref);
+    mutations[name] ??= vi.fn().mockResolvedValue(name === "projects:create" ? "p-new" : null);
+    return mutationOf(mutations[name]);
+  }) as never);
+  vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
+    if (args === "skip") return undefined;
+    switch (getFunctionName(ref)) {
+      case "tasks:get":
+        return page;
+      case "tasks:list":
+        return LIST;
+      case "projects:list":
+        return [
+          { _id: "p1", name: "zk-note", nextNumber: 13 },
+          { _id: "p2", name: "blog", nextNumber: 1 },
+        ];
+      case "taskEvents:list":
+        return events;
+    }
+    return undefined;
+  }) as never);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+const property = (name: string) =>
+  screen.getByText(name, { selector: "dt" }).parentElement as HTMLElement;
+
+async function pick(trigger: HTMLElement, query: string, option: RegExp) {
+  fireEvent.click(trigger);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  const input = await screen.findByPlaceholderText(/찾기/);
+  fireEvent.change(input, { target: { value: query } });
+  fireEvent.click(await screen.findByRole("option", { name: option }));
+}
+
+describe("<TaskPage />", () => {
+  it("shows the 태스크's title, 번호, 프로젝트 and every property", () => {
+    render(<TaskPage taskId="t1" />);
+
+    expect((screen.getByRole("textbox", { name: "태스크 제목" }) as HTMLTextAreaElement).value).toBe("로그인 고치기");
+    expect(screen.getByText("#12")).toBeTruthy();
+    expect(within(property("상태")).getByRole("button", { name: "상태 바꾸기" }).textContent).toContain("진행 중");
+    expect(within(property("프로젝트")).getByText("zk-note")).toBeTruthy();
+    expect(within(property("종류")).getByText("버그")).toBeTruthy();
+    expect(within(property("상위")).getByRole("link").getAttribute("href")).toBe("/tasks/t9");
+    expect(within(property("선행 작업")).getByRole("link").textContent).toContain("세션 정리");
+    expect(within(property("링크")).getByRole("link").textContent).toBe("PR #75세션 고침");
+    expect(screen.getByRole("img", { name: "하위 태스크 2개 중 1개 닫힘" })).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "하위 태스크" })).getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "재현 조건 적기",
+      "테스트 추가",
+    ]);
+  });
+
+  it("says when the 태스크 cannot be found", () => {
+    page = null as never;
+    render(<TaskPage taskId="nope" />);
+    expect(screen.getByText("이 태스크를 찾을 수 없습니다.")).toBeTruthy();
+  });
+
+  it("sets any of the six statuses from the status menu", async () => {
+    render(<TaskPage taskId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "상태 바꾸기" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "리뷰 중" }));
+
+    expect(called("tasks:updateStatus")).toHaveBeenCalledWith({ taskId: "t1", status: "in_review" });
+  });
+
+  it("closes the 태스크 as a 중복 of the one picked", async () => {
+    render(<TaskPage taskId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "상태 바꾸기" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "중복으로 닫기…" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.change(await screen.findByPlaceholderText(/찾기/), { target: { value: "#4" } });
+    fireEvent.click(await screen.findByRole("option", { name: /문서 쓰기/ }));
+
+    expect(called("tasks:updateStatus")).toHaveBeenCalledWith({
+      taskId: "t1",
+      status: "canceled",
+      closedReason: "duplicate",
+      duplicateOf: "t4",
+    });
+  });
+
+  it("shows why and when a closed 태스크 was closed", () => {
+    page = {
+      ...page,
+      task: taskDoc({ status: "canceled", closedReason: "duplicate", duplicateOf: "t4", closedAt: NOW - 2 * 3_600_000 }),
+      duplicateOf: summary("t4", "문서 쓰기", "todo", 4),
+    };
+    render(<TaskPage taskId="t1" />);
+
+    const status = property("상태");
+    expect(within(status).getByRole("button", { name: "상태 바꾸기" }).textContent).toContain("중복");
+    expect(within(status).getByRole("link").textContent).toContain("문서 쓰기");
+    expect(within(status).getByText("2시간 전 닫음")).toBeTruthy();
+  });
+
+  it("moves the 태스크 to another 프로젝트, to a new one, or out of any", async () => {
+    render(<TaskPage taskId="t1" />);
+    await pick(screen.getByRole("button", { name: "프로젝트 바꾸기" }), "bl", /blog/);
+    expect(called("tasks:setProject")).toHaveBeenLastCalledWith({ taskId: "t1", projectId: "p2" });
+
+    await pick(screen.getByRole("button", { name: "프로젝트 바꾸기" }), "dotfiles", /새 프로젝트/);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(called("projects:create")).toHaveBeenCalledWith({ name: "dotfiles" });
+    expect(called("tasks:setProject")).toHaveBeenLastCalledWith({ taskId: "t1", projectId: "p-new" });
+
+    await pick(screen.getByRole("button", { name: "프로젝트 바꾸기" }), "", /프로젝트에서 빼기/);
+    expect(called("tasks:setProject")).toHaveBeenLastCalledWith({ taskId: "t1", projectId: null });
+  });
+
+  it("sets and clears the 종류", async () => {
+    render(<TaskPage taskId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "종류 바꾸기" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "문서" }));
+    expect(called("tasks:update")).toHaveBeenLastCalledWith({ taskId: "t1", kind: "docs" });
+
+    fireEvent.click(screen.getByRole("button", { name: "종류 바꾸기" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "종류 없음" }));
+    expect(called("tasks:update")).toHaveBeenLastCalledWith({ taskId: "t1", kind: null });
+  });
+
+  it("offers as 상위 only what is not this 태스크 or below it, and clears it", async () => {
+    render(<TaskPage taskId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "상위 바꾸기" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const offered = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(offered).toEqual(["#3세션 정리zk-note", "#4문서 쓰기zk-note", "#9인증 개편zk-note"]);
+    fireEvent.click(screen.getByRole("option", { name: /세션 정리/ }));
+    expect(called("tasks:update")).toHaveBeenLastCalledWith({ taskId: "t1", parentId: "t3" });
+
+    fireEvent.click(screen.getByRole("button", { name: "상위 풀기" }));
+    expect(called("tasks:update")).toHaveBeenLastCalledWith({ taskId: "t1", parentId: null });
+  });
+
+  it("adds a 선행 작업 from the picker and takes one away", async () => {
+    render(<TaskPage taskId="t1" />);
+    await pick(screen.getByRole("button", { name: "선행 작업 추가" }), "문서", /문서 쓰기/);
+    expect(called("tasks:addBlocker")).toHaveBeenCalledWith({ taskId: "t1", blockerId: "t4" });
+
+    fireEvent.click(screen.getByRole("button", { name: "선행 작업 빼기: 세션 정리" }));
+    expect(called("tasks:removeBlocker")).toHaveBeenCalledWith({ taskId: "t1", blockerId: "t3" });
+  });
+
+  it("adds a link with a title, removes one, and opens one outside the app", () => {
+    render(<TaskPage taskId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "링크 추가" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "주소" }), {
+      target: { value: " https://github.com/zero-koo/zk-note/tree/main " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "추가" }));
+    expect(called("tasks:update")).toHaveBeenLastCalledWith({
+      taskId: "t1",
+      links: [
+        { url: "https://github.com/zero-koo/zk-note/pull/75", title: "세션 고침" },
+        { url: "https://github.com/zero-koo/zk-note/tree/main" },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "링크 빼기: PR #75" }));
+    expect(called("tasks:update")).toHaveBeenLastCalledWith({ taskId: "t1", links: [] });
+
+    fireEvent.click(within(property("링크")).getByRole("link"));
+    expect(openExternal).toHaveBeenCalledWith("https://github.com/zero-koo/zk-note/pull/75");
+  });
+
+  it("lists status changes and comments with who and when", () => {
+    render(<TaskPage taskId="t1" />);
+    const lines = within(screen.getByRole("list", { name: "타임라인" })).getAllByRole("listitem");
+
+    expect(lines[0].textContent).toBe("나상태를 할 일 → 진행 중으로 바꿈3시간 전");
+    expect(lines[1].textContent).toContain("나5분 전");
+    expect(lines[1].textContent).toContain("재현했다");
+    expect(lines[2].textContent).toContain("codex2분 전");
+    expect(within(lines[2]).queryByRole("button", { name: "댓글 지우기" })).toBeNull();
+  });
+
+  it("posts a comment on ⌘↵ and removes one of the 소유자's", async () => {
+    render(<TaskPage taskId="t1" />);
+    const box = screen.getByRole("textbox", { name: "댓글" });
+    fireEvent.change(box, { target: { value: "  리뷰 반영함  " } });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    expect(called("taskEvents:addComment")).toHaveBeenCalledWith({ taskId: "t1", body: "리뷰 반영함" });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect((box as HTMLTextAreaElement).value).toBe("");
+
+    fireEvent.click(screen.getByRole("button", { name: "댓글 지우기" }));
+    expect(called("taskEvents:removeComment")).toHaveBeenCalledWith({ eventId: "e2" });
+  });
+
+  it("renames the 태스크 when the title loses focus", () => {
+    render(<TaskPage taskId="t1" />);
+    const title = screen.getByRole("textbox", { name: "태스크 제목" });
+    fireEvent.change(title, { target: { value: "로그인 세션 고치기" } });
+    fireEvent.blur(title);
+
+    expect(called("tasks:update")).toHaveBeenCalledWith({ taskId: "t1", title: "로그인 세션 고치기" });
+  });
+});

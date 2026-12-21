@@ -1,0 +1,91 @@
+/**
+ * Choosing one 태스크 by title or #번호: a 선행 작업, a 상위, or the original
+ * of a 중복 (ADR-0018). It opens beside whatever asked for it.
+ */
+import { useState, type ReactElement, type RefObject } from "react";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { isClosed, type Status } from "../../../convex/taskStatus";
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../ui/command";
+import { Popover, PopoverContent } from "../ui/popover";
+import { StatusBox } from "./StatusMenu";
+
+export interface PickableTask {
+  _id: Id<"tasks">;
+  title: string;
+  number?: number;
+  status: Status;
+  projectId?: Id<"projects">;
+}
+
+/** Open ones first, the rest as the list has them; those matching `query` by title or 번호. */
+export function pickable<T extends PickableTask>(tasks: readonly T[], query: string): T[] {
+  const q = query.trim().toLowerCase();
+  const number = /^#?(\d+)$/.exec(q)?.[1];
+  const matches = (task: T) =>
+    q === "" || task.title.toLowerCase().includes(q) || (number !== undefined && String(task.number) === number);
+  return [...tasks.filter((t) => !isClosed(t.status)), ...tasks.filter((t) => isClosed(t.status))].filter(matches);
+}
+
+export function TaskPicker({
+  open,
+  onOpenChange,
+  anchor,
+  label,
+  tasks,
+  projectName,
+  onPick,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  anchor: RefObject<HTMLElement | null>;
+  /** What the picker is for, read out to assistive tech: "선행 작업 추가". */
+  label: string;
+  tasks: readonly PickableTask[];
+  projectName: (projectId: Id<"projects">) => string | undefined;
+  onPick: (taskId: Id<"tasks">) => void;
+}): ReactElement {
+  const [query, setQuery] = useState("");
+  const shown = pickable(tasks, query);
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        if (!next) setQuery("");
+      }}
+    >
+      <PopoverContent anchor={anchor} align="start" className="w-[380px] max-w-[calc(100vw-32px)]">
+        <Command label={label} shouldFilter={false} loop>
+          <CommandInput placeholder="제목이나 #번호로 찾기" value={query} onValueChange={setQuery} />
+          <CommandList>
+            <CommandEmpty>맞는 태스크가 없습니다</CommandEmpty>
+            {shown.map((task) => {
+              const project = task.projectId && projectName(task.projectId);
+              return (
+                <CommandItem
+                  key={task._id}
+                  value={task._id}
+                  onSelect={() => {
+                    onOpenChange(false);
+                    setQuery("");
+                    onPick(task._id);
+                  }}
+                >
+                  <StatusBox status={task.status} size="sm" />
+                  {task.number !== undefined && (
+                    <span className="shrink-0 text-[13px] tabular-nums text-subtle">#{task.number}</span>
+                  )}
+                  <span className={`min-w-0 flex-1 truncate ${isClosed(task.status) ? "text-subtle" : ""}`}>
+                    {task.title}
+                  </span>
+                  {project && <span className="max-w-[100px] shrink-0 truncate text-[12px] text-subtle">{project}</span>}
+                </CommandItem>
+              );
+            })}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}

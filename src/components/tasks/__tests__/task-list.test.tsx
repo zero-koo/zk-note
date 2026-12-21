@@ -28,10 +28,25 @@ vi.mock("convex/react", async (importOriginal) => ({
   useConvex: vi.fn(),
 }));
 
+const navigate = vi.fn();
+
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, params, children }: { to: string; params?: { noteId: string }; children: React.ReactNode }) => (
-    <a href={params ? to.replace("$noteId", params.noteId) : to}>{children}</a>
+  Link: ({
+    to,
+    params = {},
+    children,
+    ...rest
+  }: {
+    to: string;
+    params?: Record<string, string>;
+    children: React.ReactNode;
+    "aria-label"?: string;
+  }) => (
+    <a href={to.replace(/\$(\w+)/g, (_, key: string) => params[key])} aria-label={rest["aria-label"]}>
+      {children}
+    </a>
   ),
+  useNavigate: () => navigate,
 }));
 
 const headless = new HeadlessEditor({ extensions: noteExtensions(), content: "" });
@@ -454,6 +469,17 @@ describe("<TaskList />", () => {
     fireEvent.click(screen.getByRole("button", { name: /완료/, expanded: false }));
     const closed = screen.getByRole("list", { name: "완료" });
     expect(within(closed).getByText("중복")).toBeTruthy();
+  });
+
+  it("opens a 태스크's page from its 번호, its open link and its menu", async () => {
+    others = [task("t2", "로그인 고치기", "todo", 2, { number: 12 })];
+    render(<TaskList />);
+
+    expect(screen.getByRole("link", { name: "#12" }).getAttribute("href")).toBe("/tasks/t2");
+    expect(screen.getByRole("link", { name: "장보기 열기" }).getAttribute("href")).toBe("/tasks/t1");
+    fireEvent.click(screen.getByRole("button", { name: "장보기 메뉴" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "열기" }));
+    expect(navigate).toHaveBeenCalledWith({ to: "/tasks/$taskId", params: { taskId: "t1" } });
   });
 
   it("is not 막힘 once every 선행 작업 is closed", () => {

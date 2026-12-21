@@ -101,13 +101,13 @@ describe("SearchPalette", () => {
     });
   });
 
-  it("opens a 태스크 that is in no 노트 in the 태스크 목록", () => {
+  it("opens a 태스크 that is in no 노트 on its own page", () => {
     open();
     type("보고");
     key("ArrowUp");
     key("Enter");
 
-    expect(navigate).toHaveBeenCalledWith({ to: "/tasks", hash: "task-t-alone" });
+    expect(navigate).toHaveBeenCalledWith({ to: "/tasks/$taskId", params: { taskId: "t-alone" } });
   });
 
   it("says so when nothing matches", () => {

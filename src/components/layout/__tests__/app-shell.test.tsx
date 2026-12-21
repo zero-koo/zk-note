@@ -138,6 +138,19 @@ describe("AppShell", () => {
     expect(panel()).toBeNull();
   });
 
+  it("names a 태스크 page by its 번호 and title under 태스크, with no right panel", () => {
+    pathname = "/tasks/t-12";
+    vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
+      if (args === "skip") return undefined;
+      if (getFunctionName(ref) === "tasks:get") return { task: { _id: "t-12", number: 12, title: "로그인 고치기" } };
+      return DATA[getFunctionName(ref)];
+    }) as never);
+    shell();
+
+    expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe("태스크/#12 로그인 고치기");
+    expect(panel()).toBeNull();
+  });
+
   it("has no right panel, and no toggle for one, on the 태스크 목록", () => {
     pathname = "/tasks";
     shell();

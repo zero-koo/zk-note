@@ -7,7 +7,7 @@
  */
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { localDate } from "~/lib/local-date";
@@ -375,6 +375,7 @@ function TaskRow({
   const sendTask = useSendTask();
   const setTaskStatus = useSetTaskStatus();
   const trashTask = useTrashTask();
+  const navigate = useNavigate();
   const convex = useConvex();
   const [editing, setEditing] = useState(false);
   /** How many 노트 have a checkbox for this 태스크, while asking before it goes to the 휴지통. */
@@ -400,6 +401,10 @@ function TaskRow({
     <>
       <StatusRadioItems status={task.status} onChange={setStatus} />
       <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => void navigate({ to: "/tasks/$taskId", params: { taskId: task._id } })}>
+        <Icon name="arrowUpRight" size={14} className="text-muted" />
+        열기
+      </DropdownMenuItem>
       <DropdownMenuItem onClick={() => setEditing(true)}>
         <Icon name="pencil" size={14} className="text-muted" />
         제목 고치기
@@ -415,7 +420,7 @@ function TaskRow({
   return (
     <li data-task-id={task._id} data-status={task.status} className="border-t first:border-t-0">
       <ContextMenu>
-        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px] items-center gap-[10px] px-[10px] hover:bg-hover/40 mobile:h-auto mobile:grid-cols-[20px_18px_minmax(0,1fr)_auto_22px] mobile:gap-x-[8px] mobile:gap-y-[2px] mobile:px-[12px] mobile:py-[8px]">
+        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px_22px] items-center gap-[10px] px-[10px] hover:bg-hover/40 mobile:h-auto mobile:grid-cols-[20px_18px_minmax(0,1fr)_auto_22px_22px] mobile:gap-x-[8px] mobile:gap-y-[2px] mobile:px-[12px] mobile:py-[8px]">
           <button
             type="button"
             aria-label={`${task.title} 상세`}
@@ -441,7 +446,14 @@ function TaskRow({
           </button>
           <div className="flex min-w-0 items-center gap-[8px] mobile:row-start-1 mobile:flex-wrap mobile:gap-y-[2px]">
             {task.number !== undefined && (
-              <span className="shrink-0 text-[13px] tabular-nums text-subtle">#{task.number}</span>
+              <Link
+                to="/tasks/$taskId"
+                params={{ taskId: task._id }}
+                title="태스크 화면 열기"
+                className={`shrink-0 rounded-sm text-[13px] tabular-nums text-subtle hover:text-foreground hover:underline ${FOCUS_RING}`}
+              >
+                #{task.number}
+              </Link>
             )}
             {editing ? (
               <input
@@ -478,13 +490,13 @@ function TaskRow({
             <Link
               to="/notes/$noteId"
               params={{ noteId: source.noteId }}
-              className={`flex h-[22px] max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground mobile:col-start-3 mobile:col-end-6 mobile:row-start-2 mobile:justify-self-start ${FOCUS_RING}`}
+              className={`flex h-[22px] max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground mobile:col-start-3 mobile:col-end-7 mobile:row-start-2 mobile:justify-self-start ${FOCUS_RING}`}
             >
               <Icon name={source.daily ? "calendar" : "file"} size={14} className="text-subtle" />
               <span className="truncate">{source.title}</span>
             </Link>
           ) : (
-            <span className="px-[6px] text-[12px] text-subtle mobile:col-start-3 mobile:col-end-6 mobile:row-start-2 mobile:px-0">{source === null && "노트 없음"}</span>
+            <span className="px-[6px] text-[12px] text-subtle mobile:col-start-3 mobile:col-end-7 mobile:row-start-2 mobile:px-0">{source === null && "노트 없음"}</span>
           )}
           <span className="justify-self-end text-[12px] tabular-nums mobile:col-start-4 mobile:row-start-1">
             {task.dueDate &&
@@ -496,6 +508,15 @@ function TaskRow({
                 </span>
               ))}
           </span>
+          <Link
+            to="/tasks/$taskId"
+            params={{ taskId: task._id }}
+            aria-label={`${task.title} 열기`}
+            title="태스크 화면 열기"
+            className={`${ROW_MENU_TRIGGER} mobile:row-start-1`}
+          >
+            <Icon name="arrowUpRight" size={14} />
+          </Link>
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`${task.title} 메뉴`}

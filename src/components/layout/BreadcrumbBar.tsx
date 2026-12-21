@@ -124,6 +124,8 @@ function useCrumbs(screen: Screen): Crumbs {
   const isNote = screen.kind === "note";
   const tree = useQuery(api.tree.get, isNote ? {} : "skip");
   const days = useQuery(api.dailyNotes.list, isNote ? {} : "skip");
+  // The 태스크 page asks the same, so this shares its subscription.
+  const task = useQuery(api.tasks.get, screen.kind === "task" ? { taskId: screen.taskId } : "skip");
 
   switch (screen.kind) {
     case "note": {
@@ -144,6 +146,11 @@ function useCrumbs(screen: Screen): Crumbs {
       return { parent: "태스크", current: "전체 목록" };
     case "trash":
       return { parent: "태스크", current: "휴지통" };
+    case "task": {
+      if (!task) return { parent: "태스크", current: "" };
+      const { number, title } = task.task;
+      return { parent: "태스크", current: number === undefined ? title : `#${number} ${title}` };
+    }
     case "calendar":
       return { current: "캘린더" };
     case "other":
