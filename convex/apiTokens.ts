@@ -15,7 +15,7 @@ export const list = ownerQuery({
   handler: async (ctx) => {
     const tokens = await ctx.db
       .query("apiTokens")
-      .withIndex("by_user", (q) => q.eq("userId", ctx.owner._id))
+      .withIndex("by_name", (q) => q.eq("userId", ctx.owner._id))
       .take(LIST_LIMIT);
     return tokens.map(({ _id, _creationTime, name }) => ({ _id, _creationTime, name }));
   },
@@ -31,7 +31,7 @@ export const create = ownerMutation({
     if (!isTokenHash(args.hash)) throw new Error("Not a token hash");
     const taken = await ctx.db
       .query("apiTokens")
-      .withIndex("by_user", (q) => q.eq("userId", ctx.owner._id).eq("name", name))
+      .withIndex("by_name", (q) => q.eq("userId", ctx.owner._id).eq("name", name))
       .first();
     if (taken !== null) throw new Error(`A token named ${name} already exists`);
     return await ctx.db.insert("apiTokens", { userId: ctx.owner._id, name, hash: args.hash });

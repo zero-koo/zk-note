@@ -202,6 +202,14 @@ describe("MCP tools", () => {
     ]);
   });
 
+  it("reads a detail still stored in markdown as it is", async () => {
+    const { t, me, tool } = await agent();
+    const taskId = await seedTask(t, me, "옛 태스크");
+    await t.run(async (ctx) => await ctx.db.patch(taskId, { detail: "- 옛 상세\n- 둘째" }));
+
+    expect(await tool("get_task", { task: taskId })).toMatchObject({ detail: "- 옛 상세\n- 둘째" });
+  });
+
   it("puts a status change and a comment on the timeline under the token's name", async () => {
     const { asMe, tool } = await agent();
     const { id } = await tool("create_task", { title: "리뷰할 일" });

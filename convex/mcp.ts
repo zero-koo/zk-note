@@ -77,7 +77,8 @@ const TOOLS: Tool[] = [
     args: findTasksArgs,
     description:
       "Find tasks, leaving out those in the trash. With a query, by relevance; within a project, newest number first; " +
-      "otherwise newest first. Returns summaries; use get_task for detail, links and the timeline.",
+      `otherwise newest first. A query or a project looks at its best or newest ${LIST_LIMIT} tasks before the ` +
+      "status and kind filters. Returns summaries; use get_task for detail, links and the timeline.",
     describe: {
       query: "Words in the title.",
       status: "One status or several. Overrides includeClosed.",
@@ -306,7 +307,7 @@ function schemaOf(validator: Validator<unknown, "required" | "optional", string>
         : { anyOf: members.map(schemaOf) };
     }
     default:
-      return {};
+      throw new Error(`No JSON Schema for a ${validator.kind} argument`);
   }
 }
 
@@ -363,6 +364,6 @@ function valueProblem(validator: Validator<unknown, "required" | "optional", str
       return `${path} must be ${JSON.stringify(schemaOf(validator))}`;
     }
     default:
-      return null;
+      throw new Error(`No check for a ${validator.kind} argument`);
   }
 }

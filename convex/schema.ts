@@ -220,7 +220,7 @@ export default defineSchema({
     name: v.string(),
     hash: v.string(),
   })
-    .index("by_user", ["userId", "name"])
+    .index("by_name", ["userId", "name"])
     .index("by_hash", ["hash"]),
 
   attachments: defineTable({
