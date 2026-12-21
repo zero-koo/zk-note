@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
@@ -21,6 +21,7 @@ import { useSendTask } from "../drafts/DraftsProvider";
 import { showFolded } from "~/lib/editor/task-fold";
 import { showInProgress } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { useCachedQuery } from "~/lib/query-cache";
 import {
   checkboxes,
   planTaskSync,
@@ -49,7 +50,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   // Serialized so an edit that keeps the same ids does not restart the query.
   const [idKey, setIdKey] = useState("[]");
   const ids = useMemo(() => JSON.parse(idKey) as string[], [idKey]);
-  const answer = useQuery(api.tasks.lookup, ids.length > 0 ? { taskIds: ids } : "skip");
+  const answer = useCachedQuery(api.tasks.lookup, ids.length > 0 ? { taskIds: ids } : "skip");
   const codec = useMemo(() => (editor ? detailCodec(editor) : null), [editor]);
   const known = useMemo(
     () =>
