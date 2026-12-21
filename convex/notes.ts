@@ -19,7 +19,14 @@ import {
   ownerMutation,
   ownerQuery,
 } from "./owner";
-import { LINK_PICKER_LIMIT, LIST_LIMIT, NOTE_TASK_LIMIT, SEARCH_LIMIT } from "./limits";
+import {
+  LINK_PICKER_LIMIT,
+  LIST_LIMIT,
+  NOTE_ATTACHMENT_LIMIT,
+  NOTE_TASK_LIMIT,
+  SEARCH_LIMIT,
+} from "./limits";
+import { removeAttachment } from "./attachments";
 import {
   BODY_MAX_BYTES,
   EMPTY_DOC,
@@ -318,7 +325,8 @@ export const backlinks = ownerQuery({
 
 /**
  * Delete a 노트 by ID. Its 태스크 outlive it (CONTEXT.md, ADR-0012): they
- * stay, and only stop pointing at the 노트.
+ * stay, and only stop pointing at the 노트. Its 첨부 go with it, stored
+ * files included.
  */
 export const remove = ownerMutation({
   args: { noteId: v.id("notes") },
@@ -331,6 +339,14 @@ export const remove = ownerMutation({
     if (tasks.length > NOTE_TASK_LIMIT) {
       throw new Error("Note has too many tasks to delete at once");
     }
+    const attachments = await ctx.db
+      .query("attachments")
+      .withIndex("by_note", (q) => q.eq("noteId", note._id))
+      .take(NOTE_ATTACHMENT_LIMIT + 1);
+    if (attachments.length > NOTE_ATTACHMENT_LIMIT) {
+      throw new Error("Note has too many attachments to delete at once");
+    }
+    for (const attachment of attachments) await removeAttachment(ctx, attachment);
     for (const task of tasks) {
       await ctx.db.patch(task._id, { linkedNoteId: undefined });
     }
