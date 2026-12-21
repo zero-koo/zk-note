@@ -135,6 +135,17 @@ export default defineSchema({
     .index("by_note", ["noteId"])
     .index("by_task", ["taskId"]),
 
+  // One per pair of body and 첨부 it shows, matched to the body on every
+  // save like `noteTaskRefs`. A body is a 노트's or a 태스크's detail, so
+  // several can share one 첨부, which lives while any of them shows it (ADR-0019).
+  attachmentRefs: defineTable({
+    userId: v.id("users"),
+    holderId: v.union(v.id("notes"), v.id("tasks")),
+    attachmentId: v.id("attachments"),
+  })
+    .index("by_holder", ["holderId"])
+    .index("by_attachment", ["attachmentId"]),
+
   tasks: defineTable({
     userId: v.id("users"),
     title: v.string(),
@@ -225,13 +236,16 @@ export default defineSchema({
 
   attachments: defineTable({
     userId: v.id("users"),
-    noteId: v.id("notes"),
+    noteId: v.id("notes"), // the 노트 it was uploaded into
     storageId: v.id("_storage"), // Convex File Storage
     fileName: v.string(),
     mimeType: v.string(),
     size: v.number(),
+    // Set while no body refers to the 첨부, from when the last one stopped.
+    // Purged a while after (ADR-0019).
+    orphanedAt: v.optional(v.number()),
   })
-    .index("by_note", ["noteId"])
+    .index("by_orphaned_at", ["orphanedAt"])
     // Stored files carry no 소유자 of their own — the attachment record is the
     // only thing that says who a file belongs to. This index lets a create
     // refuse a storageId another 소유자 has already claimed (ADR-0002).

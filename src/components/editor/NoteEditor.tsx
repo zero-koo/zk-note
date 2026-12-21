@@ -108,7 +108,6 @@ function LoadedNoteEditor({
   const saveBody = useMutation(api.notes.saveBody);
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
-  const removeAttachment = useMutation(api.attachments.remove);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const [status, setStatus] = useState<AutosaveStatus>("saved");
   // Read outside renders: whether a body from elsewhere may replace this one.
@@ -180,7 +179,6 @@ function LoadedNoteEditor({
             size: file.size,
           });
         },
-        discard: (attachmentId) => void removeAttachment({ attachmentId: attachmentId as Id<"attachments"> }),
         onUploadError: (file) => setUploadFailed(file.name),
       },
     }),

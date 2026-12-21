@@ -50,8 +50,8 @@
   규칙은 예외에서 무너지므로 이 둘은 코드에 명시적으로 남긴다.
 
   > 2026-12-21 이후 내부 함수만 둔 파일이 예외에 더해졌다. 한 번 돌리는 백필
-  > (`backfillNoteLinks.ts`, `backfillNoteTaskRefs.ts`)과 예약 작업(`crons.ts` 의 휴지통 비우기,
-  > ADR-0017)이다. 대시보드나 스케줄러가 부르므로 호출자가 없고, 한 소유자가 아니라 모든 소유자의
+  > (`backfillNoteLinks.ts`, `backfillNoteTaskRefs.ts`, `backfillAttachmentRefs.ts`)과 예약 작업
+  > (`crons.ts` 의 휴지통 비우기 ADR-0017, 고아 첨부 정리 ADR-0019)이다. 대시보드나 스케줄러가 부르므로 호출자가 없고, 한 소유자가 아니라 모든 소유자의
   > 문서를 다룬다. 내부 함수는 클라이언트에서 부를 수 없어 래퍼가 막을 경로가 없다.
   > `convex/owner.test.ts` 의 감사 목록이 이 파일들을 이름으로 적는다.
   >

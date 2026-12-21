@@ -22,11 +22,10 @@ import {
 import {
   LINK_PICKER_LIMIT,
   LIST_LIMIT,
-  NOTE_ATTACHMENT_LIMIT,
   NOTE_TASK_LIMIT,
   SEARCH_LIMIT,
 } from "./limits";
-import { removeAttachment } from "./attachments";
+import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
 import {
   BODY_MAX_BYTES,
   EMPTY_DOC,
@@ -169,7 +168,8 @@ const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
  * answered as saved: a save replayed after it landed.
  *
  * The search text, `linkedNoteIds`, the `noteLinks` rows behind
- * backlinks and the `noteTaskRefs` rows are derived here from the document.
+ * backlinks, the `noteTaskRefs` rows and the `attachmentRefs` rows are
+ * derived here from the document.
  * Links to anything that is not one of the 소유자's 노트 are left out.
  */
 export const saveBody = ownerMutation({
@@ -240,6 +240,7 @@ async function writeBody(
 
   const linked = await indexLinks(ctx, noteId, parsed);
   await indexTaskRefs(ctx, noteId, parsed);
+  await indexAttachmentRefs(ctx, noteId, parsed);
 
   const version = (body?.version ?? 0) + 1;
   if (body === null) {
@@ -354,8 +355,8 @@ export const backlinks = ownerQuery({
 
 /**
  * Delete a 노트 by ID. Its 태스크 outlive it (CONTEXT.md, ADR-0012): they
- * stay, and only stop pointing at the 노트. Its 첨부 go with it, stored
- * files included.
+ * stay, and only stop pointing at the 노트. A 첨부 no other body shows
+ * is orphaned, and purged later with its stored file (ADR-0019).
  */
 export const remove = ownerMutation({
   args: { noteId: v.id("notes") },
@@ -368,19 +369,12 @@ export const remove = ownerMutation({
     if (tasks.length > NOTE_TASK_LIMIT) {
       throw new Error("Note has too many tasks to delete at once");
     }
-    const attachments = await ctx.db
-      .query("attachments")
-      .withIndex("by_note", (q) => q.eq("noteId", note._id))
-      .take(NOTE_ATTACHMENT_LIMIT + 1);
-    if (attachments.length > NOTE_ATTACHMENT_LIMIT) {
-      throw new Error("Note has too many attachments to delete at once");
-    }
-    for (const attachment of attachments) await removeAttachment(ctx, attachment);
     for (const task of tasks) {
       await ctx.db.patch(task._id, { linkedNoteId: undefined });
     }
     await indexLinks(ctx, note._id, parseDoc(EMPTY_DOC));
     await indexTaskRefs(ctx, note._id, parseDoc(EMPTY_DOC));
+    await dropAttachmentRefs(ctx, note._id);
     const body = await bodyOf(ctx, note._id);
     if (body !== null) await ctx.db.delete(body._id);
     await ctx.db.delete(note._id);

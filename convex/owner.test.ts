@@ -167,12 +167,14 @@ describe("the wrapper is structural, not a convention", () => {
 
     // The backfills are one-off internal migrations (#49, ADR-0017), run from
     // the CLI with no caller to resolve; each is deleted once it has run.
-    // crons.ts holds the scheduled 휴지통 purge, which has no caller either.
+    // crons.ts holds the scheduled purges of the 휴지통 and of 첨부 no body
+    // shows (ADR-0019), which have no caller either.
     // mcp.ts is the agents' HTTP route (ADR-0020): it resolves no 소유자
     // itself, and every read and write it makes goes through an
     // agentQuery/agentMutation that resolves one from the API 토큰.
     expect(bypassing.sort()).toEqual([
       "./auth.ts",
+      "./backfillAttachmentRefs.ts",
       "./backfillNoteLinks.ts",
       "./backfillNoteTaskRefs.ts",
       "./backfillTaskParents.ts",
@@ -237,6 +239,7 @@ describe("the wrapper is structural, not a convention", () => {
       // authRedirect.ts declares no functions — it is the pure redirect
       // whitelist auth.ts hands to Convex Auth (ADR-0004, issue #5).
       "./authRedirect.ts",
+      "./backfillAttachmentRefs.ts",
       "./backfillNoteLinks.ts",
       "./backfillNoteTaskRefs.ts",
       "./backfillTaskParents.ts",

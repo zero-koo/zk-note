@@ -2,32 +2,36 @@
 //
 // Every function here is declared with the 소유자 wrapper (ADR-0002), so the
 // owner is already resolved when a handler body starts. Attachments are
-// reached through `getOwned`, which also covers the 노트 an attachment hangs
-// off — handed in as an argument on create and on listByNote.
+// reached through `findOwned`, and the 노트 an upload goes into is checked
+// on create.
 //
 // Attachment handling using Convex File Storage.
 // Upload flow:
 //   1. Client calls generateUploadUrl() to get a short-lived upload URL.
 //   2. Client POSTs the file to that URL (returns a storageId).
 //   3. Client calls create() with the storageId + metadata.
+//
+// A 첨부 lives while a body shows it (ADR-0019). Bodies hold only its id
+// (ADR-0014): a 노트's body or a 태스크's detail, any number of them. Each
+// save matches `attachmentRefs` to the body. A 첨부 no body shows is marked
+// `orphanedAt`, and the purge in `crons.ts` deletes it and its file once
+// `ORPHAN_RETENTION_MS` has passed with nothing showing it again.
 
 import { v } from "convex/values";
-import { findOwned, getOwned, ownerMutation, ownerQuery } from "./owner";
+import { findOwned, getOwned, ownerMutation, ownerQuery, type OwnerMutationCtx } from "./owner";
 import type { MutationCtx } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
-import { ATTACHMENT_LIMIT } from "./limits";
+import type { Doc, Id } from "./_generated/dataModel";
+import { type DocNode, docAttachmentIds } from "./noteDoc";
 
-/** List all 첨부 for a given 노트. */
-export const listByNote = ownerQuery({
-  args: { noteId: v.id("notes") },
-  handler: async (ctx, args) => {
-    const note = await getOwned(ctx, "notes", args.noteId);
-    return await ctx.db
-      .query("attachments")
-      .withIndex("by_note", (q) => q.eq("noteId", note._id))
-      .take(ATTACHMENT_LIMIT);
-  },
-});
+/**
+ * How long a 첨부 no body shows is kept before it is purged. ⌘Z, a draft
+ * left on a device (ADR-0015) or a 충돌 사본 can show it again meanwhile.
+ * As long as the 휴지통 keeps a 태스크 (ADR-0017).
+ */
+export const ORPHAN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** A body that can show 첨부: a 노트's, or a 태스크's detail. */
+export type AttachmentHolder = Id<"notes"> | Id<"tasks">;
 
 /**
  * What a 노트 body needs to show one 첨부, or null when it is gone or not the
@@ -74,9 +78,9 @@ export const create = ownerMutation({
     // The stored file is a reference argument too. Files have no 소유자 field,
     // so the attachment record pointing at one is what establishes who it
     // belongs to: refuse a file already claimed. Otherwise a 소유자 could hang
-    // someone else's file off their own 노트 and then delete it through
-    // `remove` below — and two records of one 소유자 sharing a file would lose
-    // it to the first `remove`.
+    // someone else's file off their own 노트 and leave it to be purged with
+    // their own 첨부 — and two records of one 소유자 sharing a file would lose
+    // it to the first purge.
     //
     // Residual gap: a file uploaded but not yet attached is claimed by nobody,
     // so this cannot catch it. Closing that needs an owner recorded at upload
@@ -97,22 +101,81 @@ export const create = ownerMutation({
       fileName: args.fileName,
       mimeType: args.mimeType,
       size: args.size,
+      // No body shows it until the one it was uploaded into is saved.
+      orphanedAt: Date.now(),
     });
   },
 });
 
 /**
- * Delete a 첨부 record and its stored file.
+ * Match the `attachmentRefs` rows of `holderId` to the 첨부 blocks in `doc`:
+ * one per 첨부 of the 소유자 it shows. A 첨부 it starts showing is no longer
+ * orphaned. One it stops showing that no other body shows becomes orphaned.
  */
-export const remove = ownerMutation({
-  args: { attachmentId: v.id("attachments") },
-  handler: async (ctx, args) => {
-    await removeAttachment(ctx, await getOwned(ctx, "attachments", args.attachmentId));
-  },
-});
+export async function indexAttachmentRefs(
+  ctx: Pick<OwnerMutationCtx, "db" | "owner">,
+  holderId: AttachmentHolder,
+  doc: DocNode,
+): Promise<void> {
+  const wanted = new Set<Id<"attachments">>();
+  for (const id of docAttachmentIds(doc)) {
+    const attachment = await findOwned(ctx, "attachments", id);
+    if (attachment === null) continue;
+    wanted.add(attachment._id);
+    if (attachment.orphanedAt !== undefined) {
+      await ctx.db.patch(attachment._id, { orphanedAt: undefined });
+    }
+  }
+  await matchRefs(ctx.db, holderId, wanted, ctx.owner._id);
+}
 
-/** A record alone would leave its file behind with nothing pointing at it. */
-export async function removeAttachment(ctx: MutationCtx, attachment: Doc<"attachments">): Promise<void> {
+/** Forget every 첨부 a body showed, for a body that is going away. */
+export async function dropAttachmentRefs(ctx: Pick<MutationCtx, "db">, holderId: AttachmentHolder): Promise<void> {
+  await matchRefs(ctx.db, holderId, new Set(), null);
+}
+
+/**
+ * Leave `holderId` with exactly one row per 첨부 in `shown`, all of them
+ * `userId`'s. A 첨부 that loses its last row is orphaned.
+ */
+async function matchRefs(
+  db: MutationCtx["db"],
+  holderId: AttachmentHolder,
+  shown: ReadonlySet<Id<"attachments">>,
+  userId: Id<"users"> | null,
+): Promise<void> {
+  const missing = new Set(shown);
+  // Bounded by the 첨부 one body can hold.
+  const rows = await db
+    .query("attachmentRefs")
+    .withIndex("by_holder", (q) => q.eq("holderId", holderId))
+    .collect();
+  for (const row of rows) {
+    if (missing.delete(row.attachmentId)) continue;
+    await db.delete(row._id);
+    await orphanIfUnshown(db, row.attachmentId);
+  }
+  if (userId === null) return;
+  for (const attachmentId of missing) {
+    await db.insert("attachmentRefs", { userId, holderId, attachmentId });
+  }
+}
+
+/** Mark a 첨부 no body shows as orphaned, from now. One already marked keeps its time. */
+export async function orphanIfUnshown(db: MutationCtx["db"], attachmentId: Id<"attachments">): Promise<void> {
+  const ref = await db
+    .query("attachmentRefs")
+    .withIndex("by_attachment", (q) => q.eq("attachmentId", attachmentId))
+    .first();
+  if (ref !== null) return;
+  const attachment = await db.get(attachmentId);
+  if (attachment !== null && attachment.orphanedAt === undefined) {
+    await db.patch(attachmentId, { orphanedAt: Date.now() });
+  }
+}
+
+/** Delete an orphaned 첨부 for good, its stored file with it. */
+export async function purgeAttachment(ctx: MutationCtx, attachment: Doc<"attachments">): Promise<void> {
   await ctx.storage.delete(attachment.storageId);
   await ctx.db.delete(attachment._id);
 }

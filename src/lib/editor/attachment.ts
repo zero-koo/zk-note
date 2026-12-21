@@ -7,6 +7,8 @@
  * upload lands, a placeholder stands where it will go; it is a decoration,
  * not part of the document, so a body saved meanwhile holds nothing of it.
  * Edits made meanwhile move the placeholder along with the text around it.
+ * An upload that lands with nowhere to go is left alone: no body shows it,
+ * so it is purged like any 첨부 no body shows (ADR-0019).
  */
 
 import { Node, type NodeViewRenderer } from "@tiptap/core";
@@ -22,16 +24,11 @@ export interface AttachmentOptions {
   nodeView: NodeViewRenderer | null;
   /** Upload a file and make it an 첨부 of this 노트, answering its id. Absent where nothing can be attached. */
   upload: ((file: File) => Promise<string>) | null;
-  /**
-   * Delete an 첨부 whose upload landed with nowhere to go: the text around
-   * its placeholder was deleted, or the editor closed meanwhile.
-   */
-  discard: (attachmentId: string) => void;
   /** A file that could not be uploaded. Its placeholder is already gone. */
   onUploadError: (file: File) => void;
 }
 
-type Uploader = Pick<AttachmentOptions, "discard" | "onUploadError"> & {
+type Uploader = Pick<AttachmentOptions, "onUploadError"> & {
   upload: NonNullable<AttachmentOptions["upload"]>;
 };
 
@@ -51,7 +48,7 @@ export const Attachment = Node.create<AttachmentOptions>({
   draggable: true,
 
   addOptions() {
-    return { nodeView: null, upload: null, discard: () => {}, onUploadError: () => {} };
+    return { nodeView: null, upload: null, onUploadError: () => {} };
   },
 
   addAttributes() {
@@ -140,8 +137,8 @@ const UPLOADS = new PluginKey<DecorationSet>("attachmentUploads");
 
 type UploadMeta = { kind: "add"; id: object; at: number; name: string } | { kind: "remove"; id: object };
 
-const uploaderOf = ({ upload, discard, onUploadError }: AttachmentOptions): Uploader | null =>
-  upload && { upload, discard, onUploadError };
+const uploaderOf = ({ upload, onUploadError }: AttachmentOptions): Uploader | null =>
+  upload && { upload, onUploadError };
 
 function placeholder(name: string): HTMLElement {
   const el = document.createElement("div");
@@ -157,7 +154,7 @@ function placeholderAt(state: EditorState, id: object): number | null {
   return found.length > 0 ? found[0].from : null;
 }
 
-function startUpload(view: EditorView, file: File, at: number, { upload, discard, onUploadError }: Uploader): void {
+function startUpload(view: EditorView, file: File, at: number, { upload, onUploadError }: Uploader): void {
   const id = {};
   const remove: UploadMeta = { kind: "remove", id };
   view.dispatch(view.state.tr.setMeta(UPLOADS, { kind: "add", id, at, name: file.name } satisfies UploadMeta));
@@ -165,7 +162,6 @@ function startUpload(view: EditorView, file: File, at: number, { upload, discard
     (attachmentId) => {
       const pos = view.isDestroyed ? null : placeholderAt(view.state, id);
       if (pos === null) {
-        discard(attachmentId);
         if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(UPLOADS, remove));
         return;
       }

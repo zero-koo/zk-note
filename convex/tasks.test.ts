@@ -120,7 +120,10 @@ describe("tasks", () => {
 
   it("keeps a 태스크's detail folded until it is unfolded", async () => {
     const { asMe } = await setup();
-    const mine = await asMe.mutation(api.tasks.create, { title: "긴 태스크", detail: "상세" });
+    const mine = await asMe.mutation(api.tasks.create, {
+      title: "긴 태스크",
+      detail: JSON.stringify([{ type: "paragraph", content: [{ type: "text", text: "상세" }] }]),
+    });
     const folded = async () =>
       (await asMe.query(api.tasks.lookup, { taskIds: [mine] }))[0].task?.detailFolded;
 

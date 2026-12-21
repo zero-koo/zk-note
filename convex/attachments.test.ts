@@ -25,14 +25,6 @@ describe("attachments", () => {
     );
   });
 
-  it("refuses to list 첨부 on another 소유자's 노트", async () => {
-    const { asMe, theirs } = await setup();
-
-    await expect(
-      asMe.query(api.attachments.listByNote, { noteId: theirs.note }),
-    ).rejects.toThrow(/not found or not owned/i);
-  });
-
   it("refuses to attach to another 소유자's 노트", async () => {
     const { asMe, theirs } = await setup();
 
@@ -49,7 +41,7 @@ describe("attachments", () => {
 
   // The stored file is a reference handed in as an argument just like the 노트
   // is. Without this check a 소유자 can plant another 소유자's file on their own
-  // 노트 and then delete it through the ordinary remove path.
+  // 노트 and have it purged along with their own 첨부.
   it("refuses to attach another 소유자's stored file to my own 노트", async () => {
     const { asMe, theirs } = await setup();
     const myNote = (await asMe.mutation(api.notes.create, {
@@ -89,48 +81,6 @@ describe("attachments", () => {
     expect(stillStored).not.toBeNull();
   });
 
-  it("refuses to remove another 소유자's 첨부", async () => {
-    const { asMe, theirs } = await setup();
-
-    await expect(
-      asMe.mutation(api.attachments.remove, { attachmentId: theirs.attachment }),
-    ).rejects.toThrow(/not found or not owned/i);
-  });
-
-  it("leaves another 소유자's 첨부 untouched after a refused remove", async () => {
-    const { t, asMe, theirs } = await setup();
-
-    await expect(
-      asMe.mutation(api.attachments.remove, { attachmentId: theirs.attachment }),
-    ).rejects.toThrow();
-
-    const still = await t.run(async (ctx) => ctx.db.get(theirs.attachment));
-    expect(still).not.toBeNull();
-  });
-
-  it("attaches to my own 노트 and lists it back, with no userId argument", async () => {
-    const { t, asMe } = await setup();
-    const myNote = (await asMe.mutation(api.notes.create, {
-      title: "내 노트",
-    })) as Id<"notes">;
-    const storageId = await t.run(async (ctx) =>
-      ctx.storage.store(new Blob(["내 파일"])),
-    );
-
-    await asMe.mutation(api.attachments.create, {
-      noteId: myNote,
-      storageId,
-      fileName: "mine.png",
-      mimeType: "image/png",
-      size: 4,
-    });
-
-    const listed = await asMe.query(api.attachments.listByNote, {
-      noteId: myNote,
-    });
-    expect(listed.map((a) => a.fileName)).toEqual(["mine.png"]);
-  });
-
   it("shows my own 첨부 by id, with a URL to its file", async () => {
     const { t, asMe } = await setup();
     const myNote = (await asMe.mutation(api.notes.create, { title: "내 노트" })) as Id<"notes">;
@@ -153,42 +103,6 @@ describe("attachments", () => {
 
     expect(await asMe.query(api.attachments.get, { attachmentId: theirs.attachment })).toBeNull();
     expect(await asMe.query(api.attachments.get, { attachmentId: "not-an-id" })).toBeNull();
-  });
-
-  it("deletes the stored file along with the 첨부", async () => {
-    const { t, asMe } = await setup();
-    const myNote = (await asMe.mutation(api.notes.create, { title: "내 노트" })) as Id<"notes">;
-    const storageId = await t.run(async (ctx) => ctx.storage.store(new Blob(["그림"])));
-    const attachmentId = await asMe.mutation(api.attachments.create, {
-      noteId: myNote,
-      storageId,
-      fileName: "그림.png",
-      mimeType: "image/png",
-      size: 6,
-    });
-
-    await asMe.mutation(api.attachments.remove, { attachmentId });
-
-    expect(await t.run(async (ctx) => ctx.storage.getUrl(storageId))).toBeNull();
-    expect(await asMe.query(api.attachments.get, { attachmentId })).toBeNull();
-  });
-
-  it("deletes a 노트's 첨부 and their stored files with the 노트", async () => {
-    const { t, asMe } = await setup();
-    const myNote = (await asMe.mutation(api.notes.create, { title: "내 노트" })) as Id<"notes">;
-    const storageId = await t.run(async (ctx) => ctx.storage.store(new Blob(["그림"])));
-    const attachmentId = await asMe.mutation(api.attachments.create, {
-      noteId: myNote,
-      storageId,
-      fileName: "그림.png",
-      mimeType: "image/png",
-      size: 6,
-    });
-
-    await asMe.mutation(api.notes.remove, { noteId: myNote });
-
-    expect(await t.run(async (ctx) => ctx.db.get(attachmentId))).toBeNull();
-    expect(await t.run(async (ctx) => ctx.storage.getUrl(storageId))).toBeNull();
   });
 
   it("refuses a second 첨부 on a stored file I already attached", async () => {

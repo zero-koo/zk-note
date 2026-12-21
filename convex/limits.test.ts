@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { api } from "./_generated/api";
 import { twoOwners } from "./fixtures.test";
-import { ATTACHMENT_LIMIT, LIST_LIMIT, SEARCH_LIMIT } from "./limits";
+import { LIST_LIMIT, SEARCH_LIMIT } from "./limits";
 
 describe("list caps", () => {
   it("노트 목록은 LIST_LIMIT 에서 멈춘다", async () => {
@@ -91,29 +91,5 @@ describe("list caps", () => {
 
     const folders = await asMe.query(api.folders.list, {});
     expect(folders).toHaveLength(LIST_LIMIT);
-  });
-
-  it("첨부 목록은 ATTACHMENT_LIMIT 에서 멈춘다", async () => {
-    const { t, asMe } = await twoOwners();
-    const me = await asMe.query(api.auth.currentUser, {});
-    const noteId = await asMe.mutation(api.notes.create, {
-      title: "내 노트",
-    });
-    await t.run(async (ctx) => {
-      for (let i = 0; i < ATTACHMENT_LIMIT + 5; i++) {
-        const storageId = await ctx.storage.store(new Blob([`파일 ${i}`]));
-        await ctx.db.insert("attachments", {
-          userId: me!._id,
-          noteId,
-          storageId,
-          fileName: `파일 ${i}.png`,
-          mimeType: "image/png",
-          size: 4,
-        });
-      }
-    });
-
-    const attachments = await asMe.query(api.attachments.listByNote, { noteId });
-    expect(attachments).toHaveLength(ATTACHMENT_LIMIT);
   });
 });
