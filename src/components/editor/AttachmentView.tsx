@@ -3,14 +3,13 @@
  * with its name and size. The block holds only the 첨부's id, so the file and
  * its URL are looked up here each time it is shown (ADR-0014).
  *
- * Deleting it from the menu deletes the 첨부 and its stored file, not only
- * the block, so that delete is kept out of undo: undoing it would bring back
- * a block whose file is gone. A block that still names a missing 첨부 (one
- * deleted on another device, say) says so.
+ * Deleting it from the menu deletes the block, as Backspace would. The 첨부
+ * itself lives while any body shows it and is purged a while after none does
+ * (ADR-0019), so ⌘Z brings it back whole. A block that still names a missing
+ * 첨부 (one purged meanwhile, say) says so.
  */
 
 import type { ReactElement, ReactNode } from "react";
-import { useMutation } from "convex/react";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import { useCachedQuery } from "~/lib/query-cache";
@@ -28,7 +27,6 @@ import {
 export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): ReactElement {
   const { attachmentId } = node.attrs as AttachmentAttrs;
   const attachment = useCachedQuery(api.attachments.get, attachmentId ? { attachmentId } : "skip");
-  const remove = useMutation(api.attachments.remove);
   const platform = usePlatform();
 
   const open = attachment ? () => void platform.openExternal(attachment.url) : undefined;
@@ -51,10 +49,7 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
         <DropdownMenuItem
           onClick={() => {
             const at = getPos();
-            if (typeof at === "number") {
-              editor.view.dispatch(editor.state.tr.delete(at, at + node.nodeSize).setMeta("addToHistory", false));
-            }
-            if (attachment) void remove({ attachmentId: attachment._id });
+            if (typeof at === "number") editor.view.dispatch(editor.state.tr.delete(at, at + node.nodeSize));
           }}
         >
           <Icon name="trash" className="text-muted" />

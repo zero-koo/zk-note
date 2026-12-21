@@ -139,7 +139,6 @@ let openDaily: ReturnType<typeof vi.fn>;
 let openNote: Mock<(noteId: Id<"notes">) => void>;
 let generateUploadUrl: ReturnType<typeof vi.fn>;
 let createAttachment: ReturnType<typeof vi.fn>;
-let removeAttachment: ReturnType<typeof vi.fn>;
 
 interface Backend {
   /** linkTargets' answer: id → current title, null when deleted. */
@@ -257,7 +256,6 @@ beforeEach(() => {
   openNote = vi.fn();
   generateUploadUrl = vi.fn().mockResolvedValue("https://upload.example/u1");
   createAttachment = vi.fn().mockResolvedValue("att-new");
-  removeAttachment = vi.fn().mockResolvedValue(null);
   const mutations: Record<string, unknown> = {
     "notes:update": update,
     "notes:saveBody": saveBody,
@@ -268,7 +266,6 @@ beforeEach(() => {
     "dailyNotes:open": openDaily,
     "attachments:generateUploadUrl": generateUploadUrl,
     "attachments:create": createAttachment,
-    "attachments:remove": removeAttachment,
   };
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const mutation = mutations[getFunctionName(ref)];
@@ -1887,7 +1884,7 @@ describe("첨부 (issue #10)", () => {
     expect(screen.getByText("첨부를 찾을 수 없습니다")).toBeTruthy();
   });
 
-  it("deletes the 첨부 from its menu, saves the body without it, and does not undo into a missing file", async () => {
+  it("deletes the 첨부 block from its menu, saves the body without it, and brings it back whole on undo", async () => {
     serve(note(`<p>위</p>${block("pdf1")}`), { attachments: { pdf1: PDF_FILE } });
     renderWithPlatform();
     await screen.findByText("회의록.pdf");
@@ -1895,12 +1892,14 @@ describe("첨부 (issue #10)", () => {
     fireEvent.click(screen.getByRole("button", { name: "첨부 메뉴" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "첨부 삭제" }));
 
-    expect(removeAttachment).toHaveBeenCalledWith({ attachmentId: "pdf1" });
     await vi.waitFor(() => expect(saveBody).toHaveBeenCalled());
     expect(savedAttachmentIds()).toEqual([]);
+    expect(screen.queryByText("회의록.pdf")).toBeNull();
+
     const editor = await editorInstance();
     editor.commands.undo();
-    expect(JSON.stringify(editor.getJSON())).not.toContain("pdf1");
+    expect(await screen.findByText("회의록.pdf")).toBeTruthy();
+    await vi.waitFor(() => expect(savedAttachmentIds()).toEqual(["pdf1"]));
   });
 
   it("uploads a pasted image and saves the body holding the new 첨부's id, not a URL", async () => {
