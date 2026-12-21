@@ -377,6 +377,23 @@ describe("상위 태스크", () => {
     });
   });
 
+  it("makes this 태스크 the parent of each checkbox its saved detail holds, keeping parents already set", async () => {
+    const { t, asMe } = await twoOwners();
+    const [parent, child, other, owned] = await Promise.all(
+      ["부모", "완료 조건", "다른 부모", "이미 자식"].map((title) => asMe.mutation(api.tasks.create, { title })),
+    );
+    await asMe.mutation(api.tasks.update, { taskId: owned, parentId: other });
+
+    await asMe.mutation(api.tasks.update, { taskId: parent, detail: detailWith(child, owned, parent) });
+
+    expect((await read(t, child))?.parentId).toBe(parent);
+    expect((await read(t, owned))?.parentId).toBe(other);
+    expect((await read(t, parent))?.parentId).toBeUndefined();
+
+    await asMe.mutation(api.tasks.update, { taskId: parent, detail: detailWith() });
+    expect((await read(t, child))?.parentId).toBe(parent);
+  });
+
   it("answers null for another 소유자's 태스크, or an id that is not one", async () => {
     const { t, asMe, them } = await twoOwners();
     const theirs = await seedTask(t, them);

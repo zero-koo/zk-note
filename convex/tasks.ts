@@ -24,7 +24,7 @@ import {
   type OwnerMutationCtx,
 } from "./owner";
 import { LIST_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT } from "./limits";
-import { docTaskIds, parseDoc } from "./noteDoc";
+import { docTaskIds, parseDoc, type DocNode } from "./noteDoc";
 import { recordStatusChange } from "./taskEvents";
 import { closedReasonValidator, isClosed, statusValidator, taskKindValidator } from "./taskStatus";
 
@@ -274,6 +274,7 @@ export const update = ownerMutation({
     }
     if (args.links !== undefined) patch.links = checkLinks(args.links);
     await ctx.db.patch(task._id, patch);
+    if (args.detail !== undefined) await adoptDetailChildren(ctx, task, args.detail);
   },
 });
 
@@ -386,6 +387,44 @@ export async function checkParent(
     ancestor = ancestor.parentId === undefined ? null : await ctx.db.get(ancestor.parentId);
   }
   return parentId;
+}
+
+/**
+ * Give each 태스크 whose checkbox sits in `detail` this 태스크 as its
+ * 상위, when it has none (ADR-0018). A checkbox is a 하위 태스크 wherever its
+ * detail is edited, in a 노트 or on the 태스크 탭, so this runs on the save.
+ * One that would make a loop is skipped.
+ */
+export async function adoptDetailChildren(
+  ctx: { db: MutationCtx["db"]; owner: Owner },
+  parent: Doc<"tasks">,
+  detail: string,
+): Promise<number> {
+  let adopted = 0;
+  for (const id of detailTaskIds(detail)) {
+    const childId = ctx.db.normalizeId("tasks", id);
+    const child = childId && (await ctx.db.get(childId));
+    if (!child || child.userId !== ctx.owner._id || child.parentId !== undefined || child._id === parent._id) continue;
+    try {
+      await checkParent(ctx, child._id, parent._id);
+    } catch {
+      continue;
+    }
+    await ctx.db.patch(child._id, { parentId: parent._id });
+    adopted++;
+  }
+  return adopted;
+}
+
+/** The 태스크 a stored detail's checkboxes carry. A detail still in markdown (ADR-0012) has none to read. */
+function detailTaskIds(detail: string): string[] {
+  let blocks: unknown;
+  try {
+    blocks = JSON.parse(detail);
+  } catch {
+    return [];
+  }
+  return Array.isArray(blocks) ? docTaskIds({ type: "doc", content: blocks as DocNode[] }) : [];
 }
 
 type Link = { url: string; title?: string };
