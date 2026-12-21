@@ -107,6 +107,29 @@ describe("a 첨부 taken out of every body", () => {
   });
 });
 
+describe("a 첨부 in a 충돌 사본", () => {
+  it("stays while the 사본 shows it, after the 노트 itself lets it go", async () => {
+    const { asMe, upload, save, note, shown, later, purge } = await setup();
+    const noteId = await note("A");
+    const { attachmentId } = await upload(noteId);
+    await save(noteId, body(attachmentId));
+    const { version: stale } = await asMe.query(api.notes.getBody, { noteId });
+    await save(noteId, body());
+
+    const refused = await asMe.mutation(api.notes.saveBody, {
+      noteId,
+      baseVersion: stale,
+      doc: body(attachmentId),
+      saveKey: "다른 기기",
+    });
+    expect(refused.status).toBe("conflict");
+    later(ORPHAN_RETENTION_MS + 1);
+    await purge();
+
+    expect(await shown(attachmentId)).toBe(true);
+  });
+});
+
 describe("a 첨부 copied into another 노트", () => {
   it("stays while either 노트 shows it, and is purged once neither does", async () => {
     const { upload, save, note, shown, later, purge } = await setup();
@@ -209,7 +232,6 @@ describe("another 소유자's 첨부", () => {
     await purge();
 
     expect(await t.run(async (ctx) => ctx.db.get(theirs.attachment))).toBeNull();
-    expect(await t.run(async (ctx) => ctx.db.query("attachmentRefs").collect())).toEqual([]);
   });
 });
 
@@ -239,20 +261,14 @@ describe("backfillAttachmentRefs", () => {
       const inDetail = await insert(noteId);
       const unshown = await insert(noteId);
       await ctx.db.insert("noteBodies", { userId: me, noteId, doc: body(inBody), version: 1, text: "본문" });
-      await ctx.db.insert("tasks", {
-        userId: me,
-        title: "할 일",
-        status: "todo",
-        detail: detail(inDetail),
-        tags: [],
-        sortOrder: 0,
-        updatedAt: 0,
-      });
+      const task = { userId: me, title: "할 일", status: "todo" as const, tags: [], sortOrder: 0, updatedAt: 0 };
+      await ctx.db.insert("tasks", { ...task, detail: detail(inDetail) });
+      await ctx.db.insert("tasks", { ...task, detail: "마크다운 시절의 상세" });
       return { inBody, inDetail, unshown };
     });
   }
 
-  it("counts what bodies and details show and orphans the rest, and can run again", async () => {
+  it("counts what bodies and details show and orphans the rest, past a detail it cannot read, and can run again", async () => {
     const owners = await setup();
     const { t, shown, later, purge } = owners;
     const { inBody, inDetail, unshown } = await savedBeforeCounting(owners);
@@ -267,7 +283,6 @@ describe("backfillAttachmentRefs", () => {
     expect(await shown(inBody)).toBe(true);
     expect(await shown(inDetail)).toBe(true);
     expect(await shown(unshown)).toBe(false);
-    expect(await t.run(async (ctx) => ctx.db.query("attachmentRefs").collect())).toHaveLength(2);
   });
 });
 

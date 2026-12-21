@@ -4,7 +4,8 @@
 // then mark the 첨부 no body shows as orphaned (ADR-0019). Every later save
 // keeps the rows matched, so this file goes once it has run on every
 // deployment. It walks 노트 bodies, then 태스크 details, then 첨부, and
-// can run again from the start.
+// can run again from the start. A body that does not parse is skipped and
+// counted, so one bad row cannot stop the run; its 첨부 end up orphaned.
 //
 //   npx convex run backfillAttachmentRefs:run
 
@@ -13,7 +14,7 @@ import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { type AttachmentHolder, indexAttachmentRefs } from "./attachments";
+import { type AttachmentHolder, indexAttachmentRefs, orphanIfUnshown } from "./attachments";
 import { type DocNode, parseDetail, parseDoc } from "./noteDoc";
 
 const PAGE_SIZE = 50;
@@ -29,46 +30,41 @@ export const run = internalMutation({
   handler: async (ctx, args) => {
     const step: Step = args.step ?? "notes";
     const page = { cursor: args.cursor ?? null, numItems: PAGE_SIZE };
-    const { done, continueCursor } = await RUN_STEP[step](ctx, page);
+    const { done, continueCursor, skipped } = await RUN_STEP[step](ctx, page);
     const next = STEPS[STEPS.indexOf(step) + 1];
     if (!done) {
       await ctx.scheduler.runAfter(0, internal.backfillAttachmentRefs.run, { step, cursor: continueCursor });
     } else if (next !== undefined) {
       await ctx.scheduler.runAfter(0, internal.backfillAttachmentRefs.run, { step: next });
     }
-    return { step, done };
+    return { step, done, skipped };
   },
 });
 
 type Page = { cursor: string | null; numItems: number };
-type PageDone = { done: boolean; continueCursor: string };
+type PageDone = { done: boolean; continueCursor: string; skipped: number };
 
 const RUN_STEP: Record<Step, (ctx: MutationCtx, page: Page) => Promise<PageDone>> = {
   notes: async (ctx, page) => {
     const bodies = await ctx.db.query("noteBodies").paginate(page);
+    let skipped = 0;
     for (const body of bodies.page) {
-      await indexAs(ctx, body.userId, body.noteId, parseDoc(body.doc));
+      if (!(await indexAs(ctx, body.userId, body.noteId, () => parseDoc(body.doc)))) skipped++;
     }
-    return { done: bodies.isDone, continueCursor: bodies.continueCursor };
+    return { done: bodies.isDone, continueCursor: bodies.continueCursor, skipped };
   },
   tasks: async (ctx, page) => {
     const tasks = await ctx.db.query("tasks").paginate(page);
-    for (const task of tasks.page) {
-      if (task.detail !== undefined) await indexAs(ctx, task.userId, task._id, parseDetail(task.detail));
+    let skipped = 0;
+    for (const { detail, userId, _id } of tasks.page) {
+      if (detail !== undefined && !(await indexAs(ctx, userId, _id, () => parseDetail(detail)))) skipped++;
     }
-    return { done: tasks.isDone, continueCursor: tasks.continueCursor };
+    return { done: tasks.isDone, continueCursor: tasks.continueCursor, skipped };
   },
   orphans: async (ctx, page) => {
     const attachments = await ctx.db.query("attachments").paginate(page);
-    for (const attachment of attachments.page) {
-      if (attachment.orphanedAt !== undefined) continue;
-      const ref = await ctx.db
-        .query("attachmentRefs")
-        .withIndex("by_attachment", (q) => q.eq("attachmentId", attachment._id))
-        .first();
-      if (ref === null) await ctx.db.patch(attachment._id, { orphanedAt: Date.now() });
-    }
-    return { done: attachments.isDone, continueCursor: attachments.continueCursor };
+    for (const attachment of attachments.page) await orphanIfUnshown(ctx.db, attachment._id);
+    return { done: attachments.isDone, continueCursor: attachments.continueCursor, skipped: 0 };
   },
 };
 
@@ -76,8 +72,15 @@ async function indexAs(
   ctx: MutationCtx,
   userId: Id<"users">,
   holderId: AttachmentHolder,
-  doc: DocNode,
-): Promise<void> {
+  parse: () => DocNode,
+): Promise<boolean> {
+  let doc: DocNode;
+  try {
+    doc = parse();
+  } catch {
+    return false;
+  }
   const owner = await ctx.db.get(userId);
   if (owner !== null) await indexAttachmentRefs({ db: ctx.db, owner }, holderId, doc);
+  return true;
 }

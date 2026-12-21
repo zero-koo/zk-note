@@ -126,41 +126,52 @@ export async function indexAttachmentRefs(
       await ctx.db.patch(attachment._id, { orphanedAt: undefined });
     }
   }
-  for (const attachmentId of await unrefExcept(ctx, holderId, wanted)) {
-    await ctx.db.insert("attachmentRefs", { userId: ctx.owner._id, holderId, attachmentId });
-  }
+  await matchRefs(ctx.db, holderId, wanted, ctx.owner._id);
 }
 
 /** Forget every 첨부 a body showed, for a body that is going away. */
 export async function dropAttachmentRefs(ctx: Pick<MutationCtx, "db">, holderId: AttachmentHolder): Promise<void> {
-  await unrefExcept(ctx, holderId, new Set());
+  await matchRefs(ctx.db, holderId, new Set(), null);
 }
 
 /**
- * Delete the rows of `holderId` for 첨부 not in `keep`, orphaning a 첨부
- * left with none. Answers the 첨부 in `keep` that have no row yet.
+ * Leave `holderId` with exactly one row per 첨부 in `shown`, all of them
+ * `userId`'s. A 첨부 that loses its last row is orphaned.
  */
-async function unrefExcept(
-  ctx: Pick<MutationCtx, "db">,
+async function matchRefs(
+  db: MutationCtx["db"],
   holderId: AttachmentHolder,
-  keep: ReadonlySet<Id<"attachments">>,
-): Promise<Set<Id<"attachments">>> {
-  const missing = new Set(keep);
+  shown: ReadonlySet<Id<"attachments">>,
+  userId: Id<"users"> | null,
+): Promise<void> {
+  const missing = new Set(shown);
   // Bounded by the 첨부 one body can hold.
-  const rows = await ctx.db
+  const rows = await db
     .query("attachmentRefs")
     .withIndex("by_holder", (q) => q.eq("holderId", holderId))
     .collect();
   for (const row of rows) {
     if (missing.delete(row.attachmentId)) continue;
-    await ctx.db.delete(row._id);
-    const other = await ctx.db
-      .query("attachmentRefs")
-      .withIndex("by_attachment", (q) => q.eq("attachmentId", row.attachmentId))
-      .first();
-    if (other === null) await ctx.db.patch(row.attachmentId, { orphanedAt: Date.now() });
+    await db.delete(row._id);
+    await orphanIfUnshown(db, row.attachmentId);
   }
-  return missing;
+  if (userId === null) return;
+  for (const attachmentId of missing) {
+    await db.insert("attachmentRefs", { userId, holderId, attachmentId });
+  }
+}
+
+/** Mark a 첨부 no body shows as orphaned, from now. One already marked keeps its time. */
+export async function orphanIfUnshown(db: MutationCtx["db"], attachmentId: Id<"attachments">): Promise<void> {
+  const ref = await db
+    .query("attachmentRefs")
+    .withIndex("by_attachment", (q) => q.eq("attachmentId", attachmentId))
+    .first();
+  if (ref !== null) return;
+  const attachment = await db.get(attachmentId);
+  if (attachment !== null && attachment.orphanedAt === undefined) {
+    await db.patch(attachmentId, { orphanedAt: Date.now() });
+  }
 }
 
 /** Delete an orphaned 첨부 for good, its stored file with it. */

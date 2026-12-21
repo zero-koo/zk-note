@@ -9,8 +9,8 @@
 
 import type { Editor } from "@tiptap/core";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { DocNode } from "../../../convex/noteDoc";
-import { parseDetail, stripTasks } from "./task-refs";
+import { type DocNode, parseDetail } from "../../../convex/noteDoc";
+import { stripTasks } from "./task-refs";
 
 export interface DetailCodec {
   write(blocks: Fragment): string;
@@ -27,7 +27,7 @@ export function detailCodec(editor: Editor): DetailCodec {
       return JSON.stringify(kept.map((block) => stripTasks(block.toJSON() as DocNode)));
     },
     read(detail) {
-      return Fragment.fromJSON(editor.schema, parseDetail(detail));
+      return Fragment.fromJSON(editor.schema, parseDetail(detail).content);
     },
   };
 }

@@ -9,7 +9,7 @@
  * its blocks, a checkbox under it a reference too.
  */
 
-import type { DocNode } from "../../../convex/noteDoc";
+import { type DocNode, parseDetail } from "../../../convex/noteDoc";
 
 /** Attributes the editor sets while it works and never stores. */
 const WORKING_ATTRS = ["pendingKey", "filled"];
@@ -46,11 +46,6 @@ export interface TaskContent {
   detail?: string;
 }
 
-/** The blocks a stored detail holds. The empty detail holds none. */
-export function parseDetail(detail: string): DocNode[] {
-  return detail === "" ? [] : (JSON.parse(detail) as DocNode[]);
-}
-
 /**
  * `doc` with every referenced 태스크 shown: its title on the checkbox's
  * line, its done-ness on the box, its detail under it, filled the same way.
@@ -68,7 +63,7 @@ export function fillTasks(doc: DocNode, tasks: ReadonlyMap<string, TaskContent>)
         attrs: { ...node.attrs, checked: task.done },
         content: [
           { type: "paragraph", ...(task.title ? { content: [{ type: "text", text: task.title }] } : {}) },
-          ...parseDetail(task.detail ?? "").map((block) => fill(block, inside)),
+          ...(parseDetail(task.detail ?? "").content ?? []).map((block) => fill(block, inside)),
         ],
       };
     }
