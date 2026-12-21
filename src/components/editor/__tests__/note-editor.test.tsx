@@ -1163,6 +1163,25 @@ describe("태스크", () => {
     expect(saveBody).not.toHaveBeenCalled();
   });
 
+  it("draws 초안 and 리뷰 중 over an open box and 안 하기로 함 over a checked one", async () => {
+    serve(note(BODY));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    const box = () => root.querySelector('li[data-task-id="abc123"]')!;
+    const drawn = async (status: string) => {
+      serve(note(BODY), { tasks: { abc123: { title: "장보기", status: status as never } } });
+      view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      return [box().getAttribute("data-status"), box().getAttribute("data-checked")];
+    };
+
+    expect(await drawn("draft")).toEqual(["draft", "false"]);
+    expect(await drawn("in_review")).toEqual(["in_review", "false"]);
+    expect(await drawn("canceled")).toEqual(["canceled", "true"]);
+    expect(await drawn("todo")).toEqual([null, "false"]);
+    expect(saveBody).not.toHaveBeenCalled();
+  });
+
   it("shows the 태스크's status over a stale checkbox when the 노트 opens", async () => {
     serve(snapshotNote(BODY), { tasks: { abc123: { title: "장보기", status: "done" } } });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
@@ -1665,9 +1684,16 @@ describe("태스크 상태 (issue #69)", () => {
     fireEvent.contextMenu(checkbox(root));
 
     const items = await screen.findAllByRole("menuitemradio");
-    expect(items.map((item) => item.textContent)).toEqual(["할 일", expect.stringMatching(/^진행 중(⌘⇧↵|Ctrl\+Shift\+Enter)$/), "완료"]);
-    expect(items[0].getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(items[1]);
+    expect(items.map((item) => item.textContent)).toEqual([
+      "초안",
+      "할 일",
+      expect.stringMatching(/^진행 중(⌘⇧↵|Ctrl\+Shift\+Enter)$/),
+      "리뷰 중",
+      "완료",
+      "안 하기로 함",
+    ]);
+    expect(items[1].getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(items[2]);
 
     expect(setTaskStatus).toHaveBeenCalledWith({ taskId: "abc123", status: "in_progress" });
     await vi.waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
@@ -1685,7 +1711,7 @@ describe("태스크 상태 (issue #69)", () => {
     fireEvent.click(checkbox(root).querySelector("input")!);
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(await screen.findAllByRole("menuitemradio")).toHaveLength(3);
+    expect(await screen.findAllByRole("menuitemradio")).toHaveLength(6);
     expect(root.querySelector('li[data-task-id="abc123"]')!.getAttribute("data-checked")).toBe("false");
     expect(setTaskStatus).not.toHaveBeenCalled();
   });

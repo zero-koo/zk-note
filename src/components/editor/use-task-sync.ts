@@ -31,7 +31,7 @@ import {
   type Side,
   type KnownTask,
 } from "~/lib/editor/task-sync";
-import { isClosed } from "../../../convex/taskStatus";
+import { isClosed, type Status } from "../../../convex/taskStatus";
 
 /** How long typing must pause before a checkbox's text is sent as its title. */
 export const TASK_SYNC_DELAY_MS = 500;
@@ -195,7 +195,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
     if (!editor) return;
     const answered = answer ?? [];
     showTaskStates(editor, {
-      inProgress: answered.flatMap(({ taskId, task }) => (task?.status === "in_progress" ? [taskId] : [])),
+      statuses: answered.flatMap(({ taskId, task }) => (task ? [[taskId, task.status] as [string, Status]] : [])),
       deleted: answered.flatMap(({ taskId, task }) => (task?.deleted ? [taskId] : [])),
     });
   }, [editor, answer]);

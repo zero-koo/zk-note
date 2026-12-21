@@ -28,10 +28,25 @@ vi.mock("convex/react", async (importOriginal) => ({
   useConvex: vi.fn(),
 }));
 
+const navigate = vi.fn();
+
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, params, children }: { to: string; params?: { noteId: string }; children: React.ReactNode }) => (
-    <a href={params ? to.replace("$noteId", params.noteId) : to}>{children}</a>
+  Link: ({
+    to,
+    params = {},
+    children,
+    ...rest
+  }: {
+    to: string;
+    params?: Record<string, string>;
+    children: React.ReactNode;
+    "aria-label"?: string;
+  }) => (
+    <a href={to.replace(/\$(\w+)/g, (_, key: string) => params[key])} aria-label={rest["aria-label"]}>
+      {children}
+    </a>
   ),
+  useNavigate: () => navigate,
 }));
 
 const headless = new HeadlessEditor({ extensions: noteExtensions(), content: "" });
@@ -57,7 +72,18 @@ function task(
   title: string,
   status: string,
   sortOrder: number,
-  more: { linkedNoteId?: string; linkedDate?: string; detail?: string; dueDate?: string } = {},
+  more: {
+    linkedNoteId?: string;
+    linkedDate?: string;
+    detail?: string;
+    dueDate?: string;
+    number?: number;
+    projectId?: string;
+    kind?: string;
+    parentId?: string;
+    blockedBy?: string[];
+    closedReason?: string;
+  } = {},
 ) {
   return { _id: id, _creationTime: 0, title, status, sortOrder, tags: [], updatedAt: 0, ...more };
 }
@@ -101,6 +127,7 @@ beforeEach(() => {
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
     if (args === "skip") return undefined;
     if (getFunctionName(ref) === "tasks:trashed") return trashed;
+    if (getFunctionName(ref) === "projects:list") return [{ _id: "p1", name: "zk-note", nextNumber: 13 }];
     if (getFunctionName(ref) === "tasks:list") {
       return empty ? [] : [...others, task("t1", "장보기", "todo", 1, { linkedNoteId: "n1", detail: shoppingDetail })];
     }
@@ -151,14 +178,18 @@ describe("<TaskList />", () => {
     expect(screen.getByText("12.12 토").className).toContain("text-warning");
     expect(screen.getByText("5개 남음 · 노트의 체크박스가 모두 여기 모인다")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "완료 1" }));
-    expect(within(screen.getByRole("list", { name: "완료" })).getByRole("checkbox").getAttribute("aria-label")).toBe(
+    fireEvent.click(screen.getByRole("button", { name: "닫힘 1" }));
+    expect(within(screen.getByRole("list", { name: "닫힘" })).getByRole("checkbox").getAttribute("aria-label")).toBe(
       "보고서 쓰기",
     );
   });
 
-  it("narrows the list to one status with the segment", () => {
-    others = [task("t2", "보고서 쓰기", "done", 2), task("t4", "리뷰 반영", "in_progress", 4)];
+  it("narrows the list to one status with the segment, 완료 and 안 하기로 함 apart", () => {
+    others = [
+      task("t2", "보고서 쓰기", "done", 2),
+      task("t4", "리뷰 반영", "in_progress", 4),
+      task("t5", "안 할 일", "canceled", 5),
+    ];
     render(<TaskList />);
     const shown = () => screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"));
 
@@ -168,7 +199,9 @@ describe("<TaskList />", () => {
     expect(shown()).toEqual(["장보기"]);
     fireEvent.click(screen.getByRole("button", { name: "완료" }));
     expect(shown()).toEqual(["보고서 쓰기"]);
-    fireEvent.click(screen.getByRole("button", { name: "전체 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "안 하기로 함" }));
+    expect(shown()).toEqual(["안 할 일"]);
+    fireEvent.click(screen.getByRole("button", { name: "전체 4" }));
     expect(shown()).toEqual(["장보기", "리뷰 반영"]);
   });
 
@@ -182,7 +215,7 @@ describe("<TaskList />", () => {
 
   it("marks a 태스크 done, and back, from its checkbox", () => {
     render(<TaskList />);
-    fireEvent.click(screen.getByRole("button", { name: "완료 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "닫힘 1" }));
 
     fireEvent.click(screen.getByRole("checkbox", { name: "장보기" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "보고서 쓰기" }));
@@ -415,6 +448,81 @@ describe("<TaskList />", () => {
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "취소" }));
 
     expect(trashTask).not.toHaveBeenCalled();
+  });
+
+  it("says a row's 번호, 종류, 막힘 and 하위 progress, and folds its 하위 태스크 under it", () => {
+    others = [
+      task("t2", "로그인 고치기", "todo", 2, { number: 12, projectId: "p1", kind: "bug", blockedBy: ["t3", "t4"] }),
+      task("t3", "세션 정리", "in_progress", 3),
+      task("t4", "버린 일", "canceled", 4, { closedReason: "duplicate" }),
+      task("t5", "재현 조건 적기", "done", 5, { parentId: "t2" }),
+      task("t6", "테스트 추가", "todo", 6, { parentId: "t2" }),
+    ];
+    render(<TaskList />);
+
+    const list = screen.getByRole("list", { name: "날짜 없음" });
+    expect(within(list).getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "장보기",
+      "로그인 고치기",
+      "세션 정리",
+    ]);
+    const row = within(list).getByRole("checkbox", { name: "로그인 고치기" }).closest("li")!;
+    expect(within(row).getByText("#12")).toBeTruthy();
+    expect(within(row).getByText("버그")).toBeTruthy();
+    expect(within(row).getByText("막힘")).toBeTruthy();
+    expect(within(row).getByLabelText("하위 태스크 2개 중 1개 닫힘").textContent).toBe("하위 1/2");
+
+    fireEvent.click(screen.getByRole("button", { name: /닫힘/, expanded: false }));
+    const closed = screen.getByRole("list", { name: "닫힘" });
+    expect(within(closed).getByText("중복")).toBeTruthy();
+  });
+
+  it("opens a 태스크's page from its 번호, its open link and its menu", async () => {
+    others = [task("t2", "로그인 고치기", "todo", 2, { number: 12 })];
+    render(<TaskList />);
+
+    expect(screen.getByRole("link", { name: "#12" }).getAttribute("href")).toBe("/tasks/t2");
+    expect(screen.getByRole("link", { name: "장보기 열기" }).getAttribute("href")).toBe("/tasks/t1");
+    fireEvent.click(screen.getByRole("button", { name: "장보기 메뉴" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "열기" }));
+    expect(navigate).toHaveBeenCalledWith({ to: "/tasks/$taskId", params: { taskId: "t1" } });
+  });
+
+  it("is not 막힘 once every 선행 작업 is closed", () => {
+    others = [task("t2", "로그인 고치기", "todo", 2, { blockedBy: ["t3"] }), task("t3", "세션 정리", "done", 3)];
+    render(<TaskList />);
+
+    expect(screen.queryByText("막힘")).toBeNull();
+  });
+
+  it("shows 초안, 리뷰 중 and 안 하기로 함 segments only when some 태스크 is in them", () => {
+    const segments = () => within(screen.getByRole("group", { name: "상태" })).getAllByRole("button").map((b) => b.firstChild?.textContent);
+    render(<TaskList />);
+    expect(segments()).toEqual(["전체", "할 일", "진행 중", "완료"]);
+    cleanup();
+
+    others = [
+      task("t2", "설계 메모", "draft", 2),
+      task("t3", "PR 보기", "in_review", 3),
+      task("t4", "안 할 일", "canceled", 4),
+    ];
+    render(<TaskList />);
+    expect(segments()).toEqual(["전체", "초안", "할 일", "진행 중", "리뷰 중", "완료", "안 하기로 함"]);
+  });
+
+  it("makes a 태스크 in the 프로젝트 and 종류 the filters name", async () => {
+    render(<TaskList />);
+    fireEvent.click(screen.getByRole("button", { name: "프로젝트" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "zk-note" }));
+    fireEvent.click(screen.getByRole("button", { name: "종류" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "문서" }));
+
+    const input = screen.getByRole("textbox", { name: "새 태스크" });
+    fireEvent.change(input, { target: { value: "ADR 쓰기" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(createTask).toHaveBeenCalledWith({ title: "ADR 쓰기", status: "todo", projectId: "p1", kind: "docs" });
+    expect(screen.getByRole("button", { name: "프로젝트: zk-note" })).toBeTruthy();
   });
 
   it("links to the 휴지통 with how many 태스크 are in it", () => {

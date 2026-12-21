@@ -110,12 +110,10 @@ describe("AppShell", () => {
     expect(panel()).not.toBeNull();
   });
 
-  it("counts the 태스크 still to do or in progress beside 태스크", () => {
-    vi.mocked(useQuery).mockImplementation(((ref: never, args?: { status?: string }) => {
+  it("counts the 태스크 not yet closed beside 태스크", () => {
+    vi.mocked(useQuery).mockImplementation(((ref: never) => {
       if (getFunctionName(ref) !== "tasks:list") return DATA[getFunctionName(ref)];
-      if (args?.status === "todo") return [{}, {}];
-      if (args?.status === "in_progress") return [{}];
-      return [];
+      return ["draft", "todo", "in_review", "done", "canceled"].map((status) => ({ status }));
     }) as never);
     shell();
 
@@ -137,6 +135,19 @@ describe("AppShell", () => {
     shell();
 
     expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe("태스크/휴지통");
+    expect(panel()).toBeNull();
+  });
+
+  it("names a 태스크 page by its 번호 and title under 태스크, with no right panel", () => {
+    pathname = "/tasks/t-12";
+    vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
+      if (args === "skip") return undefined;
+      if (getFunctionName(ref) === "tasks:get") return { task: { _id: "t-12", number: 12, title: "로그인 고치기" } };
+      return DATA[getFunctionName(ref)];
+    }) as never);
+    shell();
+
+    expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe("태스크/#12 로그인 고치기");
     expect(panel()).toBeNull();
   });
 

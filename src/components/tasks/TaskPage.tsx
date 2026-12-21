@@ -1,0 +1,806 @@
+/**
+ * One 태스크 on its own page (issue #71, ADR-0018, DESIGN.md 「태스크 화면」):
+ * its title and status, the properties that make it a project's issue
+ * (프로젝트, 종류, 상위, 선행 작업, 링크), its 하위 태스크, its detail, and
+ * its 타임라인 of comments and status changes.
+ */
+import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { useMutation, useQuery } from "convex/react";
+import { Link } from "@tanstack/react-router";
+import type { FunctionReturnType } from "convex/server";
+import { api } from "../../../convex/_generated/api";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import { isClosed, type Status } from "../../../convex/taskStatus";
+import { usePlatform } from "~/lib/platform";
+import { useSendTask } from "../drafts/DraftsProvider";
+import { Icon, type IconName } from "../layout/icons";
+import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../ui/command";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
+import { Popover, PopoverContent } from "../ui/popover";
+import { KIND_LABEL, KIND_OPTIONS } from "./labels";
+import { StatusBox, StatusRadioItems, useSetTaskStatus } from "./StatusMenu";
+import { TaskDetailEditor } from "./TaskDetailEditor";
+import { TaskPicker, type PickableTask } from "./TaskPicker";
+import { isWebUrl } from "../../../convex/taskLinks";
+import { readLink, type LinkKind } from "./task-links";
+import { absoluteTime, closedLabel, relativeTime, statusChangeText } from "./timeline";
+import { useRestoreTask } from "./trash";
+
+type Page = NonNullable<FunctionReturnType<typeof api.tasks.get>>;
+type Summary = Page["children"][number];
+type Task = Doc<"tasks">;
+
+const PROPERTY_BUTTON = `flex h-[28px] max-w-full min-w-0 items-center gap-[6px] rounded-md px-[8px] text-[13px] hover:bg-hover ${FOCUS_RING}`;
+
+export function TaskPage({ taskId }: { taskId: string }): ReactElement {
+  const page = useQuery(api.tasks.get, { taskId });
+
+  const back = (
+    <Link
+      to="/tasks"
+      className={`-ml-[6px] mb-[16px] inline-flex h-[28px] items-center gap-[4px] rounded-md px-[6px] text-[13px] text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`}
+    >
+      <Icon name="chevronLeft" size={14} />
+      태스크
+    </Link>
+  );
+  if (page === undefined) {
+    return (
+      <>
+        {back}
+        <p className="text-muted">불러오는 중…</p>
+      </>
+    );
+  }
+  if (page === null) {
+    return (
+      <>
+        {back}
+        <p className="text-[14px] text-muted">이 태스크를 찾을 수 없습니다.</p>
+      </>
+    );
+  }
+  return (
+    <>
+      {back}
+      <TaskBody page={page} />
+    </>
+  );
+}
+
+function TaskBody({ page }: { page: Page }): ReactElement {
+  const { task } = page;
+  const tasks = useQuery(api.tasks.list, {});
+  const projects = useQuery(api.projects.list, {});
+  const projectName = (id: Id<"projects">) => projects?.find((p) => p._id === id)?.name;
+  const sendTask = useSendTask();
+  const restore = useRestoreTask();
+  const closed = isClosed(task.status);
+
+  return (
+    <article className="flex flex-col gap-[28px]">
+      <header>
+        {task.deletedAt !== undefined && (
+          <div className="mb-[16px] flex items-center gap-[12px] rounded-lg border bg-sidebar px-[14px] py-[10px] text-[13px] text-muted">
+            <span className="flex-1">휴지통에 있는 태스크입니다.</span>
+            <button
+              type="button"
+              onClick={() => restore(task._id)}
+              className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
+            >
+              복원
+            </button>
+          </div>
+        )}
+        <div className="flex items-start gap-[12px]">
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={closed ? true : task.status === "in_progress" ? "mixed" : false}
+            aria-label={task.title}
+            onClick={() => void sendTask(task._id, { done: !closed }).catch(() => {})}
+            className={`group/box mt-[11px] grid size-[18px] shrink-0 place-items-center rounded-sm mobile:mt-[8px] ${FOCUS_RING}`}
+          >
+            <StatusBox status={task.status} />
+          </button>
+          <TitleField
+            title={task.title}
+            onSave={(title) => {
+              const next = title.trim();
+              if (next !== "" && next !== task.title) void sendTask(task._id, { title: next }).catch(() => {});
+            }}
+          />
+        </div>
+        <p className="mt-[6px] flex flex-wrap items-center gap-x-[8px] pl-[30px] text-[13px] text-muted">
+          {task.number !== undefined && <span className="tabular-nums">#{task.number}</span>}
+          {page.project && <span>{page.project.name}</span>}
+          {task.number === undefined && !page.project && <span>프로젝트 없음</span>}
+        </p>
+      </header>
+
+      <dl aria-label="속성" className="flex flex-col gap-[4px]">
+        <StatusProperty page={page} tasks={tasks ?? []} projectName={projectName} />
+        <ProjectProperty task={task} projects={projects ?? []} />
+        <KindProperty task={task} />
+        <ParentProperty page={page} tasks={tasks ?? []} projectName={projectName} />
+        <BlockersProperty page={page} tasks={tasks ?? []} projectName={projectName} />
+        <LinksProperty task={task} />
+      </dl>
+
+      <Children page={page} />
+
+      <Section title="상세">
+        <div className="rounded-lg border bg-sidebar px-[14px] py-[12px]">
+          <TaskDetailEditor task={task} />
+        </div>
+      </Section>
+
+      <Timeline taskId={task._id} />
+    </article>
+  );
+}
+
+/** The title, edited in place like a 노트's: saved when it loses focus or on Enter. */
+function TitleField({ title, onSave }: { title: string; onSave: (title: string) => void }): ReactElement {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fit = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  };
+  useLayoutEffect(fit, [title]);
+  return (
+    <textarea
+      key={title}
+      ref={ref}
+      aria-label="태스크 제목"
+      rows={1}
+      defaultValue={title}
+      onInput={fit}
+      onBlur={(e) => onSave(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+        if (e.key === "Escape") {
+          e.currentTarget.value = title;
+          e.currentTarget.blur();
+        }
+      }}
+      className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent text-[32px] leading-[1.25] font-bold tracking-[-0.025em] text-foreground outline-hidden mobile:text-[26px]"
+    />
+  );
+}
+
+function Property({ label, children }: { label: string; children: ReactNode }): ReactElement {
+  return (
+    <div className="grid min-h-[32px] grid-cols-[96px_minmax(0,1fr)] items-start gap-[12px] mobile:grid-cols-1 mobile:gap-[2px]">
+      <dt className="pt-[6px] text-[13px] text-muted mobile:pt-[4px] mobile:text-[12px] mobile:font-semibold">{label}</dt>
+      <dd className="flex min-w-0 flex-wrap items-center gap-[4px]">{children}</dd>
+    </div>
+  );
+}
+
+const None = ({ children = "없음" }: { children?: ReactNode }) => <span className="text-subtle">{children}</span>;
+
+function StatusProperty({
+  page,
+  tasks,
+  projectName,
+}: {
+  page: Page;
+  tasks: readonly PickableTask[];
+  projectName: (id: Id<"projects">) => string | undefined;
+}): ReactElement {
+  const { task } = page;
+  const setTaskStatus = useSetTaskStatus();
+  const updateStatus = useMutation(api.tasks.updateStatus);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [picking, setPicking] = useState(false);
+  const setStatus = (status: Status) => {
+    if (status !== task.status || task.closedReason === "duplicate") setTaskStatus(task._id, status);
+  };
+
+  return (
+    <Property label="상태">
+      <DropdownMenu>
+        <DropdownMenuTrigger ref={anchor} aria-label="상태 바꾸기" className={`-ml-[8px] ${PROPERTY_BUTTON}`}>
+          <StatusBox status={task.status} size="sm" />
+          {closedLabel(task.status, task.closedReason)}
+          <Icon name="chevronDown" size={14} className="text-subtle" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <StatusRadioItems status={task.status} onChange={setStatus} />
+          <DropdownMenuSeparator />
+          {/* After the menu has closed and given focus back, so the picker keeps it. */}
+          <DropdownMenuItem onClick={() => setTimeout(() => setPicking(true))}>
+            <Icon name="x" size={14} className="text-muted" />
+            중복으로 닫기…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {page.duplicateOf && (
+        <span className="flex min-w-0 items-center gap-[4px] text-[13px] text-muted">
+          원본
+          <TaskChip task={page.duplicateOf} />
+        </span>
+      )}
+      {task.closedAt !== undefined && isClosed(task.status) && (
+        <time
+          dateTime={new Date(task.closedAt).toISOString()}
+          title={absoluteTime(task.closedAt)}
+          className="text-[12px] text-subtle"
+        >
+          {relativeTime(task.closedAt, Date.now())} 닫음
+        </time>
+      )}
+      <TaskPicker
+        open={picking}
+        onOpenChange={setPicking}
+        anchor={anchor}
+        label="중복 원본 고르기"
+        tasks={tasks.filter((t) => t._id !== task._id)}
+        projectName={projectName}
+        onPick={(duplicateOf) =>
+          void updateStatus({ taskId: task._id, status: "canceled", closedReason: "duplicate", duplicateOf }).catch(
+            () => {},
+          )
+        }
+      />
+    </Property>
+  );
+}
+
+function ProjectProperty({ task, projects }: { task: Task; projects: readonly Doc<"projects">[] }): ReactElement {
+  const setProject = useMutation(api.tasks.setProject);
+  const createProject = useMutation(api.projects.create);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const current = projects.find((p) => p._id === task.projectId);
+  const name = query.trim();
+  const sorted = [...projects].sort((a, b) => a.name.localeCompare(b.name));
+  const shown = sorted.filter((p) => p.name.toLowerCase().includes(name.toLowerCase()));
+  const close = () => {
+    setOpen(false);
+    setQuery("");
+  };
+  const choose = (projectId: Id<"projects"> | null) => {
+    close();
+    void setProject({ taskId: task._id, projectId }).catch(() => {});
+  };
+
+  return (
+    <Property label="프로젝트">
+      <button
+        ref={anchor}
+        type="button"
+        aria-label="프로젝트 바꾸기"
+        onClick={() => setOpen(true)}
+        className={`-ml-[8px] ${PROPERTY_BUTTON}`}
+      >
+        <Icon name="hash" size={14} className="text-subtle" />
+        {current ? <span className="truncate">{current.name}</span> : <None />}
+      </button>
+      <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+        <PopoverContent anchor={anchor} align="start" className="w-[300px] max-w-[calc(100vw-32px)]">
+          <Command label="프로젝트 고르기" shouldFilter={false} loop>
+            <CommandInput placeholder="프로젝트 찾기 또는 만들기" value={query} onValueChange={setQuery} />
+            <CommandList>
+              <CommandEmpty>프로젝트가 없습니다. 이름을 적으면 만듭니다.</CommandEmpty>
+              {shown.map((project) => (
+                <CommandItem key={project._id} value={project._id} onSelect={() => choose(project._id)}>
+                  <Icon name="hash" size={14} className="text-subtle" />
+                  <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                  {project._id === task.projectId && <Icon name="check" size={14} className="text-accent" />}
+                </CommandItem>
+              ))}
+              {name !== "" && !projects.some((p) => p.name === name) && (
+                <CommandItem
+                  value="create"
+                  onSelect={() => {
+                    close();
+                    void createProject({ name })
+                      .then((projectId) => setProject({ taskId: task._id, projectId }))
+                      .catch(() => {});
+                  }}
+                >
+                  <Icon name="plus" size={14} className="text-subtle" />
+                  <span className="min-w-0 flex-1 truncate">새 프로젝트 “{name}” 만들기</span>
+                </CommandItem>
+              )}
+              {current && name === "" && (
+                <CommandItem value="clear" onSelect={() => choose(null)}>
+                  <Icon name="x" size={14} className="text-subtle" />
+                  프로젝트에서 빼기
+                </CommandItem>
+              )}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {current && <span className="text-[12px] text-subtle">옮기면 그 프로젝트의 다음 번호를 받습니다</span>}
+    </Property>
+  );
+}
+
+function KindProperty({ task }: { task: Task }): ReactElement {
+  const update = useMutation(api.tasks.update);
+  const setKind = (kind: Task["kind"] | null) => void update({ taskId: task._id, kind: kind ?? null }).catch(() => {});
+  return (
+    <Property label="종류">
+      <DropdownMenu>
+        <DropdownMenuTrigger aria-label="종류 바꾸기" className={`-ml-[8px] ${PROPERTY_BUTTON}`}>
+          <Icon name="tag" size={14} className="text-subtle" />
+          {task.kind ? KIND_LABEL[task.kind] : <None />}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuRadioGroup value={task.kind ?? null} onValueChange={(kind: Task["kind"]) => setKind(kind)}>
+            {KIND_OPTIONS.map(({ key, label }) => (
+              <DropdownMenuRadioItem key={key} value={key}>
+                {label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          {task.kind && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setKind(null)}>종류 없음</DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </Property>
+  );
+}
+
+/** A 태스크 that could become this one's 상위: not itself, nor anything below it. */
+function belowOrSelf(taskId: Id<"tasks">, tasks: readonly { _id: Id<"tasks">; parentId?: Id<"tasks"> }[]): Set<Id<"tasks">> {
+  const found = new Set<Id<"tasks">>([taskId]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const t of tasks) {
+      if (t.parentId !== undefined && found.has(t.parentId) && !found.has(t._id)) {
+        found.add(t._id);
+        grew = true;
+      }
+    }
+  }
+  return found;
+}
+
+function ParentProperty({
+  page,
+  tasks,
+  projectName,
+}: {
+  page: Page;
+  tasks: readonly Task[];
+  projectName: (id: Id<"projects">) => string | undefined;
+}): ReactElement {
+  const { task } = page;
+  const update = useMutation(api.tasks.update);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [picking, setPicking] = useState(false);
+  const setParent = (parentId: Id<"tasks"> | null) =>
+    void update({ taskId: task._id, parentId }).catch(() => {});
+  const excluded = belowOrSelf(task._id, tasks);
+
+  return (
+    <Property label="상위">
+      {page.parent ? <TaskChip task={page.parent} /> : <None />}
+      <PickButton anchor={anchor} label={page.parent ? "상위 바꾸기" : "상위 고르기"} onClick={() => setPicking(true)} />
+      {page.parent && <RemoveButton label="상위 풀기" onClick={() => setParent(null)} />}
+      <TaskPicker
+        open={picking}
+        onOpenChange={setPicking}
+        anchor={anchor}
+        label="상위 고르기"
+        tasks={tasks.filter((t) => !excluded.has(t._id))}
+        projectName={projectName}
+        onPick={setParent}
+      />
+    </Property>
+  );
+}
+
+function BlockersProperty({
+  page,
+  tasks,
+  projectName,
+}: {
+  page: Page;
+  tasks: readonly PickableTask[];
+  projectName: (id: Id<"projects">) => string | undefined;
+}): ReactElement {
+  const { task } = page;
+  const addBlocker = useMutation(api.tasks.addBlocker);
+  const removeBlocker = useMutation(api.tasks.removeBlocker);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [picking, setPicking] = useState(false);
+  const taken = new Set([task._id, ...(task.blockedBy ?? [])]);
+
+  return (
+    <Property label="선행 작업">
+      {page.blockers.length === 0 ? (
+        <None />
+      ) : (
+        <ul aria-label="선행 작업" className="flex w-full flex-col">
+          {page.blockers.map((blocker) => (
+            <li key={blocker._id} className="group flex min-w-0 items-center gap-[4px]">
+              <TaskChip task={blocker} />
+              <RemoveButton
+                label={`선행 작업 빼기: ${blocker.title}`}
+                onClick={() => void removeBlocker({ taskId: task._id, blockerId: blocker._id }).catch(() => {})}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <PickButton anchor={anchor} label="선행 작업 추가" onClick={() => setPicking(true)} />
+      <TaskPicker
+        open={picking}
+        onOpenChange={setPicking}
+        anchor={anchor}
+        label="선행 작업 추가"
+        tasks={tasks.filter((t) => !taken.has(t._id))}
+        projectName={projectName}
+        onPick={(blockerId) => void addBlocker({ taskId: task._id, blockerId }).catch(() => {})}
+      />
+    </Property>
+  );
+}
+
+function LinksProperty({ task }: { task: Task }): ReactElement {
+  const update = useMutation(api.tasks.update);
+  const platform = usePlatform();
+  const [adding, setAdding] = useState(false);
+  const links = task.links ?? [];
+  const save = (next: { url: string; title?: string }[]) =>
+    void update({ taskId: task._id, links: next }).catch(() => {});
+
+  return (
+    <Property label="링크">
+      {links.length === 0 && !adding && <None />}
+      {links.length > 0 && (
+        <ul aria-label="링크" className="flex w-full flex-col">
+          {links.map((link, i) => {
+            const read = readLink(link.url);
+            return (
+              <li key={`${i}-${link.url}`} className="group flex min-w-0 items-center gap-[4px]">
+                <a
+                  href={link.url}
+                  title={link.url}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    void platform.openExternal(link.url).catch(() => {});
+                  }}
+                  className={`flex h-[28px] min-w-0 items-center gap-[6px] rounded-md px-[6px] text-[13px] hover:bg-hover ${FOCUS_RING}`}
+                >
+                  <Icon name={LINK_ICON[read.kind]} size={14} className="text-subtle" />
+                  <span className="shrink-0 font-semibold">{read.label}</span>
+                  {link.title && <span className="min-w-0 truncate text-muted">{link.title}</span>}
+                </a>
+                <RemoveButton
+                  label={`링크 빼기: ${read.label}`}
+                  onClick={() => save(links.filter((_, j) => j !== i))}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {adding ? (
+        <LinkForm
+          onCancel={() => setAdding(false)}
+          onAdd={(link) => {
+            setAdding(false);
+            save([...links, link]);
+          }}
+        />
+      ) : (
+        <button type="button" onClick={() => setAdding(true)} className={`${PROPERTY_BUTTON} text-muted`}>
+          <Icon name="plus" size={14} className="text-subtle" />
+          링크 추가
+        </button>
+      )}
+    </Property>
+  );
+}
+
+const LINK_ICON: Record<LinkKind, IconName> = {
+  pr: "gitPullRequest",
+  issue: "link",
+  branch: "gitBranch",
+  commit: "gitCommit",
+  page: "link",
+};
+
+const INPUT = "h-[30px] min-w-0 rounded-md border border-border-strong bg-canvas px-[8px] text-[13px] outline-hidden focus:border-accent";
+
+function LinkForm({
+  onAdd,
+  onCancel,
+}: {
+  onAdd: (link: { url: string; title?: string }) => void;
+  onCancel: () => void;
+}): ReactElement {
+  const [url, setUrl] = useState("");
+  const [title, setTitle] = useState("");
+  const [refused, setRefused] = useState(false);
+  return (
+    <form
+      aria-label="링크 추가"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (url.trim() === "") return;
+        if (!isWebUrl(url.trim())) {
+          setRefused(true);
+          return;
+        }
+        onAdd(title.trim() ? { url: url.trim(), title: title.trim() } : { url: url.trim() });
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onCancel();
+      }}
+      className="flex w-full flex-wrap items-center gap-[6px]"
+    >
+      <input
+        aria-label="주소"
+        placeholder="https://github.com/…/pull/75"
+        autoFocus
+        value={url}
+        aria-invalid={refused}
+        aria-describedby={refused ? "link-form-error" : undefined}
+        onChange={(e) => {
+          setUrl(e.target.value);
+          setRefused(false);
+        }}
+        className={`${INPUT} flex-[2_1_220px]`}
+      />
+      <input
+        aria-label="제목 (선택)"
+        placeholder="제목 (선택)"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        className={`${INPUT} flex-[1_1_140px]`}
+      />
+      <button
+        type="submit"
+        disabled={url.trim() === ""}
+        className={`h-[30px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`}
+      >
+        추가
+      </button>
+      <button type="button" onClick={onCancel} className={`h-[30px] rounded-md px-[8px] text-[13px] text-muted hover:bg-hover ${FOCUS_RING}`}>
+        취소
+      </button>
+      {refused && (
+        <p id="link-form-error" role="alert" className="w-full text-[12px] text-danger">
+          http:// 나 https:// 로 시작하는 주소만 넣을 수 있습니다. 브랜치는 GitHub 의 브랜치 주소로 넣어 주세요.
+        </p>
+      )}
+    </form>
+  );
+}
+
+function PickButton({
+  anchor,
+  label,
+  onClick,
+}: {
+  anchor: RefObject<HTMLButtonElement | null>;
+  label: string;
+  onClick: () => void;
+}): ReactElement {
+  return (
+    <button ref={anchor} type="button" onClick={onClick} className={`${PROPERTY_BUTTON} text-muted`}>
+      <Icon name="plus" size={14} className="text-subtle" />
+      {label}
+    </button>
+  );
+}
+
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }): ReactElement {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={ICON_BUTTON_SM}>
+      <Icon name="x" size={14} />
+    </button>
+  );
+}
+
+/** Another 태스크, linked to its page: its box, 번호 and title. */
+function TaskChip({ task }: { task: Summary }): ReactElement {
+  return (
+    <Link
+      to="/tasks/$taskId"
+      params={{ taskId: task._id }}
+      className={`flex h-[28px] min-w-0 items-center gap-[6px] rounded-md px-[6px] text-[13px] hover:bg-hover ${FOCUS_RING}`}
+    >
+      <StatusBox status={task.status} size="sm" />
+      {task.number !== undefined && <span className="shrink-0 tabular-nums text-subtle">#{task.number}</span>}
+      <span className={`min-w-0 truncate ${isClosed(task.status) || task.deleted ? "text-subtle" : ""}`}>{task.title}</span>
+      {task.deleted && <span className="shrink-0 text-[12px] text-subtle">휴지통</span>}
+    </Link>
+  );
+}
+
+function Section({ title, count, children }: { title: string; count?: ReactNode; children: ReactNode }): ReactElement {
+  return (
+    <section aria-label={title}>
+      <h2 className="mb-[8px] flex items-center gap-[8px] text-[12px] font-semibold text-muted">
+        {title}
+        {count !== undefined && <span className="font-normal tabular-nums text-subtle">{count}</span>}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Children({ page }: { page: Page }): ReactElement {
+  const sendTask = useSendTask();
+  const { children } = page;
+  const closedCount = children.filter((c) => isClosed(c.status)).length;
+  return (
+    <Section title="하위 태스크" count={children.length > 0 ? `${closedCount}/${children.length}` : undefined}>
+      {children.length === 0 ? (
+        <p className="text-[13px] text-subtle">상세에 체크박스를 적으면 하위 태스크가 됩니다.</p>
+      ) : (
+        <>
+          <div
+            role="img"
+            aria-label={`하위 태스크 ${children.length}개 중 ${closedCount}개 닫힘`}
+            className="mb-[8px] flex h-[6px] gap-[2px]"
+          >
+            <span className="rounded-2xs bg-accent" style={{ flexGrow: closedCount }} />
+            <span className="rounded-2xs bg-border" style={{ flexGrow: children.length - closedCount }} />
+          </div>
+          <ul aria-label="하위 태스크" className="overflow-hidden rounded-xl border">
+            {children.map((child) => {
+              const done = isClosed(child.status);
+              return (
+                <li key={child._id} className="flex h-[40px] items-center gap-[10px] border-t px-[10px] first:border-t-0">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={done ? true : child.status === "in_progress" ? "mixed" : false}
+                    aria-label={child.title}
+                    onClick={() => void sendTask(child._id, { done: !done }).catch(() => {})}
+                    className={`group/box grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
+                  >
+                    <StatusBox status={child.status} />
+                  </button>
+                  <Link
+                    to="/tasks/$taskId"
+                    params={{ taskId: child._id }}
+                    className={`min-w-0 truncate rounded-sm text-[14px] hover:underline ${FOCUS_RING} ${
+                      done ? "text-subtle line-through" : "text-foreground"
+                    }`}
+                  >
+                    {child.number !== undefined && <span className="mr-[6px] text-[13px] tabular-nums text-subtle">#{child.number}</span>}
+                    {child.title}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Section>
+  );
+}
+
+const SUBMIT_HINT =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘↵" : "Ctrl+Enter";
+
+function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
+  const events = useQuery(api.taskEvents.list, { taskId });
+  const addComment = useMutation(api.taskEvents.addComment);
+  const removeComment = useMutation(api.taskEvents.removeComment);
+  const [body, setBody] = useState("");
+  const now = Date.now();
+  const submit = () => {
+    const text = body.trim();
+    if (text === "") return;
+    void addComment({ taskId, body: text })
+      .then(() => setBody(""))
+      .catch(() => {});
+  };
+
+  return (
+    <Section title="타임라인">
+      {events === undefined ? (
+        <p className="text-[13px] text-subtle">불러오는 중…</p>
+      ) : events.length === 0 ? (
+        <p className="mb-[12px] text-[13px] text-subtle">아직 댓글도 상태 변경도 없습니다.</p>
+      ) : (
+        <ol aria-label="타임라인" className="mb-[16px] flex flex-col gap-[12px]">
+          {events.map((event) => {
+            const when = (
+              <time
+                dateTime={new Date(event._creationTime).toISOString()}
+                title={absoluteTime(event._creationTime)}
+                className="text-[12px] text-subtle"
+              >
+                {relativeTime(event._creationTime, now)}
+              </time>
+            );
+            const author = event.author ?? "나";
+            return event.kind === "status" ? (
+              <li key={event._id} className="flex flex-wrap items-center gap-x-[8px] text-[13px] text-muted">
+                <StatusBox status={event.to} size="sm" />
+                <span className="font-semibold text-foreground">{author}</span>
+                <span>{statusChangeText(event.from, event.to, event.closedReason)}</span>
+                {when}
+              </li>
+            ) : (
+              <li key={event._id} className="group rounded-lg border px-[14px] py-[10px]">
+                <div className="mb-[4px] flex items-center gap-[8px] text-[13px]">
+                  <span className="font-semibold">{author}</span>
+                  {when}
+                  {event.author === undefined && (
+                    <button
+                      type="button"
+                      aria-label="댓글 지우기"
+                      title="댓글 지우기"
+                      onClick={() => void removeComment({ eventId: event._id }).catch(() => {})}
+                      className={`ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100 mobile:opacity-100 ${ICON_BUTTON_SM}`}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  )}
+                </div>
+                <p className="text-[14px] whitespace-pre-wrap text-foreground">{event.body}</p>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <form
+        aria-label="댓글 달기"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+        className="rounded-lg border focus-within:border-accent"
+      >
+        <textarea
+          aria-label="댓글"
+          placeholder="댓글 남기기"
+          rows={3}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          className="block w-full resize-y bg-transparent px-[12px] py-[10px] text-[14px] outline-hidden placeholder:text-subtle"
+        />
+        <div className="flex items-center justify-end gap-[8px] px-[8px] pb-[8px]">
+          <kbd className="font-sans text-[11px] text-subtle">{SUBMIT_HINT}</kbd>
+          <button
+            type="submit"
+            disabled={body.trim() === ""}
+            className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] font-semibold hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`}
+          >
+            댓글 달기
+          </button>
+        </div>
+      </form>
+    </Section>
+  );
+}

@@ -7,7 +7,7 @@
  */
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { localDate } from "~/lib/local-date";
@@ -37,15 +37,18 @@ import { StatusBox, StatusRadioItems, useSetTaskStatus } from "./StatusMenu";
 import { useTrashTask } from "./trash";
 import {
   DUE_GROUPS,
-  SEGMENTS,
   dueGroup,
   dueLabel,
   groupTasks,
   newTask,
+  relationsOf,
+  segmentsFor,
   type Filters,
+  type Progress,
   type Segment,
   type Status,
 } from "./task-groups";
+import { CANCELED_REASON_LABEL, KIND_LABEL, KIND_OPTIONS, STATUS_LABEL } from "./labels";
 import { isClosed } from "../../../convex/taskStatus";
 
 type Task = Doc<"tasks">;
@@ -60,6 +63,7 @@ interface Source {
 export function TaskList(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
   const trashed = useQuery(api.tasks.trashed, {});
+  const projects = useQuery(api.projects.list, {});
   const createTask = useMutation(api.tasks.create);
   const noteIds = [...new Set((tasks ?? []).flatMap((t) => t.linkedNoteId ?? []))];
   const notes = useQuery(api.notes.linkTargets, noteIds.length > 0 ? { noteIds } : "skip");
@@ -67,7 +71,7 @@ export function TaskList(): ReactElement {
   const [segment, setSegment] = useState<Segment>("all");
   const [filters, setFilters] = useState<Filters>({});
   const [open, setOpen] = useState<ReadonlySet<Id<"tasks">>>(new Set());
-  const [doneOpen, setDoneOpen] = useState(false);
+  const [closedOpen, setClosedOpen] = useState(false);
   const toggle = (taskId: Id<"tasks">) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -120,18 +124,25 @@ export function TaskList(): ReactElement {
     void createTask({ title, ...made.task }).catch(() => {});
     setFilters(made.filters);
   };
-  const { open: groups, done } = groupTasks(tasks, segment, filters, today);
-  const showDone = segment === "done" || doneOpen;
+  const { open: groups, closed } = groupTasks(tasks, segment, filters, today);
+  const relations = relationsOf(tasks);
+  const closedLabel = segment === "all" ? "닫힘" : STATUS_LABEL[segment];
+  const showClosed = segment !== "all" || closedOpen;
   const row = (task: Task) => (
     <TaskRow
       key={task._id}
       task={task}
       source={source(task)}
       today={today}
+      blocked={relations.blocked.has(task._id)}
+      progress={relations.progress.get(task._id)}
       isOpen={open.has(task._id)}
       onToggleOpen={() => toggle(task._id)}
     />
   );
+  const projectOptions = [...(projects ?? [])]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((p) => ({ value: p._id, label: p.name }));
 
   const noteOptions = noteIds.flatMap((noteId) => {
     const title = noteTitles.get(noteId);
@@ -143,14 +154,14 @@ export function TaskList(): ReactElement {
       {header}
       {tasks.length > 0 && (
         <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
-          <div role="group" aria-label="상태" className="flex rounded-lg bg-sidebar p-[3px]">
-            {SEGMENTS.map(({ key, label }) => (
+          <div role="group" aria-label="상태" className="flex rounded-lg bg-sidebar p-[3px] mobile:overflow-x-auto">
+            {segmentsFor(tasks, segment).map(({ key, label }) => (
               <button
                 key={key}
                 type="button"
                 aria-pressed={segment === key}
                 onClick={() => setSegment(key)}
-                className={`flex h-[28px] items-center justify-center gap-[6px] rounded-md px-[12px] text-[13px] mobile:flex-1 ${FOCUS_RING} ${
+                className={`flex h-[28px] items-center justify-center gap-[6px] whitespace-nowrap rounded-md px-[12px] text-[13px] mobile:flex-auto mobile:px-[8px] ${FOCUS_RING} ${
                   segment === key
                     ? "bg-surface font-semibold text-foreground shadow-[var(--shadow-segment),0_0_0_1px_var(--color-border)]"
                     : "text-muted hover:text-foreground"
@@ -161,7 +172,7 @@ export function TaskList(): ReactElement {
               </button>
             ))}
           </div>
-          <div className="flex gap-[8px]">
+          <div className="flex flex-wrap gap-[8px]">
             <FilterChip
               icon="calendar"
               name="기한"
@@ -176,6 +187,23 @@ export function TaskList(): ReactElement {
               options={[...noteOptions, { value: "none" as const, label: "노트 없음" }]}
               onChange={(note) => setFilters((f) => ({ ...f, note }))}
             />
+            <FilterChip
+              icon="hash"
+              name="프로젝트"
+              value={filters.project}
+              options={[...projectOptions, { value: "none" as const, label: "프로젝트 없음" }]}
+              onChange={(project) => setFilters((f) => ({ ...f, project }))}
+            />
+            <FilterChip
+              icon="tag"
+              name="종류"
+              value={filters.kind}
+              options={[
+                ...KIND_OPTIONS.map(({ key, label }) => ({ value: key, label })),
+                { value: "none" as const, label: "종류 없음" },
+              ]}
+              onChange={(kind) => setFilters((f) => ({ ...f, kind }))}
+            />
           </div>
         </div>
       )}
@@ -185,7 +213,7 @@ export function TaskList(): ReactElement {
         <p className="text-[14px] text-muted">아직 태스크가 없습니다. 여기 적거나 노트에 체크박스를 쓰면 모입니다.</p>
       ) : (
         groups.length === 0 &&
-        (done === null || done.length === 0) && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
+        (closed === null || closed.length === 0) && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
       )}
 
       {groups.map((group) => (
@@ -204,32 +232,32 @@ export function TaskList(): ReactElement {
         </Group>
       ))}
 
-      {done !== null && done.length > 0 && (
+      {closed !== null && closed.length > 0 && (
         <Group
           title={
-            segment === "done" ? (
-              <>
-                완료
-                <Count n={done.length} />
-              </>
-            ) : (
+            segment === "all" ? (
               <button
                 type="button"
-                aria-expanded={showDone}
-                onClick={() => setDoneOpen((v) => !v)}
+                aria-expanded={showClosed}
+                onClick={() => setClosedOpen((v) => !v)}
                 className={`-ml-[4px] flex items-center gap-[4px] rounded-sm px-[4px] hover:text-foreground ${FOCUS_RING}`}
               >
-                <Icon name={showDone ? "chevronDown" : "chevronRight"} size={14} />
-                완료
-                <Count n={done.length} />
+                <Icon name={showClosed ? "chevronDown" : "chevronRight"} size={14} />
+                {closedLabel}
+                <Count n={closed.length} />
               </button>
+            ) : (
+              <>
+                {closedLabel}
+                <Count n={closed.length} />
+              </>
             )
           }
           muted
         >
-          {showDone && (
-            <ul aria-label="완료" className="overflow-hidden rounded-xl border">
-              {done.map(row)}
+          {showClosed && (
+            <ul aria-label={closedLabel} className="overflow-hidden rounded-xl border">
+              {closed.map(row)}
             </ul>
           )}
         </Group>
@@ -332,18 +360,23 @@ function TaskRow({
   task,
   source,
   today,
+  blocked,
+  progress,
   isOpen,
   onToggleOpen,
 }: {
   task: Task;
   source: Source | null | undefined;
   today: string;
+  blocked: boolean;
+  progress: Progress | undefined;
   isOpen: boolean;
   onToggleOpen: () => void;
 }): ReactElement {
   const sendTask = useSendTask();
   const setTaskStatus = useSetTaskStatus();
   const trashTask = useTrashTask();
+  const navigate = useNavigate();
   const convex = useConvex();
   const [editing, setEditing] = useState(false);
   /** How many 노트 have a checkbox for this 태스크, while asking before it goes to the 휴지통. */
@@ -369,6 +402,10 @@ function TaskRow({
     <>
       <StatusRadioItems status={task.status} onChange={setStatus} />
       <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => void navigate({ to: "/tasks/$taskId", params: { taskId: task._id } })}>
+        <Icon name="arrowUpRight" size={14} className="text-muted" />
+        열기
+      </DropdownMenuItem>
       <DropdownMenuItem onClick={() => setEditing(true)}>
         <Icon name="pencil" size={14} className="text-muted" />
         제목 고치기
@@ -384,7 +421,7 @@ function TaskRow({
   return (
     <li data-task-id={task._id} data-status={task.status} className="border-t first:border-t-0">
       <ContextMenu>
-        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px] items-center gap-[10px] px-[10px] hover:bg-hover/40 mobile:h-auto mobile:grid-cols-[20px_18px_minmax(0,1fr)_auto_22px] mobile:gap-x-[8px] mobile:gap-y-[2px] mobile:px-[12px] mobile:py-[8px]">
+        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px_22px] items-center gap-[10px] px-[10px] hover:bg-hover/40 mobile:h-auto mobile:grid-cols-[20px_18px_minmax(0,1fr)_auto_22px_22px] mobile:gap-x-[8px] mobile:gap-y-[2px] mobile:px-[12px] mobile:py-[8px]">
           <button
             type="button"
             aria-label={`${task.title} 상세`}
@@ -408,46 +445,59 @@ function TaskRow({
           >
             <StatusBox status={task.status} />
           </button>
-          {editing ? (
-            <input
-              aria-label="태스크 제목"
-              defaultValue={task.title}
-              autoFocus
-              onFocus={(e) => e.currentTarget.select()}
-              onBlur={(e) => rename(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (e.key === "Enter") e.currentTarget.blur();
-                if (e.key === "Escape") {
-                  e.currentTarget.value = task.title;
-                  e.currentTarget.blur();
-                }
-              }}
-              className="-mx-[6px] h-[28px] min-w-0 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent mobile:row-start-1"
-            />
-          ) : (
-            <button
-              type="button"
-              title="눌러서 제목 고치기"
-              onClick={() => setEditing(true)}
-              className={`min-w-0 cursor-text truncate rounded-sm text-left text-[14px] mobile:row-start-1 mobile:whitespace-normal ${FOCUS_RING} ${
-                done ? "text-subtle line-through" : "text-foreground"
-              }`}
-            >
-              {task.title}
-            </button>
-          )}
+          <div className="flex min-w-0 items-center gap-[8px] mobile:row-start-1 mobile:flex-wrap mobile:gap-y-[2px]">
+            {task.number !== undefined && (
+              <Link
+                to="/tasks/$taskId"
+                params={{ taskId: task._id }}
+                title="태스크 화면 열기"
+                className={`shrink-0 rounded-sm text-[13px] tabular-nums text-subtle hover:text-foreground hover:underline ${FOCUS_RING}`}
+              >
+                #{task.number}
+              </Link>
+            )}
+            {editing ? (
+              <input
+                aria-label="태스크 제목"
+                defaultValue={task.title}
+                autoFocus
+                onFocus={(e) => e.currentTarget.select()}
+                onBlur={(e) => rename(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Escape") {
+                    e.currentTarget.value = task.title;
+                    e.currentTarget.blur();
+                  }
+                }}
+                className="-mx-[6px] h-[28px] min-w-0 flex-1 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent"
+              />
+            ) : (
+              <button
+                type="button"
+                title="눌러서 제목 고치기"
+                onClick={() => setEditing(true)}
+                className={`min-w-0 shrink cursor-text truncate rounded-sm text-left text-[14px] mobile:whitespace-normal ${FOCUS_RING} ${
+                  done ? "text-subtle line-through" : "text-foreground"
+                }`}
+              >
+                {task.title}
+              </button>
+            )}
+            <RowMarkers task={task} blocked={blocked} progress={progress} />
+          </div>
           {source ? (
             <Link
               to="/notes/$noteId"
               params={{ noteId: source.noteId }}
-              className={`flex h-[22px] max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground mobile:col-start-3 mobile:col-end-6 mobile:row-start-2 mobile:justify-self-start ${FOCUS_RING}`}
+              className={`flex h-[22px] max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground mobile:col-start-3 mobile:col-end-7 mobile:row-start-2 mobile:justify-self-start ${FOCUS_RING}`}
             >
               <Icon name={source.daily ? "calendar" : "file"} size={14} className="text-subtle" />
               <span className="truncate">{source.title}</span>
             </Link>
           ) : (
-            <span className="px-[6px] text-[12px] text-subtle mobile:col-start-3 mobile:col-end-6 mobile:row-start-2 mobile:px-0">{source === null && "노트 없음"}</span>
+            <span className="px-[6px] text-[12px] text-subtle mobile:col-start-3 mobile:col-end-7 mobile:row-start-2 mobile:px-0">{source === null && "노트 없음"}</span>
           )}
           <span className="justify-self-end text-[12px] tabular-nums mobile:col-start-4 mobile:row-start-1">
             {task.dueDate &&
@@ -459,6 +509,15 @@ function TaskRow({
                 </span>
               ))}
           </span>
+          <Link
+            to="/tasks/$taskId"
+            params={{ taskId: task._id }}
+            aria-label={`${task.title} 열기`}
+            title="태스크 화면 열기"
+            className={`${ROW_MENU_TRIGGER} mobile:row-start-1`}
+          >
+            <Icon name="arrowUpRight" size={14} />
+          </Link>
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`${task.title} 메뉴`}
@@ -503,5 +562,45 @@ function TaskRow({
         </div>
       )}
     </li>
+  );
+}
+
+/** What a row says beyond its title (DESIGN.md 「태스크 목록 줄」): 종류, 막힘, 하위 진행, why it was not done. */
+function RowMarkers({
+  task,
+  blocked,
+  progress,
+}: {
+  task: Task;
+  blocked: boolean;
+  progress: Progress | undefined;
+}): ReactElement {
+  return (
+    <>
+      {task.kind && (
+        <span className="shrink-0 rounded-sm border border-border-strong px-[5px] text-[12px] text-muted">
+          {KIND_LABEL[task.kind]}
+        </span>
+      )}
+      {blocked && !isClosed(task.status) && (
+        <span title="닫히지 않은 선행 작업이 있습니다" className="flex shrink-0 items-center gap-[3px] text-[12px] font-semibold text-warning">
+          <Icon name="ban" size={14} />
+          막힘
+        </span>
+      )}
+      {progress && (
+        <span
+          aria-label={`하위 태스크 ${progress.total}개 중 ${progress.closed}개 닫힘`}
+          className="shrink-0 text-[12px] tabular-nums text-subtle"
+        >
+          하위 {progress.closed}/{progress.total}
+        </span>
+      )}
+      {task.status === "canceled" && (
+        <span className="shrink-0 rounded-sm bg-code-bg px-[6px] text-[12px] text-muted">
+          {CANCELED_REASON_LABEL[task.closedReason ?? "not_planned"]}
+        </span>
+      )}
+    </>
   );
 }

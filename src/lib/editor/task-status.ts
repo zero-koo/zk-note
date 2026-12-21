@@ -1,9 +1,9 @@
 /**
- * Marks the checkboxes whose 태스크 is in progress (issue #46) or in the
- * 휴지통 (ADR-0017), so a 노트 draws them in the 진행 중 and 삭제된 태스크
- * looks of DESIGN.md 「체크박스」. A checkbox holds only done or not
- * (ADR-0012), so these are drawn over it, never stored: the screen feeds in
- * which 태스크 are which (`showTaskStates`).
+ * Marks the checkboxes whose 태스크 is in a status a tick cannot say (issue
+ * #46, ADR-0018) or in the 휴지통 (ADR-0017), so a 노트 draws them in the
+ * looks of DESIGN.md 「체크박스」. A checkbox holds only closed or not
+ * (ADR-0012), so 초안 · 진행 중 · 리뷰 중 · 안 하기로 함 are drawn over it,
+ * never stored: the screen feeds in each 태스크's status (`showTaskStates`).
  *
  * A checkbox whose 태스크 is in the 휴지통 takes no change: its box does not
  * tick, its status menu and ⌘⇧↵ do nothing, and no edit of the 사용자's may
@@ -21,9 +21,8 @@ import { Extension, type Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-
-type Status = Doc<"tasks">["status"];
+import { isClosed, type ClosedStatus, type Status } from "../../../convex/taskStatus";
+import type { Id } from "../../../convex/_generated/dataModel";
 
 /** A checkbox the status menu was asked for, and where to show the menu. */
 export interface StatusMenuTarget {
@@ -43,9 +42,9 @@ declare module "@tiptap/core" {
   }
 }
 
-/** Which 태스크, by id, the checkboxes of this editor draw as what. */
+/** Each 태스크's status and which are in the 휴지통, by id, for the checkboxes of this editor. */
 export interface TaskStates {
-  inProgress: ReadonlySet<string>;
+  statuses: ReadonlyMap<string, Status>;
   deleted: ReadonlySet<string>;
 }
 
@@ -53,7 +52,7 @@ interface StatusState extends TaskStates {
   decorations: DecorationSet;
 }
 
-const NO_STATES: TaskStates = { inProgress: new Set(), deleted: new Set() };
+const NO_STATES: TaskStates = { statuses: new Map(), deleted: new Set() };
 
 /** What a checkbox in the 휴지통 says when pointed at or read out. */
 const DELETED_HINT = "삭제된 태스크 · 휴지통에서 복원할 수 있습니다";
@@ -93,7 +92,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
         const states = statesOf(state);
         // Swallowed, not passed on: nothing else should act on a line in the 휴지통.
         if (states.deleted.has(taskIdOf(item))) return true;
-        const next = checkboxStatus(item, states.inProgress) === "in_progress" ? "todo" : "in_progress";
+        const next = checkboxStatus(item, states.statuses) === "in_progress" ? "todo" : "in_progress";
         setCheckboxStatus(editor, taskIdOf(item), next);
         return true;
       },
@@ -105,7 +104,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
     const openMenu = (view: EditorView, label: HTMLElement, item: ProseMirrorNode) =>
       storage.onMenu({
         taskId: taskIdOf(item),
-        status: checkboxStatus(item, statesOf(view.state).inProgress),
+        status: checkboxStatus(item, statesOf(view.state).statuses),
         anchor: label,
       });
 
@@ -125,7 +124,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
             const fed: TaskStates | undefined = tr.getMeta(statusKey);
             if (!fed && !tr.docChanged) return prev;
             const next = fed ?? prev;
-            return { inProgress: next.inProgress, deleted: next.deleted, decorations: draw(tr.doc, next) };
+            return { statuses: next.statuses, deleted: next.deleted, decorations: draw(tr.doc, next) };
           },
         },
         filterTransaction: (tr, state) => !changesDeletedItem(tr, state),
@@ -203,10 +202,23 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
   },
 });
 
-/** The status a checkbox shows: done by its own tick, in progress by its 태스크. */
-export function checkboxStatus(item: ProseMirrorNode, inProgress: ReadonlySet<string>): Status {
-  if (item.attrs.checked) return "done";
-  return inProgress.has(taskIdOf(item)) ? "in_progress" : "todo";
+/**
+ * The status a checkbox shows. Its own tick says closed or open, which is
+ * the truth a moment before its 태스크 answers; the 태스크 tells which
+ * closed or open status it is.
+ */
+export function checkboxStatus(item: ProseMirrorNode, statuses: ReadonlyMap<string, Status>): Status {
+  const status = statuses.get(taskIdOf(item));
+  if (item.attrs.checked) return status !== undefined && isClosed(status) ? status : PLAIN_LOOK.closed;
+  return status !== undefined && !isClosed(status) ? status : PLAIN_LOOK.open;
+}
+
+/** What the plain box says by itself: ticked or not. */
+const PLAIN_LOOK: { closed: ClosedStatus; open: Exclude<Status, ClosedStatus> } = { closed: "done", open: "todo" };
+
+/** The look drawn over a checkbox, or none where the plain box already says it. */
+function overlayOf(status: Status): Status | null {
+  return status === PLAIN_LOOK[isClosed(status) ? "closed" : "open"] ? null : status;
 }
 
 /**
@@ -217,7 +229,7 @@ export function checkboxStatus(item: ProseMirrorNode, inProgress: ReadonlySet<st
  */
 export function setCheckboxStatus(editor: Editor, taskId: Id<"tasks">, status: Status): void {
   if (editor.isDestroyed) return;
-  const checked = status === "done";
+  const checked = isClosed(status);
   const { tr } = editor.state;
   editor.state.doc.descendants((node, pos) => {
     if (node.type.name === "taskItem" && node.attrs.taskId === taskId && node.attrs.checked !== checked) {
@@ -274,26 +286,32 @@ function checkboxAt(
   return item.type.name === "taskItem" && showsTask(item) ? { label, item } : null;
 }
 
-/** Draw exactly these 태스크 as in progress, and these as in the 휴지통, in this editor. */
-export function showTaskStates(editor: Editor, states: { inProgress: Iterable<string>; deleted: Iterable<string> }): void {
+/** Draw the checkboxes of this editor by these 태스크 statuses, and these 태스크 as in the 휴지통. */
+export function showTaskStates(
+  editor: Editor,
+  states: { statuses: Iterable<[string, Status]>; deleted: Iterable<string> },
+): void {
   const current = statusKey.getState(editor.state);
   if (editor.isDestroyed || !current) return;
-  const next: TaskStates = { inProgress: new Set(states.inProgress), deleted: new Set(states.deleted) };
-  if (sameIds(current.inProgress, next.inProgress) && sameIds(current.deleted, next.deleted)) return;
+  const next: TaskStates = { statuses: new Map(states.statuses), deleted: new Set(states.deleted) };
+  if (sameStatuses(current.statuses, next.statuses) && sameIds(current.deleted, next.deleted)) return;
   editor.view.dispatch(editor.state.tr.setMeta(statusKey, next).setMeta("addToHistory", false));
 }
 
 const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...b].every((id) => a.has(id));
 
-function draw(doc: ProseMirrorNode, { inProgress, deleted }: TaskStates): DecorationSet {
-  if (inProgress.size === 0 && deleted.size === 0) return DecorationSet.empty;
+const sameStatuses = (a: ReadonlyMap<string, Status>, b: ReadonlyMap<string, Status>) =>
+  a.size === b.size && [...b].every(([id, status]) => a.get(id) === status);
+
+function draw(doc: ProseMirrorNode, { statuses, deleted }: TaskStates): DecorationSet {
+  if (statuses.size === 0 && deleted.size === 0) return DecorationSet.empty;
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== "taskItem" || !node.attrs.taskId) return;
     const id = String(node.attrs.taskId);
     const attrs: Record<string, string> = {};
-    // A checked box is done here, whatever the 태스크 said a moment ago.
-    if (!node.attrs.checked && inProgress.has(id)) attrs["data-status"] = "in_progress";
+    const overlay = overlayOf(checkboxStatus(node, statuses));
+    if (overlay) attrs["data-status"] = overlay;
     if (deleted.has(id)) {
       // The whole item, detail too: the 태스크 wins every value (task-sync.ts),
       // so anything written under it would only be taken back.

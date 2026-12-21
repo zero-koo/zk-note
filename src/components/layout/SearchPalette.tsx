@@ -1,8 +1,8 @@
 /**
  * The ⌘K palette (issue #48): 노트 by title or body and 태스크 by title, in one
  * list grouped 노트 / 태스크. Opened empty it offers the recent 노트. A 태스크
- * opens the 노트 its checkbox is in, or the 태스크 목록, at its line
- * (`useRevealTask`).
+ * opens the 노트 its checkbox is in at its line (`useRevealTask`), or its own
+ * page when no 노트 has it: the 태스크 목록 may fold it under its 상위.
  */
 import { useEffect, useState, type ReactElement } from "react";
 import { useQuery } from "convex/react";
@@ -74,10 +74,9 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
   };
   const openTask = (task: PaletteTask) => {
     onDone();
-    const hash = revealHash(task._id);
     void (task.noteId
-      ? navigate({ to: "/notes/$noteId", params: { noteId: task.noteId }, hash })
-      : navigate({ to: "/tasks", hash }));
+      ? navigate({ to: "/notes/$noteId", params: { noteId: task.noteId }, hash: revealHash(task._id) })
+      : navigate({ to: "/tasks/$taskId", params: { taskId: task._id } }));
   };
 
   return (
