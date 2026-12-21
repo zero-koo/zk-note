@@ -3,8 +3,10 @@
  * 패널」): this 노트's 태스크, backlinks, and outline stacked without tabs.
  *
  * Mounted only while the panel is open, so collapsing it ends its
- * subscription and its watch on the editor. Checking a 태스크 here changes the 태스크; the 노트's
- * checkbox follows, as it does for a toggle in the 태스크 목록 (ADR-0012).
+ * subscription and its watch on the editor. Checking a 태스크 here, or
+ * setting its status from its row's menu (issue #69), changes the 태스크;
+ * the 노트's checkbox follows, as it does for a toggle in the 태스크 목록
+ * (ADR-0012).
  */
 import type { ReactElement, ReactNode } from "react";
 import { useQuery } from "convex/react";
@@ -12,7 +14,11 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useSendTask } from "../drafts/DraftsProvider";
-import { COUNT, FOCUS_RING } from "../layout/ui";
+import { Icon } from "../layout/icons";
+import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
+import { StatusRadioItems, useSetTaskStatus } from "../tasks/StatusMenu";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { BacklinkList, useBacklinks } from "./Backlinks";
 import { scrollToHeading, useEditorOutline } from "./editor-headings";
 
@@ -59,6 +65,7 @@ const Empty = ({ children }: { children: ReactNode }) => <p className="text-subt
 
 function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement {
   const sendTask = useSendTask();
+  const setTaskStatus = useSetTaskStatus();
   if (tasks === undefined) return <Section title="이 노트의 태스크">{null}</Section>;
   if (tasks.length === 0) {
     return (
@@ -93,31 +100,50 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
         <Empty>모두 완료했습니다</Empty>
       ) : (
         <ul aria-label="남은 태스크">
-          {left.map((task) => (
-            <li key={task._id} className="flex items-center gap-[4px] py-[1px]">
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={false}
-                aria-label={task.title}
-                title="완료로 표시"
-                onClick={() => void sendTask(task._id, { done: true }).catch(() => {})}
-                className={`group grid size-[20px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`grid size-[12px] place-items-center rounded-xs border-[1.5px] bg-canvas group-hover:border-accent ${
-                    task.status === "in_progress" ? "border-accent" : "border-border-strong"
-                  }`}
-                >
-                  {task.status === "in_progress" && (
-                    <span className="size-[50%] rounded-2xs bg-accent" />
-                  )}
-                </span>
-              </button>
-              <span className="min-w-0 flex-1 truncate text-foreground">{task.title}</span>
-            </li>
-          ))}
+          {left.map((task) => {
+            const statusItems = (
+              <StatusRadioItems status={task.status} onChange={(status) => setTaskStatus(task._id, status)} />
+            );
+            return (
+              <li key={task._id}>
+                <ContextMenu>
+                  <ContextMenuTrigger className="group flex items-center gap-[4px] py-[1px]">
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={false}
+                      aria-label={task.title}
+                      title="완료로 표시"
+                      onClick={() => void sendTask(task._id, { done: true }).catch(() => {})}
+                      className={`group/box grid size-[20px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`grid size-[12px] place-items-center rounded-xs border-[1.5px] bg-canvas group-hover/box:border-accent ${
+                          task.status === "in_progress" ? "border-accent" : "border-border-strong"
+                        }`}
+                      >
+                        {task.status === "in_progress" && (
+                          <span className="size-[50%] rounded-2xs bg-accent" />
+                        )}
+                      </span>
+                    </button>
+                    <span className="min-w-0 flex-1 truncate text-foreground">{task.title}</span>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        aria-label={`${task.title} 메뉴`}
+                        className={ROW_MENU_TRIGGER}
+                      >
+                        <Icon name="more" size={14} />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">{statusItems}</DropdownMenuContent>
+                    </DropdownMenu>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>{statusItems}</ContextMenuContent>
+                </ContextMenu>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Section>

@@ -11,6 +11,7 @@ import { getFunctionName } from "convex/server";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { draftsWrapper } from "../../drafts/testing";
 import { NotePanel } from "../NotePanel";
+import { mutationOf } from "~/test-mutation";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -46,7 +47,7 @@ beforeEach(() => {
     ({ "tasks:forNote": answer, "notes:backlinks": backlinks })[getFunctionName(ref)]) as never);
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
-    mutations[name] ??= vi.fn().mockResolvedValue(null);
+    mutations[name] ??= mutationOf(vi.fn().mockResolvedValue(null));
     return mutations[name];
   }) as never);
 });
@@ -85,6 +86,26 @@ describe("NotePanel", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "서명 키 교체" }));
 
     expect(mutations["tasks:updateStatus"]).toHaveBeenCalledWith({ taskId: "t-key", status: "done" });
+  });
+
+  it("sets a 태스크's status from its row's menu (issue #69)", async () => {
+    panel();
+
+    fireEvent.click(screen.getByRole("button", { name: "서명 키 교체 메뉴" }));
+    const items = await screen.findAllByRole("menuitemradio");
+    expect(items.map((item) => item.textContent)).toEqual(["할 일", "진행 중", "완료"]);
+    fireEvent.click(items[1]);
+
+    expect(mutations["tasks:updateStatus"]).toHaveBeenCalledWith({ taskId: "t-key", status: "in_progress" });
+  });
+
+  it("opens the same menu on a right click on the row", async () => {
+    panel();
+
+    fireEvent.contextMenu(screen.getByText("PR 리뷰 반영"));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "할 일" }));
+
+    expect(mutations["tasks:updateStatus"]).toHaveBeenCalledWith({ taskId: "t-review", status: "todo" });
   });
 
   it("says so when the 노트 has no 태스크", () => {

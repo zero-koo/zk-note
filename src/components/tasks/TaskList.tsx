@@ -6,7 +6,7 @@
  * folding is the 태스크's, but here every row starts closed (ADR-0013).
  */
 import { useState, type ReactElement, type ReactNode } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
@@ -14,7 +14,7 @@ import { localDate } from "~/lib/local-date";
 import { TaskDetailEditor } from "./TaskDetailEditor";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon, type IconName } from "../layout/icons";
-import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
+import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { NEW_NOTE_TITLE } from "../sidebar/Sidebar";
 import {
   DropdownMenu,
@@ -26,10 +26,10 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
+import { StatusBox, StatusRadioItems, useSetTaskStatus } from "./StatusMenu";
 import {
   DUE_GROUPS,
   SEGMENTS,
-  STATUSES,
   dueGroup,
   dueLabel,
   groupTasks,
@@ -294,11 +294,11 @@ function TaskRow({
   onToggleOpen: () => void;
 }): ReactElement {
   const sendTask = useSendTask();
-  const updateStatus = useMutation(api.tasks.updateStatus);
+  const setTaskStatus = useSetTaskStatus();
   const [editing, setEditing] = useState(false);
   const done = task.status === "done";
   const setStatus = (status: Status) => {
-    if (status !== task.status) void updateStatus({ taskId: task._id, status }).catch(() => {});
+    if (status !== task.status) setTaskStatus(task._id, status);
   };
   const rename = (title: string) => {
     setEditing(false);
@@ -308,14 +308,7 @@ function TaskRow({
 
   const menu = (
     <>
-      <DropdownMenuRadioGroup value={task.status} onValueChange={(s: Status) => setStatus(s)}>
-        {STATUSES.map(({ key, label }) => (
-          <DropdownMenuRadioItem key={key} value={key}>
-            <StatusBox status={key} />
-            {label}
-          </DropdownMenuRadioItem>
-        ))}
-      </DropdownMenuRadioGroup>
+      <StatusRadioItems status={task.status} onChange={setStatus} />
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => setEditing(true)}>
         <Icon name="pencil" size={14} className="text-muted" />
@@ -406,7 +399,7 @@ function TaskRow({
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`${task.title} 메뉴`}
-              className={`${ICON_BUTTON_SM} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 mobile:row-start-1 mobile:opacity-100`}
+              className={`${ROW_MENU_TRIGGER} mobile:row-start-1`}
             >
               <Icon name="more" size={14} />
             </DropdownMenuTrigger>
@@ -421,28 +414,5 @@ function TaskRow({
         </div>
       )}
     </li>
-  );
-}
-
-/** The 3-state box of DESIGN.md 「체크박스」. */
-export function StatusBox({ status }: { status: Status }): ReactElement {
-  return (
-    <span
-      aria-hidden="true"
-      className={`grid size-[18px] shrink-0 place-items-center rounded-sm border-[1.5px] group-hover/box:border-accent ${
-        status === "done"
-          ? "border-accent bg-accent text-on-accent"
-          : status === "in_progress"
-            ? "border-accent bg-canvas"
-            : "border-border-strong bg-canvas"
-      }`}
-    >
-      {status === "done" && (
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M20 6 9 17l-5-5" />
-        </svg>
-      )}
-      {status === "in_progress" && <span className="size-[50%] rounded-2xs bg-accent" />}
-    </span>
   );
 }

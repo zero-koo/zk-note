@@ -17,6 +17,7 @@ import { TaskList } from "../TaskList";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
 import * as h from "~/lib/editor/__tests__/html";
+import { mutationOf } from "~/test-mutation";
 
 const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper() });
 
@@ -71,7 +72,7 @@ beforeEach(() => {
   referred = {};
   updateTask.mockResolvedValue(null);
   vi.mocked(useMutation).mockImplementation(((ref: never) =>
-    getFunctionName(ref) === "tasks:update" ? updateTask : setStatus) as never);
+    mutationOf(getFunctionName(ref) === "tasks:update" ? updateTask : setStatus)) as never);
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
     if (args === "skip") return undefined;
     if (getFunctionName(ref) === "tasks:list") {
