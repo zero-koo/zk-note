@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
@@ -15,12 +15,17 @@ import { TaskStatus } from "~/lib/editor/task-status";
 import { settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
 import { useSendTask } from "../drafts/DraftsProvider";
+import { AttachmentView } from "../editor/AttachmentView";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
 
 export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement {
-  const [extensions] = useState(() => [...noteExtensions(), TaskFold, TaskStatus]);
+  const [extensions] = useState(() => [
+    ...noteExtensions({ attachments: { nodeView: ReactNodeViewRenderer(AttachmentView) } }),
+    TaskFold,
+    TaskStatus,
+  ]);
   const editor = useEditor({
     extensions,
     // The detail is put in by the first sync below, as on every later change.

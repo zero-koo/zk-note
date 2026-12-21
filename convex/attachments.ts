@@ -72,20 +72,21 @@ export const create = ownerMutation({
     const note = await getOwned(ctx, "notes", args.noteId);
 
     // The stored file is a reference argument too. Files have no 소유자 field,
-    // so the attachment records pointing at one are what establish who it
-    // belongs to: refuse a file another 소유자 has already claimed. Otherwise a
-    // 소유자 could hang someone else's file off their own 노트 and then delete
-    // it through `remove` below.
+    // so the attachment record pointing at one is what establishes who it
+    // belongs to: refuse a file already claimed. Otherwise a 소유자 could hang
+    // someone else's file off their own 노트 and then delete it through
+    // `remove` below — and two records of one 소유자 sharing a file would lose
+    // it to the first `remove`.
     //
     // Residual gap: a file uploaded but not yet attached is claimed by nobody,
     // so this cannot catch it. Closing that needs an owner recorded at upload
     // time, which is a schema change beyond ADR-0002 — storage ids are
     // unguessable, so the exposure is a caller re-using an id they already saw.
-    const claimants = await ctx.db
+    const claimed = await ctx.db
       .query("attachments")
       .withIndex("by_storage", (q) => q.eq("storageId", args.storageId))
-      .collect();
-    if (claimants.some((claim) => claim.userId !== ctx.owner._id)) {
+      .first();
+    if (claimed !== null) {
       throw new Error("Not found or not owned: _storage");
     }
 

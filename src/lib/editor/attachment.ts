@@ -13,7 +13,6 @@ import { Node, type NodeViewRenderer } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
-/** What an 첨부 block holds. */
 export interface AttachmentAttrs {
   attachmentId: string | null;
 }
@@ -23,9 +22,18 @@ export interface AttachmentOptions {
   nodeView: NodeViewRenderer | null;
   /** Upload a file and make it an 첨부 of this 노트, answering its id. Absent where nothing can be attached. */
   upload: ((file: File) => Promise<string>) | null;
+  /**
+   * Delete an 첨부 whose upload landed with nowhere to go: the text around
+   * its placeholder was deleted, or the editor closed meanwhile.
+   */
+  discard: (attachmentId: string) => void;
   /** A file that could not be uploaded. Its placeholder is already gone. */
   onUploadError: (file: File) => void;
 }
+
+type Uploader = Pick<AttachmentOptions, "discard" | "onUploadError"> & {
+  upload: NonNullable<AttachmentOptions["upload"]>;
+};
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -43,7 +51,7 @@ export const Attachment = Node.create<AttachmentOptions>({
   draggable: true,
 
   addOptions() {
-    return { nodeView: null, upload: null, onUploadError: () => {} };
+    return { nodeView: null, upload: null, discard: () => {}, onUploadError: () => {} };
   },
 
   addAttributes() {
@@ -74,17 +82,17 @@ export const Attachment = Node.create<AttachmentOptions>({
       uploadFiles:
         (files) =>
         ({ view, state }) => {
-          const { upload, onUploadError } = this.options;
-          if (!upload || files.length === 0) return false;
-          for (const file of files) startUpload(view, file, state.selection.from, upload, onUploadError);
+          const uploader = uploaderOf(this.options);
+          if (!uploader || files.length === 0) return false;
+          for (const file of files) startUpload(view, file, state.selection.from, uploader);
           return true;
         },
     };
   },
 
   addProseMirrorPlugins() {
-    const { upload, onUploadError } = this.options;
-    if (!upload) return [];
+    const uploader = uploaderOf(this.options);
+    if (!uploader) return [];
     return [
       new Plugin<DecorationSet>({
         key: UPLOADS,
@@ -93,12 +101,14 @@ export const Attachment = Node.create<AttachmentOptions>({
           apply: (tr, set) => {
             const mapped = set.map(tr.mapping, tr.doc);
             const meta = tr.getMeta(UPLOADS) as UploadMeta | undefined;
-            if (meta?.add) {
-              const { id, at, name } = meta.add;
-              return mapped.add(tr.doc, [Decoration.widget(at, () => placeholder(name), { id })]);
+            switch (meta?.kind) {
+              case "add":
+                return mapped.add(tr.doc, [Decoration.widget(meta.at, () => placeholder(meta.name), { id: meta.id })]);
+              case "remove":
+                return mapped.remove(mapped.find(undefined, undefined, (spec) => spec.id === meta.id));
+              default:
+                return mapped;
             }
-            if (meta?.remove) return mapped.remove(mapped.find(undefined, undefined, (spec) => spec.id === meta.remove));
-            return mapped;
           },
         },
         props: {
@@ -109,7 +119,7 @@ export const Attachment = Node.create<AttachmentOptions>({
             // selection next to its text. The text is what was meant.
             if (files.length === 0 || event.clipboardData?.getData("text/plain")) return false;
             view.dispatch(view.state.tr.deleteSelection());
-            for (const file of files) startUpload(view, file, view.state.selection.from, upload, onUploadError);
+            for (const file of files) startUpload(view, file, view.state.selection.from, uploader);
             return true;
           },
           handleDrop: (view, event, _slice, moved) => {
@@ -117,7 +127,7 @@ export const Attachment = Node.create<AttachmentOptions>({
             if (moved || files.length === 0) return false;
             event.preventDefault();
             const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.from;
-            for (const file of files) startUpload(view, file, at, upload, onUploadError);
+            for (const file of files) startUpload(view, file, at, uploader);
             return true;
           },
         },
@@ -128,10 +138,10 @@ export const Attachment = Node.create<AttachmentOptions>({
 
 const UPLOADS = new PluginKey<DecorationSet>("attachmentUploads");
 
-interface UploadMeta {
-  add?: { id: object; at: number; name: string };
-  remove?: object;
-}
+type UploadMeta = { kind: "add"; id: object; at: number; name: string } | { kind: "remove"; id: object };
+
+const uploaderOf = ({ upload, discard, onUploadError }: AttachmentOptions): Uploader | null =>
+  upload && { upload, discard, onUploadError };
 
 function placeholder(name: string): HTMLElement {
   const el = document.createElement("div");
@@ -147,37 +157,34 @@ function placeholderAt(state: EditorState, id: object): number | null {
   return found.length > 0 ? found[0].from : null;
 }
 
-function startUpload(
-  view: EditorView,
-  file: File,
-  at: number,
-  upload: (file: File) => Promise<string>,
-  onError: (file: File) => void,
-): void {
+function startUpload(view: EditorView, file: File, at: number, { upload, discard, onUploadError }: Uploader): void {
   const id = {};
-  view.dispatch(view.state.tr.setMeta(UPLOADS, { add: { id, at, name: file.name } } satisfies UploadMeta));
+  const remove: UploadMeta = { kind: "remove", id };
+  view.dispatch(view.state.tr.setMeta(UPLOADS, { kind: "add", id, at, name: file.name } satisfies UploadMeta));
   upload(file).then(
     (attachmentId) => {
-      if (view.isDestroyed) return;
-      const pos = placeholderAt(view.state, id);
-      const tr = view.state.tr.setMeta(UPLOADS, { remove: id } satisfies UploadMeta);
-      if (pos !== null) {
-        const block = view.state.schema.nodes.attachment.create({ attachmentId } satisfies AttachmentAttrs);
-        const $pos = tr.doc.resolve(pos);
-        const line = $pos.parent.isTextblock && $pos.depth > 0;
-        // An empty line becomes the 첨부. At either end of a line it goes
-        // beside the line rather than leaving an empty one; mid-line, the
-        // line splits around it.
-        if (line && $pos.parent.content.size === 0) tr.replaceWith($pos.before(), $pos.after(), block);
-        else if (line && pos === $pos.end()) tr.insert($pos.after(), block);
-        else if (line && pos === $pos.start()) tr.insert($pos.before(), block);
-        else tr.insert(pos, block);
+      const pos = view.isDestroyed ? null : placeholderAt(view.state, id);
+      if (pos === null) {
+        discard(attachmentId);
+        if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(UPLOADS, remove));
+        return;
       }
+      const tr = view.state.tr.setMeta(UPLOADS, remove);
+      const block = view.state.schema.nodes.attachment.create({ attachmentId } satisfies AttachmentAttrs);
+      const $pos = tr.doc.resolve(pos);
+      const line = $pos.parent.isTextblock && $pos.depth > 0;
+      // An empty line becomes the 첨부. At either end of a line it goes
+      // beside the line rather than leaving an empty one; mid-line, the line
+      // splits around it.
+      if (line && $pos.parent.content.size === 0) tr.replaceWith($pos.before(), $pos.after(), block);
+      else if (line && pos === $pos.end()) tr.insert($pos.after(), block);
+      else if (line && pos === $pos.start()) tr.insert($pos.before(), block);
+      else tr.insert(pos, block);
       view.dispatch(tr);
     },
     () => {
-      if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(UPLOADS, { remove: id } satisfies UploadMeta));
-      onError(file);
+      if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(UPLOADS, remove));
+      onUploadError(file);
     },
   );
 }

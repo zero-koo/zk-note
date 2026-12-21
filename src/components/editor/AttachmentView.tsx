@@ -4,8 +4,9 @@
  * its URL are looked up here each time it is shown (ADR-0014).
  *
  * Deleting it from the menu deletes the 첨부 and its stored file, not only
- * the block. Undoing that brings the block back to a file that is gone, which
- * it then says.
+ * the block, so that delete is kept out of undo: undoing it would bring back
+ * a block whose file is gone. A block that still names a missing 첨부 (one
+ * deleted on another device, say) says so.
  */
 
 import type { ReactElement, ReactNode } from "react";
@@ -23,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 
-export function AttachmentView({ node, deleteNode }: ReactNodeViewProps): ReactElement {
+export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): ReactElement {
   const { attachmentId } = node.attrs as AttachmentAttrs;
   const attachment = useQuery(api.attachments.get, attachmentId ? { attachmentId } : "skip");
   const remove = useMutation(api.attachments.remove);
@@ -35,20 +36,23 @@ export function AttachmentView({ node, deleteNode }: ReactNodeViewProps): ReactE
       <DropdownMenuTrigger
         aria-label="첨부 메뉴"
         title="첨부 메뉴"
-        className={`attachment-menu absolute top-[6px] right-[6px] bg-surface ${ICON_BUTTON_SM}`}
+        className={`attachment-menu absolute top-[12px] right-[12px] bg-surface ${ICON_BUTTON_SM}`}
       >
         <Icon name="more" size={14} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-label="첨부">
         {open && (
           <DropdownMenuItem onClick={open}>
-            <Icon name="download" className="text-muted" />
+            <Icon name="externalLink" className="text-muted" />
             원본 열기
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
           onClick={() => {
-            deleteNode();
+            const at = getPos();
+            if (typeof at === "number") {
+              editor.view.dispatch(editor.state.tr.delete(at, at + node.nodeSize).setMeta("addToHistory", false));
+            }
             if (attachment) void remove({ attachmentId: attachment._id });
           }}
         >

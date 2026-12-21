@@ -19,13 +19,15 @@ function pendingUpload() {
   return { upload, settle: () => settle };
 }
 
-function editorWith(content: string, upload: (file: File) => Promise<string>, onUploadError = vi.fn()) {
+function editorWith(content: string, upload: (file: File) => Promise<string>) {
+  const onUploadError = vi.fn();
+  const discard = vi.fn();
   const editor = new Editor({
     element: document.createElement("div"),
-    extensions: noteExtensions({ attachments: { upload, onUploadError } }),
+    extensions: noteExtensions({ attachments: { upload, discard, onUploadError } }),
     content,
   });
-  return { editor, onUploadError };
+  return { editor, onUploadError, discard };
 }
 
 const file = (name = "스크린샷.png") => new File(["png"], name, { type: "image/png" });
@@ -94,6 +96,32 @@ describe("uploading a file into a 노트", () => {
     expect(uploading(editor)).toBeUndefined();
     expect(blocks(editor).map((b) => b.type)).toEqual(["paragraph"]);
     expect(onUploadError).toHaveBeenCalledWith(failing);
+  });
+
+  it("deletes the uploaded 첨부 again when the text it was going next to is gone", async () => {
+    const { upload, settle } = pendingUpload();
+    const { editor, discard } = editorWith("<p>지울 줄</p><p>남는 줄</p>", upload);
+    editor.commands.setTextSelection(3);
+
+    editor.commands.uploadFiles([file()]);
+    editor.commands.deleteRange({ from: 0, to: 7 });
+    settle().resolve("att1");
+    await landed();
+
+    expect(discard).toHaveBeenCalledWith("att1");
+    expect(blocks(editor).some((b) => b.type === "attachment")).toBe(false);
+  });
+
+  it("deletes the uploaded 첨부 again when the editor closed meanwhile", async () => {
+    const { upload, settle } = pendingUpload();
+    const { editor, discard } = editorWith("<p>본문</p>", upload);
+
+    editor.commands.uploadFiles([file()]);
+    editor.destroy();
+    settle().resolve("att1");
+    await landed();
+
+    expect(discard).toHaveBeenCalledWith("att1");
   });
 
   it("does nothing where nothing can be attached", () => {

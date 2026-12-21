@@ -190,4 +190,14 @@ describe("attachments", () => {
     expect(await t.run(async (ctx) => ctx.db.get(attachmentId))).toBeNull();
     expect(await t.run(async (ctx) => ctx.storage.getUrl(storageId))).toBeNull();
   });
+
+  it("refuses a second 첨부 on a stored file I already attached", async () => {
+    const { t, asMe } = await setup();
+    const myNote = (await asMe.mutation(api.notes.create, { title: "내 노트" })) as Id<"notes">;
+    const storageId = await t.run(async (ctx) => ctx.storage.store(new Blob(["그림"])));
+    const meta = { noteId: myNote, storageId, fileName: "그림.png", mimeType: "image/png", size: 6 };
+    await asMe.mutation(api.attachments.create, meta);
+
+    await expect(asMe.mutation(api.attachments.create, meta)).rejects.toThrow(/not found or not owned/i);
+  });
 });

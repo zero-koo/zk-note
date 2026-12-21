@@ -28,7 +28,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   { block: "noteLink", name: "노트 링크", hint: "[[", aliases: ["링크", "위키", "link", "note", "wiki"] },
   { block: "codeBlock", name: "코드블록", hint: "```", aliases: ["code", "codeblock"] },
   { block: "table", name: "표", hint: null, aliases: ["테이블", "table"] },
-  { block: "attachment", name: "이미지", hint: null, aliases: ["파일", "첨부", "사진", "image", "file", "attachment"] },
+  { block: "attachment", name: "이미지·파일", hint: null, aliases: ["파일", "첨부", "사진", "image", "file", "attachment"] },
 ];
 
 const INITIALS = [..."ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"];

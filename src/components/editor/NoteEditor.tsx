@@ -106,6 +106,7 @@ function LoadedNoteEditor({
   const saveBody = useMutation(api.notes.saveBody);
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
+  const removeAttachment = useMutation(api.attachments.remove);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const [status, setStatus] = useState<AutosaveStatus>("saved");
   // Read outside renders: whether a body from elsewhere may replace this one.
@@ -158,8 +159,6 @@ function LoadedNoteEditor({
       links: { nodeView: ReactNodeViewRenderer(WikiLinkView), picker: picker.render },
       attachments: {
         nodeView: ReactNodeViewRenderer(AttachmentView),
-        // Convex File Storage: an upload URL, the file sent straight to it,
-        // then the 첨부 recorded against this 노트.
         upload: async (file) => {
           setUploadFailed(null);
           const mimeType = file.type || "application/octet-stream";
@@ -169,9 +168,17 @@ function LoadedNoteEditor({
             body: file,
           });
           if (!sent.ok) throw new Error(`upload ${sent.status}`);
-          const { storageId } = (await sent.json()) as { storageId: Id<"_storage"> };
-          return await createAttachment({ noteId: note._id, storageId, fileName: file.name, mimeType, size: file.size });
+          const { storageId } = (await sent.json()) as { storageId?: unknown };
+          if (typeof storageId !== "string") throw new Error("upload answered no storageId");
+          return await createAttachment({
+            noteId: note._id,
+            storageId: storageId as Id<"_storage">,
+            fileName: file.name,
+            mimeType,
+            size: file.size,
+          });
         },
+        discard: (attachmentId) => void removeAttachment({ attachmentId: attachmentId as Id<"attachments"> }),
         onUploadError: (file) => setUploadFailed(file.name),
       },
     }),
