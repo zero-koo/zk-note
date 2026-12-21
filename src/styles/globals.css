@@ -199,6 +199,21 @@
     overflow-x: auto;
   }
   .note-body pre code { background: none; padding: 0; }
+  /* DESIGN.md 「Colors › 문법 강조」. */
+  .note-body pre .hljs-keyword,
+  .note-body pre .hljs-built_in,
+  .note-body pre .hljs-literal,
+  .note-body pre .hljs-type,
+  .note-body pre .hljs-selector-tag,
+  .note-body pre .hljs-name { color: var(--color-syntax-keyword); }
+  .note-body pre .hljs-string,
+  .note-body pre .hljs-regexp,
+  .note-body pre .hljs-symbol,
+  .note-body pre .hljs-template-tag,
+  .note-body pre .hljs-number { color: var(--color-syntax-string); }
+  .note-body pre .hljs-title.function_ { color: var(--color-accent-fg); }
+  .note-body pre .hljs-comment,
+  .note-body pre .hljs-quote { color: var(--color-subtle); }
   .note-body a { color: var(--color-accent-fg); text-decoration: underline; }
   .note-body img { max-width: 100%; }
   .note-body table { border-collapse: collapse; }
