@@ -11,11 +11,11 @@
 // `./_generated/server` (see owner.test.ts, which asserts exactly that).
 
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { RegisteredMutation, RegisteredQuery } from "convex/server";
-import type { ObjectType, PropertyValidators } from "convex/values";
+import { ConvexError, v, type ObjectType, type PropertyValidators } from "convex/values";
 
 /** The 사용자 record that owns a document. */
 export type Owner = Doc<"users">;
@@ -28,10 +28,22 @@ export type OwnedTable =
   | "tasks"
   | "attachments"
   | "projects"
-  | "taskEvents";
+  | "taskEvents"
+  | "apiTokens";
 
 export type OwnerQueryCtx = QueryCtx & { owner: Owner };
 export type OwnerMutationCtx = MutationCtx & { owner: Owner };
+
+/** An agent acting as the 소유자 through an API 토큰, `author` being the token's name (ADR-0020). */
+export type AgentQueryCtx = OwnerQueryCtx & { author: string };
+export type AgentMutationCtx = OwnerMutationCtx & { author: string };
+
+/**
+ * Who makes a change, for the helpers the app's functions and the agent's
+ * tools share: the 소유자, and the token's name when an agent makes it.
+ */
+export type Actor = Pick<OwnerMutationCtx, "db" | "owner"> & { author?: string };
+export type Reader = Pick<OwnerQueryCtx, "db" | "owner">;
 
 /**
  * Resolve the 소유자 from the caller's verified identity, or `null` when there
@@ -120,6 +132,71 @@ export function ownerMutation<Args extends PropertyValidators, Output>(fn: {
     args: fn.args,
     handler: (async (ctx: MutationCtx, args: ObjectType<Args>) =>
       fn.handler({ ...ctx, owner: await resolveOwner(ctx) }, args)) as never,
+  });
+}
+
+/**
+ * The 소유자 behind an API 토큰's hash, and the token's name (ADR-0020). A
+ * revoked token is a deleted row, so it is refused like one never made.
+ */
+async function resolveAgent(
+  ctx: QueryCtx | MutationCtx,
+  tokenHash: string,
+): Promise<{ owner: Owner; author: string }> {
+  const token = await ctx.db
+    .query("apiTokens")
+    .withIndex("by_hash", (q) => q.eq("hash", tokenHash))
+    .unique();
+  const owner = token && (await ctx.db.get(token.userId));
+  if (!token || !owner) throw new ConvexError("Invalid or revoked token");
+  return { owner, author: token.name };
+}
+
+/**
+ * Run an agent's handler as the token's 소유자. Its errors become
+ * `ConvexError`s, whose message reaches the MCP route on every deployment;
+ * a plain `Error`'s may be redacted on the way.
+ */
+async function asAgent<Ctx extends QueryCtx | MutationCtx, Args, Output>(
+  ctx: Ctx,
+  { tokenHash, ...args }: Args & { tokenHash: string },
+  handler: (ctx: Ctx & { owner: Owner; author: string }, args: Args) => Promise<Output>,
+): Promise<Output> {
+  const agent = await resolveAgent(ctx, tokenHash);
+  try {
+    return await handler({ ...ctx, ...agent }, args as Args);
+  } catch (error) {
+    if (error instanceof ConvexError) throw error;
+    throw new ConvexError(error instanceof Error ? error.message : String(error));
+  }
+}
+
+/**
+ * Declare a query an agent calls through the MCP route (ADR-0020). It is
+ * internal, takes the hash of the agent's API 토큰 as `tokenHash`, and runs
+ * with the token's 소유자 on `ctx.owner`, so `getOwned` guards it as it
+ * guards the app.
+ */
+export function agentQuery<Args extends PropertyValidators, Output>(fn: {
+  args: Args;
+  handler: (ctx: AgentQueryCtx, args: ObjectType<Args>) => Promise<Output>;
+}): RegisteredQuery<"internal", ObjectType<Args> & { tokenHash: string }, Promise<Output>> {
+  return internalQuery({
+    args: { ...fn.args, tokenHash: v.string() },
+    handler: ((ctx: QueryCtx, args: ObjectType<Args> & { tokenHash: string }) =>
+      asAgent(ctx, args, fn.handler)) as never,
+  });
+}
+
+/** The mutation twin of `agentQuery`. */
+export function agentMutation<Args extends PropertyValidators, Output>(fn: {
+  args: Args;
+  handler: (ctx: AgentMutationCtx, args: ObjectType<Args>) => Promise<Output>;
+}): RegisteredMutation<"internal", ObjectType<Args> & { tokenHash: string }, Promise<Output>> {
+  return internalMutation({
+    args: { ...fn.args, tokenHash: v.string() },
+    handler: ((ctx: MutationCtx, args: ObjectType<Args> & { tokenHash: string }) =>
+      asAgent(ctx, args, fn.handler)) as never,
   });
 }
 

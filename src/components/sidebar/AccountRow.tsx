@@ -8,6 +8,7 @@
 import type { ReactElement } from "react";
 import { useQuery } from "convex/react";
 import { useAuthActions } from "@convex-dev/auth/react";
+import { useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { Icon } from "~/components/layout/icons";
 import { ICON_BUTTON_SM } from "~/components/layout/ui";
@@ -21,6 +22,7 @@ import {
 export function AccountRow(): ReactElement {
   const currentUser = useQuery(api.auth.currentUser);
   const { signOut } = useAuthActions();
+  const navigate = useNavigate();
 
   const name = currentUser?.name ?? currentUser?.email ?? "";
 
@@ -41,6 +43,10 @@ export function AccountRow(): ReactElement {
           <Icon name="more" size={14} />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" aria-label="계정">
+          <DropdownMenuItem onClick={() => void navigate({ to: "/settings" })}>
+            <Icon name="sliders" className="text-muted" />
+            설정
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => void signOut()}>
             <Icon name="logout" className="text-muted" />
             로그아웃

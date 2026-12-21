@@ -5,7 +5,7 @@
 
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { getOwned, ownerMutation, ownerQuery, type OwnerMutationCtx } from "./owner";
+import { getOwned, ownerMutation, ownerQuery, type Actor, type OwnerMutationCtx, type Reader } from "./owner";
 import { LIST_LIMIT } from "./limits";
 import type { ClosedReason, Status } from "./taskStatus";
 
@@ -43,34 +43,37 @@ export async function recordStatusChange(
   await ctx.db.insert("taskEvents", { userId: ctx.owner._id, taskId, kind: "status", ...change });
 }
 
-/** The newest `LIST_LIMIT` events of a 태스크, oldest first. */
 export const list = ownerQuery({
   args: { taskId: v.id("tasks") },
-  handler: async (ctx, args): Promise<Doc<"taskEvents">[]> => {
-    const task = await getOwned(ctx, "tasks", args.taskId);
-    const newest = await ctx.db
-      .query("taskEvents")
-      .withIndex("by_task", (q) => q.eq("taskId", task._id))
-      .order("desc")
-      .take(LIST_LIMIT);
-    return newest.reverse();
-  },
+  handler: async (ctx, args) => await timeline(ctx, await getOwned(ctx, "tasks", args.taskId)),
 });
+
+/** The newest `LIST_LIMIT` events of a 태스크, oldest first. */
+export async function timeline(ctx: Reader, task: Doc<"tasks">): Promise<Doc<"taskEvents">[]> {
+  const newest = await ctx.db
+    .query("taskEvents")
+    .withIndex("by_task", (q) => q.eq("taskId", task._id))
+    .order("desc")
+    .take(LIST_LIMIT);
+  return newest.reverse();
+}
 
 export const addComment = ownerMutation({
   args: { taskId: v.id("tasks"), body: v.string() },
-  handler: async (ctx, args) => {
-    const task = await getOwned(ctx, "tasks", args.taskId);
-    const body = args.body.trim();
-    if (body === "") throw new Error("Comment is empty");
-    return await ctx.db.insert("taskEvents", {
-      userId: ctx.owner._id,
-      taskId: task._id,
-      kind: "comment",
-      body,
-    });
-  },
+  handler: async (ctx, args) => await comment(ctx, await getOwned(ctx, "tasks", args.taskId), args.body),
 });
+
+export async function comment(ctx: Actor, task: Doc<"tasks">, text: string): Promise<Id<"taskEvents">> {
+  const body = text.trim();
+  if (body === "") throw new Error("Comment is empty");
+  return await ctx.db.insert("taskEvents", {
+    userId: ctx.owner._id,
+    taskId: task._id,
+    author: ctx.author,
+    kind: "comment",
+    body,
+  });
+}
 
 /** Remove a comment. Status events are the record of what happened and stay. */
 export const removeComment = ownerMutation({

@@ -168,12 +168,16 @@ describe("the wrapper is structural, not a convention", () => {
     // The backfills are one-off internal migrations (#49, ADR-0017), run from
     // the CLI with no caller to resolve; each is deleted once it has run.
     // crons.ts holds the scheduled 휴지통 purge, which has no caller either.
+    // mcp.ts is the agents' HTTP route (ADR-0020): it resolves no 소유자
+    // itself, and every read and write it makes goes through an
+    // agentQuery/agentMutation that resolves one from the API 토큰.
     expect(bypassing.sort()).toEqual([
       "./auth.ts",
       "./backfillNoteLinks.ts",
       "./backfillNoteTaskRefs.ts",
       "./backfillTaskParents.ts",
       "./crons.ts",
+      "./mcp.ts",
       "./owner.ts",
     ]);
   });
@@ -221,6 +225,10 @@ describe("the wrapper is structural, not a convention", () => {
 
   it("covers the whole backend, not an empty file list", () => {
     expect(backendFiles.sort()).toEqual([
+      // The tools agents call through the MCP route (ADR-0020).
+      "./agentTools.ts",
+      // API 토큰 the 소유자 makes for agents (ADR-0020).
+      "./apiTokens.ts",
       "./attachments.ts",
       // auth.config.ts declares no functions — it names the JWT issuer the
       // deployment trusts. In scope so that it cannot grow one unnoticed.
@@ -238,12 +246,14 @@ describe("the wrapper is structural, not a convention", () => {
       "./crons.ts",
       "./dailyNotes.ts",
       "./folders.ts",
-      // http.ts mounts Convex Auth's routes and declares none of its own.
+      // http.ts mounts Convex Auth's routes and the MCP route.
       "./http.ts",
       // limits.ts declares no functions — it holds the read caps the list
       // queries take(). It is in the audit's scope so that adding functions
       // to it later cannot slip past the wrapper check.
       "./limits.ts",
+      // The MCP route agents call (ADR-0020).
+      "./mcp.ts",
       // noteDoc.ts declares no functions — it reads a 노트 body's JSON
       // document, for notes.ts and for the editor (ADR-0014).
       "./noteDoc.ts",
@@ -265,6 +275,9 @@ describe("the wrapper is structural, not a convention", () => {
       // closed reason and kind vocabulary, for the backend and the app.
       "./taskStatus.ts",
       "./tasks.ts",
+      // tokenHash.ts declares no functions — it makes and hashes API 토큰,
+      // for the app and the MCP route.
+      "./tokenHash.ts",
       // tree.ts is the 사이드바 트리 read model (issue #7).
       "./tree.ts",
     ]);

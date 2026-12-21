@@ -1,0 +1,185 @@
+/**
+ * API 토큰 (ADR-0020): the 소유자 names a token for each agent, hands it to
+ * that agent, and revokes it here. The token is made in this browser and only
+ * its hash is sent, so it is on screen once, right after it is made.
+ */
+import { useState, type ReactElement } from "react";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { hashToken, newToken, TOKEN_NAME_MAX } from "../../../convex/tokenHash";
+import { Icon } from "../layout/icons";
+import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
+
+/** The deployment's MCP route: its HTTP actions are served from `.convex.site`. */
+export const MCP_URL = `${String(import.meta.env.VITE_CONVEX_URL ?? "").replace(/\.convex\.cloud\/?$/, ".convex.site")}/mcp`;
+
+const BUTTON = `h-[30px] shrink-0 rounded-md border border-border-strong px-[12px] text-[13px] hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`;
+
+export function ApiTokens(): ReactElement {
+  const tokens = useQuery(api.apiTokens.list, {});
+  const create = useMutation(api.apiTokens.create);
+  const revoke = useMutation(api.apiTokens.revoke);
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [issued, setIssued] = useState<{ name: string; token: string } | null>(null);
+  const [revoking, setRevoking] = useState<{ _id: Id<"apiTokens">; name: string } | null>(null);
+
+  const issue = async () => {
+    const trimmed = name.trim();
+    if (trimmed === "") return;
+    if (tokens?.some((token) => token.name === trimmed)) {
+      setError(`「${trimmed}」 토큰이 이미 있습니다. 다른 이름을 붙이세요.`);
+      return;
+    }
+    const token = newToken();
+    try {
+      await create({ name: trimmed, hash: await hashToken(token) });
+    } catch {
+      setError("토큰을 만들지 못했습니다. 다시 해 보세요.");
+      return;
+    }
+    setError(null);
+    setName("");
+    setIssued({ name: trimmed, token });
+  };
+
+  return (
+    <section aria-labelledby="api-tokens-title">
+      <h2 id="api-tokens-title" className="text-[18px] font-semibold">
+        API 토큰
+      </h2>
+      <p className="mt-[6px] text-[13px] text-muted">
+        에이전트가 MCP 로 내 태스크를 만들고 고칠 때 쓰는 열쇠입니다. 에이전트가 남긴 태스크와 댓글에는 토큰 이름이
+        붙습니다.
+      </p>
+      <CopyLine label="MCP 주소" value={MCP_URL} />
+
+      <form
+        aria-label="토큰 발급"
+        className="mt-[20px] flex gap-[8px]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void issue();
+        }}
+      >
+        <input
+          aria-label="토큰 이름"
+          placeholder="이름 (예: 워커)"
+          value={name}
+          maxLength={TOKEN_NAME_MAX}
+          onChange={(event) => setName(event.target.value)}
+          className={`h-[30px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] ${FOCUS_RING}`}
+        />
+        <button type="submit" disabled={name.trim() === ""} className={BUTTON}>
+          발급
+        </button>
+      </form>
+      {error && (
+        <p role="alert" className="mt-[8px] text-[13px] text-danger">
+          {error}
+        </p>
+      )}
+
+      {issued && (
+        <div role="status" className="mt-[16px] rounded-lg border border-accent px-[14px] py-[12px]">
+          <p className="text-[14px] font-semibold">「{issued.name}」 토큰을 발급했습니다</p>
+          <p className="mt-[4px] text-[13px] text-muted">이 화면을 떠나면 다시 볼 수 없습니다. 지금 복사해 에이전트에 넣으세요.</p>
+          <CopyLine label="토큰" value={issued.token} />
+          <CopyLine
+            label="Claude Code"
+            value={`claude mcp add --transport http zk-note ${MCP_URL} --header "Authorization: Bearer ${issued.token}"`}
+          />
+          <div className="mt-[12px] flex justify-end">
+            <button type="button" onClick={() => setIssued(null)} className={BUTTON}>
+              다 복사했습니다
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tokens === undefined ? (
+        <p className="mt-[20px] text-[13px] text-muted">불러오는 중…</p>
+      ) : tokens.length === 0 ? (
+        <p className="mt-[20px] text-[14px] text-muted">발급한 토큰이 없습니다.</p>
+      ) : (
+        <ul aria-label="발급한 토큰" className="mt-[20px] overflow-hidden rounded-xl border">
+          {tokens.map((token) => (
+            <li
+              key={token._id}
+              className="flex min-h-[40px] items-center gap-[10px] border-t px-[12px] first:border-t-0"
+            >
+              <span className="min-w-0 flex-1 truncate text-[14px]">{token.name}</span>
+              <span className="text-[12px] text-subtle tabular-nums">
+                {new Date(token._creationTime).toLocaleDateString("ko-KR")} 발급
+              </span>
+              <button
+                type="button"
+                aria-label={`${token.name} 토큰 폐기`}
+                onClick={() => setRevoking(token)}
+                className={`${BUTTON} border-danger text-danger`}
+              >
+                폐기
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <AlertDialog open={revoking !== null} onOpenChange={(next) => !next && setRevoking(null)}>
+        <AlertDialogContent>
+          <AlertDialogTitle>「{revoking?.name}」 토큰을 폐기할까요?</AlertDialogTitle>
+          <AlertDialogDescription>
+            이 토큰을 쓰는 에이전트는 바로 거절됩니다. 이미 남긴 태스크와 댓글의 이름은 그대로 남습니다.
+          </AlertDialogDescription>
+          <div className="mt-[20px] flex justify-end gap-[8px]">
+            <AlertDialogClose className={BUTTON}>취소</AlertDialogClose>
+            <button
+              type="button"
+              onClick={() => {
+                if (revoking) void revoke({ tokenId: revoking._id }).catch(() => {});
+                setRevoking(null);
+              }}
+              className={`${BUTTON} border-danger font-semibold text-danger`}
+            >
+              폐기
+            </button>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  );
+}
+
+function CopyLine({ label, value }: { label: string; value: string }): ReactElement {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="mt-[10px] flex items-center gap-[8px] rounded-md bg-sidebar px-[10px] py-[6px]">
+      <span className="shrink-0 text-[12px] text-subtle">{label}</span>
+      <code className="min-w-0 flex-1 truncate font-mono text-[12px]" title={value}>
+        {value}
+      </code>
+      <button
+        type="button"
+        aria-label={`${label} 복사`}
+        title={copied ? "복사했습니다" : "복사"}
+        onClick={() =>
+          void navigator.clipboard.writeText(value).then(
+            () => setCopied(true),
+            () => setCopied(false),
+          )
+        }
+        className={ICON_BUTTON_SM}
+      >
+        <Icon name={copied ? "check" : "copy"} size={14} />
+      </button>
+    </div>
+  );
+}

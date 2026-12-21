@@ -1,0 +1,369 @@
+/// <reference types="vite/client" />
+/**
+ * The MCP route (ADR-0020), driven the way an agent drives it: JSON-RPC over
+ * POST /mcp with an API 토큰. What an agent does must show in the app the
+ * same way, under the token's name, and never reach another 소유자's data.
+ */
+import { describe, it, expect } from "vitest";
+import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { seedTask, twoOwners } from "./fixtures.test";
+import { hashToken, newToken } from "./tokenHash";
+
+const BOT = "오르카 봇";
+
+type Setup = Awaited<ReturnType<typeof twoOwners>>;
+type ToolResult = { content: { type: string; text: string }[]; structuredContent?: any; isError?: boolean };
+
+/** Two 소유자, the caller holding a token named `BOT`, and an agent's view of the route. */
+async function agent() {
+  const setup = await twoOwners();
+  const token = newToken();
+  const tokenId = await setup.asMe.mutation(api.apiTokens.create, { name: BOT, hash: await hashToken(token) });
+  let nextId = 1;
+
+  const post = (body: unknown, auth: string | null = token) =>
+    setup.t.fetch("/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        ...(auth === null ? {} : { Authorization: `Bearer ${auth}` }),
+      },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+  const rpc = async (method: string, params?: unknown) =>
+    await (await post({ jsonrpc: "2.0", id: nextId++, method, params })).json();
+  const call = async (name: string, args: Record<string, unknown> = {}): Promise<ToolResult> =>
+    (await rpc("tools/call", { name, arguments: args })).result;
+  /** A tool's result, or a throw carrying the error an agent would read. */
+  const tool = async (name: string, args: Record<string, unknown> = {}) => {
+    const result = await call(name, args);
+    if (result.isError) throw new Error(result.content[0].text);
+    return result.structuredContent;
+  };
+
+  return { ...setup, token, tokenId, post, rpc, call, tool };
+}
+
+const theirProject = async (t: Setup["t"], them: Id<"users">) =>
+  await t.run(async (ctx) => {
+    const projectId = await ctx.db.insert("projects", { userId: them, name: "남의 프로젝트", nextNumber: 2 });
+    const taskId = await ctx.db.insert("tasks", {
+      userId: them,
+      title: "비밀 버그",
+      status: "todo",
+      tags: [],
+      sortOrder: 0,
+      updatedAt: 0,
+      projectId,
+      number: 1,
+    });
+    return { projectId, taskId };
+  });
+
+describe("MCP authentication", () => {
+  it("refuses a request with no token", async () => {
+    const { post } = await agent();
+
+    const response = await post({ jsonrpc: "2.0", id: 1, method: "tools/list" }, null);
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("WWW-Authenticate")).toBe("Bearer");
+    expect((await response.json()).error).toBeDefined();
+  });
+
+  it("refuses a token nobody made", async () => {
+    const { post } = await agent();
+
+    const response = await post({ jsonrpc: "2.0", id: 1, method: "tools/list" }, newToken());
+
+    expect(response.status).toBe(401);
+  });
+
+  it("refuses a token once it is revoked", async () => {
+    const { asMe, post, tokenId } = await agent();
+    expect((await post({ jsonrpc: "2.0", id: 1, method: "ping" })).status).toBe(200);
+
+    await asMe.mutation(api.apiTokens.revoke, { tokenId });
+
+    expect((await post({ jsonrpc: "2.0", id: 2, method: "ping" })).status).toBe(401);
+  });
+});
+
+describe("MCP protocol", () => {
+  it("echoes a protocol version it knows and offers the latest otherwise", async () => {
+    const { rpc } = await agent();
+
+    const known = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test" } });
+    const unknown = await rpc("initialize", { protocolVersion: "1999-01-01" });
+
+    expect(known.result).toMatchObject({
+      protocolVersion: "2025-06-18",
+      capabilities: { tools: {} },
+      serverInfo: { name: "zk-note" },
+    });
+    expect(unknown.result.protocolVersion).toBe("2025-11-25");
+  });
+
+  it("lists the seven tools, each with an input schema", async () => {
+    const { rpc } = await agent();
+
+    const { tools } = (await rpc("tools/list")).result;
+
+    expect(tools.map((t: { name: string }) => t.name).sort()).toEqual([
+      "comment_task",
+      "create_task",
+      "delete_task",
+      "find_tasks",
+      "get_task",
+      "list_projects",
+      "update_task",
+    ]);
+    const create = tools.find((t: { name: string }) => t.name === "create_task");
+    expect(create.inputSchema).toMatchObject({
+      type: "object",
+      required: ["title"],
+      properties: {
+        title: { type: "string" },
+        status: { enum: ["draft", "todo", "in_progress", "in_review", "done", "canceled"] },
+        links: { type: "array", items: { type: "object", required: ["url"] } },
+      },
+    });
+    expect(create.inputSchema.properties.parent.description).toMatch(/project#number/);
+    const update = tools.find((t: { name: string }) => t.name === "update_task");
+    expect(update.inputSchema.properties.dueDate).toMatchObject({ anyOf: [{ type: "string" }, { type: "null" }] });
+  });
+
+  it("accepts a notification without answering it", async () => {
+    const { post } = await agent();
+
+    const response = await post({ jsonrpc: "2.0", method: "notifications/initialized" });
+
+    expect(response.status).toBe(202);
+    expect(await response.text()).toBe("");
+  });
+
+  it("answers JSON-RPC errors for an unknown method, bad JSON and a batch", async () => {
+    const { rpc, post } = await agent();
+
+    expect((await rpc("resources/list")).error.code).toBe(-32601);
+
+    const garbled = await post("{not json");
+    expect(garbled.status).toBe(400);
+    expect((await garbled.json()).error.code).toBe(-32700);
+
+    const batch = await post([{ jsonrpc: "2.0", id: 1, method: "ping" }]);
+    expect(batch.status).toBe(400);
+    expect((await batch.json()).error.code).toBe(-32600);
+  });
+
+  it("takes POST only", async () => {
+    const { t, token } = await agent();
+
+    const response = await t.fetch("/mcp", { method: "GET", headers: { Authorization: `Bearer ${token}` } });
+
+    expect(response.status).toBe(405);
+  });
+});
+
+describe("MCP tools", () => {
+  it("creates a 태스크 in a 프로젝트 that the app shows as the token's", async () => {
+    const { asMe, tool } = await agent();
+    await asMe.mutation(api.projects.create, { name: "zk-note" });
+
+    const created = await tool("create_task", {
+      title: "MCP 서버",
+      project: "zk-note",
+      kind: "feature",
+      detail: "첫 줄\n\n셋째 줄",
+      dueDate: "2027-01-05",
+      links: [{ url: "https://github.com/zero-koo/zk-note/pull/84" }],
+    });
+    expect(created).toMatchObject({ ref: "zk-note#1", project: "zk-note", number: 1, title: "MCP 서버" });
+
+    const read = await tool("get_task", { task: "zk-note#1" });
+    expect(read).toMatchObject({
+      id: created.id,
+      createdBy: BOT,
+      detail: "첫 줄\n\n셋째 줄",
+      kind: "feature",
+      dueDate: "2027-01-05",
+      links: [{ url: "https://github.com/zero-koo/zk-note/pull/84" }],
+      deleted: false,
+    });
+
+    const inApp = await asMe.query(api.tasks.get, { taskId: created.id });
+    expect(inApp?.task.createdBy).toBe(BOT);
+    expect(JSON.parse(inApp?.task.detail ?? "")).toEqual([
+      { type: "paragraph", content: [{ type: "text", text: "첫 줄" }] },
+      { type: "paragraph" },
+      { type: "paragraph", content: [{ type: "text", text: "셋째 줄" }] },
+    ]);
+  });
+
+  it("reads a detail still stored in markdown as it is", async () => {
+    const { t, me, tool } = await agent();
+    const taskId = await seedTask(t, me, "옛 태스크");
+    await t.run(async (ctx) => await ctx.db.patch(taskId, { detail: "- 옛 상세\n- 둘째" }));
+
+    expect(await tool("get_task", { task: taskId })).toMatchObject({ detail: "- 옛 상세\n- 둘째" });
+  });
+
+  it("puts a status change and a comment on the timeline under the token's name", async () => {
+    const { asMe, tool } = await agent();
+    const { id } = await tool("create_task", { title: "리뷰할 일" });
+
+    await tool("update_task", { task: id, status: "in_review" });
+    await tool("comment_task", { task: id, body: "PR 올렸습니다" });
+
+    const { timeline } = await tool("get_task", { task: id });
+    expect(timeline).toMatchObject([
+      { kind: "status", from: "todo", to: "in_review", author: BOT },
+      { kind: "comment", body: "PR 올렸습니다", author: BOT },
+    ]);
+    const inApp = await asMe.query(api.taskEvents.list, { taskId: id });
+    expect(inApp.map((event) => event.author)).toEqual([BOT, BOT]);
+  });
+
+  it("changes several fields at once, and clears what null clears", async () => {
+    const { asMe, tool } = await agent();
+    await asMe.mutation(api.projects.create, { name: "zk-note" });
+    const blocker = await tool("create_task", { title: "선행" });
+    const { id } = await tool("create_task", { title: "본 작업", dueDate: "2027-01-05", project: "zk-note" });
+
+    const updated = await tool("update_task", {
+      task: id,
+      title: "본 작업 (수정)",
+      dueDate: null,
+      project: null,
+      tags: ["mcp"],
+      addBlockers: [blocker.id],
+    });
+
+    expect(updated).toMatchObject({ ref: id, title: "본 작업 (수정)", dueDate: null, project: null, tags: ["mcp"] });
+    const read = await tool("get_task", { task: id });
+    expect(read.blockers).toMatchObject([{ id: blocker.id, closed: false }]);
+    expect(read.blocked).toBe(true);
+  });
+
+  it("applies none of an update when one part of it is refused", async () => {
+    const { tool } = await agent();
+    const { id } = await tool("create_task", { title: "그대로" });
+
+    await expect(tool("update_task", { task: id, title: "바뀜", addBlockers: [id] })).rejects.toThrow(/block itself/);
+
+    expect((await tool("get_task", { task: id })).title).toBe("그대로");
+  });
+
+  it("finds 태스크 by title words, 프로젝트 and status, closed ones only when asked", async () => {
+    const { asMe, tool } = await agent();
+    await asMe.mutation(api.projects.create, { name: "zk-note" });
+    await tool("create_task", { title: "캘린더 버그", project: "zk-note" });
+    await tool("create_task", { title: "캘린더 디자인" });
+    const done = await tool("create_task", { title: "끝난 일", project: "zk-note", status: "done" });
+
+    const titles = async (args: Record<string, unknown>) =>
+      (await tool("find_tasks", args)).tasks.map((task: { title: string }) => task.title).sort();
+
+    expect(await titles({ query: "캘린더" })).toEqual(["캘린더 디자인", "캘린더 버그"]);
+    expect(await titles({ project: "zk-note" })).toEqual(["캘린더 버그"]);
+    expect(await titles({ project: "zk-note", includeClosed: true })).toEqual(["끝난 일", "캘린더 버그"]);
+    expect(await titles({ status: "done" })).toEqual(["끝난 일"]);
+    expect(await titles({ status: ["done", "todo"], limit: 1 })).toHaveLength(1);
+    expect((await tool("find_tasks", { status: "done" })).tasks[0]).toMatchObject({ ref: "zk-note#2", id: done.id });
+  });
+
+  it("moves a deleted 태스크 to the 휴지통, out of every list", async () => {
+    const { asMe, tool } = await agent();
+    const { id } = await tool("create_task", { title: "지울 일" });
+
+    await tool("delete_task", { task: id });
+
+    expect((await tool("find_tasks", {})).tasks).toEqual([]);
+    expect(await asMe.query(api.tasks.list, {})).toEqual([]);
+    expect((await asMe.query(api.tasks.trashed, {})).map((task) => task._id)).toEqual([id]);
+    expect((await tool("get_task", { task: id })).deleted).toBe(true);
+  });
+
+  it("lists the 소유자's 프로젝트 with the number each takes next", async () => {
+    const { t, asMe, them, tool } = await agent();
+    await asMe.mutation(api.projects.create, { name: "zk-note" });
+    await theirProject(t, them);
+
+    expect(await tool("list_projects")).toEqual({ projects: [{ name: "zk-note", nextNumber: 1 }] });
+  });
+
+  it("answers a refused call as a tool error the agent can read", async () => {
+    const { asMe, call } = await agent();
+    await asMe.mutation(api.projects.create, { name: "zk-note" });
+
+    const unknownProject = await call("create_task", { title: "x", project: "없음" });
+    expect(unknownProject.isError).toBe(true);
+    expect(unknownProject.content[0].text).toMatch(/Unknown project: 없음.*zk-note/);
+
+    const badArgument = await call("create_task", { title: "x", status: "finished" });
+    expect(badArgument.isError).toBe(true);
+    expect(badArgument.content[0].text).toMatch(/status/);
+
+    const strayArgument = await call("create_task", { title: "x", tokenHash: "0".repeat(64) });
+    expect(strayArgument.isError).toBe(true);
+
+    const badDate = await call("create_task", { title: "x", dueDate: "다음 주" });
+    expect(badDate.content[0].text).toMatch(/YYYY-MM-DD/);
+  });
+});
+
+describe("MCP isolation", () => {
+  it("cannot read or change another 소유자's 태스크 by id or by 번호", async () => {
+    const { t, them, call } = await agent();
+    const { taskId } = await theirProject(t, them);
+
+    for (const ref of [taskId, "남의 프로젝트#1"]) {
+      for (const [name, args] of [
+        ["get_task", { task: ref }],
+        ["update_task", { task: ref, title: "탈취" }],
+        ["delete_task", { task: ref }],
+        ["comment_task", { task: ref, body: "남의 글" }],
+      ] as const) {
+        const result = await call(name, args);
+        expect(result.isError, `${name} ${ref}`).toBe(true);
+        expect(result.content[0].text).toBe(`Task not found: ${ref}`);
+      }
+    }
+    expect(await t.run(async (ctx) => await ctx.db.get(taskId))).toMatchObject({ title: "비밀 버그" });
+    expect(await t.run(async (ctx) => (await ctx.db.query("taskEvents").take(10)).length)).toBe(0);
+  });
+
+  it("never finds another 소유자's 태스크", async () => {
+    const { t, them, tool } = await agent();
+    await theirProject(t, them);
+    await seedTask(t, them, "비밀 할 일");
+
+    expect((await tool("find_tasks", { query: "비밀", includeClosed: true })).tasks).toEqual([]);
+    expect((await tool("find_tasks", {})).tasks).toEqual([]);
+  });
+
+  it("cannot point a 태스크 at another 소유자's 태스크", async () => {
+    const { t, them, call, tool } = await agent();
+    const { taskId } = await theirProject(t, them);
+    const mine = await tool("create_task", { title: "내 일" });
+
+    expect((await call("create_task", { title: "x", parent: taskId })).isError).toBe(true);
+    expect((await call("create_task", { title: "x", blockedBy: [taskId] })).isError).toBe(true);
+    expect((await call("update_task", { task: mine.id, parent: taskId })).isError).toBe(true);
+    expect((await call("update_task", { task: mine.id, addBlockers: ["남의 프로젝트#1"] })).isError).toBe(true);
+    expect((await call("update_task", { task: mine.id, project: "남의 프로젝트" })).isError).toBe(true);
+  });
+});
+
+describe("the app path is unchanged", () => {
+  it("leaves createdBy and a comment's author empty for the 소유자", async () => {
+    const { asMe } = await agent();
+    const taskId = await asMe.mutation(api.tasks.create, { title: "앱에서" });
+    await asMe.mutation(api.taskEvents.addComment, { taskId, body: "앱 댓글" });
+
+    expect((await asMe.query(api.tasks.get, { taskId }))?.task.createdBy).toBeUndefined();
+    expect((await asMe.query(api.taskEvents.list, { taskId }))[0].author).toBeUndefined();
+  });
+});
