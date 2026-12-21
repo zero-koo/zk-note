@@ -46,6 +46,7 @@ import {
   type Segment,
   type Status,
 } from "./task-groups";
+import { isClosed } from "../../../convex/taskStatus";
 
 type Task = Doc<"tasks">;
 
@@ -84,7 +85,7 @@ export function TaskList(): ReactElement {
     return { noteId: task.linkedNoteId, title: title || NEW_NOTE_TITLE, daily: task.linkedDate !== undefined };
   };
 
-  const remaining = (tasks ?? []).filter((t) => t.status !== "done").length;
+  const remaining = (tasks ?? []).filter((t) => !isClosed(t.status)).length;
   const header = (
     <header className="mb-[24px]">
       <div className="flex items-center justify-between gap-[12px]">
@@ -347,7 +348,7 @@ function TaskRow({
   const [editing, setEditing] = useState(false);
   /** How many 노트 have a checkbox for this 태스크, while asking before it goes to the 휴지통. */
   const [confirming, setConfirming] = useState<number | null>(null);
-  const done = task.status === "done";
+  const done = isClosed(task.status);
   const setStatus = (status: Status) => {
     if (status !== task.status) setTaskStatus(task._id, status);
   };

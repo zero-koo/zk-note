@@ -6,9 +6,10 @@
  */
 
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import { isClosed, type Status } from "../../../convex/taskStatus";
 import { localDate } from "~/lib/local-date";
 
-export type Status = Doc<"tasks">["status"];
+export type { Status };
 
 export type Segment = "all" | Status;
 
@@ -72,9 +73,9 @@ export function dueLabel(dueDate: string, today: string): string {
 }
 
 export interface Grouped<T> {
-  /** Not-done 태스크 by due group, in `DUE_GROUPS` order, empty groups left out. */
+  /** Open 태스크 by due group, in `DUE_GROUPS` order, empty groups left out. */
   open: { key: DueGroup; label: string; tasks: T[] }[];
-  /** Done 태스크, or null when the segment hides them. */
+  /** Closed 태스크 (done or canceled), or null when the segment hides them. */
   done: T[] | null;
 }
 
@@ -99,13 +100,13 @@ export function groupTasks<T extends Groupable>(
     label,
     tasks: shown.filter(
       (t) =>
-        t.status !== "done" &&
+        !isClosed(t.status) &&
         (segment === "all" || segment === t.status) &&
         dueGroup(t.dueDate, today) === key,
     ),
   })).filter((g) => g.tasks.length > 0);
 
-  const done = segment === "all" || segment === "done" ? shown.filter((t) => t.status === "done") : null;
+  const done = segment === "all" || segment === "done" ? shown.filter((t) => isClosed(t.status)) : null;
   return { open, done };
 }
 

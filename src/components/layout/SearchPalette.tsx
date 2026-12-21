@@ -21,6 +21,7 @@ import {
 } from "~/components/ui/command";
 import { Icon } from "./icons";
 import { revealHash } from "./use-reveal-task";
+import { isClosed } from "../../../convex/taskStatus";
 
 export function SearchPalette({
   open,
@@ -123,7 +124,7 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
               <CommandItem key={task._id} value={taskKey(task)} onSelect={() => openTask(task)}>
                 <Icon name="checks" className="shrink-0 text-muted" />
                 <span
-                  className={`min-w-0 flex-1 truncate ${task.status === "done" ? "text-muted line-through" : ""}`}
+                  className={`min-w-0 flex-1 truncate ${isClosed(task.status) ? "text-muted line-through" : ""}`}
                 >
                   <Marked text={task.title} terms={terms} />
                 </span>

@@ -21,7 +21,14 @@ import type { ObjectType, PropertyValidators } from "convex/values";
 export type Owner = Doc<"users">;
 
 /** Tables whose documents belong to exactly one 소유자. */
-export type OwnedTable = "folders" | "notes" | "noteBodies" | "tasks" | "attachments";
+export type OwnedTable =
+  | "folders"
+  | "notes"
+  | "noteBodies"
+  | "tasks"
+  | "attachments"
+  | "projects"
+  | "taskEvents";
 
 export type OwnerQueryCtx = QueryCtx & { owner: Owner };
 export type OwnerMutationCtx = MutationCtx & { owner: Owner };

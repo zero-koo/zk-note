@@ -31,6 +31,7 @@ import {
   type Side,
   type KnownTask,
 } from "~/lib/editor/task-sync";
+import { isClosed } from "../../../convex/taskStatus";
 
 /** How long typing must pause before a checkbox's text is sent as its title. */
 export const TASK_SYNC_DELAY_MS = 500;
@@ -60,7 +61,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
           task && {
             id: task._id,
             title: task.title,
-            done: task.status === "done",
+            done: isClosed(task.status),
             // Read and written back, so it compares with what a 노트 holds.
             detail: task.detail === undefined || !codec ? null : codec.write(codec.read(task.detail)),
             deleted: task.deleted,

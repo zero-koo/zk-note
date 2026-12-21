@@ -10,6 +10,7 @@ import { Icon } from "~/components/layout/icons";
 import { dayLabel } from "~/components/sidebar/day-label";
 import { StatusBox } from "~/components/tasks/StatusMenu";
 import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar";
+import { isClosed } from "../../../convex/taskStatus";
 
 export function CalendarPanel(): ReactElement {
   const [selected] = useSelectedDay();
@@ -18,7 +19,7 @@ export function CalendarPanel(): ReactElement {
   const sendTask = useSendTask();
   const hasNote = data?.dailyNotes.some((d) => d.date === selected);
   const tasks = data?.tasks.filter((t) => t.dueDate === selected);
-  const left = tasks?.filter((t) => t.status !== "done").length;
+  const left = tasks?.filter((t) => !isClosed(t.status)).length;
 
   return (
     <section aria-label="선택한 날" className="flex flex-col gap-[28px] text-[13px] leading-normal">
@@ -45,7 +46,7 @@ export function CalendarPanel(): ReactElement {
         ) : (
           <ul aria-label="이날이 기한인 태스크">
             {tasks.map((task) => {
-              const done = task.status === "done";
+              const done = isClosed(task.status);
               return (
                 <li key={task._id} className="flex items-center gap-[8px] py-[3px]">
                   <button
