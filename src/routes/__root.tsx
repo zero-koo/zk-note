@@ -10,6 +10,7 @@ import { PlatformProvider } from "~/lib/platform";
 import { AuthGate } from "~/components/auth/AuthGate";
 import { AppShell } from "~/components/layout/AppShell";
 import { DraftsProvider } from "~/components/drafts/DraftsProvider";
+import { QueryCacheProvider } from "~/lib/query-cache";
 import { UpdatePrompt } from "~/components/UpdatePrompt";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
@@ -41,13 +42,16 @@ function RootLayout() {
               platform adapter to hand the OAuth flow off. Every route lives
               behind it, so no page can open a subscription while signed out
               (ADR-0002). The gates stay three separate things on purpose —
-              ADR-0008. */}
+              ADR-0008. QueryCacheProvider sits inside the gate so logout
+              unmounts it and drops every held subscription (ADR-0016). */}
           <AuthGate>
-            <DraftsProvider>
-              <AppShell>
-                <Outlet />
-              </AppShell>
-            </DraftsProvider>
+            <QueryCacheProvider>
+              <DraftsProvider>
+                <AppShell>
+                  <Outlet />
+                </AppShell>
+              </DraftsProvider>
+            </QueryCacheProvider>
           </AuthGate>
         </ConvexClientProvider>
         <UpdatePrompt />

@@ -8,10 +8,10 @@
  */
 import type { ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { useCachedQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { COUNT, FOCUS_RING } from "../layout/ui";
 
@@ -19,7 +19,7 @@ export type Backlinks = FunctionReturnType<typeof api.notes.backlinks>;
 
 /** `undefined` while loading, `null` for a 노트 that is not the 소유자's. */
 export const useBacklinks = (noteId: Id<"notes">): Backlinks | undefined =>
-  useQuery(api.notes.backlinks, { noteId });
+  useCachedQuery(api.notes.backlinks, { noteId });
 
 export function BacklinkList({
   backlinks,

@@ -10,9 +10,10 @@
  */
 
 import type { ReactElement, ReactNode } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
+import { useCachedQuery } from "~/lib/query-cache";
 import type { AttachmentAttrs } from "~/lib/editor/attachment";
 import { usePlatform } from "~/lib/platform";
 import { Icon } from "../layout/icons";
@@ -26,7 +27,7 @@ import {
 
 export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): ReactElement {
   const { attachmentId } = node.attrs as AttachmentAttrs;
-  const attachment = useQuery(api.attachments.get, attachmentId ? { attachmentId } : "skip");
+  const attachment = useCachedQuery(api.attachments.get, attachmentId ? { attachmentId } : "skip");
   const remove = useMutation(api.attachments.remove);
   const platform = usePlatform();
 
