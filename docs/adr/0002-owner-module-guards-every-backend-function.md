@@ -50,9 +50,11 @@
   규칙은 예외에서 무너지므로 이 둘은 코드에 명시적으로 남긴다.
 
   > 2026-12-21 이후 내부 함수만 둔 파일이 예외에 더해졌다. 한 번 돌리는 백필
-  > (`backfillNoteLinks.ts`, `backfillNoteTaskRefs.ts`, `backfillAttachmentRefs.ts`)과 예약 작업
+  > (`backfillNoteLinks.ts`, `backfillNoteTaskRefs.ts`, `backfillAttachmentRefs.ts`, `backfillTaskParents.ts`)과 예약 작업
   > (`crons.ts` 의 휴지통 비우기 ADR-0017, 고아 첨부 정리 ADR-0019)이다. 대시보드나 스케줄러가 부르므로 호출자가 없고, 한 소유자가 아니라 모든 소유자의
   > 문서를 다룬다. 내부 함수는 클라이언트에서 부를 수 없어 래퍼가 막을 경로가 없다.
+  > `migrateCriteria.ts`(ADR-0023)도 예외다. 한 소유자의 티켓만 다루지만 명령줄에서 부르므로 호출자가 없다. 소유자는
+  > 이름을 받은 프로젝트에서 읽는다.
   > `convex/owner.test.ts` 의 감사 목록이 이 파일들을 이름으로 적는다.
   >
   > 같은 날 MCP 라우트(`mcp.ts`, ADR-0020)도 더해졌다. 세션이 아니라 API 토큰으로 소유자를 찾으므로

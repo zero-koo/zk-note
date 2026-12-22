@@ -59,7 +59,7 @@ curl -sS https://dependable-dragon-182.convex.site/mcp \
 ### 읽기
 
 ```bash
-zk get_task '{"task":"zk-note#N"}'                      # 본문·태그·상위·하위·선행·링크·댓글(timeline)
+zk get_task '{"task":"zk-note#N"}'                      # 본문·완료 조건·태그·상위·하위·선행·링크·댓글(timeline)
 zk find_tasks '{"project":"zk-note","limit":200}'       # 열린 티켓
 zk find_tasks '{"project":"zk-note","status":"todo"}'   # 상태로 거르기
 zk find_tasks '{"project":"zk-note","query":"Export","includeClosed":true}'  # 제목 검색, 닫힌 것 포함
@@ -86,19 +86,16 @@ zk find_tasks '{"project":"zk-note","limit":200}' |
 ```bash
 zk create_task "$(jq -n --rawfile detail /tmp/ticket.md '{
   project: "zk-note", title: "티켓 제목", kind: "feature", status: "todo",
-  tags: ["ready-for-agent"], detail: $detail, blockedBy: ["zk-note#M"]
+  tags: ["ready-for-agent"], detail: $detail, blockedBy: ["zk-note#M"],
+  criteria: ["완료 조건 한 줄", "또 한 줄"]
 }')"
 ```
 
 돌려받은 `ref` 가 새 티켓의 이름이다. `kind` 는 `feature`·`bug`·`docs`·`research`·`prototype` 중 하나다. `detail` 은 일반 텍스트이고 마크다운 기호도 글자 그대로 남는다.
 
-**완료 조건은 하위 태스크로 만든다.** 본문에 `- [ ]` 로 적지 않는다. 조건마다 `parent` 를 걸고 `project` 는 넣지 않는다. 그래서 번호가 없고 `id` 로 부른다. 조건을 채우면 그 하위 태스크를 `done` 으로 바꾼다.
+**완료 조건은 `criteria` 로 넣는다.** 본문에 `- [ ]` 로 적지 않고, 하위 태스크로 만들지 않는다. 티켓이 끝났는지 확인하는 기준이고 태스크가 아니다(ADR-0023).
 
-```bash
-zk create_task '{"title":"완료 조건 한 줄","parent":"zk-note#N"}'
-```
-
-하위 **티켓**은 `parent` 와 `project` 를 함께 준다. 번호가 있으면 티켓, 없으면 완료 조건이다.
+하위 **티켓**은 `parent` 와 `project` 를 함께 준다. 따로 진행할 일일 때만 만든다.
 
 ### 고치기
 
@@ -112,6 +109,16 @@ zk update_task '{"task":"zk-note#N","appendDetail":"본문 아래에 덧붙일 �
 zk update_task '{"task":"zk-note#N","addBlockers":["zk-note#M"]}'      # 빼기는 removeBlockers
 zk update_task '{"task":"zk-note#N","parent":"zk-note#M"}'             # 풀기는 null
 ```
+
+완료 조건을 채우면 그 항목만 체크한다. 항목의 `id` 는 `get_task` 가 준다.
+
+```bash
+zk get_task '{"task":"zk-note#N"}' | jq -r '.criteria[] | "\(.id) \(.done) \(.text)"'
+zk update_task '{"task":"zk-note#N","updateCriteria":[{"id":"<항목 id>","done":true}]}'
+zk update_task '{"task":"zk-note#N","addCriteria":["더할 조건"]}'      # 지우기는 removeCriteria 에 id
+```
+
+부르지 않은 항목은 그대로다. 모두 체크해도 상태는 바뀌지 않으니 티켓은 따로 닫는다.
 
 - **`tags` 와 `links` 는 통째로 바뀐다.** 하나만 더하거나 뺄 때도 `get_task` 로 지금 값을 읽어 합친 목록을 준다.
 - **본문에 더할 때는 `appendDetail` 을 쓴다.** `detail` 은 본문을 통째로 바꾸고 서식을 지운다. 본문에 첨부, 주소로 넣은 이미지, 글자와 주소가 다른 링크, 체크박스가 있으면 거절된다.
@@ -164,13 +171,13 @@ links=$(zk get_task '{"task":"zk-note#N"}' |
 
 `zk-note` 프로젝트에 태스크를 만든다. 스킬의 티켓 양식은 이렇게 옮긴다.
 
-- **Parent** 는 `parent`, **Blocked by** 는 `blockedBy`, **Acceptance criteria** 는 하위 태스크다. 본문에 다시 적지 않는다.
+- **Parent** 는 `parent`, **Blocked by** 는 `blockedBy`, **Acceptance criteria** 는 `criteria` 다. 본문에 다시 적지 않는다.
 - 나머지 절은 `detail` 에 넣는다.
 - 선행 티켓부터 만든다. 그래야 뒤 티켓이 `ref` 로 가리킬 수 있다.
 
 ## When a skill says "fetch the relevant ticket"
 
-`zk get_task '{"task":"zk-note#번호"}'` 를 부른다. 완료 조건은 `children`, 댓글은 `timeline` 에 있다.
+`zk get_task '{"task":"zk-note#번호"}'` 를 부른다. 완료 조건은 `criteria`, 하위 티켓은 `children`, 댓글은 `timeline` 에 있다.
 
 ## Wayfinding operations
 
