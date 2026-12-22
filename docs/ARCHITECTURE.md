@@ -515,7 +515,7 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
   로컬 데스크탑 빌드와 CI 릴리스(`release.yml`)가 둘 다 prod 를 본다. `.env.local` 을
   고칠 필요가 없다.
 - 로컬에서 설치용 앱을 만들 때는 `pnpm desktop:build` 를 쓴다. updater 서명 키는
-  CI 에만 있으므로 updater 산출물을 끄고 `.app` 하나만 만든다. 결과는
+  `release.yml` 에만 있으므로 updater 산출물을 끄고 `.app` 하나만 만든다. 결과는
   `src-tauri/target/release/bundle/macos/ZK-Note.app`.
 - SITE_URL 은 웹 로그인이 돌아올 주소다. 데스크탑은 언제나 루프백 절대 주소를 `redirectTo` 로
   보내므로(ADR-0004) SITE_URL 을 바꿔도 로그인이 그대로다 (`convex/authRedirect.test.ts`).
@@ -550,7 +550,7 @@ Google OAuth 클라이언트는 바꾸지 않는다. Google 이 되돌리는 곳
   함수를 쓰므로 옛 화면에서도 도는 변경이어야 한다.
 - **SITE_URL 은 주소 하나만 받는다.** 도메인을 바꾸면 SITE_URL 도 바꾼다. PR 마다 생기는 Preview 주소에서는
   로그인할 수 없다. Preview 도 prod Convex 를 본다.
-- **`convex/_generated` 는 커밋한다.** Vercel 과 `release.yml` 은 배포 키가 없어 생성하지 못한다. `convex/` 에
+- **`convex/_generated` 는 커밋한다.** Vercel, `ci.yml`, `release.yml` 은 배포 키가 없어 생성하지 못한다. `convex/` 에
   파일을 더하거나 지우면 `npx convex dev` 가 고친 `api.d.ts` 를 함께 커밋한다.
 - **설치가 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` 로 멈추면 pnpm 이 오래된 것이다.** 9.15.9 와 10.4.1 은
   `pnpm-workspace.yaml` 의 `overrides` 를 읽지 않아 실패하고, 10.34.10 은 된다. Vercel 은 새 프로젝트에
