@@ -7,6 +7,8 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
+import { RightPanelShown } from "~/components/layout/right-panel";
+import { setViewportWidth } from "~/test-viewport";
 import { CalendarMonth } from "../CalendarMonth";
 import { DayDetail } from "../DayDetail";
 
@@ -54,6 +56,7 @@ const queries: Record<string, unknown> = {
 };
 
 beforeEach(() => {
+  setViewportWidth(1024);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 14, 9));
   search = {};
@@ -72,6 +75,7 @@ afterEach(() => {
 });
 
 const day = (label: RegExp) => screen.getByRole("button", { name: label });
+const sheet = () => screen.queryByRole("dialog", { name: "선택한 날" });
 
 describe("CalendarMonth", () => {
   it("asks for the six weeks shown and names the open 태스크, counting the closed", () => {
@@ -145,15 +149,7 @@ describe("CalendarMonth", () => {
 });
 
 describe("CalendarMonth at 760px and below", () => {
-  beforeEach(() => {
-    vi.spyOn(window, "matchMedia").mockReturnValue({
-      matches: true,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    } as unknown as MediaQueryList);
-  });
-
-  const sheet = () => screen.queryByRole("dialog", { name: "선택한 날" });
+  beforeEach(() => setViewportWidth(760));
 
   it("shows the day pressed in a sheet, which pressing it again or Esc closes", async () => {
     render(<CalendarMonth />);
@@ -197,6 +193,52 @@ describe("CalendarMonth at 760px and below", () => {
     await new Promise((r) => setTimeout(r, 50));
     press(screen.getByRole("heading", { level: 1 }));
     await waitFor(() => expect(sheet()).toBeNull());
+  });
+});
+
+describe("CalendarMonth beside the right panel", () => {
+  const month = (panelShown: boolean) => (
+    <RightPanelShown value={panelShown}>
+      <CalendarMonth />
+    </RightPanelShown>
+  );
+
+  it("shows the day pressed in a sheet while the panel is collapsed, and keeps the arrows on the grid", () => {
+    render(month(false));
+
+    fireEvent.click(day(/^12월 14일/), { detail: 1 });
+
+    expect(within(sheet()!).getByText("남은 일")).toBeTruthy();
+    expect(document.activeElement).toBe(day(/^12월 14일/));
+  });
+
+  it("leaves the day to the panel while it is open", () => {
+    render(month(true));
+
+    fireEvent.click(day(/^12월 14일/), { detail: 1 });
+
+    expect(sheet()).toBeNull();
+  });
+
+  it("closes the sheet for good when the panel opens", () => {
+    const { rerender } = render(month(false));
+    fireEvent.click(day(/^12월 14일/), { detail: 1 });
+
+    rerender(month(true));
+    expect(sheet()).toBeNull();
+    rerender(month(false));
+    expect(sheet()).toBeNull();
+  });
+
+  it("opens the day double-clicked though the sheet came under the second click", () => {
+    openDaily.mockResolvedValue("n-1214");
+    render(month(false));
+
+    fireEvent.click(day(/^12월 14일/), { detail: 1 });
+    fireEvent.click(within(sheet()!).getByRole("checkbox", { name: "남은 일" }), { detail: 2 });
+
+    expect(openDaily.mock.calls).toEqual([[{ date: "2026-12-14" }]]);
+    expect(sendTask).not.toHaveBeenCalled();
   });
 });
 

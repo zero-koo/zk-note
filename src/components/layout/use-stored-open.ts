@@ -1,7 +1,8 @@
 /**
  * Whether a collapsible part of the shell is open, remembered per device in
- * localStorage. Storage can be missing or refuse writes (private windows, a
- * locked-down WebView); the toggle still works for the session then.
+ * localStorage. Until the 사용자 toggles it, it follows `fallback`. Storage can
+ * be missing or refuse writes (private windows, a locked-down WebView); the
+ * toggle still works for the session then.
  */
 import { useCallback, useState } from "react";
 
@@ -24,14 +25,13 @@ function write(key: string, open: boolean): void {
 
 export function useStoredOpen(
   key: string,
-  initial: () => boolean,
+  fallback: boolean,
 ): [open: boolean, toggle: () => void] {
-  const [open, setOpen] = useState(() => read(key) ?? initial());
+  const [chosen, setChosen] = useState(() => read(key));
+  const open = chosen ?? fallback;
   const toggle = useCallback(() => {
-    setOpen((prev) => {
-      write(key, !prev);
-      return !prev;
-    });
-  }, [key]);
+    write(key, !open);
+    setChosen(!open);
+  }, [key, open]);
   return [open, toggle];
 }

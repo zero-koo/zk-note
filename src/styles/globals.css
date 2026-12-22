@@ -47,6 +47,7 @@
   --panel-width: 272px;
   --editor-measure: 700px;
   --tabbar-height: 60px;
+  --sheet-max-height: 46dvh;
   color-scheme: light dark;
 }
 

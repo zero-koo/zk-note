@@ -7,14 +7,14 @@
  * are mocked; the sidebar's own tree behaviour is tested in sidebar.test.tsx.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { act, render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
 import React from "react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { AppShell, PANEL_KEY, SIDEBAR_KEY } from "../AppShell";
-import { MOBILE_QUERY } from "../use-mobile";
 import { draftsWrapper } from "../../drafts/testing";
 import { mutationOf } from "~/test-mutation";
+import { setViewportWidth } from "~/test-viewport";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -72,7 +72,7 @@ const DATA: Record<string, unknown> = {
 beforeEach(() => {
   pathname = "/notes/n-plan";
   window.localStorage.clear();
-  window.innerWidth = 1440;
+  setViewportWidth(1440);
   vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) =>
     args === "skip" ? undefined : DATA[getFunctionName(ref)]) as never);
   vi.mocked(useMutation).mockReturnValue(mutationOf(vi.fn()) as never);
@@ -201,8 +201,12 @@ describe("AppShell", () => {
   });
 
   it("starts with the right panel collapsed below 1280px until the 사용자 opens it", () => {
-    window.innerWidth = 1100;
+    setViewportWidth(1100);
     shell();
+    expect(panel()).toBeNull();
+    setViewportWidth(1280);
+    expect(panel()).not.toBeNull();
+    setViewportWidth(1279);
     expect(panel()).toBeNull();
 
     window.localStorage.setItem(PANEL_KEY, "open");
@@ -254,30 +258,7 @@ describe("AppShell", () => {
 });
 
 describe("AppShell at 760px and below", () => {
-  let narrow = true;
-  const listeners = new Set<() => void>();
-  const resize = (toNarrow: boolean) =>
-    act(() => {
-      narrow = toNarrow;
-      for (const l of listeners) l();
-    });
-
-  beforeEach(() => {
-    narrow = true;
-    listeners.clear();
-    vi.spyOn(window, "matchMedia").mockImplementation(
-      (query: string) =>
-        ({
-          get matches() {
-            return query === MOBILE_QUERY && narrow;
-          },
-          addEventListener: (_: string, l: () => void) => listeners.add(l),
-          removeEventListener: (_: string, l: () => void) => listeners.delete(l),
-        }) as unknown as MediaQueryList,
-    );
-  });
-
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => setViewportWidth(760));
 
   const tabs = () => screen.queryByRole("navigation", { name: "하단 탭" });
   const drawer = () => screen.queryByRole("dialog", { name: "사이드바" });
@@ -340,7 +321,7 @@ describe("AppShell at 760px and below", () => {
     );
     expect(tabs()).not.toBeNull();
 
-    resize(false);
+    setViewportWidth(1440);
     expect(tabs()).toBeNull();
     expect(sidebar()).not.toBeNull();
     expect(panel()).not.toBeNull();

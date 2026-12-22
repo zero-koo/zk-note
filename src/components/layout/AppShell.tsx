@@ -21,24 +21,22 @@ import { hasRightPanel, screenOf } from "./screen";
 import { SearchPalette } from "./SearchPalette";
 import { TabBar } from "./TabBar";
 import { ICON_BUTTON } from "./ui";
-import { useIsMobile } from "./use-mobile";
+import { RightPanelShown } from "./right-panel";
+import { useIsMobile, useMediaQuery } from "./use-mobile";
 import { useRevealTask } from "./use-reveal-task";
 import { useStoredOpen } from "./use-stored-open";
 
 export const SIDEBAR_KEY = "zk-note.shell.sidebar";
 export const PANEL_KEY = "zk-note.shell.panel";
-/** Below this width the right panel starts collapsed (DESIGN.md 「반응형」). */
-export const PANEL_AUTO_OPEN_MIN_WIDTH = 1280;
+/** Narrower than this, the right panel is collapsed until the 사용자 opens it (DESIGN.md 「반응형」). */
+const PANEL_AUTO_OPEN_QUERY = "(width >= 1280px)";
 
 export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const screen = screenOf(pathname);
   const mobile = useIsMobile();
-  const [sidebarOpen, toggleSidebar] = useStoredOpen(SIDEBAR_KEY, () => true);
-  const [panelOpen, togglePanel] = useStoredOpen(
-    PANEL_KEY,
-    () => window.innerWidth >= PANEL_AUTO_OPEN_MIN_WIDTH,
-  );
+  const [sidebarOpen, toggleSidebar] = useStoredOpen(SIDEBAR_KEY, true);
+  const [panelOpen, togglePanel] = useStoredOpen(PANEL_KEY, useMediaQuery(PANEL_AUTO_OPEN_QUERY));
   // The drawer belongs to the screen it was opened on, so following a link in it closes it.
   const [drawerOn, setDrawerOn] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
@@ -56,6 +54,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   }, []);
 
   const withPanel = !mobile && hasRightPanel(screen);
+  const panelShown = withPanel && panelOpen;
   const search = () => setSearching(true);
 
   // `children` keeps its place in the tree across the breakpoint, so resizing never remounts the editor.
@@ -95,8 +94,10 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
           />
         )}
         <div className="flex min-h-0 flex-1">
-          <div className="min-w-0 flex-1 overflow-auto">{children}</div>
-          {withPanel && panelOpen && (
+          <div className="min-w-0 flex-1 overflow-auto">
+            <RightPanelShown value={panelShown}>{children}</RightPanelShown>
+          </div>
+          {panelShown && (
             <aside
               aria-label="우측 패널"
               className="shrink-0 overflow-y-auto border-l bg-canvas p-[20px]"

@@ -1,12 +1,13 @@
 /**
  * The 캘린더 월간 뷰 (issues #51, #81, DESIGN.md 「Components › 캘린더」): a
  * six-week grid naming the open 태스크 due each day. Clicking a day selects
- * it, which the right panel shows, or on mobile the sheet; double-click and
- * Enter open its 데일리 노트.
+ * it, which the right panel shows, or a sheet while the panel is not on
+ * screen; double-click and Enter open its 데일리 노트.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
 import { Icon } from "~/components/layout/icons";
 import { FOCUS_RING, ICON_BUTTON } from "~/components/layout/ui";
+import { useRightPanelShown } from "~/components/layout/right-panel";
 import { useIsMobile } from "~/components/layout/use-mobile";
 import { dayLabel } from "~/components/sidebar/day-label";
 import { StatusBox } from "~/components/tasks/StatusMenu";
@@ -35,7 +36,9 @@ export function CalendarMonth(): ReactElement {
   const { grid, days } = useMonthData(selected);
   const openDay = useOpenDay();
   const mobile = useIsMobile();
+  const panelShown = useRightPanelShown();
   const [sheetOpen, setSheetOpen] = useState(false);
+  if (panelShown && sheetOpen) setSheetOpen(false);
   const today = localDate(new Date());
   const month = monthOf(selected);
   const [year, monthNumber] = month.split("-").map(Number);
@@ -48,6 +51,9 @@ export function CalendarMonth(): ReactElement {
     focusSelected.current = false;
     selectedCell()?.focus();
   }, [selected]);
+  useEffect(() => {
+    if (sheetOpen) selectedCell()?.scrollIntoView({ block: "nearest" });
+  }, [selected, sheetOpen]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -63,11 +69,16 @@ export function CalendarMonth(): ReactElement {
   };
 
   const onPressDay = (e: MouseEvent<HTMLElement>, date: string) => {
-    // The first click of a double-click may have turned the month, putting another day under the pointer.
-    if (e.detail === 2) return openDay(selected);
-    if (mobile) {
-      setSheetOpen(date !== selected || !sheetOpen);
-    } else {
+    // A double-click's second click may land elsewhere: the first can turn the month, scroll the grid or raise the sheet.
+    const onNextClick = (next: globalThis.MouseEvent) => {
+      if (next.detail !== 2) return;
+      next.preventDefault();
+      next.stopPropagation();
+      openDay(date);
+    };
+    window.addEventListener("click", onNextClick, { capture: true, once: true });
+    if (!panelShown) setSheetOpen(date !== selected || !sheetOpen);
+    if (!mobile) {
       // WebKit does not focus a clicked button, and the arrows start from the focused day.
       e.currentTarget.focus();
       focusSelected.current = date !== selected;
@@ -76,7 +87,12 @@ export function CalendarMonth(): ReactElement {
   };
 
   return (
-    <section aria-label="월간 캘린더" className="flex flex-1 flex-col gap-[16px] mobile:gap-[12px]">
+    <section
+      aria-label="월간 캘린더"
+      className={`relative flex flex-1 flex-col gap-[16px] mobile:gap-[12px] ${
+        sheetOpen ? "[&_[data-date]]:scroll-mb-(--sheet-max-height)" : ""
+      }`}
+    >
       <header className="flex flex-wrap items-center gap-[8px]">
         <h1 className="flex-1 text-[20px] leading-[1.4] whitespace-nowrap font-bold tracking-[-0.015em] tabular-nums">
           {year}년 {monthNumber}월
@@ -130,7 +146,11 @@ export function CalendarMonth(): ReactElement {
           </div>
         ))}
       </div>
-      {mobile && <DaySheet open={sheetOpen} onOpenChange={setSheetOpen} returnFocus={selectedCell} />}
+      {/* Room to scroll the last weeks clear of the sheet. */}
+      {sheetOpen && <div aria-hidden="true" className="absolute top-full h-(--sheet-max-height) w-px" />}
+      {!panelShown && (
+        <DaySheet open={sheetOpen} onOpenChange={setSheetOpen} takeFocus={mobile} returnFocus={selectedCell} />
+      )}
     </section>
   );
 }
