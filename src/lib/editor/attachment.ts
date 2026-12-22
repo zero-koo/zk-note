@@ -15,6 +15,9 @@ import { Node, type NodeViewRenderer } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
+/** What stands where a purged 첨부 was, on screen and in an export (ADR-0024). */
+export const MISSING_ATTACHMENT = "첨부를 찾을 수 없습니다";
+
 export interface AttachmentAttrs {
   attachmentId: string | null;
 }

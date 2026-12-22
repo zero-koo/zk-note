@@ -114,7 +114,6 @@ function LoadedNoteEditor({
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
-  const titleInput = useRef<HTMLInputElement>(null);
   const noteExport = useNoteExport();
   const [exportFailed, setExportFailed] = useState(false);
   const [status, setStatus] = useState<AutosaveStatus>("saved");
@@ -312,7 +311,7 @@ function LoadedNoteEditor({
     setExportFailed(false);
     try {
       await noteExport.run(() => ({
-        title: titleInput.current?.value ?? note.title,
+        title: autosave.unsaved()?.title ?? note.title,
         doc: editor.getJSON() as DocNode,
       }));
     } catch {
@@ -324,7 +323,6 @@ function LoadedNoteEditor({
     <article className="flex flex-col gap-4">
       <header className="flex items-center gap-3">
         <input
-          ref={titleInput}
           aria-label="노트 제목"
           className="min-w-0 flex-1 bg-transparent text-2xl font-bold outline-none mobile:text-[26px]"
           defaultValue={note.title}

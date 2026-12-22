@@ -1,5 +1,5 @@
 /**
- * One 노트 as a `.md` file (ADR-0014, ADR-0023). A body holds only the ids
+ * One 노트 as a `.md` file (ADR-0014, ADR-0024). A body holds only the ids
  * of its 태스크, linked 노트 and 첨부, so what they are now is looked up and
  * put into the document first, and the result is written as markdown. This
  * works from a body alone: the 노트 need not be open.
@@ -11,6 +11,7 @@ import { LIST_LIMIT } from "../../../convex/limits";
 import { type DocNode, docAttachmentIds, docLinkIds, docTaskIds, parseDetail } from "../../../convex/noteDoc";
 import { isClosed } from "../../../convex/taskStatus";
 import { NEW_NOTE_TITLE } from "../note-title";
+import { MISSING_ATTACHMENT } from "./attachment";
 import { toMarkdown } from "./markdown";
 import { fillTasks, unfilledTaskIds, type TaskContent } from "./task-refs";
 import { linkName } from "./wiki-link";
@@ -33,8 +34,9 @@ export async function exportNote(
   const resolve = (node: DocNode): DocNode => {
     if (node.type === "attachment") return attachmentLine(attachments.get(String(node.attrs?.attachmentId)));
     if (node.type === "wikiLink") {
-      const current = titles.get(String(node.attrs?.noteId));
-      return current == null ? node : { ...node, attrs: { ...node.attrs, target: linkName(current) } };
+      // An untitled target keeps the name it was last seen by, as on screen.
+      const current = linkName(titles.get(String(node.attrs?.noteId)) ?? "");
+      return current === "" ? node : { ...node, attrs: { ...node.attrs, target: current } };
     }
     return node.content ? { ...node, content: node.content.map(resolve) } : node;
   };
@@ -82,10 +84,10 @@ async function inChunks<T>(ids: string[], ask: (ids: string[]) => Promise<T[]>):
   return (await Promise.all(chunks.map(ask))).flat();
 }
 
-/** An 첨부 as a line of its own: the image, or a link to the file (ADR-0023). */
+/** An 첨부 as a line of its own: the image, or a link to the file (ADR-0024). */
 function attachmentLine(file: { fileName: string; mimeType: string; url: string } | null | undefined): DocNode {
   let shown: DocNode;
-  if (!file) shown = { type: "text", text: "첨부를 찾을 수 없습니다" };
+  if (!file) shown = { type: "text", text: MISSING_ATTACHMENT };
   else if (file.mimeType.startsWith("image/")) shown = { type: "image", attrs: { src: file.url, alt: file.fileName } };
   else shown = { type: "text", text: file.fileName || file.url, marks: [{ type: "link", attrs: { href: file.url } }] };
   return { type: "paragraph", content: [shown] };
@@ -105,6 +107,8 @@ export function fileStem(title: string): string {
   const clean = title
     .normalize("NFC")
     .replace(/[/\\:*?"<>|\p{Cc}]/gu, " ")
+    // Invisible, or turning the name around. Not all of \p{Cf}: emoji are joined by one of those.
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "")
     .replace(/\s+/g, " ")
     .replace(/^[. ]+/, "")
     .replace(RESERVED, "_$1");

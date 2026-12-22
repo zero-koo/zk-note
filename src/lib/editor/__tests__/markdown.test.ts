@@ -31,7 +31,25 @@ describe("태스크", () => {
   });
 });
 
+describe("줄 첫머리", () => {
+  const line = (text: string) =>
+    toMarkdown({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }).trimEnd();
+
+  it("keeps a paragraph that looks like a list or code a paragraph", () => {
+    expect(line("1) 항목")).toBe("1\\) 항목");
+    expect(line("    들여쓴 글")).toBe("들여쓴 글");
+  });
+
+  it("writes a line break inside the text as a space", () => {
+    expect(line("가\n- 나")).toBe("가 - 나");
+  });
+});
+
 describe("노트 링크 (ADR-0011)", () => {
+  it("keeps what looks like a tag in the name", () => {
+    expect(md(p(link("Array&lt;string&gt; 정리")))).toBe("[[Array&lt;string> 정리]]");
+  });
+
   it("writes the name, and never the id", () => {
     expect(md(p(`어제 쓴 ${link("회의록", "k57abc")} 과 ${link("손으로")} 을 보자.`))).toBe(
       "어제 쓴 [[회의록]] 과 [[손으로]] 을 보자.",

@@ -39,6 +39,9 @@ export function stripTasks(node: DocNode, { keepUnfilled = false } = {}): DocNod
   return strip(node);
 }
 
+/** A checkbox no open editor has shown its 태스크 on yet. */
+const isUnfilled = (node: DocNode) => node.type === "taskItem" && node.attrs?.filled !== true;
+
 /** A 태스크 as `fillTasks` shows it. `detail` is `tasks.detail` as stored. */
 export interface TaskContent {
   title: string;
@@ -61,7 +64,7 @@ export function fillTasks(doc: DocNode, tasks: ReadonlyMap<string, TaskContent>)
     const taskId = node.type === "taskItem" ? node.attrs?.taskId : undefined;
     const inside = typeof taskId === "string" ? new Set(open).add(taskId) : open;
     const task = typeof taskId === "string" && !open.has(taskId) ? tasks.get(taskId) : undefined;
-    if (task && node.attrs?.filled !== true) {
+    if (task && isUnfilled(node)) {
       const detail = task.detail === undefined ? node.content?.slice(1) : parseDetail(task.detail).content;
       return {
         type: "taskItem",
@@ -81,7 +84,7 @@ export function fillTasks(doc: DocNode, tasks: ReadonlyMap<string, TaskContent>)
 export function unfilledTaskIds(doc: DocNode): string[] {
   const ids = new Set<string>();
   const walk = (node: DocNode) => {
-    const taskId = node.type === "taskItem" && node.attrs?.filled !== true ? node.attrs?.taskId : undefined;
+    const taskId = isUnfilled(node) ? node.attrs?.taskId : undefined;
     if (typeof taskId === "string") ids.add(taskId);
     node.content?.forEach(walk);
   };

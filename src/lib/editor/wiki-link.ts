@@ -80,7 +80,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
     return [
       "span",
       mergeAttributes(HTMLAttributes, { "data-wiki-link": "", class: "wiki-link" }),
-      `[[${node.attrs.target}]]`,
+      wikiLinkText(node.attrs.target),
     ];
   },
 
@@ -120,7 +120,10 @@ export const WikiLink = Node.create<WikiLinkOptions>({
     return {
       markdown: {
         serialize(state: MarkdownSerializerState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) {
-          state.text(wikiLinkText((node.attrs as WikiLinkAttrs).target), false);
+          // Only what would be read as a tag, and vanish, is escaped: more
+          // would change the name Obsidian looks for.
+          const link = wikiLinkText((node.attrs as WikiLinkAttrs).target).replace(/<(?=[a-z/!?])/gi, "&lt;");
+          state.text(link, false);
           // `[[회의록]](어제)` would read as a link to "어제".
           const next = parent.maybeChild(index + 1);
           if (next?.marks.length === 0 && next.text?.startsWith("(")) state.text("\\", false);

@@ -57,12 +57,18 @@ const WRITERS: Record<string, Writer> = {
     // first write() in there (an image) puts the previous block's pending
     // blank line into the buffer, in the middle of this paragraph.
     state.write();
+    const start = state.out.length;
     state.renderInline(node);
+    // Leading spaces would make a code block, and `1)` a list: only `1.` is
+    // escaped by prosemirror-markdown.
+    const line = state.out.slice(start).replace(/^[ \t]+/, "").replace(/^(\d+)\)(?=\s|$)/, "$1\\)");
+    state.out = state.out.slice(0, start) + line;
     state.closeBlock(node);
   },
 
   text(state, node) {
-    const text = node.text ?? "";
+    // A line break in the text shows as a space, and would start a line here.
+    const text = (node.text ?? "").replace(/\s*\n\s*/g, " ");
     if (state.inAutolink) state.text(text, false);
     else state.text(text.replace(/&(?=#?\w+;)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"));
   },

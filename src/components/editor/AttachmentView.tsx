@@ -13,7 +13,7 @@ import type { ReactElement, ReactNode } from "react";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import { useCachedQuery } from "~/lib/query-cache";
-import type { AttachmentAttrs } from "~/lib/editor/attachment";
+import { MISSING_ATTACHMENT, type AttachmentAttrs } from "~/lib/editor/attachment";
 import { usePlatform } from "~/lib/platform";
 import { Icon } from "../layout/icons";
 import { ICON_BUTTON_SM } from "../layout/ui";
@@ -63,7 +63,7 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
   if (attachment === undefined && attachmentId) {
     shown = <div className="attachment-card text-subtle">첨부 불러오는 중…</div>;
   } else if (!attachment) {
-    shown = <div className="attachment-card attachment-missing">첨부를 찾을 수 없습니다</div>;
+    shown = <div className="attachment-card attachment-missing">{MISSING_ATTACHMENT}</div>;
   } else if (attachment.mimeType.startsWith("image/")) {
     shown = <img src={attachment.url} alt={attachment.fileName} draggable={false} />;
   } else {

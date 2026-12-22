@@ -135,6 +135,10 @@ describe("exportNote", () => {
     ).toBe("[[새 이름]] 와 [[지운 노트]]\n");
   });
 
+  it("names a linked 노트 whose title was cleared by its last name", async () => {
+    expect(await markdown([p(link("회의록", "n1"))], { titles: { n1: "" } })).toBe("[[회의록]]\n");
+  });
+
   it("writes an image 첨부 as an image, another as a link, and says when one is gone", async () => {
     expect(await markdown([p("위"), file("img"), file("pdf"), file("gone"), p("아래")], { files: FILES })).toBe(
       [
@@ -177,6 +181,11 @@ describe("exportNote", () => {
 });
 
 describe("fileStem", () => {
+  it("drops characters that do not show, and keeps joined emoji", () => {
+    expect(fileStem("\u200B")).toBe("제목 없음");
+    expect(fileStem("가\u202E나 👩‍💻")).toBe("가나 👩‍💻");
+  });
+
   it.each([
     ["회의록", "회의록"],
     ['a/b\\c:d*e?f"g<h>i|j', "a b c d e f g h i j"],
