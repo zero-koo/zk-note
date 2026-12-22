@@ -6,11 +6,11 @@ ZK-Note 레포에서 에이전트가 참고하는 규약 파일.
 
 ### Issue tracker
 
-이슈는 GitHub Issues(`zero-koo/zk-note`)에서 `gh` CLI 로 관리한다. 외부 PR 은 triage 대상이 아니다(이슈만 처리). 자세한 내용은 `docs/agents/issue-tracker.md`.
+티켓은 zk-note 앱 prod 배포의 `zk-note` 프로젝트에서 MCP 로 관리하고 `zk-note#번호` 로 부른다. `#번호` 만 있으면 GitHub 의 PR 이나 옛 이슈다. PR 은 GitHub 에서 `gh` CLI 로 다루고, 머지한 뒤 티켓을 직접 `done` 으로 바꾼다. 외부 PR 은 triage 대상이 아니다. 호출 방법은 `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-canonical 5개 역할(`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`)을 이름 그대로 라벨 문자열로 쓴다. 자세한 내용은 `docs/agents/triage-labels.md`.
+canonical 5개 역할(`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`)을 티켓의 태그와 상태로 나타낸다. 자세한 내용은 `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
