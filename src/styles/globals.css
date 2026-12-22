@@ -53,6 +53,9 @@
 
 /* DESIGN.md 「Layout › 반응형」. `MOBILE_QUERY` in layout/use-mobile.ts is the same width. */
 @custom-variant mobile (@media (width <= 760px));
+/* A list row too narrow for one line, whatever the screen: beside the sidebar
+   a tablet leaves it less room than a phone does. */
+@custom-variant narrow (@container row (width <= 560px));
 
 /* DESIGN.md 「캘린더」. The month's cells are wide enough (88px) to name their 태스크; below that they show marks. */
 @custom-variant titles {

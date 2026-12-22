@@ -268,7 +268,7 @@ export const listProjectsArgs = {};
 export const list_projects = agentQuery({
   args: listProjectsArgs,
   handler: async (ctx) => ({
-    projects: (await ownProjects(ctx)).map((project) => ({ name: project.name, nextNumber: project.nextNumber })),
+    projects: (await projectsOnOffer(ctx)).map((project) => ({ name: project.name, nextNumber: project.nextNumber })),
   }),
 });
 
@@ -301,19 +301,21 @@ async function projectByName(ctx: Reader, name: string): Promise<Doc<"projects">
     .first();
 }
 
-/** An unknown name is refused with the names there are, so the agent can correct itself. */
+/** An unknown name is refused with the names on offer, so the agent can correct itself. */
 async function projectNamed(ctx: Reader, name: string): Promise<Doc<"projects">> {
   const project = await projectByName(ctx, name);
   if (project !== null) return project;
-  const names = (await ownProjects(ctx)).map((p) => p.name);
+  const names = (await projectsOnOffer(ctx)).map((p) => p.name);
   throw new Error(`Unknown project: ${name}. Projects: ${names.length > 0 ? names.join(", ") : "(none)"}`);
 }
 
-async function ownProjects(ctx: Reader): Promise<Doc<"projects">[]> {
-  return await ctx.db
+/** A 보관 프로젝트 is left out, though its 태스크 are still found by its name (ADR-0022). */
+async function projectsOnOffer(ctx: Reader): Promise<Doc<"projects">[]> {
+  const projects = await ctx.db
     .query("projects")
     .withIndex("by_name", (q) => q.eq("userId", ctx.owner._id))
     .take(LIST_LIMIT);
+  return projects.filter((project) => project.archivedAt === undefined);
 }
 
 /** How a 태스크 reads to an agent, each 프로젝트 name looked up once per call. */

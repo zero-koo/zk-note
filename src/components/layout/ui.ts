@@ -18,7 +18,10 @@ export const ICON_BUTTON = `inline-flex size-[28px] shrink-0 items-center justif
 
 export const ICON_BUTTON_SM = `inline-flex size-[22px] shrink-0 items-center justify-center rounded-md text-subtle hover:bg-hover hover:text-foreground ${FOCUS_RING}`;
 
+/** A bordered button in a form or dialog. */
+export const BUTTON = `h-[30px] shrink-0 rounded-md border border-border-strong px-[12px] text-[13px] hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`;
+
 /** A row's ⋯ menu button: shown on hover, focus or while its menu is open, always on touch. */
-export const ROW_MENU_TRIGGER = `${ICON_BUTTON_SM} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 mobile:opacity-100`;
+export const ROW_MENU_TRIGGER = `${ICON_BUTTON_SM} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 mobile:opacity-100 pointer-coarse:opacity-100`;
 
 export const COUNT = "text-[11px] tabular-nums text-subtle";

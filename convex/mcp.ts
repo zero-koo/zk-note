@@ -77,6 +77,7 @@ const TOOLS: Tool[] = [
     args: findTasksArgs,
     description:
       "Find tasks, leaving out those in the trash. With a query, by relevance; within a project, newest number first; " +
+      "a subtask with no project of its own is not among a project's tasks: get_task on its parent lists it; " +
       `otherwise newest first. A query or a project looks at its best or newest ${LIST_LIMIT} tasks before the ` +
       "status and kind filters. Returns summaries; use get_task for detail, links and the timeline.",
     describe: {
@@ -147,7 +148,9 @@ const TOOLS: Tool[] = [
     kind: "query",
     ref: internal.agentTools.list_projects,
     args: listProjectsArgs,
-    description: "The owner's projects by name, each with the number its next task will take.",
+    description:
+      "The owner's projects by name, each with the number its next task will take. Archived projects are left out: " +
+      "they take no new tasks, but `project#number` and find_tasks still reach the tasks they hold.",
   }),
 ];
 

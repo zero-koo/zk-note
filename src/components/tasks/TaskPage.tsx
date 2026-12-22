@@ -15,7 +15,7 @@ import { usePlatform } from "~/lib/platform";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon, type IconName } from "../layout/icons";
 import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../ui/command";
+import { Command, CommandInput, CommandItem, CommandList } from "../ui/command";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { Popover, PopoverContent } from "../ui/popover";
+import { nameProblem } from "../projects/names";
 import { KIND_LABEL, KIND_OPTIONS } from "./labels";
 import { StatusBox, StatusRadioItems, useSetTaskStatus } from "./StatusMenu";
 import { TaskDetailEditor } from "./TaskDetailEditor";
@@ -85,6 +86,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
   const sendTask = useSendTask();
   const restore = useRestoreTask();
   const closed = isClosed(task.status);
+  const project = page.project ?? page.followedProject;
 
   return (
     <article className="flex flex-col gap-[28px]">
@@ -122,14 +124,23 @@ function TaskBody({ page }: { page: Page }): ReactElement {
         </div>
         <p className="mt-[6px] flex flex-wrap items-center gap-x-[8px] pl-[30px] text-[13px] text-muted">
           {task.number !== undefined && <span className="tabular-nums">#{task.number}</span>}
-          {page.project && <span>{page.project.name}</span>}
-          {task.number === undefined && !page.project && <span>프로젝트 없음</span>}
+          {project ? (
+            <Link
+              to="/projects/$projectId"
+              params={{ projectId: project._id }}
+              className={`rounded-sm hover:text-foreground hover:underline ${FOCUS_RING}`}
+            >
+              {project.name}
+            </Link>
+          ) : (
+            <span>프로젝트 없음</span>
+          )}
         </p>
       </header>
 
       <dl aria-label="속성" className="flex flex-col gap-[4px]">
         <StatusProperty page={page} tasks={tasks ?? []} projectName={projectName} />
-        <ProjectProperty task={task} projects={projects ?? []} />
+        <ProjectProperty page={page} projects={projects ?? []} />
         <KindProperty task={task} />
         <ParentProperty page={page} tasks={tasks ?? []} projectName={projectName} />
         <BlockersProperty page={page} tasks={tasks ?? []} projectName={projectName} />
@@ -274,24 +285,33 @@ function StatusProperty({
   );
 }
 
-function ProjectProperty({ task, projects }: { task: Task; projects: readonly Doc<"projects">[] }): ReactElement {
+function ProjectProperty({ page, projects }: { page: Page; projects: readonly Doc<"projects">[] }): ReactElement {
+  const { task, project: current, followedProject } = page;
   const setProject = useMutation(api.tasks.setProject);
   const createProject = useMutation(api.projects.create);
   const anchor = useRef<HTMLButtonElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const current = projects.find((p) => p._id === task.projectId);
+  /** Whether "새 프로젝트 만들기" was chosen: what is typed is then only a name, not a search. */
+  const [naming, setNaming] = useState(false);
   const name = query.trim();
-  const sorted = [...projects].sort((a, b) => a.name.localeCompare(b.name));
-  const shown = sorted.filter((p) => p.name.toLowerCase().includes(name.toLowerCase()));
+  const shown = naming
+    ? []
+    : projects
+        .filter((p) => p.archivedAt === undefined && p.name.toLowerCase().includes(name.toLowerCase()))
+        .sort((a, b) => a.name.localeCompare(b.name));
+  const problem = nameProblem(name, projects);
   const close = () => {
     setOpen(false);
     setQuery("");
+    setNaming(false);
   };
   const choose = (projectId: Id<"projects"> | null) => {
     close();
     void setProject({ taskId: task._id, projectId }).catch(() => {});
   };
+  const shownName = current ?? followedProject;
 
   return (
     <Property label="프로젝트">
@@ -303,14 +323,22 @@ function ProjectProperty({ task, projects }: { task: Task; projects: readonly Do
         className={`-ml-[8px] ${PROPERTY_BUTTON}`}
       >
         <Icon name="hash" size={14} className="text-subtle" />
-        {current ? <span className="truncate">{current.name}</span> : <None />}
+        {shownName ? (
+          <span className={`truncate ${current ? "" : "text-muted"}`}>{shownName.name}</span>
+        ) : (
+          <None />
+        )}
       </button>
       <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <PopoverContent anchor={anchor} align="start" className="w-[300px] max-w-[calc(100vw-32px)]">
-          <Command label="프로젝트 고르기" shouldFilter={false} loop>
-            <CommandInput placeholder="프로젝트 찾기 또는 만들기" value={query} onValueChange={setQuery} />
+          <Command label={naming ? "새 프로젝트 만들기" : "프로젝트 고르기"} shouldFilter={false} loop>
+            <CommandInput
+              ref={input}
+              placeholder={naming ? "새 프로젝트 이름" : "프로젝트 찾기 또는 만들기"}
+              value={query}
+              onValueChange={setQuery}
+            />
             <CommandList>
-              <CommandEmpty>프로젝트가 없습니다. 이름을 적으면 만듭니다.</CommandEmpty>
               {shown.map((project) => (
                 <CommandItem key={project._id} value={project._id} onSelect={() => choose(project._id)}>
                   <Icon name="hash" size={14} className="text-subtle" />
@@ -318,7 +346,27 @@ function ProjectProperty({ task, projects }: { task: Task; projects: readonly Do
                   {project._id === task.projectId && <Icon name="check" size={14} className="text-accent" />}
                 </CommandItem>
               ))}
-              {name !== "" && !projects.some((p) => p.name === name) && (
+              {current && name === "" && !naming && (
+                <CommandItem value="clear" onSelect={() => choose(null)}>
+                  <Icon name="x" size={14} className="text-subtle" />
+                  프로젝트에서 빼기
+                </CommandItem>
+              )}
+              {name === "" && !naming && (
+                <CommandItem
+                  value="name"
+                  onSelect={() => {
+                    setNaming(true);
+                    input.current?.focus();
+                  }}
+                >
+                  <Icon name="plus" size={14} className="text-subtle" />새 프로젝트 만들기…
+                </CommandItem>
+              )}
+              {name === "" && naming && (
+                <p className="px-[8px] py-[6px] text-[13px] text-subtle">이름을 적고 Enter 를 누르면 만들어 이 태스크를 넣습니다.</p>
+              )}
+              {name !== "" && problem === null && (
                 <CommandItem
                   value="create"
                   onSelect={() => {
@@ -332,17 +380,17 @@ function ProjectProperty({ task, projects }: { task: Task; projects: readonly Do
                   <span className="min-w-0 flex-1 truncate">새 프로젝트 “{name}” 만들기</span>
                 </CommandItem>
               )}
-              {current && name === "" && (
-                <CommandItem value="clear" onSelect={() => choose(null)}>
-                  <Icon name="x" size={14} className="text-subtle" />
-                  프로젝트에서 빼기
-                </CommandItem>
+              {name !== "" && problem !== null && shown.every((p) => p.name !== name) && (
+                <p role="alert" className="px-[8px] py-[6px] text-[13px] text-danger">
+                  {problem}
+                </p>
               )}
             </CommandList>
           </Command>
         </PopoverContent>
       </Popover>
       {current && <span className="text-[12px] text-subtle">옮기면 그 프로젝트의 다음 번호를 받습니다</span>}
+      {followedProject && <span className="text-[12px] text-subtle">상위 태스크의 프로젝트를 따릅니다</span>}
     </Property>
   );
 }

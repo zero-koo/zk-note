@@ -186,6 +186,9 @@ export default defineSchema({
     .index("by_parent", ["parentId", "deletedAt"])
     // An agent names a 태스크 as `프로젝트#번호` (ADR-0020).
     .index("by_number", ["projectId", "number"])
+    // What the 프로젝트 list says of each: open 태스크 by status, and the latest change.
+    .index("by_project_and_status", ["projectId", "deletedAt", "status"])
+    .index("by_project_and_updated", ["projectId", "deletedAt", "updatedAt"])
     // 태스크 text is not in any 노트 body (ADR-0014), so the ⌘K palette
     // searches 태스크 titles here.
     .searchIndex("search_title", {
@@ -199,6 +202,9 @@ export default defineSchema({
     userId: v.id("users"),
     name: v.string(),
     nextNumber: v.number(),
+    // Set while the 프로젝트 is 보관: kept and readable, but offered nowhere
+    // and taking no new 태스크 (ADR-0022).
+    archivedAt: v.optional(v.number()),
   }).index("by_name", ["userId", "name"]),
 
   // A 태스크's timeline: comments and status changes, in `_creationTime`

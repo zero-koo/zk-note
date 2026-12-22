@@ -66,6 +66,7 @@ export const addComment = ownerMutation({
 export async function comment(ctx: Actor, task: Doc<"tasks">, text: string): Promise<Id<"taskEvents">> {
   const body = text.trim();
   if (body === "") throw new Error("Comment is empty");
+  await ctx.db.patch(task._id, { updatedAt: Date.now() });
   return await ctx.db.insert("taskEvents", {
     userId: ctx.owner._id,
     taskId: task._id,

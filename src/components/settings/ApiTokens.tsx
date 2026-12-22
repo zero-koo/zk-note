@@ -9,7 +9,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { hashToken, newToken, TOKEN_NAME_MAX } from "../../../convex/tokenHash";
 import { Icon } from "../layout/icons";
-import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
+import { BUTTON, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -20,8 +20,6 @@ import {
 
 /** The deployment's MCP route: its HTTP actions are served from `.convex.site`. */
 export const MCP_URL = `${String(import.meta.env.VITE_CONVEX_URL ?? "").replace(/\.convex\.cloud\/?$/, ".convex.site")}/mcp`;
-
-const BUTTON = `h-[30px] shrink-0 rounded-md border border-border-strong px-[12px] text-[13px] hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`;
 
 export function ApiTokens(): ReactElement {
   const tokens = useQuery(api.apiTokens.list, {});

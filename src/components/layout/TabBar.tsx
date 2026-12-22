@@ -26,6 +26,8 @@ const TAB_OF: Partial<Record<Screen["kind"], TabPath>> = {
   tasks: "/tasks",
   trash: "/tasks",
   task: "/tasks",
+  projects: "/tasks",
+  project: "/tasks",
 };
 
 const TAB_CLASS = `flex flex-col items-center justify-center gap-[2px] text-[11px] font-medium ${FOCUS_RING}`;

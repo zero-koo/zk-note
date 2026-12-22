@@ -79,6 +79,7 @@ function task(
     dueDate?: string;
     number?: number;
     projectId?: string;
+    followedProjectId?: string;
     kind?: string;
     parentId?: string;
     blockedBy?: string[];
@@ -127,7 +128,12 @@ beforeEach(() => {
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
     if (args === "skip") return undefined;
     if (getFunctionName(ref) === "tasks:trashed") return trashed;
-    if (getFunctionName(ref) === "projects:list") return [{ _id: "p1", name: "zk-note", nextNumber: 13 }];
+    if (getFunctionName(ref) === "projects:list") {
+      return [
+        { _id: "p1", name: "zk-note", nextNumber: 13 },
+        { _id: "p2", name: "old", nextNumber: 4, archivedAt: 1 },
+      ];
+    }
     if (getFunctionName(ref) === "tasks:list") {
       return empty ? [] : [...others, task("t1", "장보기", "todo", 1, { linkedNoteId: "n1", detail: shoppingDetail })];
     }
@@ -523,6 +529,26 @@ describe("<TaskList />", () => {
 
     expect(createTask).toHaveBeenCalledWith({ title: "ADR 쓰기", status: "todo", projectId: "p1", kind: "docs" });
     expect(screen.getByRole("button", { name: "프로젝트: zk-note" })).toBeTruthy();
+  });
+
+  it("offers no 보관 프로젝트 to filter by", async () => {
+    render(<TaskList />);
+    fireEvent.click(screen.getByRole("button", { name: "프로젝트" }));
+    await screen.findByRole("menuitemradio", { name: "zk-note" });
+    expect(screen.queryByRole("menuitemradio", { name: "old" })).toBeNull();
+  });
+
+  it("folds away the 완료 조건 of 티켓 in another status, to open when wanted", () => {
+    others = [
+      task("t2", "로그인 고치기", "in_review", 2, { number: 12, projectId: "p1" }),
+      task("t3", "재현된다", "todo", 3, { parentId: "t2", followedProjectId: "p1" }),
+    ];
+    render(<TaskList />);
+    fireEvent.click(screen.getByRole("button", { name: "할 일" }));
+    expect(screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"))).toEqual(["장보기"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "티켓의 하위 태스크 1" }));
+    expect(within(screen.getByRole("list", { name: "티켓의 하위 태스크" })).getByText("재현된다")).toBeTruthy();
   });
 
   it("links to the 휴지통 with how many 태스크 are in it", () => {
