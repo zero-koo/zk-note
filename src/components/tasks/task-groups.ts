@@ -97,17 +97,28 @@ export interface Grouped<T> {
   open: { key: DueGroup; label: string; tasks: T[] }[];
   /** Closed 태스크, or null when the segment shows only open ones. */
   closed: T[] | null;
+  /** 완료 조건 whose 상위 is out of view, open or closed (`isCriterion`). */
+  criteria: T[];
 }
 
 type Groupable = Pick<
   Doc<"tasks">,
   "_id" | "status" | "dueDate" | "sortOrder" | "linkedNoteId" | "projectId" | "kind" | "parentId"
->;
+> & { followedProjectId?: Id<"projects"> };
+
+/**
+ * Whether a 태스크 only says when a 티켓 is done: it follows its 상위 into a
+ * 프로젝트 (ADR-0018), and has neither a 기한 nor a 노트 of its own that
+ * someone would look for it by.
+ */
+const isCriterion = (task: Groupable) =>
+  task.followedProjectId !== undefined && !task.dueDate && task.linkedNoteId === undefined;
 
 /**
  * The rows of the list. A 하위 태스크 whose 상위 is in view, in a group
  * folded away or not, takes no row of its own: its 상위's row counts it
- * (ADR-0018). One whose 상위 is filtered out has its own row.
+ * (ADR-0018). One whose 상위 is filtered out has its own row, or is among
+ * `criteria` when it is a 완료 조건.
  */
 export function groupTasks<T extends Groupable>(
   tasks: readonly T[],
@@ -120,13 +131,16 @@ export function groupTasks<T extends Groupable>(
       inSegment(t.status, segment) &&
       (filters.due === undefined || dueGroup(t.dueDate, today) === filters.due) &&
       (filters.note === undefined || (t.linkedNoteId ?? "none") === filters.note) &&
-      (filters.project === undefined || (t.projectId ?? "none") === filters.project) &&
+      (filters.project === undefined || (t.projectId ?? t.followedProjectId ?? "none") === filters.project) &&
       (filters.kind === undefined || (t.kind ?? "none") === filters.kind),
   );
   const viewed = new Set(inView.map((t) => t._id));
-  const rows = inView
+  const unfolded = inView
     .filter((t) => t.parentId === undefined || !viewed.has(t.parentId))
     .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? "") || a.sortOrder - b.sortOrder);
+
+  const criteria = unfolded.filter(isCriterion);
+  const rows = unfolded.filter((t) => !isCriterion(t));
 
   const open = DUE_GROUPS.map(({ key, label }) => ({
     key,
@@ -135,7 +149,35 @@ export function groupTasks<T extends Groupable>(
   })).filter((g) => g.tasks.length > 0);
 
   const closed = segment === "all" || isClosed(segment) ? rows.filter((t) => isClosed(t.status)) : null;
-  return { open, closed };
+  return { open, closed, criteria };
+}
+
+/** Narrowing on a 프로젝트's page; an absent key does not narrow. */
+export interface ProjectFilters extends Pick<Filters, "kind"> {
+  blocked?: true;
+}
+
+/**
+ * The rows of a 프로젝트's page, in the order given, folded like
+ * `groupTasks`. `closed` is null when the segment shows only open ones.
+ */
+export function projectRows<R extends { task: Groupable; blocked: boolean }>(
+  rows: readonly R[],
+  segment: Segment,
+  filters: ProjectFilters,
+): { open: R[]; closed: R[] | null } {
+  const inView = rows.filter(
+    ({ task, blocked }) =>
+      inSegment(task.status, segment) &&
+      (filters.kind === undefined || (task.kind ?? "none") === filters.kind) &&
+      (filters.blocked === undefined || blocked),
+  );
+  const viewed = new Set(inView.map(({ task }) => task._id));
+  const shown = inView.filter(({ task }) => task.parentId === undefined || !viewed.has(task.parentId));
+  return {
+    open: shown.filter(({ task }) => !isClosed(task.status)),
+    closed: segment === "all" || isClosed(segment) ? shown.filter(({ task }) => isClosed(task.status)) : null,
+  };
 }
 
 /** How many of a 태스크's 하위 태스크 are closed, of how many. */

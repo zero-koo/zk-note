@@ -83,6 +83,7 @@ beforeEach(() => {
   page = {
     task: taskDoc(),
     project: { _id: "p1", name: "zk-note" },
+    followedProject: null,
     parent: summary("t9", "인증 개편", "todo", 9),
     duplicateOf: null,
     blockers: [summary("t3", "세션 정리", "todo", 3)],
@@ -110,6 +111,7 @@ beforeEach(() => {
         return [
           { _id: "p1", name: "zk-note", nextNumber: 13 },
           { _id: "p2", name: "blog", nextNumber: 1 },
+          { _id: "p3", name: "old", nextNumber: 4, archivedAt: 1 },
         ];
       case "taskEvents:list":
         return events;
@@ -210,6 +212,47 @@ describe("<TaskPage />", () => {
 
     await pick(screen.getByRole("button", { name: "프로젝트 바꾸기" }), "", /프로젝트에서 빼기/);
     expect(called("tasks:setProject")).toHaveBeenLastCalledWith({ taskId: "t1", projectId: null });
+  });
+
+  it("offers a new 프로젝트 before anything is typed, though there are some already", async () => {
+    render(<TaskPage taskId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "프로젝트 바꾸기" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "blog",
+      "zk-note",
+      "프로젝트에서 빼기",
+      "새 프로젝트 만들기…",
+    ]);
+
+    fireEvent.click(screen.getByRole("option", { name: "새 프로젝트 만들기…" }));
+    const input = screen.getByPlaceholderText("새 프로젝트 이름");
+    fireEvent.change(input, { target: { value: "blo" } });
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["새 프로젝트 “blo” 만들기"]);
+    fireEvent.click(screen.getByRole("option"));
+    expect(called("projects:create")).toHaveBeenCalledWith({ name: "blo" });
+  });
+
+  it("offers no 보관 프로젝트, and says so when its name is typed", async () => {
+    render(<TaskPage taskId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "프로젝트 바꾸기" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.change(await screen.findByPlaceholderText(/찾기/), { target: { value: "old" } });
+    expect(screen.queryAllByRole("option")).toEqual([]);
+    expect(screen.getByRole("alert").textContent).toContain("보관한 프로젝트");
+  });
+
+  it("shows the 프로젝트 a 하위 태스크 follows, without a 번호", () => {
+    page = {
+      ...page,
+      task: taskDoc({ projectId: undefined, number: undefined }),
+      project: null,
+      followedProject: { _id: "p1", name: "zk-note" },
+    };
+    render(<TaskPage taskId="t1" />);
+    expect(within(property("프로젝트")).getByText("zk-note")).toBeTruthy();
+    expect(within(property("프로젝트")).getByText("상위 태스크의 프로젝트를 따릅니다")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "zk-note" }).getAttribute("href")).toBe("/projects/p1");
   });
 
   it("sets and clears the 종류", async () => {

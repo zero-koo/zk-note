@@ -13,7 +13,7 @@ import type { Doc } from "../../../convex/_generated/dataModel";
 import { localDate } from "~/lib/local-date";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING } from "../layout/ui";
-import { Count, FilterChip, Group, Segments } from "./list-controls";
+import { Count, FilterChip, FoldedGroup, Group, RowGroup, Segments } from "./list-controls";
 import { NewTaskInput } from "./NewTaskInput";
 import { TaskRow, useOpenRows, useTaskSources } from "./TaskRow";
 import {
@@ -39,6 +39,7 @@ export function TaskList(): ReactElement {
   const [filters, setFilters] = useState<Filters>({});
   const openRows = useOpenRows();
   const [closedOpen, setClosedOpen] = useState(false);
+  const [criteriaOpen, setCriteriaOpen] = useState(false);
 
   const remaining = (tasks ?? []).filter((t) => !isClosed(t.status)).length;
   const header = (
@@ -75,10 +76,8 @@ export function TaskList(): ReactElement {
     void createTask({ title, ...made.task }).catch(() => {});
     setFilters(made.filters);
   };
-  const { open: groups, closed } = groupTasks(tasks, segment, filters, today);
+  const { open: groups, closed, criteria } = groupTasks(tasks, segment, filters, today);
   const relations = relationsOf(tasks);
-  const closedLabel = segment === "all" ? "닫힘" : STATUS_LABEL[segment];
-  const showClosed = segment !== "all" || closedOpen;
   const row = (task: Task) => (
     <TaskRow
       key={task._id}
@@ -91,7 +90,9 @@ export function TaskList(): ReactElement {
       onToggleOpen={() => openRows.toggle(task._id)}
     />
   );
-  const projectOptions = [...(projects ?? [])]
+  // A 보관 프로젝트 is not on offer, but one already chosen stays so the choice stays visible.
+  const projectOptions = (projects ?? [])
+    .filter((p) => p.archivedAt === undefined || p._id === filters.project)
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((p) => ({ value: p._id, label: p.name }));
 
@@ -145,7 +146,8 @@ export function TaskList(): ReactElement {
         <p className="text-[14px] text-muted">아직 태스크가 없습니다. 여기 적거나 노트에 체크박스를 쓰면 모입니다.</p>
       ) : (
         groups.length === 0 &&
-        (closed === null || closed.length === 0) && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
+        (closed === null || closed.length === 0) &&
+        criteria.length === 0 && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
       )}
 
       {groups.map((group) => (
@@ -164,35 +166,32 @@ export function TaskList(): ReactElement {
         </Group>
       ))}
 
-      {closed !== null && closed.length > 0 && (
-        <Group
-          title={
-            segment === "all" ? (
-              <button
-                type="button"
-                aria-expanded={showClosed}
-                onClick={() => setClosedOpen((v) => !v)}
-                className={`-ml-[4px] flex items-center gap-[4px] rounded-sm px-[4px] hover:text-foreground ${FOCUS_RING}`}
-              >
-                <Icon name={showClosed ? "chevronDown" : "chevronRight"} size={14} />
-                {closedLabel}
-                <Count n={closed.length} />
-              </button>
-            ) : (
-              <>
-                {closedLabel}
-                <Count n={closed.length} />
-              </>
-            )
-          }
-          muted
+      {closed !== null &&
+        closed.length > 0 &&
+        (segment === "all" ? (
+          <FoldedGroup
+            label="닫힘"
+            count={closed.length}
+            open={closedOpen}
+            onToggle={() => setClosedOpen((v) => !v)}
+          >
+            {closed.map(row)}
+          </FoldedGroup>
+        ) : (
+          <RowGroup label={STATUS_LABEL[segment]} count={closed.length}>
+            {closed.map(row)}
+          </RowGroup>
+        ))}
+
+      {criteria.length > 0 && (
+        <FoldedGroup
+          label="티켓의 하위 태스크"
+          count={criteria.length}
+          open={criteriaOpen}
+          onToggle={() => setCriteriaOpen((v) => !v)}
         >
-          {showClosed && (
-            <ul aria-label={closedLabel} className="overflow-hidden rounded-xl border">
-              {closed.map(row)}
-            </ul>
-          )}
-        </Group>
+          {criteria.map(row)}
+        </FoldedGroup>
       )}
     </>
   );

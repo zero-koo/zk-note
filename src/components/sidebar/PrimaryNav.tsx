@@ -1,5 +1,5 @@
 /**
- * The sidebar's 주요 화면: 오늘 · 태스크 (남은 개수) · 캘린더 (issue #43).
+ * The sidebar's 주요 화면: 오늘 · 태스크 (남은 개수) · 프로젝트 · 캘린더 (issue #43).
  */
 import type { ReactElement } from "react";
 import { useQuery } from "convex/react";
@@ -33,6 +33,10 @@ export function PrimaryNav(): ReactElement {
             {remaining}
           </span>
         )}
+      </Link>
+      <Link to="/projects" className={ROW} activeProps={{ className: ROW_SELECTED }}>
+        <Icon name="hash" className="text-subtle" />
+        <span className="min-w-0 flex-1 truncate">프로젝트</span>
       </Link>
       <Link to="/calendar" className={ROW} activeProps={{ className: ROW_SELECTED }}>
         <Icon name="calendar" className="text-subtle" />

@@ -68,6 +68,89 @@ export function Group({
   );
 }
 
+/** A group whose rows are always shown. */
+export function RowGroup({ label, count, children }: { label: string; count: number; children: ReactNode }): ReactElement {
+  return (
+    <Group
+      title={
+        <>
+          {label}
+          <Count n={count} />
+        </>
+      }
+    >
+      <ul aria-label={label} className="overflow-hidden rounded-xl border">
+        {children}
+      </ul>
+    </Group>
+  );
+}
+
+/** A group folded away under its title and count until asked for. */
+export function FoldedGroup({
+  label,
+  count,
+  open,
+  onToggle,
+  children,
+}: {
+  label: string;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <Group
+      muted
+      title={
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className={`-ml-[4px] flex items-center gap-[4px] rounded-sm px-[4px] hover:text-foreground ${FOCUS_RING}`}
+        >
+          <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
+          {label}
+          <Count n={count} />
+        </button>
+      }
+    >
+      {open && (
+        <ul aria-label={label} className="overflow-hidden rounded-xl border">
+          {children}
+        </ul>
+      )}
+    </Group>
+  );
+}
+
+const chipClass = (applied: boolean) =>
+  `flex h-[30px] max-w-[220px] items-center gap-[6px] rounded-md border px-[10px] text-[13px] hover:bg-hover ${FOCUS_RING} ${
+    applied ? "border-solid border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"
+  }`;
+
+/** A filter with one thing to narrow by: pressed or not. */
+export function ToggleChip({
+  icon,
+  name,
+  pressed,
+  onToggle,
+}: {
+  icon: IconName;
+  name: string;
+  pressed: boolean;
+  onToggle: () => void;
+}): ReactElement {
+  return (
+    <button type="button" aria-pressed={pressed} onClick={onToggle} className={chipClass(pressed)}>
+      <Icon name={icon} size={14} className="text-subtle" />
+      {name}
+      {pressed && <Icon name="x" size={12} className="text-subtle" />}
+    </button>
+  );
+}
+
 export function FilterChip<V extends string>({
   icon,
   name,
@@ -86,9 +169,7 @@ export function FilterChip<V extends string>({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={chosen ? `${name}: ${chosen.label}` : name}
-        className={`flex h-[30px] max-w-[220px] items-center gap-[6px] rounded-md border px-[10px] text-[13px] hover:bg-hover ${FOCUS_RING} ${
-          chosen ? "border-solid border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"
-        }`}
+        className={chipClass(chosen !== undefined)}
       >
         <Icon name={icon} size={14} className="text-subtle" />
         <span className="truncate">{chosen ? chosen.label : name}</span>

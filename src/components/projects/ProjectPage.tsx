@@ -1,0 +1,164 @@
+/**
+ * One 프로젝트 (DESIGN.md 「프로젝트」): its 태스크 in 번호 order, narrowed by
+ * status, 종류 and 막힘, and a line that makes a new one in it.
+ */
+import { useState, type ReactElement } from "react";
+import { useMutation, useQuery } from "convex/react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import type { FunctionReturnType } from "convex/server";
+import { api } from "../../../convex/_generated/api";
+import { isClosed } from "../../../convex/taskStatus";
+import { localDate } from "~/lib/local-date";
+import { Icon } from "../layout/icons";
+import { FOCUS_RING, ICON_BUTTON } from "../layout/ui";
+import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
+import { FilterChip, FoldedGroup, RowGroup, Segments, ToggleChip } from "../tasks/list-controls";
+import { NewTaskInput } from "../tasks/NewTaskInput";
+import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
+import { newTask, projectRows, type ProjectFilters, type Segment } from "../tasks/task-groups";
+import { ProjectMenu } from "./ProjectMenu";
+
+type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
+
+export function ProjectPage({ projectId }: { projectId: string }): ReactElement {
+  const page = useQuery(api.projects.get, { projectId });
+  return (
+    <>
+      <Link
+        to="/projects"
+        className={`-ml-[6px] mb-[16px] inline-flex h-[28px] items-center gap-[4px] rounded-md px-[6px] text-[13px] text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`}
+      >
+        <Icon name="chevronLeft" size={14} />
+        프로젝트
+      </Link>
+      {page === undefined ? (
+        <p className="text-muted">불러오는 중…</p>
+      ) : page === null ? (
+        <p className="text-[14px] text-muted">이 프로젝트를 찾을 수 없습니다.</p>
+      ) : (
+        <ProjectBody page={page} />
+      )}
+    </>
+  );
+}
+
+function ProjectBody({ page: { project, rows } }: { page: Page }): ReactElement {
+  const navigate = useNavigate();
+  const createTask = useMutation(api.tasks.create);
+  const setArchived = useMutation(api.projects.setArchived);
+  const [segment, setSegment] = useState<Segment>("all");
+  const [filters, setFilters] = useState<ProjectFilters>({});
+  const [closedOpen, setClosedOpen] = useState(false);
+  const openRows = useOpenRows();
+  const tasks = rows.map(({ task }) => task);
+  const { source } = useTaskSources(tasks);
+
+  const archived = project.archivedAt !== undefined;
+  const today = localDate(new Date());
+  const remaining = tasks.filter((task) => !isClosed(task.status)).length;
+  const { open, closed } = projectRows(rows, segment, filters);
+  const create = (title: string) => {
+    const made = newTask(segment, { kind: filters.kind, project: project._id }, today);
+    void createTask({ title, ...made.task }).catch(() => {});
+    // A new 태스크 waits on nothing, so 막힘 would hide it.
+    setFilters({ kind: filters.kind });
+  };
+  const row = ({ task, blocked, progress }: Page["rows"][number]) => (
+    <TaskRow
+      key={task._id}
+      task={task}
+      source={source(task)}
+      today={today}
+      blocked={blocked}
+      progress={progress ?? undefined}
+      isOpen={openRows.isOpen(task._id)}
+      onToggleOpen={() => openRows.toggle(task._id)}
+    />
+  );
+  const openLabel = segment === "all" || isClosed(segment) ? "열림" : STATUS_LABEL[segment];
+
+  return (
+    <>
+      <header className="mb-[24px]">
+        {archived && (
+          <div className="mb-[16px] flex items-center gap-[12px] rounded-lg border bg-sidebar px-[14px] py-[10px] text-[13px] text-muted">
+            <span className="flex-1">보관한 프로젝트입니다. 새 태스크를 받지 않고, 고르는 목록에 나오지 않습니다.</span>
+            <button
+              type="button"
+              onClick={() => void setArchived({ projectId: project._id, archived: false }).catch(() => {})}
+              className={`h-[28px] shrink-0 rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
+            >
+              보관 해제
+            </button>
+          </div>
+        )}
+        <div className="flex items-start justify-between gap-[12px]">
+          <h1 className="min-w-0 text-[32px] leading-[1.25] font-bold tracking-[-0.025em] break-words mobile:text-[26px]">
+            {project.name}
+          </h1>
+          <ProjectMenu
+            project={{ _id: project._id, name: project.name, archived }}
+            triggerClassName={`mt-[6px] mobile:mt-[2px] ${ICON_BUTTON}`}
+            onRemoved={() => void navigate({ to: "/projects" })}
+          />
+        </div>
+        <p className="mt-[6px] text-[13px] text-muted">열린 태스크 {remaining}개</p>
+      </header>
+
+      {tasks.length > 0 && (
+        <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
+          <Segments tasks={tasks} chosen={segment} onChoose={setSegment} />
+          <div className="flex flex-wrap gap-[8px]">
+            <FilterChip
+              icon="tag"
+              name="종류"
+              value={filters.kind}
+              options={[
+                ...KIND_OPTIONS.map(({ key, label }) => ({ value: key, label })),
+                { value: "none" as const, label: "종류 없음" },
+              ]}
+              onChange={(kind) => setFilters((f) => ({ ...f, kind }))}
+            />
+            <ToggleChip
+              icon="ban"
+              name="막힘"
+              pressed={filters.blocked === true}
+              onToggle={() => setFilters((f) => ({ ...f, blocked: f.blocked ? undefined : true }))}
+            />
+          </div>
+        </div>
+      )}
+      {!archived && (
+        <NewTaskInput
+          onCreate={create}
+          className="mb-[28px] h-[40px] gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px]"
+        />
+      )}
+
+      {tasks.length === 0 ? (
+        <p className="text-[14px] text-muted">아직 태스크가 없습니다.</p>
+      ) : (
+        open.length === 0 &&
+        (closed === null || closed.length === 0) && (
+          <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
+        )
+      )}
+      {open.length > 0 && (
+        <RowGroup label={openLabel} count={open.length}>
+          {open.map(row)}
+        </RowGroup>
+      )}
+      {closed !== null &&
+        closed.length > 0 &&
+        (segment === "all" ? (
+          <FoldedGroup label="닫힘" count={closed.length} open={closedOpen} onToggle={() => setClosedOpen((v) => !v)}>
+            {closed.map(row)}
+          </FoldedGroup>
+        ) : (
+          <RowGroup label={STATUS_LABEL[segment]} count={closed.length}>
+            {closed.map(row)}
+          </RowGroup>
+        ))}
+    </>
+  );
+}

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Status } from "../../../../convex/taskStatus";
-import { dueGroup, dueLabel, groupTasks, newTask, relationsOf, segmentsFor, weekEnd } from "../task-groups";
+import { dueGroup, dueLabel, groupTasks, newTask, projectRows, relationsOf, segmentsFor, weekEnd } from "../task-groups";
 
 const MONDAY = "2026-12-14";
 
@@ -32,7 +32,7 @@ describe("groupTasks", () => {
   const t = (
     status: Status,
     sortOrder: number,
-    more: { dueDate?: string; linkedNoteId?: string; parentId?: number; projectId?: string; kind?: "bug" | "docs" } = {},
+    more: { dueDate?: string; linkedNoteId?: string; parentId?: number; projectId?: string; followedProjectId?: string; kind?: "bug" | "docs" } = {},
   ) => ({
     _id: `t${sortOrder}` as Id<"tasks">,
     status,
@@ -41,6 +41,7 @@ describe("groupTasks", () => {
     linkedNoteId: more.linkedNoteId as Id<"notes"> | undefined,
     parentId: more.parentId === undefined ? undefined : (`t${more.parentId}` as Id<"tasks">),
     projectId: more.projectId as Id<"projects"> | undefined,
+    followedProjectId: more.followedProjectId as Id<"projects"> | undefined,
     kind: more.kind,
   });
 
@@ -71,8 +72,57 @@ describe("groupTasks", () => {
     expect(groupTasks(tasks, "in_progress", {}, MONDAY)).toEqual({
       open: [{ key: "none", label: "날짜 없음", tasks: [tasks[1]] }],
       closed: null,
+      criteria: [],
     });
-    expect(groupTasks(tasks, "done", {}, MONDAY)).toEqual({ open: [], closed: [tasks[2]] });
+    expect(groupTasks(tasks, "done", {}, MONDAY)).toEqual({ open: [], closed: [tasks[2]], criteria: [] });
+  });
+
+  it("sets 완료 조건 whose 티켓 is out of view apart, and puts none of them under 프로젝트 없음", () => {
+    const ticket = t("in_review", 1, { projectId: "p1" });
+    const open = t("todo", 2, { parentId: 1, followedProjectId: "p1" });
+    const done = t("done", 3, { parentId: 1, followedProjectId: "p1" });
+    const loose = t("todo", 4);
+    const tasks = [ticket, open, done, loose];
+    const rows = (segment: Parameters<typeof groupTasks>[1], filters = {}) => {
+      const grouped = groupTasks(tasks, segment, filters, MONDAY);
+      return {
+        rows: [...grouped.open.flatMap((g) => g.tasks), ...(grouped.closed ?? [])],
+        criteria: grouped.criteria,
+      };
+    };
+
+    expect(rows("all")).toEqual({ rows: [ticket, loose], criteria: [] });
+    expect(rows("all", { project: "p1" })).toEqual({ rows: [ticket], criteria: [] });
+    expect(rows("all", { project: "none" })).toEqual({ rows: [loose], criteria: [] });
+    expect(rows("todo")).toEqual({ rows: [loose], criteria: [open] });
+    expect(rows("done")).toEqual({ rows: [], criteria: [done] });
+  });
+
+  it("keeps a row for a 하위 태스크 with a 기한, a 노트, or no 프로젝트 to follow", () => {
+    const tasks = [
+      t("in_progress", 1, { projectId: "p1" }),
+      t("todo", 2, { parentId: 1, followedProjectId: "p1", dueDate: MONDAY }),
+      t("todo", 3, { parentId: 1, followedProjectId: "p1", linkedNoteId: "n1" }),
+      t("in_progress", 4),
+      t("todo", 5, { parentId: 4 }),
+    ];
+    const { open, criteria } = groupTasks(tasks, "todo", {}, MONDAY);
+    expect(open.flatMap((g) => g.tasks)).toEqual([tasks[1], tasks[2], tasks[4]]);
+    expect(criteria).toEqual([]);
+  });
+
+  it("narrows a 프로젝트's rows by status, 종류 and 막힘, in the order given, folding 하위 태스크", () => {
+    const row = (task: ReturnType<typeof t>, blocked = false) => ({ task, blocked });
+    const rows = [
+      row(t("todo", 9, { kind: "bug" }), true),
+      row(t("done", 2)),
+      row(t("todo", 1, { kind: "docs" })),
+      row(t("todo", 3, { parentId: 1 })),
+    ];
+    expect(projectRows(rows, "all", {})).toEqual({ open: [rows[0], rows[2]], closed: [rows[1]] });
+    expect(projectRows(rows, "todo", { kind: "bug" })).toEqual({ open: [rows[0]], closed: null });
+    expect(projectRows(rows, "all", { blocked: true })).toEqual({ open: [rows[0]], closed: [] });
+    expect(projectRows(rows, "done", {})).toEqual({ open: [], closed: [rows[1]] });
   });
 
   it("closes 완료 and 안 하기로 함 together under 전체, and gives each status its own segment", () => {

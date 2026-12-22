@@ -12,6 +12,8 @@ export type Screen =
   | { kind: "tasks" }
   | { kind: "trash" }
   | { kind: "task"; taskId: string }
+  | { kind: "projects" }
+  | { kind: "project"; projectId: string }
   | { kind: "calendar" }
   | { kind: "other" };
 
@@ -25,10 +27,12 @@ export function screenOf(pathname: string): Screen {
   if (first === "tasks" && second === "trash") return { kind: "trash" };
   if (first === "tasks" && second !== undefined) return { kind: "task", taskId: decodeURIComponent(second) };
   if (first === "tasks") return { kind: "tasks" };
+  if (first === "projects" && second !== undefined) return { kind: "project", projectId: decodeURIComponent(second) };
+  if (first === "projects") return { kind: "projects" };
   if (first === "calendar") return { kind: "calendar" };
   return { kind: "other" };
 }
 
-/** The 태스크 목록, its 휴지통 and a 태스크 page are 700px wide on their own; they have no right panel (DESIGN.md 「Layout」). */
-export const hasRightPanel = (screen: Screen): boolean =>
-  screen.kind !== "tasks" && screen.kind !== "trash" && screen.kind !== "task";
+/** 태스크 and 프로젝트 screens are 700px wide on their own; they have no right panel (DESIGN.md 「Layout」). */
+const WITHOUT_RIGHT_PANEL: readonly Screen["kind"][] = ["tasks", "trash", "task", "projects", "project"];
+export const hasRightPanel = (screen: Screen): boolean => !WITHOUT_RIGHT_PANEL.includes(screen.kind);
