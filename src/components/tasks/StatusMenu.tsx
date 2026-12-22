@@ -17,28 +17,44 @@ import { Icon } from "../layout/icons";
 
 /** How each status's box is drawn (DESIGN.md 「체크박스」): the box itself, then what sits in it. */
 const BOX: Record<Status, { box: string; mark?: "check" | "x" | "dot" | "hole" }> = {
-  draft: { box: "border-dashed border-border-strong bg-canvas" },
-  todo: { box: "border-border-strong bg-canvas" },
+  draft: { box: "border-dashed bg-canvas" },
+  todo: { box: "bg-canvas" },
   in_progress: { box: "border-accent bg-canvas", mark: "dot" },
   in_review: { box: "border-accent bg-accent", mark: "hole" },
   done: { box: "border-accent bg-accent text-on-accent", mark: "check" },
   canceled: { box: "border-subtle bg-subtle text-canvas", mark: "x" },
 };
 
-/** The box of DESIGN.md 「체크박스」, one look per status. `sm` is the right panel's 12px box. */
-export function StatusBox({ status, size = "md" }: { status: Status; size?: "md" | "sm" }): ReactElement {
+/** A mark's empty box takes a darker line, or it could not be seen at that size. */
+const BOX_SIZE = {
+  md: { box: "size-[18px] rounded-sm", emptyLine: "border-border-strong", icon: 12, dot: "size-[50%] rounded-2xs", hole: "size-[40%] rounded-2xs" },
+  sm: { box: "size-[12px] rounded-xs", emptyLine: "border-border-strong", icon: 8, dot: "size-[50%] rounded-2xs", hole: "size-[40%] rounded-2xs" },
+  mark: {
+    box: "size-[9px] rounded-2xs mobile:size-[7px] mobile:border-[1.25px]",
+    emptyLine: "border-subtle",
+    icon: null,
+    dot: "size-[3px] rounded-[1px] mobile:hidden",
+    hole: "size-[2px] mobile:hidden",
+  },
+} as const;
+
+/**
+ * The box of DESIGN.md 「체크박스」, one look per status. `sm` is the 12px box
+ * of the right panel and the 캘린더's cells; `mark` is the 캘린더's 상태 표시,
+ * too small for a check.
+ */
+export function StatusBox({ status, size = "md" }: { status: Status; size?: keyof typeof BOX_SIZE }): ReactElement {
   const { box, mark } = BOX[status];
+  const shape = BOX_SIZE[size];
   return (
     <span
       aria-hidden="true"
       data-status={status}
-      className={`grid shrink-0 place-items-center border-[1.5px] group-hover/box:border-accent ${
-        size === "sm" ? "size-[12px] rounded-xs" : "size-[18px] rounded-sm"
-      } ${box}`}
+      className={`grid shrink-0 place-items-center border-[1.5px] group-hover/box:border-accent ${shape.box} ${box} ${mark === undefined ? shape.emptyLine : ""}`}
     >
-      {(mark === "check" || mark === "x") && <Icon name={mark} size={size === "sm" ? 8 : 12} strokeWidth={3} />}
-      {mark === "dot" && <span className="size-[50%] rounded-2xs bg-accent" />}
-      {mark === "hole" && <span className="size-[40%] rounded-2xs bg-canvas" />}
+      {(mark === "check" || mark === "x") && shape.icon !== null && <Icon name={mark} size={shape.icon} strokeWidth={3} />}
+      {mark === "dot" && <span className={`bg-accent ${shape.dot}`} />}
+      {mark === "hole" && <span className={`bg-canvas ${shape.hole}`} />}
     </span>
   );
 }

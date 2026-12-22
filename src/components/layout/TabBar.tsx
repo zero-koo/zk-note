@@ -36,7 +36,7 @@ export function TabBar({ screen, onSearch }: { screen: Screen; onSearch: () => v
   return (
     <nav
       aria-label="하단 탭"
-      className="box-content grid h-[60px] shrink-0 grid-cols-4 border-t bg-sidebar pb-[env(safe-area-inset-bottom)]"
+      className="box-content grid h-(--tabbar-height) shrink-0 grid-cols-4 border-t bg-sidebar pb-[env(safe-area-inset-bottom)]"
     >
       {TABS.map(({ to, icon, label }) => (
         <Link

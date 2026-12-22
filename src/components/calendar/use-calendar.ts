@@ -7,7 +7,11 @@ import { useMutation, useQuery } from "convex/react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { localDate } from "~/lib/local-date";
-import { isDate, monthGrid } from "./month";
+import type { FunctionReturnType } from "convex/server";
+import { daysOf, isDate, monthGrid, type Day } from "./month";
+
+type MonthRange = FunctionReturnType<typeof api.calendar.range>;
+export type CalendarDay = Day<MonthRange["dailyNotes"][number], MonthRange["tasks"][number]>;
 
 export function useSelectedDay(): [string, (date: string) => void] {
   const { d } = useSearch({ strict: false }) as { d?: unknown };
@@ -19,7 +23,7 @@ export function useSelectedDay(): [string, (date: string) => void] {
 export function useMonthData(selected: string) {
   const grid = monthGrid(selected);
   const data = useQuery(api.calendar.range, { from: grid[0], to: grid[grid.length - 1] });
-  return { grid, data };
+  return { grid, days: data && daysOf(data.dailyNotes, data.tasks) };
 }
 
 /** Open the 데일리 노트 for `date`, making it first when the day has none. */
