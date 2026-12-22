@@ -1,10 +1,10 @@
 /**
  * One 태스크 on its own page (issue #71, ADR-0018, DESIGN.md 「태스크 화면」):
  * its title and status, the properties that make it a project's issue
- * (프로젝트, 종류, 상위, 선행 작업, 링크), its 하위 태스크, its detail, and
- * its 타임라인 of comments and status changes.
+ * (프로젝트, 종류, 상위, 선행 작업, 링크), its 완료 조건, its 하위 태스크, its
+ * detail, and its 타임라인 of comments and status changes.
  */
-import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
@@ -27,7 +27,9 @@ import {
 } from "../ui/dropdown-menu";
 import { Popover, PopoverContent } from "../ui/popover";
 import { nameProblem } from "../projects/names";
+import { Criteria } from "./Criteria";
 import { KIND_LABEL, KIND_OPTIONS } from "./labels";
+import { GrowingText, ProgressBar, Section } from "./page-parts";
 import { StatusBox, StatusRadioItems, useSetTaskStatus } from "./StatusMenu";
 import { TaskDetailEditor } from "./TaskDetailEditor";
 import { TaskPicker, type PickableTask } from "./TaskPicker";
@@ -114,11 +116,12 @@ function TaskBody({ page }: { page: Page }): ReactElement {
           >
             <StatusBox status={task.status} />
           </button>
-          <TitleField
-            title={task.title}
+          <GrowingText
+            label="태스크 제목"
+            text={task.title}
+            className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] text-foreground mobile:text-[26px]"
             onSave={(title) => {
-              const next = title.trim();
-              if (next !== "" && next !== task.title) void sendTask(task._id, { title: next }).catch(() => {});
+              if (title !== task.title) void sendTask(task._id, { title }).catch(() => {});
             }}
           />
         </div>
@@ -158,6 +161,8 @@ function TaskBody({ page }: { page: Page }): ReactElement {
         </Property>
       </dl>
 
+      <Criteria task={task} />
+
       <Children page={page} />
 
       <Section title="상세">
@@ -168,41 +173,6 @@ function TaskBody({ page }: { page: Page }): ReactElement {
 
       <Timeline taskId={task._id} />
     </article>
-  );
-}
-
-/** The title, edited in place like a 노트's: saved when it loses focus or on Enter. */
-function TitleField({ title, onSave }: { title: string; onSave: (title: string) => void }): ReactElement {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const fit = () => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  };
-  useLayoutEffect(fit, [title]);
-  return (
-    <textarea
-      key={title}
-      ref={ref}
-      aria-label="태스크 제목"
-      rows={1}
-      defaultValue={title}
-      onInput={fit}
-      onBlur={(e) => onSave(e.currentTarget.value)}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === "Enter") {
-          e.preventDefault();
-          e.currentTarget.blur();
-        }
-        if (e.key === "Escape") {
-          e.currentTarget.value = title;
-          e.currentTarget.blur();
-        }
-      }}
-      className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent text-[32px] leading-[1.25] font-bold tracking-[-0.025em] text-foreground outline-hidden mobile:text-[26px]"
-    />
   );
 }
 
@@ -696,18 +666,6 @@ function TaskChip({ task }: { task: Summary }): ReactElement {
   );
 }
 
-function Section({ title, count, children }: { title: string; count?: ReactNode; children: ReactNode }): ReactElement {
-  return (
-    <section aria-label={title}>
-      <h2 className="mb-[8px] flex items-center gap-[8px] text-[12px] font-semibold text-muted">
-        {title}
-        {count !== undefined && <span className="font-normal tabular-nums text-subtle">{count}</span>}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
 function Children({ page }: { page: Page }): ReactElement {
   const sendTask = useSendTask();
   const { children } = page;
@@ -718,14 +676,11 @@ function Children({ page }: { page: Page }): ReactElement {
         <p className="text-[13px] text-subtle">상세에 체크박스를 적으면 하위 태스크가 됩니다.</p>
       ) : (
         <>
-          <div
-            role="img"
-            aria-label={`하위 태스크 ${children.length}개 중 ${closedCount}개 닫힘`}
-            className="mb-[8px] flex h-[6px] gap-[2px]"
-          >
-            <span className="rounded-2xs bg-accent" style={{ flexGrow: closedCount }} />
-            <span className="rounded-2xs bg-border" style={{ flexGrow: children.length - closedCount }} />
-          </div>
+          <ProgressBar
+            label={`하위 태스크 ${children.length}개 중 ${closedCount}개 닫힘`}
+            done={closedCount}
+            total={children.length}
+          />
           <ul aria-label="하위 태스크" className="overflow-hidden rounded-xl border">
             {children.map((child) => {
               const done = isClosed(child.status);

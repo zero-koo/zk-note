@@ -8,12 +8,12 @@ import { api } from "../../../convex/_generated/api";
 import { Icon } from "~/components/layout/icons";
 import { COUNT, ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { useOnToday } from "./use-on-today";
-import { isClosed } from "../../../convex/taskStatus";
+import { countTasks } from "../tasks/task-groups";
 
 export function PrimaryNav(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
   const onToday = useOnToday();
-  const remaining = tasks?.filter((task) => !isClosed(task.status)).length;
+  const remaining = tasks && countTasks(tasks).remaining;
 
   return (
     <nav aria-label="주요 화면" className="flex flex-col px-[8px] pb-[4px] font-medium">

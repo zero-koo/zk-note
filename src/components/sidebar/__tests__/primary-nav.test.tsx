@@ -1,0 +1,31 @@
+/** The sidebar's 태스크 count is the 태스크 screen's 「N개 남음」 (ADR-0023). */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { useQuery } from "convex/react";
+import { PrimaryNav } from "../PrimaryNav";
+
+vi.mock("convex/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("convex/react")>()),
+  useQuery: vi.fn(),
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
+}));
+vi.mock("../use-on-today", () => ({ useOnToday: () => false }));
+
+afterEach(cleanup);
+
+describe("<PrimaryNav />", () => {
+  it("counts the open 태스크 that have a row, those under a 티켓 too, one folded under a 할 일 not", () => {
+    vi.mocked(useQuery).mockReturnValue([
+      { _id: "t1", status: "in_review", projectId: "p1" },
+      { _id: "t2", status: "todo", parentId: "t1", followedProjectId: "p1" },
+      { _id: "t3", status: "todo" },
+      { _id: "t4", status: "todo", parentId: "t3" },
+      { _id: "t5", status: "done" },
+    ]);
+    render(<PrimaryNav />);
+    expect(screen.getByLabelText("남은 태스크 3개").textContent).toBe("3");
+  });
+});
