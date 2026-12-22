@@ -343,6 +343,25 @@ describe("<TaskList />", () => {
     expect(updateTask).toHaveBeenCalledWith({ taskId: "t1", detail: detailOf("우유!") });
   });
 
+  it("reopened before its save lands, keeps that save under the next edit", async () => {
+    updateTask.mockReturnValue(new Promise(() => {}));
+    render(<TaskList />);
+    const first = await openDetail("장보기");
+    act(() => {
+      first.chain().focus("end").insertContent(" 두 통").run();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "장보기 상세" }));
+
+    const again = await openDetail("장보기");
+    expect(again.getText()).toBe("우유 두 통");
+    act(() => {
+      again.chain().focus("end").insertContent("과 빵").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(updateTask).toHaveBeenLastCalledWith({ taskId: "t1", detail: detailOf("우유 두 통과 빵") });
+  });
+
   it("shows a checkbox in the detail as its own 태스크, and sends the detail holding only its reference", async () => {
     shoppingDetail = detailOf("<p>우유</p>" + h.tasks(h.task("", { id: "c" })));
     referred = { c: { title: "빵 사기", status: "done" } };

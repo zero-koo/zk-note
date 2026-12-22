@@ -5,12 +5,12 @@
  * where a past day is found again.
  */
 import { useState, type ReactElement } from "react";
-import { useQuery } from "convex/react";
 import { Link, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Icon } from "~/components/layout/icons";
 import { COUNT, ICON_BUTTON_SM, ROW, ROW_SELECTED } from "~/components/layout/ui";
+import { useQuery, useUncachedQuery } from "~/lib/query-cache";
 import { dayLabel } from "./day-label";
 import { SectionHeader } from "./SectionHeader";
 import { isClosed } from "../../../convex/taskStatus";
@@ -42,8 +42,14 @@ export function DailyNotes(): ReactElement {
         <p className="px-[8px] py-[4px] text-subtle">불러오는 중…</p>
       ) : (
         <ul aria-label="날짜별 데일리 노트">
-          {shown.map((day) => (
-            <DayRow key={day._id} id={day._id} date={day.date} active={day._id === activeNoteId} />
+          {shown.map((day, i) => (
+            <DayRow
+              key={day._id}
+              id={day._id}
+              date={day.date}
+              active={day._id === activeNoteId}
+              recent={i < RECENT_DAYS}
+            />
           ))}
         </ul>
       )}
@@ -64,12 +70,21 @@ function DayRow({
   id,
   date,
   active,
+  recent,
 }: {
   id: Id<"notes">;
   date: string;
   active: boolean;
+  /** Among the days shown before 「지난 날 모두 보기」. */
+  recent: boolean;
 }): ReactElement {
-  const tasks = useQuery(api.tasks.list, { linkedDate: date });
+  const cached = useQuery(api.tasks.list, recent ? { linkedDate: date } : "skip");
+  const past = useUncachedQuery(
+    "「지난 날 모두 보기」 opens one per day ever written; held, a year of them would push every screen out of the cache.",
+    api.tasks.list,
+    recent ? "skip" : { linkedDate: date },
+  );
+  const tasks = recent ? cached : past;
   const done = tasks?.filter((t) => isClosed(t.status)).length ?? 0;
 
   return (

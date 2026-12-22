@@ -2,11 +2,11 @@
  * The sidebar's 주요 화면: 오늘 · 태스크 (남은 개수) · 프로젝트 · 캘린더 (issue #43).
  */
 import type { ReactElement } from "react";
-import { useQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { Icon } from "~/components/layout/icons";
 import { COUNT, ROW, ROW_SELECTED } from "~/components/layout/ui";
+import { useQuery } from "~/lib/query-cache";
 import { useOnToday } from "./use-on-today";
 import { countTasks } from "../tasks/task-groups";
 

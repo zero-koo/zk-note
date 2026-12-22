@@ -3,8 +3,8 @@
  * deleted first, each with the days left before it is purged and a way back.
  */
 import type { ReactElement } from "react";
-import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
+import { useQuery } from "~/lib/query-cache";
 import { FOCUS_RING } from "../layout/ui";
 import { StatusBox } from "./StatusMenu";
 import { daysLeft, useRestoreTask } from "./trash";

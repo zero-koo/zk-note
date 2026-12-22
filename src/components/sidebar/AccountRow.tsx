@@ -6,7 +6,6 @@
  * opens for a signed-in 사용자.
  */
 import type { ReactElement } from "react";
-import { useQuery } from "convex/react";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
@@ -18,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { useQuery } from "~/lib/query-cache";
 
 export function AccountRow(): ReactElement {
   const currentUser = useQuery(api.auth.currentUser);

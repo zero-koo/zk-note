@@ -3,12 +3,13 @@
  * status, 종류 and 막힘, and a line that makes a new one in it.
  */
 import { useState, type ReactElement } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { isClosed } from "../../../convex/taskStatus";
 import { localDate } from "~/lib/local-date";
+import { useQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING, ICON_BUTTON } from "../layout/ui";
 import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";

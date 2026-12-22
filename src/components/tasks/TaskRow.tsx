@@ -3,11 +3,12 @@
  * and a 프로젝트's page draw the same one.
  */
 import { useState, type CSSProperties, type ReactElement } from "react";
-import { useConvex, useQuery } from "convex/react";
+import { useConvex } from "convex/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed } from "../../../convex/taskStatus";
+import { useQuery } from "~/lib/query-cache";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
@@ -48,7 +49,8 @@ interface Source {
 /** The 노트 these 태스크 came from: their titles, and what each row's chip shows. */
 export function useTaskSources(tasks: readonly Task[]) {
   const noteIds = [...new Set(tasks.flatMap((t) => t.linkedNoteId ?? []))];
-  const notes = useQuery(api.notes.linkTargets, noteIds.length > 0 ? { noteIds } : "skip");
+  // Sorted, so that 태스크 changing places ask the same query and the cache answers.
+  const notes = useQuery(api.notes.linkTargets, noteIds.length > 0 ? { noteIds: [...noteIds].sort() } : "skip");
   const noteTitles = new Map((notes ?? []).map((n) => [n.noteId, n.title]));
 
   /** Undefined while the 노트 titles are on their way. */

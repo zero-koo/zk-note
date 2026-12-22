@@ -6,11 +6,12 @@
  * folding is the 태스크's, but here every row starts closed (ADR-0013).
  */
 import { useState, type ReactElement } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { localDate } from "~/lib/local-date";
+import { useQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING } from "../layout/ui";
 import { Count, FilterChip, FoldedGroup, Group, RowGroup, Segments } from "./list-controls";

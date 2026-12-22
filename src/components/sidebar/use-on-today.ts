@@ -1,8 +1,8 @@
 /** Whether the open 노트 is today's 데일리 노트, the one 「오늘」 points at. */
-import { useQuery } from "convex/react";
 import { useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { localDate } from "~/lib/local-date";
+import { useQuery } from "~/lib/query-cache";
 
 export function useOnToday(): boolean {
   const days = useQuery(api.dailyNotes.list);
