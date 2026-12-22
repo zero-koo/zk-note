@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import type { Editor, Range } from "@tiptap/core";
 import { exitSuggestion } from "@tiptap/suggestion";
 import type { Transaction } from "@tiptap/pm/state";
@@ -25,6 +25,7 @@ import {
 } from "~/lib/editor/slash-menu";
 import { Popover, PopoverContent } from "~/components/ui/popover";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
+import { useQuery, useSearchQuery } from "~/lib/query-cache";
 import { Icon, type IconName } from "../layout/icons";
 import { createSuggestionBridge } from "./suggestion-bridge";
 
@@ -207,7 +208,7 @@ const taskKey = (task: PickableTask) => `task:${task._id}`;
 function TaskPicker({ editor, onDone }: { editor: Editor; onDone: () => void }): ReactElement {
   const [query, setQuery] = useState("");
   const title = query.trim();
-  const found = useQuery(api.search.palette, title ? { query: title } : "skip");
+  const found = useSearchQuery(api.search.palette, title || null);
   const recent = useQuery(api.tasks.list, title ? "skip" : {});
   const live: PickableTask[] | undefined = title
     ? found?.tasks

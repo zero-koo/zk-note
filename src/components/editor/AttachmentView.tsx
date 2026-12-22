@@ -12,7 +12,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
-import { useCachedQuery } from "~/lib/query-cache";
+import { useQuery } from "~/lib/query-cache";
 import { MISSING_ATTACHMENT, type AttachmentAttrs } from "~/lib/editor/attachment";
 import { usePlatform } from "~/lib/platform";
 import { Icon } from "../layout/icons";
@@ -26,7 +26,7 @@ import {
 
 export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): ReactElement {
   const { attachmentId } = node.attrs as AttachmentAttrs;
-  const attachment = useCachedQuery(api.attachments.get, attachmentId ? { attachmentId } : "skip");
+  const attachment = useQuery(api.attachments.get, attachmentId ? { attachmentId } : "skip");
   const platform = usePlatform();
 
   const open = attachment ? () => void platform.openExternal(attachment.url) : undefined;

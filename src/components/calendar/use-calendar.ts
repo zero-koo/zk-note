@@ -3,10 +3,11 @@
  * the URL (`/calendar?d=YYYY-MM-DD`) so both read one value, and the shown
  * month's data. Both ask for the same range, so Convex serves them one subscription.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { localDate } from "~/lib/local-date";
+import { useQuery } from "~/lib/query-cache";
 import type { FunctionReturnType } from "convex/server";
 import { daysOf, isDate, monthGrid, type Day } from "./month";
 

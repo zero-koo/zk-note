@@ -5,13 +5,14 @@
  * detail, and its 타임라인 of comments and status changes.
  */
 import { useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
 import { usePlatform } from "~/lib/platform";
+import { useQuery } from "~/lib/query-cache";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon, type IconName } from "../layout/icons";
 import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";

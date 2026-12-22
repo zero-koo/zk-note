@@ -5,9 +5,9 @@
  */
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
-import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { LinkCandidate } from "~/lib/editor/wiki-link";
+import { useSearchQuery } from "~/lib/query-cache";
 import { createSuggestionBridge } from "./suggestion-bridge";
 
 interface PickerSession {
@@ -27,10 +27,7 @@ export type LinkPickerBridge = ReturnType<typeof createLinkPicker>;
 
 export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactElement | null {
   const session = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot, bridge.getSnapshot);
-  const results = useQuery(
-    api.notes.searchTitles,
-    session ? { query: session.query } : "skip",
-  );
+  const results = useSearchQuery(api.notes.searchTitles, session?.query ?? null);
   const [active, setActive] = useState(0);
 
   useEffect(() => setActive(0), [session?.query]);

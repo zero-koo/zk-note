@@ -56,7 +56,7 @@ interface ConvexClientProviderProps {
 /**
  * Mounts the Convex React client for the whole app.
  * Mount this once near the application root, wrapping all components that
- * use Convex hooks (`useQuery`, `useMutation`, …).
+ * use Convex hooks (`useMutation`, `~/lib/query-cache`'s `useQuery`, …).
  */
 export function ConvexClientProvider({
   children,

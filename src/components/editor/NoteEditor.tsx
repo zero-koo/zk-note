@@ -25,7 +25,7 @@ import type { FunctionReturnType } from "convex/server";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { useCachedQuery } from "~/lib/query-cache";
+import { useQuery } from "~/lib/query-cache";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { withShownTasks } from "~/lib/editor/task-refs";
 import { createAutosave, type AutosaveStatus } from "~/lib/editor/autosave";
@@ -69,8 +69,8 @@ interface NoteEditorProps {
 type Body = FunctionReturnType<typeof api.notes.getBody>;
 
 export function NoteEditor({ noteId, onOpenNote }: NoteEditorProps): ReactElement {
-  const note = useCachedQuery(api.notes.get, { noteId });
-  const body = useCachedQuery(api.notes.getBody, { noteId });
+  const note = useQuery(api.notes.get, { noteId });
+  const body = useQuery(api.notes.getBody, { noteId });
 
   if (note === undefined || body === undefined) {
     return <p className="text-muted">불러오는 중…</p>;
@@ -260,11 +260,11 @@ function LoadedNoteEditor({
     };
   }, [editor, body, status]);
 
-  const targets = useCachedQuery(
+  const targets = useQuery(
     api.notes.linkTargets,
     refs.ids.length > 0 ? { noteIds: refs.ids } : "skip",
   );
-  const matches = useCachedQuery(
+  const matches = useQuery(
     api.notes.resolveTitles,
     refs.names.length > 0 ? { titles: refs.names } : "skip",
   );

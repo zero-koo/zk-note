@@ -8,13 +8,14 @@
  */
 
 import { createContext, useContext, useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { usePlatform } from "~/lib/platform";
 import { memoryDraftStorage, openDraftBook, type DraftBook, type TaskFields } from "~/lib/drafts/book";
 import { sendNoteDraft, sendTaskFields, type NoteMutations, type TaskMutations } from "~/lib/drafts/send";
+import { useQuery } from "~/lib/query-cache";
 
 export const DraftsContext = createContext<DraftBook | null>(null);
 

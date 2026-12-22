@@ -20,7 +20,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -43,6 +43,7 @@ import {
 } from "~/components/layout/ui";
 import { useNoteExport } from "~/components/editor/use-note-export";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
+import { useQuery } from "~/lib/query-cache";
 import { SectionHeader } from "./SectionHeader";
 
 export { NEW_NOTE_TITLE };

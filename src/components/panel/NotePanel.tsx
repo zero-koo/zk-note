@@ -12,7 +12,7 @@ import type { ReactElement, ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { useCachedQuery } from "~/lib/query-cache";
+import { useQuery } from "~/lib/query-cache";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
 import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
@@ -26,7 +26,7 @@ import { isClosed } from "../../../convex/taskStatus";
 type PanelTask = NonNullable<FunctionReturnType<typeof api.tasks.forNote>>[number];
 
 export function NotePanel({ noteId }: { noteId: Id<"notes"> }): ReactElement | null {
-  const tasks = useCachedQuery(api.tasks.forNote, { noteId });
+  const tasks = useQuery(api.tasks.forNote, { noteId });
   const backlinks = useBacklinks(noteId);
   if (tasks === null || backlinks === null) return null;
   return (

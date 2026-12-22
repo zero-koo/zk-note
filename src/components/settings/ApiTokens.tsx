@@ -4,10 +4,11 @@
  * its hash is sent, so it is on screen once, right after it is made.
  */
 import { useState, type ReactElement } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { hashToken, newToken, TOKEN_NAME_MAX } from "../../../convex/tokenHash";
+import { useQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { BUTTON, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
 import {
