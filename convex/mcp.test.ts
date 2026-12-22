@@ -7,7 +7,7 @@
 import { describe, it, expect } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { seedTask, twoOwners } from "./fixtures.test";
+import { seedAttachment, seedNote, seedTask, twoOwners } from "./fixtures.test";
 import { hashToken, newToken } from "./tokenHash";
 
 const BOT = "오르카 봇";
@@ -311,6 +311,115 @@ describe("MCP tools", () => {
 
     const badDate = await call("create_task", { title: "x", dueDate: "다음 주" });
     expect(badDate.content[0].text).toMatch(/YYYY-MM-DD/);
+  });
+});
+
+describe("a detail holding what plain text cannot", () => {
+  const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+
+  /** A 태스크 whose detail the 소유자 wrote in the app: a line of text, then `blocks`. */
+  async function withDetail(makeBlocks: (made: { attachment: Id<"attachments">; child: Id<"tasks"> }) => object[]) {
+    const setup = await agent();
+    const { t, asMe, me } = setup;
+    const { attachment } = await seedAttachment(t, me, await seedNote(t, me));
+    const child = await seedTask(t, me, "하위");
+    const taskId = await asMe.mutation(api.tasks.create, { title: "화면 버그" });
+    const blocks = [paragraph("재현 화면"), ...makeBlocks({ attachment, child })];
+    await asMe.mutation(api.tasks.update, { taskId, detail: JSON.stringify(blocks) });
+    const stored = async () => JSON.parse((await asMe.query(api.tasks.get, { taskId }))?.task.detail ?? "null");
+    const orphanedAt = async () => (await t.run(async (ctx) => await ctx.db.get(attachment)))?.orphanedAt;
+    return { ...setup, taskId, attachment, blocks, stored, orphanedAt };
+  }
+  const attachmentBlock = (attachmentId: string) => ({ type: "attachment", attrs: { attachmentId } });
+
+  it("refuses to overwrite a detail showing an 첨부, says why, and orphans nothing", async () => {
+    const { call, taskId, blocks, stored, orphanedAt } = await withDetail(({ attachment }) => [attachmentBlock(attachment)]);
+
+    const result = await call("update_task", { task: taskId, title: "바뀐 제목", detail: "새 상세" });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/attachments.*appendDetail/);
+    expect(await stored()).toEqual(blocks);
+    expect(await orphanedAt()).toBeUndefined();
+    expect((await call("get_task", { task: taskId })).structuredContent.title).toBe("화면 버그");
+  });
+
+  it("refuses for an 첨부 nested in a list, an image and a checkbox too", async () => {
+    const holders = [
+      ({ attachment }: { attachment: string }) => ({
+        type: "bulletList",
+        content: [{ type: "listItem", content: [paragraph("항목"), attachmentBlock(attachment)] }],
+      }),
+      () => ({ type: "paragraph", content: [{ type: "image", attrs: { src: "https://example.com/a.png" } }] }),
+      ({ child }: { child: string }) => ({
+        type: "taskList",
+        content: [{ type: "taskItem", attrs: { taskId: child }, content: [{ type: "paragraph" }] }],
+      }),
+    ];
+    for (const holder of holders) {
+      const { call, taskId, blocks, stored } = await withDetail((made) => [holder(made)]);
+
+      expect((await call("update_task", { task: taskId, detail: "" })).isError).toBe(true);
+      expect(await stored()).toEqual(blocks);
+    }
+  });
+
+  it("appends to it, keeping every block and orphaning nothing", async () => {
+    const { tool, taskId, blocks, stored, orphanedAt } = await withDetail(({ attachment }) => [attachmentBlock(attachment)]);
+
+    await tool("update_task", { task: taskId, appendDetail: "원인\n캐시" });
+
+    expect(await stored()).toEqual([...blocks, paragraph("원인"), paragraph("캐시")]);
+    expect(await orphanedAt()).toBeUndefined();
+  });
+
+  it("tells an agent reading it which 첨부 it shows", async () => {
+    const { tool, taskId } = await withDetail(({ attachment }) => [attachmentBlock(attachment)]);
+
+    expect(await tool("get_task", { task: taskId })).toMatchObject({
+      attachments: [{ fileName: "secret.png", mimeType: "image/png", size: 9 }],
+    });
+  });
+
+  it("still overwrites a detail of formatted text", async () => {
+    const { tool, taskId, stored } = await withDetail(() => [
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "제목", marks: [{ type: "bold" }] }] },
+    ]);
+
+    await tool("update_task", { task: taskId, detail: "새 상세" });
+
+    expect(await stored()).toEqual([paragraph("새 상세")]);
+  });
+});
+
+describe("appendDetail", () => {
+  it("starts the detail of a 태스크 that has none, and adds nothing when empty", async () => {
+    const { tool } = await agent();
+    const { id } = await tool("create_task", { title: "빈 일" });
+
+    await tool("update_task", { task: id, appendDetail: "" });
+    expect(await tool("get_task", { task: id })).toMatchObject({ detail: null, attachments: [] });
+
+    await tool("update_task", { task: id, appendDetail: "첫 줄" });
+    expect((await tool("get_task", { task: id })).detail).toBe("첫 줄");
+  });
+
+  it("keeps a detail still stored in markdown as it is, above what it adds", async () => {
+    const { t, me, tool } = await agent();
+    const taskId = await seedTask(t, me, "옛 태스크");
+    await t.run(async (ctx) => await ctx.db.patch(taskId, { detail: "- 옛 상세" }));
+
+    await tool("update_task", { task: taskId, appendDetail: "새 줄" });
+
+    expect((await tool("get_task", { task: taskId })).detail).toBe("- 옛 상세\n\n새 줄");
+  });
+
+  it("is refused together with detail", async () => {
+    const { tool, call } = await agent();
+    const { id } = await tool("create_task", { title: "x", detail: "그대로" });
+
+    expect((await call("update_task", { task: id, detail: "a", appendDetail: "b" })).isError).toBe(true);
+    expect((await tool("get_task", { task: id })).detail).toBe("그대로");
   });
 });
 

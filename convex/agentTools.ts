@@ -8,20 +8,22 @@
 //
 // What changes is the vocabulary at the edge. An agent names a 태스크 by id
 // or as `프로젝트#번호`, a 프로젝트 by name, and reads and writes a detail as
-// plain text. The args objects are exported so `mcp.ts` can describe each
+// plain text; what plain text cannot carry it can add to but not overwrite
+// (ADR-0021). The args objects are exported so `mcp.ts` can describe each
 // tool from the validators that check it.
 
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
 import { LIST_LIMIT } from "./limits";
-import { docText, type DocNode } from "./noteDoc";
+import { docAttachmentIds, docNodeTypes, docText, parseDetail, type DocNode } from "./noteDoc";
 import { comment, timeline } from "./taskEvents";
 import {
   blockOn,
   createTask,
   linkValidator,
   putInProject,
+  readDetail,
   setStatus,
   taskView,
   trashTask,
@@ -158,6 +160,7 @@ export const get_task = agentQuery({
     return {
       ...(await describe.summary(task)),
       detail: task.detail === undefined ? null : detailToText(task.detail),
+      attachments: await shownAttachments(ctx, task.detail ?? ""),
       closedReason: task.closedReason ?? null,
       duplicateOf: view.duplicateOf && (await describe.link(view.duplicateOf)),
       parent: view.parent && (await describe.link(view.parent)),
@@ -193,6 +196,7 @@ export const updateTaskArgs = {
   closedReason: v.optional(closedReasonValidator),
   duplicateOf: v.optional(v.string()),
   detail: v.optional(v.string()),
+  appendDetail: v.optional(v.string()),
   dueDate: v.optional(v.union(v.string(), v.null())),
   tags: v.optional(v.array(v.string())),
   project: v.optional(v.union(v.string(), v.null())),
@@ -207,12 +211,13 @@ export const updateTaskArgs = {
 export const update_task = agentMutation({
   args: updateTaskArgs,
   handler: async (ctx, args) => {
-    const { _id: taskId } = await taskAt(ctx, args.task);
+    const before = await taskAt(ctx, args.task);
+    const taskId = before._id;
     const current = () => getOwned(ctx, "tasks", taskId);
 
     const fields = {
       title: args.title,
-      detail: args.detail === undefined ? undefined : textToDetail(args.detail),
+      detail: newDetail(before.detail ?? "", args),
       dueDate: typeof args.dueDate === "string" ? checkDate(args.dueDate) : args.dueDate,
       tags: args.tags,
       kind: args.kind,
@@ -355,11 +360,13 @@ function describer(ctx: Reader) {
 
 /** Plain text as a stored detail (ADR-0014): one paragraph a line. */
 export function textToDetail(text: string): string {
-  if (text === "") return "";
-  const blocks: DocNode[] = text
+  return text === "" ? "" : JSON.stringify(textBlocks(text));
+}
+
+function textBlocks(text: string): DocNode[] {
+  return text
     .split(/\r?\n/)
     .map((line) => (line === "" ? { type: "paragraph" } : { type: "paragraph", content: [{ type: "text", text: line }] }));
-  return JSON.stringify(blocks);
 }
 
 /**
@@ -367,14 +374,66 @@ export function textToDetail(text: string): string {
  * round trip. One still in markdown (ADR-0012) is already text.
  */
 export function detailToText(detail: string): string {
-  let blocks: unknown;
+  const blocks = detailBlocks(detail);
+  if (blocks === null) return detail;
+  return blocks.map((block) => docText({ type: "doc", content: [block] })).join("\n");
+}
+
+/** A stored detail's blocks, or `null` for one still in markdown (ADR-0012). */
+function detailBlocks(detail: string): DocNode[] | null {
   try {
-    blocks = JSON.parse(detail);
+    return parseDetail(detail).content ?? [];
   } catch {
-    return detail;
+    return null;
   }
-  if (!Array.isArray(blocks)) return detail;
-  return (blocks as DocNode[]).map((block) => docText({ type: "doc", content: [block] })).join("\n");
+}
+
+/**
+ * What a detail can show that plain text cannot carry, by node type. Losing
+ * an 첨부's last block gets its file purged (ADR-0019), and the text an agent
+ * reads has none of these, so it could not know what it overwrites.
+ */
+const NOT_TEXT: Record<string, string> = {
+  attachment: "attachments",
+  image: "images",
+  taskItem: "subtask checkboxes",
+};
+
+/** The detail an update leaves, or `undefined` for no change (ADR-0021). */
+function newDetail(old: string, args: { detail?: string; appendDetail?: string }): string | undefined {
+  if (args.detail !== undefined && args.appendDetail !== undefined) {
+    throw new Error("Give detail or appendDetail, not both");
+  }
+  if (args.detail !== undefined) {
+    const types = docNodeTypes(readDetail(old));
+    const kept = Object.keys(NOT_TEXT).filter((type) => types.has(type));
+    if (kept.length > 0) {
+      throw new Error(
+        `This task's detail holds ${kept.map((type) => NOT_TEXT[type]).join(", ")}, which overwriting it would drop. ` +
+          "Nothing was changed. Use appendDetail to add to it, or ask the owner to edit it in the app.",
+      );
+    }
+    return textToDetail(args.detail);
+  }
+  return args.appendDetail ? appendText(old, args.appendDetail) : undefined;
+}
+
+/** A stored detail with plain text added below it, every block it holds kept as it is. */
+function appendText(detail: string, text: string): string {
+  const blocks = detailBlocks(detail);
+  if (blocks === null) return `${detail}\n\n${text}`;
+  return JSON.stringify([...blocks, ...textBlocks(text)]);
+}
+
+/** The 첨부 a detail shows, which its plain text leaves out. */
+async function shownAttachments(ctx: Reader, detail: string) {
+  const ids = docAttachmentIds(readDetail(detail));
+  const attachments = await Promise.all(ids.map((id) => findOwned(ctx, "attachments", id)));
+  return attachments.flatMap((attachment) =>
+    attachment === null
+      ? []
+      : [{ fileName: attachment.fileName, mimeType: attachment.mimeType, size: attachment.size }],
+  );
 }
 
 function checkDate(date: string): string {

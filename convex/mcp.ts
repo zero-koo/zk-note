@@ -94,8 +94,9 @@ const TOOLS: Tool[] = [
     args: getTaskArgs,
     description:
       "Everything about a task: fields, detail as plain text, project, parent, children, blockers, links, and its " +
-      "timeline of comments and status changes, oldest first. `createdBy` and each timeline entry's `author` are the " +
-      "API token's name when an agent did it, and null when the owner did it in the app. Times are ISO 8601.",
+      "timeline of comments and status changes, oldest first. `attachments` are the files the detail shows, which its " +
+      "text leaves out, as it does images and subtask checkboxes. `createdBy` and each timeline entry's `author` are " +
+      "the API token's name when an agent did it, and null when the owner did it in the app. Times are ISO 8601.",
     describe: { task: TASK_REF },
   }),
   tool({
@@ -111,8 +112,9 @@ const TOOLS: Tool[] = [
       closedReason: "Only with status canceled. Defaults to not_planned.",
       duplicateOf: `Only with closedReason duplicate: the original. ${TASK_REF}`,
       detail:
-        `Replaces the whole detail. ${DETAIL} Subtask checkboxes in the old detail are not kept, ` +
-        "but the subtasks stay children of this task.",
+        `Replaces the whole detail, formatting included. ${DETAIL} Refused when the old detail holds attachments, ` +
+        "images or subtask checkboxes, which plain text cannot keep: use appendDetail.",
+      appendDetail: `Added below the detail, which stays as it is. ${DETAIL} Not together with detail.`,
       dueDate: "YYYY-MM-DD, or null to clear.",
       tags: "Replaces all tags.",
       project: "A project name from list_projects, or null to take the task out. Moving takes the new project's next number.",
