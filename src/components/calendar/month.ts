@@ -44,37 +44,49 @@ export function monthGrid(date: string): string[] {
   return Array.from({ length: GRID_DAYS }, (_, i) => addDays(start, i));
 }
 
-export interface DayTask {
-  status: Status;
-  dueDate: string;
+/** The order a day lists its 태스크 in: what is nearest to closing first, the closed ones last. */
+const RANK: Record<Status, number> = { in_review: 0, in_progress: 1, todo: 2, draft: 3, done: 4, canceled: 5 };
+
+export interface Day<N, T> {
+  note?: N;
+  open: T[];
+  closed: T[];
 }
 
-export interface DaySummary {
-  hasNote: boolean;
-  total: number;
-  left: number;
-}
-
-const EMPTY: DaySummary = { hasNote: false, total: 0, left: 0 };
-
-/** Each day's 데일리 노트 and its due 태스크 counted, keyed by date; a day with neither is absent. */
-export function summarize(
-  dailyNotes: readonly { date: string }[],
-  tasks: readonly DayTask[],
-): Map<string, DaySummary> {
-  const days = new Map<string, DaySummary>();
-  const at = (date: string) => days.get(date) ?? EMPTY;
-  for (const { date } of dailyNotes) days.set(date, { ...at(date), hasNote: true });
-  for (const task of tasks) {
+/** Each day's 데일리 노트 and its due 태스크, keyed by date; a day with neither is absent. */
+export function daysOf<N extends { date: string }, T extends { status: Status; dueDate: string }>(
+  dailyNotes: readonly N[],
+  tasks: readonly T[],
+): Map<string, Day<N, T>> {
+  const days = new Map<string, Day<N, T>>();
+  const at = (date: string): Day<N, T> => {
+    const day = days.get(date) ?? { open: [], closed: [] };
+    days.set(date, day);
+    return day;
+  };
+  for (const note of dailyNotes) at(note.date).note = note;
+  for (const task of [...tasks].sort((a, b) => RANK[a.status] - RANK[b.status])) {
     const day = at(task.dueDate);
-    days.set(task.dueDate, {
-      ...day,
-      total: day.total + 1,
-      left: day.left + (isClosed(task.status) ? 0 : 1),
-    });
+    (isClosed(task.status) ? day.closed : day.open).push(task);
   }
   return days;
 }
 
-export const isOverdue = (date: string, day: DaySummary, today: string): boolean =>
-  date < today && day.left > 0;
+const CELL_LINES = 3;
+
+/** The open 태스크 a cell names, and what its last line counts instead: a cell fits three lines, that one included. */
+export function cellLines<T>({ open, closed }: Pick<Day<unknown, T>, "open" | "closed">): { shown: T[]; footer: string } {
+  const hasFooter = open.length > CELL_LINES || closed.length > 0;
+  const shown = open.slice(0, hasFooter ? CELL_LINES - 1 : CELL_LINES);
+  const more = open.length - shown.length;
+  const footer = [
+    more > 0 && `+${more}개 더`,
+    closed.length > 0 && `${open.length > 0 ? "닫힘" : "모두 닫음"} ${closed.length}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { shown, footer };
+}
+
+export const isOverdue = (date: string, day: Pick<Day<unknown, unknown>, "open">, today: string): boolean =>
+  date < today && day.open.length > 0;

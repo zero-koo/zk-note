@@ -39,17 +39,28 @@
   --radius-xl: 10px;
   --shadow-segment: 0 1px 2px rgb(0 0 0 / .08);
   --shadow-popover: 0 16px 40px -12px rgb(15 15 30 / .25), 0 2px 6px rgb(15 15 30 / .06);
+  --shadow-sheet: 0 -8px 24px -12px rgb(15 15 30 / .18), 0 -2px 6px rgb(15 15 30 / .06);
 }
 
 :root {
   --sidebar-width: 248px;
   --panel-width: 272px;
   --editor-measure: 700px;
+  --tabbar-height: 60px;
   color-scheme: light dark;
 }
 
 /* DESIGN.md 「Layout › 반응형」. `MOBILE_QUERY` in layout/use-mobile.ts is the same width. */
 @custom-variant mobile (@media (width <= 760px));
+
+/* DESIGN.md 「캘린더」. The month's cells are wide enough (88px) to name their 태스크; below that they show marks. */
+@custom-variant titles {
+  @media (width > 760px) {
+    @container month (width >= 616px) {
+      @slot;
+    }
+  }
+}
 
 /* ─── Base ────────────────────────────────────────────────────────────────
  * Tailwind preflight already handles box-sizing and margin resets.

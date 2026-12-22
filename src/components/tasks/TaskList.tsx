@@ -14,7 +14,7 @@ import { localDate } from "~/lib/local-date";
 import { TaskDetailEditor } from "./TaskDetailEditor";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon, type IconName } from "../layout/icons";
-import { FOCUS_RING, FOCUS_WITHIN_RING, ROW_MENU_TRIGGER } from "../layout/ui";
+import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { NEW_NOTE_TITLE } from "../sidebar/Sidebar";
 import {
   DropdownMenu,
@@ -33,6 +33,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
+import { NewTaskInput } from "./NewTaskInput";
 import { StatusBox, StatusRadioItems, useSetTaskStatus } from "./StatusMenu";
 import { useTrashTask } from "./trash";
 import {
@@ -207,7 +208,10 @@ export function TaskList(): ReactElement {
           </div>
         </div>
       )}
-      <NewTaskInput onCreate={create} />
+      <NewTaskInput
+        onCreate={create}
+        className="mb-[28px] h-[40px] gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px]"
+      />
 
       {tasks.length === 0 ? (
         <p className="text-[14px] text-muted">아직 태스크가 없습니다. 여기 적거나 노트에 체크박스를 쓰면 모입니다.</p>
@@ -330,29 +334,6 @@ function FilterChip<V extends string>({
         )}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-/** The line at the top of the list that makes a 태스크 on Enter, then clears for the next one. */
-function NewTaskInput({ onCreate }: { onCreate: (title: string) => void }): ReactElement {
-  return (
-    <label
-      className={`mb-[28px] grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)] items-center gap-[10px] rounded-lg border px-[10px] mobile:px-[12px] ${FOCUS_WITHIN_RING}`}
-    >
-      <Icon name="plus" size={14} className="col-start-2 justify-self-center text-subtle" />
-      <input
-        aria-label="새 태스크"
-        placeholder="새 태스크"
-        onKeyDown={(e) => {
-          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-          const title = e.currentTarget.value.trim();
-          if (title === "") return;
-          onCreate(title);
-          e.currentTarget.value = "";
-        }}
-        className="min-w-0 bg-transparent text-[14px] text-foreground outline-hidden placeholder:text-subtle"
-      />
-    </label>
   );
 }
 

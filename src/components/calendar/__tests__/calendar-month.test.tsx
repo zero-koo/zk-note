@@ -1,11 +1,14 @@
 /**
- * The 캘린더 월간 뷰 on the client (issue #51). `convex/react` and the router
+ * The 캘린더 월간 뷰 and the selected day on the client (issues #51, #81). `convex/react` and the router
  * are mocked; the range read is tested against convex-test in convex/calendar.test.ts.
  */
+import type { ReactNode } from "react";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { useMutation, useQuery } from "convex/react";
+import { getFunctionName, type FunctionReference } from "convex/server";
 import { CalendarMonth } from "../CalendarMonth";
+import { DayDetail } from "../DayDetail";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -18,35 +21,60 @@ let search: { d?: string } = {};
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
   useSearch: () => search,
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
 }));
 
-const openDaily = vi.fn();
+const sendTask = vi.fn(async () => {});
+vi.mock("~/components/drafts/DraftsProvider", () => ({ useSendTask: () => sendTask }));
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date(2026, 11, 14, 9));
-  search = {};
-  vi.mocked(useMutation).mockReturnValue(openDaily as never);
-  vi.mocked(useQuery).mockReturnValue({
+const openDaily = vi.fn();
+const createTask = vi.fn(async () => {});
+const mutations: Record<string, unknown> = { "dailyNotes:open": openDaily, "tasks:create": createTask };
+
+const BODY = JSON.stringify({
+  type: "doc",
+  content: [
+    { type: "heading", content: [{ type: "text", text: "아침 정리" }] },
+    { type: "paragraph", content: [{ type: "text", text: "리뷰부터 본다" }] },
+    { type: "taskList", content: [{ type: "taskItem", attrs: { taskId: "t3" }, content: [{ type: "paragraph" }] }] },
+  ],
+});
+const queries: Record<string, unknown> = {
+  "calendar:range": {
     dailyNotes: [{ _id: "n-1213", date: "2026-12-13" }],
     tasks: [
       { _id: "t1", title: "지난 일", status: "todo", dueDate: "2026-12-12" },
       { _id: "t2", title: "끝낸 일", status: "done", dueDate: "2026-12-14" },
       { _id: "t3", title: "남은 일", status: "in_progress", dueDate: "2026-12-14" },
     ],
-  } as never);
+  },
+  "tasks:list": [{ _id: "t3", number: 77 }],
+  "tasks:lookup": [{ taskId: "t3", task: { _id: "t3", title: "남은 일", status: "in_progress" } }],
+  "notes:getBody": { doc: BODY, version: 1 },
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 14, 9));
+  search = {};
+  vi.mocked(useMutation).mockImplementation(
+    (fn: FunctionReference<"mutation">) => mutations[getFunctionName(fn)] as never,
+  );
+  vi.mocked(useQuery).mockImplementation(((fn: FunctionReference<"query">, args: unknown) =>
+    args === "skip" ? undefined : queries[getFunctionName(fn)]) as never);
 });
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
 const day = (label: RegExp) => screen.getByRole("button", { name: label });
 
 describe("CalendarMonth", () => {
-  it("asks for the six weeks shown and marks 데일리 노트, due counts, today and overdue days", () => {
+  it("asks for the six weeks shown and names the open 태스크, counting the closed", () => {
     render(<CalendarMonth />);
 
     expect(screen.getByRole("heading").textContent).toBe("2026년 12월");
@@ -56,19 +84,43 @@ describe("CalendarMonth", () => {
       "12월 14일 월요일, 오늘, 태스크 2개 중 1개 남음",
     );
     expect(day(/^12월 12일/).getAttribute("aria-label")).toContain("기한 지남");
-    expect(day(/^12월 14일/).textContent).toContain("1/2");
+    expect(day(/^12월 14일/).textContent).toContain("남은 일");
+    expect(day(/^12월 14일/).textContent).toContain("닫힘 1");
+    expect(day(/^12월 14일/).textContent).not.toContain("끝낸 일");
   });
 
-  it("opens the 데일리 노트 of the day clicked", async () => {
+  it("selects the day clicked and stays on the 캘린더", () => {
+    render(<CalendarMonth />);
+
+    fireEvent.click(day(/^12월 20일/), { detail: 1 });
+
+    expect(navigate.mock.calls).toEqual([[{ to: "/calendar", search: { d: "2026-12-20" }, replace: true }]]);
+    expect(openDaily).not.toHaveBeenCalled();
+  });
+
+  it("opens the selected day's 데일리 노트 with Enter", async () => {
+    search = { d: "2026-12-20" };
     openDaily.mockResolvedValue("n-1220");
     render(<CalendarMonth />);
 
-    fireEvent.click(day(/^12월 20일/));
+    fireEvent.keyDown(day(/^12월 20일/), { key: "Enter" });
 
     expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-20" });
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({ to: "/notes/$noteId", params: { noteId: "n-1220" } }),
     );
+  });
+
+  it("opens the day a double-click began on, though its first click turned the month", () => {
+    openDaily.mockResolvedValue("n-0102");
+    const { rerender } = render(<CalendarMonth />);
+
+    fireEvent.click(day(/^1월 2일/), { detail: 1 });
+    search = { d: "2027-01-02" };
+    rerender(<CalendarMonth />);
+    fireEvent.click(day(/^2월 6일/), { detail: 2 });
+
+    expect(openDaily.mock.calls).toEqual([[{ date: "2027-01-02" }]]);
   });
 
   it("moves the selected day with arrows and the month with PageDown and the month buttons", () => {
@@ -89,5 +141,96 @@ describe("CalendarMonth", () => {
       "2026-11-30",
       "2026-12-14",
     ]);
+  });
+});
+
+describe("CalendarMonth at 760px and below", () => {
+  beforeEach(() => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    } as unknown as MediaQueryList);
+  });
+
+  const sheet = () => screen.queryByRole("dialog", { name: "선택한 날" });
+
+  it("shows the day pressed in a sheet, which pressing it again or Esc closes", async () => {
+    render(<CalendarMonth />);
+    expect(sheet()).toBeNull();
+
+    fireEvent.click(day(/^12월 14일/), { detail: 1 });
+    expect(within(sheet()!).getByText("남은 일")).toBeTruthy();
+    fireEvent.click(day(/^12월 14일/), { detail: 1 });
+    await waitFor(() => expect(sheet()).toBeNull());
+
+    fireEvent.click(day(/^12월 14일/), { detail: 1 });
+    fireEvent.keyDown(sheet()!, { key: "Escape" });
+    await waitFor(() => expect(sheet()).toBeNull());
+  });
+
+  const press = (target: Element) => {
+    fireEvent.pointerDown(target, { pointerType: "mouse", button: 0 });
+    fireEvent.mouseDown(target, { button: 0 });
+    fireEvent.pointerUp(target, { pointerType: "mouse", button: 0 });
+    fireEvent.mouseUp(target, { button: 0 });
+    fireEvent.click(target, { detail: 1, button: 0 });
+  };
+
+  it("closes on a press outside, and only turns to another day pressed", async () => {
+    const { rerender } = render(<CalendarMonth />);
+    press(day(/^12월 14일/));
+    // The sheet starts listening for presses outside it a moment after it opens.
+    await new Promise((r) => setTimeout(r, 50));
+
+    const sameSheet = sheet();
+    press(day(/^12월 12일/));
+    search = { d: "2026-12-12" };
+    rerender(<CalendarMonth />);
+    expect(sheet()).toBe(sameSheet);
+    expect(within(sheet()!).getByText("지난 일")).toBeTruthy();
+
+    press(day(/^12월 12일/));
+    await waitFor(() => expect(sheet()).toBeNull());
+
+    press(day(/^12월 12일/));
+    await new Promise((r) => setTimeout(r, 50));
+    press(screen.getByRole("heading", { level: 1 }));
+    await waitFor(() => expect(sheet()).toBeNull());
+  });
+});
+
+describe("DayDetail", () => {
+  it("previews the day's 데일리 노트 and opens it from the card", () => {
+    search = { d: "2026-12-13" };
+    openDaily.mockResolvedValue("n-1213");
+    render(<DayDetail />);
+
+    fireEvent.click(screen.getByRole("button", { name: "데일리 노트 아침 정리 리뷰부터 본다 남은 일" }));
+
+    expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-13" });
+    expect(screen.getByText("이날이 기한인 태스크가 없습니다")).toBeTruthy();
+  });
+
+  it("lists the day's 태스크, open ones first, and checks them", () => {
+    render(<DayDetail />);
+
+    expect(screen.getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"))).toEqual(["남은 일", "끝낸 일"]);
+    expect(screen.getByRole("link").textContent).toBe("#77");
+    expect(screen.getByRole("button", { name: "데일리 노트 만들기" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "남은 일" }));
+    expect(sendTask).toHaveBeenCalledWith("t3", { done: true });
+  });
+
+  it("makes a 태스크 due on the selected day", () => {
+    search = { d: "2026-12-21" };
+    render(<DayDetail />);
+    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "새 태스크 · 12월 21일 기한" });
+
+    fireEvent.change(input, { target: { value: " 회의 안건 " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(createTask).toHaveBeenCalledWith({ title: "회의 안건", dueDate: "2026-12-21" });
+    expect(input.value).toBe("");
   });
 });

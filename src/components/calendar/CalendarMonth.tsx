@@ -1,16 +1,20 @@
 /**
- * The 캘린더 월간 뷰 (issue #51, DESIGN.md 「Components › 캘린더」): a six-week
- * grid marking each day's 데일리 노트 and counting the 태스크 due on it.
- * Clicking a day opens its 데일리 노트; arrows move the selected day, which the
- * right panel lists.
+ * The 캘린더 월간 뷰 (issues #51, #81, DESIGN.md 「Components › 캘린더」): a
+ * six-week grid naming the open 태스크 due each day. Clicking a day selects
+ * it, which the right panel shows, or on mobile the sheet; double-click and
+ * Enter open its 데일리 노트.
  */
-import { useEffect, useRef, type KeyboardEvent, type ReactElement } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
 import { Icon } from "~/components/layout/icons";
 import { FOCUS_RING, ICON_BUTTON } from "~/components/layout/ui";
+import { useIsMobile } from "~/components/layout/use-mobile";
 import { dayLabel } from "~/components/sidebar/day-label";
+import { StatusBox } from "~/components/tasks/StatusMenu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { localDate } from "~/lib/local-date";
-import { addDays, addMonths, isOverdue, monthOf, summarize, WEEKDAYS, type DaySummary } from "./month";
-import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar";
+import { DaySheet } from "./DaySheet";
+import { addDays, addMonths, cellLines, isOverdue, monthOf, WEEKDAYS } from "./month";
+import { useMonthData, useOpenDay, useSelectedDay, type CalendarDay } from "./use-calendar";
 
 const KEY_MOVES: Record<string, (date: string) => string> = {
   ArrowLeft: (d) => addDays(d, -1),
@@ -21,35 +25,60 @@ const KEY_MOVES: Record<string, (date: string) => string> = {
   PageDown: (d) => addMonths(d, 1),
 };
 
+/** The most 상태 표시 a narrow cell has room for. */
+const MARKS = 4;
+
+const NO_DAY: CalendarDay = { open: [], closed: [] };
+
 export function CalendarMonth(): ReactElement {
   const [selected, select] = useSelectedDay();
-  const { grid, data } = useMonthData(selected);
+  const { grid, days } = useMonthData(selected);
   const openDay = useOpenDay();
+  const mobile = useIsMobile();
+  const [sheetOpen, setSheetOpen] = useState(false);
   const today = localDate(new Date());
-  const days = data && summarize(data.dailyNotes, data.tasks);
   const month = monthOf(selected);
   const [year, monthNumber] = month.split("-").map(Number);
 
   const gridRef = useRef<HTMLDivElement>(null);
-  const movedByKey = useRef(false);
+  const selectedCell = () => gridRef.current?.querySelector<HTMLElement>(`[data-date="${selected}"]`) ?? null;
+  const focusSelected = useRef(false);
   useEffect(() => {
-    if (!movedByKey.current) return;
-    movedByKey.current = false;
-    gridRef.current?.querySelector<HTMLElement>(`[data-date="${selected}"]`)?.focus();
+    if (!focusSelected.current) return;
+    focusSelected.current = false;
+    selectedCell()?.focus();
   }, [selected]);
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      openDay(selected);
+      return;
+    }
     const move = KEY_MOVES[e.key];
     if (move === undefined) return;
     e.preventDefault();
-    movedByKey.current = true;
+    focusSelected.current = true;
     select(move(selected));
   };
 
+  const onPressDay = (e: MouseEvent<HTMLElement>, date: string) => {
+    // The first click of a double-click may have turned the month, putting another day under the pointer.
+    if (e.detail === 2) return openDay(selected);
+    if (mobile) {
+      setSheetOpen(date !== selected || !sheetOpen);
+    } else {
+      // WebKit does not focus a clicked button, and the arrows start from the focused day.
+      e.currentTarget.focus();
+      focusSelected.current = date !== selected;
+    }
+    select(date);
+  };
+
   return (
-    <section aria-label="월간 캘린더" className="flex flex-col gap-[16px]">
-      <header className="flex items-center gap-[8px]">
-        <h1 className="flex-1 text-[20px] leading-[1.4] font-bold tracking-[-0.015em] tabular-nums">
+    <section aria-label="월간 캘린더" className="flex flex-1 flex-col gap-[16px] mobile:gap-[12px]">
+      <header className="flex flex-wrap items-center gap-[8px]">
+        <h1 className="flex-1 text-[20px] leading-[1.4] whitespace-nowrap font-bold tracking-[-0.015em] tabular-nums">
           {year}년 {monthNumber}월
         </h1>
         <button
@@ -70,9 +99,9 @@ export function CalendarMonth(): ReactElement {
         ref={gridRef}
         role="grid"
         aria-label={`${year}년 ${monthNumber}월`}
-        aria-busy={data === undefined}
+        aria-busy={days === undefined}
         onKeyDown={onKeyDown}
-        className="overflow-hidden rounded-xl border"
+        className="flex flex-col overflow-hidden rounded-xl border titles:flex-1"
       >
         <div role="row" className="grid grid-cols-7 border-b bg-sidebar">
           {WEEKDAYS.map((w) => (
@@ -82,24 +111,26 @@ export function CalendarMonth(): ReactElement {
           ))}
         </div>
         {Array.from({ length: grid.length / 7 }, (_, week) => (
-          <div key={week} role="row" className="grid grid-cols-7 border-b last:border-b-0">
+          <div
+            key={week}
+            role="row"
+            className="grid h-[52px] grid-cols-7 border-b last:border-b-0 titles:h-auto titles:min-h-[104px] titles:flex-1"
+          >
             {grid.slice(week * 7, week * 7 + 7).map((date) => (
               <DayCell
                 key={date}
                 date={date}
-                day={days?.get(date)}
+                day={days?.get(date) ?? NO_DAY}
                 inMonth={monthOf(date) === month}
                 today={today}
                 selected={date === selected}
-                onOpen={() => openDay(date)}
+                onPress={(e) => onPressDay(e, date)}
               />
             ))}
           </div>
         ))}
       </div>
-      <p className="text-[12px] text-subtle mobile:hidden">
-        날짜를 누르면 그날의 데일리 노트가 열립니다. 화살표로 날짜를, PageUp·PageDown 으로 달을 옮깁니다.
-      </p>
+      {mobile && <DaySheet open={sheetOpen} onOpenChange={setSheetOpen} returnFocus={selectedCell} />}
     </section>
   );
 }
@@ -110,57 +141,78 @@ function DayCell({
   inMonth,
   today,
   selected,
-  onOpen,
+  onPress,
 }: {
   date: string;
-  day: DaySummary | undefined;
+  day: CalendarDay;
   inMonth: boolean;
   today: string;
   selected: boolean;
-  onOpen: () => void;
+  onPress: (e: MouseEvent<HTMLElement>) => void;
 }): ReactElement {
   const isToday = date === today;
-  const overdue = day !== undefined && isOverdue(date, day, today);
+  const overdue = isOverdue(date, day, today);
+  const tasks = [...day.open, ...day.closed];
+  const { shown, footer } = cellLines(day);
   const label = [
     dayLabel(date, "long"),
     isToday && "오늘",
-    day?.hasNote && "데일리 노트 있음",
-    day !== undefined && day.total > 0 && `태스크 ${day.total}개 중 ${day.left}개 남음`,
+    day.note && "데일리 노트 있음",
+    tasks.length > 0 && `태스크 ${tasks.length}개 중 ${day.open.length}개 남음`,
     overdue && "기한 지남",
   ]
     .filter(Boolean)
     .join(", ");
+  const numberLook = isToday
+    ? "-my-[2px] grid size-[22px] place-items-center rounded-full bg-accent font-bold text-on-accent titles:-ml-[4px]"
+    : overdue
+      ? "font-bold text-warning"
+      : inMonth
+        ? "font-medium text-foreground"
+        : "text-subtle";
 
   return (
-    <div role="gridcell" aria-selected={selected} className="border-r last:border-r-0">
+    <div role="gridcell" aria-selected={selected} className="grid min-w-0 border-r last:border-r-0">
       <button
         type="button"
         data-date={date}
         tabIndex={selected ? 0 : -1}
         aria-label={label}
         aria-current={isToday ? "date" : undefined}
-        onClick={onOpen}
-        className={`flex h-[96px] w-full flex-col items-start gap-[6px] p-[8px] text-left mobile:h-[64px] mobile:gap-[4px] mobile:p-[6px] ${
+        onClick={onPress}
+        className={`flex min-w-0 flex-col items-center overflow-hidden gap-[4px] px-[2px] py-[5px] text-left titles:items-stretch titles:px-[8px] titles:pt-[6px] titles:pb-[8px] ${
           selected ? "bg-selected" : "hover:bg-hover"
-        } ${isToday ? "ring-[1.5px] ring-accent ring-inset" : ""} outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
+        } outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
       >
-        <span className="flex w-full items-center gap-[6px]">
-          <span
-            className={`text-[13px] tabular-nums ${isToday ? "font-bold text-accent-fg" : inMonth ? "font-medium text-foreground" : "text-subtle"}`}
-          >
-            {Number(date.slice(8))}
-          </span>
-          {day?.hasNote && <span aria-hidden="true" className="size-[6px] rounded-full bg-muted" />}
+        <span className="flex items-center gap-[3px]">
+          <span className={`text-[13px] leading-[20px] tabular-nums ${numberLook}`}>{Number(date.slice(8))}</span>
+          {day.note && <Icon name="file" className="size-[13px] text-subtle mobile:size-[11px] titles:ml-auto" />}
         </span>
-        {day !== undefined && day.total > 0 && (
+        <span className="flex flex-wrap justify-center gap-[3px] mobile:gap-[2px] titles:hidden">
+          {tasks.slice(0, MARKS).map((task) => (
+            <StatusBox key={task._id} status={task.status} size="mark" />
+          ))}
+        </span>
+        <span className="hidden flex-col gap-[2px] titles:flex">
+          {shown.map((task) => (
+            <Tooltip key={task._id}>
+              <TooltipTrigger
+                render={<span />}
+                className={`flex items-center gap-[5px] text-[12px] leading-[18px] ${inMonth ? "text-foreground" : "text-subtle"}`}
+              >
+                <StatusBox status={task.status} size="sm" />
+                <span className="min-w-0 truncate">{task.title}</span>
+              </TooltipTrigger>
+              <TooltipContent>{task.title}</TooltipContent>
+            </Tooltip>
+          ))}
+        </span>
+        {footer !== "" && (
           <span
-            aria-hidden="true"
-            className={`mt-auto text-[12px] tabular-nums mobile:text-[11px] ${
-              overdue ? "font-semibold text-warning" : day.left === 0 ? "text-subtle" : "text-muted"
-            }`}
+            className={`mt-auto hidden items-center gap-[4px] text-[11px] leading-[15px] font-medium tabular-nums titles:flex ${selected ? "text-muted" : "text-subtle"}`}
           >
-            <span className="mobile:hidden">남음 </span>
-            {day.left}/{day.total}
+            {day.open.length === 0 && <Icon name="check" size={12} strokeWidth={3} />}
+            <span className="truncate">{footer}</span>
           </span>
         )}
       </button>

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { addMonths, isDate, isOverdue, monthGrid, summarize } from "../month";
+import { addMonths, cellLines, daysOf, isDate, isOverdue, monthGrid } from "../month";
+import type { Status } from "../../../../convex/taskStatus";
 
 describe("monthGrid", () => {
   it("starts on the Sunday on or before the 1st and runs six weeks", () => {
@@ -35,25 +36,39 @@ describe("isDate", () => {
   });
 });
 
-describe("summarize", () => {
-  it("marks 데일리 노트 days and counts left of all 태스크 due each day", () => {
-    const days = summarize(
+describe("daysOf", () => {
+  const task = (status: Status, dueDate = "2026-12-14") => ({ status, dueDate });
+
+  it("gathers each day's 데일리 노트 and 태스크, nearest to closing first", () => {
+    const days = daysOf(
       [{ date: "2026-12-14" }],
-      [
-        { dueDate: "2026-12-14", status: "done" },
-        { dueDate: "2026-12-14", status: "in_progress" },
-        { dueDate: "2026-12-15", status: "todo" },
-      ],
+      [task("canceled"), task("draft"), task("done"), task("todo"), task("in_review"), task("in_progress"), task("todo", "2026-12-15")],
     );
-    expect(days.get("2026-12-14")).toEqual({ hasNote: true, total: 2, left: 1 });
-    expect(days.get("2026-12-15")).toEqual({ hasNote: false, total: 1, left: 1 });
+    const day = days.get("2026-12-14");
+    expect(day?.note).toEqual({ date: "2026-12-14" });
+    expect(day?.open.map((t) => t.status)).toEqual(["in_review", "in_progress", "todo", "draft"]);
+    expect(day?.closed.map((t) => t.status)).toEqual(["done", "canceled"]);
+    expect(days.get("2026-12-15")?.note).toBeUndefined();
     expect(days.has("2026-12-16")).toBe(false);
   });
 
   it("calls a past day overdue only while 태스크 are left on it", () => {
     const today = "2026-12-14";
-    expect(isOverdue("2026-12-13", { hasNote: false, total: 2, left: 1 }, today)).toBe(true);
-    expect(isOverdue("2026-12-13", { hasNote: false, total: 2, left: 0 }, today)).toBe(false);
-    expect(isOverdue(today, { hasNote: false, total: 2, left: 1 }, today)).toBe(false);
+    expect(isOverdue("2026-12-13", { open: [1] }, today)).toBe(true);
+    expect(isOverdue("2026-12-13", { open: [] }, today)).toBe(false);
+    expect(isOverdue(today, { open: [1] }, today)).toBe(false);
+  });
+});
+
+describe("cellLines", () => {
+  it.each([
+    { open: [], closed: [], shown: [], footer: "" },
+    { open: ["a", "b", "c"], closed: [], shown: ["a", "b", "c"], footer: "" },
+    { open: ["a", "b", "c", "d"], closed: [], shown: ["a", "b"], footer: "+2개 더" },
+    { open: ["a", "b", "c", "d"], closed: ["x"], shown: ["a", "b"], footer: "+2개 더 · 닫힘 1" },
+    { open: ["a"], closed: ["x"], shown: ["a"], footer: "닫힘 1" },
+    { open: [], closed: ["x", "y", "z"], shown: [], footer: "모두 닫음 3" },
+  ])("$open.length open, $closed.length closed → $footer", ({ open, closed, shown, footer }) => {
+    expect(cellLines<string>({ open, closed })).toEqual({ shown, footer });
   });
 });
