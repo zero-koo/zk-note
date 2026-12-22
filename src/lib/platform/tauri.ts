@@ -4,7 +4,7 @@
  * (see `isTauri()` there for the markers that decide this).
  *
  * CAPABILITY NOTICE: Each Tauri plugin call below requires the corresponding
- * capability to be granted in `src-tauri/tauri.conf.json` (and the matching
+ * capability to be granted in `src-tauri/capabilities/default.json` (and the matching
  * Rust plugin registered in `src-tauri/src/lib.rs`). Missing capabilities
  * will cause a runtime error rather than a TypeScript error. See Tauri docs:
  * https://v2.tauri.app/security/capabilities/
@@ -12,7 +12,7 @@
  * Required plugins:
  *   - `@tauri-apps/plugin-opener`  → capability: `opener:default`
  *   - `@tauri-apps/plugin-dialog`  → capability: `dialog:allow-save`
- *   - `@tauri-apps/plugin-fs`      → capability: `fs:allow-write-binary-file`
+ *   - `@tauri-apps/plugin-fs`      → capability: `fs:allow-write-file`
  *   - `@tauri-apps/plugin-updater` → capability: `updater:default`
  *   - `@tauri-apps/plugin-process` → capability: `process:default`
  */
@@ -157,7 +157,8 @@ export function createTauriAdapter(): PlatformAdapter {
 
     /**
      * Show an OS native save-file dialog and write the Blob to the chosen path.
-     * CAPABILITIES: `dialog:allow-save` + `fs:allow-write-binary-file`.
+     * CAPABILITIES: `dialog:allow-save` + `fs:allow-write-file`. No fs scope
+     * is granted: `save` lets the app write the one path the 사용자 chose.
      */
     async saveFile(name: string, data: Blob): Promise<void> {
       // NOTE: Requires `@tauri-apps/plugin-dialog` and `@tauri-apps/plugin-fs`.

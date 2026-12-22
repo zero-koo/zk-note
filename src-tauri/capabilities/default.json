@@ -9,6 +9,8 @@
     "core:default",
     "core:app:allow-version",
     "opener:default",
+    "dialog:allow-save",
+    "fs:allow-write-file",
     "shell:default",
     "updater:default",
     "process:default"

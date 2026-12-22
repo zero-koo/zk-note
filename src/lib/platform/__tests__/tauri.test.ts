@@ -1,5 +1,6 @@
 /**
- * The desktop OAuth flow (ADR-0004, ADR-0009), with the Tauri bridge mocked.
+ * The desktop adapter's OAuth flow (ADR-0004, ADR-0009) and file saving,
+ * with the Tauri bridge mocked.
  *
  * The Rust half (listener, timeout, socket closing) has its own tests in
  * src-tauri/src/oauth_loopback.rs. What this file pins is the JS half's
@@ -39,6 +40,11 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: (...args: unknown[]) => openUrl(...args),
 }));
 
+const save = vi.fn();
+const writeFile = vi.fn();
+vi.mock("@tauri-apps/plugin-dialog", () => ({ save: (...args: unknown[]) => save(...args) }));
+vi.mock("@tauri-apps/plugin-fs", () => ({ writeFile: (...args: unknown[]) => writeFile(...args) }));
+
 const PORT = 51004;
 const AUTH_URL = new URL("https://elated-chipmunk-307.convex.site/api/auth/signin/google?code=v");
 
@@ -56,6 +62,33 @@ describe("createTauriAdapter", () => {
 
   it('returns an adapter with kind === "tauri"', () => {
     expect(createTauriAdapter().kind).toBe("tauri");
+  });
+
+  describe("saveFile", () => {
+    beforeEach(() => {
+      save.mockReset();
+      writeFile.mockReset();
+    });
+
+    it("writes the file where the 사용자 chose in the OS dialog, which offers its name", async () => {
+      save.mockResolvedValue("/Users/me/회의.md");
+
+      await createTauriAdapter().saveFile("회의.md", new Blob(["# 회의"]));
+
+      expect(save).toHaveBeenCalledWith({ defaultPath: "회의.md" });
+      expect(writeFile).toHaveBeenCalledTimes(1);
+      const [path, bytes] = writeFile.mock.calls[0];
+      expect(path).toBe("/Users/me/회의.md");
+      expect(new TextDecoder().decode(bytes)).toBe("# 회의");
+    });
+
+    it("writes nothing when the dialog is cancelled", async () => {
+      save.mockResolvedValue(null);
+
+      await expect(createTauriAdapter().saveFile("회의.md", new Blob(["# 회의"]))).resolves.toBeUndefined();
+
+      expect(writeFile).not.toHaveBeenCalled();
+    });
   });
 
   describe("beginOAuthFlow", () => {
