@@ -385,7 +385,7 @@ await platform.saveFile("note.md", new Blob([markdown]));
 | 타겟     | 빌드 도구                     | 산출물                                                |
 | -------- | ----------------------------- | ----------------------------------------------------- |
 | 데스크탑 | `tauri build`                 | `.app` (macOS), `.msi` (Windows), `.AppImage` (Linux) |
-| 웹       | TanStack Start (SPA 또는 SSR) | 정적 사이트 또는 Node 서버                            |
+| 웹       | `pnpm build` (Start SPA 모드) | `dist/client` 정적 파일. Vercel 이 올린다 (§8.2.3)    |
 | 모바일   | PWA manifest + service worker | 동일 웹 빌드를 홈 화면 설치                           |
 
 ---
@@ -502,10 +502,10 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
 
 | | dev `elated-chipmunk-307` | prod `dependable-dragon-182` |
 |---|---|---|
-| 쓰는 곳 | `pnpm dev`(localhost:3000), 워커 QA | 설치된 데스크탑 앱 |
+| 쓰는 곳 | `pnpm dev`(localhost:3000), 워커 QA | 설치된 데스크탑 앱, Vercel 의 웹 |
 | 앱이 URL 을 읽는 곳 | `.env.local` (커밋 안 함) | `.env.production` (커밋함) |
 | 함수 배포 | `npx convex dev` | `npx convex deploy` |
-| SITE_URL | `http://localhost:3000` | `tauri://localhost` |
+| SITE_URL | `http://localhost:3000` | `tauri://localhost`. 웹을 올리면 웹 주소 (§8.2.3) |
 
 - DB 는 나뉜다. dev 에서 만든 노트는 데스크탑 앱에 보이지 않는다.
 - Vite 는 `vite build` 때 `.env.production` 을 `.env.local` 보다 위에 둔다. 그래서
@@ -514,11 +514,44 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
 - 로컬에서 설치용 앱을 만들 때는 `pnpm desktop:build` 를 쓴다. updater 서명 키는
   CI 에만 있으므로 updater 산출물을 끄고 `.app` 하나만 만든다. 결과는
   `src-tauri/target/release/bundle/macos/ZK-Note.app`.
-- prod 의 SITE_URL 은 웹이 없어서 앱 origin 을 적었다. 데스크탑은 언제나 루프백
-  절대 주소를 `redirectTo` 로 보내므로(ADR-0004) SITE_URL 로 돌아가는 경로는 없다.
-  prod 에 웹을 올리게 되면 그 주소로 바꾼다.
+- SITE_URL 은 웹 로그인이 돌아올 주소다. 데스크탑은 언제나 루프백 절대 주소를 `redirectTo` 로
+  보내므로(ADR-0004) SITE_URL 을 바꿔도 로그인이 그대로다 (`convex/authRedirect.test.ts`).
+  Google 화면에서 15분을 넘기면 `redirectTo` 쿠키가 만료돼 SITE_URL 로 돌아간다. 데스크탑은 그 전에
+  5분 기한으로 기다리기를 멈춘다.
 - Google 클라이언트는 dev 와 같은 Web application 클라이언트 하나를 쓴다. 승인된
   redirect URI 에 두 배포의 `/api/auth/callback/google` 이 함께 들어 있어야 한다.
+
+### 8.2.3 웹 배포 (Vercel, #92)
+
+빌드 설정은 `vercel.json` 에 있다. `pnpm build` 결과인 `dist/client` 를 정적으로 올리고, 파일이 없는
+경로는 모두 `index.html` 로 보낸다. Convex URL 은 `.env.production` 에서 읽는다.
+
+처음 한 번 하는 일:
+
+1. Vercel 에서 GitHub 레포 `zero-koo/zk-note` 를 가져온다. Production Branch 는 `main`, Root Directory 는
+   레포 루트다. 빌드 설정은 `vercel.json` 이 정하므로 화면에서 바꾸지 않는다. 환경변수도 넣지 않는다.
+   Vercel 에 `VITE_CONVEX_URL` 을 넣으면 `.env.production` 을 이긴다.
+2. 배포가 끝나면 Production 주소를 확인하고, prod 의 SITE_URL 을 그 주소로 바꾼다.
+   `npx convex env set --prod SITE_URL https://<웹 주소>`. 그 전에는 웹 로그인이 `tauri://localhost` 로
+   돌아가 실패한다.
+3. 웹과 데스크탑에서 각각 로그아웃했다가 다시 로그인해 본다.
+
+Google OAuth 클라이언트는 바꾸지 않는다. Google 이 되돌리는 곳은 웹 주소가 아니라 prod 배포의
+`/api/auth/callback/google` 이고, 데스크탑 로그인이 이미 그 주소를 쓴다. 다만 Google Cloud 의 OAuth 동의
+화면이 「테스트」 상태면 테스트 사용자만 로그인된다. 누구나 가입하게 하려면 「프로덕션」으로 게시한다.
+
+알아 둘 것:
+
+- **함수를 먼저 배포한다.** `main` 에 머지하면 웹은 바로 새 화면으로 바뀌지만 Convex 함수는
+  `npx convex deploy` 를 해야 바뀐다. 함수가 바뀐 PR 은 머지 전에 함수를 배포한다. 설치된 데스크탑 앱도 같은
+  함수를 쓰므로 옛 화면에서도 도는 변경이어야 한다.
+- **SITE_URL 은 주소 하나만 받는다.** 도메인을 바꾸면 SITE_URL 도 바꾼다. PR 마다 생기는 Preview 주소에서는
+  로그인할 수 없다. Preview 도 prod Convex 를 본다.
+- **`convex/_generated` 는 커밋한다.** Vercel 과 `release.yml` 은 배포 키가 없어 생성하지 못한다. `convex/` 에
+  파일을 더하거나 지우면 `npx convex dev` 가 고친 `api.d.ts` 를 함께 커밋한다.
+- **설치가 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` 로 멈추면 pnpm 이 오래된 것이다.** 9.15.9 와 10.4.1 은
+  `pnpm-workspace.yaml` 의 `overrides` 를 읽지 않아 실패하고, 10.34.10 은 된다. Vercel 은 새 프로젝트에
+  10 을 쓴다.
 
 ### 8.3 데스크탑 환경 (Tauri)
 
@@ -658,7 +691,7 @@ Convex content (마크다운) → HTML comment 제거 → .md 파일 다운로�
 | -------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | **데스크탑 셸**            | **Tauri (vs Electron)**                            | 번들 사이즈 (~3MB → 앱 < 30MB vs Electron 150MB+), 메모리 가벼움, Rust 셸로 향후 OS 통합(터미널 등) 안전하게 확장 |
 | **플랫폼 코드 공유**       | **단일 React 코드 + `lib/platform/` 추상화**       | 데스크탑/웹/모바일 ≥ 95% 코드 공유. UI는 플랫폼 무관, 분기는 한 곳에 격리                                         |
-| **TanStack Start 모드**    | **SPA 모드 (Tauri) + selective SSR (웹 공유 페이지)** | Start 정식 SPA 모드(`spa.enabled` + prerender)로 Node 서버 없는 Tauri WebView에서 동작(공개 Tauri 2.0+Start 템플릿으로 검증). 웹 빌드에서는 라우트별 SSR로 향후 공개 노트 공유 페이지만 SEO 가능. 노트 공유 미계획 시 TanStack Router+Vite로 대체 가능(이주 비용 낮음) |
+| **TanStack Start 모드**    | **SPA 모드 (Tauri) + selective SSR (웹 공유 페이지)** | Start 정식 SPA 모드(`spa.enabled` + prerender)로 Node 서버 없는 Tauri WebView에서 동작(공개 Tauri 2.0+Start 템플릿으로 검증). 웹도 지금은 같은 SPA 빌드를 정적으로 올린다(§8.2.3). 공개 노트 공유 페이지를 만들면 그 라우트만 SSR로 SEO 가능. 노트 공유 미계획 시 TanStack Router+Vite로 대체 가능(이주 비용 낮음) |
 | 에디터 내부 포맷           | ProseMirror JSON (메모리·저장), Markdown 은 내보내기 전용 | 마크다운에 구조를 숨겨 싣는 장치(id 주석·스냅숏)를 없앤다 (ADR-0014)                                              |
 | 태스크-노트 연결           | 노트에는 태스크 참조(id)만 저장                    | 제목·완료·상세는 태스크만 가진다. 스냅숏이 낡지 않는다 (ADR-0014)                                                 |
 | 실시간 동기화              | Convex WebSocket                                   | 별도 구현 없이 실시간 반영                                                                                        |
