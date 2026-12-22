@@ -139,18 +139,18 @@ export function TaskRow({
 
   const group = dueGroup(task.dueDate, today);
   return (
-    <li data-task-id={task._id} data-status={task.status} className="border-t first:border-t-0">
+    <li data-task-id={task._id} data-status={task.status} className="@container/row border-t first:border-t-0">
       <ContextMenu>
-        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px_22px] items-center gap-[10px] px-[10px] hover:bg-hover/40 mobile:h-auto mobile:grid-cols-[20px_18px_minmax(0,1fr)_auto_22px_22px] mobile:gap-x-[8px] mobile:gap-y-[2px] mobile:px-[12px] mobile:py-[8px]">
+        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px_22px] items-center gap-[10px] px-[10px] hover:bg-hover/40 narrow:h-auto narrow:grid-cols-[20px_18px_minmax(0,1fr)_auto_22px_22px] narrow:gap-x-[8px] narrow:gap-y-[2px] narrow:px-[12px] narrow:py-[8px]">
           <button
             type="button"
             aria-label={`${task.title} 상세`}
             aria-expanded={isOpen}
             onClick={onToggleOpen}
-            className={`grid size-[20px] place-items-center rounded-sm hover:text-foreground mobile:row-start-1 ${FOCUS_RING} ${
+            className={`grid size-[20px] place-items-center rounded-sm hover:text-foreground narrow:row-start-1 ${FOCUS_RING} ${
               task.detail || isOpen
                 ? "text-subtle"
-                : "text-subtle opacity-0 group-hover:opacity-100 focus-visible:opacity-100 mobile:opacity-100"
+                : "text-subtle opacity-0 group-hover:opacity-100 focus-visible:opacity-100 mobile:opacity-100 pointer-coarse:opacity-100"
             }`}
           >
             <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
@@ -161,11 +161,11 @@ export function TaskRow({
             aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
             aria-label={task.title}
             onClick={() => void sendTask(task._id, { done: !done }).catch(() => {})}
-            className={`group/box grid size-[18px] place-items-center rounded-sm mobile:row-start-1 ${FOCUS_RING}`}
+            className={`group/box grid size-[18px] place-items-center rounded-sm narrow:row-start-1 ${FOCUS_RING}`}
           >
             <StatusBox status={task.status} />
           </button>
-          <div className="flex min-w-0 items-center gap-[8px] mobile:row-start-1 mobile:flex-wrap mobile:gap-y-[2px]">
+          <div className="flex min-w-0 items-center gap-[8px] narrow:row-start-1 narrow:flex-wrap narrow:gap-y-[2px]">
             {task.number !== undefined && (
               <Link
                 to="/tasks/$taskId"
@@ -198,7 +198,7 @@ export function TaskRow({
                 type="button"
                 title="눌러서 제목 고치기"
                 onClick={() => setEditing(true)}
-                className={`min-w-0 shrink cursor-text truncate rounded-sm text-left text-[14px] mobile:whitespace-normal ${FOCUS_RING} ${
+                className={`min-w-0 shrink cursor-text truncate rounded-sm text-left text-[14px] narrow:whitespace-normal ${FOCUS_RING} ${
                   done ? "text-subtle line-through" : "text-foreground"
                 }`}
               >
@@ -211,15 +211,15 @@ export function TaskRow({
             <Link
               to="/notes/$noteId"
               params={{ noteId: source.noteId }}
-              className={`flex h-[22px] max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground mobile:col-start-3 mobile:col-end-7 mobile:row-start-2 mobile:justify-self-start ${FOCUS_RING}`}
+              className={`flex h-[22px] max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:justify-self-start ${FOCUS_RING}`}
             >
               <Icon name={source.daily ? "calendar" : "file"} size={14} className="text-subtle" />
               <span className="truncate">{source.title}</span>
             </Link>
           ) : (
-            <span className="px-[6px] text-[12px] text-subtle mobile:col-start-3 mobile:col-end-7 mobile:row-start-2 mobile:px-0">{source === null && "노트 없음"}</span>
+            <span className="px-[6px] text-[12px] text-subtle narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:px-0">{source === null && "노트 없음"}</span>
           )}
-          <span className="justify-self-end text-[12px] tabular-nums mobile:col-start-4 mobile:row-start-1">
+          <span className="justify-self-end text-[12px] tabular-nums narrow:col-start-4 narrow:row-start-1">
             {task.dueDate &&
               (group === "today" ? (
                 <span className="rounded-sm bg-accent-subtle px-[6px] py-[1px] font-semibold text-accent-fg">오늘</span>
@@ -234,14 +234,14 @@ export function TaskRow({
             params={{ taskId: task._id }}
             aria-label={`${task.title} 열기`}
             title="태스크 화면 열기"
-            className={`${ROW_MENU_TRIGGER} mobile:row-start-1`}
+            className={`${ROW_MENU_TRIGGER} narrow:row-start-1`}
           >
             <Icon name="arrowUpRight" size={14} />
           </Link>
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`${task.title} 메뉴`}
-              className={`${ROW_MENU_TRIGGER} mobile:row-start-1`}
+              className={`${ROW_MENU_TRIGGER} narrow:row-start-1`}
             >
               <Icon name="more" size={14} />
             </DropdownMenuTrigger>

@@ -110,44 +110,46 @@ function NewProject(): ReactElement {
 function ProjectRow({ project, now }: { project: Overview; now: number }): ReactElement {
   const total = project.open.reduce((sum, { count }) => sum + count, 0);
   return (
-    <li className="group grid min-h-[40px] grid-cols-[minmax(0,1fr)_auto_64px_72px_22px] items-center gap-x-[12px] border-t px-[12px] first:border-t-0 hover:bg-hover/40 mobile:grid-cols-[minmax(0,1fr)_auto_22px] mobile:gap-y-[4px] mobile:py-[8px]">
-      <Link
-        to="/projects/$projectId"
-        params={{ projectId: project._id }}
-        className={`flex min-w-0 items-center gap-[8px] rounded-sm text-[14px] hover:underline ${FOCUS_RING}`}
-      >
-        <Icon name="hash" size={14} className="text-subtle" />
-        <span className="truncate">{project.name}</span>
-      </Link>
-      <span className="flex items-center gap-[10px] mobile:col-start-1 mobile:row-start-2 mobile:pl-[22px]">
-        {project.open.map(
-          ({ status, count }) =>
-            count > 0 && (
-              <span
-                key={status}
-                title={`${STATUS_LABEL[status]} ${count}`}
-                aria-label={`${STATUS_LABEL[status]} ${count}개`}
-                role="img"
-                className="flex items-center gap-[4px] text-[12px] tabular-nums text-muted"
-              >
-                <StatusBox status={status} size="sm" />
-                {count}
-              </span>
-            ),
-        )}
-      </span>
-      <span className="justify-self-end text-[12px] tabular-nums text-muted">{total}개 열림</span>
-      <time
-        dateTime={new Date(project.activeAt).toISOString()}
-        title={`최근 활동 ${absoluteTime(project.activeAt)}`}
-        className="justify-self-end text-[12px] tabular-nums text-subtle mobile:col-start-2 mobile:row-start-2"
-      >
-        {relativeTime(project.activeAt, now)}
-      </time>
-      <ProjectMenu
-        project={project}
-        triggerClassName={`${ROW_MENU_TRIGGER} mobile:col-start-3 mobile:row-start-1`}
-      />
+    <li className="@container/row border-t first:border-t-0">
+      <div className="group grid min-h-[40px] grid-cols-[minmax(0,1fr)_auto_64px_72px_22px] items-center gap-x-[12px] px-[12px] hover:bg-hover/40 narrow:grid-cols-[minmax(0,1fr)_auto_22px] narrow:gap-y-[4px] narrow:py-[8px]">
+        <Link
+          to="/projects/$projectId"
+          params={{ projectId: project._id }}
+          className={`flex min-w-0 items-center gap-[8px] rounded-sm text-[14px] hover:underline ${FOCUS_RING}`}
+        >
+          <Icon name="hash" size={14} className="text-subtle" />
+          <span className="truncate">{project.name}</span>
+        </Link>
+        <span className="flex items-center gap-[10px] narrow:col-start-1 narrow:row-start-2 narrow:pl-[22px]">
+          {project.open.map(
+            ({ status, count }) =>
+              count > 0 && (
+                <span
+                  key={status}
+                  title={`${STATUS_LABEL[status]} ${count}`}
+                  aria-label={`${STATUS_LABEL[status]} ${count}개`}
+                  role="img"
+                  className="flex items-center gap-[4px] text-[12px] tabular-nums text-muted"
+                >
+                  <StatusBox status={status} size="sm" />
+                  {count}
+                </span>
+              ),
+          )}
+        </span>
+        <span className="justify-self-end text-[12px] tabular-nums text-muted">{total}개 열림</span>
+        <time
+          dateTime={new Date(project.activeAt).toISOString()}
+          title={`최근 활동 ${absoluteTime(project.activeAt)}`}
+          className="justify-self-end text-[12px] tabular-nums text-subtle narrow:col-start-2 narrow:row-start-2"
+        >
+          {relativeTime(project.activeAt, now)}
+        </time>
+        <ProjectMenu
+          project={project}
+          triggerClassName={`${ROW_MENU_TRIGGER} narrow:col-start-3 narrow:row-start-1`}
+        />
+      </div>
     </li>
   );
 }

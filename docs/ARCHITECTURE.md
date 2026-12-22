@@ -118,6 +118,9 @@ zk-note/
 │   │   │   └── $noteId.tsx
 │   │   ├── tasks/
 │   │   │   └── index.tsx
+│   │   ├── projects/
+│   │   │   ├── index.tsx
+│   │   │   └── $projectId.tsx
 │   │   ├── calendar/
 │   │   │   └── index.tsx
 │   │   └── auth/
