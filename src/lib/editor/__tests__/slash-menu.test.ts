@@ -3,16 +3,17 @@
  * The editor screen's tests cover opening and picking end to end.
  */
 import { describe, it, expect } from "vitest";
-import { Editor } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
 import { noteExtensions } from "../extensions";
 import { insertCheckbox, insertSimpleBlock, matchSlashItems, slashAllowed } from "../slash-menu";
+import { openEditor } from "./editor";
 import * as h from "./html";
 
 const names = (query: string) => matchSlashItems(query).map((item) => item.name);
 
 /** An editor holding `html`, with the cursor at the end of the text `after`. */
 function at(html: string, after: string): Editor {
-  const editor = new Editor({ extensions: noteExtensions(), content: html });
+  const editor = openEditor({ extensions: noteExtensions(), content: html });
   let pos = -1;
   editor.state.doc.descendants((node, p) => {
     if (pos < 0 && node.isText && node.text?.includes(after)) pos = p + node.text.indexOf(after) + after.length;

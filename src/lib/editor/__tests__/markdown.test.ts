@@ -3,14 +3,15 @@
  * what GitHub, Obsidian and VS Code all render as the 노트 shows it.
  */
 import { describe, it, expect } from "vitest";
-import { Editor, type JSONContent } from "@tiptap/core";
+import type { JSONContent } from "@tiptap/core";
 import { toMarkdown } from "../markdown";
 import { noteExtensions } from "../extensions";
 import { linkName, syncLinkNames } from "../wiki-link";
+import { openEditor } from "./editor";
 import { IMAGE, TABLE, link, task, tasks } from "./html";
 
 function md(html: string): string {
-  const editor = new Editor({ extensions: noteExtensions(), content: html });
+  const editor = openEditor({ extensions: noteExtensions(), content: html });
   return toMarkdown(editor.getJSON()).trimEnd();
 }
 
@@ -63,7 +64,7 @@ describe("노트 링크 (ADR-0011)", () => {
   });
 
   it("writes the target's current title after a rename, without brackets", () => {
-    const editor = new Editor({
+    const editor = openEditor({
       extensions: noteExtensions(),
       content: `<p>${link("옛 이름", "a1")} 와 ${link("그대로", "b2")}</p>`,
     });

@@ -7,8 +7,8 @@
 import { describe, it, expect } from "vitest";
 import { checkboxes, planTaskSync, type Agreed, type KnownTask } from "../task-sync";
 import { detailCodec } from "../task-detail";
-import { Editor } from "@tiptap/core";
 import { noteExtensions } from "../extensions";
+import { openEditor } from "./editor";
 import * as h from "./html";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
@@ -20,7 +20,7 @@ const known = (entries: Record<string, Answer>) =>
       t && { id: id as Id<"tasks">, detail: "", deleted: false, ...t },
     ]),
   );
-const load = (html: string) => new Editor({ extensions: noteExtensions(), content: html });
+const load = (html: string) => openEditor({ extensions: noteExtensions(), content: html });
 /** A 노트 of one checkbox for the 태스크 `id`, and the blocks under it. */
 const one = (title: string, id: string, done = false, ...under: string[]) =>
   h.tasks(h.task(title, { id, done }, ...under));
