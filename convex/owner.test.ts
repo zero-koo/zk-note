@@ -180,6 +180,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./backfillTaskParents.ts",
       "./crons.ts",
       "./mcp.ts",
+      "./migrateCriteria.ts",
       "./owner.ts",
     ]);
   });
@@ -245,6 +246,11 @@ describe("the wrapper is structural, not a convention", () => {
       "./backfillTaskParents.ts",
       // The 캘린더 월간 뷰's read (issue #51).
       "./calendar.ts",
+      // A 태스크's 완료 조건 (ADR-0023).
+      "./criteria.ts",
+      // criterion.ts declares no functions — it holds the 완료 조건 shape and
+      // the changes to it, for the backend and the app.
+      "./criterion.ts",
       // The scheduled 휴지통 purge (ADR-0017).
       "./crons.ts",
       "./dailyNotes.ts",
@@ -257,6 +263,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./limits.ts",
       // The MCP route agents call (ADR-0020).
       "./mcp.ts",
+      "./migrateCriteria.ts",
       // noteDoc.ts declares no functions — it reads a 노트 body's JSON
       // document, for notes.ts and for the editor (ADR-0014).
       "./noteDoc.ts",

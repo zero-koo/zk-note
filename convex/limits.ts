@@ -54,6 +54,9 @@ export const PROJECT_TASK_LIMIT = 1000;
 /** How many 선행 작업 or links one 태스크 may hold (issue #71). */
 export const TASK_REF_LIMIT = 50;
 
+/** How many 완료 조건 one 태스크 may hold: they sit in its document (ADR-0023). */
+export const CRITERIA_LIMIT = 100;
+
 /**
  * How deep the 상위 태스크 chain is walked when checking a new parent for
  * cycles. Like `FOLDER_DEPTH_LIMIT`, it only stops a corrupted loop spinning.

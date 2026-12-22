@@ -50,6 +50,7 @@ const tool = <Args extends PropertyValidators>(spec: Tool<Args>): Tool => spec a
 
 const TASK_REF = "A task: its id, or `project#number` such as `zk-note#12`.";
 const DETAIL = "Plain text, one paragraph a line.";
+const CRITERIA = "Acceptance criteria: a checklist of its own, apart from the detail and not subtasks. One line of text each.";
 
 const TOOLS: Tool[] = [
   tool({
@@ -59,7 +60,7 @@ const TOOLS: Tool[] = [
     args: createTaskArgs,
     description:
       "Create a task. In a project it takes the project's next number, so it can be named `project#number`. " +
-      "The task records this token's name as its creator. Returns the task.",
+      "The task records this token's name as its creator. Returns the task with its criteria.",
     describe: {
       status: "Defaults to todo.",
       detail: DETAIL,
@@ -68,6 +69,7 @@ const TOOLS: Tool[] = [
       parent: `The parent task. ${TASK_REF}`,
       blockedBy: `Tasks this one waits on. ${TASK_REF}`,
       links: "Web links (PRs, branches, commits): http or https URLs.",
+      criteria: `${CRITERIA} All start unchecked.`,
     },
   }),
   tool({
@@ -79,7 +81,7 @@ const TOOLS: Tool[] = [
       "Find tasks, leaving out those in the trash. With a query, by relevance; within a project, newest number first; " +
       "a subtask with no project of its own is not among a project's tasks: get_task on its parent lists it; " +
       `otherwise newest first. A query or a project looks at its best or newest ${LIST_LIMIT} tasks before the ` +
-      "status and kind filters. Returns summaries; use get_task for detail, links and the timeline.",
+      "status and kind filters. Returns summaries; use get_task for detail, criteria, links and the timeline.",
     describe: {
       query: "Words in the title.",
       status: "One status or several. Overrides includeClosed.",
@@ -94,7 +96,7 @@ const TOOLS: Tool[] = [
     ref: internal.agentTools.get_task,
     args: getTaskArgs,
     description:
-      "Everything about a task: fields, detail as plain text, project, parent, children, blockers, links, and its " +
+      "Everything about a task: fields, detail as plain text, acceptance criteria, project, parent, children, blockers, links, and its " +
       "timeline of comments and status changes, oldest first. `attachments` are the files the detail shows, which its " +
       "text leaves out, as it does images embedded by URL, link URLs and subtask checkboxes. `createdBy` and each " +
       "timeline entry's `author` are the API token's name when an agent did it, and null when the owner did it in the app. Times are ISO 8601.",
@@ -107,7 +109,7 @@ const TOOLS: Tool[] = [
     args: updateTaskArgs,
     description:
       "Change a task. Give only what changes. All of it applies or none does. A status change goes on the timeline " +
-      "under this token's name. Returns the task.",
+      "under this token's name. Checking every criterion does not change the status. Returns the task with its criteria.",
     describe: {
       task: TASK_REF,
       closedReason: "Only with status canceled. Defaults to not_planned.",
@@ -124,6 +126,10 @@ const TOOLS: Tool[] = [
       addBlockers: `Tasks this one now waits on. ${TASK_REF}`,
       removeBlockers: `Tasks this one no longer waits on. ${TASK_REF}`,
       links: "Replaces all links: http or https URLs.",
+      addCriteria: `Added at the end, unchecked. ${CRITERIA}`,
+      updateCriteria:
+        "Criteria to check (done: true), uncheck or reword, each by its id from get_task. The others stay as they are.",
+      removeCriteria: "Ids of criteria to delete.",
     },
   }),
   tool({

@@ -67,10 +67,11 @@ export const overview = ownerQuery({
 });
 
 /**
- * One 프로젝트 for its page: its 태스크 outside the 휴지통 in 번호 order, each
- * with what its row says of its ties. Those are read here because a 하위
- * 태스크 or 선행 작업 need not be one of them. `null` for an id that is not
- * one of the 소유자's 프로젝트.
+ * One 프로젝트 for its page: its 태스크 outside the 휴지통 in 번호 order, then
+ * the 하위 태스크 that follow them here with no 번호, below one in the 휴지통
+ * too (ADR-0018), each with what its row says of its ties. Those are read
+ * here because a 선행 작업 need not be one of them. `null` for an id that is
+ * not one of the 소유자's 프로젝트.
  */
 export const get = ownerQuery({
   args: { projectId: v.string() },
@@ -81,21 +82,31 @@ export const get = ownerQuery({
       .query("tasks")
       .withIndex("by_number", (q) => q.eq("projectId", project._id))
       .order("desc")
-      .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .take(PROJECT_TASK_LIMIT);
-    const rows = await Promise.all(
-      newest.reverse().map(async (task) => {
-        const children = await liveChildren(ctx, task._id);
-        return {
+    const rows: { task: Doc<"tasks">; blocked: boolean; progress: { closed: number; total: number } | null }[] = [];
+    let seen = 0;
+    let level: Doc<"tasks">[] = newest.reverse();
+    while (level.length > 0) {
+      const read = await Promise.all(
+        level.slice(0, PROJECT_TASK_LIMIT - seen).map(async (task) => ({
           task,
           blocked: await isBlocked(ctx, task),
-          progress:
-            children.length === 0
-              ? null
-              : { closed: children.filter((child) => isClosed(child.status)).length, total: children.length },
-        };
-      }),
-    );
+          // Those outside the 휴지통 come first in the index.
+          children: await ctx.db
+            .query("tasks")
+            .withIndex("by_parent", (q) => q.eq("parentId", task._id))
+            .take(LIST_LIMIT),
+        })),
+      );
+      seen += read.length;
+      for (const { task, blocked, children } of read) {
+        if (!isLive(task)) continue;
+        const live = children.filter(isLive);
+        const closed = live.filter((child) => isClosed(child.status)).length;
+        rows.push({ task, blocked, progress: live.length === 0 ? null : { closed, total: live.length } });
+      }
+      level = read.flatMap(({ children }) => children.filter((child) => child.projectId === undefined));
+    }
     return { project, rows };
   },
 });

@@ -6,6 +6,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { authTables } from "@convex-dev/auth/server";
 import { v } from "convex/values";
+import { criterionValidator } from "./criterion";
 import { closedReasonValidator, statusValidator, taskKindValidator } from "./taskStatus";
 
 export default defineSchema({
@@ -172,6 +173,8 @@ export default defineSchema({
     parentId: v.optional(v.id("tasks")),
     blockedBy: v.optional(v.array(v.id("tasks"))),
     links: v.optional(v.array(v.object({ url: v.string(), title: v.optional(v.string()) }))),
+    // 완료 조건, in the order shown (ADR-0023). Changed one item at a time (`criteria.ts`).
+    criteria: v.optional(v.array(criterionValidator)),
     // The API 토큰 name of the agent that made it (ADR-0020). Absent when the
     // 소유자 made it in the app.
     createdBy: v.optional(v.string()),
