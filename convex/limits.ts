@@ -44,6 +44,13 @@ export const FOLDER_DEPTH_LIMIT = 100;
  */
 export const NOTE_TASK_LIMIT = 1000;
 
+/**
+ * How many 태스크 of a 프로젝트 its page shows, and how many it may have and
+ * still be deleted in one transaction, 하위 태스크 going with them counted
+ * (ADR-0022). Past this the delete is refused rather than half-done.
+ */
+export const PROJECT_TASK_LIMIT = 1000;
+
 /** How many 선행 작업 or links one 태스크 may hold (issue #71). */
 export const TASK_REF_LIMIT = 50;
 

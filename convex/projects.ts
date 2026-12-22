@@ -1,12 +1,17 @@
 // convex/projects.ts
 //
-// 프로젝트 (issue #71): a name, and the counter that numbers its 태스크.
+// 프로젝트 (issue #71): a name, and the counter that numbers its 태스크. One
+// can be renamed, put in 보관 and deleted (ADR-0022). Its 태스크 keep their
+// 번호 through the first two; deleting it says where they go.
 
-import { v } from "convex/values";
-import { ownerMutation, ownerQuery, type OwnerMutationCtx } from "./owner";
-import { LIST_LIMIT } from "./limits";
+import { v, type Infer } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { findOwned, getOwned, ownerMutation, ownerQuery, type OwnerMutationCtx, type Reader } from "./owner";
+import { LIST_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
+import { isClosed, STATUSES } from "./taskStatus";
+import { takeNumber, trashTask } from "./tasks";
 
-/** The 소유자's 프로젝트, by name. */
+/** The 소유자's 프로젝트, by name, 보관 ones among them. */
 export const list = ownerQuery({
   args: {},
   handler: async (ctx) =>
@@ -16,6 +21,85 @@ export const list = ownerQuery({
       .take(LIST_LIMIT),
 });
 
+const OPEN_STATUSES = STATUSES.filter((status) => !isClosed(status));
+
+/**
+ * Every 프로젝트 with its open 태스크 counted by status and when it was last
+ * active, most recent first. Active is the latest change or comment on a
+ * 태스크 it holds, or its own making when it holds none.
+ */
+export const overview = ownerQuery({
+  args: {},
+  handler: async (ctx) => {
+    const projects = await ctx.db
+      .query("projects")
+      .withIndex("by_name", (q) => q.eq("userId", ctx.owner._id))
+      .take(LIST_LIMIT);
+    const rows = await Promise.all(
+      projects.map(async (project) => {
+        const open = await Promise.all(
+          OPEN_STATUSES.map(async (status) => {
+            const tasks = await ctx.db
+              .query("tasks")
+              .withIndex("by_project_and_status", (q) =>
+                q.eq("projectId", project._id).eq("deletedAt", undefined).eq("status", status),
+              )
+              .take(PROJECT_TASK_LIMIT);
+            return { status, count: tasks.length };
+          }),
+        );
+        const latest = await ctx.db
+          .query("tasks")
+          .withIndex("by_project_and_updated", (q) => q.eq("projectId", project._id).eq("deletedAt", undefined))
+          .order("desc")
+          .first();
+        return {
+          _id: project._id,
+          name: project.name,
+          archived: project.archivedAt !== undefined,
+          open,
+          activeAt: latest?.updatedAt ?? project._creationTime,
+        };
+      }),
+    );
+    return rows.sort((a, b) => b.activeAt - a.activeAt);
+  },
+});
+
+/**
+ * One 프로젝트 for its page: its 태스크 outside the 휴지통 in 번호 order, each
+ * with what its row says of its ties. Those are read here because a 하위
+ * 태스크 or 선행 작업 need not be one of them. `null` for an id that is not
+ * one of the 소유자's 프로젝트.
+ */
+export const get = ownerQuery({
+  args: { projectId: v.string() },
+  handler: async (ctx, args) => {
+    const project = await findOwned(ctx, "projects", args.projectId);
+    if (project === null) return null;
+    const newest = await ctx.db
+      .query("tasks")
+      .withIndex("by_number", (q) => q.eq("projectId", project._id))
+      .order("desc")
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .take(PROJECT_TASK_LIMIT);
+    const rows = await Promise.all(
+      newest.reverse().map(async (task) => {
+        const children = await liveChildren(ctx, task._id);
+        return {
+          task,
+          blocked: await isBlocked(ctx, task),
+          progress:
+            children.length === 0
+              ? null
+              : { closed: children.filter((child) => isClosed(child.status)).length, total: children.length },
+        };
+      }),
+    );
+    return { project, rows };
+  },
+});
+
 export const create = ownerMutation({
   args: { name: v.string() },
   handler: async (ctx, args) => {
@@ -23,6 +107,112 @@ export const create = ownerMutation({
     return await ctx.db.insert("projects", { userId: ctx.owner._id, name, nextNumber: 1 });
   },
 });
+
+/** The 태스크 keep their 번호, but an agent finds them only by the new name (ADR-0020). */
+export const rename = ownerMutation({
+  args: { projectId: v.id("projects"), name: v.string() },
+  handler: async (ctx, args) => {
+    const project = await getOwned(ctx, "projects", args.projectId);
+    if (args.name.trim() === project.name) return;
+    await ctx.db.patch(project._id, { name: await freeName(ctx, args.name) });
+  },
+});
+
+/** Put a 프로젝트 in 보관, or bring it back. */
+export const setArchived = ownerMutation({
+  args: { projectId: v.id("projects"), archived: v.boolean() },
+  handler: async (ctx, args) => {
+    const project = await getOwned(ctx, "projects", args.projectId);
+    if (args.archived === (project.archivedAt !== undefined)) return;
+    await ctx.db.patch(project._id, { archivedAt: args.archived ? Date.now() : undefined });
+  },
+});
+
+/**
+ * How many 태스크 deleting a 프로젝트 has to place, and how many 하위 태스크
+ * follow them (ADR-0018). Counts up to `PROJECT_TASK_LIMIT` 태스크.
+ */
+export const contents = ownerQuery({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    const project = await findOwned(ctx, "projects", args.projectId);
+    if (project === null) return null;
+    const tasks = await ctx.db
+      .query("tasks")
+      .withIndex("by_project_and_status", (q) => q.eq("projectId", project._id).eq("deletedAt", undefined))
+      .take(PROJECT_TASK_LIMIT);
+    return { tasks: tasks.length, followers: (await followersOf(ctx, tasks)).length };
+  },
+});
+
+/** Where a deleted 프로젝트's 태스크 go. */
+const placementValidator = v.union(
+  v.object({ to: v.literal("project"), projectId: v.id("projects") }),
+  v.object({ to: v.literal("none") }),
+  v.object({ to: v.literal("trash") }),
+);
+export type Placement = Infer<typeof placementValidator>;
+
+/**
+ * Delete a 프로젝트. While it holds 태스크 outside the 휴지통 it goes only
+ * with a `placement` for them (ADR-0022): in another 프로젝트, numbered anew
+ * in their old order, in none, or in the 휴지통 with the 하위 태스크 that
+ * follow them. Those already in the 휴지통 lose the 프로젝트 and their 번호.
+ */
+export const remove = ownerMutation({
+  args: { projectId: v.id("projects"), placement: v.optional(placementValidator) },
+  handler: async (ctx, { projectId, placement }) => {
+    const project = await getOwned(ctx, "projects", projectId);
+    const all = await ctx.db
+      .query("tasks")
+      .withIndex("by_number", (q) => q.eq("projectId", project._id))
+      .take(PROJECT_TASK_LIMIT + 1);
+    const live = all.filter((task) => task.deletedAt === undefined);
+    if (live.length > 0 && placement === undefined) throw new Error("The project still has tasks");
+    if (placement?.to === "project" && placement.projectId === project._id) {
+      throw new Error("Tasks cannot move to the project being deleted");
+    }
+    const followers = placement?.to === "trash" && all.length <= PROJECT_TASK_LIMIT ? await followersOf(ctx, live) : [];
+    if (all.length + followers.length > PROJECT_TASK_LIMIT) {
+      throw new Error(`At most ${PROJECT_TASK_LIMIT} tasks can be placed at once`);
+    }
+
+    const updatedAt = Date.now();
+    for (const task of all) await ctx.db.patch(task._id, { projectId: undefined, number: undefined, updatedAt });
+    if (placement?.to === "project" && live.length > 0) {
+      const { number: first, ...target } = await takeNumber(ctx, placement.projectId, live.length);
+      for (const [i, task] of live.entries()) await ctx.db.patch(task._id, { ...target, number: first + i });
+    }
+    if (placement?.to === "trash") for (const task of [...live, ...followers]) await trashTask(ctx, task);
+    await ctx.db.delete(project._id);
+  },
+});
+
+/** The 하위 태스크 outside the 휴지통 that follow these into their 프로젝트, at any depth (ADR-0018). */
+async function followersOf(ctx: Reader, tasks: Doc<"tasks">[]): Promise<Doc<"tasks">[]> {
+  const found = new Map<Id<"tasks">, Doc<"tasks">>();
+  let above = tasks;
+  while (above.length > 0 && found.size <= PROJECT_TASK_LIMIT) {
+    const children = (await Promise.all(above.map((task) => liveChildren(ctx, task._id)))).flat();
+    above = children.filter((child) => child.projectId === undefined && !found.has(child._id));
+    for (const child of above) found.set(child._id, child);
+  }
+  return [...found.values()];
+}
+
+async function liveChildren(ctx: Reader, taskId: Id<"tasks">): Promise<Doc<"tasks">[]> {
+  return await ctx.db
+    .query("tasks")
+    .withIndex("by_parent", (q) => q.eq("parentId", taskId).eq("deletedAt", undefined))
+    .take(LIST_LIMIT);
+}
+
+/** Whether an open 태스크 waits on a 선행 작업 neither closed nor in the 휴지통 (ADR-0018). */
+async function isBlocked(ctx: Reader, task: Doc<"tasks">): Promise<boolean> {
+  if (isClosed(task.status)) return false;
+  const blockers = await Promise.all((task.blockedBy ?? []).map((id) => findOwned(ctx, "tasks", id)));
+  return blockers.some((blocker) => blocker !== null && blocker.deletedAt === undefined && !isClosed(blocker.status));
+}
 
 async function freeName(ctx: Pick<OwnerMutationCtx, "db" | "owner">, raw: string): Promise<string> {
   const name = raw.trim();

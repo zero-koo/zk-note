@@ -51,7 +51,8 @@ export const linkValidator = v.object({ url: v.string(), title: v.optional(v.str
 /**
  * List the 소유자's 태스크, leaving out the 휴지통 (ADR-0017). Supports optional filter by status
  * and/or linkedDate (Daily Note date, YYYY-MM-DD). Falls back to a full
- * owner scan when no specific index can be used.
+ * owner scan when no specific index can be used. `followedProjectId` is the
+ * 프로젝트 a 하위 태스크 without its own follows (ADR-0018).
  *
  * Sort contract: results are NOT sorted by `sortOrder` server-side — there is
  * no `by_sort_order` index. The client is responsible for sorting by sortOrder
@@ -64,40 +65,74 @@ export const list = ownerQuery({
     dueDate: v.optional(v.string()), // YYYY-MM-DD
   },
   handler: async (ctx, args) => {
-    const ownerId = ctx.owner._id;
-
-    if (args.status !== undefined) {
-      const status = args.status;
-      return await ctx.db
-        .query("tasks")
-        .withIndex("by_status", (q) =>
-          q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status),
-        )
-        .take(LIST_LIMIT);
-    }
-    if (args.linkedDate !== undefined) {
-      return await ctx.db
-        .query("tasks")
-        .withIndex("by_linked_date", (q) =>
-          q.eq("userId", ownerId).eq("deletedAt", undefined).eq("linkedDate", args.linkedDate),
-        )
-        .take(LIST_LIMIT);
-    }
-    if (args.dueDate !== undefined) {
-      return await ctx.db
-        .query("tasks")
-        .withIndex("by_due_date", (q) =>
-          q.eq("userId", ownerId).eq("deletedAt", undefined).eq("dueDate", args.dueDate),
-        )
-        .take(LIST_LIMIT);
-    }
-    return await ctx.db
-      .query("tasks")
-      .withIndex("by_deleted", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined))
-      .order("desc")
-      .take(LIST_LIMIT);
+    const tasks = await listed(ctx, args);
+    const followed = projectFollower(ctx);
+    return await Promise.all(tasks.map(async (task) => ({ ...task, followedProjectId: await followed(task) })));
   },
 });
+
+async function listed(
+  ctx: Reader,
+  args: { status?: Status; linkedDate?: string; dueDate?: string },
+): Promise<Doc<"tasks">[]> {
+  const ownerId = ctx.owner._id;
+
+  if (args.status !== undefined) {
+    const status = args.status;
+    return await ctx.db
+      .query("tasks")
+      .withIndex("by_status", (q) =>
+        q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status),
+      )
+      .take(LIST_LIMIT);
+  }
+  if (args.linkedDate !== undefined) {
+    return await ctx.db
+      .query("tasks")
+      .withIndex("by_linked_date", (q) =>
+        q.eq("userId", ownerId).eq("deletedAt", undefined).eq("linkedDate", args.linkedDate),
+      )
+      .take(LIST_LIMIT);
+  }
+  if (args.dueDate !== undefined) {
+    return await ctx.db
+      .query("tasks")
+      .withIndex("by_due_date", (q) =>
+        q.eq("userId", ownerId).eq("deletedAt", undefined).eq("dueDate", args.dueDate),
+      )
+      .take(LIST_LIMIT);
+  }
+  return await ctx.db
+    .query("tasks")
+    .withIndex("by_deleted", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined))
+    .order("desc")
+    .take(LIST_LIMIT);
+}
+
+/**
+ * Tells the 프로젝트 a 하위 태스크 without one of its own follows: that of the
+ * nearest 태스크 above it that has one, in the 휴지통 or not (ADR-0018).
+ * Undefined for a 태스크 with its own 프로젝트 or none above. 태스크 read on
+ * the way up are kept for the next call.
+ */
+function projectFollower(ctx: Reader): (task: Doc<"tasks">) => Promise<Id<"projects"> | undefined> {
+  const read = new Map<Id<"tasks">, Promise<Doc<"tasks"> | null>>();
+  const above = (id: Id<"tasks">) => {
+    const found = read.get(id) ?? findOwned(ctx, "tasks", id);
+    read.set(id, found);
+    return found;
+  };
+  return async (task) => {
+    if (task.projectId !== undefined) return undefined;
+    let id = task.parentId;
+    for (let depth = 0; id !== undefined && depth < TASK_DEPTH_LIMIT; depth++) {
+      const parent = await above(id);
+      if (parent?.projectId !== undefined) return parent.projectId;
+      id = parent?.parentId;
+    }
+    return undefined;
+  };
+}
 
 /**
  * The 태스크 behind each id a 노트's checkboxes carry, or `null` for an id
@@ -357,9 +392,13 @@ export const get = ownerQuery({
     if (task === null) return null;
 
     const view = await taskView(ctx, task);
+    const followedId = await projectFollower(ctx)(task);
+    const followed = followedId ? await findOwned(ctx, "projects", followedId) : null;
     return {
       task,
       project: view.project ? { _id: view.project._id, name: view.project.name } : null,
+      /** The 프로젝트 of a 상위, for a 하위 태스크 without its own (ADR-0018). */
+      followedProject: followed ? { _id: followed._id, name: followed.name } : null,
       parent: view.parent && summary(view.parent),
       duplicateOf: view.duplicateOf && summary(view.duplicateOf),
       blockers: view.blockers.map(summary),
@@ -420,13 +459,20 @@ function summary(task: Doc<"tasks">) {
   };
 }
 
-/** The next 번호 in an owned 프로젝트, counted as taken. */
-async function takeNumber(
+/**
+ * The next 번호 in an owned 프로젝트, it and the `count - 1` after it
+ * counted as taken. A 보관 one takes no 태스크 (ADR-0022).
+ */
+export async function takeNumber(
   ctx: Actor,
   projectId: Id<"projects">,
+  count = 1,
 ): Promise<{ projectId: Id<"projects">; number: number }> {
   const project = await getOwned(ctx, "projects", projectId);
-  await ctx.db.patch(project._id, { nextNumber: project.nextNumber + 1 });
+  if (project.archivedAt !== undefined) {
+    throw new Error(`Project ${project.name} is archived and takes no tasks. The owner can unarchive it in the app.`);
+  }
+  await ctx.db.patch(project._id, { nextNumber: project.nextNumber + count });
   return { projectId: project._id, number: project.nextNumber };
 }
 

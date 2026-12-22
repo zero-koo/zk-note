@@ -294,6 +294,23 @@ describe("MCP tools", () => {
     expect(await tool("list_projects")).toEqual({ projects: [{ name: "zk-note", nextNumber: 1 }] });
   });
 
+  it("leaves a 보관 프로젝트 out and gives it no new 태스크, but still reaches those it holds by 번호", async () => {
+    const { asMe, tool, call } = await agent();
+    const old = await asMe.mutation(api.projects.create, { name: "old" });
+    await asMe.mutation(api.projects.create, { name: "zk-note" });
+    await tool("create_task", { title: "남은 일", project: "old" });
+    await asMe.mutation(api.projects.setArchived, { projectId: old, archived: true });
+
+    expect(await tool("list_projects")).toEqual({ projects: [{ name: "zk-note", nextNumber: 1 }] });
+    const refused = await call("create_task", { title: "x", project: "old" });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0].text).toMatch(/old is archived/);
+
+    expect(await tool("get_task", { task: "old#1" })).toMatchObject({ title: "남은 일" });
+    expect(await tool("update_task", { task: "old#1", status: "done" })).toMatchObject({ status: "done" });
+    expect((await tool("find_tasks", { project: "old", includeClosed: true })).tasks).toHaveLength(1);
+  });
+
   it("answers a refused call as a tool error the agent can read", async () => {
     const { asMe, call } = await agent();
     await asMe.mutation(api.projects.create, { name: "zk-note" });
