@@ -84,6 +84,7 @@ function task(
     parentId?: string;
     blockedBy?: string[];
     closedReason?: string;
+    criteria?: { id: string; text: string; done: boolean }[];
   } = {},
 ) {
   return { _id: id, _creationTime: 0, title, status, sortOrder, tags: [], updatedAt: 0, ...more };
@@ -538,17 +539,39 @@ describe("<TaskList />", () => {
     expect(screen.queryByRole("menuitemradio", { name: "old" })).toBeNull();
   });
 
-  it("folds away the 완료 조건 of 티켓 in another status, to open when wanted", () => {
+  it("shows how far a 태스크's 완료 조건 are on its row, and none of them as a row or in a count", () => {
     others = [
-      task("t2", "로그인 고치기", "in_review", 2, { number: 12, projectId: "p1" }),
-      task("t3", "재현된다", "todo", 3, { parentId: "t2", followedProjectId: "p1" }),
+      task("t2", "로그인 고치기", "todo", 2, {
+        criteria: [
+          { id: "c1", text: "재현된다", done: true },
+          { id: "c2", text: "고쳐진다", done: false },
+        ],
+      }),
     ];
     render(<TaskList />);
-    fireEvent.click(screen.getByRole("button", { name: "할 일" }));
-    expect(screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"))).toEqual(["장보기"]);
 
-    fireEvent.click(screen.getByRole("button", { name: "티켓의 하위 태스크 1" }));
-    expect(within(screen.getByRole("list", { name: "티켓의 하위 태스크" })).getByText("재현된다")).toBeTruthy();
+    expect(screen.getByLabelText("완료 조건 2개 중 1개 체크").textContent).toBe("완료 조건 1/2");
+    expect(screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"))).toEqual(["장보기", "로그인 고치기"]);
+    expect(screen.getByRole("button", { name: "전체 2" })).toBeTruthy();
+    expect(screen.getByText(/^2개 남음/)).toBeTruthy();
+  });
+
+  it("draws the 하위 태스크 of a 티켓 right under it and counts them", () => {
+    others = [
+      task("t2", "로그인 고치기", "todo", 2, { number: 12, projectId: "p1" }),
+      task("t3", "세션 정리", "todo", 3),
+      task("t4", "문구 고치기", "todo", 4, { parentId: "t2", followedProjectId: "p1" }),
+    ];
+    render(<TaskList />);
+
+    const rows = within(screen.getByRole("list", { name: "날짜 없음" })).getAllByRole("listitem");
+    expect(rows.map((row) => [within(row).getByRole("checkbox").getAttribute("aria-label"), within(row).queryByText("하위 태스크") !== null])).toEqual([
+      ["장보기", false],
+      ["로그인 고치기", false],
+      ["문구 고치기", true],
+      ["세션 정리", false],
+    ]);
+    expect(screen.getByText(/^4개 남음/)).toBeTruthy();
   });
 
   it("links to the 휴지통 with how many 태스크 are in it", () => {

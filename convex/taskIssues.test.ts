@@ -388,7 +388,7 @@ describe("상위 태스크", () => {
   it("makes this 태스크 the parent of each checkbox its saved detail holds, keeping parents already set", async () => {
     const { t, asMe } = await twoOwners();
     const [parent, child, other, owned] = await Promise.all(
-      ["부모", "완료 조건", "다른 부모", "이미 자식"].map((title) => asMe.mutation(api.tasks.create, { title })),
+      ["부모", "자식", "다른 부모", "이미 자식"].map((title) => asMe.mutation(api.tasks.create, { title })),
     );
     await asMe.mutation(api.tasks.update, { taskId: owned, parentId: other });
 

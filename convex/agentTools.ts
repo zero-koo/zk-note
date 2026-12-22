@@ -17,6 +17,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
 import { LIST_LIMIT } from "./limits";
 import { docAttachmentIds, docText, parseDetail, type DocNode } from "./noteDoc";
+import { appendCriteria, changeCriteria } from "./criteria";
+import { dropCriterion, editCriterion } from "./criterion";
 import { comment, timeline } from "./taskEvents";
 import {
   blockOn,
@@ -58,6 +60,7 @@ export const createTaskArgs = {
   parent: v.optional(v.string()),
   blockedBy: v.optional(v.array(v.string())),
   links: v.optional(v.array(linkValidator)),
+  criteria: v.optional(v.array(v.string())),
 };
 
 export const create_task = agentMutation({
@@ -77,7 +80,9 @@ export const create_task = agentMutation({
       await blockOn(ctx, await getOwned(ctx, "tasks", taskId), (await taskAt(ctx, ref))._id);
     }
     if (args.links !== undefined) await updateTask(ctx, await getOwned(ctx, "tasks", taskId), { links: args.links });
-    return await describer(ctx).summary(await getOwned(ctx, "tasks", taskId));
+    const { criteria } = args;
+    if (criteria !== undefined) await changeCriteria(ctx, taskId, (list) => appendCriteria(list, criteria));
+    return await describer(ctx).withCriteria(await getOwned(ctx, "tasks", taskId));
   },
 });
 
@@ -158,7 +163,7 @@ export const get_task = agentQuery({
     const view = await taskView(ctx, task);
     const blockers = await Promise.all(view.blockers.map(describe.link));
     return {
-      ...(await describe.summary(task)),
+      ...(await describe.withCriteria(task)),
       detail: task.detail === undefined ? null : detailToText(task.detail),
       attachments: await shownAttachments(ctx, task.detail ?? ""),
       closedReason: task.closedReason ?? null,
@@ -205,6 +210,11 @@ export const updateTaskArgs = {
   addBlockers: v.optional(v.array(v.string())),
   removeBlockers: v.optional(v.array(v.string())),
   links: v.optional(v.array(linkValidator)),
+  addCriteria: v.optional(v.array(v.string())),
+  updateCriteria: v.optional(
+    v.array(v.object({ id: v.string(), text: v.optional(v.string()), done: v.optional(v.boolean()) })),
+  ),
+  removeCriteria: v.optional(v.array(v.string())),
 };
 
 /** One mutation, so a refused change leaves the 태스크 as it was. Status goes last, after what it may depend on. */
@@ -233,6 +243,14 @@ export const update_task = agentMutation({
     for (const ref of args.removeBlockers ?? []) await unblock(ctx, await current(), (await taskAt(ctx, ref))._id);
     for (const ref of args.addBlockers ?? []) await blockOn(ctx, await current(), (await taskAt(ctx, ref))._id);
 
+    const { addCriteria = [], updateCriteria = [], removeCriteria = [] } = args;
+    if (addCriteria.length + updateCriteria.length + removeCriteria.length > 0) {
+      await changeCriteria(ctx, taskId, (list) => {
+        const edited = updateCriteria.reduce((items, { id, ...patch }) => editCriterion(items, id, patch), [...list]);
+        return appendCriteria(removeCriteria.reduce(dropCriterion, edited), addCriteria);
+      });
+    }
+
     if (args.status !== undefined || args.closedReason !== undefined || args.duplicateOf !== undefined) {
       const task = await current();
       await setStatus(ctx, task, {
@@ -241,7 +259,7 @@ export const update_task = agentMutation({
         duplicateOf: args.duplicateOf === undefined ? undefined : (await taskAt(ctx, args.duplicateOf))._id,
       });
     }
-    return await describer(ctx).summary(await current());
+    return await describer(ctx).withCriteria(await current());
   },
 });
 
@@ -332,8 +350,25 @@ function describer(ctx: Reader) {
     const name = await projectName(task.projectId);
     return name !== null && task.number !== undefined ? `${name}#${task.number}` : task._id;
   };
+  const summary = async (task: Doc<"tasks">) => {
+    const parent = task.parentId === undefined ? null : await findOwned(ctx, "tasks", task.parentId);
+    return {
+      ref: await ref(task),
+      id: task._id,
+      title: task.title,
+      status: task.status,
+      kind: task.kind ?? null,
+      project: await projectName(task.projectId),
+      number: task.number ?? null,
+      dueDate: task.dueDate ?? null,
+      tags: task.tags,
+      parent: parent && (await ref(parent)),
+    };
+  };
   return {
     ref,
+    summary,
+    withCriteria: async (task: Doc<"tasks">) => ({ ...(await summary(task)), criteria: task.criteria ?? [] }),
     link: async (task: Doc<"tasks">) => ({
       ref: await ref(task),
       id: task._id,
@@ -342,21 +377,6 @@ function describer(ctx: Reader) {
       closed: isClosed(task.status),
       deleted: task.deletedAt !== undefined,
     }),
-    summary: async (task: Doc<"tasks">) => {
-      const parent = task.parentId === undefined ? null : await findOwned(ctx, "tasks", task.parentId);
-      return {
-        ref: await ref(task),
-        id: task._id,
-        title: task.title,
-        status: task.status,
-        kind: task.kind ?? null,
-        project: await projectName(task.projectId),
-        number: task.number ?? null,
-        dueDate: task.dueDate ?? null,
-        tags: task.tags,
-        parent: parent && (await ref(parent)),
-      };
-    },
   };
 }
 

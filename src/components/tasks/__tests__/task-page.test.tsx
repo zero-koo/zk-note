@@ -156,6 +156,100 @@ describe("<TaskPage />", () => {
     ]);
   });
 
+  describe("완료 조건", () => {
+    const CRITERIA = [
+      { id: "c1", text: "재현된다", done: true },
+      { id: "c2", text: "고쳐진다", done: false },
+      { id: "c3", text: "테스트가 있다", done: false },
+    ];
+    const menu = async (name: string, item: string) => {
+      fireEvent.click(screen.getByRole("button", { name: `${name} 메뉴` }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+    };
+    const section = () => within(screen.getByRole("region", { name: "완료 조건" }));
+
+    beforeEach(() => {
+      page = { ...page, task: taskDoc({ criteria: CRITERIA }) };
+      render(<TaskPage taskId="t1" />);
+    });
+
+    it("lists them in order with how many are checked, apart from the 하위 태스크", () => {
+      expect(section().getAllByRole("checkbox").map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-checked")])).toEqual([
+        ["재현된다", "true"],
+        ["고쳐진다", "false"],
+        ["테스트가 있다", "false"],
+      ]);
+      expect(section().getByRole("img", { name: "완료 조건 3개 중 1개 체크" })).toBeTruthy();
+      expect(screen.getByRole("img", { name: "하위 태스크 2개 중 1개 닫힘" })).toBeTruthy();
+    });
+
+    it("checks one, naming only that one, and leaves the 태스크's status alone", () => {
+      fireEvent.click(section().getByRole("checkbox", { name: "고쳐진다" }));
+      expect(called("criteria:update")).toHaveBeenCalledWith({ taskId: "t1", id: "c2", done: true });
+      expect(called("tasks:updateStatus")).not.toHaveBeenCalled();
+    });
+
+    it("adds one on Enter", () => {
+      const input = section().getByRole("textbox", { name: "완료 조건 추가" });
+      fireEvent.change(input, { target: { value: " 문서가 맞다 " } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(called("criteria:add")).toHaveBeenCalledWith({ taskId: "t1", text: "문서가 맞다" });
+      expect((input as HTMLInputElement).value).toBe("");
+    });
+
+    it("rewords one when it loses focus, but not to nothing", () => {
+      const text = section().getByRole("textbox", { name: "완료 조건 고치기: 고쳐진다" });
+      fireEvent.change(text, { target: { value: "  " } });
+      fireEvent.blur(text);
+      expect(called("criteria:update")).not.toHaveBeenCalled();
+      expect((text as HTMLTextAreaElement).value).toBe("고쳐진다");
+
+      fireEvent.change(text, { target: { value: "다시 고쳐진다" } });
+      fireEvent.blur(text);
+      expect(called("criteria:update")).toHaveBeenCalledWith({ taskId: "t1", id: "c2", text: "다시 고쳐진다" });
+    });
+
+    it("moves one up and down and deletes it from its menu", async () => {
+      await menu("고쳐진다", "위로");
+      expect(called("criteria:move")).toHaveBeenLastCalledWith({ taskId: "t1", id: "c2", beforeId: "c1" });
+      await menu("재현된다", "아래로");
+      expect(called("criteria:move")).toHaveBeenLastCalledWith({ taskId: "t1", id: "c1", beforeId: "c3" });
+      await menu("고쳐진다", "아래로");
+      expect(called("criteria:move")).toHaveBeenLastCalledWith({ taskId: "t1", id: "c2", beforeId: null });
+      await menu("테스트가 있다", "지우기");
+      expect(called("criteria:remove")).toHaveBeenCalledWith({ taskId: "t1", id: "c3" });
+    });
+
+    it("shows a check, a move and a deletion before the backend answers", () => {
+      cleanup();
+      const updates: Record<string, (store: unknown, args: object) => void> = {};
+      vi.mocked(useMutation).mockImplementation(((ref: never) => {
+        const fn = vi.fn().mockResolvedValue(null);
+        return Object.assign(fn, {
+          withOptimisticUpdate: (update: (typeof updates)[string]) => {
+            updates[getFunctionName(ref)] = update;
+            return fn;
+          },
+        });
+      }) as never);
+      render(<TaskPage taskId="t1" />);
+      let cached = page as { task: { criteria: typeof CRITERIA } };
+      const store = {
+        getQuery: () => cached,
+        setQuery: (_ref: never, _args: unknown, value: typeof cached) => void (cached = value),
+      };
+      const after = (name: string, args: object) => {
+        updates[name](store, { taskId: "t1", ...args });
+        return cached.task.criteria.map(({ id, done }) => `${id}${done ? "x" : ""}`);
+      };
+
+      expect(after("criteria:update", { id: "c2", done: true })).toEqual(["c1x", "c2x", "c3"]);
+      expect(after("criteria:move", { id: "c3", beforeId: "c1" })).toEqual(["c3", "c1x", "c2x"]);
+      expect(after("criteria:remove", { id: "c1" })).toEqual(["c3", "c2x"]);
+      expect(after("criteria:remove", { id: "gone" })).toEqual(["c3", "c2x"]);
+    });
+  });
+
   it("says when the 태스크 cannot be found", () => {
     page = null as never;
     render(<TaskPage taskId="nope" />);

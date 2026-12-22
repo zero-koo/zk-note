@@ -2,7 +2,7 @@
  * One 태스크 as a row of a list (DESIGN.md 「태스크 목록 줄」): the 태스크 목록
  * and a 프로젝트's page draw the same one.
  */
-import { useState, type ReactElement } from "react";
+import { useState, type CSSProperties, type ReactElement } from "react";
 import { useConvex, useQuery } from "convex/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
@@ -34,6 +34,9 @@ import { dueGroup, dueLabel, type Progress, type Status } from "./task-groups";
 import { useTrashTask } from "./trash";
 
 type Task = Doc<"tasks">;
+
+/** Deeper rows stop moving in, so a phone keeps room for the title. */
+const MAX_INDENT = 3;
 
 /** Where a 태스크's 노트 chip points, and how it is drawn. */
 interface Source {
@@ -79,6 +82,7 @@ export function useOpenRows() {
 export function TaskRow({
   task,
   source,
+  depth,
   today,
   blocked,
   progress,
@@ -87,6 +91,8 @@ export function TaskRow({
 }: {
   task: Task;
   source: Source | null | undefined;
+  /** How many steps in the row sits, under that of its 상위. */
+  depth: number;
   today: string;
   blocked: boolean;
   progress: Progress | undefined;
@@ -139,9 +145,14 @@ export function TaskRow({
 
   const group = dueGroup(task.dueDate, today);
   return (
-    <li data-task-id={task._id} data-status={task.status} className="@container/row border-t first:border-t-0">
+    <li
+      data-task-id={task._id}
+      data-status={task.status}
+      style={{ "--indent": `${Math.min(depth, MAX_INDENT) * 24}px` } as CSSProperties}
+      className="@container/row border-t first:border-t-0"
+    >
       <ContextMenu>
-        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px_22px] items-center gap-[10px] px-[10px] hover:bg-hover/40 narrow:h-auto narrow:grid-cols-[20px_18px_minmax(0,1fr)_auto_22px_22px] narrow:gap-x-[8px] narrow:gap-y-[2px] narrow:px-[12px] narrow:py-[8px]">
+        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px_22px] items-center gap-[10px] pr-[10px] pl-[calc(10px+var(--indent))] hover:bg-hover/40 narrow:h-auto narrow:grid-cols-[20px_18px_minmax(0,1fr)_auto_22px_22px] narrow:gap-x-[8px] narrow:gap-y-[2px] narrow:pr-[12px] narrow:pl-[calc(12px+var(--indent))] narrow:py-[8px]">
           <button
             type="button"
             aria-label={`${task.title} 상세`}
@@ -166,6 +177,7 @@ export function TaskRow({
             <StatusBox status={task.status} />
           </button>
           <div className="flex min-w-0 items-center gap-[8px] narrow:row-start-1 narrow:flex-wrap narrow:gap-y-[2px]">
+            {depth > 0 && <span className="sr-only">하위 태스크</span>}
             {task.number !== undefined && (
               <Link
                 to="/tasks/$taskId"
@@ -277,7 +289,7 @@ export function TaskRow({
         </AlertDialogContent>
       </AlertDialog>
       {isOpen && (
-        <div className="mr-[10px] mb-[10px] ml-[68px] rounded-lg border bg-sidebar px-[14px] py-[12px] mobile:mr-[4px] mobile:ml-[66px]">
+        <div className="mr-[10px] mb-[10px] ml-[calc(68px+var(--indent))] rounded-lg border bg-sidebar px-[14px] py-[12px] mobile:mr-[4px] mobile:ml-[calc(66px+var(--indent))]">
           <TaskDetailEditor task={task} />
         </div>
       )}
@@ -285,7 +297,7 @@ export function TaskRow({
   );
 }
 
-/** What a row says beyond its title (DESIGN.md 「태스크 목록 줄」): 종류, 막힘, 하위 진행, why it was not done. */
+/** What a row says beyond its title (DESIGN.md 「태스크 목록 줄」): 종류, 막힘, how far its 완료 조건 and 하위 태스크 are, why it was not done. */
 function RowMarkers({
   task,
   blocked,
@@ -295,6 +307,8 @@ function RowMarkers({
   blocked: boolean;
   progress: Progress | undefined;
 }): ReactElement {
+  const criteria = task.criteria ?? [];
+  const met = criteria.filter(({ done }) => done).length;
   return (
     <>
       {task.kind && (
@@ -306,6 +320,14 @@ function RowMarkers({
         <span title="닫히지 않은 선행 작업이 있습니다" className="flex shrink-0 items-center gap-[3px] text-[12px] font-semibold text-warning">
           <Icon name="ban" size={14} />
           막힘
+        </span>
+      )}
+      {criteria.length > 0 && (
+        <span
+          aria-label={`완료 조건 ${criteria.length}개 중 ${met}개 체크`}
+          className="shrink-0 text-[12px] tabular-nums text-subtle"
+        >
+          완료 조건 {met}/{criteria.length}
         </span>
       )}
       {progress && (

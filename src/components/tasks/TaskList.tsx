@@ -17,15 +17,16 @@ import { Count, FilterChip, FoldedGroup, Group, RowGroup, Segments } from "./lis
 import { NewTaskInput } from "./NewTaskInput";
 import { TaskRow, useOpenRows, useTaskSources } from "./TaskRow";
 import {
+  countTasks,
   DUE_GROUPS,
   groupTasks,
   newTask,
   relationsOf,
   type Filters,
+  type Nested,
   type Segment,
 } from "./task-groups";
 import { KIND_OPTIONS, STATUS_LABEL } from "./labels";
-import { isClosed } from "../../../convex/taskStatus";
 
 type Task = Doc<"tasks">;
 
@@ -39,9 +40,8 @@ export function TaskList(): ReactElement {
   const [filters, setFilters] = useState<Filters>({});
   const openRows = useOpenRows();
   const [closedOpen, setClosedOpen] = useState(false);
-  const [criteriaOpen, setCriteriaOpen] = useState(false);
 
-  const remaining = (tasks ?? []).filter((t) => !isClosed(t.status)).length;
+  const { total, remaining } = countTasks(tasks ?? []);
   const header = (
     <header className="mb-[24px]">
       <div className="flex items-center justify-between gap-[12px]">
@@ -76,13 +76,14 @@ export function TaskList(): ReactElement {
     void createTask({ title, ...made.task }).catch(() => {});
     setFilters(made.filters);
   };
-  const { open: groups, closed, criteria } = groupTasks(tasks, segment, filters, today);
+  const { open: groups, closed } = groupTasks(tasks, segment, filters, today);
   const relations = relationsOf(tasks);
-  const row = (task: Task) => (
+  const row = ({ task, depth }: Nested<{ task: Task }>) => (
     <TaskRow
       key={task._id}
       task={task}
       source={source(task)}
+      depth={depth}
       today={today}
       blocked={relations.blocked.has(task._id)}
       progress={relations.progress.get(task._id)}
@@ -101,7 +102,7 @@ export function TaskList(): ReactElement {
       {header}
       {tasks.length > 0 && (
         <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
-          <Segments tasks={tasks} chosen={segment} onChoose={setSegment} />
+          <Segments tasks={tasks} total={total} chosen={segment} onChoose={setSegment} />
           <div className="flex flex-wrap gap-[8px]">
             <FilterChip
               icon="calendar"
@@ -146,8 +147,7 @@ export function TaskList(): ReactElement {
         <p className="text-[14px] text-muted">아직 태스크가 없습니다. 여기 적거나 노트에 체크박스를 쓰면 모입니다.</p>
       ) : (
         groups.length === 0 &&
-        (closed === null || closed.length === 0) &&
-        criteria.length === 0 && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
+        (closed === null || closed.length === 0) && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
       )}
 
       {groups.map((group) => (
@@ -156,12 +156,12 @@ export function TaskList(): ReactElement {
           title={
             <>
               <span className={group.key === "overdue" ? "text-warning" : ""}>{group.label}</span>
-              <Count n={group.tasks.length} />
+              <Count n={group.rows.length} />
             </>
           }
         >
           <ul aria-label={group.label} className="overflow-hidden rounded-xl border">
-            {group.tasks.map(row)}
+            {group.rows.map(row)}
           </ul>
         </Group>
       ))}
@@ -182,17 +182,6 @@ export function TaskList(): ReactElement {
             {closed.map(row)}
           </RowGroup>
         ))}
-
-      {criteria.length > 0 && (
-        <FoldedGroup
-          label="티켓의 하위 태스크"
-          count={criteria.length}
-          open={criteriaOpen}
-          onToggle={() => setCriteriaOpen((v) => !v)}
-        >
-          {criteria.map(row)}
-        </FoldedGroup>
-      )}
     </>
   );
 }

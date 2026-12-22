@@ -274,6 +274,49 @@ describe("MCP tools", () => {
     expect((await tool("find_tasks", { status: "done" })).tasks[0]).toMatchObject({ ref: "zk-note#2", id: done.id });
   });
 
+  it("makes 완료 조건, reads them, and changes one without touching the others", async () => {
+    const { asMe, tool, call } = await agent();
+    const made = await tool("create_task", { title: "티켓", criteria: ["재현된다", "고쳐진다", "문서가 맞다"] });
+    expect(made.criteria.map((c: { text: string; done: boolean }) => [c.text, c.done])).toEqual([
+      ["재현된다", false],
+      ["고쳐진다", false],
+      ["문서가 맞다", false],
+    ]);
+    const [first, second, third] = made.criteria.map((c: { id: string }) => c.id);
+    await asMe.mutation(api.criteria.update, { taskId: made.id, id: first, done: true });
+
+    await tool("update_task", { task: made.id, updateCriteria: [{ id: second, done: true }] });
+    await tool("update_task", {
+      task: made.id,
+      updateCriteria: [{ id: second, text: "다시 고쳐진다" }],
+      removeCriteria: [third],
+      addCriteria: ["테스트가 있다"],
+    });
+
+    const read = await tool("get_task", { task: made.id });
+    expect(read.criteria).toEqual([
+      { id: first, text: "재현된다", done: true },
+      { id: second, text: "다시 고쳐진다", done: true },
+      { id: expect.any(String), text: "테스트가 있다", done: false },
+    ]);
+    expect(read).toMatchObject({ status: "todo", children: [] });
+    expect((await tool("find_tasks", { includeClosed: true })).tasks).toHaveLength(1);
+
+    const gone = await call("update_task", { task: made.id, title: "바뀜", updateCriteria: [{ id: third, done: true }] });
+    expect(gone).toMatchObject({ isError: true });
+    expect(gone.content[0].text).toContain("Criterion not found");
+    expect((await tool("get_task", { task: made.id })).title).toBe("티켓");
+  });
+
+  it("still makes a 하위 태스크 with parent, which get_task gives among children", async () => {
+    const { asMe, tool } = await agent();
+    await asMe.mutation(api.projects.create, { name: "zk-note" });
+    await tool("create_task", { title: "티켓", project: "zk-note" });
+    const child = await tool("create_task", { title: "하위", parent: "zk-note#1" });
+    expect(child).toMatchObject({ parent: "zk-note#1", project: null, criteria: [] });
+    expect((await tool("get_task", { task: "zk-note#1" })).children).toMatchObject([{ id: child.id, title: "하위" }]);
+  });
+
   it("moves a deleted 태스크 to the 휴지통, out of every list", async () => {
     const { asMe, tool } = await agent();
     const { id } = await tool("create_task", { title: "지울 일" });

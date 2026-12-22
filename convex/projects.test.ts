@@ -25,20 +25,20 @@ const read = async (t: Setup["t"], id: Id<"tasks">) => {
   return task;
 };
 
-/** A 프로젝트 with two 티켓, the first holding a 완료 조건 that itself holds one. */
+/** A 프로젝트 with two 티켓, the first with a 하위 태스크 that follows it, and one below that. */
 async function withTickets() {
   const setup = await twoOwners();
   const { asMe } = setup;
   const zk = await asMe.mutation(api.projects.create, { name: "zk-note" });
   const first = await asMe.mutation(api.tasks.create, { title: "첫 티켓", projectId: zk });
   const second = await asMe.mutation(api.tasks.create, { title: "둘째 티켓", projectId: zk });
-  const criterion = await asMe.mutation(api.tasks.create, { title: "완료 조건", parentId: first });
-  const nested = await asMe.mutation(api.tasks.create, { title: "그 아래", parentId: criterion });
-  return { ...setup, zk, first, second, criterion, nested };
+  const child = await asMe.mutation(api.tasks.create, { title: "하위", parentId: first });
+  const nested = await asMe.mutation(api.tasks.create, { title: "그 아래", parentId: child });
+  return { ...setup, zk, first, second, child, nested };
 }
 
 describe("projects.overview", () => {
-  it("counts open 티켓 by status, leaving out closed ones, the 휴지통 and 완료 조건", async () => {
+  it("counts open 티켓 by status, leaving out closed ones, the 휴지통 and 하위 태스크 that follow", async () => {
     const { asMe, zk, first } = await withTickets();
     await asMe.mutation(api.tasks.updateStatus, { taskId: first, status: "in_review" });
     await asMe.mutation(api.tasks.create, { title: "끝남", projectId: zk, status: "done" });
@@ -85,19 +85,30 @@ describe("projects.overview", () => {
 });
 
 describe("projects.get", () => {
-  it("lists the 티켓 in 번호 order with 막힘 and 하위 진행, 완료 조건 outside the 프로젝트 counted", async () => {
-    const { asMe, zk, first, second, criterion } = await withTickets();
+  it("lists the 티켓 in 번호 order with 막힘 and 하위 진행, then the 하위 태스크 that follow them", async () => {
+    const { asMe, zk, first, second, child } = await withTickets();
     await asMe.mutation(api.tasks.addBlocker, { taskId: second, blockerId: first });
-    await asMe.mutation(api.tasks.updateStatus, { taskId: criterion, status: "done" });
+    await asMe.mutation(api.tasks.updateStatus, { taskId: child, status: "done" });
 
     const rows = async () => (await asMe.query(api.projects.get, { projectId: zk }))?.rows;
     expect((await rows())?.map((r) => [r.task.number, r.blocked, r.progress])).toEqual([
       [1, false, { closed: 1, total: 1 }],
       [2, true, null],
+      [undefined, false, { closed: 0, total: 1 }],
+      [undefined, false, null],
     ]);
 
     await asMe.mutation(api.tasks.updateStatus, { taskId: first, status: "done" });
     expect((await rows())?.[1].blocked).toBe(false);
+  });
+
+  it("keeps the 하위 태스크 that follow a 티켓 in the 휴지통, as the 태스크 list does", async () => {
+    const { asMe, zk, first, second, child, nested } = await withTickets();
+    await asMe.mutation(api.tasks.trash, { taskId: first });
+    const listed = (await asMe.query(api.tasks.list, {})).filter((task) => (task.projectId ?? task.followedProjectId) === zk);
+    const shown = (await asMe.query(api.projects.get, { projectId: zk }))?.rows.map((r) => r.task._id);
+    expect(shown).toEqual([second, child, nested]);
+    expect(listed.map((task) => task._id).sort()).toEqual([...shown!].sort());
   });
 });
 
@@ -147,15 +158,15 @@ describe("projects.remove", () => {
   });
 
   it("moves them to another 프로젝트 in their old order, numbered after what it has", async () => {
-    const { t, asMe, zk, first, second, criterion } = await withTickets();
+    const { t, asMe, zk, first, second, child } = await withTickets();
     const blog = await asMe.mutation(api.projects.create, { name: "blog" });
     await asMe.mutation(api.tasks.create, { title: "글", projectId: blog });
 
     await asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "project", projectId: blog } });
     expect(await read(t, first)).toMatchObject({ projectId: blog, number: 2 });
     expect(await read(t, second)).toMatchObject({ projectId: blog, number: 3 });
-    expect((await read(t, criterion)).projectId).toBeUndefined();
-    expect((await asMe.query(api.tasks.get, { taskId: criterion }))?.followedProject?.name).toBe("blog");
+    expect((await read(t, child)).projectId).toBeUndefined();
+    expect((await asMe.query(api.tasks.get, { taskId: child }))?.followedProject?.name).toBe("blog");
     expect((await asMe.query(api.projects.list, {})).map((p) => [p.name, p.nextNumber])).toEqual([["blog", 4]]);
   });
 
@@ -167,12 +178,12 @@ describe("projects.remove", () => {
   });
 
   it("sends them to the 휴지통 with the 하위 태스크 that follow them, not one with a 프로젝트 of its own", async () => {
-    const { t, asMe, zk, first, criterion, nested } = await withTickets();
+    const { t, asMe, zk, first, child, nested } = await withTickets();
     const blog = await asMe.mutation(api.projects.create, { name: "blog" });
     const elsewhere = await asMe.mutation(api.tasks.create, { title: "따로", parentId: first, projectId: blog });
 
     await asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "trash" } });
-    for (const id of [first, criterion, nested]) expect((await read(t, id)).deletedAt).toBe(NOW);
+    for (const id of [first, child, nested]) expect((await read(t, id)).deletedAt).toBe(NOW);
     expect(await read(t, elsewhere)).toMatchObject({ projectId: blog, number: 1 });
     expect((await read(t, elsewhere)).deletedAt).toBeUndefined();
 
@@ -192,18 +203,18 @@ describe("projects.remove", () => {
   });
 
   it("sends 하위 태스크 whose 티켓 is already in the 휴지통 after it, wherever the rest go", async () => {
-    const { t, asMe, zk, first, second, criterion, nested } = await withTickets();
+    const { t, asMe, zk, first, second, child, nested } = await withTickets();
     await asMe.mutation(api.tasks.trash, { taskId: first });
     expect(await asMe.query(api.projects.contents, { projectId: zk })).toMatchObject({ tasks: 1, followers: 0, stranded: 2 });
 
     await asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "none" } });
-    for (const id of [criterion, nested]) expect((await read(t, id)).deletedAt).toBe(NOW);
+    for (const id of [child, nested]) expect((await read(t, id)).deletedAt).toBe(NOW);
     expect((await read(t, second)).deletedAt).toBeUndefined();
   });
 
   it("reaches a 하위 태스크 below one in the 휴지통", async () => {
-    const { t, asMe, zk, criterion, nested } = await withTickets();
-    await asMe.mutation(api.tasks.trash, { taskId: criterion });
+    const { t, asMe, zk, child, nested } = await withTickets();
+    await asMe.mutation(api.tasks.trash, { taskId: child });
     await asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "trash" } });
     expect((await read(t, nested)).deletedAt).toBe(NOW);
   });
@@ -245,24 +256,24 @@ describe("a 하위 태스크 without a 프로젝트 follows its 상위's", () =>
     (await asMe.query(api.tasks.list, {})).find((task) => task._id === id)?.followedProjectId;
 
   it("at any depth, taking no 번호, and along when the 상위 moves or leaves", async () => {
-    const { t, asMe, zk, first, criterion, nested } = await withTickets();
-    expect(await followed(asMe, criterion)).toBe(zk);
+    const { t, asMe, zk, first, child, nested } = await withTickets();
+    expect(await followed(asMe, child)).toBe(zk);
     expect(await followed(asMe, nested)).toBe(zk);
-    expect((await read(t, criterion)).number).toBeUndefined();
+    expect((await read(t, child)).number).toBeUndefined();
 
     const blog = await asMe.mutation(api.projects.create, { name: "blog" });
     await asMe.mutation(api.tasks.setProject, { taskId: first, projectId: blog });
     expect(await followed(asMe, nested)).toBe(blog);
 
     await asMe.mutation(api.tasks.setProject, { taskId: first, projectId: null });
-    expect(await followed(asMe, criterion)).toBeUndefined();
+    expect(await followed(asMe, child)).toBeUndefined();
   });
 
   it("but not once it has its own", async () => {
-    const { asMe, criterion, nested } = await withTickets();
+    const { asMe, child, nested } = await withTickets();
     const blog = await asMe.mutation(api.projects.create, { name: "blog" });
-    await asMe.mutation(api.tasks.setProject, { taskId: criterion, projectId: blog });
-    expect(await followed(asMe, criterion)).toBeUndefined();
+    await asMe.mutation(api.tasks.setProject, { taskId: child, projectId: blog });
+    expect(await followed(asMe, child)).toBeUndefined();
     expect(await followed(asMe, nested)).toBe(blog);
   });
 });

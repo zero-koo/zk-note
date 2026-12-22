@@ -1,6 +1,6 @@
 /**
  * How the 태스크 list sorts 태스크 into due groups and narrows them by
- * segment and filter (issue #46, DESIGN.md 「태스크 목록 줄」), folds 하위
+ * segment and filter (issue #46, DESIGN.md 「태스크 목록 줄」), sets 하위
  * 태스크 under their 상위 and tells which are 막힘 (ADR-0018). Dates are the
  * 사용자's calendar days as `YYYY-MM-DD` (`localDate`), so comparing the
  * strings compares the days.
@@ -92,13 +92,14 @@ export function dueLabel(dueDate: string, today: string): string {
   return `${date.getMonth() + 1}.${date.getDate()} ${WEEKDAYS[date.getDay()]}`;
 }
 
+/** A row of a list, set in `depth` steps under the row of its 상위. */
+export type Nested<R> = R & { depth: number };
+
 export interface Grouped<T> {
   /** Open 태스크 by due group, in `DUE_GROUPS` order, empty groups left out. */
-  open: { key: DueGroup; label: string; tasks: T[] }[];
+  open: { key: DueGroup; label: string; rows: Nested<{ task: T }>[] }[];
   /** Closed 태스크, or null when the segment shows only open ones. */
-  closed: T[] | null;
-  /** 완료 조건 whose 상위 is out of view, open or closed (`isCriterion`). */
-  criteria: T[];
+  closed: Nested<{ task: T }>[] | null;
 }
 
 type Groupable = Pick<
@@ -107,21 +108,49 @@ type Groupable = Pick<
 > & { followedProjectId?: Id<"projects"> };
 
 /**
- * Whether a 태스크 only says when a 티켓 is done: it follows its 상위 into a
- * 프로젝트 (ADR-0018), and has neither a 기한 nor a 노트 of its own that
- * someone would look for it by. A checkbox typed in the 티켓's detail is
- * given the 티켓's 노트, which is not its own.
+ * The 태스크 in view that have a row (ADR-0023). The rows, the counts and the
+ * sidebar all read this, so a number is always one of rows. A 하위 태스크
+ * goes without one, counted by the row of its 상위 instead, when it is in no
+ * 프로젝트, has no 기한 or 노트 of its own to look for it by, and its 상위 is
+ * in view. An open one keeps its row under a closed 상위, or it would be lost
+ * among the closed.
  */
-const isCriterion = (task: Groupable, parent: Groupable | undefined) =>
-  task.followedProjectId !== undefined &&
-  !task.dueDate &&
-  (task.linkedNoteId === undefined || task.linkedNoteId === parent?.linkedNoteId);
+function withRow<T extends Groupable>(inView: readonly T[]): T[] {
+  const viewed = new Map(inView.map((t) => [t._id, t]));
+  return inView.filter((task) => {
+    const parent = task.parentId && viewed.get(task.parentId);
+    if (!parent) return true;
+    // A checkbox typed in the 상위's detail is given the 상위's 노트, which is not its own.
+    const ownNote = task.linkedNoteId !== undefined && task.linkedNoteId !== parent.linkedNoteId;
+    const inProject = (task.projectId ?? task.followedProjectId) !== undefined;
+    return inProject || task.dueDate !== undefined || ownNote || (isClosed(parent.status) && !isClosed(task.status));
+  });
+}
+
+/** How many rows the list has under 전체 with no filter, and how many of them are open. */
+export function countTasks(tasks: readonly Groupable[]): { total: number; remaining: number } {
+  const rows = withRow(tasks);
+  return { total: rows.length, remaining: rows.filter((t) => !isClosed(t.status)).length };
+}
+
+/** Each row right after that of its 상위, one step in, when both are here. Otherwise the order given. */
+function nest<R extends { task: Groupable }>(rows: readonly R[]): Nested<R>[] {
+  const here = new Set(rows.map(({ task }) => task._id));
+  const below = new Map<Id<"tasks"> | undefined, R[]>();
+  for (const row of rows) {
+    const { parentId } = row.task;
+    const parent = parentId !== undefined && here.has(parentId) ? parentId : undefined;
+    below.set(parent, [...(below.get(parent) ?? []), row]);
+  }
+  const under = (id: Id<"tasks"> | undefined, depth: number): Nested<R>[] =>
+    (below.get(id) ?? []).flatMap((row) => [{ ...row, depth }, ...under(row.task._id, depth + 1)]);
+  return under(undefined, 0);
+}
 
 /**
- * The rows of the list. A 하위 태스크 whose 상위 is in view, in a group
- * folded away or not, takes no row of its own: its 상위's row counts it
- * (ADR-0018). One whose 상위 is filtered out has its own row, or is among
- * `criteria` when it is a 완료 조건.
+ * The rows of the list by due group. A 하위 태스크 with no 기한 goes in the
+ * group of its open 상위, to sit under it, and the due filter goes by that
+ * group too.
  */
 export function groupTasks<T extends Groupable>(
   tasks: readonly T[],
@@ -129,32 +158,33 @@ export function groupTasks<T extends Groupable>(
   filters: Filters,
   today: string,
 ): Grouped<T> {
-  const inView = tasks.filter(
+  const matching = tasks.filter(
     (t) =>
       inSegment(t.status, segment) &&
-      (filters.due === undefined || dueGroup(t.dueDate, today) === filters.due) &&
       (filters.note === undefined || (t.linkedNoteId ?? "none") === filters.note) &&
       (filters.project === undefined || (t.projectId ?? t.followedProjectId ?? "none") === filters.project) &&
       (filters.kind === undefined || (t.kind ?? "none") === filters.kind),
   );
-  const viewed = new Set(inView.map((t) => t._id));
-  const unfolded = inView
-    .filter((t) => t.parentId === undefined || !viewed.has(t.parentId))
+  const openById = new Map(matching.filter((t) => !isClosed(t.status)).map((t) => [t._id, t]));
+  const groupOf = (task: T): DueGroup => {
+    const parent =
+      !isClosed(task.status) && task.dueDate === undefined && task.parentId ? openById.get(task.parentId) : undefined;
+    return parent ? groupOf(parent) : dueGroup(task.dueDate, today);
+  };
+  const inView = matching
+    .filter((t) => filters.due === undefined || groupOf(t) === filters.due)
     .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? "") || a.sortOrder - b.sortOrder);
-
-  const byId = new Map(tasks.map((t) => [t._id, t]));
-  const criteria = unfolded.filter((t) => isCriterion(t, t.parentId && byId.get(t.parentId)));
-  const apart = new Set(criteria);
-  const rows = unfolded.filter((t) => !apart.has(t));
+  const rows = withRow(inView);
+  const nested = (some: readonly T[]) => nest(some.map((task) => ({ task })));
 
   const open = DUE_GROUPS.map(({ key, label }) => ({
     key,
     label,
-    tasks: rows.filter((t) => !isClosed(t.status) && dueGroup(t.dueDate, today) === key),
-  })).filter((g) => g.tasks.length > 0);
+    rows: nested(rows.filter((t) => !isClosed(t.status) && groupOf(t) === key)),
+  })).filter((g) => g.rows.length > 0);
 
-  const closed = segment === "all" || isClosed(segment) ? rows.filter((t) => isClosed(t.status)) : null;
-  return { open, closed, criteria };
+  const closed = segment === "all" || isClosed(segment) ? nested(rows.filter((t) => isClosed(t.status))) : null;
+  return { open, closed };
 }
 
 /** Narrowing on a 프로젝트's page; an absent key does not narrow. */
@@ -162,15 +192,12 @@ export interface ProjectFilters extends Pick<Filters, "kind"> {
   blocked?: true;
 }
 
-/**
- * The rows of a 프로젝트's page, in the order given. A 티켓 under another
- * has its own row here, unlike in `groupTasks`: the page lists every 번호.
- */
+/** The rows of a 프로젝트's page: in the order given, but a 하위 태스크 under its 상위. */
 export function projectRows<R extends { task: Groupable; blocked: boolean }>(
   rows: readonly R[],
   segment: Segment,
   filters: ProjectFilters,
-): { open: R[]; closed: R[] } {
+): { open: Nested<R>[]; closed: Nested<R>[] } {
   const inView = rows.filter(
     ({ task, blocked }) =>
       inSegment(task.status, segment) &&
@@ -178,8 +205,8 @@ export function projectRows<R extends { task: Groupable; blocked: boolean }>(
       (filters.blocked === undefined || blocked),
   );
   return {
-    open: inView.filter(({ task }) => !isClosed(task.status)),
-    closed: inView.filter(({ task }) => isClosed(task.status)),
+    open: nest(inView.filter(({ task }) => !isClosed(task.status))),
+    closed: nest(inView.filter(({ task }) => isClosed(task.status))),
   };
 }
 

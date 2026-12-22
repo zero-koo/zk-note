@@ -16,10 +16,13 @@ import { segmentsFor, type Segment } from "./task-groups";
 
 export function Segments({
   tasks,
+  total,
   chosen,
   onChoose,
 }: {
   tasks: readonly Pick<Doc<"tasks">, "status">[];
+  /** The number on 전체. */
+  total: number;
   chosen: Segment;
   onChoose: (segment: Segment) => void;
 }): ReactElement {
@@ -38,7 +41,7 @@ export function Segments({
           }`}
         >
           {label}
-          {key === "all" && <span className="text-[12px] font-normal tabular-nums text-subtle">{tasks.length}</span>}
+          {key === "all" && <span className="text-[12px] font-normal tabular-nums text-subtle">{total}</span>}
         </button>
       ))}
     </div>

@@ -15,7 +15,7 @@ import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
 import { FilterChip, FoldedGroup, RowGroup, Segments, ToggleChip } from "../tasks/list-controls";
 import { NewTaskInput } from "../tasks/NewTaskInput";
 import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
-import { newTask, projectRows, type ProjectFilters, type Segment } from "../tasks/task-groups";
+import { newTask, projectRows, type Nested, type ProjectFilters, type Segment } from "../tasks/task-groups";
 import { ProjectMenu } from "./ProjectMenu";
 
 type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
@@ -63,11 +63,12 @@ function ProjectBody({ page: { project, rows } }: { page: Page }): ReactElement 
     // A new 태스크 waits on nothing, so 막힘 would hide it.
     setFilters({ kind: filters.kind });
   };
-  const row = ({ task, blocked, progress }: Page["rows"][number]) => (
+  const row = ({ task, blocked, progress, depth }: Nested<Page["rows"][number]>) => (
     <TaskRow
       key={task._id}
       task={task}
       source={source(task)}
+      depth={depth}
       today={today}
       blocked={blocked}
       progress={progress ?? undefined}
@@ -107,7 +108,7 @@ function ProjectBody({ page: { project, rows } }: { page: Page }): ReactElement 
 
       {tasks.length > 0 && (
         <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
-          <Segments tasks={tasks} chosen={segment} onChoose={setSegment} />
+          <Segments tasks={tasks} total={tasks.length} chosen={segment} onChoose={setSegment} />
           <div className="flex flex-wrap gap-[8px]">
             <FilterChip
               icon="tag"
