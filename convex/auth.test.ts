@@ -16,7 +16,7 @@ import { convexTest } from "convex-test";
 import { describe, it, expect } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
-import { identityOf } from "./fixtures.test";
+import { identityOf, seedNote } from "./fixtures.test";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -47,5 +47,20 @@ describe("auth", () => {
       name: "Zero Koo",
       email: "zero@example.com",
     });
+  });
+
+  // GHSA-579h-4cfp-fh53: `signIn` is public, and the library used to delete
+  // whatever document the session half of a refused refresh token named.
+  it("signIn leaves a 노트 alone when its id is passed as a refresh token", async () => {
+    const t = convexTest(schema, modules);
+    const owner = await t.run(async (ctx) => await ctx.db.insert("users", {}));
+    const noteId = await seedNote(t, owner);
+
+    const result = await t.action(api.auth.signIn, {
+      refreshToken: `${noteId}|${noteId}`,
+    });
+
+    expect(result.tokens).toBeNull();
+    expect(await t.run(async (ctx) => await ctx.db.get(noteId))).not.toBeNull();
   });
 });
