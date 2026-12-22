@@ -1,7 +1,7 @@
 /**
- * The selected day on mobile, in a sheet over the grid's lower half (issue
- * #81). A drag down, Esc or a press outside closes it, except a press on
- * another day, which the open sheet turns to.
+ * The selected day while the right panel is not on screen, in a sheet over
+ * the grid's lower half (issues #81, #90). A drag down, Esc or a press outside
+ * closes it, except a press on another day, which the open sheet turns to.
  */
 import type { ReactElement } from "react";
 import { Drawer, DrawerContent } from "~/components/ui/drawer";
@@ -10,13 +10,22 @@ import { DayDetail } from "./DayDetail";
 const isDay = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest("[data-date]") !== null;
 
+/** Whether the 사용자 has moved on to something outside the sheet, such as the search palette. */
+const focusIsElsewhere = (): boolean => {
+  const focused = document.activeElement;
+  return focused !== null && focused !== document.body && focused.closest("[data-slot=drawer-content]") === null;
+};
+
 export function DaySheet({
   open,
   onOpenChange,
+  takeFocus,
   returnFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Whether opening moves the focus in. Left on the day, the arrows go on moving from it. */
+  takeFocus: boolean;
   returnFocus: () => HTMLElement | null;
 }): ReactElement {
   return (
@@ -29,7 +38,11 @@ export function DaySheet({
         if (!pressedDay) onOpenChange(next);
       }}
     >
-      <DrawerContent aria-label="선택한 날" finalFocus={returnFocus}>
+      <DrawerContent
+        aria-label="선택한 날"
+        initialFocus={takeFocus ? undefined : false}
+        finalFocus={() => !focusIsElsewhere() && returnFocus()}
+      >
         <DayDetail />
       </DrawerContent>
     </Drawer>
