@@ -9,7 +9,6 @@ import { checkboxes, planTaskSync, type Agreed, type KnownTask } from "../task-s
 import { detailCodec } from "../task-detail";
 import { Editor } from "@tiptap/core";
 import { noteExtensions } from "../extensions";
-import { toMarkdown } from "../markdown";
 import * as h from "./html";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
@@ -285,8 +284,9 @@ describe("checkbox ids", () => {
     });
     editor.chain().setTextSelection(end).splitListItem("taskItem").insertContent("새 할일").run();
 
-    const markdown = toMarkdown(editor.getJSON());
-    expect(markdown.match(/task:a/g)).toHaveLength(1);
-    expect(markdown).toMatch(/- \[ \] 새 할일\s*$/);
+    expect(checkboxes(editor.state.doc, () => "").map((c) => [c.taskId, c.title])).toEqual([
+      ["a", "장보기"],
+      [null, "새 할일"],
+    ]);
   });
 });

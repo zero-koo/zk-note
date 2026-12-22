@@ -1,24 +1,152 @@
 /**
- * A 노트 document written out as markdown, for `.md` export (#13). Markdown
- * is only ever written, never read back (ADR-0014). Each node type the
- * 노트 extensions add writes its own markdown (`addStorage().markdown`).
+ * A 노트 document written out as markdown, for `.md` export. Markdown is
+ * only ever written, never read back (ADR-0014), so nothing here carries an
+ * id. The 노트 extensions' own nodes write themselves
+ * (`addStorage().markdown`); `WRITERS` replaces what tiptap-markdown gets
+ * wrong for the nodes it knows.
+ *
+ * What is written has to read the same in GitHub, Obsidian and VS Code.
  */
 
-import { Editor, type JSONContent } from "@tiptap/core";
+import { Editor, getHTMLFromFragment, type JSONContent } from "@tiptap/core";
+import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Markdown } from "tiptap-markdown";
 import { noteExtensions } from "./extensions";
+import type { MarkdownSerializerState } from "./markdown-types";
+import { wikiLinkText } from "./wiki-link";
 
+type Writer = (state: MarkdownSerializerState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) => void;
+
+interface Serializer {
+  nodes: Record<string, Writer>;
+  serialize: (doc: ProseMirrorNode) => string;
+}
+
+/** Throws on a document the 노트 schema does not hold, rather than writing part of it. */
 export function toMarkdown(doc: JSONContent): string {
-  // html: true writes what markdown has no syntax for (a table cell of
-  // several lines, an underline) as HTML instead of dropping it.
-  const editor = new Editor({
-    extensions: [...noteExtensions(), Markdown.configure({ html: true })],
-    content: doc,
-  });
+  // html: true writes what markdown has no syntax for (an underline) as HTML
+  // instead of dropping it.
+  const editor = new Editor({ extensions: [...noteExtensions(), Markdown.configure({ html: true })] });
   try {
-    const { markdown } = editor.storage as unknown as { markdown: { getMarkdown: () => string } };
-    return markdown.getMarkdown();
+    const { serializer } = (editor.storage as unknown as { markdown: { serializer: Serializer } }).markdown;
+    const nodes = Object.entries({ ...serializer.nodes, ...WRITERS }).map(([name, write]) => [name, untrimmed(write)]);
+    // `nodes` is a getter on the serializer's class, so it is shadowed, not assigned.
+    const ours = Object.create(serializer, { nodes: { value: Object.fromEntries(nodes) } }) as Serializer;
+    return ours.serialize(editor.schema.nodeFromJSON(doc));
   } finally {
     editor.destroy();
   }
+}
+
+/**
+ * tiptap-markdown trims the spaces inside `**` once more after each node, at
+ * offsets that are stale by then: a line ending in bold lost its first
+ * characters. prosemirror-markdown has already placed them, so the list the
+ * trimming works from is kept empty.
+ */
+const untrimmed =
+  (write: Writer): Writer =>
+  (state, ...rest) => {
+    write(state, ...rest);
+    state.inlines = [];
+  };
+
+const WRITERS: Record<string, Writer> = {
+  paragraph(state, node) {
+    // Starts the block before its inline content is buffered. Otherwise the
+    // first write() in there (an image) puts the previous block's pending
+    // blank line into the buffer, in the middle of this paragraph.
+    state.write();
+    state.renderInline(node);
+    state.closeBlock(node);
+  },
+
+  text(state, node) {
+    const text = node.text ?? "";
+    if (state.inAutolink) state.text(text, false);
+    else state.text(text.replace(/&(?=#?\w+;)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"));
+  },
+
+  hardBreak(state, node, parent, index) {
+    // Not a line break in the source: the text after one would start a
+    // line, where `- ` or `# ` makes a list or a heading, and a heading or a
+    // table row cannot hold one. A break with nothing after it shows nothing.
+    for (let i = index + 1; i < parent.childCount; i++) {
+      if (parent.child(i).type !== node.type) return state.text("<br>", false);
+    }
+  },
+
+  codeBlock(state, node) {
+    const runs = node.textContent.match(/`{3,}/g) ?? [];
+    const fence = "`".repeat(Math.max(3, ...runs.map((run) => run.length + 1)));
+    state.write(`${fence}${String(node.attrs.language ?? "")}\n`);
+    state.text(node.textContent, false);
+    state.ensureNewLine();
+    state.write(fence);
+    state.closeBlock(node);
+  },
+
+  table(state, node) {
+    if (fitsPipes(node)) writePipeTable(state, node);
+    else state.write(tableHtml(node));
+    state.closeBlock(node);
+  },
+};
+
+/** Whether a table has one header row on top and one line of text in every cell, all that `|` syntax can say. */
+function fitsPipes(table: ProseMirrorNode): boolean {
+  return table.children.every((row, i) =>
+    row.children.every(
+      (cell) =>
+        cell.type.name === (i === 0 ? "tableHeader" : "tableCell") &&
+        cell.attrs.colspan === 1 &&
+        cell.attrs.rowspan === 1 &&
+        cell.childCount === 1 &&
+        cell.child(0).type.name === "paragraph",
+    ),
+  );
+}
+
+function writePipeTable(state: MarkdownSerializerState, table: ProseMirrorNode): void {
+  table.children.forEach((row, i) => {
+    state.write("|");
+    for (const cell of row.children) {
+      state.write(" ");
+      const start = state.out.length;
+      state.renderInline(cell.child(0));
+      // Every `|`, in code and URLs too: a row is split into cells before
+      // anything in them is read.
+      state.out = state.out.slice(0, start) + state.out.slice(start).replace(/\|/g, "\\|");
+      state.write(" |");
+    }
+    state.ensureNewLine();
+    if (i === 0) {
+      state.write(`|${" --- |".repeat(row.childCount)}`);
+      state.ensureNewLine();
+    }
+  });
+}
+
+/** A table as HTML on one line, for cells that hold more than a line of text. */
+function tableHtml(table: ProseMirrorNode): string {
+  const { schema } = table.type;
+  const html = getHTMLFromFragment(Fragment.from(schema.nodeFromJSON(plainForHtml(table.toJSON()))), schema);
+  // A blank line, which code can hold, would end the HTML block.
+  return html.replace(/\n/g, "&#10;");
+}
+
+/**
+ * Markdown is not read inside HTML, and GitHub drops `<input>`: a 노트 link
+ * becomes its text, and a checkbox a list item starting with `[x]` or `[ ]`.
+ */
+function plainForHtml(node: JSONContent): JSONContent {
+  if (node.type === "wikiLink") return { type: "text", text: wikiLinkText(node.attrs?.target), marks: node.marks };
+  const content = node.content?.map(plainForHtml);
+  if (node.type === "taskList") return { type: "bulletList", content };
+  if (node.type === "taskItem") {
+    const [line, ...detail] = content ?? [];
+    const box = { type: "text", text: node.attrs?.checked ? "[x] " : "[ ] " };
+    return { type: "listItem", content: [{ ...line, content: [box, ...(line?.content ?? [])] }, ...detail] };
+  }
+  return { ...node, content };
 }

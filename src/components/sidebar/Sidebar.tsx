@@ -11,7 +11,8 @@
  * if the OS file-drop handler ever swallows HTML drag events.
  *
  * 노트 body, editor and saving are the 노트 화면's business (issue #6); the
- * sidebar only creates a 노트, names it, files it, and navigates to it.
+ * sidebar only creates a 노트, names it, files it, saves it as `.md`, and
+ * navigates to it.
  */
 import {
   useState,
@@ -19,10 +20,11 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { parseDoc } from "../../../convex/noteDoc";
 import {
   buildTree,
   canMoveFolder,
@@ -39,9 +41,11 @@ import {
   ICON_BUTTON_SM,
   ROW_SELECTED,
 } from "~/components/layout/ui";
+import { useNoteExport } from "~/components/editor/use-note-export";
+import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { SectionHeader } from "./SectionHeader";
 
-export const NEW_NOTE_TITLE = "제목 없음";
+export { NEW_NOTE_TITLE };
 export const NEW_FOLDER_NAME = "새 폴더";
 
 type Item =
@@ -62,6 +66,8 @@ export function Sidebar(): ReactElement {
   const createNote = useMutation(api.notes.create);
   const renameNote = useMutation(api.notes.update);
   const moveNote = useMutation(api.notes.move);
+  const convex = useConvex();
+  const noteExport = useNoteExport();
   const navigate = useNavigate();
   const { noteId: activeNoteId } = useParams({ strict: false }) as {
     noteId?: string;
@@ -142,6 +148,18 @@ export function Sidebar(): ReactElement {
     await run(removeFolder({ folderId: id }));
   };
 
+  const onExport = async (noteId: Id<"notes">) => {
+    await run(
+      noteExport.run(async () => {
+        const [note, body] = await Promise.all([
+          convex.query(api.notes.get, { noteId }),
+          convex.query(api.notes.getBody, { noteId }),
+        ]);
+        return { title: note.title, doc: parseDoc(body.doc) };
+      }),
+    );
+  };
+
   if (data === undefined) {
     return (
       <nav aria-label="폴더 트리" className="px-[16px] py-[8px] text-subtle">
@@ -160,6 +178,7 @@ export function Sidebar(): ReactElement {
     moving,
     deleting,
     collapsed,
+    exporting: noteExport.exporting,
     setEditing,
     setMoving,
     setDeleting,
@@ -169,6 +188,7 @@ export function Sidebar(): ReactElement {
     onRename,
     onMove,
     onRemove,
+    onExport,
   };
 
   return (
@@ -207,6 +227,7 @@ type RowContext = {
   moving: Item | null;
   deleting: Id<"folders"> | null;
   collapsed: ReadonlySet<string>;
+  exporting: boolean;
   setEditing: (item: Item | null) => void;
   setMoving: (item: Item | null) => void;
   setDeleting: (id: Id<"folders"> | null) => void;
@@ -216,6 +237,7 @@ type RowContext = {
   onRename: (item: Item, value: string) => Promise<void>;
   onMove: (item: Item, target: Id<"folders"> | undefined) => Promise<void>;
   onRemove: (id: Id<"folders">) => Promise<void>;
+  onExport: (id: Id<"notes">) => Promise<void>;
 };
 
 function Level({
@@ -400,6 +422,12 @@ function NoteRow({
             onClick={() => ctx.setEditing(item)}
           />
           <IconButton label={`${title} 이동`} icon="move" onClick={() => ctx.setMoving(item)} />
+          <IconButton
+            label={`${title} 내보내기`}
+            icon="download"
+            disabled={ctx.exporting}
+            onClick={() => void ctx.onExport(note._id)}
+          />
         </RowActions>
       </Row>
       {sameItem(ctx.moving, item) && (
@@ -454,10 +482,12 @@ function RowActions({ children }: { children: ReactNode }): ReactElement {
 function IconButton({
   label,
   icon,
+  disabled = false,
   onClick,
 }: {
   label: string;
   icon: IconName;
+  disabled?: boolean;
   onClick: () => void;
 }): ReactElement {
   return (
@@ -465,8 +495,9 @@ function IconButton({
       type="button"
       aria-label={label}
       title={label}
+      disabled={disabled}
       onClick={onClick}
-      className={ICON_BUTTON_SM}
+      className={`${ICON_BUTTON_SM} disabled:opacity-50`}
     >
       <Icon name={icon} size={14} />
     </button>
