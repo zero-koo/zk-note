@@ -47,6 +47,11 @@ import { useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { useDrafts } from "../drafts/DraftsProvider";
+import { Icon } from "../layout/icons";
+import { ICON_BUTTON } from "../layout/ui";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
+import { NEW_NOTE_TITLE } from "~/lib/note-title";
+import { useNoteExport } from "./use-note-export";
 
 interface LinkRefs {
   ids: string[];
@@ -109,6 +114,8 @@ function LoadedNoteEditor({
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
+  const noteExport = useNoteExport();
+  const [exportFailed, setExportFailed] = useState(false);
   const [status, setStatus] = useState<AutosaveStatus>("saved");
   // Read outside renders: whether a body from elsewhere may replace this one.
   const statusRef = useRef(status);
@@ -298,6 +305,20 @@ function LoadedNoteEditor({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [autosave]);
 
+  /** The 노트 as it stands on screen, edits not saved yet included. */
+  const onExport = async () => {
+    if (!editor) return;
+    setExportFailed(false);
+    try {
+      await noteExport.run(() => ({
+        title: autosave.unsaved()?.title ?? note.title,
+        doc: editor.getJSON() as DocNode,
+      }));
+    } catch {
+      setExportFailed(true);
+    }
+  };
+
   return (
     <article className="flex flex-col gap-4">
       <header className="flex items-center gap-3">
@@ -305,12 +326,23 @@ function LoadedNoteEditor({
           aria-label="노트 제목"
           className="min-w-0 flex-1 bg-transparent text-2xl font-bold outline-none mobile:text-[26px]"
           defaultValue={note.title}
-          placeholder="제목 없음"
+          placeholder={NEW_NOTE_TITLE}
           onChange={(e) => autosave.change({ title: e.target.value })}
         />
         <span role="status" className="shrink-0 text-sm text-muted">
           {tooLarge && status !== "saved" ? TOO_LARGE_LABEL : STATUS_LABEL[status]}
         </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label="노트 메뉴" title="노트 메뉴" className={ICON_BUTTON}>
+            <Icon name="more" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem disabled={!editor || noteExport.exporting} onClick={() => void onExport()}>
+              <Icon name="download" size={14} className="text-muted" />
+              마크다운으로 내보내기
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </header>
       {copyId !== null && (
         <p role="alert" className="text-sm">
@@ -323,6 +355,11 @@ function LoadedNoteEditor({
       {uploadFailed !== null && (
         <p role="alert" className="text-sm text-danger">
           {uploadFailed} 을(를) 올리지 못했습니다. 연결을 확인한 뒤 다시 넣어 주세요.
+        </p>
+      )}
+      {exportFailed && (
+        <p role="alert" className="text-sm text-danger">
+          노트를 내보내지 못했습니다. 연결을 확인한 뒤 다시 해 주세요.
         </p>
       )}
       <NoteLinksContext.Provider value={links}>

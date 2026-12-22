@@ -6,7 +6,7 @@
  * `convex/react`, the auth actions and the router are external boundaries and
  * are mocked; the sidebar's own tree behaviour is tested in sidebar.test.tsx.
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
 import React from "react";
 import { useMutation, useQuery } from "convex/react";
@@ -14,6 +14,7 @@ import { getFunctionName } from "convex/server";
 import { AppShell, PANEL_KEY, SIDEBAR_KEY } from "../AppShell";
 import { draftsWrapper } from "../../drafts/testing";
 import { mutationOf } from "~/test-mutation";
+import { PlatformProvider, getPlatform } from "~/lib/platform";
 import { setViewportWidth } from "~/test-viewport";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -69,6 +70,9 @@ const DATA: Record<string, unknown> = {
   "search:palette": { notes: [{ _id: "n-plan", title: "계획", place: "프로젝트", excerpt: null }], tasks: [] },
 };
 
+// Resolved up front, so the provider shows its children on the first render.
+beforeAll(async () => void (await getPlatform()));
+
 beforeEach(() => {
   pathname = "/notes/n-plan";
   window.localStorage.clear();
@@ -83,12 +87,19 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const Drafts = draftsWrapper();
+const Providers = ({ children }: { children: React.ReactNode }) => (
+  <PlatformProvider>
+    <Drafts>{children}</Drafts>
+  </PlatformProvider>
+);
+
 const shell = () =>
   render(
     <AppShell>
       <p>에디터</p>
     </AppShell>,
-    { wrapper: draftsWrapper() },
+    { wrapper: Providers },
   );
 
 const sidebar = () => screen.queryByRole("complementary", { name: "사이드바" });
@@ -317,7 +328,7 @@ describe("AppShell at 760px and below", () => {
       <AppShell>
         <Page />
       </AppShell>,
-      { wrapper: draftsWrapper() },
+      { wrapper: Providers },
     );
     expect(tabs()).not.toBeNull();
 

@@ -3,7 +3,7 @@
  * with an id is stored as that id and its place, and the 태스크's title,
  * done-ness and detail live on the 태스크 only. `stripTasks` makes a
  * document into that stored form; `fillTasks` puts the 태스크 back in,
- * for whatever reads a stored document without an editor (export, #13).
+ * for whatever reads a stored document without an editor (export).
  *
  * A 태스크's detail (`tasks.detail`) is stored the same way: the JSON of
  * its blocks, a checkbox under it a reference too.
@@ -39,6 +39,9 @@ export function stripTasks(node: DocNode, { keepUnfilled = false } = {}): DocNod
   return strip(node);
 }
 
+/** A checkbox no open editor has shown its 태스크 on yet. */
+const isUnfilled = (node: DocNode) => node.type === "taskItem" && node.attrs?.filled !== true;
+
 /** A 태스크 as `fillTasks` shows it. `detail` is `tasks.detail` as stored. */
 export interface TaskContent {
   title: string;
@@ -50,26 +53,43 @@ export interface TaskContent {
  * `doc` with every referenced 태스크 shown: its title on the checkbox's
  * line, its done-ness on the box, its detail under it, filled the same way.
  * A reference to a 태스크 `tasks` does not have stays an empty checkbox. A
- * 태스크 inside its own detail is not opened again.
+ * 태스크 inside its own detail is not opened again. A checkbox an open editor
+ * already filled keeps what it shows, which may be an edit not sent yet.
+ *
+ * A 태스크 whose detail was never set shows what is under its checkbox, the
+ * only copy of it (`stripTasks`).
  */
 export function fillTasks(doc: DocNode, tasks: ReadonlyMap<string, TaskContent>): DocNode {
   const fill = (node: DocNode, open: ReadonlySet<string>): DocNode => {
     const taskId = node.type === "taskItem" ? node.attrs?.taskId : undefined;
-    const task = typeof taskId === "string" ? tasks.get(taskId) : undefined;
-    if (typeof taskId === "string" && task && !open.has(taskId)) {
-      const inside = new Set(open).add(taskId);
+    const inside = typeof taskId === "string" ? new Set(open).add(taskId) : open;
+    const task = typeof taskId === "string" && !open.has(taskId) ? tasks.get(taskId) : undefined;
+    if (task && isUnfilled(node)) {
+      const detail = task.detail === undefined ? node.content?.slice(1) : parseDetail(task.detail).content;
       return {
         type: "taskItem",
         attrs: { ...node.attrs, checked: task.done },
         content: [
           { type: "paragraph", ...(task.title ? { content: [{ type: "text", text: task.title }] } : {}) },
-          ...(parseDetail(task.detail ?? "").content ?? []).map((block) => fill(block, inside)),
+          ...(detail ?? []).map((block) => fill(block, inside)),
         ],
       };
     }
-    return node.content ? { ...node, content: node.content.map((child) => fill(child, open)) } : node;
+    return node.content ? { ...node, content: node.content.map((child) => fill(child, inside)) } : node;
   };
   return fill(doc, new Set());
+}
+
+/** The 태스크 ids of the checkboxes in `doc` that do not show their 태스크 yet, without repeats. */
+export function unfilledTaskIds(doc: DocNode): string[] {
+  const ids = new Set<string>();
+  const walk = (node: DocNode) => {
+    const taskId = isUnfilled(node) ? node.attrs?.taskId : undefined;
+    if (typeof taskId === "string") ids.add(taskId);
+    node.content?.forEach(walk);
+  };
+  walk(doc);
+  return [...ids];
 }
 
 /**

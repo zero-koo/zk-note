@@ -4,11 +4,7 @@
  * at; the editor shows the target's current title, and the stored name is
  * the stand-in for a target that is gone.
  *
- * Export writes a link as markdown, with the id hidden after it the way a
- * 태스크 carries its id:
- *
- *   [[회의록]]<!-- note:k57abc -->   linked to a 노트
- *   [[회의록]]                       written by hand, not linked yet
+ * Export writes a link as `[[회의록]]`, without the id (ADR-0014).
  */
 
 import { Node, mergeAttributes, nodeInputRule, type Editor } from "@tiptap/core";
@@ -37,6 +33,9 @@ export interface LinkCandidate {
 export function linkName(title: string): string {
   return title.replace(/[[\]\r\n]/g, "");
 }
+
+/** A link as text, as the editor shows it and export writes it. */
+export const wikiLinkText = (target: string): string => `[[${linkName(target)}]]`;
 
 export interface WikiLinkOptions {
   /** How a link is drawn in the editor. Absent in headless use (tests). */
@@ -81,7 +80,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
     return [
       "span",
       mergeAttributes(HTMLAttributes, { "data-wiki-link": "", class: "wiki-link" }),
-      `[[${node.attrs.target}]]`,
+      wikiLinkText(node.attrs.target),
     ];
   },
 
@@ -120,13 +119,14 @@ export const WikiLink = Node.create<WikiLinkOptions>({
   addStorage() {
     return {
       markdown: {
-        serialize(state: MarkdownSerializerState, node: ProseMirrorNode) {
-          const { target, noteId } = node.attrs as WikiLinkAttrs;
-          // text(…, false), not write(): inside a paragraph the serializer
-          // buffers inline output, and write() flushes the previous block's
-          // pending blank line into that buffer — the break would land in
-          // front of this link instead of before the paragraph.
-          state.text(`[[${linkName(target)}]]${noteId ? `<!-- note:${noteId} -->` : ""}`, false);
+        serialize(state: MarkdownSerializerState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) {
+          // Only what would be read as a tag, and vanish, is escaped: more
+          // would change the name Obsidian looks for.
+          const link = wikiLinkText((node.attrs as WikiLinkAttrs).target).replace(/<(?=[a-z/!?])/gi, "&lt;");
+          state.text(link, false);
+          // `[[회의록]](어제)` would read as a link to "어제".
+          const next = parent.maybeChild(index + 1);
+          if (next?.marks.length === 0 && next.text?.startsWith("(")) state.text("\\", false);
         },
       },
     };

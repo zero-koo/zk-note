@@ -8,16 +8,17 @@
  * paragraphs: `note()` turns one into the stored document. What is saved is
  * read back as markdown for readability (`savedContent()`). A stored 노트
  * holds its checkboxes as references (ADR-0014), so the markdown of a saved
- * checkbox has no title.
+ * checkbox has no title. Markdown carries no ids, so those are read from the
+ * document.
  */
-import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, type Mock, type MockInstance } from "vitest";
 import { render as renderBare, screen, cleanup, act, fireEvent } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { draftsWrapper } from "../../drafts/testing";
-import { createDraftBook, memoryDraftStorage } from "~/lib/drafts/book";
+import { createDraftBook, memoryDraftStorage, type DraftBook } from "~/lib/drafts/book";
 import React from "react";
 import type { Editor } from "@tiptap/core";
-import { useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { NoteEditor } from "../NoteEditor";
@@ -27,15 +28,21 @@ import * as h from "~/lib/editor/__tests__/html";
 import { detailCodec } from "~/lib/editor/task-detail";
 import type { DocNode } from "../../../../convex/noteDoc";
 import { Editor as HeadlessEditor } from "@tiptap/core";
-import { PlatformProvider } from "~/lib/platform";
+import { PlatformProvider, getPlatform, type PlatformAdapter } from "~/lib/platform";
 import { mutationOf } from "~/test-mutation";
 
-const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper() });
+const render = (ui: ReactElement, book?: DraftBook) => {
+  const Drafts = draftsWrapper(book);
+  return renderBare(ui, { wrapper: ({ children }) => <PlatformProvider><Drafts>{children}</Drafts></PlatformProvider> });
+};
+// Resolved up front, so the provider shows its children on the first render.
+beforeAll(async () => void (await getPlatform()));
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
   useMutation: vi.fn(),
+  useConvex: vi.fn(),
 }));
 
 const NOTE_ID = "note1" as Id<"notes">;
@@ -95,6 +102,26 @@ function savedTasks(): DocNode[] {
   const found: DocNode[] = [];
   const walk = (node: DocNode) => {
     if (node.type === "taskItem") found.push(node);
+    node.content?.forEach(walk);
+  };
+  walk(JSON.parse(saveBody.mock.calls.at(-1)?.[0].doc ?? '{"type":"doc"}'));
+  return found;
+}
+
+/** The 태스크 id of every checkbox in the open editor, in order. */
+function shownTaskIds(editor: Editor): (string | null)[] {
+  const ids: (string | null)[] = [];
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === "taskItem") ids.push(node.attrs.taskId);
+  });
+  return ids;
+}
+
+/** The 노트 links in the last body saved. */
+function savedLinks(): DocNode["attrs"][] {
+  const found: DocNode["attrs"][] = [];
+  const walk = (node: DocNode) => {
+    if (node.type === "wikiLink") found.push(node.attrs);
     node.content?.forEach(walk);
   };
   walk(JSON.parse(saveBody.mock.calls.at(-1)?.[0].doc ?? '{"type":"doc"}'));
@@ -225,6 +252,11 @@ function serve(served: Served | undefined, backend: Backend = {}) {
         throw new Error(`unexpected query ${getFunctionName(ref)}`);
     }
   }) as never);
+  // A one-shot query is answered from the same backend.
+  const answer = vi.mocked(useQuery).getMockImplementation()!;
+  vi.mocked(useConvex).mockReturnValue({
+    query: async (ref: never, args: never) => answer(ref, args),
+  } as never);
 }
 
 /** TipTap hangs the editor instance on its root element. */
@@ -495,7 +527,8 @@ describe("다른 곳에서 저장한 본문 (ADR-0014)", () => {
 
     expect(editor.getText()).toContain("다른 기기가 바꾼 줄");
     expect(root.querySelector("li[data-task-unfilled]")).toBeNull();
-    expect(toMarkdown(editor.getJSON()).match(/- \[x\] 장보기 <!-- task:abc123 -->\n\n\s+우유/g)).toHaveLength(2);
+    expect(toMarkdown(editor.getJSON()).match(/- \[x\] 장보기\n\n\s+우유/g)).toHaveLength(2);
+    expect(shownTaskIds(editor)).toEqual(["abc123", "abc123"]);
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(saveBody).not.toHaveBeenCalled();
     expect(renameTask).not.toHaveBeenCalled();
@@ -633,7 +666,8 @@ describe("참조만 남기기 전에 저장된 노트 (ADR-0014)", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     // A 태스크 whose detail was never set takes this when the 노트 next opens (ADR-0012).
-    expect(savedContent()).toMatch(/^- \[ \] 장보기 <!-- task:abc123 -->\n\n\s+예전 메모\n+추가/);
+    expect(savedContent()).toMatch(/^- \[ \] 장보기\n\n\s+예전 메모\n+추가/);
+    expect(savedTasks()[0].attrs?.taskId).toBe("abc123");
   });
 });
 
@@ -660,7 +694,7 @@ describe("미동기 편집의 임시 저장 (ADR-0015)", () => {
         }),
     );
     serve(note("첫 줄"));
-    renderBare(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />, { wrapper: draftsWrapper(book) });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />, book);
     const editor = await editorInstance();
 
     typeAtEnd(editor, "오프라인 편집");
@@ -687,7 +721,7 @@ describe("미동기 편집의 임시 저장 (ADR-0015)", () => {
     const storage = memoryDraftStorage();
     const book = createDraftBook(storage, "user");
     serve(note("첫 줄"));
-    renderBare(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />, { wrapper: draftsWrapper(book) });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />, book);
     const editor = await editorInstance();
 
     typeAtEnd(editor, "하나");
@@ -708,7 +742,7 @@ describe("미동기 편집의 임시 저장 (ADR-0015)", () => {
     const book = createDraftBook(storage, "user");
     update.mockImplementationOnce(() => new Promise(() => {}));
     serve(note("첫 줄"));
-    renderBare(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />, { wrapper: draftsWrapper(book) });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />, book);
     await editorInstance();
 
     fireEvent.change(screen.getByLabelText("노트 제목"), { target: { value: "새 제목" } });
@@ -748,7 +782,8 @@ describe("노트 링크", () => {
     });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(savedContent()).toContain("[[새 이름]]<!-- note:a1 --> 참고");
+    expect(savedContent()).toContain("[[새 이름]] 참고");
+    expect(savedLinks()).toEqual([{ target: "새 이름", noteId: "a1" }]);
   });
 
   it("marks a link to a deleted 노트 as broken and does not follow it", async () => {
@@ -790,7 +825,11 @@ describe("노트 링크", () => {
     expect(openNote).toHaveBeenCalledWith("h1");
 
     await act(() => vi.advanceTimersByTimeAsync(500));
-    expect(savedContent()?.trimEnd()).toBe("[[안녕하세요]]<!-- note:h1 --> 와 [[없는 노트]]");
+    expect(savedContent()?.trimEnd()).toBe("[[안녕하세요]] 와 [[없는 노트]]");
+    expect(savedLinks()).toEqual([
+      { target: "안녕하세요", noteId: "h1" },
+      { target: "없는 노트", noteId: null },
+    ]);
   });
 
   it("opens a picker on [[ and links the chosen 노트 by id", async () => {
@@ -817,7 +856,8 @@ describe("노트 링크", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(screen.queryByRole("listbox")).toBeNull();
-    expect(savedContent()?.trimEnd()).toBe("참고 [[회의록]]<!-- note:b2 -->");
+    expect(savedContent()?.trimEnd()).toBe("참고 [[회의록]]");
+    expect(savedLinks()).toEqual([{ target: "회의록", noteId: "b2" }]);
   });
 
   it("moves through the picker with the arrow keys and links with Enter", async () => {
@@ -844,7 +884,8 @@ describe("노트 링크", () => {
     fireEvent.keyDown(body, { key: "Enter" });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(savedContent()?.trimEnd()).toBe("[[나]]<!-- note:b2 -->");
+    expect(savedContent()?.trimEnd()).toBe("[[나]]");
+    expect(savedLinks()).toEqual([{ target: "나", noteId: "b2" }]);
   });
 
   it("turns a fully typed [[name]] into an unlinked link instead of escaped text", async () => {
@@ -932,7 +973,8 @@ describe("슬래시 메뉴", () => {
 
     expect(openDaily).toHaveBeenCalledWith({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
     const date = openDaily.mock.calls[0][0].date;
-    expect(savedContent()?.trimEnd()).toBe(`[[${date}]]<!-- note:daily1 -->`);
+    expect(savedContent()?.trimEnd()).toBe(`[[${date}]]`);
+    expect(savedLinks()).toEqual([{ target: date, noteId: "daily1" }]);
   });
 
   it("puts the 데일리 노트 link where / was typed, even when the 노트 changed while waiting", async () => {
@@ -949,7 +991,8 @@ describe("슬래시 메뉴", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     const date = openDaily.mock.calls[0][0].date;
-    expect(savedContent()?.trimEnd()).toBe(`위에 쓴 줄\n\n[[${date}]]<!-- note:daily1 -->`);
+    expect(savedContent()?.trimEnd()).toBe(`위에 쓴 줄\n\n[[${date}]]`);
+    expect(savedLinks()).toEqual([{ target: date, noteId: "daily1" }]);
   });
 
   it("hands 노트 링크 over to the [[ picker", async () => {
@@ -1327,7 +1370,7 @@ describe("태스크", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(toMarkdown((await editorInstance()).getJSON())).toMatch(
-      /- \[ \] 장보기 <!-- task:abc123 -->\n\n\s+우유와 \*\*빵\*\*/,
+      /- \[ \] 장보기\n\n\s+우유와 \*\*빵\*\*/,
     );
     expect(saveBody).not.toHaveBeenCalled();
   });
@@ -1347,7 +1390,8 @@ describe("태스크", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detail: detailOf("우유") });
-    expect(toMarkdown(editor.getJSON()).match(/<!-- task:abc123 -->\n\n\s+우유/g)).toHaveLength(2);
+    expect(toMarkdown(editor.getJSON()).match(/- \[ \] 장보기\n\n\s+우유/g)).toHaveLength(2);
+    expect(shownTaskIds(editor)).toEqual(["abc123", "abc123"]);
     expect(saveBody).not.toHaveBeenCalled();
   });
 
@@ -1373,7 +1417,8 @@ describe("태스크", () => {
     });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(toMarkdown(editor.getJSON()).trimEnd()).toBe("- [ ] 장보기 <!-- task:abc123 -->");
+    expect(toMarkdown(editor.getJSON()).trimEnd()).toBe("- [ ] 장보기");
+    expect(shownTaskIds(editor)).toEqual(["abc123"]);
   });
 
   describe("a 노트 holds only references to its 태스크 (ADR-0014)", () => {
@@ -1402,7 +1447,7 @@ describe("태스크", () => {
       expect(item(root).hasAttribute("data-task-unfilled")).toBe(false);
       expect(item(root).getAttribute("data-checked")).toBe("true");
       expect(toMarkdown((await editorInstance()).getJSON())).toMatch(
-        /^- \[x\] 장보기 <!-- task:abc123 -->\n\n\s+우유와 \*\*빵\*\*/,
+        /^- \[x\] 장보기\n\n\s+우유와 \*\*빵\*\*/,
       );
       await act(() => vi.advanceTimersByTimeAsync(1000));
       expect(saveBody).not.toHaveBeenCalled();
@@ -1422,8 +1467,9 @@ describe("태스크", () => {
       await act(() => vi.advanceTimersByTimeAsync(0));
 
       expect(toMarkdown(editor.getJSON())).toMatch(
-        /^- \[ \] 부모 <!-- task:p -->\n\n\s+- \[x\] 자식 <!-- task:c -->/,
+        /^- \[ \] 부모\n\n\s+- \[x\] 자식/,
       );
+      expect(shownTaskIds(editor)).toEqual(["p", "c"]);
     });
 
     it("keeps a sub-checkbox showing its 태스크 when the detail around it changes elsewhere", async () => {
@@ -1443,8 +1489,9 @@ describe("태스크", () => {
       await act(() => vi.advanceTimersByTimeAsync(1000));
 
       expect(toMarkdown(editor.getJSON())).toMatch(
-        /^- \[ \] 부모 <!-- task:p -->\n\n\s+메모\n\n\s+- \[x\] 자식 <!-- task:c -->/,
+        /^- \[ \] 부모\n\n\s+메모\n\n\s+- \[x\] 자식/,
       );
+      expect(shownTaskIds(editor)).toEqual(["p", "c"]);
       expect(setTaskStatus).not.toHaveBeenCalled();
       expect(renameTask).not.toHaveBeenCalled();
     });
@@ -1543,8 +1590,9 @@ describe("태스크", () => {
       });
 
       expect(toMarkdown(editor.getJSON())).toMatch(
-        /^- \[ \] 장보기 <!-- task:abc123 -->\n\n\s+우유와 빵\n\n- \[ \] 빨래/,
+        /^- \[ \] 장보기\n\n\s+우유와 빵\n\n- \[ \] 빨래/,
       );
+      expect(shownTaskIds(editor)).toEqual(["abc123", null]);
     });
 
     it("splits a folded checkbox's line without moving its detail", async () => {
@@ -1560,8 +1608,9 @@ describe("태스크", () => {
       fireEvent.keyDown(editor.view.dom, { key: "Enter" });
 
       expect(toMarkdown(editor.getJSON())).toMatch(
-        /^- \[ \] 장보 <!-- task:abc123 -->\n\n\s+우유와 빵\n\n- \[ \] 기/,
+        /^- \[ \] 장보\n\n\s+우유와 빵\n\n- \[ \] 기/,
       );
+      expect(shownTaskIds(editor)).toEqual(["abc123", null]);
     });
 
     it("shows the 태스크 unfolded again when folding could not be sent", async () => {
@@ -1602,7 +1651,7 @@ describe("태스크", () => {
       await act(() => vi.advanceTimersByTimeAsync(500));
 
       expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detail: detailOf("우유") });
-      expect(toMarkdown(editor.getJSON())).toMatch(/<!-- task:abc123 -->\n\n\s+우유/);
+      expect(toMarkdown(editor.getJSON())).toMatch(/- \[ \] 장보기\n\n\s+우유/);
     });
   });
 });
@@ -1859,13 +1908,6 @@ describe("첨부 (issue #10)", () => {
   const IMAGE_FILE = { fileName: "스크린샷.png", mimeType: "image/png", size: 2048, url: "https://files.example/img" };
   const PDF_FILE = { fileName: "회의록.pdf", mimeType: "application/pdf", size: 3 * 1024 * 1024, url: "https://files.example/pdf" };
   const block = (id: string) => `<div data-attachment-id="${id}"></div>`;
-  const renderWithPlatform = () =>
-    renderBare(
-      <PlatformProvider>
-        <NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />
-      </PlatformProvider>,
-      { wrapper: draftsWrapper() },
-    );
   const savedAttachmentIds = () =>
     (JSON.parse(saveBody.mock.calls.at(-1)?.[0].doc).content as DocNode[])
       .filter((b) => b.type === "attachment")
@@ -1875,7 +1917,7 @@ describe("첨부 (issue #10)", () => {
     serve(note(`<p>위</p>${block("img1")}${block("pdf1")}${block("gone")}`), {
       attachments: { img1: IMAGE_FILE, pdf1: PDF_FILE },
     });
-    renderWithPlatform();
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
     const image = (await screen.findByAltText("스크린샷.png")) as HTMLImageElement;
     expect(image.src).toBe("https://files.example/img");
@@ -1886,7 +1928,7 @@ describe("첨부 (issue #10)", () => {
 
   it("deletes the 첨부 block from its menu, saves the body without it, and brings it back whole on undo", async () => {
     serve(note(`<p>위</p>${block("pdf1")}`), { attachments: { pdf1: PDF_FILE } });
-    renderWithPlatform();
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await screen.findByText("회의록.pdf");
 
     fireEvent.click(screen.getByRole("button", { name: "첨부 메뉴" }));
@@ -1906,7 +1948,7 @@ describe("첨부 (issue #10)", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ storageId: "st1" })));
     vi.stubGlobal("fetch", fetchMock);
     serve(note("<p></p>"), { attachments: { "att-new": IMAGE_FILE } });
-    renderWithPlatform();
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const root = await screen.findByLabelText("노트 본문");
 
     const files = new DataTransfer();
@@ -1933,7 +1975,7 @@ describe("첨부 (issue #10)", () => {
   it("says which file could not be uploaded", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 500 })));
     serve(note("<p></p>"));
-    renderWithPlatform();
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const root = await screen.findByLabelText("노트 본문");
 
     const files = new DataTransfer();
@@ -1943,5 +1985,68 @@ describe("첨부 (issue #10)", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("자료.zip");
     expect(createAttachment).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("마크다운으로 내보내기", () => {
+  let saveFile: MockInstance<PlatformAdapter["saveFile"]>;
+  beforeEach(async () => {
+    saveFile = vi.spyOn(await getPlatform(), "saveFile").mockResolvedValue();
+  });
+  afterEach(() => saveFile.mockRestore());
+
+  async function chooseExport() {
+    fireEvent.click(screen.getByRole("button", { name: "노트 메뉴" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "마크다운으로 내보내기" }));
+  }
+
+  it("saves what is on screen, with a title, text and checkbox not saved yet", async () => {
+    // Nothing typed here reaches the backend.
+    for (const save of [update, saveBody, renameTask]) save.mockReturnValue(new Promise(() => {}));
+    serve(note(h.tasks(h.task("장보기", { id: "abc123" }))));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    fireEvent.change(screen.getByLabelText("노트 제목"), { target: { value: "고친 제목" } });
+    act(() => {
+      editor.commands.insertContentAt(editor.state.doc.content.size, "<p>방금 쓴 줄</p>");
+      editor.commands.insertContentAt(3 + "장보기".length, " 목록");
+    });
+    await chooseExport();
+
+    await vi.waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+    const [name, blob] = saveFile.mock.calls[0];
+    expect(name).toBe("고친 제목.md");
+    expect(await blob.text()).toMatch(/^- \[ \] 장보기 목록\n+방금 쓴 줄\n$/);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says so when the file could not be saved, until the next try works", async () => {
+    saveFile.mockRejectedValueOnce(new Error("disk full"));
+    serve(note("첫 줄"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+
+    await chooseExport();
+    expect((await screen.findByRole("alert")).textContent).toContain("내보내지 못했습니다");
+
+    await chooseExport();
+    await vi.waitFor(() => expect(saveFile).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("cannot be started again while the file is being saved", async () => {
+    saveFile.mockReturnValue(new Promise(() => {}));
+    serve(note("첫 줄"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+
+    await chooseExport();
+    await vi.waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+    await chooseExport();
+    await act(() => vi.advanceTimersByTimeAsync(100));
+
+    expect(saveFile).toHaveBeenCalledTimes(1);
   });
 });

@@ -7,7 +7,7 @@
  * backend's own rules (ownership, cycles, the delete policy) are tested
  * against convex-test in convex/*.test.ts, not here.
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from "vitest";
 import {
   render,
   screen,
@@ -17,15 +17,17 @@ import {
   within,
 } from "@testing-library/react";
 import React from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { PlatformProvider, getPlatform } from "~/lib/platform";
 import { Sidebar, NEW_FOLDER_NAME, NEW_NOTE_TITLE } from "../Sidebar";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
   useMutation: vi.fn(),
+  useConvex: vi.fn(),
 }));
 
 const navigate = vi.fn();
@@ -65,6 +67,9 @@ const DATA = {
 /** One mock per backend function, keyed by its "module:name". */
 let mutations: Record<string, ReturnType<typeof vi.fn>>;
 
+// Resolved up front, so the provider shows its children on the first render.
+beforeAll(async () => void (await getPlatform()));
+
 beforeEach(() => {
   mutations = {};
   vi.mocked(useQuery).mockReturnValue(DATA);
@@ -82,17 +87,18 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const show = () => render(<Sidebar />, { wrapper: PlatformProvider });
 const row = (name: string) => screen.getByRole("treeitem", { name });
 
 describe("Sidebar", () => {
   it("shows a loading state until the tree arrives", () => {
     vi.mocked(useQuery).mockReturnValue(undefined);
-    render(<Sidebar />);
+    show();
     expect(screen.getByText("불러오는 중…")).toBeTruthy();
   });
 
   it("draws 폴더 and 노트 as a hierarchy", () => {
-    render(<Sidebar />);
+    show();
 
     const work = row("업무");
     const proj = within(work).getByRole("treeitem", { name: "프로젝트" });
@@ -104,14 +110,14 @@ describe("Sidebar", () => {
   });
 
   it("links each 노트 to the 노트 화면", () => {
-    render(<Sidebar />);
+    show();
 
     const link = within(row("계획")).getByRole("link");
     expect(link.getAttribute("href")).toBe("/notes/n-plan");
   });
 
   it("collapses and expands a 폴더", () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "업무 접기" }));
     expect(screen.queryByRole("treeitem", { name: "프로젝트" })).toBeNull();
@@ -121,7 +127,7 @@ describe("Sidebar", () => {
   });
 
   it("creates a 노트 at root and opens it", async () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "새 노트" }));
 
@@ -138,7 +144,7 @@ describe("Sidebar", () => {
   });
 
   it("creates a 노트 inside a 폴더", async () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "개인에 새 노트" }));
 
@@ -149,7 +155,7 @@ describe("Sidebar", () => {
   });
 
   it("creates a sub-폴더 and puts it straight into rename", async () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "업무에 새 폴더" }));
 
@@ -162,7 +168,7 @@ describe("Sidebar", () => {
   });
 
   it("renames a 폴더 on Enter, trimming the name", async () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "개인 이름 변경" }));
     const input = screen.getByRole("textbox", { name: "새 이름" });
@@ -179,7 +185,7 @@ describe("Sidebar", () => {
   });
 
   it("renames a 노트's title", async () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "계획 이름 변경" }));
     const input = screen.getByRole("textbox", { name: "새 이름" });
@@ -195,7 +201,7 @@ describe("Sidebar", () => {
   });
 
   it("does not rename on Escape or to an empty name", () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "개인 이름 변경" }));
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
@@ -209,7 +215,7 @@ describe("Sidebar", () => {
   });
 
   it("moves a 노트 to another 폴더 through the picker", async () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "루트 노트 이동" }));
     fireEvent.change(screen.getByRole("combobox", { name: "이동할 위치" }), {
@@ -225,7 +231,7 @@ describe("Sidebar", () => {
   });
 
   it("moves a 노트 back to root", async () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "계획 이동" }));
     fireEvent.change(screen.getByRole("combobox", { name: "이동할 위치" }), {
@@ -241,7 +247,7 @@ describe("Sidebar", () => {
   });
 
   it("does not offer a 폴더 its own subtree as a destination", () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "업무 이동" }));
     const options = within(
@@ -252,7 +258,7 @@ describe("Sidebar", () => {
   });
 
   it("moves a 폴더 into another 폴더", async () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "개인 이동" }));
     fireEvent.change(screen.getByRole("combobox", { name: "이동할 위치" }), {
@@ -268,7 +274,7 @@ describe("Sidebar", () => {
   });
 
   it("deletes a 폴더 only after confirming", async () => {
-    render(<Sidebar />);
+    show();
 
     fireEvent.click(screen.getByRole("button", { name: "업무 삭제" }));
     expect(mutations["folders:remove"]).not.toHaveBeenCalled();
@@ -282,7 +288,7 @@ describe("Sidebar", () => {
   });
 
   it("shows an error when the backend refuses a move", async () => {
-    render(<Sidebar />);
+    show();
     mutations["notes:move"] = vi.fn(async () => {
       throw new Error("Not found or not owned: folders");
     });
@@ -318,7 +324,7 @@ describe("Sidebar drag and drop", () => {
   }
 
   it("moves a dropped 노트 into the 폴더 it lands on", async () => {
-    render(<Sidebar />);
+    show();
 
     drag(row("루트 노트"), row("개인").querySelector("[draggable]")!);
 
@@ -331,10 +337,63 @@ describe("Sidebar drag and drop", () => {
   });
 
   it("ignores a 폴더 dropped into its own descendant", () => {
-    render(<Sidebar />);
+    show();
 
     drag(row("업무"), row("프로젝트").querySelector("[draggable]")!);
 
     expect(mutations["folders:move"]).not.toHaveBeenCalled();
+  });
+});
+
+describe("내보내기", () => {
+  const BODY = {
+    version: 3,
+    doc: JSON.stringify({
+      type: "doc",
+      content: [
+        { type: "taskList", content: [{ type: "taskItem", attrs: { taskId: "t1" }, content: [{ type: "paragraph" }] }] },
+      ],
+    }),
+  };
+
+  function serve(answers: Record<string, unknown>) {
+    vi.mocked(useConvex).mockReturnValue({
+      query: async (ref: never) => {
+        const name = getFunctionName(ref);
+        if (!(name in answers)) throw new Error(`cannot answer ${name}`);
+        return answers[name];
+      },
+    } as never);
+  }
+  const exportPlan = () => fireEvent.click(screen.getByRole("button", { name: "계획 내보내기" }));
+
+  it("saves the stored 노트 as .md without opening it", async () => {
+    const saveFile = vi.spyOn(await getPlatform(), "saveFile").mockResolvedValue();
+    serve({
+      "notes:get": { title: "계획" },
+      "notes:getBody": BODY,
+      "tasks:lookup": [{ taskId: "t1", task: { title: "다른 곳에서 바꾼 제목", status: "done" } }],
+    });
+    show();
+
+    exportPlan();
+
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+    const [name, blob] = saveFile.mock.calls[0];
+    expect(name).toBe("계획.md");
+    expect(await blob.text()).toBe("- [x] 다른 곳에서 바꾼 제목\n");
+    expect(navigate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says so when the 노트 could not be read, and saves nothing", async () => {
+    const saveFile = vi.spyOn(await getPlatform(), "saveFile").mockResolvedValue();
+    serve({ "notes:get": { title: "계획" } });
+    show();
+
+    exportPlan();
+
+    expect((await screen.findByRole("alert")).textContent).toBe("작업을 완료하지 못했습니다.");
+    expect(saveFile).not.toHaveBeenCalled();
   });
 });

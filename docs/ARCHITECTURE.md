@@ -159,8 +159,8 @@ zk-note/
 │   │   │   ├── types.ts           # PlatformAdapter 인터페이스
 │   │   │   ├── tauri.ts           # Tauri invoke 기반 구현 (deep link, 메뉴, 단축키, 향후 터미널)
 │   │   │   └── web.ts             # 웹/PWA 구현 (브라우저 API 또는 no-op)
-│   │   ├── markdown.ts            # TipTap ↔ Markdown 직렬화
-│   │   ├── export.ts              # .md 파일 Export (플랫폼별 분기)
+│   │   ├── editor/export-note.ts  # 노트 하나를 .md 로. 저장은 platform.saveFile
+│   │   ├── editor/markdown.ts     # 노트 문서 → 마크다운 (한 방향)
 │   │   └── utils.ts
 │   │
 │   └── styles/
@@ -664,10 +664,10 @@ TipTap (ProseMirror JSON)
   Image      → "![alt](convex-storage-url)"
 ````
 
-**Export 흐름**:
+**Export 흐름** (`zk-note#2`, ADR-0024):
 
 ```
-Convex content (마크다운) → HTML comment 제거 → .md 파일 다운로드
+노트 본문 (JSON) → 태스크·노트 링크·첨부를 지금 값으로 채움 → 마크다운 → platform.saveFile()
 ```
 
 ### 10.1 노트 저장 source of truth — 갈림길 (PoC에서 선결)

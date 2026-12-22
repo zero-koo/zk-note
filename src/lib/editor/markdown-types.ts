@@ -8,9 +8,16 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 export interface MarkdownSerializerState {
-  write: (content: string) => void;
+  /** What has been written so far. Inline content is added once its block is done. */
+  out: string;
+  /** tiptap-markdown's own: the emphasis marks it has yet to trim. */
+  inlines: unknown[];
+  /** Inside `<url>`, where nothing is escaped. */
+  inAutolink?: boolean;
+  write: (content?: string) => void;
   text: (text: string, escape?: boolean) => void;
   renderInline: (parent: ProseMirrorNode) => void;
-  render: (node: ProseMirrorNode, parent: ProseMirrorNode, index: number) => void;
+  renderContent: (parent: ProseMirrorNode) => void;
+  ensureNewLine: () => void;
   closeBlock: (node: ProseMirrorNode) => void;
 }

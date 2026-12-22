@@ -1,13 +1,7 @@
 /**
  * 태스크 checkbox in a 노트, carrying the id that ties it to its 태스크
- * document. Export writes the id as an HTML comment on the checkbox's line,
- * invisible in other markdown viewers:
- *
- *   - [ ] 장보기 <!-- task:abc123 -->
- *
- * The item writes its own first line, so the comment is placed while that
- * line is being written rather than spliced into the output afterwards
- * (ADR-0003 함정 4).
+ * document. Export writes it as a plain `- [ ] 장보기`, without the id
+ * (ADR-0014).
  */
 
 import { TaskItem } from "@tiptap/extension-list";
@@ -49,21 +43,7 @@ export const TaskNode = TaskItem.extend({
       markdown: {
         serialize(state: MarkdownSerializerState, node: ProseMirrorNode) {
           state.write(node.attrs.checked ? "[x] " : "[ ] ");
-          node.forEach((child, _offset, index) => {
-            // A TaskItem's content is `paragraph block*`, so the first child is
-            // the line the checkbox sits on. Writing it by hand — inline
-            // content, then the comment, then the block close — is what puts
-            // the comment on that line and nowhere else.
-            if (index === 0 && child.isTextblock) {
-              state.renderInline(child);
-              if (node.attrs.taskId) {
-                state.write(` <!-- task:${String(node.attrs.taskId)} -->`);
-              }
-              state.closeBlock(child);
-            } else {
-              state.render(child, node, index);
-            }
-          });
+          state.renderContent(node);
         },
       },
     };
