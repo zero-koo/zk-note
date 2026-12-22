@@ -14,7 +14,7 @@ import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
-import { useSendTask } from "../drafts/DraftsProvider";
+import { useDrafts, useSendTask } from "../drafts/DraftsProvider";
 import { AttachmentView } from "../editor/AttachmentView";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
 
@@ -49,6 +49,7 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
 }
 
 function useDetailSync(editor: Editor | null, taskId: Id<"tasks">, detail: string | undefined): void {
+  const drafts = useDrafts();
   const sendTask = useSendTask();
   // What this view last saw from the backend and last showed. Null until
   // the first plan, and again after a failed send: the 태스크 then wins.
@@ -58,8 +59,11 @@ function useDetailSync(editor: Editor | null, taskId: Id<"tasks">, detail: strin
   sync.current = (editor, closing) => {
     const codec = detailCodec(editor);
     const doc = codec.write(editor.state.doc.content);
+    // A detail reopened before its save lands is still the old one, and an
+    // edit made on that would overwrite the save.
+    const current = drafts.unsentDetail(taskId) ?? detail;
     // Read and written back, so it compares with what the editor holds.
-    const server = detail === undefined ? "" : codec.write(codec.read(detail));
+    const server = current === undefined ? "" : codec.write(codec.read(current));
     const prev = last.current;
     // On first sight the 태스크 wins, as in a 노트.
     const { shown, send } = prev
