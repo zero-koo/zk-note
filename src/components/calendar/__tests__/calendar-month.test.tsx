@@ -7,7 +7,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
-import { RightPanelShown } from "~/components/layout/right-panel";
+import { RightPanelShownContext } from "~/components/layout/right-panel";
 import { setViewportWidth } from "~/test-viewport";
 import { CalendarMonth } from "../CalendarMonth";
 import { DayDetail } from "../DayDetail";
@@ -198,18 +198,51 @@ describe("CalendarMonth at 760px and below", () => {
 
 describe("CalendarMonth beside the right panel", () => {
   const month = (panelShown: boolean) => (
-    <RightPanelShown value={panelShown}>
+    <RightPanelShownContext value={panelShown}>
       <CalendarMonth />
-    </RightPanelShown>
+    </RightPanelShownContext>
   );
 
-  it("shows the day pressed in a sheet while the panel is collapsed, and keeps the arrows on the grid", () => {
+  it("shows the day pressed in a sheet while the panel is collapsed, and keeps the arrows on the grid", async () => {
+    render(month(false));
+
+    fireEvent.click(day(/^12월 14일/), { detail: 1 });
+    expect(within(sheet()!).getByText("남은 일")).toBeTruthy();
+    // The sheet moves the focus, when it does, a moment after it opens.
+    await new Promise((r) => setTimeout(r, 50));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+
+    expect(navigate).toHaveBeenLastCalledWith({ to: "/calendar", search: { d: "2026-12-15" }, replace: true });
+  });
+
+  it("scrolls the day pressed clear of the sheet", () => {
+    const scrolled: Element[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
     render(month(false));
 
     fireEvent.click(day(/^12월 14일/), { detail: 1 });
 
-    expect(within(sheet()!).getByText("남은 일")).toBeTruthy();
-    expect(document.activeElement).toBe(day(/^12월 14일/));
+    expect(scrolled).toEqual([day(/^12월 14일/)]);
+  });
+
+  it("leaves the focus where the 사용자 moved it while the sheet closes", async () => {
+    render(
+      <>
+        {month(false)}
+        <input aria-label="검색어" />
+      </>,
+    );
+    fireEvent.click(day(/^12월 14일/), { detail: 1 });
+    const search = screen.getByRole("textbox", { name: "검색어" });
+
+    fireEvent.keyDown(sheet()!, { key: "Escape" });
+    search.focus();
+    await waitFor(() => expect(sheet()).toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(document.activeElement).toBe(search);
   });
 
   it("leaves the day to the panel while it is open", () => {

@@ -10,6 +10,12 @@ import { DayDetail } from "./DayDetail";
 const isDay = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest("[data-date]") !== null;
 
+/** Whether the 사용자 has moved on to something outside the sheet, such as the search palette. */
+const focusIsElsewhere = (): boolean => {
+  const focused = document.activeElement;
+  return focused !== null && focused !== document.body && focused.closest("[data-slot=drawer-content]") === null;
+};
+
 export function DaySheet({
   open,
   onOpenChange,
@@ -32,7 +38,11 @@ export function DaySheet({
         if (!pressedDay) onOpenChange(next);
       }}
     >
-      <DrawerContent aria-label="선택한 날" initialFocus={takeFocus ? undefined : false} finalFocus={returnFocus}>
+      <DrawerContent
+        aria-label="선택한 날"
+        initialFocus={takeFocus ? undefined : false}
+        finalFocus={() => !focusIsElsewhere() && returnFocus()}
+      >
         <DayDetail />
       </DrawerContent>
     </Drawer>

@@ -21,8 +21,9 @@ import { hasRightPanel, screenOf } from "./screen";
 import { SearchPalette } from "./SearchPalette";
 import { TabBar } from "./TabBar";
 import { ICON_BUTTON } from "./ui";
-import { RightPanelShown } from "./right-panel";
-import { useIsMobile, useMediaQuery } from "./use-mobile";
+import { RightPanelShownContext } from "./right-panel";
+import { useMediaQuery } from "./use-media-query";
+import { useIsMobile } from "./use-mobile";
 import { useRevealTask } from "./use-reveal-task";
 import { useStoredOpen } from "./use-stored-open";
 
@@ -95,7 +96,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
         )}
         <div className="flex min-h-0 flex-1">
           <div className="min-w-0 flex-1 overflow-auto">
-            <RightPanelShown value={panelShown}>{children}</RightPanelShown>
+            <RightPanelShownContext value={panelShown}>{children}</RightPanelShownContext>
           </div>
           {panelShown && (
             <aside

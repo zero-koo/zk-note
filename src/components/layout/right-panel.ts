@@ -4,6 +4,6 @@
  */
 import { createContext, useContext } from "react";
 
-export const RightPanelShown = createContext(false);
+export const RightPanelShownContext = createContext(false);
 
-export const useRightPanelShown = (): boolean => useContext(RightPanelShown);
+export const useRightPanelShown = (): boolean => useContext(RightPanelShownContext);

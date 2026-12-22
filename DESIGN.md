@@ -272,7 +272,7 @@ ZK-Note 는 하루 종일 켜 두는 업무 도구다. 밝은 사무실에서 �
   --shadow-popover: 0 16px 40px -12px rgb(15 15 30 / .25), 0 2px 6px rgb(15 15 30 / .06);
   --shadow-sheet: 0 -8px 24px -12px rgb(15 15 30 / .18), 0 -2px 6px rgb(15 15 30 / .06);
 }
-:root { --sidebar-width: 248px; --panel-width: 272px; --editor-measure: 700px; --tabbar-height: 60px; color-scheme: light dark; }
+:root { --sidebar-width: 248px; --panel-width: 272px; --editor-measure: 700px; --tabbar-height: 60px; --sheet-max-height: 46dvh; color-scheme: light dark; }
 ```
 
 간격은 Tailwind 기본 4px 단위(`p-1`=4px … `p-12`=48px)를 그대로 쓴다. 지금 globals.css 의 `--color-accent`·`--color-surface`·`--color-sidebar` 등은 이름이 같으므로 값만 바뀐다. `surface-subtle`/`surface-muted` 는 `sidebar`/`hover` 로, `accent-hover` 는 지운다(호버는 면 색으로 표시).
