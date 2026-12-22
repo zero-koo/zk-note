@@ -109,10 +109,13 @@ type Groupable = Pick<
 /**
  * Whether a 태스크 only says when a 티켓 is done: it follows its 상위 into a
  * 프로젝트 (ADR-0018), and has neither a 기한 nor a 노트 of its own that
- * someone would look for it by.
+ * someone would look for it by. A checkbox typed in the 티켓's detail is
+ * given the 티켓's 노트, which is not its own.
  */
-const isCriterion = (task: Groupable) =>
-  task.followedProjectId !== undefined && !task.dueDate && task.linkedNoteId === undefined;
+const isCriterion = (task: Groupable, parent: Groupable | undefined) =>
+  task.followedProjectId !== undefined &&
+  !task.dueDate &&
+  (task.linkedNoteId === undefined || task.linkedNoteId === parent?.linkedNoteId);
 
 /**
  * The rows of the list. A 하위 태스크 whose 상위 is in view, in a group
@@ -139,8 +142,10 @@ export function groupTasks<T extends Groupable>(
     .filter((t) => t.parentId === undefined || !viewed.has(t.parentId))
     .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? "") || a.sortOrder - b.sortOrder);
 
-  const criteria = unfolded.filter(isCriterion);
-  const rows = unfolded.filter((t) => !isCriterion(t));
+  const byId = new Map(tasks.map((t) => [t._id, t]));
+  const criteria = unfolded.filter((t) => isCriterion(t, t.parentId && byId.get(t.parentId)));
+  const apart = new Set(criteria);
+  const rows = unfolded.filter((t) => !apart.has(t));
 
   const open = DUE_GROUPS.map(({ key, label }) => ({
     key,
@@ -158,25 +163,23 @@ export interface ProjectFilters extends Pick<Filters, "kind"> {
 }
 
 /**
- * The rows of a 프로젝트's page, in the order given, folded like
- * `groupTasks`. `closed` is null when the segment shows only open ones.
+ * The rows of a 프로젝트's page, in the order given. A 티켓 under another
+ * has its own row here, unlike in `groupTasks`: the page lists every 번호.
  */
 export function projectRows<R extends { task: Groupable; blocked: boolean }>(
   rows: readonly R[],
   segment: Segment,
   filters: ProjectFilters,
-): { open: R[]; closed: R[] | null } {
+): { open: R[]; closed: R[] } {
   const inView = rows.filter(
     ({ task, blocked }) =>
       inSegment(task.status, segment) &&
       (filters.kind === undefined || (task.kind ?? "none") === filters.kind) &&
       (filters.blocked === undefined || blocked),
   );
-  const viewed = new Set(inView.map(({ task }) => task._id));
-  const shown = inView.filter(({ task }) => task.parentId === undefined || !viewed.has(task.parentId));
   return {
-    open: shown.filter(({ task }) => !isClosed(task.status)),
-    closed: segment === "all" || isClosed(segment) ? shown.filter(({ task }) => isClosed(task.status)) : null,
+    open: inView.filter(({ task }) => !isClosed(task.status)),
+    closed: inView.filter(({ task }) => isClosed(task.status)),
   };
 }
 

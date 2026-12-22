@@ -111,7 +111,15 @@ describe("groupTasks", () => {
     expect(criteria).toEqual([]);
   });
 
-  it("narrows a 프로젝트's rows by status, 종류 and 막힘, in the order given, folding 하위 태스크", () => {
+  it("takes a checkbox from the 티켓's own detail for a 완료 조건, though it carries the 티켓's 노트", () => {
+    const tasks = [
+      t("in_progress", 1, { projectId: "p1", linkedNoteId: "n1" }),
+      t("todo", 2, { parentId: 1, followedProjectId: "p1", linkedNoteId: "n1" }),
+    ];
+    expect(groupTasks(tasks, "todo", {}, MONDAY)).toMatchObject({ open: [], criteria: [tasks[1]] });
+  });
+
+  it("narrows a 프로젝트's rows by status, 종류 and 막힘, in the order given, a 티켓 under another too", () => {
     const row = (task: ReturnType<typeof t>, blocked = false) => ({ task, blocked });
     const rows = [
       row(t("todo", 9, { kind: "bug" }), true),
@@ -119,8 +127,8 @@ describe("groupTasks", () => {
       row(t("todo", 1, { kind: "docs" })),
       row(t("todo", 3, { parentId: 1 })),
     ];
-    expect(projectRows(rows, "all", {})).toEqual({ open: [rows[0], rows[2]], closed: [rows[1]] });
-    expect(projectRows(rows, "todo", { kind: "bug" })).toEqual({ open: [rows[0]], closed: null });
+    expect(projectRows(rows, "all", {})).toEqual({ open: [rows[0], rows[2], rows[3]], closed: [rows[1]] });
+    expect(projectRows(rows, "todo", { kind: "bug" })).toEqual({ open: [rows[0]], closed: [] });
     expect(projectRows(rows, "all", { blocked: true })).toEqual({ open: [rows[0]], closed: [] });
     expect(projectRows(rows, "done", {})).toEqual({ open: [], closed: [rows[1]] });
   });

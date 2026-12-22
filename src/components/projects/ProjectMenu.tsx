@@ -2,13 +2,14 @@
  * What can be done to a 프로젝트 (ADR-0022), from its row in the list and
  * from its page: rename, 보관, delete.
  */
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { PROJECT_TASK_LIMIT } from "../../../convex/limits";
 import type { Placement } from "../../../convex/projects";
 import { Icon } from "../layout/icons";
-import { FOCUS_RING } from "../layout/ui";
+import { BUTTON, FOCUS_RING } from "../layout/ui";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -33,7 +34,6 @@ export interface MenuProject {
   archived: boolean;
 }
 
-export const BUTTON = `h-[30px] shrink-0 rounded-md border border-border-strong px-[12px] text-[13px] hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`;
 const DANGER_BUTTON = `h-[30px] shrink-0 rounded-md border border-danger px-[12px] text-[13px] font-semibold text-danger hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`;
 
 export function ProjectMenu({
@@ -122,7 +122,7 @@ function RenameForm({ project, onDone }: { project: MenuProject; onDone: () => v
           setName(e.target.value);
           setFailed(false);
         }}
-        className="mt-[12px] h-[30px] w-full rounded-md border border-border-strong bg-canvas px-[10px] text-[14px] outline-hidden focus:border-accent"
+        className={`mt-[12px] h-[30px] w-full rounded-md border border-border-strong bg-canvas px-[10px] text-[14px] ${FOCUS_RING}`}
       />
       {(problem !== null || failed) && (
         <p role="alert" className="mt-[8px] text-[13px] text-danger">
@@ -159,7 +159,7 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
   const placement: Placement | null =
     to === "project" ? (target ? { to, projectId: target._id } : null) : to === null ? null : { to };
   const holds = contents != null && contents.tasks > 0;
-  const ready = contents != null && (!holds || placement !== null);
+  const ready = contents != null && !contents.tooMany && (!holds || placement !== null);
 
   return (
     <>
@@ -167,11 +167,18 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
       <AlertDialogDescription>
         {!contents
           ? "불러오는 중…"
-          : holds
-            ? `태스크 ${contents.tasks}개가 남아 있습니다. 어떻게 할지 고르세요. 프로젝트를 지우는 것은 되돌릴 수 없습니다.`
-            : "남은 태스크가 없습니다. 프로젝트를 지우는 것은 되돌릴 수 없습니다."}
+          : contents.tooMany
+            ? `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 태스크를 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`
+            : holds
+              ? `태스크 ${contents.tasks}개가 남아 있습니다. 어떻게 할지 고르세요. 프로젝트를 지우는 것은 되돌릴 수 없습니다.`
+              : "남은 태스크가 없습니다. 프로젝트를 지우는 것은 되돌릴 수 없습니다."}
       </AlertDialogDescription>
-      {holds && (
+      {!!contents && !contents.tooMany && contents.stranded > 0 && (
+        <p className="mt-[8px] text-[13px] text-muted">
+          상위가 이미 휴지통에 있는 하위 태스크 {contents.stranded}개는 상위를 따라 휴지통으로 갑니다.
+        </p>
+      )}
+      {holds && !contents.tooMany && (
         <div role="radiogroup" aria-label="남은 태스크" className="mt-[12px] flex flex-col gap-[4px]">
           <Choice
             checked={to === "project"}
@@ -256,12 +263,14 @@ function Choice({
   hint: string;
   disabled?: boolean;
 }): ReactElement {
+  const hintId = useId();
   return (
     <label className={`flex gap-[10px] rounded-md px-[6px] py-[6px] ${disabled ? "opacity-50" : "hover:bg-hover"}`}>
       <input
         type="radio"
         name="placement"
         aria-label={label}
+        aria-describedby={hintId}
         checked={checked}
         disabled={disabled}
         onChange={onChoose}
@@ -269,7 +278,7 @@ function Choice({
       />
       <span className="min-w-0">
         <span className="block text-[14px]">{label}</span>
-        <span className="block text-[12px] text-muted">{hint}</span>
+        <span id={hintId} className="block text-[12px] text-muted">{hint}</span>
       </span>
     </label>
   );

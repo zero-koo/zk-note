@@ -9,7 +9,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { findOwned, getOwned, ownerMutation, ownerQuery, type OwnerMutationCtx, type Reader } from "./owner";
 import { LIST_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
 import { isClosed, STATUSES } from "./taskStatus";
-import { takeNumber, trashTask } from "./tasks";
+import { liveChildren, takeNumber, trashTask } from "./tasks";
 
 /** The 소유자's 프로젝트, by name, 보관 ones among them. */
 export const list = ownerQuery({
@@ -129,19 +129,17 @@ export const setArchived = ownerMutation({
 });
 
 /**
- * How many 태스크 deleting a 프로젝트 has to place, and how many 하위 태스크
- * follow them (ADR-0018). Counts up to `PROJECT_TASK_LIMIT` 태스크.
+ * What deleting a 프로젝트 has to settle: the 태스크 to place, the 하위
+ * 태스크 that follow them (ADR-0018), and those left following one already
+ * in the 휴지통. `tooMany` when it is past what `remove` takes on.
  */
 export const contents = ownerQuery({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
     const project = await findOwned(ctx, "projects", args.projectId);
     if (project === null) return null;
-    const tasks = await ctx.db
-      .query("tasks")
-      .withIndex("by_project_and_status", (q) => q.eq("projectId", project._id).eq("deletedAt", undefined))
-      .take(PROJECT_TASK_LIMIT);
-    return { tasks: tasks.length, followers: (await followersOf(ctx, tasks)).length };
+    const { live, followers, stranded, tooMany } = await holdings(ctx, project._id);
+    return { tasks: live.length, followers: followers.length, stranded: stranded.length, tooMany };
   },
 });
 
@@ -157,54 +155,79 @@ export type Placement = Infer<typeof placementValidator>;
  * Delete a 프로젝트. While it holds 태스크 outside the 휴지통 it goes only
  * with a `placement` for them (ADR-0022): in another 프로젝트, numbered anew
  * in their old order, in none, or in the 휴지통 with the 하위 태스크 that
- * follow them. Those already in the 휴지통 lose the 프로젝트 and their 번호.
+ * follow them. Those already in the 휴지통 lose the 프로젝트 and their 번호,
+ * and the 하위 태스크 still following them join them there.
  */
 export const remove = ownerMutation({
   args: { projectId: v.id("projects"), placement: v.optional(placementValidator) },
   handler: async (ctx, { projectId, placement }) => {
     const project = await getOwned(ctx, "projects", projectId);
-    const all = await ctx.db
-      .query("tasks")
-      .withIndex("by_number", (q) => q.eq("projectId", project._id))
-      .take(PROJECT_TASK_LIMIT + 1);
-    const live = all.filter((task) => task.deletedAt === undefined);
+    const { live, trashed, followers, stranded, tooMany } = await holdings(ctx, project._id);
+    if (tooMany) throw new Error(`At most ${PROJECT_TASK_LIMIT} tasks can be placed at once`);
     if (live.length > 0 && placement === undefined) throw new Error("The project still has tasks");
     if (placement?.to === "project" && placement.projectId === project._id) {
       throw new Error("Tasks cannot move to the project being deleted");
     }
-    const followers = placement?.to === "trash" && all.length <= PROJECT_TASK_LIMIT ? await followersOf(ctx, live) : [];
-    if (all.length + followers.length > PROJECT_TASK_LIMIT) {
-      throw new Error(`At most ${PROJECT_TASK_LIMIT} tasks can be placed at once`);
-    }
 
     const updatedAt = Date.now();
-    for (const task of all) await ctx.db.patch(task._id, { projectId: undefined, number: undefined, updatedAt });
+    const none = { projectId: undefined, number: undefined, updatedAt };
     if (placement?.to === "project" && live.length > 0) {
       const { number: first, ...target } = await takeNumber(ctx, placement.projectId, live.length);
-      for (const [i, task] of live.entries()) await ctx.db.patch(task._id, { ...target, number: first + i });
+      for (const [i, task] of live.entries()) await ctx.db.patch(task._id, { ...target, number: first + i, updatedAt });
+    } else {
+      for (const task of live) await ctx.db.patch(task._id, none);
     }
-    if (placement?.to === "trash") for (const task of [...live, ...followers]) await trashTask(ctx, task);
+    for (const task of trashed) await ctx.db.patch(task._id, none);
+    const going = placement?.to === "trash" ? [...live, ...followers, ...stranded] : stranded;
+    for (const task of going) await trashTask(ctx, task);
     await ctx.db.delete(project._id);
   },
 });
 
-/** The 하위 태스크 outside the 휴지통 that follow these into their 프로젝트, at any depth (ADR-0018). */
+/**
+ * Every 태스크 a 프로젝트 holds, in 번호 order, and the live 하위 태스크
+ * following them. When `tooMany`, the lists are cut short.
+ */
+async function holdings(ctx: Reader, projectId: Id<"projects">) {
+  const all = await ctx.db
+    .query("tasks")
+    .withIndex("by_number", (q) => q.eq("projectId", projectId))
+    .take(PROJECT_TASK_LIMIT + 1);
+  const live = all.filter(isLive);
+  const trashed = all.filter((task) => !isLive(task));
+  const below = await followersOf(ctx, live);
+  const belowTrashed = await followersOf(ctx, trashed);
+  return {
+    live,
+    trashed,
+    followers: below.filter(isLive),
+    stranded: belowTrashed.filter(isLive),
+    tooMany: all.length + below.length + belowTrashed.length > PROJECT_TASK_LIMIT,
+  };
+}
+
+const isLive = (task: Doc<"tasks">) => task.deletedAt === undefined;
+
+/**
+ * The 하위 태스크 that follow these into their 프로젝트, at any depth
+ * (ADR-0018). Ones in the 휴지통 are among them: what is below still follows.
+ */
 async function followersOf(ctx: Reader, tasks: Doc<"tasks">[]): Promise<Doc<"tasks">[]> {
   const found = new Map<Id<"tasks">, Doc<"tasks">>();
   let above = tasks;
   while (above.length > 0 && found.size <= PROJECT_TASK_LIMIT) {
-    const children = (await Promise.all(above.map((task) => liveChildren(ctx, task._id)))).flat();
-    above = children.filter((child) => child.projectId === undefined && !found.has(child._id));
+    const children = await Promise.all(
+      above.map((task) =>
+        ctx.db
+          .query("tasks")
+          .withIndex("by_parent", (q) => q.eq("parentId", task._id))
+          .take(PROJECT_TASK_LIMIT + 1),
+      ),
+    );
+    above = children.flat().filter((child) => child.projectId === undefined && !found.has(child._id));
     for (const child of above) found.set(child._id, child);
   }
   return [...found.values()];
-}
-
-async function liveChildren(ctx: Reader, taskId: Id<"tasks">): Promise<Doc<"tasks">[]> {
-  return await ctx.db
-    .query("tasks")
-    .withIndex("by_parent", (q) => q.eq("parentId", taskId).eq("deletedAt", undefined))
-    .take(LIST_LIMIT);
 }
 
 /** Whether an open 태스크 waits on a 선행 작업 neither closed nor in the 휴지통 (ADR-0018). */

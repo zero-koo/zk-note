@@ -50,7 +50,7 @@ const task = (number: number, title: string, status: string, more: Record<string
 });
 
 let page: { project: Record<string, unknown>; rows: ReturnType<typeof task>[] } | null;
-let contents: { tasks: number; followers: number };
+let contents: { tasks: number; followers: number; stranded: number; tooMany: boolean };
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {};
 const called = (name: string) => mutations[name];
 
@@ -63,7 +63,7 @@ beforeEach(() => {
       { ...task(3, "문서 쓰기", "in_review", { kind: "docs" }), progress: { closed: 1, total: 3 } },
     ],
   };
-  contents = { tasks: 3, followers: 5 };
+  contents = { tasks: 3, followers: 5, stranded: 0, tooMany: false };
   for (const name of Object.keys(mutations)) delete mutations[name];
   vi.mocked(useConvex).mockReturnValue({} as never);
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
@@ -178,13 +178,32 @@ describe("<ProjectList />", () => {
   });
 
   it("deletes an empty one without asking about 태스크", async () => {
-    contents = { tasks: 0, followers: 0 };
+    contents = { tasks: 0, followers: 0, stranded: 0, tooMany: false };
     render(<ProjectList />);
     await choose("blog", "지우기");
     const ask = await dialog();
     expect(ask.queryByRole("radio")).toBeNull();
     fireEvent.click(ask.getByRole("button", { name: "프로젝트 지우기" }));
     expect(called("projects:remove")).toHaveBeenCalledWith({ projectId: "p2", placement: undefined });
+  });
+});
+
+describe("deleting a 프로젝트 that cannot go or takes more along", () => {
+  it("says why one past the limit cannot be deleted, and offers no choice", async () => {
+    contents = { tasks: 1000, followers: 0, stranded: 0, tooMany: true };
+    render(<ProjectList />);
+    await choose("zk-note", "지우기");
+    const ask = await dialog();
+    expect(ask.getByText(/1000개를 넘어/)).toBeTruthy();
+    expect(ask.queryByRole("radio")).toBeNull();
+    expect((ask.getByRole("button", { name: "프로젝트 지우기" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("tells of 하위 태스크 that go to the 휴지통 after their 상위", async () => {
+    contents = { tasks: 0, followers: 0, stranded: 4, tooMany: false };
+    render(<ProjectList />);
+    await choose("zk-note", "지우기");
+    expect((await dialog()).getByText(/하위 태스크 4개는/)).toBeTruthy();
   });
 });
 

@@ -136,7 +136,12 @@ describe("projects.setArchived", () => {
 describe("projects.remove", () => {
   it("refuses while 태스크 remain and no placement is given", async () => {
     const { asMe, zk } = await withTickets();
-    expect(await asMe.query(api.projects.contents, { projectId: zk })).toEqual({ tasks: 2, followers: 2 });
+    expect(await asMe.query(api.projects.contents, { projectId: zk })).toEqual({
+      tasks: 2,
+      followers: 2,
+      stranded: 0,
+      tooMany: false,
+    });
     await expect(asMe.mutation(api.projects.remove, { projectId: zk })).rejects.toThrow(/still has tasks/);
     expect(await asMe.query(api.projects.list, {})).toHaveLength(1);
   });
@@ -186,6 +191,23 @@ describe("projects.remove", () => {
     expect((await read(t, task)).projectId).toBeUndefined();
   });
 
+  it("sends 하위 태스크 whose 티켓 is already in the 휴지통 after it, wherever the rest go", async () => {
+    const { t, asMe, zk, first, second, criterion, nested } = await withTickets();
+    await asMe.mutation(api.tasks.trash, { taskId: first });
+    expect(await asMe.query(api.projects.contents, { projectId: zk })).toMatchObject({ tasks: 1, followers: 0, stranded: 2 });
+
+    await asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "none" } });
+    for (const id of [criterion, nested]) expect((await read(t, id)).deletedAt).toBe(NOW);
+    expect((await read(t, second)).deletedAt).toBeUndefined();
+  });
+
+  it("reaches a 하위 태스크 below one in the 휴지통", async () => {
+    const { t, asMe, zk, criterion, nested } = await withTickets();
+    await asMe.mutation(api.tasks.trash, { taskId: criterion });
+    await asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "trash" } });
+    expect((await read(t, nested)).deletedAt).toBe(NOW);
+  });
+
   it("refuses a target that is itself, in 보관, or another 소유자's, changing nothing", async () => {
     const { t, asMe, them, zk, first } = await withTickets();
     const old = await asMe.mutation(api.projects.create, { name: "old" });
@@ -213,6 +235,7 @@ describe("projects.remove", () => {
     await expect(asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "none" } })).rejects.toThrow(
       /At most/,
     );
+    expect((await asMe.query(api.projects.contents, { projectId: zk }))?.tooMany).toBe(true);
     expect(await asMe.query(api.projects.list, {})).toHaveLength(1);
   });
 });

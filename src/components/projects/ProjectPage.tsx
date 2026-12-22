@@ -139,7 +139,7 @@ function ProjectBody({ page: { project, rows } }: { page: Page }): ReactElement 
         <p className="text-[14px] text-muted">아직 태스크가 없습니다.</p>
       ) : (
         open.length === 0 &&
-        (closed === null || closed.length === 0) && (
+        closed.length === 0 && (
           <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
         )
       )}
@@ -148,8 +148,7 @@ function ProjectBody({ page: { project, rows } }: { page: Page }): ReactElement 
           {open.map(row)}
         </RowGroup>
       )}
-      {closed !== null &&
-        closed.length > 0 &&
+      {closed.length > 0 &&
         (segment === "all" ? (
           <FoldedGroup label="닫힘" count={closed.length} open={closedOpen} onToggle={() => setClosedOpen((v) => !v)}>
             {closed.map(row)}

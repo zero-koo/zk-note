@@ -407,6 +407,14 @@ export const get = ownerQuery({
   },
 });
 
+/** The 하위 태스크 directly under a 태스크, outside the 휴지통. */
+export async function liveChildren(ctx: Reader, taskId: Id<"tasks">): Promise<Doc<"tasks">[]> {
+  return await ctx.db
+    .query("tasks")
+    .withIndex("by_parent", (q) => q.eq("parentId", taskId).eq("deletedAt", undefined))
+    .take(LIST_LIMIT);
+}
+
 /**
  * What a 태스크 points at, resolved. A 선행 작업 or 상위 태스크 in the
  * 휴지통 is kept, for the reader to mark; one purged is left out. 하위 태스크
@@ -419,10 +427,7 @@ export async function taskView(ctx: Reader, task: Doc<"tasks">) {
   const parent = await find(task.parentId);
   const duplicateOf = await find(task.duplicateOf);
   const blockers = await Promise.all((task.blockedBy ?? []).map(find));
-  const children = await ctx.db
-    .query("tasks")
-    .withIndex("by_parent", (q) => q.eq("parentId", task._id).eq("deletedAt", undefined))
-    .take(LIST_LIMIT);
+  const children = await liveChildren(ctx, task._id);
   return {
     project,
     parent,

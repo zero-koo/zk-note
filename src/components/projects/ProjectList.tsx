@@ -8,13 +8,13 @@ import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { Icon } from "../layout/icons";
-import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
+import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { STATUS_LABEL } from "../tasks/labels";
 import { FoldedGroup } from "../tasks/list-controls";
 import { StatusBox } from "../tasks/StatusMenu";
 import { absoluteTime, relativeTime } from "../tasks/timeline";
 import { nameProblem } from "./names";
-import { BUTTON, ProjectMenu } from "./ProjectMenu";
+import { ProjectMenu } from "./ProjectMenu";
 
 type Overview = FunctionReturnType<typeof api.projects.overview>[number];
 
@@ -63,6 +63,7 @@ function NewProject(): ReactElement {
   const create = useMutation(api.projects.create);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
 
   return (
     <form
@@ -70,16 +71,19 @@ function NewProject(): ReactElement {
       className="mb-[24px]"
       onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim() === "") return;
+        if (name.trim() === "" || making) return;
         const problem = nameProblem(name, projects ?? []);
         if (problem !== null) {
           setError(problem);
           return;
         }
-        void create({ name: name.trim() }).then(
-          () => setName(""),
-          () => setError("프로젝트를 만들지 못했습니다. 다시 해 보세요."),
-        );
+        setMaking(true);
+        void create({ name: name.trim() })
+          .then(
+            () => setName(""),
+            () => setError("프로젝트를 만들지 못했습니다. 다시 해 보세요."),
+          )
+          .finally(() => setMaking(false));
       }}
     >
       <div className="flex gap-[8px]">
@@ -94,7 +98,7 @@ function NewProject(): ReactElement {
           }}
           className={`h-[30px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] placeholder:text-subtle ${FOCUS_RING}`}
         />
-        <button type="submit" disabled={name.trim() === ""} className={BUTTON}>
+        <button type="submit" disabled={name.trim() === "" || making} className={BUTTON}>
           만들기
         </button>
       </div>
