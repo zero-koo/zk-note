@@ -16,7 +16,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
 import { LIST_LIMIT } from "./limits";
-import { docAttachmentIds, docNodeTypes, docText, parseDetail, type DocNode } from "./noteDoc";
+import { docAttachmentIds, docText, parseDetail, type DocNode } from "./noteDoc";
 import { comment, timeline } from "./taskEvents";
 import {
   blockOn,
@@ -388,16 +388,30 @@ function detailBlocks(detail: string): DocNode[] | null {
   }
 }
 
-/**
- * What a detail can show that plain text cannot carry, by node type. Losing
- * an 첨부's last block gets its file purged (ADR-0019), and the text an agent
- * reads has none of these, so it could not know what it overwrites.
- */
+/** Node types that point at something the text an agent reads does not show. */
 const NOT_TEXT: Record<string, string> = {
   attachment: "attachments",
-  image: "images",
+  image: "images embedded by URL",
   taskItem: "subtask checkboxes",
 };
+
+/**
+ * What a detail holds that an agent reading it cannot see, so could not know
+ * it overwrites. An 첨부 no body shows any longer is purged with its file
+ * (ADR-0019). Formatting is not counted: the words are there to read.
+ */
+function hiddenFromText(detail: DocNode): string[] {
+  const found = new Set<string>();
+  const walk = (node: DocNode) => {
+    if (node.type in NOT_TEXT) found.add(NOT_TEXT[node.type]);
+    if (node.marks?.some((mark) => mark.type === "link" && mark.attrs?.href !== node.text)) {
+      found.add("links whose text is not their URL");
+    }
+    for (const child of node.content ?? []) walk(child);
+  };
+  walk(detail);
+  return [...found];
+}
 
 /** The detail an update leaves, or `undefined` for no change (ADR-0021). */
 function newDetail(old: string, args: { detail?: string; appendDetail?: string }): string | undefined {
@@ -405,11 +419,11 @@ function newDetail(old: string, args: { detail?: string; appendDetail?: string }
     throw new Error("Give detail or appendDetail, not both");
   }
   if (args.detail !== undefined) {
-    const types = docNodeTypes(readDetail(old));
-    const kept = Object.keys(NOT_TEXT).filter((type) => types.has(type));
-    if (kept.length > 0) {
+    // One still in markdown reads as empty here: its text is all it holds.
+    const hidden = hiddenFromText(readDetail(old));
+    if (hidden.length > 0) {
       throw new Error(
-        `This task's detail holds ${kept.map((type) => NOT_TEXT[type]).join(", ")}, which overwriting it would drop. ` +
+        `This task's detail holds ${hidden.join(", ")}, which overwriting it would drop. ` +
           "Nothing was changed. Use appendDetail to add to it, or ask the owner to edit it in the app.",
       );
     }

@@ -95,8 +95,8 @@ const TOOLS: Tool[] = [
     description:
       "Everything about a task: fields, detail as plain text, project, parent, children, blockers, links, and its " +
       "timeline of comments and status changes, oldest first. `attachments` are the files the detail shows, which its " +
-      "text leaves out, as it does images and subtask checkboxes. `createdBy` and each timeline entry's `author` are " +
-      "the API token's name when an agent did it, and null when the owner did it in the app. Times are ISO 8601.",
+      "text leaves out, as it does images embedded by URL, link URLs and subtask checkboxes. `createdBy` and each " +
+      "timeline entry's `author` are the API token's name when an agent did it, and null when the owner did it in the app. Times are ISO 8601.",
     describe: { task: TASK_REF },
   }),
   tool({
@@ -113,7 +113,7 @@ const TOOLS: Tool[] = [
       duplicateOf: `Only with closedReason duplicate: the original. ${TASK_REF}`,
       detail:
         `Replaces the whole detail, formatting included. ${DETAIL} Refused when the old detail holds attachments, ` +
-        "images or subtask checkboxes, which plain text cannot keep: use appendDetail.",
+        "images embedded by URL, links whose text is not their URL, or subtask checkboxes: use appendDetail.",
       appendDetail: `Added below the detail, which stays as it is. ${DETAIL} Not together with detail.`,
       dueDate: "YYYY-MM-DD, or null to clear.",
       tags: "Replaces all tags.",

@@ -331,6 +331,10 @@ describe("a detail holding what plain text cannot", () => {
     return { ...setup, taskId, attachment, blocks, stored, orphanedAt };
   }
   const attachmentBlock = (attachmentId: string) => ({ type: "attachment", attrs: { attachmentId } });
+  const link = (text: string, href: string) => ({
+    type: "paragraph",
+    content: [{ type: "text", text, marks: [{ type: "link", attrs: { href } }] }],
+  });
 
   it("refuses to overwrite a detail showing an 첨부, says why, and orphans nothing", async () => {
     const { call, taskId, blocks, stored, orphanedAt } = await withDetail(({ attachment }) => [attachmentBlock(attachment)]);
@@ -344,7 +348,7 @@ describe("a detail holding what plain text cannot", () => {
     expect((await call("get_task", { task: taskId })).structuredContent.title).toBe("화면 버그");
   });
 
-  it("refuses for an 첨부 nested in a list, an image and a checkbox too", async () => {
+  it("refuses for an 첨부 nested in a list, an image, a checkbox and a link hiding its URL too", async () => {
     const holders = [
       ({ attachment }: { attachment: string }) => ({
         type: "bulletList",
@@ -355,6 +359,7 @@ describe("a detail holding what plain text cannot", () => {
         type: "taskList",
         content: [{ type: "taskItem", attrs: { taskId: child }, content: [{ type: "paragraph" }] }],
       }),
+      () => link("설계 문서", "https://example.com/spec"),
     ];
     for (const holder of holders) {
       const { call, taskId, blocks, stored } = await withDetail((made) => [holder(made)]);
@@ -381,9 +386,10 @@ describe("a detail holding what plain text cannot", () => {
     });
   });
 
-  it("still overwrites a detail of formatted text", async () => {
+  it("still overwrites a detail of formatted text and bare URLs", async () => {
     const { tool, taskId, stored } = await withDetail(() => [
       { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "제목", marks: [{ type: "bold" }] }] },
+      link("https://example.com/", "https://example.com/"),
     ]);
 
     await tool("update_task", { task: taskId, detail: "새 상세" });
@@ -418,7 +424,10 @@ describe("appendDetail", () => {
     const { tool, call } = await agent();
     const { id } = await tool("create_task", { title: "x", detail: "그대로" });
 
-    expect((await call("update_task", { task: id, detail: "a", appendDetail: "b" })).isError).toBe(true);
+    const result = await call("update_task", { task: id, detail: "a", appendDetail: "b" });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/detail or appendDetail/);
     expect((await tool("get_task", { task: id })).detail).toBe("그대로");
   });
 });

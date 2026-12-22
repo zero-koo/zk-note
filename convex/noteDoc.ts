@@ -10,6 +10,7 @@ export interface DocNode {
   type: string;
   text?: string;
   attrs?: Record<string, unknown>;
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
   content?: DocNode[];
 }
 
@@ -77,17 +78,6 @@ export function parseDetail(detail: string): DocNode {
   const content: unknown = detail === "" ? [] : JSON.parse(detail);
   if (!Array.isArray(content)) throw new Error("Task detail is not a list of blocks");
   return { type: "doc", content: content as DocNode[] };
-}
-
-/** The type of every node in the body, at any depth. */
-export function docNodeTypes(doc: DocNode): Set<string> {
-  const types = new Set<string>();
-  const walk = (node: DocNode) => {
-    types.add(node.type);
-    for (const child of node.content ?? []) walk(child);
-  };
-  walk(doc);
-  return types;
 }
 
 function attrIds(doc: DocNode, type: string, attr: string): string[] {
