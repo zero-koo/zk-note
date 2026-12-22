@@ -2,6 +2,12 @@
 
 ZK-Note 레포에서 에이전트가 참고하는 규약 파일.
 
+## 코딩 규칙
+
+### 쿼리는 기본으로 캐시한다
+
+`src/` 에서 Convex 쿼리는 `~/lib/query-cache` 의 `useQuery` 로 읽는다. `convex/react` 의 `useQuery` 를 바로 가져오면 `pnpm test` 가 실패한다. 캐시하면 안 되는 쿼리만 같은 파일의 `useUncachedQuery` 에 이유를 적어 쓴다. 서버 쿼리 안에서 `Date.now()` 를 읽지 않는다. 배경은 ADR-0025.
+
 ## Agent skills
 
 ### Issue tracker
