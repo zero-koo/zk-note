@@ -24,7 +24,8 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 | `signIn(page, user)` | 로그인한다. 같은 `user` 로 여러 브라우저에서 부르면 여러 기기가 된다 |
 | `network.goOffline()` / `goOnline()` | 끊고 다시 잇는다 |
 | `network.cutBackend()` / `restoreBackend()` | 백엔드만 끊는다. 앱 파일은 받을 수 있어 페이지를 새로 열 수 있다. 네트워크 없이 켠 데스크톱 앱을 흉내 낸다 |
-| `network.expireNextTokens(n)` | 서버가 `n` 번 거절할 때까지 토큰이 만료된 채로 닿는다. 오래 끊겼다 돌아온 기기를 흉내 낸다 |
+| `network.expireNextTokens(n)` | 서버가 `n` 번 거절할 때까지 토큰이 만료된 채로 닿는다. 오래 끊겼다 돌아온 기기를 흉내 낸다. 거절된 토큰 뒤에 보낸 메시지는 서버에 닿지 않는다 |
+| `network.loseNextRefusal()` | 토큰을 거절하는 답이 한 번 사라진다. 브라우저에는 연결이 끊긴 것만 보인다 |
 | `network.failRefreshes()` / `allowRefreshes()` | 소켓은 붙는데 토큰을 새로 받는 요청만 실패한다 |
 | `chooseLogout(page)`, `unsentDialog(page)` | 로그아웃을 고르고, 못 보낸 편집을 묻는 창을 찾는다 |
 | `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다 |
