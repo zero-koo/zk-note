@@ -47,6 +47,21 @@ export class Network {
   }
 
   /**
+   * Only the backend is gone: the app's own files still load, so the page can
+   * be opened anew, as the desktop app is with no network at all.
+   */
+  async cutBackend(): Promise<void> {
+    this.#online = false;
+    await this.#context.route(`${localStack().convexUrl}/**`, (route) => route.abort("internetdisconnected"));
+    await this.#dropSockets();
+  }
+
+  async restoreBackend(): Promise<void> {
+    await this.#context.unroute(`${localStack().convexUrl}/**`);
+    this.#online = true;
+  }
+
+  /**
    * Access tokens reach the backend too late, expired though the browser sent
    * them fresh, until it has refused `count` of them. A machine that half-wakes does this, when its
    * requests get through long before its socket does.

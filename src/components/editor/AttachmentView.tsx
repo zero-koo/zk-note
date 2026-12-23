@@ -12,7 +12,8 @@
 import type { ReactElement, ReactNode } from "react";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
-import { useQuery } from "~/lib/query-cache";
+import { useConnection, useEditLock } from "~/lib/connection";
+import { useQueryResult } from "~/lib/query-cache";
 import { MISSING_ATTACHMENT, type AttachmentAttrs } from "~/lib/editor/attachment";
 import { usePlatform } from "~/lib/platform";
 import { Icon } from "../layout/icons";
@@ -26,8 +27,10 @@ import {
 
 export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): ReactElement {
   const { attachmentId } = node.attrs as AttachmentAttrs;
-  const attachment = useQuery(api.attachments.get, attachmentId ? { attachmentId } : "skip");
+  const { value: attachment, isFromDevice } = useQueryResult(api.attachments.get, attachmentId ? { attachmentId } : "skip");
   const platform = usePlatform();
+  const lock = useEditLock();
+  const { isOffline } = useConnection();
 
   const open = attachment ? () => void platform.openExternal(attachment.url) : undefined;
   const menu = (
@@ -47,6 +50,7 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
+          {...lock}
           onClick={() => {
             const at = getPos();
             if (typeof at === "number") editor.view.dispatch(editor.state.tr.delete(at, at + node.nodeSize));
@@ -59,12 +63,14 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
     </DropdownMenu>
   );
 
+  const isImage = attachment?.mimeType.startsWith("image/");
   let shown: ReactNode;
-  if (attachment === undefined && attachmentId) {
-    shown = <div className="attachment-card text-subtle">첨부 불러오는 중…</div>;
+  // Only what an image is was kept, not the image itself (zk-note#17).
+  if ((attachment === undefined && attachmentId) || (isImage && isFromDevice && isOffline)) {
+    shown = <div className="attachment-card text-subtle">{isOffline ? "첨부는 연결되면 보입니다" : "첨부 불러오는 중…"}</div>;
   } else if (!attachment) {
     shown = <div className="attachment-card attachment-missing">{MISSING_ATTACHMENT}</div>;
-  } else if (attachment.mimeType.startsWith("image/")) {
+  } else if (isImage) {
     shown = <img src={attachment.url} alt={attachment.fileName} draggable={false} />;
   } else {
     shown = (

@@ -223,6 +223,12 @@
     font-weight: 600;
     white-space: nowrap;
   }
+  /* Edits that wait for the server (src/lib/connection.tsx). */
+  /* A filter, since a control shown only on hover sets its own opacity. */
+  [data-locked="offline"] { filter: opacity(0.5); cursor: not-allowed; }
+  .note-body[contenteditable="false"] li > label { cursor: not-allowed; }
+  [data-read-only] .note-body li > label { opacity: 0.5; }
+  .note-body[contenteditable="false"] .task-fold[data-look="empty"] { display: none; }
   /* Starting a detail would write under a 태스크 that takes nothing back. */
   .note-body li[data-task-deleted] .task-fold[data-look="empty"] { display: none; }
   .note-body blockquote {

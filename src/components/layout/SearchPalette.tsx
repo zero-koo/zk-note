@@ -18,8 +18,10 @@ import {
   CommandItem,
   CommandList,
 } from "~/components/ui/command";
+import { useConnection } from "~/lib/connection";
 import { useSearchQuery } from "~/lib/query-cache";
 import { Icon } from "./icons";
+import { LoadingText } from "./LoadingText";
 import { revealHash } from "./use-reveal-task";
 import { isClosed } from "../../../convex/taskStatus";
 
@@ -56,6 +58,8 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
   // headings and highlights follow the query that answer is for.
   const [results, setResults] = useState<Results | undefined>(live && { query, ...live });
   const [selected, setSelected] = useState("");
+  // What is typed is searched on the server: the last answer would pass for one to it.
+  const cannotSearch = useConnection().isOffline && live === undefined && query.trim() !== "";
 
   useEffect(() => {
     if (live === undefined) return;
@@ -64,7 +68,8 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
     setSelected(first ?? "");
   }, [live, query]);
 
-  const shownFor = results?.query ?? query;
+  const found = cannotSearch ? undefined : results;
+  const shownFor = found?.query ?? query;
   const terms = searchTerms(shownFor);
   const recent = shownFor.trim() === "";
 
@@ -92,14 +97,16 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
         }
       />
       <CommandList>
-        {results === undefined ? (
-          <p className="py-[24px] text-center text-[13px] text-subtle">불러오는 중…</p>
+        {found === undefined ? (
+          <p className="py-[24px] text-center text-[13px] text-subtle">
+            {cannotSearch ? "검색은 연결되면 됩니다" : <LoadingText />}
+          </p>
         ) : (
           <CommandEmpty>{recent ? "아직 노트가 없습니다" : "찾은 것이 없습니다"}</CommandEmpty>
         )}
-        {results && results.notes.length > 0 && (
+        {found && found.notes.length > 0 && (
           <CommandGroup heading={recent ? "최근 노트" : "노트"}>
-            {results.notes.map((note) => (
+            {found.notes.map((note) => (
               <CommandItem key={note._id} value={noteKey(note)} onSelect={() => openNote(note)}>
                 <Icon name="file" className="shrink-0 text-muted" />
                 <span className="min-w-0 flex-1">
@@ -117,9 +124,9 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
             ))}
           </CommandGroup>
         )}
-        {results && results.tasks.length > 0 && (
+        {found && found.tasks.length > 0 && (
           <CommandGroup heading="태스크">
-            {results.tasks.map((task) => (
+            {found.tasks.map((task) => (
               <CommandItem key={task._id} value={taskKey(task)} onSelect={() => openTask(task)}>
                 <Icon name="checks" className="shrink-0 text-muted" />
                 <span

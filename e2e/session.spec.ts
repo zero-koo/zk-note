@@ -3,13 +3,19 @@ import { expect, test } from "./fixtures";
 import { localStack } from "./local-stack";
 import { Network } from "./network";
 import { body, onAnotherDevice, openNewNote, write } from "./notes";
-import { accountRow, loginButton, signIn, type User } from "./sign-in";
+import { accountRow, chooseLogout, loginButton, signIn, unsentDialog as dialog, type User } from "./sign-in";
 
 test.describe("앱을 껐다 켜도 로그인이 남는다", () => {
+  /** What this device kept shows without the server, but takes edits only once the server has accepted the session. */
+  async function expectSignedIn(page: Page, user: User): Promise<void> {
+    await expect(accountRow(page)).toContainText(user.name);
+    await expect(body(page)).toHaveAttribute("contenteditable", "true");
+  }
+
   test("새로고침해도 남는다", async ({ page, user }) => {
     await signIn(page, user);
     await page.reload();
-    await expect(accountRow(page)).toContainText(user.name);
+    await expectSignedIn(page, user);
   });
 
   test("브라우저를 끄고 토큰이 만료된 뒤 다시 열어도 남는다", async ({ playwright, user }, testInfo) => {
@@ -25,7 +31,7 @@ test.describe("앱을 껐다 켜도 로그인이 남는다", () => {
     network.expireNextTokens(1);
     const reopened = await second.newPage();
     await reopened.goto("/");
-    await expect(accountRow(reopened)).toContainText(user.name);
+    await expectSignedIn(reopened, user);
     expect(network.refusedTokens).toBe(1);
     await second.close();
   });
@@ -79,11 +85,6 @@ test.describe("오래 끊겼다 돌아와도 로그인과 쓰던 글이 남는�
 });
 
 test.describe("오프라인에서 로그아웃한다", () => {
-  async function chooseLogout(page: Page): Promise<void> {
-    await page.getByRole("button", { name: "계정 메뉴" }).click();
-    await page.getByRole("menuitem", { name: "로그아웃" }).click();
-  }
-
   test("못 보낸 글이 없으면 서버의 답 없이 끝난다", async ({ page, user, network }) => {
     await signIn(page, user);
     await network.goOffline();
@@ -96,8 +97,6 @@ test.describe("오프라인에서 로그아웃한다", () => {
   });
 
   test.describe("못 보낸 글이 있으면 묻는다", () => {
-    const dialog = (page: Page) => page.getByRole("alertdialog", { name: "아직 서버에 저장하지 못한 편집이 있습니다" });
-
     test.beforeEach(async ({ browser, page, user, network }) => {
       await signIn(page, user);
       await openNewNote(page);

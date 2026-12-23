@@ -8,8 +8,10 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { PROJECT_TASK_LIMIT } from "../../../convex/limits";
 import type { Placement } from "../../../convex/projects";
+import { useEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
+import { LoadingText } from "../layout/LoadingText";
 import { BUTTON, FOCUS_RING } from "../layout/ui";
 import {
   AlertDialog,
@@ -35,7 +37,7 @@ export interface MenuProject {
   archived: boolean;
 }
 
-const DANGER_BUTTON = `h-[30px] shrink-0 rounded-md border border-danger px-[12px] text-[13px] font-semibold text-danger hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`;
+const DANGER_BUTTON = `h-[30px] shrink-0 rounded-md border border-danger px-[12px] text-[13px] font-semibold text-danger hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`;
 
 export function ProjectMenu({
   project,
@@ -50,11 +52,12 @@ export function ProjectMenu({
   const setArchived = useMutation(api.projects.setArchived);
   const [asking, setAsking] = useState<"rename" | "remove" | null>(null);
   const done = () => setAsking(null);
+  const lock = useEditLock();
 
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger aria-label={`${project.name} 메뉴`} className={triggerClassName}>
+        <DropdownMenuTrigger aria-label={`${project.name} 메뉴`} {...lock} className={triggerClassName}>
           <Icon name="more" size={14} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -166,13 +169,15 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
     <>
       <AlertDialogTitle>「{project.name}」 프로젝트를 지울까요?</AlertDialogTitle>
       <AlertDialogDescription>
-        {!contents
-          ? "불러오는 중…"
-          : contents.tooMany
-            ? `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 태스크를 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`
-            : holds
-              ? `태스크 ${contents.tasks}개가 남아 있습니다. 어떻게 할지 고르세요. 프로젝트를 지우는 것은 되돌릴 수 없습니다.`
-              : "남은 태스크가 없습니다. 프로젝트를 지우는 것은 되돌릴 수 없습니다."}
+        {!contents ? (
+          <LoadingText />
+        ) : contents.tooMany ? (
+          `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 태스크를 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`
+        ) : holds ? (
+          `태스크 ${contents.tasks}개가 남아 있습니다. 어떻게 할지 고르세요. 프로젝트를 지우는 것은 되돌릴 수 없습니다.`
+        ) : (
+          "남은 태스크가 없습니다. 프로젝트를 지우는 것은 되돌릴 수 없습니다."
+        )}
       </AlertDialogDescription>
       {!!contents && !contents.tooMany && contents.stranded > 0 && (
         <p className="mt-[8px] text-[13px] text-muted">

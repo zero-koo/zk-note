@@ -8,6 +8,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed } from "../../../convex/taskStatus";
+import { useEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
@@ -106,6 +107,7 @@ export function TaskRow({
   const trashTask = useTrashTask();
   const navigate = useNavigate();
   const convex = useConvex();
+  const lock = useEditLock();
   const [editing, setEditing] = useState(false);
   /** How many 노트 have a checkbox for this 태스크, while asking before it goes to the 휴지통. */
   const [confirming, setConfirming] = useState<number | null>(null);
@@ -134,11 +136,11 @@ export function TaskRow({
         <Icon name="arrowUpRight" size={14} className="text-muted" />
         열기
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => setEditing(true)}>
+      <DropdownMenuItem onClick={() => setEditing(true)} {...lock}>
         <Icon name="pencil" size={14} className="text-muted" />
         제목 고치기
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => void askToTrash().catch(() => {})} className="text-danger">
+      <DropdownMenuItem onClick={() => void askToTrash().catch(() => {})} {...lock} className="text-danger">
         <Icon name="trash" size={14} />
         휴지통으로 옮기기
       </DropdownMenuItem>
@@ -174,6 +176,7 @@ export function TaskRow({
             aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
             aria-label={task.title}
             onClick={() => void sendTask(task._id, { done: !done }).catch(() => {})}
+            {...lock}
             className={`group/box grid size-[18px] place-items-center rounded-sm narrow:row-start-1 ${FOCUS_RING}`}
           >
             <StatusBox status={task.status} />
@@ -210,8 +213,9 @@ export function TaskRow({
             ) : (
               <button
                 type="button"
-                title="눌러서 제목 고치기"
+                title={lock.title ?? "눌러서 제목 고치기"}
                 onClick={() => setEditing(true)}
+                disabled={lock.disabled}
                 className={`min-w-0 shrink cursor-text truncate rounded-sm text-left text-[14px] narrow:whitespace-normal ${FOCUS_RING} ${
                   done ? "text-subtle line-through" : "text-foreground"
                 }`}

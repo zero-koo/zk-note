@@ -1,12 +1,18 @@
 /**
- * Staying signed in through a bad network, with the real Convex client and
+ * Opening the app and staying signed in through a bad network, with the real Convex client and
  * auth library over a stand-in for the deployment: only the server ending
  * the session, or the 사용자 logging out, leads to the login screen.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ConvexReactClient } from "convex/react";
 import { makeFunctionReference } from "convex/server";
 import { useAuthActions } from "@convex-dev/auth/react";
+import { memoryCacheStorage } from "~/test-cache-storage";
+import { api } from "../../../../convex/_generated/api";
+
+const kept = memoryCacheStorage();
+vi.mock("~/lib/device-cache-storage", () => ({ indexedDbStorage: () => kept }));
 
 vi.mock("../SignInScreen", () => ({
   SignInScreen() {
@@ -32,6 +38,8 @@ function fakeDeployment() {
     rejectsEveryToken: false,
     ended: new Set<string>(),
     refreshes: [] as number[],
+    /** Who asked for each query, `null` for nobody. */
+    askedBy: [] as (string | null)[],
     dropSocket: () => {},
   };
   let issued = 0;
@@ -106,7 +114,9 @@ function fakeDeployment() {
       if (message.type === "ModifyQuerySet") {
         for (const change of message.modifications) {
           this.queries = this.queries.filter((id) => id !== change.queryId);
-          if (change.type === "Add") this.queries.push(change.queryId);
+          if (change.type !== "Add") continue;
+          this.queries.push(change.queryId);
+          server.askedBy.push(this.user);
         }
         this.transition({ querySet: message.newVersion });
       }
@@ -138,6 +148,8 @@ const atLogin = () => screen.queryByRole("button", { name: /으로 로그인/ })
 
 let deployment: ReturnType<typeof fakeDeployment>;
 let server: ReturnType<typeof fakeDeployment>["server"];
+let client: ConvexReactClient;
+const canEdit = () => !screen.getByText<HTMLButtonElement>("고치기").disabled;
 
 /** Starts the app anew, as opening it does: only what is in localStorage is left. */
 async function openApp() {
@@ -152,14 +164,19 @@ async function openApp() {
   const { ConvexClientProvider } = await import("~/lib/convex");
   const { AuthGate } = await import("../AuthGate");
   const { useQuery } = await import("~/lib/query-cache");
+  const { useEditLock } = await import("~/lib/connection");
+  const { useConvex } = await import("convex/react");
   /** Takes the app down when the server sees a stranger, as `DraftsProvider` does. */
   function App() {
     const user = useQuery(makeFunctionReference<"query", Record<string, never>, string | null>("auth:currentUser"), {});
+    const lock = useEditLock();
+    client = useConvex();
     if (!user) return <p>불러오는 중…</p>;
     return (
       <label>
         {user}
         <input />
+        <button {...lock}>고치기</button>
       </label>
     );
   }
@@ -176,6 +193,7 @@ async function openApp() {
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  void kept.clear();
   deployment = fakeDeployment();
   server = deployment.server;
   vi.stubEnv("VITE_CONVEX_URL", DEPLOYMENT_URL);
@@ -284,7 +302,7 @@ describe("staying signed in", () => {
     await pass(5 * 60_000);
 
     expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("쓰던 글");
-    expect(screen.getByRole("status").textContent).toContain("다시 연결하는 중");
+    expect(screen.getByRole("status").textContent).toContain("연결이 끊겼습니다");
     const lastMinute = server.refreshes.filter((at) => at > Date.now() - 60_000);
     expect(lastMinute.length).toBeGreaterThan(0);
     expect(lastMinute.length).toBeLessThanOrEqual(9);
@@ -293,6 +311,133 @@ describe("staying signed in", () => {
     await pass(60_000);
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByText("alice")).not.toBeNull();
+  });
+});
+
+/** The network is gone, and with it every way to the server. */
+function cutNetwork() {
+  server.httpDown = true;
+  server.socketsDown = true;
+}
+function restoreNetwork() {
+  server.httpDown = false;
+  server.socketsDown = false;
+}
+
+describe("opening on what this device kept", () => {
+  beforeEach(async () => {
+    await openApp();
+    expect(kept.rows).toHaveLength(1);
+  });
+
+  it("shows it with no network, read-only and saying so, and goes on in place once connected", async () => {
+    cutNetwork();
+    await openApp();
+    expect(screen.queryByText("alice")).not.toBeNull();
+    expect(canEdit()).toBe(false);
+    await expect(client.mutation(api.tasks.create, { title: "장보기" })).rejects.toThrow("accepted the session");
+    await pass(3_000);
+    expect(screen.getByRole("status").textContent).toContain("마지막으로 본 내용");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "찾던 말" } });
+
+    restoreNetwork();
+    await pass(60_000);
+    expect(canEdit()).toBe(true);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("찾던 말");
+  });
+
+  it("asks the server nothing before it has accepted the session", async () => {
+    server.askedBy = [];
+    await openApp();
+    expect(server.askedBy.length).toBeGreaterThan(0);
+    expect(server.askedBy).not.toContain(null);
+  });
+
+  it("shows nothing of it to another 사용자", async () => {
+    const { token, refreshToken } = deployment.issue("bob");
+    localStorage.setItem(JWT_KEY, token);
+    localStorage.setItem(REFRESH_KEY, refreshToken);
+    cutNetwork();
+    await openApp();
+    await pass(5_000);
+    expect(inApp()).toBe(false);
+    expect(screen.queryByText("alice")).toBeNull();
+    expect(kept.rows).toEqual([]);
+
+    restoreNetwork();
+    await pass(60_000);
+    expect(screen.queryByText("bob")).not.toBeNull();
+  });
+
+  it("does not open on what another version kept", async () => {
+    vi.stubGlobal("__CONVEX_VERSION__", "v2");
+    cutNetwork();
+    await openApp();
+    expect(inApp()).toBe(false);
+    expect(kept.rows).toEqual([]);
+  });
+
+  it("deletes it when the server has ended the session", async () => {
+    server.ended.add("alice");
+    await pass(TOKEN_LIFE_MS);
+    expect(atLogin()).toBe(true);
+    expect(kept.rows).toEqual([]);
+  });
+
+  /** The logout as the account menu asks for it. */
+  async function logOut() {
+    const { useSignOut } = await import("~/lib/sign-out");
+    const { ConvexClientProvider } = await import("~/lib/convex");
+    function LogOut() {
+      const signOut = useSignOut();
+      return <button onClick={() => void signOut()}>나가기</button>;
+    }
+    render(<LogOut />, { wrapper: ConvexClientProvider });
+    fireEvent.click(screen.getByRole("button", { name: "나가기" }));
+  }
+
+  it("deletes it on logout with no network", async () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    cutNetwork();
+    await openApp();
+    await logOut();
+    await pass(5_000);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(kept.rows).toEqual([]);
+
+    await openApp();
+    expect(atLogin()).toBe(true);
+  });
+
+  it("deletes it on the next start when the app closes before logout could", async () => {
+    vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    cutNetwork();
+    await openApp();
+    const clear = vi.spyOn(kept, "clear").mockReturnValue(new Promise(() => {}));
+    await logOut();
+    await pass(100);
+    expect(kept.rows).toHaveLength(1);
+
+    clear.mockRestore();
+    await openApp();
+    expect(atLogin()).toBe(true);
+    expect(screen.queryByText("alice")).toBeNull();
+    expect(kept.rows).toEqual([]);
+  });
+});
+
+describe("edits still on their way", () => {
+  it("are what the 사용자 wrote, not the 노트 the app makes for today nor a fold", async () => {
+    await openApp();
+    const { hasUnsentEdits } = await import("~/lib/session-client");
+    cutNetwork();
+    act(server.dropSocket);
+    void client.mutation(api.dailyNotes.open, { date: "2026-12-23" });
+    void client.mutation(api.tasks.update, { taskId: "task1" as never, detailFolded: true });
+    expect(hasUnsentEdits(client)).toBe(false);
+    void client.mutation(api.tasks.create, { title: "장보기" });
+    expect(hasUnsentEdits(client)).toBe(true);
   });
 });
 

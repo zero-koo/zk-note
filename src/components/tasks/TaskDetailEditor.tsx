@@ -1,13 +1,15 @@
 /**
  * A 태스크's detail, opened from the 태스크 list for editing. It is edited
- * the way a 노트 edits it, by the view rule of ADR-0012 (ADR-0013).
+ * the way a 노트 edits it, by the view rule of ADR-0012 (ADR-0013). Like a
+ * 노트, it is locked while `task` is what this device kept (ADR-0026).
  */
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
+import { useIsEditLocked } from "~/lib/connection";
 import { newRun, type DetailRun } from "~/lib/drafts/book";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
@@ -17,12 +19,15 @@ import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
 import { useDetailChanges, useDrafts, useSendTask } from "../drafts/DraftsProvider";
 import { AttachmentView } from "../editor/AttachmentView";
+import { EditorBody, useUnlockOnce } from "../editor/EditorBody";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
 
 export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement {
+  const isOld = useIsEditLocked();
+  const [isLocked, setIsLocked] = useState(isOld);
   const [extensions] = useState(() => [
     ...noteExtensions({ attachments: { nodeView: ReactNodeViewRenderer(AttachmentView) } }),
     TaskFold,
@@ -32,24 +37,30 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
     extensions,
     // The detail is put in by the first sync below, as on every later change.
     content: "",
+    editable: !isLocked,
     immediatelyRender: false,
     editorProps: {
       attributes: { class: "note-body task-detail-body", "aria-label": `${task.title} 상세` },
     },
   });
 
-  useTaskSync(editor, task.linkedNoteId);
-  useDetailSync(editor, task);
+  const hasLiveTasks = useTaskSync(editor, task.linkedNoteId, isLocked);
+  useDetailSync(editor, task, isLocked);
+  useUnlockOnce(editor, isLocked, () => !isOld && hasLiveTasks(), () => setIsLocked(false));
 
   return (
     <>
-      <EditorContent editor={editor} />
+      <EditorBody editor={editor} isLocked={isLocked} />
       <CheckboxStatusMenu editor={editor} />
     </>
   );
 }
 
-function useDetailSync(editor: Editor | null, { _id: taskId, detail, detailVersion }: Doc<"tasks">): void {
+function useDetailSync(
+  editor: Editor | null,
+  { _id: taskId, detail, detailVersion }: Doc<"tasks">,
+  isLocked: boolean,
+): void {
   const drafts = useDrafts();
   const sendTask = useSendTask();
   const detailChanges = useDetailChanges();
@@ -73,7 +84,8 @@ function useDetailSync(editor: Editor | null, { _id: taskId, detail, detailVersi
       : { shown: server, send: false };
     const run = nextRun(prev, server, shown, current);
     // What is sent counts as seen: refused, it gives way to what the 태스크 holds.
-    last.current = { server: shown, doc: shown, run };
+    // Locked, nothing is settled: the server's detail comes as on first sight.
+    last.current = isLocked ? null : { server: shown, doc: shown, run };
 
     if (send) {
       sendTask(taskId, { detail: { detail: shown, ...run } }).catch((error: unknown) =>
@@ -98,5 +110,5 @@ function useDetailSync(editor: Editor | null, { _id: taskId, detail, detailVersi
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
-  }, [editor, detail, detailVersion, detailChanges]);
+  }, [editor, detail, detailVersion, detailChanges, isLocked]);
 }

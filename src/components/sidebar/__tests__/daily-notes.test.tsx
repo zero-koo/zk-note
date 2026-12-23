@@ -70,6 +70,19 @@ describe("DailyPage", () => {
     expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-13" });
   });
 
+  it("opens a 노트 already in the list without the server", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 13, 23, 30));
+    serve(DAYS);
+    openDaily.mockReturnValue(new Promise(() => {}));
+
+    render(<DailyPage />);
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+    expect(navigate.mock.calls[0][0].params).toEqual({ noteId: "n-1213" });
+    expect(openDaily).not.toHaveBeenCalled();
+  });
+
   it("says so when the 노트 cannot be opened", async () => {
     openDaily.mockRejectedValue(new Error("offline"));
 

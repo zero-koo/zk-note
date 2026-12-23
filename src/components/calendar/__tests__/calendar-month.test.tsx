@@ -278,12 +278,12 @@ describe("CalendarMonth beside the right panel", () => {
 describe("DayDetail", () => {
   it("previews the day's 데일리 노트 and opens it from the card", () => {
     search = { d: "2026-12-13" };
-    openDaily.mockResolvedValue("n-1213");
     render(<DayDetail />);
 
     fireEvent.click(screen.getByRole("button", { name: "데일리 노트 아침 정리 리뷰부터 본다 남은 일" }));
 
-    expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-13" });
+    expect(navigate).toHaveBeenCalledWith({ to: "/notes/$noteId", params: { noteId: expect.any(String) } });
+    expect(openDaily).not.toHaveBeenCalled();
     expect(screen.getByText("이날이 기한인 태스크가 없습니다")).toBeTruthy();
   });
 

@@ -30,6 +30,10 @@ import type { DocNode } from "../../../../convex/noteDoc";
 import { Editor as HeadlessEditor } from "@tiptap/core";
 import { PlatformProvider, getPlatform, type PlatformAdapter } from "~/lib/platform";
 import { mutationOf } from "~/test-mutation";
+import { memoryCacheStorage } from "~/test-cache-storage";
+import { createDeviceCache } from "~/lib/device-cache";
+import { cacheKey, QueryCacheProvider } from "~/lib/query-cache";
+import { api } from "../../../../convex/_generated/api";
 
 const render = (ui: ReactElement, book?: DraftBook) => {
   const Drafts = draftsWrapper(book);
@@ -2165,5 +2169,122 @@ describe("마크다운으로 내보내기", () => {
     await act(() => vi.advanceTimersByTimeAsync(100));
 
     expect(saveFile).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a 노트 opened from what this device kept", () => {
+  const OLD: Served = { note: metadata("옛 제목"), body: note("옛 글").body };
+  const newer = (content: string): Served => ({ note: metadata("새 제목"), body: { ...note(content).body, version: 7 } });
+
+  /** Opens it with the server silent, over what the device kept of the 노트 and these 태스크. */
+  function openKept(kept: Served, tasks: NonNullable<Backend["tasks"]> = {}) {
+    const device = createDeviceCache("alice", memoryCacheStorage());
+    device.put(cacheKey(api.notes.get, { noteId: NOTE_ID }), kept.note as never);
+    device.put(cacheKey(api.notes.getBody, { noteId: NOTE_ID }), kept.body);
+    const taskIds = Object.keys(tasks);
+    const found = taskIds.map((taskId) => ({ taskId, task: withId(taskId, tasks[taskId]) }));
+    device.put(cacheKey(api.tasks.lookup, { taskIds: taskIds as Id<"tasks">[] }), found);
+
+    vi.mocked(useQuery).mockReturnValue(undefined);
+    vi.mocked(useConvex).mockReturnValue({
+      watchQuery: () => ({ onUpdate: () => () => {}, localQueryResult: () => undefined }),
+      connectionState: () => ({ inflightMutations: 0 }),
+    } as never);
+    const ui = () => (
+      <QueryCacheProvider device={device}>
+        <NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />
+      </QueryCacheProvider>
+    );
+    const view = render(ui());
+    return {
+      /** The server answers, all but the queries named. */
+      answer(served: Served, backend: Backend, silent: string[] = []) {
+        const client = vi.mocked(useConvex)();
+        serve(served, backend);
+        vi.mocked(useConvex).mockReturnValue(client);
+        const answered = vi.mocked(useQuery).getMockImplementation()!;
+        vi.mocked(useQuery).mockImplementation(((ref: never, args: never) =>
+          silent.includes(getFunctionName(ref)) ? undefined : answered(ref, args)) as never);
+        view.rerender(ui());
+      },
+    };
+  }
+  const title = () => screen.getByLabelText<HTMLInputElement>("노트 제목");
+
+  it("takes no edit until the server's body is in, and saves on that version", async () => {
+    const { answer } = openKept(OLD);
+    const editor = await editorInstance();
+    expect(editor.getText()).toBe("옛 글");
+    expect(editor.isEditable).toBe(false);
+    expect(title().readOnly).toBe(true);
+
+    answer(newer("다른 기기의 글"), {});
+    expect(editor.getText()).toBe("다른 기기의 글");
+    expect(editor.isEditable).toBe(true);
+    expect(title().readOnly).toBe(false);
+    expect(title().value).toBe("새 제목");
+
+    act(() => void editor.commands.insertContentAt(editor.state.doc.content.size, "<p>이어 쓴 글</p>"));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(saveBody).toHaveBeenCalledOnce();
+    expect(saveBody.mock.calls[0][0].baseVersion).toBe(7);
+    expect(savedContent()).toContain("다른 기기의 글");
+  });
+
+  it("saves nothing while locked, whatever changes the editor, nor on leaving", async () => {
+    openKept(OLD);
+    const editor = await editorInstance();
+    act(() => void editor.commands.insertContentAt(0, "<p>끼어든 글</p>"));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    cleanup();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(saveBody).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("stays locked until the 태스크 in it are the server's too, and sends them nothing old", async () => {
+    const body = h.tasks(h.task("", { id: "abc123" }));
+    const kept: Served = { note: metadata("회의"), body: note(body).body };
+    const { answer } = openKept(kept, { abc123: { title: "옛 이름", status: "todo", detail: detailOf("옛 상세") } });
+    const editor = await editorInstance();
+    expect(editor.getText()).toContain("옛 이름");
+    expect(editor.getText()).toContain("옛 상세");
+
+    const now: Backend = { tasks: { abc123: { title: "새 이름", status: "done", detail: detailOf("새 상세") } } };
+    answer(newer(body), now, ["tasks:lookup"]);
+    expect(editor.isEditable).toBe(false);
+
+    answer(newer(body), now);
+    expect(editor.isEditable).toBe(true);
+    expect(editor.getText()).toContain("새 이름");
+    expect(editor.getText()).toContain("새 상세");
+    expect(editor.getText()).not.toContain("옛");
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    for (const sent of [saveBody, renameTask, saveDetail, setTaskStatus, createTask]) expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("makes no new 태스크 of one the device kept and the server has purged", async () => {
+    const body = h.tasks(h.task("", { id: "abc123" }));
+    const kept: Served = { note: metadata("회의"), body: note(body).body };
+    const { answer } = openKept(kept, { abc123: { title: "버린 일", status: "todo", detail: detailOf("버린 상세") } });
+    const editor = await editorInstance();
+    expect(editor.getText()).toContain("버린 일");
+
+    answer(kept, { tasks: {} });
+    expect(editor.isEditable).toBe(true);
+    expect(editor.getText()).not.toContain("버린");
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    for (const sent of [createTask, saveBody]) expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("waits for 태스크 only the server's body has", async () => {
+    const { answer } = openKept(OLD);
+    const editor = await editorInstance();
+    const served = newer(h.tasks(h.task("", { id: "abc123" })));
+    answer(served, {}, ["tasks:lookup"]);
+    expect(editor.isEditable).toBe(false);
+    answer(served, {});
+    expect(editor.isEditable).toBe(true);
+    expect(editor.getText()).toContain("장보기");
   });
 });

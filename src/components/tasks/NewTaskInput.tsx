@@ -1,5 +1,6 @@
 /** The line that makes a 태스크 on Enter, then clears for the next one (DESIGN.md 「새 태스크 줄」). */
 import type { ReactElement } from "react";
+import { useEditLock } from "~/lib/connection";
 import { Icon } from "../layout/icons";
 import { FOCUS_WITHIN_RING } from "../layout/ui";
 
@@ -13,12 +14,18 @@ export function NewTaskInput({
   /** The row's height, spacing and text size, which differ by where it sits. */
   className: string;
 }): ReactElement {
+  const lock = useEditLock();
   return (
-    <label className={`flex items-center rounded-lg border ${FOCUS_WITHIN_RING} ${className}`}>
+    <label
+      data-locked={lock["data-locked"]}
+      title={lock.title}
+      className={`flex items-center rounded-lg border ${FOCUS_WITHIN_RING} ${className}`}
+    >
       <Icon name="plus" size={14} className="text-subtle" />
       <input
         aria-label={label}
         placeholder={label}
+        disabled={lock.disabled}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
           const title = e.currentTarget.value.trim();

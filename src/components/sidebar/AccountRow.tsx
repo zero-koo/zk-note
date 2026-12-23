@@ -19,6 +19,7 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { useDrafts } from "~/components/drafts/DraftsProvider";
 import { useQuery } from "~/lib/query-cache";
+import { hasUnsentEdits } from "~/lib/session-client";
 import { useSignOut } from "~/lib/sign-out";
 import { LogoutDialog } from "./LogoutDialog";
 
@@ -34,7 +35,7 @@ export function AccountRow(): ReactElement {
   const [asking, setAsking] = useState(false);
 
   // Convex holds what is not a draft: a new 태스크, a status, a comment.
-  const hasUnsent = () => drafts.hasUnsent() || convex.connectionState().inflightMutations > 0;
+  const hasUnsent = () => drafts.hasUnsent() || hasUnsentEdits(convex);
   const isConnected = () => convex.connectionState().isWebSocketConnected;
 
   const askOrSignOut = async () => {

@@ -19,6 +19,7 @@ import { NewTaskInput } from "~/components/tasks/NewTaskInput";
 import { StatusBox } from "~/components/tasks/StatusMenu";
 import { fillTasks } from "~/lib/editor/task-refs";
 import { localDate } from "~/lib/local-date";
+import { EditLock, useEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar";
 
@@ -28,6 +29,14 @@ const PREVIEW_TASKS = 10;
 
 export function DayDetail(): ReactElement {
   const [selected] = useSelectedDay();
+  return (
+    <EditLock on={useMonthData(selected).isFromDevice}>
+      <SelectedDay selected={selected} />
+    </EditLock>
+  );
+}
+
+function SelectedDay({ selected }: { selected: string }): ReactElement {
   const { days } = useMonthData(selected);
   const day = days?.get(selected);
   const tasks = days && [...(day?.open ?? []), ...(day?.closed ?? [])];
@@ -36,6 +45,7 @@ export function DayDetail(): ReactElement {
   );
   const createTask = useMutation(api.tasks.create);
   const sendTask = useSendTask();
+  const lock = useEditLock();
 
   return (
     <section
@@ -74,6 +84,7 @@ export function DayDetail(): ReactElement {
                     aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
                     aria-label={task.title}
                     onClick={() => void sendTask(task._id, { done: !done }).catch(() => {})}
+                    {...lock}
                     className={`group/box mt-[1px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                   >
                     <StatusBox status={task.status} />
@@ -113,11 +124,13 @@ export function DayDetail(): ReactElement {
 function NoteCard({ date, noteId }: { date: string; noteId: Id<"notes"> | null | undefined }): ReactElement {
   const openDay = useOpenDay();
   const preview = useNotePreview(noteId);
+  const lock = useEditLock();
 
   return (
     <button
       type="button"
-      onClick={() => openDay(date)}
+      onClick={() => openDay(date, noteId)}
+      {...(!noteId && lock)}
       className={`flex w-full items-start gap-[10px] rounded-lg border bg-sidebar px-[12px] py-[10px] text-left hover:border-border-strong ${FOCUS_RING}`}
     >
       <Icon name="calendar" size={16} className="mt-[2px] text-subtle" />

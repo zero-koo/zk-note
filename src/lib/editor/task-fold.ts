@@ -180,7 +180,8 @@ function foldButton(
   button.addEventListener("mousedown", (e) => e.preventDefault());
   button.addEventListener("click", () => {
     const at = getPos();
-    if (at === undefined || !view.editable) return;
+    // Reading takes folding too; only starting a detail writes.
+    if (at === undefined || (!view.editable && shown === "empty")) return;
     press(view.state, view, at - 1, storage);
   });
   return button;

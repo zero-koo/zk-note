@@ -9,8 +9,10 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { isClosed } from "../../../convex/taskStatus";
 import { localDate } from "~/lib/local-date";
-import { useQuery } from "~/lib/query-cache";
+import { EditLock, useEditLock } from "~/lib/connection";
+import { useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
+import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING, ICON_BUTTON } from "../layout/ui";
 import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
 import { FilterChip, FoldedGroup, RowGroup, Segments, ToggleChip } from "../tasks/list-controls";
@@ -22,7 +24,7 @@ import { ProjectMenu } from "./ProjectMenu";
 type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 
 export function ProjectPage({ projectId }: { projectId: string }): ReactElement {
-  const page = useQuery(api.projects.get, { projectId });
+  const { value: page, isFromDevice } = useQueryResult(api.projects.get, { projectId });
   return (
     <>
       <Link
@@ -33,11 +35,13 @@ export function ProjectPage({ projectId }: { projectId: string }): ReactElement 
         프로젝트
       </Link>
       {page === undefined ? (
-        <p className="text-muted">불러오는 중…</p>
+        <p className="text-muted"><LoadingText /></p>
       ) : page === null ? (
         <p className="text-[14px] text-muted">이 프로젝트를 찾을 수 없습니다.</p>
       ) : (
-        <ProjectBody page={page} />
+        <EditLock on={isFromDevice}>
+          <ProjectBody page={page} />
+        </EditLock>
       )}
     </>
   );
@@ -51,6 +55,7 @@ function ProjectBody({ page: { project, rows } }: { page: Page }): ReactElement 
   const [filters, setFilters] = useState<ProjectFilters>({});
   const [closedOpen, setClosedOpen] = useState(false);
   const openRows = useOpenRows();
+  const lock = useEditLock();
   const tasks = rows.map(({ task }) => task);
   const { source } = useTaskSources(tasks);
 
@@ -88,6 +93,7 @@ function ProjectBody({ page: { project, rows } }: { page: Page }): ReactElement 
             <button
               type="button"
               onClick={() => void setArchived({ projectId: project._id, archived: false }).catch(() => {})}
+              {...lock}
               className={`h-[28px] shrink-0 rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
             >
               보관 해제

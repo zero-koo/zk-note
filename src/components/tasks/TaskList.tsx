@@ -11,8 +11,10 @@ import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { localDate } from "~/lib/local-date";
-import { useQuery } from "~/lib/query-cache";
+import { EditLock } from "~/lib/connection";
+import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
+import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING } from "../layout/ui";
 import { Count, FilterChip, FoldedGroup, Group, RowGroup, Segments } from "./list-controls";
 import { NewTaskInput } from "./NewTaskInput";
@@ -32,7 +34,7 @@ import { KIND_OPTIONS, STATUS_LABEL } from "./labels";
 type Task = Doc<"tasks">;
 
 export function TaskList(): ReactElement {
-  const tasks = useQuery(api.tasks.list, {});
+  const { value: tasks, isFromDevice } = useQueryResult(api.tasks.list, {});
   const trashed = useQuery(api.tasks.trashed, {});
   const projects = useQuery(api.projects.list, {});
   const createTask = useMutation(api.tasks.create);
@@ -66,7 +68,7 @@ export function TaskList(): ReactElement {
     return (
       <>
         {header}
-        <p className="text-muted">불러오는 중…</p>
+        <p className="text-muted"><LoadingText /></p>
       </>
     );
   }
@@ -99,7 +101,7 @@ export function TaskList(): ReactElement {
     .map((p) => ({ value: p._id, label: p.name }));
 
   return (
-    <>
+    <EditLock on={isFromDevice}>
       {header}
       {tasks.length > 0 && (
         <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
@@ -183,6 +185,6 @@ export function TaskList(): ReactElement {
             {closed.map(row)}
           </RowGroup>
         ))}
-    </>
+    </EditLock>
   );
 }

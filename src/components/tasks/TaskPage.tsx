@@ -12,9 +12,11 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
 import { usePlatform } from "~/lib/platform";
-import { useQuery } from "~/lib/query-cache";
+import { EditLock, useEditLock } from "~/lib/connection";
+import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon, type IconName } from "../layout/icons";
+import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
 import { Command, CommandInput, CommandItem, CommandList } from "../ui/command";
 import {
@@ -46,7 +48,7 @@ type Task = Doc<"tasks">;
 const PROPERTY_BUTTON = `flex h-[28px] max-w-full min-w-0 items-center gap-[6px] rounded-md px-[8px] text-[13px] hover:bg-hover ${FOCUS_RING}`;
 
 export function TaskPage({ taskId }: { taskId: string }): ReactElement {
-  const page = useQuery(api.tasks.get, { taskId });
+  const { value: page, isFromDevice } = useQueryResult(api.tasks.get, { taskId });
 
   const back = (
     <Link
@@ -61,7 +63,7 @@ export function TaskPage({ taskId }: { taskId: string }): ReactElement {
     return (
       <>
         {back}
-        <p className="text-muted">불러오는 중…</p>
+        <p className="text-muted"><LoadingText /></p>
       </>
     );
   }
@@ -76,7 +78,10 @@ export function TaskPage({ taskId }: { taskId: string }): ReactElement {
   return (
     <>
       {back}
-      <TaskBody page={page} />
+      {/* 링크 are saved as one list, so even with the session confirmed no edit may start from an old one. */}
+      <EditLock on={isFromDevice}>
+        <TaskBody key={page.task._id} page={page} />
+      </EditLock>
     </>
   );
 }
@@ -88,6 +93,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
   const projectName = (id: Id<"projects">) => projects?.find((p) => p._id === id)?.name;
   const sendTask = useSendTask();
   const restore = useRestoreTask();
+  const lock = useEditLock();
   const closed = isClosed(task.status);
   const project = page.project ?? page.followedProject;
 
@@ -100,6 +106,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
             <button
               type="button"
               onClick={() => restore(task._id)}
+              {...lock}
               className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
             >
               복원
@@ -113,6 +120,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
             aria-checked={closed ? true : task.status === "in_progress" ? "mixed" : false}
             aria-label={task.title}
             onClick={() => void sendTask(task._id, { done: !closed }).catch(() => {})}
+            {...lock}
             className={`group/box mt-[11px] grid size-[18px] shrink-0 place-items-center rounded-sm mobile:mt-[8px] ${FOCUS_RING}`}
           >
             <StatusBox status={task.status} />
@@ -198,6 +206,7 @@ function StatusProperty({
   projectName: (id: Id<"projects">) => string | undefined;
 }): ReactElement {
   const { task } = page;
+  const lock = useEditLock();
   const setTaskStatus = useSetTaskStatus();
   const updateStatus = useMutation(api.tasks.updateStatus);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -209,7 +218,7 @@ function StatusProperty({
   return (
     <Property label="상태">
       <DropdownMenu>
-        <DropdownMenuTrigger ref={anchor} aria-label="상태 바꾸기" className={`-ml-[8px] ${PROPERTY_BUTTON}`}>
+        <DropdownMenuTrigger ref={anchor} aria-label="상태 바꾸기" {...lock} className={`-ml-[8px] ${PROPERTY_BUTTON}`}>
           <StatusBox status={task.status} size="sm" />
           {closedLabel(task.status, task.closedReason)}
           <Icon name="chevronDown" size={14} className="text-subtle" />
@@ -258,6 +267,7 @@ function StatusProperty({
 
 function ProjectProperty({ page, projects }: { page: Page; projects: readonly Doc<"projects">[] }): ReactElement {
   const { task, project: current, followedProject } = page;
+  const lock = useEditLock();
   const setProject = useMutation(api.tasks.setProject);
   const createProject = useMutation(api.projects.create);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -291,6 +301,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
         type="button"
         aria-label="프로젝트 바꾸기"
         onClick={() => setOpen(true)}
+        {...lock}
         className={`-ml-[8px] ${PROPERTY_BUTTON}`}
       >
         <Icon name="hash" size={14} className="text-subtle" />
@@ -367,12 +378,13 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
 }
 
 function KindProperty({ task }: { task: Task }): ReactElement {
+  const lock = useEditLock();
   const update = useMutation(api.tasks.update);
   const setKind = (kind: Task["kind"] | null) => void update({ taskId: task._id, kind: kind ?? null }).catch(() => {});
   return (
     <Property label="종류">
       <DropdownMenu>
-        <DropdownMenuTrigger aria-label="종류 바꾸기" className={`-ml-[8px] ${PROPERTY_BUTTON}`}>
+        <DropdownMenuTrigger aria-label="종류 바꾸기" {...lock} className={`-ml-[8px] ${PROPERTY_BUTTON}`}>
           <Icon name="tag" size={14} className="text-subtle" />
           {task.kind ? KIND_LABEL[task.kind] : <None />}
         </DropdownMenuTrigger>
@@ -494,6 +506,7 @@ function BlockersProperty({
 }
 
 function LinksProperty({ task }: { task: Task }): ReactElement {
+  const lock = useEditLock();
   const update = useMutation(api.tasks.update);
   const platform = usePlatform();
   const [adding, setAdding] = useState(false);
@@ -541,7 +554,7 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
           }}
         />
       ) : (
-        <button type="button" onClick={() => setAdding(true)} className={`${PROPERTY_BUTTON} text-muted`}>
+        <button type="button" onClick={() => setAdding(true)} {...lock} className={`${PROPERTY_BUTTON} text-muted`}>
           <Icon name="plus" size={14} className="text-subtle" />
           링크 추가
         </button>
@@ -610,7 +623,7 @@ function LinkForm({
       <button
         type="submit"
         disabled={url.trim() === ""}
-        className={`h-[30px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`}
+        className={`h-[30px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
       >
         추가
       </button>
@@ -635,8 +648,9 @@ function PickButton({
   label: string;
   onClick: () => void;
 }): ReactElement {
+  const lock = useEditLock();
   return (
-    <button ref={anchor} type="button" onClick={onClick} className={`${PROPERTY_BUTTON} text-muted`}>
+    <button ref={anchor} type="button" onClick={onClick} {...lock} className={`${PROPERTY_BUTTON} text-muted`}>
       <Icon name="plus" size={14} className="text-subtle" />
       {label}
     </button>
@@ -644,8 +658,9 @@ function PickButton({
 }
 
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }): ReactElement {
+  const lock = useEditLock();
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className={ICON_BUTTON_SM}>
+    <button type="button" aria-label={label} title={label} onClick={onClick} {...lock} className={ICON_BUTTON_SM}>
       <Icon name="x" size={14} />
     </button>
   );
@@ -668,6 +683,7 @@ function TaskChip({ task }: { task: Summary }): ReactElement {
 }
 
 function Children({ page }: { page: Page }): ReactElement {
+  const lock = useEditLock();
   const sendTask = useSendTask();
   const { children } = page;
   const closedCount = children.filter((c) => isClosed(c.status)).length;
@@ -693,6 +709,7 @@ function Children({ page }: { page: Page }): ReactElement {
                     aria-checked={done ? true : child.status === "in_progress" ? "mixed" : false}
                     aria-label={child.title}
                     onClick={() => void sendTask(child._id, { done: !done }).catch(() => {})}
+                    {...lock}
                     className={`group/box grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                   >
                     <StatusBox status={child.status} />
@@ -721,7 +738,8 @@ const SUBMIT_HINT =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘↵" : "Ctrl+Enter";
 
 function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
-  const events = useQuery(api.taskEvents.list, { taskId });
+  const { value: events, isFromDevice } = useQueryResult(api.taskEvents.list, { taskId });
+  const lock = useEditLock(isFromDevice);
   const addComment = useMutation(api.taskEvents.addComment);
   const removeComment = useMutation(api.taskEvents.removeComment);
   const [body, setBody] = useState("");
@@ -737,7 +755,7 @@ function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
   return (
     <Section title="타임라인">
       {events === undefined ? (
-        <p className="text-[13px] text-subtle">불러오는 중…</p>
+        <p className="text-[13px] text-subtle"><LoadingText /></p>
       ) : events.length === 0 ? (
         <p className="mb-[12px] text-[13px] text-subtle">아직 댓글도 상태 변경도 없습니다.</p>
       ) : (
@@ -771,6 +789,7 @@ function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
                       aria-label="댓글 지우기"
                       title="댓글 지우기"
                       onClick={() => void removeComment({ eventId: event._id }).catch(() => {})}
+                      {...lock}
                       className={`ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100 mobile:opacity-100 ${ICON_BUTTON_SM}`}
                     >
                       <Icon name="trash" size={14} />
@@ -789,12 +808,15 @@ function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
           e.preventDefault();
           submit();
         }}
+        title={lock.title}
+        data-locked={lock["data-locked"]}
         className="rounded-lg border focus-within:border-accent"
       >
         <textarea
           aria-label="댓글"
           placeholder="댓글 남기기"
           rows={3}
+          disabled={lock.disabled}
           value={body}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
@@ -809,8 +831,8 @@ function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
           <kbd className="font-sans text-[11px] text-subtle">{SUBMIT_HINT}</kbd>
           <button
             type="submit"
-            disabled={body.trim() === ""}
-            className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] font-semibold hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`}
+            disabled={body.trim() === "" || lock.disabled}
+            className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] font-semibold hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
           >
             댓글 달기
           </button>

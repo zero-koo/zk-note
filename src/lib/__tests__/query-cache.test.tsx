@@ -7,11 +7,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/react";
 import { ConvexProvider, useQuery as useConvexQuery, type ConvexReactClient } from "convex/react";
 import { makeFunctionReference } from "convex/server";
+import { memoryCacheStorage } from "~/test-cache-storage";
+import { ConnectionProvider } from "../connection";
+import { createDeviceCache } from "../device-cache";
 import {
+  cacheKey,
   createQueryCache,
   QueryCacheProvider,
   QUERY_CACHE_IDLE_MS,
   useQuery,
+  useQueryResult,
   useSearchQuery,
   useUncachedQuery,
 } from "../query-cache";
@@ -234,5 +239,106 @@ describe("QueryCacheProvider + useQuery", () => {
     }
     render(<Reader />);
     expect(seen).toBe("body");
+  });
+});
+
+describe("what the device keeps", () => {
+  const KEY = cacheKey(getNote, { noteId: "a" });
+  const device = () => createDeviceCache("alice", memoryCacheStorage());
+
+  /** A client whose one query answers what the test says, with as many edits unanswered. */
+  function answering() {
+    let tell = () => {};
+    let onConnection = () => {};
+    let inflightMutations = 0;
+    const asked: unknown[] = [];
+    let answer = (): unknown => undefined;
+    const client = {
+      connectionState: () => ({ isWebSocketConnected: true, inflightMutations }),
+      subscribeToConnectionState: (listener: () => void) => {
+        onConnection = listener;
+        return () => {};
+      },
+      watchQuery: (_query: unknown, args: unknown) => ({
+        onUpdate: (listener: () => void) => {
+          asked.push(args);
+          tell = listener;
+          return () => {};
+        },
+        localQueryResult: () => answer(),
+      }),
+    } as unknown as ConvexReactClient;
+    return {
+      client,
+      asked,
+      async answer(next: () => unknown, unanswered = 0) {
+        answer = next;
+        tell();
+        // Convex tells of an edit's change before it counts the edit.
+        inflightMutations = unanswered;
+        await Promise.resolve();
+      },
+      settle(next: () => unknown) {
+        answer = next;
+        inflightMutations = 0;
+        onConnection();
+      },
+    };
+  }
+
+  it("is each live result, until the server refuses the query", async () => {
+    const kept = device();
+    const { client, answer } = answering();
+    createQueryCache(client, { idleMs: IDLE, maxIdle: 10, device: kept }).hold(getNote, { noteId: "a" });
+    expect(kept.get(KEY)).toBeUndefined();
+    await answer(() => "글");
+    expect(kept.get(KEY)).toBe("글");
+    await answer(() => null);
+    expect(kept.get(KEY)).toBeNull();
+    await answer(() => {
+      throw new Error("Not found");
+    });
+    expect(kept.get(KEY)).toBeUndefined();
+  });
+
+  it("is not what an edit shows before the server has answered it", async () => {
+    const kept = device();
+    const { client, answer, settle } = answering();
+    createQueryCache(client, { idleMs: IDLE, maxIdle: 10, device: kept }).hold(getNote, { noteId: "a" });
+    await answer(() => "서버의 글");
+    await answer(() => "아직 안 간 글", 1);
+    expect(kept.get(KEY)).toBe("서버의 글");
+    settle(() => "받아들인 글");
+    expect(kept.get(KEY)).toBe("받아들인 글");
+  });
+
+  it("stands in until the live result, null included, and is told apart from it", () => {
+    const kept = device();
+    kept.put(KEY, "옛 글");
+    const { client, asked } = answering();
+    const seen: unknown[] = [];
+    function Reader() {
+      seen.push(useQueryResult(getNote, { noteId: "a" }));
+      return null;
+    }
+    const app = (isConfirmed: boolean) => (
+      <ConvexProvider client={client}>
+        <ConnectionProvider isConfirmed={isConfirmed}>
+          <QueryCacheProvider device={kept}>
+            <Reader />
+          </QueryCacheProvider>
+        </ConnectionProvider>
+      </ConvexProvider>
+    );
+    const view = render(app(false));
+    expect(seen.at(-1)).toEqual({ value: "옛 글", isFromDevice: true });
+    // Nothing is asked for before the session is confirmed.
+    expect(asked).toEqual([]);
+    expect(vi.mocked(useConvexQuery).mock.lastCall?.[1]).toBe("skip");
+
+    vi.mocked(useConvexQuery).mockReturnValue(null);
+    view.rerender(app(true));
+    expect(seen.at(-1)).toEqual({ value: null, isFromDevice: false });
+    expect(asked).toEqual([{ noteId: "a" }]);
   });
 });

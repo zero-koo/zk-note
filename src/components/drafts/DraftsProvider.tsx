@@ -1,7 +1,8 @@
 /**
  * Opens the signed-in 사용자's drafts (issue #31, ADR-0015) and sends the
  * ones left from an earlier run. Each 사용자's drafts are kept apart, so
- * another 사용자 signing in on this device never sees them.
+ * another 사용자 signing in on this device never sees them. They open with
+ * the app, and are sent once the server has accepted the session.
  *
  * A 충돌 사본 no 노트 screen is open for is announced here: that of a draft
  * from an earlier run, and that of a 태스크's detail.
@@ -15,7 +16,10 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { usePlatform } from "~/lib/platform";
 import { memoryDraftStorage, openDraftBook, type DraftBook, type TaskFields } from "~/lib/drafts/book";
 import { sendNoteDraft, sendTaskFields, type NoteMutations, type TaskMutations } from "~/lib/drafts/send";
+import { useConnection } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
+import { NoticeLine } from "../layout/ConnectionNotice";
+import { LoadingText } from "../layout/LoadingText";
 
 export const DraftsContext = createContext<DraftBook | null>(null);
 
@@ -77,7 +81,7 @@ export function DraftsProvider({ children }: { children: ReactNode }): ReactElem
   if (!user) {
     return (
       <div role="status" className="p-4 text-muted">
-        불러오는 중…
+        <LoadingText />
       </div>
     );
   }
@@ -90,6 +94,7 @@ export function DraftsProvider({ children }: { children: ReactNode }): ReactElem
 
 function UserDrafts({ userId, children }: { userId: string; children: ReactNode }): ReactElement {
   const platform = usePlatform();
+  const { isConfirmed, isOffline } = useConnection();
   const [book, setBook] = useState<DraftBook | null>(null);
   const [copies, setCopies] = useState<Id<"notes">[]>([]);
   const announceCopy = useCallback(
@@ -107,36 +112,42 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
         return openDraftBook(memoryDraftStorage(), userId);
       })
       .then((opened) => {
-        if (cancelled) return;
-        setBook(opened);
-        for (const draft of opened.found) {
-          const sent =
-            draft.kind === "task"
-              ? sendTaskFields(opened, taskMutations, draft.taskId, draft)
-              : sendNoteDraft(opened, noteMutations, draft);
-          sent.then(
-            (copyId) => {
-              if (copyId !== null) announceCopy(copyId);
-            },
-            (error: unknown) => console.error("임시 저장한 편집을 보내지 못했습니다:", error),
-          );
-        }
+        if (!cancelled) setBook(opened);
       });
     return () => {
       cancelled = true;
     };
-    // Opened once per 사용자; the mutations' identities do not matter.
   }, [platform, userId]);
+
+  useEffect(() => {
+    if (book === null || !isConfirmed) return;
+    for (const draft of book.found) {
+      const sent =
+        draft.kind === "task"
+          ? sendTaskFields(book, taskMutations, draft.taskId, draft)
+          : sendNoteDraft(book, noteMutations, draft);
+      sent.then(
+        (copyId) => {
+          if (copyId !== null) announceCopy(copyId);
+        },
+        (error: unknown) => console.error("임시 저장한 편집을 보내지 못했습니다:", error),
+      );
+    }
+    // Sent once: a session once confirmed stays so, and the mutations' identities do not matter.
+  }, [book, isConfirmed]);
 
   if (book === null) {
     return (
       <div role="status" className="p-4 text-muted">
-        불러오는 중…
+        <LoadingText />
       </div>
     );
   }
   return (
     <DraftsContext.Provider value={book}>
+      {isOffline && !isConfirmed && book.found.length > 0 && (
+        <NoticeLine>지난번에 보내지 못한 편집이 이 기기에 있습니다. 연결되면 보냅니다.</NoticeLine>
+      )}
       <AnnounceCopyContext.Provider value={announceCopy}>{children}</AnnounceCopyContext.Provider>
       {copies.length > 0 && <CopyNotice copies={copies} onDismiss={() => setCopies([])} />}
     </DraftsContext.Provider>

@@ -23,7 +23,9 @@ export function CheckboxStatusMenu({ editor }: { editor: Editor | null }): React
   useEffect(() => {
     if (!editor) return;
     editor.storage.taskStatus.onStatus = setTaskStatus;
-    editor.storage.taskStatus.onMenu = (next) => setTarget({ ...next, refocus: editor.isFocused });
+    editor.storage.taskStatus.onMenu = (next) => {
+      if (editor.isEditable) setTarget({ ...next, refocus: editor.isFocused });
+    };
   }, [editor, setTaskStatus]);
 
   if (!editor || !target) return null;

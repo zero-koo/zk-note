@@ -21,6 +21,11 @@ import { AuthGate } from "../AuthGate";
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useConvexAuth: vi.fn(),
+  useConvex: () => ({
+    url: "http://127.0.0.1:1",
+    connectionState: () => ({ isWebSocketConnected: true }),
+    subscribeToConnectionState: () => () => {},
+  }),
 }));
 
 // SignInScreen needs the auth library's actions; the button is not pressed in

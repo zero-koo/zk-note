@@ -11,6 +11,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { dropCriterion, editCriterion, moveCriterion, type Criterion } from "../../../convex/criterion";
 import { CRITERIA_LIMIT } from "../../../convex/limits";
+import { useEditLock } from "~/lib/connection";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import {
@@ -25,6 +26,7 @@ import { GrowingText, ProgressBar, Section } from "./page-parts";
 import { StatusBox } from "./StatusMenu";
 
 export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
+  const lock = useEditLock();
   const change = useChangeCriteria(task._id);
   const criteria = task.criteria ?? [];
   const met = criteria.filter(({ done }) => done).length;
@@ -43,6 +45,7 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                   aria-checked={item.done}
                   aria-label={item.text}
                   onClick={() => change.edit(item.id, { done: !item.done })}
+                  {...lock}
                   className={`group/box mt-[2px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                 >
                   <StatusBox status={item.done ? "done" : "todo"} />
@@ -56,7 +59,7 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                   className={`text-[14px] leading-[22px] ${item.done ? "text-subtle" : "text-foreground"}`}
                 />
                 <DropdownMenu>
-                  <DropdownMenuTrigger aria-label={`${item.text} 메뉴`} className={ROW_MENU_TRIGGER}>
+                  <DropdownMenuTrigger aria-label={`${item.text} 메뉴`} {...lock} className={ROW_MENU_TRIGGER}>
                     <Icon name="more" size={14} />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">

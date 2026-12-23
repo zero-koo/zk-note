@@ -1,5 +1,6 @@
 /** What the sections of the 태스크 page share (DESIGN.md 「태스크 화면」). */
 import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
+import { useEditLock } from "~/lib/connection";
 
 export function Section({ title, count, children }: { title: string; count?: ReactNode; children: ReactNode }): ReactElement {
   return (
@@ -38,6 +39,7 @@ export function GrowingText({
   onSave: (text: string) => void;
   className: string;
 }): ReactElement {
+  const lock = useEditLock();
   const ref = useRef<HTMLTextAreaElement>(null);
   const fit = () => {
     const el = ref.current;
@@ -52,6 +54,8 @@ export function GrowingText({
       ref={ref}
       aria-label={label}
       rows={1}
+      readOnly={lock.disabled}
+      title={lock.title}
       defaultValue={text}
       onInput={fit}
       onBlur={(e) => {

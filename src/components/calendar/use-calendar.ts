@@ -6,8 +6,9 @@
 import { useMutation } from "convex/react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { localDate } from "~/lib/local-date";
-import { useQuery } from "~/lib/query-cache";
+import { useQueryResult } from "~/lib/query-cache";
 import type { FunctionReturnType } from "convex/server";
 import { daysOf, isDate, monthGrid, type Day } from "./month";
 
@@ -23,17 +24,14 @@ export function useSelectedDay(): [string, (date: string) => void] {
 
 export function useMonthData(selected: string) {
   const grid = monthGrid(selected);
-  const data = useQuery(api.calendar.range, { from: grid[0], to: grid[grid.length - 1] });
-  return { grid, days: data && daysOf(data.dailyNotes, data.tasks) };
+  const { value: data, isFromDevice } = useQueryResult(api.calendar.range, { from: grid[0], to: grid[grid.length - 1] });
+  return { grid, days: data && daysOf(data.dailyNotes, data.tasks), isFromDevice };
 }
 
-/** Open the 데일리 노트 for `date`, making it first when the day has none. */
-export function useOpenDay(): (date: string) => void {
+/** Open the 데일리 노트 for `date`, `noteId` if known to be there, or else made first. */
+export function useOpenDay(): (date: string, noteId: Id<"notes"> | null | undefined) => void {
   const open = useMutation(api.dailyNotes.open);
   const navigate = useNavigate();
-  return (date) =>
-    void open({ date }).then(
-      (noteId) => navigate({ to: "/notes/$noteId", params: { noteId } }),
-      () => {},
-    );
+  const show = (noteId: Id<"notes">) => navigate({ to: "/notes/$noteId", params: { noteId } });
+  return (date, noteId) => void (noteId ? show(noteId) : open({ date }).then(show, () => {}));
 }
