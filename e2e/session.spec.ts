@@ -72,6 +72,15 @@ test.describe("오래 끊겼다 돌아와도 로그인과 쓰던 글이 남는�
     await expectSaved(browser, user, page);
   });
 
+  test("거절이 전해지지 않은 채 연결이 끊겨도 다시 연결한다", async ({ browser, page, user, network }) => {
+    await writeOffline({ page, user, network });
+    network.expireNextTokens(2);
+    network.loseNextRefusal();
+    await network.goOnline();
+    await expect.poll(() => network.refusedTokens).toBe(2);
+    await expectSaved(browser, user, page);
+  });
+
   test("토큰을 새로 받는 요청이 실패해도 다시 연결한다", async ({ browser, page, user, network }) => {
     await writeOffline({ page, user, network });
     await network.failRefreshes();

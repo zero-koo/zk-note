@@ -13,6 +13,7 @@ export class Network {
   #restored = Promise.resolve();
   #sockets = new Set<WebSocketRoute>();
   #tokensToExpire = 0;
+  #loseNextRefusal = false;
   /** Answers waiting to be let through, or null while they pass. */
   #heldAnswers: (() => void)[] | null = null;
   /** The mutations sent so far, by name. */
@@ -70,6 +71,11 @@ export class Network {
     this.#tokensToExpire = count;
   }
 
+  /** The next refusal of a token is lost: the browser only sees the backend hang up. */
+  loseNextRefusal(): void {
+    this.#loseNextRefusal = true;
+  }
+
   /** What the backend sends waits on its way, until `releaseAnswers`. */
   holdAnswers(): void {
     this.#heldAnswers = [];
@@ -99,17 +105,28 @@ export class Network {
     this.#sockets.add(socket);
     const server = socket.connectToServer();
     let sent = Promise.resolve();
+    let sentExpiredToken = false;
     socket.onMessage((message) => {
       const parsed = JSON.parse(message.toString());
       if (parsed.type === "Mutation") this.mutations.push(parsed.udfPath);
-      sent = sent.then(async () => server.send(await this.#onItsWay(message)));
+      sent = sent.then(async () => {
+        // The backend hangs up on an expired token without reading what comes
+        // behind it. On Linux, bytes left unread reset the connection, which
+        // can lose the refusal on its way to the browser.
+        if (sentExpiredToken) return;
+        const expired = await this.#expireOnItsWay(message);
+        server.send(expired ?? message);
+        sentExpiredToken = expired !== null;
+      });
     });
     server.onMessage((message) => {
       if (JSON.parse(message.toString()).type === "AuthError") {
         this.refusedTokens++;
-        // Counted here and not when the token was sent: the backend hangs up
-        // as it refuses, and at times the refusal is lost with the connection.
         if (this.#tokensToExpire > 0) this.#tokensToExpire--;
+        if (this.#loseNextRefusal) {
+          this.#loseNextRefusal = false;
+          return;
+        }
       }
       if (this.#heldAnswers) this.#heldAnswers.push(() => socket.send(message));
       else socket.send(message);
@@ -120,10 +137,11 @@ export class Network {
     });
   }
 
-  async #onItsWay(message: string | Buffer): Promise<string | Buffer> {
-    if (this.#tokensToExpire === 0) return message;
+  /** `message` with its token expired, or null when it has none to expire. */
+  async #expireOnItsWay(message: string | Buffer): Promise<string | null> {
+    if (this.#tokensToExpire === 0) return null;
     const parsed = JSON.parse(message.toString());
-    if (parsed.type !== "Authenticate" || parsed.tokenType !== "User") return message;
+    if (parsed.type !== "Authenticate" || parsed.tokenType !== "User") return null;
     // Tokens are dated to the second: one issued in the same second as this
     // would be the same token, and the client would take it for no answer.
     const nextSecond = (claimsOf(parsed.value).iat + 1) * 1_000;
