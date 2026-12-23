@@ -90,7 +90,6 @@ export class Network {
     this.#queryToHold = query;
   }
 
-  /** Whether the query given to `holdAnswersOnceAsked` was asked, and answers now wait. */
   get isHoldingAnswers(): boolean {
     return this.#heldAnswers !== null;
   }
@@ -173,9 +172,8 @@ export class Network {
   }
 }
 
-/** Whether `message`, as the browser sends it, subscribes to `query`. */
-function asks(message: { type: string; modifications?: { type: string; udfPath?: string }[] }, query: string): boolean {
-  return message.type === "ModifyQuerySet" && message.modifications!.some((m) => m.type === "Add" && m.udfPath === query);
+function asks(message: { modifications?: { udfPath?: string }[] }, query: string): boolean {
+  return message.modifications?.some((change) => change.udfPath === query) ?? false;
 }
 
 /** The same access token as issued so long ago that it has expired. */

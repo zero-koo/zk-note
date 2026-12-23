@@ -1468,6 +1468,46 @@ describe("태스크", () => {
         [{ taskId: "abc123", detail: detailOf("우유 둘"), baseVersion: 3, saveKey: expect.any(String) }],
       ]);
     });
+
+    it("keeps later edits of a detail in the run already saved, typed back ones too", async () => {
+      let land!: (result: { status: "saved" }) => void;
+      saveDetail.mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+      const { view, editor } = await openWithNewTask();
+      const from = endOf(editor, "우유");
+      serve(note(""), {
+        tasks: { abc123: { title: "장보기", status: "todo", detail: detailOf("우유"), detailVersion: 3 } },
+      });
+      view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      act(() => void editor.chain().setTextSelection(from).insertContent(" 둘").run());
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      serve(note(""), { unanswered: ["abc123"] });
+      view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      await act(async () => land({ status: "saved" }));
+      act(() => void editor.commands.deleteRange({ from, to: from + 2 }));
+      view.unmount();
+
+      const saves = saveDetail.mock.calls.map(([args]) => args);
+      expect(saves.map(({ detail }) => detail)).toEqual([detailOf("우유 둘"), detailOf("우유")]);
+      expect(saves[1]).toMatchObject({ baseVersion: 3, saveKey: saves[0].saveKey });
+    });
+
+    it("saves the detail a new checkbox was written in, in the run that holds its text", async () => {
+      serve(note(h.tasks(h.task("장보기", { id: "abc123" }))), {
+        tasks: { abc123: { title: "장보기", status: "todo", detail: detailOf("우유"), detailVersion: 3 } },
+        unanswered: ["newtask"],
+      });
+      const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const editor = await editorInstance();
+      act(() => void editor.commands.insertContentAt(endOf(editor, "우유") + 1, h.tasks(h.task("새"))));
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(shownTaskIds(editor)).toEqual(["abc123", "newtask"]);
+      view.unmount();
+
+      const saves = saveDetail.mock.calls.map(([args]) => args);
+      expect(saves).toHaveLength(2);
+      expect(saves[1].detail).toContain("newtask");
+      expect(saves[1]).toMatchObject({ baseVersion: 3, saveKey: saves[0].saveKey });
+    });
   });
 
   it("sends a title typed back to what it was while the change is still on its way", async () => {
