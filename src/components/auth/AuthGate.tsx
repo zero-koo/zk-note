@@ -2,6 +2,11 @@
  * The 인증 gate — nothing that reads the 사용자's data is mounted until there
  * is a 사용자.
  *
+ * A session this device holds a token for, and has kept a 사용자 of, opens at
+ * once on what was kept, read-only (ADR-0026). `children` then mount before
+ * the server has accepted the token, but subscribe to nothing until it has
+ * (query-cache.tsx), and stay mounted as it does.
+ *
  * This is what ADR-0002 leans on. Every backend function except
  * `auth.currentUser` refuses an unresolved 소유자, so a subscription opened
  * while signed out is not a harmless no-op: it is an error screen where a
@@ -17,11 +22,15 @@
  * gate arriving did not turn into the extraction ADR-0005 anticipated.
  */
 
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { useConvexAuth } from "convex/react";
+import { useEffect, useMemo, useReducer, useState, type ReactElement, type ReactNode } from "react";
+import { useConvex, useConvexAuth } from "convex/react";
+import { api } from "../../../convex/_generated/api";
+import { ConnectionNotice } from "~/components/layout/ConnectionNotice";
 import { BUTTON } from "~/components/layout/ui";
-import { QueryCacheProvider } from "~/lib/query-cache";
-import { useIsRetryingAuth } from "~/lib/session-client";
+import { storedSession } from "~/lib/auth-tokens";
+import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
+import { openDeviceCache, wipeDeviceCache, type DeviceCache } from "~/lib/device-cache";
+import { cacheKey, QueryCacheProvider } from "~/lib/query-cache";
 import { useSignOut } from "~/lib/sign-out";
 import { SignInScreen } from "./SignInScreen";
 
@@ -40,9 +49,13 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
   // the choice to context — here the point is that the other branches do not
   // exist, and a single code path is the honest way to say so.
   const { isLoading, isAuthenticated } = useConvexAuth();
-  const isRetrying = useIsRetryingAuth();
+  const device = useDevice(isLoading, isAuthenticated);
 
-  if (isLoading) {
+  if (!isAuthenticated && !isLoading) {
+    return <SignedOut />;
+  }
+
+  if (!isAuthenticated && !device?.get(CURRENT_USER)) {
     // Restoring a stored session, or redeeming the `?code=` the OAuth redirect
     // just left in the URL. Says so out loud for the same reason
     // PlatformProvider's fallback does: a blank screen is indistinguishable
@@ -50,29 +63,41 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
     return <CheckingSession />;
   }
 
-  if (!isAuthenticated) {
-    return <SignInScreen />;
-  }
-
   // Here, so that logout always drops what the cache holds: the next 사용자
   // must not be shown it (ADR-0025).
   return (
-    <>
-      <QueryCacheProvider>{children}</QueryCacheProvider>
-      {isRetrying && (
-        <div
-          role="status"
-          className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-border-strong bg-surface px-3 py-2 text-[13px] text-muted shadow-popover"
-        >
-          서버에 다시 연결하는 중…
+    <ConnectionProvider isConfirmed={isAuthenticated}>
+      <QueryCacheProvider device={device}>
+        <div className="flex h-full flex-col">
+          <ConnectionNotice />
+          {children}
         </div>
-      )}
-    </>
+      </QueryCacheProvider>
+    </ConnectionProvider>
   );
 }
 
-/** A wait this long means the server is out of reach. */
-const SLOW_MS = 3_000;
+const CURRENT_USER = cacheKey(api.auth.currentUser, {});
+
+/** What this device kept of the session it holds a token for, or null while there is neither. */
+function useDevice(isLoading: boolean, isAuthenticated: boolean): DeviceCache | null {
+  const { url } = useConvex();
+  // The code the page opened with is for a new session, whoever the stored token is for.
+  const [isRedeeming] = useState(() => new URLSearchParams(window.location.search).has("code"));
+  const session = isAuthenticated || (isLoading && !isRedeeming) ? storedSession(url) : null;
+  const device = useMemo(() => (session === null ? null : openDeviceCache(session)), [session]);
+  const [, showOpened] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (device?.isReady() === false) void device.ready.then(showOpened);
+  }, [device]);
+  return device;
+}
+
+/** The session is over, or there was none: what this device kept of one goes with it. */
+function SignedOut(): ReactElement {
+  useEffect(() => void wipeDeviceCache().catch(() => {}), []);
+  return <SignInScreen />;
+}
 
 /** There is no account menu before the app opens, so a long wait shows the way out here. */
 function CheckingSession(): ReactElement {

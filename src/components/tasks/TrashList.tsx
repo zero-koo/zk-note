@@ -4,7 +4,9 @@
  */
 import type { ReactElement } from "react";
 import { api } from "../../../convex/_generated/api";
+import { useEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
+import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING } from "../layout/ui";
 import { StatusBox } from "./StatusMenu";
 import { daysLeft, useRestoreTask } from "./trash";
@@ -12,6 +14,7 @@ import { daysLeft, useRestoreTask } from "./trash";
 export function TrashList(): ReactElement {
   const tasks = useQuery(api.tasks.trashed, {});
   const restore = useRestoreTask();
+  const lock = useEditLock();
   const now = Date.now();
 
   return (
@@ -21,7 +24,7 @@ export function TrashList(): ReactElement {
         <p className="mt-[6px] text-[13px] text-muted">지운 태스크는 30일 동안 여기 있다가 완전히 지워집니다.</p>
       </header>
       {tasks === undefined ? (
-        <p className="text-muted">불러오는 중…</p>
+        <p className="text-muted"><LoadingText /></p>
       ) : tasks.length === 0 ? (
         <p className="text-[14px] text-muted">휴지통이 비어 있습니다.</p>
       ) : (
@@ -42,6 +45,7 @@ export function TrashList(): ReactElement {
                   type="button"
                   aria-label={`${task.title} 복원`}
                   onClick={() => restore(task._id)}
+                  {...lock}
                   className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover mobile:col-start-3 mobile:row-start-1 ${FOCUS_RING}`}
                 >
                   복원

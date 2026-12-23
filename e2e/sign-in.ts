@@ -39,13 +39,21 @@ export async function signIn(page: Page, user: User): Promise<void> {
   await page.evaluate(([key, value]) => localStorage.setItem(key, value), [verifierKey(), verifier]);
   await page.goto(`/auth/callback?code=${code}`);
   await expect(accountRow(page)).toContainText(user.name);
-  // The app asks for today's 노트 to be made as it opens. Until that is answered it counts as unsaved work.
   await expect(page.getByLabel("노트 본문")).toBeVisible();
 }
 
 export const loginButton = (page: Page) => page.getByRole("button", { name: "Google 계정으로 로그인" });
 /** Shown only while signed in. */
 export const accountRow = (page: Page) => page.getByTestId("account-row");
+
+export async function chooseLogout(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "계정 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "로그아웃" }).click();
+}
+
+/** Asked at logout about edits the backend does not have. */
+export const unsentDialog = (page: Page) =>
+  page.getByRole("alertdialog", { name: "아직 서버에 저장하지 못한 편집이 있습니다" });
 
 /** Where the auth library keeps, in localStorage, what it needs to redeem the code. */
 function verifierKey(): string {

@@ -8,8 +8,10 @@ import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { hashToken, newToken, TOKEN_NAME_MAX } from "../../../convex/tokenHash";
+import { useEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
+import { LoadingText } from "../layout/LoadingText";
 import { BUTTON, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
 import {
   AlertDialog,
@@ -26,6 +28,7 @@ export function ApiTokens(): ReactElement {
   const tokens = useQuery(api.apiTokens.list, {});
   const create = useMutation(api.apiTokens.create);
   const revoke = useMutation(api.apiTokens.revoke);
+  const lock = useEditLock();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null);
@@ -75,9 +78,10 @@ export function ApiTokens(): ReactElement {
           value={name}
           maxLength={TOKEN_NAME_MAX}
           onChange={(event) => setName(event.target.value)}
+          {...lock}
           className={`h-[30px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] ${FOCUS_RING}`}
         />
-        <button type="submit" disabled={name.trim() === ""} className={BUTTON}>
+        <button type="submit" disabled={name.trim() === ""} {...lock} className={BUTTON}>
           발급
         </button>
       </form>
@@ -105,7 +109,7 @@ export function ApiTokens(): ReactElement {
       )}
 
       {tokens === undefined ? (
-        <p className="mt-[20px] text-[13px] text-muted">불러오는 중…</p>
+        <p className="mt-[20px] text-[13px] text-muted"><LoadingText /></p>
       ) : tokens.length === 0 ? (
         <p className="mt-[20px] text-[14px] text-muted">발급한 토큰이 없습니다.</p>
       ) : (
@@ -123,6 +127,7 @@ export function ApiTokens(): ReactElement {
                 type="button"
                 aria-label={`${token.name} 토큰 폐기`}
                 onClick={() => setRevoking(token)}
+                {...lock}
                 className={`${BUTTON} border-danger text-danger`}
               >
                 폐기

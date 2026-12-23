@@ -7,8 +7,10 @@ import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
-import { useQuery } from "~/lib/query-cache";
+import { EditLock, useEditLock } from "~/lib/connection";
+import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
+import { LoadingText } from "../layout/LoadingText";
 import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { STATUS_LABEL } from "../tasks/labels";
 import { FoldedGroup } from "../tasks/list-controls";
@@ -20,7 +22,7 @@ import { ProjectMenu } from "./ProjectMenu";
 type Overview = FunctionReturnType<typeof api.projects.overview>[number];
 
 export function ProjectList(): ReactElement {
-  const projects = useQuery(api.projects.overview, {});
+  const { value: projects, isFromDevice } = useQueryResult(api.projects.overview, {});
   const [archivedOpen, setArchivedOpen] = useState(false);
   const live = projects?.filter((project) => !project.archived) ?? [];
   const archived = projects?.filter((project) => project.archived) ?? [];
@@ -28,14 +30,14 @@ export function ProjectList(): ReactElement {
   const row = (project: Overview) => <ProjectRow key={project._id} project={project} now={now} />;
 
   return (
-    <>
+    <EditLock on={isFromDevice}>
       <header className="mb-[24px]">
         <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">프로젝트</h1>
         <p className="mt-[6px] text-[13px] text-muted">태스크를 묶고 번호를 매깁니다. 최근에 움직인 것부터 보입니다.</p>
       </header>
       <NewProject />
       {projects === undefined ? (
-        <p className="text-muted">불러오는 중…</p>
+        <p className="text-muted"><LoadingText /></p>
       ) : live.length === 0 ? (
         <p className="mb-[28px] text-[14px] text-muted">
           {archived.length === 0 ? "아직 프로젝트가 없습니다. 위에 이름을 적어 만드세요." : "모두 보관했습니다."}
@@ -55,7 +57,7 @@ export function ProjectList(): ReactElement {
           {archived.map(row)}
         </FoldedGroup>
       )}
-    </>
+    </EditLock>
   );
 }
 
@@ -65,6 +67,7 @@ function NewProject(): ReactElement {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
+  const lock = useEditLock();
 
   return (
     <form
@@ -97,9 +100,10 @@ function NewProject(): ReactElement {
             setName(e.target.value);
             setError(null);
           }}
+          {...lock}
           className={`h-[30px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] placeholder:text-subtle ${FOCUS_RING}`}
         />
-        <button type="submit" disabled={name.trim() === "" || making} className={BUTTON}>
+        <button type="submit" disabled={name.trim() === "" || making} {...lock} className={BUTTON}>
           만들기
         </button>
       </div>

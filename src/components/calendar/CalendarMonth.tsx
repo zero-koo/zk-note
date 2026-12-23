@@ -34,7 +34,8 @@ const NO_DAY: CalendarDay = { open: [], closed: [] };
 export function CalendarMonth(): ReactElement {
   const [selected, select] = useSelectedDay();
   const { grid, days } = useMonthData(selected);
-  const openDay = useOpenDay();
+  const open = useOpenDay();
+  const openDay = (date: string) => open(date, days?.get(date)?.note?._id);
   const mobile = useIsMobile();
   const panelShown = useRightPanelShown();
   const [sheetOpen, setSheetOpen] = useState(false);

@@ -9,6 +9,10 @@
  * not undoable: the 사용자 did not make them. Filling a checkbox in does not
  * change the 노트 as stored, which holds only the 태스크's id (ADR-0014).
  * A change sent to a 태스크 is kept as a draft until it lands (ADR-0015).
+ *
+ * A locked editor shows the 태스크 as this device kept them (ADR-0026). It
+ * sends nothing and settles on nothing, so once unlocked the 태스크 the server
+ * has are seen as for the first time.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,7 +26,7 @@ import { newRun, type DetailRun } from "~/lib/drafts/book";
 import { showFolded } from "~/lib/editor/task-fold";
 import { showTaskStates } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { useQuery } from "~/lib/query-cache";
+import { useQueryResult } from "~/lib/query-cache";
 import {
   checkboxes,
   nextRun,
@@ -33,19 +37,29 @@ import {
   type Agreed,
   type Side,
   type KnownTask,
+  type TaskSyncStep,
 } from "~/lib/editor/task-sync";
 import { isClosed, type Status } from "../../../convex/taskStatus";
 
 /** How long typing must pause before a checkbox's text is sent as its title. */
 export const TASK_SYNC_DELAY_MS = 500;
 
+/** The steps that change what the editor shows and not a 태스크. */
+const SHOWS_ONLY: ReadonlySet<TaskSyncStep["kind"]> = new Set(["check", "retitle", "redetail", "fill"]);
+
 /** Marks the editor changes this hook makes, so they do not schedule another plan. */
 const OWN_CHANGE = "taskSync";
 
 /**
  * @param noteId  The 노트 a new 태스크 is made from, if the editor shows one.
+ * @param isLocked  Whether the editor takes no edit yet.
+ * @returns whether the server has said what each 태스크 in the editor is now.
  */
-export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefined): void {
+export function useTaskSync(
+  editor: Editor | null,
+  noteId: Id<"notes"> | undefined,
+  isLocked: boolean,
+): () => boolean {
   const create = useMutation(api.tasks.create);
   const updateTask = useMutation(api.tasks.update);
   const drafts = useDrafts();
@@ -56,7 +70,9 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   // Serialized so an edit that keeps the same ids does not restart the query.
   const [idKey, setIdKey] = useState("[]");
   const ids = useMemo(() => JSON.parse(idKey) as string[], [idKey]);
-  const answer = useQuery(api.tasks.lookup, ids.length > 0 ? { taskIds: ids } : "skip");
+  const found = useQueryResult(api.tasks.lookup, ids.length > 0 ? { taskIds: ids } : "skip");
+  // An old answer would look like a change made elsewhere, and undo one made here.
+  const answer = found.isFromDevice && !isLocked ? undefined : found.value;
   const codec = useMemo(() => (editor ? detailCodec(editor) : null), [editor]);
   const known = useMemo(
     () =>
@@ -97,6 +113,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
       if (unsent) current.set(id, { ...task, detail: codec.write(codec.read(unsent.detail)) });
     }
     const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), current, agreed.current);
+    if (isLocked) plan.agreed.clear();
     for (const [id, { server, doc }] of plan.agreed) {
       const last = agreed.current.get(id);
       const run = runs.current.get(id);
@@ -126,6 +143,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
     };
     for (const step of plan.steps) {
       if (closing && step.kind === "create") continue;
+      if (isLocked && !SHOWS_ONLY.has(step.kind)) continue;
       switch (step.kind) {
         case "check": {
           const it = item(step.pos);
@@ -219,7 +237,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
-  }, [editor, known, detailChanges]);
+  }, [editor, known, detailChanges, isLocked]);
 
   useEffect(() => {
     if (!editor) return;
@@ -251,7 +269,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
     editor.storage.taskFold.onFold = (taskId, folded) => {
       const task = known.get(taskId);
       // A 태스크 in the 휴지통 is sent nothing (ADR-0017); the fold stays on this screen.
-      if (!task || task.deleted) return;
+      if (!task || task.deleted || isLocked) return;
       const server = folds.current.get(taskId)?.server ?? !folded;
       folds.current.set(taskId, { server, doc: folded });
       updateTask({ taskId: task.id, detailFolded: folded }).catch(() => {
@@ -260,7 +278,13 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
       });
     };
     showFolds.current();
-  }, [editor, answer, known, updateTask]);
+  }, [editor, answer, known, updateTask, isLocked]);
+
+  // The editor is asked, since it may show other 태스크 than when this rendered.
+  return () =>
+    editor !== null &&
+    JSON.stringify(taskIds(editor.state.doc)) === idKey &&
+    (ids.length === 0 || (found.value !== undefined && !found.isFromDevice));
 }
 
 /**

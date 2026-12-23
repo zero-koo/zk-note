@@ -2,10 +2,27 @@ import { defineConfig } from "vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+/**
+ * Changes whenever the shape of a query's result may have: the app drops what
+ * it kept on the device under another value (ADR-0026, src/lib/device-cache.ts).
+ */
+function convexVersion(): string {
+  const dir = resolve(__dirname, "convex");
+  const sources = readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !file.startsWith("_generated"))
+    .sort();
+  const hash = createHash("sha256");
+  for (const file of sources) hash.update(file).update(readFileSync(join(dir, file)));
+  return hash.digest("hex").slice(0, 16);
+}
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  define: { __CONVEX_VERSION__: JSON.stringify(convexVersion()) },
   plugins: [
     // TanStack Start with SPA mode enabled.
     // - spa.enabled: prerenders a single HTML shell (no Node server needed).

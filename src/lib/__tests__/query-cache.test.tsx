@@ -7,11 +7,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/react";
 import { ConvexProvider, useQuery as useConvexQuery, type ConvexReactClient } from "convex/react";
 import { makeFunctionReference } from "convex/server";
+import { memoryCacheStorage } from "~/test-cache-storage";
+import { ConnectionProvider } from "../connection";
+import { createDeviceCache } from "../device-cache";
 import {
+  cacheKey,
   createQueryCache,
   QueryCacheProvider,
   QUERY_CACHE_IDLE_MS,
   useQuery,
+  useQueryResult,
   useSearchQuery,
   useUncachedQuery,
 } from "../query-cache";
@@ -234,5 +239,78 @@ describe("QueryCacheProvider + useQuery", () => {
     }
     render(<Reader />);
     expect(seen).toBe("body");
+  });
+});
+
+describe("what the device keeps", () => {
+  const KEY = cacheKey(getNote, { noteId: "a" });
+  const device = () => createDeviceCache("alice", memoryCacheStorage());
+
+  /** A client whose one query answers what the test says. */
+  function answering() {
+    let tell = () => {};
+    let answer = (): unknown => undefined;
+    const client = {
+      connectionState: () => ({ isWebSocketConnected: true }),
+      subscribeToConnectionState: () => () => {},
+      watchQuery: () => ({
+        onUpdate: (listener: () => void) => {
+          tell = listener;
+          return () => {};
+        },
+        localQueryResult: () => answer(),
+      }),
+    } as unknown as ConvexReactClient;
+    return {
+      client,
+      answer(next: () => unknown) {
+        answer = next;
+        tell();
+      },
+    };
+  }
+
+  it("is each live result, until the server refuses the query", () => {
+    const kept = device();
+    const { client, answer } = answering();
+    createQueryCache(client, { idleMs: IDLE, maxIdle: 10, device: kept }).hold(getNote, { noteId: "a" });
+    expect(kept.get(KEY)).toBeUndefined();
+    answer(() => "글");
+    expect(kept.get(KEY)).toBe("글");
+    answer(() => null);
+    expect(kept.get(KEY)).toBeNull();
+    answer(() => {
+      throw new Error("Not found");
+    });
+    expect(kept.get(KEY)).toBeUndefined();
+  });
+
+  it("stands in until the live result, null included, and is told apart from it", () => {
+    const kept = device();
+    kept.put(KEY, "옛 글");
+    const { client } = answering();
+    const seen: unknown[] = [];
+    function Reader() {
+      seen.push(useQueryResult(getNote, { noteId: "a" }));
+      return null;
+    }
+    const app = (isConfirmed: boolean) => (
+      <ConvexProvider client={client}>
+        <ConnectionProvider isConfirmed={isConfirmed}>
+          <QueryCacheProvider device={kept}>
+            <Reader />
+          </QueryCacheProvider>
+        </ConnectionProvider>
+      </ConvexProvider>
+    );
+    const view = render(app(false));
+    expect(seen.at(-1)).toEqual({ value: "옛 글", isFromDevice: true });
+    // Nothing is asked for before the session is confirmed.
+    expect(vi.mocked(useConvexQuery).mock.lastCall?.[1]).toBe("skip");
+
+    vi.mocked(useConvexQuery).mockReturnValue(null);
+    view.rerender(app(true));
+    expect(seen.at(-1)).toEqual({ value: null, isFromDevice: false });
+    expect(vi.mocked(useConvexQuery).mock.lastCall?.[1]).toEqual({ noteId: "a" });
   });
 });

@@ -12,7 +12,8 @@ import type { ReactElement, ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { useQuery } from "~/lib/query-cache";
+import { EditLock, useEditLock } from "~/lib/connection";
+import { useQueryResult } from "~/lib/query-cache";
 import { useSendTask } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
 import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
@@ -26,12 +27,14 @@ import { isClosed } from "../../../convex/taskStatus";
 type PanelTask = NonNullable<FunctionReturnType<typeof api.tasks.forNote>>[number];
 
 export function NotePanel({ noteId }: { noteId: Id<"notes"> }): ReactElement | null {
-  const tasks = useQuery(api.tasks.forNote, { noteId });
+  const { value: tasks, isFromDevice } = useQueryResult(api.tasks.forNote, { noteId });
   const backlinks = useBacklinks(noteId);
   if (tasks === null || backlinks === null) return null;
   return (
     <div className="flex flex-col gap-[28px] text-[13px] leading-normal">
-      <NoteTasks tasks={tasks} />
+      <EditLock on={isFromDevice}>
+        <NoteTasks tasks={tasks} />
+      </EditLock>
       <Section title="백링크" count={backlinks?.links.length}>
         {backlinks && <BacklinkList backlinks={backlinks} />}
       </Section>
@@ -67,6 +70,7 @@ const Empty = ({ children }: { children: ReactNode }) => <p className="text-subt
 function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement {
   const sendTask = useSendTask();
   const setTaskStatus = useSetTaskStatus();
+  const lock = useEditLock();
   if (tasks === undefined) return <Section title="이 노트의 태스크">{null}</Section>;
   if (tasks.length === 0) {
     return (
@@ -117,6 +121,7 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
                       aria-label={task.title}
                       title="완료로 표시"
                       onClick={() => void sendTask(task._id, { done: true }).catch(() => {})}
+                      {...lock}
                       className={`group/box grid size-[20px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                     >
                       <StatusBox status={task.status} size="sm" />

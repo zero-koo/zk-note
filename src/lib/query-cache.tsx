@@ -15,12 +15,18 @@
  * least recently idled one goes. `<AuthGate>` renders `<QueryCacheProvider>`
  * around the signed-in app, so logout unmounts it and drops every held subscription.
  * Why these bounds: ADR-0025. Why not `convex-helpers`' cache: ADR-0016.
+ *
+ * Every held result is also kept on the device, and a query with no live
+ * result yet reads what was kept (ADR-0026). Before the server has accepted
+ * the session that is all it reads: nothing is subscribed (ADR-0002).
  */
 
 import { createContext, useContext, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useConvex, useQuery as useConvexQuery, type ConvexReactClient, type OptionalRestArgsOrSkip } from "convex/react";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { convexToJson } from "convex/values";
+import { useConnection } from "./connection";
+import type { DeviceCache } from "./device-cache";
 
 export const QUERY_CACHE_IDLE_MS = 5 * 60 * 1000;
 // A 노트 holds about 7 queries and a 태스크 2, so this keeps ~28 노트 or ~100 태스크 (ADR-0025).
@@ -40,13 +46,13 @@ export interface QueryCache {
   clear(): void;
 }
 
-function cacheKey(query: Query, args: Query["_args"]): string {
+export function cacheKey(query: Query, args: Query["_args"]): string {
   return JSON.stringify([getFunctionName(query), convexToJson(args)]);
 }
 
 export function createQueryCache(
   client: Client,
-  { idleMs, maxIdle }: { idleMs: number; maxIdle: number },
+  { idleMs, maxIdle, device = null }: { idleMs: number; maxIdle: number; device?: DeviceCache | null },
 ): QueryCache {
   const entries = new Map<string, Entry>();
   // An entry nobody holds, with the timer that drops it. Insertion order is
@@ -81,11 +87,21 @@ export function createQueryCache(
         wake(key);
         entry.holders += 1;
       } else {
-        entry = {
-          holders: 1,
-          unsubscribe: client.watchQuery(query, args).onUpdate(() => {}),
+        const watch = client.watchQuery(query, args);
+        const keep = () => {
+          if (device === null) return;
+          try {
+            const value = watch.localQueryResult();
+            if (value !== undefined) device.put(key, value);
+          } catch {
+            // The server refuses this query now: what it once said must not open again.
+            device.remove(key);
+          }
         };
+        entry = { holders: 1, unsubscribe: watch.onUpdate(keep) };
         entries.set(key, entry);
+        // Another subscriber's answer may be here already, and is not told again.
+        keep();
       }
       let released = false;
       return () => {
@@ -102,47 +118,78 @@ export function createQueryCache(
 
 // null means no caching: components rendered without the provider (tests,
 // screens outside the gate) behave exactly like Convex's `useQuery`.
-const QueryCacheContext = createContext<QueryCache | null>(null);
+const QueryCacheContext = createContext<{ cache: QueryCache; device: DeviceCache | null } | null>(null);
 
-export function QueryCacheProvider({ children }: { children: ReactNode }): ReactElement {
+export function QueryCacheProvider({
+  device = null,
+  children,
+}: {
+  /** What this device kept, if anything can be. Only the first one given is used. */
+  device?: DeviceCache | null;
+  children: ReactNode;
+}): ReactElement {
   const client = useConvex();
-  const [cache] = useState(() =>
-    createQueryCache(client, { idleMs: QUERY_CACHE_IDLE_MS, maxIdle: QUERY_CACHE_MAX_IDLE }),
-  );
-  useEffect(() => () => cache.clear(), [cache]);
-  return <QueryCacheContext.Provider value={cache}>{children}</QueryCacheContext.Provider>;
+  const [caches] = useState(() => ({
+    cache: createQueryCache(client, { idleMs: QUERY_CACHE_IDLE_MS, maxIdle: QUERY_CACHE_MAX_IDLE, device }),
+    device,
+  }));
+  useEffect(() => () => caches.cache.clear(), [caches]);
+  return <QueryCacheContext.Provider value={caches}>{children}</QueryCacheContext.Provider>;
+}
+
+export interface QueryResult<T> {
+  value: T | undefined;
+  /** `value` is what this device kept: the server has yet to say what it is now. */
+  isFromDevice: boolean;
 }
 
 /**
  * How the app reads a query: Convex's `useQuery`, with a subscription that
  * outlives this component by the cache's idle window, so reopening the screen
- * reads the value synchronously.
+ * reads the value synchronously. Until the server's answer it is what the
+ * device kept; a screen that edits the value asks `useQueryResult` which.
  */
 export function useQuery<Q extends Query>(
   query: Q,
   ...args: OptionalRestArgsOrSkip<Q>
 ): FunctionReturnType<Q> | undefined {
-  const cache = useContext(QueryCacheContext);
+  return useQueryResult(query, ...args).value;
+}
+
+export function useQueryResult<Q extends Query>(
+  query: Q,
+  ...args: OptionalRestArgsOrSkip<Q>
+): QueryResult<FunctionReturnType<Q>> {
+  const caches = useContext(QueryCacheContext);
+  const { isConfirmed } = useConnection();
   const held = args[0] === "skip" ? null : (args[0] ?? {});
   const key = held === null ? null : cacheKey(query, held);
   useEffect(() => {
-    if (cache === null || held === null) return;
-    return cache.hold(query, held);
+    if (caches === null || held === null || !isConfirmed) return;
+    return caches.cache.hold(query, held);
     // `key` stands for `query` and `held`, which are fresh objects each render.
-  }, [cache, key]);
-  return useConvexQuery(query, ...args);
+  }, [caches, key, isConfirmed]);
+
+  const live: FunctionReturnType<Q> | undefined = useConvexQuery(query, ...(isConfirmed ? args : ["skip" as const]));
+  const kept = live === undefined && key !== null ? caches?.device?.get(key) : undefined;
+  const isFromDevice = kept !== undefined;
+  useEffect(() => {
+    if (isFromDevice) caches!.device!.touch(key!);
+  }, [caches, key, isFromDevice]);
+  return { value: live === undefined ? kept : live, isFromDevice };
 }
 
 /**
- * The exception to the cache: the subscription closes with the component.
- * `_reason` is for the reader of the call, which has to say why.
+ * The exception to the cache: the subscription closes with the component, and
+ * nothing is kept on the device. `_reason` is for the reader of the call, which has to say why.
  */
 export function useUncachedQuery<Q extends Query>(
   _reason: string,
   query: Q,
   ...args: OptionalRestArgsOrSkip<Q>
 ): FunctionReturnType<Q> | undefined {
-  return useConvexQuery(query, ...args);
+  const { isConfirmed } = useConnection();
+  return useConvexQuery(query, ...(isConfirmed ? args : ["skip" as const]));
 }
 
 /**

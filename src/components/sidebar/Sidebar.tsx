@@ -43,7 +43,9 @@ import {
 } from "~/components/layout/ui";
 import { useNoteExport } from "~/components/editor/use-note-export";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
-import { useQuery } from "~/lib/query-cache";
+import { EditLock, useEditLock } from "~/lib/connection";
+import { useQueryResult } from "~/lib/query-cache";
+import { LoadingText } from "~/components/layout/LoadingText";
 import { SectionHeader } from "./SectionHeader";
 
 export { NEW_NOTE_TITLE };
@@ -59,7 +61,7 @@ const sameItem = (a: Item | null, b: Item) =>
   a !== null && a.kind === b.kind && a.id === b.id;
 
 export function Sidebar(): ReactElement {
-  const data = useQuery(api.tree.get);
+  const { value: data, isFromDevice } = useQueryResult(api.tree.get);
   const createFolder = useMutation(api.folders.create);
   const renameFolder = useMutation(api.folders.rename);
   const moveFolder = useMutation(api.folders.move);
@@ -164,7 +166,7 @@ export function Sidebar(): ReactElement {
   if (data === undefined) {
     return (
       <nav aria-label="폴더 트리" className="px-[16px] py-[8px] text-subtle">
-        불러오는 중…
+        <LoadingText />
       </nav>
     );
   }
@@ -193,30 +195,32 @@ export function Sidebar(): ReactElement {
   };
 
   return (
-    <nav aria-label="폴더 트리" className="flex h-full flex-col px-[8px] pt-[8px]">
-      <SectionHeader title="노트">
-        <IconButton label="새 폴더" icon="folderPlus" onClick={() => void onNewFolder()} />
-        <IconButton label="새 노트" icon="plus" onClick={() => void onNewNote()} />
-      </SectionHeader>
-      {error !== null && (
-        <p role="alert" className="px-[8px] pb-[8px] text-[13px] text-danger">
-          {error}
-        </p>
-      )}
-      <DropZone
-        target={undefined}
-        folders={data.folders}
-        onMove={onMove}
-        className="min-h-0 flex-1 overflow-auto pb-[16px]"
-      >
-        <ul role="tree" aria-label="노트와 폴더">
-          <Level ctx={ctx} folders={tree.folders} notes={tree.notes} depth={0} />
-        </ul>
-        {tree.folders.length === 0 && tree.notes.length === 0 && (
-          <p className="px-[8px] py-[4px] text-subtle">아직 노트가 없습니다.</p>
+    <EditLock on={isFromDevice}>
+      <nav aria-label="폴더 트리" className="flex h-full flex-col px-[8px] pt-[8px]">
+        <SectionHeader title="노트">
+          <IconButton label="새 폴더" icon="folderPlus" onClick={() => void onNewFolder()} />
+          <IconButton label="새 노트" icon="plus" onClick={() => void onNewNote()} />
+        </SectionHeader>
+        {error !== null && (
+          <p role="alert" className="px-[8px] pb-[8px] text-[13px] text-danger">
+            {error}
+          </p>
         )}
-      </DropZone>
-    </nav>
+        <DropZone
+          target={undefined}
+          folders={data.folders}
+          onMove={onMove}
+          className="min-h-0 flex-1 overflow-auto pb-[16px]"
+        >
+          <ul role="tree" aria-label="노트와 폴더">
+            <Level ctx={ctx} folders={tree.folders} notes={tree.notes} depth={0} />
+          </ul>
+          {tree.folders.length === 0 && tree.notes.length === 0 && (
+            <p className="px-[8px] py-[4px] text-subtle">아직 노트가 없습니다.</p>
+          )}
+        </DropZone>
+      </nav>
+    </EditLock>
   );
 }
 
@@ -455,9 +459,10 @@ function Row({
   active?: boolean;
   children: ReactNode;
 }): ReactElement {
+  const lock = useEditLock();
   return (
     <div
-      draggable
+      draggable={!lock.disabled}
       onDragStart={(e) => {
         e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(item));
         e.dataTransfer.effectAllowed = "move";
@@ -491,6 +496,7 @@ function IconButton({
   disabled?: boolean;
   onClick: () => void;
 }): ReactElement {
+  const lock = useEditLock();
   return (
     <button
       type="button"
@@ -498,6 +504,7 @@ function IconButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
+      {...lock}
       className={`${ICON_BUTTON_SM} disabled:opacity-50`}
     >
       <Icon name={icon} size={14} />

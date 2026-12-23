@@ -24,8 +24,12 @@ vi.mock("convex/react", async (importOriginal) => ({
   useMutation: vi.fn(),
   useConvex: () => ({
     url: "http://127.0.0.1:1",
-    connectionState: () => ({ isWebSocketConnected: online, inflightMutations: queued }),
+    connectionState: () => ({ isWebSocketConnected: online }),
   }),
+}));
+vi.mock("~/lib/session-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/lib/session-client")>()),
+  hasUnsentEdits: () => queued > 0,
 }));
 
 let online = true;

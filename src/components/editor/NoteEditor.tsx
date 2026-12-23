@@ -17,6 +17,10 @@
  * so opening a 노트 does not save it. A body that still holds a checkbox's
  * old title and detail loses them with its next save, once the checkbox has
  * shown its 태스크.
+ *
+ * A 노트 opened from what this device kept is locked until the server has said
+ * what its title, body and 태스크 are now (ADR-0026): an edit started from an
+ * old body would end up in a 충돌 사본. It never locks again after that.
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
@@ -25,7 +29,8 @@ import type { FunctionReturnType } from "convex/server";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { useQuery } from "~/lib/query-cache";
+import { EditLock, useConnection } from "~/lib/connection";
+import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { withShownTasks } from "~/lib/editor/task-refs";
 import { createAutosave, type AutosaveStatus } from "~/lib/editor/autosave";
@@ -48,6 +53,7 @@ import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { useDrafts } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
+import { LoadingText } from "../layout/LoadingText";
 import { ICON_BUTTON } from "../layout/ui";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
@@ -69,15 +75,23 @@ interface NoteEditorProps {
 type Body = FunctionReturnType<typeof api.notes.getBody>;
 
 export function NoteEditor({ noteId, onOpenNote }: NoteEditorProps): ReactElement {
-  const note = useQuery(api.notes.get, { noteId });
-  const body = useQuery(api.notes.getBody, { noteId });
+  const { value: note, isFromDevice: isOldNote } = useQueryResult(api.notes.get, { noteId });
+  const { value: body, isFromDevice: isOldBody } = useQueryResult(api.notes.getBody, { noteId });
 
   if (note === undefined || body === undefined) {
-    return <p className="text-muted">불러오는 중…</p>;
+    return <p className="text-muted"><LoadingText /></p>;
   }
   // Keyed so that moving to another 노트 starts a fresh editor and autosave —
   // the previous one flushes on unmount and cannot save into the new 노트.
-  return <LoadedNoteEditor key={note._id} note={note} body={body} onOpenNote={onOpenNote} />;
+  return (
+    <LoadedNoteEditor
+      key={note._id}
+      note={note}
+      body={body}
+      isLive={!isOldNote && !isOldBody}
+      onOpenNote={onOpenNote}
+    />
+  );
 }
 
 const STATUS_LABEL: Record<AutosaveStatus, string> = {
@@ -86,6 +100,8 @@ const STATUS_LABEL: Record<AutosaveStatus, string> = {
   saving: "저장 중…",
   error: "저장 실패 — 다음 편집 때 다시 시도합니다",
 };
+
+const LOCKED_LABEL = "읽기 전용 — 연결되면 고칠 수 있습니다";
 
 const TOO_LARGE_LABEL = "저장 안 됨 — 노트가 너무 큽니다 (1MB 초과). 내용을 줄이면 다시 저장합니다";
 
@@ -103,16 +119,21 @@ const baseAt = (version: number): Base => ({ version, saveKey: crypto.randomUUID
 function LoadedNoteEditor({
   note,
   body,
+  isLive,
   onOpenNote,
 }: {
   note: Doc<"notes">;
   body: Body;
+  /** `note` and `body` are the server's, not what this device kept. */
+  isLive: boolean;
   onOpenNote: NoteEditorProps["onOpenNote"];
 }): ReactElement {
   const update = useMutation(api.notes.update);
   const saveBody = useMutation(api.notes.saveBody);
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
+  const [isLocked, setIsLocked] = useState(!isLive);
+  const { isOffline } = useConnection();
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const noteExport = useNoteExport();
   const [exportFailed, setExportFailed] = useState(false);
@@ -204,6 +225,7 @@ function LoadedNoteEditor({
   const editor = useEditor({
     extensions,
     content: JSON.parse(body.doc),
+    editable: !isLocked,
     // SPA shell is prerendered (vite.config.ts); the editor only exists in the browser.
     immediatelyRender: false,
     editorProps: {
@@ -226,11 +248,11 @@ function LoadedNoteEditor({
       if (transaction.getMeta(ADOPTED_DOC)) lastKey.current = key;
       if (key === lastKey.current) return;
       lastKey.current = key;
-      autosave.change({ doc: storedDoc(editor) });
+      if (!isLocked) autosave.change({ doc: storedDoc(editor) });
     },
   });
 
-  useTaskSync(editor, note._id);
+  const hasLiveTasks = useTaskSync(editor, note._id, isLocked);
 
   // Unsaved edits are never replaced: saving them either lands or makes a
   // 충돌 사본, and the body is taken in after that.
@@ -259,6 +281,14 @@ function LoadedNoteEditor({
       dom.removeEventListener("compositionend", afterComposing);
     };
   }, [editor, body, status]);
+
+  // After the effect above has taken in a newer body. That can bring other
+  // 태스크, whose answer renders this again.
+  useEffect(() => {
+    if (!editor || !isLocked || !isLive || !hasLiveTasks()) return;
+    editor.setEditable(true, false);
+    setIsLocked(false);
+  });
 
   const targets = useQuery(
     api.notes.linkTargets,
@@ -323,14 +353,21 @@ function LoadedNoteEditor({
     <article className="flex flex-col gap-4">
       <header className="flex items-center gap-3">
         <input
+          // Typed into freely, so it takes the server's title by starting over as it unlocks.
+          key={isLocked ? "locked" : "open"}
           aria-label="노트 제목"
           className="min-w-0 flex-1 bg-transparent text-2xl font-bold outline-none mobile:text-[26px]"
           defaultValue={note.title}
+          readOnly={isLocked}
           placeholder={NEW_NOTE_TITLE}
           onChange={(e) => autosave.change({ title: e.target.value })}
         />
         <span role="status" className="shrink-0 text-sm text-muted">
-          {tooLarge && status !== "saved" ? TOO_LARGE_LABEL : STATUS_LABEL[status]}
+          {isLocked && isOffline
+            ? LOCKED_LABEL
+            : tooLarge && status !== "saved"
+              ? TOO_LARGE_LABEL
+              : STATUS_LABEL[status]}
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger aria-label="노트 메뉴" title="노트 메뉴" className={ICON_BUTTON}>
@@ -363,7 +400,9 @@ function LoadedNoteEditor({
         </p>
       )}
       <NoteLinksContext.Provider value={links}>
-        <EditorContent editor={editor} />
+        <EditLock on={isLocked}>
+          <EditorContent editor={editor} data-read-only={isLocked && isOffline ? "" : undefined} />
+        </EditLock>
       </NoteLinksContext.Provider>
       <LinkPicker bridge={picker} />
       <SlashMenu bridge={slash} />
