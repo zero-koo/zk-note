@@ -16,6 +16,7 @@ export class Network {
   #loseNextRefusal = false;
   /** Answers waiting to be let through, or null while they pass. */
   #heldAnswers: (() => void)[] | null = null;
+  #queryToHold: string | null = null;
   /** The mutations sent so far, by name. */
   readonly mutations: string[] = [];
   /** How many access tokens the backend has refused. */
@@ -81,6 +82,19 @@ export class Network {
     this.#heldAnswers = [];
   }
 
+  /**
+   * From the moment the browser next asks `query`, what the backend sends
+   * waits, until `releaseAnswers`. What it sent before that still arrives.
+   */
+  holdAnswersOnceAsked(query: string): void {
+    this.#queryToHold = query;
+  }
+
+  /** Whether the query given to `holdAnswersOnceAsked` was asked, and answers now wait. */
+  get isHoldingAnswers(): boolean {
+    return this.#heldAnswers !== null;
+  }
+
   releaseAnswers(): void {
     const held = this.#heldAnswers ?? [];
     this.#heldAnswers = null;
@@ -109,6 +123,10 @@ export class Network {
     socket.onMessage((message) => {
       const parsed = JSON.parse(message.toString());
       if (parsed.type === "Mutation") this.mutations.push(parsed.udfPath);
+      if (this.#queryToHold !== null && asks(parsed, this.#queryToHold)) {
+        this.#queryToHold = null;
+        this.holdAnswers();
+      }
       sent = sent.then(async () => {
         // The backend hangs up on an expired token without reading what comes
         // behind it. On Linux, bytes left unread reset the connection, which
@@ -153,6 +171,11 @@ export class Network {
     await Promise.all([...this.#sockets].map((socket) => socket.close()));
     this.#sockets.clear();
   }
+}
+
+/** Whether `message`, as the browser sends it, subscribes to `query`. */
+function asks(message: { type: string; modifications?: { type: string; udfPath?: string }[] }, query: string): boolean {
+  return message.type === "ModifyQuerySet" && message.modifications!.some((m) => m.type === "Add" && m.udfPath === query);
 }
 
 /** The same access token as issued so long ago that it has expired. */

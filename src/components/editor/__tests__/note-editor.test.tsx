@@ -173,6 +173,8 @@ let generateUploadUrl: ReturnType<typeof vi.fn>;
 let createAttachment: ReturnType<typeof vi.fn>;
 
 interface Backend {
+  /** The 태스크 `tasks.lookup` has yet to answer about: asked for any, it says nothing. */
+  unanswered?: string[];
   /** linkTargets' answer: id → current title, null when deleted. */
   titles?: Record<string, string | null>;
   /** resolveTitles' answer: exact title → the one 노트 with it. */
@@ -243,6 +245,7 @@ function serve(served: Served | undefined, backend: Backend = {}) {
       case "tasks:list":
         return backend.pickable ?? [];
       case "tasks:lookup": {
+        if ((args as { taskIds: string[] }).taskIds.some((id) => backend.unanswered?.includes(id))) return undefined;
         // Convex hands back the same result until it changes; so does this.
         const key = JSON.stringify(args);
         const answer = (args as { taskIds: string[] }).taskIds.map((taskId) => ({
@@ -1397,6 +1400,88 @@ describe("태스크", () => {
     await act(async () => answer("late"));
 
     expect(removeTask).toHaveBeenCalledWith({ taskId: "late" });
+  });
+
+  describe("closing the 노트 before a new 태스크 is looked up (zk-note#34)", () => {
+    const writeAfter = (editor: Editor, text: string, more: string) =>
+      act(() => void editor.chain().setTextSelection(endOf(editor, text)).insertContent(more).run());
+
+    /** A 노트 with 장보기, whose 태스크 is known, and a new checkbox 새, whose 태스크 is made but not looked up. */
+    async function openWithNewTask() {
+      serve(note(h.tasks(h.task("장보기", { id: "abc123" }), h.task("새"))), {
+        tasks: { abc123: { title: "장보기", status: "todo", detail: detailOf("우유"), detailVersion: 3 } },
+        unanswered: ["newtask"],
+      });
+      const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const editor = await editorInstance();
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(shownTaskIds(editor)).toEqual(["abc123", "newtask"]);
+      return { view, editor };
+    }
+
+    it("sends what was written on it since, and makes no other 태스크", async () => {
+      const { view, editor } = await openWithNewTask();
+      writeAfter(editor, "새", " 안");
+      view.unmount();
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+
+      expect(renameTask.mock.calls).toEqual([[{ taskId: "newtask", title: "새 안" }]]);
+      expect(createTask).toHaveBeenCalledTimes(1);
+      expect(removeTask).not.toHaveBeenCalled();
+    });
+
+    it("sends its tick and what was written under it", async () => {
+      const { view, editor } = await openWithNewTask();
+      act(() => {
+        editor.state.doc.descendants((node, pos) => {
+          if (node.attrs.taskId !== "newtask") return;
+          const { tr, schema } = editor.state;
+          tr.insert(pos + node.nodeSize - 1, schema.nodes.paragraph.create(null, schema.text("상세")));
+          editor.view.dispatch(tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: true }));
+        });
+      });
+      view.unmount();
+
+      expect(setTaskStatus.mock.calls).toEqual([[{ taskId: "newtask", status: "done" }]]);
+      expect(saveDetail.mock.calls).toEqual([
+        [{ taskId: "newtask", detail: detailOf("상세"), baseVersion: 0, saveKey: expect.any(String) }],
+      ]);
+    });
+
+    it("sends nothing for a 태스크 not edited since, which may have changed elsewhere", async () => {
+      const { view } = await openWithNewTask();
+      view.unmount();
+
+      expect(renameTask).not.toHaveBeenCalled();
+      expect(setTaskStatus).not.toHaveBeenCalled();
+      expect(saveDetail).not.toHaveBeenCalled();
+    });
+
+    it("sends an edit of another checkbox, on the version of its detail last seen", async () => {
+      const { view, editor } = await openWithNewTask();
+      writeAfter(editor, "장보기", " 목록");
+      writeAfter(editor, "우유", " 둘");
+      view.unmount();
+
+      expect(renameTask.mock.calls).toEqual([[{ taskId: "abc123", title: "장보기 목록" }]]);
+      expect(saveDetail.mock.calls).toEqual([
+        [{ taskId: "abc123", detail: detailOf("우유 둘"), baseVersion: 3, saveKey: expect.any(String) }],
+      ]);
+    });
+  });
+
+  it("sends a title typed back to what it was while the change is still on its way", async () => {
+    renameTask.mockReturnValue(new Promise(() => {}));
+    serve(note(h.tasks(h.task("장보기", { id: "abc123" }))));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    const end = endOf(editor, "장보기");
+    act(() => void editor.chain().setTextSelection(end).insertContent(" 목록").run());
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    act(() => void editor.commands.deleteRange({ from: end, to: end + 3 }));
+    view.unmount();
+
+    expect(renameTask.mock.calls.map(([{ title }]) => title)).toEqual(["장보기 목록", "장보기"]);
   });
 
   it("does not try again on its own after a 태스크 could not be made", async () => {
