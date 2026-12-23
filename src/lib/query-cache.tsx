@@ -50,6 +50,8 @@ export interface QueryCache {
 export function cacheKey(query: Query, args: Query["_args"]): string {
   return JSON.stringify([getFunctionName(query), convexToJson(args)]);
 }
+/** How the keys of all results of `query` start. */
+const cacheKeyStart = (query: Query): string => `${JSON.stringify([getFunctionName(query)]).slice(0, -1)},`;
 
 /**
  * Returns what writes the live result of `watch` to the device. A result an
@@ -209,8 +211,8 @@ export function useQueryResult<Q extends Query>(
 /** Everything this device kept of `query`, whatever it was asked with, newest first. Empty unless `on`. */
 export function useKeptResults<Q extends Query>(query: Q, on: boolean): FunctionReturnType<Q>[] {
   const device = useContext(QueryCacheContext)?.device;
-  const name = getFunctionName(query);
-  return useMemo(() => (on && device ? (device.all(name) as FunctionReturnType<Q>[]) : []), [device, name, on]);
+  const start = cacheKeyStart(query);
+  return useMemo(() => (on && device ? (device.all(start) as FunctionReturnType<Q>[]) : []), [device, start, on]);
 }
 
 /**

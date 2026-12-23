@@ -163,8 +163,15 @@ function snapshotNote(content: string, title = "회의"): Served {
   return { note: metadata(title), body: { doc: snapshotDocOf(content), version: 1 } };
 }
 
+async function closeDrafts() {
+  drafts.notes.close();
+  // The lock on its edits is let go of a moment later.
+  await vi.advanceTimersByTimeAsync(1);
+}
+
 /** Opens the 사용자's unsent edits over `storage`, and sends them to the mutations below. */
 async function openDrafts(storage = memoryDraftStorage()) {
+  if (drafts) await closeDrafts();
   drafts = await testDrafts(storage);
   drafts.notes.connect({
     body: async ({ noteId, doc, base }) => {
@@ -713,12 +720,23 @@ describe("다른 곳에서 먼저 바꾼 제목 (ADR-0026)", () => {
     field().focus();
     fireEvent.change(field(), { target: { value: "내 제목" } });
     await act(() => vi.advanceTimersByTimeAsync(500));
+    serve(note("글", "먼저 저장된 제목"));
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     return view;
   };
 
+  it("leaves the field as the 사용자 typed it, and is asked about anew as they type on", async () => {
+    await clash();
+    // Taken from under them, it would break the Hangul being composed too.
+    expect(field().value).toBe("내 제목");
+    fireEvent.change(field(), { target: { value: "내 제목!" } });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(update).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("내가 쓴 「내 제목!」(으)로 바꿀까요?");
+  });
+
   it("stays, and the 사용자 can still put theirs", async () => {
     await clash();
-    expect(field().value).toBe("먼저 저장된 제목");
     expect(screen.getByRole("alert").textContent).toContain("내가 쓴 「내 제목」(으)로 바꿀까요?");
     fireEvent.click(screen.getByRole("button", { name: "내 제목으로 바꾸기" }));
     await act(() => vi.advanceTimersByTimeAsync(500));
@@ -728,7 +746,9 @@ describe("다른 곳에서 먼저 바꾼 제목 (ADR-0026)", () => {
 
   it("stays when the 사용자 leaves it", async () => {
     await clash();
+    field().blur();
     fireEvent.click(screen.getByRole("button", { name: "그대로 두기" }));
+    expect(field().value).toBe("먼저 저장된 제목");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(drafts.notes.hasUnsent()).toBe(false);
     expect(update).not.toHaveBeenCalled();
@@ -796,6 +816,38 @@ describe("보내지 못한 편집 (ADR-0026)", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
     expect(saveBody.mock.calls.map(([sent]) => sent.baseVersion)).toEqual([1, 2]);
     expect(status()).toBe("저장됨");
+  });
+
+  it("is gone from the screen too once the 사용자 throws it away", async () => {
+    saveBody.mockRejectedValue(new Error("bug"));
+    serve(note("첫 줄"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    typeAtEnd(editor, "버릴 글");
+    await act(() => vi.advanceTimersByTimeAsync(40_000));
+    act(() => drafts.notes.drop(drafts.notes.issues()[0].key));
+    expect(editor.getText()).toBe("첫 줄");
+    expect(status()).toBe("저장됨");
+  });
+
+  it("is not said to be on this device when it could not be kept", async () => {
+    const storage = memoryDraftStorage();
+    storage.put = () => Promise.reject(new Error("full"));
+    await openDrafts(storage);
+    saveBody.mockReturnValue(new Promise(() => {}));
+    serve(note("첫 줄"));
+    vi.mocked(useConvex).mockReturnValue({
+      connectionState: () => ({ inflightMutations: 0, isWebSocketConnected: false }),
+      subscribeToConnectionState: () => () => {},
+    } as never);
+    render(
+      <ConnectionProvider isConfirmed>
+        <NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />
+      </ConnectionProvider>,
+    );
+    typeAtEnd(await editorInstance(), "남기지 못한 글");
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+    expect(status()).toBe("저장 중…");
   });
 
   it("of a tab that closed is taken into the open 노트", async () => {

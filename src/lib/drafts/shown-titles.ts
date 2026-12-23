@@ -6,8 +6,8 @@
  * it, and compares the two.
  */
 
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "../../../convex/_generated/api";
+import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
+import { api } from "../../../convex/_generated/api";
 import type { Overlay } from "../query-cache";
 
 type Titles = ReadonlyMap<string, string>;
@@ -18,30 +18,36 @@ const withTitles = <T extends { title: string | null }>(items: T[], titles: Titl
     return title === undefined ? item : { ...item, title };
   });
 
-const OVERLAYS: Record<string, (value: never, titles: Titles) => unknown> = {
-  "tree:get": (value: FunctionReturnType<typeof api.tree.get>, titles) => ({
-    ...value,
-    notes: withTitles(value.notes, titles, (note) => note._id),
-  }),
-  "search:palette": (value: FunctionReturnType<typeof api.search.palette>, titles) => ({
-    ...value,
-    notes: withTitles(value.notes, titles, (note) => note._id),
-  }),
-  "notes:searchTitles": (value: FunctionReturnType<typeof api.notes.searchTitles>, titles) =>
-    withTitles(value, titles, (note) => note._id),
-  "notes:linkTargets": (value: FunctionReturnType<typeof api.notes.linkTargets>, titles) =>
-    // A 노트 that is gone stays gone.
-    withTitles(value, titles, (note) => (note.title === null ? "" : note.noteId)),
-  "notes:backlinks": (value: NonNullable<FunctionReturnType<typeof api.notes.backlinks>>, titles) => ({
-    ...value,
-    links: withTitles(value.links, titles, (link) => link.noteId),
-  }),
-};
+const byId = (note: { _id: string }) => note._id;
+
+/** What to do with the results of each query that shows titles, by its name. */
+const OVERLAYS = new Map([
+  lay(api.tree.get, (tree, titles) => ({ ...tree, notes: withTitles(tree.notes, titles, byId) })),
+  lay(api.search.palette, (found, titles) => ({ ...found, notes: withTitles(found.notes, titles, byId) })),
+  lay(api.notes.searchTitles, (notes, titles) => withTitles(notes, titles, byId)),
+  lay(api.notes.linkTargets, (targets, titles) =>
+    targets.map((target) => {
+      const isGone = target.title === null;
+      return isGone ? target : withTitles([target], titles, ({ noteId }) => noteId)[0];
+    }),
+  ),
+  lay(api.notes.backlinks, (found, titles) => ({
+    ...found,
+    links: withTitles(found.links, titles, ({ noteId }) => noteId),
+  })),
+]);
+
+function lay<Q extends FunctionReference<"query">>(
+  query: Q,
+  overlay: (value: NonNullable<FunctionReturnType<Q>>, titles: Titles) => FunctionReturnType<Q>,
+): [string, (value: unknown, titles: Titles) => unknown] {
+  return [getFunctionName(query), (value, titles) => overlay(value as NonNullable<FunctionReturnType<Q>>, titles)];
+}
 
 export function overlayTitles(titles: Titles): Overlay {
   return (name, value) => {
-    const lay = OVERLAYS[name];
-    if (titles.size === 0 || !lay || value === undefined || value === null) return value;
-    return lay(value as never, titles) as typeof value;
+    const overlay = OVERLAYS.get(name);
+    if (titles.size === 0 || !overlay || value === undefined || value === null) return value;
+    return overlay(value, titles) as typeof value;
   };
 }

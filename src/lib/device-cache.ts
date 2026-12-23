@@ -26,8 +26,8 @@ export interface DeviceCache {
   readonly ready: Promise<void>;
   /** The same object each time, until a new value is put. */
   get(key: string): Value | undefined;
-  /** Every value of the query `name`, the last seen first. */
-  all(name: string): Value[];
+  /** Every value whose key starts with `start`, the last seen first. */
+  all(start: string): Value[];
   put(key: string, value: Value): void;
   /** Counts as seen, so it outlives what was not. */
   touch(key: string): void;
@@ -125,9 +125,7 @@ export function createDeviceCache(
       const entry = entries.get(key);
       return entry && valueOf(entry);
     },
-    all(name) {
-      // As `cacheKey` starts a key.
-      const start = `[${JSON.stringify(name)},`;
+    all(start) {
       return [...entries]
         .filter(([key]) => key.startsWith(start))
         .sort(([, a], [, b]) => b.usedAt - a.usedAt)

@@ -87,7 +87,7 @@ export function NoteEditor({ noteId, onOpenNote }: NoteEditorProps): ReactElemen
   if (note === undefined || body === undefined) {
     return <p className="text-muted"><LoadingText /></p>;
   }
-  // Keyed so that moving to another 노트 starts a fresh editor and autosave —
+  // Keyed so that moving to another 노트 starts a fresh editor —
   // the previous one flushes on unmount and cannot save into the new 노트.
   return (
     <LoadedNoteEditor
@@ -105,11 +105,10 @@ const STATUS_LABEL: Record<SaveStatus, string> = {
   pending: "저장 대기",
   saving: "저장 중…",
   error: "저장 실패 — 이 기기에 남겨 두고 다시 보냅니다",
+  tooLarge: "저장 안 됨 — 노트가 너무 큽니다 (1MB 초과). 내용을 줄이면 다시 저장합니다",
 };
 
 const OFFLINE_LABEL = "이 기기에 저장됨 — 연결되면 보냅니다";
-
-const TOO_LARGE_LABEL = "저장 안 됨 — 노트가 너무 큽니다 (1MB 초과). 내용을 줄이면 다시 저장합니다";
 
 function LoadedNoteEditor({
   note,
@@ -126,18 +125,18 @@ function LoadedNoteEditor({
   const { notes: outbox } = useDrafts();
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
-  const [isLocked, setIsLocked] = useState(!isLive);
+  // What takes no edit yet. It only ever goes on to the next.
+  const [locked, setLocked] = useState<"all" | "tasks" | "none">(isLive ? "none" : "all");
+  const isLocked = locked === "all";
+  const areTasksLocked = locked !== "none";
   const { isOffline } = useConnection();
-  const [areTasksLocked, setAreTasksLocked] = useState(!isLive);
   const [hasPressedLocked, setHasPressedLocked] = useState(false);
   const lock = useEditLock(areTasksLocked);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const noteExport = useNoteExport();
   const [exportFailed, setExportFailed] = useState(false);
   const status = useOutbox((outbox) => outbox.status(note._id));
-  const isTooLarge = useOutbox((outbox) =>
-    outbox.issues().some(({ noteId, trouble }) => noteId === note._id && trouble.kind === "tooLarge"),
-  );
+  const isKept = useOutbox((outbox) => !outbox.hasFailedToKeep());
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const title = useNoteTitle(note, titleRef);
@@ -231,7 +230,9 @@ function LoadedNoteEditor({
         onSaved: (saveKey, next) => {
           if (saveKey === base.current.saveKey) base.current = next;
         },
-        onCopied: (copyId) => setCopyId(copyId as Id<"notes">),
+        onCopied: setCopyId,
+        // The server's body is taken in, whatever its version.
+        onDropped: () => (base.current = baseAt(-1)),
       }),
     [outbox, note._id],
   );
@@ -281,10 +282,13 @@ function LoadedNoteEditor({
   }, [editor, body, unsentRun]);
 
   const isAllLive = () => isLive && hasLiveTasks();
-  useUnlockOnce(editor, isLocked, () => isOffline || isAllLive(), () => setIsLocked(false));
+  useUnlockOnce(editor, isLocked, () => isOffline || isAllLive(), () => setLocked("tasks"));
+  // A new checkbox's 태스크 is made once its 노트 is saved. Made before, it would
+  // be made again from the 충돌 사본, should the 노트 turn out to be changed.
+  const isSaved = status !== "pending" && status !== "saving";
   useEffect(() => {
-    if (!editor || !areTasksLocked || !isAllLive()) return;
-    setAreTasksLocked(false);
+    if (!editor || locked !== "tasks" || !isSaved || !isAllLive()) return;
+    setLocked("none");
     setHasPressedLocked(false);
   });
 
@@ -342,7 +346,7 @@ function LoadedNoteEditor({
           onChange={(e) => title.change(e.target.value)}
         />
         <span role="status" className="shrink-0 text-sm text-muted">
-          {isTooLarge ? TOO_LARGE_LABEL : isOffline && status !== "saved" ? OFFLINE_LABEL : STATUS_LABEL[status]}
+          {isOffline && isKept && status !== "saved" && status !== "tooLarge" ? OFFLINE_LABEL : STATUS_LABEL[status]}
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger aria-label="노트 메뉴" title="노트 메뉴" className={ICON_BUTTON}>

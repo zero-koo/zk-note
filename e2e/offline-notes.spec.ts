@@ -152,7 +152,9 @@ test.describe("네트워크 없이 노트를 고친다", () => {
 
     await network.restoreBackend();
     await expect(page.getByText("내가 쓴 「내 제목」(으)로 바꿀까요?")).toBeVisible();
-    await expect(title(page)).toHaveValue("먼저 저장된 제목");
+    // The field keeps what was typed. The 노트 is called by the first everywhere else.
+    await expect(title(page)).toHaveValue("내 제목");
+    await expect(page.getByRole("link", { name: "먼저 저장된 제목" }).first()).toBeVisible();
     // Asked again after a restart, until it is answered.
     await page.reload();
     await page.getByRole("button", { name: "내 제목으로 바꾸기" }).click();
@@ -212,8 +214,9 @@ test.describe("네트워크 없이 태스크가 있는 노트를 고친다", () 
     await page.keyboard.press("Enter");
     await page.keyboard.type("[ ] 장보기");
     await expect(body(page).locator("li[data-task-id]")).toHaveCount(1);
-    await page.waitForTimeout(1_000);
-    await saved(page);
+    await expect
+      .poll(async () => JSON.stringify(await ask(page, "query", "notes:getBody")))
+      .toMatch(/taskId\\+":\\*"[a-z0-9]+/);
 
     await network.cutBackend();
     await page.reload();
@@ -247,6 +250,25 @@ test.describe("네트워크 없이 태스크가 있는 노트를 고친다", () 
 });
 
 test.describe("보내지 못한 편집은 잃거나 섞이지 않는다", () => {
+  test("새로 쓴 체크박스가 충돌 사본으로 가도 태스크는 하나만 생긴다", async ({ browser, page, user, network }) => {
+    await begin(page, "처음");
+    const other = await onAnotherDevice(browser, user, page);
+    await network.cutBackend();
+    await page.reload();
+    await untilWritable(page);
+    await write(page, "");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("[ ] 새 일");
+    await write(other, ", 이어진 기기");
+    await saved(other);
+
+    await network.restoreBackend();
+    await page.getByRole("button", { name: "충돌 사본 열기" }).click();
+    await expect(body(page).locator("li[data-task-id]")).toHaveText(["새 일"]);
+    await page.goto("/tasks");
+    await expect(page.getByRole("checkbox", { name: "새 일", exact: true })).toHaveCount(1);
+  });
+
   test("다른 탭이 닫히면 남은 탭이 이어받아 보낸다", async ({ browser, page, user, network }) => {
     await begin(page, "처음");
     await network.cutBackend();
@@ -282,8 +304,8 @@ test.describe("보내지 못한 편집은 잃거나 섞이지 않는다", () => 
     await untilWritable(page);
     await expect(body(page)).toHaveText("옛 버전에서 쓴 글");
     await expect.poll(async () => (await drafts(page)).map(({ key }) => key).sort()).toEqual([
-      "edit-old-run",
-      "edit-old-run-title",
+      expect.stringMatching(/^edit-old-run-[0-9a-f]+$/),
+      expect.stringMatching(/^edit-old-run-[0-9a-f]+-title$/),
     ]);
     // As if the app had closed after writing the new rows and before deleting the old one.
     await drafts(page, [{ key: "note-old-run", value: old }]);

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { createDraftBook, memoryDraftStorage, openDraftBook, type DetailEdit } from "../book";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { openDrafts } from "../drafts";
 import { sendTaskFields, type TaskMutations } from "../send";
 
@@ -83,8 +84,9 @@ describe("draft book", () => {
 
 describe("the 사용자's unsent edits", () => {
   const BASE = { version: 3, saveKey: "k1" };
+  const NOTE = "n1" as Id<"notes">;
   const edit = (drafts: Awaited<ReturnType<typeof openDrafts>>, text: string) => {
-    drafts.notes.changeBody("n1", "회의", text, BASE);
+    drafts.notes.changeBody(NOTE, "회의", text, BASE);
     drafts.tasks.changeTask("t1", { title: text });
   };
 
@@ -97,8 +99,9 @@ describe("the 사용자's unsent edits", () => {
     await expect(drafts.discard()).rejects.toThrow("disk");
     edit(drafts, "이어 쓴 글");
     await drafts.idle();
+    drafts.notes.close();
     const again = await openDrafts(storage, "u1");
-    expect(again.notes.body("n1")?.doc).toBe("이어 쓴 글");
+    expect(again.notes.body(NOTE)?.doc).toBe("이어 쓴 글");
     expect(again.tasks.found).toMatchObject([{ title: "이어 쓴 글" }]);
   });
 
@@ -146,7 +149,7 @@ describe("sending drafts", () => {
   it("sends a detail with the version it was made on, and answers with the 충돌 사본 it went into", async () => {
     const book = createDraftBook(memoryDraftStorage(), "u1");
     const mutations = taskMutations();
-    mutations.saveDetail.mockResolvedValue({ status: "conflict", copyId: "copy1" });
+    mutations.saveDetail.mockResolvedValue({ status: "conflict", copyId: "copy1" as Id<"notes"> });
 
     expect(await sendTaskFields(book, mutations, "t1", { detail: DETAIL })).toBe("copy1");
     expect(mutations.saveDetail).toHaveBeenCalledWith({ taskId: "t1", ...DETAIL });

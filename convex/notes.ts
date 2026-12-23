@@ -109,7 +109,7 @@ export async function insertEmptyBody(
   });
 }
 
-/** Update a 노트's title, 폴더 or tags. Bumps updatedAt. The body goes through `saveBody`. */
+/** Update a 노트's title, 폴더 or tags. Bumps updatedAt. The body goes through `saveBody` or `applyBody`. */
 // `isDailyNote` and `dailyNoteDate` are intentionally NOT updatable here —
 // daily-note identity is immutable after creation (CONTEXT.md).
 export const update = ownerMutation({

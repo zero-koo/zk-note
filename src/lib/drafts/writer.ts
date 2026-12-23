@@ -10,6 +10,8 @@ export interface DraftWriter {
   write(key: string, value: string | null): void;
   /** Whether the last write of some draft failed, so it is only in memory. */
   hasFailed(): boolean;
+  /** Whether the draft `key` is on disk as last written. */
+  isKept(key: string): boolean;
   /** Whether everything written is on disk now. */
   isIdle(): boolean;
   /** Resolves once every write made so far is over. */
@@ -60,6 +62,7 @@ export function createDraftWriter(storage: DraftStorage, userId: string, onHealt
       slot.running = drain();
     },
     hasFailed: () => failed.size > 0,
+    isKept: (key) => !failed.has(key) && !slots.has(key),
     isIdle,
     async idle() {
       while (!isIdle()) await Promise.all([...slots.values()].map((slot) => slot.running));

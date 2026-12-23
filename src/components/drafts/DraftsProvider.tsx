@@ -24,7 +24,7 @@ import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { usePlatform } from "~/lib/platform";
-import { memoryDraftStorage, type DraftBook, type TaskFields } from "~/lib/drafts/book";
+import { refusingDraftStorage, type DraftBook, type TaskFields } from "~/lib/drafts/book";
 import { openDrafts, type Drafts } from "~/lib/drafts/drafts";
 import type { Outbox, SendEdit } from "~/lib/drafts/outbox";
 import { sendTaskFields, type TaskMutations } from "~/lib/drafts/send";
@@ -63,7 +63,7 @@ export function useDetailChanges(): number {
   return changes;
 }
 
-const AnnounceCopyContext = createContext<(copyId: string) => void>(() => {});
+const AnnounceCopyContext = createContext<(copyId: Id<"notes">) => void>(() => {});
 
 /**
  * Send changed 태스크 fields, kept as a draft until the send is over. A
@@ -95,8 +95,8 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const applyTitle = useMutation(api.notes.applyTitle);
   return {
     body: ({ key, noteId, title, base, doc }) =>
-      applyBody({ key, noteId: noteId as Id<"notes">, title, baseVersion: base.version, saveKey: base.saveKey, doc }),
-    title: ({ key, noteId, from, to }) => applyTitle({ key, noteId: noteId as Id<"notes">, from, to }),
+      applyBody({ key, noteId, title, baseVersion: base.version, saveKey: base.saveKey, doc }),
+    title: ({ key, noteId, from, to }) => applyTitle({ key, noteId, from, to }),
   };
 }
 
@@ -128,9 +128,9 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
   const [drafts, setDrafts] = useState<Drafts | null>(null);
   const [copies, setCopies] = useState<Copy[]>([]);
   const announceCopy = useCallback(
-    (copyId: string, isNoteGone = false) =>
+    (copyId: Id<"notes">, isNoteGone = false) =>
       setCopies((prev) =>
-        prev.some((copy) => copy.copyId === copyId) ? prev : [...prev, { copyId: copyId as Id<"notes">, isNoteGone }],
+        prev.some((copy) => copy.copyId === copyId) ? prev : [...prev, { copyId, isNoteGone }],
       ),
     [],
   );
@@ -143,7 +143,7 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
     void openDrafts(platform.drafts, userId)
       .catch((error: unknown) => {
         console.error("임시 저장소를 열지 못했습니다:", error);
-        return openDrafts(memoryDraftStorage(), userId);
+        return openDrafts(refusingDraftStorage, userId);
       })
       .then((drafts) => {
         if (isOver) return drafts.notes.close();

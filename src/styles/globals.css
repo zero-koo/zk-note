@@ -210,7 +210,7 @@
   }
   /* A checkbox that waits for the connection (task-status.ts). Its text is read as ever, so only the box fades. */
   .note-body li[data-task-locked] > label { opacity: 0.5; cursor: not-allowed; }
-  .note-body li[data-task-locked] > div { cursor: default; }
+  .note-body li[data-task-locked] > div { cursor: not-allowed; }
   /* A checkbox whose 태스크 is in the 휴지통 (task-status.ts): faded, taking no press or typing. */
   .note-body li[data-task-deleted] > label { opacity: 0.5; cursor: not-allowed; }
   .note-body li[data-task-deleted] > div { color: var(--color-subtle); cursor: default; }

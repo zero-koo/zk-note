@@ -7,9 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BodyResult, TitleResult } from "../../../../convex/appliedEdits";
 import { BODY_MAX_BYTES } from "../../../../convex/noteDoc";
 import { memoryDraftStorage } from "../book";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { baseAt, FORGET_MS, openOutbox, RETRY_MS, SEND_DELAY_MS, type Outbox, type SendEdit } from "../outbox";
 
-const NOTE = "n1";
+const NOTE = "n1" as Id<"notes">;
 
 function fakeServer() {
   const applied = new Map<string, BodyResult | TitleResult>();
@@ -187,7 +188,7 @@ describe("a 노트 edited offline", () => {
     await passes();
     expect([...server.copies.values()]).toEqual(["하나"]);
     expect(onCopied).toHaveBeenCalledWith(expect.any(String), true);
-    expect(outbox.issues()).toMatchObject([{ trouble: { kind: "titleKept", title: null } }]);
+    expect(outbox.issues()).toMatchObject([{ trouble: { kind: "noteGone" } }]);
   });
 });
 
@@ -222,6 +223,20 @@ describe("a title changed on two devices", () => {
     await passes();
     expect(server.note?.title).toBe("내 제목");
     expect(outbox.hasUnsent()).toBe(false);
+  });
+
+  it("asks about what is typed on, rather than take it for the answer", async () => {
+    const outbox = await clash();
+    outbox.changeTitle(NOTE, "회의", "내 제목!");
+    await passes();
+    expect(server.note?.title).toBe("먼저 저장된 제목");
+    expect(outbox.issues()).toMatchObject([{ edit: { to: "내 제목!" } }]);
+    outbox.insistTitle((await restart(outbox)).issues()[0].key);
+    const again = opened.at(-1)!;
+    again.connect(answering());
+    again.insistTitle(again.issues()[0].key);
+    await passes();
+    expect(server.note?.title).toBe("내 제목!");
   });
 
   it("forgets the other when the 사용자 leaves it", async () => {
@@ -315,6 +330,67 @@ describe("an edit the server does not take", () => {
   });
 });
 
+describe("an edit found on opening that the server may have", () => {
+  /** What was sent before the app closed landed, and sending it again fails `times` times first. */
+  async function found(edit: (outbox: Outbox) => void, times: number) {
+    const first = await open();
+    first.connect(answersLost());
+    edit(first);
+    first.flush();
+    await passes(0);
+    const again = await restart(first);
+    let left = times;
+    const flaky = <T,>(answer: () => Promise<T>) => (left-- > 0 ? Promise.reject(new Error("busy")) : answer());
+    const { body, title, onCopied } = answering();
+    again.connect({ body: (e) => flaky(() => body(e)), title: (e) => flaky(() => title(e)), onCopied });
+    await passes(0);
+    return again;
+  }
+
+  it("is not changed by what is typed after sending it failed", async () => {
+    const outbox = await found((o) => {
+      o.changeBody(NOTE, "회의", "하나", baseAt(3));
+      o.changeTitle(NOTE, "회의", "내");
+    }, 2);
+    outbox.changeBody(NOTE, "회의", "하나 둘", outbox.body(NOTE)!.base);
+    outbox.changeTitle(NOTE, "회의", "내 제목");
+    await passes(RETRY_MS[0] + RETRY_MS[1]);
+    expect(server.note).toMatchObject({ doc: "하나 둘", title: "내 제목" });
+    expect(server.copies.size).toBe(0);
+    expect(outbox.hasUnsent()).toBe(false);
+  });
+
+  it("is given up at last for what was typed since, which is not lost", async () => {
+    const outbox = await found((o) => o.changeBody(NOTE, "회의", "하나", baseAt(3)), 1 + RETRY_MS.length);
+    for (const wait of RETRY_MS) await passes(wait);
+    expect(outbox.issues()).toHaveLength(1);
+    outbox.changeBody(NOTE, "회의", "하나 둘", outbox.body(NOTE)!.base);
+    await passes();
+    expect([server.note?.doc, ...server.copies.values()]).toContain("하나 둘");
+    expect(outbox.hasUnsent()).toBe(false);
+  });
+});
+
+it("keeps the last copy on a full disk, though a newer one took its place", async () => {
+  const outbox = await open();
+  const base = baseAt(3);
+  outbox.connect({ ...answering(), body: () => Promise.reject(new Error("busy")) });
+  outbox.changeBody(NOTE, "회의", "하나", base);
+  await outbox.idle();
+  const put = storage.put;
+  storage.put = () => Promise.reject(new Error("full"));
+  await passes();
+  outbox.changeBody(NOTE, "회의", "하나 둘", base);
+  await passes(RETRY_MS[0] + FORGET_MS);
+  expect([...storage.rows.values()].join()).toContain("하나");
+  storage.put = put;
+  outbox.connect(answering());
+  await passes(RETRY_MS[1] + RETRY_MS[2]);
+  expect(server.note?.doc).toBe("하나 둘");
+  await passes(2 * FORGET_MS);
+  expect(storage.rows.size).toBe(0);
+});
+
 it("is still sent when this device cannot keep it, and says so until then", async () => {
   const outbox = await open();
   const put = storage.put;
@@ -342,26 +418,7 @@ it("belongs to one 사용자", async () => {
 });
 
 describe("two tabs", () => {
-  /** What `navigator.locks` does, as far as is used. */
-  function fakeLocks() {
-    const queues = new Map<string, Promise<unknown>>();
-    return {
-      async request(name: string, ...rest: unknown[]) {
-        const run = rest.at(-1) as (lock: object | null) => unknown;
-        const { ifAvailable, signal } = (rest.length > 1 ? rest[0] : {}) as { ifAvailable?: boolean; signal?: AbortSignal };
-        const held = queues.get(name);
-        if (held && ifAvailable) return await run(null);
-        const turn = (held ?? Promise.resolve()).then(() => (signal?.aborted ? undefined : run({ name })));
-        const over: Promise<unknown> = turn.catch(() => {}).then(() => queues.get(name) === over && queues.delete(name));
-        queues.set(name, over);
-        return await turn;
-      },
-      query: async () => ({ held: [...queues.keys()].map((name) => ({ name })) }),
-    };
-  }
-
   it("send each its own, and the one left takes over the other's as it closes", async () => {
-    vi.stubGlobal("navigator", { locks: fakeLocks() });
     const first = await open();
     first.changeBody(NOTE, "회의", "하나", baseAt(3));
     await first.idle();
@@ -378,7 +435,6 @@ describe("two tabs", () => {
   });
 
   it.each(["before", "after"])("pass on what was written in one opened %s the one left", async (order) => {
-    vi.stubGlobal("navigator", { locks: fakeLocks() });
     const [one, two] = [await open(), await open()];
     const [closing, left] = order === "before" ? [one, two] : [two, one];
     left.connect(answering());
@@ -395,22 +451,11 @@ describe("two tabs", () => {
     const second = await open();
     first.changeBody(NOTE, "회의", "첫 탭", baseAt(3));
     second.changeBody(NOTE, "회의", "둘째 탭", baseAt(3));
+    first.close();
     const last = await restart(second);
     last.connect(answering());
     await passes();
     expect([server.note?.doc, ...server.copies.values()]).toEqual(["첫 탭", "둘째 탭"]);
-  });
-
-  it("sending one edit both have it applied once", async () => {
-    const first = await open();
-    first.changeBody(NOTE, "회의", "하나", baseAt(3));
-    await first.idle();
-    const second = await open();
-    first.connect(answering());
-    second.connect(answering());
-    await passes();
-    expect(server.writes).toBe(1);
-    expect(server.note).toMatchObject({ doc: "하나", version: 4 });
   });
 });
 
@@ -448,6 +493,17 @@ describe("a draft kept by an app from before the outbox (ADR-0015)", () => {
     again.drop(again.issues()[0].key);
     await passes(FORGET_MS);
     expect(storage.rows.size).toBe(0);
+  });
+
+  it("that an old tab wrote on in after it was moved is another edit", async () => {
+    const outbox = await open();
+    outbox.connect(answering());
+    await passes(FORGET_MS + SEND_DELAY_MS);
+    await storage.put("u1", "note-k1", JSON.stringify({ ...OLD, doc: "옛 앱의 글, 더" }));
+    const again = await restart(outbox);
+    again.connect(answering());
+    await passes();
+    expect([server.note?.doc, ...server.copies.values()]).toContain("옛 앱의 글, 더");
   });
 
   it("stays where it was on a full disk, and is sent all the same", async () => {

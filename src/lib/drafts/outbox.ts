@@ -13,16 +13,15 @@
  * is saved, those behind it move on to the version it made. An edit from
  * another tab or an earlier app shares no key and never moves: on a changed
  * 노트 it goes into a 충돌 사본 rather than over what it never saw.
- *
- * Each tab has a list of its own and sends only that. A Web Lock held as long
- * as the tab lives says the list is taken; the lists of closed tabs are taken
- * over, on opening or as the tab that held them closes.
+ * Each tab sends only the edits of the lists it holds (lists.ts).
  */
 
+import type { Id } from "../../../convex/_generated/dataModel";
 import type { BodyResult, TitleResult } from "../../../convex/appliedEdits";
 import { BODY_MAX_BYTES, docBytes } from "../../../convex/noteDoc";
 import { NEW_NOTE_TITLE } from "../note-title";
 import type { DraftStorage } from "./book";
+import { claimLists, LEGACY } from "./lists";
 import { createDraftWriter } from "./writer";
 
 /** The body version an edit was made on, and the key of the run of edits made on it. */
@@ -34,9 +33,9 @@ export const baseAt = (version: number): Base => ({ version, saveKey: crypto.ran
 
 export type NoteEdit =
   /** `title` names the copy, should the 노트 be gone. */
-  | { kind: "body"; noteId: string; title: string; base: Base; doc: string }
+  | { kind: "body"; noteId: Id<"notes">; title: string; base: Base; doc: string }
   /** `from` is null in one kept by an app that did not note it. */
-  | { kind: "title"; noteId: string; from: string | null; to: string };
+  | { kind: "title"; noteId: Id<"notes">; from: string | null; to: string };
 type BodyEdit = Extract<NoteEdit, { kind: "body" }>;
 type TitleEdit = Extract<NoteEdit, { kind: "title" }>;
 
@@ -44,7 +43,7 @@ export interface SendEdit {
   body(edit: BodyEdit & { key: string }): Promise<BodyResult>;
   title(edit: TitleEdit & { key: string }): Promise<TitleResult>;
   /** Tell of a 충돌 사본 no open editor has told of. */
-  onCopied(copyId: string, isNoteGone: boolean): void;
+  onCopied(copyId: Id<"notes">, isNoteGone: boolean): void;
 }
 
 /** Why an edit needs the 사용자: until then it stays here. */
@@ -52,8 +51,14 @@ export type Trouble =
   | { kind: "tooLarge" }
   /** The server failed on it, and on every retry. */
   | { kind: "failed" }
-  /** The 노트 was given `title` elsewhere first, or is gone (`null`). */
-  | { kind: "titleKept"; title: string | null };
+  /** The 노트 was given `title` elsewhere first. */
+  | { kind: "titleKept"; title: string }
+  /** The 노트 whose title it is was deleted elsewhere. */
+  | { kind: "noteGone" };
+/** The server's word on a title, which lasts across restarts. The other troubles are tried again. */
+type Answered = Extract<Trouble, { kind: "titleKept" | "noteGone" }>;
+const isAnswered = (trouble: Trouble | null): trouble is Answered =>
+  trouble?.kind === "titleKept" || trouble?.kind === "noteGone";
 
 interface Entry {
   key: string;
@@ -62,8 +67,10 @@ interface Entry {
   list: string;
   edit: NoteEdit;
   trouble: Trouble | null;
-  /** May be with the server, so it must not change. */
+  /** May be with the server, so it must not change: a key always stands for one edit. */
   isSent: boolean;
+  /** Found on disk. Whether an earlier run sent it, and the server applied it, is not known. */
+  isFound: boolean;
   failures: number;
   /** Not sent before this time. */
   due: number;
@@ -72,29 +79,31 @@ interface Entry {
 /** An edit the 사용자 has to decide on. */
 export interface Issue {
   key: string;
-  noteId: string;
+  noteId: Id<"notes">;
   trouble: Trouble;
   edit: NoteEdit;
 }
 
-export type SaveStatus = "saved" | "pending" | "saving" | "error";
+export type SaveStatus = "saved" | "pending" | "saving" | "error" | "tooLarge";
 
 /** What became of an edited body, for the editor that has the 노트 open. */
 export interface BodyWatcher {
   /** The run `saveKey` is saved, and goes on from `base`. */
   onSaved(saveKey: string, base: Base): void;
-  onCopied(copyId: string): void;
+  onCopied(copyId: Id<"notes">): void;
+  /** The 사용자 gave their edits up. */
+  onDropped(): void;
 }
 
 export interface Outbox {
-  changeBody(noteId: string, title: string, doc: string, base: Base): void;
+  changeBody(noteId: Id<"notes">, title: string, doc: string, base: Base): void;
   /** `from` is the title the 사용자 changed, as the server last had it. */
-  changeTitle(noteId: string, from: string, to: string): void;
+  changeTitle(noteId: Id<"notes">, from: string, to: string): void;
   /** Send what waits for typing to pause now, of every 노트 when none is given. */
-  flush(noteId?: string): void;
-  status(noteId: string): SaveStatus;
+  flush(noteId?: Id<"notes">): void;
+  status(noteId: Id<"notes">): SaveStatus;
   /** The newest body not yet answered for. The same object until it changes. */
-  body(noteId: string): BodyEdit | undefined;
+  body(noteId: Id<"notes">): BodyEdit | undefined;
   /** The titles not yet answered for, by 노트. The same map until one changes. */
   titles(): ReadonlyMap<string, string>;
   /** Oldest first. The same array until one comes or goes. */
@@ -104,8 +113,8 @@ export interface Outbox {
   /** Give the edit up. */
   drop(key: string): void;
   /** For the editor that has the 노트 open. Returns what says it closed. */
-  watchBody(noteId: string, watcher: BodyWatcher): () => void;
-  isOpen(noteId: string): boolean;
+  watchBody(noteId: Id<"notes">, watcher: BodyWatcher): () => void;
+  isOpen(noteId: Id<"notes">): boolean;
   subscribe(listener: () => void): () => void;
   /** Start sending. Returns what stops it. */
   connect(send: SendEdit): () => void;
@@ -142,9 +151,10 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   const list = crypto.randomUUID();
   const entries: Entry[] = [];
   const forgetting = new Map<string, ReturnType<typeof setTimeout>>();
+  const replacedBy = new Map<string, string>();
   const listeners = new Set<() => void>();
   const watchers = new Map<string, Set<BodyWatcher>>();
-  const locks = new AbortController();
+  const closing = new AbortController();
   let send: SendEdit | null = null;
   let sending: Entry | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -158,7 +168,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     const nextIssues: Issue[] = [];
     for (const { key, edit, trouble } of entries) {
       if (trouble) nextIssues.push({ key, noteId: edit.noteId, trouble, edit });
-      if (edit.kind === "title" && trouble?.kind !== "titleKept") nextTitles.set(edit.noteId, edit.to);
+      if (edit.kind === "title" && !isAnswered(trouble)) nextTitles.set(edit.noteId, edit.to);
     }
     if (nextTitles.size !== titles.size || [...nextTitles].some(([id, title]) => titles.get(id) !== title)) {
       titles = nextTitles;
@@ -173,20 +183,30 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   const keep = ({ key, seq, list, edit, trouble }: Entry) => {
     clearTimeout(forgetting.get(key));
     forgetting.delete(key);
-    writer.write(EDIT_PREFIX + key, JSON.stringify({ kind: "edit", key, seq, list, edit, trouble } satisfies StoredEdit));
+    writer.write(EDIT_PREFIX + key, JSON.stringify({ kind: "edit", key, seq, list, edit, trouble: isAnswered(trouble) ? trouble : null } satisfies StoredEdit));
   };
-  const forget = (key: string) => {
-    forgetting.delete(key);
-    writer.write(EDIT_PREFIX + key, null);
-  };
-  const remove = (entry: Entry) => {
-    const at = entries.indexOf(entry);
+  const remove = ({ key }: Entry) => {
+    const at = entries.findIndex((entry) => entry.key === key);
     if (at === -1) return;
     entries.splice(at, 1);
-    forgetting.set(entry.key, setTimeout(() => forget(entry.key), FORGET_MS));
+    forgetLater(key);
+  };
+  const forgetLater = (key: string) => forgetting.set(key, setTimeout(() => forget(key), FORGET_MS));
+  const forget = (key: string) => {
+    // On a full disk this may be the last there is of what `next` goes on from.
+    const next = replacedBy.get(key);
+    if (next !== undefined && !writer.isKept(EDIT_PREFIX + next)) return void forgetLater(key);
+    forgetting.delete(key);
+    replacedBy.delete(key);
+    writer.write(EDIT_PREFIX + key, null);
+  };
+  /** `next` holds all that `entry` did, and goes in its place. */
+  const replace = (entry: Entry, next: Entry) => {
+    replacedBy.set(entry.key, next.key);
+    remove(entry);
   };
 
-  const last = (noteId: string, kind: NoteEdit["kind"]) =>
+  const last = (noteId: Id<"notes">, kind: NoteEdit["kind"]) =>
     [...entries].reverse().find(({ edit }) => edit.noteId === noteId && edit.kind === kind);
   /** The edit made on top of `entry`'s, if there is one. */
   const follower = (entry: Entry) =>
@@ -196,7 +216,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     lastSeq = Math.max(Date.now(), lastSeq + 1);
     const entry: Entry = {
       ...{ key: crypto.randomUUID(), seq: lastSeq, list, edit },
-      ...{ trouble: null, isSent: false, failures: 0, due: 0 },
+      ...{ trouble: null, isSent: false, isFound: false, failures: 0, due: 0 },
     };
     entries.push(entry);
     return entry;
@@ -253,7 +273,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       const wait = RETRY_MS[entry.failures++];
       entry.due = Date.now() + (wait ?? 0);
       if (wait === undefined) refuse(entry, { kind: "failed" });
-      else yieldToFollower(entry);
+      else if (!entry.isFound) yieldToFollower(entry);
     } finally {
       sending = null;
     }
@@ -282,19 +302,22 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   function titleAnswered(entry: Entry, result: TitleResult): void {
     // A title typed since is what the 사용자 is asked about, when that is refused too.
     if (result.status === "renamed" || follower(entry)) return remove(entry);
-    entry.trouble = { kind: "titleKept", title: result.title };
+    entry.trouble = result.title === null ? { kind: "noteGone" } : { kind: "titleKept", title: result.title };
     keep(entry);
   }
 
-  /** The server did not take `entry`, so what was typed since goes in its place. */
+  /**
+   * The server did not take `entry`, so what was typed since goes in its
+   * place. Had the server taken it in an earlier run after all, that would
+   * make a 충돌 사본, so one found is retried first.
+   */
   function yieldToFollower(entry: Entry): boolean {
-    entry.isSent = false;
     const next = follower(entry);
     if (!next) return false;
     if (entry.edit.kind === "title") next.edit = { ...(next.edit as TitleEdit), from: entry.edit.from };
     Object.assign(next, { failures: entry.failures, due: Math.max(next.due, entry.due) });
     keep(next);
-    remove(entry);
+    replace(entry, next);
     return true;
   }
   function refuse(entry: Entry, trouble: Trouble): void {
@@ -306,18 +329,16 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   /** Take over the edits of `lists`, which no living tab holds. */
   const adopt = async (lists: ReadonlySet<string>) => {
     const rows = await storage.list(userId);
-    if (locks.signal.aborted) return;
+    if (closing.signal.aborted) return;
     for (const [storedKey, value] of rows) {
       const stored = parseEdit(value);
       if (stored) {
         if (!lists.has(stored.list) || entries.some(({ key }) => key === stored.key) || forgetting.has(stored.key)) continue;
         const { key, seq, list, edit, trouble } = stored;
-        // Of the troubles, only the server's word on a title lasts: the others are tried again.
-        const lasting = trouble?.kind === "titleKept" ? trouble : null;
-        entries.push({ key, seq, list, edit, trouble: lasting, isSent: true, failures: 0, due: 0 });
+        entries.push({ key, seq, list, edit, trouble, isSent: true, isFound: true, failures: 0, due: 0 });
         lastSeq = Math.max(lastSeq, seq);
       } else if (lists.has(LEGACY)) {
-        adoptLegacy(storedKey, value);
+        await adoptLegacy(storedKey, value);
       }
     }
     entries.sort((a, b) => a.seq - b.seq);
@@ -327,21 +348,23 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
 
   /**
    * An unsent 노트 as kept by an app from before this list. Its edits get keys
-   * made from the draft's own, so moving it twice, after the app closed
-   * midway, sends nothing twice. It is deleted once the new ones are on disk.
+   * made from what it holds, so moving it twice, after the app closed midway,
+   * sends nothing twice. One an old tab still open has written over since is
+   * another edit. It is deleted once the new ones are on disk.
    */
-  const adoptLegacy = (storedKey: string, value: string) => {
+  const adoptLegacy = async (storedKey: string, value: string) => {
     const draft = parseLegacyDraft(value);
     if (!draft) return;
     const { noteId, baseVersion, saveKey, doc, title } = draft;
     const base = { version: baseVersion, saveKey };
     const edits: [string, NoteEdit][] = [];
-    if (title !== undefined) edits.push([`${saveKey}-title`, { kind: "title", noteId, from: null, to: title }]);
-    if (doc !== undefined) edits.push([saveKey, { kind: "body", noteId, title: title ?? NEW_NOTE_TITLE, base, doc }]);
+    const id = `${saveKey}-${await digest(value)}`;
+    if (title !== undefined) edits.push([`${id}-title`, { kind: "title", noteId, from: null, to: title }]);
+    if (doc !== undefined) edits.push([id, { kind: "body", noteId, title: title ?? NEW_NOTE_TITLE, base, doc }]);
     const puts = edits.flatMap(([key, edit]) => {
       if (entries.some((entry) => entry.key === key)) return [];
       const entry = add(edit);
-      Object.assign(entry, { key, isSent: true });
+      Object.assign(entry, { key, isSent: true, isFound: true });
       const stored = { kind: "edit", key, seq: entry.seq, list, edit, trouble: null } satisfies StoredEdit;
       return [storage.put(userId, EDIT_PREFIX + key, JSON.stringify(stored))];
     });
@@ -355,89 +378,47 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     const stored = parseEdit(value);
     if (stored) found.add(stored.list);
   }
-  const lockName = (list: string) => `zk-note.edits.${userId}.${list}`;
-  const manager = globalThis.navigator?.locks;
-  const closed = new Promise<void>((resolve) => locks.signal.addEventListener("abort", () => resolve()));
-  const logFailure = (error: unknown) => {
-    if (!locks.signal.aborted) console.error("다른 탭의 편집을 넘겨받지 못했습니다:", error);
-  };
-  if (!manager) {
-    // No way to ask. Two tabs sending one edit do no harm: its key is applied once.
-    await adopt(found);
-  } else {
-    /** Held by a living tab: next in line for when it closes. */
-    const awaited = new Set<string>([list]);
-    const succeed = (other: string) => {
-      if (awaited.has(other)) return;
-      awaited.add(other);
-      manager
-        .request(lockName(other), { signal: locks.signal }, async () => {
-          await adopt(new Set([other]));
-          await closed;
-        })
-        .catch(logFailure);
-    };
-    // A tab opened later says so, as it has no edits yet to be found by.
-    const tabs = new BroadcastChannel(lockName("tabs"));
-    tabs.onmessage = ({ data }: MessageEvent<string>) => succeed(data);
-    locks.signal.addEventListener("abort", () => tabs.close());
-    await new Promise<void>((resolve) => {
-      const hold = () => {
-        resolve();
-        return closed;
-      };
-      manager.request(lockName(list), hold).catch(logFailure);
-    });
-    tabs.postMessage(list);
-    for (const { name = "" } of (await manager.query()).held ?? []) {
-      const other = name.slice(lockName("").length);
-      if (name.startsWith(lockName("")) && !found.has(other)) succeed(other);
-    }
-    const free = new Set<string>();
-    const asked = [...found].map(
-      (other) =>
-        new Promise<void>((answered) => {
-          manager
-            .request(lockName(other), { ifAvailable: true }, (lock) => {
-              if (lock) free.add(other);
-              else succeed(other);
-              answered();
-              return lock ? closed : undefined;
-            })
-            .catch((error: unknown) => {
-              logFailure(error);
-              answered();
-            });
-        }),
-    );
-    await Promise.all(asked);
-    await adopt(free);
-  }
+  await claimLists({ userId, own: list, found, signal: closing.signal }, adopt);
 
   return {
     changeBody(noteId, title, doc, base) {
+      const edit: BodyEdit = { kind: "body", noteId, title, base, doc };
       const waiting = last(noteId, "body");
-      if (waiting && !waiting.isSent && isSameRun(waiting.edit, { kind: "body", noteId, title, base, doc })) {
-        waiting.edit = { ...(waiting.edit as BodyEdit), title, doc };
+      const isMore = waiting !== undefined && isSameRun(waiting.edit, edit);
+      if (isMore && !waiting.isSent) {
+        waiting.edit = { ...edit, base: (waiting.edit as BodyEdit).base };
         return changed(waiting);
       }
-      changed(add({ kind: "body", noteId, title, base, doc }));
+      const next = add(edit);
+      changed(next);
+      if (isMore && waiting.trouble) replace(waiting, next);
     },
     changeTitle(noteId, from, to) {
       const waiting = last(noteId, "title");
-      if (waiting?.trouble?.kind === "titleKept") {
-        // They have seen the other title and typed on: that is the answer.
-        remove(waiting);
-      } else if (waiting) {
-        const edit = waiting.edit as TitleEdit;
-        if (waiting.isSent) return changed(add({ kind: "title", noteId, from: edit.to, to }));
+      if (!waiting) {
+        if (from !== to) changed(add({ kind: "title", noteId, from, to }));
+        return;
+      }
+      const { trouble } = waiting;
+      const edit = waiting.edit as TitleEdit;
+      if (isAnswered(trouble)) {
+        // Still their answer to give, now about this title.
+        waiting.edit = { ...edit, to };
+        keep(waiting);
+        if (trouble.kind === "titleKept" && trouble.title === to) remove(waiting);
+        tell();
+      } else if (!waiting.isSent) {
         waiting.edit = { ...edit, to };
         if (edit.from !== to) return changed(waiting);
         remove(waiting);
-        return tell();
+        tell();
+      } else if (trouble) {
+        const next = add({ ...edit, to });
+        changed(next);
+        replace(waiting, next);
+      } else {
+        changed(add({ kind: "title", noteId, from: edit.to, to }));
       }
-      if (from === to) return tell();
-      changed(add({ kind: "title", noteId, from, to }));
     },
     flush(noteId) {
       for (const entry of entries) {
@@ -446,8 +427,9 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       pump();
     },
     status(noteId) {
-      const own = entries.filter(({ edit, trouble }) => edit.noteId === noteId && trouble?.kind !== "titleKept");
+      const own = entries.filter(({ edit, trouble }) => edit.noteId === noteId && !isAnswered(trouble));
       if (own.length === 0) return "saved";
+      if (own.some(({ trouble }) => trouble?.kind === "tooLarge")) return "tooLarge";
       if (own.some(({ trouble, failures }) => trouble !== null || failures > 0)) return "error";
       return own.some((entry) => entry === sending) ? "saving" : "pending";
     },
@@ -456,7 +438,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     issues: () => issues,
     insistTitle(key) {
       const entry = entries.find((other) => other.key === key);
-      if (entry?.trouble?.kind !== "titleKept" || entry.trouble.title === null) return;
+      if (entry?.trouble?.kind !== "titleKept") return;
       const { noteId, to } = entry.edit as TitleEdit;
       const from = entry.trouble.title;
       remove(entry);
@@ -469,6 +451,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       const entry = entries.find((other) => other.key === key);
       if (!entry) return;
       remove(entry);
+      if (entry.edit.kind === "body") for (const watcher of watchers.get(entry.edit.noteId) ?? []) watcher.onDropped();
       pump();
       tell();
     },
@@ -518,7 +501,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       pump();
     },
     close() {
-      locks.abort();
+      closing.abort();
       listeners.clear();
       send = null;
       clearTimeout(timer);
@@ -526,16 +509,18 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   };
 }
 
-/** Stands for the drafts of an app from before this list. */
-const LEGACY = "legacy";
-
 interface StoredEdit {
   kind: "edit";
   key: string;
   seq: number;
   list: string;
   edit: NoteEdit;
-  trouble: Trouble | null;
+  trouble: Answered | null;
+}
+
+async function digest(text: string): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(bytes).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 const isSameRun = (a: NoteEdit, b: NoteEdit) =>
@@ -558,7 +543,13 @@ function parseEdit(value: string): StoredEdit | null {
   const raw = parseObject(value);
   if (raw?.kind !== "edit" || typeof raw.key !== "string" || typeof raw.seq !== "number") return null;
   if (typeof raw.list !== "string" || !isNoteEdit(raw.edit)) return null;
+  if (raw.trouble !== null && !isStoredAnswer(raw.trouble)) return null;
   return raw as unknown as StoredEdit;
+}
+
+function isStoredAnswer(value: unknown): value is Answered {
+  const trouble = value as Record<string, unknown> | undefined;
+  return trouble?.kind === "noteGone" || (trouble?.kind === "titleKept" && typeof trouble.title === "string");
 }
 
 function isNoteEdit(value: unknown): value is NoteEdit {
@@ -577,7 +568,7 @@ function isNoteEdit(value: unknown): value is NoteEdit {
 
 /** A 노트's unsent edits as apps before zk-note#18 kept them: one run on one version (ADR-0015). */
 interface LegacyDraft {
-  noteId: string;
+  noteId: Id<"notes">;
   baseVersion: number;
   saveKey: string;
   doc?: string;

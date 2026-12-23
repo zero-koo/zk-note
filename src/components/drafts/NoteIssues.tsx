@@ -15,27 +15,20 @@ const LINK = "underline hover:text-foreground";
 
 export function NoteIssues(): ReactElement {
   const issues = useOutbox((outbox) => outbox.issues());
-  const asked = useOutbox((outbox) =>
-    outbox
-      .issues()
-      .filter(({ noteId, trouble }) => trouble.kind === "titleKept" && trouble.title !== null && outbox.isOpen(noteId))
-      .map(({ key }) => key)
-      .join(),
-  );
   return (
     <>
-      {issues
-        .filter(({ key }) => !asked.split(",").includes(key))
-        .map((issue) => (
-          <NoteIssue key={issue.key} issue={issue} />
-        ))}
+      {issues.map((issue) => (
+        <NoteIssue key={issue.key} issue={issue} />
+      ))}
     </>
   );
 }
 
-function NoteIssue({ issue: { key, noteId, trouble, edit } }: { issue: Issue }): ReactElement {
+function NoteIssue({ issue: { key, noteId, trouble, edit } }: { issue: Issue }): ReactElement | null {
   const { notes } = useDrafts();
   const [isCopied, setIsCopied] = useState(false);
+  const isOpen = useOutbox((outbox) => outbox.isOpen(noteId));
+  if (trouble.kind === "titleKept" && isOpen) return null;
   const open = (
     <Link to="/notes/$noteId" params={{ noteId }} className={LINK}>
       노트 열기
@@ -47,7 +40,7 @@ function NoteIssue({ issue: { key, noteId, trouble, edit } }: { issue: Issue }):
     </button>
   );
   if (edit.kind === "title") {
-    if (trouble.kind === "titleKept" && trouble.title === null) {
+    if (trouble.kind === "noteGone") {
       return (
         <NoticeLine>
           노트가 다른 곳에서 지워져 제목을 「{edit.to}」(으)로 바꾸지 못했습니다.{" "}

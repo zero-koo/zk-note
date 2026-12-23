@@ -4,9 +4,8 @@
  * over: the 노트 keeps that one, and the 사용자 is asked whether to put theirs.
  */
 
-import { useEffect, useRef, type ReactElement, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type ReactElement, type RefObject } from "react";
 import type { Doc } from "../../../convex/_generated/dataModel";
-import type { Issue } from "~/lib/drafts/outbox";
 import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
 
 interface NoteTitle {
@@ -14,59 +13,57 @@ interface NoteTitle {
   current: string;
   change(title: string): void;
   /** A title of theirs that came second to one given elsewhere. */
-  question: Issue | undefined;
+  question: TitleQuestion | undefined;
+}
+interface TitleQuestion {
+  key: string;
+  mine: string;
+  theirs: string;
 }
 
 /** @param inputRef  The field the title is typed in, whose value this keeps up with the server's. */
 export function useNoteTitle(note: Doc<"notes">, inputRef: RefObject<HTMLInputElement | null>): NoteTitle {
   const { notes } = useDrafts();
   const unsent = useOutbox((outbox) => outbox.titles().get(note._id));
-  const question = useOutbox((outbox) =>
-    outbox.issues().find(({ noteId, trouble }) => noteId === note._id && trouble.kind === "titleKept" && trouble.title !== null),
-  );
-  const theirs = question?.trouble.kind === "titleKept" ? question.trouble.title : null;
-  const server = theirs ?? note.title;
+  const issues = useOutbox((outbox) => outbox.issues());
+  const question = useMemo(() => {
+    for (const { key, noteId, edit, trouble } of issues) {
+      if (noteId === note._id && edit.kind === "title" && trouble.kind === "titleKept") {
+        return { key, mine: edit.to, theirs: trouble.title };
+      }
+    }
+  }, [issues, note._id]);
+  const mine = unsent ?? question?.mine;
   // The title of the server's that what is in the field was typed over.
-  const seen = useRef(server);
+  const seen = useRef(note.title);
 
+  // The field holds what the 사용자 wrote until they have answered for it.
   useEffect(() => {
     const input = inputRef.current;
-    if (input === null || unsent !== undefined) return;
-    let isComposing = false;
+    if (input === null || mine !== undefined) return;
     const take = () => {
-      if (isComposing) return;
-      input.value = server;
-      seen.current = server;
+      input.value = note.title;
+      seen.current = note.title;
     };
     // While it is being typed in, a title from elsewhere waits; an edit then
     // names the one it was made over, and is asked about.
-    if (input.value === server || input.readOnly || theirs !== null || document.activeElement !== input) take();
-    const onStart = () => (isComposing = true);
-    const onEnd = () => (isComposing = false);
-    input.addEventListener("compositionstart", onStart);
-    input.addEventListener("compositionend", onEnd);
+    if (input.value === note.title || input.readOnly || document.activeElement !== input) take();
     input.addEventListener("blur", take);
-    return () => {
-      input.removeEventListener("compositionstart", onStart);
-      input.removeEventListener("compositionend", onEnd);
-      input.removeEventListener("blur", take);
-    };
-  }, [inputRef, unsent, server, theirs]);
+    return () => input.removeEventListener("blur", take);
+  }, [inputRef, mine, note.title]);
 
   return {
-    current: unsent ?? server,
+    current: mine ?? note.title,
     change: (title) => notes.changeTitle(note._id, seen.current, title),
     question,
   };
 }
 
-export function TitleQuestion({ question }: { question: Issue }): ReactElement | null {
+export function TitleQuestion({ question: { key, mine, theirs } }: { question: TitleQuestion }): ReactElement {
   const { notes } = useDrafts();
-  const { key, trouble, edit } = question;
-  if (trouble.kind !== "titleKept" || edit.kind !== "title") return null;
   return (
     <p role="alert" className="text-sm">
-      다른 곳에서 제목을 「{trouble.title}」(으)로 먼저 바꿨습니다. 내가 쓴 「{edit.to}」(으)로 바꿀까요?{" "}
+      다른 곳에서 제목을 「{theirs}」(으)로 먼저 바꿨습니다. 내가 쓴 「{mine}」(으)로 바꿀까요?{" "}
       <button type="button" className="underline" onClick={() => notes.insistTitle(key)}>
         내 제목으로 바꾸기
       </button>{" "}

@@ -153,6 +153,13 @@ export function memoryDraftStorage(): DraftStorage & { rows: Map<string, string>
   };
 }
 
+/** Stands in for storage that cannot be opened: it holds nothing and keeps nothing. */
+export const refusingDraftStorage: DraftStorage = {
+  list: async () => [],
+  put: () => Promise.reject(new Error("임시 저장소가 열리지 않았습니다")),
+  remove: async () => {},
+};
+
 /** A stored 태스크 draft, or null for anything else. */
 export function parseDraft(value: string): TaskDraft | null {
   let raw: Record<string, unknown>;

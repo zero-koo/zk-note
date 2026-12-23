@@ -6,6 +6,7 @@
  * `convex/react`, the auth actions and the router are external boundaries and
  * are mocked; the sidebar's own tree behaviour is tested in sidebar.test.tsx.
  */
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach, type MockInstance } from "vitest";
 import { act, render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
 import React from "react";
@@ -293,8 +294,12 @@ describe("AppShell", () => {
       fireEvent.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
     };
     const dialog = () => screen.findByRole("alertdialog", { name: "아직 서버에 저장하지 못한 편집이 있습니다" });
-    const edit = () => drafts.notes.changeBody("n1", "회의", "쓰던 글", { version: 1, saveKey: "k1" });
-    const kept = async () => (await testDrafts(storage)).notes.body("n1")?.doc;
+    const edit = () => drafts.notes.changeBody("n1" as Id<"notes">, "회의", "쓰던 글", { version: 1, saveKey: "k1" });
+    /** As the app has it on opening again. */
+    const kept = async () => {
+      drafts.notes.close();
+      return (await testDrafts(storage)).notes.body("n1" as Id<"notes">)?.doc;
+    };
 
     it("asks offline, and stays signed in with the edit when cancelled, the choice Enter takes", async () => {
       online = false;

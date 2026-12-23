@@ -6,10 +6,11 @@
  * in a 충돌 사본 instead.
  */
 
+import type { Id } from "../../../convex/_generated/dataModel";
 import type { DetailEdit, DraftBook, TaskFields } from "./book";
 
 /** What a save made on a base version came to. */
-type SaveResult = { status: "saved" } | { status: "conflict"; copyId: string };
+type SaveResult = { status: "saved" } | { status: "conflict"; copyId: Id<"notes"> };
 
 export interface TaskMutations {
   update(args: { taskId: string; title: string }): Promise<unknown>;
@@ -23,7 +24,7 @@ export async function sendTaskFields(
   mutations: TaskMutations,
   taskId: string,
   fields: TaskFields,
-): Promise<string | null> {
+): Promise<Id<"notes"> | null> {
   book.changeTask(taskId, fields);
   const { done, title, detail } = fields;
   try {
