@@ -3,16 +3,17 @@
  * without an editor — export — fills them in from the 태스크.
  */
 import { describe, it, expect } from "vitest";
-import { Editor, type JSONContent } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
 import { bodyKey, noteExtensions } from "../extensions";
 import { toMarkdown } from "../markdown";
 import { detailCodec } from "../task-detail";
 import { fillTasks, withShownTasks, type TaskContent } from "../task-refs";
 import { docTaskIds, type DocNode } from "../../../../convex/noteDoc";
+import { openEditor } from "./editor";
 import { task, tasks } from "./html";
 
 function open(content: string | JSONContent): Editor {
-  return new Editor({ extensions: noteExtensions(), content });
+  return openEditor({ extensions: noteExtensions(), content });
 }
 
 /** The body a 노트 written as `html` is stored as, once its checkboxes have shown their 태스크. */

@@ -3,8 +3,9 @@
  * lands, and a stored body holds the 첨부's id and nothing that goes stale.
  */
 import { describe, it, expect, vi } from "vitest";
-import { Editor } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
 import { noteExtensions, storedDoc } from "../extensions";
+import { openEditor } from "./editor";
 import type { DocNode } from "../../../../convex/noteDoc";
 
 /** An upload the test settles by hand. */
@@ -21,7 +22,7 @@ function pendingUpload() {
 
 function editorWith(content: string, upload: (file: File) => Promise<string>) {
   const onUploadError = vi.fn();
-  const editor = new Editor({
+  const editor = openEditor({
     element: document.createElement("div"),
     extensions: noteExtensions({ attachments: { upload, onUploadError } }),
     content,
@@ -124,7 +125,7 @@ describe("uploading a file into a 노트", () => {
   });
 
   it("does nothing where nothing can be attached", () => {
-    const editor = new Editor({ extensions: noteExtensions(), content: "<p>본문</p>" });
+    const editor = openEditor({ extensions: noteExtensions(), content: "<p>본문</p>" });
     expect(editor.commands.uploadFiles([file()])).toBe(false);
   });
 });
@@ -137,7 +138,7 @@ describe("a stored 첨부", () => {
     expect(JSON.parse(stored).content[1]).toEqual({ type: "attachment", attrs: { attachmentId: "att1" } });
     expect(stored).not.toMatch(/https?:/);
 
-    const reopened = new Editor({ extensions: noteExtensions(), content: JSON.parse(stored) });
+    const reopened = openEditor({ extensions: noteExtensions(), content: JSON.parse(stored) });
     expect(storedDoc(reopened)).toBe(stored);
   });
 });
