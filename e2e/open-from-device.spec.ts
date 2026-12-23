@@ -198,7 +198,8 @@ test("앱을 켜다 연결이 끊겨도 쓴 글이 없으면 로그아웃할 때
 test("끊긴 동안 만든 태스크가 있으면 로그아웃할 때 묻는다", async ({ page, user, network }) => {
   await signIn(page, user);
   await page.goto("/tasks");
-  await expect(page.getByText("아직 태스크가 없습니다")).toBeVisible();
+  // It takes an edit once the list is the server's, not what this device kept.
+  await expect(page.getByLabel("새 태스크")).toBeEnabled();
   await network.cutBackend();
   await page.getByLabel("새 태스크").fill("장보기");
   await page.keyboard.press("Enter");
