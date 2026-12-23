@@ -21,8 +21,10 @@
  */
 
 import type { ReactElement, ReactNode } from "react";
-import { ConvexReactClient } from "convex/react";
+import type { ConvexReactClient } from "convex/react";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
+import { SessionClient } from "./session-client";
+import { finishSignOut, followSignOut } from "./sign-out";
 
 /**
  * Module-level singleton — one WebSocket per app, survives React remounts.
@@ -36,7 +38,11 @@ let _client: ConvexReactClient | null = null;
 
 function getOrCreateClient(url: string): ConvexReactClient {
   if (_client === null) {
-    _client = new ConvexReactClient(url);
+    if (typeof window !== "undefined") {
+      finishSignOut(url);
+      followSignOut();
+    }
+    _client = new SessionClient(url);
   }
   return _client;
 }

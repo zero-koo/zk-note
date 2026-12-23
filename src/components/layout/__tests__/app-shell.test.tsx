@@ -13,6 +13,7 @@ import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { AppShell, PANEL_KEY, SIDEBAR_KEY } from "../AppShell";
 import { draftsWrapper } from "../../drafts/testing";
+import { createDraftBook, memoryDraftStorage } from "~/lib/drafts/book";
 import { mutationOf } from "~/test-mutation";
 import { PlatformProvider, getPlatform } from "~/lib/platform";
 import { setViewportWidth } from "~/test-viewport";
@@ -21,6 +22,7 @@ vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
   useMutation: vi.fn(),
+  useConvex: () => ({ url: "http://127.0.0.1:1" }),
 }));
 
 const signOut = vi.fn();
@@ -255,6 +257,33 @@ describe("AppShell", () => {
 
     expect(signOut).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("keeps the page until the drafts still being written are on disk", async () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    const storage = memoryDraftStorage();
+    let written!: () => void;
+    storage.put = () => new Promise((resolve) => (written = resolve));
+    const book = createDraftBook(storage, "user");
+    const Held = draftsWrapper(book);
+    render(<AppShell>글</AppShell>, {
+      wrapper: ({ children }) => (
+        <PlatformProvider>
+          <Held>{children}</Held>
+        </PlatformProvider>
+      ),
+    });
+    book.putNote({ kind: "note", noteId: "n1", baseVersion: 1, saveKey: "k1", doc: "쓰던 글" });
+
+    fireEvent.click(await screen.findByRole("button", { name: "계정 메뉴" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
+    await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reload).not.toHaveBeenCalled();
+
+    written();
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    reload.mockRestore();
   });
 
   it("closes the account menu with Esc", async () => {

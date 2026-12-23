@@ -6,7 +6,6 @@
  * opens for a signed-in 사용자.
  */
 import type { ReactElement } from "react";
-import { useAuthActions } from "@convex-dev/auth/react";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { Icon } from "~/components/layout/icons";
@@ -17,11 +16,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { useDrafts } from "~/components/drafts/DraftsProvider";
 import { useQuery } from "~/lib/query-cache";
+import { useSignOut } from "~/lib/sign-out";
 
 export function AccountRow(): ReactElement {
   const currentUser = useQuery(api.auth.currentUser);
-  const { signOut } = useAuthActions();
+  const drafts = useDrafts();
+  const signOut = useSignOut(() => drafts.idle());
   const navigate = useNavigate();
 
   const name = currentUser?.name ?? currentUser?.email ?? "";
