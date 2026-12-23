@@ -38,6 +38,20 @@ export const TaskNode = TaskItem.extend({
     };
   },
 
+  // TaskItem keeps a copy of the line in a hidden <span> before it, rewritten
+  // on every letter. On Android that makes the keyboard drop the syllable it is
+  // composing (zk-note#21). The box's aria-label says the same, so the <span>
+  // is taken out of the page.
+  addNodeView() {
+    const renderItem = this.parent?.();
+    if (!renderItem) return null;
+    return (props) => {
+      const view = renderItem(props);
+      (view.dom as HTMLElement).querySelector("label > span")?.remove();
+      return view;
+    };
+  },
+
   addStorage() {
     return {
       markdown: {
