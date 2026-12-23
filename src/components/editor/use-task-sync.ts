@@ -94,6 +94,9 @@ export function useTaskSync(
   );
 
   const agreed = useRef(new Map<string, Agreed>());
+  // Per 태스크, the last answer about it. A new checkbox asks anew for all of
+  // them, and the 노트 can close before that answer comes.
+  const lastKnown = useRef(new Map<string, KnownTask>());
   // The 태스크 whose text is in the editor only because this device kept it.
   const lent = useRef(new Set<string>());
   // Per 태스크, the run the next edit of its detail here belongs to.
@@ -109,8 +112,9 @@ export function useTaskSync(
     const codec = detailCodec(editor);
     // A detail not sent yet, from this view or another, stands for the
     // 태스크's, which is still the old one.
-    const current = new Map(known);
-    for (const [id, task] of known) {
+    const answered = closing ? new Map([...lastKnown.current, ...known]) : known;
+    const current = new Map(answered);
+    for (const [id, task] of answered) {
       const unsent = task && drafts.unsentDetail(task.id);
       if (unsent) current.set(id, { ...task, detail: codec.write(codec.read(unsent.detail)) });
     }
@@ -119,7 +123,7 @@ export function useTaskSync(
     for (const [id, { server, doc }] of plan.agreed) {
       const last = agreed.current.get(id);
       const run = runs.current.get(id);
-      const held = drafts.unsentDetail(id) ?? newRun(known.get(id)?.detailVersion);
+      const held = drafts.unsentDetail(id) ?? newRun(answered.get(id)?.detailVersion);
       runs.current.set(
         id,
         nextRun(last && run ? { ...side(last, "detail"), run } : null, server.detail, doc.detail, held),
@@ -207,6 +211,7 @@ export function useTaskSync(
             (taskId) => {
               const face = { title: step.title, done: step.done, detail: step.detail };
               agreed.current.set(taskId, { server: face, doc: face });
+              lastKnown.current.set(taskId, { id: taskId, ...face, deleted: false });
               // The 노트 closed before the id could be put on its checkbox,
               // so the saved body has none and the next open makes the
               // 태스크 again. Keep only that one.
@@ -246,6 +251,10 @@ export function useTaskSync(
       closed.current = true;
     };
   }, [editor]);
+
+  useEffect(() => {
+    if (!isLocked) for (const [id, task] of known) lastKnown.current.set(id, task);
+  }, [known, isLocked]);
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);

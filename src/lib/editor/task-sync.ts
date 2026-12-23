@@ -274,12 +274,13 @@ export interface Side<T> {
 /**
  * Settle one value between a view and its 태스크. `edit` is the value
  * edited in this view since `last`, if any: it wins and is sent unless the
- * backend already holds it. Otherwise the view shows a value changed on the
- * backend, or keeps what it showed while the backend has not moved — a sent
- * value that has not arrived yet is not undone.
+ * backend has moved to it. An edit back to what the backend had is sent too,
+ * after the one still on its way. Otherwise the view shows a value changed on
+ * the backend, or keeps what it showed while the backend has not moved — a
+ * sent value that has not arrived yet is not undone.
  */
 export function settle<T>(edit: T | undefined, server: T, last: Side<T>): { shown: T; send: boolean } {
-  if (edit !== undefined) return { shown: edit, send: edit !== server };
+  if (edit !== undefined) return { shown: edit, send: edit !== server || server === last.server };
   return { shown: server === last.server ? last.doc : server, send: false };
 }
 
