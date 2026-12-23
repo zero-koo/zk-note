@@ -4,13 +4,13 @@
  * As in `open-from-device.spec.ts`, only the backend is cut.
  */
 
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
 import { localStack } from "./local-stack";
 import type { Network } from "./network";
 import { body, onAnotherDevice, openNewNote, write } from "./notes";
-import { accountRow, chooseLogout, loginButton, signIn, unsentDialog } from "./sign-in";
+import { accountRow, chooseLogout, loginButton, signIn, unsentDialog, type User } from "./sign-in";
 
 const KEPT = "이 기기에 저장됨 — 연결되면 보냅니다";
 const title = (page: Page) => page.getByLabel("노트 제목");
@@ -245,6 +245,62 @@ test.describe("네트워크 없이 태스크가 있는 노트를 고친다", () 
     for (const name of ["장보기", "새 일"]) {
       await expect(page.getByRole("checkbox", { name, exact: true })).toHaveCount(1);
     }
+  });
+});
+
+test.describe("새 체크박스를 쓰고 화면을 바로 떠나도 마지막 글자가 남는다", () => {
+  /** On a 노트 opened with no server, writes 「새 」 on a new checkbox. */
+  async function writeCheckbox(page: Page, network: Network): Promise<void> {
+    await begin(page, "글");
+    await network.cutBackend();
+    await page.reload();
+    await untilWritable(page);
+    await write(page, "");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("[ ] 새 ");
+  }
+  async function composeAndLeave(page: Page): Promise<void> {
+    const ime = await page.context().newCDPSession(page);
+    for (const text of ["ㅇ", "아", "안"]) await compose(ime, text);
+    await expect(body(page).locator("li").last()).toHaveText(/새 안$/);
+    await page.getByRole("link", { name: /^태스크/ }).click();
+    await expect(body(page)).toHaveCount(0);
+  }
+  /** The 노트 and the 태스크 list on another device both have it, once. */
+  async function expectOne(browser: Browser, user: User, page: Page, note: string): Promise<void> {
+    const other = await onAnotherDevice(browser, user, page);
+    await other.goto(note);
+    await expect(body(other).locator("li[data-task-id] p")).toHaveText(["새 안"]);
+    await expect(copies(other)).toHaveCount(0);
+    await other.goto("/tasks");
+    await expect(other.getByRole("checkbox", { name: /^새/ })).toHaveCount(1);
+    await expect(other.getByRole("checkbox", { name: "새 안", exact: true })).toHaveCount(1);
+  }
+
+  test("연결이 없을 때 떠나고 앱을 껐다 켜도 그렇다", async ({ browser, page, user, network }) => {
+    await writeCheckbox(page, network);
+    const note = page.url();
+    await composeAndLeave(page);
+    await page.reload();
+    await network.restoreBackend();
+    await expect.poll(() => drafts(page)).toEqual([]);
+    await page.goto(note);
+    await expect(body(page).locator("li[data-task-id]")).toHaveCount(1);
+    await saved(page);
+    await expectOne(browser, user, page, note);
+  });
+
+  test("다시 연결되어 태스크가 막 생긴 때 떠나도 그렇다", async ({ browser, page, user, network }) => {
+    await writeCheckbox(page, network);
+    const note = page.url();
+    network.holdAnswersOnceAsked("tasks:lookup");
+    await network.restoreBackend();
+    await expect(body(page).locator("li[data-task-id]")).toHaveCount(1);
+    await expect.poll(() => network.isHoldingAnswers).toBe(true);
+    await composeAndLeave(page);
+    network.releaseAnswers();
+    await expect.poll(() => drafts(page)).toEqual([]);
+    await expectOne(browser, user, page, note);
   });
 });
 
