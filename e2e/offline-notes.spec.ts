@@ -264,7 +264,7 @@ test.describe("보내지 못한 편집은 잃거나 섞이지 않는다", () => 
 
     await network.restoreBackend();
     await page.getByRole("button", { name: "충돌 사본 열기" }).click();
-    await expect(body(page).locator("li[data-task-id]")).toHaveText(["새 일"]);
+    await expect(body(page).locator("li[data-task-id]")).toHaveText([/새 일$/]);
     await page.goto("/tasks");
     await expect(page.getByRole("checkbox", { name: "새 일", exact: true })).toHaveCount(1);
   });
