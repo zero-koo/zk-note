@@ -111,7 +111,7 @@ export interface Outbox {
   connect(send: SendEdit): () => void;
   /** Whether an edit here has not been answered, or is waiting for the 사용자. */
   hasUnsent(): boolean;
-  /** How many edits those are. */
+  /** How many bodies and titles those are of. */
   count(): number;
   /** Whether an edit is on its way, not one waiting for the 사용자. */
   isSending(): boolean;
@@ -365,7 +365,34 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     // No way to ask. Two tabs sending one edit do no harm: its key is applied once.
     await adopt(found);
   } else {
-    manager.request(lockName(list), () => closed).catch(logFailure);
+    /** Held by a living tab: next in line for when it closes. */
+    const awaited = new Set<string>([list]);
+    const succeed = (other: string) => {
+      if (awaited.has(other)) return;
+      awaited.add(other);
+      manager
+        .request(lockName(other), { signal: locks.signal }, async () => {
+          await adopt(new Set([other]));
+          await closed;
+        })
+        .catch(logFailure);
+    };
+    // A tab opened later says so, as it has no edits yet to be found by.
+    const tabs = new BroadcastChannel(lockName("tabs"));
+    tabs.onmessage = ({ data }: MessageEvent<string>) => succeed(data);
+    locks.signal.addEventListener("abort", () => tabs.close());
+    await new Promise<void>((resolve) => {
+      const hold = () => {
+        resolve();
+        return closed;
+      };
+      manager.request(lockName(list), hold).catch(logFailure);
+    });
+    tabs.postMessage(list);
+    for (const { name = "" } of (await manager.query()).held ?? []) {
+      const other = name.slice(lockName("").length);
+      if (name.startsWith(lockName("")) && !found.has(other)) succeed(other);
+    }
     const free = new Set<string>();
     const asked = [...found].map(
       (other) =>
@@ -373,15 +400,9 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
           manager
             .request(lockName(other), { ifAvailable: true }, (lock) => {
               if (lock) free.add(other);
+              else succeed(other);
               answered();
-              if (lock) return closed;
-              // Held by a living tab: next in line for when it closes.
-              manager
-                .request(lockName(other), { signal: locks.signal }, async () => {
-                  await adopt(new Set([other]));
-                  await closed;
-                })
-                .catch(logFailure);
+              return lock ? closed : undefined;
             })
             .catch((error: unknown) => {
               logFailure(error);
@@ -474,7 +495,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       };
     },
     hasUnsent: () => entries.length > 0,
-    count: () => entries.length,
+    count: () => new Set(entries.map(({ edit }) => `${edit.kind} ${edit.noteId}`)).size,
     isSending: () => entries.some(({ trouble }) => trouble === null),
     isAtRisk: () => entries.length > 0 && (!writer.isIdle() || writer.hasFailed()),
     hasFailedToKeep: writer.hasFailed,

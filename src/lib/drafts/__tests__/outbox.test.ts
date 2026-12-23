@@ -356,6 +356,7 @@ describe("two tabs", () => {
         queues.set(name, over);
         return await turn;
       },
+      query: async () => ({ held: [...queues.keys()].map((name) => ({ name })) }),
     };
   }
 
@@ -376,13 +377,25 @@ describe("two tabs", () => {
     expect(second.hasUnsent()).toBe(false);
   });
 
+  it.each(["before", "after"])("pass on what was written in one opened %s the one left", async (order) => {
+    vi.stubGlobal("navigator", { locks: fakeLocks() });
+    const [one, two] = [await open(), await open()];
+    const [closing, left] = order === "before" ? [one, two] : [two, one];
+    left.connect(answering());
+    await passes();
+    closing.changeBody(NOTE, "회의", "하나", baseAt(3));
+    await closing.idle();
+    closing.close();
+    await passes();
+    expect(server.note?.doc).toBe("하나");
+  });
+
   it("put neither's writing over the other's", async () => {
     const first = await open();
     const second = await open();
     first.changeBody(NOTE, "회의", "첫 탭", baseAt(3));
     second.changeBody(NOTE, "회의", "둘째 탭", baseAt(3));
     const last = await restart(second);
-    expect(last.count()).toBe(2);
     last.connect(answering());
     await passes();
     expect([server.note?.doc, ...server.copies.values()]).toEqual(["첫 탭", "둘째 탭"]);
