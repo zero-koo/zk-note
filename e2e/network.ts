@@ -13,6 +13,10 @@ export class Network {
   #restored = Promise.resolve();
   #sockets = new Set<WebSocketRoute>();
   #tokensToExpire = 0;
+  /** Answers waiting to be let through, or null while they pass. */
+  #heldAnswers: (() => void)[] | null = null;
+  /** The mutations sent so far, by name. */
+  readonly mutations: string[] = [];
   /** How many access tokens the backend has refused. */
   refusedTokens = 0;
   /** How many token refreshes have failed on the network. */
@@ -51,6 +55,17 @@ export class Network {
     this.#tokensToExpire = count;
   }
 
+  /** What the backend sends waits on its way, until `releaseAnswers`. */
+  holdAnswers(): void {
+    this.#heldAnswers = [];
+  }
+
+  releaseAnswers(): void {
+    const held = this.#heldAnswers ?? [];
+    this.#heldAnswers = null;
+    for (const deliver of held) deliver();
+  }
+
   /** Token refreshes fail on the network, while the socket still connects. */
   async failRefreshes(): Promise<void> {
     await this.#context.route("**/api/action", async (route) => {
@@ -70,6 +85,8 @@ export class Network {
     const server = socket.connectToServer();
     let sent = Promise.resolve();
     socket.onMessage((message) => {
+      const parsed = JSON.parse(message.toString());
+      if (parsed.type === "Mutation") this.mutations.push(parsed.udfPath);
       sent = sent.then(async () => server.send(await this.#onItsWay(message)));
     });
     server.onMessage((message) => {
@@ -79,7 +96,8 @@ export class Network {
         // as it refuses, and at times the refusal is lost with the connection.
         if (this.#tokensToExpire > 0) this.#tokensToExpire--;
       }
-      socket.send(message);
+      if (this.#heldAnswers) this.#heldAnswers.push(() => socket.send(message));
+      else socket.send(message);
     });
     socket.onClose(() => {
       this.#sockets.delete(socket);

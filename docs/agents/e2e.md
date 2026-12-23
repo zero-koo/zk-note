@@ -25,6 +25,7 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 | `network.goOffline()` / `goOnline()` | 끊고 다시 잇는다 |
 | `network.expireNextTokens(n)` | 서버가 `n` 번 거절할 때까지 토큰이 만료된 채로 닿는다. 오래 끊겼다 돌아온 기기를 흉내 낸다 |
 | `network.failRefreshes()` / `allowRefreshes()` | 소켓은 붙는데 토큰을 새로 받는 요청만 실패한다 |
+| `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다 |
 | `openNewNote`, `write`, `body` | 노트를 열고 쓴다 |
 | `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
 
