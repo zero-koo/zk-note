@@ -37,6 +37,7 @@ describe("who may chat", () => {
     expect(await asMe.query(api.chats.get, { chatId })).toBeNull();
     await expect(asMe.mutation(api.chats.send, { text: "안녕" })).rejects.toThrow(/may not chat/);
     await expect(asMe.mutation(api.chats.send, { chatId, text: "안녕" })).rejects.toThrow(/may not chat/);
+    await expect(asMe.mutation(api.chats.callAgain, { chatId })).rejects.toThrow(/may not chat/);
     await expect(asMe.mutation(api.chats.remove, { chatId })).rejects.toThrow(/may not chat/);
   });
 
@@ -68,8 +69,16 @@ describe("a 대화", () => {
     expect((await asMe.query(api.chats.list, {}))![0].title).toBe(`${"👍".repeat(60)}…`);
   });
 
-  it("says a 말 reached nobody while no 봇 is connected", async () => {
-    const { asMe } = await chatters();
+  it.each([
+    ["nothing is set", "", ""],
+    ["there is no secret to sign with", "https://bot.test/hooks/wh_1", ""],
+    ["the secret is not base64", "https://bot.test/hooks/wh_1", "whsec_!!"],
+    ["the address is not one", "bot", "whsec_c2VjcmV0"],
+  ])("says no 봇 is connected when %s, and calls nobody", async (_label, url, secret) => {
+    const { t, asMe } = await chatters();
+    vi.stubEnv("CHAT_BOT_WEBHOOK_URL", url);
+    vi.stubEnv("CHAT_BOT_WEBHOOK_SECRET", secret);
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const chatId = await asMe.mutation(api.chats.send, { text: "안녕" });
 
     expect((await asMe.query(api.chats.get, { chatId }))!.messages[0]).toMatchObject({
@@ -77,6 +86,7 @@ describe("a 대화", () => {
       status: "failed",
       failure: "not_connected",
     });
+    expect(await t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect())).toEqual([]);
   });
 
   it("is listed first once something is said in it", async () => {
@@ -144,6 +154,7 @@ it("another 소유자's 대화 cannot be read, added to or deleted", async () =>
   expect(await asMe.query(api.chats.list, {})).toEqual([]);
   expect(await asMe.query(api.chats.get, { chatId })).toBeNull();
   await expect(asMe.mutation(api.chats.send, { chatId, text: "끼어들기" })).rejects.toThrow(/not found or not owned/i);
+  await expect(asMe.mutation(api.chats.callAgain, { chatId })).rejects.toThrow(/not found or not owned/i);
   await expect(asMe.mutation(api.chats.remove, { chatId })).rejects.toThrow(/not found or not owned/i);
   expect((await asThem.query(api.chats.get, { chatId }))!.messages).toHaveLength(1);
 });

@@ -1,6 +1,6 @@
 /** The 대화 screens (ADR-0027): what each state of the backend looks like, and what each control asks of it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
@@ -104,6 +104,43 @@ describe("a 대화", () => {
   it("says no 봇 is connected", () => {
     showPage(mine("배포해 줘", "failed", { failure: "not_connected" }));
     expect(screen.getByRole("status").textContent).toContain("봇이 연결되지 않았습니다");
+  });
+
+  it("says why a call failed and calls again when asked", () => {
+    showPage(mine("배포해 줘", "failed", { failure: "unreachable" }));
+    expect(screen.getByRole("status").textContent).toContain("봇을 부르지 못했습니다");
+    fireEvent.click(screen.getByRole("button", { name: "다시 부르기" }));
+    expect(mutations["chats:callAgain"]).toHaveBeenCalledWith({ chatId: "c1" });
+  });
+
+  describe("when the 봇 stays silent", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+    const again = () => screen.queryByRole("button", { name: "다시 부르기" });
+
+    it("says the Mac may be off after three minutes, and not before", () => {
+      showPage(mine("배포해 줘", "waiting"));
+      act(() => void vi.advanceTimersByTime(3 * 60_000 - 1));
+      expect(again()).toBeNull();
+      act(() => void vi.advanceTimersByTime(1));
+      expect(screen.getByRole("status").textContent).toContain("맥이 꺼져 있을 수 있습니다");
+      expect(again()).not.toBeNull();
+    });
+
+    it("does not take progress from before the latest call for writing", () => {
+      const longAgo = Date.now() - 10 * 60_000;
+      showPage(mine("배포해 줘", "waiting"), bots("빌드하는 중", "waiting", { updatedAt: longAgo }));
+      expect(screen.getByRole("status").textContent).toContain("답을 기다리는 중…");
+    });
+
+    it("counts from the last progress, not from the call", () => {
+      const longAgo = Date.now() - 10 * 60_000;
+      showPage(mine("배포해 줘", "waiting", { calledAt: longAgo }), bots("빌드하는 중", "waiting"));
+      expect(screen.getByRole("status").textContent).toContain("쓰는 중…");
+      expect(again()).toBeNull();
+      act(() => void vi.advanceTimersByTime(3 * 60_000));
+      expect(again()).not.toBeNull();
+    });
   });
 
   it("breaks the line on Shift+Enter and never sends a half-composed 말", () => {

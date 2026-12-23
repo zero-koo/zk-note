@@ -1,18 +1,21 @@
 /** One 대화 (ADR-0027, DESIGN.md 「대화」): what was said, how the latest call stands, and the line to say more. */
-import { useLayoutEffect, useRef, type ReactElement, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from "react";
+import { useMutation } from "convex/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import type { ChatMessage } from "../../../convex/chats";
 import type { CallFailure } from "../../../convex/chatStatus";
 import { CHAT_MESSAGE_LIMIT } from "../../../convex/limits";
-import { EditLock } from "~/lib/connection";
+import { EditLock, useConnection } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
-import { FOCUS_RING, ICON_BUTTON } from "../layout/ui";
+import { BUTTON, FOCUS_RING, ICON_BUTTON } from "../layout/ui";
 import { absoluteTime, relativeTime } from "../tasks/timeline";
 import { Composer } from "./Composer";
 import { DeleteChat } from "./DeleteChat";
+import { useChatLock } from "./use-chat-lock";
 
 export function ChatPage({ chatId }: { chatId: string }): ReactElement {
   const { value: page, isFromDevice } = useQueryResult(api.chats.get, { chatId });
@@ -53,7 +56,7 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
                 <Message key={message._id} message={message} />
               ))}
             </ol>
-            <CallState messages={page.messages} />
+            <CallState chatId={page.chat._id} messages={page.messages} isOld={isFromDevice} />
           </div>
           <div className="sticky bottom-0 bg-canvas pt-[16px] pb-[24px] mobile:pb-[16px]">
             <Composer chatId={page.chat._id} />
@@ -97,22 +100,66 @@ function Message({ message }: { message: ChatMessage }): ReactElement {
 
 const FAILURE_TEXT: Record<CallFailure, string> = {
   not_connected: "봇이 연결되지 않았습니다.",
+  unreachable: "봇을 부르지 못했습니다. 잠시 뒤에 다시 불러 보세요.",
+  refused: "봇이 부름을 받지 않았습니다. Orca 의 자동화가 켜져 있는지, 주소와 서명 비밀이 맞는지 확인하세요.",
 };
 
+/** The 봇 mostly answers within a minute or two. Longer than this says something is off. */
+const SILENT_MS = 3 * 60_000;
+
 /** How it stands with the 소유자's latest 말, unless it is answered. */
-function CallState({ messages }: { messages: ChatMessage[] }): ReactElement | null {
+function CallState({
+  chatId,
+  messages,
+  isOld,
+}: {
+  chatId: Id<"chats">;
+  messages: ChatMessage[];
+  isOld: boolean;
+}): ReactElement | null {
+  const callAgain = useMutation(api.chats.callAgain);
+  const lock = useChatLock();
+  const { isOffline } = useConnection();
   const asked = messages.filter((message) => message.from === "owner").at(-1);
+  const draft = messages.filter((message) => message.from === "bot").find(({ status }) => status === "waiting");
+  const calledAt = asked?.calledAt ?? 0;
+  const heardAt = Math.max(calledAt, draft?.updatedAt ?? 0);
+  // Progress from before the latest call is what a run that stopped left behind.
+  const isWriting = draft !== undefined && draft.updatedAt >= calledAt;
+  const isSilent = useHasPassed(heardAt + SILENT_MS) && !isOld;
   if (asked === undefined || asked.status === "done") return null;
-  const isWriting = messages.some((message) => message.from === "bot" && message.status === "waiting");
+
+  const state = isOffline
+    ? "연결되면 답이 왔는지 확인합니다."
+    : isSilent
+      ? "3분 넘게 소식이 없습니다. 맥이 꺼져 있을 수 있습니다."
+      : isWriting
+        ? "쓰는 중…"
+        : "답을 기다리는 중…";
   return (
-    <div role="status" className="mt-[20px] text-[13px]">
+    <div role="status" className="mt-[20px] flex flex-wrap items-center gap-x-[12px] gap-y-[8px] text-[13px]">
       {asked.status === "failed" ? (
-        <span className="text-danger">{FAILURE_TEXT[asked.failure ?? "not_connected"]}</span>
+        <span className="text-danger">{FAILURE_TEXT[asked.failure ?? "unreachable"]}</span>
       ) : (
-        <span className="text-muted">{isWriting ? "쓰는 중…" : "답을 기다리는 중…"}</span>
+        <span className="text-muted">{state}</span>
+      )}
+      {(asked.status === "failed" || (isSilent && !isOffline)) && (
+        <button type="button" onClick={() => void callAgain({ chatId }).catch(() => {})} {...lock} className={BUTTON}>
+          다시 부르기
+        </button>
       )}
     </div>
   );
+}
+
+/** Whether `at` is behind us, turning true when it comes. */
+function useHasPassed(at: number): boolean {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, at - Date.now()));
+    return () => clearTimeout(timer);
+  }, [at]);
+  return now >= at;
 }
 
 const NEAR_END = 80;

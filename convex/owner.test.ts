@@ -246,12 +246,17 @@ describe("the wrapper is structural, not a convention", () => {
       "./backfillNoteLinks.ts",
       "./backfillNoteTaskRefs.ts",
       "./backfillTaskParents.ts",
+      // botWebhook.ts declares no functions — it signs and makes the call that
+      // wakes the 봇, for chatJobs.ts (ADR-0028).
+      "./botWebhook.ts",
       // The 캘린더 월간 뷰's read (issue #51).
       "./calendar.ts",
       "./chatJobs.ts",
       // chatStatus.ts declares no functions — it says why a call to the 봇
       // failed, for the backend and the app.
       "./chatStatus.ts",
+      // The tools the 봇 answers a 대화 with, through the MCP route (ADR-0028).
+      "./chatTools.ts",
       // 대화 with the 봇 (ADR-0027).
       "./chats.ts",
       // A 태스크's 완료 조건 (ADR-0023).
