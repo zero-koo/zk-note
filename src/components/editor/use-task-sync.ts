@@ -118,9 +118,18 @@ export function useTaskSync(
       const unsent = task && drafts.unsentDetail(task.id);
       if (unsent) current.set(id, { ...task, detail: codec.write(codec.read(unsent.detail)) });
     }
+    // A new 태스크 asks anew for all of them. No later plan will have that
+    // answer, so each goes by what this 노트 last saw of it.
+    if (closing) {
+      for (const [id, { server }] of agreed.current) {
+        if (!known.has(id)) current.set(id, { id: id as Id<"tasks">, ...server, deleted: false });
+      }
+    }
     const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), current, agreed.current);
     if (isLocked) plan.agreed.clear();
     for (const [id, { server, doc }] of plan.agreed) {
+      // Unanswered, its detail is still from the run it was.
+      if (!known.has(id)) continue;
       const last = agreed.current.get(id);
       const run = runs.current.get(id);
       const held = drafts.unsentDetail(id) ?? newRun(known.get(id)?.detailVersion);
@@ -211,6 +220,7 @@ export function useTaskSync(
             (taskId) => {
               const face = { title: step.title, done: step.done, detail: step.detail };
               agreed.current.set(taskId, { server: face, doc: face });
+              runs.current.set(taskId, newRun());
               // The 노트 closed before the id could be put on its checkbox,
               // so the saved body has none and the next open makes the
               // 태스크 again. Keep only that one.
