@@ -36,7 +36,11 @@ export function noteExtensions({
     CodeBlock,
     TaskList,
     // A 태스크 may hold 태스크 under it.
-    TaskNode.configure({ nested: true }),
+    TaskNode.configure({
+      nested: true,
+      // The line alone: TaskItem's own label runs on into the detail under it.
+      a11y: { checkboxLabel: (item) => `Task item checkbox for ${item.firstChild?.textContent || "empty task item"}` },
+    }),
     WikiLink.configure(links),
     // Inline, because tiptap-markdown writes an image as inline text and
     // never closes a block after it: a block image swallows the next block
