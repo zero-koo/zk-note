@@ -1,7 +1,8 @@
 /**
  * How an 첨부 block is drawn: an image as itself, any other file as a card
  * with its name and size. The block holds only the 첨부's id, so the file and
- * its URL are looked up here each time it is shown (ADR-0014).
+ * its URL are looked up here each time it is shown (ADR-0014). Without the
+ * server, only a file seen before is there to show or save (ADR-0026).
  *
  * Deleting it from the menu deletes the block, as Backspace would. The 첨부
  * itself lives while any body shows it and is purged a while after none does
@@ -9,15 +10,17 @@
  * 첨부 (one purged meanwhile, say) says so.
  */
 
-import type { ReactElement, ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
+import { useAttachmentFiles, type RemoteFile } from "~/lib/attachment-files";
 import { useConnection, useEditLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { MISSING_ATTACHMENT, type AttachmentAttrs } from "~/lib/editor/attachment";
 import { usePlatform } from "~/lib/platform";
 import { Icon } from "../layout/icons";
 import { ICON_BUTTON_SM } from "../layout/ui";
+import { AttachmentImage } from "./AttachmentImage";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,14 +28,22 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 
+const UNAVAILABLE = "연결되면 볼 수 있습니다";
+
 export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): ReactElement {
   const { attachmentId } = node.attrs as AttachmentAttrs;
   const { value: attachment, isFromDevice } = useQueryResult(api.attachments.get, attachmentId ? { attachmentId } : "skip");
-  const platform = usePlatform();
+  const files = useAttachmentFiles();
   const lock = useEditLock();
   const { isOffline } = useConnection();
+  const open = useOpenFile(attachment ?? null);
 
-  const open = attachment ? () => void platform.openExternal(attachment.url) : undefined;
+  // The server says it is gone, or was never the 사용자's.
+  const isGone = attachment === null && !isFromDevice;
+  useEffect(() => {
+    if (isGone && attachmentId) files.remove(attachmentId);
+  }, [files, isGone, attachmentId]);
+
   const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -44,9 +55,9 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-label="첨부">
         {open && (
-          <DropdownMenuItem onClick={open}>
-            <Icon name="externalLink" className="text-muted" />
-            원본 열기
+          <DropdownMenuItem onClick={open.run}>
+            <Icon name={open.icon} className="text-muted" />
+            {open.label}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
@@ -63,22 +74,25 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
     </DropdownMenu>
   );
 
-  const isImage = attachment?.mimeType.startsWith("image/");
   let shown: ReactNode;
-  // Only what an image is was kept, not the image itself (zk-note#17).
-  if ((attachment === undefined && attachmentId) || (isImage && isFromDevice && isOffline)) {
-    shown = <div className="attachment-card text-subtle">{isOffline ? "첨부는 연결되면 보입니다" : "첨부 불러오는 중…"}</div>;
+  if (attachment === undefined && attachmentId) {
+    shown = <div className="attachment-card text-subtle">{isOffline ? UNAVAILABLE : "첨부 불러오는 중…"}</div>;
   } else if (!attachment) {
     shown = <div className="attachment-card attachment-missing">{MISSING_ATTACHMENT}</div>;
-  } else if (isImage) {
-    shown = <img src={attachment.url} alt={attachment.fileName} draggable={false} />;
   } else {
-    shown = (
-      <button type="button" className="attachment-card w-full text-left" onClick={open} title="원본 열기">
+    const card = (
+      <button type="button" className="attachment-card w-full text-left" disabled={!open} onClick={open?.run} title={open?.label ?? UNAVAILABLE}>
         <Icon name="file" size={20} className="text-muted" />
         <span className="min-w-0 flex-1 truncate">{attachment.fileName}</span>
-        <span className="shrink-0 text-[12px] text-subtle tabular-nums">{fileSize(attachment.size)}</span>
+        <span className="shrink-0 text-[12px] text-subtle tabular-nums">
+          {open ? fileSize(attachment.size) : UNAVAILABLE}
+        </span>
       </button>
+    );
+    shown = attachment.mimeType.startsWith("image/") ? (
+      <AttachmentImage key={attachment._id} file={attachment} alt={attachment.fileName} unavailable={card} />
+    ) : (
+      card
     );
   }
 
@@ -88,6 +102,53 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
       {menu}
     </NodeViewWrapper>
   );
+}
+
+/**
+ * What opening the 첨부 does, or null while it cannot be: its URL opens in the
+ * browser, and the file is kept meanwhile. Without the server the kept file is
+ * saved where the 사용자 says. It is not opened in the app, where a page or a
+ * drawing among them would run as the app itself.
+ */
+function useOpenFile(
+  attachment: (RemoteFile & { fileName: string }) | null,
+): { label: string; icon: "externalLink" | "download"; run: () => void } | null {
+  const files = useAttachmentFiles();
+  const platform = usePlatform();
+  const { isOffline } = useConnection();
+  const id = attachment?._id;
+  const [isKept, setIsKept] = useState(false);
+  useEffect(() => {
+    if (!isOffline || id === undefined) return;
+    let isStale = false;
+    void files.has(id).then((has) => !isStale && setIsKept(has));
+    return () => {
+      isStale = true;
+      setIsKept(false);
+    };
+  }, [files, id, isOffline]);
+
+  if (attachment === null) return null;
+  if (!isOffline) {
+    return {
+      label: "원본 열기",
+      icon: "externalLink",
+      run: () => {
+        void platform.openExternal(attachment.url);
+        void files.fetch(attachment);
+      },
+    };
+  }
+  if (!isKept) return null;
+  return {
+    label: "파일로 저장",
+    icon: "download",
+    run: () =>
+      void files
+        .read(attachment._id)
+        .then((blob) => blob && platform.saveFile(attachment.fileName, blob))
+        .catch((error: unknown) => console.error("첨부를 저장하지 못했습니다:", error)),
+  };
 }
 
 function fileSize(bytes: number): string {

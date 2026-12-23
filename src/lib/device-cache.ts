@@ -14,7 +14,7 @@
  */
 
 import { convexToJson, jsonToConvex, type Value } from "convex/values";
-import { indexedDbStorage, type CacheRow, type CacheStorage } from "./device-cache-storage";
+import type { CacheRow, CacheStorage } from "./device-cache-storage";
 
 export const DEVICE_CACHE_MAX_BYTES = 50 * 1024 * 1024;
 
@@ -22,7 +22,6 @@ export const DEVICE_CACHE_MAX_BYTES = 50 * 1024 * 1024;
 export const WRITE_DELAY_MS = 250;
 
 export interface DeviceCache {
-  readonly owner: string;
   /** Settles once stored rows can be read, or cannot be had. Never rejects. */
   readonly ready: Promise<void>;
   /** The same object each time, until a new value is put. */
@@ -116,7 +115,6 @@ export function createDeviceCache(
     }, logFailure);
 
   return {
-    owner,
     ready,
     get(key) {
       const entry = entries.get(key);
@@ -155,25 +153,4 @@ export function createDeviceCache(
 
 function logFailure(error: unknown): void {
   console.error("본 내용을 이 기기에 저장하지 못했습니다:", error);
-}
-
-const storage = indexedDbStorage();
-let current: DeviceCache | null = null;
-
-/** Set at build time from the contents of `convex/` (vite.config.ts). */
-declare const __CONVEX_VERSION__: string | undefined;
-const VERSION = typeof __CONVEX_VERSION__ === "undefined" ? "unbuilt" : __CONVEX_VERSION__;
-
-/** The cache of `session`, one per page however often it is asked for. */
-export function openDeviceCache(session: string): DeviceCache {
-  const owner = `${VERSION}|${session}`;
-  if (current?.owner === owner) return current;
-  current?.close();
-  return (current = createDeviceCache(owner, storage));
-}
-
-/** Delete everything kept, whoever's it is, and keep nothing more from this page. Never rejects. */
-export async function wipeDeviceCache(): Promise<void> {
-  current?.close();
-  await storage.clear().catch((error: unknown) => console.error("이 기기에 남은 내용을 지우지 못했습니다:", error));
 }
