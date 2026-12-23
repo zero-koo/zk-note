@@ -1,0 +1,119 @@
+/**
+ * The network between one browser and the backend, to be cut and brought back.
+ */
+
+import { sign } from "node:crypto";
+import type { BrowserContext, WebSocketRoute } from "@playwright/test";
+import { localStack } from "./local-stack";
+
+export class Network {
+  #context: BrowserContext;
+  #online = true;
+  /** Settles once requests get through again, which the page hears of a little earlier. */
+  #restored = Promise.resolve();
+  #sockets = new Set<WebSocketRoute>();
+  #tokensToExpire = 0;
+  /** How many access tokens the backend has refused. */
+  refusedTokens = 0;
+  /** How many token refreshes have failed on the network. */
+  failedRefreshes = 0;
+
+  private constructor(context: BrowserContext) {
+    this.#context = context;
+  }
+
+  /** Must be called before the browser opens the app. */
+  static async of(context: BrowserContext): Promise<Network> {
+    const network = new Network(context);
+    await context.routeWebSocket(/\/api\/[^/]+\/sync$/, (socket) => network.#connect(socket));
+    return network;
+  }
+
+  async goOffline(): Promise<void> {
+    this.#online = false;
+    await this.#context.setOffline(true);
+    // Being offline fails requests but leaves open sockets alone.
+    await this.#dropSockets();
+  }
+
+  async goOnline(): Promise<void> {
+    this.#online = true;
+    this.#restored = this.#context.setOffline(false);
+    await this.#restored;
+  }
+
+  /**
+   * Access tokens reach the backend too late, expired though the browser sent
+   * them fresh, until it has refused `count` of them. A machine that half-wakes does this, when its
+   * requests get through long before its socket does.
+   */
+  expireNextTokens(count: number): void {
+    this.#tokensToExpire = count;
+  }
+
+  /** Token refreshes fail on the network, while the socket still connects. */
+  async failRefreshes(): Promise<void> {
+    await this.#context.route("**/api/action", async (route) => {
+      await route.abort("internetdisconnected");
+      this.failedRefreshes++;
+    });
+  }
+
+  async allowRefreshes(): Promise<void> {
+    await this.#context.unroute("**/api/action");
+  }
+
+  async #connect(socket: WebSocketRoute): Promise<void> {
+    if (!this.#online) return socket.close();
+    await this.#restored;
+    this.#sockets.add(socket);
+    const server = socket.connectToServer();
+    let sent = Promise.resolve();
+    socket.onMessage((message) => {
+      sent = sent.then(async () => server.send(await this.#onItsWay(message)));
+    });
+    server.onMessage((message) => {
+      if (JSON.parse(message.toString()).type === "AuthError") {
+        this.refusedTokens++;
+        // Counted here and not when the token was sent: the backend hangs up
+        // as it refuses, and at times the refusal is lost with the connection.
+        if (this.#tokensToExpire > 0) this.#tokensToExpire--;
+      }
+      socket.send(message);
+    });
+    socket.onClose(() => {
+      this.#sockets.delete(socket);
+      void server.close();
+    });
+  }
+
+  async #onItsWay(message: string | Buffer): Promise<string | Buffer> {
+    if (this.#tokensToExpire === 0) return message;
+    const parsed = JSON.parse(message.toString());
+    if (parsed.type !== "Authenticate" || parsed.tokenType !== "User") return message;
+    // Tokens are dated to the second: one issued in the same second as this
+    // would be the same token, and the client would take it for no answer.
+    const nextSecond = (claimsOf(parsed.value).iat + 1) * 1_000;
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, nextSecond - Date.now())));
+    return JSON.stringify({ ...parsed, value: expired(parsed.value) });
+  }
+
+  async #dropSockets(): Promise<void> {
+    await Promise.all([...this.#sockets].map((socket) => socket.close()));
+    this.#sockets.clear();
+  }
+}
+
+/** The same access token as issued so long ago that it has expired. */
+function expired(token: string): string {
+  const [header] = token.split(".");
+  const claims = claimsOf(token);
+  const age = claims.exp - claims.iat + 60;
+  const aged = Buffer.from(JSON.stringify({ ...claims, iat: claims.iat - age, exp: claims.exp - age })).toString("base64url");
+  const signature = sign("RSA-SHA256", Buffer.from(`${header}.${aged}`), localStack().jwtPrivateKey);
+  return `${header}.${aged}.${signature.toString("base64url")}`;
+}
+
+function claimsOf(token: string): { iat: number; exp: number } {
+  return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+}

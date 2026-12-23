@@ -1,0 +1,40 @@
+# 브라우저 테스트(e2e)
+
+실제 Chromium 과 이 컴퓨터의 Convex 백엔드로 로그인과 연결 끊김을 확인한다. dev·prod 배포는 쓰지 않는다.
+
+## 돌리기
+
+```sh
+pnpm exec playwright install --only-shell chromium   # 처음 한 번
+pnpm e2e
+pnpm e2e -g "로그아웃"                                # 이름으로 고르기
+pnpm e2e --repeat-each 5                              # 흔들리는지 보기
+```
+
+실행할 때마다 `e2e/local-stack.ts` 가 빈 포트에 백엔드를 새로 띄우고, `convex/` 를 올리고, 앱을 빌드한다. 끝나면
+백엔드와 데이터는 지우고 빌드만 `.e2e/app` 에 남긴다. `.env.local` 이 어느 배포를 가리키든 쓰지 않는다. 실패하면 `.e2e/results/` 에 trace 가 남고, CI 에서는
+`e2e-results` 로 올라온다. `pnpm exec playwright show-trace <trace.zip>` 으로 연다.
+
+## 테스트 더하기
+
+`e2e/<이름>.spec.ts` 에서 `./fixtures` 의 `test` 를 쓴다. 테스트마다 사용자가 새로 생기므로 서로 섞이지 않는다.
+
+| 도우미 | 하는 일 |
+|---|---|
+| `signIn(page, user)` | 로그인한다. 같은 `user` 로 여러 브라우저에서 부르면 여러 기기가 된다 |
+| `network.goOffline()` / `goOnline()` | 끊고 다시 잇는다 |
+| `network.expireNextTokens(n)` | 서버가 `n` 번 거절할 때까지 토큰이 만료된 채로 닿는다. 오래 끊겼다 돌아온 기기를 흉내 낸다 |
+| `network.failRefreshes()` / `allowRefreshes()` | 소켓은 붙는데 토큰을 새로 받는 요청만 실패한다 |
+| `openNewNote`, `write`, `body` | 노트를 열고 쓴다 |
+| `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
+
+- 시간으로 기다리지 않는다. 화면이나 `network` 의 횟수(`refusedTokens`, `failedRefreshes`)가 바뀌기를 기다린다.
+- 재시도를 켜지 않는다. 가끔 실패하면 원인을 찾는다.
+- 오프라인에서는 페이지를 새로 열 수 없다. 앱 파일도 같은 네트워크로 받는다.
+
+## 시험용 로그인은 운영에 없다
+
+`convex/` 에는 테스트를 위한 코드도 환경변수도 없다. `signIn` 은 백엔드의 **관리자 키**로 Google 콜백이 부르는 내부 함수
+`auth:store` 를 부르고, 앱은 Google 에서 돌아온 때처럼 URL 의 코드로 로그인한다. 관리자 키는 실행할 때마다 로컬 백엔드용으로
+새로 만들고, 테스트는 다른 주소나 키를 받지 않는다. `convex/auth.test.ts` 가 로그인 수단이 Google 하나임을, `e2e/session.spec.ts`
+가 관리자 키 없는 호출이 거절됨을 지킨다. 테스트용 provider 를 `convex/auth.ts` 에 더하지 않는다.

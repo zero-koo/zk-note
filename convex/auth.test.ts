@@ -19,6 +19,13 @@ import schema from "./schema";
 import { identityOf, seedNote } from "./fixtures.test";
 
 const modules = import.meta.glob("./**/*.ts");
+const authSource = (
+  import.meta.glob("./auth.ts", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }) as Record<string, string>
+)["./auth.ts"];
 
 describe("auth", () => {
   it("currentUser returns null for an unauthenticated caller", async () => {
@@ -62,5 +69,16 @@ describe("auth", () => {
 
     expect(result.tokens).toBeNull();
     expect(await t.run(async (ctx) => await ctx.db.get(noteId))).not.toBeNull();
+  });
+  // The browser tests sign in with a local backend's admin key (e2e/sign-in.ts).
+  // A provider made for tests would be a way in on every deployment.
+  it("signs in through Google alone", async () => {
+    const t = convexTest(schema, modules);
+
+    await expect(
+      t.action(api.auth.signIn, { provider: "e2e" }),
+    ).rejects.toThrow(/available providers are `google`\.$/);
+    // The list is a literal, so no variable of a deployment can add to it.
+    expect(authSource).toContain("providers: [Google],");
   });
 });

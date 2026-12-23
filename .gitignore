@@ -7,6 +7,9 @@ dist/
 .output/
 .vinxi/
 
+# What a browser test run builds and leaves behind
+.e2e/
+
 # Tauri
 src-tauri/target/
 src-tauri/gen/schemas/

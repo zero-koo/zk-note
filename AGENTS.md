@@ -8,6 +8,10 @@ ZK-Note 레포에서 에이전트가 참고하는 규약 파일.
 
 `src/` 에서 Convex 쿼리는 `~/lib/query-cache` 의 `useQuery` 로 읽는다. `convex/react` 의 `useQuery` 를 바로 가져오면 `pnpm test` 가 실패한다. 캐시하면 안 되는 쿼리만 같은 파일의 `useUncachedQuery` 에 이유를 적어 쓴다. 서버 쿼리 안에서 `Date.now()` 를 읽지 않는다. 배경은 ADR-0025.
 
+### 로그인과 연결은 브라우저로 확인한다
+
+로그인, 연결 끊김, 오프라인 동작을 바꾸면 `pnpm e2e` 를 돌리고, 새 동작은 `e2e/` 에 테스트로 더한다. 로컬 백엔드만 쓴다. 돌리는 법과 도우미는 `docs/agents/e2e.md`.
+
 ## Agent skills
 
 ### Issue tracker
