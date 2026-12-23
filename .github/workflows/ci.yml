@@ -40,3 +40,46 @@ jobs:
 
       - name: 테스트
         run: pnpm test
+
+  e2e:
+    name: 브라우저 테스트
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.6.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: 의존성 설치
+        run: pnpm install --frozen-lockfile
+
+      # 버전은 둘 다 레포에 적혀 있다: Chromium 은 pnpm-lock.yaml, Convex 백엔드는 local-stack.ts.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/convex/binaries
+          key: e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'e2e/local-stack.ts') }}
+
+      - name: Chromium 설치
+        run: pnpm exec playwright install --only-shell chromium
+
+      - name: 브라우저 테스트
+        run: pnpm e2e
+
+      - name: 실패한 테스트의 기록 올리기
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: .e2e/results
+          include-hidden-files: true
+          retention-days: 7
