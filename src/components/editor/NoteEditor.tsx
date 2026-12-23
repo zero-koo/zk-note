@@ -33,6 +33,7 @@ import { useConnection, useEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { withShownTasks } from "~/lib/editor/task-refs";
+import { focusStart, isOnFirstLine } from "~/lib/editor/first-line";
 import { createAutosave, type AutosaveStatus } from "~/lib/editor/autosave";
 import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import {
@@ -116,6 +117,15 @@ interface Base {
   saveKey: string;
 }
 const baseAt = (version: number): Base => ({ version, saveKey: crypto.randomUUID() });
+
+/**
+ * Whether `key` was pressed alone and is not the IME's. WebKit sends the key
+ * that ends a composition after it has ended, marked only by keyCode 229.
+ */
+const isPlainKey = (event: KeyboardEvent, key: string) =>
+  event.key === key &&
+  !(event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) &&
+  !(event.isComposing || event.keyCode === 229);
 
 function LoadedNoteEditor({
   note,
@@ -224,6 +234,9 @@ function LoadedNoteEditor({
   const trackLinks = (doc: EditorDoc) =>
     setLinkKey(JSON.stringify({ ids: linkedNoteIds(doc), names: unlinkedNames(doc) }));
 
+  const titleInput = useRef<HTMLInputElement>(null);
+  // Chrome on macOS sends a second, plain keydown for the same press of the Enter that ends a composition.
+  const imeEnterHeld = useRef(false);
   const editor = useEditor({
     extensions,
     content: JSON.parse(body.doc),
@@ -232,6 +245,15 @@ function LoadedNoteEditor({
     immediatelyRender: false,
     editorProps: {
       attributes: { class: "note-body", "aria-label": "노트 본문" },
+      // Asked before the menus' own key handlers, so an open menu is left its arrows here.
+      handleKeyDown: (view, event) => {
+        const menuOpen = picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length);
+        const title = titleInput.current;
+        if (!title || menuOpen || !isPlainKey(event, "ArrowUp") || !isOnFirstLine(view)) return false;
+        title.focus();
+        title.setSelectionRange(title.value.length, title.value.length);
+        return true;
+      },
     },
     onMount: ({ editor }) => {
       // Plugins that settle a fresh document (TrailingNode's empty last
@@ -351,12 +373,22 @@ function LoadedNoteEditor({
         <input
           // Typed into freely, so it takes the server's title by starting over as it unlocks.
           key={isLocked ? "locked" : "open"}
+          ref={titleInput}
           aria-label="노트 제목"
           className="min-w-0 flex-1 bg-transparent text-2xl font-bold outline-none mobile:text-[26px]"
           defaultValue={note.title}
           readOnly={isLocked}
           placeholder={NEW_NOTE_TITLE}
           onChange={(e) => autosave.change({ title: e.target.value })}
+          onKeyDown={(e) => {
+            if (!editor || isLocked) return;
+            const isEnter = isPlainKey(e.nativeEvent, "Enter");
+            if (e.key === "Enter" && !isEnter) imeEnterHeld.current = true;
+            if (isEnter ? imeEnterHeld.current : !isPlainKey(e.nativeEvent, "ArrowDown")) return;
+            e.preventDefault();
+            focusStart(editor.view);
+          }}
+          onKeyUp={() => (imeEnterHeld.current = false)}
         />
         <span role="status" className="shrink-0 text-sm text-muted">
           {isLocked && isOffline

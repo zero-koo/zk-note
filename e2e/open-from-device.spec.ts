@@ -5,6 +5,7 @@
  */
 
 import type { Page } from "@playwright/test";
+import { kept, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { body, onAnotherDevice, openNewNote, write } from "./notes";
 import { accountRow, chooseLogout, loginButton, signIn, unsentDialog } from "./sign-in";
@@ -12,27 +13,6 @@ import { accountRow, chooseLogout, loginButton, signIn, unsentDialog } from "./s
 const LOCKED = "연결되면 할 수 있습니다";
 const notice = (page: Page) => page.getByText("서버에 연결되지 않아 마지막으로 본 내용을 보여 줍니다");
 const shown = (page: Page) => page.getByRole("main").or(page.locator("article")).first();
-
-/** The queries this browser keeps results of, whoever's they are. Read past the app, which may not be open. */
-const kept = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<string[]>((resolve, reject) => {
-        const request = indexedDB.open("zk-note-cache");
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const rows = request.result.transaction("results").objectStore("results").getAll();
-          rows.onsuccess = () => {
-            request.result.close();
-            resolve(rows.result.map(({ key, json }) => `${key} ${json}`));
-          };
-        };
-      }),
-  );
-
-/** Results are written a moment after they are shown. */
-const untilKept = (page: Page, query: string, text: string) =>
-  expect.poll(async () => (await kept(page)).some((row) => row.includes(query) && row.includes(text))).toBe(true);
 
 test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", () => {
   test("노트·프로젝트·태스크·캘린더를 보고, 연결되면 최신이 되고 고칠 수 있다", async ({ browser, page, user, network }) => {
