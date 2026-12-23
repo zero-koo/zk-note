@@ -1014,6 +1014,118 @@ describe("노트 링크", () => {
   });
 });
 
+describe("제목과 본문 사이를 키보드로 오간다", () => {
+  async function open(content = "첫 줄\n\n둘째 줄", backend?: Backend) {
+    serve(note(content), backend);
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    const title = screen.getByLabelText<HTMLInputElement>("노트 제목");
+    return { editor, title, body: editor.view.dom };
+  }
+  const put = (editor: Editor, at: number) => act(() => {
+      editor.commands.setTextSelection(at);
+      editor.view.focus();
+    });
+
+  it.each(["Enter", "ArrowDown"])("goes from the title to the start of the body with %s", async (key) => {
+    const { editor, title, body } = await open();
+    put(editor, 9);
+    title.focus();
+    fireEvent.keyDown(title, { key });
+
+    expect(document.activeElement).toBe(body);
+    expect(editor.state.selection.from).toBe(1);
+    expect(editor.getText()).toBe("첫 줄\n\n둘째 줄");
+  });
+
+  it("goes into the first checkbox's line when the body starts with one", async () => {
+    const { editor, title } = await open(BODY.slice(BODY.indexOf("<ul")));
+    title.focus();
+    fireEvent.keyDown(title, { key: "Enter" });
+
+    const { $from } = editor.state.selection;
+    expect($from.node(-1).type.name).toBe("taskItem");
+    expect($from.parentOffset).toBe(0);
+  });
+
+  it.each([
+    ["while composing", { isComposing: true }],
+    ["just after composing, in WebKit", { isComposing: false, keyCode: 229 }],
+  ])("leaves Enter to the IME %s", async (_when, ime) => {
+    const { title } = await open();
+    title.focus();
+    const wentOn = fireEvent.keyDown(title, { key: "Enter", ...ime });
+
+    expect(wentOn).toBe(true);
+    expect(document.activeElement).toBe(title);
+  });
+
+  it("takes the two keydowns Chrome on macOS sends for one composing Enter as one", async () => {
+    const { title, body } = await open();
+    title.focus();
+    fireEvent.keyDown(title, { key: "Enter", isComposing: true, keyCode: 229 });
+    fireEvent.keyDown(title, { key: "Enter", keyCode: 13 });
+    expect(document.activeElement).toBe(title);
+
+    fireEvent.keyUp(title, { key: "Enter" });
+    fireEvent.keyDown(title, { key: "Enter", keyCode: 13 });
+    expect(document.activeElement).toBe(body);
+  });
+
+  it("goes before a rule the body starts with, so typing does not replace it, and back", async () => {
+    const { editor, title, body } = await open("<hr><p>글</p>");
+    title.focus();
+    fireEvent.keyDown(title, { key: "Enter" });
+    act(() => editor.view.dispatch(editor.state.tr.insertText("앞")));
+    expect(editor.getJSON().content?.map((node) => node.type)).toEqual(["paragraph", "horizontalRule", "paragraph"]);
+
+    act(() => void editor.commands.undo());
+    title.focus();
+    fireEvent.keyDown(title, { key: "Enter" });
+    fireEvent.keyDown(body, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(title);
+  });
+
+  it("goes to the title with ↑ from a 표 the body starts with", async () => {
+    const { title, body } = await open(h.TABLE);
+    title.focus();
+    fireEvent.keyDown(title, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(body);
+    fireEvent.keyDown(body, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(title);
+  });
+
+  it("leaves Shift+↓ to select in the title", async () => {
+    const { title } = await open();
+    title.focus();
+    fireEvent.keyDown(title, { key: "ArrowDown", shiftKey: true });
+    expect(document.activeElement).toBe(title);
+  });
+
+  it("goes from the first line to the end of the title with ↑, and not from the second", async () => {
+    const { editor, title, body } = await open();
+    put(editor, 9);
+    fireEvent.keyDown(body, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(body);
+
+    put(editor, 1);
+    fireEvent.keyDown(body, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(title);
+    expect(title.selectionStart).toBe(title.value.length);
+  });
+
+  it.each([
+    ["the slash menu is open", "/", "블록 삽입"],
+    ["the link picker is open", "[[", "링크할 노트"],
+  ])("stays in the body with ↑ while %s", async (_when, typed, menu) => {
+    const { editor, body } = await open("");
+    act(() => void editor.chain().focus().insertContent(typed).run());
+    await screen.findByRole("listbox", { name: menu });
+    fireEvent.keyDown(body, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(body);
+  });
+});
+
 describe("슬래시 메뉴", () => {
   /** Type `text` on the empty 노트's line and wait for the menu. */
   async function slash(text = "/") {

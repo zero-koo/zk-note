@@ -4,8 +4,9 @@
  * As in `open-from-device.spec.ts`, only the backend is cut.
  */
 
-import type { CDPSession, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { compose } from "./ime";
 import { localStack } from "./local-stack";
 import type { Network } from "./network";
 import { body, onAnotherDevice, openNewNote, write } from "./notes";
@@ -181,24 +182,22 @@ test.describe("네트워크 없이 노트를 고친다", () => {
 
   test("한글을 조합하는 동안 저장하고 보내도 글자가 깨지지 않는다", async ({ browser, page, user, network }) => {
     await begin(page, "글 ");
-    const ime: CDPSession = await page.context().newCDPSession(page);
-    const compose = (text: string) =>
-      ime.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    const ime = await page.context().newCDPSession(page);
     await network.cutBackend();
     await body(page).click();
     await page.keyboard.press("End");
-    await compose("ㅎ");
-    await compose("하");
+    await compose(ime, "ㅎ");
+    await compose(ime, "하");
     await expect(status(page, KEPT)).toBeVisible({ timeout: 10_000 });
     const before = count(network, "notes:applyBody");
     await network.restoreBackend();
     // Sent and answered while the syllable is still being composed.
     await expect.poll(() => count(network, "notes:applyBody"), { timeout: 20_000 }).toBeGreaterThan(before);
     await saved(page);
-    await compose("한");
+    await compose(ime, "한");
     await ime.send("Input.insertText", { text: "한" });
-    await compose("그");
-    await compose("글");
+    await compose(ime, "그");
+    await compose(ime, "글");
     await ime.send("Input.insertText", { text: "글" });
     await expect(body(page)).toHaveText("글 한글");
     await saved(page);

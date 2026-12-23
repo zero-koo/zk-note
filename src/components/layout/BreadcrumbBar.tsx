@@ -4,6 +4,7 @@
  * panel toggle. There is no full-width top bar; this line is the only one.
  */
 import type { ReactElement } from "react";
+import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
 import { dayLabel } from "~/components/sidebar/day-label";
@@ -13,7 +14,12 @@ import { Icon } from "./icons";
 import type { Screen } from "./screen";
 import { FOCUS_RING, ICON_BUTTON } from "./ui";
 
-type Crumbs = { parent?: string; current: string };
+/** `to` is the 태스크 or 프로젝트 list the screen belongs to. What a 노트 is under is only named. */
+type Parent = { name: string; to?: "/tasks" | "/projects" };
+type Crumbs = { parent?: Parent; current: string };
+
+const TASKS: Parent = { name: "태스크", to: "/tasks" };
+const PROJECTS: Parent = { name: "프로젝트", to: "/projects" };
 
 export function BreadcrumbBar({
   screen,
@@ -46,11 +52,22 @@ export function BreadcrumbBar({
       )}
       <nav
         aria-label="위치"
-        className="flex min-w-0 items-baseline gap-[6px] truncate text-[13px] text-muted"
+        className="flex min-w-0 items-baseline gap-[6px] text-[13px] whitespace-nowrap text-muted"
       >
         {crumbs.parent !== undefined && (
           <>
-            <span>{crumbs.parent}</span>
+            {crumbs.parent.to === undefined ? (
+              <span className="truncate">{crumbs.parent.name}</span>
+            ) : (
+              <Link
+                to={crumbs.parent.to}
+                // Only the list itself is the current page, not the screens under it.
+                activeOptions={{ exact: true }}
+                className={`rounded-sm hover:text-foreground hover:underline ${FOCUS_RING}`}
+              >
+                {crumbs.parent.name}
+              </Link>
+            )}
             <span aria-hidden="true">/</span>
           </>
         )}
@@ -132,30 +149,30 @@ function useCrumbs(screen: Screen): Crumbs {
     case "note": {
       const day = days?.find((d) => d._id === screen.noteId);
       if (day !== undefined) {
-        return { parent: "데일리 노트", current: dayLabel(day.date, "long") };
+        return { parent: { name: "데일리 노트" }, current: dayLabel(day.date, "long") };
       }
       const note = tree?.notes.find((n) => n._id === screen.noteId);
       if (note === undefined) return { current: "" };
       const folder = tree?.folders.find((f) => f._id === note.folderId);
-      return { parent: folder?.name ?? "노트", current: note.title || NEW_NOTE_TITLE };
+      return { parent: { name: folder?.name ?? "노트" }, current: note.title || NEW_NOTE_TITLE };
     }
     case "daily":
-      return { parent: "데일리 노트", current: "오늘" };
+      return { parent: { name: "데일리 노트" }, current: "오늘" };
     case "notes":
       return { current: "노트" };
     case "tasks":
-      return { parent: "태스크", current: "전체 목록" };
+      return { parent: { name: "태스크" }, current: "전체 목록" };
     case "trash":
-      return { parent: "태스크", current: "휴지통" };
+      return { parent: TASKS, current: "휴지통" };
     case "task": {
-      if (!task) return { parent: "태스크", current: "" };
+      if (!task) return { parent: TASKS, current: "" };
       const { number, title } = task.task;
-      return { parent: "태스크", current: number === undefined ? title : `#${number} ${title}` };
+      return { parent: TASKS, current: number === undefined ? title : `#${number} ${title}` };
     }
     case "projects":
       return { current: "프로젝트" };
     case "project":
-      return { parent: "프로젝트", current: projects?.find((p) => p._id === screen.projectId)?.name ?? "" };
+      return { parent: PROJECTS, current: projects?.find((p) => p._id === screen.projectId)?.name ?? "" };
     case "calendar":
       return { current: "캘린더" };
     case "other":
