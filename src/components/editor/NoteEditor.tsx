@@ -9,8 +9,9 @@
  * the 노트 keeps that save and our edits go into a 충돌 사본, which this
  * screen points to; the editor then takes in the other save.
  *
- * Until an edit is saved it is also kept on this device as a draft, so
- * closing the app offline does not lose it (ADR-0015).
+ * Edits go to the outbox, which keeps them on this device until the server
+ * has answered (ADR-0026). A 노트 with such edits opens on them, and goes on
+ * from the version they were made on.
  *
  * Only a change to what the body says is saved. Showing each checkbox's
  * 태스크 is not one: the stored body holds only the 태스크's id (ADR-0014),
@@ -19,8 +20,11 @@
  * shown its 태스크.
  *
  * A 노트 opened from what this device kept is locked until the server has said
- * what its title, body and 태스크 are now (ADR-0026): an edit started from an
- * old body would end up in a 충돌 사본. It never locks again after that.
+ * what its title and body are now, or is out of reach. An edit started on an
+ * old body while the new one is on its way would be a 충돌 사본 for nothing;
+ * offline it is taken, since a 충돌 사본 is then the worst that can come of it.
+ * Its 태스크 stay locked until the server has said what they are too: editing
+ * one offline is zk-note#19. Neither locks again.
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
@@ -30,10 +34,10 @@ import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { useConnection, useEditLock } from "~/lib/connection";
+import { baseAt, type Base, type SaveStatus } from "~/lib/drafts/outbox";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { withShownTasks } from "~/lib/editor/task-refs";
-import { createAutosave, type AutosaveStatus } from "~/lib/editor/autosave";
 import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import {
   LINK_NAME_SYNC,
@@ -41,7 +45,7 @@ import {
   syncLinkNames,
   unlinkedNames,
 } from "~/lib/editor/wiki-link";
-import { BODY_MAX_BYTES, docBytes, type DocNode } from "../../../convex/noteDoc";
+import type { DocNode } from "../../../convex/noteDoc";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { AttachmentView } from "./AttachmentView";
 import { EditorBody, useUnlockOnce } from "./EditorBody";
@@ -51,13 +55,14 @@ import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
 import { useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
-import { TaskStatus } from "~/lib/editor/task-status";
-import { useDrafts } from "../drafts/DraftsProvider";
+import { lockTasks, TaskStatus } from "~/lib/editor/task-status";
+import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { ICON_BUTTON } from "../layout/ui";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
+import { TitleQuestion, useNoteTitle } from "./NoteTitle";
 import { useNoteExport } from "./use-note-export";
 
 interface LinkRefs {
@@ -95,27 +100,16 @@ export function NoteEditor({ noteId, onOpenNote }: NoteEditorProps): ReactElemen
   );
 }
 
-const STATUS_LABEL: Record<AutosaveStatus, string> = {
+const STATUS_LABEL: Record<SaveStatus, string> = {
   saved: "저장됨",
   pending: "저장 대기",
   saving: "저장 중…",
-  error: "저장 실패 — 다음 편집 때 다시 시도합니다",
+  error: "저장 실패 — 이 기기에 남겨 두고 다시 보냅니다",
 };
 
-const LOCKED_LABEL = "읽기 전용 — 연결되면 고칠 수 있습니다";
+const OFFLINE_LABEL = "이 기기에 저장됨 — 연결되면 보냅니다";
 
 const TOO_LARGE_LABEL = "저장 안 됨 — 노트가 너무 큽니다 (1MB 초과). 내용을 줄이면 다시 저장합니다";
-
-/**
- * The body version this editor's content descends from, and the key its
- * saves carry. Edits on one base that end up refused all go into one 충돌
- * 사본, so the key changes only with the base.
- */
-interface Base {
-  version: number;
-  saveKey: string;
-}
-const baseAt = (version: number): Base => ({ version, saveKey: crypto.randomUUID() });
 
 function LoadedNoteEditor({
   note,
@@ -129,59 +123,34 @@ function LoadedNoteEditor({
   isLive: boolean;
   onOpenNote: NoteEditorProps["onOpenNote"];
 }): ReactElement {
-  const update = useMutation(api.notes.update);
-  const saveBody = useMutation(api.notes.saveBody);
+  const { notes: outbox } = useDrafts();
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
   const [isLocked, setIsLocked] = useState(!isLive);
   const { isOffline } = useConnection();
-  const lock = useEditLock(isLocked);
+  const [areTasksLocked, setAreTasksLocked] = useState(!isLive);
+  const [hasPressedLocked, setHasPressedLocked] = useState(false);
+  const lock = useEditLock(areTasksLocked);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const noteExport = useNoteExport();
   const [exportFailed, setExportFailed] = useState(false);
-  const [status, setStatus] = useState<AutosaveStatus>("saved");
-  // Read outside renders: whether a body from elsewhere may replace this one.
-  const statusRef = useRef(status);
-  const [tooLarge, setTooLarge] = useState(false);
+  const status = useOutbox((outbox) => outbox.status(note._id));
+  const isTooLarge = useOutbox((outbox) =>
+    outbox.issues().some(({ noteId, trouble }) => noteId === note._id && trouble.kind === "tooLarge"),
+  );
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
-  const base = useRef(baseAt(body.version));
-  // The `bodyKey` of what last went to autosave or was taken in, or of the
+  const titleRef = useRef<HTMLInputElement>(null);
+  const title = useNoteTitle(note, titleRef);
+  const [unsent] = useState(() => outbox.body(note._id));
+  // What this editor's content descends from. Edits on one base that end up
+  // refused all go into one 충돌 사본, so its key changes only with the base.
+  const base = useRef<Base>(unsent?.base ?? baseAt(body.version));
+  // The `bodyKey` of what last went to the outbox or was taken in, or of the
   // body as it opened; null until the editor is mounted.
   const lastKey = useRef<string | null>(null);
 
-  const drafts = useDrafts();
-  const [autosave] = useState(() => {
-    // The draft key last written, so a draft is dropped once its base moves on.
-    let draftKey: string | null = null;
-    const keepDraft = () => {
-      const unsaved = autosave.unsaved();
-      const { version, saveKey } = base.current;
-      const key = unsaved ? saveKey : null;
-      if (draftKey !== null && draftKey !== key) drafts.dropNote(draftKey);
-      draftKey = key;
-      if (unsaved) drafts.putNote({ kind: "note", noteId: note._id, baseVersion: version, saveKey, ...unsaved });
-    };
-    const autosave = createAutosave({
-      save: async ({ title, doc }) => {
-        if (title !== undefined) await update({ noteId: note._id, title });
-        if (doc === undefined) return;
-        // Thrown so autosave keeps the edit pending, as for any failed save.
-        const large = docBytes(doc) > BODY_MAX_BYTES;
-        setTooLarge(large);
-        if (large) throw new Error("tooLarge");
-        const { version, saveKey } = base.current;
-        const result = await saveBody({ noteId: note._id, baseVersion: version, doc, saveKey });
-        if (result.status === "conflict") setCopyId(result.copyId);
-        else base.current = baseAt(result.version);
-      },
-      onStatus: (next) => {
-        keepDraft();
-        statusRef.current = next;
-        setStatus(next);
-      },
-    });
-    return autosave;
-  });
+  const latestTitle = useRef(title.current);
+  latestTitle.current = title.current;
 
   const [picker] = useState(createLinkPicker);
   const [slash] = useState(createSlashMenu);
@@ -226,7 +195,7 @@ function LoadedNoteEditor({
 
   const editor = useEditor({
     extensions,
-    content: JSON.parse(body.doc),
+    content: JSON.parse(unsent?.doc ?? body.doc),
     editable: !isLocked,
     // SPA shell is prerendered (vite.config.ts); the editor only exists in the browser.
     immediatelyRender: false,
@@ -250,23 +219,50 @@ function LoadedNoteEditor({
       if (transaction.getMeta(ADOPTED_DOC)) lastKey.current = key;
       if (key === lastKey.current) return;
       lastKey.current = key;
-      if (!isLocked) autosave.change({ doc: storedDoc(editor) });
+      if (!isLocked) outbox.changeBody(note._id, latestTitle.current, storedDoc(editor), base.current);
     },
   });
 
-  const hasLiveTasks = useTaskSync(editor, note._id, isLocked);
+  const hasLiveTasks = useTaskSync(editor, note._id, areTasksLocked);
 
-  // Unsaved edits are never replaced: saving them either lands or makes a
-  // 충돌 사본, and the body is taken in after that.
+  useEffect(
+    () =>
+      outbox.watchBody(note._id, {
+        onSaved: (saveKey, next) => {
+          if (saveKey === base.current.saveKey) base.current = next;
+        },
+        onCopied: (copyId) => setCopyId(copyId as Id<"notes">),
+      }),
+    [outbox, note._id],
+  );
+
+  // Unlike the 태스크, the text is not locked while this waits for the server.
   useEffect(() => {
     if (!editor) return;
+    editor.storage.taskStatus.onLocked = () => setHasPressedLocked(true);
+    lockTasks(editor, areTasksLocked && !isLocked);
+  }, [editor, areTasksLocked, isLocked]);
+
+  // Unsaved edits are never replaced: saving them either lands or makes a
+  // 충돌 사본, and the body is taken in after that. Those of a tab that closed
+  // are taken in as well, being the 노트's newest.
+  const unsentRun = useOutbox((outbox) => outbox.body(note._id)?.base.saveKey);
+  useEffect(() => {
+    if (!editor) return;
+    // Checkboxes this editor already shows stay shown rather than drawn
+    // again as placeholders: the body carries only their ids.
+    const take = (doc: string, from: Base) => {
+      base.current = from;
+      adoptDoc(editor, withShownTasks(JSON.parse(doc), editor.getJSON() as DocNode));
+    };
     const adopt = () => {
-      if (editor.isDestroyed || editor.view.composing || statusRef.current !== "saved") return;
-      if (body.version <= base.current.version) return;
-      // Checkboxes this editor already shows stay shown rather than drawn
-      // again as placeholders: the body carries only their ids.
-      adoptDoc(editor, withShownTasks(JSON.parse(body.doc), editor.getJSON() as DocNode));
-      base.current = baseAt(body.version);
+      if (editor.isDestroyed || editor.view.composing) return;
+      const unsent = outbox.body(note._id);
+      if (unsent) {
+        if (unsent.base.saveKey !== base.current.saveKey) take(unsent.doc, unsent.base);
+      } else if (body.version > base.current.version) {
+        take(body.doc, baseAt(body.version));
+      }
     };
     adopt();
     // ProseMirror takes in the composed text up to 20ms after the composition
@@ -282,9 +278,15 @@ function LoadedNoteEditor({
       clearTimeout(timer);
       dom.removeEventListener("compositionend", afterComposing);
     };
-  }, [editor, body, status]);
+  }, [editor, body, unsentRun]);
 
-  useUnlockOnce(editor, isLocked, () => isLive && hasLiveTasks(), () => setIsLocked(false));
+  const isAllLive = () => isLive && hasLiveTasks();
+  useUnlockOnce(editor, isLocked, () => isOffline || isAllLive(), () => setIsLocked(false));
+  useEffect(() => {
+    if (!editor || !areTasksLocked || !isAllLive()) return;
+    setAreTasksLocked(false);
+    setHasPressedLocked(false);
+  });
 
   const targets = useQuery(
     api.notes.linkTargets,
@@ -309,27 +311,9 @@ function LoadedNoteEditor({
     if (editor && !editor.isDestroyed) syncLinkNames(editor, links.titles);
   }, [editor, links]);
 
-  // Leaving the 노트 (navigation or unmount) saves what is pending rather than
-  // waiting out the debounce.
-  useEffect(
-    () => () => {
-      void autosave.flush();
-      autosave.dispose();
-    },
-    [autosave],
-  );
-
-  // Closing the window with unsaved edits: try to save, and ask the browser to
-  // hold the page while it does.
-  useEffect(() => {
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (statusRef.current === "saved") return;
-      void autosave.flush();
-      event.preventDefault();
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [autosave]);
+  // Leaving the 노트 (navigation or unmount) sends what is pending rather than
+  // waiting for typing to pause.
+  useEffect(() => () => outbox.flush(note._id), [outbox, note._id]);
 
   /** The 노트 as it stands on screen, edits not saved yet included. */
   const onExport = async () => {
@@ -337,7 +321,7 @@ function LoadedNoteEditor({
     setExportFailed(false);
     try {
       await noteExport.run(() => ({
-        title: autosave.unsaved()?.title ?? note.title,
+        title: title.current,
         doc: editor.getJSON() as DocNode,
       }));
     } catch {
@@ -349,21 +333,16 @@ function LoadedNoteEditor({
     <article className="flex flex-col gap-4">
       <header className="flex items-center gap-3">
         <input
-          // Typed into freely, so it takes the server's title by starting over as it unlocks.
-          key={isLocked ? "locked" : "open"}
+          ref={titleRef}
           aria-label="노트 제목"
           className="min-w-0 flex-1 bg-transparent text-2xl font-bold outline-none mobile:text-[26px]"
-          defaultValue={note.title}
+          defaultValue={title.current}
           readOnly={isLocked}
           placeholder={NEW_NOTE_TITLE}
-          onChange={(e) => autosave.change({ title: e.target.value })}
+          onChange={(e) => title.change(e.target.value)}
         />
         <span role="status" className="shrink-0 text-sm text-muted">
-          {isLocked && isOffline
-            ? LOCKED_LABEL
-            : tooLarge && status !== "saved"
-              ? TOO_LARGE_LABEL
-              : STATUS_LABEL[status]}
+          {isTooLarge ? TOO_LARGE_LABEL : isOffline && status !== "saved" ? OFFLINE_LABEL : STATUS_LABEL[status]}
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger aria-label="노트 메뉴" title="노트 메뉴" className={ICON_BUTTON}>
@@ -382,6 +361,12 @@ function LoadedNoteEditor({
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+      {title.question && <TitleQuestion question={title.question} />}
+      {areTasksLocked && hasPressedLocked && (
+        <p role="alert" className="text-sm text-muted">
+          태스크의 글과 체크는 연결되면 고칠 수 있습니다. 새 체크박스는 지금도 쓸 수 있고, 연결된 뒤 태스크가 됩니다.
+        </p>
+      )}
       {copyId !== null && (
         <p role="alert" className="text-sm">
           다른 곳에서 이 노트를 먼저 저장했습니다. 이 기기에서 고친 내용은 충돌 사본으로 저장했습니다.{" "}

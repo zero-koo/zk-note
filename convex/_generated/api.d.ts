@@ -10,6 +10,7 @@
 
 import type * as agentTools from "../agentTools.js";
 import type * as apiTokens from "../apiTokens.js";
+import type * as appliedEdits from "../appliedEdits.js";
 import type * as attachments from "../attachments.js";
 import type * as auth from "../auth.js";
 import type * as authRedirect from "../authRedirect.js";
@@ -49,6 +50,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   agentTools: typeof agentTools;
   apiTokens: typeof apiTokens;
+  appliedEdits: typeof appliedEdits;
   attachments: typeof attachments;
   auth: typeof auth;
   authRedirect: typeof authRedirect;

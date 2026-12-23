@@ -26,6 +26,8 @@ export interface DeviceCache {
   readonly ready: Promise<void>;
   /** The same object each time, until a new value is put. */
   get(key: string): Value | undefined;
+  /** Every value of the query `name`, the last seen first. */
+  all(name: string): Value[];
   put(key: string, value: Value): void;
   /** Counts as seen, so it outlives what was not. */
   touch(key: string): void;
@@ -114,13 +116,22 @@ export function createDeviceCache(
       }
     }, logFailure);
 
+  const valueOf = (entry: Entry): Value =>
+    entry.json === null ? entry.value : (entry.value ??= jsonToConvex(JSON.parse(entry.json)));
+
   return {
     ready,
     get(key) {
       const entry = entries.get(key);
-      if (entry === undefined) return undefined;
-      if (entry.json === null) return entry.value;
-      return (entry.value ??= jsonToConvex(JSON.parse(entry.json)));
+      return entry && valueOf(entry);
+    },
+    all(name) {
+      // As `cacheKey` starts a key.
+      const start = `[${JSON.stringify(name)},`;
+      return [...entries]
+        .filter(([key]) => key.startsWith(start))
+        .sort(([, a], [, b]) => b.usedAt - a.usedAt)
+        .map(([, entry]) => valueOf(entry));
     },
     put(key, value) {
       if (isClosed) return;

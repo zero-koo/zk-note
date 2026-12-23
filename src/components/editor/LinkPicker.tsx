@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { LinkCandidate } from "~/lib/editor/wiki-link";
+import { useConnection } from "~/lib/connection";
 import { useSearchQuery } from "~/lib/query-cache";
 import { createSuggestionBridge } from "./suggestion-bridge";
 
@@ -29,6 +30,7 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
   const session = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot, bridge.getSnapshot);
   const results = useSearchQuery(api.notes.searchTitles, session?.query ?? null);
   const [active, setActive] = useState(0);
+  const { isOffline } = useConnection();
 
   useEffect(() => setActive(0), [session?.query]);
 
@@ -70,7 +72,7 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
       style={style}
     >
       {results === undefined ? (
-        <p className="px-3 py-2 text-muted">찾는 중…</p>
+        <p className="px-3 py-2 text-muted">{isOffline ? "연결되면 찾습니다" : "찾는 중…"}</p>
       ) : results.length === 0 ? (
         <p className="px-3 py-2 text-muted">일치하는 노트가 없습니다</p>
       ) : (
