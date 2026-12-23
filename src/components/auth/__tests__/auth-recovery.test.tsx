@@ -361,6 +361,8 @@ describe("logging out while the session is being recovered", () => {
     await pass(30_000);
     expect(held.length).toBeGreaterThan(0);
 
+    // The worst order: the server never hears of the logout, whose answer would drop the tokens too.
+    server.socketsDown = true;
     fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
     await pass(3_000);
     expect(reload).toHaveBeenCalledOnce();
@@ -374,6 +376,7 @@ describe("logging out while the session is being recovered", () => {
     expect(localStorage.getItem(JWT_KEY)).not.toBeNull();
 
     server.holdHttp = null;
+    server.socketsDown = false;
     await openApp();
     await pass(5_000);
     expect(atLogin()).toBe(true);
