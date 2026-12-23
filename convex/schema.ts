@@ -152,6 +152,10 @@ export default defineSchema({
     title: v.string(),
     status: statusValidator,
     detail: v.optional(v.string()), // JSON of the detail blocks, checkboxes as references (ADR-0014)
+    // Raised by every change of `detail`, whoever makes it. Absent is 0 (zk-note#15).
+    detailVersion: v.optional(v.number()),
+    // The run of edits `detail` came from, if `saveDetail` wrote it.
+    detailSaveKey: v.optional(v.string()),
     detailFolded: v.optional(v.boolean()), // detail hidden under its line (ADR-0013)
     dueDate: v.optional(v.string()), // YYYY-MM-DD
     tags: v.array(v.string()),

@@ -32,6 +32,7 @@ import {
 import { LIST_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT } from "./limits";
 import { docTaskIds, parseDetail, parseDoc, type DocNode } from "./noteDoc";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
+import { saveConflictCopy } from "./notes";
 import { recordStatusChange } from "./taskEvents";
 import { isWebUrl } from "./taskLinks";
 import {
@@ -153,6 +154,7 @@ export const lookup = ownerQuery({
             title: task.title,
             status: task.status,
             detail: task.detail,
+            detailVersion: task.detailVersion,
             detailFolded: task.detailFolded === true,
             deleted: task.deletedAt !== undefined,
           },
@@ -312,16 +314,22 @@ export const update = ownerMutation({
 
 /**
  * Update 태스크 detail fields. `null` clears `dueDate`, `kind` and
- * `parentId`; `links` replaces the whole list.
+ * `parentId`; `links` replaces the whole list. A new `detail` replaces what
+ * is there, whatever that is: `saveDetail` is what looks first.
  */
 export async function updateTask(
   ctx: Actor,
   task: Doc<"tasks">,
   args: ObjectType<typeof updateFields>,
+  detailSaveKey?: string,
 ): Promise<void> {
   const patch: Partial<Doc<"tasks">> = { updatedAt: Date.now() };
   if (args.title !== undefined) patch.title = args.title;
-  if (args.detail !== undefined) patch.detail = args.detail;
+  if (args.detail !== undefined) {
+    patch.detail = args.detail;
+    patch.detailVersion = (task.detailVersion ?? 0) + 1;
+    patch.detailSaveKey = detailSaveKey;
+  }
   if (args.detailFolded !== undefined) patch.detailFolded = args.detailFolded;
   if (args.dueDate !== undefined) patch.dueDate = args.dueDate ?? undefined;
   if (args.tags !== undefined) patch.tags = args.tags;
@@ -337,6 +345,37 @@ export async function updateTask(
     await indexAttachmentRefs(ctx, task._id, readDetail(args.detail));
   }
 }
+
+/**
+ * Save a 태스크's detail, if nobody else has since `baseVersion`, the
+ * `detailVersion` the edits started from. Otherwise the 태스크 keeps what was
+ * saved first and this detail goes into a 충돌 사본, as in `notes.saveBody`.
+ *
+ * Later saves of one run of edits (`saveKey`) name the same base, since the
+ * app does not wait for one to be answered before sending the next. They are
+ * taken as long as the detail is still that run's.
+ */
+export const saveDetail = ownerMutation({
+  args: { taskId: v.id("tasks"), baseVersion: v.number(), detail: v.string(), saveKey: v.string() },
+  handler: async (
+    ctx,
+    { taskId, baseVersion, detail, saveKey },
+  ): Promise<{ status: "saved" } | { status: "conflict"; copyId: Id<"notes"> }> => {
+    const task = await getOwned(ctx, "tasks", taskId);
+    if (baseVersion === (task.detailVersion ?? 0) || saveKey === task.detailSaveKey) {
+      await updateTask(ctx, task, { detail }, saveKey);
+      return { status: "saved" };
+    }
+    if (detail === (task.detail ?? "")) return { status: "saved" };
+    const copyId = await saveConflictCopy(ctx, {
+      title: `${task.title} 상세`,
+      tags: task.tags,
+      doc: JSON.stringify(parseDetail(detail)),
+      saveKey,
+    });
+    return { status: "conflict", copyId };
+  },
+});
 
 export const setProject = ownerMutation({
   args: { taskId: v.id("tasks"), projectId: v.union(v.id("projects"), v.null()) },

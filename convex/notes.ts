@@ -196,31 +196,48 @@ export const saveBody = ownerMutation({
     }
     if (body.doc === args.doc) return { status: "saved", version: current };
 
-    const lastCopy = await ctx.db
-      .query("notes")
-      .withIndex("by_save_key", (q) =>
-        q.eq("userId", ctx.owner._id).eq("saveKey", args.saveKey),
-      )
-      .order("desc")
-      .first();
-    const lastCopyBody = lastCopy && (await bodyOf(ctx, lastCopy._id));
-    const copy = lastCopyBody?.saveKey === args.saveKey ? lastCopyBody : null;
-    const copyId =
-      copy?.noteId ??
-      (await ctx.db.insert("notes", {
-        userId: ctx.owner._id,
-        title: note.title + CONFLICT_COPY_SUFFIX,
-        folderId: note.folderId,
-        tags: note.tags,
-        linkedNoteIds: [],
-        isDailyNote: false,
-        saveKey: args.saveKey,
-        updatedAt: Date.now(),
-      }));
-    await writeBody(ctx, copyId, copy, args.doc, args.saveKey);
+    const copyId = await saveConflictCopy(ctx, {
+      title: note.title,
+      folderId: note.folderId,
+      tags: note.tags,
+      doc: args.doc,
+      saveKey: args.saveKey,
+    });
     return { status: "conflict", version: current, copyId };
   },
 });
+
+/**
+ * Put a refused document in the 충돌 사본 its run of edits already has, or in
+ * a new one. `title` is that of what it was refused from.
+ */
+export async function saveConflictCopy(
+  ctx: OwnerMutationCtx,
+  copyOf: { title: string; folderId?: Id<"folders">; tags: string[]; doc: string; saveKey: string },
+): Promise<Id<"notes">> {
+  const { title, folderId, tags, doc, saveKey } = copyOf;
+  const last = await ctx.db
+    .query("notes")
+    .withIndex("by_save_key", (q) => q.eq("userId", ctx.owner._id).eq("saveKey", saveKey))
+    .order("desc")
+    .first();
+  const lastBody = last && (await bodyOf(ctx, last._id));
+  const body = lastBody?.saveKey === saveKey ? lastBody : null;
+  const copyId =
+    body?.noteId ??
+    (await ctx.db.insert("notes", {
+      userId: ctx.owner._id,
+      title: title + CONFLICT_COPY_SUFFIX,
+      folderId,
+      tags,
+      linkedNoteIds: [],
+      isDailyNote: false,
+      saveKey,
+      updatedAt: Date.now(),
+    }));
+  await writeBody(ctx, copyId, body, doc, saveKey);
+  return copyId;
+}
 
 /**
  * Write `doc` as the body of `noteId` at the version after `body`'s, with
