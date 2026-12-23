@@ -32,7 +32,8 @@ export const QUERY_CACHE_IDLE_MS = 5 * 60 * 1000;
 // A 노트 holds about 7 queries and a 태스크 2, so this keeps ~28 노트 or ~100 태스크 (ADR-0025).
 export const QUERY_CACHE_MAX_IDLE = 200;
 
-type Client = Pick<ConvexReactClient, "watchQuery">;
+type Client = Pick<ConvexReactClient, "watchQuery" | "connectionState" | "subscribeToConnectionState">;
+type Watch = ReturnType<Client["watchQuery"]>;
 type Query = FunctionReference<"query">;
 
 interface Entry {
@@ -48,6 +49,32 @@ export interface QueryCache {
 
 export function cacheKey(query: Query, args: Query["_args"]): string {
   return JSON.stringify([getFunctionName(query), convexToJson(args)]);
+}
+
+/**
+ * Returns what writes the live result of `watch` to the device. A result an
+ * edit has changed ahead of the server's answer waits for that answer: the
+ * edit may never arrive, and would be shown as what the server last said.
+ */
+function keepOn(device: DeviceCache, client: Client, key: string, watch: Watch): () => void {
+  let stopWaiting: (() => void) | null = null;
+  const write = () => {
+    if (client.connectionState().inflightMutations > 0) {
+      stopWaiting ??= client.subscribeToConnectionState(write);
+      return;
+    }
+    stopWaiting?.();
+    stopWaiting = null;
+    try {
+      const value = watch.localQueryResult();
+      if (value !== undefined) device.put(key, value);
+    } catch {
+      // The server refuses this query now: what it once said must not open again.
+      device.remove(key);
+    }
+  };
+  // Convex shows an edit's own change just before it counts the edit as on its way.
+  return () => queueMicrotask(write);
 }
 
 export function createQueryCache(
@@ -88,16 +115,7 @@ export function createQueryCache(
         entry.holders += 1;
       } else {
         const watch = client.watchQuery(query, args);
-        const keep = () => {
-          if (device === null) return;
-          try {
-            const value = watch.localQueryResult();
-            if (value !== undefined) device.put(key, value);
-          } catch {
-            // The server refuses this query now: what it once said must not open again.
-            device.remove(key);
-          }
-        };
+        const keep = device === null ? () => {} : keepOn(device, client, key, watch);
         entry = { holders: 1, unsubscribe: watch.onUpdate(keep) };
         entries.set(key, entry);
         // Another subscriber's answer may be here already, and is not told again.

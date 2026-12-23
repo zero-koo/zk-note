@@ -53,7 +53,7 @@ const OWN_CHANGE = "taskSync";
 /**
  * @param noteId  The 노트 a new 태스크 is made from, if the editor shows one.
  * @param isLocked  Whether the editor takes no edit yet.
- * @returns whether the server has said what each 태스크 in the editor is now.
+ * @returns a function that tells whether the server has said what each 태스크 in the editor is now.
  */
 export function useTaskSync(
   editor: Editor | null,
@@ -94,6 +94,8 @@ export function useTaskSync(
   );
 
   const agreed = useRef(new Map<string, Agreed>());
+  // The 태스크 whose text is in the editor only because this device kept it.
+  const lent = useRef(new Set<string>());
   // Per 태스크, the run the next edit of its detail here belongs to.
   const runs = useRef(new Map<string, DetailRun>());
   // Set when the 노트 closes. TipTap destroys the editor a moment later, so
@@ -143,6 +145,15 @@ export function useTaskSync(
     };
     for (const step of plan.steps) {
       if (closing && step.kind === "create") continue;
+      if (isLocked && step.kind === "create") {
+        // The server has no such 태스크 any more. Left in, what the device
+        // knew of it would be made into a new one.
+        for (const pos of step.positions) {
+          const it = item(pos);
+          if (!it || !lent.current.has(it.node.attrs.taskId)) continue;
+          tr.replaceWith(it.pos + 1, it.pos + it.node.nodeSize - 1, editor.schema.nodes.paragraph.create());
+        }
+      }
       if (isLocked && !SHOWS_ONLY.has(step.kind)) continue;
       switch (step.kind) {
         case "check": {
@@ -153,6 +164,7 @@ export function useTaskSync(
         case "retitle": {
           const it = item(step.pos);
           if (!it) break;
+          if (isLocked && it.node.firstChild!.content.size === 0) lent.current.add(it.node.attrs.taskId);
           // The line is the item's first child; its content starts two past the item.
           const from = it.pos + 2;
           const text = step.title === "" ? [] : editor.schema.text(step.title);

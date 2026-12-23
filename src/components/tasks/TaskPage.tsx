@@ -623,7 +623,7 @@ function LinkForm({
       <button
         type="submit"
         disabled={url.trim() === ""}
-        className={`h-[30px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`}
+        className={`h-[30px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
       >
         추가
       </button>
@@ -738,8 +738,8 @@ const SUBMIT_HINT =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘↵" : "Ctrl+Enter";
 
 function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
-  const lock = useEditLock();
-  const events = useQuery(api.taskEvents.list, { taskId });
+  const { value: events, isFromDevice } = useQueryResult(api.taskEvents.list, { taskId });
+  const lock = useEditLock(isFromDevice);
   const addComment = useMutation(api.taskEvents.addComment);
   const removeComment = useMutation(api.taskEvents.removeComment);
   const [body, setBody] = useState("");
@@ -832,7 +832,7 @@ function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
           <button
             type="submit"
             disabled={body.trim() === "" || lock.disabled}
-            className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] font-semibold hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`}
+            className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] font-semibold hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
           >
             댓글 달기
           </button>

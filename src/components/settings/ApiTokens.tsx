@@ -9,7 +9,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { hashToken, newToken, TOKEN_NAME_MAX } from "../../../convex/tokenHash";
 import { useEditLock } from "~/lib/connection";
-import { useQuery } from "~/lib/query-cache";
+import { useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { BUTTON, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
@@ -25,10 +25,10 @@ import {
 export const MCP_URL = `${String(import.meta.env.VITE_CONVEX_URL ?? "").replace(/\.convex\.cloud\/?$/, ".convex.site")}/mcp`;
 
 export function ApiTokens(): ReactElement {
-  const tokens = useQuery(api.apiTokens.list, {});
+  const { value: tokens, isFromDevice } = useQueryResult(api.apiTokens.list, {});
   const create = useMutation(api.apiTokens.create);
   const revoke = useMutation(api.apiTokens.revoke);
-  const lock = useEditLock();
+  const lock = useEditLock(isFromDevice);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null);

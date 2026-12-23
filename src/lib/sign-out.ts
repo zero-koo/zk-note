@@ -41,7 +41,7 @@ export function useSignOut(
   const { url } = useConvex();
   return async ({ tellServer } = { tellServer: true }) => {
     localStorage.setItem(SIGNING_OUT_KEY, "1");
-    await atMost(wipeDeviceCache().catch(() => {}));
+    await atMost(wipeDeviceCache());
     if (tellServer) await atMost(signOut());
     await beforeReload();
     dropTokens(url);

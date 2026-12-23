@@ -88,14 +88,14 @@ function useDevice(isLoading: boolean, isAuthenticated: boolean): DeviceCache | 
   const device = useMemo(() => (session === null ? null : openDeviceCache(session)), [session]);
   const [, showOpened] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    if (device?.isReady() === false) void device.ready.then(showOpened);
+    void device?.ready.then(showOpened);
   }, [device]);
   return device;
 }
 
 /** The session is over, or there was none: what this device kept of one goes with it. */
 function SignedOut(): ReactElement {
-  useEffect(() => void wipeDeviceCache().catch(() => {}), []);
+  useEffect(() => void wipeDeviceCache(), []);
   return <SignInScreen />;
 }
 

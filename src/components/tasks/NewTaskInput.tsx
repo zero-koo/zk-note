@@ -16,7 +16,11 @@ export function NewTaskInput({
 }): ReactElement {
   const lock = useEditLock();
   return (
-    <label data-locked={lock["data-locked"]} title={lock.title} className={`flex items-center rounded-lg border ${FOCUS_WITHIN_RING} ${className}`}>
+    <label
+      data-locked={lock["data-locked"]}
+      title={lock.title}
+      className={`flex items-center rounded-lg border ${FOCUS_WITHIN_RING} ${className}`}
+    >
       <Icon name="plus" size={14} className="text-subtle" />
       <input
         aria-label={label}

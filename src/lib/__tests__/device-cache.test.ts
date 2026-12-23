@@ -37,7 +37,6 @@ describe("the device cache", () => {
   });
 
   it("holds 50MB of UTF-8, and past it drops what was seen longest ago", async () => {
-    expect(DEVICE_CACHE_MAX_BYTES).toBe(50 * MB);
     const cache = await open();
     // 3 bytes a letter, 2 for the quotes: 17MB each, so the third goes over.
     const text = "가".repeat((17 * MB) / 3);

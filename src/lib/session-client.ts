@@ -36,8 +36,19 @@ import { api } from "../../convex/_generated/api";
 const FIRST_WAIT_MS = 1_000;
 const LONGEST_WAIT_MS = 30_000;
 
-/** Opening a day makes its empty 노트, which the next visit makes just as well. */
-const CARRIES_NOTHING = getFunctionName(api.dailyNotes.open);
+const OPEN_DAY = getFunctionName(api.dailyNotes.open);
+const UPDATE_TASK = getFunctionName(api.tasks.update);
+
+/**
+ * Whether losing the mutation loses nothing the 사용자 wrote. Opening a day
+ * makes its empty 노트, which the next visit makes just as well, and a fold is
+ * only how a detail is shown (ADR-0015).
+ */
+function carriesNothing(mutation: FunctionReference<"mutation">, args: object = {}): boolean {
+  const name = getFunctionName(mutation);
+  const isFold = Object.keys(args).every((key) => key === "taskId" || key === "detailFolded");
+  return name === OPEN_DAY || (name === UPDATE_TASK && isFold);
+}
 
 type SetAuth = Parameters<ConvexReactClient["setAuth"]>;
 
@@ -117,7 +128,7 @@ export class SessionClient extends ConvexReactClient {
     ...argsAndOptions: ArgsAndOptions<Mutation, MutationOptions<FunctionArgs<Mutation>>>
   ): Promise<FunctionReturnType<Mutation>> {
     if (!this.#isAccepted) throw new Error("No edit is taken before the server has accepted the session.");
-    if (getFunctionName(mutation) === CARRIES_NOTHING) return super.mutation(mutation, ...argsAndOptions);
+    if (carriesNothing(mutation, argsAndOptions[0])) return super.mutation(mutation, ...argsAndOptions);
     this.#unsentEdits++;
     try {
       return await super.mutation(mutation, ...argsAndOptions);
@@ -177,5 +188,5 @@ export function useIsRetryingAuth(): boolean {
 }
 
 export function hasUnsentEdits(client: ConvexReactClient): boolean {
-  return client instanceof SessionClient && client.hasUnsentEdits();
+  return client instanceof SessionClient ? client.hasUnsentEdits() : client.connectionState().inflightMutations > 0;
 }

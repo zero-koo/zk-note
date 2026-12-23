@@ -25,7 +25,6 @@ export interface DeviceCache {
   readonly owner: string;
   /** Settles once stored rows can be read, or cannot be had. Never rejects. */
   readonly ready: Promise<void>;
-  isReady(): boolean;
   /** The same object each time, until a new value is put. */
   get(key: string): Value | undefined;
   put(key: string, value: Value): void;
@@ -36,16 +35,13 @@ export interface DeviceCache {
   close(): void;
 }
 
-interface Entry {
-  /** Absent until read, for a stored row. */
-  value?: Value;
-  /** As stored, or null when never written. */
-  json: string | null;
+/** A result as stored, with its value once read, or one not written out yet. */
+type Entry = ({ json: string; value?: Value } | { json: null; value: Value }) & {
   bytes: number;
   usedAt: number;
   /** Whether `usedAt` is from this run. One write a run says so. */
   seen: boolean;
-}
+};
 
 export function createDeviceCache(
   owner: string,
@@ -57,7 +53,6 @@ export function createDeviceCache(
   const removed = new Set<string>();
   let total = 0;
   let lastUse = 0;
-  let isReady = false;
   let isClosed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -80,19 +75,20 @@ export function createDeviceCache(
     const written: CacheRow[] = [];
     for (const key of changed) {
       const entry = entries.get(key)!;
-      if (entry.value !== undefined) {
+      let { json } = entry;
+      if (json === null) {
         try {
-          entry.json = JSON.stringify(convexToJson(entry.value));
+          json = JSON.stringify(convexToJson(entry.value!));
         } catch {
           // Such as an optimistic update's `undefined` in a list.
           drop(key);
           continue;
         }
-        const bytes = new TextEncoder().encode(entry.json).length;
+        const bytes = new TextEncoder().encode(json).length;
         total += bytes - entry.bytes;
-        entry.bytes = bytes;
+        Object.assign(entry, { json, bytes });
       }
-      written.push({ owner, key, json: entry.json!, bytes: entry.bytes, usedAt: entry.usedAt });
+      written.push({ owner, key, json, bytes: entry.bytes, usedAt: entry.usedAt });
     }
     changed.clear();
     if (total > maxBytes) {
@@ -117,19 +113,16 @@ export function createDeviceCache(
         total += bytes;
         lastUse = Math.max(lastUse, usedAt);
       }
-    }, logFailure)
-    .then(() => {
-      isReady = true;
-    });
+    }, logFailure);
 
   return {
     owner,
     ready,
-    isReady: () => isReady,
     get(key) {
       const entry = entries.get(key);
       if (entry === undefined) return undefined;
-      return (entry.value ??= jsonToConvex(JSON.parse(entry.json!)));
+      if (entry.json === null) return entry.value;
+      return (entry.value ??= jsonToConvex(JSON.parse(entry.json)));
     },
     put(key, value) {
       if (isClosed) return;
@@ -179,8 +172,8 @@ export function openDeviceCache(session: string): DeviceCache {
   return (current = createDeviceCache(owner, storage));
 }
 
-/** Delete everything kept, whoever's it is, and keep nothing more from this page. */
+/** Delete everything kept, whoever's it is, and keep nothing more from this page. Never rejects. */
 export async function wipeDeviceCache(): Promise<void> {
   current?.close();
-  await storage.clear();
+  await storage.clear().catch((error: unknown) => console.error("이 기기에 남은 내용을 지우지 못했습니다:", error));
 }

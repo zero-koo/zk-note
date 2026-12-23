@@ -43,7 +43,7 @@ import {
 } from "~/components/layout/ui";
 import { useNoteExport } from "~/components/editor/use-note-export";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
-import { EditLock, useEditLock } from "~/lib/connection";
+import { EditLock, useEditLock, useIsEditLocked } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { LoadingText } from "~/components/layout/LoadingText";
 import { SectionHeader } from "./SectionHeader";
@@ -459,10 +459,10 @@ function Row({
   active?: boolean;
   children: ReactNode;
 }): ReactElement {
-  const lock = useEditLock();
+  const isLocked = useIsEditLocked();
   return (
     <div
-      draggable={!lock.disabled}
+      draggable={!isLocked}
       onDragStart={(e) => {
         e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(item));
         e.dataTransfer.effectAllowed = "move";
@@ -505,7 +505,7 @@ function IconButton({
       disabled={disabled}
       onClick={onClick}
       {...lock}
-      className={`${ICON_BUTTON_SM} disabled:opacity-50`}
+      className={`${ICON_BUTTON_SM} not-data-locked:disabled:opacity-50`}
     >
       <Icon name={icon} size={14} />
     </button>

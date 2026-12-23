@@ -68,6 +68,8 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await expect(page.getByLabel("노트 제목")).toHaveAttribute("readonly");
     await expect(page.getByText("읽기 전용 — 연결되면 고칠 수 있습니다")).toBeVisible();
     await expect(page.getByTitle(LOCKED).and(page.getByLabel("새 노트", { exact: true }))).toBeDisabled();
+    await page.getByLabel("노트 메뉴").click();
+    await expect(page.getByRole("menuitem", { name: "마크다운으로 내보내기" })).toBeDisabled();
 
     await page.goto(project);
     await expect(page.getByRole("checkbox", { name: "짐 싸기" })).toBeDisabled();
@@ -95,6 +97,33 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await write(page, ", 이어 쓴 글");
     await expect(body(other)).toHaveText("보던 글, 다른 기기가 더 쓴 글, 이어 쓴 글");
     await expect(page.getByText("충돌 사본")).toHaveCount(0);
+  });
+
+  test("서버에 가지 못한 변경을 서버에 있는 것처럼 보이지 않는다", async ({ page, user, network }) => {
+    await signIn(page, user);
+    await page.goto("/projects");
+    await page.getByLabel("새 프로젝트 이름").fill("이사");
+    await page.getByRole("button", { name: "만들기", exact: true }).click();
+    await page.getByRole("link", { name: "이사" }).click();
+    await page.getByLabel("새 태스크").fill("짐 싸기");
+    await page.keyboard.press("Enter");
+    await page.getByRole("link", { name: "짐 싸기 열기" }).click();
+    const status = page.getByLabel("상태 바꾸기");
+    await expect(status).toContainText("할 일");
+    await untilKept(page, "tasks:get", "짐 싸기");
+
+    await network.cutBackend();
+    await status.click();
+    await page.getByRole("menuitemradio", { name: "진행 중" }).click();
+    await expect(status).toContainText("진행 중");
+    // Longer than results are gathered before they are written.
+    await page.waitForTimeout(500);
+
+    const again = await page.context().newPage();
+    await again.goto(page.url());
+    await page.close();
+    await expect(notice(again)).toBeVisible();
+    await expect(again.getByLabel("상태 바꾸기")).toContainText("할 일");
   });
 
   test("열어 본 적 없는 화면은 연결되면 보인다고 알린다", async ({ page, user, network }) => {

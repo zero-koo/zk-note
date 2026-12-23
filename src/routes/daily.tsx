@@ -28,6 +28,7 @@ export function DailyPage(): ReactElement {
   const [made, setMade] = useState<Id<"notes"> | null>(null);
   const [failed, setFailed] = useState(false);
   const noteId = listed ?? made;
+  // Without waiting for the list: asked for a day that has a 노트, the server answers with that one.
   const mustMake = noteId === null && isConfirmed;
 
   useEffect(() => {

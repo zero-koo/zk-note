@@ -26,10 +26,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { EditLock, useConnection } from "~/lib/connection";
+import { useConnection, useEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { withShownTasks } from "~/lib/editor/task-refs";
@@ -44,6 +44,7 @@ import {
 import { BODY_MAX_BYTES, docBytes, type DocNode } from "../../../convex/noteDoc";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { AttachmentView } from "./AttachmentView";
+import { EditorBody, useUnlockOnce } from "./EditorBody";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { SlashMenu, createSlashMenu } from "./SlashMenu";
 import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
@@ -134,6 +135,7 @@ function LoadedNoteEditor({
   const createAttachment = useMutation(api.attachments.create);
   const [isLocked, setIsLocked] = useState(!isLive);
   const { isOffline } = useConnection();
+  const lock = useEditLock(isLocked);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const noteExport = useNoteExport();
   const [exportFailed, setExportFailed] = useState(false);
@@ -282,13 +284,7 @@ function LoadedNoteEditor({
     };
   }, [editor, body, status]);
 
-  // After the effect above has taken in a newer body. That can bring other
-  // 태스크, whose answer renders this again.
-  useEffect(() => {
-    if (!editor || !isLocked || !isLive || !hasLiveTasks()) return;
-    editor.setEditable(true, false);
-    setIsLocked(false);
-  });
+  useUnlockOnce(editor, isLocked, () => isLive && hasLiveTasks(), () => setIsLocked(false));
 
   const targets = useQuery(
     api.notes.linkTargets,
@@ -374,7 +370,12 @@ function LoadedNoteEditor({
             <Icon name="more" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={!editor || noteExport.exporting} onClick={() => void onExport()}>
+            <DropdownMenuItem
+              disabled={!editor || noteExport.exporting}
+              onClick={() => void onExport()}
+              // It asks the server for what the ids in the body stand for.
+              {...lock}
+            >
               <Icon name="download" size={14} className="text-muted" />
               마크다운으로 내보내기
             </DropdownMenuItem>
@@ -400,9 +401,7 @@ function LoadedNoteEditor({
         </p>
       )}
       <NoteLinksContext.Provider value={links}>
-        <EditLock on={isLocked}>
-          <EditorContent editor={editor} data-read-only={isLocked && isOffline ? "" : undefined} />
-        </EditLock>
+        <EditorBody editor={editor} isLocked={isLocked} />
       </NoteLinksContext.Provider>
       <LinkPicker bridge={picker} />
       <SlashMenu bridge={slash} />

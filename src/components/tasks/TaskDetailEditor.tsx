@@ -5,11 +5,11 @@
  */
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
-import { EditLock, useConnection, useEditLock } from "~/lib/connection";
+import { useIsEditLocked } from "~/lib/connection";
 import { newRun, type DetailRun } from "~/lib/drafts/book";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
@@ -19,15 +19,15 @@ import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
 import { useDetailChanges, useDrafts, useSendTask } from "../drafts/DraftsProvider";
 import { AttachmentView } from "../editor/AttachmentView";
+import { EditorBody, useUnlockOnce } from "../editor/EditorBody";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
 
 export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement {
-  const { disabled: isOld = false } = useEditLock();
-  const { isOffline } = useConnection();
-  const [isLocked, setIsLocked] = useState<boolean>(isOld);
+  const isOld = useIsEditLocked();
+  const [isLocked, setIsLocked] = useState(isOld);
   const [extensions] = useState(() => [
     ...noteExtensions({ attachments: { nodeView: ReactNodeViewRenderer(AttachmentView) } }),
     TaskFold,
@@ -46,20 +46,11 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
 
   const hasLiveTasks = useTaskSync(editor, task.linkedNoteId, isLocked);
   useDetailSync(editor, task, isLocked);
-
-  // After the effect above has shown the detail. That can bring other 태스크,
-  // whose answer renders this again.
-  useEffect(() => {
-    if (!editor || !isLocked || isOld || !hasLiveTasks()) return;
-    editor.setEditable(true, false);
-    setIsLocked(false);
-  });
+  useUnlockOnce(editor, isLocked, () => !isOld && hasLiveTasks(), () => setIsLocked(false));
 
   return (
     <>
-      <EditLock on={isLocked}>
-        <EditorContent editor={editor} data-read-only={isLocked && isOffline ? "" : undefined} />
-      </EditLock>
+      <EditorBody editor={editor} isLocked={isLocked} />
       <CheckboxStatusMenu editor={editor} />
     </>
   );

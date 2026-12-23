@@ -78,21 +78,24 @@ export function EditLock({ on, children }: { on: boolean; children: ReactNode })
   return <EditLockContext.Provider value={outer || on}>{children}</EditLockContext.Provider>;
 }
 
-export const LOCKED_HINT = "연결되면 할 수 있습니다";
+const LOCKED_HINT = "연결되면 할 수 있습니다";
 
-export interface EditLockProps {
+interface EditLockProps {
   disabled?: true;
   title?: string;
-  "data-locked"?: "";
+  /** "waiting" looks as usual: a normal start unlocks before anyone could press. */
+  "data-locked"?: "waiting" | "offline";
 }
 
-/**
- * Props for a control that edits, spread after its own. They look locked only
- * once offline: a normal start unlocks before anyone could press.
- */
-export function useEditLock(): EditLockProps {
-  const { isConfirmed, isOffline } = useConnection();
-  const isLocked = useContext(EditLockContext) || !isConfirmed;
-  if (!isLocked) return {};
-  return { disabled: true, title: LOCKED_HINT, ...(isOffline && { "data-locked": "" }) };
+/** @param isOld  The value edited is what this device kept, where no `<EditLock>` above says so. */
+export function useIsEditLocked(isOld = false): boolean {
+  const { isConfirmed } = useConnection();
+  return useContext(EditLockContext) || !isConfirmed || isOld;
+}
+
+/** Props for a control that edits, spread after its own. */
+export function useEditLock(isOld = false): EditLockProps {
+  const { isOffline } = useConnection();
+  if (!useIsEditLocked(isOld)) return {};
+  return { disabled: true, title: LOCKED_HINT, "data-locked": isOffline ? "offline" : "waiting" };
 }

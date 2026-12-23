@@ -2188,6 +2188,7 @@ describe("a 노트 opened from what this device kept", () => {
     vi.mocked(useQuery).mockReturnValue(undefined);
     vi.mocked(useConvex).mockReturnValue({
       watchQuery: () => ({ onUpdate: () => () => {}, localQueryResult: () => undefined }),
+      connectionState: () => ({ inflightMutations: 0 }),
     } as never);
     const ui = () => (
       <QueryCacheProvider device={device}>
@@ -2260,6 +2261,20 @@ describe("a 노트 opened from what this device kept", () => {
     expect(editor.getText()).not.toContain("옛");
     await act(() => vi.advanceTimersByTimeAsync(1_000));
     for (const sent of [saveBody, renameTask, saveDetail, setTaskStatus, createTask]) expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("makes no new 태스크 of one the device kept and the server has purged", async () => {
+    const body = h.tasks(h.task("", { id: "abc123" }));
+    const kept: Served = { note: metadata("회의"), body: note(body).body };
+    const { answer } = openKept(kept, { abc123: { title: "버린 일", status: "todo", detail: detailOf("버린 상세") } });
+    const editor = await editorInstance();
+    expect(editor.getText()).toContain("버린 일");
+
+    answer(kept, { tasks: {} });
+    expect(editor.isEditable).toBe(true);
+    expect(editor.getText()).not.toContain("버린");
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    for (const sent of [createTask, saveBody]) expect(sent).not.toHaveBeenCalled();
   });
 
   it("waits for 태스크 only the server's body has", async () => {

@@ -37,7 +37,7 @@ export interface MenuProject {
   archived: boolean;
 }
 
-const DANGER_BUTTON = `h-[30px] shrink-0 rounded-md border border-danger px-[12px] text-[13px] font-semibold text-danger hover:bg-hover disabled:opacity-50 ${FOCUS_RING}`;
+const DANGER_BUTTON = `h-[30px] shrink-0 rounded-md border border-danger px-[12px] text-[13px] font-semibold text-danger hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`;
 
 export function ProjectMenu({
   project,
@@ -171,11 +171,13 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
       <AlertDialogDescription>
         {!contents ? (
           <LoadingText />
-        ) : contents.tooMany
-            ? `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 태스크를 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`
-            : holds
-              ? `태스크 ${contents.tasks}개가 남아 있습니다. 어떻게 할지 고르세요. 프로젝트를 지우는 것은 되돌릴 수 없습니다.`
-              : "남은 태스크가 없습니다. 프로젝트를 지우는 것은 되돌릴 수 없습니다."}
+        ) : contents.tooMany ? (
+          `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 태스크를 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`
+        ) : holds ? (
+          `태스크 ${contents.tasks}개가 남아 있습니다. 어떻게 할지 고르세요. 프로젝트를 지우는 것은 되돌릴 수 없습니다.`
+        ) : (
+          "남은 태스크가 없습니다. 프로젝트를 지우는 것은 되돌릴 수 없습니다."
+        )}
       </AlertDialogDescription>
       {!!contents && !contents.tooMany && contents.stranded > 0 && (
         <p className="mt-[8px] text-[13px] text-muted">

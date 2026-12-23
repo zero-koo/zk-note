@@ -5,16 +5,16 @@
 import type { ReactElement } from "react";
 import { api } from "../../../convex/_generated/api";
 import { useEditLock } from "~/lib/connection";
-import { useQuery } from "~/lib/query-cache";
+import { useQueryResult } from "~/lib/query-cache";
 import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING } from "../layout/ui";
 import { StatusBox } from "./StatusMenu";
 import { daysLeft, useRestoreTask } from "./trash";
 
 export function TrashList(): ReactElement {
-  const tasks = useQuery(api.tasks.trashed, {});
+  const { value: tasks, isFromDevice } = useQueryResult(api.tasks.trashed, {});
   const restore = useRestoreTask();
-  const lock = useEditLock();
+  const lock = useEditLock(isFromDevice);
   const now = Date.now();
 
   return (
