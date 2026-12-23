@@ -6,10 +6,16 @@ import { body, onAnotherDevice, openNewNote, write } from "./notes";
 import { accountRow, chooseLogout, loginButton, signIn, unsentDialog as dialog, type User } from "./sign-in";
 
 test.describe("앱을 껐다 켜도 로그인이 남는다", () => {
+  /** What this device kept shows without the server, but takes edits only once the server has accepted the session. */
+  async function expectSignedIn(page: Page, user: User): Promise<void> {
+    await expect(accountRow(page)).toContainText(user.name);
+    await expect(body(page)).toHaveAttribute("contenteditable", "true");
+  }
+
   test("새로고침해도 남는다", async ({ page, user }) => {
     await signIn(page, user);
     await page.reload();
-    await expect(accountRow(page)).toContainText(user.name);
+    await expectSignedIn(page, user);
   });
 
   test("브라우저를 끄고 토큰이 만료된 뒤 다시 열어도 남는다", async ({ playwright, user }, testInfo) => {
@@ -25,7 +31,7 @@ test.describe("앱을 껐다 켜도 로그인이 남는다", () => {
     network.expireNextTokens(1);
     const reopened = await second.newPage();
     await reopened.goto("/");
-    await expect(accountRow(reopened)).toContainText(user.name);
+    await expectSignedIn(reopened, user);
     expect(network.refusedTokens).toBe(1);
     await second.close();
   });
