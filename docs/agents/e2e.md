@@ -29,6 +29,7 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 | `network.failRefreshes()` / `allowRefreshes()` | 소켓은 붙는데 토큰을 새로 받는 요청만 실패한다 |
 | `chooseLogout(page)`, `unsentDialog(page)` | 로그아웃을 고르고, 못 보낸 편집을 묻는 창을 찾는다 |
 | `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다 |
+| `network.holdAnswersOnceAsked(query)` | 브라우저가 그 쿼리를 물은 때부터 서버의 답을 붙잡는다. 그 전의 답은 그대로 간다. 붙잡기 시작했는지는 `isHoldingAnswers`, 보내기는 `releaseAnswers()` |
 | `openNewNote`, `write`, `body` | 노트를 열고 쓴다 |
 | `compose(ime, text)` | CDP 로 한글을 조합하는 중인 상태를 만든다 |
 | `untilKept(page, query, text)` | 쿼리의 결과가 이 기기에 남기를 기다린다 |
