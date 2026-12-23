@@ -463,6 +463,34 @@ describe("<TaskList />", () => {
       expect(editor.getText()).toBe("빵");
     });
 
+    it("does not refuse an edit made on the same text when only its version moved", async () => {
+      const { rerender } = render(<TaskList />);
+      const editor = await openDetail("장보기");
+      write(editor, " 두 통");
+      savedElsewhere("우유", 6);
+      rerender(<TaskList />);
+      await pause();
+
+      expect(sent()[0]).toMatchObject({ baseVersion: 6, detail: detailOf("우유 두 통") });
+    });
+
+    it("shows the other device's text in a detail reopened before the refusal", async () => {
+      const { rerender } = render(<TaskList />);
+      let refuse!: () => void;
+      saveDetail.mockReturnValue(
+        new Promise((resolve) => (refuse = () => resolve({ status: "conflict", copyId: "copy1" }))),
+      );
+      write(await openDetail("장보기"), " 두 통");
+      fireEvent.click(screen.getByRole("button", { name: "장보기 상세" }));
+      const again = await openDetail("장보기");
+      savedElsewhere("빵", 5);
+      rerender(<TaskList />);
+      expect(again.getText()).toBe("우유 두 통");
+
+      await act(async () => refuse());
+      expect(again.getText()).toBe("빵");
+    });
+
     it("starts from the other device's text for the next edit", async () => {
       const { rerender } = render(<TaskList />);
       const editor = await openDetail("장보기");
@@ -477,6 +505,57 @@ describe("<TaskList />", () => {
 
       expect(sent()[1]).toMatchObject({ baseVersion: 5, detail: detailOf("빵과 잼") });
       expect(sent()[1].saveKey).not.toBe(sent()[0].saveKey);
+    });
+  });
+
+  describe("a detail open in two views at once", () => {
+    const openTwice = async () => {
+      render(
+        <>
+          <TaskList />
+          <TaskList />
+        </>,
+      );
+      for (const button of screen.getAllByRole("button", { name: "장보기 상세" })) fireEvent.click(button);
+      const views = await screen.findAllByLabelText("장보기 상세", { selector: "[contenteditable]" });
+      return views.map((el) => (el as unknown as { editor: Editor }).editor);
+    };
+    const type = (editor: Editor, text: string) =>
+      act(() => {
+        editor.chain().insertContentAt(editor.state.doc.content.size - 1, text).run();
+      });
+    const pause = () => act(() => vi.advanceTimersByTimeAsync(500));
+
+    beforeEach(() => {
+      shoppingVersion = 4;
+      saveDetail.mockReturnValue(new Promise(() => {}));
+    });
+
+    it("shows in one what was written in the other before it is saved", async () => {
+      const [a, b] = await openTwice();
+      type(a, " 가");
+      await pause();
+      expect(b.getText()).toBe("우유 가");
+      type(b, " 나");
+      await pause();
+
+      expect(a.getText()).toBe("우유 가 나");
+      expect(saveDetail).toHaveBeenCalledTimes(2);
+    });
+
+    it("sends edits made in both before either was seen as separate runs, so neither overwrites the other", async () => {
+      const [a, b] = await openTwice();
+      type(a, " 가");
+      await pause();
+      type(a, " 나");
+      type(b, " 다");
+      await pause();
+
+      const calls = saveDetail.mock.calls.map(([args]) => args);
+      expect(calls.map((c) => c.detail).slice(1)).toEqual([detailOf("우유 가 나"), detailOf("우유 가 다")]);
+      expect(calls[1].saveKey).toBe(calls[0].saveKey);
+      expect(calls[2].saveKey).not.toBe(calls[0].saveKey);
+      expect(calls[2].baseVersion).toBe(4);
     });
   });
 

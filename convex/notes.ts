@@ -6,7 +6,7 @@
 // — the 폴더 a note belongs to, and the 노트 it links to.
 //
 // A 노트's body lives in `noteBodies`, one ProseMirror JSON document per
-// 노트, written only through `saveBody` (ADR-0014). Everything else here
+// 노트, written only through `saveBody` and `saveConflictCopy` (ADR-0014). Everything else here
 // works on the metadata in `notes` and never reads a body.
 
 import { v } from "convex/values";

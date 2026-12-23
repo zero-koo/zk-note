@@ -1383,8 +1383,14 @@ describe("태스크", () => {
   });
 
   it("carries detail written under one copy to the 태스크 and to the other copy", async () => {
+    const tasks = { abc123: { title: "장보기", status: "todo" as const, detail: "" } };
     serve(note(h.tasks(h.task("장보기", { id: "abc123" })) + "<p>사이</p>" + h.tasks(h.task("장보기", { id: "abc123" }))), {
-      tasks: { abc123: { title: "장보기", status: "todo", detail: "" } },
+      tasks,
+    });
+    // The 태스크 shows a save before the save is answered, as with Convex.
+    saveDetail.mockImplementation(async ({ detail }) => {
+      tasks.abc123.detail = detail;
+      return { status: "saved" };
     });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
@@ -1459,6 +1465,44 @@ describe("태스크", () => {
 
     await act(async () => refuse());
     expect(toMarkdown(editor.getJSON())).toMatch(/- \[ \] 장보기\n\n\s+빵/);
+  });
+
+  it("sends what was typed while a save was out in the same run", async () => {
+    const body = note(h.tasks(h.task("장보기", { id: "abc123" })));
+    const holding = (text: string, detailVersion: number): Backend => ({
+      tasks: { abc123: { title: "장보기", status: "todo", detail: detailOf(text), detailVersion } },
+    });
+    serve(body, holding("우유", 4));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    saveDetail.mockReturnValue(new Promise(() => {}));
+    const type = async (after: string, text: string) => {
+      act(() => {
+        editor.chain().setTextSelection(endOf(editor, after)).insertContent(text).run();
+      });
+      await act(() => vi.advanceTimersByTimeAsync(500));
+    };
+    await type("우유", " 두 통");
+    serve(body, holding("빵", 5));
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await type("우유 두 통", "과 치즈");
+
+    const [first, second] = saveDetail.mock.calls.map(([args]) => args);
+    expect(second).toEqual({ ...first, detail: detailOf("우유 두 통과 치즈") });
+    expect(second.baseVersion).toBe(4);
+  });
+
+  it("does not send a refused detail again and again", async () => {
+    serve(snapshotNote(h.tasks(h.task("장보기", { id: "abc123" }, "<p>예전 메모</p>"))));
+    saveDetail.mockRejectedValue(new Error("refused"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+
+    expect(saveDetail).toHaveBeenCalledTimes(1);
+    expect(toMarkdown(editor.getJSON())).toContain("예전 메모");
   });
 
   it("keeps what was under a checkbox when its 태스크 has no detail yet", async () => {

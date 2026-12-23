@@ -12,9 +12,12 @@
 
 import type { DetailEdit, DraftBook, NoteDraft, TaskFields } from "./book";
 
+/** What a save made on a base version came to. */
+type SaveResult = { status: "saved" } | { status: "conflict"; copyId: string };
+
 export interface TaskMutations {
   update(args: { taskId: string; title: string }): Promise<unknown>;
-  saveDetail(args: { taskId: string } & DetailEdit): Promise<{ status: "saved" } | { status: "conflict"; copyId: string }>;
+  saveDetail(args: { taskId: string } & DetailEdit): Promise<SaveResult>;
   updateStatus(args: { taskId: string; status: "todo" | "done" }): Promise<unknown>;
 }
 
@@ -25,7 +28,7 @@ export interface NoteMutations {
     baseVersion: number;
     doc: string;
     saveKey: string;
-  }): Promise<{ status: "saved" } | { status: "conflict"; copyId: string }>;
+  }): Promise<SaveResult>;
 }
 
 /** Returns the 충돌 사본 the detail went into, if it went into one. */

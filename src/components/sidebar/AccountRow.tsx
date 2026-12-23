@@ -33,12 +33,22 @@ export function AccountRow(): ReactElement {
   const convex = useConvex();
   const [asking, setAsking] = useState(false);
 
+  // Convex holds what is not a draft: a new 태스크, a status, a comment.
+  const hasUnsent = () => drafts.hasUnsent() || convex.connectionState().inflightMutations > 0;
+  const isConnected = () => convex.connectionState().isWebSocketConnected;
+
   const askOrSignOut = async () => {
-    if (convex.connectionState().isWebSocketConnected) {
-      await Promise.race([drafts.sent(), new Promise((resolve) => setTimeout(resolve, SEND_WAIT_MS))]);
+    const giveUpAt = Date.now() + SEND_WAIT_MS;
+    while (hasUnsent() && isConnected() && Date.now() < giveUpAt) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    if (drafts.hasUnsent()) setAsking(true);
+    if (hasUnsent()) setAsking(true);
     else await signOut();
+  };
+
+  const discardAndSignOut = async () => {
+    await drafts.discard();
+    await signOut({ tellServer: isConnected() });
   };
 
   const name = currentUser?.name ?? currentUser?.email ?? "";
@@ -74,7 +84,7 @@ export function AccountRow(): ReactElement {
         open={asking}
         onClose={() => setAsking(false)}
         onKeep={() => void signOut()}
-        onDiscard={() => void drafts.discard().then(signOut)}
+        onDiscard={discardAndSignOut}
       />
     </div>
   );

@@ -66,13 +66,16 @@ export interface DraftBook {
   settleTask(taskId: string, fields: TaskFields): void;
   /** The 태스크's detail while its send is not over. */
   unsentDetail(taskId: string): DetailEdit | undefined;
+  /** Call `listener` whenever some `unsentDetail` changes. Returns a function that stops it. */
+  onDetailChange(listener: () => void): () => void;
   /** Whether any edit here has not reached the backend. */
   hasUnsent(): boolean;
-  /** Resolves once `hasUnsent()` is false. */
-  sent(): Promise<void>;
   /** Resolves once every write made so far is on disk. */
   idle(): Promise<void>;
-  /** Delete every draft of this 사용자 on this device. The book keeps nothing written after. */
+  /**
+   * Delete every draft of this 사용자 on this device. The book keeps nothing
+   * written after, unless deleting fails, which rejects.
+   */
   discard(): Promise<void>;
 }
 
@@ -103,12 +106,8 @@ export function createDraftBook(
   }
 
   const hasUnsent = () => notes.size > 0 || tasks.size > 0;
-  let waiting: (() => void)[] = [];
-  const tellIfSent = () => {
-    if (hasUnsent()) return;
-    for (const resolve of waiting) resolve();
-    waiting = [];
-  };
+  const detailListeners = new Set<() => void>();
+  const tellDetailChanged = () => detailListeners.forEach((listener) => listener());
   let discarded = false;
 
   /** Per key: the newest value not yet written (null deletes), and the write in flight. */
@@ -142,7 +141,6 @@ export function createDraftBook(
     } else {
       tasks.delete(taskId);
       write(taskKey(taskId), null);
-      tellIfSent();
     }
   };
 
@@ -161,11 +159,11 @@ export function createDraftBook(
     dropNote(saveKey) {
       notes.delete(saveKey);
       write(noteKey(saveKey), null);
-      tellIfSent();
     },
     changeTask(taskId, fields) {
       tasks.set(taskId, { ...tasks.get(taskId), kind: "task", taskId, ...defined(fields) });
       writeTask(taskId);
+      if (fields.detail !== undefined) tellDetailChanged();
     },
     settleTask(taskId, fields) {
       const draft = tasks.get(taskId);
@@ -174,22 +172,23 @@ export function createDraftBook(
         if (fields[f] !== undefined && draft[f] === fields[f]) delete draft[f];
       }
       writeTask(taskId);
+      if (fields.detail !== undefined) tellDetailChanged();
     },
     unsentDetail: (taskId) => tasks.get(taskId)?.detail,
+    onDetailChange(listener) {
+      detailListeners.add(listener);
+      return () => detailListeners.delete(listener);
+    },
     hasUnsent,
-    sent: () =>
-      new Promise((resolve) => {
-        waiting.push(resolve);
-        tellIfSent();
-      }),
     idle,
     async discard() {
       discarded = true;
-      await idle();
       try {
+        await idle();
         for (const [key] of await storage.list(userId)) await storage.remove(userId, key);
       } catch (error) {
-        console.error("임시 저장한 편집을 지우지 못했습니다:", error);
+        discarded = false;
+        throw error;
       }
     },
   };

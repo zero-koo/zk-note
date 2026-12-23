@@ -11,13 +11,13 @@
  * A change sent to a 태스크 is kept as a draft until it lands (ADR-0015).
  */
 
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import { detailCodec } from "~/lib/editor/task-detail";
-import { useDrafts, useSendTask } from "../drafts/DraftsProvider";
+import { useDetailChanges, useDrafts, useSendTask } from "../drafts/DraftsProvider";
 import { newRun, type DetailRun } from "~/lib/drafts/book";
 import { showFolded } from "~/lib/editor/task-fold";
 import { showTaskStates } from "~/lib/editor/task-status";
@@ -25,8 +25,10 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { useQuery } from "~/lib/query-cache";
 import {
   checkboxes,
+  nextRun,
   planTaskSync,
   settle as settleValue,
+  side,
   taskIds,
   type Agreed,
   type Side,
@@ -48,6 +50,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   const updateTask = useMutation(api.tasks.update);
   const drafts = useDrafts();
   const sendTask = useSendTask();
+  const detailChanges = useDetailChanges();
   const remove = useMutation(api.tasks.remove);
 
   // Serialized so an edit that keeps the same ids does not restart the query.
@@ -75,11 +78,8 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   );
 
   const agreed = useRef(new Map<string, Agreed>());
-  // Per 태스크, the run of edits made to its detail here belongs to. A new one
-  // starts whenever this 노트 and the 태스크 agree on the detail.
+  // Per 태스크, the run the next edit of its detail here belongs to.
   const runs = useRef(new Map<string, DetailRun>());
-  // Counts the details whose send is over. The next plan then sees the 태스크 as it is without them.
-  const [sendsOver, countSend] = useReducer((n: number) => n + 1, 0);
   // Set when the 노트 closes. TipTap destroys the editor a moment later, so
   // `isDestroyed` alone would let a late answer edit a 노트 that is no longer
   // being saved.
@@ -89,19 +89,24 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   const sync = useRef((_editor: Editor, _closing = false) => {});
   sync.current = (editor, closing) => {
     const codec = detailCodec(editor);
-    // A detail not sent yet stands for the 태스크's, which is still the old
-    // one: an edit made on that would come from a stale base.
+    // A detail not sent yet, from this view or another, stands for the
+    // 태스크's, which is still the old one.
     const current = new Map(known);
     for (const [id, task] of known) {
       const unsent = task && drafts.unsentDetail(task.id);
       if (unsent) current.set(id, { ...task, detail: codec.write(codec.read(unsent.detail)) });
     }
     const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), current, agreed.current);
-    agreed.current = plan.agreed;
     for (const [id, { server, doc }] of plan.agreed) {
-      if (server.detail !== doc.detail && runs.current.has(id)) continue;
-      runs.current.set(id, drafts.unsentDetail(id) ?? newRun(known.get(id)?.detailVersion));
+      const last = agreed.current.get(id);
+      const run = runs.current.get(id);
+      const held = drafts.unsentDetail(id) ?? newRun(known.get(id)?.detailVersion);
+      runs.current.set(
+        id,
+        nextRun(last && run ? { ...side(last, "detail"), run } : null, server.detail, doc.detail, held),
+      );
     }
+    agreed.current = plan.agreed;
 
     // A sent change that fails leaves the 태스크 as it was. Forgetting what
     // this 노트 settled on makes the next plan show the 태스크 again.
@@ -149,20 +154,12 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
           break;
         }
         case "setDetail": {
-          const { baseVersion, saveKey } = runs.current.get(step.taskId)!;
-          sendTask(step.taskId, { detail: { detail: step.detail, baseVersion, saveKey } })
-            .then(
-              (copyId) => {
-                // What was sent is in the 사본. Taken as what the 태스크 held, so that
-                // the 태스크 is shown again, once anything typed since is sent there too.
-                const last = agreed.current.get(step.taskId);
-                if (copyId !== null && last) last.server = { ...last.server, detail: last.doc.detail };
-              },
-              () => {
-                agreed.current.delete(step.taskId);
-              },
-            )
-            .finally(countSend);
+          // What is sent counts as seen: refused, it gives way to what the 태스크 holds.
+          const settled = agreed.current.get(step.taskId)!;
+          settled.server = { ...settled.server, detail: step.detail };
+          sendTask(step.taskId, { detail: { detail: step.detail, ...runs.current.get(step.taskId)! } }).catch(
+            (error: unknown) => console.error("태스크 상세를 저장하지 못했습니다:", error),
+          );
           break;
         }
         case "create": {
@@ -222,7 +219,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
-  }, [editor, known, sendsOver]);
+  }, [editor, known, detailChanges]);
 
   useEffect(() => {
     if (!editor) return;

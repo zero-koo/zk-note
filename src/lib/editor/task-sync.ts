@@ -27,6 +27,7 @@
 
 import type { Fragment, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { newRun, type DetailRun } from "../drafts/book";
 
 /** A 태스크 checkbox as the 노트 holds it. */
 export interface Checkbox {
@@ -205,7 +206,7 @@ export function planTaskSync(
     // A 태스크 in the 휴지통 is always seen as for the first time, so the
     // first plan after it is restored has no edit from before to send.
     const last = task.deleted ? undefined : agreed.get(task.id);
-    const server: TaskFace = { title: task.title, done: task.done, detail: task.detail ?? "" };
+    const server: TaskFace = { title: task.title, done: task.done, detail: task.detail ?? last?.doc.detail ?? "" };
     const shown: TaskFace = { ...server };
     if (last === undefined) {
       // A 태스크 whose detail was never set takes the 노트's: what is under
@@ -260,7 +261,7 @@ export function planTaskSync(
   return { steps, agreed: nextAgreed };
 }
 
-function side<K extends keyof TaskFace>(agreed: Agreed, key: K): Side<TaskFace[K]> {
+export function side<K extends keyof TaskFace>(agreed: Agreed, key: K): Side<TaskFace[K]> {
   return { server: agreed.server[key], doc: agreed.doc[key] };
 }
 
@@ -280,6 +281,25 @@ export interface Side<T> {
 export function settle<T>(edit: T | undefined, server: T, last: Side<T>): { shown: T; send: boolean } {
   if (edit !== undefined) return { shown: edit, send: edit !== server };
   return { shown: server === last.server ? last.doc : server, send: false };
+}
+
+/**
+ * The run the next edit of a detail belongs to. It is `held`, that of the
+ * detail the 태스크 holds now, when the view shows that detail or edited the
+ * same text. Otherwise the edit is late and stays in the run of what it was
+ * made on, so that the backend sees it is. `held` being that very run means
+ * another view on this device carried it on: the edit then goes on its own.
+ */
+export function nextRun(
+  last: (Side<string> & { run: DetailRun }) | null,
+  server: string,
+  shown: string,
+  held: DetailRun,
+): DetailRun {
+  if (!last || shown === server || server === last.server) {
+    return { baseVersion: held.baseVersion, saveKey: held.saveKey };
+  }
+  return held.saveKey === last.run.saveKey ? newRun(last.run.baseVersion) : last.run;
 }
 
 /** The ids the 노트's checkboxes carry, without repeats, in document order. */

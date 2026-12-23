@@ -24,11 +24,12 @@ vi.mock("convex/react", async (importOriginal) => ({
   useMutation: vi.fn(),
   useConvex: () => ({
     url: "http://127.0.0.1:1",
-    connectionState: () => ({ isWebSocketConnected: online }),
+    connectionState: () => ({ isWebSocketConnected: online, inflightMutations: queued }),
   }),
 }));
 
 let online = true;
+let queued = 0;
 
 const signOut = vi.fn();
 vi.mock("@convex-dev/auth/react", () => ({
@@ -83,6 +84,7 @@ beforeAll(async () => void (await getPlatform()));
 beforeEach(() => {
   pathname = "/notes/n-plan";
   online = true;
+  queued = 0;
   window.localStorage.clear();
   setViewportWidth(1440);
   vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) =>
@@ -331,8 +333,29 @@ describe("AppShell", () => {
       fireEvent.click(within(await dialog()).getByRole("button", { name: "버리고 로그아웃" }));
 
       await waitFor(() => expect(reload).toHaveBeenCalledOnce());
-      expect(signOut).toHaveBeenCalledOnce();
+      // Telling the server would give the connection time to come back and send the edit.
+      expect(signOut).not.toHaveBeenCalled();
       expect(await kept()).toEqual([]);
+    });
+
+    it("stays signed in and says so when the edit could not be deleted", async () => {
+      online = false;
+      book.putNote(EDIT);
+      await logOut();
+      storage.remove = () => Promise.reject(new Error("disk"));
+      fireEvent.click(within(await dialog()).getByRole("button", { name: "버리고 로그아웃" }));
+
+      expect((await screen.findByRole("alert")).textContent).toContain("로그아웃하지 않았습니다");
+      expect(reload).not.toHaveBeenCalled();
+      expect(await kept()).toEqual([EDIT]);
+    });
+
+    it("asks about a change that is no draft, such as a new 태스크", async () => {
+      online = false;
+      queued = 1;
+      await logOut();
+      expect(await dialog()).toBeTruthy();
+      expect(signOut).not.toHaveBeenCalled();
     });
 
     it("does not ask when connected and the edit lands while it waits", async () => {

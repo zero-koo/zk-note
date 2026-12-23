@@ -7,7 +7,7 @@
  * from an earlier run, and that of a 태스크's detail.
  */
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useReducer, useState, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
@@ -25,21 +25,30 @@ export function useDrafts(): DraftBook {
   return book;
 }
 
+/**
+ * A number that changes with the unsent details, whichever view they are
+ * from: a view showing a detail looks again when it does.
+ */
+export function useDetailChanges(): number {
+  const book = useDrafts();
+  const [changes, count] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => book.onDetailChange(count), [book]);
+  return changes;
+}
+
 const AnnounceCopyContext = createContext<(copyId: string) => void>(() => {});
 
 /**
  * Send changed 태스크 fields, kept as a draft until the send is over. A
- * detail that went into a 충돌 사본 is announced, and the answer carries the
- * 사본's id.
+ * detail that went into a 충돌 사본 is announced.
  */
-export function useSendTask(): (taskId: Id<"tasks">, fields: TaskFields) => Promise<string | null> {
+export function useSendTask(): (taskId: Id<"tasks">, fields: TaskFields) => Promise<void> {
   const book = useDrafts();
   const mutations = useTaskMutations();
   const announceCopy = useContext(AnnounceCopyContext);
   return async (taskId, fields) => {
     const copyId = await sendTaskFields(book, mutations, taskId, fields);
     if (copyId !== null) announceCopy(copyId);
-    return copyId;
   };
 }
 

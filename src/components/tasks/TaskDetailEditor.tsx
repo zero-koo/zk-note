@@ -3,7 +3,7 @@
  * the way a 노트 edits it, by the view rule of ADR-0012 (ADR-0013).
  */
 
-import { useEffect, useReducer, useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { api } from "../../../convex/_generated/api";
@@ -13,9 +13,9 @@ import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
-import { settle, type Side } from "~/lib/editor/task-sync";
+import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
-import { useDrafts, useSendTask } from "../drafts/DraftsProvider";
+import { useDetailChanges, useDrafts, useSendTask } from "../drafts/DraftsProvider";
 import { AttachmentView } from "../editor/AttachmentView";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
 
@@ -52,21 +52,17 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
 function useDetailSync(editor: Editor | null, { _id: taskId, detail, detailVersion }: Doc<"tasks">): void {
   const drafts = useDrafts();
   const sendTask = useSendTask();
-  // What this view last saw from the backend and last showed. Null until
-  // the first plan, and again after a failed send: the 태스크 then wins.
-  const last = useRef<Side<string> | null>(null);
-  // The run of edits made here belongs to. A new one starts whenever this
-  // view and the 태스크 agree.
-  const run = useRef<DetailRun>(newRun());
-  // Counts the sends that are over. The next plan then sees the 태스크 as it is without them.
-  const [sendsOver, countSend] = useReducer((n: number) => n + 1, 0);
+  const detailChanges = useDetailChanges();
+  // What this view last saw from the backend and last showed, and the run its
+  // next edit belongs to. Null until the first plan.
+  const last = useRef<(Side<string> & { run: DetailRun }) | null>(null);
 
   const sync = useRef((_editor: Editor, _closing = false) => {});
   sync.current = (editor, closing) => {
     const codec = detailCodec(editor);
     const doc = codec.write(editor.state.doc.content);
-    // A detail reopened before its save lands is still the old one, and an
-    // edit made on that would overwrite the save.
+    // A detail not sent yet, from this view or another, stands for the
+    // 태스크's, which is still the old one.
     const current = drafts.unsentDetail(taskId) ?? { detail: detail ?? "", ...newRun(detailVersion) };
     // Read and written back, so it compares with what the editor holds.
     const server = codec.write(codec.read(current.detail));
@@ -75,23 +71,14 @@ function useDetailSync(editor: Editor | null, { _id: taskId, detail, detailVersi
     const { shown, send } = prev
       ? settle(doc !== prev.doc ? doc : undefined, server, prev)
       : { shown: server, send: false };
-    last.current = { server, doc: shown };
-    if (shown === server) run.current = current;
+    const run = nextRun(prev, server, shown, current);
+    // What is sent counts as seen: refused, it gives way to what the 태스크 holds.
+    last.current = { server: shown, doc: shown, run };
 
     if (send) {
-      const { baseVersion, saveKey } = run.current;
-      sendTask(taskId, { detail: { detail: shown, baseVersion, saveKey } })
-        .then(
-          (copyId) => {
-            // What was sent is in the 사본. Taken as what the 태스크 held, so that
-            // the 태스크 is shown again, once anything typed since is sent there too.
-            if (copyId !== null && last.current) last.current.server = last.current.doc;
-          },
-          () => {
-            last.current = null;
-          },
-        )
-        .finally(countSend);
+      sendTask(taskId, { detail: { detail: shown, ...run } }).catch((error: unknown) =>
+        console.error("태스크 상세를 저장하지 못했습니다:", error),
+      );
     }
     if (shown !== doc && !closing && !editor.isDestroyed) {
       const { tr } = editor.state;
@@ -111,5 +98,5 @@ function useDetailSync(editor: Editor | null, { _id: taskId, detail, detailVersi
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
-  }, [editor, detail, sendsOver]);
+  }, [editor, detail, detailVersion, detailChanges]);
 }
