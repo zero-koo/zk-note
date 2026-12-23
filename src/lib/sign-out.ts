@@ -8,14 +8,16 @@
  *
  * The app then reloads, which also drops what the last 사용자 left in memory:
  * a refresh still under way would store their tokens again, and edits still
- * queued would be sent as the next 사용자. A mark in localStorage finishes
- * the logout on the next start if the app closes midway.
+ * queued would be sent as the next 사용자. A mark in localStorage has the
+ * next start drop the tokens again: that catches a refresh answered in
+ * between, and an app that closed midway. They are dropped here all the same,
+ * because offline on the web the page does not load again until later.
  */
 
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvex } from "convex/react";
 
-const MARK = "zk-note-signing-out";
+const SIGNING_OUT_KEY = "zk-note.signing-out";
 const SERVER_WAIT_MS = 3_000;
 
 /** @param beforeReload  What must be done before memory is dropped. */
@@ -23,21 +25,32 @@ export function useSignOut(beforeReload: () => Promise<void> = async () => {}): 
   const { signOut } = useAuthActions();
   const { url } = useConvex();
   return async () => {
-    localStorage.setItem(MARK, "1");
+    localStorage.setItem(SIGNING_OUT_KEY, "1");
     await Promise.race([signOut(), new Promise((resolve) => setTimeout(resolve, SERVER_WAIT_MS))]);
     await beforeReload();
     dropTokens(url);
-    // While refreshing, the auth library asks whether to leave the page.
-    window.addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true });
-    window.location.reload();
+    reload();
   };
+}
+
+function reload(): void {
+  // While refreshing, the auth library asks whether to leave the page.
+  window.addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true });
+  window.location.reload();
 }
 
 /** Finish a logout an earlier run began. Must run before anything reads the tokens. */
 export function finishSignOut(url: string): void {
-  if (localStorage.getItem(MARK) === null) return;
+  if (localStorage.getItem(SIGNING_OUT_KEY) === null) return;
   dropTokens(url);
-  localStorage.removeItem(MARK);
+  localStorage.removeItem(SIGNING_OUT_KEY);
+}
+
+/** Reload when another tab has finished a logout: a refresh under way here would store the tokens again. */
+export function followSignOut(): void {
+  window.addEventListener("storage", ({ key, newValue }) => {
+    if (key === SIGNING_OUT_KEY && newValue === null) reload();
+  });
 }
 
 /** The auth library has no way to drop its tokens but `signOut`, so this repeats how it names them. */

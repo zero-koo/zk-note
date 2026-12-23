@@ -8,11 +8,13 @@
  * library still holds the session, and signing in again changes nothing the
  * library would tell it about.
  *
- * Here a fetch that throws is tried again, and a client that gives up starts
- * over, until `clearAuth`. That is the auth library's word that the session
- * is over: it drops its tokens when the server refuses the session or the
- * 사용자 logs out. The waits grow, so a deployment that refuses every token
- * is not flooded.
+ * Here a fetch that throws is tried again, and authentication starts over
+ * before the client gives up, until `clearAuth`. That is the auth library's
+ * word that the session is over: it drops its tokens when the server refuses
+ * the session or the 사용자 logs out. The waits grow, so a deployment that
+ * refuses every token is not flooded. They fall where the client keeps its
+ * socket stopped: one that reconnected without a token would ask every query
+ * as a stranger, and have edits refused.
  */
 
 import { useSyncExternalStore } from "react";
@@ -32,12 +34,15 @@ export class SessionClient extends ConvexReactClient {
     const { signal } = this.#replaceAuth();
     const replaced = new Promise<null>((resolve) => signal.addEventListener("abort", () => resolve(null)));
     let restarts = 0;
+    /** The server refused the last token and has not accepted one since. */
+    let refused = false;
+    let refreshesSinceRefused = 0;
 
-    const fetchPatiently: SetAuth[0] = async (args) => {
-      if (restarts > 0 && !args.forceRefreshToken) await wait(restarts, signal);
+    const refresh = async () => {
+      if (restarts > 0) await wait(restarts, signal);
       for (let failures = 1; !signal.aborted; failures++) {
         try {
-          const token = await Promise.race([fetchToken(args), replaced]);
+          const token = await Promise.race([fetchToken({ forceRefreshToken: true }), replaced]);
           if (!signal.aborted) this.#setRetrying(restarts > 0);
           return token;
         } catch {
@@ -49,23 +54,36 @@ export class SessionClient extends ConvexReactClient {
       return null;
     };
 
-    const start = () =>
+    const start = () => {
       super.setAuth(
-        fetchPatiently,
+        async ({ forceRefreshToken }) => {
+          // With no token to reuse, the client refreshes and then opens a stopped socket.
+          if (!forceRefreshToken) return restarts > 0 ? null : fetchToken({ forceRefreshToken });
+          // The client gives up on the token after this one, with its socket open.
+          if (!refused || ++refreshesSinceRefused < 2) return refresh();
+          restart();
+          return null;
+        },
         (isAuthenticated) => {
           if (signal.aborted) return;
-          if (!isAuthenticated) {
-            restarts++;
-            this.#setRetrying(true);
-            start();
-            return;
-          }
+          if (!isAuthenticated) return restart();
           restarts = 0;
           this.#setRetrying(false);
           onChange?.(true);
         },
-        onRefreshChange,
+        (isRefreshing) => {
+          refused = isRefreshing;
+          refreshesSinceRefused = 0;
+          onRefreshChange?.(isRefreshing);
+        },
       );
+    };
+    const restart = () => {
+      restarts++;
+      this.#setRetrying(true);
+      super.clearAuth();
+      start();
+    };
     start();
   }
 
@@ -111,6 +129,7 @@ function wait(nth: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+// Tests mount the gate over a plain client, which never retries.
 const never = () => () => {};
 const no = () => false;
 

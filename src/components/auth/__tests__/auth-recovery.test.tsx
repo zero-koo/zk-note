@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { makeFunctionReference } from "convex/server";
 import { useAuthActions } from "@convex-dev/auth/react";
 
 vi.mock("../SignInScreen", () => ({
@@ -27,11 +28,10 @@ function fakeDeployment() {
     /** Answers to a refresh wait for `release`. */
     holdHttp: null as (() => void)[] | null,
     socketsOpenAfterMs: 0,
+    socketsDown: false,
     rejectsEveryToken: false,
     ended: new Set<string>(),
     refreshes: [] as number[],
-    /** Who the open socket is signed in as. */
-    user: null as string | null,
     dropSocket: () => {},
   };
   let issued = 0;
@@ -47,14 +47,37 @@ function fakeDeployment() {
     onmessage?: (event: { data: string }) => void;
     onclose?: (event: { code: number; reason: string }) => void;
     version = { querySet: 0, identity: 0, ts: 0 };
+    queries: number[] = [];
+    user: string | null = null;
     closed = false;
     constructor() {
-      server.user = null;
       server.dropSocket = () => {
         this.closed = true;
         this.onclose?.({ code: 1006, reason: "" });
       };
-      setTimeout(() => !this.closed && this.onopen?.(), server.socketsOpenAfterMs);
+      setTimeout(() => {
+        if (this.closed) return;
+        if (server.socketsDown) server.dropSocket();
+        else this.onopen?.();
+      }, server.socketsOpenAfterMs);
+    }
+    /** Every query is answered with who asked, `null` for nobody, as `auth.currentUser` is. */
+    transition(next: Partial<typeof this.version>) {
+      const start = this.version;
+      this.version = { ...start, ...next, ts: start.ts + 1 };
+      const wire = (v: typeof start) => ({ ...v, ts: encodeTs(v.ts) });
+      this.reply({
+        type: "Transition",
+        startVersion: wire(start),
+        endVersion: wire(this.version),
+        modifications: this.queries.map((queryId) => ({
+          type: "QueryUpdated",
+          queryId,
+          value: this.user,
+          logLines: [],
+          journal: null,
+        })),
+      });
     }
     reply(message: unknown) {
       setTimeout(() => !this.closed && this.onmessage?.({ data: JSON.stringify(message) }));
@@ -77,16 +100,15 @@ function fakeDeployment() {
           });
           return;
         }
-        server.user = claims?.sub ?? null;
-        const start = this.version;
-        this.version = { ...start, identity: message.baseVersion + 1, ts: start.ts + 1 };
-        const wire = (v: typeof start) => ({ ...v, ts: encodeTs(v.ts) });
-        this.reply({
-          type: "Transition",
-          startVersion: wire(start),
-          endVersion: wire(this.version),
-          modifications: [],
-        });
+        this.user = claims?.sub ?? null;
+        this.transition({ identity: message.baseVersion + 1 });
+      }
+      if (message.type === "ModifyQuerySet") {
+        for (const change of message.modifications) {
+          this.queries = this.queries.filter((id) => id !== change.queryId);
+          if (change.type === "Add") this.queries.push(change.queryId);
+        }
+        this.transition({ querySet: message.newVersion });
       }
     }
     close() {
@@ -129,10 +151,22 @@ async function openApp() {
   vi.resetModules();
   const { ConvexClientProvider } = await import("~/lib/convex");
   const { AuthGate } = await import("../AuthGate");
+  const { useQuery } = await import("~/lib/query-cache");
+  /** Takes the app down when the server sees a stranger, as `DraftsProvider` does. */
+  function App() {
+    const user = useQuery(makeFunctionReference<"query", Record<string, never>, string | null>("auth:currentUser"), {});
+    if (!user) return <p>불러오는 중…</p>;
+    return (
+      <label>
+        {user}
+        <input />
+      </label>
+    );
+  }
   render(
     <ConvexClientProvider>
       <AuthGate>
-        <input aria-label="글" />
+        <App />
       </AuthGate>
     </ConvexClientProvider>,
   );
@@ -177,7 +211,19 @@ describe("staying signed in", () => {
     server.httpDown = false;
     await pass(20_000);
     expect(inApp()).toBe(true);
-    expect(server.user).toBe("alice");
+    expect(screen.queryByText("alice")).not.toBeNull();
+  });
+
+  it("does not sit out a long wait when the device says it is online again", async () => {
+    vi.setSystemTime(Date.now() + 2 * TOKEN_LIFE_MS);
+    server.httpDown = true;
+    await openApp();
+    await pass(5 * 60_000);
+
+    server.httpDown = false;
+    window.dispatchEvent(new Event("online"));
+    await pass(1_000);
+    expect(inApp()).toBe(true);
   });
 
   it("keeps the app and its text when tokens expire before the socket can use them", async () => {
@@ -194,8 +240,19 @@ describe("staying signed in", () => {
     server.socketsOpenAfterMs = 0;
     await pass(120_000);
 
-    expect(server.user).toBe("alice");
+    expect(screen.queryByText("alice")).not.toBeNull();
     expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("쓰던 글");
+  });
+
+  it("asks nothing as a stranger when the socket drops while it waits to try again", async () => {
+    await openApp();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "쓰던 글" } });
+    server.rejectsEveryToken = true;
+    for (let i = 0; i < 100; i++) {
+      act(server.dropSocket);
+      await pass(3_000);
+      expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("쓰던 글");
+    }
   });
 
   it("goes to the login screen when the server has ended the session", async () => {
@@ -213,10 +270,10 @@ describe("staying signed in", () => {
     await pass(TOKEN_LIFE_MS + 60_000);
 
     fireEvent.click(screen.getByRole("button", { name: "bob 으로 로그인" }));
-    await pass(1_000);
+    await pass(2_000);
     expect(inApp()).toBe(true);
     await pass(5 * 60_000);
-    expect(server.user).toBe("bob");
+    expect(screen.queryByText("bob")).not.toBeNull();
   });
 
   it("asks less and less often while the server refuses every token, and says so", async () => {
@@ -235,7 +292,7 @@ describe("staying signed in", () => {
     server.rejectsEveryToken = false;
     await pass(60_000);
     expect(screen.queryByRole("status")).toBeNull();
-    expect(server.user).toBe("alice");
+    expect(screen.queryByText("alice")).not.toBeNull();
   });
 });
 
@@ -265,6 +322,23 @@ describe("logging out while the session is being recovered", () => {
     expect(atLogin()).toBe(true);
   });
 
+  it("can be asked for when the app opens with no network at all", async () => {
+    server.httpDown = true;
+    server.socketsDown = true;
+    await openApp();
+    await pass(5_000);
+    fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+    await pass(5_000);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
+  });
+
+  it("reloads the other tabs, whose refresh could store the last 사용자 again", async () => {
+    await openApp();
+    window.dispatchEvent(new StorageEvent("storage", { key: "zk-note.signing-out", newValue: null }));
+    expect(reload).toHaveBeenCalled();
+  });
+
   it("is finished on the next start when the app closes midway", async () => {
     await openUnreachable();
     fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
@@ -290,17 +364,23 @@ describe("logging out while the session is being recovered", () => {
     fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
     await pass(3_000);
     expect(reload).toHaveBeenCalledOnce();
+    // The auth library asks to stay on the page while it refreshes.
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
     // Answered after the tokens were dropped, before the page is gone.
     for (const answer of held) answer();
     await pass(500);
+    expect(localStorage.getItem(JWT_KEY)).not.toBeNull();
 
     server.holdHttp = null;
     await openApp();
+    await pass(5_000);
     expect(atLogin()).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "bob 으로 로그인" }));
     await pass(5 * 60_000);
     expect(inApp()).toBe(true);
-    expect(server.user).toBe("bob");
+    expect(screen.queryByText("bob")).not.toBeNull();
   });
 });

@@ -11,14 +11,15 @@
  * WHY THIS IS NOT SHARED WITH THE OTHER TWO BOOT GATES (ADR-0008):
  * `ConvexClientProvider` and `PlatformProvider` share a module-level singleton,
  * an async resolve, and a hand-rolled error screen. This has none of them — the
- * three states below are read straight from Convex's auth context, and being
- * signed out is a normal state with its own screen rather than a failure. The
+ * states below are read straight from Convex's client, and being signed out is
+ * a normal state with its own screen rather than a failure. The
  * resemblance is "blocks children" and nothing under it, which is why the third
  * gate arriving did not turn into the extraction ADR-0005 anticipated.
  */
 
-import type { ReactElement, ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useConvexAuth } from "convex/react";
+import { BUTTON } from "~/components/layout/ui";
 import { QueryCacheProvider } from "~/lib/query-cache";
 import { useIsRetryingAuth } from "~/lib/session-client";
 import { useSignOut } from "~/lib/sign-out";
@@ -34,25 +35,19 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
   // has not acknowledged is exactly the window in which a subscription would
   // be refused, so it is the wrong moment to mount `children`.
   //
-  // Written as three returns rather than with <Authenticated>/<Unauthenticated>
+  // Written as early returns rather than with <Authenticated>/<Unauthenticated>
   // because the sibling-component form renders all three branches and leaves
   // the choice to context — here the point is that the other branches do not
   // exist, and a single code path is the honest way to say so.
   const { isLoading, isAuthenticated } = useConvexAuth();
   const isRetrying = useIsRetryingAuth();
 
-  if (isLoading && isRetrying) return <CannotReachServer />;
-
   if (isLoading) {
     // Restoring a stored session, or redeeming the `?code=` the OAuth redirect
     // just left in the URL. Says so out loud for the same reason
     // PlatformProvider's fallback does: a blank screen is indistinguishable
     // from a dead app.
-    return (
-      <div role="status" className="p-4 text-muted">
-        로그인 상태를 확인하는 중…
-      </div>
-    );
+    return <CheckingSession />;
   }
 
   if (!isAuthenticated) {
@@ -76,19 +71,31 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
   );
 }
 
-/** Before the app has opened there is no account menu, so the way out is here. */
-function CannotReachServer(): ReactElement {
-  const signOut = useSignOut();
+/** A wait this long means the server is out of reach. */
+const SLOW_MS = 3_000;
+
+/** There is no account menu before the app opens, so a long wait shows the way out here. */
+function CheckingSession(): ReactElement {
+  const [isSlow, setIsSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <div className="flex flex-col items-start gap-3 p-4 text-muted">
-      <p role="status">서버에 연결하지 못해 다시 시도하는 중…</p>
-      <button
-        type="button"
-        onClick={() => void signOut()}
-        className="rounded border border-border-strong px-3 py-1.5 text-sm hover:bg-hover"
-      >
-        로그아웃
-      </button>
+      <p role="status">
+        {isSlow ? "서버의 답이 늦어지고 있습니다. 계속 연결하는 중…" : "로그인 상태를 확인하는 중…"}
+      </p>
+      {isSlow && <SignOutButton />}
     </div>
+  );
+}
+
+function SignOutButton(): ReactElement {
+  const signOut = useSignOut();
+  return (
+    <button type="button" onClick={() => void signOut()} className={BUTTON}>
+      로그아웃
+    </button>
   );
 }
