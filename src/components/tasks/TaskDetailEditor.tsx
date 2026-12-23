@@ -7,14 +7,15 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import type { Doc } from "../../../convex/_generated/dataModel";
+import { newRun, type DetailRun } from "~/lib/drafts/book";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
-import { settle, type Side } from "~/lib/editor/task-sync";
+import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
-import { useDrafts, useSendTask } from "../drafts/DraftsProvider";
+import { useDetailChanges, useDrafts, useSendTask } from "../drafts/DraftsProvider";
 import { AttachmentView } from "../editor/AttachmentView";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
 
@@ -38,7 +39,7 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
   });
 
   useTaskSync(editor, task.linkedNoteId);
-  useDetailSync(editor, task._id, task.detail);
+  useDetailSync(editor, task);
 
   return (
     <>
@@ -48,34 +49,36 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
   );
 }
 
-function useDetailSync(editor: Editor | null, taskId: Id<"tasks">, detail: string | undefined): void {
+function useDetailSync(editor: Editor | null, { _id: taskId, detail, detailVersion }: Doc<"tasks">): void {
   const drafts = useDrafts();
   const sendTask = useSendTask();
-  // What this view last saw from the backend and last showed. Null until
-  // the first plan, and again after a failed send: the 태스크 then wins.
-  const last = useRef<Side<string> | null>(null);
+  const detailChanges = useDetailChanges();
+  // What this view last saw from the backend and last showed, and the run its
+  // next edit belongs to. Null until the first plan.
+  const last = useRef<(Side<string> & { run: DetailRun }) | null>(null);
 
   const sync = useRef((_editor: Editor, _closing = false) => {});
   sync.current = (editor, closing) => {
     const codec = detailCodec(editor);
     const doc = codec.write(editor.state.doc.content);
-    // A detail reopened before its save lands is still the old one, and an
-    // edit made on that would overwrite the save.
-    const current = drafts.unsentDetail(taskId) ?? detail;
+    // A detail not sent yet, from this view or another, stands for the
+    // 태스크's, which is still the old one.
+    const current = drafts.unsentDetail(taskId) ?? { detail: detail ?? "", ...newRun(detailVersion) };
     // Read and written back, so it compares with what the editor holds.
-    const server = current === undefined ? "" : codec.write(codec.read(current));
+    const server = codec.write(codec.read(current.detail));
     const prev = last.current;
     // On first sight the 태스크 wins, as in a 노트.
     const { shown, send } = prev
       ? settle(doc !== prev.doc ? doc : undefined, server, prev)
       : { shown: server, send: false };
-    last.current = { server, doc: shown };
+    const run = nextRun(prev, server, shown, current);
+    // What is sent counts as seen: refused, it gives way to what the 태스크 holds.
+    last.current = { server: shown, doc: shown, run };
 
     if (send) {
-      sendTask(taskId, { detail: shown }).catch(() => {
-        last.current = null;
-        if (!editor.isDestroyed) sync.current(editor);
-      });
+      sendTask(taskId, { detail: { detail: shown, ...run } }).catch((error: unknown) =>
+        console.error("태스크 상세를 저장하지 못했습니다:", error),
+      );
     }
     if (shown !== doc && !closing && !editor.isDestroyed) {
       const { tr } = editor.state;
@@ -95,5 +98,5 @@ function useDetailSync(editor: Editor | null, taskId: Id<"tasks">, detail: strin
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
-  }, [editor, detail]);
+  }, [editor, detail, detailVersion, detailChanges]);
 }

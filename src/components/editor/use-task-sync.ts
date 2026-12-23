@@ -17,15 +17,18 @@ import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import { detailCodec } from "~/lib/editor/task-detail";
-import { useSendTask } from "../drafts/DraftsProvider";
+import { useDetailChanges, useDrafts, useSendTask } from "../drafts/DraftsProvider";
+import { newRun, type DetailRun } from "~/lib/drafts/book";
 import { showFolded } from "~/lib/editor/task-fold";
 import { showTaskStates } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useQuery } from "~/lib/query-cache";
 import {
   checkboxes,
+  nextRun,
   planTaskSync,
   settle as settleValue,
+  side,
   taskIds,
   type Agreed,
   type Side,
@@ -45,7 +48,9 @@ const OWN_CHANGE = "taskSync";
 export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefined): void {
   const create = useMutation(api.tasks.create);
   const updateTask = useMutation(api.tasks.update);
+  const drafts = useDrafts();
   const sendTask = useSendTask();
+  const detailChanges = useDetailChanges();
   const remove = useMutation(api.tasks.remove);
 
   // Serialized so an edit that keeps the same ids does not restart the query.
@@ -64,6 +69,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
             done: isClosed(task.status),
             // Read and written back, so it compares with what a 노트 holds.
             detail: task.detail === undefined || !codec ? null : codec.write(codec.read(task.detail)),
+            detailVersion: task.detailVersion,
             deleted: task.deleted,
           },
         ]),
@@ -72,6 +78,8 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   );
 
   const agreed = useRef(new Map<string, Agreed>());
+  // Per 태스크, the run the next edit of its detail here belongs to.
+  const runs = useRef(new Map<string, DetailRun>());
   // Set when the 노트 closes. TipTap destroys the editor a moment later, so
   // `isDestroyed` alone would let a late answer edit a 노트 that is no longer
   // being saved.
@@ -81,7 +89,23 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   const sync = useRef((_editor: Editor, _closing = false) => {});
   sync.current = (editor, closing) => {
     const codec = detailCodec(editor);
-    const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), known, agreed.current);
+    // A detail not sent yet, from this view or another, stands for the
+    // 태스크's, which is still the old one.
+    const current = new Map(known);
+    for (const [id, task] of known) {
+      const unsent = task && drafts.unsentDetail(task.id);
+      if (unsent) current.set(id, { ...task, detail: codec.write(codec.read(unsent.detail)) });
+    }
+    const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), current, agreed.current);
+    for (const [id, { server, doc }] of plan.agreed) {
+      const last = agreed.current.get(id);
+      const run = runs.current.get(id);
+      const held = drafts.unsentDetail(id) ?? newRun(known.get(id)?.detailVersion);
+      runs.current.set(
+        id,
+        nextRun(last && run ? { ...side(last, "detail"), run } : null, server.detail, doc.detail, held),
+      );
+    }
     agreed.current = plan.agreed;
 
     // A sent change that fails leaves the 태스크 as it was. Forgetting what
@@ -129,9 +153,15 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
           if (it) tr.setNodeMarkup(it.pos, undefined, { ...it.node.attrs, filled: true });
           break;
         }
-        case "setDetail":
-          sendTask(step.taskId, { detail: step.detail }).catch(forget(step.taskId));
+        case "setDetail": {
+          // What is sent counts as seen: refused, it gives way to what the 태스크 holds.
+          const settled = agreed.current.get(step.taskId)!;
+          settled.server = { ...settled.server, detail: step.detail };
+          sendTask(step.taskId, { detail: { detail: step.detail, ...runs.current.get(step.taskId)! } }).catch(
+            (error: unknown) => console.error("태스크 상세를 저장하지 못했습니다:", error),
+          );
           break;
+        }
         case "create": {
           const key = crypto.randomUUID();
           for (const pos of step.positions) {
@@ -189,7 +219,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
-  }, [editor, known]);
+  }, [editor, known, detailChanges]);
 
   useEffect(() => {
     if (!editor) return;

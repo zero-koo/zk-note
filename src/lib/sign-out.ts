@@ -20,13 +20,21 @@ import { useConvex } from "convex/react";
 const SIGNING_OUT_KEY = "zk-note.signing-out";
 const SERVER_WAIT_MS = 3_000;
 
-/** @param beforeReload  What must be done before memory is dropped. */
-export function useSignOut(beforeReload: () => Promise<void> = async () => {}): () => Promise<void> {
+/**
+ * @param beforeReload  What must be done before memory is dropped.
+ * @returns the logout. `tellServer: false` leaves the server out of it, so
+ *   that nothing queued for it is sent while waiting.
+ */
+export function useSignOut(
+  beforeReload: () => Promise<void> = async () => {},
+): (options?: { tellServer: boolean }) => Promise<void> {
   const { signOut } = useAuthActions();
   const { url } = useConvex();
-  return async () => {
+  return async ({ tellServer } = { tellServer: true }) => {
     localStorage.setItem(SIGNING_OUT_KEY, "1");
-    await Promise.race([signOut(), new Promise((resolve) => setTimeout(resolve, SERVER_WAIT_MS))]);
+    if (tellServer) {
+      await Promise.race([signOut(), new Promise((resolve) => setTimeout(resolve, SERVER_WAIT_MS))]);
+    }
     await beforeReload();
     dropTokens(url);
     reload();

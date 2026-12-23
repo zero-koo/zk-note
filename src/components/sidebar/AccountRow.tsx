@@ -5,7 +5,8 @@
  * Mounted inside `<AuthGate>`, so its `currentUser` subscription only ever
  * opens for a signed-in 사용자.
  */
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
+import { useConvex } from "convex/react";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { Icon } from "~/components/layout/icons";
@@ -19,12 +20,36 @@ import {
 import { useDrafts } from "~/components/drafts/DraftsProvider";
 import { useQuery } from "~/lib/query-cache";
 import { useSignOut } from "~/lib/sign-out";
+import { LogoutDialog } from "./LogoutDialog";
+
+/** How long a logout waits for edits still on their way before asking about them. */
+const SEND_WAIT_MS = 3_000;
 
 export function AccountRow(): ReactElement {
   const currentUser = useQuery(api.auth.currentUser);
   const drafts = useDrafts();
   const signOut = useSignOut(() => drafts.idle());
   const navigate = useNavigate();
+  const convex = useConvex();
+  const [asking, setAsking] = useState(false);
+
+  // Convex holds what is not a draft: a new 태스크, a status, a comment.
+  const hasUnsent = () => drafts.hasUnsent() || convex.connectionState().inflightMutations > 0;
+  const isConnected = () => convex.connectionState().isWebSocketConnected;
+
+  const askOrSignOut = async () => {
+    const giveUpAt = Date.now() + SEND_WAIT_MS;
+    while (hasUnsent() && isConnected() && Date.now() < giveUpAt) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (hasUnsent()) setAsking(true);
+    else await signOut();
+  };
+
+  const discardAndSignOut = async () => {
+    await drafts.discard();
+    await signOut({ tellServer: isConnected() });
+  };
 
   const name = currentUser?.name ?? currentUser?.email ?? "";
 
@@ -49,12 +74,18 @@ export function AccountRow(): ReactElement {
             <Icon name="sliders" className="text-muted" />
             설정
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => void signOut()}>
+          <DropdownMenuItem onClick={() => void askOrSignOut()}>
             <Icon name="logout" className="text-muted" />
             로그아웃
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <LogoutDialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        onKeep={() => void signOut()}
+        onDiscard={discardAndSignOut}
+      />
     </div>
   );
 }
