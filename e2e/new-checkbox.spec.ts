@@ -1,13 +1,9 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { compose } from "./ime";
 import type { Network } from "./network";
 import { body, onAnotherDevice, openNewNote } from "./notes";
 import { signIn } from "./sign-in";
-
-/** Shows `text` as the syllables being composed, the way a Hangul keyboard does. */
-async function compose(ime: CDPSession, text: string): Promise<void> {
-  await ime.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
-}
 
 /** Writes 「새 」 on a new checkbox and goes on to compose 「안」 while the answer that makes its 태스크 is on its way. */
 async function composeBeforeAnswer(page: Page, editor: Locator, network: Network): Promise<CDPSession> {

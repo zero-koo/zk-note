@@ -30,6 +30,8 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 | `chooseLogout(page)`, `unsentDialog(page)` | 로그아웃을 고르고, 못 보낸 편집을 묻는 창을 찾는다 |
 | `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다 |
 | `openNewNote`, `write`, `body` | 노트를 열고 쓴다 |
+| `compose(ime, text)` | CDP 로 한글을 조합하는 중인 상태를 만든다 |
+| `untilKept(page, query, text)` | 쿼리의 결과가 이 기기에 남기를 기다린다 |
 | `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
 
 - 시간으로 기다리지 않는다. 화면이나 `network` 의 기록(`refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
