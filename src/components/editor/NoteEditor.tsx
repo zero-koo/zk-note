@@ -135,8 +135,13 @@ function LoadedNoteEditor({
   const { notes: outbox } = useDrafts();
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
+  // A new checkbox's 태스크 is made once its 노트 is saved. Made before, it would
+  // be made again from the 충돌 사본, should the 노트 turn out to be changed.
+  const isBodyOnItsWay = useOutbox((outbox) => outbox.isBodyOnItsWay(note._id));
   // What takes no edit yet. It only ever goes on to the next.
-  const [locked, setLocked] = useState<"all" | "tasks" | "none">(isLive ? "none" : "all");
+  const [locked, setLocked] = useState<"all" | "tasks" | "none">(() =>
+    !isLive ? "all" : isBodyOnItsWay ? "tasks" : "none",
+  );
   const isLocked = locked === "all";
   const areTasksLocked = locked !== "none";
   const { isOffline } = useConnection();
@@ -253,7 +258,9 @@ function LoadedNoteEditor({
         },
         onCopied: setCopyId,
         // The server's body is taken in, whatever its version.
-        onDropped: () => (base.current = baseAt(-1)),
+        onDropped: (saveKey) => {
+          if (saveKey === base.current.saveKey) base.current = baseAt(-1);
+        },
       }),
     [outbox, note._id],
   );
@@ -304,11 +311,8 @@ function LoadedNoteEditor({
 
   const isAllLive = () => isLive && hasLiveTasks();
   useUnlockOnce(editor, isLocked, () => isOffline || isAllLive(), () => setLocked("tasks"));
-  // A new checkbox's 태스크 is made once its 노트 is saved. Made before, it would
-  // be made again from the 충돌 사본, should the 노트 turn out to be changed.
-  const isSaved = status !== "pending" && status !== "saving";
   useEffect(() => {
-    if (!editor || locked !== "tasks" || !isSaved || !isAllLive()) return;
+    if (!editor || locked !== "tasks" || isBodyOnItsWay || !isAllLive()) return;
     setLocked("none");
     setHasPressedLocked(false);
   });

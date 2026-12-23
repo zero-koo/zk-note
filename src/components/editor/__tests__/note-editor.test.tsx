@@ -727,6 +727,8 @@ describe("다른 곳에서 먼저 바꾼 제목 (ADR-0026)", () => {
 
   it("leaves the field as the 사용자 typed it, and is asked about anew as they type on", async () => {
     await clash();
+    field().blur();
+    field().focus();
     // Taken from under them, it would break the Hangul being composed too.
     expect(field().value).toBe("내 제목");
     fireEvent.change(field(), { target: { value: "내 제목!" } });
@@ -816,6 +818,26 @@ describe("보내지 못한 편집 (ADR-0026)", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
     expect(saveBody.mock.calls.map(([sent]) => sent.baseVersion)).toEqual([1, 2]);
     expect(status()).toBe("저장됨");
+  });
+
+  it.each(["on the way", "failed once"])("of a new checkbox makes its 태스크 only after it is saved (%s)", async (state) => {
+    const storage = memoryDraftStorage();
+    await openDrafts(storage);
+    let answer = (_: unknown) => {};
+    const pending = () => new Promise((resolve) => (answer = resolve));
+    if (state === "failed once") saveBody.mockRejectedValueOnce(new Error("busy"));
+    saveBody.mockImplementation(pending);
+    drafts.notes.changeBody(NOTE_ID, "회의", docOf(h.tasks(h.task("새 일"))), { version: 1, saveKey: "k" });
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    serve(note("첫 줄"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(editor.getText()).toContain("새 일");
+    expect(createTask).not.toHaveBeenCalled();
+    await act(async () => answer({ status: "saved", version: 2 }));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(createTask).toHaveBeenCalledOnce();
   });
 
   it("is gone from the screen too once the 사용자 throws it away", async () => {

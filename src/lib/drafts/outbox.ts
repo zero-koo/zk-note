@@ -91,8 +91,8 @@ export interface BodyWatcher {
   /** The run `saveKey` is saved, and goes on from `base`. */
   onSaved(saveKey: string, base: Base): void;
   onCopied(copyId: Id<"notes">): void;
-  /** The 사용자 gave their edits up. */
-  onDropped(): void;
+  /** The 사용자 gave the run `saveKey` up. */
+  onDropped(saveKey: string): void;
 }
 
 export interface Outbox {
@@ -104,6 +104,8 @@ export interface Outbox {
   status(noteId: Id<"notes">): SaveStatus;
   /** The newest body not yet answered for. The same object until it changes. */
   body(noteId: Id<"notes">): BodyEdit | undefined;
+  /** Whether a body of the 노트 may still turn out to be saved or copied. */
+  isBodyOnItsWay(noteId: Id<"notes">): boolean;
   /** The titles not yet answered for, by 노트. The same map until one changes. */
   titles(): ReadonlyMap<string, string>;
   /** Oldest first. The same array until one comes or goes. */
@@ -434,6 +436,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       return own.some((entry) => entry === sending) ? "saving" : "pending";
     },
     body: (noteId) => last(noteId, "body")?.edit as BodyEdit | undefined,
+    isBodyOnItsWay: (noteId) =>
+      entries.some(({ edit, trouble }) => edit.kind === "body" && edit.noteId === noteId && trouble === null),
     titles: () => titles,
     issues: () => issues,
     insistTitle(key) {
@@ -451,7 +455,9 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       const entry = entries.find((other) => other.key === key);
       if (!entry) return;
       remove(entry);
-      if (entry.edit.kind === "body") for (const watcher of watchers.get(entry.edit.noteId) ?? []) watcher.onDropped();
+      if (entry.edit.kind === "body") {
+        for (const watcher of watchers.get(entry.edit.noteId) ?? []) watcher.onDropped(entry.edit.base.saveKey);
+      }
       pump();
       tell();
     },

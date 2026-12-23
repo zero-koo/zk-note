@@ -228,6 +228,7 @@ describe("a title changed on two devices", () => {
   it("asks about what is typed on, rather than take it for the answer", async () => {
     const outbox = await clash();
     outbox.changeTitle(NOTE, "회의", "내 제목!");
+    expect(outbox.issues()).toMatchObject([{ edit: { to: "내 제목!" } }]);
     await passes();
     expect(server.note?.title).toBe("먼저 저장된 제목");
     expect(outbox.issues()).toMatchObject([{ edit: { to: "내 제목!" } }]);
@@ -351,7 +352,7 @@ describe("an edit found on opening that the server may have", () => {
     const outbox = await found((o) => {
       o.changeBody(NOTE, "회의", "하나", baseAt(3));
       o.changeTitle(NOTE, "회의", "내");
-    }, 2);
+    }, 4);
     outbox.changeBody(NOTE, "회의", "하나 둘", outbox.body(NOTE)!.base);
     outbox.changeTitle(NOTE, "회의", "내 제목");
     await passes(RETRY_MS[0] + RETRY_MS[1]);
