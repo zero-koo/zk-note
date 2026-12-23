@@ -44,12 +44,14 @@ vi.mock("@tanstack/react-router", () => ({
     params,
     children,
     activeProps: _activeProps,
+    activeOptions: _activeOptions,
     ...rest
   }: {
     to: string;
     params?: { noteId: string };
     children: React.ReactNode;
     activeProps?: unknown;
+    activeOptions?: unknown;
   }) => (
     <a href={params ? `/notes/${params.noteId}` : to} {...rest}>
       {children}
@@ -171,6 +173,27 @@ describe("AppShell", () => {
     expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe("태스크/#12 로그인 고치기");
     expect(panel()).toBeNull();
   });
+
+  it.each([
+    ["/tasks/t-12", "태스크", "/tasks"],
+    ["/tasks/trash", "태스크", "/tasks"],
+    ["/projects/p-1", "프로젝트", "/projects"],
+  ])("links the list above %s from the breadcrumb", (path, name, list) => {
+    pathname = path;
+    shell();
+    const location = screen.getByRole("navigation", { name: "위치" });
+    expect(within(location).getByRole("link", { name }).getAttribute("href")).toBe(list);
+  });
+
+  it.each(["/tasks", "/projects", "/notes/n-plan", "/notes/n-1214"])(
+    "has no link in the breadcrumb of %s, which has no list to go up to",
+    (path) => {
+      pathname = path;
+      shell();
+      const location = screen.getByRole("navigation", { name: "위치" });
+      expect(within(location).queryByRole("link")).toBeNull();
+    },
+  );
 
   it("has no right panel, and no toggle for one, on the 태스크 목록", () => {
     pathname = "/tasks";
