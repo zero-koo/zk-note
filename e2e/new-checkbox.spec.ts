@@ -11,29 +11,45 @@ async function compose(ime: CDPSession, text: string): Promise<void> {
 
 /** Writes 「새 」 on a new checkbox and goes on to compose 「안」 while the answer that makes its 태스크 is on its way. */
 async function composeBeforeAnswer(page: Page, editor: Locator, network: Network): Promise<CDPSession> {
-  const before = network.mutations.filter((name) => name === "tasks:create").length;
+  const creates = () => network.mutations.filter((name) => name === "tasks:create").length;
+  const before = creates();
   network.holdAnswers();
-  await editor.click();
+  await editor.locator("p").last().click();
   await page.keyboard.type("[ ] 새 ");
-  await expect.poll(() => network.mutations.filter((name) => name === "tasks:create").length).toBe(before + 1);
+  await expect.poll(creates).toBe(before + 1);
   const ime = await page.context().newCDPSession(page);
   for (const text of ["ㅇ", "아", "안"]) await compose(ime, text);
-  await expect(editor.locator("li")).toHaveText(/새 안$/);
+  await expect(editor.locator("li").last()).toHaveText(/새 안$/);
   return ime;
 }
 
-/** What is rendered before the caret's line, which an on-screen keyboard keeps count of. See-through still counts. */
-const renderedBeforeLine = (editor: Locator) =>
-  editor.evaluateHandle((root) => {
-    const line = getSelection()!.focusNode!.parentElement!.closest("p")!;
-    return [...root.querySelectorAll("*")].filter(
-      (el) =>
-        el.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING &&
-        el.checkVisibility({ visibilityProperty: true }),
-    );
+/**
+ * Watches what is rendered before the caret's line, which an on-screen
+ * keyboard keeps count of, and tells whether any of it came, went or was
+ * replaced since, even for a moment. See-through still counts as rendered.
+ */
+async function watchBeforeLine(editor: Locator): Promise<() => Promise<boolean>> {
+  const watch = await editor.evaluateHandle((root) => {
+    const rendered = () => {
+      const line = getSelection()!.focusNode!.parentElement!.closest("p")!;
+      return [...root.querySelectorAll("*")].filter(
+        (el) =>
+          el.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING &&
+          el.checkVisibility({ visibilityProperty: true }),
+      );
+    };
+    const before = rendered();
+    const watch = { disturbed: false };
+    new MutationObserver(() => {
+      const now = rendered();
+      if (now.length !== before.length || now.some((el, i) => el !== before[i])) watch.disturbed = true;
+    }).observe(root, { subtree: true, childList: true, attributes: true });
+    return watch;
   });
+  return () => watch.evaluate(({ disturbed }) => disturbed);
+}
 
-const made = (editor: Locator) => editor.locator("li[data-task-id]");
+const withTask = (editor: Locator) => editor.locator("li[data-task-id]");
 
 /** The 태스크 list holds the 태스크 once. */
 async function expectOneTask(page: Page, title: string): Promise<void> {
@@ -44,18 +60,17 @@ async function expectOneTask(page: Page, title: string): Promise<void> {
 test.describe("새 체크박스의 태스크가 한글을 조합하는 중에 만들어진다", () => {
   async function expectUndisturbed(page: Page, editor: Locator, network: Network): Promise<void> {
     const ime = await composeBeforeAnswer(page, editor, network);
-    const before = await renderedBeforeLine(editor);
+    const line = editor.locator("li").last();
+    const disturbed = await watchBeforeLine(editor);
     network.releaseAnswers();
-    await expect(made(editor)).toHaveCount(1);
-    const after = await renderedBeforeLine(editor);
-    // The same elements, not only as many.
-    expect(await before.evaluate((a, b) => a.length === b.length && a.every((el, i) => el === b[i]), after)).toBe(true);
+    await expect(line).toHaveAttribute("data-task-id", /./);
 
     await compose(ime, "안녕");
     await ime.send("Input.insertText", { text: "안녕" });
-    await expect(editor.locator("li p")).toHaveText("새 안녕");
-    await editor.locator("li").hover();
-    await expect(editor.getByRole("button", { name: "상세 쓰기" })).toHaveCSS("opacity", "1");
+    await expect(line.locator("p")).toHaveText("새 안녕");
+    await line.hover();
+    await expect(line.getByRole("button", { name: "상세 쓰기" })).toHaveCSS("opacity", "1");
+    expect(await disturbed()).toBe(false);
   }
 
   test("노트에서 커서 앞이 그대로다", async ({ page, user, network }) => {
@@ -66,12 +81,39 @@ test.describe("새 체크박스의 태스크가 한글을 조합하는 중에 �
     await expectOneTask(page, "새 안녕");
   });
 
+  test("위에 접힌 태스크가 있어도 커서 앞이 그대로다", async ({ page, user, network }) => {
+    await signIn(page, user);
+    await openNewNote(page);
+    const editor = body(page);
+    await editor.click();
+    await page.keyboard.type("[ ] 위");
+    await expect(withTask(editor)).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await editor.locator("li").hover();
+    await editor.getByRole("button", { name: "상세 쓰기" }).click();
+    await page.keyboard.type("위의 상세");
+    await editor.getByRole("button", { name: "상세 접기" }).click();
+    await expect(editor.getByText("위의 상세")).toBeHidden();
+    await expectUndisturbed(page, editor, network);
+  });
+
+  test("태스크가 생기기 전에는 상세 버튼을 누를 수 없다", async ({ page, user, network }) => {
+    await signIn(page, user);
+    await openNewNote(page);
+    await composeBeforeAnswer(page, body(page), network);
+    const button = body(page).getByRole("button", { name: "상세 쓰기" });
+    await expect(button).toBeDisabled();
+    network.releaseAnswers();
+    await expect(button).toBeEnabled();
+  });
+
   test("태스크 상세에서 커서 앞이 그대로다", async ({ page, user, network }) => {
     await signIn(page, user);
     await openNewNote(page);
     await body(page).click();
     await page.keyboard.type("[ ] 상위");
-    const id = await made(body(page)).getAttribute("data-task-id");
+    const id = await withTask(body(page)).getAttribute("data-task-id");
     await page.goto(`/tasks/${id}`);
     const detail = page.getByLabel("상위 상세");
     await expect(detail).toBeVisible();
@@ -84,13 +126,13 @@ test.describe("새 체크박스의 태스크가 한글을 조합하는 중에 �
     const url = page.url();
     await composeBeforeAnswer(page, body(page), network);
     network.releaseAnswers();
-    await expect(made(body(page))).toHaveCount(1);
+    await expect(withTask(body(page))).toHaveCount(1);
     await page.getByRole("link", { name: /^태스크/ }).click();
     await expect(page).toHaveURL(/\/tasks$/);
 
     const other = await onAnotherDevice(browser, user, page);
     await other.goto(url);
-    await expect(made(body(other)).locator("p")).toHaveText("새 안");
+    await expect(withTask(body(other)).locator("p")).toHaveText("새 안");
     await expectOneTask(other, "새 안");
   });
 
@@ -102,11 +144,11 @@ test.describe("새 체크박스의 태스크가 한글을 조합하는 중에 �
     network.releaseAnswers();
     await compose(ime, "안녕");
     await network.goOnline();
-    await expect(made(body(page))).toHaveCount(1);
+    await expect(withTask(body(page))).toHaveCount(1);
     await ime.send("Input.insertText", { text: "안녕" });
 
     const other = await onAnotherDevice(browser, user, page);
-    await expect(made(body(other)).locator("p")).toHaveText("새 안녕");
+    await expect(withTask(body(other)).locator("p")).toHaveText("새 안녕");
     await expectOneTask(other, "새 안녕");
   });
 });

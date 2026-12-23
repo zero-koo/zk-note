@@ -93,6 +93,10 @@ export const TaskFold = Extension.create<unknown, TaskFoldStorage>({
         props: {
           decorations: (state) => foldKey.getState(state)?.decorations,
         },
+        view: (view) => {
+          enableButtons(view);
+          return { update: enableButtons };
+        },
       }),
     ];
   },
@@ -120,8 +124,8 @@ function look(item: ProseMirrorNode, folded: ReadonlySet<string> | undefined): L
 }
 
 /**
- * Every checkbox has the button from the start, see-through until its 태스크
- * is made (globals.css). Android's keyboard drops the syllable it is composing
+ * Every checkbox has the button from the start, disabled and see-through until
+ * its 태스크 is made (`enableButtons`, globals.css). Android's keyboard drops the syllable it is composing
  * when something before the caret appears or disappears, and the 태스크's id
  * can arrive in the middle of one (zk-note#25).
  */
@@ -143,6 +147,13 @@ function draw(doc: ProseMirrorNode, folded: ReadonlySet<string>, storage: TaskFo
     );
   });
   return DecorationSet.create(doc, decorations);
+}
+
+/** Changed on the buttons in place: drawing them anew is what `draw` avoids. */
+function enableButtons(view: EditorView): void {
+  for (const button of view.dom.querySelectorAll<HTMLButtonElement>(".task-fold")) {
+    button.disabled = !button.closest("li")?.hasAttribute("data-task-id");
+  }
 }
 
 const LABEL: Record<Look, string> = {
