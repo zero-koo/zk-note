@@ -33,8 +33,6 @@ function fakeDeployment() {
     /** Who the open socket is signed in as. */
     user: null as string | null,
     dropSocket: () => {},
-    /** An answer to an app closed since is never heard. */
-    openedApps: 0,
   };
   let issued = 0;
   const issue = (user: string) => {
@@ -99,13 +97,11 @@ function fakeDeployment() {
 
   const fetch = async (_url: unknown, init: { body: string }) => {
     server.refreshes.push(Date.now());
-    const app = server.openedApps;
     if (server.httpDown) throw new TypeError("Failed to fetch");
     const [{ refreshToken }] = JSON.parse(init.body).args;
     const user = refreshToken.split("|")[0];
     const tokens = server.ended.has(user) ? null : issue(user);
     if (server.holdHttp) await new Promise<void>((release) => server.holdHttp!.push(release));
-    if (app !== server.openedApps) return await new Promise<never>(() => {});
     return new Response(JSON.stringify({ status: "success", value: { tokens }, logLines: [] }));
   };
   return { server, issue, fetch, WebSocket: FakeSocket };
@@ -124,7 +120,10 @@ let server: ReturnType<typeof fakeDeployment>["server"];
 /** Starts the app anew, as opening it does: only what is in localStorage is left. */
 async function openApp() {
   cleanup();
-  server.openedApps++;
+  // The closed app runs no further. Clearing its timers also turns the clock back.
+  const now = Date.now();
+  vi.clearAllTimers();
+  vi.setSystemTime(now);
   // The auth library's lock on refreshing, which dies with the app.
   delete (globalThis as { __convexAuthMutexes?: unknown }).__convexAuthMutexes;
   vi.resetModules();
@@ -197,5 +196,111 @@ describe("staying signed in", () => {
 
     expect(server.user).toBe("alice");
     expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("쓰던 글");
+  });
+
+  it("goes to the login screen when the server has ended the session", async () => {
+    await openApp();
+    server.ended.add("alice");
+    await pass(TOKEN_LIFE_MS);
+
+    expect(atLogin()).toBe(true);
+    expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
+  });
+
+  it("lets the next 사용자 in at once after the server ended the last one's session", async () => {
+    await openApp();
+    server.ended.add("alice");
+    await pass(TOKEN_LIFE_MS + 60_000);
+
+    fireEvent.click(screen.getByRole("button", { name: "bob 으로 로그인" }));
+    await pass(1_000);
+    expect(inApp()).toBe(true);
+    await pass(5 * 60_000);
+    expect(server.user).toBe("bob");
+  });
+
+  it("asks less and less often while the server refuses every token, and says so", async () => {
+    await openApp();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "쓰던 글" } });
+    server.rejectsEveryToken = true;
+    act(server.dropSocket);
+    await pass(5 * 60_000);
+
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("쓰던 글");
+    expect(screen.getByRole("status").textContent).toContain("다시 연결하는 중");
+    const lastMinute = server.refreshes.filter((at) => at > Date.now() - 60_000);
+    expect(lastMinute.length).toBeGreaterThan(0);
+    expect(lastMinute.length).toBeLessThanOrEqual(9);
+
+    server.rejectsEveryToken = false;
+    await pass(60_000);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(server.user).toBe("alice");
+  });
+});
+
+describe("logging out while the session is being recovered", () => {
+  let reload: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+  });
+
+  /** Opens with an expired token and no way to refresh it. */
+  async function openUnreachable() {
+    vi.setSystemTime(Date.now() + 2 * TOKEN_LIFE_MS);
+    server.httpDown = true;
+    await openApp();
+    await pass(10_000);
+  }
+
+  it("ends without the server, and stays ended once it is back", async () => {
+    await openUnreachable();
+    fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+    await pass(5_000);
+    expect(reload).toHaveBeenCalledOnce();
+
+    server.httpDown = false;
+    await openApp();
+    await pass(60_000);
+    expect(atLogin()).toBe(true);
+  });
+
+  it("is finished on the next start when the app closes midway", async () => {
+    await openUnreachable();
+    fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+    await pass(500);
+    expect(reload).not.toHaveBeenCalled();
+
+    server.httpDown = false;
+    await openApp();
+    await pass(60_000);
+    expect(atLogin()).toBe(true);
+  });
+
+  it("does not bring the last 사용자 back when their refresh is answered late", async () => {
+    vi.setSystemTime(Date.now() + 2 * TOKEN_LIFE_MS);
+    server.httpDown = true;
+    await openApp();
+    await pass(10_000);
+    server.httpDown = false;
+    const held: (() => void)[] = (server.holdHttp = []);
+    await pass(30_000);
+    expect(held.length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+    await pass(3_000);
+    expect(reload).toHaveBeenCalledOnce();
+    // Answered after the tokens were dropped, before the page is gone.
+    for (const answer of held) answer();
+    await pass(500);
+
+    server.holdHttp = null;
+    await openApp();
+    expect(atLogin()).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "bob 으로 로그인" }));
+    await pass(5 * 60_000);
+    expect(inApp()).toBe(true);
+    expect(server.user).toBe("bob");
   });
 });

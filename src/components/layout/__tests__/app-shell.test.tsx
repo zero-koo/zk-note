@@ -21,6 +21,7 @@ vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
   useMutation: vi.fn(),
+  useConvex: () => ({ url: "http://127.0.0.1:1" }),
 }));
 
 const signOut = vi.fn();

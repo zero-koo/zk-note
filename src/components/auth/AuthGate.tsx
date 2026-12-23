@@ -20,6 +20,8 @@
 import type { ReactElement, ReactNode } from "react";
 import { useConvexAuth } from "convex/react";
 import { QueryCacheProvider } from "~/lib/query-cache";
+import { useIsRetryingAuth } from "~/lib/session-client";
+import { useSignOut } from "~/lib/sign-out";
 import { SignInScreen } from "./SignInScreen";
 
 interface AuthGateProps {
@@ -37,6 +39,9 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
   // the choice to context — here the point is that the other branches do not
   // exist, and a single code path is the honest way to say so.
   const { isLoading, isAuthenticated } = useConvexAuth();
+  const isRetrying = useIsRetryingAuth();
+
+  if (isLoading && isRetrying) return <CannotReachServer />;
 
   if (isLoading) {
     // Restoring a stored session, or redeeming the `?code=` the OAuth redirect
@@ -56,5 +61,34 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
 
   // Here, so that logout always drops what the cache holds: the next 사용자
   // must not be shown it (ADR-0025).
-  return <QueryCacheProvider>{children}</QueryCacheProvider>;
+  return (
+    <>
+      <QueryCacheProvider>{children}</QueryCacheProvider>
+      {isRetrying && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-border-strong bg-surface px-3 py-2 text-[13px] text-muted shadow-popover"
+        >
+          서버에 다시 연결하는 중…
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Before the app has opened there is no account menu, so the way out is here. */
+function CannotReachServer(): ReactElement {
+  const signOut = useSignOut();
+  return (
+    <div className="flex flex-col items-start gap-3 p-4 text-muted">
+      <p role="status">서버에 연결하지 못해 다시 시도하는 중…</p>
+      <button
+        type="button"
+        onClick={() => void signOut()}
+        className="rounded border border-border-strong px-3 py-1.5 text-sm hover:bg-hover"
+      >
+        로그아웃
+      </button>
+    </div>
+  );
 }
