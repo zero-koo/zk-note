@@ -95,6 +95,51 @@ describe("draft book", () => {
   });
 });
 
+describe("drafts not sent yet", () => {
+  const bookOf = async (storage = memoryDraftStorage()) => {
+    const book = await openDraftBook(storage, "u1");
+    let sent = false;
+    void book.sent().then(() => (sent = true));
+    return { book, isSent: async () => (await Promise.resolve(), sent) };
+  };
+
+  it("are over once every 노트 and 태스크 has landed", async () => {
+    const storage = memoryDraftStorage();
+    await storage.put("u1", "note-k0", JSON.stringify({ ...NOTE, saveKey: "k0" }));
+    const { book, isSent } = await bookOf(storage);
+    book.putNote(NOTE);
+    book.changeTask("t1", { title: "하나" });
+
+    book.dropNote("k0");
+    book.dropNote("k1");
+    expect([book.hasUnsent(), await isSent()]).toEqual([true, false]);
+    book.settleTask("t1", { title: "하나" });
+    expect([book.hasUnsent(), await isSent()]).toEqual([false, true]);
+  });
+
+  it("are over at once when there are none", async () => {
+    const { book, isSent } = await bookOf();
+    expect([book.hasUnsent(), await isSent()]).toEqual([false, true]);
+  });
+
+  it("are deleted when discarded, and an edit still being written does not come back", async () => {
+    const storage = memoryDraftStorage();
+    await storage.put("u2", "note-k2", JSON.stringify({ ...NOTE, saveKey: "k2" }));
+    const { book } = await bookOf(storage);
+    book.putNote(NOTE);
+    book.changeTask("t1", { title: "하나" });
+
+    const discarded = book.discard();
+    book.putNote({ ...NOTE, doc: "늦은 편집" });
+    await discarded;
+    book.changeTask("t1", { title: "둘" });
+    await book.idle();
+
+    expect((await openDraftBook(storage, "u1")).found).toEqual([]);
+    expect((await openDraftBook(storage, "u2")).found).toHaveLength(1);
+  });
+});
+
 describe("sending drafts", () => {
   it("sends a 노트 draft from the version it was made on, then drops it", async () => {
     const storage = memoryDraftStorage();

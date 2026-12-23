@@ -6,14 +6,14 @@
  * `convex/react`, the auth actions and the router are external boundaries and
  * are mocked; the sidebar's own tree behaviour is tested in sidebar.test.tsx.
  */
-import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach, beforeAll, beforeEach, type MockInstance } from "vitest";
+import { act, render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
 import React from "react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { AppShell, PANEL_KEY, SIDEBAR_KEY } from "../AppShell";
 import { draftsWrapper } from "../../drafts/testing";
-import { createDraftBook, memoryDraftStorage } from "~/lib/drafts/book";
+import { createDraftBook, memoryDraftStorage, openDraftBook, type DraftBook } from "~/lib/drafts/book";
 import { mutationOf } from "~/test-mutation";
 import { PlatformProvider, getPlatform } from "~/lib/platform";
 import { setViewportWidth } from "~/test-viewport";
@@ -22,8 +22,13 @@ vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
   useMutation: vi.fn(),
-  useConvex: () => ({ url: "http://127.0.0.1:1" }),
+  useConvex: () => ({
+    url: "http://127.0.0.1:1",
+    connectionState: () => ({ isWebSocketConnected: online }),
+  }),
 }));
+
+let online = true;
 
 const signOut = vi.fn();
 vi.mock("@convex-dev/auth/react", () => ({
@@ -77,6 +82,7 @@ beforeAll(async () => void (await getPlatform()));
 
 beforeEach(() => {
   pathname = "/notes/n-plan";
+  online = true;
   window.localStorage.clear();
   setViewportWidth(1440);
   vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) =>
@@ -255,35 +261,102 @@ describe("AppShell", () => {
     fireEvent.click(screen.getByRole("button", { name: "계정 메뉴" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
 
-    expect(signOut).toHaveBeenCalledOnce();
+    await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
-  it("keeps the page until the drafts still being written are on disk", async () => {
-    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
-    const storage = memoryDraftStorage();
-    let written!: () => void;
-    storage.put = () => new Promise((resolve) => (written = resolve));
-    const book = createDraftBook(storage, "user");
-    const Held = draftsWrapper(book);
-    render(<AppShell>글</AppShell>, {
-      wrapper: ({ children }) => (
-        <PlatformProvider>
-          <Held>{children}</Held>
-        </PlatformProvider>
-      ),
+  describe("logging out with an edit not saved to the backend", () => {
+    const EDIT = { kind: "note" as const, noteId: "n1", baseVersion: 1, saveKey: "k1", doc: "쓰던 글" };
+    let storage: ReturnType<typeof memoryDraftStorage>;
+    let book: DraftBook;
+    let reload: MockInstance;
+
+    beforeEach(() => {
+      reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+      storage = memoryDraftStorage();
+      book = createDraftBook(storage, "user");
     });
-    book.putNote({ kind: "note", noteId: "n1", baseVersion: 1, saveKey: "k1", doc: "쓰던 글" });
+    afterEach(() => reload.mockRestore());
 
-    fireEvent.click(await screen.findByRole("button", { name: "계정 메뉴" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
-    await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(reload).not.toHaveBeenCalled();
+    const logOut = async () => {
+      const Held = draftsWrapper(book);
+      render(<AppShell>글</AppShell>, {
+        wrapper: ({ children }) => (
+          <PlatformProvider>
+            <Held>{children}</Held>
+          </PlatformProvider>
+        ),
+      });
+      fireEvent.click(screen.getByRole("button", { name: "계정 메뉴" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
+    };
+    const dialog = () => screen.findByRole("alertdialog", { name: "아직 서버에 저장하지 못한 편집이 있습니다" });
+    const kept = async () => (await openDraftBook(storage, "user")).found;
 
-    written();
-    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
-    reload.mockRestore();
+    it("asks offline, and stays signed in with the edit when cancelled, the choice Enter takes", async () => {
+      online = false;
+      book.putNote(EDIT);
+      await logOut();
+
+      const cancel = within(await dialog()).getByRole("button", { name: "취소" });
+      await waitFor(() => expect(document.activeElement).toBe(cancel));
+      fireEvent.click(cancel);
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(signOut).not.toHaveBeenCalled();
+      expect(await kept()).toEqual([EDIT]);
+    });
+
+    it("keeps the edit on the device when told to, and the page until it is on disk", async () => {
+      online = false;
+      const put = storage.put;
+      let write!: () => void;
+      storage.put = (...args) => new Promise((resolve) => (write = () => resolve(put(...args))));
+      book.putNote(EDIT);
+      await logOut();
+      fireEvent.click(within(await dialog()).getByRole("button", { name: "남겨 두고 로그아웃" }));
+
+      await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(reload).not.toHaveBeenCalled();
+      write();
+      await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      expect(await kept()).toEqual([EDIT]);
+    });
+
+    it("deletes the edit from the device when told to", async () => {
+      online = false;
+      book.putNote(EDIT);
+      await logOut();
+      fireEvent.click(within(await dialog()).getByRole("button", { name: "버리고 로그아웃" }));
+
+      await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      expect(signOut).toHaveBeenCalledOnce();
+      expect(await kept()).toEqual([]);
+    });
+
+    it("does not ask when connected and the edit lands while it waits", async () => {
+      book.putNote(EDIT);
+      await logOut();
+      expect(signOut).not.toHaveBeenCalled();
+
+      book.dropNote(EDIT.saveKey);
+      await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("asks when connected but the edit does not land", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        book.putNote(EDIT);
+        await logOut();
+        await act(() => vi.advanceTimersByTimeAsync(3_000));
+        expect(await dialog()).toBeTruthy();
+        expect(signOut).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it("closes the account menu with Esc", async () => {

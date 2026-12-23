@@ -66,8 +66,14 @@ export interface DraftBook {
   settleTask(taskId: string, fields: TaskFields): void;
   /** The 태스크's detail while its send is not over. */
   unsentDetail(taskId: string): DetailEdit | undefined;
+  /** Whether any edit here has not reached the backend. */
+  hasUnsent(): boolean;
+  /** Resolves once `hasUnsent()` is false. */
+  sent(): Promise<void>;
   /** Resolves once every write made so far is on disk. */
   idle(): Promise<void>;
+  /** Delete every draft of this 사용자 on this device. The book keeps nothing written after. */
+  discard(): Promise<void>;
 }
 
 const noteKey = (saveKey: string) => `note-${saveKey}`;
@@ -90,11 +96,25 @@ export function createDraftBook(
   found: readonly Draft[] = [],
 ): DraftBook {
   const tasks = new Map<string, TaskDraft>();
-  for (const draft of found) if (draft.kind === "task") tasks.set(draft.taskId, { ...draft });
+  const notes = new Set<string>();
+  for (const draft of found) {
+    if (draft.kind === "task") tasks.set(draft.taskId, { ...draft });
+    else notes.add(draft.saveKey);
+  }
+
+  const hasUnsent = () => notes.size > 0 || tasks.size > 0;
+  let waiting: (() => void)[] = [];
+  const tellIfSent = () => {
+    if (hasUnsent()) return;
+    for (const resolve of waiting) resolve();
+    waiting = [];
+  };
+  let discarded = false;
 
   /** Per key: the newest value not yet written (null deletes), and the write in flight. */
   const slots = new Map<string, { next: string | null | undefined; running: Promise<void> | null }>();
   const write = (key: string, value: string | null) => {
+    if (discarded) return;
     const slot = slots.get(key) ?? { next: undefined, running: null };
     slots.set(key, slot);
     slot.next = value;
@@ -122,16 +142,26 @@ export function createDraftBook(
     } else {
       tasks.delete(taskId);
       write(taskKey(taskId), null);
+      tellIfSent();
+    }
+  };
+
+  const idle = async () => {
+    while ([...slots.values()].some((s) => s.running)) {
+      await Promise.all([...slots.values()].map((s) => s.running));
     }
   };
 
   return {
     found,
     putNote(draft) {
+      notes.add(draft.saveKey);
       write(noteKey(draft.saveKey), JSON.stringify(draft));
     },
     dropNote(saveKey) {
+      notes.delete(saveKey);
       write(noteKey(saveKey), null);
+      tellIfSent();
     },
     changeTask(taskId, fields) {
       tasks.set(taskId, { ...tasks.get(taskId), kind: "task", taskId, ...defined(fields) });
@@ -146,9 +176,20 @@ export function createDraftBook(
       writeTask(taskId);
     },
     unsentDetail: (taskId) => tasks.get(taskId)?.detail,
-    async idle() {
-      while ([...slots.values()].some((s) => s.running)) {
-        await Promise.all([...slots.values()].map((s) => s.running));
+    hasUnsent,
+    sent: () =>
+      new Promise((resolve) => {
+        waiting.push(resolve);
+        tellIfSent();
+      }),
+    idle,
+    async discard() {
+      discarded = true;
+      await idle();
+      try {
+        for (const [key] of await storage.list(userId)) await storage.remove(userId, key);
+      } catch (error) {
+        console.error("임시 저장한 편집을 지우지 못했습니다:", error);
       }
     },
   };
