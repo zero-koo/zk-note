@@ -5,8 +5,9 @@
  * A 노트's draft is one run of edits on one base version, keyed by the run's
  * `saveKey`: what `notes.saveBody` would be sent, plus a new title if there is
  * one. A 태스크's draft holds the fields changed and not yet sent, each sent
- * on its own (last write wins). A draft is dropped once what it holds has
- * reached the backend.
+ * on its own. The last write wins, except for a detail, which names the run of
+ * edits it is from as a 노트's body does (zk-note#15). A draft is dropped once
+ * what it holds has reached the backend.
  *
  * Every change is written through at once. Writes to one draft are
  * coalesced: while one is in flight, only the newest value waits behind it.
@@ -30,10 +31,21 @@ export interface NoteDraft {
   title?: string;
 }
 
+/** A run of edits of a 태스크's detail on one base version. */
+export interface DetailRun {
+  baseVersion: number;
+  saveKey: string;
+}
+
+/** A detail edited in a run, as `tasks.saveDetail` is sent it. */
+export interface DetailEdit extends DetailRun {
+  detail: string;
+}
+
 export interface TaskFields {
   title?: string;
   done?: boolean;
-  detail?: string;
+  detail?: DetailEdit;
 }
 
 export interface TaskDraft extends TaskFields {
@@ -53,7 +65,7 @@ export interface DraftBook {
   /** The send of `fields` is over: forget each field still holding the value sent. */
   settleTask(taskId: string, fields: TaskFields): void;
   /** The 태스크's detail while its send is not over. */
-  unsentDetail(taskId: string): string | undefined;
+  unsentDetail(taskId: string): DetailEdit | undefined;
   /** Resolves once every write made so far is on disk. */
   idle(): Promise<void>;
 }
@@ -146,6 +158,11 @@ function defined(fields: TaskFields): TaskFields {
   return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
 }
 
+/** A run of edits starting now on `version` of a detail. */
+export function newRun(version = 0): DetailRun {
+  return { baseVersion: version, saveKey: crypto.randomUUID() };
+}
+
 const isOptional = (value: unknown, type: "string" | "boolean") =>
   value === undefined || typeof value === type;
 
@@ -187,10 +204,20 @@ export function parseDraft(value: string): Draft | null {
     raw.kind === "task" &&
     typeof raw.taskId === "string" &&
     isOptional(raw.title, "string") &&
-    isOptional(raw.done, "boolean") &&
-    isOptional(raw.detail, "string")
+    isOptional(raw.done, "boolean")
   ) {
-    return raw as unknown as TaskDraft;
+    const detail = parseDetailEdit(raw.detail);
+    if (detail !== null) return { ...(raw as unknown as TaskDraft), detail };
   }
   return null;
+}
+
+/** Null for what cannot be read. A bare string was kept before details had versions. */
+function parseDetailEdit(raw: unknown): DetailEdit | undefined | null {
+  if (raw === undefined) return undefined;
+  if (typeof raw === "string") return { detail: raw, ...newRun() };
+  const edit = raw as Partial<DetailEdit> | null;
+  const isEdit =
+    typeof edit?.detail === "string" && typeof edit.baseVersion === "number" && typeof edit.saveKey === "string";
+  return isEdit ? (edit as DetailEdit) : null;
 }

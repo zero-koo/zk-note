@@ -649,7 +649,8 @@ Convex Object Sync Engine / `curvilinear`가 GA 되면 영구 오프라인(Index
 
 - 기본: Last-Write-Wins(`updatedAt` 비교).
 - **노트 본문**은 덮어쓰지 않는다. 저장은 기준 버전을 싣고, 서버 버전과 다르면 쓰지 않으며 이 기기의 내용을 충돌 사본으로 남긴다 (ADR-0014). 자동 병합은 없다.
-- 태스크는 필드 단위로 작아 LWW 허용(미결: detail 필드 동시수정 — REQUIREMENTS §10-3).
+- **태스크 상세**도 덮어쓰지 않는다. `tasks.saveDetail` 이 기준 버전(`detailVersion`)을 보고, 다르면 「○○ 상세 (충돌 사본)」 노트를 만든다 (ADR-0026). 상세를 바꾸는 저장은 모두 버전을 올리므로 옛 앱이나 MCP 의 저장도 알아챈다. 다만 `tasks.update` 로 상세를 보내는 옛 앱과 MCP 는 기준을 보지 않고 쓴다.
+- 태스크의 나머지 필드는 작아 LWW 를 허용한다.
 
 ---
 

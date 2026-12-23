@@ -1,11 +1,17 @@
 import { describe, it, expect, vi } from "vitest";
-import { createDraftBook, memoryDraftStorage, openDraftBook, type NoteDraft } from "../book";
+import { createDraftBook, memoryDraftStorage, openDraftBook, type DetailEdit, type NoteDraft } from "../book";
 import { sendNoteDraft, sendTaskFields, type NoteMutations, type TaskMutations } from "../send";
 
 const NOTE: NoteDraft = { kind: "note", noteId: "n1", baseVersion: 3, saveKey: "k1", doc: '{"type":"doc"}' };
 
-function taskMutations(): TaskMutations & { update: ReturnType<typeof vi.fn>; updateStatus: ReturnType<typeof vi.fn> } {
-  return { update: vi.fn().mockResolvedValue(null), updateStatus: vi.fn().mockResolvedValue(null) };
+const DETAIL: DetailEdit = { detail: "[]", baseVersion: 2, saveKey: "d1" };
+
+function taskMutations() {
+  return {
+    update: vi.fn<TaskMutations["update"]>().mockResolvedValue(null),
+    saveDetail: vi.fn<TaskMutations["saveDetail"]>().mockResolvedValue({ status: "saved" }),
+    updateStatus: vi.fn<TaskMutations["updateStatus"]>().mockResolvedValue(null),
+  };
 }
 
 describe("draft book", () => {
@@ -47,6 +53,28 @@ describe("draft book", () => {
     await storage.put("u1", "note-k1", JSON.stringify(NOTE));
 
     expect((await openDraftBook(storage, "u1")).found).toEqual([NOTE]);
+  });
+
+  it("finds a 태스크's detail with the version it was made on", async () => {
+    const storage = memoryDraftStorage();
+    const book = createDraftBook(storage, "u1");
+    book.changeTask("t1", { detail: DETAIL });
+    await book.idle();
+
+    const reopened = await openDraftBook(storage, "u1");
+    expect(reopened.found).toEqual([{ kind: "task", taskId: "t1", detail: DETAIL }]);
+    expect(reopened.unsentDetail("t1")).toEqual(DETAIL);
+  });
+
+  it("takes a detail kept by an app from before versions as made on the first one", async () => {
+    const storage = memoryDraftStorage();
+    await storage.put("u1", "task-t1", JSON.stringify({ kind: "task", taskId: "t1", detail: "[]" }));
+
+    expect((await openDraftBook(storage, "u1")).unsentDetail("t1")).toEqual({
+      detail: "[]",
+      baseVersion: 0,
+      saveKey: expect.any(String),
+    });
   });
 
   it("merges 태스크 fields, and forgets a field only while it still holds the value sent", async () => {
@@ -125,7 +153,7 @@ describe("sending drafts", () => {
     expect((await openDraftBook(storage, "u1")).found).toEqual([
       { kind: "task", taskId: "t1", title: "제목", done: true },
     ]);
-    expect(mutations.update).toHaveBeenCalledWith({ taskId: "t1", title: "제목", detail: undefined });
+    expect(mutations.update).toHaveBeenCalledWith({ taskId: "t1", title: "제목" });
     expect(mutations.updateStatus).toHaveBeenCalledWith({ taskId: "t1", status: "done" });
 
     land();
@@ -134,13 +162,23 @@ describe("sending drafts", () => {
     expect((await openDraftBook(storage, "u1")).found).toEqual([]);
   });
 
+  it("sends a detail with the version it was made on, and answers with the 충돌 사본 it went into", async () => {
+    const book = createDraftBook(memoryDraftStorage(), "u1");
+    const mutations = taskMutations();
+    mutations.saveDetail.mockResolvedValue({ status: "conflict", copyId: "copy1" });
+
+    expect(await sendTaskFields(book, mutations, "t1", { detail: DETAIL })).toBe("copy1");
+    expect(mutations.saveDetail).toHaveBeenCalledWith({ taskId: "t1", ...DETAIL });
+    expect(book.unsentDetail("t1")).toBeUndefined();
+  });
+
   it("forgets a 태스크 change the backend refused", async () => {
     const storage = memoryDraftStorage();
     const book = createDraftBook(storage, "u1");
     const mutations = taskMutations();
-    mutations.update.mockRejectedValueOnce(new Error("gone"));
+    mutations.saveDetail.mockRejectedValueOnce(new Error("gone"));
 
-    await expect(sendTaskFields(book, mutations, "t1", { detail: "[]" })).rejects.toThrow("gone");
+    await expect(sendTaskFields(book, mutations, "t1", { detail: DETAIL })).rejects.toThrow("gone");
     await book.idle();
 
     expect((await openDraftBook(storage, "u1")).found).toEqual([]);

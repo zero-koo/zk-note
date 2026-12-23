@@ -11,13 +11,14 @@
  * A change sent to a 태스크 is kept as a draft until it lands (ADR-0015).
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import { detailCodec } from "~/lib/editor/task-detail";
-import { useSendTask } from "../drafts/DraftsProvider";
+import { useDrafts, useSendTask } from "../drafts/DraftsProvider";
+import { newRun, type DetailRun } from "~/lib/drafts/book";
 import { showFolded } from "~/lib/editor/task-fold";
 import { showTaskStates } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -45,6 +46,7 @@ const OWN_CHANGE = "taskSync";
 export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefined): void {
   const create = useMutation(api.tasks.create);
   const updateTask = useMutation(api.tasks.update);
+  const drafts = useDrafts();
   const sendTask = useSendTask();
   const remove = useMutation(api.tasks.remove);
 
@@ -64,6 +66,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
             done: isClosed(task.status),
             // Read and written back, so it compares with what a 노트 holds.
             detail: task.detail === undefined || !codec ? null : codec.write(codec.read(task.detail)),
+            detailVersion: task.detailVersion,
             deleted: task.deleted,
           },
         ]),
@@ -72,6 +75,11 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   );
 
   const agreed = useRef(new Map<string, Agreed>());
+  // Per 태스크, the run of edits made to its detail here belongs to. A new one
+  // starts whenever this 노트 and the 태스크 agree on the detail.
+  const runs = useRef(new Map<string, DetailRun>());
+  // Counts the details whose send is over. The next plan then sees the 태스크 as it is without them.
+  const [sendsOver, countSend] = useReducer((n: number) => n + 1, 0);
   // Set when the 노트 closes. TipTap destroys the editor a moment later, so
   // `isDestroyed` alone would let a late answer edit a 노트 that is no longer
   // being saved.
@@ -81,8 +89,19 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   const sync = useRef((_editor: Editor, _closing = false) => {});
   sync.current = (editor, closing) => {
     const codec = detailCodec(editor);
-    const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), known, agreed.current);
+    // A detail not sent yet stands for the 태스크's, which is still the old
+    // one: an edit made on that would come from a stale base.
+    const current = new Map(known);
+    for (const [id, task] of known) {
+      const unsent = task && drafts.unsentDetail(task.id);
+      if (unsent) current.set(id, { ...task, detail: codec.write(codec.read(unsent.detail)) });
+    }
+    const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), current, agreed.current);
     agreed.current = plan.agreed;
+    for (const [id, { server, doc }] of plan.agreed) {
+      if (server.detail !== doc.detail && runs.current.has(id)) continue;
+      runs.current.set(id, drafts.unsentDetail(id) ?? newRun(known.get(id)?.detailVersion));
+    }
 
     // A sent change that fails leaves the 태스크 as it was. Forgetting what
     // this 노트 settled on makes the next plan show the 태스크 again.
@@ -129,9 +148,23 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
           if (it) tr.setNodeMarkup(it.pos, undefined, { ...it.node.attrs, filled: true });
           break;
         }
-        case "setDetail":
-          sendTask(step.taskId, { detail: step.detail }).catch(forget(step.taskId));
+        case "setDetail": {
+          const { baseVersion, saveKey } = runs.current.get(step.taskId)!;
+          sendTask(step.taskId, { detail: { detail: step.detail, baseVersion, saveKey } })
+            .then(
+              (copyId) => {
+                // What was sent is in the 사본. Taken as what the 태스크 held, so that
+                // the 태스크 is shown again, once anything typed since is sent there too.
+                const last = agreed.current.get(step.taskId);
+                if (copyId !== null && last) last.server = { ...last.server, detail: last.doc.detail };
+              },
+              () => {
+                agreed.current.delete(step.taskId);
+              },
+            )
+            .finally(countSend);
           break;
+        }
         case "create": {
           const key = crypto.randomUUID();
           for (const pos of step.positions) {
@@ -189,7 +222,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
-  }, [editor, known]);
+  }, [editor, known, sendsOver]);
 
   useEffect(() => {
     if (!editor) return;

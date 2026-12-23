@@ -160,6 +160,7 @@ let update: ReturnType<typeof vi.fn>;
 let saveBody: ReturnType<typeof vi.fn>;
 let createTask: ReturnType<typeof vi.fn>;
 let renameTask: ReturnType<typeof vi.fn>;
+let saveDetail: ReturnType<typeof vi.fn>;
 let setTaskStatus: ReturnType<typeof vi.fn>;
 let removeTask: ReturnType<typeof vi.fn>;
 let openDaily: ReturnType<typeof vi.fn>;
@@ -185,6 +186,7 @@ interface Backend {
       title: string;
       status: "todo" | "in_progress" | "done";
       detail?: string;
+      detailVersion?: number;
       detailFolded?: boolean;
       /** In the 휴지통 (ADR-0017). */
       deleted?: boolean;
@@ -282,6 +284,7 @@ beforeEach(() => {
     }));
   createTask = vi.fn().mockResolvedValue("newtask");
   renameTask = vi.fn().mockResolvedValue(null);
+  saveDetail = vi.fn().mockResolvedValue({ status: "saved" });
   setTaskStatus = vi.fn().mockResolvedValue(null);
   removeTask = vi.fn().mockResolvedValue(null);
   openDaily = vi.fn().mockResolvedValue("daily1");
@@ -293,6 +296,7 @@ beforeEach(() => {
     "notes:saveBody": saveBody,
     "tasks:create": createTask,
     "tasks:update": renameTask,
+    "tasks:saveDetail": saveDetail,
     "tasks:updateStatus": setTaskStatus,
     "tasks:remove": removeTask,
     "dailyNotes:open": openDaily,
@@ -532,6 +536,7 @@ describe("다른 곳에서 저장한 본문 (ADR-0014)", () => {
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(saveBody).not.toHaveBeenCalled();
     expect(renameTask).not.toHaveBeenCalled();
+    expect(saveDetail).not.toHaveBeenCalled();
     expect(setTaskStatus).not.toHaveBeenCalled();
   });
 
@@ -1312,6 +1317,7 @@ describe("태스크", () => {
     expect(lineTexts(root)).toEqual(["우유 사기"]);
     expect(saveBody).not.toHaveBeenCalled();
     expect(renameTask).not.toHaveBeenCalled();
+    expect(saveDetail).not.toHaveBeenCalled();
   });
 
   it("shows the 태스크's title over the one the 노트 saved last time", async () => {
@@ -1323,6 +1329,7 @@ describe("태스크", () => {
 
     await vi.waitFor(() => expect(lineTexts(root)).toEqual(["새 제목"]));
     expect(renameTask).not.toHaveBeenCalled();
+    expect(saveDetail).not.toHaveBeenCalled();
   });
 
   it("carries an edit in one copy to the 태스크 and to the other copy", async () => {
@@ -1389,10 +1396,69 @@ describe("태스크", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detail: detailOf("우유") });
+    expect(saveDetail).toHaveBeenCalledWith(expect.objectContaining({ taskId: "abc123", detail: detailOf("우유") }));
     expect(toMarkdown(editor.getJSON()).match(/- \[ \] 장보기\n\n\s+우유/g)).toHaveLength(2);
     expect(shownTaskIds(editor)).toEqual(["abc123", "abc123"]);
     expect(saveBody).not.toHaveBeenCalled();
+  });
+
+  it("shows the 태스크's detail again after one written on an older version went into a 충돌 사본", async () => {
+    const body = note(h.tasks(h.task("장보기", { id: "abc123" })));
+    const holding = (text: string, detailVersion: number): Backend => ({
+      tasks: { abc123: { title: "장보기", status: "todo", detail: detailOf(text), detailVersion } },
+    });
+    serve(body, holding("우유", 4));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    saveDetail.mockResolvedValue({ status: "conflict", copyId: "copy1" });
+
+    act(() => {
+      editor.chain().setTextSelection(endOf(editor, "우유")).insertContent(" 두 통").run();
+    });
+    serve(body, holding("빵", 5));
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(saveDetail).toHaveBeenCalledTimes(1);
+    expect(saveDetail).toHaveBeenCalledWith(
+      expect.objectContaining({ taskId: "abc123", baseVersion: 4, detail: detailOf("우유 두 통") }),
+    );
+    expect(toMarkdown(editor.getJSON())).toMatch(/- \[ \] 장보기\n\n\s+빵/);
+    expect(saveBody).not.toHaveBeenCalled();
+
+    act(() => {
+      editor.chain().setTextSelection(endOf(editor, "빵")).insertContent("과 잼").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    const [refused, next] = saveDetail.mock.calls.map(([args]) => args);
+    expect(next).toMatchObject({ baseVersion: 5, detail: detailOf("빵과 잼") });
+    expect(next.saveKey).not.toBe(refused.saveKey);
+  });
+
+  it("shows the 태스크's detail as soon as a refusal comes, with nothing typed since", async () => {
+    const body = note(h.tasks(h.task("장보기", { id: "abc123" })));
+    const holding = (text: string, detailVersion: number): Backend => ({
+      tasks: { abc123: { title: "장보기", status: "todo", detail: detailOf(text), detailVersion } },
+    });
+    serve(body, holding("우유", 4));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    let refuse!: () => void;
+    saveDetail.mockReturnValue(
+      new Promise((resolve) => (refuse = () => resolve({ status: "conflict", copyId: "copy1" }))),
+    );
+    act(() => {
+      editor.chain().setTextSelection(endOf(editor, "우유")).insertContent(" 두 통").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    serve(body, holding("빵", 5));
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    expect(toMarkdown(editor.getJSON())).toMatch(/우유 두 통/);
+
+    await act(async () => refuse());
+    expect(toMarkdown(editor.getJSON())).toMatch(/- \[ \] 장보기\n\n\s+빵/);
   });
 
   it("keeps what was under a checkbox when its 태스크 has no detail yet", async () => {
@@ -1402,7 +1468,7 @@ describe("태스크", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detail: detailOf("예전 메모") });
+    expect(saveDetail).toHaveBeenCalledWith(expect.objectContaining({ taskId: "abc123", detail: detailOf("예전 메모") }));
     expect(saveBody).not.toHaveBeenCalled();
   });
 
@@ -1452,6 +1518,7 @@ describe("태스크", () => {
       await act(() => vi.advanceTimersByTimeAsync(1000));
       expect(saveBody).not.toHaveBeenCalled();
       expect(renameTask).not.toHaveBeenCalled();
+      expect(saveDetail).not.toHaveBeenCalled();
       expect(setTaskStatus).not.toHaveBeenCalled();
     });
 
@@ -1494,6 +1561,7 @@ describe("태스크", () => {
       expect(shownTaskIds(editor)).toEqual(["p", "c"]);
       expect(setTaskStatus).not.toHaveBeenCalled();
       expect(renameTask).not.toHaveBeenCalled();
+      expect(saveDetail).not.toHaveBeenCalled();
     });
 
     it("shows a reference to a 태스크 that is gone as an empty checkbox", async () => {
@@ -1650,7 +1718,7 @@ describe("태스크", () => {
       });
       await act(() => vi.advanceTimersByTimeAsync(500));
 
-      expect(renameTask).toHaveBeenCalledWith({ taskId: "abc123", detail: detailOf("우유") });
+      expect(saveDetail).toHaveBeenCalledWith(expect.objectContaining({ taskId: "abc123", detail: detailOf("우유") }));
       expect(toMarkdown(editor.getJSON())).toMatch(/- \[ \] 장보기\n\n\s+우유/);
     });
   });
@@ -1820,6 +1888,7 @@ describe("휴지통의 태스크 (ADR-0017)", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     expect(setTaskStatus).not.toHaveBeenCalled();
     expect(renameTask).not.toHaveBeenCalled();
+    expect(saveDetail).not.toHaveBeenCalled();
   });
 
   it("takes back text put into its line instead of renaming or making a 태스크, while the rest of the 노트 takes typing", async () => {
@@ -1840,6 +1909,7 @@ describe("휴지통의 태스크 (ADR-0017)", () => {
     expect(item(root).querySelector("p")!.textContent).toBe("장보기");
     expect(root.querySelector("h1")!.textContent).toBe("x회의");
     expect(renameTask).not.toHaveBeenCalled();
+    expect(saveDetail).not.toHaveBeenCalled();
     expect(createTask).not.toHaveBeenCalled();
   });
 
@@ -1859,6 +1929,7 @@ describe("휴지통의 태스크 (ADR-0017)", () => {
     expect([...item(root).querySelectorAll("p")].map((p) => p.textContent)).toEqual(["장보기"]);
     expect(root.querySelector(":scope > p")!.textContent).toContain("참고.");
     expect(renameTask).not.toHaveBeenCalled();
+    expect(saveDetail).not.toHaveBeenCalled();
   });
 
   it("can still be deleted as a whole line", async () => {
@@ -1885,6 +1956,7 @@ describe("휴지통의 태스크 (ADR-0017)", () => {
     expect(item(root).querySelector("p")!.textContent).toBe("장보기 목록");
     expect(item(root).hasAttribute("data-task-deleted")).toBe(true);
     expect(renameTask).not.toHaveBeenCalled();
+    expect(saveDetail).not.toHaveBeenCalled();
   });
 
   it("is a checkbox like any other again once the 태스크 is restored", async () => {
@@ -1900,6 +1972,7 @@ describe("휴지통의 태스크 (ADR-0017)", () => {
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(setTaskStatus).toHaveBeenCalledWith({ taskId: "abc123", status: "done" });
     expect(renameTask).not.toHaveBeenCalled();
+    expect(saveDetail).not.toHaveBeenCalled();
     expect(saveBody).not.toHaveBeenCalled();
   });
 });
@@ -2002,7 +2075,7 @@ describe("마크다운으로 내보내기", () => {
 
   it("saves what is on screen, with a title, text and checkbox not saved yet", async () => {
     // Nothing typed here reaches the backend.
-    for (const save of [update, saveBody, renameTask]) save.mockReturnValue(new Promise(() => {}));
+    for (const save of [update, saveBody, renameTask, saveDetail]) save.mockReturnValue(new Promise(() => {}));
     serve(note(h.tasks(h.task("장보기", { id: "abc123" }))));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();

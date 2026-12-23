@@ -1,6 +1,6 @@
 # ADR-0015 — 미동기 편집은 기기에 임시 저장으로 남기고, 다음 시작 때 보낸다
 
-- **상태**: 수용됨
+- **상태**: 수용됨. 태스크 상세는 기준 버전과 `saveKey` 를 함께 남기고, 못 보낸 편집이 있으면 로그아웃 전에 묻는다(2026-12-23, ADR-0026)
 - **날짜**: 2026-12-14
 - **관련**: ADR-0014(저장과 충돌) · `docs/REQUIREMENTS.md` §5.2 · `docs/ARCHITECTURE.md` §9.1 · 이슈 #31 ·
   `src/lib/drafts/` · `src/lib/platform/web-drafts.ts` · `src-tauri/src/drafts.rs`
