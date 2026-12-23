@@ -27,6 +27,7 @@ import { useConvex, useConvexAuth } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { ConnectionNotice } from "~/components/layout/ConnectionNotice";
 import { BUTTON } from "~/components/layout/ui";
+import { AttachmentFilesContext, openAttachmentFiles, wipeAttachmentFiles, type AttachmentFiles } from "~/lib/attachment-files";
 import { storedSession } from "~/lib/auth-tokens";
 import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { openDeviceCache, wipeDeviceCache, type DeviceCache } from "~/lib/device-cache";
@@ -49,7 +50,7 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
   // the choice to context — here the point is that the other branches do not
   // exist, and a single code path is the honest way to say so.
   const { isLoading, isAuthenticated } = useConvexAuth();
-  const device = useDevice(isLoading, isAuthenticated);
+  const { device, files } = useDevice(isLoading, isAuthenticated);
 
   if (!isAuthenticated && !isLoading) {
     return <SignedOut />;
@@ -68,10 +69,12 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
   return (
     <ConnectionProvider isConfirmed={isAuthenticated}>
       <QueryCacheProvider device={device}>
-        <div className="flex h-full flex-col">
-          <ConnectionNotice />
-          {children}
-        </div>
+        <AttachmentFilesContext value={files}>
+          <div className="flex h-full flex-col">
+            <ConnectionNotice />
+            {children}
+          </div>
+        </AttachmentFilesContext>
       </QueryCacheProvider>
     </ConnectionProvider>
   );
@@ -79,23 +82,32 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
 
 const CURRENT_USER = cacheKey(api.auth.currentUser, {});
 
-/** What this device kept of the session it holds a token for, or null while there is neither. */
-function useDevice(isLoading: boolean, isAuthenticated: boolean): DeviceCache | null {
+interface Device {
+  device: DeviceCache | null;
+  files: AttachmentFiles | null;
+}
+
+/** What this device kept of the session it holds a token for, or nulls while there is neither. */
+function useDevice(isLoading: boolean, isAuthenticated: boolean): Device {
   const { url } = useConvex();
   // The code the page opened with is for a new session, whoever the stored token is for.
   const [isRedeeming] = useState(() => new URLSearchParams(window.location.search).has("code"));
   const session = isAuthenticated || (isLoading && !isRedeeming) ? storedSession(url) : null;
   const device = useMemo(() => (session === null ? null : openDeviceCache(session)), [session]);
+  const files = useMemo(() => (session === null ? null : openAttachmentFiles(session)), [session]);
   const [, showOpened] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     void device?.ready.then(showOpened);
   }, [device]);
-  return device;
+  return { device, files };
 }
 
 /** The session is over, or there was none: what this device kept of one goes with it. */
 function SignedOut(): ReactElement {
-  useEffect(() => void wipeDeviceCache(), []);
+  useEffect(() => {
+    void wipeDeviceCache();
+    void wipeAttachmentFiles();
+  }, []);
   return <SignInScreen />;
 }
 

@@ -8,11 +8,13 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { ConvexReactClient } from "convex/react";
 import { makeFunctionReference } from "convex/server";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { memoryCacheStorage } from "~/test-cache-storage";
+import { memoryCacheStorage, memoryFileStorage } from "~/test-cache-storage";
 import { api } from "../../../../convex/_generated/api";
 
 const kept = memoryCacheStorage();
 vi.mock("~/lib/device-cache-storage", () => ({ indexedDbStorage: () => kept }));
+const keptFiles = memoryFileStorage();
+vi.mock("~/lib/attachment-files-storage", () => ({ indexedDbFileStorage: () => keptFiles }));
 
 vi.mock("../SignInScreen", () => ({
   SignInScreen() {
@@ -328,6 +330,7 @@ describe("opening on what this device kept", () => {
   beforeEach(async () => {
     await openApp();
     expect(kept.rows).toHaveLength(1);
+    await keptFiles.put({ owner: "alice", id: "photo", bytes: 2, usedAt: 1 }, new Blob(["사"]), () => []);
   });
 
   it("shows it with no network, read-only and saying so, and goes on in place once connected", async () => {
@@ -364,6 +367,7 @@ describe("opening on what this device kept", () => {
     expect(inApp()).toBe(false);
     expect(screen.queryByText("alice")).toBeNull();
     expect(kept.rows).toEqual([]);
+    expect(keptFiles.files).toEqual([]);
 
     restoreNetwork();
     await pass(60_000);
@@ -376,6 +380,8 @@ describe("opening on what this device kept", () => {
     await openApp();
     expect(inApp()).toBe(false);
     expect(kept.rows).toEqual([]);
+    // A file has no shape for the version to change.
+    expect(keptFiles.files).toHaveLength(1);
   });
 
   it("deletes it when the server has ended the session", async () => {
@@ -383,6 +389,7 @@ describe("opening on what this device kept", () => {
     await pass(TOKEN_LIFE_MS);
     expect(atLogin()).toBe(true);
     expect(kept.rows).toEqual([]);
+    expect(keptFiles.files).toEqual([]);
   });
 
   /** The logout as the account menu asks for it. */
@@ -405,6 +412,7 @@ describe("opening on what this device kept", () => {
     await pass(5_000);
     expect(reload).toHaveBeenCalledOnce();
     expect(kept.rows).toEqual([]);
+    expect(keptFiles.files).toEqual([]);
 
     await openApp();
     expect(atLogin()).toBe(true);
@@ -420,10 +428,12 @@ describe("opening on what this device kept", () => {
     expect(kept.rows).toHaveLength(1);
 
     clear.mockRestore();
+    await keptFiles.put({ owner: "alice", id: "photo", bytes: 2, usedAt: 1 }, new Blob(["사"]), () => []);
     await openApp();
     expect(atLogin()).toBe(true);
     expect(screen.queryByText("alice")).toBeNull();
     expect(kept.rows).toEqual([]);
+    expect(keptFiles.files).toEqual([]);
   });
 });
 
