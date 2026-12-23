@@ -39,16 +39,22 @@ export function indexedDbFileStorage(): FileStorage {
       });
     },
     async read(owner, id, usedAt) {
-      const row = await change<{ blob: Blob } | undefined>((tx) => {
-        const entries = tx.objectStore(ENTRIES);
-        const entry = entries.get([owner, id]) as IDBRequest<FileEntry | undefined>;
-        entry.onsuccess = () => entry.result && entries.put({ ...entry.result, usedAt });
-        return tx.objectStore(FILES).get([owner, id]);
-      });
+      const row = await change<{ blob: Blob } | undefined>(
+        (tx) => tx.objectStore(FILES).get([owner, id]),
+        "readonly",
+      );
+      // Apart from the read, which must do on a full disk too. There even this write is refused.
+      if (row) {
+        change((tx) => {
+          const entries = tx.objectStore(ENTRIES);
+          const entry = entries.get([owner, id]) as IDBRequest<FileEntry | undefined>;
+          entry.onsuccess = () => entry.result && entries.put({ ...entry.result, usedAt });
+        }).catch(() => {});
+      }
       return row?.blob;
     },
     async has(owner, id) {
-      return (await change((tx) => tx.objectStore(ENTRIES).count([owner, id]))) === 1;
+      return (await change((tx) => tx.objectStore(ENTRIES).count([owner, id]), "readonly")) === 1;
     },
     async put(entry, blob, makeRoom) {
       const { owner, id } = entry;

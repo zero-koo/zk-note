@@ -7,6 +7,13 @@ import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useAttachmentFiles, type RemoteFile } from "~/lib/attachment-files";
 import { useConnection } from "~/lib/connection";
 
+type Image =
+  | { from: "nowhere yet" }
+  | { from: "device"; blob: Blob }
+  | { from: "url"; hasFailed: boolean }
+  /** Not on this device, and the server is out of reach. */
+  | { from: "nowhere" };
+
 /**
  * @param unavailable  What to show while the image cannot be had for want of the server.
  */
@@ -21,42 +28,64 @@ export function AttachmentImage({
 }): ReactElement {
   const files = useAttachmentFiles();
   const { isOffline } = useConnection();
-  const [blob, setBlob] = useState<Blob | null>(null);
-  // Whether the URL stands in for the file, and whether that failed too.
-  const [remote, setRemote] = useState<"loading" | "failed" | null>(files === null ? "loading" : null);
+  const [image, setImage] = useState<Image>({ from: "nowhere yet" });
+  const isShown = image.from === "device" || (image.from === "url" && !image.hasFailed);
 
-  // Again once back online, for what could not be had without the server.
+  // Runs again as the connection goes and comes back, for an image not shown by then.
   useEffect(() => {
-    if (files === null || blob !== null) return;
-    let isGone = false;
-    void files.fetch({ _id, url, size }).then((got) => {
-      if (isGone) return;
-      if (got) setBlob(got);
-      else setRemote((was) => (isOffline ? (was ?? "failed") : "loading"));
+    if (isShown) return;
+    let isStale = false;
+    if (!isOffline) setImage({ from: "nowhere yet" });
+    void (isOffline ? files.read(_id) : files.fetch({ _id, url, size })).then((blob) => {
+      if (isStale) return;
+      if (blob) setImage({ from: "device", blob });
+      else setImage(isOffline ? { from: "nowhere" } : { from: "url", hasFailed: false });
     });
     return () => {
-      isGone = true;
+      isStale = true;
     };
-  }, [files, blob, _id, url, size, isOffline]);
+    // Not `isShown`: a URL that fails while connected is not tried over and over.
+  }, [files, _id, url, size, isOffline]);
 
-  const kept = useObjectUrl(blob);
-  const src = kept ?? (blob === null && remote !== null ? url : null);
-  if (src === null) return <div className="attachment-card text-subtle">첨부 불러오는 중…</div>;
-  if (blob === null && remote === "failed" && isOffline) return <>{unavailable}</>;
-  return <img src={src} alt={alt} draggable={false} onError={() => blob === null && setRemote("failed")} />;
+  const local = useLocalUrl(image.from === "device" ? image.blob : null);
+  const src = image.from === "url" ? url : local;
+  if (image.from === "nowhere") return <>{unavailable}</>;
+  if (src === null) return <div className="attachment-card attachment-waiting text-subtle">첨부 불러오는 중…</div>;
+
+  const onError = () => {
+    if (image.from === "url") setImage({ from: "url", hasFailed: true });
+    if (image.from !== "device") return;
+    // Kept in name only: its content is gone from the disk. Otherwise it is no image this browser draws.
+    image.blob.slice(0, 1).arrayBuffer().catch(() => {
+      files.remove(_id);
+      setImage({ from: "url", hasFailed: false });
+    });
+  };
+  return <img src={src} alt={alt} draggable={false} onError={onError} />;
 }
 
-/** A URL for `blob` while it is on screen. */
-function useObjectUrl(blob: Blob | null): string | null {
+/** What a page of its own cannot run script from. An SVG can. */
+const PICTURE = /^image\/(png|jpeg|gif|webp|avif|bmp|heic|heif)$/;
+
+/**
+ * A URL for `blob` while it is on screen. A `blob:` one is of the app's
+ * origin, and the browser can open an image in a tab: there an SVG would run
+ * as the app and read its tokens. A `data:` page has no origin.
+ */
+function useLocalUrl(blob: Blob | null): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (blob === null) return;
-    const made = URL.createObjectURL(blob);
-    setUrl(made);
-    return () => {
-      URL.revokeObjectURL(made);
-      setUrl(null);
-    };
+    if (PICTURE.test(blob.type)) {
+      const made = URL.createObjectURL(blob);
+      setUrl(made);
+      return () => URL.revokeObjectURL(made);
+    }
+    const reader = new FileReader();
+    reader.onload = () => setUrl(reader.result as string);
+    reader.onerror = () => setUrl("data:,");
+    reader.readAsDataURL(blob);
+    return () => reader.abort();
   }, [blob]);
   return url;
 }

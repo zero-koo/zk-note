@@ -18,6 +18,7 @@ vi.mock("~/lib/query-cache", () => ({
 
 const IMAGE = { _id: "img1", fileName: "사진.png", mimeType: "image/png", size: 4, url: "https://files.example/img" };
 const PDF = { _id: "pdf1", fileName: "회의록.pdf", mimeType: "application/pdf", size: 4, url: "https://files.example/pdf" };
+const PNG = { headers: { "Content-Type": "image/png" } };
 const fetchMock = vi.fn();
 let files: AttachmentFiles;
 let storage: ReturnType<typeof memoryFileStorage>;
@@ -30,7 +31,7 @@ beforeEach(async () => {
   Object.assign(now, { isOffline: false, answer: null, isFromDevice: false });
   storage = memoryFileStorage();
   files = createAttachmentFiles("alice", storage);
-  fetchMock.mockReset().mockImplementation(async () => new Response("내용"));
+  fetchMock.mockReset().mockImplementation(async () => new Response("내용", PNG));
   vi.stubGlobal("fetch", fetchMock);
   urls = new Set();
   let made = 0;
@@ -96,17 +97,61 @@ describe("an image", () => {
     expect((await image()).src).toBe(IMAGE.url);
   });
 
-  it("not kept says so without the server, and comes once connected", async () => {
+  it.each([
+    ["when opened without it", async () => show(IMAGE, { isOffline: true, isFromDevice: true })],
+    [
+      "when the server goes out of reach as it opens",
+      async () => {
+        const view = await show(IMAGE, { isFromDevice: true });
+        fireEvent.error(await image());
+        await view.become({ isOffline: true });
+        return view;
+      },
+    ],
+    [
+      "when its download has stalled",
+      async () => {
+        fetchMock.mockReturnValue(new Promise(() => {}));
+        const view = await show(IMAGE);
+        await view.become({ isOffline: true });
+        return view;
+      },
+    ],
+  ])("not kept says so without the server %s", async (_, open) => {
     fetchMock.mockRejectedValue(new TypeError("offline"));
-    const { become } = await show(IMAGE, { isFromDevice: true });
-    fireEvent.error(await image());
-    await become({ isOffline: true });
+    await open();
     expect(screen.queryByAltText("사진.png")).toBeNull();
     expect(card().textContent).toContain("연결되면 볼 수 있습니다");
+  });
 
-    fetchMock.mockImplementation(async () => new Response("내용"));
+  it("not kept comes once connected, asked for once", async () => {
+    const { become } = await show(IMAGE, { isOffline: true, isFromDevice: true });
+    expect(screen.queryByAltText("사진.png")).toBeNull();
+    let answer = (_: Response) => {};
+    fetchMock.mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)));
     await become({ isOffline: false, isFromDevice: false });
+    // Its URL would ask for the file a second time.
+    expect(screen.queryByAltText("사진.png")).toBeNull();
+    answer(new Response("내용", PNG));
     expect((await image()).src).toMatch(/^blob:/);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("whose content is gone from the disk is shown from its URL, and kept anew next time", async () => {
+    await show(IMAGE);
+    const shown = await image();
+    vi.spyOn(Blob.prototype, "slice").mockReturnValue({
+      arrayBuffer: () => Promise.reject(new DOMException("", "NotFoundError")),
+    } as unknown as Blob);
+    fireEvent.error(shown);
+    await vi.waitFor(async () => expect((await image()).src).toBe(IMAGE.url));
+    expect(storage.files).toEqual([]);
+  });
+
+  it("that can run script never gets a URL of the app's origin", async () => {
+    fetchMock.mockResolvedValue(new Response("<svg/>", { headers: { "Content-Type": "image/svg+xml" } }));
+    await show(IMAGE);
+    expect((await image()).src).toMatch(/^data:image\/svg/);
   });
 });
 

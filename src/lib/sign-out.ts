@@ -20,9 +20,8 @@
 
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvex } from "convex/react";
-import { wipeAttachmentFiles } from "./attachment-files";
 import { dropTokens } from "./auth-tokens";
-import { wipeDeviceCache } from "./device-cache";
+import { wipeDevice } from "./device";
 
 const SIGNING_OUT_KEY = "zk-note.signing-out";
 const WAIT_MS = 3_000;
@@ -42,7 +41,7 @@ export function useSignOut(
   const { url } = useConvex();
   return async ({ tellServer } = { tellServer: true }) => {
     localStorage.setItem(SIGNING_OUT_KEY, "1");
-    await atMost(Promise.all([wipeDeviceCache(), wipeAttachmentFiles()]));
+    await atMost(wipeDevice());
     if (tellServer) await atMost(signOut());
     await beforeReload();
     dropTokens(url);

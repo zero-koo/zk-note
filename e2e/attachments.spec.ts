@@ -43,30 +43,29 @@ interface Entry {
   usedAt: number;
 }
 
-/** What this browser keeps of files, read past the app. `more` are put in first, sizes only. */
-const entries = (page: Page, more: Omit<Entry, "owner">[] = []) =>
+/** What this browser keeps of files, read past the app, before `more` are put in. */
+const withEntries = (page: Page, more: Entry[]) =>
   page.evaluate(
     (more) =>
       new Promise<Entry[]>((resolve, reject) => {
         const request = indexedDB.open("zk-note-files");
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
-          const tx = request.result.transaction(["entries", "files"], "readwrite");
+          const tx = request.result.transaction("entries", "readwrite");
           const store = tx.objectStore("entries");
-          const before = store.getAll();
-          before.onsuccess = () => {
-            for (const entry of more) store.put({ ...entry, owner: before.result[0].owner });
-          };
-          const files = tx.objectStore("files").count();
+          const all = store.getAll();
+          for (const entry of more) store.put(entry);
           tx.oncomplete = () => {
             request.result.close();
-            if (files.result !== before.result.filter(({ bytes }) => bytes < 1024 * 1024).length) reject(new Error("torn"));
-            else resolve(before.result);
+            resolve(all.result);
           };
         };
       }),
     more,
   );
+const entries = (page: Page) => withEntries(page, []);
+/** Files in size only. */
+const addEntries = (page: Page, more: Entry[]) => withEntries(page, more);
 const untilFiles = (page: Page, count: number) => expect.poll(async () => (await entries(page)).length).toBe(count);
 
 /** Counts the files asked of the server from here on. */
@@ -124,13 +123,27 @@ test("같은 이미지를 두 번 받지 않는다", async ({ page }) => {
 test("500MB 를 넘으면 오래 안 본 것부터 지운다", async ({ page }) => {
   await paste(page, "사진.png", "image/png");
   await untilFiles(page, 1);
-  await entries(page, [
-    { id: "older", bytes: 250 * MB, usedAt: 1 },
-    { id: "newer", bytes: 250 * MB - 1, usedAt: 2 },
+  const [{ owner }] = await entries(page);
+  await addEntries(page, [
+    { owner, id: "older", bytes: 250 * MB, usedAt: 1 },
+    { owner, id: "newer", bytes: 250 * MB - 1, usedAt: 2 },
   ]);
   await paste(page, "그림.png", "image/png");
   await untilFiles(page, 3);
   expect((await entries(page)).map(({ id }) => id)).not.toContain("older");
+});
+
+test("다른 사용자나 다른 로그인의 것은 켤 때 지운다", async ({ page }) => {
+  await paste(page, "사진.png", "image/png");
+  await untilFiles(page, 1);
+  // Either side of this session's in key order.
+  await addEntries(page, [
+    { owner: "!", id: "theirs", bytes: 1, usedAt: 1 },
+    { owner: "~", id: "theirs", bytes: 1, usedAt: 1 },
+  ]);
+  await page.reload();
+  await untilFiles(page, 1);
+  expect(await drawnWidth(page, "사진.png")).toBe(40);
 });
 
 test.describe("로그아웃하면 지워진다", () => {

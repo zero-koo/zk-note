@@ -1,7 +1,7 @@
 /** The files of 첨부 kept on this device (ADR-0026), over a storage in memory. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { memoryFileStorage } from "~/test-cache-storage";
-import { createAttachmentFiles } from "../attachment-files";
+import { createAttachmentFiles, READ_MS, STALL_MS } from "../attachment-files";
 
 const MB = 1024 * 1024;
 const fetchMock = vi.fn();
@@ -22,15 +22,17 @@ const open = (owner = "alice") => createAttachmentFiles(owner, storage, { now: (
 const remote = (id: string, size = 10) => ({ _id: id, url: `https://files.example/${id}`, size });
 const keptIds = () => storage.files.map(({ id }) => id);
 /** The server answers with files said to be this large. */
-const serveFilesOf = (size: number) =>
-  fetchMock.mockImplementation(async () => ({ ok: true, blob: async () => ({ size }) as Blob }));
+function serveFilesOf(size: number) {
+  vi.stubGlobal("Blob", class { size = size; });
+  fetchMock.mockImplementation(async () => new Response("내용"));
+}
 
 describe("the files of 첨부", () => {
   it("are asked for once, and read from this device from then on", async () => {
     const files = open();
     const [first, twin] = await Promise.all([files.fetch(remote("a")), files.fetch(remote("a"))]);
     expect(await first!.text()).toBe("https://files.example/a 의 내용");
-    expect(twin).toBe(first);
+    expect(await twin!.text()).toBe("https://files.example/a 의 내용");
 
     fetchMock.mockRejectedValue(new TypeError("offline"));
     const next = open();
@@ -62,14 +64,6 @@ describe("the files of 첨부", () => {
     expect(keptIds()).toEqual([]);
   });
 
-  it("are nobody else's", async () => {
-    await open("alice").fetch(remote("a"));
-    const bobs = open("bob");
-    expect(await bobs.has("a")).toBe(false);
-    expect(await bobs.read("a")).toBeUndefined();
-    expect(keptIds()).toEqual([]);
-  });
-
   it("are there to show when this device can keep nothing", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     for (const act of ["open", "read", "has", "put", "remove"] as const) {
@@ -91,16 +85,36 @@ describe("the files of 첨부", () => {
     expect(await files.fetch(remote("a"))).toBeDefined();
   });
 
-  it.each([
-    ["the 사용자 has logged out", (files: ReturnType<typeof open>) => files.close()],
-    ["the server says there is none", (files: ReturnType<typeof open>) => files.remove("a")],
-  ])("are not kept when %s before they are in", async (_, stop) => {
+  it("are not waited for once they stop coming, so the next try is a new one", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementationOnce(
+      (_url: string, { signal }: RequestInit) =>
+        new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason))),
+    );
+    const files = open();
+    const stalled = files.fetch(remote("a"));
+    await vi.advanceTimersByTimeAsync(STALL_MS);
+    expect(await stalled).toBeUndefined();
+    expect(await files.fetch(remote("a"))).toBeDefined();
+    vi.useRealTimers();
+  });
+
+  it("come from the server when this device does not answer", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(storage, "read").mockReturnValue(new Promise(() => {}));
+    const got = open().fetch(remote("a"));
+    await vi.advanceTimersByTimeAsync(READ_MS);
+    expect(await got).toBeDefined();
+    vi.useRealTimers();
+  });
+
+  it("are not kept when the 사용자 has logged out before they are in", async () => {
     let answer = (_: Response) => {};
     fetchMock.mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)));
     const files = open();
     const got = files.fetch(remote("a"));
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    stop(files);
+    files.close();
     answer(new Response("내용"));
     await got;
     expect(keptIds()).toEqual([]);

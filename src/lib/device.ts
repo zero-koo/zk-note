@@ -1,0 +1,47 @@
+/**
+ * What this device keeps of the session it holds a token for (ADR-0026): the
+ * query results and the files of 첨부. They open and go together.
+ */
+
+import { createAttachmentFiles, type AttachmentFiles } from "./attachment-files";
+import { indexedDbFileStorage } from "./attachment-files-storage";
+import { createDeviceCache, type DeviceCache } from "./device-cache";
+import { indexedDbStorage } from "./device-cache-storage";
+
+export interface Device {
+  readonly session: string;
+  results: DeviceCache;
+  files: AttachmentFiles;
+}
+
+/** Set at build time from the contents of `convex/` (vite.config.ts). */
+declare const __CONVEX_VERSION__: string | undefined;
+const VERSION = typeof __CONVEX_VERSION__ === "undefined" ? "unbuilt" : __CONVEX_VERSION__;
+
+const resultStorage = indexedDbStorage();
+const fileStorage = indexedDbFileStorage();
+let current: Device | null = null;
+
+/** What is kept of `session`, one per page however often it is asked for. Deletes what is another's. */
+export function openDevice(session: string): Device {
+  if (current?.session === session) return current;
+  close();
+  return (current = {
+    session,
+    results: createDeviceCache(`${VERSION}|${session}`, resultStorage),
+    // A file has no shape for another version to change.
+    files: createAttachmentFiles(session, fileStorage),
+  });
+}
+
+/** Delete everything kept, whoever's it is, and keep nothing more from this page. Never rejects. */
+export async function wipeDevice(): Promise<void> {
+  close();
+  const logFailure = (error: unknown) => console.error("이 기기에 남은 내용을 지우지 못했습니다:", error);
+  await Promise.all([resultStorage.clear().catch(logFailure), fileStorage.clear().catch(logFailure)]);
+}
+
+function close(): void {
+  current?.results.close();
+  current?.files.close();
+}

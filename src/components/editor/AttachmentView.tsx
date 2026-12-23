@@ -41,7 +41,7 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
   // The server says it is gone, or was never the 사용자's.
   const isGone = attachment === null && !isFromDevice;
   useEffect(() => {
-    if (isGone && attachmentId) files?.remove(attachmentId);
+    if (isGone && attachmentId) files.remove(attachmentId);
   }, [files, isGone, attachmentId]);
 
   const menu = (
@@ -81,7 +81,7 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
     shown = <div className="attachment-card attachment-missing">{MISSING_ATTACHMENT}</div>;
   } else {
     const card = (
-      <button type="button" className="attachment-card w-full text-left" disabled={!open} onClick={open?.run} title={open?.label}>
+      <button type="button" className="attachment-card w-full text-left" disabled={!open} onClick={open?.run} title={open?.label ?? UNAVAILABLE}>
         <Icon name="file" size={20} className="text-muted" />
         <span className="min-w-0 flex-1 truncate">{attachment.fileName}</span>
         <span className="shrink-0 text-[12px] text-subtle tabular-nums">
@@ -119,7 +119,7 @@ function useOpenFile(
   const id = attachment?._id;
   const [isKept, setIsKept] = useState(false);
   useEffect(() => {
-    if (!isOffline || files === null || id === undefined) return;
+    if (!isOffline || id === undefined) return;
     let isStale = false;
     void files.has(id).then((has) => !isStale && setIsKept(has));
     return () => {
@@ -135,11 +135,11 @@ function useOpenFile(
       icon: "externalLink",
       run: () => {
         void platform.openExternal(attachment.url);
-        void files?.fetch(attachment);
+        void files.fetch(attachment);
       },
     };
   }
-  if (files === null || !isKept) return null;
+  if (!isKept) return null;
   return {
     label: "파일로 저장",
     icon: "download",

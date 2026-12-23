@@ -13,10 +13,15 @@
  */
 
 import { createContext, useContext } from "react";
-import { indexedDbFileStorage, type FileEntry, type FileStorage } from "./attachment-files-storage";
+import type { FileEntry, FileStorage } from "./attachment-files-storage";
 
-export const FILES_MAX_BYTES = 500 * 1024 * 1024;
-export const FILE_MAX_BYTES = 50 * 1024 * 1024;
+const FILES_MAX_BYTES = 500 * 1024 * 1024;
+const FILE_MAX_BYTES = 50 * 1024 * 1024;
+
+/** A download that brings nothing for this long is given up, so the next one is not kept waiting on it. */
+export const STALL_MS = 10_000;
+/** Reading takes milliseconds. A database that does not answer must not keep an image from being shown. */
+export const READ_MS = 2_000;
 
 /** An 첨부 as `attachments.get` answers it. */
 export interface RemoteFile {
@@ -26,7 +31,6 @@ export interface RemoteFile {
 }
 
 export interface AttachmentFiles {
-  readonly owner: string;
   /** The kept file. */
   read(id: string): Promise<Blob | undefined>;
   has(id: string): Promise<boolean>;
@@ -40,12 +44,12 @@ export interface AttachmentFiles {
 export function createAttachmentFiles(
   owner: string,
   storage: FileStorage,
-  { maxBytes = FILES_MAX_BYTES, now = Date.now }: { maxBytes?: number; now?: () => number } = {},
+  { now = Date.now }: { now?: () => number } = {},
 ): AttachmentFiles {
   // Two blocks may show one 첨부, and a 노트 may be opened again meanwhile.
   const downloads = new Map<string, Promise<Blob | undefined>>();
   let isClosed = false;
-  storage.open(owner).catch(logFailure);
+  storage.open(owner).catch(logFailure("다른 사용자의 첨부를 지우지"));
 
   const read = (id: string) => storage.read(owner, id, now()).catch(() => undefined);
 
@@ -53,37 +57,32 @@ export function createAttachmentFiles(
     if (size > FILE_MAX_BYTES) return undefined;
     let blob: Blob;
     try {
-      // Kept here instead of in the browser's own cache, which logout cannot empty.
-      const answer = await fetch(url, { cache: "no-store" });
-      if (!answer.ok) return undefined;
-      blob = await answer.blob();
+      blob = await get(url);
     } catch {
       return undefined;
     }
     // `size` is what the uploading client said.
-    if (!isClosed && downloads.has(id) && blob.size <= FILE_MAX_BYTES) {
+    if (!isClosed && blob.size <= FILE_MAX_BYTES) {
       const entry = { owner, id, bytes: blob.size, usedAt: now() };
-      storage.put(entry, blob, (others) => leastUsed(others, maxBytes - blob.size)).catch(logFailure);
+      storage.put(entry, blob, (others) => leastUsed(others, FILES_MAX_BYTES - blob.size)).catch(logFailure("첨부를 저장하지"));
     }
     return blob;
   };
 
   return {
-    owner,
     read,
     has: (id) => storage.has(owner, id).catch(() => false),
     fetch(file) {
       let blob = downloads.get(file._id);
       if (!blob) {
-        blob = read(file._id).then((kept) => kept ?? download(file));
+        blob = Promise.race([read(file._id), after(READ_MS)]).then((kept) => kept ?? download(file));
         downloads.set(file._id, blob);
         void blob.then(() => downloads.delete(file._id));
       }
       return blob;
     },
     remove(id) {
-      downloads.delete(id);
-      storage.remove(owner, id).catch(logFailure);
+      storage.remove(owner, id).catch(logFailure("없어진 첨부를 지우지"));
     },
     close() {
       isClosed = true;
@@ -103,27 +102,44 @@ function leastUsed(entries: FileEntry[], room: number): string[] {
   return dropped;
 }
 
-function logFailure(error: unknown): void {
-  console.error("첨부를 이 기기에 저장하지 못했습니다:", error);
+const after = (ms: number) => new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms));
+
+/** Rejects when the file cannot be had, or stops coming. */
+async function get(url: string): Promise<Blob> {
+  const stalled = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stalled.abort(), STALL_MS);
+  };
+  try {
+    wait();
+    // Kept here instead of in the browser's own cache, which logout cannot empty.
+    const answer = await fetch(url, { cache: "no-store", signal: stalled.signal });
+    if (!answer.ok || answer.body === null) throw new Error(`file ${answer.status}`);
+    const parts: BlobPart[] = [];
+    const reader = answer.body.getReader();
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      wait();
+      parts.push(part.value);
+    }
+    return new Blob(parts, { type: answer.headers.get("Content-Type") ?? "" });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-const storage = indexedDbFileStorage();
-let current: AttachmentFiles | null = null;
+const logFailure = (what: string) => (error: unknown) => console.error(`이 기기에서 ${what} 못했습니다:`, error);
 
-/** The files of `session`, one per page however often they are asked for. */
-export function openAttachmentFiles(session: string): AttachmentFiles {
-  if (current?.owner === session) return current;
-  current?.close();
-  return (current = createAttachmentFiles(session, storage));
-}
+/** For a session this device cannot tell whose it is: 첨부 are shown from their URLs. */
+export const KEEPS_NOTHING: AttachmentFiles = {
+  read: async () => undefined,
+  has: async () => false,
+  fetch: async () => undefined,
+  remove() {},
+  close() {},
+};
 
-/** Delete every file, whoever's it is, and keep no more from this page. Never rejects. */
-export async function wipeAttachmentFiles(): Promise<void> {
-  current?.close();
-  await storage.clear().catch((error: unknown) => console.error("이 기기에 남은 첨부를 지우지 못했습니다:", error));
-}
+export const AttachmentFilesContext = createContext(KEEPS_NOTHING);
 
-/** Null keeps nothing: 첨부 are shown from their URLs. */
-export const AttachmentFilesContext = createContext<AttachmentFiles | null>(null);
-
-export const useAttachmentFiles = (): AttachmentFiles | null => useContext(AttachmentFilesContext);
+export const useAttachmentFiles = (): AttachmentFiles => useContext(AttachmentFilesContext);
