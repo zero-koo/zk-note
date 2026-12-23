@@ -93,6 +93,10 @@ export const TaskFold = Extension.create<unknown, TaskFoldStorage>({
         props: {
           decorations: (state) => foldKey.getState(state)?.decorations,
         },
+        view: (view) => {
+          enableButtons(view);
+          return { update: enableButtons };
+        },
       }),
     ];
   },
@@ -119,25 +123,37 @@ function look(item: ProseMirrorNode, folded: ReadonlySet<string> | undefined): L
   return folded?.has(String(item.attrs.taskId)) ? "folded" : "open";
 }
 
+/**
+ * Every checkbox has the button from the start, disabled and see-through until
+ * its 태스크 is made (`enableButtons`, globals.css). Android's keyboard drops the syllable it is composing
+ * when something before the caret appears or disappears, and the 태스크's id
+ * can arrive in the middle of one (zk-note#25).
+ */
 function draw(doc: ProseMirrorNode, folded: ReadonlySet<string>, storage: TaskFoldStorage): DecorationSet {
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
-    if (node.type.name !== "taskItem" || !node.attrs.taskId) return;
-    const taskId = String(node.attrs.taskId);
+    if (node.type.name !== "taskItem") return;
     const shown = look(node, folded);
     if (shown === "folded") {
       decorations.push(Decoration.node(pos, pos + node.nodeSize, { "data-folded": "" }));
     }
     decorations.push(
-      Decoration.widget(pos + 1, (view, getPos) => foldButton(view, getPos, taskId, shown, storage), {
+      Decoration.widget(pos + 1, (view, getPos) => foldButton(view, getPos, shown, storage), {
         side: -1,
-        key: `fold:${taskId}:${shown}`,
+        key: `fold:${shown}`,
         ignoreSelection: true,
         stopEvent: () => true,
       }),
     );
   });
   return DecorationSet.create(doc, decorations);
+}
+
+/** Changed on the buttons in place: drawing them anew is what `draw` avoids. */
+function enableButtons(view: EditorView): void {
+  for (const button of view.dom.querySelectorAll<HTMLButtonElement>(".task-fold")) {
+    button.disabled = !button.closest("li")?.hasAttribute("data-task-id");
+  }
 }
 
 const LABEL: Record<Look, string> = {
@@ -149,7 +165,6 @@ const LABEL: Record<Look, string> = {
 function foldButton(
   view: EditorView,
   getPos: () => number | undefined,
-  taskId: string,
   shown: Look,
   storage: TaskFoldStorage,
 ): HTMLElement {
@@ -166,7 +181,7 @@ function foldButton(
   button.addEventListener("click", () => {
     const at = getPos();
     if (at === undefined || !view.editable) return;
-    press(view.state, view, at - 1, taskId, storage);
+    press(view.state, view, at - 1, storage);
   });
   return button;
 }
@@ -175,11 +190,11 @@ function press(
   state: EditorState,
   view: EditorView,
   itemPos: number,
-  taskId: string,
   storage: TaskFoldStorage,
 ): void {
   const item = state.doc.nodeAt(itemPos);
-  if (!item) return;
+  if (!item?.attrs.taskId) return;
+  const taskId = String(item.attrs.taskId);
   const prev = foldKey.getState(state)?.folded ?? new Set<string>();
   const shown = look(item, prev);
   const folded = new Set(prev);

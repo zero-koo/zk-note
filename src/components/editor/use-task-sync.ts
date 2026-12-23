@@ -222,11 +222,12 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   }, [editor, known, detailChanges]);
 
   useEffect(() => {
-    if (!editor) return;
-    const answered = answer ?? [];
+    // A new 태스크 asks anew for all of them. What the last answer showed stays
+    // meanwhile: a detail unfolding above the caret breaks Hangul on Android.
+    if (!editor || !answer) return;
     showTaskStates(editor, {
-      statuses: answered.flatMap(({ taskId, task }) => (task ? [[taskId, task.status] as [string, Status]] : [])),
-      deleted: answered.flatMap(({ taskId, task }) => (task?.deleted ? [taskId] : [])),
+      statuses: answer.flatMap(({ taskId, task }) => (task ? [[taskId, task.status] as [string, Status]] : [])),
+      deleted: answer.flatMap(({ taskId, task }) => (task?.deleted ? [taskId] : [])),
     });
   }, [editor, answer]);
 
@@ -235,9 +236,10 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   const folds = useRef(new Map<string, Side<boolean>>());
   const showFolds = useRef(() => {});
   showFolds.current = () => {
-    if (!editor) return;
+    // Stays as it is until the answer comes, as the statuses do.
+    if (!editor || !answer) return;
     const ids: string[] = [];
-    for (const { taskId, task } of answer ?? []) {
+    for (const { taskId, task } of answer) {
       if (!task) continue;
       const last = folds.current.get(taskId);
       const shown = last ? settleValue(undefined, task.detailFolded, last).shown : task.detailFolded;

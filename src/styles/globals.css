@@ -138,10 +138,13 @@
     color: var(--color-muted);
     line-height: inherit;
     cursor: pointer;
+    /* Not `display` or `visibility`, which break Hangul on Android: see `draw` in task-fold.ts. */
+    opacity: 0;
   }
-  .note-body .task-fold[data-look="empty"] { opacity: 0; }
-  .note-body li:hover > div > .task-fold[data-look="empty"],
-  .note-body .task-fold[data-look="empty"]:focus-visible { opacity: 1; }
+  .note-body .task-fold:disabled { pointer-events: none; }
+  .note-body .task-fold:enabled:not([data-look="empty"]),
+  .note-body li:hover > div > .task-fold:enabled,
+  .note-body .task-fold:focus-visible { opacity: 1; }
   .note-body li[data-folded] > div > :not(.task-fold):not(.task-fold + *) { display: none; }
   /*
    * A checkbox whose 태스크 is in a status the tick cannot say (task-status.ts),

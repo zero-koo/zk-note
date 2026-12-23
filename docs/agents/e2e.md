@@ -1,6 +1,6 @@
 # 브라우저 테스트(e2e)
 
-실제 Chromium 과 이 컴퓨터의 Convex 백엔드로 로그인과 연결 끊김을 확인한다. dev·prod 배포는 쓰지 않는다.
+실제 Chromium 과 이 컴퓨터의 Convex 백엔드로 로그인, 연결 끊김, 한글 조합을 확인한다. dev·prod 배포는 쓰지 않는다.
 
 ## 돌리기
 
@@ -25,10 +25,11 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 | `network.goOffline()` / `goOnline()` | 끊고 다시 잇는다 |
 | `network.expireNextTokens(n)` | 서버가 `n` 번 거절할 때까지 토큰이 만료된 채로 닿는다. 오래 끊겼다 돌아온 기기를 흉내 낸다 |
 | `network.failRefreshes()` / `allowRefreshes()` | 소켓은 붙는데 토큰을 새로 받는 요청만 실패한다 |
+| `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다 |
 | `openNewNote`, `write`, `body` | 노트를 열고 쓴다 |
 | `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
 
-- 시간으로 기다리지 않는다. 화면이나 `network` 의 횟수(`refusedTokens`, `failedRefreshes`)가 바뀌기를 기다린다.
+- 시간으로 기다리지 않는다. 화면이나 `network` 의 기록(`refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
 - 재시도를 켜지 않는다. 가끔 실패하면 원인을 찾는다.
 - 오프라인에서는 페이지를 새로 열 수 없다. 앱 파일도 같은 네트워크로 받는다.
 
