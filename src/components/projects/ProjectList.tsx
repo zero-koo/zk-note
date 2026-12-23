@@ -3,10 +3,11 @@
  * how much is open in each. 보관 ones are folded away below.
  */
 import { useState, type ReactElement } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
+import { useQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { STATUS_LABEL } from "../tasks/labels";

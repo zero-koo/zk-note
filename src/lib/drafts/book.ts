@@ -52,6 +52,8 @@ export interface DraftBook {
   changeTask(taskId: string, fields: TaskFields): void;
   /** The send of `fields` is over: forget each field still holding the value sent. */
   settleTask(taskId: string, fields: TaskFields): void;
+  /** The 태스크's detail while its send is not over. */
+  unsentDetail(taskId: string): string | undefined;
   /** Resolves once every write made so far is on disk. */
   idle(): Promise<void>;
 }
@@ -131,6 +133,7 @@ export function createDraftBook(
       }
       writeTask(taskId);
     },
+    unsentDetail: (taskId) => tasks.get(taskId)?.detail,
     async idle() {
       while ([...slots.values()].some((s) => s.running)) {
         await Promise.all([...slots.values()].map((s) => s.running));

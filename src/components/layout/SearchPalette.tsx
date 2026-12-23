@@ -5,7 +5,6 @@
  * page when no 노트 has it: the 태스크 목록 may fold it under its 상위.
  */
 import { useEffect, useState, type ReactElement } from "react";
-import { useQuery } from "convex/react";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { PaletteNote, PaletteTask } from "../../../convex/search";
@@ -19,6 +18,7 @@ import {
   CommandItem,
   CommandList,
 } from "~/components/ui/command";
+import { useSearchQuery } from "~/lib/query-cache";
 import { Icon } from "./icons";
 import { revealHash } from "./use-reveal-task";
 import { isClosed } from "../../../convex/taskStatus";
@@ -50,11 +50,11 @@ const taskKey = (t: PaletteTask) => `task:${t._id}`;
 function Palette({ onDone }: { onDone: () => void }): ReactElement {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const live = useQuery(api.search.palette, { query });
+  const live = useSearchQuery(api.search.palette, query);
   // Typing changes the subscription; keep the last answer on screen until
   // the new one lands so the list does not blink empty on every key. The
   // headings and highlights follow the query that answer is for.
-  const [results, setResults] = useState<Results | undefined>(undefined);
+  const [results, setResults] = useState<Results | undefined>(live && { query, ...live });
   const [selected, setSelected] = useState("");
 
   useEffect(() => {

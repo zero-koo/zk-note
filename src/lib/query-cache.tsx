@@ -1,29 +1,30 @@
 /**
- * Session query cache: keeps a query's subscription alive after the screen
- * that used it unmounts (issue #30).
+ * How the app reads queries: every one is cached for the session unless it
+ * says why not (ADR-0025). `convex/react`'s own query hooks are off limits
+ * elsewhere; `__tests__/query-imports.test.ts` fails on them.
  *
- * Convex's `useQuery` drops its subscription on unmount, so reopening a 노트
+ * Convex's `useQuery` drops its subscription on unmount, so reopening a screen
  * reloads it from scratch and shows "불러오는 중…". Holding
  * `client.watchQuery(query, args).onUpdate(...)` keeps the result in the
- * client's local store, and a later `useQuery` for the same query and args
+ * client's local store, and a later read of the same query and args
  * reads it on its first render. Updates keep arriving through the held
  * subscription, so the value a reopened screen sees is live, not stale.
  *
  * Bounded twice: an idle entry (nobody holding it) unsubscribes after
  * `QUERY_CACHE_IDLE_MS`, and past `QUERY_CACHE_MAX_IDLE` idle entries the
- * least recently idled one goes. `<QueryCacheProvider>` lives inside
- * `<AuthGate>`, so logout unmounts it and drops every held subscription.
- * Why this and not `convex-helpers`' cache: ADR-0016.
+ * least recently idled one goes. `<AuthGate>` renders `<QueryCacheProvider>`
+ * around the signed-in app, so logout unmounts it and drops every held subscription.
+ * Why these bounds: ADR-0025. Why not `convex-helpers`' cache: ADR-0016.
  */
 
 import { createContext, useContext, useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { useConvex, useQuery, type ConvexReactClient, type OptionalRestArgsOrSkip } from "convex/react";
+import { useConvex, useQuery as useConvexQuery, type ConvexReactClient, type OptionalRestArgsOrSkip } from "convex/react";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { convexToJson } from "convex/values";
 
 export const QUERY_CACHE_IDLE_MS = 5 * 60 * 1000;
-// The note screen holds about 7 queries per 노트, so this keeps ~14 notes.
-export const QUERY_CACHE_MAX_IDLE = 100;
+// A 노트 holds about 7 queries and a 태스크 2, so this keeps ~28 노트 or ~100 태스크 (ADR-0025).
+export const QUERY_CACHE_MAX_IDLE = 200;
 
 type Client = Pick<ConvexReactClient, "watchQuery">;
 type Query = FunctionReference<"query">;
@@ -100,7 +101,7 @@ export function createQueryCache(
 }
 
 // null means no caching: components rendered without the provider (tests,
-// screens outside the gate) behave exactly like plain `useQuery`.
+// screens outside the gate) behave exactly like Convex's `useQuery`.
 const QueryCacheContext = createContext<QueryCache | null>(null);
 
 export function QueryCacheProvider({ children }: { children: ReactNode }): ReactElement {
@@ -113,10 +114,11 @@ export function QueryCacheProvider({ children }: { children: ReactNode }): React
 }
 
 /**
- * `useQuery` whose subscription outlives this component by the cache's idle
- * window, so reopening the screen reads the value synchronously.
+ * How the app reads a query: Convex's `useQuery`, with a subscription that
+ * outlives this component by the cache's idle window, so reopening the screen
+ * reads the value synchronously.
  */
-export function useCachedQuery<Q extends Query>(
+export function useQuery<Q extends Query>(
   query: Q,
   ...args: OptionalRestArgsOrSkip<Q>
 ): FunctionReturnType<Q> | undefined {
@@ -128,5 +130,34 @@ export function useCachedQuery<Q extends Query>(
     return cache.hold(query, held);
     // `key` stands for `query` and `held`, which are fresh objects each render.
   }, [cache, key]);
-  return useQuery(query, ...args);
+  return useConvexQuery(query, ...args);
+}
+
+/**
+ * The exception to the cache: the subscription closes with the component.
+ * `_reason` is for the reader of the call, which has to say why.
+ */
+export function useUncachedQuery<Q extends Query>(
+  _reason: string,
+  query: Q,
+  ...args: OptionalRestArgsOrSkip<Q>
+): FunctionReturnType<Q> | undefined {
+  return useConvexQuery(query, ...args);
+}
+
+/**
+ * A search for what the 사용자 is typing, or nothing while `text` is null. Only
+ * the blank search a picker opens with is cached.
+ */
+export function useSearchQuery<R>(
+  query: FunctionReference<"query", "public", { query: string }, R>,
+  text: string | null,
+): R | undefined {
+  const opening = useQuery(query, text === "" ? { query: text } : "skip");
+  const typed = useUncachedQuery(
+    "Every key asks a new query that is rarely asked again; held, they would push whole screens out of the cache.",
+    query,
+    text ? { query: text } : "skip",
+  );
+  return text ? typed : opening;
 }

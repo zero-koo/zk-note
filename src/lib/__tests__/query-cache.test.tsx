@@ -5,13 +5,15 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/react";
-import { ConvexProvider, useQuery, type ConvexReactClient } from "convex/react";
+import { ConvexProvider, useQuery as useConvexQuery, type ConvexReactClient } from "convex/react";
 import { makeFunctionReference } from "convex/server";
 import {
   createQueryCache,
   QueryCacheProvider,
   QUERY_CACHE_IDLE_MS,
-  useCachedQuery,
+  useQuery,
+  useSearchQuery,
+  useUncachedQuery,
 } from "../query-cache";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -51,7 +53,7 @@ const IDLE = 1000;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.mocked(useQuery).mockReturnValue(undefined);
+  vi.mocked(useConvexQuery).mockReturnValue(undefined);
 });
 
 afterEach(() => {
@@ -136,11 +138,11 @@ describe("createQueryCache", () => {
 });
 
 function Note({ noteId }: { noteId: string | null }) {
-  useCachedQuery(getNote, noteId === null ? "skip" : { noteId });
+  useQuery(getNote, noteId === null ? "skip" : { noteId });
   return null;
 }
 
-describe("QueryCacheProvider + useCachedQuery", () => {
+describe("QueryCacheProvider + useQuery", () => {
   it("holds on mount, keeps the query after unmount until idle, and drops all on provider unmount", () => {
     const fake = fakeClient();
     const view = render(
@@ -180,11 +182,54 @@ describe("QueryCacheProvider + useCachedQuery", () => {
     expect(fake.subscribes()).toBe(0);
   });
 
-  it("still reads the value through useQuery", () => {
-    vi.mocked(useQuery).mockReturnValue("body");
+  it("holds nothing for an uncached query", () => {
+    const fake = fakeClient();
+    function Typed() {
+      useUncachedQuery("test", getNote, { noteId: "a" });
+      return null;
+    }
+    render(
+      <ConvexProvider client={fake.client}>
+        <QueryCacheProvider>
+          <Typed />
+        </QueryCacheProvider>
+      </ConvexProvider>,
+    );
+    expect(fake.subscribes()).toBe(0);
+  });
+
+  it("holds the blank search a picker opens with, and nothing typed after it", () => {
+    const held: string[] = [];
+    const client = {
+      watchQuery: (_query: unknown, args: { query: string }) => ({
+        onUpdate: () => {
+          held.push(args.query);
+          return () => {};
+        },
+      }),
+    } as unknown as ConvexReactClient;
+    const search = makeFunctionReference<"query", { query: string }, string>("search:palette");
+    function Picker({ text }: { text: string | null }) {
+      useSearchQuery(search, text);
+      return null;
+    }
+    const picker = (text: string | null) => (
+      <ConvexProvider client={client}>
+        <QueryCacheProvider>
+          <Picker text={text} />
+        </QueryCacheProvider>
+      </ConvexProvider>
+    );
+    const view = render(picker(null));
+    for (const text of ["", "노", "노트", ""]) view.rerender(picker(text));
+    expect(held).toEqual([""]);
+  });
+
+  it("still reads the value through Convex's useQuery", () => {
+    vi.mocked(useConvexQuery).mockReturnValue("body");
     let seen: unknown;
     function Reader() {
-      seen = useCachedQuery(getNote, { noteId: "a" });
+      seen = useQuery(getNote, { noteId: "a" });
       return null;
     }
     render(<Reader />);

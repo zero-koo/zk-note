@@ -4,11 +4,11 @@
  * panel toggle. There is no full-width top bar; this line is the only one.
  */
 import type { ReactElement } from "react";
-import { useQuery } from "convex/react";
 import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
 import { dayLabel } from "~/components/sidebar/day-label";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
+import { useQuery } from "~/lib/query-cache";
 import { Icon } from "./icons";
 import type { Screen } from "./screen";
 import { FOCUS_RING, ICON_BUTTON } from "./ui";

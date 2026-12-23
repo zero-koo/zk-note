@@ -3,11 +3,12 @@
  * from its page: rename, 보관, delete.
  */
 import { useId, useState, type ReactElement, type ReactNode } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { PROJECT_TASK_LIMIT } from "../../../convex/limits";
 import type { Placement } from "../../../convex/projects";
+import { useQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { BUTTON, FOCUS_RING } from "../layout/ui";
 import {

@@ -21,7 +21,7 @@ import { useSendTask } from "../drafts/DraftsProvider";
 import { showFolded } from "~/lib/editor/task-fold";
 import { showTaskStates } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { useCachedQuery } from "~/lib/query-cache";
+import { useQuery } from "~/lib/query-cache";
 import {
   checkboxes,
   planTaskSync,
@@ -51,7 +51,7 @@ export function useTaskSync(editor: Editor | null, noteId: Id<"notes"> | undefin
   // Serialized so an edit that keeps the same ids does not restart the query.
   const [idKey, setIdKey] = useState("[]");
   const ids = useMemo(() => JSON.parse(idKey) as string[], [idKey]);
-  const answer = useCachedQuery(api.tasks.lookup, ids.length > 0 ? { taskIds: ids } : "skip");
+  const answer = useQuery(api.tasks.lookup, ids.length > 0 ? { taskIds: ids } : "skip");
   const codec = useMemo(() => (editor ? detailCodec(editor) : null), [editor]);
   const known = useMemo(
     () =>

@@ -19,6 +19,7 @@
 
 import type { ReactElement, ReactNode } from "react";
 import { useConvexAuth } from "convex/react";
+import { QueryCacheProvider } from "~/lib/query-cache";
 import { SignInScreen } from "./SignInScreen";
 
 interface AuthGateProps {
@@ -53,5 +54,7 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
     return <SignInScreen />;
   }
 
-  return <>{children}</>;
+  // Here, so that logout always drops what the cache holds: the next 사용자
+  // must not be shown it (ADR-0025).
+  return <QueryCacheProvider>{children}</QueryCacheProvider>;
 }

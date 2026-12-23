@@ -10,13 +10,14 @@
  * and so adds nothing of its own to the document.
  */
 import { describe, it, expect } from "vitest";
-import { Editor, type JSONContent } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
 import { noteExtensions, storedDoc } from "../extensions";
+import { openEditor } from "./editor";
 import { IMAGE, TABLE, link, task, tasks } from "./html";
 import { docLinkContexts, docLinkIds, docText, type DocNode } from "../../../../convex/noteDoc";
 
 function open(content: string | JSONContent): Editor {
-  return new Editor({ extensions: noteExtensions(), content });
+  return openEditor({ extensions: noteExtensions(), content });
 }
 
 /** What the editor screen saves, and what it opens the next time. */
