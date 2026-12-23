@@ -29,7 +29,8 @@ export type OwnedTable =
   | "attachments"
   | "projects"
   | "taskEvents"
-  | "apiTokens";
+  | "apiTokens"
+  | "chats";
 
 export type OwnerQueryCtx = QueryCtx & { owner: Owner };
 export type OwnerMutationCtx = MutationCtx & { owner: Owner };

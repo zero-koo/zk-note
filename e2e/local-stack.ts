@@ -94,12 +94,7 @@ async function deploy({ convexUrl, adminKey, appUrl }: Pick<LocalStack, "convexU
     JWT_PRIVATE_KEY: jwtPrivateKey,
     JWKS: JSON.stringify({ keys: [{ use: "sig", ...publicKey.export({ format: "jwk" }) }] }),
   };
-  const response = await fetch(`${convexUrl}/api/update_environment_variables`, {
-    method: "POST",
-    headers: { Authorization: `Convex ${adminKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ changes: Object.entries(variables).map(([name, value]) => ({ name, value })) }),
-  });
-  if (!response.ok) throw new Error(`Could not set the backend's variables: ${await response.text()}`);
+  await setVariables({ convexUrl, adminKey }, variables);
 
   await run(process.execPath, [CONVEX, "deploy", "--typecheck", "disable", "--codegen", "disable"], {
     cwd: ROOT,
@@ -115,6 +110,19 @@ async function deploy({ convexUrl, adminKey, appUrl }: Pick<LocalStack, "convexU
     },
   });
   return jwtPrivateKey;
+}
+
+/** Sets the backend's environment variables. Every test sees them: only one file may set each. */
+export async function setVariables(
+  { convexUrl, adminKey }: Pick<LocalStack, "convexUrl" | "adminKey">,
+  variables: Record<string, string>,
+): Promise<void> {
+  const response = await fetch(`${convexUrl}/api/update_environment_variables`, {
+    method: "POST",
+    headers: { Authorization: `Convex ${adminKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ changes: Object.entries(variables).map(([name, value]) => ({ name, value })) }),
+  });
+  if (!response.ok) throw new Error(`Could not set the backend's variables: ${await response.text()}`);
 }
 
 /** The backend's binary, from where the Convex CLI keeps the ones it downloads. */

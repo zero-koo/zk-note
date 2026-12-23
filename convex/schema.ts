@@ -6,6 +6,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { authTables } from "@convex-dev/auth/server";
 import { v } from "convex/values";
+import { callFailureValidator } from "./chatStatus";
 import { criterionValidator } from "./criterion";
 import { closedReasonValidator, statusValidator, taskKindValidator } from "./taskStatus";
 
@@ -246,6 +247,42 @@ export default defineSchema({
   })
     .index("by_name", ["userId", "name"])
     .index("by_hash", ["hash"]),
+
+  // A 대화 with the 봇 (ADR-0027). `updatedAt` is when its latest 말 was written.
+  chats: defineTable({
+    userId: v.id("users"),
+    title: v.string(),
+    updatedAt: v.number(),
+  }).index("by_user_and_updated", ["userId", "updatedAt"]),
+
+  // What was said in a 대화, in `_creationTime` order. The 소유자's 말 is
+  // `waiting` until the 봇 has answered it, the 봇's while it is still writing it.
+  chatMessages: defineTable(
+    v.union(
+      v.object({
+        userId: v.id("users"),
+        chatId: v.id("chats"),
+        from: v.literal("owner"),
+        text: v.string(),
+        status: v.union(v.literal("waiting"), v.literal("done"), v.literal("failed")),
+        // When the 봇 was last called for it.
+        calledAt: v.number(),
+        // Only while `failed`: why the call did not reach the 봇.
+        failure: v.optional(callFailureValidator),
+      }),
+      v.object({
+        userId: v.id("users"),
+        chatId: v.id("chats"),
+        from: v.literal("bot"),
+        author: v.string(), // the API 토큰's name, as in `taskEvents`
+        text: v.string(),
+        status: v.union(v.literal("waiting"), v.literal("done")),
+        updatedAt: v.number(),
+      }),
+    ),
+  )
+    .index("by_chat", ["chatId"])
+    .index("by_chat_and_status", ["chatId", "status"]),
 
   attachments: defineTable({
     userId: v.id("users"),

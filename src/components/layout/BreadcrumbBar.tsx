@@ -14,12 +14,13 @@ import { Icon } from "./icons";
 import type { Screen } from "./screen";
 import { FOCUS_RING, ICON_BUTTON } from "./ui";
 
-/** `to` is the 태스크 or 프로젝트 list the screen belongs to. What a 노트 is under is only named. */
-type Parent = { name: string; to?: "/tasks" | "/projects" };
+/** `to` is the 태스크, 프로젝트 or 대화 list the screen belongs to. What a 노트 is under is only named. */
+type Parent = { name: string; to?: "/tasks" | "/projects" | "/chat" };
 type Crumbs = { parent?: Parent; current: string };
 
 const TASKS: Parent = { name: "태스크", to: "/tasks" };
 const PROJECTS: Parent = { name: "프로젝트", to: "/projects" };
+const CHATS: Parent = { name: "대화", to: "/chat" };
 
 export function BreadcrumbBar({
   screen,
@@ -144,6 +145,8 @@ function useCrumbs(screen: Screen): Crumbs {
   // The 태스크 page asks the same, so this shares its subscription.
   const task = useQuery(api.tasks.get, screen.kind === "task" ? { taskId: screen.taskId } : "skip");
   const projects = useQuery(api.projects.list, screen.kind === "project" ? {} : "skip");
+  // As does the 대화 page.
+  const chat = useQuery(api.chats.get, screen.kind === "chat" ? { chatId: screen.chatId } : "skip");
 
   switch (screen.kind) {
     case "note": {
@@ -175,6 +178,10 @@ function useCrumbs(screen: Screen): Crumbs {
       return { parent: PROJECTS, current: projects?.find((p) => p._id === screen.projectId)?.name ?? "" };
     case "calendar":
       return { current: "캘린더" };
+    case "chats":
+      return { current: "대화" };
+    case "chat":
+      return { parent: CHATS, current: chat?.chat.title ?? "" };
     case "other":
       return { current: "ZK-Note" };
   }

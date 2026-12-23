@@ -31,6 +31,7 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 | `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다 |
 | `openNewNote`, `write`, `body` | 노트를 열고 쓴다 |
 | `compose(ime, text)` | CDP 로 한글을 조합하는 중인 상태를 만든다 |
+| `allowChat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 말을 보낸다. 허용 목록은 백엔드에 하나라서 `chat.spec.ts` 에서만 쓴다 |
 | `untilKept(page, query, text)` | 쿼리의 결과가 이 기기에 남기를 기다린다 |
 | `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
 
