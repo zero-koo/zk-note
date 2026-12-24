@@ -39,11 +39,11 @@ const NEW = "new";
 
 /**
  * Focus in these is on its way somewhere, not where the 사용자 was. A button
- * that opens a menu or the 대화 is so when pressed with the mouse, which leaves
- * no focus ring on it.
+ * that opens a menu, a window or the 대화 is so when pressed with the mouse,
+ * which leaves no focus ring on it.
  */
 const PASSED_THROUGH =
-  "[data-chat-panel], [role=dialog], [role=alertdialog], [role=menu], :is([data-chat-button], [aria-haspopup=menu]):not(:focus-visible)";
+  "[data-chat-panel], [role=dialog], [role=alertdialog], [role=menu], :is([data-chat-button], [aria-haspopup]):not(:focus-visible)";
 
 interface ChatPanel {
   /** Whether this 사용자 may have any 대화. Undefined until known. */

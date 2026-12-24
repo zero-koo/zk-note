@@ -342,6 +342,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
         ref={anchor}
         type="button"
         aria-label="프로젝트 바꾸기"
+        aria-haspopup="dialog"
         onClick={() => setOpen(true)}
         {...lock}
         className={`-ml-[8px] ${PROPERTY_BUTTON}`}
@@ -673,7 +674,14 @@ function PickButton({
 }): ReactElement {
   const lock = useEditLock();
   return (
-    <button ref={anchor} type="button" onClick={onClick} {...lock} className={`${PROPERTY_BUTTON} text-muted`}>
+    <button
+      ref={anchor}
+      type="button"
+      aria-haspopup="dialog"
+      onClick={onClick}
+      {...lock}
+      className={`${PROPERTY_BUTTON} text-muted`}
+    >
       <Icon name="plus" size={14} className="text-subtle" />
       {label}
     </button>

@@ -196,6 +196,8 @@ function askable(args: Query["_args"], names: Names): Query["_args"] | null {
 
 export interface QueryResult<T> {
   value: T | undefined;
+  /** `value` without the unsent edits laid over it. */
+  served: T | undefined;
   /** `value` is what this device kept: the server has yet to say what it is now. */
   isFromDevice: boolean;
   /**
@@ -268,7 +270,7 @@ export function useQueryResult<Q extends Query>(
     const value = JSON.parse(withIds(JSON.stringify(last.current.value), (id) => nameOf(overlay.names, id)));
     return overlay.shown(getFunctionName(query), value as FunctionReturnType<Q>, given!, false);
   }, [overlay, givenKey, key, shown]);
-  return { value: shown === undefined ? before : shown, isFromDevice, isAwaited: before !== undefined };
+  return { value: shown === undefined ? before : shown, served: value, isFromDevice, isAwaited: before !== undefined };
 }
 
 /** Subscribes to each query as if a screen had just shown it, so that this device keeps the answer. */

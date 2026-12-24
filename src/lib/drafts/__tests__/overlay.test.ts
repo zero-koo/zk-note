@@ -101,6 +101,8 @@ describe("an unsent change of a 태스크", () => {
     // One waiting is replaced in its place, so the last in line need not be the latest.
     expect(shownWith(9, 8)).toEqual([9, 7]);
     expect(shownWith(undefined)).toEqual([5, 7]);
+    // Its 선행 작업 were changed after.
+    expect(shownWith(4)).toEqual([5, 7]);
 
     const id = `${LOCAL}5` as Id<"tasks">;
     const made = {
@@ -314,6 +316,17 @@ describe("what was moved offline", () => {
     expect(show("calendar:range", { dailyNotes: [], tasks: [] }, range).tasks).toMatchObject([task]);
     expect(show("notes:get", { ...note, deletedAt: 1 }).deletedAt).toBeUndefined();
     expect(show("notes:linkTargets", [{ noteId: "n1", title: null }], { noteIds: ["n1"] })[0].title).toBe("회의");
+  });
+
+  it("back from the 휴지통 is among the 선행 작업 it was added to, in their order", () => {
+    const later = { _id: "t9", title: "나중", status: "todo", deleted: false };
+    const page = (blockedBy: string[]) => ({
+      ...{ task: { _id: "t5", blockedBy }, parent: null, duplicateOf: null, blockers: [later], children: [] },
+    });
+    const blockersOf = (blockedBy: string[]) =>
+      (laid(trashes(false), "tasks:get", page(blockedBy)) as { blockers: { _id: string }[] }).blockers.map(byId);
+    expect(blockersOf(["t1", "t9"])).toEqual(["t1", "t9"]);
+    expect(blockersOf(["t9"])).toEqual(["t9"]);
   });
 });
 const byId = ({ _id }: { _id: string }) => _id;

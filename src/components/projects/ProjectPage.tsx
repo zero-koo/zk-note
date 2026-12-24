@@ -26,6 +26,7 @@ import {
   newTask,
   projectRows,
   withBlocked,
+  withLatestBlockers,
   type Nested,
   type ProjectFilters,
   type Segment,
@@ -35,6 +36,7 @@ import { ProjectGraphShape } from "./graph/shape";
 import { ProjectIcon } from "./ProjectIcon";
 import { ProjectMenu } from "./ProjectMenu";
 import { useProjectView, ViewSwitch, type ProjectView } from "./project-view";
+import { useOutsiders } from "./use-outsiders";
 import { useProjectOf } from "./use-project-of";
 
 type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
@@ -54,9 +56,14 @@ const MAIN: Record<ProjectView, string> = {
 export function ProjectPage({ projectId }: { projectId: string }): ReactElement {
   const { value: served, isFromDevice } = useQueryResult(api.projects.get, { projectId });
   const list = useQuery(api.tasks.list, {});
-  const page = useMemo(
-    () => served && { ...served, rows: withBlocked(served.rows, list, isFromDevice) },
+  const rows = useMemo(
+    () => (isFromDevice ? withLatestBlockers(served?.rows ?? [], list) : (served?.rows ?? [])),
     [served, list, isFromDevice],
+  );
+  const { find, hasAllOpen } = useOutsiders(rows);
+  const page = useMemo(
+    () => served && { ...served, rows: withBlocked(rows, { find, hasAllOpen }) },
+    [served, rows, find, hasAllOpen],
   );
   const [view, chooseView] = useProjectView(projectId);
   return (
