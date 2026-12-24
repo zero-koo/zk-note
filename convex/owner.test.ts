@@ -230,6 +230,9 @@ describe("the wrapper is structural, not a convention", () => {
 
   it("covers the whole backend, not an empty file list", () => {
     expect(backendFiles.sort()).toEqual([
+      // agentEdits.ts declares no functions — it saves an agent's change to a
+      // 노트 and takes it back, for noteTools.ts (ADR-0030).
+      "./agentEdits.ts",
       // The tools agents call through the MCP route (ADR-0020).
       "./agentTools.ts",
       // API 토큰 the 소유자 makes for agents (ADR-0020).
@@ -283,6 +286,11 @@ describe("the wrapper is structural, not a convention", () => {
       // noteDoc.ts declares no functions — it reads a 노트 body's JSON
       // document, for notes.ts and for the editor (ADR-0014).
       "./noteDoc.ts",
+      // noteLines.ts declares no functions — it reads a body as numbered lines
+      // and replaces them, for noteTools.ts.
+      "./noteLines.ts",
+      // The tools agents read and change 노트 with (ADR-0030).
+      "./noteTools.ts",
       "./notes.ts",
       "./owner.ts",
       // 프로젝트 that number 태스크 (issue #71).

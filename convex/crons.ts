@@ -4,13 +4,18 @@
 // are internal functions outside the 소유자 wrapper (ADR-0002).
 
 import { cronJobs } from "convex/server";
+import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { TRASH_RETENTION_MS, deleteTask } from "./tasks";
+import { AGENT_EDIT_RETENTION_MS } from "./agentEdits";
 import { APPLIED_EDIT_RETENTION_MS } from "./appliedEdits";
 import { ORPHAN_RETENTION_MS, purgeAttachment } from "./attachments";
 
 const PURGE_BATCH = 100;
+
+/** `agentEdits` rows hold a whole body each, up to 1 MB: this many fit in what one mutation may read. */
+const BODY_BATCH = 10;
 
 /**
  * Delete for good the 태스크 that have sat in the 휴지통 past
@@ -69,10 +74,41 @@ export const purgeAppliedEdits = internalMutation({
   },
 });
 
+/** Forget the bodies agents replaced longer than `AGENT_EDIT_RETENTION_MS` ago, a batch at a time (ADR-0030). */
+export const purgeAgentEdits = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const cutoff = Date.now() - AGENT_EDIT_RETENTION_MS;
+    const expired = await ctx.db
+      .query("agentEdits")
+      .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
+      .take(BODY_BATCH);
+    for (const edit of expired) await ctx.db.delete(edit._id);
+    if (expired.length === BODY_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.crons.purgeAgentEdits, {});
+    }
+    return { purged: expired.length };
+  },
+});
+
+/** Forget the bodies agents replaced in a 노트 that was deleted, a batch at a time. */
+export const dropAgentEdits = internalMutation({
+  args: { noteId: v.id("notes") },
+  handler: async (ctx, { noteId }) => {
+    const edits = await ctx.db
+      .query("agentEdits")
+      .withIndex("by_note_and_version", (q) => q.eq("noteId", noteId))
+      .take(BODY_BATCH);
+    for (const edit of edits) await ctx.db.delete(edit._id);
+    if (edits.length === BODY_BATCH) await ctx.scheduler.runAfter(0, internal.crons.dropAgentEdits, { noteId });
+  },
+});
+
 const crons = cronJobs();
 
 crons.interval("purge trash", { hours: 24 }, internal.crons.purgeTrash, {});
 crons.interval("purge orphaned attachments", { hours: 24 }, internal.crons.purgeOrphanedAttachments, {});
 crons.interval("purge applied edits", { hours: 24 }, internal.crons.purgeAppliedEdits, {});
+crons.interval("purge agent edits", { hours: 24 }, internal.crons.purgeAgentEdits, {});
 
 export default crons;

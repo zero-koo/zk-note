@@ -8,9 +8,10 @@ import { v, type Infer } from "convex/values";
 
 /**
  * What a token may reach besides 태스크, which every token may. One made
- * before a permission existed does not have it (ADR-0028).
+ * before a permission existed does not have it (ADR-0028). `notes` reads and
+ * changes 노트 (ADR-0030).
  */
-export const tokenScopeValidator = v.literal("chat");
+export const tokenScopeValidator = v.union(v.literal("chat"), v.literal("notes"));
 export type TokenScope = Infer<typeof tokenScopeValidator>;
 
 const TOKEN_PREFIX = "zkn_";
@@ -26,8 +27,10 @@ export function newToken(): string {
 }
 
 /** The hex SHA-256 of a token, which is all `apiTokens` keeps of it. */
-export async function hashToken(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+export const hashToken = (token: string): Promise<string> => sha256(token);
+
+export async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 

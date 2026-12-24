@@ -294,9 +294,13 @@ export const list_projects = agentQuery({
  * The 태스크 a reference names: its id, or `프로젝트#번호`. A 프로젝트 name
  * may hold a `#` of its own, so the 번호 is what follows the last one.
  */
-async function taskAt(ctx: Reader, ref: string): Promise<Doc<"tasks">> {
+export async function findTask(ctx: Reader, ref: string): Promise<Doc<"tasks"> | null> {
   const hash = ref.lastIndexOf("#");
-  const task = hash < 0 ? await findOwned(ctx, "tasks", ref) : await numbered(ctx, ref.slice(0, hash), ref.slice(hash + 1));
+  return hash < 0 ? await findOwned(ctx, "tasks", ref) : await numbered(ctx, ref.slice(0, hash), ref.slice(hash + 1));
+}
+
+async function taskAt(ctx: Reader, ref: string): Promise<Doc<"tasks">> {
+  const task = await findTask(ctx, ref);
   if (task === null) throw new Error(`Task not found: ${ref}`);
   return task;
 }
@@ -337,7 +341,7 @@ async function projectsOnOffer(ctx: Reader): Promise<Doc<"projects">[]> {
 }
 
 /** How a 태스크 reads to an agent, each 프로젝트 name looked up once per call. */
-function describer(ctx: Reader) {
+export function describer(ctx: Reader) {
   const names = new Map<Id<"projects">, Promise<string | null>>();
   const projectName = (projectId: Id<"projects"> | undefined): Promise<string | null> => {
     if (projectId === undefined) return Promise.resolve(null);
@@ -477,4 +481,4 @@ function checkDate(date: string): string {
   return date;
 }
 
-const iso = (time: number): string => new Date(time).toISOString();
+export const iso = (time: number): string => new Date(time).toISOString();
