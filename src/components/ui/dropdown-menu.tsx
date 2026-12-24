@@ -3,9 +3,10 @@ import { cn } from "cn";
 
 import { Icon } from "~/components/layout/icons";
 import { FOCUS_RING } from "~/components/layout/ui";
+import { focusHighlighted, useFocusOnOpen } from "./menu-focus";
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+  return <MenuPrimitive.Root data-slot="dropdown-menu" onItemHighlighted={focusHighlighted} {...props} />;
 }
 
 function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
@@ -22,6 +23,7 @@ function DropdownMenuContent({
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset" | "anchor">) {
+  const focusOnOpen = useFocusOnOpen();
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
@@ -34,6 +36,7 @@ function DropdownMenuContent({
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
+          {...focusOnOpen}
           className={cn(
             "z-50 max-h-(--available-height) min-w-[176px] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border border-border-strong bg-surface p-[6px] text-[14px] text-foreground shadow-popover outline-none",
             className,
