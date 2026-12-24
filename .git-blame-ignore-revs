@@ -1,3 +1,6 @@
 # 포맷만 바꾼 커밋. GitHub 의 blame 은 이 파일을 저절로 읽는다. 로컬에서는 한 번 켠다:
 #   git config blame.ignoreRevsFile .git-blame-ignore-revs
 # main 은 스쿼시 머지라 브랜치의 해시는 남지 않는다. 머지된 뒤 main 의 해시를 40자로 적는다.
+
+# chore: Biome 으로 코드를 포맷하고 CI 에서 검사한다 (#137)
+8b58f20b4998a5d9192d4153fc8b4abf5e4b35ce
