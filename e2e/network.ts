@@ -14,6 +14,7 @@ export class Network {
   #sockets = new Set<WebSocketRoute>();
   #tokensToExpire = 0;
   #loseNextRefusal = false;
+  #stallNextTry = false;
   /** Answers waiting to be let through, or null while they pass. */
   #heldAnswers: (() => void)[] | null = null;
   #queryToHold: string | null = null;
@@ -81,6 +82,11 @@ export class Network {
     this.#loseNextRefusal = true;
   }
 
+  /** The browser's next try to connect gets no answer at all, not even that it failed. */
+  stallNextTry(): void {
+    this.#stallNextTry = true;
+  }
+
   /** What the backend sends waits on its way, until `releaseAnswers`. */
   holdAnswers(): void {
     this.#heldAnswers = [];
@@ -118,6 +124,10 @@ export class Network {
 
   async #connect(socket: WebSocketRoute): Promise<void> {
     this.tries++;
+    if (this.#stallNextTry) {
+      this.#stallNextTry = false;
+      return new Promise(() => {});
+    }
     if (!this.#online) return socket.close();
     await this.#restored;
     this.connections++;

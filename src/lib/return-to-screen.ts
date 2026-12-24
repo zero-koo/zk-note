@@ -3,58 +3,82 @@
  *
  * The Convex client waits longer after each failure, up to 24 seconds, and
  * does not notice the app coming back. The one thing that cuts its wait short
- * is the browser's `online` event, so coming back sends that event. It goes
- * on for a while: the network of an app that has just come back may not be
- * there for the first try.
+ * is the browser's `online` event, so coming back sends that event, again and
+ * again until the client is connected: the network of an app that has just
+ * come back may not be there for the first try. `SessionClient` listens to it
+ * too, and then asks for a token without waiting.
  *
  * Android cuts off the network of an app that is not on the screen, so there
- * the client's tries are held until it is. Elsewhere a hidden app can still
+ * the client's tries are held until it is. That includes a tab behind another
+ * one, which the page cannot tell apart. Elsewhere a hidden app can still
  * connect, and does.
  *
  * e2e/return-to-screen.spec.ts fails when a new version of `convex` no longer
  * listens to the event or uses its socket in another way.
  */
 
-import type { ConvexReactClient } from "convex/react";
-import { isAndroid } from "./install";
+import { isAndroid } from "./platform/android";
+import type { SessionClient } from "./session-client";
 
-const RETRY_MS = 1_000;
-const RETRIES = 10;
+/** The tries right after coming back, when the network is about to be there. */
+const FIRST_TRIES = 10;
+const FIRST_WAIT_MS = 1_000;
+/** After those the client's own waits would be at their longest, each try having failed. */
+const LATER_WAIT_MS = 5_000;
 
 const isHidden = () => document.visibilityState === "hidden";
 
-export function reconnectOnReturn(client: ConvexReactClient): void {
+export function reconnectOnReturn(client: SessionClient): void {
   let timer: ReturnType<typeof setTimeout>;
-  const hurry = (retriesLeft: number) => {
-    if (!client.connectionState().isWebSocketConnected) window.dispatchEvent(new Event("online"));
-    if (retriesLeft > 0) timer = setTimeout(hurry, RETRY_MS, retriesLeft - 1);
+  const hurry = (nth: number) => {
+    const isConnected = client.connectionState().isWebSocketConnected;
+    if (!isConnected) window.dispatchEvent(new Event("online"));
+    if (nth < FIRST_TRIES) timer = setTimeout(hurry, FIRST_WAIT_MS, nth + 1);
+    // A deployment that refuses every token must not be asked this often for long.
+    else if (!isConnected && !client.isRetryingAuth()) timer = setTimeout(hurry, LATER_WAIT_MS, nth);
   };
   document.addEventListener("visibilitychange", () => {
     clearTimeout(timer);
     // After every listener has run, so that a held try has ended.
-    if (!isHidden()) timer = setTimeout(hurry, 0, RETRIES);
+    if (!isHidden()) timer = setTimeout(hurry, 0, 1);
   });
 }
 
-/** `WebSocket` for the Convex client, which opens none while Android would not let it through. */
+/** `WebSocket` for the Convex client. On Android it does not try to connect while the app is hidden. */
 export function createWebSocketForScreen(): typeof WebSocket {
+  // A Linux laptop with a touchscreen passes for Android, but has a mouse or a touchpad.
+  if (!isAndroid() || !window.matchMedia("(pointer: coarse)").matches) return WebSocket;
   return new Proxy(WebSocket, {
-    construct: (target, [url]: [string]) => (isAndroid() && isHidden() ? new HeldSocket() : new target(url)),
+    construct(target, [url]: [string]) {
+      if (isHidden()) return new HeldSocket();
+      const socket = new target(url);
+      giveUpWhenHidden(socket);
+      return socket;
+    },
   });
+}
+
+/** A try still on its way when the network is cut off would hang, and the client starts no other until it ends. */
+function giveUpWhenHidden(socket: WebSocket): void {
+  const giveUp = () => {
+    if (socket.readyState === WebSocket.CONNECTING) socket.close();
+  };
+  const stop = () => document.removeEventListener("visibilitychange", giveUp);
+  document.addEventListener("visibilitychange", giveUp);
+  socket.addEventListener("open", stop);
+  socket.addEventListener("close", stop);
 }
 
 /** A try to connect that waits for the app to be back on the screen, and then fails. The next one is real. */
-class HeldSocket {
-  onclose: ((event: CloseEvent) => void) | null = null;
+class HeldSocket implements Pick<WebSocket, "onclose"> {
+  onclose: WebSocket["onclose"] = null;
 
   constructor() {
     const end = () => {
       if (isHidden()) return;
       document.removeEventListener("visibilitychange", end);
-      this.onclose?.(new CloseEvent("close", { code: 1000 }));
+      this.onclose?.call(this as unknown as WebSocket, new CloseEvent("close", { code: 1000 }));
     };
     document.addEventListener("visibilitychange", end);
   }
-
-  close(): void {}
 }

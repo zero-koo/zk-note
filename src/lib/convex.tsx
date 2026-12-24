@@ -42,8 +42,9 @@ function getOrCreateClient(url: string): ConvexReactClient {
     if (typeof window === "undefined") return (_client = new SessionClient(url));
     finishSignOut(url);
     followSignOut();
-    _client = new SessionClient(url, { webSocketConstructor: createWebSocketForScreen() });
-    reconnectOnReturn(_client);
+    const client = new SessionClient(url, { webSocketConstructor: createWebSocketForScreen() });
+    reconnectOnReturn(client);
+    _client = client;
   }
   return _client;
 }

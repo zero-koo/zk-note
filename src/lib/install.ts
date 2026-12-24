@@ -1,6 +1,7 @@
 /** Whether and how this browser can install the app on the device (ADR-0031). */
 
 import { useSyncExternalStore } from "react";
+import { isAndroid } from "./platform/android";
 
 /** Chromium's, not in the DOM types. */
 export interface InstallPromptEvent extends Event {
@@ -38,12 +39,6 @@ function findWay(): InstallWay | null {
   if (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) return { kind: "ios" };
   if (isAndroid()) return { kind: "android" };
   return null;
-}
-
-export function isAndroid(): boolean {
-  const { userAgent, maxTouchPoints } = navigator;
-  // On a tablet or an unfolded phone Chrome asks for desktop pages, and says it is a Linux computer.
-  return /Android/.test(userAgent) || (/Linux/.test(userAgent) && maxTouchPoints > 1);
 }
 
 function setOffer(event: InstallPromptEvent | null): void {
