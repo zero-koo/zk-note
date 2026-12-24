@@ -94,17 +94,20 @@ export function slashAllowed(state: EditorState, range: Range): boolean {
 export interface SlashMenuOptions {
   /** The list's rendering, set by the editor screen. Tiptap options need a default. */
   render: SuggestionOptions<SlashItem>["render"] | null;
+  /** The only blocks it offers. All of them when absent. */
+  blocks: readonly SlashBlock[] | null;
 }
 
 export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
   name: "slashMenu",
 
   addOptions() {
-    return { render: null };
+    return { render: null, blocks: null };
   },
 
   addProseMirrorPlugins() {
-    if (!this.options.render) return [];
+    const { render, blocks } = this.options;
+    if (!render) return [];
     return [
       Suggestion<SlashItem>({
         editor: this.editor,
@@ -112,8 +115,8 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
         char: "/",
         startOfLine: true,
         allow: ({ state, range }) => slashAllowed(state, range),
-        items: ({ query }) => matchSlashItems(query),
-        render: this.options.render,
+        items: ({ query }) => matchSlashItems(query).filter(({ block }) => blocks?.includes(block) ?? true),
+        render,
       }),
     ];
   },
