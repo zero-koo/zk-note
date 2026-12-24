@@ -126,9 +126,10 @@ describe("DailyNotes", () => {
     render(<DailyNotes />);
 
     expect(dayLinks()).toEqual([
-      ["12월 13일 일1/3", "/notes/n-1213"],
+      ["12월 13일 일1/3태스크 3개 중 1개 완료", "/notes/n-1213"],
       ["12월 12일 토", "/notes/n-1212"],
     ]);
+    expect(screen.getByText("1/3").getAttribute("aria-hidden")).toBe("true");
   });
 
   it("shows the five most recent days and reaches the older ones on request", () => {

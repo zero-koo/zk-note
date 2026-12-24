@@ -9,6 +9,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Icon } from "~/components/layout/icons";
+import { SaidAs } from "~/components/layout/SaidAs";
 import { COUNT, ICON_BUTTON_SM, ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { useQuery, useUncachedQuery } from "~/lib/query-cache";
 import { dayLabel } from "./day-label";
@@ -85,9 +86,13 @@ function DayRow({
         <Icon name="calendar" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">{dayLabel(date, "short")}</span>
         {tasks !== undefined && tasks.length > 0 && (
-          <span className={COUNT} title={`태스크 ${done}/${tasks.length} 완료`}>
+          <SaidAs
+            className={COUNT}
+            title={`태스크 ${done}/${tasks.length} 완료`}
+            label={`태스크 ${tasks.length}개 중 ${done}개 완료`}
+          >
             {done}/{tasks.length}
-          </span>
+          </SaidAs>
         )}
       </Link>
     </li>

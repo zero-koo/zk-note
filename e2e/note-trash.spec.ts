@@ -7,7 +7,7 @@ import { signIn } from "./sign-in";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
-const tree = (page: Page) => page.getByRole("tree");
+const tree = (page: Page) => page.getByRole("list", { name: "노트와 폴더" });
 const notice = (page: Page, kind = "노트") => page.getByText(`휴지통에 있는 ${kind}입니다. 30일 뒤 완전히 지워집니다.`);
 const trashList = (page: Page) => page.getByRole("list", { name: "휴지통" });
 
@@ -44,7 +44,7 @@ test("사이드바에서 보내면 링크가 깨지고 태스크는 남으며, �
   await expect(link).toHaveAttribute("data-link-state", "linked");
   await saved(page);
 
-  const row = tree(page).getByRole("treeitem", { name: "회의록" });
+  const row = tree(page).getByRole("listitem").filter({ hasText: "회의록" });
   await row.hover();
   await row.getByRole("button", { name: "회의록 메뉴" }).click();
   await page.getByRole("menuitem", { name: "휴지통으로 옮기기" }).click();
@@ -110,7 +110,7 @@ test("휴대폰 너비에서 노트 메뉴로 보내고 휴지통에서 복원�
 
 test("사이드바 메뉴의 이름 변경은 메뉴가 닫힌 뒤에도 입력을 받는다", async ({ page }) => {
   await begin(page, "초안", "글");
-  const row = tree(page).getByRole("treeitem", { name: "초안" });
+  const row = tree(page).getByRole("listitem").filter({ hasText: "초안" });
   await row.hover();
   await row.getByRole("button", { name: "초안 메뉴" }).click();
   await page.getByRole("menuitem", { name: "이름 변경" }).click();

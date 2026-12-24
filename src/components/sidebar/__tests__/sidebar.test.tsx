@@ -101,7 +101,9 @@ const choose = async (title: string, item: string) => {
   openMenu(title);
   fireEvent.click(await screen.findByRole("menuitem", { name: item }));
 };
-const row = (name: string) => screen.getByRole("treeitem", { name });
+/** The 폴더's button and the 노트's link are what a row is known by. */
+const named = (name: string) => screen.queryByRole("link", { name }) ?? screen.queryByRole("button", { name });
+const row = (name: string) => named(name)!.closest("li")!;
 
 describe("Sidebar", () => {
   it("shows a loading state until the tree arrives", () => {
@@ -115,12 +117,11 @@ describe("Sidebar", () => {
     show();
 
     const work = row("업무");
-    const proj = within(work).getByRole("treeitem", { name: "프로젝트" });
-    within(proj).getByRole("treeitem", { name: "계획" });
-    expect(within(row("개인")).queryByRole("treeitem")).toBeNull();
+    expect(work.contains(row("프로젝트"))).toBe(true);
+    expect(row("프로젝트").contains(row("계획"))).toBe(true);
+    expect(within(row("개인")).queryByRole("listitem")).toBeNull();
     // the root 노트 is not inside any 폴더
-    expect(within(work).queryByRole("treeitem", { name: "루트 노트" })).toBeNull();
-    expect(row("루트 노트")).toBeTruthy();
+    expect(work.contains(row("루트 노트"))).toBe(false);
   });
 
   it("links each 노트 to the 노트 화면", () => {
@@ -133,10 +134,10 @@ describe("Sidebar", () => {
   it("collapses and expands a 폴더", () => {
     show();
 
-    fireEvent.click(screen.getByRole("button", { name: "업무 접기" }));
-    expect(screen.queryByRole("treeitem", { name: "프로젝트" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "업무", expanded: true }));
+    expect(named("프로젝트")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "업무 펼치기" }));
+    fireEvent.click(screen.getByRole("button", { name: "업무", expanded: false }));
     expect(row("프로젝트")).toBeTruthy();
   });
 
@@ -284,6 +285,28 @@ describe("Sidebar", () => {
     );
   });
 
+  it("keeps what a key chose until Enter, and Escape gives it up", async () => {
+    show();
+    const pick = () => screen.getByRole("combobox", { name: "이동할 위치" });
+
+    fireEvent.click(screen.getByRole("button", { name: "개인 이동" }));
+    fireEvent.keyDown(pick(), { key: "p" });
+    fireEvent.change(pick(), { target: { value: "f-work" } });
+    fireEvent.keyDown(pick(), { key: "Escape" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(document.activeElement).toBe(named("개인"));
+
+    fireEvent.click(screen.getByRole("button", { name: "개인 이동" }));
+    fireEvent.keyDown(pick(), { key: "ArrowDown" });
+    fireEvent.change(pick(), { target: { value: "f-work" } });
+    fireEvent.keyDown(pick(), { key: "ArrowDown" });
+    fireEvent.change(pick(), { target: { value: "f-proj" } });
+    expect(mutations["folders:move"]).not.toHaveBeenCalled();
+    fireEvent.keyDown(pick(), { key: "Enter" });
+
+    await waitFor(() => expect(mutations["folders:move"].mock.calls).toEqual([[{ folderId: "f-home", parentId: "f-proj" }]]));
+  });
+
   it("deletes a 폴더 only after confirming", async () => {
     show();
 
@@ -374,7 +397,7 @@ describe("휴지통", () => {
     trashed = [{ _id: "x1" }, { _id: "x2" }];
     show();
     expect(screen.getByRole("link", { name: /휴지통/ }).getAttribute("href")).toBe("/notes/trash");
-    expect(screen.getByLabelText("휴지통의 노트 2개")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "휴지통 휴지통의 노트 2개" })).toBeTruthy();
   });
 
   it("is closed, and says when it opens, once the server is out of reach", async () => {

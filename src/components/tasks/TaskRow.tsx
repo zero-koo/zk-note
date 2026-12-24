@@ -12,6 +12,7 @@ import { useEditLock, useTaskEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
+import { SaidAs } from "../layout/SaidAs";
 import { BUTTON, DANGER_BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { noteName } from "../notes/note-name";
 import { ProjectName } from "../projects/ProjectIcon";
@@ -339,20 +340,20 @@ function RowMarkers({
         </span>
       )}
       {criteria.length > 0 && (
-        <span
-          aria-label={`완료 조건 ${criteria.length}개 중 ${met}개 체크`}
+        <SaidAs
+          label={`완료 조건 ${criteria.length}개 중 ${met}개 체크`}
           className="shrink-0 text-[12px] tabular-nums text-subtle"
         >
           완료 조건 {met}/{criteria.length}
-        </span>
+        </SaidAs>
       )}
       {progress && (
-        <span
-          aria-label={`하위 태스크 ${progress.total}개 중 ${progress.closed}개 닫힘`}
+        <SaidAs
+          label={`하위 태스크 ${progress.total}개 중 ${progress.closed}개 닫힘`}
           className="shrink-0 text-[12px] tabular-nums text-subtle"
         >
           하위 {progress.closed}/{progress.total}
-        </span>
+        </SaidAs>
       )}
       {task.status === "canceled" && (
         <span className="shrink-0 rounded-sm bg-code-bg px-[6px] text-[12px] text-muted">

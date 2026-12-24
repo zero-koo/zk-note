@@ -6,6 +6,7 @@ import type { ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { Icon } from "~/components/layout/icons";
+import { SaidAs } from "~/components/layout/SaidAs";
 import { COUNT, ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { useConnection } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
@@ -30,10 +31,10 @@ export function PrimaryNav(): ReactElement {
         <Icon name="checks" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">태스크</span>
         {remaining !== undefined && remaining > 0 && (
-          <span className={COUNT} aria-label={`남은 태스크 ${remaining}개${hasMore ? " 이상" : ""}`}>
+          <SaidAs className={COUNT} label={`남은 태스크 ${remaining}개${hasMore ? " 이상" : ""}`}>
             {remaining}
             {hasMore && "+"}
-          </span>
+          </SaidAs>
         )}
       </Link>
       <Link to="/projects" className={ROW} activeProps={{ className: ROW_SELECTED }}>

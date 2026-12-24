@@ -7,7 +7,8 @@ import { body, onAnotherDevice, openNewNote, untilWritable, write } from "./note
 import { signIn } from "./sign-in";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
-const inTree = (page: Page, name: string) => page.getByRole("tree").getByRole("link", { name, exact: true });
+const inTree = (page: Page, name: string) =>
+  page.getByRole("list", { name: "노트와 폴더" }).getByRole("link", { name, exact: true });
 const scroller = (page: Page) => page.locator('[data-scroll-restoration-id="screen"]');
 const scrolled = (page: Page) => scroller(page).evaluate((el) => el.scrollTop);
 

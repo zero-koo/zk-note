@@ -766,7 +766,8 @@ describe("<TaskList />", () => {
     expect(within(row).getByText("#12")).toBeTruthy();
     expect(within(row).getByText("버그")).toBeTruthy();
     expect(within(row).getByText("막힘")).toBeTruthy();
-    expect(within(row).getByLabelText("하위 태스크 2개 중 1개 닫힘").textContent).toBe("하위 1/2");
+    expect(within(row).getByText("하위 태스크 2개 중 1개 닫힘")).toBeTruthy();
+    expect(within(row).getByText("하위 1/2").getAttribute("aria-hidden")).toBe("true");
 
     fireEvent.click(screen.getByRole("button", { name: /닫힘/, expanded: false }));
     const closed = screen.getByRole("list", { name: "닫힘" });
@@ -877,7 +878,8 @@ describe("<TaskList />", () => {
     ];
     render(<TaskList />);
 
-    expect(screen.getByLabelText("완료 조건 2개 중 1개 체크").textContent).toBe("완료 조건 1/2");
+    expect(screen.getByText("완료 조건 2개 중 1개 체크")).toBeTruthy();
+    expect(screen.getByText("완료 조건 1/2").getAttribute("aria-hidden")).toBe("true");
     expect(screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"))).toEqual(["장보기", "로그인 고치기"]);
     expect(screen.getByRole("button", { name: "전체 2" })).toBeTruthy();
     expect(screen.getByText(/^2개 남음/)).toBeTruthy();
