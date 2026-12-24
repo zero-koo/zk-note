@@ -511,7 +511,7 @@ export async function takeNumber(
 ): Promise<{ projectId: Id<"projects">; number: number }> {
   const project = await getOwned(ctx, "projects", projectId);
   if (project.archivedAt !== undefined) {
-    throw new Error(`Project ${project.name} is archived and takes no tasks. The owner can unarchive it in the app.`);
+    throw new Error(`Project ${project.name} is archived and takes no tasks. Unarchive it first.`);
   }
   await ctx.db.patch(project._id, { nextNumber: project.nextNumber + count });
   return { projectId: project._id, number: project.nextNumber };

@@ -22,11 +22,13 @@ import { internal } from "./_generated/api";
 import { httpAction, type ActionCtx } from "./_generated/server";
 import {
   commentTaskArgs,
+  createProjectArgs,
   createTaskArgs,
   deleteTaskArgs,
   findTasksArgs,
   getTaskArgs,
   listProjectsArgs,
+  updateProjectArgs,
   updateTaskArgs,
 } from "./agentTools";
 import { READ_LIMIT, readChatArgs, replyChatArgs } from "./chatTools";
@@ -169,6 +171,33 @@ const TOOLS: Tool[] = [
     description:
       "The owner's projects by name, each with the number its next task will take. Archived projects are left out: " +
       "they take no new tasks, but `project#number` and find_tasks still reach the tasks they hold.",
+    describe: { includeArchived: "Give archived projects too, each project with whether it is `archived`. Defaults to false." },
+  }),
+  tool({
+    name: "create_project",
+    kind: "mutation",
+    ref: internal.agentTools.create_project,
+    args: createProjectArgs,
+    description:
+      "Create a project, for create_task to put tasks in. Refused when a project has the name already, an archived one included: " +
+      "list_projects with includeArchived shows those.",
+    describe: { name: "It starts the name of every task in it, `project#number`." },
+  }),
+  tool({
+    name: "update_project",
+    kind: "mutation",
+    ref: internal.agentTools.update_project,
+    args: updateProjectArgs,
+    description:
+      "Rename a project, archive it or bring it back, when the owner asks for it. Give only what changes. All of it applies or none does. " +
+      "No tool deletes a project: the owner does that in the app.",
+    describe: {
+      project: "Its name now. An archived one's is in list_projects with includeArchived.",
+      name:
+        "The new name. Tasks keep their numbers, but `project#number` works only with the new name: " +
+        "ones written in commits and documents no longer reach their tasks.",
+      archived: "true puts it away: it takes no new tasks and keeps those it holds. false brings it back.",
+    },
   }),
   tool({
     name: "read_chat",

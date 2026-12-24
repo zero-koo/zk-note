@@ -6,7 +6,7 @@
 
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { findOwned, getOwned, ownerMutation, ownerQuery, type OwnerMutationCtx, type Reader } from "./owner";
+import { findOwned, getOwned, ownerMutation, ownerQuery, type Actor, type Reader } from "./owner";
 import { LIST_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
 import { isClosed, STATUSES } from "./taskStatus";
 import { liveChildren, takeNumber, trashTask } from "./tasks";
@@ -113,31 +113,36 @@ export const get = ownerQuery({
 
 export const create = ownerMutation({
   args: { name: v.string() },
-  handler: async (ctx, args) => {
-    const name = await freeName(ctx, args.name);
-    return await ctx.db.insert("projects", { userId: ctx.owner._id, name, nextNumber: 1 });
-  },
+  handler: async (ctx, args) => await createProject(ctx, args.name),
+});
+
+export async function createProject(ctx: Actor, raw: string): Promise<Id<"projects">> {
+  const name = await freeName(ctx, raw);
+  return await ctx.db.insert("projects", { userId: ctx.owner._id, name, nextNumber: 1 });
+}
+
+export const rename = ownerMutation({
+  args: { projectId: v.id("projects"), name: v.string() },
+  handler: async (ctx, args) => await renameProject(ctx, await getOwned(ctx, "projects", args.projectId), args.name),
 });
 
 /** The 태스크 keep their 번호, but an agent finds them only by the new name (ADR-0020). */
-export const rename = ownerMutation({
-  args: { projectId: v.id("projects"), name: v.string() },
-  handler: async (ctx, args) => {
-    const project = await getOwned(ctx, "projects", args.projectId);
-    if (args.name.trim() === project.name) return;
-    await ctx.db.patch(project._id, { name: await freeName(ctx, args.name) });
-  },
+export async function renameProject(ctx: Actor, project: Doc<"projects">, name: string): Promise<void> {
+  if (name.trim() === project.name) return;
+  await ctx.db.patch(project._id, { name: await freeName(ctx, name) });
+}
+
+export const setArchived = ownerMutation({
+  args: { projectId: v.id("projects"), archived: v.boolean() },
+  handler: async (ctx, args) =>
+    await setProjectArchived(ctx, await getOwned(ctx, "projects", args.projectId), args.archived),
 });
 
 /** Put a 프로젝트 in 보관, or bring it back. */
-export const setArchived = ownerMutation({
-  args: { projectId: v.id("projects"), archived: v.boolean() },
-  handler: async (ctx, args) => {
-    const project = await getOwned(ctx, "projects", args.projectId);
-    if (args.archived === (project.archivedAt !== undefined)) return;
-    await ctx.db.patch(project._id, { archivedAt: args.archived ? Date.now() : undefined });
-  },
-});
+export async function setProjectArchived(ctx: Actor, project: Doc<"projects">, archived: boolean): Promise<void> {
+  if (archived === (project.archivedAt !== undefined)) return;
+  await ctx.db.patch(project._id, { archivedAt: archived ? Date.now() : undefined });
+}
 
 /**
  * What deleting a 프로젝트 has to settle: the 태스크 to place, the 하위
@@ -248,7 +253,7 @@ async function isBlocked(ctx: Reader, task: Doc<"tasks">): Promise<boolean> {
   return blockers.some((blocker) => blocker !== null && blocker.deletedAt === undefined && !isClosed(blocker.status));
 }
 
-async function freeName(ctx: Pick<OwnerMutationCtx, "db" | "owner">, raw: string): Promise<string> {
+async function freeName(ctx: Reader, raw: string): Promise<string> {
   const name = raw.trim();
   if (name === "") throw new Error("Project name is empty");
   const taken = await ctx.db

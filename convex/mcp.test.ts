@@ -106,18 +106,20 @@ describe("MCP protocol", () => {
     expect(unknown.result.protocolVersion).toBe("2025-11-25");
   });
 
-  it("lists the seven tools, each with an input schema", async () => {
+  it("lists the nine tools, each with an input schema", async () => {
     const { rpc } = await agent();
 
     const { tools } = (await rpc("tools/list")).result;
 
     expect(tools.map((t: { name: string }) => t.name).sort()).toEqual([
       "comment_task",
+      "create_project",
       "create_task",
       "delete_task",
       "find_tasks",
       "get_task",
       "list_projects",
+      "update_project",
       "update_task",
     ]);
     const create = tools.find((t: { name: string }) => t.name === "create_task");
@@ -354,6 +356,71 @@ describe("MCP tools", () => {
     expect((await tool("find_tasks", { project: "old", includeClosed: true })).tasks).toHaveLength(1);
   });
 
+  it("makes a 프로젝트 that takes 태스크 at once and shows in the app", async () => {
+    const { asMe, tool } = await agent();
+
+    expect(await tool("create_project", { name: " 새 앱 " })).toEqual({ name: "새 앱", nextNumber: 1, archived: false });
+
+    expect(await tool("create_task", { title: "첫 일", project: "새 앱" })).toMatchObject({ ref: "새 앱#1" });
+    expect((await asMe.query(api.projects.list, {})).map((project) => project.name)).toEqual(["새 앱"]);
+  });
+
+  it("refuses an empty name and one taken, by a 보관 프로젝트 too, for a new 프로젝트 and a renamed one", async () => {
+    const { asMe, tool } = await agent();
+    const old = await asMe.mutation(api.projects.create, { name: "old" });
+    await asMe.mutation(api.projects.setArchived, { projectId: old, archived: true });
+    await tool("create_project", { name: "zk-note" });
+    await tool("create_project", { name: "other" });
+
+    for (const [name, reason] of [
+      ["old", /already exists/],
+      [" zk-note ", /already exists/],
+      [" ", /empty/],
+    ] as const) {
+      await expect(tool("create_project", { name })).rejects.toThrow(reason);
+      await expect(tool("update_project", { project: "other", name, archived: true })).rejects.toThrow(reason);
+    }
+    expect(await tool("list_projects", { includeArchived: true })).toEqual({
+      projects: [
+        { name: "old", nextNumber: 1, archived: true },
+        { name: "other", nextNumber: 1, archived: false },
+        { name: "zk-note", nextNumber: 1, archived: false },
+      ],
+    });
+  });
+
+  it("renames a 프로젝트, whose 태스크 are then found by the new name only", async () => {
+    const { tool } = await agent();
+    await tool("create_project", { name: "옛 이름" });
+    await tool("create_task", { title: "일", project: "옛 이름" });
+
+    expect(await tool("update_project", { project: "옛 이름", name: "새 이름" })).toEqual({
+      name: "새 이름",
+      nextNumber: 2,
+      archived: false,
+    });
+
+    expect(await tool("get_task", { task: "새 이름#1" })).toMatchObject({ title: "일" });
+    await expect(tool("get_task", { task: "옛 이름#1" })).rejects.toThrow(/Task not found/);
+  });
+
+  it("puts a 프로젝트 in 보관, finds it there and brings it back", async () => {
+    const { asMe, tool } = await agent();
+    await tool("create_project", { name: "zk-note" });
+
+    expect(await tool("update_project", { project: "zk-note", archived: true })).toMatchObject({ archived: true });
+    expect((await asMe.query(api.projects.overview, {}))[0].archived).toBe(true);
+    expect(await tool("list_projects")).toEqual({ projects: [] });
+    await expect(tool("create_task", { title: "x", project: "zk-note" })).rejects.toThrow(/is archived.*Unarchive it first/);
+    await expect(tool("update_project", { project: "zk", archived: false })).rejects.toThrow("Projects: zk-note (archived)");
+
+    const { projects } = await tool("list_projects", { includeArchived: true });
+    expect(projects).toEqual([{ name: "zk-note", nextNumber: 1, archived: true }]);
+    await tool("update_project", { project: projects[0].name, archived: false });
+
+    expect(await tool("create_task", { title: "x", project: "zk-note" })).toMatchObject({ ref: "zk-note#1" });
+  });
+
   it("answers a refused call as a tool error the agent can read", async () => {
     const { asMe, call } = await agent();
     await asMe.mutation(api.projects.create, { name: "zk-note" });
@@ -520,6 +587,24 @@ describe("MCP isolation", () => {
 
     expect((await tool("find_tasks", { query: "비밀", includeClosed: true })).tasks).toEqual([]);
     expect((await tool("find_tasks", {})).tasks).toEqual([]);
+  });
+
+  it("neither shows nor changes another 소유자's 프로젝트, whose name is still free", async () => {
+    const { t, them, tool } = await agent();
+    const { projectId } = await theirProject(t, them);
+
+    expect(await tool("list_projects", { includeArchived: true })).toEqual({ projects: [] });
+    for (const change of [{ name: "탈취" }, { archived: true }]) {
+      await expect(tool("update_project", { project: "남의 프로젝트", ...change })).rejects.toThrow(
+        "Unknown project: 남의 프로젝트. Projects: (none)",
+      );
+    }
+    await tool("create_project", { name: "남의 프로젝트" });
+    await tool("update_project", { project: "남의 프로젝트", name: "내 것", archived: true });
+
+    const theirs = await t.run(async (ctx) => await ctx.db.get(projectId));
+    expect(theirs).toMatchObject({ name: "남의 프로젝트", nextNumber: 2 });
+    expect(theirs).not.toHaveProperty("archivedAt");
   });
 
   it("cannot point a 태스크 at another 소유자's 태스크", async () => {
