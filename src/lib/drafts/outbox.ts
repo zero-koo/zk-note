@@ -867,7 +867,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     changeBody: (noteId, title, doc, base) => changeText({ kind: "body", noteId: idOf(noteId), title, base, doc }),
     changeDetail: (taskId, seen, doc, base) => changeText({ kind: "detail", taskId: idOf(taskId), seen, base, doc }),
     changeTask(taskId, seen, change) {
-      const edit: ValueEdit = { kind: "task", taskId: idOf(taskId), seen, change };
+      const edit: ValueEdit = { kind: "task", taskId: idOf(taskId), seen, change, at: Date.now() };
       const waiting = last(slotOf(edit));
       if (waiting?.trouble?.kind === "taskKept") {
         const kept = (waiting.edit as ValueEdit).change;
