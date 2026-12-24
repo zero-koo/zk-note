@@ -10,9 +10,19 @@ import { AGENT_EDIT_RETENTION_MS } from "./agentEdits";
 import { seedAttachment, seedNote, seedTask, twoOwners } from "./fixtures.test";
 import { NOTE_TASK_LIMIT, TRASH_RETENTION_MS } from "./limits";
 import type { DocNode } from "./noteDoc";
+import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines";
 import { hashToken, newToken, type TokenScope } from "./tokenHash";
 
-const NOTE_TOOLS = ["append_note", "create_note", "edit_note", "find_notes", "read_note", "undo_note_edit"];
+const NOTE_TOOLS = [
+  "add_note_table_rows",
+  "append_note",
+  "create_note",
+  "edit_note",
+  "find_notes",
+  "read_note",
+  "turn_note_lines_into_table",
+  "undo_note_edit",
+];
 const STALE = /changed after you read it.*read_note again/;
 
 afterEach(() => {
@@ -33,6 +43,15 @@ const li = (...content: DocNode[]): DocNode => ({ type: "listItem", content });
 const bullets = (...items: DocNode[]): DocNode => ({ type: "bulletList", content: items });
 const box = (taskId: string): DocNode => ({ type: "taskItem", attrs: { taskId }, content: [p()] });
 const boxes = (...items: DocNode[]): DocNode => ({ type: "taskList", content: items });
+const cellOf = (type: string) => (value: string): DocNode => ({
+  type,
+  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
+  content: [value === "" ? p() : p(value)],
+});
+const th = cellOf("tableHeader");
+const td = cellOf("tableCell");
+const tr = (...cells: DocNode[]): DocNode => ({ type: "tableRow", content: cells });
+const tableOf = (...rows: DocNode[]): DocNode => ({ type: "table", content: rows });
 
 async function agent({ scopes }: { scopes?: TokenScope[] } = { scopes: ["notes"] }) {
   const setup = await twoOwners();
@@ -104,6 +123,8 @@ describe("the 노트 permission", () => {
       ["create_note", { title: "새 노트" }],
       ["append_note", { note, version: 1, lines: [{ text: "x" }] }],
       ["edit_note", { note, version: 1, edits: [{ line: 1, text: "비밀", to: { text: "x" } }] }],
+      ["turn_note_lines_into_table", { note, version: 1, lines: [{ line: 1, text: "비밀" }], table: { header: ["x"], rows: [["y"]] } }],
+      ["add_note_table_rows", { note, version: 1, table: { line: 1, text: "비밀" }, rows: [["x"]] }],
       ["undo_note_edit", { note, version: 1, edit: 1 }],
     ];
     for (const [name, args] of calls) {
@@ -135,6 +156,10 @@ describe("the 노트 permission", () => {
     await expect(tool("append_note", { note: theirs, version: 1, lines: [{ text: "x" }] })).rejects.toThrow(/Note not found/);
     const edits = [{ line: 1, text: "남의 비밀", to: { text: "x" } }];
     await expect(tool("edit_note", { note: theirs, version: 1, edits })).rejects.toThrow(/Note not found/);
+    const table = { header: ["x"], rows: [["y"]] };
+    const lines = [{ line: 1, text: "남의 비밀" }];
+    await expect(tool("turn_note_lines_into_table", { note: theirs, version: 1, lines, table })).rejects.toThrow(/Note not found/);
+    await expect(tool("add_note_table_rows", { note: theirs, version: 1, table: lines[0], rows: [["y"]] })).rejects.toThrow(/Note not found/);
     await expect(tool("undo_note_edit", { note: theirs, version: 1, edit: 1 })).rejects.toThrow(/Note not found/);
   });
 });
@@ -180,8 +205,8 @@ describe("find_notes and read_note", () => {
       { line: 5, kind: "checkbox", text: "장보기", task: expect.objectContaining({ id: task, status: "todo", deleted: false }) },
       { line: 6, kind: "checkbox", text: "", task: null },
       { line: 7, kind: "checkbox", text: "아직", task: null, checked: true },
-      { line: 8, kind: "paragraph", text: "가", cell: { row: 1, column: 1 } },
-      { line: 9, kind: "paragraph", text: "나", cell: { row: 1, column: 2 } },
+      { line: 8, kind: "paragraph", text: "가", cell: { table: 1, row: 1, column: 1 } },
+      { line: 9, kind: "paragraph", text: "나", cell: { table: 1, row: 1, column: 2 } },
       { line: 10, kind: "attachment", text: "", attachment: { fileName: "secret.png", mimeType: "image/png", size: 9 } },
       { line: 11, kind: "paragraph", text: "인용", inQuote: true },
       { line: 12, kind: "paragraph", text: "" },
@@ -471,6 +496,227 @@ describe("edit_note", () => {
   });
 });
 
+describe("a table", () => {
+  const PRS = { header: ["날짜", "PR", "상태"], rows: [["12-24", "#132", ""]] };
+  const prTable = (...more: DocNode[]) => tableOf(tr(th("날짜"), th("PR"), th("상태")), tr(td("12-24"), td("#132"), td("")), ...more);
+
+  it("goes in at the end, its cells read as lines that edit_note fills, and is undone", async () => {
+    const { tool, noteOf, blocksOf } = await agent();
+    const before = [p(text("머리말", "bold")), p()];
+    const note = await noteOf(before);
+
+    const request = { note, version: 2, lines: [{ text: "표 앞" }, { table: PRS }, { table: { header: ["빈 표"], rows: [] } }] };
+    expect(await tool("append_note", request)).toEqual({ version: 3, alreadyApplied: false });
+    expect(await tool("append_note", request)).toEqual({ version: 3, alreadyApplied: true });
+    expect(await blocksOf(note)).toEqual([before[0], p("표 앞"), prTable(), tableOf(tr(th("빈 표"))), p()]);
+
+    const { lines } = await tool("read_note", { note });
+    expect(lines.slice(2, 9)).toEqual([
+      { line: 3, kind: "paragraph", text: "날짜", cell: { table: 1, row: 1, column: 1, header: true } },
+      { line: 4, kind: "paragraph", text: "PR", cell: { table: 1, row: 1, column: 2, header: true } },
+      { line: 5, kind: "paragraph", text: "상태", cell: { table: 1, row: 1, column: 3, header: true } },
+      { line: 6, kind: "paragraph", text: "12-24", cell: { table: 1, row: 2, column: 1 } },
+      { line: 7, kind: "paragraph", text: "#132", cell: { table: 1, row: 2, column: 2 } },
+      { line: 8, kind: "paragraph", text: "", cell: { table: 1, row: 2, column: 3 } },
+      { line: 9, kind: "paragraph", text: "빈 표", cell: { table: 2, row: 1, column: 1, header: true } },
+    ]);
+
+    await tool("edit_note", { note, version: 3, edits: [{ line: 8, text: "", to: { text: "머지됨" } }] });
+    const filled = tableOf(tr(th("날짜"), th("PR"), th("상태")), tr(td("12-24"), td("#132"), td("머지됨")));
+    expect((await blocksOf(note))[2]).toEqual(filled);
+    await tool("undo_note_edit", { note, version: 4, edit: 3 });
+    expect(await blocksOf(note)).toEqual(before);
+  });
+
+  it("starts a 노트 made with one, whose lines are numbered cell by cell", async () => {
+    const { tool, blocksOf } = await agent();
+    const request = { title: "지표", lines: [{ table: PRS }, { text: "**끝**" }] };
+
+    const { note, version } = await tool("create_note", request);
+    expect(await tool("create_note", request)).toMatchObject({ note, alreadyApplied: true });
+    await tool("edit_note", { note, version, edits: [{ line: 7, text: "**끝**", to: { text: "맺음" } }] });
+
+    expect(await blocksOf(note)).toEqual([prTable(), p("맺음"), p()]);
+  });
+
+  it("keeps a cell as typed: Markdown, and a line break in its one paragraph", async () => {
+    const { tool, blocksOf } = await agent();
+
+    const { note } = await tool("create_note", { title: "표", lines: [{ table: { header: ["**가** | 나"], rows: [["[a](b)\n둘째"]] } }] });
+
+    const [table] = await blocksOf(note);
+    const cells = table.content!.map((row) => row.content![0].content);
+    expect(cells).toEqual([[p("**가** | 나")], [p("[a](b)", { type: "hardBreak" }, "둘째")]]);
+  });
+
+  it("takes the place of chosen paragraphs, everything else as stored", async () => {
+    const { t, me, tool, noteOf, blocksOf, myTask } = await agent();
+    const { attachment } = await seedAttachment(t, me, await noteOf([p()], "다른 노트"));
+    const task = await myTask("장보기");
+    const before = [
+      p(text("굵게", "bold")),
+      boxes(box(task)),
+      { type: "attachment", attrs: { attachmentId: attachment } },
+      { type: "paragraph", attrs: { kept: "as is" } },
+    ];
+    const after = [p("12-24 #132"), bullets(li(p("불릿")))];
+    const blocks = [...before, p("12-24 ", text("#132", "bold")), p(), p("상태 없음"), ...after];
+    const note = await noteOf(blocks);
+    const lines = [
+      { line: 5, text: "12-24 #132" },
+      { line: 6, text: "" },
+      { line: 7, text: "상태 없음" },
+    ];
+
+    const request = { note, version: 2, lines, table: PRS };
+    expect(await tool("turn_note_lines_into_table", request)).toEqual({ version: 3, alreadyApplied: false });
+    expect(await tool("turn_note_lines_into_table", request)).toEqual({ version: 3, alreadyApplied: true });
+    expect(JSON.stringify(await blocksOf(note))).toBe(JSON.stringify([...before, prTable(), ...after]));
+
+    await tool("undo_note_edit", { note, version: 3, edit: 3 });
+    expect(await blocksOf(note)).toEqual(blocks);
+  });
+
+  it("takes the place of nothing but paragraphs that follow one another", async () => {
+    const { t, me, tool, noteOf, save, blocksOf, myTask } = await agent();
+    const { attachment } = await seedAttachment(t, me, await noteOf([p()], "다른 노트"));
+    const task = await myTask("장보기");
+    const blocks = [
+      p("하나"),
+      p("둘"),
+      p("셋"),
+      bullets(li(p("불릿"), p("딸린 문단"))),
+      p("넷"),
+      boxes(box(task)),
+      p("다섯"),
+      { type: "attachment", attrs: { attachmentId: attachment } },
+      p({ type: "image", attrs: { src: "https://example.com/a.png" } }),
+      { type: "blockquote", content: [p("인용")] },
+      prTable(),
+      { type: "heading", attrs: { level: 1 }, content: [text("제목")] },
+    ];
+    const note = await noteOf(blocks);
+    const { lines } = await tool("read_note", { note });
+    const at = (...numbers: number[]) => numbers.map((line) => ({ line, text: lines[line - 1].text }));
+    const turn = (chosen: object[], table: object = PRS) =>
+      tool("turn_note_lines_into_table", { note, version: 2, lines: chosen, table });
+
+    const notOne = /is not a paragraph on its own/;
+    const bad: [object[], RegExp][] = [
+      [at(1, 3), /right after/],
+      [at(2, 1), /right after/],
+      [at(1, 1), /right after/],
+      [at(3, 4), notOne],
+      [at(5), notOne],
+      [at(6, 7), notOne],
+      [at(8, 9), notOne],
+      [at(10), /holds an image/],
+      [at(11), notOne],
+      [at(12), notOne],
+      [at(18), notOne],
+      [[{ line: 1, text: "둘" }], /does not read as/],
+      [[{ line: 99, text: "" }], /not in the note/],
+      [[], /lines is empty/],
+    ];
+    for (const [chosen, why] of bad) await expect(turn(chosen)).rejects.toThrow(why);
+    await expect(turn(at(1), { header: ["가"], rows: [] })).rejects.toThrow(/rows is empty/);
+    await expect(turn(at(1), { header: ["가", "나"], rows: [["하나"]] })).rejects.toThrow(/rows\[0\] has 1 cells/);
+    expect(await blocksOf(note)).toEqual(blocks);
+
+    await save(note, 2, [p("오너가 고침")]);
+    await expect(turn(at(1))).rejects.toThrow(STALE);
+  });
+
+  it("grows by rows at its end, found by any line in it, everything else as stored", async () => {
+    const { tool, noteOf, save, blocksOf } = await agent();
+    const styled = tr({ ...td("12-24"), attrs: { colspan: 1, rowspan: 1, colwidth: [120], align: "center" } }, td("#132"), td(""));
+    const first = tableOf(tr(th("날짜"), th("PR"), th("상태")), styled);
+    const note = await noteOf([prTable(), p("사이"), first, p("끝")]);
+    const { lines } = await tool("read_note", { note });
+    const inSecond = lines.find((line: { cell?: { table: number; row: number } }) => line.cell?.table === 2 && line.cell.row === 2);
+
+    const request = {
+      note,
+      version: 2,
+      table: { line: inSecond.line, text: inSecond.text },
+      rows: [["12-25", "#133", "머지됨"], ["12-26", "", ""]],
+    };
+    expect(await tool("add_note_table_rows", request)).toEqual({ version: 3, alreadyApplied: false });
+    expect(await tool("add_note_table_rows", request)).toEqual({ version: 3, alreadyApplied: true });
+
+    const added = [tr(td("12-25"), td("#133"), td("머지됨")), tr(td("12-26"), td(""), td(""))];
+    const grown = [prTable(), p("사이"), { ...first, content: [...first.content!, ...added] }, p("끝")];
+    expect(JSON.stringify(await blocksOf(note))).toBe(JSON.stringify(grown));
+
+    await save(note, 3, [...grown, p("오너의 줄")]);
+    expect(await tool("add_note_table_rows", request)).toEqual({ version: 3, alreadyApplied: true });
+    await expect(tool("add_note_table_rows", { ...request, rows: [["a", "b", "c"]] })).rejects.toThrow(STALE);
+    await tool("add_note_table_rows", { note, version: 4, table: { line: 1, text: "날짜" }, rows: [["a", "b", "c"]] });
+    await tool("undo_note_edit", { note, version: 5, edit: 5 });
+    expect(await blocksOf(note)).toEqual([...grown, p("오너의 줄")]);
+  });
+
+  it("goes on with a column of headers, not with a row of them", async () => {
+    const { tool, noteOf, blocksOf } = await agent();
+    const onlyHeader = tableOf(tr(th("가"), th("나")));
+    const sideHeaders = tableOf(tr(th(""), th("합계")), tr(th("1월"), td("3")));
+    const note = await noteOf([onlyHeader, sideHeaders]);
+
+    await tool("add_note_table_rows", { note, version: 2, table: { line: 1, text: "가" }, rows: [["1", "2"]] });
+    await tool("add_note_table_rows", { note, version: 3, table: { line: 5, text: "" }, rows: [["2월", "4"]] });
+
+    expect(await blocksOf(note)).toEqual([
+      tableOf(...onlyHeader.content!, tr(td("1"), td("2"))),
+      tableOf(...sideHeaders.content!, tr(th("2월"), td("4"))),
+    ]);
+  });
+
+  it("takes no row that does not fit its columns, or that merged cells leave in doubt", async () => {
+    const { tool, noteOf, blocksOf } = await agent();
+    const wide = { ...td("합친 칸"), attrs: { colspan: 2, rowspan: 1, colwidth: null, align: null } };
+    const tall = { ...td("세로"), attrs: { colspan: 1, rowspan: 2, colwidth: null, align: null } };
+    const blocks = [p("글"), prTable(), tableOf(tr(th("가"), th("나")), tr(wide)), tableOf(tr(tall, td("a")), tr(td("b")))];
+    const note = await noteOf(blocks);
+    const add = (line: number, value: string, rows: string[][]) =>
+      tool("add_note_table_rows", { note, version: 2, table: { line, text: value }, rows });
+
+    await expect(add(2, "날짜", [["a", "b", "c"], ["a", "b"]])).rejects.toThrow(/rows\[1\] has 2 cells and the table 3 columns/);
+    await expect(add(2, "날짜", [["a", "b", "c", "d"]])).rejects.toThrow(/rows\[0\] has 4 cells/);
+    await expect(add(2, "날짜", [])).rejects.toThrow(/rows is empty/);
+    await expect(add(2, "PR", [["a", "b", "c"]])).rejects.toThrow(/does not read as/);
+    await expect(add(1, "글", [["a"]])).rejects.toThrow(/not in a table/);
+    await expect(add(8, "가", [["a", "b"]])).rejects.toThrow(/merged cells/);
+    await expect(add(11, "세로", [["a", "b"]])).rejects.toThrow(/merged cells/);
+    expect(await blocksOf(note)).toEqual(blocks);
+  });
+
+  it("takes as many cells at a time as it may, and no more", async () => {
+    const { asMe, tool } = await agent();
+    const row = (length: number, value = "") => Array.from({ length }, () => value);
+    const rows = (length: number, columns = 1) => Array.from({ length }, () => row(columns));
+    const make = (title: string, table: object) => tool("create_note", { title, lines: [{ text: "앞" }, { table }] });
+    const bad: [object, RegExp][] = [
+      [{ header: [], rows: [] }, /lines\[1\]\.table: the header is empty/],
+      [{ header: row(TABLE_COLUMNS_MAX + 1), rows: [] }, /the header has \d+ cells/],
+      [{ header: ["가"], rows: rows(TABLE_ROWS_MAX + 1) }, /rows are more than/],
+      [{ header: ["가".repeat(CELL_TEXT_MAX + 1)], rows: [] }, /header cell is longer/],
+      [{ header: ["가"], rows: [["나"], ["가".repeat(CELL_TEXT_MAX + 1)]] }, /rows\[1\] has a cell longer/],
+      [{ header: ["가"], rows: [["나", "다"]] }, /rows\[0\] has 2 cells/],
+    ];
+    for (const [table, why] of bad) await expect(make("표", table)).rejects.toThrow(why);
+    expect(await asMe.query(api.notes.list, {})).toEqual([]);
+
+    const { note, version } = await make("표", { header: row(TABLE_COLUMNS_MAX), rows: rows(TABLE_ROWS_MAX, TABLE_COLUMNS_MAX) });
+    await tool("add_note_table_rows", { note, version, table: { line: 2, text: "" }, rows: rows(TABLE_ROWS_MAX, TABLE_COLUMNS_MAX) });
+    const last = 1 + (1 + 2 * TABLE_ROWS_MAX) * TABLE_COLUMNS_MAX;
+    expect((await tool("read_note", { note, fromLine: last })).lines[0].cell).toEqual({
+      table: 1,
+      row: 1 + 2 * TABLE_ROWS_MAX,
+      column: TABLE_COLUMNS_MAX,
+    });
+  });
+});
+
 describe("a change and the version it was read at", () => {
   it("is refused once the 노트 has changed, saying to read again", async () => {
     const { tool, noteOf, save, blocksOf } = await agent();
@@ -721,6 +967,10 @@ it("logs nothing of a 노트, also when a tool refuses or breaks", async () => {
   const task = "일급비밀 하나";
   await refused("edit_note", { note, version: 2, edits: [{ line: 1, text: task, to: { task } }] });
   await refused("append_note", { note, version: 2, lines: [{ task }] });
+  await refused("append_note", { note, version: 2, lines: [{ table: { header: [task], rows: [[task, task]] } }] });
+  const table = { header: [task], rows: [[task]] };
+  await refused("turn_note_lines_into_table", { note, version: 2, lines: [{ line: 1, text: "일급비밀" }], table });
+  await refused("add_note_table_rows", { note, version: 2, table: { line: 1, text: task }, rows: [[task]] });
   await refused("read_note", { note: "일급비밀 제목" });
   await t.run(async (ctx) => {
     const body = await ctx.db.query("noteBodies").withIndex("by_note", (q) => q.eq("noteId", note)).unique();
@@ -728,7 +978,7 @@ it("logs nothing of a 노트, also when a tool refuses or breaks", async () => {
   });
   await refused("read_note", { note });
 
-  expect(errors).toHaveLength(9);
+  expect(errors).toHaveLength(12);
   const written = JSON.stringify([errors, logged.map((spy) => spy.mock.calls)]);
   expect(written).not.toContain("일급비밀");
 });

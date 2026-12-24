@@ -24,7 +24,7 @@ import {
 /** What a token can be let do besides 태스크, as the form asks it and as its row says it. */
 const SCOPES: { scope: TokenScope; ask: string; label: string }[] = [
   { scope: "chat", ask: "내 대화를 읽고 답하게 하기", label: "대화" },
-  { scope: "notes", ask: "내 노트를 읽고 고치게 하기", label: "노트" },
+  { scope: "notes", ask: "내 노트를 읽고, 만들고, 고치게 하기", label: "노트" },
 ];
 
 /** The deployment's MCP route: its HTTP actions are served from `.convex.site`. */
