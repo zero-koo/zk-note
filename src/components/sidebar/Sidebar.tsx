@@ -18,7 +18,16 @@
  * sidebar only creates a 노트, names it, files it, saves it as `.md`, moves
  * it to the 휴지통, and navigates to it.
  */
-import { useEffect, useRef, useState, type DragEvent, type ReactElement, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { useMutation } from "convex/react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { cn } from "cn";
@@ -555,6 +564,9 @@ function RenameInput({
   onDone: () => void;
 }): ReactElement {
   const field = useTextInPlace<HTMLInputElement>({ text: initial, onSave, isKept });
+  // Moved elsewhere, the row is made anew. A field open in it would not know what Escape is to give back.
+  const close = useEffectEvent(onDone);
+  useLayoutEffect(() => () => close(), []);
   return (
     <input
       {...field}
