@@ -23,10 +23,7 @@ function write(key: string, open: boolean): void {
   }
 }
 
-export function useStoredOpen(
-  key: string,
-  fallback: boolean,
-): [open: boolean, toggle: () => void] {
+export function useStoredOpen(key: string, fallback: boolean): [open: boolean, toggle: () => void] {
   const [chosen, setChosen] = useState(() => read(key));
   const open = chosen ?? fallback;
   const toggle = useCallback(() => {

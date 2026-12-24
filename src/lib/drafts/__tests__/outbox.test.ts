@@ -71,7 +71,12 @@ const answersLost = (): SendEdit => ({
   title: (edit) => (server.title(edit), new Promise(() => {})),
   onCopied,
 });
-const unreachable = (): SendEdit => ({ ...NO_TASKS, body: () => new Promise(() => {}), title: () => new Promise(() => {}), onCopied });
+const unreachable = (): SendEdit => ({
+  ...NO_TASKS,
+  body: () => new Promise(() => {}),
+  title: () => new Promise(() => {}),
+  onCopied,
+});
 const passes = (ms = SEND_DELAY_MS) => vi.advanceTimersByTimeAsync(ms);
 /** The app closes as it is, and opens again on what is on disk. */
 async function restart(outbox: Outbox): Promise<Outbox> {
@@ -345,7 +350,7 @@ describe("an edit found on opening that the server may have", () => {
     await passes(0);
     const again = await restart(first);
     let left = times;
-    const flaky = <T,>(answer: () => Promise<T>) => (left-- > 0 ? Promise.reject(new Error("busy")) : answer());
+    const flaky = <T>(answer: () => Promise<T>) => (left-- > 0 ? Promise.reject(new Error("busy")) : answer());
     const { body, title, onCopied } = answering();
     again.connect({ ...NO_TASKS, body: (e) => flaky(() => body(e)), title: (e) => flaky(() => title(e)), onCopied });
     await passes(0);

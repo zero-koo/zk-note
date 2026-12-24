@@ -141,10 +141,7 @@ export function useTaskSync(
       const last = agreed.current.get(id);
       const run = runs.current.get(id);
       const held = unsentDetail(id)?.base ?? baseAt(known.get(id)?.detailVersion ?? 0);
-      runs.current.set(
-        id,
-        nextRun(last && run ? { ...side(last, "detail"), run } : null, server.detail, doc.detail, held),
-      );
+      runs.current.set(id, nextRun(last && run ? { ...side(last, "detail"), run } : null, server.detail, doc.detail, held));
     }
     agreed.current = plan.agreed;
 
@@ -324,10 +321,7 @@ export function useTaskSync(
   }, [editor, answer, known, updateTask, isLocked, isConfirmed]);
 
   // The editor is asked, since it may show other 태스크 than when this rendered.
-  return () =>
-    editor !== null &&
-    JSON.stringify(taskIds(editor.state.doc)) === idKey &&
-    (ids.length === 0 || isLive);
+  return () => editor !== null && JSON.stringify(taskIds(editor.state.doc)) === idKey && (ids.length === 0 || isLive);
 }
 
 type Lookup = FunctionReturnType<typeof api.tasks.lookup>;

@@ -51,7 +51,10 @@ async function openPage(request: Request): Promise<Response> {
 
 async function hasNetwork(): Promise<boolean> {
   const answer = fetch("/sw.js", { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(NETWORK_MS) });
-  return answer.then(({ ok }) => ok, () => false);
+  return answer.then(
+    ({ ok }) => ok,
+    () => false,
+  );
 }
 
 async function kept(path: string, request: Request): Promise<Response> {

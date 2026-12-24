@@ -56,10 +56,13 @@ export function AttachmentImage({
     if (image.from === "url") setImage({ from: "url", hasFailed: true });
     if (image.from !== "device") return;
     // Kept in name only: its content is gone from the disk. Otherwise it is no image this browser draws.
-    image.blob.slice(0, 1).arrayBuffer().catch(() => {
-      files.remove(_id);
-      setImage({ from: "url", hasFailed: false });
-    });
+    image.blob
+      .slice(0, 1)
+      .arrayBuffer()
+      .catch(() => {
+        files.remove(_id);
+        setImage({ from: "url", hasFailed: false });
+      });
   };
   return <img src={src} alt={alt} draggable={false} onError={onError} />;
 }

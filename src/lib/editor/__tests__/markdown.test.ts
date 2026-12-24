@@ -69,7 +69,13 @@ describe("노트 링크 (ADR-0011)", () => {
       content: `<p>${link("옛 이름", "a1")} 와 ${link("그대로", "b2")}</p>`,
     });
 
-    syncLinkNames(editor, new Map([["a1", "배열 [[0]] 정리"], ["b2", "그대로"]]));
+    syncLinkNames(
+      editor,
+      new Map([
+        ["a1", "배열 [[0]] 정리"],
+        ["b2", "그대로"],
+      ]),
+    );
 
     expect(toMarkdown(editor.getJSON()).trimEnd()).toBe("[[배열 0 정리]] 와 [[그대로]]");
     expect(linkName("배열 [[0]] 정리")).toBe("배열 0 정리");
@@ -85,13 +91,9 @@ describe("표", () => {
     // A block-level image is written without closing its block, which glued
     // the next line onto it and turned a table into paragraph text.
     expect(md(IMAGE + TABLE)).toBe(
-      [
-        "![스크린샷](https://example.convex.cloud/storage/abc)",
-        "",
-        "| 항목 | 값 |",
-        "| --- | --- |",
-        "| 가 | 1 |",
-      ].join("\n"),
+      ["![스크린샷](https://example.convex.cloud/storage/abc)", "", "| 항목 | 값 |", "| --- | --- |", "| 가 | 1 |"].join(
+        "\n",
+      ),
     );
   });
 
@@ -131,7 +133,10 @@ describe("표", () => {
       htmlTable(
         1,
         cell("th", "<p>a</p>"),
-        cell("td", '<ul class="tight" data-tight="true"><li><p>[x] 끝난 일</p><p>메모</p></li><li><p>[ ] 남은 일</p></li></ul>'),
+        cell(
+          "td",
+          '<ul class="tight" data-tight="true"><li><p>[x] 끝난 일</p><p>메모</p></li><li><p>[ ] 남은 일</p></li></ul>',
+        ),
       ) + "\n\n뒤",
     );
   });
@@ -180,9 +185,7 @@ describe("글", () => {
   });
 
   it("fences code that holds a fence with a longer one", () => {
-    expect(md('<pre><code class="language-markdown">```ts\nx\n```</code></pre>')).toBe(
-      "````markdown\n```ts\nx\n```\n````",
-    );
+    expect(md('<pre><code class="language-markdown">```ts\nx\n```</code></pre>')).toBe("````markdown\n```ts\nx\n```\n````");
   });
 
   it("refuses a document it cannot read instead of writing part of it", () => {

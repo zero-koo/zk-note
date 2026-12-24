@@ -41,25 +41,19 @@ describe("folders", () => {
   it("refuses to move another 소유자's 폴더", async () => {
     const { asMe, theirFolder } = await setup();
 
-    await expect(
-      asMe.mutation(api.folders.move, { folderId: theirFolder }),
-    ).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.mutation(api.folders.move, { folderId: theirFolder })).rejects.toThrow(/not found or not owned/i);
   });
 
   it("refuses to remove another 소유자's 폴더", async () => {
     const { asMe, theirFolder } = await setup();
 
-    await expect(
-      asMe.mutation(api.folders.remove, { folderId: theirFolder }),
-    ).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.mutation(api.folders.remove, { folderId: theirFolder })).rejects.toThrow(/not found or not owned/i);
   });
 
   it("leaves another 소유자's 폴더 untouched after a refused remove", async () => {
     const { t, asMe, theirFolder } = await setup();
 
-    await expect(
-      asMe.mutation(api.folders.remove, { folderId: theirFolder }),
-    ).rejects.toThrow();
+    await expect(asMe.mutation(api.folders.remove, { folderId: theirFolder })).rejects.toThrow();
 
     const still = await t.run(async (ctx) => ctx.db.get(theirFolder));
     expect(still).not.toBeNull();
@@ -124,18 +118,14 @@ describe("folders.move", () => {
     const { asMe } = await twoOwners();
     const { a } = await chain(asMe);
 
-    await expect(
-      asMe.mutation(api.folders.move, { folderId: a, parentId: a }),
-    ).rejects.toThrow(/itself or its descendant/);
+    await expect(asMe.mutation(api.folders.move, { folderId: a, parentId: a })).rejects.toThrow(/itself or its descendant/);
   });
 
   it("refuses to move a 폴더 into its own descendant", async () => {
     const { asMe } = await twoOwners();
     const { a, b } = await chain(asMe);
 
-    await expect(
-      asMe.mutation(api.folders.move, { folderId: a, parentId: b }),
-    ).rejects.toThrow(/itself or its descendant/);
+    await expect(asMe.mutation(api.folders.move, { folderId: a, parentId: b })).rejects.toThrow(/itself or its descendant/);
   });
 });
 

@@ -161,5 +161,8 @@ test("시험용 로그인은 배포의 관리자 키 없이는 거절된다", as
   const response = await request.post(`${localStack().convexUrl}/api/mutation`, {
     data: { path: "auth:store", args: { args: { type: "verifier" } }, format: "json" },
   });
-  expect(await response.json()).toMatchObject({ status: "error", errorMessage: expect.stringContaining("Could not find public function") });
+  expect(await response.json()).toMatchObject({
+    status: "error",
+    errorMessage: expect.stringContaining("Could not find public function"),
+  });
 });

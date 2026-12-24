@@ -18,8 +18,7 @@ export const TaskNode = TaskItem.extend({
         // the same id — two checkboxes claiming one 태스크.
         keepOnSplit: false,
         parseHTML: (el: HTMLElement) => el.getAttribute("data-task-id"),
-        renderHTML: (attrs: Record<string, unknown>) =>
-          attrs.taskId ? { "data-task-id": String(attrs.taskId) } : {},
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.taskId ? { "data-task-id": String(attrs.taskId) } : {}),
       },
       // Marks an item whose 태스크 is being created, so the id can be put on
       // the right item when the answer arrives. Never saved.
@@ -32,8 +31,7 @@ export const TaskNode = TaskItem.extend({
         default: false,
         keepOnSplit: false,
         parseHTML: () => false,
-        renderHTML: (attrs: Record<string, unknown>) =>
-          attrs.taskId && !attrs.filled ? { "data-task-unfilled": "" } : {},
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.taskId && !attrs.filled ? { "data-task-unfilled": "" } : {}),
       },
     };
   },

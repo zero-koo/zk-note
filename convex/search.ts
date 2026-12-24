@@ -59,9 +59,7 @@ export const palette = ownerQuery({
         .take(PALETTE_LIMIT),
       ctx.db
         .query("tasks")
-        .withSearchIndex("search_title", (q) =>
-          q.search("title", query).eq("userId", userId).eq("deletedAt", undefined),
-        )
+        .withSearchIndex("search_title", (q) => q.search("title", query).eq("userId", userId).eq("deletedAt", undefined))
         .take(PALETTE_LIMIT),
     ]);
 
@@ -92,11 +90,7 @@ export const palette = ownerQuery({
   },
 });
 
-async function paletteNote(
-  ctx: OwnerQueryCtx,
-  note: Doc<"notes">,
-  bodyExcerpt: string | null,
-): Promise<PaletteNote> {
+async function paletteNote(ctx: OwnerQueryCtx, note: Doc<"notes">, bodyExcerpt: string | null): Promise<PaletteNote> {
   const folder = note.folderId ? await ctx.db.get(note.folderId) : null;
   return {
     _id: note._id,

@@ -90,8 +90,16 @@ test("화면이 어느 폭에서도 옆으로 넘치지 않고, 손가락으로 
 test("서랍과 시트와 메뉴도 어느 폭에서나 화면 안에 있고 44px 이상이다", async ({ page, user }) => {
   await signIn(page, user);
   const { note, today } = await fill(page);
-  const phone = [[360, 780], [476, 751], [704, 933]] as const;
-  const any = [[360, 780], [844, 390], [1194, 834]] as const;
+  const phone = [
+    [360, 780],
+    [476, 751],
+    [704, 933],
+  ] as const;
+  const any = [
+    [360, 780],
+    [844, 390],
+    [1194, 834],
+  ] as const;
 
   await page.goto(note);
   for (const [width, height] of phone) {
@@ -138,7 +146,11 @@ test("확인할 것도 어느 폭에서나 화면 안에 있고 44px 이상이�
   await page.setViewportSize({ width: 360, height: 780 });
   await open.tap();
   await expect(page.getByRole("list", { name: "확인할 것" })).toBeVisible();
-  await expectNoFaults(page, "확인할 것", [[360, 780], [844, 390], [1194, 834]]);
+  await expectNoFaults(page, "확인할 것", [
+    [360, 780],
+    [844, 390],
+    [1194, 834],
+  ]);
 });
 
 test("로그인 화면도 어느 폭에서나 44px 이상이다", async ({ page, network }) => {
@@ -149,7 +161,10 @@ test("로그인 화면도 어느 폭에서나 44px 이상이다", async ({ page,
   await page.route("**/api/action", () => {});
   await loginButton(page).tap();
   await expect(page.getByRole("button", { name: "취소" })).toBeVisible();
-  await expectNoFaults(page, "로그인 중", [[360, 780], [1194, 834]]);
+  await expectNoFaults(page, "로그인 중", [
+    [360, 780],
+    [1194, 834],
+  ]);
 });
 
 test("연달은 체크박스는 그림 바로 아래를 눌러도 아랫줄이 체크되지 않는다", async ({ page, user }) => {
@@ -211,7 +226,14 @@ test("쓰는 중에 돌리거나 펼치거나 키보드가 올라와도 쓰던 �
   for (let i = 1; i <= 25; i++) await page.keyboard.type(`문단 ${i}\n`);
   await page.keyboard.type("돌리기 전");
   const typed = ["돌리기 전"];
-  for (const [width, height] of [[657, 416], [704, 933], [933, 704], [933, 380], [476, 751], [476, 400]]) {
+  for (const [width, height] of [
+    [657, 416],
+    [704, 933],
+    [933, 704],
+    [933, 380],
+    [476, 751],
+    [476, 400],
+  ]) {
     await page.setViewportSize({ width, height });
     await expect(page.getByRole("navigation", { name: "하단 탭" })).toHaveCount(width <= 760 ? 1 : 0);
     await expect(body(page)).toBeFocused();
@@ -229,12 +251,17 @@ test("쓰는 중에 돌리거나 펼치거나 키보드가 올라와도 쓰던 �
 });
 
 for (const isOld of [false, true]) {
-  test(`돌려서 좁아지면 긴 태스크 제목이 늘어나 다 보인다${isOld ? " (field-sizing 이 없는 브라우저)" : ""}`, async ({ page, user }) => {
+  test(`돌려서 좁아지면 긴 태스크 제목이 늘어나 다 보인다${isOld ? " (field-sizing 이 없는 브라우저)" : ""}`, async ({
+    page,
+    user,
+  }) => {
     if (isOld) {
       await page.addInitScript(() => {
         CSS.supports = () => false;
         addEventListener("DOMContentLoaded", () => {
-          document.head.append(Object.assign(document.createElement("style"), { textContent: "textarea { field-sizing: fixed !important }" }));
+          document.head.append(
+            Object.assign(document.createElement("style"), { textContent: "textarea { field-sizing: fixed !important }" }),
+          );
         });
       });
     }
@@ -262,27 +289,37 @@ test("누를 것이 노치와 홈 표시줄 밑에 들어가지 않는다", asyn
 
   const hidden = async (selector: string) => {
     await expect(page.locator(selector).first()).toBeVisible();
-    return page.locator(selector).evaluateAll((els, insets) =>
-      els
-        .filter((el) => el.checkVisibility())
-        .filter((el) => {
-          const { left, right, top, bottom } = el.getBoundingClientRect();
-          return (
-            left < insets.left || right > innerWidth - insets.right || top < insets.top || bottom > innerHeight - insets.bottom
-          );
-        })
-        .map((el) => el.getAttribute("aria-label") ?? el.textContent), insets);
+    return page.locator(selector).evaluateAll(
+      (els, insets) =>
+        els
+          .filter((el) => el.checkVisibility())
+          .filter((el) => {
+            const { left, right, top, bottom } = el.getBoundingClientRect();
+            return (
+              left < insets.left ||
+              right > innerWidth - insets.right ||
+              top < insets.top ||
+              bottom > innerHeight - insets.bottom
+            );
+          })
+          .map((el) => el.getAttribute("aria-label") ?? el.textContent),
+      insets,
+    );
   };
 
   await page.setViewportSize({ width: 744, height: 390 });
   await expect(page.getByRole("navigation", { name: "하단 탭" })).toBeVisible();
   await expect.poll(() => hidden("header button, nav[aria-label='하단 탭'] > *")).toEqual([]);
   await page.getByRole("button", { name: "메뉴", exact: true }).tap();
-  await expect.poll(() => hidden("[data-slot=sheet-content] nav[aria-label='주요 화면'] a, [data-testid=account-row]")).toEqual([]);
+  await expect
+    .poll(() => hidden("[data-slot=sheet-content] nav[aria-label='주요 화면'] a, [data-testid=account-row]"))
+    .toEqual([]);
   await page.keyboard.press("Escape");
 
   await page.setViewportSize({ width: 844, height: 390 });
-  await expect.poll(() => hidden("header button, aside nav[aria-label='주요 화면'] a, [data-testid=account-row]")).toEqual([]);
+  await expect
+    .poll(() => hidden("header button, aside nav[aria-label='주요 화면'] a, [data-testid=account-row]"))
+    .toEqual([]);
   await page.goto("/calendar");
   await page.locator("[data-date]").first().tap();
   await page.getByLabel(/^새 태스크 · /).scrollIntoViewIfNeeded();

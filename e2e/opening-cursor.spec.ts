@@ -202,7 +202,10 @@ test("휴지통의 노트에는 두지 않는다", async ({ page, user }) => {
 test.describe("터치 기기", () => {
   test.use({ hasTouch: true, isMobile: true });
 
-  for (const [device, width] of [["휴대폰", 390], ["태블릿", 1024]] as const) {
+  for (const [device, width] of [
+    ["휴대폰", 390],
+    ["태블릿", 1024],
+  ] as const) {
     test(`${device}에서는 새로 만든 노트에만 둔다`, async ({ page, user }) => {
       const openMenu = async () => {
         if (device === "휴대폰") await page.getByRole("button", { name: "메뉴", exact: true }).tap();

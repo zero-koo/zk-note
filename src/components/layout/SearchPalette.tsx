@@ -34,12 +34,7 @@ export function SearchPalette({
   onOpenChange: (open: boolean) => void;
 }): ReactElement {
   return (
-    <CommandDialog
-      title="검색"
-      open={open}
-      onOpenChange={onOpenChange}
-      className="top-[20%] w-[560px] translate-y-0"
-    >
+    <CommandDialog title="검색" open={open} onOpenChange={onOpenChange} className="top-[20%] w-[560px] translate-y-0">
       <Palette onDone={() => onOpenChange(false)} />
     </CommandDialog>
   );
@@ -91,11 +86,7 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
         placeholder="노트·태스크 검색"
         value={query}
         onValueChange={setQuery}
-        trailing={
-          <kbd className="rounded-sm border border-border-strong px-[6px] text-[11px] text-subtle">
-            Esc
-          </kbd>
-        }
+        trailing={<kbd className="rounded-sm border border-border-strong px-[6px] text-[11px] text-subtle">Esc</kbd>}
       />
       <CommandList>
         {found === undefined ? (
@@ -131,9 +122,7 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
             {found.tasks.map((task) => (
               <CommandItem key={task._id} value={taskKey(task)} onSelect={() => openTask(task)}>
                 <Icon name="checks" className="shrink-0 text-muted" />
-                <span
-                  className={`min-w-0 flex-1 truncate ${isClosed(task.status) ? "text-muted line-through" : ""}`}
-                >
+                <span className={`min-w-0 flex-1 truncate ${isClosed(task.status) ? "text-muted line-through" : ""}`}>
                   <Marked text={task.title} terms={terms} />
                 </span>
                 {task.dueDate && <Place>{task.dueDate}</Place>}

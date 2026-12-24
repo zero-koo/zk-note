@@ -2,7 +2,18 @@ import { describe, it, expect } from "vitest";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Status } from "../../../../convex/taskStatus";
 import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../../convex/limits";
-import { countTasks, cutShort, dueGroup, dueLabel, groupTasks, newTask, projectRows, relationsOf, segmentsFor, weekEnd } from "../task-groups";
+import {
+  countTasks,
+  cutShort,
+  dueGroup,
+  dueLabel,
+  groupTasks,
+  newTask,
+  projectRows,
+  relationsOf,
+  segmentsFor,
+  weekEnd,
+} from "../task-groups";
 
 const MONDAY = "2026-12-14";
 
@@ -33,7 +44,15 @@ describe("groupTasks", () => {
   const t = (
     status: Status,
     sortOrder: number,
-    more: { dueDate?: string; linkedNoteId?: string; parentId?: number; projectId?: string; followedProjectId?: string; kind?: "bug" | "docs"; blockedBy?: number[] } = {},
+    more: {
+      dueDate?: string;
+      linkedNoteId?: string;
+      parentId?: number;
+      projectId?: string;
+      followedProjectId?: string;
+      kind?: "bug" | "docs";
+      blockedBy?: number[];
+    } = {},
   ) => ({
     _id: `t${sortOrder}` as Id<"tasks">,
     status,
@@ -239,7 +258,9 @@ describe("groupTasks", () => {
     const parent = t("done", 1);
     const child = t("todo", 2, { parentId: 1, kind: "bug" });
     expect(groupTasks([parent, child], "todo", {}, MONDAY).open.flatMap((g) => g.rows.map((r) => r.task))).toEqual([child]);
-    expect(groupTasks([parent, child], "all", { kind: "bug" }, MONDAY).open.flatMap((g) => g.rows.map((r) => r.task))).toEqual([child]);
+    expect(
+      groupTasks([parent, child], "all", { kind: "bug" }, MONDAY).open.flatMap((g) => g.rows.map((r) => r.task)),
+    ).toEqual([child]);
   });
 });
 
@@ -247,7 +268,9 @@ describe("cutShort", () => {
   const many = (count: number, status: Status) => Array.from({ length: count }, () => ({ status }));
 
   it("counts open 태스크 together, and each closed status by itself", () => {
-    expect(cutShort([...many(OPEN_TASK_LIMIT - 1, "todo"), ...many(LIST_LIMIT - 1, "done"), ...many(LIST_LIMIT - 1, "canceled")])).toEqual({
+    expect(
+      cutShort([...many(OPEN_TASK_LIMIT - 1, "todo"), ...many(LIST_LIMIT - 1, "done"), ...many(LIST_LIMIT - 1, "canceled")]),
+    ).toEqual({
       open: false,
       closed: false,
     });
@@ -258,7 +281,10 @@ describe("cutShort", () => {
 
 describe("segmentsFor", () => {
   const labels = (statuses: Status[], chosen: Parameters<typeof segmentsFor>[1] = "all") =>
-    segmentsFor(statuses.map((status) => ({ status })), chosen).map((s) => s.label);
+    segmentsFor(
+      statuses.map((status) => ({ status })),
+      chosen,
+    ).map((s) => s.label);
 
   it("shows 초안, 리뷰 중 and 안 하기로 함 only while some 태스크 has that status", () => {
     expect(labels(["todo", "done"])).toEqual(["전체", "할 일", "진행 중", "완료"]);

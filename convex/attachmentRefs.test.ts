@@ -43,10 +43,8 @@ async function setup() {
     expect(result.status).toBe("saved");
   };
   const note = (title: string) => asMe.mutation(api.notes.create, { title });
-  const shown = async (attachmentId: Id<"attachments">) =>
-    (await asMe.query(api.attachments.get, { attachmentId })) !== null;
-  const fileKept = async (storageId: Id<"_storage">) =>
-    (await t.run(async (ctx) => ctx.storage.getUrl(storageId))) !== null;
+  const shown = async (attachmentId: Id<"attachments">) => (await asMe.query(api.attachments.get, { attachmentId })) !== null;
+  const fileKept = async (storageId: Id<"_storage">) => (await t.run(async (ctx) => ctx.storage.getUrl(storageId))) !== null;
   const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
   const purge = () => t.mutation(internal.crons.purgeOrphanedAttachments, {});
 

@@ -13,7 +13,9 @@ const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Ch
 function open(userAgent: string, maxTouchPoints = 0, isStandalone = false) {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
   vi.spyOn(navigator, "maxTouchPoints", "get").mockReturnValue(maxTouchPoints);
-  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: isStandalone && query.includes("standalone") }) as MediaQueryList);
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query) => ({ matches: isStandalone && query.includes("standalone") }) as MediaQueryList,
+  );
   watchInstall();
   render(<InstallButton className="" />);
 }

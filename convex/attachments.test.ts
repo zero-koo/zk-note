@@ -20,9 +20,7 @@ describe("attachments", () => {
   it("refuses an upload URL to a caller with no identity", async () => {
     const { t } = await setup();
 
-    await expect(t.mutation(api.attachments.generateUploadUrl, {})).rejects.toThrow(
-      /not authenticated/i,
-    );
+    await expect(t.mutation(api.attachments.generateUploadUrl, {})).rejects.toThrow(/not authenticated/i);
   });
 
   it("refuses to attach to another 소유자's 노트", async () => {
@@ -75,9 +73,7 @@ describe("attachments", () => {
       }),
     ).rejects.toThrow();
 
-    const stillStored = await t.run(async (ctx) =>
-      ctx.storage.getUrl(theirs.storageId),
-    );
+    const stillStored = await t.run(async (ctx) => ctx.storage.getUrl(theirs.storageId));
     expect(stillStored).not.toBeNull();
   });
 

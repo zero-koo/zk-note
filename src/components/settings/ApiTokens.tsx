@@ -73,8 +73,8 @@ export function ApiTokens(): ReactElement {
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">
         에이전트가 MCP 로 내 태스크와 프로젝트를 만들고 고칠 때 쓰는 열쇠입니다. 에이전트가 남긴 태스크와 댓글에는 토큰 이름이
-        붙습니다.{mayChat && " 대화를 허락한 토큰은 내 대화도 읽고 답합니다."} 노트를 허락한 토큰은 내 모든 노트를
-        읽고 고칩니다.
+        붙습니다.{mayChat && " 대화를 허락한 토큰은 내 대화도 읽고 답합니다."} 노트를 허락한 토큰은 내 모든 노트를 읽고
+        고칩니다.
       </p>
       <CopyLine label="MCP 주소" value={MCP_URL} />
 
@@ -100,7 +100,11 @@ export function ApiTokens(): ReactElement {
           발급
         </button>
         {SCOPES.filter(({ scope }) => scope !== "chat" || mayChat).map(({ scope, ask }) => (
-          <label key={scope} title={lock.title} className="flex w-full pointer-coarse:min-h-[44px] items-center gap-[8px] text-[13px] text-muted">
+          <label
+            key={scope}
+            title={lock.title}
+            className="flex w-full pointer-coarse:min-h-[44px] items-center gap-[8px] text-[13px] text-muted"
+          >
             <input
               type="checkbox"
               checked={scopes.includes(scope)}
@@ -123,7 +127,9 @@ export function ApiTokens(): ReactElement {
       {issued && (
         <div role="status" className="mt-[16px] rounded-lg border border-accent px-[14px] py-[12px]">
           <p className="text-[14px] font-semibold">「{issued.name}」 토큰을 발급했습니다</p>
-          <p className="mt-[4px] text-[13px] text-muted">이 화면을 떠나면 다시 볼 수 없습니다. 지금 복사해 에이전트에 넣으세요.</p>
+          <p className="mt-[4px] text-[13px] text-muted">
+            이 화면을 떠나면 다시 볼 수 없습니다. 지금 복사해 에이전트에 넣으세요.
+          </p>
           <CopyLine label="토큰" value={issued.token} />
           <CopyLine
             label="Claude Code"
@@ -138,16 +144,15 @@ export function ApiTokens(): ReactElement {
       )}
 
       {tokens === undefined ? (
-        <p className="mt-[20px] text-[13px] text-muted"><LoadingText /></p>
+        <p className="mt-[20px] text-[13px] text-muted">
+          <LoadingText />
+        </p>
       ) : tokens.length === 0 ? (
         <p className="mt-[20px] text-[14px] text-muted">발급한 토큰이 없습니다.</p>
       ) : (
         <ul aria-label="발급한 토큰" className="mt-[20px] overflow-hidden rounded-xl border">
           {tokens.map((token) => (
-            <li
-              key={token._id}
-              className="flex min-h-[40px] items-center gap-[10px] border-t px-[12px] first:border-t-0"
-            >
+            <li key={token._id} className="flex min-h-[40px] items-center gap-[10px] border-t px-[12px] first:border-t-0">
               <span className="min-w-0 flex-1 truncate text-[14px]">{token.name}</span>
               {SCOPES.filter(({ scope }) => token.scopes.includes(scope)).map(({ scope, label }) => (
                 <span key={scope} className="rounded-sm bg-code-bg px-[6px] py-[1px] text-[12px] text-muted">

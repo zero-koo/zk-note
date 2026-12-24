@@ -42,7 +42,15 @@ describe("daysOf", () => {
   it("gathers each day's 데일리 노트 and 태스크, nearest to closing first", () => {
     const days = daysOf(
       [{ date: "2026-12-14" }],
-      [task("canceled"), task("draft"), task("done"), task("todo"), task("in_review"), task("in_progress"), task("todo", "2026-12-15")],
+      [
+        task("canceled"),
+        task("draft"),
+        task("done"),
+        task("todo"),
+        task("in_review"),
+        task("in_progress"),
+        task("todo", "2026-12-15"),
+      ],
     );
     const day = days.get("2026-12-14");
     expect(day?.note).toEqual({ date: "2026-12-14" });

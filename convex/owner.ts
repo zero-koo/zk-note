@@ -23,15 +23,7 @@ export type Owner = Doc<"users">;
 
 /** Tables whose documents belong to exactly one 소유자. */
 export type OwnedTable =
-  | "folders"
-  | "notes"
-  | "noteBodies"
-  | "tasks"
-  | "attachments"
-  | "projects"
-  | "taskEvents"
-  | "apiTokens"
-  | "chats";
+  "folders" | "notes" | "noteBodies" | "tasks" | "attachments" | "projects" | "taskEvents" | "apiTokens" | "chats";
 
 export type OwnerQueryCtx = QueryCtx & { owner: Owner };
 export type OwnerMutationCtx = MutationCtx & { owner: Owner };
@@ -64,17 +56,12 @@ export type Reader = Pick<OwnerQueryCtx, "db" | "owner">;
  * Convex error on a malformed token instead of the "not authenticated" this
  * module promises.
  */
-export async function currentOwner(
-  ctx: QueryCtx | MutationCtx,
-): Promise<Owner | null> {
+export async function currentOwner(ctx: QueryCtx | MutationCtx): Promise<Owner | null> {
   const userId = await getAuthUserId(ctx);
   return userId === null ? null : await ownerById(ctx, userId);
 }
 
-async function ownerById(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-): Promise<Owner | null> {
+async function ownerById(ctx: QueryCtx | MutationCtx, userId: Id<"users">): Promise<Owner | null> {
   const normalized = ctx.db.normalizeId("users", userId);
   return normalized === null ? null : await ctx.db.get(normalized);
 }
@@ -167,7 +154,9 @@ async function asAgent<Ctx extends QueryCtx | MutationCtx, Args, Output>(
 ): Promise<Output> {
   const agent = await resolveAgent(ctx, tokenHash);
   if (scope !== undefined && !agent.scopes.includes(scope)) {
-    throw new ConvexError(`This token lacks the "${scope}" permission. The owner can issue one that has it in the app's settings.`);
+    throw new ConvexError(
+      `This token lacks the "${scope}" permission. The owner can issue one that has it in the app's settings.`,
+    );
   }
   try {
     return await handler({ ...ctx, ...agent }, args as Args);

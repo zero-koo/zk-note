@@ -40,12 +40,7 @@ export const open = ownerMutation({
     assertCalendarDate(date);
     const existing = await ctx.db
       .query("notes")
-      .withIndex("by_daily_date", (q) =>
-        q
-          .eq("userId", ctx.owner._id)
-          .eq("isDailyNote", true)
-          .eq("dailyNoteDate", date),
-      )
+      .withIndex("by_daily_date", (q) => q.eq("userId", ctx.owner._id).eq("isDailyNote", true).eq("dailyNoteDate", date))
       .unique();
     if (existing !== null) {
       if (existing.deletedAt !== undefined && !args.leaveInTrash) await restoreNote(ctx, existing);
@@ -77,8 +72,6 @@ export const list = ownerQuery({
       )
       .order("desc")
       .take(LIST_LIMIT);
-    return notes.flatMap((n) =>
-      n.dailyNoteDate === undefined ? [] : [{ _id: n._id, date: n.dailyNoteDate }],
-    );
+    return notes.flatMap((n) => (n.dailyNoteDate === undefined ? [] : [{ _id: n._id, date: n.dailyNoteDate }]));
   },
 });

@@ -86,8 +86,7 @@ test("봇을 부르고, 진행을 보다가, 답을 받는다", async ({ page, u
     await expect(page.getByText("답을 기다리는 중…")).toBeVisible();
 
     const { unanswered } = await bot.tool<{ unanswered: string[] }>("read_chat", { chat: chatId });
-    const reply = (text: string, done: boolean) =>
-      bot.tool("reply_chat", { chat: chatId, upTo: unanswered[0], text, done });
+    const reply = (text: string, done: boolean) => bot.tool("reply_chat", { chat: chatId, upTo: unanswered[0], text, done });
     const answer = page.getByRole("listitem", { name: "제로" });
     await reply("빌드하는 중", false);
     await expect(answer).toContainText("빌드하는 중");

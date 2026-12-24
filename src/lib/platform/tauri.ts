@@ -18,11 +18,7 @@
  */
 
 import type { DraftStorage } from "../drafts/storage";
-import {
-  OAuthCancelledError,
-  type OAuthFlow,
-  type PlatformAdapter,
-} from "./types";
+import { OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "./types";
 
 /** Must match `LOOPBACK_EVENT` in src-tauri/src/lib.rs. */
 export const LOOPBACK_EVENT = "oauth-loopback";
@@ -46,9 +42,7 @@ export function loopbackRedirect(port: number): string {
   return `http://127.0.0.1:${port}/callback`;
 }
 
-function describeFailure(
-  event: Extract<LoopbackEvent, { kind: "failed" | "timedOut" }>,
-): string {
+function describeFailure(event: Extract<LoopbackEvent, { kind: "failed" | "timedOut" }>): string {
   return event.kind === "timedOut"
     ? "브라우저에서 로그인이 끝나지 않아 기다리기를 멈췄습니다. 다시 시도하세요."
     : `브라우저가 로그인 없이 돌아왔습니다 (${event.reason}).`;
@@ -121,18 +115,15 @@ export function createTauriAdapter(): PlatformAdapter {
       // surface as an unhandled rejection.
       outcome.catch(() => {});
 
-      let unlisten: (() => void) | null = await listen<LoopbackEvent>(
-        LOOPBACK_EVENT,
-        (event) => {
-          const result = event.payload;
-          // A replaced flow's listener reports too (as cancelled); not ours.
-          if (result.port !== port) return;
-          release();
-          if (result.kind === "code") settle.resolve(result.code);
-          else if (result.kind === "cancelled") settle.reject(new OAuthCancelledError());
-          else settle.reject(new Error(describeFailure(result)));
-        },
-      );
+      let unlisten: (() => void) | null = await listen<LoopbackEvent>(LOOPBACK_EVENT, (event) => {
+        const result = event.payload;
+        // A replaced flow's listener reports too (as cancelled); not ours.
+        if (result.port !== port) return;
+        release();
+        if (result.kind === "code") settle.resolve(result.code);
+        else if (result.kind === "cancelled") settle.reject(new OAuthCancelledError());
+        else settle.reject(new Error(describeFailure(result)));
+      });
 
       function release(): void {
         unlisten?.();

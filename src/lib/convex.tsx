@@ -66,16 +66,14 @@ interface ConvexClientProviderProps {
  * Mount this once near the application root, wrapping all components that
  * use Convex hooks (`useMutation`, `~/lib/query-cache`'s `useQuery`, …).
  */
-export function ConvexClientProvider({
-  children,
-}: ConvexClientProviderProps): ReactElement {
+export function ConvexClientProvider({ children }: ConvexClientProviderProps): ReactElement {
   const url = import.meta.env.VITE_CONVEX_URL;
 
   if (!url) {
     return (
       <ConfigError>
-        Convex deployment URL is not configured: set VITE_CONVEX_URL in
-        .env.local (see the value in the Convex dashboard) and rebuild.
+        Convex deployment URL is not configured: set VITE_CONVEX_URL in .env.local (see the value in the Convex dashboard) and
+        rebuild.
       </ConfigError>
     );
   }
@@ -88,8 +86,7 @@ export function ConvexClientProvider({
     // instead of letting the render crash into a white screen.
     return (
       <ConfigError>
-        Convex deployment URL is invalid ({url}):{" "}
-        {err instanceof Error ? err.message : String(err)}
+        Convex deployment URL is invalid ({url}): {err instanceof Error ? err.message : String(err)}
       </ConfigError>
     );
   }

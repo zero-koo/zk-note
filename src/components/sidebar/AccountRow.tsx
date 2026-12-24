@@ -11,12 +11,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { Icon } from "~/components/layout/icons";
 import { ICON_BUTTON_SM } from "~/components/layout/ui";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
 import { useDrafts } from "~/components/drafts/DraftsProvider";
 import { useQuery } from "~/lib/query-cache";
 import { hasUnsentEdits, untilSent } from "~/lib/session-client";

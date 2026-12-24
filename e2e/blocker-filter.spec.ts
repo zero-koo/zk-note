@@ -16,9 +16,7 @@ async function add(page: Page, title: string): Promise<void> {
 }
 
 async function expectShown(page: Page, expected: string[]): Promise<void> {
-  await expect
-    .poll(() => rows(page).evaluateAll((all) => all.map((el) => el.getAttribute("aria-label"))))
-    .toEqual(expected);
+  await expect.poll(() => rows(page).evaluateAll((all) => all.map((el) => el.getAttribute("aria-label")))).toEqual(expected);
 }
 
 async function choose(page: Page, option: string): Promise<void> {
@@ -44,7 +42,11 @@ async function makeProject(page: Page): Promise<void> {
 }
 
 for (const screen of ["프로젝트", "태스크"] as const) {
-  test(`${screen} 화면에서 막힘과 시작 가능으로 거르고, 선행 작업을 닫으면 시작 가능에 나타난다`, async ({ page, user, browser }) => {
+  test(`${screen} 화면에서 막힘과 시작 가능으로 거르고, 선행 작업을 닫으면 시작 가능에 나타난다`, async ({
+    page,
+    user,
+    browser,
+  }) => {
     await signIn(page, user);
     await makeProject(page);
     if (screen === "태스크") await page.goto("/tasks");

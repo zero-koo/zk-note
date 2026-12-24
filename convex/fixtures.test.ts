@@ -61,15 +61,8 @@ export async function twoOwners() {
 }
 
 /** Seed a 폴더 owned by `owner`. */
-export async function seedFolder(
-  t: TestConvex,
-  owner: Id<"users">,
-  name = "남의 폴더",
-): Promise<Id<"folders">> {
-  return await t.run(
-    async (ctx) =>
-      await ctx.db.insert("folders", { userId: owner, name, sortOrder: 0 }),
-  );
+export async function seedFolder(t: TestConvex, owner: Id<"users">, name = "남의 폴더"): Promise<Id<"folders">> {
+  return await t.run(async (ctx) => await ctx.db.insert("folders", { userId: owner, name, sortOrder: 0 }));
 }
 
 /** Seed a 노트 owned by `owner`, its body one paragraph of `text`. */
@@ -97,11 +90,7 @@ export async function seedNote(
 }
 
 /** Seed a 태스크 owned by `owner`. */
-export async function seedTask(
-  t: TestConvex,
-  owner: Id<"users">,
-  title = "남의 태스크",
-): Promise<Id<"tasks">> {
+export async function seedTask(t: TestConvex, owner: Id<"users">, title = "남의 태스크"): Promise<Id<"tasks">> {
   return await t.run(async (ctx) => {
     const now = Date.now();
     return await ctx.db.insert("tasks", {

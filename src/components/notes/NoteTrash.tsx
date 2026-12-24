@@ -34,7 +34,12 @@ export function NoteTrash(): ReactElement {
     <TrashScreen
       what="노트"
       items={items}
-      restore={(noteId) => void restore(noteId).then(() => setFailed(false), () => setFailed(true))}
+      restore={(noteId) =>
+        void restore(noteId).then(
+          () => setFailed(false),
+          () => setFailed(true),
+        )
+      }
       lock={useTrashLock(isFromDevice)}
       failed={failed}
     />

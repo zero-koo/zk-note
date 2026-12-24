@@ -68,7 +68,8 @@ test.describe("Android", () => {
   test.use({
     hasTouch: true,
     isMobile: true,
-    userAgent: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
   });
 
   test("숨어 있는 동안에는 시도하지 않고, 돌아오면 바로 연결한다", async ({ browser, page, user, network }) => {

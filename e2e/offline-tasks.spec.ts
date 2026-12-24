@@ -109,7 +109,11 @@ test.describe("네트워크 없이 태스크를 고친다", () => {
     expect(await served(page, id)).toMatchObject({
       ...{ title: "장보기 목록", status: "in_progress", dueDate: "2026-12-24" },
       detail: expect.stringContaining("마트에서"),
-      criteria: [{ text: "우유", done: true }, { text: "빵", done: false }, { text: "잼", done: false }],
+      criteria: [
+        { text: "우유", done: true },
+        { text: "빵", done: false },
+        { text: "잼", done: false },
+      ],
     });
     expect(count(network, "taskEdits:apply")).toBe(5);
     expect(count(network, "taskEdits:applyDetail")).toBe(1);
@@ -165,7 +169,11 @@ test.describe("네트워크 없이 태스크를 고친다", () => {
     await untilKept(page, "notes:getBody", id);
     await untilKept(page, "tasks:lookup", "빨래");
     const note = page.url();
-    for (const [path, query] of [["/tasks", "tasks:list"], ["/calendar", "calendar:range"], [`/tasks/${id}`, "tasks:get"]]) {
+    for (const [path, query] of [
+      ["/tasks", "tasks:list"],
+      ["/calendar", "calendar:range"],
+      [`/tasks/${id}`, "tasks:get"],
+    ]) {
       await page.goto(path);
       await untilKept(page, query, query === "calendar:range" ? "" : "빨래");
     }
