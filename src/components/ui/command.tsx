@@ -61,7 +61,7 @@ function CommandInput({
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
-          "min-w-0 flex-1 bg-transparent text-foreground outline-hidden placeholder:text-subtle",
+          "min-w-0 flex-1 bg-transparent pointer-coarse:self-stretch text-foreground outline-hidden placeholder:text-subtle",
           className
         )}
         {...props}
@@ -124,7 +124,7 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "relative flex min-h-[32px] cursor-default items-center gap-[10px] rounded-md px-[8px] py-[6px] text-[14px] outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-hover",
+        "relative flex min-h-[32px] pointer-coarse:min-h-[44px] cursor-default items-center gap-[10px] rounded-md px-[8px] py-[6px] text-[14px] outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-hover",
         className
       )}
       {...props}

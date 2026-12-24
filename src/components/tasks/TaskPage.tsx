@@ -18,7 +18,7 @@ import { useTaskEdits } from "../drafts/use-task-edits";
 import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon, type IconName } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
-import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
+import { BACK_LINK, FOCUS_RING, ICON_BUTTON_SM, ROW_MENU_TRIGGER } from "../layout/ui";
 import { Command, CommandInput, CommandItem, CommandList } from "../ui/command";
 import {
   DropdownMenu,
@@ -46,7 +46,7 @@ type Page = NonNullable<FunctionReturnType<typeof api.tasks.get>>;
 type Summary = Page["children"][number];
 type Task = Doc<"tasks">;
 
-const PROPERTY_BUTTON = `flex h-[28px] max-w-full min-w-0 items-center gap-[6px] rounded-md px-[8px] text-[13px] hover:bg-hover ${FOCUS_RING}`;
+const PROPERTY_BUTTON = `flex h-[28px] pointer-coarse:h-[44px] max-w-full min-w-0 items-center gap-[6px] rounded-md px-[8px] text-[13px] hover:bg-hover ${FOCUS_RING}`;
 
 export function TaskPage({ taskId }: { taskId: string }): ReactElement {
   const { value: page, isFromDevice } = useQueryResult(api.tasks.get, { taskId });
@@ -54,7 +54,7 @@ export function TaskPage({ taskId }: { taskId: string }): ReactElement {
   const back = (
     <Link
       to="/tasks"
-      className={`-ml-[6px] mb-[16px] inline-flex h-[28px] items-center gap-[4px] rounded-md px-[6px] text-[13px] text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`}
+      className={`${BACK_LINK} mb-[16px]`}
     >
       <Icon name="chevronLeft" size={14} />
       태스크
@@ -109,7 +109,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
               type="button"
               onClick={() => restore(task._id)}
               {...lock}
-              className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
+              className={`touch-target h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
             >
               복원
             </button>
@@ -123,14 +123,14 @@ function TaskBody({ page }: { page: Page }): ReactElement {
             aria-label={task.title}
             onClick={() => taskEdits.toggle(task)}
             {...taskLock}
-            className={`group/box mt-[11px] grid size-[18px] shrink-0 place-items-center rounded-sm mobile:mt-[8px] ${FOCUS_RING}`}
+            className={`group/box touch-target mt-[11px] grid size-[18px] shrink-0 place-items-center rounded-sm mobile:mt-[8px] ${FOCUS_RING}`}
           >
             <StatusBox status={task.status} />
           </button>
           <GrowingText
             label="태스크 제목"
             text={task.title}
-            className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] text-foreground mobile:text-[26px]"
+            className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] text-foreground pointer-coarse:-my-[6px] pointer-coarse:py-[6px] mobile:text-[26px]"
             onSave={(title) => taskEdits.rename(task, title)}
           />
         </div>
@@ -140,7 +140,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
             <Link
               to="/projects/$projectId"
               params={{ projectId: project._id }}
-              className={`rounded-sm hover:text-foreground hover:underline ${FOCUS_RING}`}
+              className={`touch-target rounded-sm hover:text-foreground hover:underline ${FOCUS_RING}`}
             >
               {project.name}
             </Link>
@@ -159,7 +159,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
         <BlockersProperty page={page} tasks={tasks ?? []} projectName={projectName} />
         <LinksProperty task={task} />
         <Property label="만든 이">
-          <span className="pt-[6px] text-[14px] mobile:pt-0">
+          <span className="pt-[6px] text-[14px] mobile:pt-0 pointer-coarse:pt-[12px] pointer-coarse:mobile:pt-0">
             {task.createdBy ?? "나"}
             <time
               dateTime={new Date(task._creationTime).toISOString()}
@@ -189,7 +189,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
 function Property({ label, children }: { label: string; children: ReactNode }): ReactElement {
   return (
     <div className="grid min-h-[32px] grid-cols-[96px_minmax(0,1fr)] items-start gap-[12px] mobile:grid-cols-1 mobile:gap-[2px]">
-      <dt className="pt-[6px] text-[13px] text-muted mobile:pt-[4px] mobile:text-[12px] mobile:font-semibold">{label}</dt>
+      <dt className="pt-[6px] text-[13px] text-muted mobile:pt-[4px] pointer-coarse:pt-[12px] pointer-coarse:mobile:pt-[4px] mobile:text-[12px] mobile:font-semibold">{label}</dt>
       <dd className="flex min-w-0 flex-wrap items-center gap-[4px]">{children}</dd>
     </div>
   );
@@ -572,7 +572,7 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
                     e.preventDefault();
                     void platform.openExternal(link.url).catch(() => {});
                   }}
-                  className={`flex h-[28px] min-w-0 items-center gap-[6px] rounded-md px-[6px] text-[13px] hover:bg-hover ${FOCUS_RING}`}
+                  className={`flex h-[28px] pointer-coarse:h-[44px] min-w-0 items-center gap-[6px] rounded-md px-[6px] text-[13px] hover:bg-hover ${FOCUS_RING}`}
                 >
                   <Icon name={LINK_ICON[read.kind]} size={14} className="text-subtle" />
                   <span className="shrink-0 font-semibold">{read.label}</span>
@@ -613,7 +613,7 @@ const LINK_ICON: Record<LinkKind, IconName> = {
   page: "link",
 };
 
-const INPUT = "h-[30px] min-w-0 rounded-md border border-border-strong bg-canvas px-[8px] text-[13px] outline-hidden focus:border-accent";
+const INPUT = "h-[30px] pointer-coarse:h-[44px] min-w-0 rounded-md border border-border-strong bg-canvas px-[8px] text-[13px] outline-hidden focus:border-accent";
 
 function LinkForm({
   onAdd,
@@ -667,11 +667,11 @@ function LinkForm({
       <button
         type="submit"
         disabled={url.trim() === ""}
-        className={`h-[30px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
+        className={`h-[30px] pointer-coarse:h-[44px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
       >
         추가
       </button>
-      <button type="button" onClick={onCancel} className={`h-[30px] rounded-md px-[8px] text-[13px] text-muted hover:bg-hover ${FOCUS_RING}`}>
+      <button type="button" onClick={onCancel} className={`h-[30px] pointer-coarse:h-[44px] pointer-coarse:min-w-[44px] rounded-md px-[8px] text-[13px] text-muted hover:bg-hover ${FOCUS_RING}`}>
         취소
       </button>
       {refused && (
@@ -714,7 +714,7 @@ function RemoveButton({
   const editLock = useEditLock();
   const lock = ownLock ?? editLock;
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} {...lock} className={ICON_BUTTON_SM}>
+    <button type="button" aria-label={label} title={label} onClick={onClick} {...lock} className={`${ICON_BUTTON_SM} pointer-coarse:mx-[7px]`}>
       <Icon name="x" size={14} />
     </button>
   );
@@ -726,7 +726,7 @@ function TaskChip({ task }: { task: Summary }): ReactElement {
     <Link
       to="/tasks/$taskId"
       params={{ taskId: task._id }}
-      className={`flex h-[28px] min-w-0 items-center gap-[6px] rounded-md px-[6px] text-[13px] hover:bg-hover ${FOCUS_RING}`}
+      className={`flex h-[28px] pointer-coarse:h-[44px] min-w-0 items-center gap-[6px] rounded-md px-[6px] text-[13px] hover:bg-hover ${FOCUS_RING}`}
     >
       <StatusBox status={task.status} size="sm" />
       {task.number !== undefined && <span className="shrink-0 tabular-nums text-subtle">#{task.number}</span>}
@@ -756,7 +756,7 @@ function Children({ page }: { page: Page }): ReactElement {
             {children.map((child) => {
               const done = isClosed(child.status);
               return (
-                <li key={child._id} className="flex h-[40px] items-center gap-[10px] border-t px-[10px] first:border-t-0">
+                <li key={child._id} className="flex h-[40px] items-center gap-[10px] border-t px-[10px] pointer-coarse:h-[44px] pointer-coarse:px-[13px] first:border-t-0">
                   <button
                     type="button"
                     role="checkbox"
@@ -764,14 +764,14 @@ function Children({ page }: { page: Page }): ReactElement {
                     aria-label={child.title}
                     onClick={() => taskEdits.toggle(child)}
                     {...lock}
-                    className={`group/box grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
+                    className={`group/box touch-target grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                   >
                     <StatusBox status={child.status} />
                   </button>
                   <Link
                     to="/tasks/$taskId"
                     params={{ taskId: child._id }}
-                    className={`min-w-0 truncate rounded-sm text-[14px] hover:underline ${FOCUS_RING} ${
+                    className={`min-w-0 truncate rounded-sm text-[14px] pointer-coarse:leading-[44px] hover:underline ${FOCUS_RING} ${
                       done ? "text-subtle line-through" : "text-foreground"
                     }`}
                   >
@@ -844,7 +844,7 @@ function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
                       title="댓글 지우기"
                       onClick={() => void removeComment({ eventId: event._id }).catch(() => {})}
                       {...lock}
-                      className={`ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100 mobile:opacity-100 ${ICON_BUTTON_SM}`}
+                      className={`ml-auto ${ROW_MENU_TRIGGER}`}
                     >
                       <Icon name="trash" size={14} />
                     </button>
@@ -887,7 +887,7 @@ function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
           <button
             type="submit"
             disabled={body.trim() === "" || lock.disabled}
-            className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] font-semibold hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
+            className={`h-[28px] pointer-coarse:h-[44px] rounded-md border border-border-strong px-[10px] text-[13px] font-semibold hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
           >
             댓글 달기
           </button>

@@ -82,7 +82,7 @@ export function SignInScreen(): ReactElement {
         type="button"
         onClick={() => void handleSignIn()}
         disabled={signingIn}
-        className="rounded border px-4 py-2 font-medium"
+        className="rounded border px-4 py-2 font-medium pointer-coarse:min-h-[44px]"
       >
         {signingIn ? "브라우저에서 로그인을 마쳐 주세요…" : "Google 계정으로 로그인"}
       </button>
@@ -94,7 +94,7 @@ export function SignInScreen(): ReactElement {
         <button
           type="button"
           onClick={() => flowRef.current?.cancel()}
-          className="text-sm text-muted underline"
+          className="text-sm text-muted underline pointer-coarse:min-h-[44px]"
         >
           취소
         </button>

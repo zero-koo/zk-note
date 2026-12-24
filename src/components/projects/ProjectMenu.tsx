@@ -13,7 +13,7 @@ import { useQuery } from "~/lib/query-cache";
 import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
-import { BUTTON, FOCUS_RING } from "../layout/ui";
+import { BUTTON, DANGER_BUTTON, FOCUS_RING } from "../layout/ui";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -37,8 +37,6 @@ export interface MenuProject {
   name: string;
   archived: boolean;
 }
-
-const DANGER_BUTTON = `h-[30px] shrink-0 rounded-md border border-danger px-[12px] text-[13px] font-semibold text-danger hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`;
 
 export function ProjectMenu({
   project,
@@ -128,7 +126,7 @@ function RenameForm({ project, onDone }: { project: MenuProject; onDone: () => v
           setName(e.target.value);
           setFailed(false);
         }}
-        className={`mt-[12px] h-[30px] w-full rounded-md border border-border-strong bg-canvas px-[10px] text-[14px] ${FOCUS_RING}`}
+        className={`mt-[12px] h-[30px] pointer-coarse:h-[44px] w-full rounded-md border border-border-strong bg-canvas px-[10px] text-[14px] ${FOCUS_RING}`}
       />
       {(problem !== null || failed) && (
         <p role="alert" className="mt-[8px] text-[13px] text-danger">
@@ -199,7 +197,7 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label="옮길 프로젝트"
-                className={`mb-[4px] ml-[30px] flex h-[30px] items-center gap-[6px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover ${FOCUS_RING}`}
+                className={`mb-[4px] ml-[30px] flex h-[30px] pointer-coarse:h-[44px] items-center gap-[6px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover ${FOCUS_RING}`}
               >
                 <Icon name="hash" size={14} className="text-subtle" />
                 <span className={`min-w-0 flex-1 truncate text-left ${target ? "" : "text-subtle"}`}>

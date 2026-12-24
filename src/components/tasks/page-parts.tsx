@@ -23,6 +23,15 @@ export function ProgressBar({ label, done, total }: { label: string; done: numbe
   );
 }
 
+/** Safari has `field-sizing` only from 26.2. Before it a script makes the text as tall as it wraps to. */
+const GROWS_BY_ITSELF = typeof CSS !== "undefined" && CSS.supports?.("field-sizing", "content");
+
+function fitHeight(el: HTMLTextAreaElement): void {
+  if (GROWS_BY_ITSELF) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+
 /**
  * A line of a 태스크's text edited in place, as tall as it wraps to: saved when it loses
  * focus or on Enter, put back on Escape or when left empty.
@@ -41,13 +50,19 @@ export function GrowingText({
 }): ReactElement {
   const lock = useTaskEditLock();
   const ref = useRef<HTMLTextAreaElement>(null);
-  const fit = () => {
+  const fit = () => void (ref.current && fitHeight(ref.current));
+  useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  };
-  useLayoutEffect(fit, [text]);
+    if (!el || GROWS_BY_ITSELF) return;
+    let width = 0;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fitHeight(el);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text]);
   return (
     <textarea
       key={text}
@@ -72,10 +87,11 @@ export function GrowingText({
         }
         if (e.key === "Escape") {
           e.currentTarget.value = text;
+          fit();
           e.currentTarget.blur();
         }
       }}
-      className={`min-w-0 flex-1 resize-none overflow-hidden bg-transparent outline-hidden ${className}`}
+      className={`field-sizing-content min-w-0 flex-1 resize-none overflow-hidden bg-transparent outline-hidden ${className}`}
     />
   );
 }

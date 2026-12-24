@@ -49,11 +49,11 @@ export function ChatList(): ReactElement {
 
 function ChatRow({ chat, now }: { chat: Doc<"chats">; now: number }): ReactElement {
   return (
-    <li className="group flex min-h-[40px] items-center gap-[12px] border-t px-[12px] first:border-t-0 hover:bg-hover/40">
+    <li className="group flex min-h-[40px] pointer-coarse:min-h-[44px] items-center gap-[12px] border-t px-[12px] first:border-t-0 hover:bg-hover/40">
       <Link
         to="/chat/$chatId"
         params={{ chatId: chat._id }}
-        className={`flex min-w-0 flex-1 items-center gap-[8px] rounded-sm text-[14px] hover:underline ${FOCUS_RING}`}
+        className={`flex min-w-0 flex-1 pointer-coarse:self-stretch items-center gap-[8px] rounded-sm text-[14px] hover:underline ${FOCUS_RING}`}
       >
         <Icon name="messageCircle" size={14} className="text-subtle" />
         <span className="truncate">{chat.title}</span>

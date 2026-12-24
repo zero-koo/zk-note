@@ -94,13 +94,13 @@ export function ApiTokens(): ReactElement {
           onChange={(event) => setName(event.target.value)}
           {...lock}
           {...LOST_ON_RELOAD}
-          className={`h-[30px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] ${FOCUS_RING}`}
+          className={`h-[30px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] ${FOCUS_RING}`}
         />
         <button type="submit" disabled={name.trim() === ""} {...lock} className={BUTTON}>
           발급
         </button>
         {SCOPES.filter(({ scope }) => scope !== "chat" || mayChat).map(({ scope, ask }) => (
-          <label key={scope} title={lock.title} className="flex w-full items-center gap-[8px] text-[13px] text-muted">
+          <label key={scope} title={lock.title} className="flex w-full pointer-coarse:min-h-[44px] items-center gap-[8px] text-[13px] text-muted">
             <input
               type="checkbox"
               checked={scopes.includes(scope)}

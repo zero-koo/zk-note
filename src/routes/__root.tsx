@@ -21,7 +21,11 @@ export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1.0, viewport-fit=cover" },
+      {
+        name: "viewport",
+        // Android's keyboard then makes the page shorter instead of covering its foot. iOS ignores the last one.
+        content: "width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content",
+      },
       { title: "ZK-Note" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },

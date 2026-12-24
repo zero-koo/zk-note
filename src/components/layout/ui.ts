@@ -10,16 +10,22 @@ export const FOCUS_RING =
 export const FOCUS_WITHIN_RING =
   "outline-hidden focus-within:outline-2 focus-within:outline-solid focus-within:outline-offset-2 focus-within:outline-accent";
 
-export const ROW = `flex h-[28px] items-center gap-[8px] rounded-md px-[8px] whitespace-nowrap text-foreground hover:bg-hover ${FOCUS_RING}`;
+export const ROW = `flex h-[28px] pointer-coarse:h-[44px] items-center gap-[8px] rounded-md px-[8px] whitespace-nowrap text-foreground hover:bg-hover ${FOCUS_RING}`;
 
 export const ROW_SELECTED = "bg-selected font-semibold";
 
-export const ICON_BUTTON = `inline-flex size-[28px] shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`;
+export const ICON_BUTTON = `touch-target inline-flex size-[28px] shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`;
 
-export const ICON_BUTTON_SM = `inline-flex size-[22px] shrink-0 items-center justify-center rounded-md text-subtle hover:bg-hover hover:text-foreground ${FOCUS_RING}`;
+export const ICON_BUTTON_SM = `touch-target inline-flex size-[22px] shrink-0 items-center justify-center rounded-md text-subtle hover:bg-hover hover:text-foreground ${FOCUS_RING}`;
 
 /** A bordered button in a form or dialog. */
-export const BUTTON = `h-[30px] shrink-0 rounded-md border border-border-strong px-[12px] text-[13px] hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`;
+export const BUTTON = `h-[30px] pointer-coarse:h-[44px] shrink-0 rounded-md border border-border-strong px-[12px] text-[13px] hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`;
+
+/** BUTTON for what deletes. */
+export const DANGER_BUTTON = `h-[30px] pointer-coarse:h-[44px] shrink-0 rounded-md border border-danger px-[12px] text-[13px] font-semibold text-danger hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`;
+
+/** The link above a screen's title, to the list it is from. */
+export const BACK_LINK = `-ml-[6px] touch-target inline-flex h-[28px] items-center gap-[4px] rounded-md px-[6px] text-[13px] text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`;
 
 /** A row's ⋯ menu button: shown on hover, focus or while its menu is open, always on touch. */
 export const ROW_MENU_TRIGGER = `${ICON_BUTTON_SM} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 mobile:opacity-100 pointer-coarse:opacity-100`;

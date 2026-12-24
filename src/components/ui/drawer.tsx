@@ -29,7 +29,7 @@ function DrawerContent({ className, children, ...props }: DrawerPrimitive.Popup.
           <div className="flex shrink-0 justify-center pt-[8px] pb-[16px]">
             <span aria-hidden="true" className="h-[4px] w-[36px] rounded-full bg-border-strong" />
           </div>
-          <DrawerPrimitive.Content className="min-h-0 overflow-y-auto overscroll-contain px-[16px] pb-[16px]">
+          <DrawerPrimitive.Content className="min-h-0 overflow-y-auto overscroll-contain pr-[max(16px,env(safe-area-inset-right))] pb-[max(16px,env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))] mobile:pb-[16px]">
             {children}
           </DrawerPrimitive.Content>
         </DrawerPrimitive.Popup>

@@ -13,7 +13,7 @@ import { EditLock, useEditLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
-import { FOCUS_RING, ICON_BUTTON } from "../layout/ui";
+import { BACK_LINK, FOCUS_RING, ICON_BUTTON } from "../layout/ui";
 import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
 import { BlockerChip, FilterChip, FoldedGroup, RowGroup, Segments } from "../tasks/list-controls";
 import { NewTaskInput } from "../tasks/NewTaskInput";
@@ -29,7 +29,7 @@ export function ProjectPage({ projectId }: { projectId: string }): ReactElement 
     <>
       <Link
         to="/projects"
-        className={`-ml-[6px] mb-[16px] inline-flex h-[28px] items-center gap-[4px] rounded-md px-[6px] text-[13px] text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`}
+        className={`${BACK_LINK} mb-[16px]`}
       >
         <Icon name="chevronLeft" size={14} />
         프로젝트
@@ -93,7 +93,7 @@ function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactEle
               type="button"
               onClick={() => void setArchived({ projectId: project._id, archived: false }).catch(() => {})}
               {...lock}
-              className={`h-[28px] shrink-0 rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
+              className={`touch-target h-[28px] shrink-0 rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
             >
               보관 해제
             </button>

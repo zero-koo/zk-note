@@ -37,7 +37,7 @@ export function BacklinkList({
           <Link
             to="/notes/$noteId"
             params={{ noteId: link.noteId }}
-            className={`flex items-center gap-[6px] rounded-sm text-[13px] font-semibold text-foreground hover:underline ${FOCUS_RING}`}
+            className={`touch-target flex items-center gap-[6px] rounded-sm text-[13px] font-semibold text-foreground hover:underline ${FOCUS_RING}`}
           >
             <Icon
               name={link.isDailyNote ? "calendar" : "file"}
@@ -66,7 +66,7 @@ export function BacklinksFold({ noteId }: { noteId: Id<"notes"> }): ReactElement
   if (backlinks === null) return null;
   return (
     <details className="mt-[32px] rounded-lg bg-sidebar px-[14px] py-[12px] text-[14px]">
-      <summary className="cursor-pointer font-semibold">
+      <summary className="cursor-pointer font-semibold pointer-coarse:-my-[12px] pointer-coarse:py-[12px]">
         이 노트를 가리키는 노트
         {backlinks && (
           <span className={`${COUNT} ml-[6px] font-medium`}>

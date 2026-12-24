@@ -9,9 +9,9 @@ export function SectionHeader({
   children?: ReactElement | ReactElement[];
 }): ReactElement {
   return (
-    <div className="flex h-[28px] items-center justify-between pr-[4px] pl-[8px] text-[12px] font-semibold text-subtle">
+    <div className="flex h-[28px] pointer-coarse:h-[44px] items-center justify-between pr-[4px] pl-[8px] text-[12px] font-semibold text-subtle">
       <span>{title}</span>
-      <span className="flex gap-[2px]">{children}</span>
+      <span className="flex gap-[2px] pointer-coarse:gap-[22px]">{children}</span>
     </div>
   );
 }

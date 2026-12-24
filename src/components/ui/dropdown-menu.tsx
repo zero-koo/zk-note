@@ -56,7 +56,7 @@ function DropdownMenuItem({
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
       className={cn(
-        "flex h-[32px] cursor-default items-center gap-[10px] rounded-md px-[8px] select-none data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-50",
+        "flex h-[32px] pointer-coarse:h-[44px] cursor-default items-center gap-[10px] rounded-md px-[8px] select-none data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-50",
         FOCUS_RING,
         className
       )}
@@ -80,7 +80,7 @@ function DropdownMenuRadioItem({
       data-slot="dropdown-menu-radio-item"
       closeOnClick={closeOnClick}
       className={cn(
-        "relative flex h-[32px] cursor-default items-center gap-[10px] rounded-md pr-[32px] pl-[8px] select-none data-checked:font-semibold data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-50",
+        "relative flex h-[32px] pointer-coarse:h-[44px] cursor-default items-center gap-[10px] rounded-md pr-[32px] pl-[8px] select-none data-checked:font-semibold data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-50",
         FOCUS_RING,
         className
       )}

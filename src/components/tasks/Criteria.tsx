@@ -38,7 +38,7 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
           <ProgressBar label={`완료 조건 ${criteria.length}개 중 ${met}개 체크`} done={met} total={criteria.length} />
           <ul aria-label="완료 조건" className="mb-[8px] overflow-hidden rounded-xl border">
             {criteria.map((item, i) => (
-              <li key={item.id} className="group flex items-start gap-[10px] border-t px-[10px] py-[9px] first:border-t-0">
+              <li key={item.id} className="group flex items-start gap-[10px] border-t px-[10px] py-[9px] pointer-coarse:py-[11px] pointer-coarse:pr-[11px] pointer-coarse:pl-[13px] first:border-t-0">
                 <button
                   type="button"
                   role="checkbox"
@@ -46,7 +46,7 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                   aria-label={item.text}
                   onClick={() => edit(item, { done: !item.done })}
                   {...lock}
-                  className={`group/box mt-[2px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
+                  className={`group/box touch-target mt-[2px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                 >
                   <StatusBox status={item.done ? "done" : "todo"} />
                 </button>
@@ -54,7 +54,7 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                   label={`완료 조건 고치기: ${item.text}`}
                   text={item.text}
                   onSave={(text) => edit(item, { text: criterionText(text) })}
-                  className={`text-[14px] leading-[22px] ${item.done ? "text-subtle" : "text-foreground"}`}
+                  className={`text-[14px] leading-[22px] pointer-coarse:-my-[11px] pointer-coarse:py-[11px] ${item.done ? "text-subtle" : "text-foreground"}`}
                 />
                 <DropdownMenu>
                   <DropdownMenuTrigger aria-label={`${item.text} 메뉴`} {...lock} className={ROW_MENU_TRIGGER}>

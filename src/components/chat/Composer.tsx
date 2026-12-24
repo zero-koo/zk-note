@@ -60,7 +60,7 @@ export function Composer({
         void submit();
       }}
     >
-      <div className="flex items-end gap-[8px] rounded-lg border bg-canvas p-[8px] focus-within:border-accent">
+      <div className="flex items-end gap-[8px] rounded-lg border bg-canvas p-[8px] pointer-coarse:py-0 focus-within:border-accent">
         <textarea
           aria-label="봇에게 할 말"
           placeholder="봇에게 할 말"
@@ -72,14 +72,14 @@ export function Composer({
           {...LOST_ON_RELOAD}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
-          className="block field-sizing-content max-h-[200px] min-h-[28px] min-w-0 flex-1 resize-none bg-transparent px-[4px] py-[3px] text-[14px] outline-hidden placeholder:text-subtle"
+          className="block field-sizing-content max-h-[200px] min-h-[28px] min-w-0 flex-1 resize-none bg-transparent px-[4px] py-[3px] pointer-coarse:min-h-[44px] pointer-coarse:py-[11px] text-[14px] outline-hidden placeholder:text-subtle"
         />
         <button
           type="submit"
           aria-label="보내기"
           title="보내기"
           disabled={isBlocked}
-          className={`inline-flex size-[28px] shrink-0 items-center justify-center rounded-md border border-border-strong hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
+          className={`touch-target inline-flex size-[28px] pointer-coarse:mb-[8px] shrink-0 items-center justify-center rounded-md border border-border-strong hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
         >
           <Icon name="arrowUp" />
         </button>

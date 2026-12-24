@@ -54,7 +54,7 @@ export function TaskList(): ReactElement {
         <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">태스크</h1>
         <Link
           to="/tasks/trash"
-          className={`flex h-[28px] shrink-0 items-center gap-[6px] rounded-md px-[8px] text-[13px] text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`}
+          className={`touch-target flex h-[28px] shrink-0 items-center gap-[6px] rounded-md px-[8px] text-[13px] text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`}
         >
           <Icon name="trash" size={14} className="text-subtle" />
           휴지통

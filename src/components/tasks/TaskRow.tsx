@@ -12,7 +12,7 @@ import { useEditLock, useTaskEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
-import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
+import { BUTTON, DANGER_BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { noteName } from "../notes/note-name";
 import {
   AlertDialog,
@@ -155,13 +155,13 @@ export function TaskRow({
       className="@container/row border-t first:border-t-0"
     >
       <ContextMenu>
-        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[20px_18px_minmax(0,1fr)_auto_64px_22px_22px] items-center gap-[10px] pr-[10px] pl-[calc(10px+var(--indent))] hover:bg-hover/40 narrow:h-auto narrow:grid-cols-[20px_18px_minmax(0,1fr)_auto_22px_22px] narrow:gap-x-[8px] narrow:gap-y-[2px] narrow:pr-[12px] narrow:pl-[calc(12px+var(--indent))] narrow:py-[8px]">
+        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_64px_var(--end)_var(--end)] items-center gap-x-[var(--gap)] gap-y-[2px] pr-[var(--edge)] pl-[calc(var(--edge)+var(--indent))] [--box:18px] [--edge:10px] [--end:22px] [--fold:20px] [--gap:10px] hover:bg-hover/40 pointer-coarse:h-[44px] pointer-coarse:[--box:36px] pointer-coarse:[--edge:4px] pointer-coarse:[--end:36px] pointer-coarse:[--fold:36px] narrow:h-auto narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_var(--end)_var(--end)] narrow:py-[8px] narrow:[--gap:8px] narrow:not-pointer-coarse:[--edge:12px] pointer-coarse:[--gap:8px] pointer-coarse:narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_var(--end)_var(--end)] pointer-coarse:narrow:py-[6px]">
           <button
             type="button"
             aria-label={`${task.title} 상세`}
             aria-expanded={isOpen}
             onClick={onToggleOpen}
-            className={`grid size-[20px] place-items-center rounded-sm hover:text-foreground narrow:row-start-1 ${FOCUS_RING} ${
+            className={`touch-target grid size-[20px] place-items-center justify-self-center rounded-sm hover:text-foreground narrow:row-start-1 ${FOCUS_RING} ${
               task.detail || isOpen
                 ? "text-subtle"
                 : "text-subtle opacity-0 group-hover:opacity-100 focus-visible:opacity-100 mobile:opacity-100 pointer-coarse:opacity-100"
@@ -176,7 +176,7 @@ export function TaskRow({
             aria-label={task.title}
             onClick={() => taskEdits.toggle(task)}
             {...taskLock}
-            className={`group/box grid size-[18px] place-items-center rounded-sm narrow:row-start-1 ${FOCUS_RING}`}
+            className={`group/box touch-target grid size-[18px] place-items-center justify-self-center rounded-sm narrow:row-start-1 ${FOCUS_RING}`}
           >
             <StatusBox status={task.status} />
           </button>
@@ -187,7 +187,7 @@ export function TaskRow({
                 to="/tasks/$taskId"
                 params={{ taskId: task._id }}
                 title="태스크 화면 열기"
-                className={`shrink-0 rounded-sm text-[13px] tabular-nums text-subtle hover:text-foreground hover:underline ${FOCUS_RING}`}
+                className={`shrink-0 rounded-sm text-[13px] tabular-nums text-subtle hover:text-foreground hover:underline pointer-coarse:pointer-events-none ${FOCUS_RING}`}
               >
                 #{task.number}
               </Link>
@@ -207,7 +207,7 @@ export function TaskRow({
                     e.currentTarget.blur();
                   }
                 }}
-                className="-mx-[6px] h-[28px] min-w-0 flex-1 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent"
+                className="-mx-[6px] h-[28px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent"
               />
             ) : (
               <button
@@ -215,7 +215,7 @@ export function TaskRow({
                 title={taskLock.title ?? "눌러서 제목 고치기"}
                 onClick={() => setEditing(true)}
                 disabled={taskLock.disabled}
-                className={`min-w-0 shrink cursor-text truncate rounded-sm text-left text-[14px] narrow:whitespace-normal ${FOCUS_RING} ${
+                className={`min-w-0 shrink cursor-text truncate pointer-coarse:min-h-[44px] rounded-sm text-left text-[14px] narrow:whitespace-normal ${FOCUS_RING} ${
                   done ? "text-subtle line-through" : "text-foreground"
                 }`}
               >
@@ -228,15 +228,15 @@ export function TaskRow({
             <Link
               to="/notes/$noteId"
               params={{ noteId: source.noteId }}
-              className={`flex h-[22px] max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:justify-self-start ${FOCUS_RING}`}
+              className={`touch-target flex h-[22px] max-w-[200px] pointer-coarse:max-w-[120px] pointer-coarse:narrow:max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:justify-self-start pointer-coarse:narrow:col-end-4 pointer-coarse:narrow:my-[11px] ${FOCUS_RING}`}
             >
               <Icon name={source.daily ? "calendar" : "file"} size={14} className="text-subtle" />
               <span className="truncate">{source.title}</span>
             </Link>
           ) : (
-            <span className="px-[6px] text-[12px] text-subtle narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:px-0">{source === null && "노트 없음"}</span>
+            <span className="px-[6px] text-[12px] text-subtle narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:px-0 pointer-coarse:narrow:col-end-4">{source === null && "노트 없음"}</span>
           )}
-          <span className="justify-self-end text-[12px] tabular-nums narrow:col-start-4 narrow:row-start-1">
+          <span className="justify-self-end text-[12px] tabular-nums narrow:col-start-4 narrow:row-start-1 pointer-coarse:narrow:col-end-6 pointer-coarse:narrow:row-start-2 pointer-coarse:narrow:pr-[8px]">
             {task.dueDate &&
               (group === "today" ? (
                 <span className="rounded-sm bg-accent-subtle px-[6px] py-[1px] font-semibold text-accent-fg">오늘</span>
@@ -251,14 +251,14 @@ export function TaskRow({
             params={{ taskId: task._id }}
             aria-label={`${task.title} 열기`}
             title="태스크 화면 열기"
-            className={`${ROW_MENU_TRIGGER} narrow:row-start-1`}
+            className={`${ROW_MENU_TRIGGER} justify-self-center narrow:row-start-1`}
           >
             <Icon name="arrowUpRight" size={14} />
           </Link>
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`${task.title} 메뉴`}
-              className={`${ROW_MENU_TRIGGER} narrow:row-start-1`}
+              className={`${ROW_MENU_TRIGGER} justify-self-center narrow:row-start-1`}
             >
               <Icon name="more" size={14} />
             </DropdownMenuTrigger>
@@ -275,18 +275,14 @@ export function TaskRow({
             복원하면 돌아옵니다. 30일 뒤에는 완전히 지워집니다.
           </AlertDialogDescription>
           <div className="mt-[20px] flex justify-end gap-[8px]">
-            <AlertDialogClose
-              className={`h-[30px] rounded-md border border-border-strong px-[12px] text-[13px] hover:bg-hover ${FOCUS_RING}`}
-            >
-              취소
-            </AlertDialogClose>
+            <AlertDialogClose className={BUTTON}>취소</AlertDialogClose>
             <button
               type="button"
               onClick={() => {
                 setConfirming(null);
                 trashTask(task._id);
               }}
-              className={`h-[30px] rounded-md border border-danger px-[12px] text-[13px] font-semibold text-danger hover:bg-hover ${FOCUS_RING}`}
+              className={DANGER_BUTTON}
             >
               휴지통으로 옮기기
             </button>
@@ -294,7 +290,7 @@ export function TaskRow({
         </AlertDialogContent>
       </AlertDialog>
       {isOpen && (
-        <div className="mr-[10px] mb-[10px] ml-[calc(68px+var(--indent))] rounded-lg border bg-sidebar px-[14px] py-[12px] mobile:mr-[4px] mobile:ml-[calc(66px+var(--indent))]">
+        <div className="mr-[10px] mb-[10px] ml-[calc(68px+var(--indent))] rounded-lg border bg-sidebar px-[14px] py-[12px] mobile:mr-[4px] mobile:not-pointer-coarse:ml-[calc(66px+var(--indent))] pointer-coarse:ml-[calc(92px+var(--indent))]">
           <TaskDetailEditor task={task} />
         </div>
       )}

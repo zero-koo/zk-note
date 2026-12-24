@@ -49,7 +49,7 @@ export function BreadcrumbBar({
           aria-label="사이드바 펼치기"
           title="사이드바 펼치기"
           onClick={onOpenSidebar}
-          className={`-ml-[8px] ${ICON_BUTTON}`}
+          className={`-ml-[8px] pointer-coarse:mr-[8px] ${ICON_BUTTON}`}
         >
           <Icon name="panelLeft" />
         </button>
@@ -67,7 +67,7 @@ export function BreadcrumbBar({
                 to={crumbs.parent.to}
                 // Only the list itself is the current page, not the screens under it.
                 activeOptions={{ exact: true }}
-                className={`rounded-sm hover:text-foreground hover:underline ${FOCUS_RING}`}
+                className={`touch-target rounded-sm hover:text-foreground hover:underline ${FOCUS_RING}`}
               >
                 {crumbs.parent.name}
               </Link>
@@ -84,7 +84,7 @@ export function BreadcrumbBar({
         onClick={onSearch}
         aria-label="검색 열기"
         aria-keyshortcuts="Meta+K Control+K"
-        className={`ml-auto flex h-[30px] w-[240px] shrink-0 items-center gap-[8px] rounded-lg border border-border-strong bg-sidebar pr-[8px] pl-[10px] text-[14px] text-muted ${FOCUS_RING}`}
+        className={`touch-target ml-auto flex h-[30px] w-[240px] shrink-0 items-center gap-[8px] rounded-lg border border-border-strong bg-sidebar pr-[8px] pl-[10px] text-[14px] text-muted ${FOCUS_RING}`}
       >
         <Icon name="search" />
         <span className="flex-1 text-left">검색</span>
