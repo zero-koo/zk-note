@@ -322,7 +322,7 @@ function RowMarkers({
           {KIND_LABEL[task.kind]}
         </span>
       )}
-      {blocked && !isClosed(task.status) && (
+      {blocked && (
         <span title="닫히지 않은 선행 작업이 있습니다" className="flex shrink-0 items-center gap-[3px] text-[12px] font-semibold text-warning">
           <Icon name="ban" size={14} />
           막힘

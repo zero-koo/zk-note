@@ -737,6 +737,29 @@ describe("<TaskList />", () => {
     expect(screen.queryByText("막힘")).toBeNull();
   });
 
+  it("narrows by 선행 작업, showing a 태스크 as 시작 가능 once what blocks it is closed", async () => {
+    const waiting = task("t2", "로그인 고치기", "todo", 2, { blockedBy: ["t3"] });
+    others = [waiting, task("t3", "세션 정리", "in_progress", 3)];
+    const { rerender } = render(<TaskList />);
+    const shown = () => screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"));
+    const choose = async (role: string, name: string) => {
+      fireEvent.click(screen.getByRole("button", { name: /^선행 작업/ }));
+      fireEvent.click(await screen.findByRole(role, { name }));
+    };
+
+    await choose("menuitemradio", "막힘");
+    expect(shown()).toEqual(["로그인 고치기"]);
+    await choose("menuitemradio", "시작 가능");
+    expect(shown()).toEqual(["장보기"]);
+
+    others = [waiting, task("t3", "세션 정리", "done", 3)];
+    rerender(<TaskList />);
+    expect(shown()).toEqual(["장보기", "로그인 고치기"]);
+
+    await choose("menuitem", "선행 작업 필터 해제");
+    expect(screen.getByRole("button", { name: "닫힘 1" })).toBeTruthy();
+  });
+
   it("shows 초안, 리뷰 중 and 안 하기로 함 segments only when some 태스크 is in them", () => {
     const segments = () => within(screen.getByRole("group", { name: "상태" })).getAllByRole("button").map((b) => b.firstChild?.textContent);
     render(<TaskList />);

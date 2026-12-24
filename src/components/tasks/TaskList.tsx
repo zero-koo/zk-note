@@ -16,7 +16,7 @@ import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING } from "../layout/ui";
-import { Count, FilterChip, FoldedGroup, Group, RowGroup, Segments } from "./list-controls";
+import { BlockerChip, Count, FilterChip, FoldedGroup, Group, RowGroup, Segments } from "./list-controls";
 import { NewTaskInput } from "./NewTaskInput";
 import { TaskRow, useOpenRows, useTaskSources } from "./TaskRow";
 import {
@@ -138,6 +138,7 @@ export function TaskList(): ReactElement {
               ]}
               onChange={(kind) => setFilters((f) => ({ ...f, kind }))}
             />
+            <BlockerChip value={filters.blockers} onChange={(blockers) => setFilters((f) => ({ ...f, blockers }))} />
           </div>
         </div>
       )}

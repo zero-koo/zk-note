@@ -1,6 +1,6 @@
 /**
  * One 프로젝트 (DESIGN.md 「프로젝트」): its 태스크 in 번호 order, narrowed by
- * status, 종류 and 막힘, and a line that makes a new one in it.
+ * status, 종류 and 선행 작업, and a line that makes a new one in it.
  */
 import { useState, type ReactElement } from "react";
 import { useMutation } from "convex/react";
@@ -15,7 +15,7 @@ import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING, ICON_BUTTON } from "../layout/ui";
 import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
-import { FilterChip, FoldedGroup, RowGroup, Segments, ToggleChip } from "../tasks/list-controls";
+import { BlockerChip, FilterChip, FoldedGroup, RowGroup, Segments } from "../tasks/list-controls";
 import { NewTaskInput } from "../tasks/NewTaskInput";
 import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
 import { newTask, projectRows, type Nested, type ProjectFilters, type Segment } from "../tasks/task-groups";
@@ -64,10 +64,9 @@ function ProjectBody({ page: { project, rows } }: { page: Page }): ReactElement 
   const remaining = tasks.filter((task) => !isClosed(task.status)).length;
   const { open, closed } = projectRows(rows, segment, filters);
   const create = (title: string) => {
-    const made = newTask(segment, { kind: filters.kind, project: project._id }, today);
+    const made = newTask(segment, { ...filters, project: project._id }, today);
     void createTask({ title, ...made.task }).catch(() => {});
-    // A new 태스크 waits on nothing, so 막힘 would hide it.
-    setFilters({ kind: filters.kind });
+    setFilters({ kind: made.filters.kind, blockers: made.filters.blockers });
   };
   const row = ({ task, blocked, progress, depth }: Nested<Page["rows"][number]>) => (
     <TaskRow
@@ -127,12 +126,7 @@ function ProjectBody({ page: { project, rows } }: { page: Page }): ReactElement 
               ]}
               onChange={(kind) => setFilters((f) => ({ ...f, kind }))}
             />
-            <ToggleChip
-              icon="ban"
-              name="막힘"
-              pressed={filters.blocked === true}
-              onToggle={() => setFilters((f) => ({ ...f, blocked: f.blocked ? undefined : true }))}
-            />
+            <BlockerChip value={filters.blockers} onChange={(blockers) => setFilters((f) => ({ ...f, blockers }))} />
           </div>
         </div>
       )}
