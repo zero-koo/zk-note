@@ -260,9 +260,22 @@ describe("a 대화", () => {
     const scroller = screen.getByRole("list", { name: "주고받은 말" }).closest(".overflow-y-auto")!;
     const scrolled = vi.mocked(Element.prototype.scrollTo);
     expect(scrolled).toHaveBeenCalled();
-    Object.defineProperty(scroller, "scrollHeight", { value: 1000 });
-    fireEvent.scroll(scroller);
-    scrolled.mockClear();
+    const scrollTo = (scrollTop: number, scrollHeight: number) => {
+      Object.defineProperties(scroller, {
+        scrollTop: { value: scrollTop, configurable: true },
+        scrollHeight: { value: scrollHeight, configurable: true },
+      });
+      fireEvent.scroll(scroller);
+      scrolled.mockClear();
+    };
+    // At the end, and the page grows before the scroll that led there is told of.
+    scrollTo(500, 500);
+    scrollTo(500, 1000);
+    setPage(mine("하나", "done"));
+    rerender(<Panel />);
+    expect(scrolled).toHaveBeenCalledOnce();
+
+    scrollTo(200, 1000);
 
     setPage(mine("하나", "failed", { failure: "not_connected" }));
     rerender(<Panel />);
