@@ -9,6 +9,22 @@ import { signIn } from "./sign-in";
 
 const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 
+/** 단순 체크박스 (ADR-0032), whose ticks are the 노트's own, one holding a list of its own. */
+const plainChecks = {
+  type: "bulletList",
+  content: [
+    { type: "listItem", attrs: { checked: true }, content: [paragraph("여권")] },
+    {
+      type: "listItem",
+      attrs: { checked: false },
+      content: [
+        paragraph("충전기"),
+        { type: "bulletList", content: [{ type: "listItem", attrs: { checked: false }, content: [paragraph("어댑터")] }] },
+      ],
+    },
+  ],
+};
+
 /** What someone who has used the app for a while opens. */
 async function fill(page: Page) {
   const create = async (path: string, args: object) => (await ask(page, "mutation", `${path}:create`, args)) as string;
@@ -22,7 +38,7 @@ async function fill(page: Page) {
     kind: "bug",
     dueDate: today,
     linkedNoteId: note,
-    detail: JSON.stringify([paragraph("상세 첫 줄"), paragraph("상세 둘째 줄")]),
+    detail: JSON.stringify([paragraph("상세 첫 줄"), paragraph("상세 둘째 줄"), plainChecks]),
   });
   await ask(page, "mutation", "taskEvents:addComment", { taskId, body: "댓글" });
   for (let i = 0; i < 8; i++) await create("tasks", { title: `할 일 ${i}`, projectId });
@@ -31,6 +47,7 @@ async function fill(page: Page) {
     type: "doc",
     content: [
       paragraph("문단"),
+      plainChecks,
       { type: "taskList", content: [{ type: "taskItem", attrs: { taskId }, content: [{ type: "paragraph" }] }] },
       ...Array.from({ length: 30 }, (_, i) => paragraph(`문단 ${i}`)),
     ],
@@ -81,6 +98,8 @@ for (const [name, viewport] of [
       network.releaseAnswers();
       await expect(content).toBeVisible();
       await untilLoaded(page);
+      if (path === note || path === task)
+        await expect(page.getByRole("checkbox", { name: /^단순 체크박스/ })).toHaveCount(path === note ? 6 : 3);
       // A placeholder of the wrong size leaves no shift behind: it goes, and what comes was not there before.
       if (place) {
         const row = (await firstRow.boundingBox())!;
