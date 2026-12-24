@@ -10,7 +10,8 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { hashToken, newToken, TOKEN_NAME_MAX, type TokenScope } from "../../../convex/tokenHash";
 import { useEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { guardReload, LOST_ON_RELOAD } from "~/lib/reload";
+import { guardReload } from "~/lib/reload";
+import { useUnsentText } from "../drafts/use-unsent-text";
 import { Icon } from "../layout/icons";
 import { Loading, RowsShape } from "../layout/loading";
 import { BUTTON, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
@@ -37,7 +38,7 @@ export function ApiTokens(): ReactElement {
   const revoke = useMutation(api.apiTokens.revoke);
   const lock = useEditLock(isFromDevice);
   const mayChat = useQuery(api.chats.isAllowed, {}) === true;
-  const [name, setName] = useState("");
+  const { text: name, write: setName, sent } = useUnsentText("token");
   const [scopes, setScopes] = useState<TokenScope[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null);
@@ -61,7 +62,7 @@ export function ApiTokens(): ReactElement {
       return;
     }
     setError(null);
-    setName("");
+    sent(name);
     setScopes([]);
     setIssued({ name: trimmed, token });
   };
@@ -93,7 +94,6 @@ export function ApiTokens(): ReactElement {
           maxLength={TOKEN_NAME_MAX}
           onChange={(event) => setName(event.target.value)}
           {...lock}
-          {...LOST_ON_RELOAD}
           className={`h-[30px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] ${FOCUS_RING}`}
         />
         <button type="submit" disabled={name.trim() === ""} {...lock} className={BUTTON}>

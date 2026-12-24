@@ -177,18 +177,25 @@ async function asksToLeave(page: Page): Promise<boolean> {
   return await Promise.race([asked, closed]);
 }
 
-test("눌러야 남는 글은 떠나기 전에 브라우저가 묻는다", async ({ page }) => {
+test("눌러야 남는 글은 기기에 남지 못했을 때만 떠나기 전에 브라우저가 묻는다", async ({ page }) => {
+  await page.addInitScript(() => {
+    const { setItem } = Storage.prototype;
+    Storage.prototype.setItem = function (key, value) {
+      if (value.includes("자리 없음")) throw new DOMException("full", "QuotaExceededError");
+      setItem.call(this, key, value);
+    };
+  });
   await begin(page);
   const comment = page.getByRole("textbox", { name: "댓글" });
-  await comment.fill("리뷰 반영함");
+  await comment.fill("리뷰 반영함, 자리 없음");
   expect(await asksToLeave(page)).toBe(true);
-  await expect(comment).toHaveValue("리뷰 반영함");
-  await comment.fill("");
+  await expect(comment).toHaveValue("리뷰 반영함, 자리 없음");
+  await comment.fill("리뷰 반영함");
 
   const criterion = page.getByRole("textbox", { name: "완료 조건 추가" });
-  await criterion.fill("빵");
+  await criterion.fill("빵, 자리 없음");
   expect(await asksToLeave(page)).toBe(true);
-  await criterion.fill("");
+  await criterion.fill("빵");
   expect(await asksToLeave(page)).toBe(false);
 });
 

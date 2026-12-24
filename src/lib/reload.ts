@@ -1,6 +1,7 @@
 /** Reloading the app without losing what the 사용자 wrote. */
 
 import { writeTyped } from "~/lib/leaving";
+import { hasUnkeptText } from "~/lib/unsent-text";
 
 type Guard = () => Promise<boolean>;
 const guards = new Set<Guard>();
@@ -16,12 +17,11 @@ export function guardReload(guard: Guard): () => void {
  * @param saved  What it starts with, which is no loss.
  */
 export const lostOnReload = (saved: string) => ({ "data-lost-on-reload": saved });
-export const LOST_ON_RELOAD = lostOnReload("");
 
-/** Whether there is text only submitting would save. */
+/** Whether there is text only submitting would save, and which is not on this device either. */
 export function hasUnsubmitted(): boolean {
   const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-lost-on-reload]");
-  return [...fields].some(({ value, dataset }) => value.trim() !== "" && value !== dataset.lostOnReload);
+  return hasUnkeptText() || [...fields].some(({ value, dataset }) => value.trim() !== "" && value !== dataset.lostOnReload);
 }
 
 /** Saves what can be saved. False when a reload would still lose something. */

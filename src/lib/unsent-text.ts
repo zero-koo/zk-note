@@ -1,0 +1,77 @@
+/**
+ * What is typed in a field that only a button or Enter saves, kept on this
+ * device as it is typed (zk-note#116): it is there when the 사용자 comes back,
+ * and never sent by itself. A logout leaves the next 사용자 none of it.
+ *
+ * A tab goes on with its own text while the field is on the page, whatever
+ * another tab writes to the same one. The last typed is what is kept.
+ */
+import { forgetAtOnce, keepAtOnce, keysUnder } from "./kept-at-once";
+
+const PREFIX = "zk-note.unsent.";
+
+/** By 사용자 too: a session can end without a logout, and another 사용자 log in then. */
+export const unsentKey = (userId: string, field: string): string => `${PREFIX}${userId}.${field}`;
+
+const keptText = (key: string): string => localStorage.getItem(key) ?? "";
+
+/** Keeps `text` under `key`, or lets go of what is there when it is `""`. False when there was no room. */
+export function keepText(key: string, text: string): boolean {
+  try {
+    if (text === "") forgetAtOnce(key);
+    else keepAtOnce(key, text);
+    return true;
+  } catch (error) {
+    console.error("쓰다 만 글을 이 기기에 남기지 못했습니다:", error);
+    return false;
+  }
+}
+
+export const isTextKept = (key: string, text: string): boolean => keptText(key) === text;
+
+/** The texts of the fields on the page, and those there was no room for. */
+const shown = new Map<string, string>();
+/** Those there was no room for. */
+const roomless = new Set<string>();
+const watchers = new Map<string, Set<() => void>>();
+
+export const readText = (key: string): string => shown.get(key) ?? keptText(key);
+
+export function writeText(key: string, text: string): void {
+  shown.set(key, text);
+  if (keepText(key, text)) roomless.delete(key);
+  else roomless.add(key);
+  for (const watcher of watchers.get(key) ?? []) watcher();
+}
+
+/** `text` was sent from the field. What was written there since stays, by another tab too. */
+export function sentText(key: string, text: string): void {
+  if (shown.get(key) === text) {
+    roomless.delete(key);
+    if (watchers.has(key)) shown.set(key, "");
+    else shown.delete(key);
+  }
+  if (isTextKept(key, text)) keepText(key, "");
+  for (const watcher of watchers.get(key) ?? []) watcher();
+}
+
+/** For a field on the page. Returns what says it is gone. */
+export function watchText(key: string, watcher: () => void): () => void {
+  const own = watchers.get(key) ?? new Set();
+  watchers.set(key, own.add(watcher));
+  if (!shown.has(key)) shown.set(key, keptText(key));
+  return () => {
+    own.delete(watcher);
+    if (own.size > 0) return;
+    watchers.delete(key);
+    // What another tab wrote meanwhile is what is there next time.
+    if (!roomless.has(key)) shown.delete(key);
+  };
+}
+
+/** Whether there is text only this page has: the device had no room for it, or another tab wrote over it. */
+export const hasUnkeptText = (): boolean => [...shown].some(([key, text]) => text.trim() !== "" && !isTextKept(key, text));
+
+export function forgetUnsentTexts(): void {
+  for (const key of keysUnder(PREFIX)) localStorage.removeItem(key);
+}

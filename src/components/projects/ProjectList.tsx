@@ -12,7 +12,7 @@ import { api } from "../../../convex/_generated/api";
 import { OPEN_STATUSES } from "../../../convex/taskStatus";
 import { EditLock, useEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { LOST_ON_RELOAD } from "~/lib/reload";
+import { useUnsentText } from "../drafts/use-unsent-text";
 import { Icon } from "../layout/icons";
 import { Loading, RowsShape } from "../layout/loading";
 import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
@@ -80,7 +80,7 @@ export function ProjectList(): ReactElement {
 function NewProject(): ReactElement {
   const projects = useQuery(api.projects.list, {});
   const create = useMutation(api.projects.create);
-  const [name, setName] = useState("");
+  const { text: name, write: setName, sent } = useUnsentText("project");
   const [error, setError] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
   const lock = useEditLock();
@@ -100,7 +100,7 @@ function NewProject(): ReactElement {
         setMaking(true);
         void create({ name: name.trim() })
           .then(
-            () => setName(""),
+            () => sent(name),
             () => setError("프로젝트를 만들지 못했습니다. 다시 해 보세요."),
           )
           .finally(() => setMaking(false));
@@ -117,7 +117,6 @@ function NewProject(): ReactElement {
             setError(null);
           }}
           {...lock}
-          {...LOST_ON_RELOAD}
           className={`h-[30px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] placeholder:text-subtle ${FOCUS_RING}`}
         />
         <button type="submit" disabled={name.trim() === "" || making} {...lock} className={BUTTON}>

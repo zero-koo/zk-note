@@ -224,7 +224,7 @@ function UnsentNotice(): ReactElement {
 
   // Edits on this device go out the next time the app opens here. Closing is
   // held up where they can go out now, and where they are not on the device,
-  // as are a file on its way into a 노트 and text only submitting would save.
+  // as are a file on its way into a 노트 and text `hasUnsubmitted` finds.
   useEffect(() => {
     const leave = () => {
       writeTyped();

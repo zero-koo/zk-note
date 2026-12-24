@@ -2,21 +2,27 @@
 import type { ReactElement } from "react";
 import { useOutboxLock } from "~/lib/connection";
 import { FINDS_EMOJI } from "../emoji/FieldEmojis";
-import { LOST_ON_RELOAD } from "~/lib/reload";
+import { type UnsentField, useUnsentText } from "../drafts/use-unsent-text";
 import { Icon } from "../layout/icons";
 import { FOCUS_WITHIN_RING } from "../layout/ui";
 
 export function NewTaskInput({
   onCreate,
+  field,
+  of,
   label = "새 태스크",
   className,
 }: {
   onCreate: (title: string) => void;
+  /** These two as in `useUnsentText`. */
+  field: UnsentField;
+  of?: string;
   label?: string;
   /** The row's height, spacing and text size, which differ by where it sits. */
   className: string;
 }): ReactElement {
   const lock = useOutboxLock();
+  const unsent = useUnsentText(field, of);
   return (
     <label
       data-locked={lock["data-locked"]}
@@ -28,14 +34,15 @@ export function NewTaskInput({
         aria-label={label}
         placeholder={label}
         disabled={lock.disabled}
-        {...LOST_ON_RELOAD}
+        value={unsent.text}
+        onChange={(e) => unsent.write(e.target.value)}
         {...FINDS_EMOJI}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
           const title = e.currentTarget.value.trim();
           if (title === "") return;
           onCreate(title);
-          e.currentTarget.value = "";
+          unsent.sent(unsent.text);
         }}
         className="min-w-0 flex-1 bg-transparent text-foreground outline-hidden placeholder:text-subtle"
       />
