@@ -83,13 +83,13 @@ describe("태스크를 만드는 중이라는 표시", () => {
   it("is not stored, so a checkbox saved mid-create is made a 태스크 on the next open", () => {
     const editor = open(tasks(task("우유 사기")));
     editor.commands.command(({ tr }) => {
-      tr.setNodeMarkup(1, undefined, { ...tr.doc.nodeAt(1)!.attrs, pendingKey: "k1" });
+      tr.setNodeMarkup(1, undefined, { ...tr.doc.nodeAt(1)!.attrs, waits: true });
       return true;
     });
-    expect(editor.state.doc.nodeAt(1)?.attrs.pendingKey).toBe("k1");
+    expect(editor.state.doc.nodeAt(1)?.attrs.waits).toBe(true);
 
-    expect(storedDoc(editor)).not.toContain("pendingKey");
-    expect(saveAndReopen(editor).state.doc.nodeAt(1)?.attrs.pendingKey).toBeNull();
+    expect(storedDoc(editor)).not.toContain("waits");
+    expect(saveAndReopen(editor).state.doc.nodeAt(1)?.attrs.waits).toBe(false);
   });
 });
 

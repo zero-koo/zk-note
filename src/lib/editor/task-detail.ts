@@ -10,7 +10,7 @@
 import type { Editor } from "@tiptap/core";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type DocNode, parseDetail, withDropped } from "../../../convex/noteDoc";
-import { stripTasks } from "./task-refs";
+import { stripTasks, withWaiting } from "./task-refs";
 import { fromStored, toStored } from "./tones";
 import { isKnown, knownPart } from "./unknown";
 
@@ -32,7 +32,8 @@ export function detailCodec(editor: Editor): DetailCodec {
       return JSON.stringify(toStored(kept.map((block) => stripTasks(block.toJSON() as DocNode))));
     },
     read(detail) {
-      return Fragment.fromJSON(editor.schema, fromStored(knownPart(editor.schema, parseDetail(detail))).content);
+      const doc = withWaiting(knownPart(editor.schema, parseDetail(detail)));
+      return Fragment.fromJSON(editor.schema, fromStored(doc).content);
     },
     knows: (detail) => isKnown(editor.schema, parseDetail(detail)),
   };

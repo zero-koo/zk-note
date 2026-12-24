@@ -12,7 +12,7 @@
 import { type DocNode, parseDetail } from "../../../convex/noteDoc";
 
 /** Attributes the editor sets while it works and never stores. */
-const WORKING_ATTRS = ["pendingKey", "filled"];
+const WORKING_ATTRS = ["waits", "filled"];
 
 /**
  * `node` as it is stored: every checkbox with an id reduced to its id.
@@ -37,6 +37,12 @@ export function stripTasks(node: DocNode, { keepUnfilled = false } = {}): DocNod
     return out;
   };
   return strip(node);
+}
+
+/** `node`, as it was stored, for an editor to open: its checkboxes with no 태스크 wait. */
+export function withWaiting(node: DocNode): DocNode {
+  const attrs = node.type === "taskItem" && !node.attrs?.taskId ? { ...node.attrs, waits: true } : node.attrs;
+  return { ...node, ...(attrs && { attrs }), ...(node.content && { content: node.content.map(withWaiting) }) };
 }
 
 /** A checkbox no open editor has shown its 태스크 on yet. */

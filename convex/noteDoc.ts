@@ -26,6 +26,9 @@ export interface DocNode {
 /** What a new 노트 starts with: the document TipTap makes for an empty editor. */
 export const EMPTY_DOC = JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] });
 
+/** The version of the empty body a new 노트 starts with. */
+export const FIRST_VERSION = 1;
+
 /** The largest document a body may hold, in UTF-8 bytes. */
 export const BODY_MAX_BYTES = 1_000_000;
 

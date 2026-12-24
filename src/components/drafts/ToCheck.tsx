@@ -5,16 +5,15 @@
  */
 
 import { useState, type ReactElement, type ReactNode } from "react";
-import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { docText, parseDetail, parseDoc, type DocNode } from "../../../convex/noteDoc";
 import type { TaskChange } from "../../../convex/taskChange";
 import type { Status } from "../../../convex/taskStatus";
-import { useConnection, useEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
-import type { Edit, Issue, Trouble } from "~/lib/drafts/outbox";
+import { isMaking, isOfNote, type Edit, type Place, type Trouble, type Without } from "~/lib/drafts/edits";
+import type { Issue } from "~/lib/drafts/outbox";
 import type { KeptValue } from "~/lib/drafts/task-change";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { Icon } from "../layout/icons";
@@ -90,7 +89,8 @@ function Issues({ issues }: { issues: readonly Issue[] }): ReactElement {
   const days = new Map(useQuery(api.dailyNotes.list)?.map(({ _id, date }) => [_id, date]));
   const nameOf = (issue: Issue) => {
     const title = targetTitle(issue, taskTitles);
-    return "noteId" in issue.edit ? noteName(title, days.get(issue.edit.noteId) === title) : title;
+    const { edit } = issue;
+    return isOfNote(edit) ? noteName(title, edit.kind === "newDay" || days.get(edit.noteId) === title) : title;
   };
   return (
     <ul aria-label="확인할 것" className="overflow-y-auto px-[20px]">
@@ -105,41 +105,44 @@ function IssueItem({ issue: { key, edit, trouble }, title }: { issue: Issue; tit
   const { outbox } = useDrafts();
   const { subject, mine } = describe(edit);
   const drop = () => outbox.drop(key);
+  const kept = keptText(edit, trouble);
+  // The server has these edits, and only what came of them is told.
+  const isDone = trouble.kind === "inTrash" || trouble.kind === "madeWithout";
   return (
     <li className="flex flex-col gap-[8px] border-t py-[16px] first:border-t-0">
       <p className="font-semibold">
         <TargetLink edit={edit}>{title}</TargetLink>
         <span className="ml-[8px] text-[13px] font-normal text-muted">{subject}</span>
       </p>
-      <p className="text-[13px] leading-[1.6] text-muted">{REASON[trouble.kind]}</p>
-      {trouble.kind !== "inTrash" && (
+      <p className="text-[13px] leading-[1.6] text-muted">{reason(edit, trouble)}</p>
+      {!isDone && (
         <dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-[12px] gap-y-[4px] text-[13px]">
           <dt className="text-muted">내 값</dt>
           <dd className="line-clamp-3 break-words">{mine}</dd>
-          {(trouble.kind === "taskKept" || trouble.kind === "titleKept") && (
+          {kept !== null && (
             <>
               <dt className="text-muted">지금 값</dt>
-              <dd className="line-clamp-3 break-words">{keptText(edit, trouble)}</dd>
+              <dd className="line-clamp-3 break-words">{kept}</dd>
             </>
           )}
         </dl>
       )}
       <div className="flex flex-wrap gap-[8px]">
-        {trouble.kind === "inTrash" ? (
+        {isDone ? (
           <>
-            {edit.kind === "task" || edit.kind === "detail" ? <Restore taskId={edit.taskId} onRestored={drop} /> : null}
+            {trouble.kind === "inTrash" && !isOfNote(edit) ? <Restore taskId={edit.taskId} onRestored={drop} /> : null}
             <button type="button" className={BUTTON} onClick={drop}>
               닫기
             </button>
           </>
         ) : (
           <>
-            {trouble.kind === "taskKept" || trouble.kind === "titleKept" ? (
+            {kept !== null ? (
               <button type="button" className={`${BUTTON} font-semibold`} onClick={() => outbox.insist(key)}>
                 내 값으로 바꾸기
               </button>
             ) : (
-              <Copy text={mine} />
+              isText(edit) && <Copy text={mine} />
             )}
             <button type="button" className={BUTTON} onClick={drop}>
               버리기
@@ -151,9 +154,25 @@ function IssueItem({ issue: { key, edit, trouble }, title }: { issue: Issue; tit
   );
 }
 
-const REASON: Record<Trouble["kind"], string> = {
+function reason(edit: Edit, trouble: Trouble): string {
+  if (trouble.kind === "madeWithout") {
+    const without = trouble.without.map((what) => WITHOUT[what]).join(", ");
+    return `만들었지만, ${without} 없이 만들었습니다. 그사이 다른 곳에서 지우거나 보관했습니다.`;
+  }
+  // Giving it up gives up what was written in it too.
+  if (trouble.kind === "failed" && isMaking(edit)) {
+    return `${REASON.failed} 버리면 여기에 쓴 내용도 함께 버립니다.`;
+  }
+  return REASON[trouble.kind];
+}
+
+const WITHOUT: Record<Without, string> = { folder: "폴더", project: "프로젝트", parent: "상위 태스크" };
+
+const REASON: Record<Exclude<Trouble["kind"], "madeWithout">, string> = {
   titleKept: "다른 곳에서 먼저 바꿨습니다. 먼저 저장된 값을 그대로 두었습니다.",
   taskKept: "다른 곳에서 먼저 바꿨습니다. 먼저 저장된 값을 그대로 두었습니다.",
+  moveKept: "다른 곳에서 먼저 옮겼습니다. 먼저 옮긴 곳에 그대로 두었습니다.",
+  folderGone: "옮길 폴더가 다른 곳에서 지워져 옮기지 못했습니다. 노트는 있던 곳에 있습니다.",
   noteGone: "노트가 다른 곳에서 지워져 저장하지 못했습니다.",
   taskGone: "태스크가 다른 곳에서 완전히 지워져 저장하지 못했습니다.",
   inTrash: "고친 내용은 저장했지만, 태스크는 다른 곳에서 휴지통으로 옮겨졌습니다.",
@@ -164,7 +183,7 @@ const REASON: Record<Trouble["kind"], string> = {
 const TARGET_LINK = `touch-target rounded-sm hover:underline ${FOCUS_RING}`;
 
 function TargetLink({ edit, children }: { edit: Edit; children: ReactNode }): ReactElement {
-  return edit.kind === "body" || edit.kind === "title" ? (
+  return isOfNote(edit) ? (
     <Link to="/notes/$noteId" params={{ noteId: edit.noteId }} className={TARGET_LINK}>
       {children}
     </Link>
@@ -176,10 +195,17 @@ function TargetLink({ edit, children }: { edit: Edit; children: ReactNode }): Re
 }
 
 function targetTitle({ edit, trouble }: Issue, taskTitles: ReadonlyMap<string, string>): string {
-  if (edit.kind === "body") return edit.title;
   if (edit.kind === "title") return trouble.kind === "titleKept" ? trouble.title : (edit.from ?? edit.to);
-  return taskTitles.get(edit.taskId) ?? edit.seen.title;
+  if (edit.kind === "newDay") return edit.date;
+  if (edit.kind === "noteTrash") return edit.note.title;
+  if (isOfNote(edit)) return edit.title;
+  return taskTitles.get(edit.taskId) ?? ("seen" in edit ? edit.seen : edit.task).title;
 }
+
+/** Whether what the 사용자 made it is words they may want to keep. */
+const isText = ({ kind }: Edit) => kind !== "move" && kind !== "noteTrash" && kind !== "taskTrash" && kind !== "newDay";
+
+const placeName = (place: Place) => place?.name ?? "최상위";
 
 /** What `edit` is of, and what the 사용자 made it, in words. */
 function describe(edit: Edit): { subject: string; mine: string } {
@@ -190,6 +216,17 @@ function describe(edit: Edit): { subject: string; mine: string } {
       return { subject: "노트의 제목", mine: edit.to };
     case "detail":
       return { subject: "태스크의 상세", mine: textOf(edit.doc, parseDetail) };
+    case "newNote":
+      return { subject: "새 노트", mine: edit.title };
+    case "newDay":
+      return { subject: "새 데일리 노트", mine: edit.date };
+    case "newTask":
+      return { subject: "새 태스크", mine: edit.task.title };
+    case "move":
+      return { subject: "노트의 폴더", mine: placeName(edit.to) };
+    case "noteTrash":
+    case "taskTrash":
+      return { subject: "휴지통", mine: edit.to ? "휴지통으로 옮기기" : "복원하기" };
     case "task":
       return { subject: SUBJECT[edit.change.kind], mine: changeText(edit.change) };
   }
@@ -215,8 +252,13 @@ const SUBJECT: Record<TaskChange["kind"], string> = {
 const changeText = (change: TaskChange) =>
   change.kind === "criterionMove" ? "완료 조건을 옮겼습니다" : valueText(change.kind, change.to);
 
-const keptText = (edit: Edit, trouble: Extract<Trouble, { kind: "taskKept" | "titleKept" }>) =>
-  trouble.kind === "titleKept" ? trouble.title : valueText(edit.kind === "task" ? edit.change.kind : "title", trouble.value);
+/** The value given elsewhere first, which the 사용자 may still put theirs over. Null where there is none. */
+function keptText(edit: Edit, trouble: Trouble): string | null {
+  if (trouble.kind === "titleKept") return trouble.title;
+  if (trouble.kind === "moveKept") return placeName(trouble.folder);
+  if (trouble.kind === "taskKept") return valueText(edit.kind === "task" ? edit.change.kind : "title", trouble.value);
+  return null;
+}
 
 function valueText(kind: TaskChange["kind"], value: KeptValue): string {
   if (typeof value === "object" && value !== null) return `${value.text} (${value.done ? "체크함" : "체크 안 함"})`;
@@ -238,26 +280,18 @@ function Copy({ text }: { text: string }): ReactElement {
   );
 }
 
-function Restore({ taskId, onRestored }: { taskId: Id<"tasks">; onRestored: () => void }): ReactElement {
-  const { isOffline } = useConnection();
-  const lock = useEditLock(isOffline);
-  const restore = useMutation(api.tasks.restore);
-  const [hasFailed, setHasFailed] = useState(false);
+/** Gone where the 태스크 is no longer in the 휴지통 to bring back. */
+function Restore({ taskId, onRestored }: { taskId: Id<"tasks">; onRestored: () => void }): ReactElement | null {
+  const { outbox } = useDrafts();
+  const task = useQuery(api.tasks.trashed, {})?.find(({ _id }) => _id === taskId);
+  if (!task) return null;
+  const restore = () => {
+    outbox.trashTask(task, false);
+    onRestored();
+  };
   return (
-    <>
-      <button
-        type="button"
-        className={`${BUTTON} font-semibold`}
-        onClick={() => void restore({ taskId }).then(onRestored, () => setHasFailed(true))}
-        {...lock}
-      >
-        복원하기
-      </button>
-      {hasFailed && (
-        <p role="alert" className="order-last w-full text-[13px] text-danger">
-          복원하지 못했습니다. 태스크가 완전히 지워졌을 수 있습니다.
-        </p>
-      )}
-    </>
+    <button type="button" className={`${BUTTON} font-semibold`} onClick={restore}>
+      복원하기
+    </button>
   );
 }

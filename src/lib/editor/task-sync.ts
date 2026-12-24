@@ -30,14 +30,12 @@
 import type { Fragment, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
-import { baseAt, type Base } from "../drafts/outbox";
+import { baseAt, type Base } from "../drafts/edits";
 
 /** A 태스크 checkbox as the 노트 holds it. */
 export interface Checkbox {
   pos: number;
   taskId: string | null;
-  /** Its 태스크 is being created. */
-  pending: boolean;
   /** It shows its 태스크. False for a checkbox just read from storage or pasted. */
   filled: boolean;
   title: string;
@@ -126,7 +124,6 @@ export function checkboxes(doc: ProseMirrorNode, writeDetail: (blocks: Fragment)
       found.push({
         pos,
         taskId,
-        pending: node.attrs.pendingKey != null,
         filled: node.attrs.filled === true,
         title: line ? titleOf(line) : "",
         plain: line ? isPlain(line) : true,
@@ -174,7 +171,6 @@ export function planTaskSync(
   const copies = new Map<string, Checkbox[]>();
 
   for (const item of items) {
-    if (item.pending) continue;
     if (item.taskId === null) {
       if (item.title !== "") {
         steps.push({

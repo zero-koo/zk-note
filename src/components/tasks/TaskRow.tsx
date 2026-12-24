@@ -8,8 +8,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed } from "../../../convex/taskStatus";
-import { useEditLock, useTaskEditLock } from "~/lib/connection";
+import { useConnection, useOutboxLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
+import { isLocalId } from "~/lib/drafts/names";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { BUTTON, DANGER_BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
@@ -30,11 +31,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { CANCELED_REASON_LABEL, KIND_LABEL } from "./labels";
+import { CANCELED_REASON_LABEL, KIND_LABEL, taskNumber } from "./labels";
 import { StatusBox, StatusRadioItems } from "./StatusMenu";
 import { TaskDetailEditor } from "./TaskDetailEditor";
 import { dueGroup, dueLabel, type Progress } from "./task-groups";
-import { useTrashTask } from "./trash";
+import { useTaskTrash } from "./trash";
 
 type Task = Doc<"tasks">;
 
@@ -73,16 +74,16 @@ export function useTaskSources(tasks: readonly Task[]) {
   return { source, noteOptions };
 }
 
-/** Which rows of a list show their detail. Each screen keeps its own, all closed at first (ADR-0013). */
+/** Which rows of a list show their detail, by the key of each. Each screen keeps its own, all closed at first (ADR-0013). */
 export function useOpenRows() {
-  const [open, setOpen] = useState<ReadonlySet<Id<"tasks">>>(new Set());
-  const toggle = (taskId: Id<"tasks">) =>
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (key: string) =>
     setOpen((prev) => {
       const next = new Set(prev);
-      if (!next.delete(taskId)) next.add(taskId);
+      if (!next.delete(key)) next.add(key);
       return next;
     });
-  return { isOpen: (taskId: Id<"tasks">) => open.has(taskId), toggle };
+  return { isOpen: (key: string) => open.has(key), toggle };
 }
 
 export function TaskRow({
@@ -109,14 +110,14 @@ export function TaskRow({
   onToggleOpen: () => void;
 }): ReactElement {
   const taskEdits = useTaskEdits();
-  const trashTask = useTrashTask();
+  const { trash } = useTaskTrash();
   const navigate = useNavigate();
   const convex = useConvex();
-  const lock = useEditLock();
-  const taskLock = useTaskEditLock();
+  const { isReachable } = useConnection();
+  const lock = useOutboxLock();
   const [editing, setEditing] = useState(false);
-  /** How many 노트 have a checkbox for this 태스크, while asking before it goes to the 휴지통. */
-  const [confirming, setConfirming] = useState<number | null>(null);
+  /** What there is to ask before it goes to the 휴지통: how many 노트 have a checkbox for it, if that can be known. */
+  const [confirming, setConfirming] = useState<{ notes: number | null } | null>(null);
   const done = isClosed(task.status);
   const rename = (title: string) => {
     setEditing(false);
@@ -126,9 +127,11 @@ export function TaskRow({
   // A 태스크 no 노트 shows goes without asking: the 휴지통 gives it back
   // anyway. One that 노트 show is asked about, since those checkboxes change.
   const askToTrash = async () => {
-    const notes = await convex.query(api.tasks.references, { taskId: task._id });
-    if (notes > 0) setConfirming(notes);
-    else trashTask(task._id);
+    const count = async () => await convex.query(api.tasks.references, { taskId: task._id });
+    // Only the server knows of them all.
+    const notes = isReachable && !isLocalId(task._id) ? await count().catch(() => null) : null;
+    if (notes === null ? task.linkedNoteId : notes > 0) setConfirming({ notes });
+    else trash(task);
   };
 
   const menu = (
@@ -139,11 +142,11 @@ export function TaskRow({
         <Icon name="arrowUpRight" size={14} className="text-muted" />
         열기
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => setEditing(true)} {...taskLock}>
+      <DropdownMenuItem onClick={() => setEditing(true)} {...lock}>
         <Icon name="pencil" size={14} className="text-muted" />
         제목 고치기
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => void askToTrash().catch(() => {})} {...lock} className="text-danger">
+      <DropdownMenuItem onClick={() => void askToTrash()} {...lock} className="text-danger">
         <Icon name="trash" size={14} />
         휴지통으로 옮기기
       </DropdownMenuItem>
@@ -179,21 +182,21 @@ export function TaskRow({
             aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
             aria-label={task.title}
             onClick={() => taskEdits.toggle(task)}
-            {...taskLock}
+            {...lock}
             className={`group/box touch-target grid size-[18px] place-items-center justify-self-center rounded-sm narrow:row-start-1 ${FOCUS_RING}`}
           >
             <StatusBox status={task.status} />
           </button>
           <div className="flex min-w-0 items-center gap-[8px] narrow:row-start-1 narrow:flex-wrap narrow:gap-y-[2px]">
             {depth > 0 && <span className="sr-only">하위 태스크</span>}
-            {task.number !== undefined && (
+            {(task.number !== undefined || task.projectId !== undefined) && (
               <Link
                 to="/tasks/$taskId"
                 params={{ taskId: task._id }}
                 title="태스크 화면 열기"
                 className={`shrink-0 rounded-sm text-[13px] tabular-nums text-subtle hover:text-foreground hover:underline pointer-coarse:pointer-events-none ${FOCUS_RING}`}
               >
-                #{task.number}
+                {taskNumber(task)}
               </Link>
             )}
             {editing ? (
@@ -216,9 +219,9 @@ export function TaskRow({
             ) : (
               <button
                 type="button"
-                title={taskLock.title ?? "눌러서 제목 고치기"}
+                title={lock.title ?? "눌러서 제목 고치기"}
                 onClick={() => setEditing(true)}
-                disabled={taskLock.disabled}
+                disabled={lock.disabled}
                 className={`min-w-0 shrink cursor-text truncate pointer-coarse:min-h-[44px] rounded-sm text-left text-[14px] narrow:whitespace-normal ${FOCUS_RING} ${
                   done ? "text-subtle line-through" : "text-foreground"
                 }`}
@@ -283,8 +286,8 @@ export function TaskRow({
         <AlertDialogContent>
           <AlertDialogTitle>이 태스크를 휴지통으로 옮길까요?</AlertDialogTitle>
           <AlertDialogDescription>
-            노트 {confirming}곳에 이 태스크의 체크박스가 있습니다. 그 체크박스는 삭제된 태스크로 흐리게 보이고, 휴지통에서
-            복원하면 돌아옵니다. 30일 뒤에는 완전히 지워집니다.
+            {confirming?.notes ? `노트 ${confirming.notes}곳에` : "노트에"} 이 태스크의 체크박스가 있습니다. 그 체크박스는
+            삭제된 태스크로 흐리게 보이고, 휴지통에서 복원하면 돌아옵니다. 30일 뒤에는 완전히 지워집니다.
           </AlertDialogDescription>
           <div className="mt-[20px] flex justify-end gap-[8px]">
             <AlertDialogClose className={BUTTON}>취소</AlertDialogClose>
@@ -292,7 +295,7 @@ export function TaskRow({
               type="button"
               onClick={() => {
                 setConfirming(null);
-                trashTask(task._id);
+                trash(task);
               }}
               className={DANGER_BUTTON}
             >

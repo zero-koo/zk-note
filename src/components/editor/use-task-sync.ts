@@ -16,21 +16,23 @@
  * are seen as for the first time.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import type { Editor } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import { detailCodec, unsentOver, type DetailCodec } from "~/lib/editor/task-detail";
 import { useConnection } from "~/lib/connection";
 import { useUnsentDetails } from "../drafts/DraftsProvider";
 import { useTaskEdits, type ShownTask } from "../drafts/use-task-edits";
-import { baseAt, type Base } from "~/lib/drafts/outbox";
+import { baseAt, type Base, type NewTaskValues } from "~/lib/drafts/edits";
 import { showFolded } from "~/lib/editor/task-fold";
 import { lockUnfilled, showTaskStates } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { newestById, useKeptResults, useQueryResult } from "~/lib/query-cache";
+import { isLocalId, nameOf, withIds, type Names } from "~/lib/drafts/names";
+import { newestById, OverlayContext, useKeptResults, useQueryResult } from "~/lib/query-cache";
 import {
   checkboxes,
   nextRun,
@@ -42,43 +44,57 @@ import {
   type FrozenBy,
   type Side,
   type KnownTask,
+  type TaskFace,
   type TaskSyncStep,
 } from "~/lib/editor/task-sync";
 import type { Status } from "../../../convex/taskStatus";
 
-/** How long typing must pause before a checkbox's text is sent as its title. */
-export const TASK_SYNC_DELAY_MS = 500;
+/**
+ * How long typing must pause before a checkbox's text is sent as its title.
+ * A little less than the 노트 waits for (`SEND_DELAY_MS`), so that a new
+ * checkbox is not saved without its 태스크 first.
+ */
+export const TASK_SYNC_DELAY_MS = 400;
 
 /** The steps that change what the editor shows and not a 태스크. */
 const SHOWS_ONLY: ReadonlySet<TaskSyncStep["kind"]> = new Set(["check", "retitle", "redetail", "fill"]);
 
 /** Marks the editor changes this hook makes, so they do not schedule another plan. */
 const OWN_CHANGE = "taskSync";
+/** Marks the one that puts real ids in place of local ones. It changes nothing the 사용자 wrote. */
+export const NEW_IDS = "newIds";
+
+/** What a 태스크 made in the editor belongs to. */
+interface MadeIn {
+  noteId?: Id<"notes">;
+  /** Of a 데일리 노트. */
+  date?: string;
+  /** The 태스크 whose detail the editor shows. */
+  parent?: NewTaskValues["parent"];
+}
 
 /**
- * @param noteId  The 노트 a new 태스크 is made from, if the editor shows one.
  * @param isLocked  Whether the editor takes no edit yet.
- * @param canCreate  Whether a new checkbox may be made a 태스크 yet.
+ * @param canCreate  Whether a checkbox stored with no 태스크 may be made one yet. One typed here always may.
  * @returns `isAllLive` tells whether the server has said what each 태스크 in the editor is now, and `isAllShown` whether
  *   it or this device has.
  */
 export function useTaskSync(
   editor: Editor | null,
-  noteId: Id<"notes"> | undefined,
+  madeIn: MadeIn,
   { isLocked, canCreate }: { isLocked: boolean; canCreate: boolean },
 ): { isAllLive: () => boolean; isAllShown: () => boolean } {
-  const create = useMutation(api.tasks.create);
   const updateTask = useMutation(api.tasks.update);
   const taskEdits = useTaskEdits();
   const [unsentDetails, unsentDetail] = useUnsentDetails();
   const { isConfirmed, isOffline } = useConnection();
-  const remove = useMutation(api.tasks.remove);
+  const { names } = useContext(OverlayContext);
 
   // Serialized so an edit that keeps the same ids does not restart the query.
   const [idKey, setIdKey] = useState("[]");
   const ids = useMemo(() => JSON.parse(idKey) as string[], [idKey]);
   const found = useQueryResult(api.tasks.lookup, ids.length > 0 ? { taskIds: ids } : "skip");
-  const isLive = found.value !== undefined && !found.isFromDevice;
+  const isLive = found.value !== undefined && !found.isFromDevice && !found.isAwaited;
   // With the server's on its way, an old answer would look like a change made
   // elsewhere, and undo one made here.
   const whole = isLive || isLocked ? found.value : undefined;
@@ -111,15 +127,18 @@ export function useTaskSync(
   const lent = useRef(new Set<string>());
   // Per 태스크, the run the next edit of its detail here belongs to.
   const runs = useRef(new Map<string, Base>());
-  // Set when the 노트 closes. TipTap destroys the editor a moment later, so
-  // `isDestroyed` alone would let a late answer edit a 노트 that is no longer
-  // being saved.
-  const closed = useRef(false);
-  // `closing`: the 노트 is closing, so a new 태스크's id could not be put
-  // on its checkbox any more. Those wait for the next open.
   const sync = useRef((_editor: Editor, _closing = false) => {});
   sync.current = (editor, closing) => {
     const codec = detailCodec(editor);
+    if (putNewIds(editor, names)) {
+      const named = <T>(map: Map<string, T>, then: (value: T) => T = (value) => value) =>
+        new Map([...map].map(([id, value]) => [nameOf(names, id), then(value)]));
+      const face = (face: TaskFace) => ({ ...face, detail: withIds(face.detail, (id) => nameOf(names, id)) });
+      agreed.current = named(agreed.current, (last) => ({ ...last, server: face(last.server), doc: face(last.doc) }));
+      runs.current = named(runs.current);
+      folds.current = named(folds.current);
+      lent.current = new Set([...lent.current].map((id) => nameOf(names, id)));
+    }
     // A detail not sent yet, from this view or another, stands for the
     // 태스크's, which is still the old one.
     const current = new Map(known);
@@ -139,6 +158,8 @@ export function useTaskSync(
       }
     }
     const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), current, agreed.current);
+    // First, so that what is sent below has the ids of the 태스크 made.
+    if (!isLocked && make(editor, plan.steps)) return sync.current(editor, closing);
     if (isLocked) plan.agreed.clear();
     for (const [id, { server, doc }] of plan.agreed) {
       // Unanswered, its detail is still from the run it was.
@@ -165,21 +186,6 @@ export function useTaskSync(
       return node?.type.name === "taskItem" ? { pos: mapped.pos, node } : null;
     };
     for (const step of plan.steps) {
-      if (step.kind === "create") {
-        if (closing) continue;
-        // The server has no such 태스크 any more. Left in, what the device
-        // knew of it would be made into a new one.
-        const isLent = (pos: number) => lent.current.has(item(pos)?.node.attrs.taskId);
-        if (step.positions.some(isLent)) {
-          for (const pos of step.positions) {
-            const it = item(pos);
-            if (!it) continue;
-            tr.replaceWith(it.pos + 1, it.pos + it.node.nodeSize - 1, editor.schema.nodes.paragraph.create());
-          }
-          continue;
-        }
-        if (!canCreate) continue;
-      }
       if (isLocked && !SHOWS_ONLY.has(step.kind)) continue;
       switch (step.kind) {
         case "check": {
@@ -216,31 +222,9 @@ export function useTaskSync(
           taskEdits.saveDetail(shownTask(step.taskId), step.detail, runs.current.get(step.taskId)!);
           break;
         }
-        case "create": {
-          const key = crypto.randomUUID();
-          for (const pos of step.positions) {
-            const it = item(pos);
-            if (it) tr.setNodeMarkup(it.pos, undefined, { ...it.node.attrs, pendingKey: key });
-          }
-          create({
-            title: step.title,
-            status: step.done ? "done" : "todo",
-            detail: step.detail,
-            linkedNoteId: noteId,
-          }).then(
-            (taskId) => {
-              const face = { title: step.title, done: step.done, detail: step.detail };
-              agreed.current.set(taskId, { server: face, doc: face, status: step.done ? "done" : "todo" });
-              runs.current.set(taskId, baseAt(0));
-              // The 노트 closed before the id could be put on its checkbox,
-              // so the saved body has none and the next open makes the
-              // 태스크 again. Keep only that one.
-              if (closed.current || !settle(editor, key, taskId)) void remove({ taskId });
-            },
-            () => settle(editor, key, null),
-          );
+        case "create":
+          // One that has to wait still.
           break;
-        }
         case "rename":
           taskEdits.rename(shownTask(step.taskId, { title: step.from }), step.title);
           break;
@@ -254,10 +238,51 @@ export function useTaskSync(
     // A detail shown here brings checkboxes of its own, unfilled. When their
     // 태스크 are known already, no new answer will come to fill them.
     const unfilled = checkboxes(editor.state.doc, codec.write).some(
-      (c) => !c.filled && !c.pending && c.taskId !== null && known.has(c.taskId),
+      (c) => !c.filled && c.taskId !== null && known.has(c.taskId),
     );
     if (unfilled && !closing) sync.current(editor);
   };
+
+  /**
+   * Makes each checkbox that is to be one a 태스크, and puts its id on it.
+   * Returns whether anything changed. A checkbox and its copies are one 태스크.
+   */
+  function make(editor: Editor, steps: readonly TaskSyncStep[]): boolean {
+    const { tr } = editor.state;
+    for (const step of steps) {
+      if (step.kind !== "create") continue;
+      const items = step.positions.flatMap((pos) => tr.doc.nodeAt(pos) ?? []);
+      // The server has no such 태스크 any more. Left in, what the device
+      // knew of it would be made into a new one.
+      if (items.some(({ attrs }) => lent.current.has(attrs.taskId))) {
+        for (const pos of [...step.positions].reverse()) {
+          const size = tr.doc.nodeAt(pos)!.nodeSize;
+          tr.replaceWith(pos + 1, pos + size - 1, editor.schema.nodes.paragraph.create());
+        }
+        break;
+      }
+      if (!canCreate && !items.every(({ attrs }) => attrs.taskId === null && !attrs.waits)) continue;
+      const { title, done } = step;
+      const status = done ? "done" : "todo";
+      // The 태스크 of a checkbox under it is made after it, and the detail that shows that one is sent then.
+      const isWhole = !items[0].content.content.some((block) => hasNewCheckbox(block));
+      const detail = isWhole ? step.detail : "";
+      const parent = parentAt(tr.doc, step.positions[0]) ?? madeIn.parent;
+      const { noteId: linkedNoteId, date: linkedDate } = madeIn;
+      const taskId = taskEdits.make({
+        ...{ title, status, linkedNoteId, linkedDate, parent },
+        ...(detail !== "" && { detail }),
+      });
+      const face = { title, done, detail };
+      agreed.current.set(taskId, { server: face, doc: face, status });
+      runs.current.set(taskId, baseAt(0));
+      for (const pos of step.positions) {
+        tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)!.attrs, taskId, filled: true, waits: false });
+      }
+    }
+    if (tr.docChanged) dispatchOwn(editor, tr);
+    return tr.docChanged;
+  }
 
   useEffect(() => {
     if (!editor) return;
@@ -268,13 +293,12 @@ export function useTaskSync(
     return () => {
       stop();
       sync.current(editor, true);
-      closed.current = true;
     };
   }, [editor]);
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
-  }, [editor, known, unsentDetails, isLocked, canCreate]);
+  }, [editor, known, unsentDetails, isLocked, canCreate, names]);
 
   // While the server's answer is on its way, a checkbox is filled in before anyone could write in it.
   useEffect(() => {
@@ -321,6 +345,8 @@ export function useTaskSync(
       if (!task || task.frozen || isLocked || !isConfirmed) return;
       const server = folds.current.get(taskId)?.server ?? !folded;
       folds.current.set(taskId, { server, doc: folded });
+      // Nor is one of a 태스크 the server has not made yet.
+      if (isLocalId(task.id)) return;
       updateTask({ taskId: task.id, detailFolded: folded }).catch(() => {
         folds.current.delete(taskId);
         showFolds.current();
@@ -384,26 +410,28 @@ function frozenBy(codec: DetailCodec, { deleted, detail }: { deleted?: boolean; 
   return detail !== undefined && !codec.knows(detail) ? "unknown" : null;
 }
 
-/**
- * Put the new 태스크's id on the checkboxes that asked for it, wherever they
- * have moved since. When creating failed, clear the mark instead: the
- * next edit tries again. Returns false when the editor is gone and nothing
- * could be put anywhere. A checkbox deleted in the meantime leaves the
- * 태스크 behind, as a deleted checkbox always does (ADR-0012).
- */
-function settle(editor: Editor, key: string, taskId: string | null): boolean {
-  if (editor.isDestroyed) return false;
+const hasNewCheckbox = (node: ProseMirrorNode): boolean =>
+  (node.type.name === "taskItem" && node.attrs.taskId === null) || node.children.some(hasNewCheckbox);
+
+/** The 태스크 whose detail the checkbox at `pos` is in, as the editor shows it. */
+function parentAt(doc: ProseMirrorNode, pos: number): NewTaskValues["parent"] {
+  const at = doc.resolve(pos);
+  for (let depth = at.depth; depth > 0; depth--) {
+    const { type, attrs, firstChild } = at.node(depth);
+    if (type.name !== "taskItem" || !attrs.taskId) continue;
+    return { id: attrs.taskId, title: firstChild?.textContent ?? "", status: attrs.checked ? "done" : "todo" };
+  }
+}
+
+/** Puts the real id of each 태스크 and 노트 in place of its local one. Returns whether there was any. */
+function putNewIds(editor: Editor, names: Names): boolean {
+  if (names.size === 0) return false;
   const { tr } = editor.state;
   tr.doc.descendants((node, pos) => {
-    if (node.type.name === "taskItem" && node.attrs.pendingKey === key) {
-      tr.setNodeMarkup(pos, undefined, {
-        ...node.attrs,
-        pendingKey: null,
-        taskId: taskId ?? node.attrs.taskId,
-        filled: taskId !== null || node.attrs.filled,
-      });
-    }
+    const attr = node.type.name === "taskItem" ? "taskId" : node.type.name === "wikiLink" ? "noteId" : null;
+    const id = attr && node.attrs[attr];
+    if (id && names.has(id)) tr.setNodeMarkup(pos, undefined, { ...node.attrs, [attr]: names.get(id) }, node.marks);
   });
-  if (tr.docChanged) dispatchOwn(editor, tr);
-  return true;
+  if (tr.docChanged) dispatchOwn(editor, tr.setMeta(NEW_IDS, true));
+  return tr.docChanged;
 }

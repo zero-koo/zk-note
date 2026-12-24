@@ -27,7 +27,7 @@ test("( ) 로 쓰고 체크해도 태스크가 되지 않고, 다른 기기에�
   await saved(page);
 
   await expect(page.getByText("태스크 0/1 완료")).toBeVisible();
-  expect(network.mutations.filter((name) => name === "tasks:create")).toHaveLength(1);
+  expect(network.mutations.filter((name) => name === "taskEdits:applyCreate")).toHaveLength(1);
   const other = await onAnotherDevice(browser, user, page);
   await expect(box(other, "여권")).toBeChecked();
   await expect(box(other, "충전기")).not.toBeChecked();

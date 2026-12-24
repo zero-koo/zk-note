@@ -54,7 +54,7 @@ export function UnknownBody({
     },
     [doc],
   );
-  const { isAllShown } = useTaskSync(editor, undefined, { isLocked: true, canCreate: false });
+  const { isAllShown } = useTaskSync(editor, {}, { isLocked: true, canCreate: false });
   const isFilled = useIsFilled(editor, isAllShown);
   // biome-ignore lint/correctness/useExhaustiveDependencies(onFilled): Told once.
   useEffect(() => {
@@ -82,9 +82,7 @@ export function UnknownNote({
 }): ReactElement {
   return (
     <article>
-      {note.deletedAt !== undefined && (
-        <TrashedNotice noteId={note._id} isDailyNote={note.isDailyNote} deletedAt={note.deletedAt} isOld={isOld} />
-      )}
+      {note.deletedAt !== undefined && <TrashedNotice note={note} deletedAt={note.deletedAt} isOld={isOld} />}
       <header className="mb-[28px]">
         <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">
           {noteName(note.title, note.isDailyNote)}

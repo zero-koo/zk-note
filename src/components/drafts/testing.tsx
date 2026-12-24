@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { openDrafts, type Drafts } from "~/lib/drafts/drafts";
 import type { SendEdit } from "~/lib/drafts/outbox";
 import { memoryDraftStorage, type DraftStorage } from "~/lib/drafts/storage";
@@ -7,12 +8,20 @@ import { DraftsContext, WithUnsentEdits } from "./DraftsProvider";
 /** One 사용자's unsent edits, over `storage`. */
 export const testDrafts = (storage: DraftStorage = memoryDraftStorage()): Promise<Drafts> => openDrafts(storage, "user");
 
+/** The id `takingAll` gives what was made as `localId`. */
+export const madeId = <Table extends "notes" | "tasks">(localId: Id<Table>) => `made-of-${localId.slice(6)}` as Id<Table>;
+
 /** A server that takes every edit, but for what `answers` does instead. */
 export const takingAll = (answers: Partial<SendEdit> = {}): SendEdit => ({
   body: async ({ base }) => ({ status: "saved", version: base.version + 1 }),
   title: async () => ({ status: "renamed" }),
   task: async () => ({ status: "applied", isInTrash: false }),
   detail: async () => ({ status: "saved", isInTrash: false }),
+  newNote: async ({ noteId }) => ({ status: "made", noteId: madeId(noteId), without: [] }),
+  newDay: async ({ noteId }) => madeId(noteId),
+  newTask: async ({ taskId }) => ({ status: "made", taskId: madeId(taskId), without: [] }),
+  move: async () => ({ status: "moved" }),
+  trash: async () => ({ status: "moved" }),
   onCopied: () => {},
   ...answers,
 });

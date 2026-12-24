@@ -6,17 +6,20 @@
  * one-per-date rule are tested against convex-test in convex/dailyNotes.test.ts.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { getFunctionName } from "convex/server";
 import React from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useConvex, useQuery } from "convex/react";
 import { DailyNotes, RECENT_DAYS } from "../DailyNotes";
 import { DailyPage } from "~/routes/daily";
+import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
+import type { Drafts } from "~/lib/drafts/drafts";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
-  useMutation: vi.fn(),
+  useConvex: vi.fn(),
 }));
 
 const navigate = vi.fn();
@@ -32,12 +35,17 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const openDaily = vi.fn();
+let drafts: Drafts;
+const showPage = () => render(<DailyPage />, { wrapper: draftsWrapper(drafts) });
 
-beforeEach(() => {
-  vi.mocked(useMutation).mockReturnValue(openDaily as never);
+beforeEach(async () => {
+  vi.mocked(useQuery).mockReturnValue(undefined);
+  drafts = await testDrafts();
+  drafts.outbox.connect(takingAll({ newDay: ({ date }) => openDaily({ date }) }));
 });
 
 afterEach(() => {
+  drafts.outbox.close();
   cleanup();
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -49,7 +57,7 @@ describe("DailyPage", () => {
     vi.setSystemTime(new Date(2026, 11, 13, 23, 30));
     openDaily.mockResolvedValue("n-today");
 
-    render(<DailyPage />);
+    showPage();
 
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({
@@ -58,7 +66,7 @@ describe("DailyPage", () => {
         replace: true,
       }),
     );
-    expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-13", leaveInTrash: true });
+    expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-13" });
   });
 
   it("opens a 노트 already in the list without the server", async () => {
@@ -67,20 +75,35 @@ describe("DailyPage", () => {
     serve(DAYS);
     openDaily.mockReturnValue(new Promise(() => {}));
 
-    render(<DailyPage />);
+    showPage();
 
     await waitFor(() => expect(navigate).toHaveBeenCalledOnce());
     expect(navigate.mock.calls[0][0].params).toEqual({ noteId: "n-1213" });
     expect(openDaily).not.toHaveBeenCalled();
   });
 
-  it("says so when the 노트 cannot be opened", async () => {
-    openDaily.mockRejectedValue(new Error("offline"));
+  it("opens one made on this device with the server out of reach", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 11, 13, 23, 30) });
+    vi.mocked(useConvex).mockReturnValue({
+      connectionState: () => ({ isWebSocketConnected: false }),
+      subscribeToConnectionState: () => () => {},
+    } as never);
+    openDaily.mockReturnValue(new Promise(() => {}));
+    const Drafts = draftsWrapper(drafts);
 
-    render(<DailyPage />);
-
-    expect((await screen.findByRole("alert")).textContent).toContain("열지 못했습니다");
+    render(
+      <ConnectionProvider isConfirmed={false}>
+        <Drafts>
+          <DailyPage />
+        </Drafts>
+      </ConnectionProvider>,
+    );
     expect(navigate).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+    expect(navigate.mock.calls[0][0].params.noteId).toMatch(/^local-/);
+    expect([...drafts.outbox.unsent().made.values()]).toMatchObject([{ kind: "newDay", date: "2026-12-13" }]);
   });
 });
 
