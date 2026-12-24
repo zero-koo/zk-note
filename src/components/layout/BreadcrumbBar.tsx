@@ -20,12 +20,13 @@ import { FOCUS_RING, ICON_BUTTON } from "./ui";
 
 /** `to` is the 태스크, 프로젝트 or 대화 list or the 휴지통 the screen belongs to. The 폴더 of a 노트 is only named. */
 type Parent = { name: string; to?: "/tasks" | "/projects" | "/chat" | "/notes/trash" };
-/** `icon` is the dot of a 프로젝트. */
+/** `icon` is the dot of a 프로젝트. `current` is "" only until it is known. */
 type Crumbs = { parent?: Parent; icon?: ReactElement; current: string };
 
 const TASKS: Parent = { name: "태스크", to: "/tasks" };
 const PROJECTS: Parent = { name: "프로젝트", to: "/projects" };
 const CHATS: Parent = { name: "대화", to: "/chat" };
+const MISSING = "찾을 수 없음";
 
 export function BreadcrumbBar({
   screen,
@@ -175,7 +176,11 @@ function useCrumbs(screen: Screen): Crumbs {
         return { parent: { name: "휴지통", to: "/notes/trash" }, current: noteName(gone.title, gone.isDailyNote) };
       }
       const note = tree?.notes.find((n) => n._id === noteId);
-      if (note === undefined) return { current: "" };
+      if (note === undefined) {
+        const isKnown = tree !== undefined && days !== undefined && trashed !== undefined;
+        // Deleted for good, or older than the lists go.
+        return { current: isKnown ? "노트" : "" };
+      }
       const folder = tree?.folders.find((f) => f._id === note.folderId);
       return { parent: { name: folder?.name ?? "노트" }, current: note.title || NEW_NOTE_TITLE };
     }
@@ -190,18 +195,19 @@ function useCrumbs(screen: Screen): Crumbs {
     case "trash":
       return { parent: TASKS, current: "휴지통" };
     case "task": {
-      if (!task) return { parent: TASKS, current: "" };
+      if (!task) return { parent: TASKS, current: task === null ? MISSING : "" };
       const { number, title } = task.task;
       return { parent: TASKS, current: number === undefined ? title : `#${number} ${title}` };
     }
     case "projects":
       return { current: "프로젝트" };
     case "project": {
-      const project = projects?.find((p) => p._id === screen.projectId);
+      if (projects === undefined) return { parent: PROJECTS, current: "" };
+      const project = projects.find((p) => p._id === screen.projectId);
       return {
         parent: PROJECTS,
         icon: project && <ProjectIcon color={project.color} size={12} />,
-        current: project?.name ?? "",
+        current: project?.name ?? MISSING,
       };
     }
     case "calendar":
@@ -209,7 +215,9 @@ function useCrumbs(screen: Screen): Crumbs {
     case "chats":
       return { current: "대화" };
     case "chat":
-      return { parent: CHATS, current: chat?.chat.title ?? "" };
+      return { parent: CHATS, current: chat === null ? MISSING : (chat?.chat.title ?? "") };
+    case "settings":
+      return { current: "설정" };
     case "other":
       return { current: "ZK-Note" };
   }
