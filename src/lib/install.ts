@@ -36,9 +36,14 @@ function findWay(): InstallWay | null {
   const { userAgent, maxTouchPoints } = navigator;
   // An iPad says it is a Mac.
   if (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) return { kind: "ios" };
-  // On a tablet or an unfolded phone Chrome asks for desktop pages, and says it is a Linux computer.
-  if (/Android/.test(userAgent) || (/Linux/.test(userAgent) && maxTouchPoints > 1)) return { kind: "android" };
+  if (isAndroid()) return { kind: "android" };
   return null;
+}
+
+export function isAndroid(): boolean {
+  const { userAgent, maxTouchPoints } = navigator;
+  // On a tablet or an unfolded phone Chrome asks for desktop pages, and says it is a Linux computer.
+  return /Android/.test(userAgent) || (/Linux/.test(userAgent) && maxTouchPoints > 1);
 }
 
 function setOffer(event: InstallPromptEvent | null): void {

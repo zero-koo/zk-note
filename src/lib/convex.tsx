@@ -23,6 +23,7 @@
 import type { ReactElement, ReactNode } from "react";
 import type { ConvexReactClient } from "convex/react";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
+import { createWebSocketForScreen, reconnectOnReturn } from "./return-to-screen";
 import { SessionClient } from "./session-client";
 import { finishSignOut, followSignOut } from "./sign-out";
 
@@ -38,11 +39,11 @@ let _client: ConvexReactClient | null = null;
 
 function getOrCreateClient(url: string): ConvexReactClient {
   if (_client === null) {
-    if (typeof window !== "undefined") {
-      finishSignOut(url);
-      followSignOut();
-    }
-    _client = new SessionClient(url);
+    if (typeof window === "undefined") return (_client = new SessionClient(url));
+    finishSignOut(url);
+    followSignOut();
+    _client = new SessionClient(url, { webSocketConstructor: createWebSocketForScreen() });
+    reconnectOnReturn(_client);
   }
   return _client;
 }
