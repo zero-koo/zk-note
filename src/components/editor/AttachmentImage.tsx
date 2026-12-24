@@ -32,6 +32,7 @@ export function AttachmentImage({
   const isShown = image.from === "device" || (image.from === "url" && !image.hasFailed);
 
   // Runs again as the connection goes and comes back, for an image not shown by then.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(isShown): A URL that fails while connected is not tried over and over.
   useEffect(() => {
     if (isShown) return;
     let isStale = false;
@@ -44,7 +45,6 @@ export function AttachmentImage({
     return () => {
       isStale = true;
     };
-    // Not `isShown`: a URL that fails while connected is not tried over and over.
   }, [files, _id, url, size, isOffline]);
 
   const local = useLocalUrl(image.from === "device" ? image.blob : null);

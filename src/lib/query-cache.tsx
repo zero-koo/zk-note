@@ -1,7 +1,7 @@
 /**
  * How the app reads queries: every one is cached for the session unless it
  * says why not (ADR-0025). `convex/react`'s own query hooks are off limits
- * elsewhere; `__tests__/query-imports.test.ts` fails on them.
+ * elsewhere; `pnpm lint` fails on them (biome/no-uncached-query.grit).
  *
  * Convex's `useQuery` drops its subscription on unmount, so reopening a screen
  * reloads it from scratch and shows "불러오는 중…". Holding
@@ -22,6 +22,7 @@
  */
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
+// biome-ignore lint/plugin/no-uncached-query: This file is the cache.
 import { useConvex, useQuery as useConvexQuery, type ConvexReactClient, type OptionalRestArgsOrSkip } from "convex/react";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { convexToJson } from "convex/values";
@@ -119,6 +120,7 @@ export function createQueryCache(
         wake(key);
         entry.holders += 1;
       } else {
+        // biome-ignore lint/plugin/no-uncached-query: This is how the cache holds a query.
         const watch = client.watchQuery(query, args);
         const keep = device === null ? () => {} : keepOn(device, client, key, watch);
         entry = { holders: 1, unsubscribe: watch.onUpdate(keep) };
@@ -190,10 +192,11 @@ export function useQueryResult<Q extends Query>(
   const { isConfirmed } = useConnection();
   const held = args[0] === "skip" ? null : (args[0] ?? {});
   const key = held === null ? null : cacheKey(query, held);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(query): `key` stands for it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(held): `key` stands for it, a fresh object each render.
   useEffect(() => {
     if (caches === null || held === null || !isConfirmed) return;
     return caches.cache.hold(query, held);
-    // `key` stands for `query` and `held`, which are fresh objects each render.
   }, [caches, key, isConfirmed]);
 
   const live: FunctionReturnType<Q> | undefined = useConvexQuery(query, ...(isConfirmed ? args : ["skip" as const]));
@@ -204,6 +207,8 @@ export function useQueryResult<Q extends Query>(
   }, [caches, key, isFromDevice]);
   const value = live === undefined ? kept : live;
   const overlay = useContext(OverlayContext);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(query): `key` stands for it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(held): `key` stands for it, a fresh object each render.
   const shown = useMemo(() => overlay(getFunctionName(query), value, held ?? {}), [overlay, key, value]);
   return { value: shown, isFromDevice };
 }
@@ -214,15 +219,15 @@ export function useKeptResults<Q extends Query>(query: Q, on: boolean): Function
   const start = cacheKeyStart(query);
   const overlay = useContext(OverlayContext);
   const kept = useMemo(() => (on && device ? (device.all(start) as FunctionReturnType<Q>[]) : []), [device, start, on]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(query): `start` stands for it.
   return useMemo(() => kept.map((value) => overlay(getFunctionName(query), value, {})), [kept, start, overlay]);
 }
 
 /**
  * The exception to the cache: the subscription closes with the component, and
- * nothing is kept on the device. `_reason` is for the reader of the call, which has to say why.
+ * nothing is kept on the device. `pnpm lint` has each call say why.
  */
 export function useUncachedQuery<Q extends Query>(
-  _reason: string,
   query: Q,
   ...args: OptionalRestArgsOrSkip<Q>
 ): FunctionReturnType<Q> | undefined {
@@ -239,10 +244,7 @@ export function useSearchQuery<R>(
   text: string | null,
 ): R | undefined {
   const opening = useQuery(query, text === "" ? { query: text } : "skip");
-  const typed = useUncachedQuery(
-    "Every key asks a new query that is rarely asked again; held, they would push whole screens out of the cache.",
-    query,
-    text ? { query: text } : "skip",
-  );
+  // biome-ignore lint/plugin/no-uncached-query: Every key asks a new query that is rarely asked again; held, they would push whole screens out of the cache.
+  const typed = useUncachedQuery(query, text ? { query: text } : "skip");
   return text ? typed : opening;
 }

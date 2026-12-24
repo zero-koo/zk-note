@@ -8,7 +8,6 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
-import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { useConnection, useIsEditLocked } from "~/lib/connection";
 import { baseAt, type Base } from "~/lib/drafts/outbox";
