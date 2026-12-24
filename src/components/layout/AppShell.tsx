@@ -158,11 +158,11 @@ function SidebarContents({ action }: { action?: ReactNode }): ReactElement {
         <span className="flex-1 font-bold">ZK-Note</span>
         {action}
       </div>
-      {/* Rows a finger can press are too tall for a tablet on its side to leave the tree any room, so there all of it scrolls. */}
-      <div className="flex min-h-0 flex-1 flex-col pointer-coarse:block pointer-coarse:overflow-y-auto">
+      {/* The tree scrolls in what room is left. Where that is too little, all of it scrolls, as it always does under a finger, whose rows are taller. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pointer-coarse:block">
         <PrimaryNav />
         <DailyNotes />
-        <div className="min-h-0 flex-1">
+        <div className="min-h-[180px] flex-1">
           <Sidebar />
         </div>
       </div>

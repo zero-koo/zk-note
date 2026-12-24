@@ -6,12 +6,13 @@ import type { ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { Icon } from "~/components/layout/icons";
-import { SaidAs } from "~/components/layout/SaidAs";
-import { COUNT, ROW, ROW_SELECTED } from "~/components/layout/ui";
+import { ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { useConnection } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { useOnToday } from "./use-on-today";
 import { countTasks, cutShort } from "../tasks/task-groups";
+import { RemainingCount } from "./RemainingCount";
+import { SidebarProjects } from "./SidebarProjects";
 
 export function PrimaryNav(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
@@ -30,17 +31,9 @@ export function PrimaryNav(): ReactElement {
       <Link to="/tasks" className={ROW} activeProps={{ className: ROW_SELECTED }}>
         <Icon name="checks" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">태스크</span>
-        {remaining !== undefined && remaining > 0 && (
-          <SaidAs className={COUNT} label={`남은 태스크 ${remaining}개${hasMore ? " 이상" : ""}`}>
-            {remaining}
-            {hasMore && "+"}
-          </SaidAs>
-        )}
+        {remaining !== undefined && <RemainingCount count={remaining} hasMore={hasMore} />}
       </Link>
-      <Link to="/projects" className={ROW} activeProps={{ className: ROW_SELECTED }}>
-        <Icon name="hash" className="text-subtle" />
-        <span className="min-w-0 flex-1 truncate">프로젝트</span>
-      </Link>
+      <SidebarProjects />
       <Link to="/calendar" className={ROW} activeProps={{ className: ROW_SELECTED }}>
         <Icon name="calendar" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">캘린더</span>

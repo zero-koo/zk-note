@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** Every 프로젝트 color can be told from what is behind it, light and dark (DESIGN.md 「프로젝트 색」). */
+/** Every 프로젝트 color, and the gray of one without, can be told from what is behind it, light and dark (DESIGN.md 「프로젝트 색」). */
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PROJECT_COLORS } from "../../../../convex/projectColors";
@@ -29,8 +29,8 @@ function contrast(a: string, b: string): number {
 const BEHIND = ["canvas", "sidebar", "surface", "hover", "selected"].map(token);
 
 /** WCAG 1.4.11, for what is not text. */
-it.each(PROJECT_COLORS)("%s stands out 3:1 on every surface", (color) => {
-  token(`project-${color}`).forEach((value, theme) => {
+it.each(["subtle", ...PROJECT_COLORS.map((color) => `project-${color}`)])("%s stands out 3:1 on every surface", (color) => {
+  token(color).forEach((value, theme) => {
     for (const surface of BEHIND) expect(contrast(value, surface[theme])).toBeGreaterThanOrEqual(3);
   });
 });

@@ -28,13 +28,15 @@ test("고른 색이 프로젝트가 보이는 곳마다 나오고, 서버에 닿
     ["/tasks", () => main.getByRole("listitem").getByTitle("이사")],
     [`/tasks/${taskId}`, () => main.getByLabel("프로젝트 바꾸기")],
     [`/tasks/${taskId}`, () => main.getByRole("link", { name: "이사" })],
+    ["/tasks", (page) => page.getByRole("list", { name: "프로젝트 바로가기" }).getByRole("link", { name: "이사" })],
+    [`/projects/${projectId}`, (page) => page.getByRole("navigation", { name: "위치" })],
     ["/calendar", () => main.getByRole("button", { name: /오늘.*태스크 1개/ })],
     ["/calendar", (page) => page.getByRole("list", { name: "이날이 기한인 태스크" }).getByTitle("이사")],
   ];
   const expectEverywhere = async (color: string) => {
     for (const [path, place] of places) {
       if (new URL(page.url()).pathname !== path) await page.goto(path);
-      await expect(place(page).locator(`svg:has(path[d^="M4 9h16"])`), path).toHaveCSS("stroke", color);
+      await expect(place(page).locator("svg[fill=currentColor]"), path).toHaveCSS("fill", color);
     }
   };
   const choose = async (color: string) => {

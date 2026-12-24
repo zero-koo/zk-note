@@ -150,7 +150,7 @@ export function TaskList(): ReactElement {
               onChange={(note) => setFilters((f) => ({ ...f, note }))}
             />
             <FilterChip
-              icon="hash"
+              icon="layers"
               name="프로젝트"
               value={filters.project}
               options={[...projectOptions, { value: "none" as const, label: "프로젝트 없음" }]}
