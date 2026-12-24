@@ -52,6 +52,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `expectNoFaults(page, what, sizes?)` | 지금 화면이 폴드·휴대폰·아이패드 폭에서 옆으로 넘치지 않는지, 누를 것이 44px 이상인지 잰다. `hasTouch`, `isMobile` 을 켠 테스트에서 쓴다 |
 | `watchLoading(page)` | 이 뒤로 여는 페이지에서 옮겨진 것과 화면 낭독기가 듣는 것을 적는다. 늦게 온 글꼴이 글자 폭을 바꾸는 것은 세지 않으려고 글꼴을 막는다. 페이지를 열기 전에 부르고, `shifts(page)` 와 `announced(page)` 로 읽는다 |
 | `untilLoaded(page)` | 불러오는 표시가 모두 사라지고 내용이 그려지기를 기다린다. 지금 보이는 표시의 진하기는 `opacities(page)` |
+| `untilWaitShows(page)` | 불러오는 표시가 나와 눈에 보이기를 기다린다. 표시가 하나도 없으면 통과하지 않는다 |
 | `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
 
 - 시간으로 기다리지 않는다. 아무 일도 없었음을 볼 때만 예외다. 화면이나 `network` 의 기록(`tries`, `connections`, `refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
