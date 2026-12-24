@@ -21,10 +21,6 @@ export type KeptValue = Extract<TaskResult, { status: "kept" }>["value"];
 const isSame = (a: KeptValue, b: KeptValue) =>
   a === b || (typeof a === "object" && typeof b === "object" && isSameCriterion(a, b));
 
-/** Whether `change` leaves the value as it was. */
-export const isNoChange = (change: TaskChange): boolean =>
-  change.kind !== "criterionMove" && isSame(change.from, change.to);
-
 /** Whether `next` was made on what `change`, of the same value, made. */
 export const isMadeOn = (next: TaskChange, change: TaskChange): boolean =>
   next.kind !== "criterionMove" && change.kind !== "criterionMove" && isSame(next.from, change.to);
@@ -32,14 +28,33 @@ export const isMadeOn = (next: TaskChange, change: TaskChange): boolean =>
 /** `next`, made while a view showed what `before` made of the same value, as a change of that. */
 export function onTopOf(before: TaskChange, next: TaskChange): TaskChange {
   if (before.kind === "criterion" && next.kind === "criterion") {
-    return { ...next, from: before.to, to: criterionAfter(before.to, next) };
+    const from = seenAt("to", before, next);
+    return { ...next, from, to: criterionAfter(from, next) };
   }
   return before.kind === "criterionMove" ? next : ({ ...next, from: before.to } as TaskChange);
 }
 
 /** `before` and then `next`, which was made on it, as one change. */
-export const joined = (before: TaskChange, next: TaskChange): TaskChange =>
-  before.kind === "criterionMove" ? next : ({ ...next, from: before.from } as TaskChange);
+export function joined(before: TaskChange, next: TaskChange): TaskChange {
+  if (before.kind === "criterion" && next.kind === "criterion") return { ...next, from: seenAt("from", before, next) };
+  return before.kind === "criterionMove" ? next : ({ ...next, from: before.from } as TaskChange);
+}
+
+type CriterionChange = Extract<TaskChange, { kind: "criterion" }>;
+
+/**
+ * The 완료 조건 at one end of `before`. What `before` left alone, its text or
+ * its check, may have changed elsewhere since, and is as `next` saw it.
+ */
+function seenAt(end: "from" | "to", before: CriterionChange, next: CriterionChange): CriterionValue | null {
+  const { from, to } = before;
+  if (from === null || to === null || next.from === null) return before[end];
+  const own = end === "from" ? from : to;
+  return {
+    text: from.text === to.text ? next.from.text : own.text,
+    done: from.done === to.done ? next.from.done : own.done,
+  };
+}
 
 /** What `change` changes, made on the value the server kept instead. */
 export function madeOver(value: KeptValue, change: TaskChange): TaskChange {

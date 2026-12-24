@@ -34,6 +34,39 @@ export const taskChange = v.union(
 export type TaskChange = Infer<typeof taskChange>;
 type CriterionChange = Pick<Extract<TaskChange, { kind: "criterion" }>, "from" | "to">;
 
+/** Whether `change` leaves the value as it was. */
+export const isNoChange = (change: TaskChange): boolean =>
+  change.kind === "criterion"
+    ? isSameCriterion(change.from, change.to)
+    : change.kind !== "criterionMove" && change.from === change.to;
+
+/** The value `change` would be put over unseen, given elsewhere since it was made. Null when there is none. */
+export function clashWith(
+  task: { title: string; status: Status; dueDate?: string; criteria?: readonly Criterion[] },
+  change: TaskChange,
+): { value: string | CriterionValue | null } | null {
+  switch (change.kind) {
+    case "title":
+      return clashes(task.title, change.from, change.to) ? { value: task.title } : null;
+    case "status": {
+      const { from, to } = change;
+      const isClash = from === null ? isClosed(task.status) !== isClosed(to) : clashes(task.status, from, to);
+      return isClash ? { value: task.status } : null;
+    }
+    case "dueDate": {
+      const current = task.dueDate ?? null;
+      return clashes(current, change.from, change.to) ? { value: current } : null;
+    }
+    case "criterion": {
+      const current = criterionOf(task.criteria ?? [], change.id);
+      return criterionClashes(current, change) ? { value: current } : null;
+    }
+    // The order has nothing to lose.
+    case "criterionMove":
+      return null;
+  }
+}
+
 /** The 완료 조건 `current` once `from` was changed to `to`: what was not changed stays as it is. */
 export function criterionAfter(
   current: CriterionValue | null,
@@ -47,7 +80,7 @@ export function criterionAfter(
 }
 
 /** Whether a 완료 조건 was changed elsewhere in what `from` to `to` changes, to something else. */
-export function criterionClashes(
+function criterionClashes(
   current: CriterionValue | null,
   { from, to }: CriterionChange,
 ): boolean {
@@ -57,19 +90,14 @@ export function criterionClashes(
   return clashes(current.text, from.text, to.text) || clashes(current.done, from.done, to.done);
 }
 
-/** Whether a status is no longer the one it was changed from, nor yet what it was changed to. */
-export function statusClashes(current: Status, { from, to }: { from: Status | null; to: Status }): boolean {
-  return from === null ? isClosed(current) !== isClosed(to) : clashes(current, from, to);
-}
-
-export function clashes<T>(current: T, from: T, to: T): boolean {
+function clashes<T>(current: T, from: T, to: T): boolean {
   return to !== from && current !== from && current !== to;
 }
 
 export const isSameCriterion = (a: CriterionValue | null, b: CriterionValue | null): boolean =>
   a?.text === b?.text && a?.done === b?.done;
 
-export function criterionOf(list: readonly Criterion[], id: string): CriterionValue | null {
+function criterionOf(list: readonly Criterion[], id: string): CriterionValue | null {
   const item = list.find((other) => other.id === id);
   return item ? { text: item.text, done: item.done } : null;
 }

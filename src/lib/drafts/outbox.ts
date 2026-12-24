@@ -21,12 +21,12 @@
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { BodyResult, DetailResult, TaskResult, TitleResult } from "../../../convex/appliedEdits";
 import { BODY_MAX_BYTES, docBytes } from "../../../convex/noteDoc";
-import type { TaskChange } from "../../../convex/taskChange";
+import { isNoChange, type TaskChange } from "../../../convex/taskChange";
 import type { Status } from "../../../convex/taskStatus";
 import { claimLists, LEGACY } from "./lists";
 import { digest, isAnswered, parseEdit, parseLegacyDraft, type StoredEdit } from "./stored";
 import type { DraftStorage } from "./storage";
-import { isMadeOn, isNoChange, joined, madeOver, onTopOf, type KeptValue } from "./task-change";
+import { isMadeOn, joined, madeOver, onTopOf, type KeptValue } from "./task-change";
 import { createDraftWriter } from "./writer";
 
 /** The body version an edit was made on, and the key of the run of edits made on it. */
@@ -230,11 +230,24 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     forgetting.delete(key);
     writer.write(EDIT_PREFIX + key, JSON.stringify({ kind: "edit", key, seq, list, edit, trouble: isAnswered(trouble) ? trouble : null } satisfies StoredEdit));
   };
-  const remove = ({ key }: Entry) => {
-    const at = entries.findIndex((entry) => entry.key === key);
-    if (at === -1) return;
-    entries.splice(at, 1);
-    forgetLater(key);
+  const remove = (entry: Entry) => {
+    takeOut(entry);
+    forgetLater(entry.key);
+  };
+  const takeOut = (entry: Entry) => {
+    const at = entries.indexOf(entry);
+    if (at !== -1) entries.splice(at, 1);
+  };
+  /** `entry` is no longer wanted, nor what it went in place of: none of it may come back when the app opens again. */
+  const cancel = (entry: Entry) => {
+    takeOut(entry);
+    const forgetAll = (key: string) => {
+      for (const [old, next] of [...replacedBy]) if (next === key) forgetAll(old);
+      clearTimeout(forgetting.get(key));
+      replacedBy.delete(key);
+      forget(key);
+    };
+    forgetAll(entry.key);
   };
   const forgetLater = (key: string) => forgetting.set(key, setTimeout(() => forget(key), FORGET_MS));
   const forget = (key: string) => {
@@ -265,6 +278,13 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     };
     entries.push(entry);
     return entry;
+  };
+  /** Put `edit` in the place of `entry`, which had its last word. */
+  const addFor = (entry: Entry, edit: Edit): Entry => {
+    const next = add(edit);
+    replace(entry, next);
+    changed(next);
+    return next;
   };
   /** `entry` changed: it goes out once typing pauses. A 태스크's views have waited for that already. */
   const changed = (entry: Entry) => {
@@ -399,7 +419,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   /**
    * The server did not take `entry`, so what was typed since goes in its
    * place. Had the server taken it in an earlier run after all, that would
-   * make a 충돌 사본, so one found is retried first.
+   * make a 충돌 사본, so one found is retried first. Nothing goes where the
+   * two together change nothing.
    */
   function yieldToFollower(entry: Entry): boolean {
     const next = follower(entry);
@@ -407,7 +428,13 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     if (entry.edit.kind === "title") next.edit = { ...(next.edit as TitleEdit), from: entry.edit.from };
     if (entry.edit.kind === "task") {
       const later = next.edit as ValueEdit;
-      next.edit = { ...later, change: joined(entry.edit.change, later.change) };
+      const change = joined(entry.edit.change, later.change);
+      if (isNoChange(change)) {
+        cancel(entry);
+        cancel(next);
+        return true;
+      }
+      next.edit = { ...later, change };
     }
     Object.assign(next, { failures: entry.failures, due: Math.max(next.due, entry.due) });
     keep(next);
@@ -475,9 +502,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       waiting.edit = { ...edit, base: (waiting.edit as BodyEdit | DetailEdit).base };
       return changed(waiting);
     }
-    const next = add(edit);
-    changed(next);
-    if (isMore && waiting.trouble) replace(waiting, next);
+    if (isMore && waiting.trouble) addFor(waiting, edit);
+    else changed(add(edit));
   }
 
   return {
@@ -499,13 +525,11 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         return;
       }
       edit.change = joined(before, edit.change);
-      if (waiting.isSent) {
-        const next = add(edit);
-        changed(next);
-        replace(waiting, next);
-      } else if (isNoChange(edit.change)) {
-        remove(waiting);
+      if (isNoChange(edit.change)) {
+        cancel(waiting);
         tell();
+      } else if (waiting.isSent) {
+        addFor(waiting, edit);
       } else {
         waiting.edit = edit;
         changed(waiting);
@@ -523,17 +547,15 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         // Still their answer to give, now about this title.
         waiting.edit = { ...edit, to };
         keep(waiting);
-        if (trouble.kind === "titleKept" && trouble.title === to) remove(waiting);
+        if (trouble.kind === "titleKept" && trouble.title === to) cancel(waiting);
         tell();
       } else if (!waiting.isSent) {
         waiting.edit = { ...edit, to };
         if (edit.from !== to) return changed(waiting);
-        remove(waiting);
+        cancel(waiting);
         tell();
       } else if (trouble) {
-        const next = add({ ...edit, to });
-        changed(next);
-        replace(waiting, next);
+        addFor(waiting, { ...edit, to });
       } else {
         changed(add({ kind: "title", noteId, from: edit.to, to }));
       }
@@ -563,22 +585,16 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       if (!entry) return;
       const { edit, trouble } = entry;
       if (edit.kind === "title" && trouble?.kind === "titleKept") {
-        remove(entry);
-        const next = add({ ...edit, from: trouble.title });
-        changed(next);
-        next.due = 0;
+        addFor(entry, { ...edit, from: trouble.title }).due = 0;
         pump();
       } else if (edit.kind === "task" && trouble?.kind === "taskKept") {
-        remove(entry);
-        const change = madeOver(trouble.value, edit.change);
-        if (isNoChange(change)) tell();
-        else changed(add({ ...edit, change }));
+        addFor(entry, { ...edit, change: madeOver(trouble.value, edit.change) });
       }
     },
     drop(key) {
       const entry = entries.find((other) => other.key === key);
       if (!entry) return;
-      remove(entry);
+      cancel(entry);
       if (entry.edit.kind === "body") {
         for (const watcher of watchers.get(entry.edit.noteId) ?? []) watcher.onDropped(entry.edit.base.saveKey);
       }
@@ -642,7 +658,7 @@ const isOfNote = (edit: Edit): edit is NoteEdit => edit.kind === "body" || edit.
 const isOf = (noteId: Id<"notes">, edit: Edit) => isOfNote(edit) && edit.noteId === noteId;
 
 /** What an edit is of: the one text or value it changes. */
-export function slotOf(edit: Edit): string {
+function slotOf(edit: Edit): string {
   if (edit.kind !== "task") return `${edit.kind} ${isOfNote(edit) ? edit.noteId : edit.taskId}`;
   const { change } = edit;
   return `task ${edit.taskId} ${change.kind}${"id" in change ? ` ${change.id}` : ""}`;

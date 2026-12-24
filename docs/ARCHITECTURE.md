@@ -268,7 +268,10 @@ useMutation("tasks:create") 호출
 체크박스 클릭 (어디서든: 노트 뷰 / 태스크 뷰)
     │
     ▼
-useMutation("tasks:updateStatus", { taskId, status: "done" })
+useTaskEdits().toggle(task) → 보낼 편집(outbox)에 담고 화면은 바로 바뀜 (ADR-0026)
+    │
+    ▼
+useMutation("taskEdits:apply", { key, taskId, change })
     │
     ▼
 Convex DB 업데이트

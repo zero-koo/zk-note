@@ -97,6 +97,16 @@ describe("an unsent change of a 태스크", () => {
     }
   });
 
+  it("of one in the 휴지통 puts it in no 캘린더", () => {
+    const range = { from: "2026-12-01", to: "2026-12-31" };
+    const edit = {
+      ...{ kind: "task", taskId: "t1" as Id<"tasks">, seen: { ...seen, isInTrash: true } } as const,
+      change: { kind: "dueDate", from: null, to: "2026-12-24" } as const,
+    };
+    const month = { dailyNotes: [], tasks: [] };
+    expect(overlayOf({ titles: new Map(), taskChanges: [edit] })("calendar:range", month, range)).toEqual(month);
+  });
+
   it("of an app that only knew closed or not leaves a status that says the same", () => {
     const canceled = [task({ status: "canceled" })];
     expect(show("tasks:list", canceled, [{ kind: "status", from: null, to: "done" }])).toEqual(canceled);

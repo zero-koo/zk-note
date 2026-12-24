@@ -1,7 +1,7 @@
 /**
  * One 태스크 on its own page (issue #71, ADR-0018, DESIGN.md 「태스크 화면」):
  * its title and status, the properties that make it a project's issue
- * (프로젝트, 종류, 상위, 선행 작업, 링크), its 완료 조건, its 하위 태스크, its
+ * (기한, 프로젝트, 종류, 상위, 선행 작업, 링크), its 완료 조건, its 하위 태스크, its
  * detail, and its 타임라인 of comments and status changes.
  */
 import { useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";

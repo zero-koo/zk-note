@@ -5,6 +5,7 @@
 
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { TaskChange } from "../../../convex/taskChange";
+import { STATUSES } from "../../../convex/taskStatus";
 import { NEW_NOTE_TITLE } from "../note-title";
 import type { Answered, Base, Edit, SeenTask, Trouble } from "./outbox";
 
@@ -21,6 +22,7 @@ type Raw = Record<string, unknown>;
 
 const isText = (value: unknown): value is string => typeof value === "string";
 const isTextOrNull = (value: unknown) => value === null || isText(value);
+const isStatusOrNull = (value: unknown) => value === null || (STATUSES as readonly unknown[]).includes(value);
 const asObject = (value: unknown): Raw => (typeof value === "object" && value !== null ? (value as Raw) : {});
 
 function parseObject(value: string): Raw {
@@ -66,15 +68,16 @@ function isEdit(edit: Raw): boolean {
 }
 
 const isSeen = ({ title, status, isInTrash }: Raw) =>
-  isText(title) && isTextOrNull(status) && typeof isInTrash === "boolean";
+  isText(title) && isStatusOrNull(status) && typeof isInTrash === "boolean";
 
 const isCriterion = (value: unknown) => isText(asObject(value).text) && typeof asObject(value).done === "boolean";
 
 function isChange({ kind, from, to, id, beforeId }: Raw): boolean {
   switch (kind as TaskChange["kind"]) {
     case "title":
-    case "status":
       return isTextOrNull(from) && isText(to);
+    case "status":
+      return isStatusOrNull(from) && to !== null && isStatusOrNull(to);
     case "dueDate":
       return isTextOrNull(from) && isTextOrNull(to);
     case "criterion":

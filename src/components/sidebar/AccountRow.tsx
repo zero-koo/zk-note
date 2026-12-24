@@ -34,7 +34,7 @@ export function AccountRow(): ReactElement {
   const convex = useConvex();
   const [asking, setAsking] = useState(false);
 
-  // Convex holds what is not a draft: a new 태스크, a status, a comment.
+  // Convex holds what does not go through the outbox: a new 태스크, a comment.
   const hasUnsent = () => drafts.outbox.hasUnsent() || hasUnsentEdits(convex);
   const isConnected = () => convex.connectionState().isWebSocketConnected;
 

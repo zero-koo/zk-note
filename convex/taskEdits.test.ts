@@ -57,6 +57,16 @@ describe("a change of a title, status or 기한", () => {
     expect(await task()).toMatchObject({ title: "먼저", status: "in_progress", dueDate: "2026-12-31" });
   });
 
+  it("that changes nothing leaves what was given elsewhere", async () => {
+    const { asMe, taskId, apply, task } = await setup();
+    await asMe.mutation(api.tasks.update, { taskId, title: "먼저", dueDate: "2026-12-31" });
+    await asMe.mutation(api.tasks.updateStatus, { taskId, status: "in_progress" });
+    expect(await apply({ kind: "title", from: "장보기", to: "장보기" })).toEqual(applied);
+    expect(await apply({ kind: "status", from: "todo", to: "todo" })).toEqual(applied);
+    expect(await apply({ kind: "dueDate", from: "2026-12-24", to: "2026-12-24" })).toEqual(applied);
+    expect(await task()).toMatchObject({ title: "먼저", status: "in_progress", dueDate: "2026-12-31" });
+  });
+
   it("is no clash when elsewhere it was changed to the same", async () => {
     const { asMe, taskId, apply, task } = await setup();
     const original = await asMe.mutation(api.tasks.create, { title: "원본" });

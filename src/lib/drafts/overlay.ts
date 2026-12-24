@@ -85,8 +85,9 @@ const OVERLAYS = new Map([
   })),
   lay(api.calendar.range, ({ dailyNotes, tasks }, unsent, { from, to }) => {
     const known = new Set<string>(tasks.map(byId));
-    const joining = unsent.taskChanges.flatMap(({ taskId, seen: { title, status }, change }) => {
-      if (change.kind !== "dueDate" || change.to === null || status === null || known.has(taskId)) return [];
+    const joining = unsent.taskChanges.flatMap(({ taskId, seen: { title, status, isInTrash }, change }) => {
+      if (change.kind !== "dueDate" || change.to === null || status === null) return [];
+      if (isInTrash || known.has(taskId)) return [];
       known.add(taskId);
       return [{ _id: taskId, title, status, dueDate: change.to }];
     });

@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { DetailResult, TaskResult } from "../../../../convex/appliedEdits";
-import { criterionClashes, criterionOf, statusClashes, clashes, type TaskChange } from "../../../../convex/taskChange";
+import { clashWith, isNoChange, type TaskChange } from "../../../../convex/taskChange";
 import type { Criterion } from "../../../../convex/criterion";
 import type { Status } from "../../../../convex/taskStatus";
 import { baseAt, FORGET_MS, openOutbox, RETRY_MS, type Outbox, type SeenTask, type SendEdit } from "../outbox";
@@ -33,24 +33,6 @@ function fakeServer() {
     if (!applied.has(key)) applied.set(key, apply());
     return applied.get(key) as R;
   };
-  const kept = (task: Task, change: TaskChange): TaskResult | null => {
-    switch (change.kind) {
-      case "title":
-        return task.title === change.to || task.title === change.from ? null : { status: "kept", value: task.title };
-      case "status":
-        return statusClashes(task.status, change) ? { status: "kept", value: task.status } : null;
-      case "dueDate": {
-        const current = task.dueDate ?? null;
-        return clashes(current, change.from, change.to) ? { status: "kept", value: current } : null;
-      }
-      case "criterion": {
-        const current = criterionOf(task.criteria, change.id);
-        return criterionClashes(current, change) ? { status: "kept", value: current } : null;
-      }
-      case "criterionMove":
-        return null;
-    }
-  };
   const server = {
     task: {
       ...{ title: "장보기", status: "todo", criteria: [], detail: "처음", detailVersion: 3, isInTrash: false },
@@ -64,9 +46,9 @@ function fakeServer() {
       return once(key, () => {
         const { task } = server;
         if (task === null) return { status: "gone" };
-        const refused = kept(task, change);
-        if (refused) return refused;
-        server.task = withChange(task, change);
+        const clash = isNoChange(change) ? null : clashWith(task, change);
+        if (clash) return { status: "kept", value: clash.value };
+        if (!isNoChange(change)) server.task = withChange(task, change);
         return { status: "applied", isInTrash: task.isInTrash };
       });
     },
@@ -191,6 +173,15 @@ describe("a 태스크 edited offline", () => {
     expect(outbox.taskChanges().map(({ change }) => change)).toEqual([{ kind: "status", from: "todo", to: "done" }]);
   });
 
+  it("changed back is gone at once, and does not return when the app closes", async () => {
+    const outbox = await open();
+    change(outbox, { kind: "status", from: "todo", to: "done" });
+    change(outbox, { kind: "status", from: "done", to: "todo" });
+    outbox.close();
+    await passes();
+    expect((await open()).hasUnsent()).toBe(false);
+  });
+
   it("goes on from what is on its way, which is never changed", async () => {
     const outbox = await open();
     let answer = () => {};
@@ -245,6 +236,25 @@ describe("a value given elsewhere first", () => {
     await passes();
     expect(server.task?.dueDate).toBe("2026-12-24");
     expect(outbox.hasUnsent()).toBe(false);
+  });
+
+  it.each<[TaskChange, TaskChange, Partial<Task>]>([
+    [{ kind: "title", from: "장보기", to: "마트" }, { kind: "title", from: "마트", to: "장보기" }, { title: "다른 제목" }],
+    [{ kind: "status", from: "todo", to: "done" }, { kind: "status", from: "done", to: "todo" }, { status: "in_progress" }],
+    [{ kind: "dueDate", from: null, to: "2026-12-24" }, { kind: "dueDate", from: "2026-12-24", to: null }, { dueDate: "2026-12-31" }],
+  ])("stays, and nothing is asked, when the 사용자 changed theirs back after it was sent", async (there, back, elsewhere) => {
+    const first = await open();
+    change(first, there);
+    const again = await restart(first);
+    change(again, back);
+    Object.assign(server.task!, elsewhere);
+    again.connect(answering());
+    await passes();
+    expect(server.task).toMatchObject(elsewhere);
+    expect(again.hasUnsent()).toBe(false);
+    again.close();
+    await passes();
+    expect((await open()).hasUnsent()).toBe(false);
   });
 
   it("is not in the way of a new edit made over it", async () => {
@@ -323,6 +333,17 @@ describe("완료 조건 changed on two devices", () => {
     expect(server.task!.criteria.at(-1)).toEqual({ id: "c2", text: "빵", done: true });
   });
 
+  it("take the check of another device as the 사용자 saw it, though their text is not sent yet", async () => {
+    const outbox = await open();
+    change(outbox, { kind: "criterion", id: "c1", from: text("우유"), to: text("우유 두 통") });
+    server.task!.criteria[0].done = true;
+    change(outbox, { kind: "criterion", id: "c1", from: text("우유 두 통", true), to: text("우유 두 통") });
+    outbox.connect(answering());
+    await passes();
+    expect(server.task!.criteria[0]).toEqual({ id: "c1", text: "우유 두 통", done: false });
+    expect(outbox.issues()).toEqual([]);
+  });
+
   it("keep the order they were moved in, one after the other", async () => {
     const outbox = await open();
     change(outbox, { kind: "criterion", id: "c3", from: null, to: text("잼") });
@@ -382,6 +403,18 @@ describe("a 태스크 deleted elsewhere", () => {
     expect((await restart(outbox)).issues()).toHaveLength(1);
   });
 
+  it("can be told no more, and is not after a restart", async () => {
+    const outbox = await open();
+    change(outbox, { kind: "title", from: "장보기", to: "마트" });
+    server.task!.isInTrash = true;
+    outbox.connect(answering());
+    await passes();
+    outbox.drop(outbox.issues()[0].key);
+    outbox.close();
+    await passes();
+    expect((await open()).issues()).toEqual([]);
+  });
+
   it("is not told of when it was edited in the 휴지통", async () => {
     const outbox = await open();
     server.task!.isInTrash = true;
@@ -410,12 +443,12 @@ describe("a 태스크 deleted elsewhere", () => {
   });
 });
 
-describe("a draft kept by an app from before zk-note#19 (ADR-0015)", () => {
+describe("what another version of the app left (ADR-0015)", () => {
   const DETAIL = { detail: "옛 앱의 상세", baseVersion: 3, saveKey: "d1" };
   const leave = (fields: object) =>
     storage.put("u1", "task-t1", JSON.stringify({ kind: "task", taskId: TASK, ...fields }));
 
-  it("is moved here whole, and asks where the 태스크 differs", async () => {
+  it("a draft is moved here whole, and asks where the 태스크 differs", async () => {
     await leave({ title: "옛 앱의 제목", done: true, detail: DETAIL });
     const outbox = await open();
     await passes();
@@ -467,6 +500,13 @@ describe("a draft kept by an app from before zk-note#19 (ADR-0015)", () => {
     await passes();
     expect(server.task).toMatchObject({ detail: "옛 앱의 상세", detailVersion: 4 });
     expect(again.issues()).toHaveLength(2);
+  });
+
+  it("an edit of a status this app does not know stays on disk, unsent", async () => {
+    const edit = { kind: "task", taskId: TASK, seen: SEEN, change: { kind: "status", from: "todo", to: "someday" } };
+    await storage.put("u1", "edit-k1", JSON.stringify({ kind: "edit", key: "k1", seq: 1, list: "gone", trouble: null, edit }));
+    expect((await open()).hasUnsent()).toBe(false);
+    expect(storage.rows.size).toBe(1);
   });
 
   it("is left where it is when it cannot be read", async () => {

@@ -18,8 +18,9 @@
  *   - Each of title, done-ness and detail goes the way it changed: a copy edited here
  *     since the last plan is sent to the 태스크 and shown in every copy; a
  *     태스크 changed elsewhere is shown in every copy. When both changed, the
- *     edit here wins — it is the line being typed in — though the backend puts
- *     a detail edited on an older version in a 충돌 사본 instead (ADR-0026).
+ *     edit here wins — it is the line being typed in — though the backend keeps
+ *     what was saved first: a detail then goes into a 충돌 사본, and a title or
+ *     status waits in 「확인할 것」 (ADR-0026).
  *     A copy not filled yet has nothing of its own to send: it shows the 태스크.
  *   - A 태스크 in the 휴지통 (ADR-0017) always wins and is sent nothing, so
  *     what is typed into its checkbox goes back and never makes a 태스크.

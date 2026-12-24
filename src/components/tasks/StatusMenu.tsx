@@ -1,7 +1,7 @@
 /**
  * Setting a 태스크's status from a menu (issue #69): the box of each of the
- * six statuses (ADR-0018), the choices every status menu shows, and the one
- * way they reach the 태스크. 안 하기로 함 from a menu closes it as
+ * six statuses (ADR-0018), and the choices every status menu shows. They reach
+ * the 태스크 through `useTaskEdits`. 안 하기로 함 from a menu closes it as
  * not_planned; the 태스크 page alone also closes one as a 중복. Each checkbox is a view of its 태스크 (ADR-0012), so
  * a status set here shows in every 노트, the 태스크 목록 and the right panel.
  */

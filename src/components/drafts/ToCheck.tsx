@@ -18,7 +18,7 @@ import type { Edit, Issue, Trouble } from "~/lib/drafts/outbox";
 import type { KeptValue } from "~/lib/drafts/task-change";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { Icon } from "../layout/icons";
-import { BUTTON, COUNT, ROW } from "../layout/ui";
+import { BUTTON, COUNT, FOCUS_RING, ROW } from "../layout/ui";
 import { STATUS_LABEL } from "../tasks/labels";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import { useDrafts, useOutbox } from "./DraftsProvider";
@@ -45,7 +45,7 @@ export function ToCheckNotice(): ReactElement {
       {(count, open) => (
         <NoticeLine>
           확인할 편집이 {count}개 있습니다.{" "}
-          <button type="button" onClick={open} className="underline hover:text-foreground">
+          <button type="button" onClick={open} className={`rounded-sm underline hover:text-foreground ${FOCUS_RING}`}>
             확인할 것 열기
           </button>
         </NoticeLine>
@@ -150,13 +150,15 @@ const REASON: Record<Trouble["kind"], string> = {
   failed: "저장하지 못했습니다. 이 기기에는 남아 있습니다. 다시 고치거나 앱을 다시 켜면 다시 보냅니다.",
 };
 
+const TARGET_LINK = `rounded-sm hover:underline ${FOCUS_RING}`;
+
 function TargetLink({ edit, children }: { edit: Edit; children: ReactNode }): ReactElement {
   return edit.kind === "body" || edit.kind === "title" ? (
-    <Link to="/notes/$noteId" params={{ noteId: edit.noteId }} className="hover:underline">
+    <Link to="/notes/$noteId" params={{ noteId: edit.noteId }} className={TARGET_LINK}>
       {children}
     </Link>
   ) : (
-    <Link to="/tasks/$taskId" params={{ taskId: edit.taskId }} className="hover:underline">
+    <Link to="/tasks/$taskId" params={{ taskId: edit.taskId }} className={TARGET_LINK}>
       {children}
     </Link>
   );

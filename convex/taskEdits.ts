@@ -18,11 +18,9 @@ import { saveConflictCopy } from "./notes";
 import { findOwned, ownerMutation, type OwnerMutationCtx } from "./owner";
 import {
   changeCriterion,
-  clashes,
-  criterionClashes,
-  criterionOf,
+  clashWith,
+  isNoChange,
   reorderCriteria,
-  statusClashes,
   taskChange,
   type TaskChange,
 } from "./taskChange";
@@ -38,39 +36,33 @@ export const apply = ownerMutation({
     }),
 });
 
-type Kept = Extract<TaskResult, { status: "kept" }>;
-
 /** Carry `change` out, or answer with the value it would be put over. */
-async function changeTask(ctx: OwnerMutationCtx, task: Doc<"tasks">, change: TaskChange): Promise<Kept | null> {
+async function changeTask(
+  ctx: OwnerMutationCtx,
+  task: Doc<"tasks">,
+  asked: TaskChange,
+): Promise<Extract<TaskResult, { status: "kept" }> | null> {
+  const change =
+    asked.kind === "criterion" && asked.to !== null
+      ? { ...asked, to: { ...asked.to, text: criterionText(asked.to.text) } }
+      : asked;
+  if (isNoChange(change)) return null;
+  const clash = clashWith(task, change);
+  if (clash !== null) return { status: "kept", value: clash.value };
   switch (change.kind) {
-    case "title": {
-      const { from, to } = change;
-      if (task.title === to) return null;
-      if (task.title !== from) return { status: "kept", value: task.title };
-      await updateTask(ctx, task, { title: to });
+    case "title":
+      if (task.title !== change.to) await updateTask(ctx, task, { title: change.to });
       return null;
-    }
-    case "status": {
-      const { from, to } = change;
-      if (statusClashes(task.status, change)) return { status: "kept", value: task.status };
-      if (from !== null && task.status !== to) await setStatus(ctx, task, { status: to });
+    case "status":
+      // An app that did not note `from` knew no more than closed or not, which is as it wanted.
+      if (change.from !== null && task.status !== change.to) await setStatus(ctx, task, { status: change.to });
       return null;
-    }
-    case "dueDate": {
-      const { from, to } = change;
-      const current = task.dueDate ?? null;
-      if (current === to) return null;
-      if (clashes(current, from, to)) return { status: "kept", value: current };
-      await updateTask(ctx, task, { dueDate: to });
+    case "dueDate":
+      if ((task.dueDate ?? null) !== change.to) await updateTask(ctx, task, { dueDate: change.to });
       return null;
-    }
-    case "criterion": {
-      const to = change.to && { ...change.to, text: criterionText(change.to.text) };
-      const current = criterionOf(task.criteria ?? [], change.id);
-      if (criterionClashes(current, { from: change.from, to })) return { status: "kept", value: current };
-      await changeCriteria(ctx, task._id, (list) => changeCriterion(list, { ...change, to }));
+    case "criterion":
+      await changeCriteria(ctx, task._id, (list) => changeCriterion(list, change));
       return null;
-    }
     case "criterionMove":
       await changeCriteria(ctx, task._id, (list) => reorderCriteria(list, change));
       return null;
