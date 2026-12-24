@@ -41,6 +41,8 @@
 - `pnpm dev` 는 워커를 등록하지 않는다. `pnpm start`(vite preview)에서도 워커가 설치되지 않는다. `/` 에 다른 주소로 가라고
   답하기 때문이다. 워커까지 보려면 `e2e/host.ts` 의 `Host` 로 연다.
 - 시험은 `e2e/pwa.spec.ts` 다. `Host` 가 빌드를 Vercel 처럼 내보내고 새 버전 배포를 흉내 낸다.
+- Chrome 의 설치 판정은 e2e 의 가벼운 Chromium 이 답하지 않는다. 매니페스트를 고치면 개발자 도구 Application › Manifest 의
+  Installability 에서 본다.
 - 새 입력 칸의 글이 보내기 전까지 어디에도 남지 않으면 `LOST_ON_RELOAD` 를 편다.
 
 ## 로그인

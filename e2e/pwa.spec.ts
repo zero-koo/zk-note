@@ -1,11 +1,11 @@
 /** The app as installed (ADR-0031): it opens with no network at all, and moves to a new version when told to. */
 
 import type { Page } from "@playwright/test";
-import { unsent, untilKept } from "./device-cache";
+import { drafts, untilKept } from "./device-cache";
 import { expect, test as base } from "./fixtures";
 import { Host } from "./host";
 import { localStack } from "./local-stack";
-import { body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
+import { ask, body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
 import { accountRow, loginButton, signIn } from "./sign-in";
 
 const test = base.extend<{ host: Host }>({
@@ -50,7 +50,7 @@ test.describe("네트워크가 전혀 없을 때", () => {
     await saved(page);
     await untilKept(page, "notes:getBody", "연결된 동안 쓴 글");
     // An edit stays on disk a moment after it is answered.
-    await expect.poll(() => unsent(page)).toEqual([]);
+    await expect.poll(() => drafts(page)).toEqual([]);
     const url = page.url();
     await page.close();
     await network.goOffline();
@@ -60,7 +60,7 @@ test.describe("네트워크가 전혀 없을 때", () => {
     await expect(body(reopened)).toHaveText("연결된 동안 쓴 글");
     await write(reopened, ", 비행기에서 쓴 글");
     await expect(reopened.getByText("이 기기에 저장됨 — 연결되면 보냅니다")).toBeVisible();
-    await expect.poll(async () => (await unsent(reopened)).join()).toContain("비행기에서 쓴 글");
+    await expect.poll(async () => JSON.stringify(await drafts(reopened))).toContain("비행기에서 쓴 글");
     await reopened.reload();
     await untilWritable(reopened);
     await expect(body(reopened)).toHaveText("연결된 동안 쓴 글, 비행기에서 쓴 글");
@@ -69,6 +69,29 @@ test.describe("네트워크가 전혀 없을 때", () => {
     await saved(reopened);
     const other = await onAnotherDevice(browser, user, reopened);
     await expect(body(other)).toHaveText("연결된 동안 쓴 글, 비행기에서 쓴 글");
+  });
+
+  test("태스크도 앱을 새로 켜서 고치고, 다시 연결되면 저장된다", async ({ context, page, network }) => {
+    const taskId = await ask(page, "mutation", "tasks:create", { title: "장보기" });
+    await page.goto(`/tasks/${taskId as string}`);
+    const title = (page: Page) => page.getByLabel("태스크 제목");
+    await expect(title(page)).toHaveValue("장보기");
+    await untilKept(page, "tasks:get", "장보기");
+    const url = page.url();
+    await page.close();
+    await network.goOffline();
+
+    const reopened = await context.newPage();
+    await reopened.goto(url);
+    await title(reopened).fill("비행기에서 고친 제목");
+    await title(reopened).press("Enter");
+    await expect.poll(async () => JSON.stringify(await drafts(reopened))).toContain("비행기에서 고친 제목");
+    await reopened.reload();
+    await expect(title(reopened)).toHaveValue("비행기에서 고친 제목");
+
+    await network.goOnline();
+    await expect.poll(() => drafts(reopened)).toEqual([]);
+    expect(await ask(reopened, "query", "tasks:get", { taskId })).toMatchObject({ task: { title: "비행기에서 고친 제목" } });
   });
 
   test("열어 보지 않은 화면과 글꼴도 있다", async ({ context, page, user, network }) => {
@@ -275,16 +298,6 @@ test.describe("서비스 워커가 없는 브라우저에서 새 버전이 배�
     await expect(page.getByRole("button", { name: "다음 달" })).toBeVisible();
     expect(await versionOf(page)).toBe("v2");
   });
-});
-
-test("Chrome 이 설치할 수 있는 앱으로 본다", async ({ network: _, page }) => {
-  await page.goto("/");
-  const chrome = await page.context().newCDPSession(page);
-  const { errors } = await chrome.send("Page.getAppManifest");
-  expect(errors).toEqual([]);
-  // Playwright's pages are incognito, where nothing can be installed.
-  const { installabilityErrors } = await chrome.send("Page.getInstallabilityErrors");
-  expect(installabilityErrors.map(({ errorId }) => errorId).filter((id) => id !== "in-incognito")).toEqual([]);
 });
 
 test("브라우저가 설치를 권하면 앱 안의 버튼이 그 창을 연다", async ({ network: _, page, user }) => {
