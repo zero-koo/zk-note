@@ -47,6 +47,11 @@ const RICH = [
 ].join("");
 
 describe("본문 JSON 저장과 다시 열기", () => {
+  it("keeps headings of every level, those no menu makes too", () => {
+    const headings = [1, 2, 3, 4, 5, 6].map((level) => `<h${level}>제목</h${level}>`).join("");
+    expect(saveAndReopen(open(headings)).getHTML()).toContain(headings);
+  });
+
   it("opens a saved 노트 as the same document: 서식, 표, 이미지, 노트 링크, 체크박스", () => {
     const editor = open(RICH);
 

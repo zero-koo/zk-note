@@ -11,7 +11,7 @@ import { toNotes } from "./tabs";
 const title = (page: Page) => page.getByLabel("노트 제목");
 const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
 const inTree = (page: Page, name: string) =>
-  page.getByRole("list", { name: "노트와 폴더" }).getByRole("link", { name, exact: true });
+  page.getByRole("list", { name: "노트 목록" }).getByRole("link", { name, exact: true });
 const today = (page: Page) => page.getByRole("link", { name: "오늘", exact: true });
 /** How far down the 노트 is scrolled. */
 const scrolled = (page: Page) =>
@@ -109,7 +109,7 @@ test("검색으로 노트를 열면 본문 끝에, 태스크의 줄로 열면 �
   await signIn(page, user);
   await leaveNote(page, "장보기", "[ ] 두부");
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByPlaceholder("노트·태스크 검색").fill("장보기");
+  await page.getByPlaceholder("노트·태스크·태그 검색").fill("장보기");
   await page.getByRole("option", { name: "장보기" }).click();
   await expect(title(page)).toHaveValue("장보기");
   await expect(body(page)).toBeFocused();
@@ -117,7 +117,7 @@ test("검색으로 노트를 열면 본문 끝에, 태스크의 줄로 열면 �
   await today(page).click();
   await expect(title(page)).not.toHaveValue("장보기");
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByPlaceholder("노트·태스크 검색").fill("두부");
+  await page.getByPlaceholder("노트·태스크·태그 검색").fill("두부");
   await page.getByRole("option", { name: "두부" }).last().click();
   await expect(page).toHaveURL(/#task-/);
   await expect(title(page)).toHaveValue("장보기");
@@ -155,7 +155,7 @@ test("노트가 풀리기 전에 다른 칸을 쓰거나 창을 열면 그대로
   await page.reload();
   await expect(body(page)).toHaveAttribute("contenteditable", "false");
   await page.keyboard.press("ControlOrMeta+k");
-  const search = page.getByPlaceholder("노트·태스크 검색");
+  const search = page.getByPlaceholder("노트·태스크·태그 검색");
   await expect(search).toBeFocused();
   await page.keyboard.type("찾는 말");
   await untilWritable(page);

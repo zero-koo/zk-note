@@ -82,8 +82,6 @@ describe("the editor's own", () => {
       ...["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
       // The same undo and redo on a Russian keyboard.
       ...["Mod-я", "Shift-Mod-я"],
-      // The editor makes headings the app has no other way to.
-      ...["Mod-Alt-4", "Mod-Alt-5", "Mod-Alt-6"],
     ].map(inOrder),
   );
   const bound = () => {

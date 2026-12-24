@@ -30,16 +30,19 @@ import type { CopyReason, Outbox, SendEdit } from "~/lib/drafts/outbox";
 import { overlayOf } from "~/lib/drafts/overlay";
 import { refusingDraftStorage } from "~/lib/drafts/storage";
 import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files";
-import { untilUnsentOnDisk } from "~/lib/chat-place";
+import { forgetLost, isAttaching, untilAttached, watchLostFiles, type LostFile } from "~/lib/attaching";
 import { useConnection } from "~/lib/connection";
 import { OverlayContext, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
 import { keepStorage } from "~/lib/keep-storage";
+import { untilOnDisk } from "~/lib/kept-at-once";
 import { writeTyped } from "~/lib/leaving";
 import { hasUnsubmitted } from "~/lib/reload";
 import { useKeptMutation } from "~/lib/session-client";
 import { uploadFile } from "~/lib/upload-file";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { BootLoading } from "../layout/loading";
+import { PutLeftFilesIn } from "./PutLeftFilesIn";
+import { StayingNotice } from "./StayingNotice";
 
 export const DraftsContext = createContext<Drafts | null>(null);
 
@@ -148,6 +151,7 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
       });
     return () => {
       isOver = true;
+      opened?.leftFiles.close();
       opened?.outbox.close();
     };
   }, [platform, userId]);
@@ -162,7 +166,11 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
   return (
     <DraftsContext.Provider value={drafts}>
       <UnsentNotice />
-      <WithUnsentEdits>{children}</WithUnsentEdits>
+      <WithUnsentEdits>
+        {children}
+        <PutLeftFilesIn />
+      </WithUnsentEdits>
+      <LostFilesNotice />
       {copies.length > 0 && <CopyNotice copies={copies} onDismiss={() => setCopies([])} />}
     </DraftsContext.Provider>
   );
@@ -216,7 +224,7 @@ function UnsentNotice(): ReactElement {
 
   // Edits on this device go out the next time the app opens here. Closing is
   // held up where they can go out now, and where they are not on the device,
-  // as is text only submitting would save.
+  // as are a file on its way into a 노트 and text only submitting would save.
   useEffect(() => {
     const leave = () => {
       writeTyped();
@@ -225,7 +233,8 @@ function UnsentNotice(): ReactElement {
     };
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       leave();
-      if (outbox.isAtRisk() || (outbox.isSending() && !isOffline) || hasUnsubmitted()) event.preventDefault();
+      const isHeldUp = outbox.isAtRisk() || (outbox.isSending() && !isOffline) || isAttaching() || hasUnsubmitted();
+      if (isHeldUp) event.preventDefault();
     };
     // A phone may end a page out of sight without another word.
     const onVisibilityChange = () => {
@@ -246,7 +255,8 @@ function UnsentNotice(): ReactElement {
     () =>
       platform.onQuit(async () => {
         writeTyped();
-        await Promise.all([outbox.untilKept(), untilUnsentOnDisk()]);
+        await untilAttached();
+        await Promise.all([outbox.untilKept(), untilOnDisk()]);
       }),
     [platform, outbox],
   );
@@ -274,7 +284,7 @@ function CopyNotice({ copies, onDismiss }: { copies: Copy[]; onDismiss: () => vo
   const targets = useQuery(api.notes.linkTargets, { noteIds: copies.map(({ copyId }) => copyId) });
   const titles = new Map((targets ?? []).map((t) => [t.noteId, t.title]));
   return (
-    <div role="alert" className="flex shrink-0 flex-col gap-2 border-t border-border-strong bg-sidebar px-4 py-3 text-sm">
+    <StayingNotice onDismiss={onDismiss}>
       {[...new Set(copies.map(({ reason }) => reason))].map((reason) => (
         <p key={reason}>{COPY_NOTICE[reason]}</p>
       ))}
@@ -287,13 +297,35 @@ function CopyNotice({ copies, onDismiss }: { copies: Copy[]; onDismiss: () => vo
           </li>
         ))}
       </ul>
-      <button
-        type="button"
-        onClick={onDismiss}
-        className="self-start rounded border border-border-strong px-3 py-1.5 hover:bg-hover"
-      >
-        닫기
-      </button>
-    </div>
+    </StayingNotice>
+  );
+}
+
+/** The files the app went without before they were in their 노트. */
+function LostFilesNotice(): ReactElement | null {
+  const { userId } = useDrafts();
+  const [lost, setLost] = useState<LostFile[]>([]);
+  useEffect(() => {
+    const watching = new AbortController();
+    watchLostFiles(userId, (file) => setLost((prev) => [...prev, file]), watching.signal);
+    return () => watching.abort();
+  }, [userId]);
+  if (lost.length === 0) return null;
+  return (
+    <StayingNotice
+      onDismiss={() => {
+        forgetLost(lost);
+        setLost([]);
+      }}
+    >
+      <p>노트에 다 넣기 전에 앱이 닫혀 들어가지 못한 파일이 있습니다. 다시 넣어 주세요.</p>
+      <ul className="flex flex-wrap gap-3">
+        {lost.map(({ key, name }) => (
+          <li key={key} className="wrap-anywhere">
+            {name}
+          </li>
+        ))}
+      </ul>
+    </StayingNotice>
   );
 }

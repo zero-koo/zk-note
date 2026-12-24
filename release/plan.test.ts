@@ -6,11 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { changesApp, isAfter, pickCommit } from "./plan.ts";
 import { git, versionOf } from "./version.ts";
 
-const ran = (headSha: string, conclusion: string) => ({
-  headSha,
-  status: conclusion ? "completed" : "in_progress",
-  conclusion,
-});
+/** GitHub gives a run that has not ended an empty conclusion. */
+const ran = (headSha: string, conclusion: string) => ({ headSha, conclusion });
 
 describe("the commit to build", () => {
   it("is the newest that passed CI", () => {
@@ -25,8 +22,13 @@ describe("the commit to build", () => {
     });
   });
 
-  it("is none yet while a newer one may still pass", () => {
-    expect(pickCommit(["b", "a"], [ran("b", ""), ran("a", "success")])).toHaveProperty("nothing");
+  it("is one that passed even while newer ones run and wait, so merges that keep coming do not hold the app back", () => {
+    const runs = [ran("d", ""), ran("c", "cancelled"), ran("b", ""), ran("a", "success")];
+    expect(pickCommit(["d", "c", "b", "a"], runs)).toEqual({ build: "a" });
+  });
+
+  it("is none while no commit has passed", () => {
+    expect(pickCommit(["c", "b", "a"], [ran("c", ""), ran("b", "cancelled"), ran("a", "failure")])).toHaveProperty("nothing");
   });
 
   it("is never one CI did not run for", () => {

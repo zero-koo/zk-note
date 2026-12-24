@@ -7,6 +7,7 @@ import { readStored, writeStored } from "../layout/use-stored-open";
 const VIEWS = [
   { key: "list", label: "목록" },
   { key: "board", label: "보드" },
+  { key: "graph", label: "그래프" },
 ] as const;
 export type ProjectView = (typeof VIEWS)[number]["key"];
 

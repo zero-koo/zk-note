@@ -5,7 +5,6 @@
  */
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 import { onWriteTyped } from "~/lib/leaving";
-import { lostOnReload } from "~/lib/reload";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
@@ -24,13 +23,10 @@ export interface TextInPlace<F extends Field> {
 export function useTextInPlace<F extends Field>({
   text,
   onSave,
-  isKept = true,
 }: {
   text: string;
-  /** `from` is what `to` was typed over, which `text` may no longer be. */
+  /** Hands it to the outbox, which keeps it as the page goes. `from` is what `to` was typed over, which `text` may no longer be. */
   onSave: (change: { from: string; to: string }) => void;
-  /** Whether `onSave` hands it to the outbox. What it does not cannot be saved as the page goes, so the browser asks. */
-  isKept?: boolean;
 }): TextInPlace<F> {
   const ref = useRef<F>(null);
   /** From the first key until the field is left. It may be saved meanwhile, and Escape still gives `start` back. */
@@ -56,14 +52,13 @@ export function useTextInPlace<F extends Field>({
   };
 
   const write = useEffectEvent(() => save(typed()));
-  useEffect(() => (isKept ? onWriteTyped(() => write()) : undefined), [isKept]);
+  useEffect(() => onWriteTyped(() => write()), []);
   // React tells of no blur as it removes a field. Its text can still be read in a layout effect.
   useLayoutEffect(() => () => write(), []);
 
   return {
     ref,
     defaultValue: text,
-    ...(!isKept && lostOnReload(text)),
     onChange: () => {
       edit.current ??= { start: text, saved: text };
     },

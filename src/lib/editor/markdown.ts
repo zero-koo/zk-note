@@ -76,14 +76,20 @@ const WRITERS: Record<string, Writer> = {
   text(state, node) {
     // A line break in the text shows as a space, and would start a line here.
     const text = (node.text ?? "").replace(/\s*\n\s*/g, " ");
-    if (state.inAutolink) state.text(text, false);
-    else
-      state.text(
-        text
-          .replace(/&(?=#?\w+;)/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;"),
-      );
+    if (state.inAutolink) return state.text(text, false);
+    const escaped = text
+      .replace(/&(?=#?\w+;)/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    // prosemirror-markdown spares the `_` within a word of English alone. Escaped, `#할\_일` is the 태그 `#할` to other apps.
+    let done = 0;
+    for (const { index, 0: around } of escaped.matchAll(/[\p{L}\p{N}]_(?=[\p{L}\p{N}])/gu)) {
+      const at = index + around.length - 1;
+      state.text(escaped.slice(done, at));
+      state.text("_", false);
+      done = at + 1;
+    }
+    state.text(escaped.slice(done));
   },
 
   hardBreak(state, node, parent, index) {

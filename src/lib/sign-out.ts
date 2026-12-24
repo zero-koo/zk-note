@@ -13,9 +13,10 @@
  * The app then reloads, which also drops what the last 사용자 left in memory:
  * a refresh still under way would store their tokens again, and edits still
  * queued would be sent as the next 사용자. A mark in localStorage has the
- * next start drop the tokens again: that catches a refresh answered in
- * between, and an app that closed midway. They are dropped here all the same,
- * because offline on the web the page does not load again until later.
+ * next start drop the tokens and the place in the 대화 again: that catches a
+ * refresh answered in between, and an app that closed midway. They are
+ * dropped here all the same, because offline on the web the page does not
+ * load again until later.
  */
 
 import { useAuthActions } from "@convex-dev/auth/react";

@@ -153,6 +153,11 @@ const OVERLAYS = new Map([
     });
     return { ...tree, notes };
   }),
+  // The 태그 of a body not sent yet are laid over it by `useTaggedNotes`.
+  lay(api.tags.list, (tagged, unsent) => ({
+    ...tagged,
+    notes: withTitles(live(tagged.notes, unsent, byId), unsent, byId),
+  })),
   lay(api.dailyNotes.list, withDays),
   lay(api.search.palette, ({ notes, tasks }, unsent, { query }) => {
     const text = query.trim();

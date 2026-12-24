@@ -104,7 +104,7 @@ test("프로젝트가 많아도 노트 목록의 자리가 남고, 보고 있는
   await expect(list(page).getByRole("link")).toHaveCount(30);
   await expect(list(page).getByRole("link", { name: "프로젝트 39" })).toBeInViewport({ ratio: 1 });
 
-  const tree = page.getByRole("navigation", { name: "폴더 트리" });
+  const tree = page.getByRole("navigation", { name: "노트", exact: true });
   for (const height of [1000, 800, 600]) {
     await page.setViewportSize({ width: 1280, height });
     expect((await sidebar(page).boundingBox())!.height).toBeLessThan(330);

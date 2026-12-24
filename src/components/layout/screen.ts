@@ -10,6 +10,7 @@ export type Screen =
   | { kind: "daily" }
   | { kind: "notes" }
   | { kind: "noteTrash" }
+  | { kind: "tag" }
   | { kind: "tasks" }
   | { kind: "trash" }
   | { kind: "task"; taskId: string }
@@ -27,6 +28,7 @@ export function screenOf(pathname: string): Screen {
     return { kind: "note", noteId: decodeURIComponent(second) as Id<"notes"> };
   }
   if (first === "notes") return { kind: "notes" };
+  if (first === "tags") return { kind: "tag" };
   if (first === "daily") return { kind: "daily" };
   if (first === "tasks" && second === "trash") return { kind: "trash" };
   if (first === "tasks" && second !== undefined) return { kind: "task", taskId: decodeURIComponent(second) };
