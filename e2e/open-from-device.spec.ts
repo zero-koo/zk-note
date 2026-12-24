@@ -7,7 +7,7 @@
 import type { Page } from "@playwright/test";
 import { kept, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
-import { body, onAnotherDevice, openNewNote, write } from "./notes";
+import { ask, body, onAnotherDevice, openNewNote, write } from "./notes";
 import { accountRow, chooseLogout, logOut, loginButton, signIn, unsentDialog } from "./sign-in";
 
 const LOCKED = "연결되면 할 수 있습니다";
@@ -51,13 +51,15 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await expect(page.getByRole("menuitem", { name: "마크다운으로 내보내기" })).toBeDisabled();
 
     await page.goto(project);
-    await expect(page.getByRole("checkbox", { name: "짐 싸기" })).toBeDisabled();
+    // Its values can be changed here (offline-tasks.spec.ts), not what else is in the 프로젝트.
+    await expect(page.getByRole("checkbox", { name: "짐 싸기" })).toBeEnabled();
     await expect(page.getByLabel("새 태스크")).toBeDisabled();
     await page.goto(task);
     await expect(page.getByLabel("태스크 제목")).toHaveValue("짐 싸기");
-    await expect(page.getByLabel("상태 바꾸기")).toBeDisabled();
+    await expect(page.getByLabel("프로젝트 바꾸기")).toBeDisabled();
     await page.goto("/calendar");
-    await expect(page.getByRole("checkbox", { name: "오늘까지" })).toBeDisabled();
+    await expect(page.getByRole("checkbox", { name: "오늘까지" })).toBeVisible();
+    await expect(page.getByLabel("새 태스크 ·")).toBeDisabled();
     // Today's 노트 was opened, so the app starts on it as ever.
     await page.goto("/");
     await expect(body(page)).toBeVisible();
@@ -80,21 +82,16 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
 
   test("서버에 가지 못한 변경을 서버에 있는 것처럼 보이지 않는다", async ({ page, user, network }) => {
     await signIn(page, user);
-    await page.goto("/projects");
-    await page.getByLabel("새 프로젝트 이름").fill("이사");
-    await page.getByRole("button", { name: "만들기", exact: true }).click();
-    await page.getByRole("link", { name: "이사" }).click();
-    await page.getByLabel("새 태스크").fill("짐 싸기");
-    await page.keyboard.press("Enter");
-    await page.getByRole("link", { name: "짐 싸기 열기" }).click();
-    const status = page.getByLabel("상태 바꾸기");
-    await expect(status).toContainText("할 일");
-    await untilKept(page, "tasks:get", "짐 싸기");
+    const taskId = await ask(page, "mutation", "tasks:create", { title: "짐 싸기" });
+    await ask(page, "mutation", "tasks:trash", { taskId });
+    await page.goto("/tasks/trash");
+    const restore = (page: Page) => page.getByRole("button", { name: "짐 싸기 복원" });
+    await expect(restore(page)).toBeEnabled();
+    await untilKept(page, "tasks:trashed", "짐 싸기");
 
     await network.cutBackend();
-    await status.click();
-    await page.getByRole("menuitemradio", { name: "진행 중" }).click();
-    await expect(status).toContainText("진행 중");
+    await restore(page).click();
+    await expect(restore(page)).toHaveCount(0);
     // Longer than results are gathered before they are written.
     await page.waitForTimeout(500);
 
@@ -102,7 +99,7 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await again.goto(page.url());
     await page.close();
     await expect(notice(again)).toBeVisible();
-    await expect(again.getByLabel("상태 바꾸기")).toContainText("할 일");
+    await expect(restore(again)).toBeVisible();
   });
 
   test("열어 본 적 없는 화면은 연결되면 보인다고 알린다", async ({ page, user, network }) => {
