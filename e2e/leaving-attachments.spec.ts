@@ -6,7 +6,7 @@ import { drafts } from "./device-cache";
 import { card, pasteFile } from "./files";
 import { expect, test } from "./fixtures";
 import { ask, body, noteId, openNewNote, saveElsewhere, write } from "./notes";
-import { chooseLogout, signIn, unsentDialog } from "./sign-in";
+import { chooseLogout, logOut, signIn, unsentDialog } from "./sign-in";
 
 const TOO_LARGE_TO_KEEP = 20 * 1024 * 1024 + 1;
 const REPORT = { name: "보고서.pdf", type: "application/pdf" };
@@ -267,4 +267,39 @@ test("올리던 파일 둘을 두고 나가도 둘 다 들어간다", async ({ c
   await expect.poll(() => savedBlocks(page, note)).toEqual(["paragraph", "attachment", "attachment"]);
   await page.goBack();
   await expect(card(page, /^(보고서|부록)/)).toHaveCount(2);
+});
+
+test("다른 탭이 큰 파일을 올리는 중이면 로그아웃하기 전에 묻고, 그래도 나가면 다시 로그인했을 때 말한다", async ({
+  context,
+  network: _,
+  page,
+  user,
+}) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await write(page, "글");
+  await expect.poll(() => drafts(page)).toEqual([]);
+  const other = await context.newPage();
+  await other.goto("/tasks");
+  await expect(other.getByRole("textbox", { name: "새 태스크" })).toBeEnabled();
+  let release = await holdUploads(context);
+  const attach = async () => {
+    await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
+    await expect(body(page).getByText("올리는 중…")).toBeVisible();
+  };
+
+  await attach();
+  await chooseLogout(other);
+  await expect(unsentDialog(other)).toBeVisible();
+  await unsentDialog(other).getByRole("button", { name: "취소" }).click();
+  release();
+  await expect(card(page, /^보고서/)).toBeVisible();
+
+  release = await holdUploads(context);
+  await attach();
+  await chooseLogout(other);
+  await logOut(other, () => unsentDialog(other).getByRole("button", { name: "남겨 두고 로그아웃" }).click());
+  release();
+  await signIn(other, user);
+  await expect(lost(other)).toContainText(REPORT.name);
 });

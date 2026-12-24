@@ -215,9 +215,12 @@ export function hasUnsentEdits(client: ConvexReactClient): boolean {
 const SEND_WAIT_MS = 3_000;
 
 /** Waits a few seconds for edits on their way, while they can get there. */
-export async function untilSent(client: ConvexReactClient, hasUnsent = () => hasUnsentEdits(client)): Promise<void> {
+export async function untilSent(
+  client: ConvexReactClient,
+  hasUnsent: () => boolean | Promise<boolean> = () => hasUnsentEdits(client),
+): Promise<void> {
   const giveUpAt = Date.now() + SEND_WAIT_MS;
-  while (hasUnsent() && client.connectionState().isWebSocketConnected && Date.now() < giveUpAt) {
+  while ((await hasUnsent()) && client.connectionState().isWebSocketConnected && Date.now() < giveUpAt) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
