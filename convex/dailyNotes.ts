@@ -12,7 +12,7 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { ownerMutation, ownerQuery } from "./owner";
 import { LIST_LIMIT } from "./limits";
-import { insertEmptyBody } from "./notes";
+import { insertEmptyBody, restoreNote } from "./notes";
 
 /** Refuse anything that is not a real calendar day written `YYYY-MM-DD`. */
 export function assertCalendarDate(value: string): void {
@@ -28,9 +28,13 @@ export function assertCalendarDate(value: string): void {
 /**
  * The 데일리 노트 for `date`, created first — with an empty body — if there is none. The date comes
  * from the client because only the client knows the 사용자's time zone.
+ *
+ * One in the 휴지통 is still that date's, so no second is made. `leaveInTrash`
+ * says the app can show it as such and offer to restore it. For an app from
+ * before the 휴지통 had 노트, which could only fail to open it, it is restored.
  */
 export const open = ownerMutation({
-  args: { date: v.string() },
+  args: { date: v.string(), leaveInTrash: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<Id<"notes">> => {
     const { date } = args;
     assertCalendarDate(date);
@@ -43,7 +47,10 @@ export const open = ownerMutation({
           .eq("dailyNoteDate", date),
       )
       .unique();
-    if (existing !== null) return existing._id;
+    if (existing !== null) {
+      if (existing.deletedAt !== undefined && !args.leaveInTrash) await restoreNote(ctx, existing);
+      return existing._id;
+    }
 
     const noteId = await ctx.db.insert("notes", {
       userId: ctx.owner._id,
@@ -59,14 +66,14 @@ export const open = ownerMutation({
   },
 });
 
-/** The 소유자's 데일리 노트, newest date first. */
+/** The 소유자's 데일리 노트 outside the 휴지통, newest date first. */
 export const list = ownerQuery({
   args: {},
   handler: async (ctx) => {
     const notes = await ctx.db
       .query("notes")
-      .withIndex("by_daily_date", (q) =>
-        q.eq("userId", ctx.owner._id).eq("isDailyNote", true),
+      .withIndex("by_deleted_and_daily_date", (q) =>
+        q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("isDailyNote", true),
       )
       .order("desc")
       .take(LIST_LIMIT);

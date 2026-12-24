@@ -8,9 +8,9 @@
  */
 import { useEffect, useState, type ReactElement } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { useOpenDaily } from "~/components/notes/use-open-daily";
 import { useConnection } from "~/lib/connection";
 import { localDate } from "~/lib/local-date";
 import { useQuery } from "~/lib/query-cache";
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/daily")({
 });
 
 export function DailyPage(): ReactElement {
-  const openDaily = useMutation(api.dailyNotes.open);
+  const openDaily = useOpenDaily();
   const navigate = useNavigate();
   const { isConfirmed, isOffline } = useConnection();
   const [today] = useState(() => localDate(new Date()));
@@ -33,7 +33,7 @@ export function DailyPage(): ReactElement {
 
   useEffect(() => {
     if (!mustMake) return;
-    openDaily({ date: today }).then(setMade, () => setFailed(true));
+    openDaily(today).then(setMade, () => setFailed(true));
   }, [mustMake, openDaily, today]);
 
   // Leaving /daily before there is a 노트 unmounts this, so the 사용자 is not pulled back.

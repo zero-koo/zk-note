@@ -7,7 +7,7 @@ import { render, screen, cleanup, fireEvent, within } from "@testing-library/rea
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { TrashList } from "../TrashList";
-import { daysLeft } from "../trash";
+import { daysLeft } from "../../trash/days-left";
 import { mutationOf } from "~/test-mutation";
 
 vi.mock("convex/react", async (importOriginal) => ({

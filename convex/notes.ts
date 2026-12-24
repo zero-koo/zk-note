@@ -8,10 +8,14 @@
 // A 노트's body lives in `noteBodies`, one ProseMirror JSON document per
 // 노트, written only through `saveBody`, `applyBody` and `saveConflictCopy` (ADR-0014). Everything else here
 // works on the metadata in `notes` and never reads a body.
+//
+// A 노트 in the 휴지통 (ADR-0029) is left out by every reader but `get`,
+// `getBody` and `trashed`. Its derived rows stay, so it comes back whole.
 
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { OwnerMutationCtx, OwnerQueryCtx } from "./owner";
+import type { MutationCtx } from "./_generated/server";
+import type { OwnerMutationCtx, OwnerQueryCtx, Reader } from "./owner";
 import {
   findOwned,
   getOwned,
@@ -24,6 +28,7 @@ import {
   LIST_LIMIT,
   NOTE_TASK_LIMIT,
   SEARCH_LIMIT,
+  TRASH_RETENTION_MS,
 } from "./limits";
 import { applyOnce, type BodyResult, type TitleResult } from "./appliedEdits";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
@@ -39,6 +44,12 @@ import {
   searchText,
 } from "./noteDoc";
 
+/** `findOwned` for a 노트, answering `null` for one in the 휴지통 too. */
+export async function findLiveNote(ctx: Reader, noteId: string): Promise<Doc<"notes"> | null> {
+  const note = await findOwned(ctx, "notes", noteId);
+  return note?.deletedAt === undefined ? note : null;
+}
+
 /** List 노트 for the 소유자, optionally filtered by 폴더. */
 export const list = ownerQuery({
   args: {
@@ -50,24 +61,30 @@ export const list = ownerQuery({
       return await ctx.db
         .query("notes")
         .withIndex("by_folder", (q) =>
-          q.eq("userId", ctx.owner._id).eq("folderId", args.folderId),
+          q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("folderId", args.folderId),
         )
         .order("desc")
         .take(LIST_LIMIT);
     }
     return await ctx.db
       .query("notes")
-      .withIndex("by_updated", (q) => q.eq("userId", ctx.owner._id))
+      .withIndex("by_updated", (q) => q.eq("userId", ctx.owner._id).eq("deletedAt", undefined))
       .order("desc")
       .take(LIST_LIMIT);
   },
 });
 
-/** Get a single 노트 by ID. */
+/**
+ * Get a single 노트 by ID. One in the 휴지통 is refused like one that is gone,
+ * unless `withTrashed` says the app can tell it by its `deletedAt`: an app from
+ * before the 휴지통 had 노트 would open it for editing.
+ */
 export const get = ownerQuery({
-  args: { noteId: v.id("notes") },
+  args: { noteId: v.id("notes"), withTrashed: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    return await getOwned(ctx, "notes", args.noteId);
+    const note = await getOwned(ctx, "notes", args.noteId);
+    if (note.deletedAt !== undefined && !args.withTrashed) throw new Error("Note is in the trash");
+    return note;
   },
 });
 
@@ -168,6 +185,9 @@ const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
  * A refused document the 노트 already holds loses nothing, so it is
  * answered as saved: a save replayed after it landed.
  *
+ * A 노트 in the 휴지통 takes no document, whatever its base. Written there it
+ * would be purged with the 노트, unseen (ADR-0029).
+ *
  * The search text, `linkedNoteIds`, the `noteLinks` rows behind
  * backlinks, the `noteTaskRefs` rows and the `attachmentRefs` rows are
  * derived here from the document.
@@ -193,11 +213,12 @@ async function saveOver(
   const body = await bodyOf(ctx, note._id);
   if (body === null) throw new Error("Note has no body");
   const current = body.version;
-  if (baseVersion === current) {
+  if (baseVersion === current && note.deletedAt === undefined) {
     return { status: "saved", version: await writeBody(ctx, note._id, body, doc, saveKey) };
   }
   if (body.doc === doc) return { status: "saved", version: current };
-  const { title, folderId, tags } = note;
+  const { title, tags } = note;
+  const folderId = await folderStillThere(ctx, note);
   const copyId = await saveConflictCopy(ctx, { title, folderId, tags, doc, saveKey });
   return { status: "conflict", version: current, copyId };
 }
@@ -205,8 +226,8 @@ async function saveOver(
 /**
  * `saveBody` for an edit kept on the device until it is answered (ADR-0026):
  * the same `key` is applied once, however often it arrives. The document of a
- * 노트 deleted meanwhile goes into a 충돌 사본 too, named after `title`, the
- * last title the device saw.
+ * 노트 deleted meanwhile goes into a 충돌 사본 too. That of one deleted for good
+ * is named after `title`, the last title the device saw.
  */
 export const applyBody = ownerMutation({
   args: {
@@ -225,7 +246,8 @@ export const applyBody = ownerMutation({
         return { status: "copied", copyId, isNoteGone: true };
       }
       const saved = await saveOver(ctx, note, { baseVersion, doc, saveKey });
-      return saved.status === "saved" ? saved : { status: "copied", copyId: saved.copyId, isNoteGone: false };
+      if (saved.status === "saved") return saved;
+      return { status: "copied", copyId: saved.copyId, isNoteGone: note.deletedAt !== undefined };
     }),
 });
 
@@ -233,6 +255,7 @@ export const applyBody = ownerMutation({
  * Rename a 노트 from the title the device saw, once per `key` (ADR-0026). A
  * title given elsewhere meanwhile stays, and is answered for the 사용자 to
  * choose. `from` is null when it is not known, and only fits the same title.
+ * One in the 휴지통 answers as any other: it may come back.
  */
 export const applyTitle = ownerMutation({
   args: {
@@ -254,7 +277,7 @@ export const applyTitle = ownerMutation({
 
 /**
  * Put a refused document in the 충돌 사본 its run of edits already has, or in
- * a new one. `title` is that of what it was refused from.
+ * a new one if that is in the 휴지통. `title` is that of what it was refused from.
  */
 export async function saveConflictCopy(
   ctx: OwnerMutationCtx,
@@ -266,7 +289,7 @@ export async function saveConflictCopy(
     .withIndex("by_save_key", (q) => q.eq("userId", ctx.owner._id).eq("saveKey", saveKey))
     .order("desc")
     .first();
-  const lastBody = last && (await bodyOf(ctx, last._id));
+  const lastBody = last !== null && last.deletedAt === undefined ? await bodyOf(ctx, last._id) : null;
   const body = lastBody?.saveKey === saveKey ? lastBody : null;
   const copyId =
     body?.noteId ??
@@ -381,13 +404,13 @@ export async function indexTaskRefs(
 /**
  * The 노트 whose bodies link to this one, most recently edited first, each
  * with the text around its link, and this 노트's title for the previews to
- * mark. `null` when the id is not one of the 소유자's 노트: the right panel
- * sits outside the 노트 screen's error handling, as for `tasks.forNote`.
+ * mark. `null` when the id is not one of the 소유자's 노트, or is in the
+ * 휴지통: the right panel sits outside the 노트 screen's error handling, as for `tasks.forNote`.
  */
 export const backlinks = ownerQuery({
   args: { noteId: v.string() },
   handler: async (ctx, args) => {
-    const note = await findOwned(ctx, "notes", args.noteId);
+    const note = await findLiveNote(ctx, args.noteId);
     if (note === null) return null;
     const rows = await ctx.db
       .query("noteLinks")
@@ -395,8 +418,8 @@ export const backlinks = ownerQuery({
       .take(LIST_LIMIT);
     const links = await Promise.all(
       rows.map(async (row) => {
-        const source = await ctx.db.get(row.sourceId);
-        return source === null || source.userId !== ctx.owner._id
+        const source = await findLiveNote(ctx, row.sourceId);
+        return source === null
           ? null
           : {
               noteId: source._id,
@@ -415,33 +438,97 @@ export const backlinks = ownerQuery({
   },
 });
 
+/** Move a 노트 to the 휴지통 (ADR-0029). One already there keeps its time. */
+export const trash = ownerMutation({
+  args: { noteId: v.id("notes") },
+  handler: async (ctx, args) => {
+    const note = await getOwned(ctx, "notes", args.noteId);
+    if (note.deletedAt === undefined) await setDeletedAt(ctx, note._id, Date.now());
+  },
+});
+
+export const restore = ownerMutation({
+  args: { noteId: v.id("notes") },
+  handler: async (ctx, args) => await restoreNote(ctx, await getOwned(ctx, "notes", args.noteId)),
+});
+
+/** Bring a 노트 back from the 휴지통, to root if its 폴더 is gone. */
+export async function restoreNote(ctx: OwnerMutationCtx, note: Doc<"notes">): Promise<void> {
+  await ctx.db.patch(note._id, { folderId: await folderStillThere(ctx, note) });
+  await setDeletedAt(ctx, note._id, undefined);
+}
+
+async function setDeletedAt(ctx: OwnerMutationCtx, noteId: Id<"notes">, deletedAt: number | undefined): Promise<void> {
+  await ctx.db.patch(noteId, { deletedAt });
+  const body = await bodyOf(ctx, noteId);
+  if (body !== null) await ctx.db.patch(body._id, { deletedAt });
+}
+
+/** A 노트's 폴더. One deleted while the 노트 was in the 휴지통 did not take it along (`folders.remove`). */
+async function folderStillThere(ctx: Reader, { folderId }: Doc<"notes">): Promise<Id<"folders"> | undefined> {
+  return folderId && (await findOwned(ctx, "folders", folderId))?._id;
+}
+
 /**
- * Delete a 노트 by ID. Its 태스크 outlive it (CONTEXT.md, ADR-0012): they
- * stay, and only stop pointing at the 노트. A 첨부 no other body shows
- * is orphaned, and purged later with its stored file (ADR-0019).
+ * The 소유자's 노트 in the 휴지통, most recently deleted first, each with when
+ * it will be purged.
  */
+export const trashed = ownerQuery({
+  args: {},
+  handler: async (ctx) => {
+    const notes = await ctx.db
+      .query("notes")
+      // A live 노트 has no `deletedAt`, which sorts before every number.
+      .withIndex("by_updated", (q) => q.eq("userId", ctx.owner._id).gt("deletedAt", 0))
+      .order("desc")
+      .take(LIST_LIMIT);
+    return notes.flatMap(({ _id, title, isDailyNote, deletedAt }) =>
+      deletedAt === undefined ? [] : [{ _id, title, isDailyNote, deletedAt, purgeAt: deletedAt + TRASH_RETENTION_MS }],
+    );
+  },
+});
+
+/** Delete a 노트 by ID, for good. The app moves one to the 휴지통 instead (`trash`). */
 export const remove = ownerMutation({
   args: { noteId: v.id("notes") },
   handler: async (ctx, args) => {
     const note = await getOwned(ctx, "notes", args.noteId);
-    const tasks = await ctx.db
-      .query("tasks")
-      .withIndex("by_linked_note", (q) => q.eq("linkedNoteId", note._id))
-      .take(NOTE_TASK_LIMIT + 1);
-    if (tasks.length > NOTE_TASK_LIMIT) {
-      throw new Error("Note has too many tasks to delete at once");
-    }
-    for (const task of tasks) {
-      await ctx.db.patch(task._id, { linkedNoteId: undefined });
-    }
-    await indexLinks(ctx, note._id, parseDoc(EMPTY_DOC));
-    await indexTaskRefs(ctx, note._id, parseDoc(EMPTY_DOC));
-    await dropAttachmentRefs(ctx, note._id);
-    const body = await bodyOf(ctx, note._id);
-    if (body !== null) await ctx.db.delete(body._id);
-    await ctx.db.delete(note._id);
+    if (!(await deleteNote(ctx, note._id, NOTE_TASK_LIMIT))) throw new Error("Note has too many tasks to delete at once");
   },
 });
+
+/**
+ * Delete a 노트 for good. Its 태스크 outlive it (CONTEXT.md, ADR-0012): they
+ * stay, and only stop pointing at the 노트. A 첨부 no other body shows is
+ * orphaned, and purged later with its stored file (ADR-0019).
+ *
+ * False when it has more than `taskLimit` 태스크. That many are unlinked, and
+ * the 노트 is left for another call.
+ */
+export async function deleteNote(
+  ctx: Pick<MutationCtx, "db">,
+  noteId: Id<"notes">,
+  taskLimit: number,
+): Promise<boolean> {
+  const tasks = await ctx.db
+    .query("tasks")
+    .withIndex("by_linked_note", (q) => q.eq("linkedNoteId", noteId))
+    .take(taskLimit + 1);
+  for (const task of tasks.slice(0, taskLimit)) await ctx.db.patch(task._id, { linkedNoteId: undefined });
+  if (tasks.length > taskLimit) return false;
+
+  for await (const link of ctx.db.query("noteLinks").withIndex("by_source", (q) => q.eq("sourceId", noteId))) {
+    await ctx.db.delete(link._id);
+  }
+  for await (const ref of ctx.db.query("noteTaskRefs").withIndex("by_note", (q) => q.eq("noteId", noteId))) {
+    await ctx.db.delete(ref._id);
+  }
+  await dropAttachmentRefs(ctx, noteId);
+  const body = await bodyOf(ctx, noteId);
+  if (body !== null) await ctx.db.delete(body._id);
+  await ctx.db.delete(noteId);
+  return true;
+}
 
 /**
  * Move a 노트 into a 폴더, or to root when folderId is undefined.
@@ -475,7 +562,7 @@ export const search = ownerQuery({
     const bodies = await ctx.db
       .query("noteBodies")
       .withSearchIndex("search_text", (q) =>
-        q.search("text", args.query).eq("userId", ctx.owner._id),
+        q.search("text", args.query).eq("userId", ctx.owner._id).eq("deletedAt", undefined),
       )
       // Bounded by relevance order: the tag filter below narrows this page,
       // it does not reach past it.
@@ -506,13 +593,13 @@ export const searchTitles = ownerQuery({
       query === ""
         ? await ctx.db
             .query("notes")
-            .withIndex("by_updated", (q) => q.eq("userId", ctx.owner._id))
+            .withIndex("by_updated", (q) => q.eq("userId", ctx.owner._id).eq("deletedAt", undefined))
             .order("desc")
             .take(LINK_PICKER_LIMIT)
         : await ctx.db
             .query("notes")
             .withSearchIndex("search_titles", (q) =>
-              q.search("title", query).eq("userId", ctx.owner._id),
+              q.search("title", query).eq("userId", ctx.owner._id).eq("deletedAt", undefined),
             )
             .take(LINK_PICKER_LIMIT);
     return notes.map((n) => ({ _id: n._id, title: n.title }));
@@ -520,8 +607,8 @@ export const searchTitles = ownerQuery({
 });
 
 /**
- * The current title of each linked 노트, or `null` for one that is gone (or
- * was never the 소유자's). The editor shows links by these titles, so a
+ * The current title of each linked 노트, or `null` for one that is gone, in
+ * the 휴지통, or was never the 소유자's. The editor shows links by these titles, so a
  * renamed target is followed and a deleted one shows as broken (ADR-0011).
  *
  * Ids arrive as plain strings: they are read out of a 노트's body, which is
@@ -533,7 +620,7 @@ export const linkTargets = ownerQuery({
     const ids = [...new Set(args.noteIds)].slice(0, LIST_LIMIT);
     return await Promise.all(
       ids.map(async (noteId) => {
-        const note = await findOwned(ctx, "notes", noteId);
+        const note = await findLiveNote(ctx, noteId);
         return { noteId, title: note?.title ?? null };
       }),
     );
@@ -554,7 +641,7 @@ export const resolveTitles = ownerQuery({
         const matches = await ctx.db
           .query("notes")
           .withIndex("by_title", (q) =>
-            q.eq("userId", ctx.owner._id).eq("title", title),
+            q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("title", title),
           )
           .take(2);
         return { title, noteId: matches.length === 1 ? matches[0]._id : null };

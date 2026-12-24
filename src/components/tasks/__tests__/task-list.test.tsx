@@ -102,6 +102,9 @@ let others: ReturnType<typeof task>[];
 /** tasks.trashed's answer. */
 let trashed: { _id: string }[];
 
+/** The title of the 노트 장보기 is from, null once it is in the 휴지통. */
+let linkedTitle: string | null;
+
 /** Whether tasks.list answers with no 태스크 at all. */
 let empty: boolean;
 
@@ -113,6 +116,7 @@ beforeEach(() => {
   shoppingVersion = undefined;
   others = [task("t2", "보고서 쓰기", "done", 2)];
   trashed = [];
+  linkedTitle = "2026-12-13";
   empty = false;
   referred = {};
   updateTask.mockResolvedValue(null);
@@ -150,7 +154,7 @@ beforeEach(() => {
         return { taskId, task: t ? { _id: taskId, detailFolded: false, ...t } : null };
       });
     }
-    return [{ noteId: "n1", title: "2026-12-13" }];
+    return [{ noteId: "n1", title: linkedTitle }];
   }) as never);
 });
 
@@ -224,6 +228,15 @@ describe("<TaskList />", () => {
 
     expect(screen.getByRole("link", { name: "2026-12-13" }).getAttribute("href")).toBe("/notes/n1");
     expect(screen.getByText("노트 없음")).toBeTruthy();
+  });
+
+  it("finds a 태스크 whose 노트 is in the 휴지통 as one without a 노트", async () => {
+    linkedTitle = null;
+    render(<TaskList />);
+    fireEvent.click(screen.getByRole("button", { name: "노트" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "노트 없음" }));
+
+    expect(screen.getByRole("checkbox", { name: "장보기" })).toBeTruthy();
   });
 
   it("marks a 태스크 done, and back, from its checkbox", () => {

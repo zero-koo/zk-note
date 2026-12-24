@@ -195,6 +195,8 @@ let renameTask: ReturnType<typeof vi.fn>;
 let saveDetail: ReturnType<typeof vi.fn>;
 let setTaskStatus: ReturnType<typeof vi.fn>;
 let removeTask: ReturnType<typeof vi.fn>;
+let trashNote: Mock;
+let restoreNote: Mock;
 let openDaily: ReturnType<typeof vi.fn>;
 let openNote: Mock<(noteId: Id<"notes">) => void>;
 let generateUploadUrl: ReturnType<typeof vi.fn>;
@@ -323,6 +325,8 @@ beforeEach(async () => {
   saveDetail = vi.fn().mockResolvedValue({ status: "saved" });
   setTaskStatus = vi.fn().mockResolvedValue(null);
   removeTask = vi.fn().mockResolvedValue(null);
+  trashNote = vi.fn().mockResolvedValue(null);
+  restoreNote = vi.fn().mockResolvedValue(null);
   openDaily = vi.fn().mockResolvedValue("daily1");
   openNote = vi.fn();
   generateUploadUrl = vi.fn().mockResolvedValue("https://upload.example/u1");
@@ -333,6 +337,8 @@ beforeEach(async () => {
     "tasks:saveDetail": saveDetail,
     "tasks:updateStatus": setTaskStatus,
     "tasks:remove": removeTask,
+    "notes:trash": trashNote,
+    "notes:restore": restoreNote,
     "dailyNotes:open": openDaily,
     "attachments:generateUploadUrl": generateUploadUrl,
     "attachments:create": createAttachment,
@@ -1218,7 +1224,7 @@ describe("슬래시 메뉴", () => {
     fireEvent.keyDown(body, { key: "Enter" });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(openDaily).toHaveBeenCalledWith({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    expect(openDaily).toHaveBeenCalledWith({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), leaveInTrash: true });
     const date = openDaily.mock.calls[0][0].date;
     expect(savedContent()?.trimEnd()).toBe(`[[${date}]]`);
     expect(savedLinks()).toEqual([{ target: date, noteId: "daily1" }]);
@@ -2469,6 +2475,82 @@ describe("첨부 (issue #10)", () => {
   });
 });
 
+describe("휴지통", () => {
+  async function chooseTrash() {
+    fireEvent.click(screen.getByRole("button", { name: "노트 메뉴" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "휴지통으로 옮기기" }));
+  }
+  const trashed = (content: string): Served => {
+    const { note: live, body } = note(content);
+    return { note: { ...live, deletedAt: Date.now() }, body };
+  };
+
+  it("moves the 노트 once what was just typed is saved", async () => {
+    let answer = () => {};
+    saveBody.mockReturnValue(new Promise((resolve) => (answer = () => resolve({ status: "saved", version: 2 }))));
+    serve(note("글"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.commands.insertContentAt(editor.state.doc.content.size, "<p>방금 쓴 줄</p>"));
+
+    await chooseTrash();
+    await vi.waitFor(() => expect(saveBody).toHaveBeenCalledTimes(1));
+    expect(trashNote).not.toHaveBeenCalled();
+    await act(async () => answer());
+
+    await vi.waitFor(() => expect(trashNote).toHaveBeenCalledWith({ noteId: NOTE_ID }));
+  });
+
+  it("leaves the 노트 and says so when what was typed does not get through", async () => {
+    saveBody.mockReturnValue(new Promise(() => {}));
+    serve(note("글"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.commands.insertContentAt(editor.state.doc.content.size, "<p>방금 쓴 줄</p>"));
+
+    await chooseTrash();
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("휴지통으로 옮기지 못했습니다");
+    expect(trashNote).not.toHaveBeenCalled();
+  });
+
+  it("leaves the 노트 when the server did not take what was typed", async () => {
+    saveBody.mockRejectedValue(new Error("no"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    serve(note("글"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.commands.insertContentAt(editor.state.doc.content.size, "<p>방금 쓴 줄</p>"));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    await chooseTrash();
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+    expect(await screen.findByText(/휴지통으로 옮기지 못했습니다/)).toBeTruthy();
+    expect(trashNote).not.toHaveBeenCalled();
+  });
+
+  it("shows a 노트 in it to read, not to edit, and brings it back", async () => {
+    serve(trashed(h.tasks(h.task("", { id: "abc123" }))));
+    const { rerender } = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+
+    expect(screen.getByText("휴지통에 있는 노트입니다. 30일 뒤 완전히 지워집니다.")).toBeTruthy();
+    expect(editor.isEditable).toBe(false);
+    expect(screen.getByLabelText("노트 제목")).toHaveProperty("readOnly", true);
+    expect(screen.queryByRole("button", { name: "노트 메뉴" })).toBeNull();
+    expect(editor.getText()).toContain("장보기");
+
+    fireEvent.click(screen.getByRole("button", { name: "복원" }));
+    expect(restoreNote).toHaveBeenCalledWith({ noteId: NOTE_ID });
+    serve(note("글"));
+    rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await vi.waitFor(async () => expect((await editorInstance()).isEditable).toBe(true));
+    for (const sent of [saveBody, renameTask, createTask]) expect(sent).not.toHaveBeenCalled();
+  });
+});
+
 describe("마크다운으로 내보내기", () => {
   let saveFile: MockInstance<PlatformAdapter["saveFile"]>;
   beforeEach(async () => {
@@ -2539,7 +2621,7 @@ describe("a 노트 opened from what this device kept", () => {
   /** Opens it with the server silent, over what the device kept of the 노트 and these 태스크. */
   function openKept(kept: Served, tasks: NonNullable<Backend["tasks"]> = {}) {
     const device = createDeviceCache("alice", memoryCacheStorage());
-    device.put(cacheKey(api.notes.get, { noteId: NOTE_ID }), kept.note as never);
+    device.put(cacheKey(api.notes.get, { noteId: NOTE_ID, withTrashed: true }), kept.note as never);
     device.put(cacheKey(api.notes.getBody, { noteId: NOTE_ID }), kept.body);
     const taskIds = Object.keys(tasks);
     const found = taskIds.map((taskId) => ({ taskId, task: withId(taskId, tasks[taskId]) }));
@@ -2643,7 +2725,7 @@ describe("a 노트 opened from what this device kept", () => {
 
     async function openOffline(kept: Served, tasks: NonNullable<Backend["tasks"]> = {}) {
       const device = createDeviceCache("alice", memoryCacheStorage());
-      device.put(cacheKey(api.notes.get, { noteId: NOTE_ID }), kept.note as never);
+      device.put(cacheKey(api.notes.get, { noteId: NOTE_ID, withTrashed: true }), kept.note as never);
       device.put(cacheKey(api.notes.getBody, { noteId: NOTE_ID }), kept.body);
       const taskIds = Object.keys(tasks);
       device.put(

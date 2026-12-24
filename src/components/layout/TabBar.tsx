@@ -23,6 +23,7 @@ const TAB_OF: Partial<Record<Screen["kind"], TabPath>> = {
   daily: "/daily",
   note: "/notes",
   notes: "/notes",
+  noteTrash: "/notes",
   tasks: "/tasks",
   trash: "/tasks",
   task: "/tasks",

@@ -9,8 +9,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { seedTask, twoOwners } from "./fixtures.test";
-import { TRASH_RETENTION_MS } from "./tasks";
-import { LIST_LIMIT, PALETTE_LIMIT } from "./limits";
+import { LIST_LIMIT, PALETTE_LIMIT, TRASH_RETENTION_MS } from "./limits";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 type Me = Setup["asMe"];

@@ -39,8 +39,8 @@ export const get = ownerQuery({
       .take(LIST_LIMIT);
     const notes = await ctx.db
       .query("notes")
-      .withIndex("by_daily_date", (q) =>
-        q.eq("userId", ctx.owner._id).eq("isDailyNote", false),
+      .withIndex("by_deleted_and_daily_date", (q) =>
+        q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("isDailyNote", false),
       )
       .take(LIST_LIMIT);
 

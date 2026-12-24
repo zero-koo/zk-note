@@ -9,6 +9,7 @@ export type Screen =
   | { kind: "note"; noteId: Id<"notes"> }
   | { kind: "daily" }
   | { kind: "notes" }
+  | { kind: "noteTrash" }
   | { kind: "tasks" }
   | { kind: "trash" }
   | { kind: "task"; taskId: string }
@@ -21,6 +22,7 @@ export type Screen =
 
 export function screenOf(pathname: string): Screen {
   const [first, second] = pathname.split("/").filter(Boolean);
+  if (first === "notes" && second === "trash") return { kind: "noteTrash" };
   if (first === "notes" && second !== undefined) {
     return { kind: "note", noteId: decodeURIComponent(second) as Id<"notes"> };
   }
@@ -37,8 +39,9 @@ export function screenOf(pathname: string): Screen {
   return { kind: "other" };
 }
 
-/** 태스크, 프로젝트 and 대화 screens are 700px wide on their own; they have no right panel (DESIGN.md 「Layout」). */
+/** The 휴지통, 태스크, 프로젝트 and 대화 screens are 700px wide on their own; they have no right panel (DESIGN.md 「Layout」). */
 const WITHOUT_RIGHT_PANEL: readonly Screen["kind"][] = [
+  "noteTrash",
   "tasks",
   "trash",
   "task",

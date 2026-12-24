@@ -77,6 +77,7 @@ const DATA: Record<string, unknown> = {
     notes: [{ _id: "n-plan", title: "계획", folderId: "f-proj" }],
   },
   "dailyNotes:list": [{ _id: "n-1214", date: "2026-12-14" }],
+  "notes:trashed": [{ _id: "n-gone", title: "지운 노트" }],
   "auth:currentUser": { name: "zero-koo" },
   "tasks:list": [],
   "search:palette": { notes: [{ _id: "n-plan", title: "계획", place: "프로젝트", excerpt: null }], tasks: [] },
@@ -163,6 +164,17 @@ describe("AppShell", () => {
     expect(panel()).toBeNull();
   });
 
+  it.each([
+    ["/notes/trash", "노트/휴지통", false],
+    ["/notes/n-gone", "휴지통/지운 노트", true],
+  ])("names %s as %s in the breadcrumb", (path, crumbs, hasPanel) => {
+    pathname = path;
+    shell();
+
+    expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe(crumbs);
+    expect(panel() !== null).toBe(hasPanel);
+  });
+
   it("names a 태스크 page by its 번호 and title under 태스크, with no right panel", () => {
     pathname = "/tasks/t-12";
     vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
@@ -180,6 +192,7 @@ describe("AppShell", () => {
     ["/tasks/t-12", "태스크", "/tasks"],
     ["/tasks/trash", "태스크", "/tasks"],
     ["/projects/p-1", "프로젝트", "/projects"],
+    ["/notes/n-gone", "휴지통", "/notes/trash"],
   ])("links the list above %s from the breadcrumb", (path, name, list) => {
     pathname = path;
     shell();

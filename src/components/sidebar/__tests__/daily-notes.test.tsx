@@ -67,7 +67,7 @@ describe("DailyPage", () => {
         replace: true,
       }),
     );
-    expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-13" });
+    expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-13", leaveInTrash: true });
   });
 
   it("opens a 노트 already in the list without the server", async () => {

@@ -79,7 +79,10 @@ export function TaskList(): ReactElement {
     void createTask({ title, ...made.task }).catch(() => {});
     setFilters(made.filters);
   };
-  const { open: groups, closed } = groupTasks(tasks, segment, filters, today);
+  // A 태스크 whose 노트 is in the 휴지통 says 「노트 없음」, and is found by it.
+  const listed =
+    filters.note === "none" ? tasks.map((t) => (source(t) === null ? { ...t, linkedNoteId: undefined } : t)) : tasks;
+  const { open: groups, closed } = groupTasks(listed, segment, filters, today);
   const relations = relationsOf(tasks);
   const row = ({ task, depth }: Nested<{ task: Task }>) => (
     <TaskRow
