@@ -9,7 +9,7 @@ import { expectNoFaults } from "./layout";
 import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
 import { localStack, setVariables } from "./local-stack";
 import { NOTE_MENUS, ask, body, openNewNote, untilWritable, withTask, write } from "./notes";
-import { logOut, signIn } from "./sign-in";
+import { chooseLogout, logOut, loginButton, signIn } from "./sign-in";
 
 async function issueChatToken(page: Page): Promise<string> {
   await page.goto("/settings");
@@ -325,6 +325,36 @@ test("쓰다 만 말은 새로 고치거나 닫았다 열어도 대화마다 남
 
   await logOut(again);
   expect(await again.evaluate(() => JSON.stringify(localStorage))).not.toContain("다른 말");
+});
+
+test("연결 없이 로그아웃하다 꺼져도 다시 켜면 열어 둔 대화와 쓰다 만 말이 기기에 남지 않는다", async ({
+  context,
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await chatButton(page).click();
+  await say(page, "배포해 줘");
+  await expect.poll(() => chatId(page)).toBeTruthy();
+  await chatInput(page).fill("쓰다 만 말");
+  const place = (page: Page) =>
+    page.evaluate(() => ["zk-note.shell.chat", "zk-note.chat.at"].map((key) => localStorage.getItem(key)));
+  const allKept = (page: Page) => page.evaluate(() => JSON.stringify(localStorage));
+
+  await network.cutBackend();
+  await chooseLogout(page);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("zk-note.signing-out"))).toBe("1");
+  expect(await place(page)).toEqual(["open", expect.any(String)]);
+  expect(await allKept(page)).toContain("쓰다 만 말");
+  await page.close();
+
+  const again = await context.newPage();
+  await again.goto("/");
+  await expect(loginButton(again)).toBeVisible();
+  expect(await place(again)).toEqual([null, null]);
+  expect(await allKept(again)).not.toContain("쓰다 만 말");
 });
 
 test("대화를 열고 닫아도 노트에 쓰던 글과 커서가 그대로다", async ({ page, user }) => {
