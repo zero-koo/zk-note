@@ -8,10 +8,11 @@
  * takes in the 태스크 a newer 기한 brings to its days.
  */
 
-import { getFunctionName } from "convex/server";
+import { getFunctionName, type FunctionReturnType } from "convex/server";
 import type { Value } from "convex/values";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
+import { askedBy, cacheKey, cacheKeyStart } from "./cache-key";
 import type { DeviceCache } from "./device-cache";
 
 /** Not `search.palette`: only its blank search is kept, which finds no 태스크. */
@@ -23,11 +24,11 @@ const OF_TASKS = [
   api.tasks.trashed,
   api.projects.get,
   api.calendar.range,
-].map((query) => getFunctionName(query));
-const KEY_STARTS = OF_TASKS.map((name) => `["${name}",`);
+];
+const KEY_STARTS = OF_TASKS.map(cacheKeyStart);
 
 const RANGE = getFunctionName(api.calendar.range);
-const WHOLE_LIST = JSON.stringify([getFunctionName(api.tasks.list), {}]);
+const WHOLE_LIST = cacheKey(api.tasks.list, {});
 
 type Field = keyof Doc<"tasks">;
 /** Told by an answer with all of a 태스크, where one that is missing means there is none. */
@@ -78,16 +79,19 @@ interface Known {
 
 /**
  * Reads what this device keeps under a key, with the newest it has of each
- * 태스크. The same object where it is that already. It knows of what is kept
- * now, not of what comes later.
+ * 태스크. The same object where it is that already. Not to be kept: it knows
+ * of what was there when it was first asked for a 태스크.
  */
 export function newestAnswers(device: DeviceCache): (key: string) => Value | undefined {
-  const answers = device.all(...KEY_STARTS);
-  const newest = newestOf(answers);
+  let read: { answers: Answer[]; newest: Map<string, Known> } | undefined;
   return (key) => {
     const value = device.get(key);
-    const [queryName, args] = JSON.parse(key) as [string, Record<string, Value>];
-    if (value === undefined || !OF_TASKS.includes(queryName)) return value;
+    if (value === undefined || !KEY_STARTS.some((start) => key.startsWith(start))) return value;
+    if (read === undefined) {
+      const answers = device.all(...KEY_STARTS);
+      read = { answers, newest: newestOf(answers) };
+    }
+    const { answers, newest } = read;
     const shown = eachTask(value, (task) => {
       const told = newest.get(task._id as string)?.told;
       if (!told) return task;
@@ -100,7 +104,7 @@ export function newestAnswers(device: DeviceCache): (key: string) => Value | und
       }
       return changed;
     });
-    return queryName === RANGE ? withMoved(shown as Range, args as RangeArgs, key, answers, newest) : shown;
+    return askedBy(key).queryName === RANGE ? withMoved(shown as Range, key, answers, newest) : shown;
   };
 }
 
@@ -132,25 +136,26 @@ function projectIn(answer: Value, task: Task): Value | undefined {
   return task.projectId ?? task.followedProjectId ?? (project ?? followedProject)?._id;
 }
 
-type Range = { tasks: Task[] };
-type RangeArgs = { from: string; to: string };
+type Range = FunctionReturnType<typeof api.calendar.range>;
+type Due = Range["tasks"][number];
 
 /** `range` with the 태스크 whose 기한 has come into it since, and without those whose 기한 has left it. */
-function withMoved(range: Range, { from, to }: RangeArgs, key: string, answers: Answer[], newest: Map<string, Known>): Value {
-  const isIn = ({ dueDate }: Task) => typeof dueDate === "string" && dueDate >= from && dueDate <= to;
+function withMoved(range: Range, key: string, answers: Answer[], newest: Map<string, Known>): Range {
+  const { from, to } = askedBy(key).args as { from: string; to: string };
+  const isIn = ({ dueDate }: { dueDate?: Value }) => typeof dueDate === "string" && dueDate >= from && dueDate <= to;
   const place = answers.findIndex((answer) => answer.key === key);
   const listPlace = answers.findIndex((answer) => answer.key === WHOLE_LIST);
-  const listed = new Set(((answers[listPlace]?.value ?? []) as Task[]).map(({ _id }) => _id));
-  const here = new Set(range.tasks.map(({ _id }) => _id));
-  const joined = [...newest].flatMap(([_id, { told, isTrashed, due }]) => {
+  const listed = new Set(((answers[listPlace]?.value ?? []) as Task[]).map(({ _id }) => _id as string));
+  const here = new Set<string>(range.tasks.map(({ _id }) => _id));
+  const joined = [...newest].flatMap(([_id, { told, isTrashed, due }]): Due[] => {
     if (here.has(_id) || isTrashed || due === undefined || due.from >= place || !isIn(told)) return [];
     // One the whole list has lost since may be in the 휴지통.
     if (listPlace !== -1 && listPlace < due.from && !listed.has(_id)) return [];
-    const { title, status, dueDate } = told;
-    return [{ _id, title, status, dueDate, ...(due.projectId !== undefined && { projectId: due.projectId }) }];
+    const { title, status, dueDate } = told as unknown as Due;
+    return [{ _id: _id as Due["_id"], title, status, dueDate, projectId: due.projectId as Due["projectId"] }];
   });
-  if (joined.length === 0 && range.tasks.every(isIn)) return range as Value;
-  return { ...range, tasks: [...range.tasks.filter(isIn), ...joined] } as Value;
+  if (joined.length === 0 && range.tasks.every(isIn)) return range;
+  return { ...range, tasks: [...range.tasks.filter(isIn), ...joined] };
 }
 
 /** `value` with what `change` makes of each 태스크 anywhere in it. */

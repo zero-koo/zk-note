@@ -9,10 +9,10 @@ import { ConvexProvider, useQuery as useConvexQuery, type ConvexReactClient } fr
 import { makeFunctionReference } from "convex/server";
 import { memoryCacheStorage } from "~/test-cache-storage";
 import { api } from "../../../convex/_generated/api";
+import { cacheKey } from "../cache-key";
 import { ConnectionProvider } from "../connection";
 import { createDeviceCache } from "../device-cache";
 import {
-  cacheKey,
   createQueryCache,
   OverlayContext,
   QueryCacheProvider,

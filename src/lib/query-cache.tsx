@@ -25,7 +25,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 // biome-ignore lint/plugin/no-uncached-query: This file is the cache.
 import { useConvex, useQuery as useConvexQuery, type ConvexReactClient, type OptionalRestArgsOrSkip } from "convex/react";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
-import { convexToJson } from "convex/values";
+import { cacheKey, cacheKeyStart } from "./cache-key";
 import { useConnection } from "./connection";
 import type { DeviceCache } from "./device-cache";
 import { isLocalId, nameOf, withIds, type Names } from "./drafts/names";
@@ -49,12 +49,6 @@ export interface QueryCache {
   hold(query: Query, args: Query["_args"]): () => void;
   clear(): void;
 }
-
-export function cacheKey(query: Query, args: Query["_args"]): string {
-  return JSON.stringify([getFunctionName(query), convexToJson(args)]);
-}
-/** How the keys of all results of `query` start. */
-const cacheKeyStart = (query: Query): string => `${JSON.stringify([getFunctionName(query)]).slice(0, -1)},`;
 
 /**
  * Returns what writes the live result of `watch` to the device. A result an
@@ -323,8 +317,8 @@ export function useKept(): KeptResults {
       all<Q extends Query>(query: Q) {
         const name = getFunctionName(query);
         const made = overlay.shown<FunctionReturnType<Q> | undefined>(name, undefined, {}, true);
-        const read = device && newestAnswers(device);
-        const answers = device?.all(cacheKeyStart(query)).map(({ key }) => read!(key)) ?? [];
+        const keys = device?.all(cacheKeyStart(query)).map(({ key }) => key) ?? [];
+        const answers = device ? keys.map(newestAnswers(device)) : [];
         const known = (answers as FunctionReturnType<Q>[]).map((value) => overlay.shown(name, value, {}, false));
         return made === undefined ? known : [made, ...known];
       },

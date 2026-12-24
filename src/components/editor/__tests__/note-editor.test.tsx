@@ -41,7 +41,8 @@ import { mutationOf } from "~/test-mutation";
 import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { memoryCacheStorage } from "~/test-cache-storage";
 import { createDeviceCache } from "~/lib/device-cache";
-import { cacheKey, QueryCacheProvider } from "~/lib/query-cache";
+import { cacheKey } from "~/lib/cache-key";
+import { QueryCacheProvider } from "~/lib/query-cache";
 import { api } from "../../../../convex/_generated/api";
 
 let drafts: Drafts;

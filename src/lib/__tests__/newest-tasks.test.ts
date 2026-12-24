@@ -3,16 +3,15 @@ import { api } from "../../../convex/_generated/api";
 import { describe, expect, it } from "vitest";
 import type { Value } from "convex/values";
 import { memoryCacheStorage } from "~/test-cache-storage";
+import { cacheKey } from "../cache-key";
 import { createDeviceCache } from "../device-cache";
 import { newestAnswers } from "../newest-tasks";
-import { cacheKey } from "../query-cache";
 
 const task = (title: string) => ({ _id: "t1", title, status: "todo" });
 const list = cacheKey(api.tasks.list, {});
 const page = cacheKey(api.tasks.get, { taskId: "t1" });
 const lookup = cacheKey(api.tasks.lookup, { taskIds: ["t1"] });
 const board = cacheKey(api.projects.get, { projectId: "p1" } as never);
-const marchKey = cacheKey(api.calendar.range, { from: "2027-03-01", to: "2027-03-31" });
 const month = cacheKey(api.calendar.range, { from: "2026-12-01", to: "2026-12-31" });
 
 function keeping(...rows: [key: string, value: Value][]) {
@@ -83,31 +82,39 @@ describe("a kept answer", () => {
   });
 
   describe("of a month", () => {
+    const march = cacheKey(api.calendar.range, { from: "2027-03-01", to: "2027-03-31" });
     const april = cacheKey(api.calendar.range, { from: "2027-04-01", to: "2027-04-30" });
     const due = (dueDate: string, more: object = {}) => ({ ...task("장보기"), dueDate, ...more });
-    const month = (...tasks: Value[]) => ({ tasks, dailyNotes: [] });
+    const range = (...tasks: Value[]) => ({ tasks, dailyNotes: [] });
 
     it("has a 태스크 whose newest 기한 is in it, with the 프로젝트 it is in, and no longer one whose 기한 is not", () => {
       const read = keeping(
-        [april, month()],
-        [marchKey, month(due("2027-03-03"))],
+        [april, range()],
+        [march, range(due("2027-03-03"))],
         [list, [whole({ dueDate: "2027-04-04", followedProjectId: "p1" })]],
       );
-      expect(read(marchKey)).toEqual(month());
-      expect(read(april)).toEqual(month(due("2027-04-04", { projectId: "p1" })));
+      expect(read(march)).toEqual(range());
+      expect(read(april)).toEqual(range(due("2027-04-04", { projectId: "p1" })));
+    });
+
+    it("gives a 하위 태스크 that comes in from its own page the 프로젝트 it follows", () => {
+      const own = { task: whole({ dueDate: "2027-04-04" }), project: null, followedProject: { _id: "p1", name: "집" } };
+      expect(keeping([april, range()], [page, own])(april)).toEqual(range(due("2027-04-04", { projectId: "p1" })));
     });
 
     it("stays without a 태스크 that had left it when it came", () => {
-      const read = keeping([list, [whole({ dueDate: "2027-04-04" })]], [april, month()]);
-      expect(read(april)).toEqual(month());
+      const read = keeping([list, [whole({ dueDate: "2027-04-04" })]], [april, range()]);
+      expect(read(april)).toEqual(range());
     });
 
     it("takes in none that is in the 휴지통, or that the whole list has lost since", () => {
       const trashed = whole({ dueDate: "2027-04-04", deletedAt: 5 });
-      expect(keeping([april, month()], [page, { task: trashed }])(april)).toEqual(month());
+      expect(keeping([april, range()], [page, { task: trashed }])(april)).toEqual(range());
       const moved = whole({ dueDate: "2027-04-04" });
-      expect(keeping([april, month()], [page, { task: moved }])(april)).toEqual(month(due("2027-04-04")));
-      expect(keeping([april, month()], [page, { task: moved }], [list, []])(april)).toEqual(month());
+      const inTrash = [{ taskId: "t1", task: { ...task("장보기"), detailFolded: false, deleted: true } }];
+      expect(keeping([april, range()], [list, [moved]], [lookup, inTrash])(april)).toEqual(range());
+      expect(keeping([april, range()], [page, { task: moved }])(april)).toEqual(range(due("2027-04-04")));
+      expect(keeping([april, range()], [page, { task: moved }], [list, []])(april)).toEqual(range());
     });
   });
 });

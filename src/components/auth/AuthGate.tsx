@@ -32,7 +32,8 @@ import { AttachmentFilesContext, KEEPS_NOTHING } from "~/lib/attachment-files";
 import { storedSession } from "~/lib/auth-tokens";
 import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { openDevice, wipeDevice, type Device } from "~/lib/device";
-import { cacheKey, QueryCacheProvider } from "~/lib/query-cache";
+import { cacheKey } from "~/lib/cache-key";
+import { QueryCacheProvider } from "~/lib/query-cache";
 import { forgetLastUser, useSignOut } from "~/lib/sign-out";
 import { SignInScreen } from "./SignInScreen";
 
