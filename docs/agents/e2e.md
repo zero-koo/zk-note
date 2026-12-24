@@ -33,7 +33,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `logOut(page)` | 로그아웃하고, 로그아웃이 페이지를 새로 열 때까지 기다린다. 못 보낸 편집을 묻는 창에서 답할 때는 그 클릭을 `act` 로 준다 |
 | `chooseLogout(page)`, `unsentDialog(page)` | 로그아웃을 고르기만 하고, 못 보낸 편집을 묻는 창을 찾는다 |
 | `network.stallNextTry()` | 다음 연결 시도가 성공도 실패도 하지 않고 멈춘다 |
-| `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다 |
+| `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다. 페이지를 새로 연 뒤 「연결된 채 답만 늦는 것」을 보려면 「새 폴더」 버튼이 켜지기를 먼저 기다린다. 그 전에 붙잡으면 앱은 끊긴 것으로 본다 |
 | `network.holdAnswersOnceAsked(query)` | 브라우저가 그 쿼리를 물은 때부터 서버의 답을 붙잡는다. 그 전의 답은 그대로 간다. 붙잡기 시작했는지는 `isHoldingAnswers`, 보내기는 `releaseAnswers()` |
 | `openNewNote`, `write`, `body` | 노트를 열고 쓴다. `openNewNote` 와 `write` 는 편집기가 풀리기를 기다린다 |
 | `withTask(editor)` | 서버가 만든 태스크의 체크박스. 체크박스의 id 를 읽을 때 쓴다. 답이 오기 전의 id 는 `local-` 로 시작하고 곧 바뀐다 |

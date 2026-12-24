@@ -48,6 +48,16 @@ async function choose(page: Page, name: string, item: string): Promise<void> {
   await page.getByRole("menuitem", { name: item }).click();
 }
 
+/** Another device makes the 데일리 노트 of `time`'s day and writes 「다른 기기의 글」 in it. */
+async function writtenElsewhere(page: Page, time: number): Promise<void> {
+  const date = new Date(time).toLocaleDateString("sv-SE");
+  const day = (await ask(page, "mutation", "dailyNotes:open", { date })) as string;
+  await saveElsewhere(page, day, {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "다른 기기의 글" }] }],
+  });
+}
+
 /** Records what is on screen at every frame from now on. Returns what was seen, without repeats in a row. */
 async function watchFrames(page: Page): Promise<() => Promise<string[]>> {
   await page.evaluate(() => {
@@ -224,16 +234,12 @@ test("다른 기기가 먼저 만든 데일리 노트는 서버의 답이 올 �
   network,
 }) => {
   await page.goto("/tasks");
-  await expect(page.getByRole("textbox", { name: "새 태스크" })).toBeVisible();
+  // Takes a press only once the server has accepted the session. Without that the app is offline, and does not lock.
+  await expect(page.getByRole("button", { name: "새 폴더", exact: true })).toBeEnabled();
   const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
   await page.clock.setSystemTime(tomorrow);
   network.holdAnswers();
-  const date = new Date(tomorrow).toLocaleDateString("sv-SE");
-  const day = (await ask(page, "mutation", "dailyNotes:open", { date })) as string;
-  await saveElsewhere(page, day, {
-    type: "doc",
-    content: [{ type: "paragraph", content: [{ type: "text", text: "다른 기기의 글" }] }],
-  });
+  await writtenElsewhere(page, tomorrow);
 
   await page.getByRole("link", { name: "오늘의 데일리 노트 열기" }).click();
   await expect(page).toHaveURL(LOCAL_URL);
@@ -243,6 +249,33 @@ test("다른 기기가 먼저 만든 데일리 노트는 서버의 답이 올 �
   await write(page, "이어서 ");
   await expect.poll(() => drafts(page)).toEqual([]);
   expect((await servedNotes(page)).filter(({ title }) => title.includes("충돌 사본"))).toEqual([]);
+});
+
+test("켜자마자 서버의 답이 끊겨 쓴 데일리 노트의 글은 다른 기기의 글이 있어도 충돌 사본에 남는다", async ({
+  page,
+  network,
+}) => {
+  await untilKept(page, "tasks:list", "[]");
+  network.holdAnswers();
+  await page.goto("/tasks");
+  await expect(page.getByRole("textbox", { name: "새 태스크" })).toBeVisible();
+  const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
+  await page.clock.setSystemTime(tomorrow);
+  await writtenElsewhere(page, tomorrow);
+
+  await page.getByRole("link", { name: "오늘의 데일리 노트 열기" }).click();
+  await expect(page).toHaveURL(LOCAL_URL);
+  await expect(page.getByText("서버에 연결되지 않아")).toBeVisible();
+  await write(page, "여기서 쓴 글");
+  await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("여기서 쓴 글");
+  network.releaseAnswers();
+  await expect(body(page)).toHaveText("다른 기기의 글");
+  await page
+    .getByRole("link", { name: /충돌 사본/ })
+    .first()
+    .click();
+  await expect(body(page)).toHaveText("여기서 쓴 글");
+  await expect.poll(() => drafts(page)).toEqual([]);
 });
 
 test("폴더로 옮기고 휴지통에 넣고 복원하는 것이 껐다 켜도 남고 연결되면 올라간다", async ({ page, network }) => {
