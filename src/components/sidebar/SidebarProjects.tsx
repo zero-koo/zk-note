@@ -1,7 +1,8 @@
 /**
  * 프로젝트 in the sidebar (zk-note#62): the way to the list of them, and under
  * it those not in 보관, folded or not as this device last had it. By name, so
- * a row stays where it was while its 태스크 change.
+ * a row stays where it was while its 태스크 change, and under one another as
+ * the names say (zk-note#105).
  */
 import type { ReactElement } from "react";
 import { Link, useParams } from "@tanstack/react-router";
@@ -9,9 +10,11 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { Icon } from "~/components/layout/icons";
 import { Loading } from "~/components/layout/loading";
-import { ICON_BUTTON_SM, ROW, ROW_SELECTED } from "~/components/layout/ui";
+import { indent, ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { useStoredOpen } from "~/components/layout/use-stored-open";
-import { ProjectIcon } from "~/components/projects/ProjectIcon";
+import { FoldButton } from "~/components/projects/FoldButton";
+import { OwnName, ProjectIcon } from "~/components/projects/ProjectIcon";
+import { projectTree, type ProjectNode } from "~/components/projects/project-tree";
 import { useQuery } from "~/lib/query-cache";
 import { cutShort, openByProject } from "../tasks/task-groups";
 import { RemainingCount } from "./RemainingCount";
@@ -20,16 +23,20 @@ import { SidebarRowsShape } from "./SidebarRowsShape";
 
 const PROJECTS_KEY = "zk-note.shell.projects";
 const LIST_ID = "sidebar-projects";
+/** The chevron stands over the row's link, a button of its own. */
+const FOLD_PLACE = "absolute top-[3px] right-[4px] pointer-coarse:top-[11px] pointer-coarse:right-[11px]";
+const FOLD_ROOM = "pr-[32px] pointer-coarse:pr-[44px]";
 
 export function SidebarProjects(): ReactElement {
-  const projects = useQuery(api.projects.list, {})
-    ?.filter(({ archivedAt }) => archivedAt === undefined)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const projects = useQuery(api.projects.list, {})?.filter(({ archivedAt }) => archivedAt === undefined);
   const tasks = useQuery(api.tasks.list, {});
   const { projectId: activeId } = useParams({ strict: false }) as { projectId?: string };
   const [isOpen, toggle] = useStoredOpen(PROJECTS_KEY, true);
-  const remaining = openByProject(tasks ?? []);
-  const hasMore = tasks !== undefined && cutShort(tasks).open;
+  const ctx: RowContext = {
+    activeId,
+    remaining: openByProject(tasks ?? []),
+    hasMore: tasks !== undefined && cutShort(tasks).open,
+  };
   const hasList = projects?.length !== 0;
   const hasActiveRow = isOpen && projects?.some(({ _id }) => _id === activeId) === true;
 
@@ -38,8 +45,8 @@ export function SidebarProjects(): ReactElement {
       <div className="relative">
         <Link
           to="/projects"
-          className={`${ROW} pr-[32px] pointer-coarse:pr-[44px]`}
-          // The 프로젝트 on screen is marked at its own row, and here only while it has none.
+          className={`${ROW} ${FOLD_ROOM}`}
+          // The 프로젝트 on screen is marked at its own row or that of a folded 묶음, and here only while it has none.
           activeOptions={{ exact: hasActiveRow }}
           activeProps={{ className: ROW_SELECTED }}
         >
@@ -47,17 +54,7 @@ export function SidebarProjects(): ReactElement {
           <span className="min-w-0 flex-1 truncate">프로젝트</span>
         </Link>
         {hasList && (
-          <button
-            type="button"
-            aria-label="프로젝트 목록"
-            title={isOpen ? "프로젝트 목록 접기" : "프로젝트 목록 펼치기"}
-            aria-expanded={isOpen}
-            aria-controls={isOpen ? LIST_ID : undefined}
-            onClick={toggle}
-            className={`absolute top-[3px] right-[4px] pointer-coarse:top-[11px] pointer-coarse:right-[11px] ${ICON_BUTTON_SM}`}
-          >
-            <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
-          </button>
+          <FoldButton label="프로젝트 목록" isOpen={isOpen} onToggle={toggle} controls={LIST_ID} className={FOLD_PLACE} />
         )}
       </div>
       {isOpen && hasList && (
@@ -70,15 +67,7 @@ export function SidebarProjects(): ReactElement {
             </Loading>
           ) : (
             <ul aria-label="프로젝트 바로가기">
-              {projects.map((project) => (
-                <ProjectRow
-                  key={project._id}
-                  project={project}
-                  isActive={project._id === activeId}
-                  remaining={remaining.get(project._id) ?? 0}
-                  hasMore={hasMore}
-                />
-              ))}
+              <ProjectRows ctx={ctx} nodes={projectTree(projects)} depth={1} />
             </ul>
           )}
         </ShortList>
@@ -87,31 +76,80 @@ export function SidebarProjects(): ReactElement {
   );
 }
 
-function ProjectRow({
-  project,
-  isActive,
-  remaining,
-  hasMore,
-}: {
-  project: Doc<"projects">;
-  isActive: boolean;
-  remaining: number;
+type RowContext = {
+  activeId: string | undefined;
+  /** How many 태스크 are left in a 프로젝트, by its id. */
+  remaining: ReadonlyMap<string, number>;
   hasMore: boolean;
-}): ReactElement {
-  const row = useShownRow(isActive);
+};
+
+type Node = ProjectNode<Doc<"projects">>;
+
+function ProjectRows({ ctx, nodes, depth }: { ctx: RowContext; nodes: Node[]; depth: number }): ReactElement {
+  return (
+    <>
+      {[...nodes]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((node) => (
+          <ProjectRow key={node.path} ctx={ctx} node={node} depth={depth} />
+        ))}
+    </>
+  );
+}
+
+/**
+ * A 프로젝트 or a 묶음 of them, and the rows under it. While folded it is
+ * marked for the 프로젝트 on screen that it holds, and counts them all.
+ */
+function ProjectRow({ ctx, node, depth }: { ctx: RowContext; node: Node; depth: number }): ReactElement {
+  const { path, name, project, children, below } = node;
+  const [isOpen, toggle] = useStoredOpen(`${PROJECTS_KEY}.${path}`, true);
+  const isActive = project !== undefined && project._id === ctx.activeId;
+  const isMarked = !isOpen && below.some(({ _id }) => _id === ctx.activeId);
+  const row = useShownRow(isActive || isMarked);
+  const look = `${ROW} ${isActive || isMarked ? ROW_SELECTED : ""}`;
+  const style = { paddingLeft: indent(depth) };
+  const isGroup = children.length > 0;
+  const counted = [...(project ? [project] : []), ...(isOpen ? [] : below)];
+  const remaining = counted.reduce((sum, { _id }) => sum + (ctx.remaining.get(_id) ?? 0), 0);
+  const label = <OwnName className="min-w-0 flex-1 truncate text-left" name={name} path={path} />;
 
   return (
-    <li ref={row}>
-      <Link
-        to="/projects/$projectId"
-        params={{ projectId: project._id }}
-        className={`${ROW} pl-[22px]`}
-        activeProps={{ className: ROW_SELECTED }}
-      >
-        <ProjectIcon color={project.color} />
-        <span className="min-w-0 flex-1 truncate">{project.name}</span>
-        <RemainingCount count={remaining} hasMore={hasMore} />
-      </Link>
-    </li>
+    <>
+      <li ref={row} className="relative">
+        {project ? (
+          <>
+            <Link
+              to="/projects/$projectId"
+              params={{ projectId: project._id }}
+              aria-current={isActive ? "page" : isMarked ? "true" : undefined}
+              className={`${look} ${isGroup ? FOLD_ROOM : ""}`}
+              style={style}
+            >
+              <ProjectIcon color={project.color} />
+              {label}
+              <RemainingCount count={remaining} hasMore={ctx.hasMore} />
+            </Link>
+            {isGroup && <FoldButton label={`${path} 묶음`} isOpen={isOpen} onToggle={toggle} className={FOLD_PLACE} />}
+          </>
+        ) : (
+          <button
+            type="button"
+            title={isOpen ? `${path} 묶음 접기` : `${path} 묶음 펼치기`}
+            aria-expanded={isOpen}
+            aria-current={isMarked ? "true" : undefined}
+            onClick={toggle}
+            className={`${look} w-full pointer-coarse:pr-[15px]`}
+            style={style}
+          >
+            <Icon name="layers" size={14} className="text-subtle" />
+            {label}
+            <RemainingCount count={remaining} hasMore={ctx.hasMore} />
+            <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} className="text-subtle" />
+          </button>
+        )}
+      </li>
+      {isOpen && <ProjectRows ctx={ctx} nodes={children} depth={depth + 1} />}
+    </>
   );
 }

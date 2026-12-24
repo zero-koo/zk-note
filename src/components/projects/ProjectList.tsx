@@ -1,24 +1,31 @@
 /**
  * Every 프로젝트 (DESIGN.md 「프로젝트」), most recently active first, with
- * how much is open in each. 보관 ones are folded away below.
+ * how much is open in each. One named under another (zk-note#105) stands
+ * under it, and both where the latest of them would. 보관 ones are folded away
+ * below, by their whole names.
  */
-import { useState, type ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
+import { OPEN_STATUSES } from "../../../convex/taskStatus";
 import { EditLock, useEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { LOST_ON_RELOAD } from "~/lib/reload";
+import { Icon } from "../layout/icons";
 import { Loading, RowsShape } from "../layout/loading";
 import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
+import { useStoredOpen } from "../layout/use-stored-open";
 import { STATUS_LABEL } from "../tasks/labels";
 import { FoldedGroup } from "../tasks/list-controls";
 import { StatusBox } from "../tasks/StatusMenu";
 import { absoluteTime, relativeTime } from "../tasks/timeline";
+import { FoldButton } from "./FoldButton";
 import { nameProblem } from "./names";
-import { ProjectIcon } from "./ProjectIcon";
+import { OwnName, ProjectIcon } from "./ProjectIcon";
 import { ProjectMenu } from "./ProjectMenu";
+import { projectTree, type ProjectNode } from "./project-tree";
 import { useProjectOf } from "./use-project-of";
 
 type Overview = FunctionReturnType<typeof api.projects.overview>[number];
@@ -29,7 +36,6 @@ export function ProjectList(): ReactElement {
   const live = projects?.filter((project) => !project.archived) ?? [];
   const archived = projects?.filter((project) => project.archived) ?? [];
   const now = Date.now();
-  const row = (project: Overview) => <ProjectRow key={project._id} project={project} now={now} />;
 
   return (
     <EditLock on={isFromDevice}>
@@ -48,7 +54,7 @@ export function ProjectList(): ReactElement {
         </p>
       ) : (
         <ul aria-label="프로젝트" className="mb-[28px] overflow-hidden rounded-xl border">
-          {live.map(row)}
+          <ProjectRows nodes={projectTree(live)} depth={0} now={now} />
         </ul>
       )}
       {archived.length > 0 && (
@@ -58,7 +64,13 @@ export function ProjectList(): ReactElement {
           open={archivedOpen}
           onToggle={() => setArchivedOpen((v) => !v)}
         >
-          {archived.map(row)}
+          {archived.map((project) => (
+            <Row key={project._id} depth={0}>
+              <ProjectLink project={project} name={project.name} />
+              <Figures projects={[project]} now={now} />
+              <RowMenu project={project} />
+            </Row>
+          ))}
         </FoldedGroup>
       )}
     </EditLock>
@@ -121,47 +133,124 @@ function NewProject(): ReactElement {
   );
 }
 
-function ProjectRow({ project, now }: { project: Overview; now: number }): ReactElement {
-  const color = useProjectOf()(project._id)?.color;
-  const total = project.open.reduce((sum, { count }) => sum + count, 0);
+function ProjectRows({ nodes, depth, now }: { nodes: ProjectNode<Overview>[]; depth: number; now: number }): ReactElement {
+  return (
+    <>
+      {nodes.map((node) => (
+        // By id, so that a rename leaves the row, and the focus on its menu, where it was.
+        <ProjectRow key={node.project?._id ?? node.path} node={node} depth={depth} now={now} />
+      ))}
+    </>
+  );
+}
+
+/** A 프로젝트 or a 묶음 of them, and the rows under it. While folded, its figures are of them all. */
+function ProjectRow({ node, depth, now }: { node: ProjectNode<Overview>; depth: number; now: number }): ReactElement {
+  const { path, name, project, children, below } = node;
+  const [isOpen, toggle] = useStoredOpen(`zk-note.projects.${path}`, true);
+
+  return (
+    <>
+      <Row depth={depth}>
+        {project ? (
+          <>
+            <span className="flex min-w-0 items-center gap-[6px] pointer-coarse:gap-[18px]">
+              <ProjectLink project={project} name={name} />
+              {children.length > 0 && <FoldButton label={`${path} 묶음`} isOpen={isOpen} onToggle={toggle} />}
+            </span>
+            <Figures projects={isOpen ? [project] : [project, ...below]} now={now} />
+            <RowMenu project={project} />
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              title={isOpen ? `${path} 묶음 접기` : `${path} 묶음 펼치기`}
+              aria-expanded={isOpen}
+              onClick={toggle}
+              className={`touch-target flex min-w-0 items-center gap-[8px] justify-self-start rounded-sm text-[14px] ${FOCUS_RING}`}
+            >
+              <Icon name="layers" size={14} className="text-subtle" />
+              <OwnName className="truncate" name={name} path={path} />
+              <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} className="text-subtle" />
+            </button>
+            {!isOpen && <Figures projects={below} now={now} />}
+          </>
+        )}
+      </Row>
+      {isOpen && <ProjectRows nodes={children} depth={depth + 1} now={now} />}
+    </>
+  );
+}
+
+function Row({ depth, children }: { depth: number; children: ReactNode }): ReactElement {
   return (
     <li className="@container/row border-t first:border-t-0">
-      <div className="group grid min-h-[40px] pointer-coarse:min-h-[44px] grid-cols-[minmax(0,1fr)_auto_64px_72px_22px] items-center gap-x-[12px] px-[12px] hover:bg-hover/40 narrow:grid-cols-[minmax(0,1fr)_auto_22px] narrow:gap-y-[4px] narrow:py-[8px] pointer-coarse:narrow:py-[12px]">
-        <Link
-          to="/projects/$projectId"
-          params={{ projectId: project._id }}
-          className={`touch-target flex min-w-0 items-center gap-[8px] rounded-sm text-[14px] hover:underline ${FOCUS_RING}`}
-        >
-          <ProjectIcon color={color} />
-          <span className="truncate">{project.name}</span>
-        </Link>
-        <span className="flex items-center gap-[10px] narrow:col-start-1 narrow:row-start-2 narrow:pl-[22px]">
-          {project.open.map(
-            ({ status, count }) =>
-              count > 0 && (
-                <span
-                  key={status}
-                  title={`${STATUS_LABEL[status]} ${count}`}
-                  aria-label={`${STATUS_LABEL[status]} ${count}개`}
-                  role="img"
-                  className="flex items-center gap-[4px] text-[12px] tabular-nums text-muted"
-                >
-                  <StatusBox status={status} size="sm" />
-                  {count}
-                </span>
-              ),
-          )}
-        </span>
-        <span className="justify-self-end text-[12px] tabular-nums text-muted">{total}개 열림</span>
-        <time
-          dateTime={new Date(project.activeAt).toISOString()}
-          title={`최근 활동 ${absoluteTime(project.activeAt)}`}
-          className="justify-self-end text-[12px] tabular-nums text-subtle narrow:col-start-2 narrow:row-start-2"
-        >
-          {relativeTime(project.activeAt, now)}
-        </time>
-        <ProjectMenu project={project} triggerClassName={`${ROW_MENU_TRIGGER} narrow:col-start-3 narrow:row-start-1`} />
+      <div
+        className="group grid min-h-[40px] pointer-coarse:min-h-[44px] grid-cols-[minmax(0,1fr)_auto_64px_72px_22px] items-center gap-x-[12px] pr-[12px] hover:bg-hover/40 narrow:grid-cols-[minmax(0,1fr)_auto_22px] narrow:gap-y-[4px] narrow:py-[8px] pointer-coarse:narrow:py-[12px]"
+        style={{ paddingLeft: depth * 14 + 12 }}
+      >
+        {children}
       </div>
     </li>
   );
+}
+
+function ProjectLink({ project, name }: { project: Overview; name: string }): ReactElement {
+  const color = useProjectOf()(project._id)?.color;
+  return (
+    <Link
+      to="/projects/$projectId"
+      params={{ projectId: project._id }}
+      className={`touch-target flex min-w-0 items-center gap-[8px] rounded-sm text-[14px] hover:underline ${FOCUS_RING}`}
+    >
+      <ProjectIcon color={color} />
+      <OwnName className="truncate" name={name} path={project.name} />
+    </Link>
+  );
+}
+
+/** What is open in these together, and when the latest of them was active. */
+function Figures({ projects, now }: { projects: Overview[]; now: number }): ReactElement {
+  const counts = OPEN_STATUSES.map((status) => ({
+    status,
+    count: projects
+      .flatMap(({ open }) => open.filter((row) => row.status === status))
+      .reduce((sum, row) => sum + row.count, 0),
+  }));
+  const total = counts.reduce((sum, { count }) => sum + count, 0);
+  const activeAt = Math.max(...projects.map((project) => project.activeAt));
+  return (
+    <>
+      <span className="flex items-center gap-[10px] narrow:col-start-1 narrow:row-start-2 narrow:pl-[22px]">
+        {counts.map(
+          ({ status, count }) =>
+            count > 0 && (
+              <span
+                key={status}
+                title={`${STATUS_LABEL[status]} ${count}`}
+                aria-label={`${STATUS_LABEL[status]} ${count}개`}
+                role="img"
+                className="flex items-center gap-[4px] text-[12px] tabular-nums text-muted"
+              >
+                <StatusBox status={status} size="sm" />
+                {count}
+              </span>
+            ),
+        )}
+      </span>
+      <span className="justify-self-end text-[12px] tabular-nums text-muted">{total}개 열림</span>
+      <time
+        dateTime={new Date(activeAt).toISOString()}
+        title={`최근 활동 ${absoluteTime(activeAt)}`}
+        className="justify-self-end text-[12px] tabular-nums text-subtle narrow:col-start-2 narrow:row-start-2"
+      >
+        {relativeTime(activeAt, now)}
+      </time>
+    </>
+  );
+}
+
+function RowMenu({ project }: { project: Overview }): ReactElement {
+  return <ProjectMenu project={project} triggerClassName={`${ROW_MENU_TRIGGER} narrow:col-start-3 narrow:row-start-1`} />;
 }

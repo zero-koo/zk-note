@@ -91,7 +91,7 @@ test("노트 고르기 창을 연 채 ⌘K 를 눌러도 창이 닫히고, 친 �
   await expect(list).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   await expect(list).toHaveCount(0);
-  await expect(page.getByPlaceholder("노트·태스크 검색")).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "검색어" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(body(page)).toBeFocused();
   await expect(body(page)).toHaveText("[[회의");

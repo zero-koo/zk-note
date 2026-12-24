@@ -5,6 +5,7 @@ import { untilKept } from "./device-cache";
 import { expect, test as base } from "./fixtures";
 import { Host, untilInstalled } from "./host";
 import { expectNoFaults } from "./layout";
+import { untilSeen } from "./layout-shift";
 import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
 import { loginButton, logOut, signIn } from "./sign-in";
 
@@ -280,7 +281,7 @@ test("D2Coding 은 인라인 코드와 코드블록에 입혀지고, 한글이 �
   expect((await drawnWith(page, "main h1")).join()).toContain("Pretendard");
 
   await page.goto(note);
-  await expect(body(page).locator("table")).toBeVisible();
+  await untilSeen(body(page).locator("table"));
   await expect.poll(() => drawnWith(page, inlineCode)).toEqual(["D2Coding"]);
   await expect.poll(() => drawnWith(page, ".note-body pre code")).toEqual(["D2Coding"]);
   expect(await heights()).toEqual(before);
@@ -342,7 +343,7 @@ test("글자 크기와 줄 간격은 노트 본문에만 적용되고, 체크박
       await page.getByRole("group", { name: "글자 크기" }).getByRole("button", { name: size, exact: true }).click();
       await page.getByRole("group", { name: "줄 간격" }).getByRole("button", { name: spacing }).click();
       await page.goto(note);
-      await expect(body(page).locator("table")).toBeVisible();
+      await untilSeen(body(page).locator("table"));
       const now = await measure();
       const what = `${size}, ${spacing}`;
       expect(now.size, what).toBe(`${px}px`);
@@ -384,6 +385,7 @@ test.describe("손가락으로 누르는 화면에서", () => {
 
     await page.goto(note);
     await expect(body(page).locator("li input")).toHaveCount(4);
+    await untilSeen(body(page));
     for (const px of await apart()) expect(Math.abs(px - 31)).toBeLessThan(1);
   });
 });

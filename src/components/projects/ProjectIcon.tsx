@@ -1,6 +1,7 @@
 /** The dot of a 프로젝트 in the color it was given (DESIGN.md 「프로젝트 색」), gray without one. */
 import type { ReactElement } from "react";
 import type { ProjectColor } from "../../../convex/projectColors";
+import { SaidAs } from "../layout/SaidAs";
 
 export const COLOR_LABEL: Record<ProjectColor, string> = {
   red: "빨강",
@@ -51,5 +52,15 @@ export function ProjectName({
       <ProjectIcon color={project.color} size={12} />
       <span className="truncate">{project.name}</span>
     </span>
+  );
+}
+
+/** A 프로젝트 or a 묶음 listed under what it is in: its own part of the name, read aloud whole. */
+export function OwnName({ name, path, className }: { name: string; path: string; className: string }): ReactElement {
+  if (name === path) return <span className={className}>{name}</span>;
+  return (
+    <SaidAs className={className} label={path}>
+      {name}
+    </SaidAs>
   );
 }
