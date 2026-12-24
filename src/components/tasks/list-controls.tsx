@@ -14,6 +14,16 @@ import {
 } from "../ui/dropdown-menu";
 import { segmentsFor, type BlockerFilter, type Segment } from "./task-groups";
 
+/** The status segments and the filters. */
+export const CONTROLS =
+  "mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:flex-nowrap mobile:items-stretch";
+
+/**
+ * The segments' place among them: as wide as all seven are, however many there are. Whether the filters go on a line
+ * of their own then never hangs on the 태스크, which the placeholder does not know.
+ */
+export const SEGMENTS_PLACE = "flex basis-[440px] mobile:block mobile:basis-auto";
+
 export function Segments({
   tasks,
   total,
@@ -27,19 +37,21 @@ export function Segments({
   onChoose: (segment: Segment) => void;
 }): ReactElement {
   return (
-    <div role="group" aria-label="상태" className={SEGMENTS}>
-      {segmentsFor(tasks, chosen).map(({ key, label }) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={chosen === key}
-          onClick={() => onChoose(key)}
-          className={segmentLook(chosen === key)}
-        >
-          {label}
-          {key === "all" && <span className="text-[12px] font-normal tabular-nums text-subtle">{total}</span>}
-        </button>
-      ))}
+    <div className={SEGMENTS_PLACE}>
+      <div role="group" aria-label="상태" className={SEGMENTS}>
+        {segmentsFor(tasks, chosen).map(({ key, label }) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={chosen === key}
+            onClick={() => onChoose(key)}
+            className={segmentLook(chosen === key)}
+          >
+            {label}
+            {key === "all" && <span className="text-[12px] font-normal tabular-nums text-subtle">{total}</span>}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

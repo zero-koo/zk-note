@@ -1,7 +1,8 @@
 /**
  * What was typed in a field that is saved as it loses focus, or on a button,
- * when the page goes before either (zk-note#88). Where the backend is cut,
- * nothing but this device can have kept it.
+ * when the page goes before either (zk-note#88), or the field goes from the
+ * page (zk-note#100). Where the backend is cut, nothing but this device can
+ * have kept it.
  */
 
 import type { Locator, Page } from "@playwright/test";
@@ -16,6 +17,7 @@ const taskTitle = (page: Page) => page.getByLabel("태스크 제목");
 const milk = (page: Page) => page.getByRole("list", { name: "완료 조건" }).getByRole("textbox").first();
 const newName = (page: Page) => page.getByLabel("새 이름");
 const tree = (page: Page) => page.getByRole("list", { name: "노트 목록" });
+const toCheck = (page: Page) => page.getByRole("button", { name: /^확인할 것/ });
 const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 
 /** Opens the page of a new 태스크, 「장보기」 with 완료 조건 「우유」, kept on this device. */
@@ -38,6 +40,14 @@ async function toEnd(field: Locator): Promise<void> {
 async function typeAtEnd(field: Locator, text: string): Promise<void> {
   await toEnd(field);
   await field.pressSequentially(text);
+}
+
+/** Opens the field for the name of the 노트 「여행」 in the sidebar. */
+async function renameTrip(page: Page): Promise<void> {
+  await tree(page).getByRole("listitem").filter({ hasText: "여행" }).hover();
+  await page.getByRole("button", { name: "여행 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "이름 변경" }).click();
+  await expect(newName(page)).toBeFocused();
 }
 
 const servedTitle = async (page: Page, taskId: string) =>
@@ -121,7 +131,7 @@ test("제목을 고치는 동안 다른 곳에서 바꾼 제목을 말없이 덮
   await expect(taskTitle(page)).toHaveValue("장보기 목록");
 
   await taskTitle(page).press("Enter");
-  await expect(page.getByRole("button", { name: /^확인할 것/ })).toBeVisible();
+  await expect(toCheck(page)).toBeVisible();
   expect(await servedTitle(page, id)).toBe("다른 곳");
 });
 
@@ -130,16 +140,15 @@ test("겹친 제목을 이어서 고쳐도 한 번만 묻고, Escape 로 버리�
   await typeAtEnd(taskTitle(page), " 목");
   await ask(page, "mutation", "tasks:update", { taskId: id, title: "다른 곳" });
   await expect(page.getByRole("checkbox", { name: "다른 곳" })).toBeVisible();
-  const toCheck = page.getByRole("button", { name: /^확인할 것/ });
   await show(page, "hidden");
-  await expect(toCheck).toContainText("1");
+  await expect(toCheck(page)).toContainText("1");
   await page.keyboard.type("록");
   await show(page, "hidden");
   await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("장보기 목록");
-  await expect(toCheck).toContainText("1");
+  await expect(toCheck(page)).toContainText("1");
 
   await page.keyboard.press("Escape");
-  await expect(toCheck).toHaveCount(0);
+  await expect(toCheck(page)).toHaveCount(0);
   await expect(taskTitle(page)).toHaveValue("다른 곳");
   expect(await servedTitle(page, id)).toBe("다른 곳");
 });
@@ -151,10 +160,7 @@ test("사이드바에서 바꾸던 노트 이름이 새로 고쳐도 남는다",
   await expect(row).toBeVisible();
   await untilKept(page, "tree", "여행");
   await network.cutBackend();
-  await tree(page).getByRole("listitem").filter({ hasText: "여행" }).hover();
-  await page.getByRole("button", { name: "여행 메뉴" }).click();
-  await page.getByRole("menuitem", { name: "이름 변경" }).click();
-  await expect(newName(page)).toBeFocused();
+  await renameTrip(page);
   await typeAtEnd(newName(page), " 계획");
   await page.reload();
   await expect(tree(page).getByRole("link", { name: "여행 계획", exact: true })).toBeVisible();
@@ -201,4 +207,48 @@ test("태그 이름을 고치는 중이면 묻고, 고친 것이 없으면 묻�
   expect(await asksToLeave(page)).toBe(true);
   await name.fill("업무");
   expect(await asksToLeave(page)).toBe(false);
+});
+
+test("고치던 제목을 두고 뒤로 가도 저장된다", async ({ page }) => {
+  await allSent(page);
+  const id = (await ask(page, "mutation", "tasks:create", { title: "장보기" })) as string;
+  await page.goto("/tasks");
+  await page.getByRole("link", { name: /장보기/ }).click();
+  await untilWritable(page, page.getByLabel(/ 상세$/));
+  await typeAtEnd(taskTitle(page), " 목록");
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "장보기 목록", exact: true })).toBeVisible();
+  await expect.poll(() => servedTitle(page, id)).toBe("장보기 목록");
+});
+
+test("목록에서 제목을 고치는 동안 다른 곳에서 휴지통에 넣어도 저장하고 알린다", async ({ page }) => {
+  const id = await begin(page);
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: "장보기", exact: true }).click();
+  await typeAtEnd(taskTitle(page), " 목록");
+  await ask(page, "mutation", "tasks:trash", { taskId: id });
+  await expect(taskTitle(page)).toHaveCount(0);
+  await expect(toCheck(page)).toBeVisible();
+  expect(await servedTitle(page, id)).toBe("장보기 목록");
+});
+
+test("고치던 완료 조건을 다른 곳에서 지우면 묻는다", async ({ page }) => {
+  const id = await begin(page);
+  await typeAtEnd(milk(page), " 두 통");
+  const { task } = (await ask(page, "query", "tasks:get", { taskId: id })) as { task: { criteria: { id: string }[] } };
+  await ask(page, "mutation", "criteria:remove", { taskId: id, id: task.criteria[0].id });
+  await expect(milk(page)).toHaveCount(0);
+  await toCheck(page).click();
+  await expect(page.getByRole("dialog")).toContainText("우유 두 통");
+});
+
+test("이름을 바꾸던 노트를 다른 곳에서 휴지통에 넣어도 친 이름이 저장된다", async ({ page }) => {
+  await allSent(page);
+  const id = await ask(page, "mutation", "notes:create", { title: "여행" });
+  await renameTrip(page);
+  await typeAtEnd(newName(page), " 계획");
+  await ask(page, "mutation", "notes:trash", { noteId: id });
+  await expect(newName(page)).toHaveCount(0);
+  const trashed = async () => (await ask(page, "query", "notes:trashed", {})) as { title: string }[];
+  await expect.poll(async () => (await trashed()).map(({ title }) => title)).toEqual(["여행 계획"]);
 });

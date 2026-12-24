@@ -10,7 +10,7 @@
  * sidebar only creates a 노트, names it, saves it as `.md`, moves it to the
  * 휴지통, and navigates to it.
  */
-import { useState, type ReactElement } from "react";
+import { useEffectEvent, useLayoutEffect, useState, type ReactElement } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { TreeNote } from "../../../convex/tree";
@@ -200,6 +200,9 @@ function RenameInput({
   onDone: () => void;
 }): ReactElement {
   const field = useTextInPlace<HTMLInputElement>({ text: initial, onSave });
+  // The row may go to the 휴지통 from elsewhere. Brought back, it is not being renamed.
+  const close = useEffectEvent(onDone);
+  useLayoutEffect(() => () => close(), []);
   return (
     <input
       {...field}

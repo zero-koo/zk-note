@@ -20,7 +20,7 @@ import { Bar, Loading } from "../layout/loading";
 import { FOCUS_RING } from "../layout/ui";
 import { ProjectIcon } from "../projects/ProjectIcon";
 import { useProjectOf } from "../projects/use-project-of";
-import { BlockerChip, Count, FilterChip, FoldedGroup, Group, RowGroup, Segments } from "./list-controls";
+import { BlockerChip, CONTROLS, Count, FilterChip, FoldedGroup, Group, RowGroup, Segments } from "./list-controls";
 import { NewTaskInput } from "./NewTaskInput";
 import { TaskListShape } from "./shapes";
 import { TaskRow, useOpenRows, useTaskSources } from "./TaskRow";
@@ -130,45 +130,43 @@ export function TaskList(): ReactElement {
   return (
     <EditLock on={isFromDevice}>
       {header}
-      {tasks.length > 0 && (
-        <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:flex-nowrap mobile:items-stretch">
-          <Segments tasks={tasks} total={total} chosen={segment} onChoose={setSegment} />
-          <div className="flex flex-wrap gap-[8px]">
-            <FilterChip
-              icon="calendar"
-              name="기한"
-              value={filters.due}
-              options={DUE_GROUPS.map(({ key, label }) => ({ value: key, label }))}
-              onChange={(due) => setFilters((f) => ({ ...f, due }))}
-            />
-            <FilterChip
-              icon="file"
-              name="노트"
-              value={filters.note}
-              options={[...noteOptions, { value: "none" as const, label: "노트 없음" }]}
-              onChange={(note) => setFilters((f) => ({ ...f, note }))}
-            />
-            <FilterChip
-              icon="layers"
-              name="프로젝트"
-              value={filters.project}
-              options={[...projectOptions, { value: "none" as const, label: "프로젝트 없음" }]}
-              onChange={(project) => setFilters((f) => ({ ...f, project }))}
-            />
-            <FilterChip
-              icon="tag"
-              name="종류"
-              value={filters.kind}
-              options={[
-                ...KIND_OPTIONS.map(({ key, label }) => ({ value: key, label })),
-                { value: "none" as const, label: "종류 없음" },
-              ]}
-              onChange={(kind) => setFilters((f) => ({ ...f, kind }))}
-            />
-            <BlockerChip value={filters.blockers} onChange={(blockers) => setFilters((f) => ({ ...f, blockers }))} />
-          </div>
+      <div className={CONTROLS}>
+        <Segments tasks={tasks} total={total} chosen={segment} onChoose={setSegment} />
+        <div className="flex flex-wrap gap-[8px]">
+          <FilterChip
+            icon="calendar"
+            name="기한"
+            value={filters.due}
+            options={DUE_GROUPS.map(({ key, label }) => ({ value: key, label }))}
+            onChange={(due) => setFilters((f) => ({ ...f, due }))}
+          />
+          <FilterChip
+            icon="file"
+            name="노트"
+            value={filters.note}
+            options={[...noteOptions, { value: "none" as const, label: "노트 없음" }]}
+            onChange={(note) => setFilters((f) => ({ ...f, note }))}
+          />
+          <FilterChip
+            icon="layers"
+            name="프로젝트"
+            value={filters.project}
+            options={[...projectOptions, { value: "none" as const, label: "프로젝트 없음" }]}
+            onChange={(project) => setFilters((f) => ({ ...f, project }))}
+          />
+          <FilterChip
+            icon="tag"
+            name="종류"
+            value={filters.kind}
+            options={[
+              ...KIND_OPTIONS.map(({ key, label }) => ({ value: key, label })),
+              { value: "none" as const, label: "종류 없음" },
+            ]}
+            onChange={(kind) => setFilters((f) => ({ ...f, kind }))}
+          />
+          <BlockerChip value={filters.blockers} onChange={(blockers) => setFilters((f) => ({ ...f, blockers }))} />
         </div>
-      )}
+      </div>
       <NewTaskInput
         onCreate={create}
         className="mb-[28px] h-[40px] gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px]"
