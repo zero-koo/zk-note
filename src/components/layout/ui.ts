@@ -1,6 +1,6 @@
 /**
  * Class strings shared by the shell's rows and buttons, so hover · selected ·
- * focus look the same everywhere (DESIGN.md 「Components › 사이드바 · 폴더 트리」).
+ * focus look the same everywhere (DESIGN.md 「Components › 사이드바」).
  */
 
 export const FOCUS_RING =
@@ -12,7 +12,7 @@ export const FOCUS_WITHIN_RING =
 
 export const ROW = `flex h-[28px] pointer-coarse:h-[44px] items-center gap-[8px] rounded-md px-[8px] whitespace-nowrap text-foreground hover:bg-hover ${FOCUS_RING}`;
 
-/** The left padding of a ROW: 깊이마다 14px (DESIGN.md 「사이드바 · 폴더 트리」). */
+/** The left padding of a ROW: 깊이마다 14px (DESIGN.md 「사이드바 · 노트 목록」). */
 export const indent = (depth: number): string => `${depth * 14 + 8}px`;
 
 export const ROW_SELECTED = "bg-selected font-semibold";

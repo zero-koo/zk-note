@@ -385,3 +385,18 @@ describe("the 휴지통 offline", () => {
     expect(outbox.issues()).toMatchObject([{ trouble: { kind: "noteGone" }, edit: { kind: "noteTrash", to: false } }]);
   });
 });
+
+describe("the 태그 of what is not sent yet", () => {
+  const doc = (text: string) =>
+    JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+
+  it("are those of its text, and the same answer while they do not change", async () => {
+    const outbox = await open();
+    const noteId = outbox.makeNote("제주", null);
+    outbox.changeBody(noteId, "제주", doc("#여행 가자"), baseAt(1));
+    const tags = outbox.tags();
+    expect(tags.get(noteId)).toEqual({ title: "제주", tags: ["여행"] });
+    outbox.changeBody(noteId, "제주", doc("#여행 가자, 곧"), baseAt(1));
+    expect(outbox.tags()).toBe(tags);
+  });
+});

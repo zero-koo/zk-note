@@ -8,13 +8,13 @@ import { v, type Infer } from "convex/values";
 import type { DocNode } from "./noteDoc";
 
 /** A longer run of characters after a `#` is no 태그. */
-const TAG_MAX_LENGTH = 100;
+export const TAG_MAX_LENGTH = 100;
 
 /** How many 태그 of one 노트 are indexed, the first ones in it. */
 export const NOTE_TAG_LIMIT = 500;
 
 /** Stands for what no 태그 can touch or be in: code, a link, a 노트 link, an image. */
-const NO_TAG = "\uFFFC";
+export const NO_TAG = "\uFFFC";
 
 /** What may stand in a 태그. A `/` parts it from the one it is under. */
 const TAG_CHARS = "\\p{L}\\p{N}\\p{M}_\\-/";
@@ -23,6 +23,7 @@ const TAG_CHARS = "\\p{L}\\p{N}\\p{M}_\\-/";
 const TAG_START = "(^|[\\s([{\"'“‘「『（])#";
 const RUNS = new RegExp(`${TAG_START}([${TAG_CHARS}]+)`, "gu");
 
+const LAST_RUN = new RegExp(`${TAG_START}([${TAG_CHARS}]+)$`, "u");
 const WHOLE = new RegExp(`^[${TAG_CHARS}]+$`, "u");
 
 /** `#fff`, `#1a2b3c`, `#1a2b3c80`: a color, as people write one. */
@@ -59,11 +60,20 @@ export function tagsIn(text: string): FoundTag[] {
   });
 }
 
+/** What has been typed of a 태그 that `text` ends in, and where its `#` is. */
+export function tagBeingTyped(text: string): { query: string; from: number } | null {
+  const run = LAST_RUN.exec(text);
+  return run && { query: run[2].normalize("NFC"), from: run.index + run[1].length };
+}
+
+/** Whether `text` goes on with a 태그 that a cursor before it is in. */
+export const goesOnWithTag = (text: string): boolean => WHOLE.test(text.slice(0, 1));
+
 /** Whether `tag` is `above` or under it. */
 export const isWithin = (tag: string, above: string): boolean => tag === above || tag.startsWith(`${above}/`);
 
 /** `tags` and every 태그 one of them is under, each once: `여행/제주` has `여행` above it. */
-export const withAbove = (tags: string[]): Set<string> =>
+export const withAbove = (tags: readonly string[]): Set<string> =>
   new Set(
     tags.flatMap((tag) => {
       const parts = tag.split("/");
@@ -72,9 +82,12 @@ export const withAbove = (tags: string[]): Set<string> =>
   );
 
 /** Blocks whose text is not the 노트's: code, and a 태스크's checkbox, which shows its title. A plain checkbox is text. */
-const HOLDS_NO_TAGS: ReadonlySet<string> = new Set(["codeBlock", "taskItem"]);
+export const HOLDS_NO_TAGS: ReadonlySet<string> = new Set(["codeBlock", "taskItem"]);
 
-const isUntaggable = (node: DocNode) => node.marks?.some(({ type }) => type === "code" || type === "link") === true;
+/** Marks on text that is code or an address. */
+export const MARKS_WITHOUT_TAGS: ReadonlySet<string> = new Set(["code", "link"]);
+
+const isUntaggable = (node: DocNode) => node.marks?.some(({ type }) => MARKS_WITHOUT_TAGS.has(type)) === true;
 
 /** A block's inline nodes as `tagsIn` reads them, one character for each that is no text. */
 const lineText = (inline: DocNode[]): string =>

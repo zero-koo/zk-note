@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DocNode } from "./noteDoc";
-import { docTags, isTag, retagged, tagsIn, withAbove } from "./tagText";
+import { docTags, isTag, retagged, tagBeingTyped, tagsIn, withAbove } from "./tagText";
 
 const text = (value: string, ...marks: string[]): DocNode => ({
   type: "text",
@@ -52,6 +52,13 @@ describe("a 태그 in a text", () => {
   it("is the same 태그 when its letters come decomposed, and stands where it was written", () => {
     const written = "여행".normalize("NFD");
     expect(tagsIn(`가 #${written} 나`)).toEqual([{ tag: "여행", from: 2, to: 3 + written.length }]);
+  });
+
+  it("is told while it is typed", () => {
+    expect(tagBeingTyped("가자 #여행/제")).toEqual({ query: "여행/제", from: 3 });
+    expect(tagBeingTyped("#여행 ")).toBeNull();
+    expect(tagBeingTyped("# ")).toBeNull();
+    expect(tagBeingTyped("a#여")).toBeNull();
   });
 
   it("is a whole name", () => {

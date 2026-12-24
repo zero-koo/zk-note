@@ -5,19 +5,19 @@ import { Desktop } from "./desktop";
 import { drafts } from "./device-cache";
 import { card, pasteFile } from "./files";
 import { expect, test } from "./fixtures";
-import { body, noteId, openNewNote, write } from "./notes";
+import { ask, body, noteId, openNewNote, saveElsewhere, write } from "./notes";
 import { chooseLogout, signIn, unsentDialog } from "./sign-in";
 
 const TOO_LARGE_TO_KEEP = 20 * 1024 * 1024 + 1;
 const REPORT = { name: "보고서.pdf", type: "application/pdf" };
 const lost = (page: Page) => page.getByRole("alert").filter({ hasText: "들어가지 못한 파일" });
-/** No upload gets through until the returned function is called. */
-async function holdUploads(context: BrowserContext): Promise<() => void> {
-  let release = () => {};
-  const released = new Promise<void>((resolve) => (release = resolve));
+/** No upload gets through until the returned function is called, or ends there when it is told to fail them. */
+async function holdUploads(context: BrowserContext): Promise<(how?: "fail") => void> {
+  let release: (how?: "fail") => void = () => {};
+  const released = new Promise<"fail" | undefined>((resolve) => (release = resolve));
   await context.route("**/api/storage/upload**", async (route) => {
-    await released;
-    await route.continue().catch(() => {});
+    const how = await released;
+    await (how === "fail" ? route.abort() : route.continue()).catch(() => {});
   });
   return release;
 }
@@ -133,4 +133,138 @@ test("넣지 못한 까닭을 말하자마자 새로 고치면 다시 말한다"
   await expect(page.getByRole("alert").filter({ hasText: "올리지 못했습니다" })).toBeVisible();
   await page.reload();
   await expect(lost(page)).toContainText(REPORT.name);
+});
+
+const uploading = (page: Page) => body(page).getByText("올리는 중…");
+const notPutIn = (page: Page) => page.getByRole("alert").filter({ hasText: "다른 화면으로 간 뒤에" });
+/** The 노트's blocks as the server has them. */
+const savedBlocks = async (page: Page, note: string): Promise<string[]> => {
+  const { doc } = (await ask(page, "query", "notes:getBody", { noteId: note })) as { doc: string };
+  return (JSON.parse(doc) as { content: { type: string }[] }).content.map(({ type }) => type);
+};
+
+/** A 노트 left for another screen while a file goes up. */
+async function leaveWhileUploading(
+  context: BrowserContext,
+  page: Page,
+): Promise<{ note: string; release: (how?: "fail") => void }> {
+  await openNewNote(page);
+  await write(page, "글");
+  await expect.poll(() => drafts(page)).toEqual([]);
+  const note = noteId(page);
+  const release = await holdUploads(context);
+  await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
+  await expect(uploading(page)).toBeVisible();
+  await toTasks(page);
+  return { note, release };
+}
+async function toTasks(page: Page): Promise<void> {
+  await page.getByRole("link", { name: "태스크", exact: true }).first().click();
+  await expect(body(page)).toHaveCount(0);
+}
+
+test("올리는 중에 다른 화면으로 가도 파일이 노트에 들어간다", async ({ context, network: _, page, user }) => {
+  await signIn(page, user);
+  const { note, release } = await leaveWhileUploading(context, page);
+  release();
+  await expect.poll(() => savedBlocks(page, note)).toEqual(["paragraph", "attachment"]);
+  await expect.poll(() => drafts(page)).toEqual([]);
+  await page.goto(`/notes/${note}`);
+  await expect(card(page, /^보고서/)).toBeVisible();
+  await expect(body(page)).toContainText("글");
+  await expect(lost(page)).toHaveCount(0);
+});
+
+test("올리는 중에 나갔다 돌아오면 올리는 중인 것이 보이고, 그동안 쓴 글과 함께 남는다", async ({
+  context,
+  network: _,
+  page,
+  user,
+}) => {
+  await signIn(page, user);
+  const { note, release } = await leaveWhileUploading(context, page);
+  await page.goBack();
+  await expect(uploading(page)).toBeVisible();
+  await body(page).locator("p").first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" 더 쓴 글");
+  release();
+  await expect(card(page, /^보고서/)).toHaveCount(1);
+  await expect.poll(async () => (await savedBlocks(page, note)).filter((type) => type === "attachment")).toHaveLength(1);
+  await expect.poll(() => drafts(page)).toEqual([]);
+  await page.reload();
+  await expect(body(page)).toContainText("글 더 쓴 글");
+  await expect(card(page, /^보고서/)).toHaveCount(1);
+});
+
+test("나간 사이 다른 기기가 고친 글에도 충돌 사본 없이 들어간다", async ({ context, network: _, page, user }) => {
+  await signIn(page, user);
+  const { note, release } = await leaveWhileUploading(context, page);
+  const line = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+  await saveElsewhere(page, note, { type: "doc", content: [line("글"), line("다른 기기의 글")] });
+  release();
+  await expect.poll(() => savedBlocks(page, note)).toEqual(["paragraph", "attachment", "paragraph"]);
+  await expect(page.getByText("충돌 사본")).toHaveCount(0);
+});
+
+test("나간 뒤에 올리지 못하면 어디서든 말한다", async ({ context, network: _, page, user }) => {
+  await signIn(page, user);
+  const { note, release } = await leaveWhileUploading(context, page);
+  release("fail");
+  await expect(notPutIn(page)).toContainText("보고서.pdf 을(를) 올리지 못했습니다");
+  await notPutIn(page).getByRole("link", { name: "노트 열기" }).click();
+  await expect(page).toHaveURL(new RegExp(note));
+  await notPutIn(page).getByRole("button", { name: "닫기" }).click();
+  await expect(notPutIn(page)).toHaveCount(0);
+});
+
+for (const gone of ["휴지통에 간", "완전히 지워진"]) {
+  test(`${gone} 노트에는 넣지 못했다고 말한다`, async ({ context, network: _, page, user }) => {
+    await signIn(page, user);
+    const { note, release } = await leaveWhileUploading(context, page);
+    await ask(page, "mutation", gone === "휴지통에 간" ? "notes:trash" : "notes:remove", { noteId: note });
+    release();
+    await expect(notPutIn(page)).toContainText(REPORT.name);
+    await expect(notPutIn(page)).toContainText(gone === "휴지통에 간" ? "휴지통에 있습니다" : "지워졌을 수 있습니다");
+    await expect(page.getByRole("link", { name: "태스크", exact: true }).first()).toBeVisible();
+    await page.reload();
+    await expect(lost(page)).toContainText(REPORT.name);
+  });
+}
+
+test("끊긴 채 넣은 파일도 바로 나가도 들어간다", async ({ context, network, page, user }) => {
+  const desktop = await Desktop.of(context);
+  await signIn(page, user);
+  await openNewNote(page);
+  await write(page, "글");
+  await expect.poll(() => desktop.drafts).toEqual([]);
+  const note = noteId(page);
+  await network.cutBackend();
+  const arrive = desktop.slowFiles();
+  await pasteFile(page, { ...REPORT, bytes: 1000 });
+  await expect(uploading(page)).toBeVisible();
+  await toTasks(page);
+  arrive();
+  await expect.poll(() => desktop.drafts.length).toBe(2);
+  await page.goBack();
+  await expect(card(page, /^보고서/)).toBeVisible();
+  await network.restoreBackend();
+  await expect.poll(() => savedBlocks(page, note)).toContain("attachment");
+});
+
+test("올리던 파일 둘을 두고 나가도 둘 다 들어간다", async ({ context, network: _, page, user }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await write(page, "글");
+  await expect.poll(() => drafts(page)).toEqual([]);
+  const note = noteId(page);
+  const release = await holdUploads(context);
+  await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
+  await pasteFile(page, { ...REPORT, name: "부록.pdf", bytes: TOO_LARGE_TO_KEEP });
+  await expect(uploading(page)).toHaveCount(2);
+  await toTasks(page);
+  release();
+  await expect.poll(() => savedBlocks(page, note)).toEqual(["paragraph", "attachment", "attachment"]);
+  await page.goBack();
+  await expect(card(page, /^(보고서|부록)/)).toHaveCount(2);
 });

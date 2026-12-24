@@ -48,7 +48,7 @@ async function fill(page: Page) {
   await saveElsewhere(page, note, {
     type: "doc",
     content: [
-      paragraph("문단"),
+      paragraph("문단 #여행"),
       plainChecks,
       { type: "taskList", content: [{ type: "taskItem", attrs: { taskId }, content: [{ type: "paragraph" }] }] },
       ...Array.from({ length: 30 }, (_, i) => paragraph(`문단 ${i}`)),
@@ -78,6 +78,7 @@ for (const [name, viewport] of [
       [project, "projects:get", main.getByRole("checkbox", { name: "계약서 검토" })],
       ["/projects", "projects:overview", main.getByRole("link", { name: "결제 이전" })],
       ["/calendar", "calendar:range", page.locator("[data-date]").first()],
+      ["/tags?tag=여행", "tags:list", main.getByRole("link", { name: /회의록/ })],
       ["/settings", "apiTokens:list", page.getByText("발급한 토큰이 없습니다.")],
       ["/notes/trash", "notes:trashed", main.getByRole("link", { name: "지운 노트" })],
       ["/tasks/trash", "tasks:trashed", page.getByText("휴지통이 비어 있습니다.")],

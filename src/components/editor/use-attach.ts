@@ -8,35 +8,19 @@ import { useCallback, useRef } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { whileAttaching } from "~/lib/attaching";
+import { startAttaching, type AttachingFile } from "~/lib/attaching";
 import { useConnection } from "~/lib/connection";
 import { measureImage } from "~/lib/image-size";
 import { mimeTypeOf, uploadFile } from "~/lib/upload-file";
 import { useDrafts } from "../drafts/DraftsProvider";
 import { whenNamed } from "../drafts/new-ids";
+import { NotAttachedError } from "./attach-failure";
 
 /** The largest file kept on this device to be uploaded (ADR-0026). */
 const UNSENT_FILE_MAX_BYTES = 20 * 1024 * 1024;
 
-const WHY = {
-  tooLarge: "20MB 를 넘는 파일은 연결돼 있을 때만 넣을 수 있습니다. 연결된 뒤 다시 넣어 주세요.",
-  notKept: "이 기기에 저장하지 못해 연결 없이 넣을 수 없습니다. 연결된 뒤 다시 넣어 주세요.",
-};
-/** The file cannot go in without the server. */
-class NeedsServerError extends Error {
-  constructor(readonly why: keyof typeof WHY) {
-    super(why);
-  }
-}
-
-/** Why `file` is not in the 노트, for the 사용자. */
-export const attachFailure = (file: File, error: unknown): string =>
-  error instanceof NeedsServerError
-    ? `${file.name} 을(를) 넣지 못했습니다. ${WHY[error.why]}`
-    : `${file.name} 을(를) 올리지 못했습니다. 연결을 확인한 뒤 다시 넣어 주세요.`;
-
-/** Returns what makes a file an 첨부 of the 노트, and answers its id. */
-export function useAttach(noteId: Id<"notes">): (file: File) => Promise<Id<"attachments">> {
+/** Returns what makes a file an 첨부 of the 노트. */
+export function useAttach(noteId: Id<"notes">): (file: File) => AttachingFile {
   const { userId, outbox } = useDrafts();
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
@@ -44,16 +28,16 @@ export function useAttach(noteId: Id<"notes">): (file: File) => Promise<Id<"atta
   const isServerThere = useRef(isReachable);
   isServerThere.current = isReachable;
 
-  const attach = async (file: File) => {
+  const attach = async (file: File): Promise<Id<"attachments">> => {
     const imageSize = await measureImage(file);
     if (file.size <= UNSENT_FILE_MAX_BYTES) {
       try {
         return await outbox.makeAttachment(noteId, file, imageSize);
       } catch (error) {
         console.error("첨부를 이 기기에 저장하지 못했습니다:", error);
-        if (!isServerThere.current) throw new NeedsServerError("notKept");
+        if (!isServerThere.current) throw new NotAttachedError("notKept");
       }
-    } else if (!isServerThere.current) throw new NeedsServerError("tooLarge");
+    } else if (!isServerThere.current) throw new NotAttachedError("tooLarge");
     const storageId = await uploadFile(await generateUploadUrl(), file);
     const about = { fileName: file.name, mimeType: mimeTypeOf(file), size: file.size, imageSize };
     // One made just now is a moment ahead of the server.
@@ -61,5 +45,5 @@ export function useAttach(noteId: Id<"notes">): (file: File) => Promise<Id<"atta
   };
   const latest = useRef(attach);
   latest.current = attach;
-  return useCallback((file) => whileAttaching(userId, file.name, () => latest.current(file)), [userId]);
+  return useCallback((file) => startAttaching(userId, file, (file) => latest.current(file)), [userId]);
 }
