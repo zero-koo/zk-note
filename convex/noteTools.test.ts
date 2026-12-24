@@ -7,11 +7,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { AGENT_EDIT_RETENTION_MS } from "./agentEdits";
-import { seedAttachment, seedNote, seedTask, twoOwners } from "./fixtures.test";
+import { agent, paragraph as p, seedAttachment, seedNote, seedTask, textNode as text } from "./fixtures.test";
 import { NOTE_TASK_LIMIT, TRASH_RETENTION_MS } from "./limits";
 import type { DocNode } from "./noteDoc";
 import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines";
-import { hashToken, newToken, type TokenScope } from "./tokenHash";
+import type { TokenScope } from "./tokenHash";
 
 const NOTE_TOOLS = [
   "add_note_table_rows",
@@ -21,6 +21,10 @@ const NOTE_TOOLS = [
   "find_notes",
   "list_tags",
   "read_note",
+  "rename_note",
+  "rename_tag",
+  "tag_notes",
+  "trash_notes",
   "turn_note_lines_into_table",
   "undo_note_edit",
 ];
@@ -31,15 +35,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const text = (value: string, ...marks: string[]): DocNode => ({
-  type: "text",
-  text: value,
-  ...(marks.length > 0 ? { marks: marks.map((type) => ({ type })) } : {}),
-});
-const p = (...content: (DocNode | string)[]): DocNode => ({
-  type: "paragraph",
-  ...(content.length > 0 ? { content: content.map((node) => (typeof node === "string" ? text(node) : node)) } : {}),
-});
 const li = (...content: DocNode[]): DocNode => ({ type: "listItem", content });
 const bullets = (...items: DocNode[]): DocNode => ({ type: "bulletList", content: items });
 const box = (taskId: string): DocNode => ({ type: "taskItem", attrs: { taskId }, content: [p()] });
@@ -55,74 +50,6 @@ const th = cellOf("tableHeader");
 const td = cellOf("tableCell");
 const tr = (...cells: DocNode[]): DocNode => ({ type: "tableRow", content: cells });
 const tableOf = (...rows: DocNode[]): DocNode => ({ type: "table", content: rows });
-
-async function agent({ scopes }: { scopes?: TokenScope[] } = { scopes: ["notes"] }) {
-  const setup = await twoOwners();
-  const { t, asMe, me } = setup;
-  const token = newToken();
-  await asMe.mutation(api.apiTokens.create, { name: "제로", hash: await hashToken(token), scopes });
-
-  const rpc = async (method: string, params?: unknown) => {
-    const response = await t.fetch("/mcp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    });
-    return (await response.json()).result;
-  };
-  /** A tool's result, or a throw carrying the error the agent would read. */
-  const tool = async (name: string, args: Record<string, unknown>) => {
-    const result = await rpc("tools/call", { name, arguments: args });
-    if (result.isError) throw new Error(result.content[0].text);
-    return result.structuredContent;
-  };
-  const noteOf = async (blocks: DocNode[], title = "내 노트") => {
-    const note = await asMe.mutation(api.notes.create, { title });
-    await save(note, 1, blocks);
-    return note;
-  };
-  const save = async (noteId: Id<"notes">, baseVersion: number, blocks: DocNode[], saveKey = `app-${baseVersion}`) =>
-    await asMe.mutation(api.notes.saveBody, {
-      noteId,
-      baseVersion,
-      doc: JSON.stringify({ type: "doc", content: blocks }),
-      saveKey,
-    });
-  const blocksOf = async (noteId: Id<"notes">): Promise<DocNode[]> =>
-    JSON.parse((await asMe.query(api.notes.getBody, { noteId })).doc).content;
-  /** What is derived from a body, without the ids of its rows. */
-  const indexes = (noteId: Id<"notes">) =>
-    t.run(async (ctx) => ({
-      tasks: (
-        await ctx.db
-          .query("noteTaskRefs")
-          .withIndex("by_note", (q) => q.eq("noteId", noteId))
-          .collect()
-      )
-        .map((row) => row.taskId)
-        .sort(),
-      links: (
-        await ctx.db
-          .query("noteLinks")
-          .withIndex("by_source", (q) => q.eq("sourceId", noteId))
-          .collect()
-      ).map(({ targetId, before, after }) => ({ targetId, before, after })),
-      attachments: (
-        await ctx.db
-          .query("attachmentRefs")
-          .withIndex("by_holder", (q) => q.eq("holderId", noteId))
-          .collect()
-      ).map((row) => row.attachmentId),
-      text: (await ctx.db
-        .query("noteBodies")
-        .withIndex("by_note", (q) => q.eq("noteId", noteId))
-        .unique())!.text,
-      linkedNoteIds: (await ctx.db.get(noteId))!.linkedNoteIds,
-    }));
-  const taskCount = () => t.run(async (ctx) => (await ctx.db.query("tasks").collect()).length);
-  const myTask = (title: string) => seedTask(t, me, title);
-  return { ...setup, rpc, tool, noteOf, save, blocksOf, indexes, taskCount, myTask };
-}
 
 const append = (tool: Awaited<ReturnType<typeof agent>>["tool"], note: string, version: number, line: string) =>
   tool("append_note", { note, version, lines: [{ text: line }] });
@@ -147,6 +74,11 @@ describe("the 노트 permission", () => {
       ],
       ["add_note_table_rows", { note, version: 1, table: { line: 1, text: "비밀" }, rows: [["x"]] }],
       ["undo_note_edit", { note, version: 1, edit: 1 }],
+      ["rename_note", { note, title: "x" }],
+      ["tag_notes", { notes: [note], add: ["여행"] }],
+      ["rename_tag", { tag: "여행", to: "휴가" }],
+      ["trash_notes", { notes: [note] }],
+      ["trash_notes", { notes: [note], restore: true }],
     ];
     for (const [name, args] of calls) {
       const result = await rpc("tools/call", { name, arguments: args });
@@ -186,6 +118,12 @@ describe("the 노트 permission", () => {
       /Note not found/,
     );
     await expect(tool("undo_note_edit", { note: theirs, version: 1, edit: 1 })).rejects.toThrow(/Note not found/);
+    await expect(tool("rename_note", { note: theirs, title: "x" })).rejects.toThrow(/Note not found/);
+    await expect(tool("find_notes", { linksTo: theirs })).rejects.toThrow(/Note not found/);
+    for (const name of ["tag_notes", "trash_notes"]) {
+      const args = name === "tag_notes" ? { add: ["여행"] } : {};
+      await expect(tool(name, { notes: [theirs], ...args })).rejects.toThrow(/notes\[0\] is not found/);
+    }
   });
 });
 
@@ -1285,6 +1223,13 @@ it("logs nothing of a 노트, also when a tool refuses or breaks", async () => {
   await refused("turn_note_lines_into_table", { note, version: 2, lines: [{ line: 1, text: "일급비밀" }], table });
   await refused("add_note_table_rows", { note, version: 2, table: { line: 1, text: task }, rows: [[task]] });
   await refused("read_note", { note: "일급비밀 제목" });
+  await refused("rename_note", { note, title: "일급비밀\n제목" });
+  await refused("tag_notes", { notes: [note], add: ["일급비밀 하나"] });
+  await refused("tag_notes", { notes: ["일급비밀 제목"], add: ["여행"] });
+  await refused("rename_tag", { tag: "일급비밀", to: "여행" });
+  await refused("trash_notes", { notes: ["일급비밀 제목"] });
+  await refused("find_notes", { dailyFrom: "일급비밀" });
+  await refused("find_notes", { updatedAfter: "일급비밀" });
   await t.run(async (ctx) => {
     const body = await ctx.db
       .query("noteBodies")
@@ -1294,7 +1239,7 @@ it("logs nothing of a 노트, also when a tool refuses or breaks", async () => {
   });
   await refused("read_note", { note });
 
-  expect(errors).toHaveLength(12);
+  expect(errors).toHaveLength(19);
   const written = JSON.stringify([errors, logged.map((spy) => spy.mock.calls)]);
   expect(written).not.toContain("일급비밀");
 });

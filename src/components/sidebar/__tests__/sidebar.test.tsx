@@ -14,7 +14,7 @@ import { getFunctionName } from "convex/server";
 import { NOTE_LIST_LIMIT } from "../../../../convex/limits";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { PlatformProvider, getPlatform } from "~/lib/platform";
-import { draftsWrapper, madeId, takingAll, testDrafts } from "../../drafts/testing";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
 import type { Drafts } from "~/lib/drafts/drafts";
 import type { SendEdit } from "~/lib/drafts/outbox";
 import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
@@ -187,17 +187,18 @@ describe("Sidebar", () => {
     expect(link.getAttribute("href")).toBe("/notes/n-plan");
   });
 
-  it("creates a 노트 at root and opens it", async () => {
+  it("creates a 노트 at root and opens it, without waiting for the server's answer", async () => {
     show();
 
     fireEvent.click(screen.getByRole("button", { name: "새 노트" }));
 
-    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(navigate).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(sent.newNote).toHaveBeenCalled());
     const [[{ noteId, title, folderId }]] = sent.newNote.mock.calls;
     expect([title, folderId]).toEqual([NEW_NOTE_TITLE, null]);
     expect(navigate).toHaveBeenCalledWith({
       to: "/notes/$noteId",
-      params: { noteId: madeId(noteId) },
+      params: { noteId },
       state: { isNewNote: true },
     });
   });

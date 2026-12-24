@@ -31,7 +31,7 @@ import { STATUS_LABEL, taskNumber } from "../../tasks/labels";
 import { Count } from "../../tasks/list-controls";
 import { StatusBox } from "../../tasks/StatusMenu";
 import { inProjectView, projectRows, type ProjectFilters, type Segment } from "../../tasks/task-groups";
-import { ProjectIcon } from "../ProjectIcon";
+import { ProjectIcon, WholeName } from "../ProjectIcon";
 import { useProjectOf } from "../use-project-of";
 import { layoutGraph, type GraphLayout, type Point } from "./layout";
 import { GRAPH_ROOM, NODE_HEIGHT, NODE_WIDTH, ProjectGraphShape } from "./shape";
@@ -448,7 +448,7 @@ function Home({ projectId }: { projectId: Id<"projects"> | null }): ReactElement
   return (
     <>
       {project && <ProjectIcon color={project.color} />}
-      <span className="truncate">{projectId === null ? "프로젝트 없음" : project?.name}</span>
+      <WholeName name={projectId === null ? "프로젝트 없음" : (project?.name ?? "")} />
     </>
   );
 }

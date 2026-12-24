@@ -12,6 +12,7 @@ import { Icon } from "~/components/layout/icons";
 import { Loading } from "~/components/layout/loading";
 import { indent, ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { useStoredOpen } from "~/components/layout/use-stored-open";
+import { sidebarGroupKey } from "~/lib/group-open";
 import { FoldButton } from "~/components/projects/FoldButton";
 import { OwnName, ProjectIcon } from "~/components/projects/ProjectIcon";
 import { projectTree, type ProjectNode } from "~/components/projects/project-tree";
@@ -103,7 +104,7 @@ function ProjectRows({ ctx, nodes, depth }: { ctx: RowContext; nodes: Node[]; de
  */
 function ProjectRow({ ctx, node, depth }: { ctx: RowContext; node: Node; depth: number }): ReactElement {
   const { path, name, project, children, below } = node;
-  const [isOpen, toggle] = useStoredOpen(`${PROJECTS_KEY}.${path}`, true);
+  const [isOpen, toggle] = useStoredOpen(sidebarGroupKey(path), true);
   const isActive = project !== undefined && project._id === ctx.activeId;
   const isMarked = !isOpen && below.some(({ _id }) => _id === ctx.activeId);
   const row = useShownRow(isActive || isMarked);
@@ -112,7 +113,7 @@ function ProjectRow({ ctx, node, depth }: { ctx: RowContext; node: Node; depth: 
   const isGroup = children.length > 0;
   const counted = [...(project ? [project] : []), ...(isOpen ? [] : below)];
   const remaining = counted.reduce((sum, { _id }) => sum + (ctx.remaining.get(_id) ?? 0), 0);
-  const label = <OwnName className="min-w-0 flex-1 truncate text-left" name={name} path={path} />;
+  const label = <OwnName className="min-w-0 flex-1 truncate text-left" name={name} fullName={project?.name ?? path} />;
 
   return (
     <>

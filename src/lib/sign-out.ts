@@ -25,7 +25,9 @@ import { dropTokens } from "./auth-tokens";
 import { forgetChatPlace, forgetUnsent } from "./chat-place";
 import { wipeDevice } from "./device";
 import { forgetRecentEmojis } from "./emoji/recent";
+import { forgetGroupsOpen } from "./group-open";
 import { reload } from "./reload";
+import { forgetUnsentTexts } from "./unsent-text";
 
 const SIGNING_OUT_KEY = "zk-note.signing-out";
 const WAIT_MS = 3_000;
@@ -36,12 +38,14 @@ const atMost = (work: Promise<unknown>) => Promise.race([work, new Promise((reso
 export function forgetLastUser(): void {
   forgetChatPlace();
   forgetRecentEmojis();
+  forgetGroupsOpen();
 }
 
 function dropSession(url: string): void {
   dropTokens(url);
   forgetLastUser();
   forgetUnsent();
+  forgetUnsentTexts();
 }
 
 /**

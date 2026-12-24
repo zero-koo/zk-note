@@ -305,6 +305,14 @@ describe("<ProjectPage />", () => {
     expect(called("projects:setArchived")).toHaveBeenCalledWith({ projectId: "p3", archived: false });
   });
 
+  it("says it is in 보관 in the 그래프 too, which has no way back of its own", () => {
+    page = { project: LIST[2], rows: [], cut: false };
+    render(<ProjectPage projectId="p3" />);
+    fireEvent.click(screen.getByRole("button", { name: "그래프" }));
+    expect(screen.queryByRole("button", { name: "보관 해제" })).toBeNull();
+    expect(screen.getByText("보관 중 · 열린 태스크 0개")).toBeTruthy();
+  });
+
   it("goes back to the list once the 프로젝트 is deleted", async () => {
     render(<ProjectPage projectId="p1" />);
     await choose("zk-note", "지우기");

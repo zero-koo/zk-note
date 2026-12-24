@@ -6,7 +6,7 @@ import { untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { expectNoFaults } from "./layout";
 import { ask } from "./notes";
-import { signIn } from "./sign-in";
+import { loginButton, signIn } from "./sign-in";
 import { tabs } from "./tabs";
 
 const sidebar = (page: Page) => page.getByRole("list", { name: "프로젝트 바로가기" });
@@ -22,7 +22,8 @@ const makeTask = (page: Page, title: string, projectId: string) =>
   ask(page, "mutation", "tasks:create", { title, projectId }) as Promise<string>;
 const left = async (row: Locator) => (await row.locator("svg").first().boundingBox())!.x;
 
-test.beforeEach(async ({ page, user }) => {
+// `network` first: it must be there before the browser opens the app.
+test.beforeEach(async ({ network: _, page, user }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await signIn(page, user);
 });
@@ -56,6 +57,31 @@ test("사이드바에서 묶음 아래에 끝 이름으로 보이고, 접은 것
   // Folded over the one on screen, the 묶음 is marked for it.
   await group(sidebar(page), "zk").click();
   await expect(sidebar(page).locator("[aria-current]")).toHaveAccessibleName("zk 남은 태스크 2개");
+});
+
+test("세션이 저절로 끝나면 접어 둔 묶음의 이름이 기기에 남지 않는다", async ({ page, user, network }) => {
+  const kept = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("비밀")));
+  const fold = async (list: Locator) => {
+    await group(list, "비밀").click();
+    await expect(group(list, "비밀")).toHaveAttribute("aria-expanded", "false");
+  };
+  await makeProject(page, "비밀/하나");
+  await page.goto("/projects");
+  await fold(sidebar(page));
+  await fold(all(page));
+  await page.getByRole("button", { name: "프로젝트 목록" }).click();
+  await expect(sidebar(page)).toHaveCount(0);
+  expect(await kept()).toHaveLength(2);
+
+  await ask(page, "action", "auth:signOut", {});
+  network.expireNextTokens(1);
+  await page.reload();
+  await expect(loginButton(page)).toBeVisible();
+  expect(await kept()).toEqual([]);
+
+  // That the section is folded says nothing of the 사용자, and stays with the device.
+  await signIn(page, user);
+  await expect(sidebar(page)).toHaveCount(0);
 });
 
 test("묶음과 이름이 같은 프로젝트는 그 머리가 되고, 어떤 이름도 사라지지 않는다", async ({ page }) => {
@@ -133,9 +159,9 @@ test("화면에서 / 가 든 이름으로 만들고 바꾸면 자리가 따라�
   const [{ _id: projectId }] = (await ask(page, "query", "projects:list", {})) as { _id: string }[];
   const taskId = await ask(page, "mutation", "tasks:create", { title: "짐 싸기", dueDate: today, projectId });
   await page.goto("/tasks");
-  await expect(page.getByRole("main").getByRole("listitem").getByTitle("일/note")).toHaveText("일/note");
+  await expect(page.getByRole("main").getByRole("listitem").getByTitle("일/note")).toContainText("일/note");
   await page.goto("/calendar");
-  await expect(page.getByRole("list", { name: "이날이 기한인 태스크" }).getByTitle("일/note")).toHaveText("일/note");
+  await expect(page.getByRole("list", { name: "이날이 기한인 태스크" }).getByTitle("일/note")).toContainText("일/note");
   await page.goto(`/tasks/${taskId}`);
   await page.getByRole("main").getByLabel("프로젝트 바꾸기").click();
   await page.getByPlaceholder("프로젝트 찾기 또는 만들기").fill("일/");

@@ -106,6 +106,8 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
       {criteria.length < CRITERIA_LIMIT && (
         <NewTaskInput
           label="완료 조건 추가"
+          field="criterion"
+          of={task._id}
           onCreate={(text) =>
             taskEdits.changeCriterion(task, crypto.randomUUID(), null, { text: criterionText(text), done: false })
           }

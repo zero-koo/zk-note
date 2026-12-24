@@ -12,7 +12,6 @@ import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import type { Editor, Range } from "@tiptap/core";
 import { exitSuggestion } from "@tiptap/suggestion";
-import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { localDate } from "~/lib/local-date";
@@ -27,7 +26,7 @@ import { ShortcutHint } from "~/components/ui/shortcut-hint";
 import { useQuery, useSearchQuery } from "~/lib/query-cache";
 import { EmojiPanel } from "../emoji/EmojiPanel";
 import { Icon, type IconName } from "../layout/icons";
-import { useOpenDaily } from "../notes/use-open-daily";
+import { useEnsureDaily } from "../notes/use-open-daily";
 import { useNavigate } from "@tanstack/react-router";
 import { KIND_LOOK } from "./block-kinds";
 import { createSuggestionBridge } from "./suggestion-bridge";
@@ -75,7 +74,7 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
   const [active, setActive] = useState(0);
   // What an item opened to choose from, and the editor what is chosen goes into, at the cursor.
   const [opened, setOpened] = useState<{ block: "task" | "emoji"; editor: Editor } | null>(null);
-  const openDaily = useOpenDaily();
+  const ensureDaily = useEnsureDaily();
   const navigate = useNavigate();
   const { outbox } = useDrafts();
   const filePicker = useRef<HTMLInputElement>(null);
@@ -94,21 +93,8 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
         setOpened({ block: item.block, editor });
         return;
       case "dailyLink": {
-        editor.chain().focus().deleteRange(range).run();
         const date = localDate(new Date());
-        // Today's 데일리 노트 is made first if it has none, which may wait for the
-        // backend a moment. Edits made meanwhile move the spot the link goes
-        // to along with the text around it.
-        let at = editor.state.selection.from;
-        const follow = ({ transaction }: { transaction: Transaction }) => {
-          at = transaction.mapping.map(at);
-        };
-        editor.on("transaction", follow);
-        void openDaily(date)
-          .then((noteId) => {
-            if (!editor.isDestroyed) insertLink(editor, { from: at, to: at }, { _id: noteId, title: date });
-          })
-          .finally(() => editor.off("transaction", follow));
+        insertLink(editor, range, { _id: ensureDaily(date), title: date });
         return;
       }
       case "newNote": {

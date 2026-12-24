@@ -196,6 +196,7 @@ zk-note/
 | `noteBodies` | 노트 하나의 본문. ProseMirror JSON 문자열, 저장 버전, 검색용 평문 (ADR-0014. #34 의 하위 티켓이 만든다) | `userId` |
 | `noteTags` | 노트와 그 본문에 적힌 태그의 쌍. 저장할 때마다 본문에 맞춘다 (ADR-0038) | `userId` |
 | `agentEdits` | 에이전트가 노트 본문을 고칠 때마다 고치기 전 본문. 30일 뒤 지운다 (ADR-0030) | `userId` |
+| `agentNoteChanges` | 에이전트가 노트의 제목, 태그 이름, 휴지통을 바꾼 기록과 전의 값. 30일 뒤 지운다 (ADR-0040) | `userId` |
 | `tasks` | 노트와 별개로 존재하는 할 일. `linkedNoteId` 로 노트를 가리킬 수 있다 | `userId` |
 | `chats` | 봇과의 대화 하나. 제목, 마지막으로 말한 시각, 끝난 답과 그것을 본 시각, 봇이 지금 하는 일 (ADR-0027, 0028) | `userId` |
 | `chatMessages` | 대화에서 오간 말. 쓴 이와 답을 받았는지 (ADR-0027) | `userId` |
@@ -656,6 +657,7 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 쿼리 결과 (`src/lib/device-cache.ts`) | IndexedDB `zk-note-cache` | 50MB, 오래 안 본 것부터 지운다 |
 | 본 이미지, 연 파일, 여기서 올린 파일 (`src/lib/attachment-files.ts`) | IndexedDB `zk-note-files` | 500MB |
 | 쓰다 만 말 (`src/lib/chat-place.ts`) | `localStorage`, 대화마다 하나 (ADR-0027) | 하나 20,000자. 보내거나 로그아웃하면 지운다 |
+| 눌러야 남는 칸에 쓰다 만 글 (`src/lib/unsent-text.ts`) | `localStorage`, 칸마다 하나 (ADR-0026) | 보내거나 로그아웃하면 지운다 |
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
 
 - **메모리 캐시**: `~/lib/query-cache` 의 `useQuery` 가 화면을 떠난 뒤에도 구독을 5분(최대 200개) 남긴다. 캐시하지 않는 쿼리는 `useUncachedQuery` 로 읽고 이유를 억제 주석에 적는다. 로그아웃하면 모두 끊는다(ADR-0025).

@@ -17,7 +17,7 @@ import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { isLocalId } from "~/lib/drafts/names";
 import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
-import { LOST_ON_RELOAD } from "~/lib/reload";
+import { useUnsentText, type UnsentText } from "../drafts/use-unsent-text";
 import { isPressed, shortcutLabel } from "~/lib/shortcuts";
 import { Icon, type IconName } from "../layout/icons";
 import { SaidAs } from "../layout/SaidAs";
@@ -35,7 +35,7 @@ import {
 } from "../ui/dropdown-menu";
 import { Popover, PopoverContent } from "../ui/popover";
 import { nameProblem } from "../projects/names";
-import { ProjectIcon } from "../projects/ProjectIcon";
+import { ProjectIcon, WholeName } from "../projects/ProjectIcon";
 import { useProjectOf } from "../projects/use-project-of";
 import { Criteria } from "./Criteria";
 import { KIND_LABEL, KIND_OPTIONS, taskNumber } from "./labels";
@@ -348,7 +348,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
         className={`-ml-[8px] ${PROPERTY_BUTTON}`}
       >
         <ProjectIcon color={projects.find((p) => p._id === shownName?._id)?.color} />
-        {shownName ? <span className={`truncate ${current ? "" : "text-muted"}`}>{shownName.name}</span> : <None />}
+        {shownName ? <WholeName name={shownName.name} className={current ? "" : "text-muted"} /> : <None />}
       </button>
       <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <PopoverContent anchor={anchor} align="start" className="w-[300px] max-w-[calc(100vw-32px)]">
@@ -363,7 +363,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
               {shown.map((project) => (
                 <CommandItem key={project._id} value={project._id} onSelect={() => choose(project._id)}>
                   <ProjectIcon color={project.color} />
-                  <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                  <WholeName name={project.name} className="flex-1" />
                   {project._id === task.projectId && <Icon name="check" size={14} className="text-accent" />}
                 </CommandItem>
               ))}
@@ -530,9 +530,30 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
   const lock = useEditLock();
   const update = useMutation(api.tasks.update);
   const platform = usePlatform();
-  const [adding, setAdding] = useState(false);
+  const url = useUnsentText("linkUrl", task._id);
+  const title = useUnsentText("linkTitle", task._id);
+  // `left` half written: open again, but not taking the focus.
+  const [form, setForm] = useState<"closed" | "asked" | "left">(url.text !== "" || title.text !== "" ? "left" : "closed");
+  const adding = form !== "closed";
+  const cancel = () => {
+    setForm("closed");
+    url.write("");
+    title.write("");
+  };
   const links = task.links ?? [];
-  const save = (next: { url: string; title?: string }[]) => void update({ taskId: task._id, links: next }).catch(() => {});
+  /** Whether it was saved. */
+  const save = (next: { url: string; title?: string }[]) =>
+    update({ taskId: task._id, links: next }).then(
+      () => true,
+      () => false,
+    );
+  const add = async (link: { url: string; title?: string }) => {
+    setForm("closed");
+    if (await save([...links, link])) {
+      url.sent(url.text);
+      title.sent(title.text);
+    } else setForm("left");
+  };
 
   return (
     <Property label="링크">
@@ -556,22 +577,16 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
                   <span className="shrink-0 font-semibold">{read.label}</span>
                   {link.title && <span className="min-w-0 truncate text-muted">{link.title}</span>}
                 </a>
-                <RemoveButton label={`링크 빼기: ${read.label}`} onClick={() => save(links.filter((_, j) => j !== i))} />
+                <RemoveButton label={`링크 빼기: ${read.label}`} onClick={() => void save(links.filter((_, j) => j !== i))} />
               </li>
             );
           })}
         </ul>
       )}
       {adding ? (
-        <LinkForm
-          onCancel={() => setAdding(false)}
-          onAdd={(link) => {
-            setAdding(false);
-            save([...links, link]);
-          }}
-        />
+        <LinkForm url={url} title={title} takesFocus={form === "asked"} onCancel={cancel} onAdd={(link) => void add(link)} />
       ) : (
-        <button type="button" onClick={() => setAdding(true)} {...lock} className={`${PROPERTY_BUTTON} text-muted`}>
+        <button type="button" onClick={() => setForm("asked")} {...lock} className={`${PROPERTY_BUTTON} text-muted`}>
           <Icon name="plus" size={14} className="text-subtle" />
           링크 추가
         </button>
@@ -592,14 +607,19 @@ const INPUT =
   "h-[30px] pointer-coarse:h-[44px] min-w-0 rounded-md border border-border-strong bg-canvas px-[8px] text-[13px] outline-hidden focus:border-accent";
 
 function LinkForm({
+  url: { text: url, write: setUrl },
+  title: { text: title, write: setTitle },
+  takesFocus,
   onAdd,
   onCancel,
 }: {
+  url: UnsentText;
+  title: UnsentText;
+  takesFocus: boolean;
   onAdd: (link: { url: string; title?: string }) => void;
   onCancel: () => void;
 }): ReactElement {
-  const [url, setUrl] = useState("");
-  const [title, setTitle] = useState("");
+  const lock = useEditLock();
   const [refused, setRefused] = useState(false);
   return (
     <form
@@ -621,28 +641,29 @@ function LinkForm({
       <input
         aria-label="주소"
         placeholder="https://github.com/…/pull/75"
-        autoFocus
+        autoFocus={takesFocus}
         value={url}
-        {...LOST_ON_RELOAD}
         aria-invalid={refused}
         aria-describedby={refused ? "link-form-error" : undefined}
         onChange={(e) => {
           setUrl(e.target.value);
           setRefused(false);
         }}
+        {...lock}
         className={`${INPUT} flex-[2_1_220px]`}
       />
       <input
         aria-label="제목 (선택)"
         placeholder="제목 (선택)"
-        {...LOST_ON_RELOAD}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
+        {...lock}
         className={`${INPUT} flex-[1_1_140px]`}
       />
       <button
         type="submit"
         disabled={url.trim() === ""}
+        {...lock}
         className={`h-[30px] pointer-coarse:h-[44px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
       >
         추가
@@ -804,13 +825,13 @@ function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean
   const lock = useEditLock(isFromDevice);
   const addComment = useMutation(api.taskEvents.addComment);
   const removeComment = useMutation(api.taskEvents.removeComment);
-  const [body, setBody] = useState("");
+  const { text: body, write: setBody, sent } = useUnsentText("comment", taskId);
   const now = Date.now();
   const submit = () => {
     const text = body.trim();
     if (text === "") return;
     void addComment({ taskId, body: text })
-      .then(() => setBody(""))
+      .then(() => sent(body))
       .catch(() => {});
   };
 
@@ -883,7 +904,6 @@ function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean
           rows={3}
           disabled={lock.disabled}
           value={body}
-          {...LOST_ON_RELOAD}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
             if (isPressed(e, "comment") && !e.nativeEvent.isComposing) {

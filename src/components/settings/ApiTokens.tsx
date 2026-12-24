@@ -10,7 +10,8 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { hashToken, newToken, TOKEN_NAME_MAX, type TokenScope } from "../../../convex/tokenHash";
 import { useEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { guardReload, LOST_ON_RELOAD } from "~/lib/reload";
+import { guardReload } from "~/lib/reload";
+import { useUnsentText } from "../drafts/use-unsent-text";
 import { Icon } from "../layout/icons";
 import { Loading, RowsShape } from "../layout/loading";
 import { BUTTON, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
@@ -37,7 +38,7 @@ export function ApiTokens(): ReactElement {
   const revoke = useMutation(api.apiTokens.revoke);
   const lock = useEditLock(isFromDevice);
   const mayChat = useQuery(api.chats.isAllowed, {}) === true;
-  const [name, setName] = useState("");
+  const { text: name, write: setName, sent } = useUnsentText("token");
   const [scopes, setScopes] = useState<TokenScope[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null);
@@ -61,7 +62,7 @@ export function ApiTokens(): ReactElement {
       return;
     }
     setError(null);
-    setName("");
+    sent(name);
     setScopes([]);
     setIssued({ name: trimmed, token });
   };
@@ -74,7 +75,7 @@ export function ApiTokens(): ReactElement {
       <p className="mt-[6px] text-[13px] text-muted">
         에이전트가 MCP 로 내 태스크와 프로젝트를 만들고 고칠 때 쓰는 열쇠입니다. 에이전트가 남긴 태스크와 댓글에는 토큰 이름이
         붙습니다.{mayChat && " 대화를 허락한 토큰은 내 대화도 읽고 답합니다."} 노트를 허락한 토큰은 내 모든 노트를 읽고
-        고칩니다.
+        고치고, 휴지통에 넣고 복원합니다.
       </p>
       <CopyLine label="MCP 주소" value={MCP_URL} />
 
@@ -93,7 +94,6 @@ export function ApiTokens(): ReactElement {
           maxLength={TOKEN_NAME_MAX}
           onChange={(event) => setName(event.target.value)}
           {...lock}
-          {...LOST_ON_RELOAD}
           className={`h-[30px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] ${FOCUS_RING}`}
         />
         <button type="submit" disabled={name.trim() === ""} {...lock} className={BUTTON}>

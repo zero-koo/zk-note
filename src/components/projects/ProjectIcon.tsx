@@ -2,6 +2,7 @@
 import type { ReactElement } from "react";
 import type { ProjectColor } from "../../../convex/projectColors";
 import { SaidAs } from "../layout/SaidAs";
+import { cutName } from "./project-tree";
 
 export const COLOR_LABEL: Record<ProjectColor, string> = {
   red: "빨강",
@@ -39,6 +40,25 @@ export function ProjectIcon({ color, size = 14 }: { color: ProjectColor | undefi
   );
 }
 
+/** A 프로젝트's whole name on one line. Short of room, what it is under is cut before its own part is. */
+export function WholeName({ name, className = "" }: { name: string; className?: string }): ReactElement {
+  const { above, own } = cutName(name);
+  if (above === "") return <span className={`min-w-0 truncate ${className}`}>{name}</span>;
+  return (
+    // Read aloud from one piece: two side by side are read with a blank between them.
+    <span className={`relative flex min-w-0 ${className}`}>
+      <span aria-hidden="true" className="flex min-w-0">
+        {/* Never less than its first letter or the 「…」 for it. */}
+        <span className={`shrink-[9999] truncate whitespace-pre ${above.length > 2 ? "min-w-[1em]" : "min-w-max"}`}>
+          {above}
+        </span>
+        <span className="truncate whitespace-pre">{own}</span>
+      </span>
+      <span className="sr-only">{name}</span>
+    </span>
+  );
+}
+
 /** Which 프로젝트 a 태스크 in a list is in. `className` sets how wide the name may get. */
 export function ProjectName({
   project,
@@ -50,16 +70,16 @@ export function ProjectName({
   return (
     <span title={project.name} className={`flex min-w-0 items-center gap-[3px] text-[12px] text-muted ${className}`}>
       <ProjectIcon color={project.color} size={12} />
-      <span className="truncate">{project.name}</span>
+      <WholeName name={project.name} />
     </span>
   );
 }
 
 /** A 프로젝트 or a 묶음 listed under what it is in: its own part of the name, read aloud whole. */
-export function OwnName({ name, path, className }: { name: string; path: string; className: string }): ReactElement {
-  if (name === path) return <span className={className}>{name}</span>;
+export function OwnName({ name, fullName, className }: { name: string; fullName: string; className: string }): ReactElement {
+  if (name === fullName) return <span className={className}>{name}</span>;
   return (
-    <SaidAs className={className} label={path}>
+    <SaidAs className={className} label={fullName}>
       {name}
     </SaidAs>
   );
