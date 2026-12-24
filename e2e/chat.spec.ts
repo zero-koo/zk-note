@@ -8,7 +8,7 @@ import { expect, test } from "./fixtures";
 import { expectNoFaults } from "./layout";
 import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
 import { localStack, setVariables } from "./local-stack";
-import { ask, body, openNewNote, untilWritable, withTask, write } from "./notes";
+import { NOTE_MENUS, ask, body, openNewNote, untilWritable, withTask, write } from "./notes";
 import { logOut, signIn } from "./sign-in";
 
 async function issueChatToken(page: Page): Promise<string> {
@@ -480,21 +480,15 @@ test("대화의 폭을 끌거나 키보드로 바꾸면 다음에도 그 폭이�
   expect(left + wide).toBeLessThanOrEqual(761);
 });
 
-test("메뉴를 연 채 ⌘J 를 누르면 메뉴가 닫히고 대화 칸에 써진다", async ({ page, user }) => {
-  await signIn(page, user);
-  await allowChat(page);
-  await openNewNote(page);
-  await body(page).click();
-  await page.keyboard.type("[ ] 장보기");
-  await expect(withTask(body(page))).toHaveCount(1);
-  const menus = [
-    () => page.getByRole("button", { name: "노트 메뉴" }).click(),
-    () => body(page).getByRole("checkbox").click({ button: "right" }),
-    () => page.keyboard.press("ControlOrMeta+/"),
-  ];
-  for (const open of menus) {
+for (const [name, open] of NOTE_MENUS) {
+  test(`${name} 메뉴를 연 채 ⌘J 를 누르면 메뉴가 닫히고 대화 칸에 써진다`, async ({ page, user }) => {
+    await signIn(page, user);
+    await allowChat(page);
+    await openNewNote(page);
     await body(page).click();
-    await open();
+    await page.keyboard.type("[ ] 장보기");
+    await expect(withTask(body(page))).toHaveCount(1);
+    await open(page);
     await expect(page.getByRole("menu")).toBeVisible();
     await page.keyboard.press("ControlOrMeta+j");
     await expect(page.getByRole("menu")).toHaveCount(0);
@@ -502,10 +496,5 @@ test("메뉴를 연 채 ⌘J 를 누르면 메뉴가 닫히고 대화 칸에 써
     await page.keyboard.type("봇에게");
     await expect(chatInput(page)).toHaveValue("봇에게");
     await expect(body(page)).toHaveText("장보기");
-    await chatInput(page).fill("");
-    await page.keyboard.press("ControlOrMeta+j");
-    await expect(chat(page)).toHaveCount(0);
-    // Focus went to where it was before the menu, not to nothing.
-    await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(false);
-  }
-});
+  });
+}

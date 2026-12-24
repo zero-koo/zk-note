@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isAndroid } from "~/lib/android";
 
 /** Chromium only, and not in TypeScript's DOM types yet. */
@@ -25,13 +25,10 @@ export function useBackCloses(isOpen: boolean, close: () => void): void {
   }, [isOpen]);
 }
 
-/** What closes each menu and popover open now. */
+/** What closes each menu and popover open now, but for those that only their owner can close. */
 const openPopups = new Set<() => void>();
 
-/**
- * Closes every menu and popover. A shortcut that opens something else calls
- * this first: a menu stays as long as no focus or press outside it closes it.
- */
+/** Closes them. A shortcut that opens something else calls this first: focus that goes elsewhere may leave a menu open. */
 export function closePopups(): void {
   for (const close of openPopups) close();
 }
@@ -51,13 +48,13 @@ export function useBackClosesPopup<Details>({
   const actionsRef = useRef<{ unmount: () => void; close: () => void }>(null);
   // Without `onOpenChange` a popup held open cannot be closed from here, so back is left alone.
   const canClose = open === undefined ? isOpen : open && onOpenChange !== undefined;
-  useBackCloses(canClose, () => actionsRef.current?.close());
+  const close = useCallback(() => actionsRef.current?.close(), []);
+  useBackCloses(canClose, close);
   useEffect(() => {
     if (!canClose) return;
-    const close = () => actionsRef.current?.close();
     openPopups.add(close);
     return () => void openPopups.delete(close);
-  }, [canClose]);
+  }, [canClose, close]);
   return {
     actionsRef,
     onOpenChange: (next: boolean, details: Details) => {
