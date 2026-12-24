@@ -1,0 +1,290 @@
+/** The block handle and its menu (zk-note#44): in the 노트 and the 태스크 상세, with undo, and without a connection. */
+
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { compose } from "./ime";
+import { ask, body, noteId, openNewNote, saveElsewhere, untilWritable } from "./notes";
+import { signIn } from "./sign-in";
+
+const handle = (page: Page) => page.getByRole("button", { name: "블록 메뉴" });
+const menu = (page: Page) => page.getByRole("menu", { name: "블록 메뉴" });
+const item = (page: Page, name: string | RegExp) => page.getByRole("menuitem", { name });
+const taskBox = (page: Page, text: string) => body(page).getByRole("checkbox", { name: `태스크 ${text}`, exact: true });
+const saved = (page: Page) => expect(page.getByRole("status").and(page.getByText("저장됨", { exact: true }))).toBeVisible();
+const titles = async (page: Page, query = "tasks:list") =>
+  ((await ask(page, "query", query, {})) as { title: string }[]).map(({ title }) => title).sort();
+/** The lines as they are read from top to bottom. */
+const lines = (editor: Locator) =>
+  editor.locator("p, h1, h2, h3, pre").evaluateAll((all) => all.map((el) => el.textContent).filter(Boolean));
+
+/** Opens the menu of the block that says `text` from its handle. */
+async function openMenu(page: Page, text: string, editor = body(page)): Promise<void> {
+  await editor.getByText(text, { exact: true }).hover();
+  await handle(page).click();
+  await expect(menu(page)).toBeVisible();
+}
+
+async function turnInto(page: Page, name: string): Promise<void> {
+  await item(page, "전환").click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+}
+
+// `network` first: it must be there before the browser opens the app.
+test.beforeEach(async ({ network: _, page, user }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await body(page).click();
+});
+
+test("손잡이가 가리킨 줄 왼쪽에 나오고, 접기 단추와 글을 가리지 않는다", async ({ page }) => {
+  await page.keyboard.type("첫 줄\n[ ] 빵\n통밀");
+  await page.keyboard.press("Tab");
+  await saved(page);
+  for (const [width, text] of [
+    [1280, "첫 줄"],
+    [1280, "빵"],
+    [1280, "통밀"],
+    [390, "빵"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    const line = body(page).getByText(text, { exact: true });
+    await line.hover();
+    const [at, beside] = [(await handle(page).boundingBox())!, (await line.boundingBox())!];
+    expect(at.x).toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width).toBeLessThanOrEqual(beside.x);
+    expect(at.y).toBeLessThan(beside.y + beside.height);
+    expect(at.y + at.height).toBeGreaterThan(beside.y);
+    if (text === "빵") {
+      const fold = (await body(page).getByRole("button", { name: "상세 접기" }).boundingBox())!;
+      // A narrow page has no room for both whole. The mark in the middle of the button stays clear.
+      expect(at.x + at.width).toBeLessThanOrEqual(fold.x + (width === 390 ? fold.width / 2 - 2 : 1));
+    }
+    // Nothing else is there to be pressed instead of it.
+    await handle(page).click({ trial: true });
+  }
+  // Lines that come and go under a mouse at rest do not bring it back.
+  for (const key of ["a", "Enter", "가", "Enter", "b", "Backspace"]) {
+    await page.keyboard[key === "가" ? "type" : "press"](key);
+    await expect(handle(page)).toHaveCount(0);
+  }
+  await page.waitForTimeout(500);
+  await expect(handle(page)).toHaveCount(0);
+});
+
+test("전환하고, 위아래로 옮기고, 지우고, 저마다 되돌리기 한 번으로 돌아온다", async ({ page }) => {
+  await page.keyboard.type("가\n나\n다");
+  await openMenu(page, "나");
+  await item(page, "전환").click();
+  await expect(page.getByRole("menuitemradio", { name: "본문", exact: true })).toBeChecked();
+  await page.getByRole("menuitemradio", { name: "제목 2", exact: true }).click();
+  await expect(body(page).getByRole("heading", { name: "나" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(body(page).getByRole("heading")).toHaveCount(0);
+
+  await openMenu(page, "나");
+  await item(page, /위로 옮기기/).click();
+  await expect.poll(() => lines(body(page))).toEqual(["나", "가", "다"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => lines(body(page))).toEqual(["가", "나", "다"]);
+
+  await openMenu(page, "나");
+  await item(page, "삭제").click();
+  await expect.poll(() => lines(body(page))).toEqual(["가", "다"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => lines(body(page))).toEqual(["가", "나", "다"]);
+});
+
+test("키보드만으로 옮기고 메뉴를 쓴다", async ({ page }) => {
+  await page.keyboard.type("가\n나\n다");
+  await page.keyboard.press("Alt+Shift+ArrowUp");
+  await expect.poll(() => lines(body(page))).toEqual(["가", "다", "나"]);
+  await page.keyboard.press("Alt+Shift+ArrowDown");
+  await expect.poll(() => lines(body(page))).toEqual(["가", "나", "다"]);
+
+  await page.keyboard.press("ControlOrMeta+/");
+  await expect(menu(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toHaveCount(0);
+  await page.keyboard.type("!");
+  await expect.poll(() => lines(body(page))).toEqual(["가", "나", "다!"]);
+
+  // Several picked blocks go together.
+  await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("Alt+Shift+ArrowUp");
+  await expect.poll(() => lines(body(page))).toEqual(["나", "다!", "가"]);
+});
+
+test("복사해 붙여 넣으면 같은 태스크이고, 복제하면 새 태스크다", async ({ context, page }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.keyboard.type("[ ] 빵\n\n끝");
+  await expect.poll(() => titles(page)).toEqual(["빵"]);
+  await openMenu(page, "빵");
+  await item(page, "복사").click();
+  await openMenu(page, "끝");
+  await item(page, "아래에 붙여넣기").click();
+  await expect(taskBox(page, "빵")).toHaveCount(2);
+  await saved(page);
+  expect(await titles(page)).toEqual(["빵"]);
+
+  await body(page).getByText("빵", { exact: true }).first().hover();
+  await handle(page).click();
+  await item(page, /복제/).click();
+  await expect(taskBox(page, "빵")).toHaveCount(3);
+  await expect.poll(() => titles(page)).toEqual(["빵", "빵"]);
+
+  await openMenu(page, "끝");
+  await item(page, "잘라내기").click();
+  await expect(body(page).getByText("끝")).toHaveCount(0);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("끝");
+});
+
+test("클립보드를 읽지 못하면 아무것도 잃지 않고 직접 붙여 넣는 법을 알린다", async ({ page }) => {
+  await page.evaluate(() => {
+    const refuse = () => Promise.reject(new DOMException("denied", "NotAllowedError"));
+    navigator.clipboard.read = refuse;
+    navigator.clipboard.write = refuse;
+  });
+  await page.keyboard.type("가");
+  await openMenu(page, "가");
+  await item(page, "잘라내기").click();
+  await expect(page.getByRole("alertdialog")).toContainText("복사하지 못했습니다");
+  await page.getByRole("button", { name: "닫기" }).click();
+  expect(await lines(body(page))).toEqual(["가"]);
+
+  await openMenu(page, "가");
+  await item(page, "아래에 붙여넣기").click();
+  await expect(page.getByRole("alertdialog")).toContainText("클립보드를 읽지 못했습니다");
+  await page.getByRole("button", { name: "닫기" }).click();
+  await page.keyboard.type("나");
+  await expect.poll(() => lines(body(page))).toEqual(["가", "나"]);
+});
+
+test("태스크 줄을 지워도 태스크는 남고, 다른 종류로 바꾼 태스크는 되돌리면 휴지통에서 돌아온다", async ({ page }) => {
+  await page.keyboard.type("[ ] 빵\n우유");
+  await expect.poll(() => titles(page)).toEqual(["빵", "우유"]);
+  await saved(page);
+  await openMenu(page, "우유");
+  await expect(item(page, /삭제/)).toContainText("태스크는 목록에 남음");
+  await item(page, /삭제/).click();
+  await expect(taskBox(page, "우유")).toHaveCount(0);
+  await saved(page);
+  expect(await titles(page)).toEqual(["빵", "우유"]);
+
+  await openMenu(page, "빵");
+  await turnInto(page, "본문");
+  await expect(taskBox(page, "빵")).toHaveCount(0);
+  await expect.poll(() => titles(page, "tasks:trashed")).toEqual(["빵"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(taskBox(page, "빵")).toBeVisible();
+  await expect.poll(() => titles(page, "tasks:trashed")).toEqual([]);
+  await expect.poll(() => titles(page)).toEqual(["빵", "우유"]);
+});
+
+test("연결이 끊긴 뒤에 되돌려도 태스크가 돌아오고, 끊긴 채 태스크를 전환할 수는 없다", async ({ page, network }) => {
+  await page.keyboard.type("[ ] 빵\n우유");
+  await expect.poll(() => titles(page)).toEqual(["빵", "우유"]);
+  await saved(page);
+  await openMenu(page, "빵");
+  await turnInto(page, "체크박스");
+  await expect.poll(() => titles(page, "tasks:trashed")).toEqual(["빵"]);
+  await saved(page);
+
+  await network.cutBackend();
+  await expect(page.getByText("서버와 연결이 끊겼습니다")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(taskBox(page, "빵")).toBeVisible();
+  await openMenu(page, "우유");
+  await item(page, "전환").click();
+  await expect(page.getByRole("menuitemradio", { name: "본문", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await openMenu(page, "우유");
+  await item(page, /복제/).click();
+  await expect(taskBox(page, "우유")).toHaveCount(2);
+
+  await network.restoreBackend();
+  await expect.poll(() => titles(page)).toEqual(["빵", "우유", "우유"]);
+  expect(await titles(page, "tasks:trashed")).toEqual([]);
+});
+
+test("메뉴가 열린 동안 다른 기기가 고쳐도 그 블록에 적용하고, 그 글은 남는다", async ({ page }) => {
+  await page.keyboard.type("가\n나");
+  await saved(page);
+  await openMenu(page, "나");
+  const line = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+  await saveElsewhere(page, noteId(page), { type: "doc", content: ["위", "가", "나"].map(line) });
+  await expect.poll(() => lines(body(page))).toEqual(["위", "가", "나"]);
+  await expect(menu(page)).toBeVisible();
+  await item(page, /위로 옮기기/).click();
+  await expect.poll(() => lines(body(page))).toEqual(["위", "나", "가"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => lines(body(page))).toEqual(["위", "가", "나"]);
+});
+
+test("전환한 뒤 다른 기기가 고친 글은 되돌려도 남는다", async ({ page }) => {
+  await page.keyboard.type("가");
+  await openMenu(page, "가");
+  await turnInto(page, "제목 1");
+  await saved(page);
+  const heading = { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "가 원격" }] };
+  await saveElsewhere(page, noteId(page), { type: "doc", content: [heading, { type: "paragraph" }] });
+  await expect(body(page).getByRole("heading", { name: "가 원격" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(body(page).getByRole("heading")).toHaveCount(0);
+  await expect.poll(() => lines(body(page))).toEqual(["가 원격"]);
+});
+
+test("클립보드를 읽는 동안 글이 바뀌어도 그 블록 아래에 붙인다", async ({ context, page }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.keyboard.type("가\n나");
+  await saved(page);
+  await page.evaluate(() => {
+    const read = navigator.clipboard.read.bind(navigator.clipboard);
+    navigator.clipboard.read = async () => {
+      await new Promise<void>((resolve) => Object.assign(window, { allowRead: resolve }));
+      return read();
+    };
+    return navigator.clipboard.writeText("a   b");
+  });
+  await openMenu(page, "가");
+  await item(page, "아래에 붙여넣기").click();
+  const line = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+  await saveElsewhere(page, noteId(page), { type: "doc", content: ["위", "가", "나"].map(line) });
+  await expect.poll(() => lines(body(page))).toEqual(["위", "가", "나"]);
+  await page.evaluate(() => (window as unknown as { allowRead: () => void }).allowRead());
+  await expect.poll(() => lines(body(page))).toEqual(["위", "가", "a   b", "나"]);
+});
+
+test("인용은 문단이 여럿이어도 손잡이가 하나다", async ({ page }) => {
+  await page.keyboard.type("> 하나\n둘");
+  await body(page).getByText("하나", { exact: true }).hover();
+  const first = await handle(page).boundingBox();
+  await body(page).getByText("둘", { exact: true }).hover();
+  expect(await handle(page).boundingBox()).toEqual(first);
+});
+
+test("한글을 조합하는 중에 손잡이를 눌러도 글자가 남는다", async ({ page }) => {
+  await page.keyboard.type("가\n");
+  const ime = await page.context().newCDPSession(page);
+  await compose(ime, "한");
+  await body(page).getByText("가", { exact: true }).hover();
+  await handle(page).click();
+  await item(page, /아래로 옮기기/).click();
+  await expect.poll(() => lines(body(page))).toEqual(["한", "가"]);
+});
+
+test("태스크 상세에서도 쓰고, 태스크 줄에서 태스크를 연다", async ({ page }) => {
+  const taskId = await ask(page, "mutation", "tasks:create", { title: "여행" });
+  await page.goto(`/tasks/${taskId}`);
+  const detail = page.getByLabel("여행 상세");
+  await untilWritable(page, detail);
+  await detail.click();
+  await page.keyboard.type("가\n나\n[ ] 표 사기");
+  await openMenu(page, "나", detail);
+  await item(page, /위로 옮기기/).click();
+  await expect.poll(() => lines(detail)).toEqual(["나", "가", "표 사기"]);
+  await expect.poll(() => titles(page)).toEqual(["여행", "표 사기"]);
+  await openMenu(page, "표 사기", detail);
+  await item(page, "태스크 열기").click();
+  await expect(page.getByLabel("표 사기 상세")).toBeVisible();
+});

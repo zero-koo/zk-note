@@ -28,7 +28,8 @@ test("체크박스에서 연 상태 메뉴는 바로 누른 키를 본문에 흘
   await body(page).click();
   await page.keyboard.type("[ ] 장보기");
   const task = body(page).locator("li[data-task-id]");
-  await expect(task).toHaveCount(1);
+  // It can be turned into another kind only once the server has made the 태스크.
+  await expect(withTask(body(page))).toHaveCount(1);
   await withoutFrames(page, async () => {
     await task.locator("input").click({ button: "right" });
     await expect(page.getByRole("menuitem", { name: "체크박스로 바꾸기" })).toBeVisible();

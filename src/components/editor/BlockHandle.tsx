@@ -1,0 +1,372 @@
+/**
+ * The handle left of a block, and the menu it opens (zk-note#44, DESIGN.md
+ * 「블록 손잡이」, 「블록 메뉴」). The 노트 and the 태스크 상세 share it. The
+ * handle is no part of the document: it stands over the editor, by the block
+ * the mouse is at. ⌘/ opens the same menu for the block the cursor is in.
+ *
+ * With several blocks picked, the handle of any of them is for all.
+ */
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import type { Editor } from "@tiptap/core";
+import type { Id } from "../../../convex/_generated/dataModel";
+import {
+  actionsFor,
+  deleteBlocks,
+  duplicateBlocks,
+  follow,
+  insertBelow,
+  moveBlocks,
+  pickedRows,
+  setTarget,
+  targetRows,
+  taskRows,
+  tasksLost,
+} from "~/lib/editor/block-menu";
+import { HANDLE, handleRect, rowAtPoint } from "~/lib/editor/block-place";
+import { BLOCK_KINDS, KIND_NAME, blocksOf, gapNext, rangeOf, type BlockKind, type Row } from "~/lib/editor/blocks";
+import { readBlocks, writeBlocks } from "~/lib/editor/clipboard";
+import { IS_APPLE } from "~/lib/keyboard";
+import { useIdToOpen } from "../drafts/new-ids";
+import { Icon } from "../layout/icons";
+import { scrollerOf } from "../layout/scroller";
+import { BUTTON, FOCUS_RING } from "../layout/ui";
+import { useMediaQuery } from "../layout/use-media-query";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+} from "../ui/dropdown-menu";
+import { KIND_LOOK } from "./block-kinds";
+import { useConvert, useLoseLock, type EditorSubject } from "./use-convert";
+
+export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSubject }): ReactElement {
+  const handle = useRef<HTMLButtonElement>(null);
+  const isTouch = useMediaQuery("(pointer: coarse)");
+  const [isOpen, setIsOpen] = useState(false);
+  const { convert, dialog } = useConvert(editor, shows);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const hovered = useHoveredRow(editor, !isTouch && !isOpen);
+
+  const open = useCallback(
+    (rows: readonly Row[]) => {
+      if (rows.length === 0 || !editor.isEditable) return;
+      setTarget(editor, rangeOf(rows));
+      setIsOpen(true);
+    },
+    [editor],
+  );
+  const close = useCallback(() => {
+    setIsOpen(false);
+    if (editor.isDestroyed) return;
+    setTarget(editor, null);
+    editor.view.focus();
+  }, [editor]);
+
+  useEffect(() => {
+    editor.storage.blockMenu.onOpen = () => open(pickedRows(editor.state));
+  }, [editor, open]);
+  const rows = useTargetRows(editor, isOpen, close);
+
+  const row = rows?.[0] ?? hovered;
+  // Put in place as the browser has just laid the line out, which may have moved since the last time.
+  useLayoutEffect(() => {
+    if (!handle.current || !row) return;
+    const rect = handleRect(editor.view, row);
+    const origin = handle.current.offsetParent?.getBoundingClientRect();
+    handle.current.hidden = !rect;
+    if (!rect || !origin) return;
+    // Not past the edge of a narrow window.
+    const left = Math.max(rect.left, (scrollerOf(editor.view.dom)?.getBoundingClientRect().left ?? 0) + 1);
+    handle.current.style.translate = `${left - origin.left}px ${rect.top - origin.top}px`;
+  });
+
+  return (
+    <>
+      {row && (
+        <button
+          ref={handle}
+          style={HANDLE}
+          type="button"
+          // The keyboard has ⌘/ for it.
+          tabIndex={-1}
+          aria-label="블록 메뉴"
+          aria-haspopup="menu"
+          aria-expanded={isOpen}
+          title={`블록 메뉴 (${IS_APPLE ? "⌘/" : "Ctrl+/"})`}
+          // The editor keeps the keyboard and what is picked in it. Letters being composed are put in first.
+          onMouseDown={(event) => {
+            event.preventDefault();
+            if (editor.view.composing) editor.view.dom.blur();
+          }}
+          onClick={() => open(rowsFor(editor, row))}
+          className={`absolute top-0 left-0 z-10 flex items-center justify-center rounded-sm text-subtle hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground ${FOCUS_RING}`}
+        >
+          <Icon name="grip" size={14} />
+        </button>
+      )}
+      {rows && (
+        <DropdownMenu open onOpenChange={(open) => open || close()}>
+          <DropdownMenuContent
+            anchor={{
+              getBoundingClientRect: () => handleRect(editor.view, rows[0]) ?? new DOMRect(),
+              contextElement: editor.view.dom,
+            }}
+            finalFocus={false}
+            aria-label="블록 메뉴"
+            className="w-[232px]"
+          >
+            <Items editor={editor} rows={rows} onConvert={convert} onNotice={setNotice} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {dialog}
+      <NoticeDialog
+        notice={notice}
+        onClose={() => {
+          setNotice(null);
+          if (!editor.isDestroyed) editor.view.focus();
+        }}
+      />
+    </>
+  );
+}
+
+function Items({
+  editor,
+  rows,
+  onConvert,
+  onNotice,
+}: {
+  editor: Editor;
+  rows: readonly Row[];
+  onConvert: (rows: readonly Row[], into: BlockKind) => void;
+  onNotice: (notice: Notice) => void;
+}): ReactElement {
+  const navigate = useNavigate();
+  const idToOpen = useIdToOpen();
+  const { state } = editor;
+  const { kind, kinds, canEdit, canDuplicate } = actionsFor(state, rows);
+  const tasks = taskRows(rows);
+  const taskId = rows.length === 1 && tasks.length === 1 ? (tasks[0].node.attrs.taskId as Id<"tasks">) : null;
+  const loseLock = useLoseLock(tasks.map(({ node }) => node.attrs.taskId as string));
+  const canMoveTo = (direction: "up" | "down") => canEdit && gapNext(state.doc, rows, direction) !== null;
+
+  /** Whether it is on the clipboard now. */
+  const copy = () =>
+    writeBlocks(editor, blocksOf(state.doc, rows)).then(
+      () => true,
+      () => {
+        onNotice("copy");
+        return false;
+      },
+    );
+  const cut = async () => {
+    const followed = follow(editor, rows);
+    const isCopied = await copy();
+    followed.stop();
+    const still = followed.rows();
+    if (isCopied && still) deleteBlocks(editor, still);
+  };
+
+  return (
+    <>
+      {taskId && (
+        <>
+          <DropdownMenuItem
+            onClick={() => void idToOpen(taskId).then((taskId) => navigate({ to: "/tasks/$taskId", params: { taskId } }))}
+          >
+            <Icon name="arrowUpRight" className="text-muted" />
+            태스크 열기
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
+      {kinds.size > 0 && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Icon name="convert" className="text-muted" />
+            전환
+          </DropdownMenuSubTrigger>
+          <DropdownMenuContent side="inline-end" sideOffset={2} className="min-w-[192px]">
+            <DropdownMenuRadioGroup value={kind}>
+              {BLOCK_KINDS.filter((option) => kinds.has(option)).map((option) => (
+                <DropdownMenuRadioItem
+                  key={option}
+                  value={option}
+                  onClick={() => option !== kind && onConvert(rows, option)}
+                  {...(tasksLost(rows, option).length > 0 && loseLock)}
+                >
+                  <Icon name={KIND_LOOK[option].icon} className="text-muted" />
+                  {KIND_NAME[option]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenuSub>
+      )}
+      <DropdownMenuItem onClick={() => void copy()}>
+        <Icon name="copy" className="text-muted" />
+        복사
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={!canEdit} onClick={() => void cut()}>
+        <Icon name="scissors" className="text-muted" />
+        잘라내기
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={!canEdit}
+        onClick={() => void pasteBelow(editor, rows).then((notice) => notice && onNotice(notice))}
+      >
+        <Icon name="clipboard" className="text-muted" />
+        아래에 붙여넣기
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={!canDuplicate} onClick={() => duplicateBlocks(editor, rows)}>
+        <Icon name="copyPlus" className="text-muted" />
+        복제
+        {tasks.length > 0 && <Hint>새 태스크로</Hint>}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem disabled={!canMoveTo("up")} onClick={() => moveBlocks(editor, rows, "up")}>
+        <Icon name="arrowUp" className="text-muted" />
+        위로 옮기기
+        <Shortcut apple="⌥⇧↑" other="Alt+Shift+↑" />
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={!canMoveTo("down")} onClick={() => moveBlocks(editor, rows, "down")}>
+        <Icon name="arrowDown" className="text-muted" />
+        아래로 옮기기
+        <Shortcut apple="⌥⇧↓" other="Alt+Shift+↓" />
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem disabled={!canEdit} onClick={() => deleteBlocks(editor, rows)} className="text-danger">
+        <Icon name="trash" />
+        삭제
+        {tasks.length > 0 && <Hint>태스크는 목록에 남음</Hint>}
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+const Hint = ({ children }: { children: string }) => <span className="ml-auto text-[12px] text-subtle">{children}</span>;
+
+const Shortcut = ({ apple, other }: { apple: string; other: string }) => (
+  <kbd className="ml-auto font-mono text-[11px] text-subtle">{IS_APPLE ? apple : other}</kbd>
+);
+
+/** The blocks a handle is for: all that are picked when its own is one of them. */
+function rowsFor(editor: Editor, row: Row): Row[] {
+  const picked = editor.isFocused && !editor.state.selection.empty ? pickedRows(editor.state) : [];
+  return picked.some(({ pos }) => pos === row.pos) ? picked : [row];
+}
+
+/** What went wrong with the clipboard. */
+type Notice = "copy" | "paste" | "empty";
+
+/** Where the browser keeps the clipboard to itself, ⌘V still works, so the cursor is put where that is to go. */
+async function pasteBelow(editor: Editor, rows: readonly Row[]): Promise<Notice | null> {
+  // The browser may ask the 사용자 first, and the blocks move meanwhile.
+  const followed = follow(editor, rows);
+  const read = await readBlocks(editor).catch(() => null);
+  followed.stop();
+  const still = followed.rows();
+  if (!still) return null;
+  const insertLine = () => insertBelow(editor, still, [editor.schema.nodes.paragraph.create()]);
+  if (!read) return insertLine() ? "paste" : null;
+  const { blocks, files } = read;
+  if (blocks.length > 0) insertBelow(editor, still, blocks);
+  else if (files.length > 0 && editor.can().uploadFiles(files)) {
+    if (insertLine()) editor.commands.uploadFiles(files);
+  } else return "empty";
+  return null;
+}
+
+const PASTE_KEYS = IS_APPLE ? "⌘V" : "Ctrl+V";
+const NOTICES: Record<Notice, { title: string; text: string }> = {
+  copy: {
+    title: "복사하지 못했습니다",
+    text: "브라우저가 클립보드에 쓰지 못하게 했습니다. 바뀐 것은 없습니다. 글을 골라 직접 복사해 주세요.",
+  },
+  paste: {
+    title: "클립보드를 읽지 못했습니다",
+    text: `브라우저가 막았습니다. 블록 아래 빈 줄에 커서를 두었으니, 창을 닫고 ${PASTE_KEYS} 로 붙여 넣어 주세요.`,
+  },
+  empty: { title: "붙여 넣을 것이 없습니다", text: "클립보드가 비어 있거나 노트에 넣을 수 없는 것이 들어 있습니다." },
+};
+
+function NoticeDialog({ notice, onClose }: { notice: Notice | null; onClose: () => void }): ReactElement {
+  return (
+    <AlertDialog open={notice !== null} onOpenChange={(open) => open || onClose()}>
+      <AlertDialogContent finalFocus={false}>
+        {notice && (
+          <>
+            <AlertDialogTitle>{NOTICES[notice].title}</AlertDialogTitle>
+            <AlertDialogDescription>{NOTICES[notice].text}</AlertDialogDescription>
+            <div className="mt-[20px] flex justify-end">
+              <AlertDialogClose className={BUTTON}>닫기</AlertDialogClose>
+            </div>
+          </>
+        )}
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** The blocks the open menu is for, as they are after each change. Tells when they are gone. */
+function useTargetRows(editor: Editor, isOpen: boolean, onGone: () => void): Row[] | null {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (!isOpen) return;
+    const look = () => (targetRows(editor.state) && editor.isEditable ? redraw((count) => count + 1) : onGone());
+    editor.on("transaction", look);
+    return () => void editor.off("transaction", look);
+  }, [editor, isOpen, onGone]);
+  return isOpen ? targetRows(editor.state) : null;
+}
+
+/** The block the mouse is at, until something is typed. */
+function useHoveredRow(editor: Editor, isOn: boolean): Row | null {
+  const [row, setRow] = useState<Row | null>(null);
+  useEffect(() => {
+    if (!isOn) return setRow(null);
+    const { dom } = editor.view;
+    let mouse: { x: number; y: number } | null = null;
+    const look = () => {
+      const next = mouse && editor.isEditable ? rowAtPoint(editor.view, mouse) : null;
+      setRow((row) => (row?.pos === next?.pos && row?.node === next?.node ? row : next));
+    };
+    const onMouseMove = (event: MouseEvent) => {
+      // Not while text is being picked, nor over a menu or a window.
+      if (event.buttons !== 0) return;
+      const isOver = event.target instanceof Node && scrollerOf(editor.view.dom)?.contains(event.target);
+      mouse = isOver ? { x: event.clientX, y: event.clientY } : null;
+      look();
+    };
+    const forget = () => {
+      mouse = null;
+      look();
+    };
+    editor.on("transaction", look);
+    dom.addEventListener("keydown", forget);
+    dom.addEventListener("beforeinput", forget);
+    document.addEventListener("mousemove", onMouseMove);
+    return () => {
+      editor.off("transaction", look);
+      dom.removeEventListener("keydown", forget);
+      dom.removeEventListener("beforeinput", forget);
+      document.removeEventListener("mousemove", onMouseMove);
+    };
+  }, [editor, isOn]);
+  return row;
+}

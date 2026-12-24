@@ -8,8 +8,10 @@
 import { useEffect, useReducer, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
-import { areAttachmentsAnswered } from "~/lib/editor/attachment";
+import type { EditorSubject } from "./use-convert";
 import { EditLock, useConnection } from "~/lib/connection";
+import { areAttachmentsAnswered } from "~/lib/editor/attachment";
+import { BlockHandle } from "./BlockHandle";
 
 /**
  * Call it after the effects that put the server's content in the editor:
@@ -47,11 +49,23 @@ export function useIsFilled(editor: Editor | null, isAllShown: () => boolean): b
   return isFilled;
 }
 
-export function EditorBody({ editor, isLocked }: { editor: Editor | null; isLocked: boolean }): ReactElement {
+export function EditorBody({
+  editor,
+  isLocked,
+  shows,
+}: {
+  editor: Editor | null;
+  isLocked: boolean;
+  /** Absent for what is only ever read. */
+  shows?: EditorSubject;
+}): ReactElement {
   const { isOffline } = useConnection();
   return (
     <EditLock on={isLocked}>
-      <EditorContent editor={editor} data-read-only={isLocked && isOffline ? "" : undefined} />
+      <div className="relative">
+        <EditorContent editor={editor} data-read-only={isLocked && isOffline ? "" : undefined} />
+        {editor && !isLocked && shows && <BlockHandle editor={editor} shows={shows} />}
+      </div>
     </EditLock>
   );
 }

@@ -128,7 +128,8 @@ export function ChatSheet(): ReactElement {
         aria-label="대화"
         data-chat-panel=""
         className="h-[calc(100%-env(safe-area-inset-top)-56px)] max-h-none"
-        contentClassName="flex flex-1 flex-col overflow-hidden p-0 mobile:pb-0"
+        // Its own surface is all but the color of code.
+        contentClassName="[--color-code-bg:var(--color-hover)] flex flex-1 flex-col overflow-hidden p-0 mobile:pb-0"
         // On a touch device not in the field: the keyboard would cover what is to be read.
         initialFocus={() =>
           matchMedia("(pointer: coarse)").matches ? popup.current : popup.current?.querySelector("textarea")

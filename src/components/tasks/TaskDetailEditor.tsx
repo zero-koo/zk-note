@@ -18,6 +18,7 @@ import { detailCodec, unsentOver } from "~/lib/editor/task-detail";
 import { SlashMenuExtension, type SlashBlock } from "~/lib/editor/slash-menu";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
+import { BlockMenu } from "~/lib/editor/block-menu";
 import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
 import { useOutbox, useUnsentDetails } from "../drafts/DraftsProvider";
@@ -69,6 +70,7 @@ function KnownDetailEditor({ task, isAwaited = false, onFilled }: TaskDetailEdit
     SlashMenuExtension.configure({ render: slash.render, blocks: SLASH_BLOCKS }),
     TaskFold,
     TaskStatus,
+    BlockMenu,
   ]);
   const editor = useEditor({
     extensions,
@@ -105,7 +107,7 @@ function KnownDetailEditor({ task, isAwaited = false, onFilled }: TaskDetailEdit
 
   return (
     <>
-      <EditorBody editor={editor} isLocked={isLocked} />
+      <EditorBody editor={editor} isLocked={isLocked} shows={{ detailOf: task._id }} />
       <SlashMenu bridge={slash} />
       <CheckboxStatusMenu editor={editor} shows={{ detailOf: task._id }} />
       <SelectionMenu editor={editor} />

@@ -26,7 +26,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/p
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { isClosed, type ClosedStatus, type Status } from "../../../convex/taskStatus";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { isPlainCheckbox } from "./plain-checkbox";
+import { isPlainCheckbox } from "./blocks";
 import type { FrozenBy } from "./task-sync";
 
 /** A checkbox whose menu was asked for. The menu shows at `anchor`, its label, which also finds it again (`checkboxAt`). */
@@ -277,6 +277,21 @@ const statesOf = (state: EditorState): TaskStates => statusKey.getState(state) ?
 /** Whether a checkbox takes no change: its 태스크 is frozen, or not shown and locked. */
 const isFrozen = ({ frozen, isLocked }: TaskStates, item: ProseMirrorNode) =>
   Boolean(item.attrs.taskId) && ((isLocked && !item.attrs.filled) || frozen.has(taskIdOf(item)));
+
+/** Whether every checkbox in `node` that stands for a 태스크 shows it and takes changes. Those under one are not asked. */
+export function isReady(state: EditorState, node: ProseMirrorNode): boolean {
+  if (node.type.name !== "taskItem") return node.children.every((child) => isReady(state, child));
+  return !node.attrs.taskId || (showsTask(node) && !isFrozen(statesOf(state), node));
+}
+
+/** Whether `pos` is in a checkbox that takes no change. */
+export function isInFrozen(state: EditorState, pos: number): boolean {
+  const $pos = state.doc.resolve(pos);
+  const states = statesOf(state);
+  return Array.from({ length: $pos.depth }, (_, above) => $pos.node(above + 1)).some(
+    (node) => node.type.name === "taskItem" && isFrozen(states, node),
+  );
+}
 
 /**
  * Whether an edit of the 사용자's changes a frozen checkbox that it leaves

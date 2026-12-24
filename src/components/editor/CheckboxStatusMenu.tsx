@@ -7,29 +7,23 @@
  */
 import { useEffect, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
-import { useConnection, useEditLock } from "~/lib/connection";
-import { isLocalId } from "~/lib/drafts/names";
-import { plainToTask } from "~/lib/editor/plain-checkbox";
+import type { BlockKind } from "~/lib/editor/blocks";
 import { checkboxAt, setCheckboxStatus, type CheckboxMenuTarget } from "~/lib/editor/task-status";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { IS_APPLE } from "~/lib/keyboard";
-import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { StatusRadioItems } from "../tasks/StatusMenu";
-import { useToPlain, type EditorSubject } from "./use-to-plain";
+import { useConvert, useLoseLock, type EditorSubject } from "./use-convert";
 
 const SHORTCUT = IS_APPLE ? "⌘⇧↵" : "Ctrl+Shift+Enter";
 
 export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; shows: EditorSubject }): ReactElement | null {
   const { setStatus } = useTaskEdits();
-  const { toPlain, dialog } = useToPlain(editor, shows);
+  const { convert, dialog } = useConvert(editor, shows);
   // `refocus`: the editor had focus when the menu opened, so it gets it back.
   const [target, setTarget] = useState<(CheckboxMenuTarget & { refocus: boolean }) | null>(null);
-  const { isOffline } = useConnection();
-  const { idOf } = useNewIds();
-  // Only the server knows all the 태스크 has to lose, and nothing of one it has not made.
-  const toPlainLock = useEditLock(isOffline || (target?.kind === "task" && isLocalId(idOf(target.taskId))));
+  const toPlainLock = useLoseLock(target?.kind === "task" ? [target.taskId] : []);
 
   useEffect(() => {
     if (!editor) return;
@@ -40,9 +34,9 @@ export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; s
   }, [editor, setStatus]);
 
   if (!editor || !target) return dialog;
-  const toTask = () => {
+  const turnInto = (kind: BlockKind) => {
     const box = checkboxAt(editor.view, target.anchor);
-    if (box) plainToTask(editor, box.pos);
+    if (box) convert([{ pos: box.pos, node: box.item }], kind);
   };
   return (
     <>
@@ -56,7 +50,7 @@ export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; s
       >
         <DropdownMenuContent anchor={target.anchor} finalFocus={false}>
           {target.kind === "plain" ? (
-            <DropdownMenuItem onClick={toTask}>
+            <DropdownMenuItem onClick={() => turnInto("task")}>
               <Icon name="square" className="text-muted" />
               태스크로 바꾸기
             </DropdownMenuItem>
@@ -68,7 +62,7 @@ export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; s
                 shortcut={SHORTCUT}
               />
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => toPlain(target)} {...toPlainLock}>
+              <DropdownMenuItem onClick={() => turnInto("plainCheckbox")} {...toPlainLock}>
                 <Icon name="circle" className="text-muted" />
                 체크박스로 바꾸기
                 {toPlainLock["data-locked"] === "offline" && <span className="ml-auto text-[12px]">연결되면</span>}

@@ -272,7 +272,7 @@ const TOOLS: Tool[] = [
       "owner wrote after the ones you answered: answer those too before you stop.",
     describe: {
       upTo: "The id of the last unanswered message you have read. This answers it and every one before it.",
-      text: `Plain text: Markdown is shown as typed. At most ${CHAT_TEXT_MAX} characters.`,
+      text: `Markdown: headings, bold, lists, \`code\`, tables and links are shown as such. HTML other than <br> is shown as typed, and an image as a link to it. At most ${CHAT_TEXT_MAX} characters.`,
       done: "Whether this is the whole answer. Defaults to true.",
     },
   }),
