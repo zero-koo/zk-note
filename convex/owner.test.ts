@@ -172,12 +172,14 @@ describe("the wrapper is structural, not a convention", () => {
     // mcp.ts is the agents' HTTP route (ADR-0020): it resolves no 소유자
     // itself, and every read and write it makes goes through an
     // agentQuery/agentMutation that resolves one from the API 토큰.
+    // chatJobs.ts holds what a 대화 change leaves for the scheduler (ADR-0027).
     expect(bypassing.sort()).toEqual([
       "./auth.ts",
       "./backfillAttachmentRefs.ts",
       "./backfillNoteLinks.ts",
       "./backfillNoteTaskRefs.ts",
       "./backfillTaskParents.ts",
+      "./chatJobs.ts",
       "./crons.ts",
       "./mcp.ts",
       "./migrateCriteria.ts",
@@ -249,6 +251,12 @@ describe("the wrapper is structural, not a convention", () => {
       "./backfillTaskParents.ts",
       // The 캘린더 월간 뷰's read (issue #51).
       "./calendar.ts",
+      "./chatJobs.ts",
+      // chatStatus.ts declares no functions — it says why a call to the 봇
+      // failed, for the backend and the app.
+      "./chatStatus.ts",
+      // 대화 with the 봇 (ADR-0027).
+      "./chats.ts",
       // A 태스크's 완료 조건 (ADR-0023).
       "./criteria.ts",
       // criterion.ts declares no functions — it holds the 완료 조건 shape and

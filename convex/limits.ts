@@ -62,3 +62,9 @@ export const CRITERIA_LIMIT = 100;
  * cycles. Like `FOLDER_DEPTH_LIMIT`, it only stops a corrupted loop spinning.
  */
 export const TASK_DEPTH_LIMIT = 100;
+
+/** The newest 말 of a 대화 its screen shows. */
+export const CHAT_MESSAGE_LIMIT = 200;
+
+/** How long one 말 may be. `CHAT_MESSAGE_LIMIT` of them fit in what one query may read. */
+export const CHAT_TEXT_MAX = 20_000;

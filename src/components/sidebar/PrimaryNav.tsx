@@ -1,5 +1,6 @@
 /**
- * The sidebar's 주요 화면: 오늘 · 태스크 (남은 개수) · 프로젝트 · 캘린더 (issue #43).
+ * The sidebar's 주요 화면: 오늘 · 태스크 (남은 개수) · 프로젝트 · 캘린더 (issue #43),
+ * and 대화 for who may have any (ADR-0027).
  */
 import type { ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
@@ -12,6 +13,7 @@ import { countTasks } from "../tasks/task-groups";
 
 export function PrimaryNav(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
+  const mayChat = useQuery(api.chats.isAllowed, {});
   const onToday = useOnToday();
   const remaining = tasks && countTasks(tasks).remaining;
 
@@ -42,6 +44,12 @@ export function PrimaryNav(): ReactElement {
         <Icon name="calendar" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">캘린더</span>
       </Link>
+      {mayChat === true && (
+        <Link to="/chat" className={ROW} activeProps={{ className: ROW_SELECTED }}>
+          <Icon name="messageCircle" className="text-subtle" />
+          <span className="min-w-0 flex-1 truncate">대화</span>
+        </Link>
+      )}
     </nav>
   );
 }
