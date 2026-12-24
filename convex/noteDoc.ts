@@ -80,6 +80,45 @@ export function parseDetail(detail: string): DocNode {
   return { type: "doc", content: content as DocNode[] };
 }
 
+/**
+ * Whether a list item is a 단순 체크박스 (ADR-0032), and ticked: its `checked`.
+ * `null` for a plain bullet or number.
+ */
+export function plainCheck(node: DocNode): boolean | null {
+  const checked = node.type === "listItem" ? node.attrs?.checked : undefined;
+  return typeof checked === "boolean" ? checked : null;
+}
+
+/**
+ * `next`, with the 단순 체크박스 of `last` an app from before them dropped put
+ * back (ADR-0032). Such an app writes a list item without `checked` at all,
+ * where one that knows them writes null for a bullet. Items are told apart by
+ * the text of their line, those with the same text by their order: one whose
+ * line that app changed stays a bullet.
+ */
+export function withPlainChecks(next: DocNode, last: DocNode): DocNode {
+  const byLine = new Map<string, (boolean | null)[]>();
+  const lineOf = (item: DocNode) => (item.content?.[0] ? docText(item.content[0]) : "");
+  const collect = (node: DocNode) => {
+    if (node.type === "listItem") {
+      const line = lineOf(node);
+      byLine.set(line, [...(byLine.get(line) ?? []), plainCheck(node)]);
+    }
+    node.content?.forEach(collect);
+  };
+  collect(last);
+  const put = (node: DocNode): DocNode => {
+    const checked = node.type === "listItem" ? (byLine.get(lineOf(node))?.shift() ?? null) : null;
+    const isDropped = checked !== null && node.attrs?.checked === undefined;
+    return {
+      ...node,
+      ...(isDropped ? { attrs: { ...node.attrs, checked } } : {}),
+      ...(node.content ? { content: node.content.map(put) } : {}),
+    };
+  };
+  return put(next);
+}
+
 function attrIds(doc: DocNode, type: string, attr: string): string[] {
   const ids = new Set<string>();
   const walk = (node: DocNode) => {

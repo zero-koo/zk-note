@@ -252,6 +252,27 @@ describe("find_notes and read_note", () => {
     ]);
   });
 
+  it("tells a 단순 체크박스 from a 태스크's and from a bullet, and keeps it when its text is changed", async () => {
+    const { tool, noteOf, blocksOf, taskCount } = await agent();
+    const plain = (checked: boolean | null, value: string): DocNode => ({ ...li(p(value)), attrs: { checked } });
+    const note = await noteOf([bullets(plain(true, "여권"), plain(false, "충전기"), plain(null, "메모"))]);
+
+    const { lines, version } = await tool("read_note", { note });
+    expect(lines).toEqual([
+      { line: 1, kind: "plainCheckbox", text: "여권", checked: true },
+      { line: 2, kind: "plainCheckbox", text: "충전기", checked: false },
+      { line: 3, kind: "bullet", text: "메모" },
+    ]);
+    await tool("edit_note", { note, version, edits: [{ line: 1, text: "여권", to: { text: "여권 사본" } }] });
+    await append(tool, note, version + 1, "끝");
+
+    expect(await blocksOf(note)).toEqual([
+      bullets(plain(true, "여권 사본"), plain(false, "충전기"), plain(null, "메모")),
+      p("끝"),
+    ]);
+    expect(await taskCount()).toBe(0);
+  });
+
   it("returns a long 노트 in parts, whose line numbers go on", async () => {
     const { tool, noteOf } = await agent();
     const note = await noteOf(Array.from({ length: 501 }, (_, i) => p(`줄 ${i + 1}`)));

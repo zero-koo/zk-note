@@ -11,6 +11,7 @@
 import { Editor, getHTMLFromFragment, type JSONContent } from "@tiptap/core";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Markdown } from "tiptap-markdown";
+import { plainCheck, type DocNode } from "../../../convex/noteDoc";
 import { noteExtensions } from "./extensions";
 import type { MarkdownSerializerState } from "./markdown-types";
 import { wikiLinkText } from "./wiki-link";
@@ -158,7 +159,7 @@ function plainForHtml(node: JSONContent): JSONContent {
   if (node.type === "wikiLink") return { type: "text", text: wikiLinkText(node.attrs?.target), marks: node.marks };
   const content = node.content?.map(plainForHtml);
   if (node.type === "taskList") return { type: "bulletList", content };
-  if (node.type === "taskItem") {
+  if (node.type === "taskItem" || plainCheck(node as DocNode) !== null) {
     const [line, ...detail] = content ?? [];
     const box = { type: "text", text: node.attrs?.checked ? "[x] " : "[ ] " };
     return { type: "listItem", content: [{ ...line, content: [box, ...(line?.content ?? [])] }, ...detail] };

@@ -508,6 +508,10 @@ describe("a detail holding what plain text cannot", () => {
         content: [{ type: "taskItem", attrs: { taskId: child }, content: [{ type: "paragraph" }] }],
       }),
       () => link("설계 문서", "https://example.com/spec"),
+      () => ({
+        type: "bulletList",
+        content: [{ type: "listItem", attrs: { checked: false }, content: [paragraph("준비물")] }],
+      }),
     ];
     for (const holder of holders) {
       const { call, taskId, blocks, stored } = await withDetail((made) => [holder(made)]);

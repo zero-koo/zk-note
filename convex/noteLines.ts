@@ -8,10 +8,19 @@
 // Pure functions only. An edit swaps the blocks of the lines it names and
 // hands every other block on as it was parsed, attributes and marks included.
 
-import type { DocNode } from "./noteDoc";
+import { plainCheck, type DocNode } from "./noteDoc";
 
 export type LineKind =
-  "paragraph" | "heading" | "bullet" | "numbered" | "checkbox" | "code" | "attachment" | "divider" | "other";
+  | "paragraph"
+  | "heading"
+  | "bullet"
+  | "numbered"
+  | "checkbox"
+  | "plainCheckbox"
+  | "code"
+  | "attachment"
+  | "divider"
+  | "other";
 
 export interface Line {
   kind: LineKind;
@@ -71,7 +80,8 @@ export function docLines(doc: DocNode): Line[] {
       const itemKind = LIST_ITEMS[node.type];
       if (itemKind !== undefined) {
         for (const item of node.content ?? []) {
-          lines.push({ kind: itemKind, node: item, textNode: item.content?.[0] ?? item, ...at });
+          const kind = plainCheck(item) === null ? itemKind : "plainCheckbox";
+          lines.push({ kind, node: item, textNode: item.content?.[0] ?? item, ...at });
           walk(nested(item), { ...at, depth: at.depth + 1 });
         }
       } else if (node.type === "table") {

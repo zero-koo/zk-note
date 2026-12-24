@@ -391,3 +391,74 @@ describe("충돌 사본 (ADR-0014)", () => {
     });
   });
 });
+
+describe("단순 체크박스 saved by an app from before them (ADR-0032)", () => {
+  type Item = [line: string, checked?: boolean | null];
+  /** `checked` left out is how that app writes every item. */
+  const list = (...items: Item[]): DocNode => ({
+    type: "bulletList",
+    content: items.map(([line, checked]) => ({
+      type: "listItem",
+      ...(checked === undefined ? {} : { attrs: { checked } }),
+      content: [paragraph(text(line))],
+    })),
+  });
+  const itemsOf = (json: string): Item[] => {
+    const items: Item[] = [];
+    const walk = (node: DocNode) => {
+      if (node.type === "listItem") {
+        const checked = node.attrs?.checked as boolean | null | undefined;
+        const line = node.content![0].content![0].text!;
+        items.push(checked === undefined ? [line] : [line, checked]);
+      }
+      node.content?.forEach(walk);
+    };
+    walk(JSON.parse(json));
+    return items;
+  };
+
+  async function saved(before: DocNode, after: DocNode) {
+    const { asMe } = await twoOwners();
+    const noteId = await myNote(asMe);
+    await asMe.mutation(api.notes.saveBody, { saveKey: "new", noteId, baseVersion: 1, doc: doc(before) });
+    const save = { key: "1", title: "내 노트", saveKey: "old", noteId, baseVersion: 2, doc: doc(after) };
+    await asMe.mutation(api.notes.applyBody, save);
+    return itemsOf((await asMe.query(api.notes.getBody, { noteId })).doc);
+  }
+
+  it("keeps their boxes and ticks around what that app changed", async () => {
+    const before = list(["여권", true], ["메모", null], ["충전기", false]);
+    expect(await saved(before, list(["새 줄"], ["여권"], ["메모"], ["충전기"]))).toEqual([
+      ["새 줄"],
+      ["여권", true],
+      ["메모"],
+      ["충전기", false],
+    ]);
+  });
+
+  it("tells lines with the same text apart by their order, and leaves a line that app changed a bullet", async () => {
+    const before = list(["물", null], ["물", true], ["약", true]);
+    expect(await saved(before, list(["물"], ["물"], ["감기약"]))).toEqual([["물"], ["물", true], ["감기약"]]);
+  });
+
+  it("takes the word of an app that knows them that one is a bullet now", async () => {
+    expect(await saved(list(["여권", true]), list(["여권", null]))).toEqual([["여권", null]]);
+  });
+
+  it("keeps them in a 충돌 사본 and in a 태스크's detail too", async () => {
+    const { asMe } = await twoOwners();
+    const noteId = await myNote(asMe);
+    const packed = list(["여권", true]);
+    await asMe.mutation(api.notes.saveBody, { saveKey: "new", noteId, baseVersion: 1, doc: doc(packed) });
+    const late = { saveKey: "old", noteId, baseVersion: 1, doc: doc(list(["여권"]), paragraph(text("늦은 글"))) };
+    const refused = await asMe.mutation(api.notes.saveBody, late);
+    if (refused.status !== "conflict") throw new Error("taken");
+    expect(itemsOf((await asMe.query(api.notes.getBody, { noteId: refused.copyId })).doc)).toEqual([["여권", true]]);
+
+    const taskId = await asMe.mutation(api.tasks.create, { title: "여행", detail: JSON.stringify([packed]) });
+    const detail = JSON.stringify([list(["여권"], ["약"])]);
+    await asMe.mutation(api.tasks.saveDetail, { taskId, baseVersion: 0, detail, saveKey: "old" });
+    const { task } = (await asMe.query(api.tasks.get, { taskId }))!;
+    expect(itemsOf(JSON.stringify({ type: "doc", content: JSON.parse(task.detail!) }))).toEqual([["여권", true], ["약"]]);
+  });
+});

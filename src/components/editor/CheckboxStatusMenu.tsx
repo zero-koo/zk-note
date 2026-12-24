@@ -1,25 +1,38 @@
 /**
- * The status menu of a checkbox in a 노트 (issue #69), opened by a right
- * click or a long press on the box (task-status.ts). It also carries out the
- * editor's 진행 중 shortcut. Either way the 태스크 changes, and the checkbox
+ * The menu of a checkbox in a 노트, opened by a right click or a long press on
+ * the box (task-status.ts): the status of a 태스크 (issue #69), and turning
+ * one kind of checkbox into the other (ADR-0032). It also carries out the
+ * editor's 진행 중 shortcut. A status changes the 태스크, and the checkbox
  * shows it as it shows any change to its 태스크 (ADR-0012).
  */
 import { useEffect, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
-import { setCheckboxStatus, type StatusMenuTarget } from "~/lib/editor/task-status";
-import { DropdownMenu, DropdownMenuContent } from "../ui/dropdown-menu";
+import { plainToTask } from "~/lib/editor/plain-checkbox";
+import { checkboxAt, setCheckboxStatus, type CheckboxMenuTarget } from "~/lib/editor/task-status";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { useTaskEdits } from "../drafts/use-task-edits";
+import { Icon } from "../layout/icons";
+import { useTrashLock } from "../notes/trash";
 import { StatusRadioItems } from "../tasks/StatusMenu";
+import { useToPlain } from "./use-to-plain";
 
 const SHORTCUT =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
     ? "⌘⇧↵"
     : "Ctrl+Shift+Enter";
 
-export function CheckboxStatusMenu({ editor }: { editor: Editor | null }): ReactElement | null {
+export function CheckboxStatusMenu({
+  editor,
+  isInDetail = false,
+}: {
+  editor: Editor | null;
+  isInDetail?: boolean;
+}): ReactElement | null {
   const { setStatus } = useTaskEdits();
+  const { toPlain, dialog } = useToPlain(editor, isInDetail);
+  const trashLock = useTrashLock();
   // `refocus`: the editor had focus when the menu opened, so it gets it back.
-  const [target, setTarget] = useState<(StatusMenuTarget & { refocus: boolean }) | null>(null);
+  const [target, setTarget] = useState<(CheckboxMenuTarget & { refocus: boolean }) | null>(null);
 
   useEffect(() => {
     if (!editor) return;
@@ -29,23 +42,45 @@ export function CheckboxStatusMenu({ editor }: { editor: Editor | null }): React
     };
   }, [editor, setStatus]);
 
-  if (!editor || !target) return null;
+  if (!editor || !target) return dialog;
+  const toTask = () => {
+    const box = checkboxAt(editor.view, target.anchor);
+    if (box) plainToTask(editor, box.pos);
+  };
   return (
-    <DropdownMenu
-      open
-      onOpenChange={(open) => {
-        if (open) return;
-        setTarget(null);
-        if (target.refocus && !editor.isDestroyed) editor.view.focus();
-      }}
-    >
-      <DropdownMenuContent anchor={target.anchor} finalFocus={false}>
-        <StatusRadioItems
-          status={target.status}
-          onChange={(status) => setCheckboxStatus(editor, target.taskId, status)}
-          shortcut={SHORTCUT}
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu
+        open
+        onOpenChange={(open) => {
+          if (open) return;
+          setTarget(null);
+          if (target.refocus && !editor.isDestroyed) editor.view.focus();
+        }}
+      >
+        <DropdownMenuContent anchor={target.anchor} finalFocus={false}>
+          {target.kind === "plain" ? (
+            <DropdownMenuItem onClick={toTask}>
+              <Icon name="square" className="text-muted" />
+              태스크로 바꾸기
+            </DropdownMenuItem>
+          ) : (
+            <>
+              <StatusRadioItems
+                status={target.status}
+                onChange={(status) => setCheckboxStatus(editor, target.taskId, status)}
+                shortcut={SHORTCUT}
+              />
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => toPlain(target)} {...trashLock}>
+                <Icon name="circle" className="text-muted" />
+                단순 체크박스로 바꾸기
+                {trashLock["data-locked"] === "offline" && <span className="ml-auto text-[12px]">연결되면</span>}
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {dialog}
+    </>
   );
 }
