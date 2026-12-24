@@ -44,6 +44,11 @@ pub fn listen_for_quit(is_listening: bool, quit: State<'_, Quit>) {
     quit.is_page_listening.store(is_listening, Ordering::Relaxed);
 }
 
+/// The page that listened is gone, and the next one says so itself once it does.
+pub fn forget_page(app: &AppHandle) {
+    app.state::<Quit>().is_page_listening.store(false, Ordering::Relaxed);
+}
+
 /// The page has saved what it could.
 #[tauri::command]
 pub fn quit_now(app: AppHandle) {

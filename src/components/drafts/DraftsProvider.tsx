@@ -245,7 +245,7 @@ function UnsentNotice(): ReactElement {
     () =>
       platform.onQuit(async () => {
         writeTyped();
-        await outbox.idle();
+        await outbox.untilKept();
       }),
     [platform, outbox],
   );

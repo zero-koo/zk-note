@@ -148,8 +148,9 @@ pub fn run() {
             theme::set_theme,
         ])
         .on_page_load(|webview, page| {
-            if page.event() == PageLoadEvent::Finished {
-                theme::set_page_background(webview, true);
+            match page.event() {
+                PageLoadEvent::Started => quit::forget_page(webview.app_handle()),
+                PageLoadEvent::Finished => theme::set_page_background(webview, true),
             }
         })
         .setup(|app| {
