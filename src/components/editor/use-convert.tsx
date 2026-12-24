@@ -48,6 +48,8 @@ interface Found {
   events: FunctionReturnType<typeof api.taskEvents.list>;
   /** How many 노트 have a checkbox of it. */
   notes: number;
+  /** Another 노트 has one in a body not yet saved, which the server cannot tell. */
+  isUnsavedElsewhere: boolean;
   parent?: Doc<"tasks">;
 }
 
@@ -56,10 +58,12 @@ type State =
   | { kind: "asking"; into: BlockKind; count: number; outcome: Outcome; answer: (isSure: boolean) => void }
   | { kind: "failed"; into: BlockKind };
 
-/** @param detailOf  The 태스크 whose 상세 the editor holds, if not a 노트. */
+/** What an editor holds: the body of a 노트, or the 상세 of a 태스크. */
+export type EditorSubject = { noteId: Id<"notes"> } | { detailOf: Id<"tasks"> };
+
 export function useConvert(
   editor: Editor | null,
-  detailOf: Id<"tasks"> | undefined,
+  shows: EditorSubject,
 ): { convert: (rows: readonly Row[], into: BlockKind) => void; dialog: ReactElement } {
   const convex = useConvex();
   const { outbox } = useDrafts();
@@ -73,6 +77,9 @@ export function useConvert(
   const look = async (taskId: Id<"tasks">): Promise<Found> => {
     // Convex would hold the questions until there is a connection.
     if (!isReachable) throw new Error("The server is out of reach");
+    const ownNote = "noteId" in shows ? outbox.idOf(shows.noteId) : null;
+    // Read before the server is asked: it may take them in meanwhile.
+    const isUnsavedElsewhere = outbox.notesShowing(taskId).some((noteId) => noteId !== ownNote);
     const [view, events, notes] = await Promise.all([
       convex.query(api.tasks.get, { taskId }),
       convex.query(api.taskEvents.list, { taskId }),
@@ -80,7 +87,7 @@ export function useConvert(
     ]);
     if (!view) throw new Error("There is no such task");
     const parent = view.parent ? await convex.query(api.tasks.get, { taskId: view.parent._id }) : null;
-    return { view, events, notes, parent: parent?.task };
+    return { view, events, notes, isUnsavedElsewhere, parent: parent?.task };
   };
 
   const convert = async (rows: readonly Row[], into: BlockKind) => {
@@ -127,10 +134,14 @@ export function useConvert(
   };
 
   /** @param ids  Of the 태스크 among the blocks, one for each checkbox. */
-  const outcomeOf = ({ view, events, notes, parent }: Found, rows: readonly Row[], ids: readonly Id<"tasks">[]): Outcome => {
+  const outcomeOf = (
+    { view, events, notes, isUnsavedElsewhere, parent }: Found,
+    rows: readonly Row[],
+    ids: readonly Id<"tasks">[],
+  ): Outcome => {
     const taskId = view.task._id;
     // Where this editor shows it: under which 태스크, or null for the 노트 itself.
-    const shown = holdersOf(editor!.state.doc, (node) => isTaskOf(node, taskId), detailOf ?? null);
+    const shown = holdersOf(editor!.state.doc, (node) => isTaskOf(node, taskId), "detailOf" in shows ? shows.detailOf : null);
     const isInParent =
       parent !== undefined && !shown.includes(parent._id) && docTaskIds(parseDetail(parent.detail ?? "")).includes(taskId);
     return {
@@ -138,7 +149,10 @@ export function useConvert(
       goes: goesOf(view, events.filter(({ kind }) => kind === "comment").length),
       children: view.children.length,
       isElsewhere:
-        shown.length > ids.filter((id) => id === taskId).length || notes > (shown.includes(null) ? 1 : 0) || isInParent,
+        shown.length > ids.filter((id) => id === taskId).length ||
+        notes > (shown.includes(null) ? 1 : 0) ||
+        isUnsavedElsewhere ||
+        isInParent,
     };
   };
 
