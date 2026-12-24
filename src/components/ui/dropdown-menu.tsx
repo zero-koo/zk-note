@@ -3,7 +3,7 @@ import { cn } from "cn";
 
 import { Icon } from "~/components/layout/icons";
 import { FOCUS_RING } from "~/components/layout/ui";
-import { focusHighlighted, useFocusOnOpen } from "./menu-focus";
+import { focusHighlighted, useFocusOnOpen } from "./focus-on-open";
 import { useBackClosesPopup } from "./use-back-closes";
 
 function DropdownMenu(props: MenuPrimitive.Root.Props) {

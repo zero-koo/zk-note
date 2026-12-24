@@ -1,15 +1,17 @@
 import { useRef } from "react";
 
 /**
- * Base UI moves focus into an open menu a frame late. Until then a key goes to
- * what had focus: the trigger drops End and the first item runs, or the editor
- * takes an Enter. So the menus take focus as they open.
+ * Base UI moves focus into an open menu or popover a frame late. Until then a
+ * key goes to what had focus: the trigger drops End and the first item runs, or
+ * the editor takes what was meant for the search. So they take focus as they
+ * open, in the input if they have one.
  */
 export function useFocusOnOpen() {
   const ref = useRef<HTMLDivElement>(null);
   const initialFocus = () => {
     const popup = ref.current;
-    if (popup && !popup.contains(document.activeElement)) popup.focus({ preventScroll: true });
+    if (popup && !popup.contains(document.activeElement))
+      (popup.querySelector("input") ?? popup).focus({ preventScroll: true });
     // Base UI then queues no focus of its own.
     return false;
   };

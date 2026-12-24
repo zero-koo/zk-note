@@ -1,4 +1,4 @@
-/** A menu takes the keys from the moment it is on screen, however late the next frame comes (menu-focus.ts). */
+/** A menu takes the keys from the moment it is on screen, however late the next frame comes (focus-on-open.ts). */
 
 import { expect, test } from "./fixtures";
 import { withoutFrames } from "./frames";
