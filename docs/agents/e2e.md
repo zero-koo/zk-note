@@ -39,6 +39,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `withTask(editor)` | 서버가 만든 태스크의 체크박스. 체크박스의 id 를 읽을 때 쓴다. 답이 오기 전의 id 는 `local-` 로 시작하고 곧 바뀐다 |
 | `makeNote(page)` | `openNewNote` 와 같지만 서버의 id 를 기다리지 않는다. 끊긴 채 만들 때 쓴다 |
 | `untilWritable(page)` | 편집기가 풀리기를 기다린다. 페이지를 새로 연 뒤 `write` 없이 바로 클릭하거나 키를 누를 때 쓴다 |
+| `Desktop.of(context)` | 데스크톱 앱을 흉내 낸다(`e2e/desktop.ts`). 앱이 진짜 데스크톱 어댑터를 쓰고 Rust 가 할 일은 여기서 답한다. 페이지를 열기 전에 부른다. `released` 에 번호를 적으면 새 버전이 나온 것이고, 어디까지 갔는지는 `steps`, 앱 디렉터리에 남은 편집과 파일은 `drafts` 와 `files` 다. `slowDownload()` 는 돌려준 함수를 부를 때까지 받는 중에 머문다 |
 | `ask` | 화면을 거치지 않고 백엔드의 쿼리나 mutation 을 부른다. 인자를 주지 않으면 열린 노트에 부른다 |
 | `withoutFrames(page, act)` | 화면이 다음 프레임을 받지 못하는 동안 `act` 를 한다. 바쁜 기계에서 열리자마자 누른 키가 어디로 가는지 볼 때 쓴다 |
 | `compose(ime, text)` | CDP 로 한글을 조합하는 중인 상태를 만든다 |
