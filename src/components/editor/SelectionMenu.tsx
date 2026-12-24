@@ -17,7 +17,7 @@ import { PROJECT_COLORS, type ProjectColor } from "../../../convex/projectColors
 import { IS_APPLE } from "~/lib/keyboard";
 import { linkAddress, setLink, setTone, toggleFormat, type Format, type Formats } from "~/lib/editor/format";
 import type { Tone } from "~/lib/editor/tones";
-import { LOST_ON_RELOAD } from "~/lib/reload";
+import { lostOnReload } from "~/lib/reload";
 import { Icon, type IconName } from "../layout/icons";
 import { scrollerOf } from "../layout/scroller";
 import { FOCUS_RING } from "../layout/ui";
@@ -289,7 +289,7 @@ function LinkForm({ href, onDone }: { href: string | null; onDone: (href: string
           autoCorrect="off"
           spellCheck={false}
           autoFocus
-          {...LOST_ON_RELOAD}
+          {...lostOnReload(href ?? "")}
           onFocus={(event) => event.currentTarget.select()}
           value={typed}
           onChange={(event) => {

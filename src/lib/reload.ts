@@ -19,16 +19,25 @@ export async function holdReload<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-/** Spread on a field whose text is kept nowhere until the 사용자 submits it. */
-export const LOST_ON_RELOAD = { "data-lost-on-reload": "" };
+/**
+ * Spread on a field whose text is kept nowhere until the 사용자 submits it.
+ * @param saved  What it starts with, which is no loss.
+ */
+export const lostOnReload = (saved: string) => ({ "data-lost-on-reload": saved });
+export const LOST_ON_RELOAD = lostOnReload("");
+
+/** Whether there is text only submitting would save. */
+export function hasUnsubmitted(): boolean {
+  const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-lost-on-reload]");
+  return [...fields].some(({ value, dataset }) => value.trim() !== "" && value !== dataset.lostOnReload);
+}
 
 /** Saves what can be saved. False when a reload would still lose something. */
 export async function isSafeToReload(): Promise<boolean> {
   // Titles and names are saved as their fields lose focus.
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   const answers = await Promise.all([...guards].map((guard) => guard()));
-  const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-lost-on-reload]");
-  return answers.every(Boolean) && [...fields].every((field) => field.value.trim() === "");
+  return answers.every(Boolean) && !hasUnsubmitted();
 }
 
 /** Reloads without the browser asking whether to leave. */
