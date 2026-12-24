@@ -127,7 +127,7 @@ export const dropAgentEdits = internalMutation({
   },
 });
 
-/** Go on with a rename of a 태그 in the 노트 the transaction before had no room for (`tags.rename`, ADR-0036). */
+/** Go on with a rename of a 태그 in the 노트 the transaction before had no room for (`tags.rename`, ADR-0038). */
 export const renameTag = internalMutation({
   args: { renameId: v.id("tagRenames") },
   handler: async (ctx, { renameId }) => {

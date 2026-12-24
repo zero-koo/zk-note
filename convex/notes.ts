@@ -99,7 +99,7 @@ export const create = ownerMutation({
     folderId: v.optional(v.id("folders")),
     tags: v.optional(v.array(v.string())),
   },
-  // `tags` is taken and left unread: a 노트 has the 태그 in its body (ADR-0036).
+  // `tags` is taken and left unread: a 노트 has the 태그 in its body (ADR-0038).
   handler: async (ctx, { title, folderId }) => {
     await getOwnedIfPresent(ctx, "folders", folderId);
     return await createNote(ctx, { title, folderId });
@@ -214,7 +214,7 @@ const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
  * A 노트 in the 휴지통 takes no document, whatever its base. Written there it
  * would be purged with the 노트, unseen (ADR-0029).
  *
- * A save made on the version before a rename of 태그 is not stale (ADR-0036):
+ * A save made on the version before a rename of 태그 is not stale (ADR-0038):
  * it is put under the rename, which stays a version of its own. The answer is
  * the version before that one, so the editor takes in the renamed text next.
  *

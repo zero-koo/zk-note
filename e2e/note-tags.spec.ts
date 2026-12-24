@@ -1,4 +1,4 @@
-/** 태그 of 노트 (ADR-0036, zk-note#29): text in the body, renamed in every 노트 at once. */
+/** 태그 of 노트 (ADR-0038, zk-note#29): text in the body, renamed in every 노트 at once. */
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";

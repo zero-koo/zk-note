@@ -44,7 +44,7 @@ async function editMaking(ctx: Reader, note: Doc<"notes">, version: number): Pro
     .unique();
 }
 
-/** The agent's change that left `body` as it is, but for the 태그 renamed since: that is no edit of the 노트 (ADR-0036). */
+/** The agent's change that left `body` as it is, but for the 태그 renamed since: that is no edit of the 노트 (ADR-0038). */
 async function lastEdit(ctx: Reader, note: Doc<"notes">, { version, retags = [] }: Doc<"noteBodies">) {
   let edited = version;
   for (const retag of [...retags].reverse()) if (retag.version === edited) edited -= 1;

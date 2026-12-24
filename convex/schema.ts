@@ -66,7 +66,7 @@ export default defineSchema({
     userId: v.id("users"),
     title: v.string(),
     folderId: v.optional(v.id("folders")),
-    // The 태그 in the body, derived from it on every save (ADR-0036).
+    // The 태그 in the body, derived from it on every save (ADR-0038).
     tags: v.array(v.string()),
     // The 소유자's 노트 the body links to, derived from the body on every
     // save. Used for backlinks.
@@ -114,7 +114,7 @@ export default defineSchema({
     // The `saveKey` of the save that wrote `doc`. A 충돌 사본 written by
     // any other key has been edited since, and is not written over.
     saveKey: v.optional(v.string()),
-    // The latest renames of 태그 in it, oldest first (ADR-0036). Each is a
+    // The latest renames of 태그 in it, oldest first (ADR-0038). Each is a
     // version of its own, `version`. A late save put under one takes the place
     // before it, and `version` moves up; `made` is what it was at first.
     retags: v.optional(v.array(v.object({ version: v.number(), made: v.number(), ...retagFields }))),
@@ -179,7 +179,7 @@ export default defineSchema({
     .index("by_task", ["taskId"]),
 
   // One per pair of 노트 and 태그 in its body, matched to the body on every
-  // save like `noteLinks` (ADR-0036). By name, so a 태그 and those under it
+  // save like `noteLinks` (ADR-0038). By name, so a 태그 and those under it
   // are one stretch of `by_tag`.
   noteTags: defineTable({
     userId: v.id("users"),
@@ -191,7 +191,7 @@ export default defineSchema({
 
   // The renames of 태그 that did not fit in one transaction, with the 노트 each
   // has left. One asked for meanwhile is added to `retags`, as those 노트 still
-  // have the names from before (ADR-0036).
+  // have the names from before (ADR-0038).
   tagRenames: defineTable({
     userId: v.id("users"),
     noteIds: v.array(v.id("notes")),

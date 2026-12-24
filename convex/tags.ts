@@ -1,6 +1,6 @@
 // convex/tags.ts
 //
-// The 태그 of the 소유자's 노트 (ADR-0036). A 태그 is text in a body, so there
+// The 태그 of the 소유자's 노트 (ADR-0038). A 태그 is text in a body, so there
 // is none to make or keep here: `noteTags` is what the bodies say, and to
 // rename one is to change every body that has it.
 
