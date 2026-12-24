@@ -29,7 +29,7 @@
  * A 노트 in the 휴지통 shows as the server has it, and stays locked (ADR-0029).
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
@@ -47,7 +47,7 @@ import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/l
 import { parseDoc, withPlainChecks, type DocNode } from "../../../convex/noteDoc";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { AttachmentView } from "./AttachmentView";
-import { EditorBody, useUnlockOnce } from "./EditorBody";
+import { EditorBody, useIsFilled, useUnlockOnce } from "./EditorBody";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { SlashMenu, createSlashMenu } from "./SlashMenu";
 import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
@@ -58,7 +58,7 @@ import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
-import { LoadingText } from "../layout/LoadingText";
+import { Loading } from "../layout/loading";
 import { SaveState } from "../layout/save-state";
 import { ICON_BUTTON } from "../layout/ui";
 import {
@@ -74,6 +74,7 @@ import { TrashedNotice } from "../notes/TrashedNotice";
 import { TrashNoteItem } from "../notes/TrashNoteItem";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { NoteMeta } from "./NoteMeta";
+import { NoteBodyShape, NoteShape } from "./NoteShape";
 import { TitleQuestion, useNoteTitle } from "./NoteTitle";
 import { NoteExportNotice } from "./NoteExportNotice";
 import { useNoteExport } from "./use-note-export";
@@ -91,19 +92,23 @@ interface NoteEditorProps {
   arrival?: NoteArrival;
   /** Follow a 노트 link. The screen decides what opening a 노트 means. */
   onOpenNote: (noteId: Id<"notes">) => void;
+  /** Stands under the 노트, once it is as tall as it opens. */
+  below?: ReactNode;
 }
 
 type Body = FunctionReturnType<typeof api.notes.getBody>;
 
-export function NoteEditor({ noteId, arrival = "opened", onOpenNote }: NoteEditorProps): ReactElement {
+export function NoteEditor({ noteId, arrival = "opened", onOpenNote, below }: NoteEditorProps): ReactElement {
   const { value: note, isFromDevice: isOldNote } = useQueryResult(api.notes.get, { noteId, withTrashed: true });
   const { value: body, isFromDevice: isOldBody } = useQueryResult(api.notes.getBody, { noteId });
+  // Asked along with them, so the line under the title comes whole (NoteMeta).
+  useQuery(api.tasks.forNote, { noteId });
 
   if (note === undefined || body === undefined) {
     return (
-      <p className="text-muted">
-        <LoadingText />
-      </p>
+      <Loading>
+        <NoteShape />
+      </Loading>
     );
   }
   // Keyed so that moving to another 노트 starts a fresh editor —
@@ -117,6 +122,7 @@ export function NoteEditor({ noteId, arrival = "opened", onOpenNote }: NoteEdito
       isLive={!isOldNote && !isOldBody}
       arrival={arrival}
       onOpenNote={onOpenNote}
+      below={below}
     />
   );
 }
@@ -136,6 +142,7 @@ function LoadedNoteEditor({
   isLive,
   arrival,
   onOpenNote,
+  below,
 }: {
   note: Doc<"notes">;
   body: Body;
@@ -143,6 +150,7 @@ function LoadedNoteEditor({
   isLive: boolean;
   arrival: NoteArrival;
   onOpenNote: NoteEditorProps["onOpenNote"];
+  below: ReactNode;
 }): ReactElement {
   const { outbox } = useDrafts();
   const { deletedAt } = note;
@@ -259,7 +267,7 @@ function LoadedNoteEditor({
     },
   });
 
-  const hasLiveTasks = useTaskSync(editor, note._id, { isLocked, canCreate });
+  const { isAllLive: hasLiveTasks, isAllShown } = useTaskSync(editor, note._id, { isLocked, canCreate });
 
   useEffect(
     () =>
@@ -318,6 +326,7 @@ function LoadedNoteEditor({
     };
   }, [editor, body, unsentRun]);
 
+  const isFilled = useIsFilled(editor, isAllShown);
   const isAllLive = () => isLive && hasLiveTasks();
   useUnlockOnce(
     editor,
@@ -331,7 +340,14 @@ function LoadedNoteEditor({
     setHasPressedLocked(false);
   });
 
-  useOpeningCursor({ editor, isLocked, isDailyNote: note.isDailyNote, title: title.current, titleRef, arrival });
+  useOpeningCursor({
+    editor,
+    isLocked: isLocked || !isFilled,
+    isDailyNote: note.isDailyNote,
+    title: title.current,
+    titleRef,
+    arrival,
+  });
 
   const targets = useQuery(api.notes.linkTargets, refs.ids.length > 0 ? { noteIds: refs.ids } : "skip");
   const matches = useQuery(api.notes.resolveTitles, refs.names.length > 0 ? { titles: refs.names } : "skip");
@@ -366,86 +382,101 @@ function LoadedNoteEditor({
   };
 
   return (
-    <article className="flex flex-col gap-[16px]">
-      {deletedAt !== undefined && (
-        <TrashedNotice noteId={note._id} isDailyNote={note.isDailyNote} deletedAt={deletedAt} isOld={!isLive} />
-      )}
-      <header className="mb-[12px]">
-        <div className="flex items-center gap-[12px]">
-          <input
-            ref={titleRef}
-            aria-label="노트 제목"
-            className="min-w-0 flex-1 bg-transparent text-[32px] leading-[1.25] font-bold tracking-[-0.025em] outline-none pointer-coarse:min-h-[44px] mobile:text-[26px]"
-            defaultValue={title.shown}
-            readOnly={isLocked || title.isFixed}
-            placeholder={NEW_NOTE_TITLE}
-            onChange={(e) => title.change(e.target.value)}
-            onKeyDown={(e) => {
-              if (!editor || isLocked) return;
-              const isEnter = isPlainKey(e.nativeEvent, "Enter");
-              if (e.key === "Enter" && !isEnter) imeEnterHeld.current = true;
-              if (isEnter ? imeEnterHeld.current : !isPlainKey(e.nativeEvent, "ArrowDown")) return;
-              e.preventDefault();
-              focusStart(editor.view);
-            }}
-            onKeyUp={() => (imeEnterHeld.current = false)}
-          />
-          {!isTrashed && (
-            <DropdownMenu>
-              <DropdownMenuTrigger aria-label="노트 메뉴" title="노트 메뉴" className={ICON_BUTTON}>
-                <Icon name="more" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  disabled={!editor || noteExport.state.kind === "exporting"}
-                  onClick={onExport}
-                  // Out of the server's reach, it is made from what this device kept.
-                  {...exportLock}
-                >
-                  <Icon name="download" size={14} className="text-muted" />
-                  마크다운으로 내보내기
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <TrashNoteItem onClick={moveToTrash} />
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
-        <NoteMeta note={note} />
-      </header>
-      {!isTrashed && <SaveState noteId={note._id} />}
-      {title.question && <TitleQuestion question={title.question} />}
-      {!canCreate && hasPressedLocked && (
-        <p role="alert" className="text-sm text-muted">
-          이 태스크는 이 기기에서 연 적이 없어 연결되면 보이고 고칠 수 있습니다.
-        </p>
-      )}
-      {copyId !== null && (
-        <p role="alert" className="text-sm">
-          다른 곳에서 이 노트를 먼저 저장했습니다. 이 기기에서 고친 내용은 충돌 사본으로 저장했습니다.{" "}
-          <button type="button" className="underline" onClick={() => onOpenNote(copyId)}>
-            충돌 사본 열기
-          </button>
-        </p>
-      )}
-      {uploadFailed !== null && (
-        <p role="alert" className="text-sm text-danger">
-          {uploadFailed} 을(를) 올리지 못했습니다. 연결을 확인한 뒤 다시 넣어 주세요.
-        </p>
-      )}
-      <NoteExportNotice state={noteExport.state} className="text-sm" />
-      {trashFailed && (
-        <p role="alert" className="text-sm text-danger">
-          노트를 휴지통으로 옮기지 못했습니다. 연결을 확인한 뒤 다시 해 주세요.
-        </p>
-      )}
-      <NoteLinksContext.Provider value={links}>
-        <EditorBody editor={editor} isLocked={isLocked} />
-      </NoteLinksContext.Provider>
-      <LinkPicker bridge={picker} />
-      <SlashMenu bridge={slash} />
-      <CheckboxStatusMenu editor={editor} />
-    </article>
+    <>
+      <article className="flex flex-col gap-[16px]">
+        {deletedAt !== undefined && (
+          <TrashedNotice noteId={note._id} isDailyNote={note.isDailyNote} deletedAt={deletedAt} isOld={!isLive} />
+        )}
+        <header className="mb-[12px]">
+          <div className="flex items-center gap-[12px]">
+            <input
+              ref={titleRef}
+              aria-label="노트 제목"
+              className="min-w-0 flex-1 bg-transparent text-[32px] leading-[1.25] font-bold tracking-[-0.025em] outline-none pointer-coarse:min-h-[44px] mobile:text-[26px]"
+              defaultValue={title.shown}
+              readOnly={isLocked || title.isFixed}
+              placeholder={NEW_NOTE_TITLE}
+              onChange={(e) => title.change(e.target.value)}
+              onKeyDown={(e) => {
+                if (!editor || isLocked) return;
+                const isEnter = isPlainKey(e.nativeEvent, "Enter");
+                if (e.key === "Enter" && !isEnter) imeEnterHeld.current = true;
+                if (isEnter ? imeEnterHeld.current : !isPlainKey(e.nativeEvent, "ArrowDown")) return;
+                e.preventDefault();
+                focusStart(editor.view);
+              }}
+              onKeyUp={() => (imeEnterHeld.current = false)}
+            />
+            {!isTrashed && (
+              <DropdownMenu>
+                <DropdownMenuTrigger aria-label="노트 메뉴" title="노트 메뉴" className={ICON_BUTTON}>
+                  <Icon name="more" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    disabled={!editor || noteExport.state.kind === "exporting"}
+                    onClick={onExport}
+                    // Out of the server's reach, it is made from what this device kept.
+                    {...exportLock}
+                  >
+                    <Icon name="download" size={14} className="text-muted" />
+                    마크다운으로 내보내기
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <TrashNoteItem onClick={moveToTrash} />
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+          <NoteMeta note={note} />
+        </header>
+        {!isTrashed && <SaveState noteId={note._id} />}
+        {title.question && <TitleQuestion question={title.question} />}
+        {!canCreate && hasPressedLocked && (
+          <p role="alert" className="text-sm text-muted">
+            이 태스크는 이 기기에서 연 적이 없어 연결되면 보이고 고칠 수 있습니다.
+          </p>
+        )}
+        {copyId !== null && (
+          <p role="alert" className="text-sm">
+            다른 곳에서 이 노트를 먼저 저장했습니다. 이 기기에서 고친 내용은 충돌 사본으로 저장했습니다.{" "}
+            <button type="button" className="underline" onClick={() => onOpenNote(copyId)}>
+              충돌 사본 열기
+            </button>
+          </p>
+        )}
+        {uploadFailed !== null && (
+          <p role="alert" className="text-sm text-danger">
+            {uploadFailed} 을(를) 올리지 못했습니다. 연결을 확인한 뒤 다시 넣어 주세요.
+          </p>
+        )}
+        <NoteExportNotice state={noteExport.state} className="text-sm" />
+        {trashFailed && (
+          <p role="alert" className="text-sm text-danger">
+            노트를 휴지통으로 옮기지 못했습니다. 연결을 확인한 뒤 다시 해 주세요.
+          </p>
+        )}
+        <NoteLinksContext.Provider value={links}>
+          <div className="relative">
+            {!isFilled && (
+              <div className="absolute inset-0">
+                <Loading>
+                  <NoteBodyShape />
+                </Loading>
+              </div>
+            )}
+            {/* There but unseen, asking for the 태스크 that fill it. */}
+            <div inert={!isFilled} className={isFilled ? undefined : "opacity-0"}>
+              <EditorBody editor={editor} isLocked={isLocked} />
+            </div>
+          </div>
+        </NoteLinksContext.Provider>
+        <LinkPicker bridge={picker} />
+        <SlashMenu bridge={slash} />
+        <CheckboxStatusMenu editor={editor} />
+      </article>
+      {isFilled && below}
+    </>
   );
 }
 

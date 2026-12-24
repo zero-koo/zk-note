@@ -9,11 +9,12 @@
  * signed in — this route's whole job is to not be the page they end up staring
  * at.
  *
- * The "Completing sign-in…" text below is what shows if that ordering ever
- * breaks; the gate's own loading state covers the normal case.
+ * The spinner below is what shows if that ordering ever breaks; the gate's own
+ * loading state covers the normal case.
  */
 
 import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { BootLoading } from "~/components/layout/loading";
 
 export const Route = createFileRoute("/auth/callback")({
   component: AuthCallbackPage,
@@ -23,8 +24,8 @@ function AuthCallbackPage() {
   // `replace`: the callback URL must not sit in history, or Back lands the
   // 사용자 on a spent code.
   return (
-    <main className="p-8">
-      <p>Completing sign-in…</p>
+    <main>
+      <BootLoading />
       <Navigate to="/daily" replace />
     </main>
   );

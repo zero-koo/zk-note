@@ -11,6 +11,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { useOpenDaily } from "~/components/notes/use-open-daily";
+import { NoteShape } from "~/components/editor/NoteShape";
+import { Loading } from "~/components/layout/loading";
+import { PAGE } from "~/components/layout/ui";
 import { useConnection } from "~/lib/connection";
 import { localDate } from "~/lib/local-date";
 import { useQuery } from "~/lib/query-cache";
@@ -42,15 +45,18 @@ export function DailyPage(): ReactElement {
   }, [noteId, navigate]);
 
   return (
-    <main className="mx-auto max-w-[720px] p-8">
+    // As the 노트 it leads to will be, whose place this keeps.
+    <main className={PAGE}>
       {failed ? (
         <p role="alert" className="text-danger">
           오늘의 데일리 노트를 열지 못했습니다.
         </p>
+      ) : isOffline ? (
+        <p className="text-muted">오늘의 데일리 노트는 연결되면 만듭니다.</p>
       ) : (
-        <p className="text-muted">
-          {isOffline ? "오늘의 데일리 노트는 연결되면 만듭니다." : "오늘의 데일리 노트를 여는 중…"}
-        </p>
+        <Loading>
+          <NoteShape />
+        </Loading>
       )}
     </main>
   );

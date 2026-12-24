@@ -1,5 +1,5 @@
 /** One 대화 (ADR-0027, DESIGN.md 「대화」): what was said, how the latest call stands, and the line to say more. */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import { useMutation } from "convex/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
@@ -10,7 +10,7 @@ import { CHAT_MESSAGE_LIMIT } from "../../../convex/limits";
 import { EditLock, useConnection } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
-import { LoadingText } from "../layout/LoadingText";
+import { Bar, Loading } from "../layout/loading";
 import { BACK_LINK, BUTTON, ICON_BUTTON } from "../layout/ui";
 import { absoluteTime, relativeTime } from "../tasks/timeline";
 import { Composer } from "./Composer";
@@ -33,9 +33,20 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
         {page && <DeleteChat chat={page.chat} className={ICON_BUTTON} onDeleted={() => void navigate({ to: "/chat" })} />}
       </div>
       {page === undefined ? (
-        <p className="text-muted">
-          <LoadingText />
-        </p>
+        <Loading>
+          <div className="flex flex-col gap-[20px]">
+            {["w-[44%]", "w-[60%]"].map((width) => (
+              <Fragment key={width}>
+                <div className={`ml-auto h-[42px] rounded-lg border bg-sidebar ${width}`} />
+                <div className="flex flex-col gap-[14px]">
+                  <Bar className="w-[96px]" />
+                  <Bar className="w-[92%]" />
+                  <Bar className="w-[68%]" />
+                </div>
+              </Fragment>
+            ))}
+          </div>
+        </Loading>
       ) : page === null ? (
         <p className="text-[14px] text-muted">이 대화를 찾을 수 없습니다.</p>
       ) : (

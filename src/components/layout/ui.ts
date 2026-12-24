@@ -31,3 +31,7 @@ export const BACK_LINK = `-ml-[6px] touch-target inline-flex h-[28px] items-cent
 export const ROW_MENU_TRIGGER = `${ICON_BUTTON_SM} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 mobile:opacity-100 pointer-coarse:opacity-100`;
 
 export const COUNT = "text-[11px] tabular-nums text-subtle";
+
+/** A 노트's screen: 700px of text between the margins (DESIGN.md 「Layout」). */
+export const PAGE =
+  "mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pt-[48px] pb-[120px] mobile:px-[20px] mobile:pt-[24px] mobile:pb-[40px]";

@@ -1,0 +1,84 @@
+/** The 태스크 screens before their 태스크 arrive (DESIGN.md 「불러오는 자리」). */
+import type { ReactElement } from "react";
+import { Bar, barWidth, RowsShape, TitleBar } from "../layout/loading";
+
+/** What stands below the header of a 태스크 list: the status segments and filters, the new 태스크 line, and a group of rows. */
+export function TaskListShape({ chips }: { chips: number }): ReactElement {
+  return (
+    <>
+      <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
+        <div className="h-[34px] w-[430px] max-w-full rounded-lg bg-sidebar pointer-coarse:h-[50px] mobile:w-full" />
+        <div className="flex flex-wrap gap-[8px]">
+          {Array.from({ length: chips }, (_, i) => (
+            <div
+              key={i}
+              className="h-[30px] w-[72px] rounded-md border border-dashed border-border-strong pointer-coarse:h-[44px]"
+            />
+          ))}
+        </div>
+      </div>
+      <div className="mb-[28px] h-[40px] rounded-lg border pointer-coarse:h-[44px]" />
+      <div className="mb-[8px] flex h-[19px] items-center">
+        <Bar className="w-[64px]" />
+      </div>
+      <RowsShape
+        count={6}
+        rowClassName="narrow:h-[63px] narrow:items-start narrow:pt-[14px] pointer-coarse:narrow:h-[102px] pointer-coarse:narrow:pt-[19px]"
+      />
+    </>
+  );
+}
+
+export function TimelineShape(): ReactElement {
+  return (
+    <div>
+      <div className="mb-[8px] flex h-[19px] items-center">
+        <Bar className="w-[56px]" />
+      </div>
+      <div className="mb-[12px] flex h-[21px] items-center">
+        <Bar className="w-[220px]" />
+      </div>
+      <div className="h-[125px] rounded-lg border" />
+    </div>
+  );
+}
+
+/** One 태스크's page: its title, its properties, and the first sections. */
+export function TaskPageShape(): ReactElement {
+  return (
+    <div className="flex flex-col gap-[28px]">
+      <div>
+        <div className="flex h-[40px] items-center gap-[12px] mobile:h-[33px]">
+          <Bar className="size-[18px]" />
+          <TitleBar className="w-[52%]" />
+        </div>
+        <div className="mt-[6px] flex h-[21px] items-center pl-[30px]">
+          <Bar className="w-[96px]" />
+        </div>
+      </div>
+      <div className="flex flex-col gap-[4px]">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div
+            key={i}
+            className="flex h-[32px] items-center gap-[12px] pointer-coarse:h-[44px] mobile:h-[53px] mobile:flex-col mobile:items-start mobile:justify-center pointer-coarse:mobile:h-[69px]"
+          >
+            <span className="w-[96px] shrink-0">
+              <Bar className="w-[48px]" />
+            </span>
+            <Bar className={i % 2 === 0 ? "w-[88px]" : "w-[132px]"} />
+          </div>
+        ))}
+      </div>
+      {[0, 1].map((section) => (
+        <div key={section}>
+          <div className="mb-[8px] flex h-[19px] items-center">
+            <Bar className="w-[56px]" />
+          </div>
+          <div className="flex h-[40px] items-center rounded-lg border px-[14px] pointer-coarse:h-[44px]">
+            <Bar className={barWidth(section)} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

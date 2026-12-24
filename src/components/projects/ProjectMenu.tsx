@@ -13,7 +13,7 @@ import { useEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon } from "../layout/icons";
-import { LoadingText } from "../layout/LoadingText";
+import { Bar, Loading } from "../layout/loading";
 import { BUTTON, DANGER_BUTTON, FOCUS_RING } from "../layout/ui";
 import {
   AlertDialog,
@@ -198,9 +198,11 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
   return (
     <>
       <AlertDialogTitle>「{project.name}」 프로젝트를 지울까요?</AlertDialogTitle>
-      <AlertDialogDescription>
+      <AlertDialogDescription render={<div />}>
         {!contents ? (
-          <LoadingText />
+          <Loading>
+            <RemoveShape />
+          </Loading>
         ) : contents.tooMany ? (
           `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 태스크를 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`
         ) : holds ? (
@@ -282,6 +284,29 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
           프로젝트 지우기
         </button>
       </Buttons>
+    </>
+  );
+}
+
+/** Drawn for a 프로젝트 that still holds 태스크, the one there is most to ask of. */
+function RemoveShape(): ReactElement {
+  return (
+    <>
+      <div className="flex h-[42px] flex-col justify-around">
+        <Bar className="w-full" />
+        <Bar className="w-[56%]" />
+      </div>
+      <div className="mt-[12px] flex flex-col gap-[4px]">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex h-[53.5px] gap-[10px] px-[6px] py-[9px]">
+            <Bar className="size-[14px]" />
+            <div className="flex flex-1 flex-col gap-[10px]">
+              <Bar className="w-[48%]" />
+              <Bar className="w-[80%]" />
+            </div>
+          </div>
+        ))}
+      </div>
     </>
   );
 }

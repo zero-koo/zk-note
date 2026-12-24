@@ -12,7 +12,7 @@ import { useEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { guardReload, LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon } from "../layout/icons";
-import { LoadingText } from "../layout/LoadingText";
+import { Loading, RowsShape } from "../layout/loading";
 import { BUTTON, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
 import {
   AlertDialog,
@@ -144,9 +144,11 @@ export function ApiTokens(): ReactElement {
       )}
 
       {tokens === undefined ? (
-        <p className="mt-[20px] text-[13px] text-muted">
-          <LoadingText />
-        </p>
+        <div className="mt-[20px]">
+          <Loading className="text-[13px]">
+            <RowsShape count={3} />
+          </Loading>
+        </div>
       ) : tokens.length === 0 ? (
         <p className="mt-[20px] text-[14px] text-muted">발급한 토큰이 없습니다.</p>
       ) : (

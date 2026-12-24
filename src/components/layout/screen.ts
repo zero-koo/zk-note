@@ -52,6 +52,9 @@ const WITHOUT_RIGHT_PANEL: readonly Screen["kind"][] = [
 ];
 export const hasRightPanel = (screen: Screen): boolean => !WITHOUT_RIGHT_PANEL.includes(screen.kind);
 
+/** Whether a 노트 is on the screen, or on its way there: `/daily` leads to one. */
+export const showsNote = (screen: Screen): boolean => screen.kind === "note" || screen.kind === "daily";
+
 export const SCREEN_SCROLL_ID = "screen";
 
 /**

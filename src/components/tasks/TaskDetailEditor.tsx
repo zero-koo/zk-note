@@ -20,13 +20,20 @@ import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
 import { useOutbox, useUnsentDetails } from "../drafts/DraftsProvider";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { AttachmentView } from "../editor/AttachmentView";
-import { EditorBody, useUnlockOnce } from "../editor/EditorBody";
+import { EditorBody, useIsFilled, useUnlockOnce } from "../editor/EditorBody";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
 
-export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement {
+export function TaskDetailEditor({
+  task,
+  onFilled,
+}: {
+  task: Doc<"tasks">;
+  /** Once it is as tall as it opens. */
+  onFilled?: () => void;
+}): ReactElement {
   const isOld = useIsEditLocked();
   const { isOffline } = useConnection();
   const [isLocked, setIsLocked] = useState(isOld && !isOffline);
@@ -49,8 +56,13 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
     },
   });
 
-  const hasLiveTasks = useTaskSync(editor, task.linkedNoteId, { isLocked, canCreate });
+  const { isAllLive: hasLiveTasks, isAllShown } = useTaskSync(editor, task.linkedNoteId, { isLocked, canCreate });
   useDetailSync(editor, task, isLocked);
+  const isFilled = useIsFilled(editor, isAllShown);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(onFilled): Told once.
+  useEffect(() => {
+    if (isFilled) onFilled?.();
+  }, [isFilled]);
   const isAllLive = () => !isOld && hasLiveTasks();
   useUnlockOnce(
     editor,

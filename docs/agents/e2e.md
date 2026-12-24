@@ -44,6 +44,8 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 | `saveElsewhere(page, noteId, doc)` | 다른 기기가 저장한 것처럼 노트의 본문을 바꾼다 |
 | `drafts(page, more?)` | 이 기기에 남은 못 보낸 편집을 읽는다. `more` 를 주면 옛 앱이 남긴 것처럼 먼저 넣는다 |
 | `expectNoFaults(page, what, sizes?)` | 지금 화면이 폴드·휴대폰·아이패드 폭에서 옆으로 넘치지 않는지, 누를 것이 44px 이상인지 잰다. `hasTouch`, `isMobile` 을 켠 테스트에서 쓴다 |
+| `watchLoading(page)` | 이 뒤로 여는 페이지에서 옮겨진 것과 화면 낭독기가 듣는 것을 적는다. 늦게 온 글꼴이 글자 폭을 바꾸는 것은 세지 않으려고 글꼴을 막는다. 페이지를 열기 전에 부르고, `shifts(page)` 와 `announced(page)` 로 읽는다 |
+| `untilLoaded(page)` | 불러오는 표시가 모두 사라지고 내용이 그려지기를 기다린다. 지금 보이는 표시의 진하기는 `opacities(page)` |
 | `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
 
 - 시간으로 기다리지 않는다. 아무 일도 없었음을 볼 때만 예외다. 화면이나 `network` 의 기록(`tries`, `connections`, `refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
