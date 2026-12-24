@@ -220,7 +220,7 @@ describe("<DraftsProvider />", () => {
 
     beforeEach(() => {
       vi.mocked(useMutation).mockImplementation(((ref: never) =>
-        ({ "taskEdits:apply": apply, "tasks:restore": restore })[getFunctionName(ref) as string] ?? vi.fn()) as never);
+        ({ "taskEdits:apply": apply, "taskEdits:applyTrash": restore })[getFunctionName(ref) as string] ?? vi.fn()) as never);
     });
     afterEach(() => {
       apply.mockReset();
@@ -248,18 +248,21 @@ describe("<DraftsProvider />", () => {
     });
 
     it("says a 태스크 is in the 휴지통, and goes once it is brought back", async () => {
+      const answered = vi.mocked(useQuery).getMockImplementation()!;
+      vi.mocked(useQuery).mockImplementation(((ref: never, args: never) =>
+        getFunctionName(ref) === "tasks:trashed"
+          ? [{ _id: "t1", title: "장보기", status: "todo", deletedAt: 1, purgeAt: 2 }]
+          : answered(ref, args)) as never);
       apply.mockResolvedValue({ status: "applied", isInTrash: true });
       await leave({ kind: "dueDate", from: null, to: "2026-12-24" });
       open();
       await openToCheck();
       expect(await screen.findByText(/다른 곳에서 휴지통으로 옮겨졌습니다/)).toBeTruthy();
 
-      restore.mockRejectedValueOnce(new Error("gone"));
-      fireEvent.click(screen.getByRole("button", { name: "복원하기" }));
-      expect((await screen.findByRole("alert")).textContent).toContain("복원하지 못했습니다");
-      restore.mockResolvedValueOnce(null);
-      fireEvent.click(screen.getByRole("button", { name: "복원하기" }));
+      restore.mockResolvedValueOnce({ status: "moved" });
+      fireEvent.click(await screen.findByRole("button", { name: "복원하기" }));
       await waitFor(() => expect(screen.queryByText(/휴지통으로/)).toBeNull());
+      await waitFor(() => expect(restore).toHaveBeenCalledWith(expect.objectContaining({ taskId: "t1", to: false })));
     });
 
     it("on a 태스크 gone for good is there to copy or throw away", async () => {

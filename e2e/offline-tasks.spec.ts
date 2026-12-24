@@ -33,6 +33,8 @@ const served = async (page: Page, id: string) =>
 
 /** Opens the page of a new 태스크, 「장보기」 with 완료 조건 「우유」 and 「빵」, kept on this device. */
 async function begin(page: Page): Promise<string> {
+  // The 데일리 노트 that signing in opens is made first.
+  await allSent(page);
   const id = (await ask(page, "mutation", "tasks:create", { title: "장보기" })) as string;
   for (const text of ["우유", "빵"]) await ask(page, "mutation", "criteria:add", { taskId: id, text });
   await page.goto(`/tasks/${id}`);

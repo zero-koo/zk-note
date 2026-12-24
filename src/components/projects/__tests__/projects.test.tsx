@@ -7,7 +7,8 @@ import { cleanup, fireEvent, render as renderBare, screen, waitFor, within } fro
 import type { ReactElement, ReactNode } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import { draftsWrapper } from "../../drafts/testing";
+import type { Drafts } from "~/lib/drafts/drafts";
+import { draftsWrapper, testDrafts } from "../../drafts/testing";
 import { mutationOf } from "~/test-mutation";
 import { ProjectList } from "../ProjectList";
 import { ProjectPage } from "../ProjectPage";
@@ -29,7 +30,8 @@ vi.mock("@tanstack/react-router", () => ({
 
 vi.mock("../../tasks/TaskDetailEditor", () => ({ TaskDetailEditor: () => <div>상세 편집기</div> }));
 
-const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper() });
+let drafts: Drafts;
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper(drafts) });
 
 const LIST = [
   { _id: "p1", name: "zk-note", nextNumber: 13 },
@@ -54,7 +56,8 @@ let contents: { tasks: number; followers: number; stranded: number; tooMany: boo
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {};
 const called = (name: string) => mutations[name];
 
-beforeEach(() => {
+beforeEach(async () => {
+  drafts = await testDrafts();
   page = {
     project: LIST[0],
     rows: [
@@ -253,9 +256,11 @@ describe("<ProjectPage />", () => {
     const input = screen.getByRole("textbox", { name: "새 태스크" });
     fireEvent.change(input, { target: { value: "새 일" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(called("tasks:create")).toHaveBeenCalledWith({ title: "새 일", status: "todo", projectId: "p1" });
+    expect([...drafts.outbox.unsent().made.values()]).toMatchObject([
+      { kind: "newTask", task: { title: "새 일", status: "todo", project: { id: "p1", name: "zk-note" } } },
+    ]);
     expect(screen.getByRole("button", { name: "선행 작업" })).toBeTruthy();
-    expect(titles("열림")).toEqual(["캘린더 버그", "문서 쓰기"]);
+    expect(titles("열림")).toEqual(["캘린더 버그", "문서 쓰기", "새 일"]);
   });
 
   it("takes no new 태스크 in 보관 and offers the way back", () => {

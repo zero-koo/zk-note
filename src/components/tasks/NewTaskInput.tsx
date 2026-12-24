@@ -1,6 +1,6 @@
 /** The line that makes a 태스크 on Enter, then clears for the next one (DESIGN.md 「새 태스크 줄」). */
 import type { ReactElement } from "react";
-import { useEditLock } from "~/lib/connection";
+import { useOutboxLock } from "~/lib/connection";
 import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon } from "../layout/icons";
 import { FOCUS_WITHIN_RING } from "../layout/ui";
@@ -9,17 +9,13 @@ export function NewTaskInput({
   onCreate,
   label = "새 태스크",
   className,
-  lock: ownLock,
 }: {
   onCreate: (title: string) => void;
   label?: string;
   /** The row's height, spacing and text size, which differ by where it sits. */
   className: string;
-  /** `useEditLock` unless told otherwise: a new 태스크 is not made offline. */
-  lock?: ReturnType<typeof useEditLock>;
 }): ReactElement {
-  const editLock = useEditLock();
-  const lock = ownLock ?? editLock;
+  const lock = useOutboxLock();
   return (
     <label
       data-locked={lock["data-locked"]}

@@ -8,7 +8,9 @@ import type { BodyResult, TitleResult } from "../../../../convex/appliedEdits";
 import { BODY_MAX_BYTES } from "../../../../convex/noteDoc";
 import { memoryDraftStorage } from "../storage";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { baseAt, FORGET_MS, openOutbox, RETRY_MS, SEND_DELAY_MS, type Outbox, type SendEdit } from "../outbox";
+import { baseAt } from "../edits";
+import { FORGET_MS, openOutbox, RETRY_MS, SEND_DELAY_MS, type Outbox, type SendEdit } from "../outbox";
+import { UNANSWERING } from "./unanswering";
 
 const NOTE = "n1" as Id<"notes">;
 
@@ -56,22 +58,20 @@ async function open(from = storage): Promise<Outbox> {
   opened.push(outbox);
   return outbox;
 }
-/** What happens to edits of 태스크 is in task-outbox.test.ts. */
-const NO_TASKS = { task: () => new Promise<never>(() => {}), detail: () => new Promise<never>(() => {}) };
 const answering = (): SendEdit => ({
-  ...NO_TASKS,
+  ...UNANSWERING,
   body: async (edit) => server.body(edit),
   title: async (edit) => server.title(edit),
   onCopied,
 });
 /** The server gets the edits, and its answers never come. */
 const answersLost = (): SendEdit => ({
-  ...NO_TASKS,
+  ...UNANSWERING,
   body: (edit) => (server.body(edit), new Promise(() => {})),
   title: (edit) => (server.title(edit), new Promise(() => {})),
   onCopied,
 });
-const unreachable = (): SendEdit => ({ ...NO_TASKS, body: () => new Promise(() => {}), title: () => new Promise(() => {}), onCopied });
+const unreachable = (): SendEdit => ({ ...UNANSWERING, onCopied });
 const passes = (ms = SEND_DELAY_MS) => vi.advanceTimersByTimeAsync(ms);
 /** The app closes as it is, and opens again on what is on disk. */
 async function restart(outbox: Outbox): Promise<Outbox> {
@@ -102,7 +102,7 @@ describe("a 노트 edited offline", () => {
 
     const again = await restart(first);
     expect(again.body(NOTE)?.doc).toBe("하나");
-    expect(again.titles().get(NOTE)).toBe("주간 회의");
+    expect(again.unsent().titles.get(NOTE)).toBe("주간 회의");
     expect(again.count()).toBe(2);
 
     again.connect(answering());
@@ -209,7 +209,7 @@ describe("a title changed on two devices", () => {
   it("keeps the first, and asks about the other until it is answered", async () => {
     const outbox = await clash();
     expect(server.note?.title).toBe("먼저 저장된 제목");
-    expect(outbox.titles().size).toBe(0);
+    expect(outbox.unsent().titles.size).toBe(0);
     const again = await restart(outbox);
     expect(again.issues()).toMatchObject([
       { edit: { to: "내 제목" }, trouble: { kind: "titleKept", title: "먼저 저장된 제목" } },
@@ -347,7 +347,7 @@ describe("an edit found on opening that the server may have", () => {
     let left = times;
     const flaky = <T,>(answer: () => Promise<T>) => (left-- > 0 ? Promise.reject(new Error("busy")) : answer());
     const { body, title, onCopied } = answering();
-    again.connect({ ...NO_TASKS, body: (e) => flaky(() => body(e)), title: (e) => flaky(() => title(e)), onCopied });
+    again.connect({ ...UNANSWERING, body: (e) => flaky(() => body(e)), title: (e) => flaky(() => title(e)), onCopied });
     await passes(0);
     return again;
   }

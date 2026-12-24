@@ -12,7 +12,7 @@ import type { ReactElement, ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { EditLock, useTaskEditLock } from "~/lib/connection";
+import { EditLock, useOutboxLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
@@ -69,7 +69,7 @@ const Empty = ({ children }: { children: ReactNode }) => <p className="text-subt
 
 function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement {
   const taskEdits = useTaskEdits();
-  const lock = useTaskEditLock();
+  const lock = useOutboxLock();
   if (tasks === undefined) return <Section title="이 노트의 태스크">{null}</Section>;
   if (tasks.length === 0) {
     return (

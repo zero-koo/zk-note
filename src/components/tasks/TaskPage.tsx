@@ -12,8 +12,10 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
 import { usePlatform } from "~/lib/platform";
-import { EditLock, useEditLock, useTaskEditLock } from "~/lib/connection";
+import { EditLock, useEditLock, useOutboxLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
+import { isLocalId } from "~/lib/drafts/names";
+import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon, type IconName } from "../layout/icons";
@@ -32,7 +34,7 @@ import {
 import { Popover, PopoverContent } from "../ui/popover";
 import { nameProblem } from "../projects/names";
 import { Criteria } from "./Criteria";
-import { KIND_LABEL, KIND_OPTIONS } from "./labels";
+import { KIND_LABEL, KIND_OPTIONS, taskNumber } from "./labels";
 import { GrowingText, ProgressBar, Section } from "./page-parts";
 import { StatusBox, StatusRadioItems } from "./StatusMenu";
 import { TaskDetailEditor } from "./TaskDetailEditor";
@@ -40,7 +42,7 @@ import { TaskPicker, type PickableTask } from "./TaskPicker";
 import { isWebUrl } from "../../../convex/taskLinks";
 import { readLink, type LinkKind } from "./task-links";
 import { absoluteTime, closedLabel, relativeTime, statusChangeText } from "./timeline";
-import { useRestoreTask } from "./trash";
+import { useTaskTrash } from "./trash";
 
 type Page = NonNullable<FunctionReturnType<typeof api.tasks.get>>;
 type Summary = Page["children"][number];
@@ -49,7 +51,8 @@ type Task = Doc<"tasks">;
 const PROPERTY_BUTTON = `flex h-[28px] pointer-coarse:h-[44px] max-w-full min-w-0 items-center gap-[6px] rounded-md px-[8px] text-[13px] hover:bg-hover ${FOCUS_RING}`;
 
 export function TaskPage({ taskId }: { taskId: string }): ReactElement {
-  const { value: page, isFromDevice } = useQueryResult(api.tasks.get, { taskId });
+  const { value: page, isFromDevice, isAwaited } = useQueryResult(api.tasks.get, { taskId });
+  const { keyOf } = useNewIds();
 
   const back = (
     <Link
@@ -80,22 +83,22 @@ export function TaskPage({ taskId }: { taskId: string }): ReactElement {
     <>
       {back}
       {/* 링크 are saved as one list, so even with the session confirmed no edit may start from an old one. */}
-      <EditLock on={isFromDevice}>
-        <TaskBody key={page.task._id} page={page} />
+      <EditLock on={isFromDevice} isUnmade={isLocalId(page.task._id) || isAwaited}>
+        <TaskBody key={keyOf(page.task._id)} page={page} isAwaited={isAwaited} />
       </EditLock>
     </>
   );
 }
 
-function TaskBody({ page }: { page: Page }): ReactElement {
+/** @param isAwaited  As `useQueryResult` says of `page`. */
+function TaskBody({ page, isAwaited }: { page: Page; isAwaited: boolean }): ReactElement {
   const { task } = page;
   const tasks = useQuery(api.tasks.list, {});
   const projects = useQuery(api.projects.list, {});
   const projectName = (id: Id<"projects">) => projects?.find((p) => p._id === id)?.name;
   const taskEdits = useTaskEdits();
-  const restore = useRestoreTask();
-  const lock = useEditLock();
-  const taskLock = useTaskEditLock();
+  const { restore } = useTaskTrash();
+  const taskLock = useOutboxLock();
   const closed = isClosed(task.status);
   const project = page.project ?? page.followedProject;
 
@@ -107,8 +110,8 @@ function TaskBody({ page }: { page: Page }): ReactElement {
             <span className="flex-1">휴지통에 있는 태스크입니다.</span>
             <button
               type="button"
-              onClick={() => restore(task._id)}
-              {...lock}
+              onClick={() => restore(task)}
+              {...taskLock}
               className={`touch-target h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
             >
               복원
@@ -135,7 +138,9 @@ function TaskBody({ page }: { page: Page }): ReactElement {
           />
         </div>
         <p className="mt-[6px] flex flex-wrap items-center gap-x-[8px] pl-[30px] text-[13px] text-muted">
-          {task.number !== undefined && <span className="tabular-nums">#{task.number}</span>}
+          {(task.number !== undefined || task.projectId !== undefined) && (
+            <span className="tabular-nums">{taskNumber(task)}</span>
+          )}
           {project ? (
             <Link
               to="/projects/$projectId"
@@ -177,7 +182,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
 
       <Section title="상세">
         <div className="rounded-lg border bg-sidebar px-[14px] py-[12px]">
-          <TaskDetailEditor task={task} />
+          <TaskDetailEditor task={task} isAwaited={isAwaited} />
         </div>
       </Section>
 
@@ -208,7 +213,7 @@ function StatusProperty({
 }): ReactElement {
   const { task } = page;
   const lock = useEditLock();
-  const taskLock = useTaskEditLock();
+  const taskLock = useOutboxLock();
   const taskEdits = useTaskEdits();
   const updateStatus = useMutation(api.tasks.updateStatus);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -270,7 +275,7 @@ function StatusProperty({
 }
 
 function DueDateProperty({ task }: { task: Task }): ReactElement {
-  const lock = useTaskEditLock();
+  const lock = useOutboxLock();
   const taskEdits = useTaskEdits();
   /** What is being typed while it is no date yet, or one of the year 2. */
   const [typed, setTyped] = useState<string | null>(null);
@@ -737,7 +742,7 @@ function TaskChip({ task }: { task: Summary }): ReactElement {
 }
 
 function Children({ page }: { page: Page }): ReactElement {
-  const lock = useTaskEditLock();
+  const lock = useOutboxLock();
   const taskEdits = useTaskEdits();
   const { children } = page;
   const closedCount = children.filter((c) => isClosed(c.status)).length;

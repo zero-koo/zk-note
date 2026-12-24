@@ -26,6 +26,9 @@ export const CANCELED_REASON_LABEL: Record<ClosedReason, string> = {
   duplicate: "중복",
 };
 
+/** A 태스크's 번호 in its 프로젝트. The server gives it, so one made just now has none yet. */
+export const taskNumber = ({ number }: { number?: number }): string => (number === undefined ? "#–" : `#${number}`);
+
 export const KIND_LABEL: Record<TaskKind, string> = {
   feature: "기능",
   bug: "버그",

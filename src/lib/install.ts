@@ -1,6 +1,7 @@
 /** Whether and how this browser can install the app on the device (ADR-0031). */
 
 import { useSyncExternalStore } from "react";
+import { keepStorage } from "./keep-storage";
 
 /** Chromium's, not in the DOM types. */
 export interface InstallPromptEvent extends Event {
@@ -50,8 +51,7 @@ function setOffer(event: InstallPromptEvent | null): void {
 /** Must run before the browser makes its offer, which it does once, soon after the page loads. */
 export function watchInstall(): void {
   way = findWay();
-  // Short of space, the browser then spares what this device keeps. Not in a tab, where Firefox would ask the 사용자.
-  if (isStandalone()) void navigator.storage?.persist?.().catch(() => {});
+  if (isStandalone()) keepStorage({ mayAsk: true });
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     setOffer(event as InstallPromptEvent);

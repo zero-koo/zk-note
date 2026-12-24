@@ -7,15 +7,41 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import type { TaskChange } from "../../../convex/taskChange";
 import { STATUSES } from "../../../convex/taskStatus";
 import { NEW_NOTE_TITLE } from "../note-title";
-import type { Answered, Base, Edit, SeenTask, Trouble } from "./outbox";
+import { pointsAt, isMaking, type Answered, type Base, type Edit, type SeenTask, type Trouble } from "./edits";
+import { isLocalId } from "./names";
 
-export interface StoredEdit {
-  kind: "edit";
+interface StoredEdit {
+  /**
+   * An app from before there were local ids would send one as it is, so it
+   * must not take an edit that has one for its own.
+   */
+  kind: "edit" | "localEdit";
   key: string;
   seq: number;
   list: string;
   edit: Edit;
   trouble: Answered | null;
+}
+
+export const storedEdit = (stored: Omit<StoredEdit, "kind">): string =>
+  JSON.stringify({
+    kind: isMaking(stored.edit) || pointsAt(stored.edit).length > 0 ? "localEdit" : "edit",
+    ...stored,
+  } satisfies StoredEdit);
+
+/** The real id the server gave to what was made on this device, and when. */
+interface StoredMade {
+  localId: string;
+  realId: string;
+  at: number;
+}
+export const MADE_PREFIX = "made-";
+export const storedMade = (made: StoredMade): string => JSON.stringify({ kind: "made", ...made });
+
+export function parseMade(value: string): StoredMade | null {
+  const { kind, localId, realId, at } = parseObject(value);
+  if (kind !== "made" || !isText(localId) || !isLocalId(localId) || !isText(realId) || typeof at !== "number") return null;
+  return { localId, realId, at };
 }
 
 type Raw = Record<string, unknown>;
@@ -37,7 +63,7 @@ const isBase = ({ version, saveKey }: Raw) => typeof version === "number" && isT
 
 export function parseEdit(value: string): StoredEdit | null {
   const raw = parseObject(value);
-  if (raw.kind !== "edit" || !isText(raw.key) || typeof raw.seq !== "number" || !isText(raw.list)) return null;
+  if ((raw.kind !== "edit" && raw.kind !== "localEdit") || !isText(raw.key) || typeof raw.seq !== "number" || !isText(raw.list)) return null;
   if (!isEdit(asObject(raw.edit)) || (raw.trouble !== null && !isStoredAnswer(asObject(raw.trouble)))) return null;
   return raw as unknown as StoredEdit;
 }
@@ -46,10 +72,12 @@ export function isAnswered(trouble: Trouble | null): trouble is Answered {
   return trouble !== null && trouble.kind !== "tooLarge" && trouble.kind !== "failed";
 }
 
-function isStoredAnswer({ kind, title, value }: Raw): boolean {
+function isStoredAnswer({ kind, title, value, folder, without }: Raw): boolean {
   if (kind === "titleKept") return isText(title);
   if (kind === "taskKept") return isTextOrNull(value) || isCriterion(value);
-  return kind === "noteGone" || kind === "taskGone" || kind === "inTrash";
+  if (kind === "moveKept") return isPlace(folder);
+  if (kind === "madeWithout") return Array.isArray(without) && without.every(isText);
+  return kind === "noteGone" || kind === "folderGone" || kind === "taskGone" || kind === "inTrash";
 }
 
 function isEdit(edit: Raw): boolean {
@@ -62,10 +90,26 @@ function isEdit(edit: Raw): boolean {
       return isText(edit.taskId) && isSeen(asObject(edit.seen)) && isChange(asObject(edit.change));
     case "detail":
       return isText(edit.taskId) && isSeen(asObject(edit.seen)) && isText(edit.doc) && isBase(asObject(edit.base));
+    case "newNote":
+      return isText(edit.noteId) && isText(edit.title) && isTextOrNull(edit.folderId) && typeof edit.at === "number";
+    case "newDay":
+      return isText(edit.noteId) && isText(edit.date) && typeof edit.at === "number";
+    case "newTask":
+      return isText(edit.taskId) && isText(asObject(edit.task).title) && typeof edit.at === "number";
+    case "move":
+      return isText(edit.noteId) && isText(edit.title) && isPlace(edit.from) && isPlace(edit.to);
+    case "noteTrash":
+      return isText(edit.noteId) && isText(asObject(edit.note).title) && isTrashing(edit);
+    case "taskTrash":
+      return isText(edit.taskId) && isText(asObject(edit.task).title) && isTrashing(edit);
     default:
       return false;
   }
 }
+
+const isTrashing = ({ to, at }: Raw) => typeof to === "boolean" && typeof at === "number";
+
+const isPlace = (value: unknown) => value === null || (isText(asObject(value).id) && isText(asObject(value).name));
 
 const isSeen = ({ title, status, isInTrash }: Raw) =>
   isText(title) && isStatusOrNull(status) && typeof isInTrash === "boolean";

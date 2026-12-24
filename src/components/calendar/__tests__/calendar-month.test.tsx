@@ -2,20 +2,21 @@
  * The 캘린더 월간 뷰 and the selected day on the client (issues #51, #81). `convex/react` and the router
  * are mocked; the range read is tested against convex-test in convex/calendar.test.ts.
  */
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
-import { useMutation, useQuery } from "convex/react";
+import { render as renderBare, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { useQuery } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { RightPanelShownContext } from "~/components/layout/right-panel";
 import { setViewportWidth } from "~/test-viewport";
+import type { Drafts } from "~/lib/drafts/drafts";
+import { draftsWrapper, takingAll, testDrafts } from "~/components/drafts/testing";
 import { CalendarMonth } from "../CalendarMonth";
 import { DayDetail } from "../DayDetail";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
-  useMutation: vi.fn(),
 }));
 
 const navigate = vi.fn();
@@ -27,11 +28,12 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const toggle = vi.fn();
-vi.mock("~/components/drafts/use-task-edits", () => ({ useTaskEdits: () => ({ toggle }) }));
+vi.mock("~/components/drafts/use-task-edits", () => ({ useTaskEdits: () => ({ toggle, make: createTask }) }));
 
 const openDaily = vi.fn();
-const createTask = vi.fn(async () => {});
-const mutations: Record<string, unknown> = { "dailyNotes:open": openDaily, "tasks:create": createTask };
+const createTask = vi.fn();
+let drafts: Drafts;
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper(drafts) });
 
 const BODY = JSON.stringify({
   type: "doc",
@@ -55,19 +57,19 @@ const queries: Record<string, unknown> = {
   "notes:getBody": { doc: BODY, version: 1 },
 };
 
-beforeEach(() => {
+beforeEach(async () => {
+  drafts = await testDrafts();
+  drafts.outbox.connect(takingAll({ newDay: ({ date }) => openDaily({ date }) }));
   setViewportWidth(1024);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 14, 9));
   search = {};
-  vi.mocked(useMutation).mockImplementation(
-    (fn: FunctionReference<"mutation">) => mutations[getFunctionName(fn)] as never,
-  );
   vi.mocked(useQuery).mockImplementation(((fn: FunctionReference<"query">, args: unknown) =>
     args === "skip" ? undefined : queries[getFunctionName(fn)]) as never);
 });
 
 afterEach(() => {
+  drafts.outbox.close();
   cleanup();
   vi.clearAllMocks();
   vi.restoreAllMocks();
@@ -109,7 +111,7 @@ describe("CalendarMonth", () => {
 
     fireEvent.keyDown(day(/^12월 20일/), { key: "Enter" });
 
-    expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-20", leaveInTrash: true });
+    expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-20" });
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({ to: "/notes/$noteId", params: { noteId: "n-1220" } }),
     );
@@ -124,7 +126,7 @@ describe("CalendarMonth", () => {
     rerender(<CalendarMonth />);
     fireEvent.click(day(/^2월 6일/), { detail: 2 });
 
-    expect(openDaily.mock.calls).toEqual([[{ date: "2027-01-02", leaveInTrash: true }]]);
+    expect(openDaily.mock.calls).toEqual([[{ date: "2027-01-02" }]]);
   });
 
   it("moves the selected day with arrows and the month with PageDown and the month buttons", () => {
@@ -270,7 +272,7 @@ describe("CalendarMonth beside the right panel", () => {
     fireEvent.click(day(/^12월 14일/), { detail: 1 });
     fireEvent.click(within(sheet()!).getByRole("checkbox", { name: "남은 일" }), { detail: 2 });
 
-    expect(openDaily.mock.calls).toEqual([[{ date: "2026-12-14", leaveInTrash: true }]]);
+    expect(openDaily.mock.calls).toEqual([[{ date: "2026-12-14" }]]);
     expect(toggle).not.toHaveBeenCalled();
   });
 });

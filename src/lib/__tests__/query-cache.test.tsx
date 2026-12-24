@@ -13,12 +13,14 @@ import { createDeviceCache } from "../device-cache";
 import {
   cacheKey,
   createQueryCache,
+  OverlayContext,
   QueryCacheProvider,
   QUERY_CACHE_IDLE_MS,
   useQuery,
   useQueryResult,
   useSearchQuery,
   useUncachedQuery,
+  type Overlay,
 } from "../query-cache";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -331,14 +333,64 @@ describe("what the device keeps", () => {
       </ConvexProvider>
     );
     const view = render(app(false));
-    expect(seen.at(-1)).toEqual({ value: "옛 글", isFromDevice: true });
+    expect(seen.at(-1)).toEqual({ value: "옛 글", isFromDevice: true, isAwaited: false });
     // Nothing is asked for before the session is confirmed.
     expect(asked).toEqual([]);
     expect(vi.mocked(useConvexQuery).mock.lastCall?.[1]).toBe("skip");
 
     vi.mocked(useConvexQuery).mockReturnValue(null);
     view.rerender(app(true));
-    expect(seen.at(-1)).toEqual({ value: null, isFromDevice: false });
+    expect(seen.at(-1)).toEqual({ value: null, isFromDevice: false, isAwaited: false });
     expect(asked).toEqual([{ noteId: "a" }]);
+  });
+});
+
+describe("a query about what the server has not made yet", () => {
+  const LOCAL = "local-00000000-0000-4000-8000-000000000001";
+  const lookup = makeFunctionReference<"query", { taskIds: string[] }, string[]>("tasks:lookup");
+  const shown: Overlay["shown"] = (_name, value, _args, isLocal) => (isLocal ? ({ _id: LOCAL } as never) : value);
+  const seen: unknown[] = [];
+  const asked = () => vi.mocked(useConvexQuery).mock.lastCall?.[1];
+
+  function Reader({ noteId }: { noteId: string }) {
+    seen.push(useQueryResult(getNote, { noteId }));
+    return null;
+  }
+  const app = (noteId: string, names: Overlay["names"]) => (
+    <OverlayContext value={{ names, shown }}>
+      <Reader noteId={noteId} />
+    </OverlayContext>
+  );
+
+  it("is not put to the server, and goes on as it was until the answer about its real id", () => {
+    vi.mocked(useConvexQuery).mockReturnValue(undefined);
+    const view = render(app(LOCAL, new Map()));
+    expect(asked()).toBe("skip");
+    expect(seen.at(-1)).toEqual({ value: { _id: LOCAL }, isFromDevice: false, isAwaited: false });
+
+    const names = new Map([[LOCAL, "n1"]]);
+    for (const noteId of [LOCAL, "n1"]) {
+      view.rerender(app(noteId, names));
+      expect(asked()).toEqual({ noteId: "n1" });
+      expect(seen.at(-1)).toEqual({ value: { _id: "n1" }, isFromDevice: false, isAwaited: true });
+    }
+
+    vi.mocked(useConvexQuery).mockReturnValue("서버의 답");
+    view.rerender(app("n1", names));
+    expect(seen.at(-1)).toEqual({ value: "서버의 답", isFromDevice: false, isAwaited: false });
+
+    // Another 노트 is not shown as this one.
+    vi.mocked(useConvexQuery).mockReturnValue(undefined);
+    view.rerender(app("n2", names));
+    expect(seen.at(-1)).toEqual({ value: undefined, isFromDevice: false, isAwaited: false });
+  });
+
+  it("asks for the others in a list", () => {
+    function Lookup() {
+      useQuery(lookup, { taskIds: ["t1", LOCAL] });
+      return null;
+    }
+    render(<Lookup />);
+    expect(asked()).toEqual({ taskIds: ["t1"] });
   });
 });

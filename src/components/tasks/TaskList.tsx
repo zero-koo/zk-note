@@ -6,7 +6,6 @@
  * folding is the 태스크's, but here every row starts closed (ADR-0013).
  */
 import { useState, type ReactElement } from "react";
-import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
@@ -14,6 +13,8 @@ import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits";
 import { localDate } from "~/lib/local-date";
 import { EditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
+import { useNewIds } from "../drafts/new-ids";
+import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING } from "../layout/ui";
@@ -39,7 +40,8 @@ export function TaskList(): ReactElement {
   const { value: tasks, isFromDevice } = useQueryResult(api.tasks.list, {});
   const trashed = useQuery(api.tasks.trashed, {});
   const projects = useQuery(api.projects.list, {});
-  const createTask = useMutation(api.tasks.create);
+  const taskEdits = useTaskEdits();
+  const { keyOf } = useNewIds();
   const { source, noteOptions } = useTaskSources(tasks ?? []);
   const [segment, setSegment] = useState<Segment>("all");
   const [filters, setFilters] = useState<Filters>({});
@@ -84,7 +86,9 @@ export function TaskList(): ReactElement {
   const today = localDate(new Date());
   const create = (title: string) => {
     const made = newTask(segment, filters, today);
-    void createTask({ title, ...made.task }).catch(() => {});
+    const { projectId, ...values } = made.task;
+    const project = projects?.find(({ _id }) => _id === projectId);
+    taskEdits.make({ title, ...values, project: project && { id: project._id, name: project.name } });
     setFilters(made.filters);
   };
   // A 태스크 whose 노트 is in the 휴지통 says 「노트 없음」, and is found by it.
@@ -94,15 +98,15 @@ export function TaskList(): ReactElement {
   const relations = relationsOf(tasks);
   const row = ({ task, depth }: Nested<{ task: Task }>) => (
     <TaskRow
-      key={task._id}
+      key={keyOf(task._id)}
       task={task}
       source={source(task)}
       depth={depth}
       today={today}
       blocked={relations.blocked.has(task._id)}
       progress={relations.progress.get(task._id)}
-      isOpen={openRows.isOpen(task._id)}
-      onToggleOpen={() => openRows.toggle(task._id)}
+      isOpen={openRows.isOpen(keyOf(task._id))}
+      onToggleOpen={() => openRows.toggle(keyOf(task._id))}
     />
   );
   // A 보관 프로젝트 is not on offer, but one already chosen stays so the choice stays visible.

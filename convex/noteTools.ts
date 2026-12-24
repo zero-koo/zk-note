@@ -15,7 +15,7 @@ import type { Doc } from "./_generated/dataModel";
 import { editAsAgent, recentEdits, undoEdit } from "./agentEdits";
 import { describer, findTask, iso } from "./agentTools";
 import { SEARCH_LIMIT } from "./limits";
-import { EMPTY_DOC, parseDoc, type DocNode } from "./noteDoc";
+import { EMPTY_DOC, FIRST_VERSION, parseDoc, type DocNode } from "./noteDoc";
 import {
   addRows,
   addRowsProblem,
@@ -32,7 +32,7 @@ import {
   type NewLine,
   type NewTable,
 } from "./noteLines";
-import { bodyOf, createNote, findLiveNote, FIRST_VERSION, saveOver } from "./notes";
+import { bodyOf, createNote, findLiveNote, saveOver } from "./notes";
 import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
 import { excerpt, searchTerms } from "./searchTerms";
 import { sha256 } from "./tokenHash";

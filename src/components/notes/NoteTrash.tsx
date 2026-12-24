@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { useQueryResult } from "~/lib/query-cache";
@@ -6,12 +6,11 @@ import { Icon } from "../layout/icons";
 import { FOCUS_RING } from "../layout/ui";
 import { TrashScreen } from "../trash/TrashScreen";
 import { noteName } from "./note-name";
-import { useRestoreNote, useTrashLock } from "./trash";
+import { useNoteTrash } from "./trash";
 
 export function NoteTrash(): ReactElement {
   const { value: notes, isFromDevice } = useQueryResult(api.notes.trashed, {});
-  const restore = useRestoreNote();
-  const [failed, setFailed] = useState(false);
+  const { restore } = useNoteTrash();
   const items = notes?.map(({ _id, title, isDailyNote, purgeAt }) => {
     const name = noteName(title, isDailyNote);
     return {
@@ -34,9 +33,11 @@ export function NoteTrash(): ReactElement {
     <TrashScreen
       what="노트"
       items={items}
-      restore={(noteId) => void restore(noteId).then(() => setFailed(false), () => setFailed(true))}
-      lock={useTrashLock(isFromDevice)}
-      failed={failed}
+      restore={(noteId) => {
+        const note = notes?.find(({ _id }) => _id === noteId);
+        if (note) restore(note);
+      }}
+      isOld={isFromDevice}
     />
   );
 }

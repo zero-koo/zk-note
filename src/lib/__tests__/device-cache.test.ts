@@ -51,6 +51,18 @@ describe("the device cache", () => {
     expect(cache.get("first")).toBeUndefined();
   });
 
+  it("leaves room for the unsent edits, dropping what was seen longest ago for them", async () => {
+    const cache = await open(undefined, { maxBytes: 25 });
+    cache.put("a", "12345678");
+    cache.put("b", "12345678");
+    await written();
+    expect(storedKeys()).toEqual(["a", "b"]);
+
+    cache.leaveRoom(10);
+    await written();
+    expect(storedKeys()).toEqual(["b"]);
+  });
+
   it("counts what is only read back as seen, across starts", async () => {
     const options = { maxBytes: 25 };
     const first = await open(undefined, options);

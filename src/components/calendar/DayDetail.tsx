@@ -5,7 +5,6 @@
  * in the 태스크 목록 (ADR-0012).
  */
 import type { ReactElement } from "react";
-import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -19,7 +18,7 @@ import { NewTaskInput } from "~/components/tasks/NewTaskInput";
 import { StatusBox } from "~/components/tasks/StatusMenu";
 import { fillTasks } from "~/lib/editor/task-refs";
 import { localDate } from "~/lib/local-date";
-import { EditLock, useEditLock, useTaskEditLock } from "~/lib/connection";
+import { EditLock, useOutboxLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar";
 
@@ -43,9 +42,8 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
   const numbers = new Map(
     useQuery(api.tasks.list, { dueDate: selected })?.map((task) => [task._id, task.number]),
   );
-  const createTask = useMutation(api.tasks.create);
   const taskEdits = useTaskEdits();
-  const lock = useTaskEditLock();
+  const lock = useOutboxLock();
 
   return (
     <section
@@ -112,7 +110,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
         <NewTaskInput
           key={selected}
           label={`새 태스크 · ${dayLabel(selected, "none")} 기한`}
-          onCreate={(title) => void createTask({ title, dueDate: selected }).catch(() => {})}
+          onCreate={(title) => taskEdits.make({ title, dueDate: selected })}
           className="mt-[8px] h-[32px] gap-[8px] px-[10px] text-[13px] mobile:h-[40px] mobile:text-[14px]"
         />
       </section>
@@ -124,7 +122,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
 function NoteCard({ date, noteId }: { date: string; noteId: Id<"notes"> | null | undefined }): ReactElement {
   const openDay = useOpenDay();
   const preview = useNotePreview(noteId);
-  const lock = useEditLock();
+  const lock = useOutboxLock();
 
   return (
     <button

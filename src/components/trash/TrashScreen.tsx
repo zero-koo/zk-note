@@ -4,7 +4,7 @@
  * a way back.
  */
 import type { ReactElement, ReactNode } from "react";
-import type { useEditLock } from "~/lib/connection";
+import { useOutboxLock } from "~/lib/connection";
 import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING } from "../layout/ui";
 import { daysLeft } from "./days-left";
@@ -22,18 +22,17 @@ export function TrashScreen<Id extends string>({
   what,
   items,
   restore,
-  lock,
-  failed = false,
+  isOld,
 }: {
   what: "태스크" | "노트";
   /** Undefined while loading. */
   items: Trashed<Id>[] | undefined;
   restore: (id: Id) => void;
-  lock: ReturnType<typeof useEditLock>;
-  /** The last 복원 did not get through. */
-  failed?: boolean;
+  /** The list is what the device kept. */
+  isOld: boolean;
 }): ReactElement {
   const now = Date.now();
+  const lock = useOutboxLock(isOld);
 
   return (
     <main className="mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pt-[48px] pb-[120px] mobile:px-[20px] mobile:pt-[24px] mobile:pb-[40px]">
@@ -41,11 +40,6 @@ export function TrashScreen<Id extends string>({
         <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">휴지통</h1>
         <p className="mt-[6px] text-[13px] text-muted">지운 {what}는 30일 동안 여기 있다가 완전히 지워집니다.</p>
       </header>
-      {failed && (
-        <p role="alert" className="mb-[12px] text-[13px] text-danger">
-          복원하지 못했습니다. 다시 해 보세요.
-        </p>
-      )}
       {items === undefined ? (
         <p className="text-muted"><LoadingText /></p>
       ) : items.length === 0 ? (

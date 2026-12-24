@@ -68,7 +68,7 @@ let drafts: Drafts;
 const panel = () =>
   render(<NotePanel noteId={"n-plan" as Id<"notes">} />, { wrapper: draftsWrapper(drafts) });
 /** The status each 태스크 was given. */
-const changes = () => drafts.outbox.taskChanges().map(({ taskId, change }) => [taskId, change.kind === "status" && change.to]);
+const changes = () => drafts.outbox.unsent().taskChanges.map(({ taskId, change }) => [taskId, change.kind === "status" && change.to]);
 
 const section = (name: string) => screen.getByRole("region", { name });
 

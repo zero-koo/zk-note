@@ -8,6 +8,7 @@ import { useState, type ReactElement } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { useNewIds } from "~/components/drafts/new-ids";
 import { Icon } from "~/components/layout/icons";
 import { COUNT, ICON_BUTTON_SM, ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { useQuery, useUncachedQuery } from "~/lib/query-cache";
@@ -23,6 +24,7 @@ export function DailyNotes(): ReactElement {
   const { noteId: activeNoteId } = useParams({ strict: false }) as {
     noteId?: string;
   };
+  const { idOf, keyOf } = useNewIds();
   const [showAll, setShowAll] = useState(false);
 
   const shown = days === undefined || showAll ? days : days.slice(0, RECENT_DAYS);
@@ -45,10 +47,10 @@ export function DailyNotes(): ReactElement {
         <ul aria-label="날짜별 데일리 노트">
           {shown.map((day, i) => (
             <DayRow
-              key={day._id}
+              key={keyOf(day._id)}
               id={day._id}
               date={day.date}
-              active={day._id === activeNoteId}
+              active={activeNoteId !== undefined && day._id === idOf(activeNoteId)}
               recent={i < RECENT_DAYS}
             />
           ))}

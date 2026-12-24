@@ -1,7 +1,7 @@
 /**
  * Tests for <Sidebar /> — issue #7: the tree shows 폴더 and 노트 as a
- * hierarchy, and every create / rename / move / delete reaches the right
- * mutation with the right arguments.
+ * hierarchy, and every create / rename / move / delete reaches the outbox or
+ * the right mutation with the right arguments.
  *
  * `convex/react` and the router are external boundaries and are mocked: the
  * backend's own rules (ownership, cycles, the delete policy) are tested
@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from "vitest";
 import {
+  act,
   render,
   screen,
   cleanup,
@@ -21,7 +22,9 @@ import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { PlatformProvider, getPlatform } from "~/lib/platform";
-import { draftsWrapper } from "../../drafts/testing";
+import { draftsWrapper, madeId, takingAll, testDrafts } from "../../drafts/testing";
+import type { Drafts } from "~/lib/drafts/drafts";
+import type { SendEdit } from "~/lib/drafts/outbox";
 import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { Sidebar, NEW_FOLDER_NAME, NEW_NOTE_TITLE } from "../Sidebar";
 
@@ -77,7 +80,20 @@ let mutations: Record<string, ReturnType<typeof vi.fn>>;
 // Resolved up front, so the provider shows its children on the first render.
 beforeAll(async () => void (await getPlatform()));
 
-beforeEach(() => {
+let drafts: Drafts;
+/** What the outbox has the server do, all of which it takes. */
+const sent = { newNote: vi.fn(), title: vi.fn(), move: vi.fn(), trash: vi.fn() };
+
+beforeEach(async () => {
+  drafts = await testDrafts();
+  const taking = takingAll();
+  const sending = Object.fromEntries(
+    Object.entries(sent).map(([kind, seen]) => [
+      kind,
+      (edit: never) => seen(edit) ?? taking[kind as keyof typeof sent](edit),
+    ]),
+  ) as Partial<SendEdit>;
+  drafts.outbox.connect({ ...taking, ...sending });
   mutations = {};
   trashed = [];
   vi.mocked(useQuery).mockImplementation(((ref: never) =>
@@ -85,19 +101,22 @@ beforeEach(() => {
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
     mutations[name] ??= vi.fn(async () =>
-      name === "notes:create" ? "n-new" : name === "folders:create" ? "f-new" : null,
+      name === "folders:create" ? "f-new" : null,
     );
     return mutations[name];
   }) as never);
 });
 
 afterEach(() => {
+  drafts.outbox.close();
   cleanup();
   vi.clearAllMocks();
 });
 
-const Drafts = draftsWrapper();
-const show = () => render(<PlatformProvider><Drafts><Sidebar /></Drafts></PlatformProvider>);
+const show = (sidebar = <Sidebar />) => {
+  const Drafts = draftsWrapper(drafts);
+  return render(<PlatformProvider><Drafts>{sidebar}</Drafts></PlatformProvider>);
+};
 const openMenu = (title: string) => fireEvent.click(screen.getByRole("button", { name: `${title} 메뉴` }));
 const choose = async (title: string, item: string) => {
   openMenu(title);
@@ -146,16 +165,13 @@ describe("Sidebar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "새 노트" }));
 
-    await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith({
-        to: "/notes/$noteId",
-        params: { noteId: "n-new" },
-        state: { isNewNote: true },
-      }),
-    );
-    expect(mutations["notes:create"]).toHaveBeenCalledWith({
-      title: NEW_NOTE_TITLE,
-      folderId: undefined,
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    const [[{ noteId, title, folderId }]] = sent.newNote.mock.calls;
+    expect([title, folderId]).toEqual([NEW_NOTE_TITLE, null]);
+    expect(navigate).toHaveBeenCalledWith({
+      to: "/notes/$noteId",
+      params: { noteId: madeId(noteId) },
+      state: { isNewNote: true },
     });
   });
 
@@ -164,10 +180,7 @@ describe("Sidebar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "개인에 새 노트" }));
 
-    await waitFor(() => expect(navigate).toHaveBeenCalled());
-    expect(mutations["notes:create"]).toHaveBeenCalledWith(
-      expect.objectContaining({ folderId: "f-home" }),
-    );
+    await waitFor(() => expect(sent.newNote).toHaveBeenCalledWith(expect.objectContaining({ folderId: "f-home" })));
   });
 
   it("creates a sub-폴더 and puts it straight into rename", async () => {
@@ -209,10 +222,7 @@ describe("Sidebar", () => {
     fireEvent.blur(input);
 
     await waitFor(() =>
-      expect(mutations["notes:update"]).toHaveBeenCalledWith({
-        noteId: "n-plan",
-        title: "새 계획",
-      }),
+      expect(sent.title).toHaveBeenCalledWith(expect.objectContaining({ noteId: "n-plan", from: "계획", to: "새 계획" })),
     );
   });
 
@@ -239,10 +249,7 @@ describe("Sidebar", () => {
     });
 
     await waitFor(() =>
-      expect(mutations["notes:move"]).toHaveBeenCalledWith({
-        noteId: "n-root",
-        folderId: "f-home",
-      }),
+      expect(sent.move).toHaveBeenCalledWith(expect.objectContaining({ noteId: "n-root", to: { id: "f-home", name: "개인" } })),
     );
   });
 
@@ -255,10 +262,7 @@ describe("Sidebar", () => {
     });
 
     await waitFor(() =>
-      expect(mutations["notes:move"]).toHaveBeenCalledWith({
-        noteId: "n-plan",
-        folderId: undefined,
-      }),
+      expect(sent.move).toHaveBeenCalledWith(expect.objectContaining({ noteId: "n-plan", to: null })),
     );
   });
 
@@ -305,11 +309,11 @@ describe("Sidebar", () => {
 
   it("shows an error when the backend refuses a move", async () => {
     show();
-    mutations["notes:move"] = vi.fn(async () => {
+    mutations["folders:move"] = vi.fn(async () => {
       throw new Error("Not found or not owned: folders");
     });
 
-    await choose("루트 노트", "이동");
+    fireEvent.click(screen.getByRole("button", { name: "프로젝트 이동" }));
     fireEvent.change(screen.getByRole("combobox", { name: "이동할 위치" }), {
       target: { value: "f-home" },
     });
@@ -345,10 +349,7 @@ describe("Sidebar drag and drop", () => {
     drag(row("루트 노트"), row("개인").querySelector("[draggable]")!);
 
     await waitFor(() =>
-      expect(mutations["notes:move"]).toHaveBeenCalledWith({
-        noteId: "n-root",
-        folderId: "f-home",
-      }),
+      expect(sent.move).toHaveBeenCalledWith(expect.objectContaining({ noteId: "n-root", to: { id: "f-home", name: "개인" } })),
     );
   });
 
@@ -362,17 +363,12 @@ describe("Sidebar drag and drop", () => {
 });
 
 describe("휴지통", () => {
-  it("moves a 노트 there from its menu", async () => {
+  it("moves a 노트 there from its menu, before the server has answered", async () => {
+    sent.trash.mockReturnValue(new Promise(() => {}));
     show();
     await choose("계획", "휴지통으로 옮기기");
-    await waitFor(() => expect(mutations["notes:trash"]).toHaveBeenCalledWith({ noteId: "n-plan" }));
-  });
-
-  it("says so when it could not", async () => {
-    show();
-    mutations["notes:trash"].mockRejectedValue(new Error("no"));
-    await choose("계획", "휴지통으로 옮기기");
-    expect((await screen.findByRole("alert")).textContent).toBe("작업을 완료하지 못했습니다.");
+    await waitFor(() => expect(sent.trash).toHaveBeenCalledWith(expect.objectContaining({ noteId: "n-plan", to: true })));
+    expect(screen.queryByRole("treeitem", { name: "계획" })).toBeNull();
   });
 
   it("links to it, with how many 노트 it holds", () => {
@@ -382,47 +378,30 @@ describe("휴지통", () => {
     expect(screen.getByLabelText("휴지통의 노트 2개")).toBeTruthy();
   });
 
-  it("is closed, and says when it opens, once the server is out of reach", async () => {
+  it("takes a 노트 with the server out of reach, and makes one", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(useConvex).mockReturnValue({
       connectionState: () => ({ isWebSocketConnected: false }),
       subscribeToConnectionState: () => () => {},
     } as never);
-    render(
-      <PlatformProvider>
-        <Drafts>
-          <ConnectionProvider isConfirmed>
-            <Sidebar />
-          </ConnectionProvider>
-        </Drafts>
-      </PlatformProvider>,
+    drafts.outbox.close();
+    drafts = await testDrafts();
+    show(
+      <ConnectionProvider isConfirmed={false}>
+        <Sidebar />
+      </ConnectionProvider>,
     );
-    await vi.advanceTimersByTimeAsync(SLOW_MS);
-    openMenu("계획");
-    const item = await screen.findByRole("menuitem", { name: /휴지통으로 옮기기/ });
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+    await choose("계획", "휴지통으로 옮기기");
+    fireEvent.click(screen.getByRole("button", { name: "새 노트" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
     vi.useRealTimers();
 
-    expect(item.textContent).toContain("연결되면");
-    expect(item.getAttribute("aria-disabled")).toBe("true");
-  });
-
-  it("does not hold on to the 노트 when the server is lost before that", async () => {
-    vi.mocked(useConvex).mockReturnValue({
-      connectionState: () => ({ isWebSocketConnected: false }),
-      subscribeToConnectionState: () => () => {},
-    } as never);
-    render(
-      <PlatformProvider>
-        <Drafts>
-          <ConnectionProvider isConfirmed>
-            <Sidebar />
-          </ConnectionProvider>
-        </Drafts>
-      </PlatformProvider>,
-    );
-    await choose("계획", "휴지통으로 옮기기");
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(mutations["notes:trash"]).not.toHaveBeenCalled();
+    expect(screen.queryByRole("treeitem", { name: "계획" })).toBeNull();
+    expect(row(NEW_NOTE_TITLE)).toBeTruthy();
+    expect(navigate.mock.calls[0][0].params.noteId).toMatch(/^local-/);
+    // A 폴더 is the server's to change.
+    expect(screen.getByRole("button", { name: "새 폴더" })).toHaveProperty("disabled", true);
   });
 });
 

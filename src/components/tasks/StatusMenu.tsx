@@ -9,7 +9,7 @@ import type { ReactElement } from "react";
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../ui/dropdown-menu";
 import type { Status } from "../../../convex/taskStatus";
 import { STATUS_OPTIONS } from "./labels";
-import { useTaskEditLock } from "~/lib/connection";
+import { useOutboxLock } from "~/lib/connection";
 import { Icon } from "../layout/icons";
 
 /** How each status's box is drawn (DESIGN.md 「체크박스」): the box itself, then what sits in it. */
@@ -69,7 +69,7 @@ export function StatusRadioItems({
   onChange: (status: Status) => void;
   shortcut?: string;
 }): ReactElement {
-  const lock = useTaskEditLock();
+  const lock = useOutboxLock();
   return (
     <DropdownMenuRadioGroup value={status} onValueChange={(s: Status) => onChange(s)}>
       {STATUS_OPTIONS.map(({ key, label }) => (

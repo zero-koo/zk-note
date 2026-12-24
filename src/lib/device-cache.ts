@@ -32,6 +32,8 @@ export interface DeviceCache {
   /** Counts as seen, so it outlives what was not. */
   touch(key: string): void;
   remove(key: string): void;
+  /** `bytes` of the room are the unsent edits', which are kept elsewhere and never dropped for these. */
+  leaveRoom(bytes: number): void;
   /** Nothing is written from here on. */
   close(): void;
 }
@@ -53,6 +55,7 @@ export function createDeviceCache(
   const changed = new Set<string>();
   const removed = new Set<string>();
   let total = 0;
+  let others = 0;
   let lastUse = 0;
   let isClosed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -92,9 +95,10 @@ export function createDeviceCache(
       written.push({ owner, key, json, bytes: entry.bytes, usedAt: entry.usedAt });
     }
     changed.clear();
-    if (total > maxBytes) {
+    const room = maxBytes - others;
+    if (total > room) {
       for (const [key] of [...entries].sort(([, a], [, b]) => a.usedAt - b.usedAt)) {
-        if (total <= maxBytes) break;
+        if (total <= room) break;
         drop(key);
       }
     }
@@ -151,6 +155,11 @@ export function createDeviceCache(
     remove(key) {
       if (isClosed) return;
       drop(key);
+      schedule();
+    },
+    leaveRoom(bytes) {
+      if (isClosed || bytes === others) return;
+      others = bytes;
       schedule();
     },
     close() {

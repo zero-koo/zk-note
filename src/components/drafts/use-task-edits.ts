@@ -1,5 +1,5 @@
 /**
- * How every view changes a 태스크's 제목, 상태, 기한, 상세 and 완료 조건 (ADR-0026):
+ * How every view makes a 태스크 and changes its 제목, 상태, 기한, 상세 and 완료 조건 (ADR-0026):
  * through the outbox, connected or not. Each takes the 태스크 as the view
  * shows it, so that the edit names the value it was made over.
  */
@@ -8,7 +8,7 @@ import { useMemo } from "react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { CriterionValue, TaskChange } from "../../../convex/taskChange";
 import { isClosed, type Status } from "../../../convex/taskStatus";
-import type { Base, SeenTask } from "~/lib/drafts/outbox";
+import type { Base, NewTaskValues, SeenTask } from "~/lib/drafts/edits";
 import { useDrafts } from "./DraftsProvider";
 
 export interface ShownTask {
@@ -25,6 +25,8 @@ const seenOf = ({ title, status, deletedAt }: ShownTask): SeenTask => ({
 });
 
 export interface TaskEdits {
+  /** Returns the id it goes by here, a local one at first. */
+  make(task: NewTaskValues): Id<"tasks">;
   rename(task: ShownTask, title: string): void;
   setStatus(task: ShownTask, status: Status): void;
   /** What pressing its checkbox does. */
@@ -44,6 +46,7 @@ export function useTaskEdits(): TaskEdits {
     const change = (task: ShownTask, change: TaskChange) => outbox.changeTask(task._id, seenOf(task), change);
     const setStatus = (task: ShownTask, to: Status) => change(task, { kind: "status", from: task.status, to });
     return {
+      make: (task) => outbox.makeTask(task),
       rename: (task, to) => change(task, { kind: "title", from: task.title, to }),
       setStatus,
       toggle: (task) => setStatus(task, isClosed(task.status) ? "todo" : "done"),

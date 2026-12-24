@@ -11,7 +11,8 @@ import type { Editor } from "@tiptap/core";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { useConnection, useIsEditLocked } from "~/lib/connection";
-import { baseAt, type Base } from "~/lib/drafts/outbox";
+import { baseAt, type Base } from "~/lib/drafts/edits";
+import { withIds } from "~/lib/drafts/names";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
 import { TaskFold } from "~/lib/editor/task-fold";
@@ -19,6 +20,7 @@ import { TaskStatus } from "~/lib/editor/task-status";
 import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
 import { useOutbox, useUnsentDetails } from "../drafts/DraftsProvider";
+import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { AttachmentView } from "../editor/AttachmentView";
 import { EditorBody, useUnlockOnce } from "../editor/EditorBody";
@@ -27,12 +29,19 @@ import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
 
-export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement {
+/** @param isAwaited  `task` is from before the server answered for its real id: a detail sent since is not in it. */
+export function TaskDetailEditor({
+  task,
+  isAwaited = false,
+}: {
+  task: Doc<"tasks">;
+  isAwaited?: boolean;
+}): ReactElement {
   const isOld = useIsEditLocked();
   const { isOffline } = useConnection();
   const [isLocked, setIsLocked] = useState(isOld && !isOffline);
-  // As in a 노트, a new checkbox's 태스크 waits until the detail it is in is saved.
-  const isUnsent = useOutbox((outbox) => outbox.details().has(task._id));
+  // As in a 노트, a checkbox stored with no 태스크 waits until the detail it is in is saved.
+  const isUnsent = useOutbox((outbox) => outbox.details().has(outbox.idOf(task._id)));
   const [canCreate, setCanCreate] = useState(!isOld && !isUnsent);
   const [extensions] = useState(() => [
     ...noteExtensions({ attachments: { nodeView: ReactNodeViewRenderer(AttachmentView) } }),
@@ -50,8 +59,12 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
     },
   });
 
-  const hasLiveTasks = useTaskSync(editor, task.linkedNoteId, { isLocked, canCreate });
-  useDetailSync(editor, task, isLocked);
+  const hasLiveTasks = useTaskSync(
+    editor,
+    { noteId: task.linkedNoteId, parent: { id: task._id, title: task.title, status: task.status } },
+    { isLocked, canCreate },
+  );
+  useDetailSync(editor, task, { isLocked, isAwaited });
   const isAllLive = () => !isOld && hasLiveTasks();
   useUnlockOnce(editor, isLocked, () => isOffline || isAllLive(), () => setIsLocked(false));
   useEffect(() => {
@@ -69,12 +82,13 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
 function useDetailSync(
   editor: Editor | null,
   task: Doc<"tasks">,
-  isLocked: boolean,
+  { isLocked, isAwaited }: { isLocked: boolean; isAwaited: boolean },
 ): void {
   const { detail, detailVersion } = task;
   const { saveDetail } = useTaskEdits();
   const [unsentDetails, unsentDetail] = useUnsentDetails();
-  const unsent = unsentDetails.get(task._id);
+  const { idOf } = useNewIds();
+  const unsent = unsentDetails.get(idOf(task._id));
   // What this view last saw from the backend and last showed, and the run its
   // next edit belongs to. Null until the first plan.
   const last = useRef<(Side<string> & { run: Base }) | null>(null);
@@ -83,12 +97,22 @@ function useDetailSync(
   sync.current = (editor, closing) => {
     const codec = detailCodec(editor);
     const doc = codec.write(editor.state.doc.content);
+    // `useTaskSync` has put their real ids on the checkboxes by now.
+    const named = (text: string) => withIds(text, idOf);
+    const prev = last.current && {
+      ...last.current,
+      server: named(last.current.server),
+      doc: named(last.current.doc),
+    };
     // A detail not sent yet, from this view or another, stands for the
     // 태스크's, which is still the old one.
-    const { doc: text, base } = unsentDetail(task._id) ?? { doc: detail ?? "", base: baseAt(detailVersion ?? 0) };
+    const { doc: text, base } = unsentDetail(task._id) ??
+      (isAwaited && prev ? { doc: prev.server, base: prev.run } : undefined) ?? {
+        doc: detail ?? "",
+        base: baseAt(detailVersion ?? 0),
+      };
     // Read and written back, so it compares with what the editor holds.
     const server = codec.write(codec.read(text));
-    const prev = last.current;
     // On first sight the 태스크 wins, as in a 노트.
     const { shown, send } = prev
       ? settle(doc !== prev.doc ? doc : undefined, server, prev)

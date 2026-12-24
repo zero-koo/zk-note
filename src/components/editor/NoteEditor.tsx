@@ -23,8 +23,8 @@
  * what its title and body are now, or is out of reach. An edit started on an
  * old body while the new one is on its way would be a 충돌 사본 for nothing;
  * offline it is taken, since a 충돌 사본 is then the worst that can come of it.
- * Neither locks again. A new checkbox becomes a 태스크 only once the server has
- * said what the 노트 and its 태스크 are, and has its body.
+ * Neither locks again. A checkbox stored with no 태스크 gets one only once the
+ * server has said what the 노트 and its 태스크 are, and has its body.
  *
  * A 노트 in the 휴지통 shows as the server has it, and stays locked (ADR-0029).
  */
@@ -36,11 +36,12 @@ import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { useConnection, useEditLock } from "~/lib/connection";
-import { baseAt, type Base } from "~/lib/drafts/outbox";
+import { baseAt, type Base } from "~/lib/drafts/edits";
+import { isLocalId, withIds } from "~/lib/drafts/names";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { holdReload } from "~/lib/reload";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
-import { withShownTasks } from "~/lib/editor/task-refs";
+import { withShownTasks, withWaiting } from "~/lib/editor/task-refs";
 import { focusStart, isOnFirstLine } from "~/lib/editor/first-line";
 import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import {
@@ -58,10 +59,11 @@ import { SlashMenu, createSlashMenu } from "./SlashMenu";
 import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
 import { useOpeningCursor } from "./use-opening-cursor";
-import { useTaskSync } from "./use-task-sync";
+import { NEW_IDS, useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
+import { useNewIds, whenNamed } from "../drafts/new-ids";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { SaveState } from "../layout/save-state";
@@ -74,7 +76,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import type { NoteArrival } from "../notes/note-arrival";
-import { useTrashNote } from "../notes/trash";
+import { useNoteTrash } from "../notes/trash";
 import { TrashedNotice } from "../notes/TrashedNotice";
 import { TrashNoteItem } from "../notes/TrashNoteItem";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
@@ -100,21 +102,25 @@ interface NoteEditorProps {
 type Body = FunctionReturnType<typeof api.notes.getBody>;
 
 export function NoteEditor({ noteId, arrival = "opened", onOpenNote }: NoteEditorProps): ReactElement {
-  const { value: note, isFromDevice: isOldNote } = useQueryResult(api.notes.get, { noteId, withTrashed: true });
+  const { value: note, isFromDevice: isOldNote, isAwaited } = useQueryResult(api.notes.get, { noteId, withTrashed: true });
   const { value: body, isFromDevice: isOldBody } = useQueryResult(api.notes.getBody, { noteId });
+
+  const { keyOf } = useNewIds();
 
   if (note === undefined || body === undefined) {
     return <p className="text-muted"><LoadingText /></p>;
   }
   // Keyed so that moving to another 노트 starts a fresh editor —
   // the previous one flushes on unmount and cannot save into the new 노트.
-  // So does the 휴지통, on the way in and out.
+  // So does the 휴지통, on the way in and out. A new 노트 getting its real id
+  // is the same one still.
   return (
     <LoadedNoteEditor
-      key={`${note._id} ${note.deletedAt}`}
+      key={`${keyOf(note._id)} ${note.deletedAt !== undefined}`}
       note={note}
       body={body}
       isLive={!isOldNote && !isOldBody}
+      isAwaited={isAwaited}
       arrival={arrival}
       onOpenNote={onOpenNote}
     />
@@ -134,6 +140,7 @@ function LoadedNoteEditor({
   note,
   body,
   isLive,
+  isAwaited,
   arrival,
   onOpenNote,
 }: {
@@ -141,6 +148,8 @@ function LoadedNoteEditor({
   body: Body;
   /** `note` and `body` are the server's, not what this device kept. */
   isLive: boolean;
+  /** As `useQueryResult` says of `note`. */
+  isAwaited: boolean;
   arrival: NoteArrival;
   onOpenNote: NoteEditorProps["onOpenNote"];
 }): ReactElement {
@@ -149,8 +158,8 @@ function LoadedNoteEditor({
   const isTrashed = deletedAt !== undefined;
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
-  // A new checkbox's 태스크 is made once its 노트 is saved. Made before, it would
-  // be made again from the 충돌 사본, should the 노트 turn out to be changed.
+  // What is on its way may have a checkbox with no 태스크. Made one before that
+  // is saved, it would be made another from the 충돌 사본, should there be one.
   const isBodyOnItsWay = useOutbox((outbox) => outbox.isBodyOnItsWay(note._id));
   // What has to wait. It only ever goes on to the next.
   const [waiting, setWaiting] = useState<"edits" | "newTasks" | "none">(() =>
@@ -160,17 +169,18 @@ function LoadedNoteEditor({
   const canCreate = waiting === "none";
   const { isOffline } = useConnection();
   const [hasPressedLocked, setHasPressedLocked] = useState(false);
-  const lock = useEditLock(!canCreate);
+  const lock = useEditLock(!canCreate || isLocalId(note._id));
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const noteExport = useNoteExport();
   const [exportFailed, setExportFailed] = useState(false);
-  const trash = useTrashNote();
-  const [trashFailed, setTrashFailed] = useState(false);
+  const { trash } = useNoteTrash();
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
-  const title = useNoteTitle(note, titleRef);
-  // The 휴지통 takes no edit: one still unsent goes into a 충돌 사본.
-  const unsentBody = () => (isTrashed ? undefined : outbox.body(note._id));
+  const title = useNoteTitle(note, titleRef, isAwaited);
+  // One moved to the 휴지통 elsewhere takes no edit: one still unsent goes into
+  // a 충돌 사본. One moved there here has it before it goes.
+  const isGoing = useOutbox((outbox) => outbox.unsent().trashes.has(outbox.idOf(note._id)));
+  const unsentBody = () => (isTrashed && !isGoing ? undefined : outbox.body(note._id));
   const [unsent] = useState(unsentBody);
   // What this editor's content descends from. Edits on one base that end up
   // refused all go into one 충돌 사본, so its key changes only with the base.
@@ -200,7 +210,8 @@ function LoadedNoteEditor({
           const { storageId } = (await sent.json()) as { storageId?: unknown };
           if (typeof storageId !== "string") throw new Error("upload answered no storageId");
           return await createAttachment({
-            noteId: note._id,
+            // One made just now is a moment ahead of the server.
+            noteId: await whenNamed(outbox, note._id),
             storageId: storageId as Id<"_storage">,
             fileName: file.name,
             mimeType,
@@ -226,7 +237,7 @@ function LoadedNoteEditor({
   const imeEnterHeld = useRef(false);
   const editor = useEditor({
     extensions,
-    content: JSON.parse(unsent?.doc ?? body.doc),
+    content: withWaiting(JSON.parse(unsent?.doc ?? body.doc)),
     editable: !isLocked,
     // SPA shell is prerendered (vite.config.ts); the editor only exists in the browser.
     immediatelyRender: false,
@@ -256,14 +267,14 @@ function LoadedNoteEditor({
       trackLinks(editor.state.doc);
       if (lastKey.current === null || transaction.getMeta(LINK_NAME_SYNC)) return;
       const key = bodyKey(editor);
-      if (transaction.getMeta(ADOPTED_DOC)) lastKey.current = key;
+      if (transaction.getMeta(ADOPTED_DOC) || transaction.getMeta(NEW_IDS)) lastKey.current = key;
       if (key === lastKey.current) return;
       lastKey.current = key;
       if (!isLocked) outbox.changeBody(note._id, latestTitle.current, storedDoc(editor), base.current);
     },
   });
 
-  const hasLiveTasks = useTaskSync(editor, note._id, { isLocked, canCreate });
+  const hasLiveTasks = useTaskSync(editor, { noteId: note._id, date: note.dailyNoteDate }, { isLocked, canCreate });
 
   useEffect(
     () =>
@@ -294,7 +305,8 @@ function LoadedNoteEditor({
     // again as placeholders: the body carries only their ids.
     const take = (doc: string, from: Base) => {
       base.current = from;
-      adoptDoc(editor, withShownTasks(JSON.parse(doc), editor.getJSON() as DocNode));
+      const shown = JSON.parse(withIds(JSON.stringify(editor.getJSON()), outbox.idOf)) as DocNode;
+      adoptDoc(editor, withShownTasks(withWaiting(JSON.parse(doc)), shown));
     };
     const adopt = () => {
       if (editor.isDestroyed || editor.view.composing) return;
@@ -372,15 +384,10 @@ function LoadedNoteEditor({
     }
   };
 
-  const moveToTrash = () => {
-    setTrashFailed(false);
-    trash(note._id).catch(() => setTrashFailed(true));
-  };
-
   return (
     <article className="flex flex-col gap-[16px]">
       {deletedAt !== undefined && (
-        <TrashedNotice noteId={note._id} isDailyNote={note.isDailyNote} deletedAt={deletedAt} isOld={!isLive} />
+        <TrashedNotice note={note} deletedAt={deletedAt} isOld={!isLive} />
       )}
       <header className="mb-[12px]">
         <div className="flex items-center gap-[12px]">
@@ -418,7 +425,7 @@ function LoadedNoteEditor({
                   마크다운으로 내보내기
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <TrashNoteItem onClick={moveToTrash} />
+                <TrashNoteItem onClick={() => trash({ ...note, title: title.current })} />
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -448,11 +455,6 @@ function LoadedNoteEditor({
       {exportFailed && (
         <p role="alert" className="text-sm text-danger">
           노트를 내보내지 못했습니다. 연결을 확인한 뒤 다시 해 주세요.
-        </p>
-      )}
-      {trashFailed && (
-        <p role="alert" className="text-sm text-danger">
-          노트를 휴지통으로 옮기지 못했습니다. 연결을 확인한 뒤 다시 해 주세요.
         </p>
       )}
       <NoteLinksContext.Provider value={links}>

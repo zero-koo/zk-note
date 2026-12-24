@@ -9,9 +9,11 @@ import type { DetailResult, TaskResult } from "../../../../convex/appliedEdits";
 import { clashWith, isNoChange, type TaskChange } from "../../../../convex/taskChange";
 import type { Criterion } from "../../../../convex/criterion";
 import type { Status } from "../../../../convex/taskStatus";
-import { baseAt, FORGET_MS, openOutbox, RETRY_MS, type Outbox, type SeenTask, type SendEdit } from "../outbox";
+import { baseAt, type SeenTask } from "../edits";
+import { FORGET_MS, openOutbox, RETRY_MS, type Outbox, type SendEdit } from "../outbox";
 import { memoryDraftStorage } from "../storage";
 import { withChange } from "../task-change";
+import { UNANSWERING } from "./unanswering";
 
 const TASK = "t1" as Id<"tasks">;
 const SEEN: SeenTask = { title: "장보기", status: "todo", isInTrash: false };
@@ -78,7 +80,8 @@ async function open(): Promise<Outbox> {
 }
 const never = () => new Promise<never>(() => {});
 const answering = (): SendEdit => ({
-  ...{ body: never, title: never, onCopied },
+  ...UNANSWERING,
+  onCopied,
   task: async (edit) => server.change(edit),
   detail: async (edit) => server.detail(edit),
 });
@@ -131,7 +134,7 @@ describe("a 태스크 edited offline", () => {
     const first = await open();
     changeAll(first);
     const again = await restart(first);
-    expect(again.taskChanges()).toEqual(first.taskChanges());
+    expect(again.unsent().taskChanges).toEqual(first.unsent().taskChanges);
     expect(again.details().get(TASK)?.doc).toBe("마트에서");
     expect(again.count()).toBe(7);
 
@@ -170,7 +173,7 @@ describe("a 태스크 edited offline", () => {
     change(outbox, { kind: "status", from: "in_progress", to: "done" });
     change(outbox, { kind: "title", from: "장보기", to: "잘못" });
     change(outbox, { kind: "title", from: "잘못", to: "장보기" });
-    expect(outbox.taskChanges().map(({ change }) => change)).toEqual([{ kind: "status", from: "todo", to: "done" }]);
+    expect(outbox.unsent().taskChanges.map(({ change }) => change)).toEqual([{ kind: "status", from: "todo", to: "done" }]);
   });
 
   it("changed back is gone at once, and does not return when the app closes", async () => {
@@ -217,7 +220,7 @@ describe("a value given elsewhere first", () => {
   it("stays, and the other waits for the 사용자 across restarts", async () => {
     const outbox = await clash();
     expect(server.task?.dueDate).toBe("2026-12-31");
-    expect(outbox.taskChanges()).toEqual([]);
+    expect(outbox.unsent().taskChanges).toEqual([]);
     const again = await restart(outbox);
     again.connect(answering());
     await passes();
@@ -350,7 +353,7 @@ describe("완료 조건 changed on two devices", () => {
     change(outbox, { kind: "criterionMove", id: "c1", beforeId: null });
     change(outbox, { kind: "criterionMove", id: "c2", beforeId: null });
     change(outbox, { kind: "criterionMove", id: "c1", beforeId: "c3" });
-    const shown = outbox.taskChanges().reduce((task, edit) => withChange(task, edit.change), server.task!);
+    const shown = outbox.unsent().taskChanges.reduce((task, edit) => withChange(task, edit.change), server.task!);
     expect(shown.criteria.map(({ id }) => id)).toEqual(["c1", "c3", "c2"]);
     outbox.connect(answering());
     await passes();

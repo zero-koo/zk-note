@@ -44,6 +44,7 @@ import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
 import {
   BODY_MAX_BYTES,
   EMPTY_DOC,
+  FIRST_VERSION,
   type DocNode,
   type LinkContext,
   docBytes,
@@ -139,9 +140,6 @@ export async function createNote(
   await insertEmptyBody(ctx, noteId);
   return noteId;
 }
-
-/** The version of the empty body a new 노트 starts with. */
-export const FIRST_VERSION = 1;
 
 /** The body every new 노트 starts with, 데일리 노트 included. */
 export async function insertEmptyBody(

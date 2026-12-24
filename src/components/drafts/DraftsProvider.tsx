@@ -19,16 +19,19 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation } from "convex/react";
+import type { FunctionReference } from "convex/server";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { usePlatform } from "~/lib/platform";
 import { openDrafts, type Drafts } from "~/lib/drafts/drafts";
-import type { CopyReason, DetailEdit, Outbox, SendEdit } from "~/lib/drafts/outbox";
+import type { DetailEdit } from "~/lib/drafts/edits";
+import type { CopyReason, Outbox, SendEdit } from "~/lib/drafts/outbox";
 import { overlayOf } from "~/lib/drafts/overlay";
 import { refusingDraftStorage } from "~/lib/drafts/storage";
 import { useConnection } from "~/lib/connection";
-import { OverlayContext, useQuery } from "~/lib/query-cache";
+import { OverlayContext, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
+import { keepStorage } from "~/lib/keep-storage";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { LoadingText } from "../layout/LoadingText";
 
@@ -57,7 +60,7 @@ export function useOutbox<T>(select: (outbox: Outbox) => T): T {
 export function useUnsentDetails(): [ReadonlyMap<string, DetailEdit>, (taskId: string) => DetailEdit | undefined] {
   const { outbox } = useDrafts();
   const rendered = useOutbox((outbox) => outbox.details());
-  return [rendered, (taskId) => outbox.details().get(taskId) ?? rendered.get(taskId)];
+  return [rendered, (taskId) => outbox.details().get(outbox.idOf(taskId)) ?? rendered.get(taskId)];
 }
 
 function useSendEdit(): Omit<SendEdit, "onCopied"> {
@@ -65,6 +68,12 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const applyTitle = useMutation(api.notes.applyTitle);
   const applyTask = useMutation(api.taskEdits.apply);
   const applyDetail = useMutation(api.taskEdits.applyDetail);
+  const createNote = useMutation(api.notes.applyCreate);
+  const openDay = useMutation(api.dailyNotes.open);
+  const createTask = useMutation(api.taskEdits.applyCreate);
+  const moveNote = useMutation(api.notes.applyMove);
+  const trashNote = useMutation(api.notes.applyTrash);
+  const trashTask = useMutation(api.taskEdits.applyTrash);
   return {
     body: ({ key, noteId, title, base, doc }) =>
       applyBody({ key, noteId, title, baseVersion: base.version, saveKey: base.saveKey, doc }),
@@ -72,6 +81,15 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
     task: ({ key, taskId, change }) => applyTask({ key, taskId, change }),
     detail: ({ key, taskId, seen, base, doc }) =>
       applyDetail({ key, taskId, title: seen.title, baseVersion: base.version, saveKey: base.saveKey, detail: doc }),
+    newNote: ({ key, title, folderId }) => createNote({ key, title, folderId: folderId ?? undefined }),
+    newDay: ({ date }) => openDay({ date, leaveInTrash: true }),
+    newTask: ({ key, task: { linkedDate: _, project, parent, ...task } }) =>
+      createTask({ key, ...task, projectId: project?.id, parentId: parent?.id }),
+    move: ({ key, noteId, from, to }) => moveNote({ key, noteId, from: from?.id ?? null, to: to?.id ?? null }),
+    trash: (edit) =>
+      edit.kind === "noteTrash"
+        ? trashNote({ key: edit.key, noteId: edit.noteId, to: edit.to })
+        : trashTask({ key: edit.key, taskId: edit.taskId, to: edit.to }),
   };
 }
 
@@ -151,9 +169,19 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
 
 /** Lays the unsent edits over every query read inside. */
 export function WithUnsentEdits({ children }: { children: ReactNode }): ReactElement {
-  const titles = useOutbox((outbox) => outbox.titles());
-  const taskChanges = useOutbox((outbox) => outbox.taskChanges());
-  const overlay = useMemo(() => overlayOf({ titles, taskChanges }), [titles, taskChanges]);
+  const unsent = useOutbox((outbox) => outbox.unsent());
+  const overlay = useMemo(() => overlayOf(unsent), [unsent]);
+  // To open again without the server, like all that was once on screen.
+  useWarmed(
+    [...useOutbox((outbox) => outbox.landed())].flatMap(([id, table]): [FunctionReference<"query">, object][] =>
+      table === "tasks"
+        ? [[api.tasks.get, { taskId: id }]]
+        : [
+            [api.notes.get, { noteId: id, withTrashed: true }],
+            [api.notes.getBody, { noteId: id }],
+          ],
+    ),
+  );
   return <OverlayContext value={overlay}>{children}</OverlayContext>;
 }
 
@@ -162,6 +190,12 @@ function UnsentNotice(): ReactElement {
   const { outbox } = useDrafts();
   const { isOffline } = useConnection();
   const count = useOutbox((outbox) => outbox.count());
+  useLeaveRoom(useOutbox((outbox) => outbox.size()));
+  // What was opened comes back from the server. This would not.
+  const isOnlyHere = isOffline && count > 0;
+  useEffect(() => {
+    if (isOnlyHere) keepStorage({ mayAsk: false });
+  }, [isOnlyHere]);
   const hasFailedToKeep = useOutbox((outbox) => outbox.hasFailedToKeep());
 
   // Edits on this device go out the next time the app opens here. Closing is
@@ -177,7 +211,7 @@ function UnsentNotice(): ReactElement {
 
   return (
     <>
-      {isOffline && count > 0 && (
+      {isOnlyHere && (
         <NoticeLine>보내지 못한 편집 {count}개가 이 기기에 있습니다. 연결되면 보냅니다.</NoticeLine>
       )}
       {hasFailedToKeep && (

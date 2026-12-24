@@ -1,0 +1,175 @@
+/**
+ * What an edit on its way to the server is (ADR-0026), what became of it, and
+ * how two of them stand to each other. outbox.ts keeps and sends them.
+ */
+
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import type { MoveResult, TaskMade } from "../../../convex/appliedEdits";
+import { isNoChange, type TaskChange } from "../../../convex/taskChange";
+import type { Status, TaskKind } from "../../../convex/taskStatus";
+import { localIdsIn, withIds } from "./names";
+import { isMadeOn, joined, type KeptValue } from "./task-change";
+
+/** The body version an edit was made on, and the key of the run of edits made on it. */
+export interface Base {
+  version: number;
+  saveKey: string;
+}
+export const baseAt = (version: number): Base => ({ version, saveKey: crypto.randomUUID() });
+
+/** `title` names the copy, should the 노트 be gone. */
+export type BodyEdit = { kind: "body"; noteId: Id<"notes">; title: string; base: Base; doc: string };
+/** `from` is null in one kept by an app that did not note it. */
+export type TitleEdit = { kind: "title"; noteId: Id<"notes">; from: string | null; to: string };
+
+/** The 태스크 as it was shown when it was edited, to show and tell of the edit by. */
+export interface SeenTask {
+  title: string;
+  /** Null in one kept by an app that did not note it. */
+  status: Status | null;
+  isInTrash: boolean;
+}
+export type ValueEdit = { kind: "task"; taskId: Id<"tasks">; seen: SeenTask; change: TaskChange };
+export type DetailEdit = { kind: "detail"; taskId: Id<"tasks">; seen: SeenTask; base: Base; doc: string };
+
+/** These three make what their id, a local one, stands for. `at` is when the 사용자 did. */
+export type NewNote = { kind: "newNote"; noteId: Id<"notes">; title: string; folderId: Id<"folders"> | null; at: number };
+/** The 데일리 노트 of `date`. The server may have one already, and then gives that. */
+export type NewDay = { kind: "newDay"; noteId: Id<"notes">; date: string; at: number };
+export type NewTask = { kind: "newTask"; taskId: Id<"tasks">; task: NewTaskValues; at: number };
+export interface NewTaskValues {
+  title: string;
+  status?: Status;
+  detail?: string;
+  dueDate?: string;
+  kind?: TaskKind;
+  project?: { id: Id<"projects">; name: string };
+  /** The 상위 태스크, as it was shown. */
+  parent?: { id: Id<"tasks">; title: string; status: Status };
+  linkedNoteId?: Id<"notes">;
+  /** Of the 데일리 노트 it is made in. The server goes by the 노트. */
+  linkedDate?: string;
+}
+export type NewEdit = NewNote | NewDay | NewTask;
+
+/** Where a 노트 is filed. Null is root. */
+export type Place = { id: Id<"folders">; name: string } | null;
+export type MoveEdit = { kind: "move"; noteId: Id<"notes">; title: string; from: Place; to: Place };
+
+/** A 노트 and a 태스크 as the lists they leave and join show them. */
+export type TrashedNote = Pick<Doc<"notes">, "_id" | "title" | "isDailyNote" | "dailyNoteDate" | "folderId">;
+export type TrashedTask = Doc<"tasks">;
+/** To the 휴지통, at the time `at`, or (`to` is false) back from it. */
+export type NoteTrash = { kind: "noteTrash"; noteId: Id<"notes">; note: TrashedNote; to: boolean; at: number };
+export type TaskTrash = { kind: "taskTrash"; taskId: Id<"tasks">; task: TrashedTask; to: boolean; at: number };
+export type TrashEdit = NoteTrash | TaskTrash;
+
+export type NoteEdit = BodyEdit | TitleEdit | NewNote | NewDay | MoveEdit | NoteTrash;
+export type TaskEdit = ValueEdit | DetailEdit | NewTask | TaskTrash;
+export type Edit = NoteEdit | TaskEdit;
+
+/** Why an edit needs the 사용자: until then it stays here. */
+export type Trouble =
+  | { kind: "tooLarge" }
+  /** The server failed on it, and on every retry. */
+  | { kind: "failed" }
+  /** The 노트 was given `title` elsewhere first. */
+  | { kind: "titleKept"; title: string }
+  /** The 노트 it is of was deleted for good elsewhere. */
+  | { kind: "noteGone" }
+  /** The 노트 was moved to `folder` elsewhere first. */
+  | { kind: "moveKept"; folder: Place }
+  /** The 폴더 the 노트 was to go to was deleted elsewhere. */
+  | { kind: "folderGone" }
+  /** The 태스크 was given `value` elsewhere first. */
+  | { kind: "taskKept"; value: KeptValue }
+  /** The 태스크 was deleted for good elsewhere. */
+  | { kind: "taskGone" }
+  /** The 태스크 has the edit, but was moved to the 휴지통 elsewhere. */
+  | { kind: "inTrash" }
+  /** It was made, without what is no longer there to make it in or under. */
+  | { kind: "madeWithout"; without: Without[] };
+export type Without = "folder" | TaskMade["without"][number];
+/** The server's word on an edit, which lasts across restarts. The other troubles are tried again. */
+export type Answered = Exclude<Trouble, { kind: "tooLarge" | "failed" }>;
+
+export const placeOf = (folder: Extract<MoveResult, { status: "kept" }>["folder"]): Place =>
+  folder && { id: folder._id, name: folder.name };
+
+export const isMaking = (edit: Edit): edit is NewEdit =>
+  edit.kind === "newNote" || edit.kind === "newDay" || edit.kind === "newTask";
+const isTrashing = (edit: Edit): edit is TrashEdit => edit.kind === "noteTrash" || edit.kind === "taskTrash";
+export const isOfNote = (edit: Edit): edit is NoteEdit => "noteId" in edit;
+/** The 노트 or 태스크 an edit is of. */
+export const subjectOf = (edit: Edit): string => (isOfNote(edit) ? edit.noteId : edit.taskId);
+
+/** What an edit is of: the one text or value it changes. */
+export function slotOf(edit: Edit): string {
+  if (edit.kind !== "task") return `${edit.kind} ${subjectOf(edit)}`;
+  const { change } = edit;
+  return `task ${edit.taskId} ${change.kind}${"id" in change ? ` ${change.id}` : ""}`;
+}
+
+/** What the edits sent in the order made share. The order of a list depends on what is in it. */
+const laneOf = (edit: Edit) =>
+  edit.kind === "task" && "id" in edit.change ? `criteria ${edit.taskId}` : slotOf(edit);
+
+/**
+ * Whether `next` must wait until `edit`, made before it, is answered. What was
+ * written before a 노트 went to the 휴지통 goes with it: arriving after, it
+ * would go into a 충돌 사본.
+ */
+export const mustFollow = (next: Edit, edit: Edit): boolean =>
+  laneOf(next) === laneOf(edit) || ((isTrashing(next) || isTrashing(edit)) && subjectOf(next) === subjectOf(edit));
+
+/** Whether `next` goes on from `edit`, so that it can stand for both. */
+export function isSameRun(next: Edit, edit: Edit): boolean {
+  if (slotOf(next) !== slotOf(edit)) return false;
+  if (next.kind === "task" && edit.kind === "task") return isMadeOn(next.change, edit.change);
+  if (next.kind === "move" && edit.kind === "move") return next.from?.id === edit.to?.id;
+  return !("base" in next && "base" in edit) || next.base.saveKey === edit.base.saveKey;
+}
+
+/** `next`, which goes on from `edit`, made to stand for both. Null when the two together change nothing. */
+export function mergedInto<E extends Edit>(next: E, edit: Edit): E | null {
+  if (next.kind === "title" && edit.kind === "title") return { ...next, from: edit.from };
+  if (next.kind === "move" && edit.kind === "move") {
+    return edit.from?.id === next.to?.id ? null : { ...next, from: edit.from };
+  }
+  if (next.kind === "task" && edit.kind === "task") {
+    const change = joined(edit.change, next.change);
+    return isNoChange(change) ? null : { ...next, change };
+  }
+  // There and back again.
+  if (isTrashing(next) && isTrashing(edit)) return next.to === edit.to ? next : null;
+  return next;
+}
+
+const localIds = new WeakMap<Edit, string[]>();
+/** The local ids an edit points at. Not the one it makes. */
+export function pointsAt(edit: Edit): string[] {
+  const known = localIds.get(edit);
+  if (known) return known;
+  const own = isMaking(edit) ? subjectOf(edit) : null;
+  const found = localIdsIn(JSON.stringify(edit)).filter((id) => id !== own);
+  localIds.set(edit, found);
+  return found;
+}
+
+/**
+ * `edit` with each local id it points at replaced by what `idOf` says it goes
+ * by. Where that is nothing, a link or a checkbox stands alone, and a new
+ * 태스크 is made without.
+ */
+export function renamed<E extends Edit>(edit: E, idOf: (localId: string) => string | null): E {
+  if (pointsAt(edit).length === 0) return edit;
+  // A document is kept as text, inside which ids are quoted anew.
+  const text = (value: unknown) => (typeof value === "string" ? withIds(value, idOf) : value);
+  const own = isMaking(edit) ? subjectOf(edit) : null;
+  const next = JSON.parse(withIds(JSON.stringify(edit), (id) => (id === own ? id : idOf(id)))) as E;
+  if ("doc" in next) return { ...next, doc: text(next.doc) };
+  if (next.kind !== "newTask") return next;
+  const parent = next.task.parent?.id ? next.task.parent : undefined;
+  const values = Object.entries({ ...next.task, parent, detail: text(next.task.detail) });
+  return { ...next, task: Object.fromEntries(values.filter(([, value]) => value !== null && value !== undefined)) };
+}

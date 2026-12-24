@@ -21,9 +21,10 @@ export const TaskNode = TaskItem.extend({
         renderHTML: (attrs: Record<string, unknown>) =>
           attrs.taskId ? { "data-task-id": String(attrs.taskId) } : {},
       },
-      // Marks an item whose 태스크 is being created, so the id can be put on
-      // the right item when the answer arrives. Never saved.
-      pendingKey: { default: null, keepOnSplit: false, rendered: false },
+      // Marks an item stored without a 태스크, by an app that closed or is
+      // from before it could be made at once. Whether it still has none is
+      // the server's to say (`useTaskSync`). Never saved.
+      waits: { default: false, keepOnSplit: false, rendered: false },
       // False until the checkbox shows its 태스크. A stored 노트 holds only
       // the id (ADR-0014), so every checkbox opens unfilled and is drawn as
       // a placeholder until the 태스크 is looked up. Never saved, and not

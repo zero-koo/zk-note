@@ -79,9 +79,9 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
   const itemsKey = items.map((item) => item.block).join();
   useEffect(() => setActive(0), [itemsKey]);
 
-  // Before the server has accepted the session these two could only fail (ADR-0026).
+  // Before the server has accepted the session it could only fail (ADR-0026).
   const { isConfirmed } = useConnection();
-  const isLocked = ({ block }: SlashItem) => !isConfirmed && (block === "dailyLink" || block === "attachment");
+  const isLocked = ({ block }: SlashItem) => !isConfirmed && block === "attachment";
 
   const choose = ({ editor, range }: SlashSession, item: SlashItem) => {
     if (isLocked(item)) return;
@@ -93,9 +93,9 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
       case "dailyLink": {
         editor.chain().focus().deleteRange(range).run();
         const date = localDate(new Date());
-        // Today's 데일리 노트 is made first if it has none, which waits for the
-        // backend (until reconnecting, offline). Edits made meanwhile move
-        // the spot the link goes to along with the text around it.
+        // Today's 데일리 노트 is made first if it has none, which may wait for the
+        // backend a moment. Edits made meanwhile move the spot the link goes
+        // to along with the text around it.
         let at = editor.state.selection.from;
         const follow = ({ transaction }: { transaction: Transaction }) => {
           at = transaction.mapping.map(at);
