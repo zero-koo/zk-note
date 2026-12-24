@@ -53,7 +53,7 @@ export function SelectionMenu({ editor }: { editor: Editor | null }): ReactEleme
   const buttons = <Buttons editor={editor} picked={picked} menu={menu} />;
   if (isTouch) {
     return (
-      <TouchBar editor={editor} className="mx-auto max-w-[420px]">
+      <TouchBar editor={editor} leastWidth={360} className="mx-auto max-w-[420px]">
         {buttons}
         <div className="border-t">
           <BlockButtons editor={editor} />

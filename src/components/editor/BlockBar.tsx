@@ -26,7 +26,7 @@ export function BlockBar({ editor }: { editor: Editor }): ReactElement | null {
   });
   if (!isWriting) return null;
   return (
-    <TouchBar editor={editor} className="ml-auto w-fit">
+    <TouchBar editor={editor} leastWidth={160} className="ml-auto w-fit">
       <BlockButtons editor={editor} />
     </TouchBar>
   );

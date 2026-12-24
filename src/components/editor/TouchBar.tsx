@@ -1,4 +1,4 @@
-/** A bar for fingers at the foot of the screen, over the on-screen keyboard or the 하단 탭. It keeps the cursor in sight. */
+/** A bar for fingers at the foot of the screen, over the on-screen keyboard or the 하단 탭, clear of the sidebar and the 대화. It keeps the cursor in sight. */
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -8,10 +8,13 @@ import { scrollerOf } from "../layout/scroller";
 
 export function TouchBar({
   editor,
+  leastWidth,
   className,
   children,
 }: {
   editor: Editor;
+  /** Under this, the screen has no room for it beside the 대화, and it goes over both. */
+  leastWidth: number;
   /** How wide it is, and where across the screen. */
   className: string;
   children: ReactNode;
@@ -19,11 +22,21 @@ export function TouchBar({
   const bar = useRef<HTMLDivElement>(null);
   const keyboard = useKeyboardHeight();
   const [height, setHeight] = useState(0);
+  const [{ left, right }, setAcross] = useState({ left: 0, right: 0 });
   useLayoutEffect(() => {
-    const sizes = new ResizeObserver(() => setHeight(bar.current!.offsetHeight));
+    const scroller = scrollerOf(editor.view.dom) ?? document.documentElement;
+    const measure = () => {
+      setHeight(bar.current!.offsetHeight);
+      const screen = scroller.getBoundingClientRect();
+      const isRoomy = screen.width >= leastWidth;
+      setAcross({ left: isRoomy ? screen.left : 0, right: isRoomy ? window.innerWidth - screen.right : 0 });
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
     sizes.observe(bar.current!);
+    sizes.observe(scroller);
     return () => sizes.disconnect();
-  }, []);
+  }, [editor, leastWidth]);
 
   useLayoutEffect(() => {
     const scroller = scrollerOf(editor.view.dom) ?? document.documentElement;
@@ -50,8 +63,8 @@ export function TouchBar({
     <div
       ref={bar}
       data-slot="touch-bar"
-      style={{ "--keyboard": `${keyboard}px` } as CSSProperties}
-      className={`fixed inset-x-[2px] bottom-[calc(max(var(--keyboard),env(safe-area-inset-bottom))+8px)] z-50 rounded-lg border border-border-strong bg-surface text-foreground shadow-popover mobile:bottom-[calc(max(var(--keyboard),var(--tabbar-height)+env(safe-area-inset-bottom))+8px)] ${className}`}
+      style={{ "--keyboard": `${keyboard}px`, left: left + 2, right: right + 2 } as CSSProperties}
+      className={`fixed bottom-[calc(max(var(--keyboard),env(safe-area-inset-bottom))+8px)] z-50 rounded-lg border border-border-strong bg-surface text-foreground shadow-popover mobile:bottom-[calc(max(var(--keyboard),var(--tabbar-height)+env(safe-area-inset-bottom))+8px)] ${className}`}
     >
       {children}
     </div>,
