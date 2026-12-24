@@ -56,6 +56,7 @@ import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { SlashMenu, createSlashMenu } from "./SlashMenu";
 import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
+import { useOpeningCursor } from "./use-opening-cursor";
 import { useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { lockTasks, TaskStatus } from "~/lib/editor/task-status";
@@ -70,6 +71,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import type { NoteArrival } from "../notes/note-arrival";
 import { useTrashNote } from "../notes/trash";
 import { TrashedNotice } from "../notes/TrashedNotice";
 import { TrashNoteItem } from "../notes/TrashNoteItem";
@@ -86,13 +88,15 @@ type EditorDoc = Parameters<typeof linkedNoteIds>[0];
 
 interface NoteEditorProps {
   noteId: Id<"notes">;
+  /** Decides whether it opens with a cursor in it. */
+  arrival?: NoteArrival;
   /** Follow a 노트 link. The screen decides what opening a 노트 means. */
   onOpenNote: (noteId: Id<"notes">) => void;
 }
 
 type Body = FunctionReturnType<typeof api.notes.getBody>;
 
-export function NoteEditor({ noteId, onOpenNote }: NoteEditorProps): ReactElement {
+export function NoteEditor({ noteId, arrival = "opened", onOpenNote }: NoteEditorProps): ReactElement {
   const { value: note, isFromDevice: isOldNote } = useQueryResult(api.notes.get, { noteId, withTrashed: true });
   const { value: body, isFromDevice: isOldBody } = useQueryResult(api.notes.getBody, { noteId });
 
@@ -108,6 +112,7 @@ export function NoteEditor({ noteId, onOpenNote }: NoteEditorProps): ReactElemen
       note={note}
       body={body}
       isLive={!isOldNote && !isOldBody}
+      arrival={arrival}
       onOpenNote={onOpenNote}
     />
   );
@@ -136,12 +141,14 @@ function LoadedNoteEditor({
   note,
   body,
   isLive,
+  arrival,
   onOpenNote,
 }: {
   note: Doc<"notes">;
   body: Body;
   /** `note` and `body` are the server's, not what this device kept. */
   isLive: boolean;
+  arrival: NoteArrival;
   onOpenNote: NoteEditorProps["onOpenNote"];
 }): ReactElement {
   const { notes: outbox } = useDrafts();
@@ -334,6 +341,8 @@ function LoadedNoteEditor({
     setLocked("none");
     setHasPressedLocked(false);
   });
+
+  useOpeningCursor({ editor, isLocked, isDailyNote: note.isDailyNote, title: title.current, titleRef, arrival });
 
   const targets = useQuery(
     api.notes.linkTargets,

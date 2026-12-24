@@ -1,11 +1,13 @@
 /**
  * The body's side of moving between a 노트's title and its body with the
- * keyboard (zk-note#27).
+ * keyboard (zk-note#27), and of opening with the cursor in it (zk-note#43).
  */
 
 import { GapCursor } from "@tiptap/pm/gapcursor";
 import { NodeSelection, Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { exitSuggestion, SuggestionPluginKey } from "@tiptap/suggestion";
+import { SLASH_MENU_KEY } from "./slash-menu";
 
 export function focusStart(view: EditorView): void {
   const start = Selection.atStart(view.state.doc);
@@ -13,6 +15,16 @@ export function focusStart(view: EditorView): void {
   const cursor = start instanceof NodeSelection ? new GapCursor(start.$from) : start;
   view.dispatch(view.state.tr.setSelection(cursor).scrollIntoView());
   view.focus();
+}
+
+/** Puts the cursor on the last line, at its end, leaving the page where it is scrolled to. */
+export function focusEnd(view: EditorView): void {
+  view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
+  view.focus();
+  // A body left ending in `/…` or `[[…` would open that menu, though nothing was typed.
+  for (const key of [SLASH_MENU_KEY, SuggestionPluginKey]) {
+    if (key.getState(view.state)?.active) exitSuggestion(view, key);
+  }
 }
 
 /** Whether the cursor is on the top line of the block the body starts with. In a 표 that is its first cell. */
