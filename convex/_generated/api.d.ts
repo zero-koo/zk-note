@@ -39,6 +39,7 @@ import type * as noteLines from "../noteLines.js";
 import type * as noteTools from "../noteTools.js";
 import type * as notes from "../notes.js";
 import type * as owner from "../owner.js";
+import type * as projectColors from "../projectColors.js";
 import type * as projects from "../projects.js";
 import type * as search from "../search.js";
 import type * as searchTerms from "../searchTerms.js";
@@ -89,6 +90,7 @@ declare const fullApi: ApiFromModules<{
   noteTools: typeof noteTools;
   notes: typeof notes;
   owner: typeof owner;
+  projectColors: typeof projectColors;
   projects: typeof projects;
   search: typeof search;
   searchTerms: typeof searchTerms;

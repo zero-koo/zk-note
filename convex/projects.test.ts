@@ -77,6 +77,7 @@ describe("projects.overview", () => {
     for (const change of [
       asMe.mutation(api.projects.rename, { projectId: theirs, name: "내 것" }),
       asMe.mutation(api.projects.setArchived, { projectId: theirs, archived: true }),
+      asMe.mutation(api.projects.setColor, { projectId: theirs, color: "red" }),
       asMe.mutation(api.projects.remove, { projectId: theirs }),
     ]) {
       await expect(change).rejects.toThrow(/not owned/);
@@ -109,6 +110,20 @@ describe("projects.get", () => {
     const shown = (await asMe.query(api.projects.get, { projectId: zk }))?.rows.map((r) => r.task._id);
     expect(shown).toEqual([second, child, nested]);
     expect(listed.map((task) => task._id).sort()).toEqual([...shown!].sort());
+  });
+});
+
+describe("projects.setColor", () => {
+  it("gives a color, changes it, and takes it away", async () => {
+    const { asMe, zk } = await withTickets();
+    const color = async () => (await asMe.query(api.projects.list, {}))[0].color;
+    expect(await color()).toBeUndefined();
+    for (const next of ["teal", "red"] as const) {
+      await asMe.mutation(api.projects.setColor, { projectId: zk, color: next });
+      expect(await color()).toBe(next);
+    }
+    await asMe.mutation(api.projects.setColor, { projectId: zk, color: null });
+    expect(await color()).toBeUndefined();
   });
 });
 

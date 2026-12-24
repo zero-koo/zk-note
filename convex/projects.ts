@@ -8,6 +8,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { findOwned, getOwned, ownerMutation, ownerQuery, type Actor, type Reader } from "./owner";
 import { LIST_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
+import { projectColorValidator, type ProjectColor } from "./projectColors";
 import { isClosed, OPEN_STATUSES } from "./taskStatus";
 import { takeNumber, takeOpen, trashTask } from "./tasks";
 
@@ -127,9 +128,9 @@ export const create = ownerMutation({
   handler: async (ctx, args) => await createProject(ctx, args.name),
 });
 
-export async function createProject(ctx: Actor, raw: string): Promise<Id<"projects">> {
+export async function createProject(ctx: Actor, raw: string, color?: ProjectColor): Promise<Id<"projects">> {
   const name = await freeName(ctx, raw);
-  return await ctx.db.insert("projects", { userId: ctx.owner._id, name, nextNumber: 1 });
+  return await ctx.db.insert("projects", { userId: ctx.owner._id, name, nextNumber: 1, color });
 }
 
 export const rename = ownerMutation({
@@ -152,6 +153,16 @@ export const setArchived = ownerMutation({
 export async function setProjectArchived(ctx: Actor, project: Doc<"projects">, archived: boolean): Promise<void> {
   if (archived === (project.archivedAt !== undefined)) return;
   await ctx.db.patch(project._id, { archivedAt: archived ? Date.now() : undefined });
+}
+
+export const setColor = ownerMutation({
+  args: { projectId: v.id("projects"), color: v.union(projectColorValidator, v.null()) },
+  handler: async (ctx, args) => await setProjectColor(ctx, await getOwned(ctx, "projects", args.projectId), args.color),
+});
+
+/** `null` takes the color away. */
+export async function setProjectColor(ctx: Actor, project: Doc<"projects">, color: ProjectColor | null): Promise<void> {
+  await ctx.db.patch(project._id, { color: color ?? undefined });
 }
 
 /**

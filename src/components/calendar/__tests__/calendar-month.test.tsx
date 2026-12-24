@@ -47,9 +47,10 @@ const queries: Record<string, unknown> = {
     tasks: [
       { _id: "t1", title: "지난 일", status: "todo", dueDate: "2026-12-12" },
       { _id: "t2", title: "끝낸 일", status: "done", dueDate: "2026-12-14" },
-      { _id: "t3", title: "남은 일", status: "in_progress", dueDate: "2026-12-14" },
+      { _id: "t3", title: "남은 일", status: "in_progress", dueDate: "2026-12-14", projectId: "p1" },
     ],
   },
+  "projects:list": [{ _id: "p1", name: "이사" }],
   "tasks:list": [{ _id: "t3", number: 77 }],
   "tasks:lookup": [{ taskId: "t3", task: { _id: "t3", title: "남은 일", status: "in_progress" } }],
   "notes:getBody": { doc: BODY, version: 1 },
@@ -293,6 +294,7 @@ describe("DayDetail", () => {
 
     expect(screen.getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"))).toEqual(["남은 일", "끝낸 일"]);
     expect(screen.getByRole("link").textContent).toBe("#77");
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["남은 일이사#77", "끝낸 일"]);
     expect(screen.getByRole("button", { name: "데일리 노트 만들기" })).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "남은 일" }));
     expect(toggle).toHaveBeenCalledWith(expect.objectContaining({ _id: "t3", status: "in_progress" }));

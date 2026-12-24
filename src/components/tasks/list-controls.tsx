@@ -143,7 +143,8 @@ export function FilterChip<V extends string>({
   icon: IconName;
   name: string;
   value: V | undefined;
-  options: { value: V; label: string }[];
+  /** An option's own `icon` goes beside it, and stands for the chip's while it is chosen. */
+  options: { value: V; label: string; icon?: ReactElement }[];
   onChange: (value: V | undefined) => void;
 }): ReactElement {
   const chosen = options.find((o) => o.value === value);
@@ -153,13 +154,14 @@ export function FilterChip<V extends string>({
         aria-label={chosen ? `${name}: ${chosen.label}` : name}
         className={chipClass(chosen !== undefined)}
       >
-        <Icon name={icon} size={14} className="text-subtle" />
+        {chosen?.icon ?? <Icon name={icon} size={14} className="text-subtle" />}
         <span className="truncate">{chosen ? chosen.label : name}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup value={value ?? null} onValueChange={(v: V) => onChange(v)}>
           {options.map((o) => (
             <DropdownMenuRadioItem key={o.value} value={o.value}>
+              {o.icon}
               <span className="truncate">{o.label}</span>
             </DropdownMenuRadioItem>
           ))}

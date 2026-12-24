@@ -19,7 +19,8 @@ import { LIST_LIMIT } from "./limits";
 import { docAttachmentIds, docText, parseDetail, type DocNode } from "./noteDoc";
 import { appendCriteria, changeCriteria } from "./criteria";
 import { dropCriterion, editCriterion } from "./criterion";
-import { createProject, renameProject, setProjectArchived } from "./projects";
+import { projectColorValidator } from "./projectColors";
+import { createProject, renameProject, setProjectArchived, setProjectColor } from "./projects";
 import { comment, timeline } from "./taskEvents";
 import {
   blockOn,
@@ -280,21 +281,22 @@ export const list_projects = agentQuery({
   handler: async (ctx, args) => ({
     projects: args.includeArchived
       ? (await allProjects(ctx)).map(projectView)
-      : (await projectsOnOffer(ctx)).map(({ name, nextNumber }) => ({ name, nextNumber })),
+      : (await projectsOnOffer(ctx)).map(({ name, nextNumber, color }) => ({ name, nextNumber, color: color ?? null })),
   }),
 });
 
-export const createProjectArgs = { name: v.string() };
+export const createProjectArgs = { name: v.string(), color: v.optional(projectColorValidator) };
 
 export const create_project = agentMutation({
   args: createProjectArgs,
-  handler: async (ctx, args) => projectView(await getOwned(ctx, "projects", await createProject(ctx, args.name))),
+  handler: async (ctx, args) => projectView(await getOwned(ctx, "projects", await createProject(ctx, args.name, args.color))),
 });
 
 export const updateProjectArgs = {
   project: v.string(),
   name: v.optional(v.string()),
   archived: v.optional(v.boolean()),
+  color: v.optional(v.union(projectColorValidator, v.null())),
 };
 
 export const update_project = agentMutation({
@@ -303,13 +305,15 @@ export const update_project = agentMutation({
     const project = await projectNamed(ctx, args.project);
     if (args.name !== undefined) await renameProject(ctx, project, args.name);
     if (args.archived !== undefined) await setProjectArchived(ctx, project, args.archived);
+    if (args.color !== undefined) await setProjectColor(ctx, project, args.color);
     return projectView(await getOwned(ctx, "projects", project._id));
   },
 });
 
-const projectView = ({ name, nextNumber, archivedAt }: Doc<"projects">) => ({
+const projectView = ({ name, nextNumber, color, archivedAt }: Doc<"projects">) => ({
   name,
   nextNumber,
+  color: color ?? null,
   archived: archivedAt !== undefined,
 });
 
