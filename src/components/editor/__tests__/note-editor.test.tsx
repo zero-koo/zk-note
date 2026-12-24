@@ -20,10 +20,13 @@ import { memoryDraftStorage } from "~/lib/drafts/book";
 import type { Drafts } from "~/lib/drafts/drafts";
 import React from "react";
 import type { Editor } from "@tiptap/core";
+import { Selection } from "@tiptap/pm/state";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { NoteEditor } from "../NoteEditor";
+import type { NoteArrival } from "../../notes/note-arrival";
+import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { toMarkdown } from "~/lib/editor/markdown";
 import * as h from "~/lib/editor/__tests__/html";
@@ -1175,6 +1178,111 @@ describe("제목과 본문 사이를 키보드로 오간다", () => {
     await screen.findByRole("listbox", { name: menu });
     fireEvent.keyDown(body, { key: "ArrowUp" });
     expect(document.activeElement).toBe(body);
+  });
+});
+
+describe("노트를 열 때의 커서 (zk-note#43)", () => {
+  const EMPTY = note("", NEW_NOTE_TITLE);
+  const title = () => screen.getByLabelText<HTMLInputElement>("노트 제목");
+
+  async function open(served: Served, arrival?: NoteArrival, beside?: ReactElement) {
+    serve(served);
+    render(
+      <>
+        {beside}
+        <NoteEditor noteId={NOTE_ID} arrival={arrival} onOpenNote={openNote} />
+      </>,
+    );
+    return await editorInstance();
+  }
+  const expectAtEnd = (editor: Editor) => {
+    expect(document.activeElement).toBe(editor.view.dom);
+    expect(editor.state.selection.eq(Selection.atEnd(editor.state.doc))).toBe(true);
+  };
+  const onTouch = () => {
+    const matchMedia = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+      query === "(pointer: coarse)" ? Object.assign(new EventTarget(), { matches: true }) as MediaQueryList : matchMedia(query),
+    );
+  };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.getSelection()!.removeAllRanges();
+  });
+
+  it.each([NEW_NOTE_TITLE, ""])("is in the title of an empty 노트 called %j, ready to be replaced", async (name) => {
+    await open(note("", name));
+    expect(document.activeElement).toBe(title());
+    expect([title().selectionStart, title().selectionEnd]).toEqual([0, name.length]);
+  });
+
+  it.each([
+    ["a 노트 with a body", note("첫 줄\n\n끝 줄")],
+    ["a 노트 with a body and no title", note("글", NEW_NOTE_TITLE)],
+    ["a 노트 with a title and no body", note("", "회의")],
+    ["an empty 데일리 노트", { ...EMPTY, note: { ...EMPTY.note, isDailyNote: true, date: "2026-12-24" } }],
+  ])("is at the end of the body of %s, and that saves nothing", async (_, served) => {
+    expectAtEnd(await open(served));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(saveBody).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("is on the empty line under the checkbox a body ends with", async () => {
+    const editor = await open(note(h.tasks(h.task("", { id: "abc123" })), NEW_NOTE_TITLE));
+    act(() => void editor.commands.insertContent("이어서"));
+    expect(editor.state.doc.lastChild?.type.name).toBe("paragraph");
+    expect(editor.state.doc.lastChild?.textContent).toBe("이어서");
+  });
+
+  it("opens no menu on a body left ending in / or [[", async () => {
+    await open(note("글\n\n/표"));
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(screen.queryByRole("listbox")).toBeNull();
+    cleanup();
+    await open(note("[[회의"));
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("is nowhere in a 노트 gone back to, or in the 휴지통", async () => {
+    await open(note("글"), "looking");
+    expect(document.activeElement).toBe(document.body);
+    cleanup();
+    await open({ ...EMPTY, note: { ...EMPTY.note, deletedAt: 1 } });
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("leaves a field being written in, and an open menu", async () => {
+    await open(note("글"), "opened", <input aria-label="다른 칸" autoFocus />);
+    expect(document.activeElement).toBe(screen.getByLabelText("다른 칸"));
+    cleanup();
+    await open(note("글"), "opened", <div role="menu" data-open="" />);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("leaves text being selected as it is", async () => {
+    render(<p>고른 글</p>);
+    document.getSelection()!.selectAllChildren(screen.getByText("고른 글"));
+    await open(note("글"));
+    expect(document.activeElement).toBe(document.body);
+    expect(document.getSelection()!.toString()).toBe("고른 글");
+  });
+
+  it("on a touch device is only in an empty 노트 just made", async () => {
+    onTouch();
+    await open(note("글"));
+    expect(document.activeElement).toBe(document.body);
+    cleanup();
+    await open(EMPTY);
+    expect(document.activeElement).toBe(document.body);
+    cleanup();
+    // Written in since, and the page loaded again.
+    await open(note("글"), "made");
+    expect(document.activeElement).toBe(document.body);
+    cleanup();
+    await open(EMPTY, "made");
+    expect(document.activeElement).toBe(title());
   });
 });
 
@@ -2686,6 +2794,8 @@ describe("a 노트 opened from what this device kept", () => {
     expect(editor.isEditable).toBe(true);
     expect(title().readOnly).toBe(false);
     expect(title().value).toBe("새 제목");
+    expect(document.activeElement).toBe(editor.view.dom);
+    expect(editor.state.selection.from).toBe("다른 기기의 글".length + 1);
 
     act(() => void editor.commands.insertContentAt(editor.state.doc.content.size, "<p>이어 쓴 글</p>"));
     await act(() => vi.advanceTimersByTimeAsync(1_000));

@@ -128,7 +128,7 @@ export function Sidebar(): ReactElement {
     );
     if (noteId === undefined) return;
     expand(folderId);
-    await navigate({ to: "/notes/$noteId", params: { noteId } });
+    await navigate({ to: "/notes/$noteId", params: { noteId }, state: { isNewNote: true } });
   };
 
   const onNewFolder = async (parentId?: Id<"folders">) => {

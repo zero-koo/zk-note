@@ -150,6 +150,7 @@ describe("Sidebar", () => {
       expect(navigate).toHaveBeenCalledWith({
         to: "/notes/$noteId",
         params: { noteId: "n-new" },
+        state: { isNewNote: true },
       }),
     );
     expect(mutations["notes:create"]).toHaveBeenCalledWith({
