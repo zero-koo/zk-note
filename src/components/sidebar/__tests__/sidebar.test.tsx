@@ -18,6 +18,8 @@ import { draftsWrapper, madeId, takingAll, testDrafts } from "../../drafts/testi
 import type { Drafts } from "~/lib/drafts/drafts";
 import type { SendEdit } from "~/lib/drafts/outbox";
 import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
+// The first export loads this, with the whole editor. Loaded here it is not on the clock of the test that exports.
+import "~/lib/editor/export-note";
 import { Sidebar, NEW_FOLDER_NAME, NEW_NOTE_TITLE } from "../Sidebar";
 
 vi.mock("convex/react", async (importOriginal) => ({
