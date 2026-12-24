@@ -48,9 +48,14 @@ jobs:
         run: pnpm test
 
   e2e:
-    name: 브라우저 테스트
+    name: 브라우저 테스트 조각 ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      # 한 조각이 실패해도 나머지를 끝까지 돌려 실패를 한 번에 다 본다.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     steps:
       - uses: actions/checkout@v4
@@ -79,13 +84,28 @@ jobs:
         run: pnpm exec playwright install --only-shell chromium
 
       - name: 브라우저 테스트
-        run: pnpm e2e
+        run: pnpm e2e --reporter=list --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: 실패한 테스트의 기록 올리기
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.shard }}
           path: .e2e/results
           include-hidden-files: true
           retention-days: 7
+
+  # PR 의 상태는 이 이름으로 본다. 조각의 수를 바꿔도 이름은 그대로다.
+  e2e-result:
+    name: 브라우저 테스트
+    needs: e2e
+    # 없으면 조각이 실패하거나 취소됐을 때 건너뛰는데, 건너뛴 체크는 통과로 보인다.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+
+    steps:
+      - name: 모든 조각이 통과했는지 확인
+        run: |
+          echo "조각의 결과: ${{ needs.e2e.result }}"
+          test "${{ needs.e2e.result }}" = success

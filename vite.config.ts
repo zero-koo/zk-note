@@ -50,6 +50,8 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    // The desktop app allows `data:` for images only (its CSP, src-tauri/tauri.conf.json), and Vite inlines files under 4KB as `data:` URLs.
+    assetsInlineLimit: 0,
   },
   server: {
     port: 3000,
