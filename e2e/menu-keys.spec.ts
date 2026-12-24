@@ -2,7 +2,7 @@
 
 import { expect, test } from "./fixtures";
 import { withoutFrames } from "./frames";
-import { ask, body, openNewNote, write } from "./notes";
+import { ask, body, openNewNote, write, withTask } from "./notes";
 import { signIn } from "./sign-in";
 
 test.beforeEach(async ({ page, user }) => {
@@ -42,7 +42,7 @@ test("체크박스에서 연 상태 메뉴는 바로 누른 키를 본문에 흘
 test("목록에서 오른쪽 클릭으로 연 메뉴도 바로 누른 키를 받는다", async ({ page }) => {
   await body(page).click();
   await page.keyboard.type("[ ] 장보기");
-  const task = body(page).locator('li[data-task-id]:not([data-task-id^="local-"])');
+  const task = withTask(body(page));
   await expect(task).toHaveCount(1);
   // The app asks before it trashes a 태스크 only once a saved 노트 shows it.
   const taskId = await task.getAttribute("data-task-id");

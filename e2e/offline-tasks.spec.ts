@@ -9,7 +9,7 @@ import type { Browser, Page } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import type { Network } from "./network";
-import { ask, body, openNewNote, untilWritable } from "./notes";
+import { ask, body, openNewNote, untilWritable, withTask } from "./notes";
 import { signIn, type User } from "./sign-in";
 
 const taskTitle = (page: Page) => page.getByLabel("태스크 제목");
@@ -165,7 +165,7 @@ test.describe("네트워크 없이 태스크를 고친다", () => {
     await openNewNote(page);
     await body(page).click();
     await page.keyboard.type("[ ] 빨래");
-    const item = body(page).locator("li[data-task-id]");
+    const item = withTask(body(page));
     await expect(item).toHaveCount(1);
     const id = (await item.getAttribute("data-task-id"))!;
     await untilKept(page, "notes:getBody", id);
