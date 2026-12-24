@@ -1,6 +1,6 @@
 /** Watching a screen load: what jumps when the content comes, and what shows meanwhile (DESIGN.md 「불러오는 자리」). */
 
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 type Watched = Window & { shifts: string[]; noteShifts: () => void; announced: string[] };
 
@@ -68,3 +68,10 @@ export async function untilLoaded(page: Page): Promise<void> {
   await expect(page.locator("[data-loading]")).toHaveCount(0);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
+
+/**
+ * Waits until `content` can be seen. A body still filling is there with no opacity behind its placeholder, not yet as
+ * tall as it will be, and Playwright calls that visible.
+ */
+export const untilSeen = (content: Locator) =>
+  expect.poll(() => content.evaluate((el) => el.checkVisibility({ opacityProperty: true }))).toBe(true);
