@@ -2,7 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { Desktop } from "./desktop";
-import { card, drawnWidth, pasteFile } from "./files";
+import { card, drawnWidth, holdUploads, pasteFile } from "./files";
 import { expect, test as base } from "./fixtures";
 import { ask, body, makeNote, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
 import { accountRow, signIn } from "./sign-in";
@@ -125,14 +125,6 @@ test("이 기기에 두지 않는 편집에 서버가 아직 답하지 않았으
   await prompt(page).getByRole("button", { name: "나중에" }).click();
   await expect(prompt(page)).toHaveCount(0);
 });
-
-/** Uploads from `page` wait until the returned function is called. */
-async function holdUploads(page: Page): Promise<() => void> {
-  let letUp = () => {};
-  const held = new Promise<void>((resolve) => (letUp = resolve));
-  await page.route("**/api/storage/upload**", (route) => held.then(() => route.continue()));
-  return letUp;
-}
 
 test("첨부를 올리는 중에 다시 시작해도 다시 켜면 올라간다", async ({ desktop, network, page }) => {
   await openNewNote(page);
