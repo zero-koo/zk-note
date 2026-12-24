@@ -1,0 +1,48 @@
+import { useEffect, useRef, useState } from "react";
+import { isAndroid } from "~/lib/android";
+
+/** Chromium only, and not in TypeScript's DOM types yet. */
+declare class CloseWatcher extends EventTarget {
+  onclose: (() => void) | null;
+  destroy(): void;
+}
+
+/**
+ * Has Android's back close what is open over the screen rather than leave the
+ * screen under it. Base UI does this for a Drawer and for nothing else. Only
+ * on Android: on a computer the browser takes Escape for the same request.
+ */
+export function useBackCloses(isOpen: boolean, close: () => void): void {
+  const latest = useRef(close);
+  useEffect(() => {
+    latest.current = close;
+  });
+  useEffect(() => {
+    if (!isOpen || !isAndroid() || !("CloseWatcher" in window)) return;
+    const watcher = new CloseWatcher();
+    watcher.onclose = () => latest.current();
+    return () => watcher.destroy();
+  }, [isOpen]);
+}
+
+/** `useBackCloses` for a menu or a popover, which mostly keeps its own open state: spread over its root. */
+export function useBackClosesPopup<Details>({
+  open,
+  onOpenChange,
+}: {
+  open?: boolean;
+  onOpenChange?: (open: boolean, details: Details) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const actionsRef = useRef<{ unmount: () => void; close: () => void }>(null);
+  // Without `onOpenChange` a popup held open cannot be closed from here, so back is left alone.
+  const canClose = open === undefined ? isOpen : open && onOpenChange !== undefined;
+  useBackCloses(canClose, () => actionsRef.current?.close());
+  return {
+    actionsRef,
+    onOpenChange: (next: boolean, details: Details) => {
+      setIsOpen(next);
+      onOpenChange?.(next, details);
+    },
+  };
+}

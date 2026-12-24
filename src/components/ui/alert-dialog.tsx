@@ -1,7 +1,9 @@
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { cn } from "cn";
+import { useBackCloses } from "./use-back-closes";
 
-function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
+function AlertDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; children: React.ReactNode }) {
+  useBackCloses(props.open, () => props.onOpenChange(false));
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
 }
 

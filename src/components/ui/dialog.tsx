@@ -1,7 +1,9 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
+import { useBackCloses } from "./use-back-closes";
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
+function Dialog(props: { open: boolean; onOpenChange: (open: boolean) => void; children: React.ReactNode }) {
+  useBackCloses(props.open, () => props.onOpenChange(false));
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 

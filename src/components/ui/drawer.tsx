@@ -10,6 +10,10 @@ function Drawer({ children, ...props }: Omit<DrawerPrimitive.Root.Props, "childr
   );
 }
 
+function DrawerTrigger(props: DrawerPrimitive.Trigger.Props) {
+  return <DrawerPrimitive.Trigger data-slot="drawer-trigger" {...props} />;
+}
+
 function DrawerContent({ className, children, ...props }: DrawerPrimitive.Popup.Props) {
   return (
     <DrawerPrimitive.Portal data-slot="drawer-portal">
@@ -38,4 +42,4 @@ function DrawerContent({ className, children, ...props }: DrawerPrimitive.Popup.
   );
 }
 
-export { Drawer, DrawerContent };
+export { Drawer, DrawerContent, DrawerTrigger };
