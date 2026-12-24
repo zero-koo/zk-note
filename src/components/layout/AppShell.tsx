@@ -16,6 +16,7 @@ import { DayDetail } from "~/components/calendar/DayDetail";
 import { ToCheckNotice, ToCheckRow } from "~/components/drafts/ToCheck";
 import { InstallButton } from "~/components/install/InstallButton";
 import { NotePanel } from "~/components/panel/NotePanel";
+import { FieldEmojis } from "~/components/emoji/FieldEmojis";
 import { AccountRow } from "~/components/sidebar/AccountRow";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
 import { PrimaryNav } from "~/components/sidebar/PrimaryNav";
@@ -135,6 +136,7 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
       </div>
       {mobile && <ChatSheet />}
       <SearchPalette open={searching} onOpenChange={setSearching} />
+      <FieldEmojis />
     </div>
   );
 }
