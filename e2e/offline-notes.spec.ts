@@ -7,9 +7,8 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
-import { localStack } from "./local-stack";
 import type { Network } from "./network";
-import { body, onAnotherDevice, openNewNote, write } from "./notes";
+import { ask, body, noteId, onAnotherDevice, openNewNote, write } from "./notes";
 import { accountRow, chooseLogout, loginButton, signIn, unsentDialog, type User } from "./sign-in";
 
 const KEPT = "이 기기에 저장됨 — 연결되면 보냅니다";
@@ -55,22 +54,6 @@ const drafts = (page: Page, more: { key: string; value: object }[] = []) =>
       }),
     more,
   );
-
-/** Calls the backend on the open 노트 past the app, as an agent would. */
-async function ask(page: Page, kind: "query" | "mutation", path: string): Promise<unknown> {
-  const token = await page.evaluate(
-    () => Object.entries(localStorage).find(([key]) => key.startsWith("__convexAuthJWT_"))![1],
-  );
-  const response = await fetch(`${localStack().convexUrl}/api/${kind}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ path, args: { noteId: noteId(page) }, format: "json" }),
-  });
-  const answer = (await response.json()) as { status: string; value: unknown };
-  expect(answer.status).toBe("success");
-  return answer.value;
-}
-const noteId = (page: Page) => page.url().split("/").at(-1)!;
 
 // `network` first: it must be there before the browser opens the app.
 test.beforeEach(({ network: _, page, user }) => signIn(page, user));

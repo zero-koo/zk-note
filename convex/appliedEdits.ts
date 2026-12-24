@@ -10,7 +10,7 @@ import type { OwnerMutationCtx } from "./owner";
 
 export const bodyResult = v.union(
   v.object({ status: v.literal("saved"), version: v.number() }),
-  /** Into a 충돌 사본: the 노트 was saved elsewhere first, or is gone. */
+  /** Into a 충돌 사본: the 노트 was saved elsewhere first, or is in the 휴지통 or gone. */
   v.object({ status: v.literal("copied"), copyId: v.id("notes"), isNoteGone: v.boolean() }),
 );
 export type BodyResult = Infer<typeof bodyResult>;

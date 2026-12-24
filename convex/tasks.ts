@@ -29,10 +29,10 @@ import {
   type Owner,
   type Reader,
 } from "./owner";
-import { LIST_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT } from "./limits";
+import { LIST_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT, TRASH_RETENTION_MS } from "./limits";
 import { docTaskIds, parseDetail, parseDoc, type DocNode } from "./noteDoc";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
-import { saveConflictCopy } from "./notes";
+import { findLiveNote, saveConflictCopy } from "./notes";
 import { recordStatusChange } from "./taskEvents";
 import { isWebUrl } from "./taskLinks";
 import {
@@ -43,9 +43,6 @@ import {
   type ClosedReason,
   type Status,
 } from "./taskStatus";
-
-/** How long a 태스크 stays in the 휴지통 before it is purged (ADR-0017). */
-export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const linkValidator = v.object({ url: v.string(), title: v.optional(v.string()) });
 
@@ -168,13 +165,13 @@ export const lookup = ownerQuery({
  * The 태스크 behind a 노트's checkboxes for the 노트 screen's right panel
  * (issue #45, #63), in the order they stand in the body, whichever 노트 made
  * them: every checkbox is a view of the same 태스크 (ADR-0012). `null` when
- * the id is not one of the 소유자's 노트: the panel sits outside the 노트
+ * the id is not one of the 소유자's 노트, or is in the 휴지통: the panel sits outside the 노트
  * screen's error handling, so a bad id is answered rather than thrown.
  */
 export const forNote = ownerQuery({
   args: { noteId: v.string() },
   handler: async (ctx, args) => {
-    const note = await findOwned(ctx, "notes", args.noteId);
+    const note = await findLiveNote(ctx, args.noteId);
     if (note === null) return null;
 
     const body = await ctx.db
@@ -679,7 +676,7 @@ export const trashed = ownerQuery({
 });
 
 /**
- * How many 노트 bodies have a checkbox for this 태스크, from `noteTaskRefs`.
+ * How many 노트 outside the 휴지통 have a checkbox for this 태스크, from `noteTaskRefs`.
  * The 태스크 탭 asks before moving such a 태스크 to the 휴지통. Counts up
  * to `LIST_LIMIT`.
  */
@@ -691,6 +688,7 @@ export const references = ownerQuery({
       .query("noteTaskRefs")
       .withIndex("by_task", (q) => q.eq("taskId", task._id))
       .take(LIST_LIMIT);
-    return refs.length;
+    const notes = await Promise.all(refs.map((ref) => findLiveNote(ctx, ref.noteId)));
+    return notes.filter((note) => note !== null).length;
   },
 });

@@ -8,6 +8,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { ownerQuery, type OwnerQueryCtx } from "./owner";
 import { PALETTE_LIMIT } from "./limits";
+import { findLiveNote } from "./notes";
 import { excerpt, searchTerms } from "./searchTerms";
 
 export type PaletteNote = {
@@ -23,7 +24,7 @@ export type PaletteTask = {
   _id: Id<"tasks">;
   title: string;
   status: Doc<"tasks">["status"];
-  /** The 노트 its checkbox is in, if any. */
+  /** The 노트 its checkbox is in, if any outside the 휴지통. */
   noteId: Id<"notes"> | null;
   dueDate: string | null;
 };
@@ -41,7 +42,7 @@ export const palette = ownerQuery({
     if (query === "") {
       const recent = await ctx.db
         .query("notes")
-        .withIndex("by_updated", (q) => q.eq("userId", userId))
+        .withIndex("by_updated", (q) => q.eq("userId", userId).eq("deletedAt", undefined))
         .order("desc")
         .take(PALETTE_LIMIT);
       return { notes: await Promise.all(recent.map((n) => paletteNote(ctx, n, null))), tasks: [] };
@@ -50,11 +51,11 @@ export const palette = ownerQuery({
     const [byTitle, byBody, tasks] = await Promise.all([
       ctx.db
         .query("notes")
-        .withSearchIndex("search_titles", (q) => q.search("title", query).eq("userId", userId))
+        .withSearchIndex("search_titles", (q) => q.search("title", query).eq("userId", userId).eq("deletedAt", undefined))
         .take(PALETTE_LIMIT),
       ctx.db
         .query("noteBodies")
-        .withSearchIndex("search_text", (q) => q.search("text", query).eq("userId", userId))
+        .withSearchIndex("search_text", (q) => q.search("text", query).eq("userId", userId).eq("deletedAt", undefined))
         .take(PALETTE_LIMIT),
       ctx.db
         .query("tasks")
@@ -78,13 +79,15 @@ export const palette = ownerQuery({
 
     return {
       notes: await Promise.all(notes),
-      tasks: tasks.map((t) => ({
-        _id: t._id,
-        title: t.title,
-        status: t.status,
-        noteId: t.linkedNoteId ?? null,
-        dueDate: t.dueDate ?? null,
-      })),
+      tasks: await Promise.all(
+        tasks.map(async (t) => ({
+          _id: t._id,
+          title: t.title,
+          status: t.status,
+          noteId: (t.linkedNoteId && (await findLiveNote(ctx, t.linkedNoteId))?._id) ?? null,
+          dueDate: t.dueDate ?? null,
+        })),
+      ),
     };
   },
 });

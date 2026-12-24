@@ -1,6 +1,7 @@
 /** Writing 노트, and looking at what the backend has of them. */
 
 import { expect, type Browser, type Page } from "@playwright/test";
+import { localStack } from "./local-stack";
 import { signIn, type User } from "./sign-in";
 
 export const body = (page: Page) => page.getByLabel("노트 본문");
@@ -25,4 +26,26 @@ export async function onAnotherDevice(browser: Browser, user: User, page: Page):
   await signIn(other, user);
   await other.goto(page.url());
   return other;
+}
+
+export const noteId = (page: Page) => page.url().split("/").at(-1)!;
+
+/** Calls the backend past the app, as an agent would: on the open 노트, unless other `args` are given. */
+export async function ask(
+  page: Page,
+  kind: "query" | "mutation",
+  path: string,
+  args: object = { noteId: noteId(page) },
+): Promise<unknown> {
+  const token = await page.evaluate(
+    () => Object.entries(localStorage).find(([key]) => key.startsWith("__convexAuthJWT_"))![1],
+  );
+  const response = await fetch(`${localStack().convexUrl}/api/${kind}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ path, args, format: "json" }),
+  });
+  const answer = (await response.json()) as { status: string; value: unknown };
+  expect(answer.status).toBe("success");
+  return answer.value;
 }

@@ -14,8 +14,8 @@ import { Icon } from "./icons";
 import type { Screen } from "./screen";
 import { FOCUS_RING, ICON_BUTTON } from "./ui";
 
-/** `to` is the 태스크, 프로젝트 or 대화 list the screen belongs to. What a 노트 is under is only named. */
-type Parent = { name: string; to?: "/tasks" | "/projects" | "/chat" };
+/** `to` is the 태스크, 프로젝트 or 대화 list or the 휴지통 the screen belongs to. The 폴더 of a 노트 is only named. */
+type Parent = { name: string; to?: "/tasks" | "/projects" | "/chat" | "/notes/trash" };
 type Crumbs = { parent?: Parent; current: string };
 
 const TASKS: Parent = { name: "태스크", to: "/tasks" };
@@ -142,6 +142,7 @@ function useCrumbs(screen: Screen): Crumbs {
   const isNote = screen.kind === "note";
   const tree = useQuery(api.tree.get, isNote ? {} : "skip");
   const days = useQuery(api.dailyNotes.list, isNote ? {} : "skip");
+  const trashed = useQuery(api.notes.trashed, isNote ? {} : "skip");
   // The 태스크 page asks the same, so this shares its subscription.
   const task = useQuery(api.tasks.get, screen.kind === "task" ? { taskId: screen.taskId } : "skip");
   const projects = useQuery(api.projects.list, screen.kind === "project" ? {} : "skip");
@@ -154,6 +155,10 @@ function useCrumbs(screen: Screen): Crumbs {
       if (day !== undefined) {
         return { parent: { name: "데일리 노트" }, current: dayLabel(day.date, "long") };
       }
+      const gone = trashed?.find((n) => n._id === screen.noteId);
+      if (gone !== undefined) {
+        return { parent: { name: "휴지통", to: "/notes/trash" }, current: gone.title || NEW_NOTE_TITLE };
+      }
       const note = tree?.notes.find((n) => n._id === screen.noteId);
       if (note === undefined) return { current: "" };
       const folder = tree?.folders.find((f) => f._id === note.folderId);
@@ -163,6 +168,8 @@ function useCrumbs(screen: Screen): Crumbs {
       return { parent: { name: "데일리 노트" }, current: "오늘" };
     case "notes":
       return { current: "노트" };
+    case "noteTrash":
+      return { parent: { name: "노트" }, current: "휴지통" };
     case "tasks":
       return { parent: { name: "태스크" }, current: "전체 목록" };
     case "trash":

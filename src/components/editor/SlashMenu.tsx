@@ -8,7 +8,6 @@
  */
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
-import { useMutation } from "convex/react";
 import type { Editor, Range } from "@tiptap/core";
 import { exitSuggestion } from "@tiptap/suggestion";
 import type { Transaction } from "@tiptap/pm/state";
@@ -28,6 +27,7 @@ import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "~
 import { useConnection } from "~/lib/connection";
 import { useQuery, useSearchQuery } from "~/lib/query-cache";
 import { Icon, type IconName } from "../layout/icons";
+import { useOpenDaily } from "../notes/use-open-daily";
 import { createSuggestionBridge } from "./suggestion-bridge";
 
 interface SlashSession {
@@ -70,7 +70,7 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
   const [active, setActive] = useState(0);
   // The editor the 태스크 picker puts its checkbox into, at the cursor.
   const [taskEditor, setTaskEditor] = useState<Editor | null>(null);
-  const openDaily = useMutation(api.dailyNotes.open);
+  const openDaily = useOpenDaily();
   const filePicker = useRef<HTMLInputElement>(null);
   // The editor the file picker's files go into, at the cursor.
   const fileEditor = useRef<Editor | null>(null);
@@ -101,7 +101,7 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
           at = transaction.mapping.map(at);
         };
         editor.on("transaction", follow);
-        void openDaily({ date })
+        void openDaily(date)
           .then((noteId) => {
             if (!editor.isDestroyed) insertLink(editor, { from: at, to: at }, { _id: noteId, title: date });
           })

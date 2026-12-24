@@ -21,6 +21,8 @@ import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { PlatformProvider, getPlatform } from "~/lib/platform";
+import { draftsWrapper } from "../../drafts/testing";
+import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { Sidebar, NEW_FOLDER_NAME, NEW_NOTE_TITLE } from "../Sidebar";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -36,12 +38,14 @@ vi.mock("@tanstack/react-router", () => ({
     params,
     children,
     className,
+    to,
   }: {
-    params: { noteId: string };
+    to: string;
+    params?: { noteId: string };
     children: React.ReactNode;
     className?: string;
   }) => (
-    <a href={`/notes/${params.noteId}`} className={className}>
+    <a href={params ? `/notes/${params.noteId}` : to} className={className}>
       {children}
     </a>
   ),
@@ -64,6 +68,9 @@ const DATA = {
   ],
 };
 
+/** What the 휴지통 holds. */
+let trashed: object[];
+
 /** One mock per backend function, keyed by its "module:name". */
 let mutations: Record<string, ReturnType<typeof vi.fn>>;
 
@@ -72,7 +79,9 @@ beforeAll(async () => void (await getPlatform()));
 
 beforeEach(() => {
   mutations = {};
-  vi.mocked(useQuery).mockReturnValue(DATA);
+  trashed = [];
+  vi.mocked(useQuery).mockImplementation(((ref: never) =>
+    getFunctionName(ref) === "notes:trashed" ? trashed : DATA) as never);
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
     mutations[name] ??= vi.fn(async () =>
@@ -87,7 +96,13 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const show = () => render(<Sidebar />, { wrapper: PlatformProvider });
+const Drafts = draftsWrapper();
+const show = () => render(<PlatformProvider><Drafts><Sidebar /></Drafts></PlatformProvider>);
+const openMenu = (title: string) => fireEvent.click(screen.getByRole("button", { name: `${title} 메뉴` }));
+const choose = async (title: string, item: string) => {
+  openMenu(title);
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+};
 const row = (name: string) => screen.getByRole("treeitem", { name });
 
 describe("Sidebar", () => {
@@ -187,7 +202,7 @@ describe("Sidebar", () => {
   it("renames a 노트's title", async () => {
     show();
 
-    fireEvent.click(screen.getByRole("button", { name: "계획 이름 변경" }));
+    await choose("계획", "이름 변경");
     const input = screen.getByRole("textbox", { name: "새 이름" });
     fireEvent.change(input, { target: { value: "새 계획" } });
     fireEvent.blur(input);
@@ -217,7 +232,7 @@ describe("Sidebar", () => {
   it("moves a 노트 to another 폴더 through the picker", async () => {
     show();
 
-    fireEvent.click(screen.getByRole("button", { name: "루트 노트 이동" }));
+    await choose("루트 노트", "이동");
     fireEvent.change(screen.getByRole("combobox", { name: "이동할 위치" }), {
       target: { value: "f-home" },
     });
@@ -233,7 +248,7 @@ describe("Sidebar", () => {
   it("moves a 노트 back to root", async () => {
     show();
 
-    fireEvent.click(screen.getByRole("button", { name: "계획 이동" }));
+    await choose("계획", "이동");
     fireEvent.change(screen.getByRole("combobox", { name: "이동할 위치" }), {
       target: { value: "" },
     });
@@ -293,7 +308,7 @@ describe("Sidebar", () => {
       throw new Error("Not found or not owned: folders");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "루트 노트 이동" }));
+    await choose("루트 노트", "이동");
     fireEvent.change(screen.getByRole("combobox", { name: "이동할 위치" }), {
       target: { value: "f-home" },
     });
@@ -345,6 +360,71 @@ describe("Sidebar drag and drop", () => {
   });
 });
 
+describe("휴지통", () => {
+  it("moves a 노트 there from its menu", async () => {
+    show();
+    await choose("계획", "휴지통으로 옮기기");
+    await waitFor(() => expect(mutations["notes:trash"]).toHaveBeenCalledWith({ noteId: "n-plan" }));
+  });
+
+  it("says so when it could not", async () => {
+    show();
+    mutations["notes:trash"].mockRejectedValue(new Error("no"));
+    await choose("계획", "휴지통으로 옮기기");
+    expect((await screen.findByRole("alert")).textContent).toBe("작업을 완료하지 못했습니다.");
+  });
+
+  it("links to it, with how many 노트 it holds", () => {
+    trashed = [{ _id: "x1" }, { _id: "x2" }];
+    show();
+    expect(screen.getByRole("link", { name: /휴지통/ }).getAttribute("href")).toBe("/notes/trash");
+    expect(screen.getByLabelText("휴지통의 노트 2개")).toBeTruthy();
+  });
+
+  it("is closed, and says when it opens, once the server is out of reach", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(useConvex).mockReturnValue({
+      connectionState: () => ({ isWebSocketConnected: false }),
+      subscribeToConnectionState: () => () => {},
+    } as never);
+    render(
+      <PlatformProvider>
+        <Drafts>
+          <ConnectionProvider isConfirmed>
+            <Sidebar />
+          </ConnectionProvider>
+        </Drafts>
+      </PlatformProvider>,
+    );
+    await vi.advanceTimersByTimeAsync(SLOW_MS);
+    openMenu("계획");
+    const item = await screen.findByRole("menuitem", { name: /휴지통으로 옮기기/ });
+    vi.useRealTimers();
+
+    expect(item.textContent).toContain("연결되면");
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("does not hold on to the 노트 when the server is lost before that", async () => {
+    vi.mocked(useConvex).mockReturnValue({
+      connectionState: () => ({ isWebSocketConnected: false }),
+      subscribeToConnectionState: () => () => {},
+    } as never);
+    render(
+      <PlatformProvider>
+        <Drafts>
+          <ConnectionProvider isConfirmed>
+            <Sidebar />
+          </ConnectionProvider>
+        </Drafts>
+      </PlatformProvider>,
+    );
+    await choose("계획", "휴지통으로 옮기기");
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(mutations["notes:trash"]).not.toHaveBeenCalled();
+  });
+});
+
 describe("내보내기", () => {
   const BODY = {
     version: 3,
@@ -365,7 +445,7 @@ describe("내보내기", () => {
       },
     } as never);
   }
-  const exportPlan = () => fireEvent.click(screen.getByRole("button", { name: "계획 내보내기" }));
+  const exportPlan = () => choose("계획", "마크다운으로 내보내기");
 
   it("saves the stored 노트 as .md without opening it", async () => {
     const saveFile = vi.spyOn(await getPlatform(), "saveFile").mockResolvedValue();
@@ -376,7 +456,7 @@ describe("내보내기", () => {
     });
     show();
 
-    exportPlan();
+    await exportPlan();
 
     await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
     const [name, blob] = saveFile.mock.calls[0];
@@ -391,7 +471,7 @@ describe("내보내기", () => {
     serve({ "notes:get": { title: "계획" } });
     show();
 
-    exportPlan();
+    await exportPlan();
 
     expect((await screen.findByRole("alert")).textContent).toBe("작업을 완료하지 못했습니다.");
     expect(saveFile).not.toHaveBeenCalled();

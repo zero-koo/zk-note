@@ -9,6 +9,7 @@ it("names a 노트 as the 사용자 last did, wherever its title is shown", () =
   expect(overlay("tree:get", { folders: [], notes } as never)).toEqual({ folders: [], notes: shown });
   expect(overlay("search:palette", { tasks: [], notes } as never)).toEqual({ tasks: [], notes: shown });
   expect(overlay("notes:searchTitles", notes as never)).toEqual(shown);
+  expect(overlay("notes:trashed", notes as never)).toEqual(shown);
   expect(overlay("notes:linkTargets", [{ noteId: "n1", title: "옛 제목" }] as never)).toEqual([
     { noteId: "n1", title: "새 제목" },
   ]);

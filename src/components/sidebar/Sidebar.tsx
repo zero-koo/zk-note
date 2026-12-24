@@ -11,8 +11,8 @@
  * if the OS file-drop handler ever swallows HTML drag events.
  *
  * 노트 body, editor and saving are the 노트 화면's business (issue #6); the
- * sidebar only creates a 노트, names it, files it, saves it as `.md`, and
- * navigates to it.
+ * sidebar only creates a 노트, names it, files it, saves it as `.md`, moves
+ * it to the 휴지통, and navigates to it.
  */
 import {
   useState,
@@ -39,13 +39,24 @@ import {
   COUNT,
   FOCUS_RING,
   ICON_BUTTON_SM,
+  ROW,
+  ROW_MENU_TRIGGER,
   ROW_SELECTED,
 } from "~/components/layout/ui";
 import { useNoteExport } from "~/components/editor/use-note-export";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { EditLock, useEditLock, useIsEditLocked } from "~/lib/connection";
-import { useQueryResult } from "~/lib/query-cache";
+import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { LoadingText } from "~/components/layout/LoadingText";
+import { useTrashNote } from "~/components/notes/trash";
+import { TrashNoteItem } from "~/components/notes/TrashNoteItem";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "~/components/ui/dropdown-menu";
 import { SectionHeader } from "./SectionHeader";
 
 export { NEW_NOTE_TITLE };
@@ -69,6 +80,8 @@ export function Sidebar(): ReactElement {
   const createNote = useMutation(api.notes.create);
   const renameNote = useMutation(api.notes.update);
   const moveNote = useMutation(api.notes.move);
+  const trashNote = useTrashNote();
+  const trashed = useQuery(api.notes.trashed, {});
   const convex = useConvex();
   const noteExport = useNoteExport();
   const navigate = useNavigate();
@@ -163,6 +176,10 @@ export function Sidebar(): ReactElement {
     );
   };
 
+  const onTrash = async (noteId: Id<"notes">) => {
+    await run(trashNote(noteId));
+  };
+
   if (data === undefined) {
     return (
       <nav aria-label="폴더 트리" className="px-[16px] py-[8px] text-subtle">
@@ -192,6 +209,7 @@ export function Sidebar(): ReactElement {
     onMove,
     onRemove,
     onExport,
+    onTrash,
   };
 
   return (
@@ -219,6 +237,15 @@ export function Sidebar(): ReactElement {
             <p className="px-[8px] py-[4px] text-subtle">아직 노트가 없습니다.</p>
           )}
         </DropZone>
+        <Link to="/notes/trash" className={`${ROW} my-[8px] shrink-0`} activeProps={{ className: ROW_SELECTED }}>
+          <Icon name="trash" className="text-subtle" />
+          <span className="min-w-0 flex-1 truncate">휴지통</span>
+          {trashed !== undefined && trashed.length > 0 && (
+            <span className={COUNT} aria-label={`휴지통의 노트 ${trashed.length}개`}>
+              {trashed.length}
+            </span>
+          )}
+        </Link>
       </nav>
     </EditLock>
   );
@@ -243,6 +270,7 @@ type RowContext = {
   onMove: (item: Item, target: Id<"folders"> | undefined) => Promise<void>;
   onRemove: (id: Id<"folders">) => Promise<void>;
   onExport: (id: Id<"notes">) => Promise<void>;
+  onTrash: (id: Id<"notes">) => Promise<void>;
 };
 
 function Level({
@@ -400,6 +428,7 @@ function NoteRow({
   const item: Item = { kind: "note", id: note._id };
   const title = note.title || NEW_NOTE_TITLE;
   const active = ctx.activeNoteId === note._id;
+  const lock = useEditLock();
 
   return (
     <li role="treeitem" aria-label={title} aria-selected={active}>
@@ -420,20 +449,27 @@ function NoteRow({
             {title}
           </Link>
         )}
-        <RowActions>
-          <IconButton
-            label={`${title} 이름 변경`}
-            icon="pencil"
-            onClick={() => ctx.setEditing(item)}
-          />
-          <IconButton label={`${title} 이동`} icon="move" onClick={() => ctx.setMoving(item)} />
-          <IconButton
-            label={`${title} 내보내기`}
-            icon="download"
-            disabled={ctx.exporting}
-            onClick={() => void ctx.onExport(note._id)}
-          />
-        </RowActions>
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label={`${title} 메뉴`} className={ROW_MENU_TRIGGER}>
+            <Icon name="more" size={14} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => ctx.setEditing(item)} {...lock}>
+              <Icon name="pencil" size={14} className="text-muted" />
+              이름 변경
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => ctx.setMoving(item)} {...lock}>
+              <Icon name="move" size={14} className="text-muted" />
+              이동
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={ctx.exporting} onClick={() => void ctx.onExport(note._id)} {...lock}>
+              <Icon name="download" size={14} className="text-muted" />
+              마크다운으로 내보내기
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <TrashNoteItem onClick={() => void ctx.onTrash(note._id)} />
+          </DropdownMenuContent>
+        </DropdownMenu>
       </Row>
       {sameItem(ctx.moving, item) && (
         <MovePicker ctx={ctx} item={item} current={note.folderId} depth={depth} />
@@ -488,12 +524,10 @@ function RowActions({ children }: { children: ReactNode }): ReactElement {
 function IconButton({
   label,
   icon,
-  disabled = false,
   onClick,
 }: {
   label: string;
   icon: IconName;
-  disabled?: boolean;
   onClick: () => void;
 }): ReactElement {
   const lock = useEditLock();
@@ -502,10 +536,9 @@ function IconButton({
       type="button"
       aria-label={label}
       title={label}
-      disabled={disabled}
       onClick={onClick}
       {...lock}
-      className={`${ICON_BUTTON_SM} not-data-locked:disabled:opacity-50`}
+      className={ICON_BUTTON_SM}
     >
       <Icon name={icon} size={14} />
     </button>

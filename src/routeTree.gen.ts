@@ -18,6 +18,7 @@ import { Route as ChatIndexRouteImport } from './routes/chat/index'
 import { Route as ChatChatIdRouteImport } from './routes/chat/$chatId'
 import { Route as NotesIndexRouteImport } from './routes/notes/index'
 import { Route as NotesNoteIdRouteImport } from './routes/notes/$noteId'
+import { Route as NotesTrashRouteImport } from './routes/notes/trash'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects/$projectId'
 import { Route as TasksIndexRouteImport } from './routes/tasks/index'
@@ -69,6 +70,11 @@ const NotesNoteIdRoute = NotesNoteIdRouteImport.update({
   path: '/notes/$noteId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NotesTrashRoute = NotesTrashRouteImport.update({
+  id: '/notes/trash',
+  path: '/notes/trash',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
@@ -102,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/auth/callback': typeof AuthCallbackRoute
   '/chat/$chatId': typeof ChatChatIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
+  '/notes/trash': typeof NotesTrashRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/tasks/$taskId': typeof TasksTaskIdRoute
   '/tasks/trash': typeof TasksTrashRoute
@@ -118,6 +125,7 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/chat/$chatId': typeof ChatChatIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
+  '/notes/trash': typeof NotesTrashRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/tasks/$taskId': typeof TasksTaskIdRoute
   '/tasks/trash': typeof TasksTrashRoute
@@ -135,6 +143,7 @@ export interface FileRoutesById {
   '/auth/callback': typeof AuthCallbackRoute
   '/chat/$chatId': typeof ChatChatIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
+  '/notes/trash': typeof NotesTrashRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/tasks/$taskId': typeof TasksTaskIdRoute
   '/tasks/trash': typeof TasksTrashRoute
@@ -153,6 +162,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/chat/$chatId'
     | '/notes/$noteId'
+    | '/notes/trash'
     | '/projects/$projectId'
     | '/tasks/$taskId'
     | '/tasks/trash'
@@ -169,6 +179,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/chat/$chatId'
     | '/notes/$noteId'
+    | '/notes/trash'
     | '/projects/$projectId'
     | '/tasks/$taskId'
     | '/tasks/trash'
@@ -185,6 +196,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/chat/$chatId'
     | '/notes/$noteId'
+    | '/notes/trash'
     | '/projects/$projectId'
     | '/tasks/$taskId'
     | '/tasks/trash'
@@ -202,6 +214,7 @@ export interface RootRouteChildren {
   AuthCallbackRoute: typeof AuthCallbackRoute
   ChatChatIdRoute: typeof ChatChatIdRoute
   NotesNoteIdRoute: typeof NotesNoteIdRoute
+  NotesTrashRoute: typeof NotesTrashRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
   TasksTaskIdRoute: typeof TasksTaskIdRoute
   TasksTrashRoute: typeof TasksTrashRoute
@@ -277,6 +290,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NotesNoteIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/notes/trash': {
+      id: '/notes/trash'
+      path: '/notes/trash'
+      fullPath: '/notes/trash'
+      preLoaderRoute: typeof NotesTrashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/projects/': {
       id: '/projects/'
       path: '/projects'
@@ -322,6 +342,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthCallbackRoute: AuthCallbackRoute,
   ChatChatIdRoute: ChatChatIdRoute,
   NotesNoteIdRoute: NotesNoteIdRoute,
+  NotesTrashRoute: NotesTrashRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
   TasksTaskIdRoute: TasksTaskIdRoute,
   TasksTrashRoute: TasksTrashRoute,
