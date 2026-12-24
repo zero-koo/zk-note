@@ -7,6 +7,7 @@
  * (ADR-0014) open as before.
  */
 
+import { mergeAttributes } from "@tiptap/core";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { createLowlight } from "lowlight";
 import bash from "highlight.js/lib/languages/bash";
@@ -37,7 +38,12 @@ const lowlight = createLowlight({
 // highlight.js keeps `shell` for console sessions, which it does not ship here.
 lowlight.registerAlias({ bash: ["shell"] });
 
-export const CodeBlock = CodeBlockLowlight.configure({
+export const CodeBlock = CodeBlockLowlight.extend({
+  // globals.css writes the language in the block's corner from this.
+  renderHTML({ node, HTMLAttributes }) {
+    return this.parent!({ node, HTMLAttributes: mergeAttributes(HTMLAttributes, { "data-language": node.attrs.language }) });
+  },
+}).configure({
   lowlight: {
     ...lowlight,
     // The extension guesses a language when the block names none or one not

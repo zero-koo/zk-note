@@ -16,16 +16,26 @@ export function relativeTime(at: number, now: number): string {
   if (ago < HOUR) return `${Math.floor(ago / MINUTE)}분 전`;
   if (ago < DAY) return `${Math.floor(ago / HOUR)}시간 전`;
   if (ago < 7 * DAY) return `${Math.floor(ago / DAY)}일 전`;
+  return dayOf(at, now);
+}
+
+/** "12월 3일", "2025년 12월 3일" in another year. */
+export function dayOf(at: number, now: number): string {
   const date = new Date(at);
   const day = `${date.getMonth() + 1}월 ${date.getDate()}일`;
   return date.getFullYear() === new Date(now).getFullYear() ? day : `${date.getFullYear()}년 ${day}`;
 }
 
+/** "19:05". */
+export function clock(at: number): string {
+  const date = new Date(at);
+  return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
 /** "2026년 12월 21일 19:05", for where the relative time is not enough. */
 export function absoluteTime(at: number): string {
   const date = new Date(at);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일 ${clock(at)}`;
 }
 
 /** 안 하기로 함 says why when it was a 중복. */

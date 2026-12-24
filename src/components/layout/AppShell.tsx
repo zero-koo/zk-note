@@ -20,6 +20,7 @@ import { Icon } from "./icons";
 import { hasRightPanel, screenOf } from "./screen";
 import { SearchPalette } from "./SearchPalette";
 import { TabBar } from "./TabBar";
+import { SaveStateSlotContext } from "./save-state";
 import { ICON_BUTTON } from "./ui";
 import { RightPanelShownContext } from "./right-panel";
 import { useMediaQuery } from "./use-media-query";
@@ -41,6 +42,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // The drawer belongs to the screen it was opened on, so following a link in it closes it.
   const [drawerOn, setDrawerOn] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  const [saveStateSlot, setSaveStateSlot] = useState<HTMLElement | null>(null);
   useRevealTask();
 
   useEffect(() => {
@@ -84,7 +86,12 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         {mobile ? (
-          <MobileBreadcrumbBar screen={screen} onOpenMenu={() => setDrawerOn(pathname)} onSearch={search} />
+          <MobileBreadcrumbBar
+            screen={screen}
+            onOpenMenu={() => setDrawerOn(pathname)}
+            onSearch={search}
+            saveStateRef={setSaveStateSlot}
+          />
         ) : (
           <BreadcrumbBar
             screen={screen}
@@ -92,11 +99,14 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
             onOpenSidebar={toggleSidebar}
             panel={withPanel ? { open: panelOpen, toggle: togglePanel } : undefined}
             onSearch={search}
+            saveStateRef={setSaveStateSlot}
           />
         )}
         <div className="flex min-h-0 flex-1">
           <div className="min-w-0 flex-1 overflow-auto">
-            <RightPanelShownContext value={panelShown}>{children}</RightPanelShownContext>
+            <RightPanelShownContext value={panelShown}>
+              <SaveStateSlotContext value={saveStateSlot}>{children}</SaveStateSlotContext>
+            </RightPanelShownContext>
           </div>
           {panelShown && (
             <aside

@@ -68,6 +68,10 @@ describe("코드 블록 하이라이트", () => {
 });
 
 describe("코드 블록 언어 저장", () => {
+  it.each([["ts"], [null]])("puts the language %s on the block for its corner", (language) => {
+    expect(mount(codeDoc(language)).view.dom.querySelector("pre")?.getAttribute("data-language")).toBe(language);
+  });
+
   it("keeps the language when the 노트 is saved and opened again", () => {
     const editor = mount(codeDoc("ts"));
 

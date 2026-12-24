@@ -20,13 +20,17 @@ export const Route = createFileRoute("/notes/$noteId")({
   errorComponent: NoteNotFound,
 });
 
+/** 700px of text between the margins (DESIGN.md 「Layout」). */
+const PAGE =
+  "mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pt-[48px] pb-[120px] mobile:px-[20px] mobile:pt-[24px] mobile:pb-[40px]";
+
 function NotePage(): ReactElement {
   const { noteId } = Route.useParams();
   const navigate = useNavigate();
   const mobile = useIsMobile();
 
   return (
-    <main className="mx-auto max-w-[720px] p-8 mobile:px-[20px] mobile:pt-[24px] mobile:pb-[40px]">
+    <main className={PAGE}>
       <NoteEditor
         noteId={noteId as Id<"notes">}
         onOpenNote={(id) => navigate({ to: "/notes/$noteId", params: { noteId: id } })}
@@ -39,7 +43,7 @@ function NotePage(): ReactElement {
 
 function NoteNotFound(_props: ErrorComponentProps): ReactElement {
   return (
-    <main className="mx-auto max-w-[720px] p-8">
+    <main className={PAGE}>
       <p className="text-muted">이 노트를 열 수 없습니다. 지워졌거나 다른 사용자의 노트입니다.</p>
     </main>
   );
