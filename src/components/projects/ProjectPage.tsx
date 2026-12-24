@@ -189,7 +189,7 @@ function ProjectBody({
         ) : (
           <NewTaskInput
             onCreate={create}
-            className="mb-[28px] h-[40px] gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px]"
+            className={`gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px] ${NEW_TASK_PLACE}`}
           />
         ))}
 
