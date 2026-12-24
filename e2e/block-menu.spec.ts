@@ -290,6 +290,28 @@ test("태스크 상세에서도 쓰고, 태스크 줄에서 태스크를 연다"
   await expect(page.getByLabel("표 사기 상세")).toBeVisible();
 });
 
+test("태스크가 만들어지기 전에 연 메뉴는 만들어져도 줄이 밀리지 않아, 누른 「전환」이 열린다", async ({ page }) => {
+  // Held still, so that the 태스크 is not made until the menu is open, however slow the machine.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await page.keyboard.type("[ ] 우유");
+  await page.keyboard.press("ControlOrMeta+/");
+  await expect(item(page, "전환")).toBeVisible();
+  const place = await item(page, "전환").boundingBox();
+  await expect(body(page).locator("li[data-checked]")).not.toHaveAttribute("data-task-id");
+  await expect(item(page, "태스크 열기")).toBeDisabled();
+  await item(page, "전환").click();
+
+  await page.clock.resume();
+  await expect(body(page).locator("li[data-task-id]")).toHaveCount(1);
+  await expect(page.getByRole("menuitemradio", { name: "태스크", exact: true })).toBeChecked();
+  expect(await item(page, "전환").boundingBox()).toEqual(place);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+  await item(page, "태스크 열기").click();
+  await expect(page.getByLabel("우유 상세")).toBeVisible();
+});
+
 /** Leaves the cursor in 「쓰던 글」, before its last letter. */
 async function beWriting(page: Page): Promise<void> {
   await page.keyboard.type("쓰던 글\n다음 줄");

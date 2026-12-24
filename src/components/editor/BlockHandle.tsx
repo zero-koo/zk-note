@@ -28,7 +28,7 @@ import {
   tasksLost,
 } from "~/lib/editor/block-menu";
 import { HANDLE, handleRect, rowAtPoint } from "~/lib/editor/block-place";
-import { blocksOf, gapNext, rangeOf, type Row } from "~/lib/editor/blocks";
+import { blocksOf, gapNext, isTask, rangeOf, type Row } from "~/lib/editor/blocks";
 import { readBlocks, writeBlocks } from "~/lib/editor/clipboard";
 import { BLOCK_KINDS, KIND_NAME, type BlockKind } from "~/lib/editor/kinds";
 import { ariaShortcut, keysLabel, shortcutLabel } from "~/lib/shortcuts";
@@ -183,7 +183,10 @@ function Items({
   const { state } = editor;
   const { kind, kinds, canEdit, canDuplicate } = actionsFor(state, rows);
   const tasks = taskRows(rows);
-  const taskId = rows.length === 1 && tasks.length === 1 ? (tasks[0].node.attrs.taskId as Id<"tasks">) : null;
+  const checkbox = rows.length === 1 && isTask(rows[0].node) ? rows[0].node : null;
+  // Null for a moment after its title is written. The item is there from the start all the same: put in later, it would
+  // push the others from under the mouse.
+  const taskId = checkbox?.attrs.taskId as Id<"tasks"> | null | undefined;
   const loseLock = useLoseLock(tasks.map(({ node }) => node.attrs.taskId as string));
   const canMove = (direction: "up" | "down") => canMoveTo(state, rows, gapNext(state.doc, rows, direction));
 
@@ -206,9 +209,12 @@ function Items({
 
   return (
     <>
-      {taskId && (
+      {checkbox && (
         <>
-          <DropdownMenuItem onClick={() => void navigate({ to: "/tasks/$taskId", params: { taskId } })}>
+          <DropdownMenuItem
+            disabled={!taskId}
+            onClick={() => taskId && void navigate({ to: "/tasks/$taskId", params: { taskId } })}
+          >
             <Icon name="arrowUpRight" className="text-muted" />
             태스크 열기
           </DropdownMenuItem>
