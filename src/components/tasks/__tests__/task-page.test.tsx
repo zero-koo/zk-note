@@ -5,9 +5,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render as renderBare, screen, within } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import { draftsWrapper } from "../../drafts/testing";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
+import type { Drafts } from "~/lib/drafts/drafts";
+import type { TaskChange } from "../../../../convex/taskChange";
+import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { mutationOf } from "~/test-mutation";
 import { TaskPage } from "../TaskPage";
 
@@ -15,6 +18,7 @@ vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
   useMutation: vi.fn(),
+  useConvex: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -29,7 +33,10 @@ vi.mock("~/lib/platform", () => ({ usePlatform: () => ({ openExternal }) }));
 // The detail editor is the 태스크 목록's and tested there.
 vi.mock("../TaskDetailEditor", () => ({ TaskDetailEditor: () => <div>상세 편집기</div> }));
 
-const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper() });
+let drafts: Drafts;
+/** Each change of a 태스크 the server was sent. */
+let sent: ({ taskId: string } & TaskChange)[];
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper(drafts) });
 
 const NOW = new Date(2026, 11, 21, 19, 0).getTime();
 
@@ -77,9 +84,16 @@ const LIST = [
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {};
 const called = (name: string) => mutations[name];
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.setSystemTime(NOW);
+  drafts = await testDrafts();
+  sent = [];
+  drafts.outbox.connect(
+    takingAll({
+      task: ({ taskId, change }) => (sent.push({ taskId, ...change }), new Promise(() => {})),
+    }),
+  );
   page = {
     task: taskDoc(),
     project: { _id: "p1", name: "zk-note" },
@@ -121,6 +135,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  drafts.outbox.close();
   cleanup();
   vi.useRealTimers();
   vi.clearAllMocks();
@@ -185,68 +200,56 @@ describe("<TaskPage />", () => {
 
     it("checks one, naming only that one, and leaves the 태스크's status alone", () => {
       fireEvent.click(section().getByRole("checkbox", { name: "고쳐진다" }));
-      expect(called("criteria:update")).toHaveBeenCalledWith({ taskId: "t1", id: "c2", done: true });
-      expect(called("tasks:updateStatus")).not.toHaveBeenCalled();
+      expect(sent).toEqual([
+        {
+          taskId: "t1", kind: "criterion", id: "c2",
+          from: { text: "고쳐진다", done: false },
+          to: { text: "고쳐진다", done: true },
+        },
+      ]);
+      expect(section().getByRole("checkbox", { name: "고쳐진다" }).getAttribute("aria-checked")).toBe("true");
     });
 
     it("adds one on Enter", () => {
       const input = section().getByRole("textbox", { name: "완료 조건 추가" });
       fireEvent.change(input, { target: { value: " 문서가 맞다 " } });
       fireEvent.keyDown(input, { key: "Enter" });
-      expect(called("criteria:add")).toHaveBeenCalledWith({ taskId: "t1", text: "문서가 맞다" });
+      expect(sent).toEqual([
+        {
+          taskId: "t1", kind: "criterion", id: expect.any(String),
+          from: null,
+          to: { text: "문서가 맞다", done: false },
+        },
+      ]);
       expect((input as HTMLInputElement).value).toBe("");
+      expect(section().getByRole("checkbox", { name: "문서가 맞다" })).toBeTruthy();
     });
 
     it("rewords one when it loses focus, but not to nothing", () => {
       const text = section().getByRole("textbox", { name: "완료 조건 고치기: 고쳐진다" });
       fireEvent.change(text, { target: { value: "  " } });
       fireEvent.blur(text);
-      expect(called("criteria:update")).not.toHaveBeenCalled();
+      expect(sent).toEqual([]);
       expect((text as HTMLTextAreaElement).value).toBe("고쳐진다");
 
       fireEvent.change(text, { target: { value: "다시 고쳐진다" } });
       fireEvent.blur(text);
-      expect(called("criteria:update")).toHaveBeenCalledWith({ taskId: "t1", id: "c2", text: "다시 고쳐진다" });
+      expect(sent).toMatchObject([{ id: "c2", from: { text: "고쳐진다" }, to: { text: "다시 고쳐진다", done: false } }]);
     });
 
-    it("moves one up and down and deletes it from its menu", async () => {
+    it("moves one up and down and deletes it from its menu, all shown before the backend answers", async () => {
+      const shown = () => section().getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"));
       await menu("고쳐진다", "위로");
-      expect(called("criteria:move")).toHaveBeenLastCalledWith({ taskId: "t1", id: "c2", beforeId: "c1" });
+      expect(shown()).toEqual(["고쳐진다", "재현된다", "테스트가 있다"]);
       await menu("재현된다", "아래로");
-      expect(called("criteria:move")).toHaveBeenLastCalledWith({ taskId: "t1", id: "c1", beforeId: "c3" });
-      await menu("고쳐진다", "아래로");
-      expect(called("criteria:move")).toHaveBeenLastCalledWith({ taskId: "t1", id: "c2", beforeId: null });
+      expect(shown()).toEqual(["고쳐진다", "테스트가 있다", "재현된다"]);
       await menu("테스트가 있다", "지우기");
-      expect(called("criteria:remove")).toHaveBeenCalledWith({ taskId: "t1", id: "c3" });
-    });
-
-    it("shows a check, a move and a deletion before the backend answers", () => {
-      cleanup();
-      const updates: Record<string, (store: unknown, args: object) => void> = {};
-      vi.mocked(useMutation).mockImplementation(((ref: never) => {
-        const fn = vi.fn().mockResolvedValue(null);
-        return Object.assign(fn, {
-          withOptimisticUpdate: (update: (typeof updates)[string]) => {
-            updates[getFunctionName(ref)] = update;
-            return fn;
-          },
-        });
-      }) as never);
-      render(<TaskPage taskId="t1" />);
-      let cached = page as { task: { criteria: typeof CRITERIA } };
-      const store = {
-        getQuery: () => cached,
-        setQuery: (_ref: never, _args: unknown, value: typeof cached) => void (cached = value),
-      };
-      const after = (name: string, args: object) => {
-        updates[name](store, { taskId: "t1", ...args });
-        return cached.task.criteria.map(({ id, done }) => `${id}${done ? "x" : ""}`);
-      };
-
-      expect(after("criteria:update", { id: "c2", done: true })).toEqual(["c1x", "c2x", "c3"]);
-      expect(after("criteria:move", { id: "c3", beforeId: "c1" })).toEqual(["c3", "c1x", "c2x"]);
-      expect(after("criteria:remove", { id: "c1" })).toEqual(["c3", "c2x"]);
-      expect(after("criteria:remove", { id: "gone" })).toEqual(["c3", "c2x"]);
+      expect(shown()).toEqual(["고쳐진다", "재현된다"]);
+      expect(drafts.outbox.taskChanges().map(({ change }) => change)).toEqual([
+        { kind: "criterionMove", id: "c2", beforeId: "c1" },
+        { kind: "criterionMove", id: "c1", beforeId: null },
+        { kind: "criterion", id: "c3", from: { text: "테스트가 있다", done: false }, to: null },
+      ]);
     });
   });
 
@@ -261,7 +264,38 @@ describe("<TaskPage />", () => {
     fireEvent.click(screen.getByRole("button", { name: "상태 바꾸기" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "리뷰 중" }));
 
-    expect(called("tasks:updateStatus")).toHaveBeenCalledWith({ taskId: "t1", status: "in_review" });
+    expect(sent).toEqual([{ taskId: "t1", kind: "status", from: "in_progress", to: "in_review" }]);
+  });
+
+  it("sets, changes and takes away the 기한, but not one of a year half typed", () => {
+    render(<TaskPage taskId="t1" />);
+    const date = () => screen.getByLabelText<HTMLInputElement>("기한");
+    fireEvent.change(date(), { target: { value: "0002-12-24" } });
+    expect(sent).toEqual([]);
+    fireEvent.change(date(), { target: { value: "2026-12-24" } });
+    fireEvent.blur(date());
+    expect(date().value).toBe("2026-12-24");
+    fireEvent.click(screen.getByRole("button", { name: "기한 빼기" }));
+    expect(date().value).toBe("");
+    expect(sent).toEqual([{ taskId: "t1", kind: "dueDate", from: null, to: "2026-12-24" }]);
+    expect(drafts.outbox.taskChanges().at(-1)?.change).toEqual({ kind: "dueDate", from: "2026-12-24", to: null });
+  });
+
+  it("offline takes edits of the 태스크's own values, and none of what ties it to others", async () => {
+    vi.mocked(useConvex).mockReturnValue({
+      connectionState: () => ({ isWebSocketConnected: false }),
+      subscribeToConnectionState: () => () => {},
+    } as never);
+    render(
+      <ConnectionProvider isConfirmed>
+        <TaskPage taskId="t1" />
+      </ConnectionProvider>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+    const isDisabled = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name }).disabled;
+    expect(isDisabled("상태 바꾸기")).toBe(false);
+    expect(screen.getByLabelText<HTMLInputElement>("기한").disabled).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "완료 조건 추가" }).disabled).toBe(false);
   });
 
   it("closes the 태스크 as a 중복 of the one picked", async () => {
@@ -451,6 +485,6 @@ describe("<TaskPage />", () => {
     fireEvent.change(title, { target: { value: "로그인 세션 고치기" } });
     fireEvent.blur(title);
 
-    expect(called("tasks:update")).toHaveBeenCalledWith({ taskId: "t1", title: "로그인 세션 고치기" });
+    expect(sent).toEqual([{ taskId: "t1", kind: "title", from: "로그인 고치기", to: "로그인 세션 고치기" }]);
   });
 });

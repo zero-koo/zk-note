@@ -1,0 +1,56 @@
+/**
+ * How every view changes a 태스크's 제목, 상태, 기한, 상세 and 완료 조건 (ADR-0026):
+ * through the outbox, connected or not. Each takes the 태스크 as the view
+ * shows it, so that the edit names the value it was made over.
+ */
+
+import { useMemo } from "react";
+import type { Id } from "../../../convex/_generated/dataModel";
+import type { CriterionValue, TaskChange } from "../../../convex/taskChange";
+import { isClosed, type Status } from "../../../convex/taskStatus";
+import type { Base, SeenTask } from "~/lib/drafts/outbox";
+import { useDrafts } from "./DraftsProvider";
+
+export interface ShownTask {
+  _id: Id<"tasks">;
+  title: string;
+  status: Status;
+  deletedAt?: number;
+}
+
+const seenOf = ({ title, status, deletedAt }: ShownTask): SeenTask => ({
+  title,
+  status,
+  isInTrash: deletedAt !== undefined,
+});
+
+export interface TaskEdits {
+  rename(task: ShownTask, title: string): void;
+  setStatus(task: ShownTask, status: Status): void;
+  /** What pressing its checkbox does. */
+  toggle(task: ShownTask): void;
+  setDueDate(task: ShownTask & { dueDate?: string }, dueDate: string | null): void;
+  /** `from` null makes the 완료 조건 `id`, and `to` null deletes it. */
+  changeCriterion(task: ShownTask, id: string, from: CriterionValue | null, to: CriterionValue | null): void;
+  /** Put a 완료 조건 right before another, or last (`null`). */
+  moveCriterion(task: ShownTask, id: string, beforeId: string | null): void;
+  /** @param base  The run of edits `detail` belongs to. */
+  saveDetail(task: ShownTask, detail: string, base: Base): void;
+}
+
+export function useTaskEdits(): TaskEdits {
+  const { outbox } = useDrafts();
+  return useMemo(() => {
+    const change = (task: ShownTask, change: TaskChange) => outbox.changeTask(task._id, seenOf(task), change);
+    const setStatus = (task: ShownTask, to: Status) => change(task, { kind: "status", from: task.status, to });
+    return {
+      rename: (task, to) => change(task, { kind: "title", from: task.title, to }),
+      setStatus,
+      toggle: (task) => setStatus(task, isClosed(task.status) ? "todo" : "done"),
+      setDueDate: (task, to) => change(task, { kind: "dueDate", from: task.dueDate ?? null, to }),
+      changeCriterion: (task, id, from, to) => change(task, { kind: "criterion", id, from, to }),
+      moveCriterion: (task, id, beforeId) => change(task, { kind: "criterionMove", id, beforeId }),
+      saveDetail: (task, detail, base) => outbox.changeDetail(task._id, seenOf(task), detail, base),
+    };
+  }, [outbox]);
+}

@@ -27,7 +27,7 @@ export function LogoutDialog({
       <AlertDialogContent>
         <AlertDialogTitle>아직 서버에 저장하지 못한 편집이 있습니다</AlertDialogTitle>
         <AlertDialogDescription>
-          남겨 두면 노트의 글과 태스크의 제목·완료·상세는 이 기기에서 같은 계정으로 다시 로그인할 때 저장합니다. 새로
+          남겨 두면 노트의 글과 태스크의 제목·상태·기한·상세·완료 조건은 이 기기에서 같은 계정으로 다시 로그인할 때 저장합니다. 새로
           만든 태스크나 댓글 같은 다른 변경은 남지 않습니다. 버린 편집은 되돌릴 수 없습니다.
         </AlertDialogDescription>
         {failed && (

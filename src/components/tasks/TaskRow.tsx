@@ -8,9 +8,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed } from "../../../convex/taskStatus";
-import { useEditLock } from "~/lib/connection";
+import { useEditLock, useTaskEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
-import { useSendTask } from "../drafts/DraftsProvider";
+import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { NEW_NOTE_TITLE } from "../sidebar/Sidebar";
@@ -30,9 +30,9 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { CANCELED_REASON_LABEL, KIND_LABEL } from "./labels";
-import { StatusBox, StatusRadioItems, useSetTaskStatus } from "./StatusMenu";
+import { StatusBox, StatusRadioItems } from "./StatusMenu";
 import { TaskDetailEditor } from "./TaskDetailEditor";
-import { dueGroup, dueLabel, type Progress, type Status } from "./task-groups";
+import { dueGroup, dueLabel, type Progress } from "./task-groups";
 import { useTrashTask } from "./trash";
 
 type Task = Doc<"tasks">;
@@ -102,23 +102,20 @@ export function TaskRow({
   isOpen: boolean;
   onToggleOpen: () => void;
 }): ReactElement {
-  const sendTask = useSendTask();
-  const setTaskStatus = useSetTaskStatus();
+  const taskEdits = useTaskEdits();
   const trashTask = useTrashTask();
   const navigate = useNavigate();
   const convex = useConvex();
   const lock = useEditLock();
+  const taskLock = useTaskEditLock();
   const [editing, setEditing] = useState(false);
   /** How many 노트 have a checkbox for this 태스크, while asking before it goes to the 휴지통. */
   const [confirming, setConfirming] = useState<number | null>(null);
   const done = isClosed(task.status);
-  const setStatus = (status: Status) => {
-    if (status !== task.status) setTaskStatus(task._id, status);
-  };
   const rename = (title: string) => {
     setEditing(false);
     const next = title.trim();
-    if (next !== "" && next !== task.title) void sendTask(task._id, { title: next }).catch(() => {});
+    if (next !== "") taskEdits.rename(task, next);
   };
   // A 태스크 no 노트 shows goes without asking: the 휴지통 gives it back
   // anyway. One that 노트 show is asked about, since those checkboxes change.
@@ -130,13 +127,13 @@ export function TaskRow({
 
   const menu = (
     <>
-      <StatusRadioItems status={task.status} onChange={setStatus} />
+      <StatusRadioItems status={task.status} onChange={(status) => taskEdits.setStatus(task, status)} />
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => void navigate({ to: "/tasks/$taskId", params: { taskId: task._id } })}>
         <Icon name="arrowUpRight" size={14} className="text-muted" />
         열기
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => setEditing(true)} {...lock}>
+      <DropdownMenuItem onClick={() => setEditing(true)} {...taskLock}>
         <Icon name="pencil" size={14} className="text-muted" />
         제목 고치기
       </DropdownMenuItem>
@@ -175,8 +172,8 @@ export function TaskRow({
             role="checkbox"
             aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
             aria-label={task.title}
-            onClick={() => void sendTask(task._id, { done: !done }).catch(() => {})}
-            {...lock}
+            onClick={() => taskEdits.toggle(task)}
+            {...taskLock}
             className={`group/box grid size-[18px] place-items-center rounded-sm narrow:row-start-1 ${FOCUS_RING}`}
           >
             <StatusBox status={task.status} />
@@ -213,9 +210,9 @@ export function TaskRow({
             ) : (
               <button
                 type="button"
-                title={lock.title ?? "눌러서 제목 고치기"}
+                title={taskLock.title ?? "눌러서 제목 고치기"}
                 onClick={() => setEditing(true)}
-                disabled={lock.disabled}
+                disabled={taskLock.disabled}
                 className={`min-w-0 shrink cursor-text truncate rounded-sm text-left text-[14px] narrow:whitespace-normal ${FOCUS_RING} ${
                   done ? "text-subtle line-through" : "text-foreground"
                 }`}

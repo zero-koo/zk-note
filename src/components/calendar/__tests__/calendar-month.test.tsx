@@ -26,8 +26,8 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
 }));
 
-const sendTask = vi.fn(async () => {});
-vi.mock("~/components/drafts/DraftsProvider", () => ({ useSendTask: () => sendTask }));
+const toggle = vi.fn();
+vi.mock("~/components/drafts/use-task-edits", () => ({ useTaskEdits: () => ({ toggle }) }));
 
 const openDaily = vi.fn();
 const createTask = vi.fn(async () => {});
@@ -271,7 +271,7 @@ describe("CalendarMonth beside the right panel", () => {
     fireEvent.click(within(sheet()!).getByRole("checkbox", { name: "남은 일" }), { detail: 2 });
 
     expect(openDaily.mock.calls).toEqual([[{ date: "2026-12-14", leaveInTrash: true }]]);
-    expect(sendTask).not.toHaveBeenCalled();
+    expect(toggle).not.toHaveBeenCalled();
   });
 });
 
@@ -294,7 +294,7 @@ describe("DayDetail", () => {
     expect(screen.getByRole("link").textContent).toBe("#77");
     expect(screen.getByRole("button", { name: "데일리 노트 만들기" })).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "남은 일" }));
-    expect(sendTask).toHaveBeenCalledWith("t3", { done: true });
+    expect(toggle).toHaveBeenCalledWith(expect.objectContaining({ _id: "t3", status: "in_progress" }));
   });
 
   it("makes a 태스크 due on the selected day", () => {

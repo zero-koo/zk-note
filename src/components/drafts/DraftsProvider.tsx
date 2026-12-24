@@ -3,8 +3,8 @@
  * them once the server has accepted the session. Each 사용자's are kept apart,
  * so another 사용자 signing in on this device never sees them.
  *
- * What an edit came to is told here when no 노트 screen is open to tell it:
- * the 충돌 사본 it went into, or what the 사용자 has to decide.
+ * The 충돌 사본 an edit went into is told of here when no 노트 screen is open
+ * to tell it. What the 사용자 has to decide is in ToCheck.tsx.
  */
 
 import {
@@ -13,7 +13,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useReducer,
   useState,
   useSyncExternalStore,
   type ReactElement,
@@ -24,16 +23,14 @@ import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { usePlatform } from "~/lib/platform";
-import { refusingDraftStorage, type DraftBook, type TaskFields } from "~/lib/drafts/book";
 import { openDrafts, type Drafts } from "~/lib/drafts/drafts";
-import type { Outbox, SendEdit } from "~/lib/drafts/outbox";
-import { sendTaskFields, type TaskMutations } from "~/lib/drafts/send";
-import { overlayTitles } from "~/lib/drafts/shown-titles";
+import type { CopyReason, Outbox, SendEdit } from "~/lib/drafts/outbox";
+import { overlayOf } from "~/lib/drafts/overlay";
+import { refusingDraftStorage } from "~/lib/drafts/storage";
 import { useConnection } from "~/lib/connection";
 import { OverlayContext, useQuery } from "~/lib/query-cache";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { LoadingText } from "../layout/LoadingText";
-import { NoteIssues } from "./NoteIssues";
 
 export const DraftsContext = createContext<Drafts | null>(null);
 
@@ -43,60 +40,25 @@ export function useDrafts(): Drafts {
   return drafts;
 }
 
-export const useTaskDrafts = (): DraftBook => useDrafts().tasks;
-
-/** What `select` reads of the unsent edits of 노트, kept up to date. It must return the same value until that changes. */
+/** What `select` reads of the unsent edits, kept up to date. It must return the same value until that changes. */
 export function useOutbox<T>(select: (outbox: Outbox) => T): T {
-  const { notes } = useDrafts();
-  const read = () => select(notes);
-  return useSyncExternalStore(notes.subscribe, read, read);
-}
-
-/**
- * A number that changes with the unsent details, whichever view they are
- * from: a view showing a detail looks again when it does.
- */
-export function useDetailChanges(): number {
-  const book = useTaskDrafts();
-  const [changes, count] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => book.onDetailChange(count), [book]);
-  return changes;
-}
-
-const AnnounceCopyContext = createContext<(copyId: Id<"notes">) => void>(() => {});
-
-/**
- * Send changed 태스크 fields, kept as a draft until the send is over. A
- * detail that went into a 충돌 사본 is announced.
- */
-export function useSendTask(): (taskId: Id<"tasks">, fields: TaskFields) => Promise<void> {
-  const book = useTaskDrafts();
-  const mutations = useTaskMutations();
-  const announceCopy = useContext(AnnounceCopyContext);
-  return async (taskId, fields) => {
-    const copyId = await sendTaskFields(book, mutations, taskId, fields);
-    if (copyId !== null) announceCopy(copyId);
-  };
-}
-
-function useTaskMutations(): TaskMutations {
-  const update = useMutation(api.tasks.update);
-  const updateStatus = useMutation(api.tasks.updateStatus);
-  const saveDetail = useMutation(api.tasks.saveDetail);
-  return {
-    update: (args) => update({ ...args, taskId: args.taskId as Id<"tasks"> }),
-    saveDetail: (args) => saveDetail({ ...args, taskId: args.taskId as Id<"tasks"> }),
-    updateStatus: (args) => updateStatus({ ...args, taskId: args.taskId as Id<"tasks"> }),
-  };
+  const { outbox } = useDrafts();
+  const read = () => select(outbox);
+  return useSyncExternalStore(outbox.subscribe, read, read);
 }
 
 function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const applyBody = useMutation(api.notes.applyBody);
   const applyTitle = useMutation(api.notes.applyTitle);
+  const applyTask = useMutation(api.taskEdits.apply);
+  const applyDetail = useMutation(api.taskEdits.applyDetail);
   return {
     body: ({ key, noteId, title, base, doc }) =>
       applyBody({ key, noteId, title, baseVersion: base.version, saveKey: base.saveKey, doc }),
     title: ({ key, noteId, from, to }) => applyTitle({ key, noteId, from, to }),
+    task: ({ key, taskId, change }) => applyTask({ key, taskId, change }),
+    detail: ({ key, taskId, seen, base, doc }) =>
+      applyDetail({ key, taskId, title: seen.title, baseVersion: base.version, saveKey: base.saveKey, detail: doc }),
   };
 }
 
@@ -118,8 +80,7 @@ export function DraftsProvider({ children }: { children: ReactNode }): ReactElem
 
 interface Copy {
   copyId: Id<"notes">;
-  /** Its 노트 was deleted elsewhere, rather than saved. */
-  isNoteGone: boolean;
+  reason: CopyReason;
 }
 
 function UserDrafts({ userId, children }: { userId: string; children: ReactNode }): ReactElement {
@@ -128,14 +89,11 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
   const [drafts, setDrafts] = useState<Drafts | null>(null);
   const [copies, setCopies] = useState<Copy[]>([]);
   const announceCopy = useCallback(
-    (copyId: Id<"notes">, isNoteGone = false) =>
-      setCopies((prev) =>
-        prev.some((copy) => copy.copyId === copyId) ? prev : [...prev, { copyId, isNoteGone }],
-      ),
+    (copyId: Id<"notes">, reason: CopyReason) =>
+      setCopies((prev) => (prev.some((copy) => copy.copyId === copyId) ? prev : [...prev, { copyId, reason }])),
     [],
   );
   const sendEdit = useSendEdit();
-  const taskMutations = useTaskMutations();
 
   useEffect(() => {
     let isOver = false;
@@ -146,27 +104,19 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
         return openDrafts(refusingDraftStorage, userId);
       })
       .then((drafts) => {
-        if (isOver) return drafts.notes.close();
+        if (isOver) return drafts.outbox.close();
         opened = drafts;
         setDrafts(drafts);
       });
     return () => {
       isOver = true;
-      opened?.notes.close();
+      opened?.outbox.close();
     };
   }, [platform, userId]);
 
   useEffect(() => {
     if (drafts === null || !isConfirmed) return;
-    for (const draft of drafts.tasks.found) {
-      sendTaskFields(drafts.tasks, taskMutations, draft.taskId, draft).then(
-        (copyId) => {
-          if (copyId !== null) announceCopy(copyId);
-        },
-        (error: unknown) => console.error("임시 저장한 편집을 보내지 못했습니다:", error),
-      );
-    }
-    return drafts.notes.connect({ ...sendEdit, onCopied: announceCopy });
+    return drafts.outbox.connect({ ...sendEdit, onCopied: announceCopy });
     // Once: a session once confirmed stays so, and the mutations' identities do not matter.
   }, [drafts, isConfirmed]);
 
@@ -180,37 +130,37 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
   return (
     <DraftsContext.Provider value={drafts}>
       <UnsentNotice />
-      <AnnounceCopyContext.Provider value={announceCopy}>
-        <WithUnsentTitles>{children}</WithUnsentTitles>
-      </AnnounceCopyContext.Provider>
+      <WithUnsentEdits>{children}</WithUnsentEdits>
       {copies.length > 0 && <CopyNotice copies={copies} onDismiss={() => setCopies([])} />}
     </DraftsContext.Provider>
   );
 }
 
-function WithUnsentTitles({ children }: { children: ReactNode }): ReactElement {
+/** Lays the unsent edits over every query read inside. */
+export function WithUnsentEdits({ children }: { children: ReactNode }): ReactElement {
   const titles = useOutbox((outbox) => outbox.titles());
-  const overlay = useMemo(() => overlayTitles(titles), [titles]);
+  const taskChanges = useOutbox((outbox) => outbox.taskChanges());
+  const overlay = useMemo(() => overlayOf({ titles, taskChanges }), [titles, taskChanges]);
   return <OverlayContext value={overlay}>{children}</OverlayContext>;
 }
 
 /** What the 사용자 should know of edits the server does not have, wherever they are in the app. */
 function UnsentNotice(): ReactElement {
-  const { notes, tasks } = useDrafts();
-  const { isConfirmed, isOffline } = useConnection();
-  const count = useOutbox((outbox) => outbox.count()) + (isConfirmed ? 0 : tasks.found.length);
+  const { outbox } = useDrafts();
+  const { isOffline } = useConnection();
+  const count = useOutbox((outbox) => outbox.count());
   const hasFailedToKeep = useOutbox((outbox) => outbox.hasFailedToKeep());
 
   // Edits on this device go out the next time the app opens here. Closing is
   // held up where they can go out now, and where they are not on the device.
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      notes.flush();
-      if (notes.isAtRisk() || (notes.isSending() && !isOffline)) event.preventDefault();
+      outbox.flush();
+      if (outbox.isAtRisk() || (outbox.isSending() && !isOffline)) event.preventDefault();
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [notes, isOffline]);
+  }, [outbox, isOffline]);
 
   return (
     <>
@@ -224,10 +174,16 @@ function UnsentNotice(): ReactElement {
           </span>
         </NoticeLine>
       )}
-      <NoteIssues />
     </>
   );
 }
+
+const COPY_NOTICE: Record<CopyReason, string> = {
+  savedElsewhere:
+    "다른 곳에서 먼저 저장한 글이 있습니다. 그 글은 그대로 두고, 이 기기에서 고친 내용은 충돌 사본으로 저장했습니다.",
+  noteGone: "다른 곳에서 지운 노트에 쓴 글이 있습니다. 이 기기에서 고친 내용은 충돌 사본으로 저장했습니다.",
+  taskGone: "다른 곳에서 완전히 지운 태스크에 쓴 상세가 있습니다. 이 기기에서 고친 내용은 충돌 사본 노트로 저장했습니다.",
+};
 
 function CopyNotice({
   copies,
@@ -243,15 +199,9 @@ function CopyNotice({
       role="alert"
       className="fixed inset-x-0 bottom-0 flex flex-col gap-2 border-t border-border-strong bg-sidebar px-4 py-3 text-sm"
     >
-      {copies.some(({ isNoteGone }) => !isNoteGone) && (
-        <p>
-          다른 곳에서 먼저 저장한 글이 있습니다. 그 글은 그대로 두고, 이 기기에서 고친 내용은 충돌 사본으로
-          저장했습니다.
-        </p>
-      )}
-      {copies.some(({ isNoteGone }) => isNoteGone) && (
-        <p>다른 곳에서 지운 노트에 쓴 글이 있습니다. 이 기기에서 고친 내용은 충돌 사본으로 저장했습니다.</p>
-      )}
+      {[...new Set(copies.map(({ reason }) => reason))].map((reason) => (
+        <p key={reason}>{COPY_NOTICE[reason]}</p>
+      ))}
       <ul className="flex flex-wrap gap-3">
         {copies.map(({ copyId }) => (
           <li key={copyId}>

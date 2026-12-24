@@ -8,7 +8,8 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render as renderBare, screen, cleanup, fireEvent, act, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { draftsWrapper } from "../../drafts/testing";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
+import type { Drafts } from "~/lib/drafts/drafts";
 import { Editor as HeadlessEditor, type Editor } from "@tiptap/core";
 import React from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
@@ -19,7 +20,8 @@ import { detailCodec } from "~/lib/editor/task-detail";
 import * as h from "~/lib/editor/__tests__/html";
 import { mutationOf } from "~/test-mutation";
 
-const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper() });
+let drafts: Drafts;
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper(drafts) });
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -68,6 +70,15 @@ const trashTask = vi.fn();
 /** tasks.references's answer: how many 노트 have a checkbox for the 태스크. */
 const references = vi.fn();
 
+/** Has each save wait. Returns what answers the oldest one still waiting. */
+function holdSaves(): () => Promise<void> {
+  const waiting: (() => void)[] = [];
+  saveDetail.mockImplementation(
+    () => new Promise((resolve) => waiting.push(() => resolve({ status: "saved" }))),
+  );
+  return () => act(async () => waiting.shift()!());
+}
+
 function task(
   id: string,
   title: string,
@@ -108,8 +119,24 @@ let linkedTitle: string | null;
 /** Whether tasks.list answers with no 태스크 at all. */
 let empty: boolean;
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  drafts = await testDrafts();
+  drafts.outbox.connect(
+    takingAll({
+      task: async ({ taskId, change }) => {
+        if (change.kind === "title") updateTask({ taskId, title: change.to });
+        if (change.kind === "status") setStatus({ taskId, status: change.to });
+        return { status: "applied", isInTrash: false };
+      },
+      detail: async ({ taskId, doc, base }) => {
+        const result = await saveDetail({ taskId, detail: doc, baseVersion: base.version, saveKey: base.saveKey });
+        return result.status === "conflict"
+          ? { status: "copied", copyId: result.copyId, isTaskGone: false }
+          : { status: "saved", isInTrash: false };
+      },
+    }),
+  );
   // Monday 2026-12-14: its week runs to Sunday 12-20.
   vi.setSystemTime(new Date(2026, 11, 14, 10));
   shoppingDetail = detailOf("우유");
@@ -119,14 +146,11 @@ beforeEach(() => {
   linkedTitle = "2026-12-13";
   empty = false;
   referred = {};
-  updateTask.mockResolvedValue(null);
   saveDetail.mockResolvedValue({ status: "saved" });
   createTask.mockResolvedValue("t-new");
   trashTask.mockResolvedValue(null);
   references.mockResolvedValue(0);
   const mutations: Record<string, typeof setStatus> = {
-    "tasks:update": updateTask,
-    "tasks:saveDetail": saveDetail,
     "tasks:create": createTask,
     "tasks:trash": trashTask,
   };
@@ -159,6 +183,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  drafts.outbox.close();
   cleanup();
   vi.useRealTimers();
   vi.clearAllMocks();
@@ -239,12 +264,13 @@ describe("<TaskList />", () => {
     expect(screen.getByRole("checkbox", { name: "장보기" })).toBeTruthy();
   });
 
-  it("marks a 태스크 done, and back, from its checkbox", () => {
+  it("marks a 태스크 done, and back, from its checkbox", async () => {
     render(<TaskList />);
     fireEvent.click(screen.getByRole("button", { name: "닫힘 1" }));
 
     fireEvent.click(screen.getByRole("checkbox", { name: "장보기" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "보고서 쓰기" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
 
     expect(setStatus.mock.calls).toEqual([
       [{ taskId: "t1", status: "done" }],
@@ -363,7 +389,7 @@ describe("<TaskList />", () => {
   });
 
   it("reopened before its save lands, keeps that save under the next edit", async () => {
-    saveDetail.mockReturnValue(new Promise(() => {}));
+    const land = holdSaves();
     render(<TaskList />);
     const first = await openDetail("장보기");
     act(() => {
@@ -377,6 +403,7 @@ describe("<TaskList />", () => {
       again.chain().focus("end").insertContent("과 빵").run();
     });
     await act(() => vi.advanceTimersByTimeAsync(500));
+    await land();
 
     expect(saveDetail).toHaveBeenLastCalledWith(expect.objectContaining({ taskId: "t1", detail: detailOf("우유 두 통과 빵") }));
   });
@@ -541,10 +568,10 @@ describe("<TaskList />", () => {
 
     beforeEach(() => {
       shoppingVersion = 4;
-      saveDetail.mockReturnValue(new Promise(() => {}));
     });
 
     it("shows in one what was written in the other before it is saved", async () => {
+      const land = holdSaves();
       const [a, b] = await openTwice();
       type(a, " 가");
       await pause();
@@ -553,16 +580,20 @@ describe("<TaskList />", () => {
       await pause();
 
       expect(a.getText()).toBe("우유 가 나");
+      await land();
       expect(saveDetail).toHaveBeenCalledTimes(2);
     });
 
     it("sends edits made in both before either was seen as separate runs, so neither overwrites the other", async () => {
+      const land = holdSaves();
       const [a, b] = await openTwice();
       type(a, " 가");
       await pause();
       type(a, " 나");
       type(b, " 다");
       await pause();
+      await land();
+      await land();
 
       const calls = saveDetail.mock.calls.map(([args]) => args);
       expect(calls.map((c) => c.detail).slice(1)).toEqual([detailOf("우유 가 나"), detailOf("우유 가 다")]);
@@ -576,7 +607,7 @@ describe("<TaskList />", () => {
     shoppingVersion = 4;
     const { rerender } = render(<TaskList />);
     const editor = await openDetail("장보기");
-    saveDetail.mockReturnValue(new Promise(() => {}));
+    const land = holdSaves();
     for (const text of [" 두", " 통"]) {
       act(() => {
         editor.chain().focus("end").insertContent(text).run();
@@ -584,6 +615,7 @@ describe("<TaskList />", () => {
       await act(() => vi.advanceTimersByTimeAsync(500));
       rerender(<TaskList />);
     }
+    await land();
 
     const [first, second] = saveDetail.mock.calls.map(([args]) => args);
     expect(second).toMatchObject({ baseVersion: 4, saveKey: first.saveKey, detail: detailOf("우유 두 통") });
@@ -591,7 +623,7 @@ describe("<TaskList />", () => {
 
   it("sends an edit made after reopening in the run of the save still on its way", async () => {
     shoppingVersion = 4;
-    saveDetail.mockReturnValue(new Promise(() => {}));
+    const land = holdSaves();
     render(<TaskList />);
     const first = await openDetail("장보기");
     act(() => {
@@ -605,6 +637,7 @@ describe("<TaskList />", () => {
       again.chain().focus("end").insertContent("과 치즈").run();
     });
     await act(() => vi.advanceTimersByTimeAsync(500));
+    await land();
 
     const [one, two] = saveDetail.mock.calls.map(([args]) => args);
     expect(two).toEqual({ ...one, detail: detailOf("우유 두 통과 치즈") });

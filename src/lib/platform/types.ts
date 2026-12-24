@@ -10,7 +10,7 @@
  * ticket that first consumes them, together with their real implementations.
  */
 
-import type { DraftStorage } from "../drafts/book";
+import type { DraftStorage } from "../drafts/storage";
 
 /**
  * A newer version found on the update channel, plus the action that applies it.

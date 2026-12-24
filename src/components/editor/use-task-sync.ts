@@ -8,11 +8,12 @@
  * just before leaving still reaches its 태스크). Editor changes made here are
  * not undoable: the 사용자 did not make them. Filling a checkbox in does not
  * change the 노트 as stored, which holds only the 태스크's id (ADR-0014).
- * A change sent to a 태스크 is kept as a draft until it lands (ADR-0015).
  *
- * A locked editor shows the 태스크 as this device kept them (ADR-0026). It
- * sends nothing and settles on nothing, so once unlocked the 태스크 the server
- * has are seen as for the first time.
+ * A change goes to the outbox, which lays it over the answers until the
+ * server has it, so an edit made offline is one like any other (ADR-0026).
+ * Offline the answers are what this device kept. A locked editor shows those
+ * too, but sends nothing and settles on nothing, so once unlocked the 태스크
+ * are seen as for the first time.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,10 +23,12 @@ import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import { detailCodec } from "~/lib/editor/task-detail";
-import { useDetailChanges, useSendTask, useTaskDrafts } from "../drafts/DraftsProvider";
-import { newRun, type DetailRun } from "~/lib/drafts/book";
+import { useConnection } from "~/lib/connection";
+import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
+import { useTaskEdits, type ShownTask } from "../drafts/use-task-edits";
+import { baseAt, type Base } from "~/lib/drafts/outbox";
 import { showFolded } from "~/lib/editor/task-fold";
-import { showTaskStates } from "~/lib/editor/task-status";
+import { lockUnfilled, showTaskStates } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useKeptResults, useQueryResult } from "~/lib/query-cache";
 import {
@@ -40,7 +43,7 @@ import {
   type KnownTask,
   type TaskSyncStep,
 } from "~/lib/editor/task-sync";
-import { isClosed, type Status } from "../../../convex/taskStatus";
+import type { Status } from "../../../convex/taskStatus";
 
 /** How long typing must pause before a checkbox's text is sent as its title. */
 export const TASK_SYNC_DELAY_MS = 500;
@@ -53,30 +56,34 @@ const OWN_CHANGE = "taskSync";
 
 /**
  * @param noteId  The 노트 a new 태스크 is made from, if the editor shows one.
- * @param isLocked  Whether the 태스크 in the editor take no edit yet.
+ * @param isLocked  Whether the editor takes no edit yet.
+ * @param canCreate  Whether a new checkbox may be made a 태스크 yet.
  * @returns a function that tells whether the server has said what each 태스크 in the editor is now.
  */
 export function useTaskSync(
   editor: Editor | null,
   noteId: Id<"notes"> | undefined,
-  isLocked: boolean,
+  { isLocked, canCreate }: { isLocked: boolean; canCreate: boolean },
 ): () => boolean {
   const create = useMutation(api.tasks.create);
   const updateTask = useMutation(api.tasks.update);
-  const drafts = useTaskDrafts();
-  const sendTask = useSendTask();
-  const detailChanges = useDetailChanges();
+  const { outbox } = useDrafts();
+  const taskEdits = useTaskEdits();
+  const unsentDetails = useOutbox((outbox) => outbox.details());
+  const { isConfirmed, isOffline } = useConnection();
   const remove = useMutation(api.tasks.remove);
 
   // Serialized so an edit that keeps the same ids does not restart the query.
   const [idKey, setIdKey] = useState("[]");
   const ids = useMemo(() => JSON.parse(idKey) as string[], [idKey]);
   const found = useQueryResult(api.tasks.lookup, ids.length > 0 ? { taskIds: ids } : "skip");
-  // An old answer would look like a change made elsewhere, and undo one made here.
-  const live = found.isFromDevice && !isLocked ? undefined : found.value;
+  const isLive = found.value !== undefined && !found.isFromDevice;
+  // With the server's on its way, an old answer would look like a change made
+  // elsewhere, and undo one made here.
+  const whole = isLive || isLocked ? found.value : undefined;
   // An edit made offline can leave a set of 태스크 this device never looked up as one.
-  const kept = useKeptResults(api.tasks.lookup, isLocked && live === undefined && ids.length > 0);
-  const answer = useMemo(() => live ?? (kept.length > 0 ? pickKept(ids, kept) : undefined), [live, kept, ids]);
+  const kept = useKeptResults(api.tasks.lookup, (isLocked || isOffline) && whole === undefined && ids.length > 0);
+  const answer = useMemo(() => whole ?? (kept.length > 0 ? pickKept(ids, kept) : undefined), [whole, kept, ids]);
   const codec = useMemo(() => (editor ? detailCodec(editor) : null), [editor]);
   const known = useMemo(
     () =>
@@ -86,7 +93,7 @@ export function useTaskSync(
           task && {
             id: task._id,
             title: task.title,
-            done: isClosed(task.status),
+            status: task.status,
             // Read and written back, so it compares with what a 노트 holds.
             detail: task.detail === undefined || !codec ? null : codec.write(codec.read(task.detail)),
             detailVersion: task.detailVersion,
@@ -98,10 +105,11 @@ export function useTaskSync(
   );
 
   const agreed = useRef(new Map<string, Agreed>());
-  // The 태스크 whose text is in the editor only because this device kept it.
+  // The 태스크 whose text is in the editor only because this device kept it,
+  // until the server says it has them.
   const lent = useRef(new Set<string>());
   // Per 태스크, the run the next edit of its detail here belongs to.
-  const runs = useRef(new Map<string, DetailRun>());
+  const runs = useRef(new Map<string, Base>());
   // Set when the 노트 closes. TipTap destroys the editor a moment later, so
   // `isDestroyed` alone would let a late answer edit a 노트 that is no longer
   // being saved.
@@ -115,14 +123,15 @@ export function useTaskSync(
     // 태스크's, which is still the old one.
     const current = new Map(known);
     for (const [id, task] of known) {
-      const unsent = task && drafts.unsentDetail(task.id);
-      if (unsent) current.set(id, { ...task, detail: codec.write(codec.read(unsent.detail)) });
+      const unsent = task && outbox.details().get(task.id);
+      if (unsent) current.set(id, { ...task, detail: codec.write(codec.read(unsent.doc)) });
+      if (task && isLive) lent.current.delete(id);
     }
     // A new 태스크 asks anew for all of them. No later plan will have that
     // answer, so each goes by what this 노트 last saw of it.
     if (closing) {
-      for (const [id, { server }] of agreed.current) {
-        if (!known.has(id)) current.set(id, { id: id as Id<"tasks">, ...server, deleted: false });
+      for (const [id, { server, status }] of agreed.current) {
+        if (!known.has(id)) current.set(id, { id: id as Id<"tasks">, ...server, status, deleted: false });
       }
     }
     const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), current, agreed.current);
@@ -132,7 +141,7 @@ export function useTaskSync(
       if (!known.has(id)) continue;
       const last = agreed.current.get(id);
       const run = runs.current.get(id);
-      const held = drafts.unsentDetail(id) ?? newRun(known.get(id)?.detailVersion);
+      const held = outbox.details().get(id)?.base ?? baseAt(known.get(id)?.detailVersion ?? 0);
       runs.current.set(
         id,
         nextRun(last && run ? { ...side(last, "detail"), run } : null, server.detail, doc.detail, held),
@@ -140,11 +149,9 @@ export function useTaskSync(
     }
     agreed.current = plan.agreed;
 
-    // A sent change that fails leaves the 태스크 as it was. Forgetting what
-    // this 노트 settled on makes the next plan show the 태스크 again.
-    const forget = (taskId: string) => () => {
-      agreed.current.delete(taskId);
-      if (!closed.current) sync.current(editor);
+    const shownTask = (taskId: Id<"tasks">, before: Partial<ShownTask> = {}): ShownTask => {
+      const { title, status } = current.get(taskId)!;
+      return { _id: taskId, title, status, ...before };
     };
 
     const { tr } = editor.state;
@@ -157,15 +164,20 @@ export function useTaskSync(
       return node?.type.name === "taskItem" ? { pos: mapped.pos, node } : null;
     };
     for (const step of plan.steps) {
-      if (closing && step.kind === "create") continue;
-      if (isLocked && step.kind === "create") {
+      if (step.kind === "create") {
+        if (closing) continue;
         // The server has no such 태스크 any more. Left in, what the device
         // knew of it would be made into a new one.
-        for (const pos of step.positions) {
-          const it = item(pos);
-          if (!it || !lent.current.has(it.node.attrs.taskId)) continue;
-          tr.replaceWith(it.pos + 1, it.pos + it.node.nodeSize - 1, editor.schema.nodes.paragraph.create());
+        const isLent = (pos: number) => lent.current.has(item(pos)?.node.attrs.taskId);
+        if (step.positions.some(isLent)) {
+          for (const pos of step.positions) {
+            const it = item(pos);
+            if (!it) continue;
+            tr.replaceWith(it.pos + 1, it.pos + it.node.nodeSize - 1, editor.schema.nodes.paragraph.create());
+          }
+          continue;
         }
+        if (!canCreate) continue;
       }
       if (isLocked && !SHOWS_ONLY.has(step.kind)) continue;
       switch (step.kind) {
@@ -177,7 +189,7 @@ export function useTaskSync(
         case "retitle": {
           const it = item(step.pos);
           if (!it) break;
-          if (isLocked && it.node.firstChild!.content.size === 0) lent.current.add(it.node.attrs.taskId);
+          if (!isLive && it.node.firstChild!.content.size === 0) lent.current.add(it.node.attrs.taskId);
           // The line is the item's first child; its content starts two past the item.
           const from = it.pos + 2;
           const text = step.title === "" ? [] : editor.schema.text(step.title);
@@ -200,9 +212,7 @@ export function useTaskSync(
           // What is sent counts as seen: refused, it gives way to what the 태스크 holds.
           const settled = agreed.current.get(step.taskId)!;
           settled.server = { ...settled.server, detail: step.detail };
-          sendTask(step.taskId, { detail: { detail: step.detail, ...runs.current.get(step.taskId)! } }).catch(
-            (error: unknown) => console.error("태스크 상세를 저장하지 못했습니다:", error),
-          );
+          taskEdits.saveDetail(shownTask(step.taskId), step.detail, runs.current.get(step.taskId)!);
           break;
         }
         case "create": {
@@ -219,8 +229,8 @@ export function useTaskSync(
           }).then(
             (taskId) => {
               const face = { title: step.title, done: step.done, detail: step.detail };
-              agreed.current.set(taskId, { server: face, doc: face });
-              runs.current.set(taskId, newRun());
+              agreed.current.set(taskId, { server: face, doc: face, status: step.done ? "done" : "todo" });
+              runs.current.set(taskId, baseAt(0));
               // The 노트 closed before the id could be put on its checkbox,
               // so the saved body has none and the next open makes the
               // 태스크 again. Keep only that one.
@@ -231,10 +241,10 @@ export function useTaskSync(
           break;
         }
         case "rename":
-          sendTask(step.taskId, { title: step.title }).catch(forget(step.taskId));
+          taskEdits.rename(shownTask(step.taskId, { title: step.from }), step.title);
           break;
         case "setDone":
-          sendTask(step.taskId, { done: step.done }).catch(forget(step.taskId));
+          taskEdits.setStatus(shownTask(step.taskId, { status: step.from }), step.done ? "done" : "todo");
           break;
       }
     }
@@ -263,7 +273,12 @@ export function useTaskSync(
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
-  }, [editor, known, detailChanges, isLocked]);
+  }, [editor, known, unsentDetails, isLocked, canCreate]);
+
+  // While the server's answer is on its way, a checkbox is filled in before anyone could write in it.
+  useEffect(() => {
+    if (editor) lockUnfilled(editor, !isLocked && isOffline);
+  }, [editor, isLocked, isOffline]);
 
   useEffect(() => {
     // A new 태스크 asks anew for all of them. What the last answer showed stays
@@ -297,7 +312,8 @@ export function useTaskSync(
     editor.storage.taskFold.onFold = (taskId, folded) => {
       const task = known.get(taskId);
       // A 태스크 in the 휴지통 is sent nothing (ADR-0017); the fold stays on this screen.
-      if (!task || task.deleted || isLocked) return;
+      // So does one made before the server accepted the session: a fold is not worth an edit kept for it.
+      if (!task || task.deleted || isLocked || !isConfirmed) return;
       const server = folds.current.get(taskId)?.server ?? !folded;
       folds.current.set(taskId, { server, doc: folded });
       updateTask({ taskId: task.id, detailFolded: folded }).catch(() => {
@@ -306,13 +322,13 @@ export function useTaskSync(
       });
     };
     showFolds.current();
-  }, [editor, answer, known, updateTask, isLocked]);
+  }, [editor, answer, known, updateTask, isLocked, isConfirmed]);
 
   // The editor is asked, since it may show other 태스크 than when this rendered.
   return () =>
     editor !== null &&
     JSON.stringify(taskIds(editor.state.doc)) === idKey &&
-    (ids.length === 0 || (found.value !== undefined && !found.isFromDevice));
+    (ids.length === 0 || isLive);
 }
 
 type Lookup = FunctionReturnType<typeof api.tasks.lookup>;

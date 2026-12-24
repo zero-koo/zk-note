@@ -1,7 +1,8 @@
 /**
  * A 태스크's detail, opened from the 태스크 list for editing. It is edited
  * the way a 노트 edits it, by the view rule of ADR-0012 (ADR-0013). Like a
- * 노트, it is locked while `task` is what this device kept (ADR-0026).
+ * 노트, it is locked while the server may be about to say what `task` is now,
+ * and offline it is not (ADR-0026).
  */
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
@@ -9,15 +10,16 @@ import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
-import { useIsEditLocked } from "~/lib/connection";
-import { newRun, type DetailRun } from "~/lib/drafts/book";
+import { useConnection, useIsEditLocked } from "~/lib/connection";
+import { baseAt, type Base } from "~/lib/drafts/outbox";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
-import { useDetailChanges, useSendTask, useTaskDrafts } from "../drafts/DraftsProvider";
+import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
+import { useTaskEdits } from "../drafts/use-task-edits";
 import { AttachmentView } from "../editor/AttachmentView";
 import { EditorBody, useUnlockOnce } from "../editor/EditorBody";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
@@ -27,7 +29,11 @@ const OWN_CHANGE = "detailSync";
 
 export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement {
   const isOld = useIsEditLocked();
-  const [isLocked, setIsLocked] = useState(isOld);
+  const { isOffline } = useConnection();
+  const [isLocked, setIsLocked] = useState(isOld && !isOffline);
+  // As in a 노트, a new checkbox's 태스크 waits until the detail it is in is saved.
+  const isUnsent = useOutbox((outbox) => outbox.details().has(task._id));
+  const [canCreate, setCanCreate] = useState(!isOld && !isUnsent);
   const [extensions] = useState(() => [
     ...noteExtensions({ attachments: { nodeView: ReactNodeViewRenderer(AttachmentView) } }),
     TaskFold,
@@ -44,9 +50,13 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
     },
   });
 
-  const hasLiveTasks = useTaskSync(editor, task.linkedNoteId, isLocked);
+  const hasLiveTasks = useTaskSync(editor, task.linkedNoteId, { isLocked, canCreate });
   useDetailSync(editor, task, isLocked);
-  useUnlockOnce(editor, isLocked, () => !isOld && hasLiveTasks(), () => setIsLocked(false));
+  const isAllLive = () => !isOld && hasLiveTasks();
+  useUnlockOnce(editor, isLocked, () => isOffline || isAllLive(), () => setIsLocked(false));
+  useEffect(() => {
+    if (!canCreate && !isLocked && !isUnsent && isAllLive()) setCanCreate(true);
+  });
 
   return (
     <>
@@ -58,15 +68,16 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
 
 function useDetailSync(
   editor: Editor | null,
-  { _id: taskId, detail, detailVersion }: Doc<"tasks">,
+  task: Doc<"tasks">,
   isLocked: boolean,
 ): void {
-  const drafts = useTaskDrafts();
-  const sendTask = useSendTask();
-  const detailChanges = useDetailChanges();
+  const { detail, detailVersion } = task;
+  const { outbox } = useDrafts();
+  const { saveDetail } = useTaskEdits();
+  const unsent = useOutbox((outbox) => outbox.details().get(task._id));
   // What this view last saw from the backend and last showed, and the run its
   // next edit belongs to. Null until the first plan.
-  const last = useRef<(Side<string> & { run: DetailRun }) | null>(null);
+  const last = useRef<(Side<string> & { run: Base }) | null>(null);
 
   const sync = useRef((_editor: Editor, _closing = false) => {});
   sync.current = (editor, closing) => {
@@ -74,24 +85,20 @@ function useDetailSync(
     const doc = codec.write(editor.state.doc.content);
     // A detail not sent yet, from this view or another, stands for the
     // 태스크's, which is still the old one.
-    const current = drafts.unsentDetail(taskId) ?? { detail: detail ?? "", ...newRun(detailVersion) };
+    const { doc: text, base } = outbox.details().get(task._id) ?? { doc: detail ?? "", base: baseAt(detailVersion ?? 0) };
     // Read and written back, so it compares with what the editor holds.
-    const server = codec.write(codec.read(current.detail));
+    const server = codec.write(codec.read(text));
     const prev = last.current;
     // On first sight the 태스크 wins, as in a 노트.
     const { shown, send } = prev
       ? settle(doc !== prev.doc ? doc : undefined, server, prev)
       : { shown: server, send: false };
-    const run = nextRun(prev, server, shown, current);
+    const run = nextRun(prev, server, shown, base);
     // What is sent counts as seen: refused, it gives way to what the 태스크 holds.
     // Locked, nothing is settled: the server's detail comes as on first sight.
     last.current = isLocked ? null : { server: shown, doc: shown, run };
 
-    if (send) {
-      sendTask(taskId, { detail: { detail: shown, ...run } }).catch((error: unknown) =>
-        console.error("태스크 상세를 저장하지 못했습니다:", error),
-      );
-    }
+    if (send) saveDetail(task, shown, run);
     if (shown !== doc && !closing && !editor.isDestroyed) {
       const { tr } = editor.state;
       tr.replaceWith(0, tr.doc.content.size, codec.read(shown));
@@ -110,5 +117,5 @@ function useDetailSync(
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
-  }, [editor, detail, detailVersion, detailChanges, isLocked]);
+  }, [editor, detail, detailVersion, unsent, isLocked]);
 }

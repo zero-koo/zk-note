@@ -23,8 +23,8 @@
  * what its title and body are now, or is out of reach. An edit started on an
  * old body while the new one is on its way would be a 충돌 사본 for nothing;
  * offline it is taken, since a 충돌 사본 is then the worst that can come of it.
- * Its 태스크 stay locked until the server has said what they are too: editing
- * one offline is zk-note#19. Neither locks again.
+ * Neither locks again. A new checkbox becomes a 태스크 only once the server has
+ * said what the 노트 and its 태스크 are, and has its body.
  *
  * A 노트 in the 휴지통 shows as the server has it, and stays locked (ADR-0029).
  */
@@ -59,7 +59,7 @@ import { SlashMenuExtension } from "~/lib/editor/slash-menu";
 import { useOpeningCursor } from "./use-opening-cursor";
 import { useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
-import { lockTasks, TaskStatus } from "~/lib/editor/task-status";
+import { TaskStatus } from "~/lib/editor/task-status";
 import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
@@ -143,7 +143,7 @@ function LoadedNoteEditor({
   arrival: NoteArrival;
   onOpenNote: NoteEditorProps["onOpenNote"];
 }): ReactElement {
-  const { notes: outbox } = useDrafts();
+  const { outbox } = useDrafts();
   const { deletedAt } = note;
   const isTrashed = deletedAt !== undefined;
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
@@ -151,15 +151,15 @@ function LoadedNoteEditor({
   // A new checkbox's 태스크 is made once its 노트 is saved. Made before, it would
   // be made again from the 충돌 사본, should the 노트 turn out to be changed.
   const isBodyOnItsWay = useOutbox((outbox) => outbox.isBodyOnItsWay(note._id));
-  // What takes no edit yet. It only ever goes on to the next.
-  const [locked, setLocked] = useState<"all" | "tasks" | "none">(() =>
-    !isLive || isTrashed ? "all" : isBodyOnItsWay ? "tasks" : "none",
+  // What has to wait. It only ever goes on to the next.
+  const [waiting, setWaiting] = useState<"edits" | "newTasks" | "none">(() =>
+    !isLive || isTrashed ? "edits" : isBodyOnItsWay ? "newTasks" : "none",
   );
-  const isLocked = locked === "all";
-  const areTasksLocked = locked !== "none";
+  const isLocked = waiting === "edits";
+  const canCreate = waiting === "none";
   const { isOffline } = useConnection();
   const [hasPressedLocked, setHasPressedLocked] = useState(false);
-  const lock = useEditLock(areTasksLocked);
+  const lock = useEditLock(!canCreate);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const noteExport = useNoteExport();
   const [exportFailed, setExportFailed] = useState(false);
@@ -263,7 +263,7 @@ function LoadedNoteEditor({
     },
   });
 
-  const hasLiveTasks = useTaskSync(editor, note._id, areTasksLocked);
+  const hasLiveTasks = useTaskSync(editor, note._id, { isLocked, canCreate });
 
   useEffect(
     () =>
@@ -280,12 +280,9 @@ function LoadedNoteEditor({
     [outbox, note._id],
   );
 
-  // Unlike the 태스크, the text is not locked while this waits for the server.
   useEffect(() => {
-    if (!editor) return;
-    editor.storage.taskStatus.onLocked = () => setHasPressedLocked(true);
-    lockTasks(editor, areTasksLocked && !isLocked);
-  }, [editor, areTasksLocked, isLocked]);
+    if (editor) editor.storage.taskStatus.onLocked = () => setHasPressedLocked(true);
+  }, [editor]);
 
   // Unsaved edits are never replaced: saving them either lands or makes a
   // 충돌 사본, and the body is taken in after that. Those of a tab that closed
@@ -325,10 +322,10 @@ function LoadedNoteEditor({
   }, [editor, body, unsentRun]);
 
   const isAllLive = () => isLive && hasLiveTasks();
-  useUnlockOnce(editor, isLocked, () => !isTrashed && (isOffline || isAllLive()), () => setLocked("tasks"));
+  useUnlockOnce(editor, isLocked, () => !isTrashed && (isOffline || isAllLive()), () => setWaiting("newTasks"));
   useEffect(() => {
-    if (!editor || locked !== "tasks" || isBodyOnItsWay || !isAllLive()) return;
-    setLocked("none");
+    if (!editor || waiting !== "newTasks" || isBodyOnItsWay || !isAllLive()) return;
+    setWaiting("none");
     setHasPressedLocked(false);
   });
 
@@ -430,9 +427,9 @@ function LoadedNoteEditor({
       </header>
       {!isTrashed && <SaveState noteId={note._id} />}
       {title.question && <TitleQuestion question={title.question} />}
-      {areTasksLocked && hasPressedLocked && (
+      {!canCreate && hasPressedLocked && (
         <p role="alert" className="text-sm text-muted">
-          태스크의 글과 체크는 연결되면 고칠 수 있습니다. 새 체크박스는 지금도 쓸 수 있고, 연결된 뒤 태스크가 됩니다.
+          이 태스크는 이 기기에서 연 적이 없어 연결되면 보이고 고칠 수 있습니다.
         </p>
       )}
       {copyId !== null && (

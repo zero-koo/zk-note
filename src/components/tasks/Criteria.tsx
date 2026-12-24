@@ -5,13 +5,11 @@
  * the 태스크's progress.
  */
 import type { ReactElement } from "react";
-import { useMutation } from "convex/react";
-import type { OptimisticLocalStore } from "convex/browser";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { dropCriterion, editCriterion, moveCriterion, type Criterion } from "../../../convex/criterion";
+import type { Doc } from "../../../convex/_generated/dataModel";
+import { criterionText, type Criterion } from "../../../convex/criterion";
 import { CRITERIA_LIMIT } from "../../../convex/limits";
-import { useEditLock } from "~/lib/connection";
+import { useTaskEditLock } from "~/lib/connection";
+import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import {
@@ -26,8 +24,10 @@ import { GrowingText, ProgressBar, Section } from "./page-parts";
 import { StatusBox } from "./StatusMenu";
 
 export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
-  const lock = useEditLock();
-  const change = useChangeCriteria(task._id);
+  const lock = useTaskEditLock();
+  const taskEdits = useTaskEdits();
+  const edit = ({ id, text, done }: Criterion, patch: { text?: string; done?: boolean }) =>
+    taskEdits.changeCriterion(task, id, { text, done }, { text, done, ...patch });
   const criteria = task.criteria ?? [];
   const met = criteria.filter(({ done }) => done).length;
 
@@ -44,7 +44,7 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                   role="checkbox"
                   aria-checked={item.done}
                   aria-label={item.text}
-                  onClick={() => change.edit(item.id, { done: !item.done })}
+                  onClick={() => edit(item, { done: !item.done })}
                   {...lock}
                   className={`group/box mt-[2px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                 >
@@ -53,9 +53,7 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                 <GrowingText
                   label={`완료 조건 고치기: ${item.text}`}
                   text={item.text}
-                  onSave={(text) => {
-                    if (text !== item.text) change.edit(item.id, { text });
-                  }}
+                  onSave={(text) => edit(item, { text: criterionText(text) })}
                   className={`text-[14px] leading-[22px] ${item.done ? "text-subtle" : "text-foreground"}`}
                 />
                 <DropdownMenu>
@@ -63,19 +61,19 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                     <Icon name="more" size={14} />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem disabled={i === 0} onClick={() => change.move(item.id, criteria[i - 1].id)}>
+                    <DropdownMenuItem disabled={i === 0} onClick={() => taskEdits.moveCriterion(task, item.id, criteria[i - 1].id)}>
                       <Icon name="arrowUp" size={14} className="text-muted" />
                       위로
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={i === criteria.length - 1}
-                      onClick={() => change.move(item.id, criteria[i + 2]?.id ?? null)}
+                      onClick={() => taskEdits.moveCriterion(task, item.id, criteria[i + 2]?.id ?? null)}
                     >
                       <Icon name="arrowDown" size={14} className="text-muted" />
                       아래로
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => change.remove(item.id)} className="text-danger">
+                    <DropdownMenuItem onClick={() => taskEdits.changeCriterion(task, item.id, { text: item.text, done: item.done }, null)} className="text-danger">
                       <Icon name="trash" size={14} />
                       지우기
                     </DropdownMenuItem>
@@ -89,47 +87,13 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
       {criteria.length < CRITERIA_LIMIT && (
         <NewTaskInput
           label="완료 조건 추가"
-          onCreate={change.add}
+          lock={lock}
+          onCreate={(text) =>
+            taskEdits.changeCriterion(task, crypto.randomUUID(), null, { text: criterionText(text), done: false })
+          }
           className="h-[40px] gap-[12px] px-[12px] text-[14px]"
         />
       )}
     </Section>
   );
-}
-
-/** The changes to a 태스크's 완료 조건. All but a new item show before the backend answers. */
-function useChangeCriteria(taskId: Id<"tasks">) {
-  const add = useMutation(api.criteria.add);
-  const update = useMutation(api.criteria.update).withOptimisticUpdate((store, { taskId, id, ...patch }) =>
-    showCriteria(store, taskId, (list) => editCriterion(list, id, patch)),
-  );
-  const move = useMutation(api.criteria.move).withOptimisticUpdate((store, { taskId, id, beforeId }) =>
-    showCriteria(store, taskId, (list) => moveCriterion(list, id, beforeId)),
-  );
-  const remove = useMutation(api.criteria.remove).withOptimisticUpdate((store, { taskId, id }) =>
-    showCriteria(store, taskId, (list) => dropCriterion(list, id)),
-  );
-  return {
-    add: (text: string) => void add({ taskId, text }).catch(() => {}),
-    edit: (id: string, patch: { text?: string; done?: boolean }) => void update({ taskId, id, ...patch }).catch(() => {}),
-    move: (id: string, beforeId: string | null) => void move({ taskId, id, beforeId }).catch(() => {}),
-    remove: (id: string) => void remove({ taskId, id }).catch(() => {}),
-  };
-}
-
-function showCriteria(
-  store: OptimisticLocalStore,
-  taskId: Id<"tasks">,
-  change: (list: readonly Criterion[]) => Criterion[],
-): void {
-  const page = store.getQuery(api.tasks.get, { taskId });
-  if (!page) return;
-  let criteria: Criterion[];
-  try {
-    criteria = change(page.task.criteria ?? []);
-  } catch {
-    // An item gone since it was drawn: the backend refuses the change too.
-    return;
-  }
-  store.setQuery(api.tasks.get, { taskId }, { ...page, task: { ...page.task, criteria } });
 }

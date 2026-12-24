@@ -17,7 +17,7 @@
  *   - `@tauri-apps/plugin-process` → capability: `process:default`
  */
 
-import type { DraftStorage } from "../drafts/book";
+import type { DraftStorage } from "../drafts/storage";
 import {
   OAuthCancelledError,
   type OAuthFlow,

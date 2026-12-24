@@ -5,15 +5,11 @@
  * not_planned; the 태스크 page alone also closes one as a 중복. Each checkbox is a view of its 태스크 (ADR-0012), so
  * a status set here shows in every 노트, the 태스크 목록 and the right panel.
  */
-import { useCallback, useMemo, type ReactElement } from "react";
-import { useMutation } from "convex/react";
-import type { OptimisticLocalStore } from "convex/browser";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
+import type { ReactElement } from "react";
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../ui/dropdown-menu";
 import type { Status } from "../../../convex/taskStatus";
 import { STATUS_OPTIONS } from "./labels";
-import { useEditLock } from "~/lib/connection";
+import { useTaskEditLock } from "~/lib/connection";
 import { Icon } from "../layout/icons";
 
 /** How each status's box is drawn (DESIGN.md 「체크박스」): the box itself, then what sits in it. */
@@ -73,7 +69,7 @@ export function StatusRadioItems({
   onChange: (status: Status) => void;
   shortcut?: string;
 }): ReactElement {
-  const lock = useEditLock();
+  const lock = useTaskEditLock();
   return (
     <DropdownMenuRadioGroup value={status} onValueChange={(s: Status) => onChange(s)}>
       {STATUS_OPTIONS.map(({ key, label }) => (
@@ -87,58 +83,4 @@ export function StatusRadioItems({
       ))}
     </DropdownMenuRadioGroup>
   );
-}
-
-/**
- * Set a 태스크's status. Every view on screen shows it before the backend
- * answers; a refused change rolls back with Convex's optimistic update.
- */
-export function useSetTaskStatus(): (taskId: Id<"tasks">, status: Status) => void {
-  const mutation = useMutation(api.tasks.updateStatus);
-  const updateStatus = useMemo(
-    () =>
-      mutation.withOptimisticUpdate((store, { taskId, status }) => patchStatus(store, taskId, status)),
-    [mutation],
-  );
-  return useCallback(
-    (taskId, status) => void updateStatus({ taskId, status }).catch(() => {}),
-    [updateStatus],
-  );
-}
-
-/**
- * Show `status` on the 태스크 in every cached task query. A list filtered by
- * status drops a 태스크 that left the filter; one that joined it cannot be
- * added from here and shows up when the backend answers.
- */
-export function patchStatus(store: OptimisticLocalStore, taskId: Id<"tasks">, status: Status): void {
-  const patched = <T extends { _id: Id<"tasks">; status: Status }>(task: T): T =>
-    task._id === taskId ? { ...task, status } : task;
-
-  for (const { args, value } of store.getAllQueries(api.tasks.lookup)) {
-    if (!value) continue;
-    store.setQuery(
-      api.tasks.lookup,
-      args,
-      value.map((item) => (item.task ? { ...item, task: patched(item.task) } : item)),
-    );
-  }
-  for (const { args, value } of store.getAllQueries(api.tasks.forNote)) {
-    if (value) store.setQuery(api.tasks.forNote, args, value.map(patched));
-  }
-  for (const { args, value } of store.getAllQueries(api.tasks.list)) {
-    if (!value) continue;
-    const tasks = value.map(patched);
-    store.setQuery(api.tasks.list, args, args.status ? tasks.filter((task) => task.status === args.status) : tasks);
-  }
-  for (const { args, value } of store.getAllQueries(api.tasks.get)) {
-    if (!value) continue;
-    store.setQuery(api.tasks.get, args, {
-      ...value,
-      task: patched(value.task),
-      parent: value.parent && patched(value.parent),
-      blockers: value.blockers.map(patched),
-      children: value.children.map(patched),
-    });
-  }
 }

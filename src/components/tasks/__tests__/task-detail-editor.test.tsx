@@ -3,13 +3,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { Editor } from "@tiptap/core";
 import { useMutation, useQuery } from "convex/react";
-import { getFunctionName } from "convex/server";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { EditLock } from "~/lib/connection";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
-import { mutationOf } from "~/test-mutation";
-import { draftsWrapper } from "../../drafts/testing";
+import { draftsWrapper, testDrafts } from "../../drafts/testing";
+import type { Drafts } from "~/lib/drafts/drafts";
 import { TaskDetailEditor } from "../TaskDetailEditor";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -18,14 +17,10 @@ vi.mock("convex/react", async (importOriginal) => ({
   useMutation: vi.fn(),
 }));
 
-const saveDetail = vi.fn();
-const other = vi.fn();
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  saveDetail.mockResolvedValue({ status: "saved" });
   vi.mocked(useQuery).mockReturnValue(undefined);
-  vi.mocked(useMutation).mockImplementation(((ref: never) =>
-    mutationOf(getFunctionName(ref) === "tasks:saveDetail" ? saveDetail : other)) as never);
+  vi.mocked(useMutation).mockReturnValue(vi.fn() as never);
 });
 afterEach(() => {
   cleanup();
@@ -52,7 +47,8 @@ describe("<TaskDetailEditor />", () => {
         <TaskDetailEditor task={shown} />
       </EditLock>
     );
-    const view = render(ui(true, task("옛 상세", 2)), { wrapper: draftsWrapper() });
+    const { outbox } = await testDrafts();
+    const view = render(ui(true, task("옛 상세", 2)), { wrapper: draftsWrapper({ outbox } as Drafts) });
     const dom = await screen.findByLabelText("장보기 상세");
     const { editor } = dom as unknown as { editor: Editor };
     expect(editor.getText()).toBe("옛 상세");
@@ -62,11 +58,15 @@ describe("<TaskDetailEditor />", () => {
     expect(editor.getText()).toBe("새 상세");
     expect(editor.isEditable).toBe(true);
     await act(() => vi.advanceTimersByTimeAsync(1_000));
-    expect(saveDetail).not.toHaveBeenCalled();
+    expect(outbox.details().size).toBe(0);
 
     act(() => void editor.commands.insertContentAt(1, "더 쓴 "));
     await act(() => vi.advanceTimersByTimeAsync(1_000));
-    expect(saveDetail).toHaveBeenCalledOnce();
-    expect(saveDetail.mock.calls[0][0]).toMatchObject({ baseVersion: 5, detail: expect.stringContaining("더 쓴 새 상세") });
+    expect(outbox.details().get("t1")).toMatchObject({
+      base: { version: 5 },
+      doc: expect.stringContaining("더 쓴 새 상세"),
+      seen: { title: "장보기", status: "todo", isInTrash: false },
+    });
+    outbox.close();
   });
 });

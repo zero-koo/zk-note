@@ -12,9 +12,9 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
 import { usePlatform } from "~/lib/platform";
-import { EditLock, useEditLock } from "~/lib/connection";
+import { EditLock, useEditLock, useTaskEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { useSendTask } from "../drafts/DraftsProvider";
+import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon, type IconName } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
@@ -33,7 +33,7 @@ import { nameProblem } from "../projects/names";
 import { Criteria } from "./Criteria";
 import { KIND_LABEL, KIND_OPTIONS } from "./labels";
 import { GrowingText, ProgressBar, Section } from "./page-parts";
-import { StatusBox, StatusRadioItems, useSetTaskStatus } from "./StatusMenu";
+import { StatusBox, StatusRadioItems } from "./StatusMenu";
 import { TaskDetailEditor } from "./TaskDetailEditor";
 import { TaskPicker, type PickableTask } from "./TaskPicker";
 import { isWebUrl } from "../../../convex/taskLinks";
@@ -91,9 +91,10 @@ function TaskBody({ page }: { page: Page }): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
   const projects = useQuery(api.projects.list, {});
   const projectName = (id: Id<"projects">) => projects?.find((p) => p._id === id)?.name;
-  const sendTask = useSendTask();
+  const taskEdits = useTaskEdits();
   const restore = useRestoreTask();
   const lock = useEditLock();
+  const taskLock = useTaskEditLock();
   const closed = isClosed(task.status);
   const project = page.project ?? page.followedProject;
 
@@ -119,8 +120,8 @@ function TaskBody({ page }: { page: Page }): ReactElement {
             role="checkbox"
             aria-checked={closed ? true : task.status === "in_progress" ? "mixed" : false}
             aria-label={task.title}
-            onClick={() => void sendTask(task._id, { done: !closed }).catch(() => {})}
-            {...lock}
+            onClick={() => taskEdits.toggle(task)}
+            {...taskLock}
             className={`group/box mt-[11px] grid size-[18px] shrink-0 place-items-center rounded-sm mobile:mt-[8px] ${FOCUS_RING}`}
           >
             <StatusBox status={task.status} />
@@ -129,9 +130,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
             label="태스크 제목"
             text={task.title}
             className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] text-foreground mobile:text-[26px]"
-            onSave={(title) => {
-              if (title !== task.title) void sendTask(task._id, { title }).catch(() => {});
-            }}
+            onSave={(title) => taskEdits.rename(task, title)}
           />
         </div>
         <p className="mt-[6px] flex flex-wrap items-center gap-x-[8px] pl-[30px] text-[13px] text-muted">
@@ -152,6 +151,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
 
       <dl aria-label="속성" className="flex flex-col gap-[4px]">
         <StatusProperty page={page} tasks={tasks ?? []} projectName={projectName} />
+        <DueDateProperty task={task} />
         <ProjectProperty page={page} projects={projects ?? []} />
         <KindProperty task={task} />
         <ParentProperty page={page} tasks={tasks ?? []} projectName={projectName} />
@@ -207,18 +207,21 @@ function StatusProperty({
 }): ReactElement {
   const { task } = page;
   const lock = useEditLock();
-  const setTaskStatus = useSetTaskStatus();
+  const taskLock = useTaskEditLock();
+  const taskEdits = useTaskEdits();
   const updateStatus = useMutation(api.tasks.updateStatus);
   const anchor = useRef<HTMLButtonElement>(null);
   const [picking, setPicking] = useState(false);
   const setStatus = (status: Status) => {
-    if (status !== task.status || task.closedReason === "duplicate") setTaskStatus(task._id, status);
+    if (status !== task.status) return taskEdits.setStatus(task, status);
+    // From a 중복 to 안 하기로 함. Why a 태스크 was closed is no value an edit offline carries.
+    if (task.closedReason === "duplicate" && !lock.disabled) void updateStatus({ taskId: task._id, status }).catch(() => {});
   };
 
   return (
     <Property label="상태">
       <DropdownMenu>
-        <DropdownMenuTrigger ref={anchor} aria-label="상태 바꾸기" {...lock} className={`-ml-[8px] ${PROPERTY_BUTTON}`}>
+        <DropdownMenuTrigger ref={anchor} aria-label="상태 바꾸기" {...taskLock} className={`-ml-[8px] ${PROPERTY_BUTTON}`}>
           <StatusBox status={task.status} size="sm" />
           {closedLabel(task.status, task.closedReason)}
           <Icon name="chevronDown" size={14} className="text-subtle" />
@@ -227,7 +230,7 @@ function StatusProperty({
           <StatusRadioItems status={task.status} onChange={setStatus} />
           <DropdownMenuSeparator />
           {/* After the menu has closed and given focus back, so the picker keeps it. */}
-          <DropdownMenuItem onClick={() => setTimeout(() => setPicking(true))}>
+          <DropdownMenuItem onClick={() => setTimeout(() => setPicking(true))} {...lock}>
             <Icon name="x" size={14} className="text-muted" />
             중복으로 닫기…
           </DropdownMenuItem>
@@ -264,6 +267,43 @@ function StatusProperty({
     </Property>
   );
 }
+
+function DueDateProperty({ task }: { task: Task }): ReactElement {
+  const lock = useTaskEditLock();
+  const taskEdits = useTaskEdits();
+  /** What is being typed, which is no date for a while, or one of the year 2. */
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <Property label="기한">
+      <input
+        type="date"
+        aria-label="기한"
+        min={FIRST_DUE_DATE}
+        max="9999-12-31"
+        value={typed ?? task.dueDate ?? ""}
+        onChange={(e) => {
+          const { value } = e.currentTarget;
+          setTyped(value);
+          if (value >= FIRST_DUE_DATE) taskEdits.setDueDate(task, value);
+        }}
+        onBlur={() => setTyped(null)}
+        {...lock}
+        className={`-ml-[8px] ${PROPERTY_BUTTON} bg-transparent tabular-nums`}
+      />
+      {task.dueDate !== undefined && (
+        <RemoveButton
+          label="기한 빼기"
+          lock={lock}
+          onClick={() => {
+            setTyped(null);
+            taskEdits.setDueDate(task, null);
+          }}
+        />
+      )}
+    </Property>
+  );
+}
+const FIRST_DUE_DATE = "1900-01-01";
 
 function ProjectProperty({ page, projects }: { page: Page; projects: readonly Doc<"projects">[] }): ReactElement {
   const { task, project: current, followedProject } = page;
@@ -657,8 +697,18 @@ function PickButton({
   );
 }
 
-function RemoveButton({ label, onClick }: { label: string; onClick: () => void }): ReactElement {
-  const lock = useEditLock();
+function RemoveButton({
+  label,
+  onClick,
+  lock: ownLock,
+}: {
+  label: string;
+  onClick: () => void;
+  /** `useEditLock` unless told otherwise. */
+  lock?: ReturnType<typeof useEditLock>;
+}): ReactElement {
+  const editLock = useEditLock();
+  const lock = ownLock ?? editLock;
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick} {...lock} className={ICON_BUTTON_SM}>
       <Icon name="x" size={14} />
@@ -683,8 +733,8 @@ function TaskChip({ task }: { task: Summary }): ReactElement {
 }
 
 function Children({ page }: { page: Page }): ReactElement {
-  const lock = useEditLock();
-  const sendTask = useSendTask();
+  const lock = useTaskEditLock();
+  const taskEdits = useTaskEdits();
   const { children } = page;
   const closedCount = children.filter((c) => isClosed(c.status)).length;
   return (
@@ -708,7 +758,7 @@ function Children({ page }: { page: Page }): ReactElement {
                     role="checkbox"
                     aria-checked={done ? true : child.status === "in_progress" ? "mixed" : false}
                     aria-label={child.title}
-                    onClick={() => void sendTask(child._id, { done: !done }).catch(() => {})}
+                    onClick={() => taskEdits.toggle(child)}
                     {...lock}
                     className={`group/box grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                   >

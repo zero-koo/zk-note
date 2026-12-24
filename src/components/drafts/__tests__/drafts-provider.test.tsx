@@ -1,18 +1,20 @@
-/** Where a 충돌 사본 made with no 노트 screen open is announced (ADR-0015, zk-note#15). */
+/** Edits of an earlier run are sent, and what became of them is told: a 충돌 사본, or a question in 「확인할 것」 (ADR-0026). */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { memoryDraftStorage } from "~/lib/drafts/book";
+import { memoryDraftStorage } from "~/lib/drafts/storage";
 import { getPlatform, PlatformProvider } from "~/lib/platform";
 import { memoryCacheStorage } from "~/test-cache-storage";
 import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { createDeviceCache } from "~/lib/device-cache";
 import { cacheKey, QueryCacheProvider } from "~/lib/query-cache";
 import { api } from "../../../../convex/_generated/api";
-import { DraftsProvider, useSendTask } from "../DraftsProvider";
+import { DraftsProvider } from "../DraftsProvider";
+import { ToCheckRow } from "../ToCheck";
+import { useTaskEdits } from "../use-task-edits";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -32,7 +34,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const DETAIL = { detail: "[]", baseVersion: 2, saveKey: "d1" };
-const saveDetail = vi.fn();
+const applyDetail = vi.fn();
 
 let storage: ReturnType<typeof memoryDraftStorage>;
 
@@ -43,9 +45,9 @@ beforeEach(async () => {
   for (const method of ["list", "put", "remove"] as const) {
     vi.spyOn(drafts, method).mockImplementation(storage[method] as never);
   }
-  saveDetail.mockResolvedValue({ status: "conflict", copyId: "copy1" });
+  applyDetail.mockResolvedValue({ status: "copied", copyId: "copy1", isTaskGone: false });
   vi.mocked(useMutation).mockImplementation(((ref: never) =>
-    getFunctionName(ref) === "tasks:saveDetail" ? saveDetail : vi.fn()) as never);
+    getFunctionName(ref) === "taskEdits:applyDetail" ? applyDetail : vi.fn()) as never);
   vi.mocked(useQuery).mockImplementation(((ref: never) =>
     getFunctionName(ref) === "auth:currentUser"
       ? { _id: "u1" }
@@ -56,12 +58,13 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  saveDetail.mockReset();
+  applyDetail.mockReset();
 });
 
 function Editing(): ReactElement {
-  const send = useSendTask();
-  return <button onClick={() => void send("t1" as Id<"tasks">, { detail: DETAIL })}>저장</button>;
+  const { saveDetail } = useTaskEdits();
+  const task = { _id: "t1" as Id<"tasks">, title: "장보기", status: "todo" } as const;
+  return <button onClick={() => saveDetail(task, "[]", { version: 2, saveKey: "d1" })}>저장</button>;
 }
 
 const open = () =>
@@ -69,9 +72,11 @@ const open = () =>
     <PlatformProvider>
       <DraftsProvider>
         <Editing />
+        <ToCheckRow />
       </DraftsProvider>
     </PlatformProvider>,
   );
+const openToCheck = async () => fireEvent.click(await screen.findByRole("button", { name: /확인할 것/ }));
 
 const link = () => screen.findByRole("link", { name: "장보기 상세 (충돌 사본) 열기" });
 
@@ -88,8 +93,8 @@ describe("<DraftsProvider />", () => {
     open();
 
     expect(await link()).toBeTruthy();
-    expect(saveDetail).toHaveBeenCalledWith({ taskId: "t1", ...DETAIL });
-    await waitFor(async () => expect(await storage.list("u1")).toEqual([]));
+    expect(applyDetail).toHaveBeenCalledWith({ key: expect.any(String), taskId: "t1", title: expect.any(String), ...DETAIL });
+    await waitFor(async () => expect(await storage.list("u1")).toEqual([]), { timeout: 2_000 });
   });
 
   it("opens before the session is confirmed, says what is unsent, and sends it only after", async () => {
@@ -114,10 +119,10 @@ describe("<DraftsProvider />", () => {
     const view = render(app(false));
     await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
     await screen.findByText(/보내지 못한 편집 1개가 이 기기에 있습니다/);
-    expect(saveDetail).not.toHaveBeenCalled();
+    expect(applyDetail).not.toHaveBeenCalled();
 
     view.rerender(app(true));
-    await waitFor(() => expect(saveDetail).toHaveBeenCalledOnce());
+    await waitFor(() => expect(applyDetail).toHaveBeenCalledOnce());
     expect(screen.queryByText(/보내지 못한 편집 1개가 이 기기에 있습니다/)).toBeNull();
   });
 
@@ -154,18 +159,100 @@ describe("<DraftsProvider />", () => {
       applyTitle.mockResolvedValue({ status: "kept", title: "먼저 저장된 제목" });
       await leave("k1", { kind: "title", noteId: "n1", from: "회의", to: "내 제목" });
       open();
-      expect((await screen.findByText(/내가 쓴 제목은 「내 제목」입니다/)).textContent).toContain("먼저 저장된 제목");
-      expect(screen.getByRole("link", { name: "노트 열기" }).getAttribute("href")).toBe("/notes/n1");
+      await openToCheck();
+      expect((await screen.findByRole("link", { name: "먼저 저장된 제목" })).getAttribute("href")).toBe("/notes/n1");
+      expect(screen.getByText("내 제목")).toBeTruthy();
+
+      applyTitle.mockResolvedValue({ status: "renamed" });
+      fireEvent.click(screen.getByRole("button", { name: "내 값으로 바꾸기" }));
+      await waitFor(() => expect(applyTitle).toHaveBeenCalledTimes(2));
+      expect(applyTitle.mock.calls[1][0]).toMatchObject({ from: "먼저 저장된 제목", to: "내 제목" });
+      expect(screen.queryByRole("button", { name: /확인할 것/ })).toBeNull();
+    });
+
+    it("shows the text of a 태스크's detail that is too large", async () => {
+      const doc = JSON.stringify([{ type: "paragraph", content: [{ type: "text", text: "가".repeat(400_000) }] }]);
+      const seen = { title: "장보기", status: "todo", isInTrash: false };
+      await leave("k1", { kind: "detail", taskId: "t1", seen, base: { version: 1, saveKey: "s1" }, doc });
+      open();
+      await openToCheck();
+      expect((await screen.findByRole("definition")).textContent).toMatch(/^가+$/);
     });
 
     it("that is too large can be thrown away", async () => {
       await leave("k1", { ...BODY, doc: "가".repeat(400_000) });
       open();
-      expect(await screen.findByText(/노트가 너무 커서 저장하지 못했습니다/)).toBeTruthy();
+      await openToCheck();
+      expect(await screen.findByText(/너무 커서 저장하지 못했습니다/)).toBeTruthy();
       expect(applyBody).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: "버리기" }));
       await waitFor(() => expect(screen.queryByText(/너무 커서/)).toBeNull());
       await waitFor(async () => expect(await storage.list("u1")).toEqual([]), { timeout: 2_000 });
+    });
+  });
+
+  describe("an edit of a 태스크 the server did not take", () => {
+    const apply = vi.fn();
+    const restore = vi.fn();
+    const leave = (change: object) =>
+      storage.put(
+        "u1",
+        "edit-k1",
+        JSON.stringify({
+          kind: "edit", key: "k1", seq: 1, list: "gone", trouble: null,
+          edit: { kind: "task", taskId: "t1", seen: { title: "장보기", status: "todo", isInTrash: false }, change },
+        }),
+      );
+
+    beforeEach(() => {
+      vi.mocked(useMutation).mockImplementation(((ref: never) =>
+        ({ "taskEdits:apply": apply, "tasks:restore": restore })[getFunctionName(ref) as string] ?? vi.fn()) as never);
+    });
+    afterEach(() => {
+      apply.mockReset();
+      restore.mockReset();
+    });
+
+    it("shows both values, and puts the 사용자's when told to", async () => {
+      apply.mockResolvedValueOnce({ status: "kept", value: "in_review" });
+      await leave({ kind: "status", from: "todo", to: "done" });
+      open();
+      await openToCheck();
+      const item = within(await screen.findByRole("listitem"));
+      expect(item.getByRole("link", { name: "장보기" })).toBeTruthy();
+      expect(item.getAllByRole("definition").map((value) => value.textContent)).toEqual(["완료", "리뷰 중"]);
+
+      apply.mockResolvedValueOnce({ status: "applied", isInTrash: false });
+      fireEvent.click(item.getByRole("button", { name: "내 값으로 바꾸기" }));
+      await waitFor(() => expect(apply).toHaveBeenCalledTimes(2));
+      expect(apply.mock.calls[1][0].change).toEqual({ kind: "status", from: "in_review", to: "done" });
+    });
+
+    it("says a 태스크 is in the 휴지통, and goes once it is brought back", async () => {
+      apply.mockResolvedValue({ status: "applied", isInTrash: true });
+      await leave({ kind: "dueDate", from: null, to: "2026-12-24" });
+      open();
+      await openToCheck();
+      expect(await screen.findByText(/다른 곳에서 휴지통으로 옮겨졌습니다/)).toBeTruthy();
+
+      restore.mockRejectedValueOnce(new Error("gone"));
+      fireEvent.click(screen.getByRole("button", { name: "복원하기" }));
+      expect((await screen.findByRole("alert")).textContent).toContain("복원하지 못했습니다");
+      restore.mockResolvedValueOnce(null);
+      fireEvent.click(screen.getByRole("button", { name: "복원하기" }));
+      await waitFor(() => expect(screen.queryByText(/휴지통으로/)).toBeNull());
+    });
+
+    it("on a 태스크 gone for good is there to copy or throw away", async () => {
+      apply.mockResolvedValue({ status: "gone" });
+      await leave({ kind: "criterion", id: "c1", from: null, to: { text: "우유가 있다", done: false } });
+      open();
+      await openToCheck();
+      expect(await screen.findByText(/완전히 지워져 저장하지 못했습니다/)).toBeTruthy();
+      expect(screen.getByText("우유가 있다 (체크 안 함)")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "복사" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "버리기" }));
+      await waitFor(() => expect(screen.queryByText(/완전히 지워져/)).toBeNull());
     });
   });
 });
