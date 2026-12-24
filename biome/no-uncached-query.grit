@@ -1,0 +1,34 @@
+language js(typescript, jsx)
+
+// 쿼리는 `~/lib/query-cache` 의 useQuery 로 읽는다(ADR-0025). 예외는 이유를 적어 억제한다:
+//   // biome-ignore lint/plugin/no-uncached-query: 이유
+// 허용 목록이라, Convex 가 새 쿼리 훅을 내놓아도 걸린다.
+or {
+  JsImport() as $found where {
+    $found <: contains `"convex/react"`,
+    $found <: not r"import\s+type\s[\s\S]*",
+    $found <: contains or {
+      or {
+        JsShorthandNamedImportSpecifier(),
+        JsNamedImportSpecifier()
+      } as $name where {
+        $name <: not r"type\s[\s\S]*",
+        $name <: not r"(?:useMutation|useAction|useConvex|useConvexAuth|ConvexReactClient)(?:\s+as\s[\s\S]*)?"
+      },
+      JsNamespaceImportSpecifier(),
+      JsDefaultImportSpecifier()
+    }
+  },
+  JsExport() as $found where {
+    $found <: contains JsModuleSource() as $source where { $source <: r"[\"']convex/react[\"']" },
+    $found <: not r"export\s+type\s[\s\S]*"
+  },
+  `import($source)` as $found where { $source <: r"[\"'`]convex/react[\"'`]" },
+  `$_.watchQuery` as $found,
+  `$_?.watchQuery` as $found,
+  JsCallExpression(callee=$callee) as $found where { $callee <: r"(?:[\s\S]*\.)?useUncachedQuery" },
+  // 다른 이름으로 가져오면 위의 줄이 부르는 곳을 못 본다.
+  JsNamedImportSpecifier() as $found where { $found <: r"useUncachedQuery\s+as\s[\s\S]*" }
+} where {
+  register_diagnostic(span=$found, message="쿼리는 ~/lib/query-cache 의 useQuery 로 읽는다. 캐시하면 안 되면 useUncachedQuery 를 쓰고 이유를 억제 주석에 적는다(ADR-0025).", severity="error")
+}

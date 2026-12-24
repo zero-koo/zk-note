@@ -284,6 +284,7 @@ function LoadedNoteEditor({
   // 충돌 사본, and the body is taken in after that. Those of a tab that closed
   // are taken in as well, being the 노트's newest.
   const unsentRun = useOutbox((outbox) => outbox.body(note._id)?.base.saveKey);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(unsentBody): What it reads stays the same while this editor is mounted (see its key).
   useEffect(() => {
     if (!editor) return;
     // Checkboxes this editor already shows stay shown rather than drawn
