@@ -246,15 +246,17 @@ export async function saveOver(
 ): Promise<{ status: "saved"; version: number } | { status: "conflict"; version: number; copyId: Id<"notes"> }> {
   const body = await bodyOf(ctx, note._id);
   const current = body.version;
-  const since = (body.retags ?? []).filter(({ version }) => version > baseVersion);
-  const doc =
-    writer === "app" ? JSON.stringify(withDropped(since.reduce(retagged, parseDoc(sent)), parseDoc(body.doc))) : sent;
+  const retags = body.retags ?? [];
+  const missedRetags = retags.filter(({ version }) => version > baseVersion);
   // Nothing but the renames came after the version this was made on.
-  const isCurrent = current - baseVersion === since.length;
+  const isCurrent = current - baseVersion === missedRetags.length;
+  // One moved up since may be in the text a refused save was made on.
+  const lacking = isCurrent ? missedRetags : retags.filter(({ made }) => made > baseVersion);
+  const doc = writer === "app" ? JSON.stringify(withDropped(renamed(sent, lacking), parseDoc(body.doc))) : sent;
   if (isCurrent && note.deletedAt === undefined) {
-    return { status: "saved", version: await writeBody(ctx, note._id, body, doc, saveKey, since) };
+    return { status: "saved", version: await writeBody(ctx, note._id, body, doc, saveKey, missedRetags) };
   }
-  if (body.doc === doc) return { status: "saved", version: current - since.length };
+  if (body.doc === doc) return { status: "saved", version: current - missedRetags.length };
   const { title } = note;
   const folderId = await folderStillThere(ctx, note);
   const copyId = await saveConflictCopy(ctx, { title, folderId, doc, saveKey });
@@ -348,7 +350,7 @@ export async function saveConflictCopy(
 /**
  * Write `doc` as the body of `noteId` at the version after `body`'s, with
  * what is derived from it. Returns that version. The renames of 태그 in
- * `over`, which `doc` has already been through, count as the versions after it.
+ * `missedRetags`, which `doc` has already been through, count as the versions after it.
  */
 async function writeBody(
   ctx: OwnerMutationCtx,
@@ -356,7 +358,7 @@ async function writeBody(
   body: Doc<"noteBodies"> | null,
   doc: string,
   saveKey: string,
-  over: Retag[] = [],
+  missedRetags: Retags = [],
 ): Promise<number> {
   const size = docBytes(doc);
   if (size > BODY_MAX_BYTES) throw new Error("Note body is too large");
@@ -364,17 +366,29 @@ async function writeBody(
   const text = searchText(parsed, size);
 
   const linked = await indexLinks(ctx, noteId, parsed);
-  const tags = await indexTags(ctx, noteId, parsed);
+  await indexTags(ctx, noteId, parsed);
   await indexTaskRefs(ctx, noteId, parsed);
   await indexAttachmentRefs(ctx, noteId, parsed);
 
   const saved = (body?.version ?? 0) + 1;
-  const retags = over.map(({ from, to }, i) => ({ version: saved + 1 + i, from, to }));
-  const next = { doc, version: saved + retags.length, text, saveKey, retags: retags.length > 0 ? retags : undefined };
+  const retags = [
+    ...(body?.retags ?? []).filter((retag) => !missedRetags.includes(retag)),
+    ...missedRetags.map((retag, i) => ({ ...retag, version: saved + 1 + i })),
+  ];
+  const next = { doc, version: saved + missedRetags.length, text, saveKey, retags };
   if (body === null) await ctx.db.insert("noteBodies", { userId: ctx.owner._id, noteId, ...next });
   else await ctx.db.patch(body._id, next);
-  await ctx.db.patch(noteId, { linkedNoteIds: linked, tags, updatedAt: Date.now() });
+  await ctx.db.patch(noteId, { linkedNoteIds: linked, updatedAt: Date.now() });
   return saved;
+}
+
+type Retags = NonNullable<Doc<"noteBodies">["retags"]>;
+
+/** The document `doc` after `retags`, or as it is when the longer names would not fit. */
+export function renamed(doc: string, retags: Retag[]): DocNode {
+  const parsed = parseDoc(doc);
+  const next = retags.reduce(retagged, parsed);
+  return next !== parsed && docBytes(JSON.stringify(next)) > BODY_MAX_BYTES ? parsed : next;
 }
 
 /** How many renames in a row a save may have missed. One that missed more goes into a 충돌 사본. */
@@ -395,18 +409,18 @@ export async function retagNote(ctx: OwnerMutationCtx, noteId: Id<"notes">, reta
   const size = docBytes(doc);
   if (size > BODY_MAX_BYTES) return bytes;
   const version = body.version + 1;
-  const retags = [...(body.retags ?? []), { version, ...retag }].slice(-RETAGS_KEPT);
+  const retags = [...(body.retags ?? []), { version, made: version, ...retag }].slice(-RETAGS_KEPT);
   await ctx.db.patch(body._id, { doc, version, text: searchText(next, size), retags });
-  await ctx.db.patch(noteId, { tags: await indexTags(ctx, noteId, next) });
+  await indexTags(ctx, noteId, next);
   return bytes;
 }
 
-/** Match the `noteTags` rows of `noteId` to the 태그 in `doc`, which it returns. */
+/** Match `tags` of a 노트 and its `noteTags` rows to the 태그 in `doc`. */
 export async function indexTags(
   ctx: Pick<OwnerMutationCtx, "db" | "owner">,
   noteId: Id<"notes">,
   doc: DocNode,
-): Promise<string[]> {
+): Promise<void> {
   const tags = docTags(doc);
   const wanted = new Set(tags);
   // Bounded by `NOTE_TAG_LIMIT`.
@@ -418,7 +432,7 @@ export async function indexTags(
     if (!wanted.delete(row.tag)) await ctx.db.delete(row._id);
   }
   for (const tag of wanted) await ctx.db.insert("noteTags", { userId: ctx.owner._id, noteId, tag });
-  return tags;
+  await ctx.db.patch(noteId, { tags });
 }
 
 /**
@@ -704,7 +718,7 @@ export const search = ownerQuery({
       .take(SEARCH_LIMIT);
     const notes = (await Promise.all(bodies.map((b) => ctx.db.get(b.noteId)))).filter((n): n is Doc<"notes"> => n !== null);
 
-    // Tags live on the 노트, not the body, so the filter runs in memory.
+    // The search index does not hold the 태그, so the filter runs in memory.
     // An empty string counts as "no filter", as it always has.
     const tag = args.tag;
     if (tag) {

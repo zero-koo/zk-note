@@ -10,7 +10,7 @@ import { internalMutation } from "./_generated/server";
 import { TRASH_RETENTION_MS } from "./limits";
 import { deleteTask } from "./tasks";
 import { deleteNote } from "./notes";
-import { retagNotes as continueRetag } from "./tags";
+import { continueRename } from "./tags";
 import { AGENT_EDIT_RETENTION_MS } from "./agentEdits";
 import { APPLIED_EDIT_RETENTION_MS } from "./appliedEdits";
 import { ORPHAN_RETENTION_MS, purgeAttachment } from "./attachments";
@@ -128,11 +128,12 @@ export const dropAgentEdits = internalMutation({
 });
 
 /** Go on with a rename of a 태그 in the 노트 the transaction before had no room for (`tags.rename`, ADR-0036). */
-export const retagNotes = internalMutation({
-  args: { userId: v.id("users"), noteIds: v.array(v.id("notes")), from: v.string(), to: v.union(v.string(), v.null()) },
-  handler: async (ctx, { userId, noteIds, from, to }) => {
-    const owner = await ctx.db.get(userId);
-    if (owner !== null) await continueRetag({ ...ctx, owner }, noteIds, { from, to });
+export const renameTag = internalMutation({
+  args: { renameId: v.id("tagRenames") },
+  handler: async (ctx, { renameId }) => {
+    const rename = await ctx.db.get(renameId);
+    const owner = rename && (await ctx.db.get(rename.userId));
+    if (owner !== null) await continueRename({ ...ctx, owner }, renameId);
   },
 });
 

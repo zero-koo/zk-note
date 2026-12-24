@@ -2,18 +2,19 @@
 //
 // What a 태그 is in the text of a 노트 (ADR-0036): `#여행`, `#여행/제주`. The
 // text itself is the 태그, so the editor that paints it, the backend that
-// indexes it and a rename all read it here. Pure functions only.
+// indexes it and a rename all read it here. No Convex functions.
 
+import { v, type Infer } from "convex/values";
 import type { DocNode } from "./noteDoc";
 
 /** A longer run of characters after a `#` is no 태그. */
-export const TAG_MAX_LENGTH = 100;
+const TAG_MAX_LENGTH = 100;
 
 /** How many 태그 of one 노트 are indexed, the first ones in it. */
 export const NOTE_TAG_LIMIT = 500;
 
 /** Stands for what no 태그 can touch or be in: code, a link, a 노트 link, an image. */
-export const NO_TAG = "\uFFFC";
+const NO_TAG = "\uFFFC";
 
 /** What may stand in a 태그. A `/` parts it from the one it is under. */
 const TAG_CHARS = "\\p{L}\\p{N}\\p{M}_\\-/";
@@ -21,7 +22,6 @@ const TAG_CHARS = "\\p{L}\\p{N}\\p{M}_\\-/";
 /** No lookbehind: a WebKit from before 16.4 does not parse it, nor then this file. */
 const TAG_START = "(^|[\\s([{\"'“‘「『（])#";
 const RUNS = new RegExp(`${TAG_START}([${TAG_CHARS}]+)`, "gu");
-const LAST_RUN = new RegExp(`${TAG_START}([${TAG_CHARS}]+)$`, "u");
 
 const WHOLE = new RegExp(`^[${TAG_CHARS}]+$`, "u");
 
@@ -59,12 +59,6 @@ export function tagsIn(text: string): FoundTag[] {
   });
 }
 
-/** What has been typed of a 태그 that `text` ends in, or null. */
-export function tagBeingTyped(text: string): { query: string; from: number } | null {
-  const run = LAST_RUN.exec(text);
-  return run && { query: run[2].normalize("NFC"), from: run.index + run[1].length };
-}
-
 /** Whether `tag` is `above` or under it. */
 export const isWithin = (tag: string, above: string): boolean => tag === above || tag.startsWith(`${above}/`);
 
@@ -77,8 +71,8 @@ export const withAbove = (tags: string[]): Set<string> =>
     }),
   );
 
-/** Blocks whose text is not the 노트's: code, and a checkbox, which shows a 태스크. */
-export const HOLDS_NO_TAGS: ReadonlySet<string> = new Set(["codeBlock", "taskItem"]);
+/** Blocks whose text is not the 노트's: code, and a 태스크's checkbox, which shows its title. A plain checkbox is text. */
+const HOLDS_NO_TAGS: ReadonlySet<string> = new Set(["codeBlock", "taskItem"]);
 
 const isUntaggable = (node: DocNode) => node.marks?.some(({ type }) => type === "code" || type === "link") === true;
 
@@ -108,10 +102,9 @@ export function docTags(doc: DocNode): string[] {
 }
 
 /** `from` and what is under it become `to` and what is under that. With no `to`, only their `#` goes. */
-export interface Retag {
-  from: string;
-  to: string | null;
-}
+export const retagFields = { from: v.string(), to: v.union(v.string(), v.null()) };
+const retagValidator = v.object(retagFields);
+export type Retag = Infer<typeof retagValidator>;
 
 /** What `tag` is after `retag`: null when it is no 태그 any more. */
 export const retaggedName = (tag: string, { from, to }: Retag): string | null =>

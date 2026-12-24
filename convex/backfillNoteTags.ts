@@ -62,8 +62,7 @@ export const run = internalMutation({
     for (const body of page.page) {
       const owner = await ctx.db.get(body.userId);
       if (owner === null) continue;
-      const tags = await indexTags({ db: ctx.db, owner }, body.noteId, parseDoc(body.doc));
-      await ctx.db.patch(body.noteId, { tags });
+      await indexTags({ db: ctx.db, owner }, body.noteId, parseDoc(body.doc));
     }
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.backfillNoteTags.run, { cursor: page.continueCursor });
     return { indexed: page.page.length, done: page.isDone };

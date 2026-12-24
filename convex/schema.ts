@@ -11,6 +11,7 @@ import { botActivityValidator, callFailureValidator } from "./chatStatus";
 import { criterionValidator } from "./criterion";
 import { imageSizeValidator } from "./imageSize";
 import { projectColorValidator } from "./projectColors";
+import { retagFields } from "./tagText";
 import { tokenScopeValidator } from "./tokenHash";
 import { closedReasonValidator, statusValidator, taskKindValidator } from "./taskStatus";
 
@@ -113,9 +114,10 @@ export default defineSchema({
     // The `saveKey` of the save that wrote `doc`. A 충돌 사본 written by
     // any other key has been edited since, and is not written over.
     saveKey: v.optional(v.string()),
-    // The renames of 태그 that made the latest versions, oldest first (ADR-0036).
-    // A save made on the version before them is put under them, not refused.
-    retags: v.optional(v.array(v.object({ version: v.number(), from: v.string(), to: v.union(v.string(), v.null()) }))),
+    // The latest renames of 태그 in it, oldest first (ADR-0036). Each is a
+    // version of its own, `version`. A late save put under one takes the place
+    // before it, and `version` moves up; `made` is what it was at first.
+    retags: v.optional(v.array(v.object({ version: v.number(), made: v.number(), ...retagFields }))),
     // The 노트's own `deletedAt`, written with it, for the search to filter by.
     deletedAt: v.optional(v.number()),
   })
@@ -186,6 +188,15 @@ export default defineSchema({
   })
     .index("by_note", ["noteId"])
     .index("by_tag", ["userId", "tag"]),
+
+  // The renames of 태그 that did not fit in one transaction, with the 노트 each
+  // has left. One asked for meanwhile is added to `retags`, as those 노트 still
+  // have the names from before (ADR-0036).
+  tagRenames: defineTable({
+    userId: v.id("users"),
+    noteIds: v.array(v.id("notes")),
+    retags: v.array(v.object(retagFields)),
+  }).index("by_user", ["userId"]),
 
   // One per pair of body and 첨부 it shows, matched to the body on every
   // save like `noteTaskRefs`. A body is a 노트's or a 태스크's detail, so

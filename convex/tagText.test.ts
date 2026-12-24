@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DocNode } from "./noteDoc";
-import { docTags, isTag, retagged, tagBeingTyped, tagsIn, withAbove } from "./tagText";
+import { docTags, isTag, retagged, tagsIn, withAbove } from "./tagText";
 
 const text = (value: string, ...marks: string[]): DocNode => ({
   type: "text",
@@ -54,13 +54,6 @@ describe("a 태그 in a text", () => {
     expect(tagsIn(`가 #${written} 나`)).toEqual([{ tag: "여행", from: 2, to: 3 + written.length }]);
   });
 
-  it("is told while it is typed", () => {
-    expect(tagBeingTyped("가자 #여행/제")).toEqual({ query: "여행/제", from: 3 });
-    expect(tagBeingTyped("#여행 ")).toBeNull();
-    expect(tagBeingTyped("# ")).toBeNull();
-    expect(tagBeingTyped("a#여")).toBeNull();
-  });
-
   it("is a whole name", () => {
     expect(["여행", "여행/제주"].every(isTag)).toBe(true);
     expect(["", "여 행", "#여행", "여행/", "/여행", "12", "fff", "여행!"].some(isTag)).toBe(false);
@@ -80,6 +73,11 @@ describe("the 태그 of a body", () => {
       { type: "table", content: [{ type: "tableRow", content: [cell] }] },
     );
     expect(docTags(body)).toEqual(["하나", "둘", "표"]);
+  });
+
+  it("come from a plain checkbox", () => {
+    const item: DocNode = { type: "listItem", attrs: { check: false }, content: [p(text("짐 #여행"))] };
+    expect(docTags(doc({ type: "bulletList", content: [item] }))).toEqual(["여행"]);
   });
 
   it("do not come from code, links, 노트 links or a 태스크's checkbox", () => {

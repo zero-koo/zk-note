@@ -206,7 +206,8 @@ describe("find_notes and read_note", () => {
     const { t, them, tool, noteOf } = await agent();
     const trip = await noteOf([p("숙소 #여행/제주")], "제주");
     const packing = await noteOf([p("짐 #여행 #목록")], "짐");
-    await noteOf([p("숙소 회의")], "회의");
+    await noteOf([p("비싼 곳")], "숙소");
+    await noteOf([p("#2026/여름")], "여름");
     const theirs = await seedNote(t, them);
     await t.run(async (ctx) => await ctx.db.insert("noteTags", { userId: them, noteId: theirs, tag: "여행" }));
     const found = async (args: Record<string, unknown>) =>
@@ -215,9 +216,11 @@ describe("find_notes and read_note", () => {
     expect((await found({ tag: "#여행" })).sort()).toEqual([packing, trip].sort());
     expect(await found({ tag: "여행/제주" })).toEqual([trip]);
     expect(await found({ tag: "여행", query: "숙소" })).toEqual([trip]);
+    expect(await found({ tag: "여행", query: "숙소", limit: 1 })).toEqual([trip]);
     expect(await found({ tag: "여" })).toEqual([]);
     expect(await tool("list_tags", {})).toEqual({
       tags: [
+        { tag: "2026/여름", notes: 1 },
         { tag: "목록", notes: 1 },
         { tag: "여행", notes: 2 },
         { tag: "여행/제주", notes: 1 },
@@ -1079,6 +1082,20 @@ describe("undo_note_edit", () => {
     expect(await blocksOf(note)).toEqual(blocks);
     expect(await indexes(note)).toEqual(before);
     expect(await t.run(async (ctx) => (await ctx.db.get(task))?.title)).toBe("장보기");
+  });
+
+  it("does not take a renamed 태그 for an edit, and puts back the new name", async () => {
+    const { t, asMe, tool, noteOf, blocksOf } = await agent();
+    const note = await noteOf([p("하나 #여행")]);
+    await append(tool, note, 2, "둘");
+    await asMe.mutation(api.tags.rename, { from: "여행", to: "휴가" });
+    await append(tool, note, 4, "셋");
+    expect(await blocksOf(note)).toEqual([p("하나 #휴가"), p("둘"), p("셋")]);
+
+    expect(await tool("undo_note_edit", { note, version: 5, edit: 3 })).toMatchObject({ restored: true });
+
+    expect(await blocksOf(note)).toEqual([p("하나 #휴가")]);
+    expect(await t.run(async (ctx) => (await ctx.db.query("notes").collect()).length)).toBe(1);
   });
 
   it("takes back every change agents made in a row, or only the last", async () => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { seedNote, twoOwners } from "./fixtures.test";
+import { BODY_MAX_BYTES } from "./noteDoc";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -38,6 +39,19 @@ async function setup() {
   };
   const titles = async () => (await asMe.query(api.notes.list, {})).map(({ title }) => title).sort();
   return { ...owners, save, note, bodyOf, tagged, rename, titles };
+}
+
+/** `count` 노트 saying `text`, saved before 태그 were indexed and indexed since. */
+async function oldNotes(t: Awaited<ReturnType<typeof twoOwners>>["t"], userId: Id<"users">, count: number, text: string) {
+  await t.run(async (ctx) => {
+    for (let i = 0; i < count; i++) {
+      const about = { userId, title: `예전 ${i}`, tags: [], linkedNoteIds: [], isDailyNote: false, updatedAt: 7 };
+      const noteId = await ctx.db.insert("notes", about);
+      await ctx.db.insert("noteBodies", { userId, noteId, doc: body(text), version: 5, text: "" });
+    }
+  });
+  await t.mutation(internal.backfillNoteTags.run, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
 }
 
 describe("tags.list", () => {
@@ -138,26 +152,24 @@ describe("tags.rename", () => {
 
   it("goes on past one transaction until every 노트 is changed", async () => {
     const { t, asMe, me, tagged } = await setup();
-    await t.run(async (ctx) => {
-      for (let i = 0; i < 250; i++) {
-        const noteId = await ctx.db.insert("notes", {
-          userId: me,
-          title: `${i}`,
-          tags: ["여행"],
-          linkedNoteIds: [],
-          isDailyNote: false,
-          updatedAt: 0,
-        });
-        await ctx.db.insert("noteBodies", { userId: me, noteId, doc: body("#여행"), version: 1, text: "#여행" });
-        await ctx.db.insert("noteTags", { userId: me, noteId, tag: "여행" });
-      }
-    });
+    await oldNotes(t, me, 250, "#여행");
     const changed = async () => Object.values(await tagged()).filter(([tag]) => tag === "휴가").length;
 
     expect(await asMe.mutation(api.tags.rename, { from: "여행", to: "휴가" })).toEqual({ notes: 250 });
-    expect(await changed()).toBe(100);
+    expect(await changed()).toBeLessThan(250);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await changed()).toBe(250);
+  });
+
+  it("reaches the 노트 an earlier rename is still on its way to", async () => {
+    const { t, asMe, me, tagged } = await setup();
+    await oldNotes(t, me, 150, "#여행");
+    await asMe.mutation(api.tags.rename, { from: "여행", to: "휴가" });
+    await asMe.mutation(api.tags.rename, { from: "휴가", to: "방학" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    expect(new Set(Object.values(await tagged()).flat())).toEqual(new Set(["방학"]));
+    expect(await t.run(async (ctx) => await ctx.db.query("tagRenames").collect())).toEqual([]);
   });
 
   it("is no edit of the 노트, and its new text is found by the search", async () => {
@@ -227,6 +239,40 @@ describe("a save made before a rename, from another device or offline", () => {
     expect(late.status).toBe("conflict");
     expect((await bodyOf(trip)).doc).toBe(body("#휴가 다른 기기"));
     if (late.status === "conflict") expect((await bodyOf(late.copyId)).doc).toBe(body("#휴가 이 기기"));
+  });
+
+  it("goes into one under the new name when the edit came after the rename as well", async () => {
+    const { save, note, bodyOf, rename } = await setup();
+    const trip = await note("제주", "#여행");
+    await rename("여행", "휴가");
+    await save(trip, 3, body("#휴가 다른 기기"), "other");
+
+    const late = await save(trip, 2, body("#여행 이 기기"), "late");
+
+    if (late.status !== "conflict") throw new Error("expected a conflict");
+    expect((await bodyOf(late.copyId)).doc).toBe(body("#휴가 이 기기"));
+  });
+
+  it("is not put under a rename it was made after", async () => {
+    const { save, note, bodyOf, rename } = await setup();
+    const trip = await note("제주", "#여행");
+    await rename("여행", "여행/국내");
+    await save(trip, 2, body("#여행 끊긴 기기"), "offline");
+
+    const other = await save(trip, 3, body("#여행/국내 다른 기기"), "other");
+
+    if (other.status !== "conflict") throw new Error("expected a conflict");
+    expect((await bodyOf(other.copyId)).doc).toBe(body("#여행/국내 다른 기기"));
+  });
+
+  it("keeps the old name rather than be refused for its size", async () => {
+    const { save, note, bodyOf, rename } = await setup();
+    const trip = await note("긴 글", "#a");
+    await rename("a", "가".repeat(100));
+    const full = body(`#a ${"b".repeat(BODY_MAX_BYTES - 150)}`);
+
+    expect((await save(trip, 2, full)).status).toBe("saved");
+    expect((await bodyOf(trip)).doc).toBe(full);
   });
 });
 
