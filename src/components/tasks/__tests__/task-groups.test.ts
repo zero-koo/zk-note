@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Status } from "../../../../convex/taskStatus";
-import { countTasks, dueGroup, dueLabel, groupTasks, newTask, projectRows, relationsOf, segmentsFor, weekEnd } from "../task-groups";
+import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../../convex/limits";
+import { countTasks, cutShort, dueGroup, dueLabel, groupTasks, newTask, projectRows, relationsOf, segmentsFor, weekEnd } from "../task-groups";
 
 const MONDAY = "2026-12-14";
 
@@ -239,6 +240,19 @@ describe("groupTasks", () => {
     const child = t("todo", 2, { parentId: 1, kind: "bug" });
     expect(groupTasks([parent, child], "todo", {}, MONDAY).open.flatMap((g) => g.rows.map((r) => r.task))).toEqual([child]);
     expect(groupTasks([parent, child], "all", { kind: "bug" }, MONDAY).open.flatMap((g) => g.rows.map((r) => r.task))).toEqual([child]);
+  });
+});
+
+describe("cutShort", () => {
+  const many = (count: number, status: Status) => Array.from({ length: count }, () => ({ status }));
+
+  it("counts open 태스크 together, and each closed status by itself", () => {
+    expect(cutShort([...many(OPEN_TASK_LIMIT - 1, "todo"), ...many(LIST_LIMIT - 1, "done"), ...many(LIST_LIMIT - 1, "canceled")])).toEqual({
+      open: false,
+      closed: false,
+    });
+    expect(cutShort([...many(OPEN_TASK_LIMIT - 1, "todo"), ...many(1, "draft")])).toEqual({ open: true, closed: false });
+    expect(cutShort(many(LIST_LIMIT, "canceled"))).toEqual({ open: false, closed: true });
   });
 });
 

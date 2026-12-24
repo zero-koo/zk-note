@@ -26,6 +26,7 @@ import {
 } from "./owner";
 import {
   LINK_PICKER_LIMIT,
+  LINK_TARGET_LIMIT,
   LIST_LIMIT,
   NOTE_TASK_LIMIT,
   SEARCH_LIMIT,
@@ -625,7 +626,7 @@ export const searchTitles = ownerQuery({
 export const linkTargets = ownerQuery({
   args: { noteIds: v.array(v.string()) },
   handler: async (ctx, args) => {
-    const ids = [...new Set(args.noteIds)].slice(0, LIST_LIMIT);
+    const ids = [...new Set(args.noteIds)].slice(0, LINK_TARGET_LIMIT);
     return await Promise.all(
       ids.map(async (noteId) => {
         const note = await findLiveNote(ctx, noteId);

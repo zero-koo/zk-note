@@ -6,21 +6,27 @@
 // the account with the most data.
 //
 // These are caps, not pagination: the screens that need to walk past the cap
-// (노트 목록, 태스크 목록) will move to `paginationOpts` when they are built,
+// (노트 목록) will move to `paginationOpts` when they are built,
 // and that ticket owns the client change. Until then a cap is the honest
 // bound — it keeps the failure mode "you see the newest N" instead of
 // "the query throws for heavy users".
 
-/** Newest-N cap for 노트 · 태스크 · 폴더 lists. */
+/** Newest-N cap for 노트 · 태스크 · 폴더 lists. Open 태스크 have `OPEN_TASK_LIMIT`. */
 export const LIST_LIMIT = 200;
 
 /**
  * How many open 태스크 `tasks.list` answers. A 태스크 missing from it reads as
  * closed or gone, so it is far past real use, and the 태스크 screen says when
- * it is reached. `LIST_LIMIT` caps each closed status beside it. Together
- * they stay under what one query may read (16 MiB) at 10 KB a 태스크.
+ * it is reached. Raising it takes a look at what one query may read (16 MiB):
+ * 1000 open and 1000 closed 태스크 of 5 KB each made it read 7.5 MB.
  */
 export const OPEN_TASK_LIMIT = 1000;
+
+/** How many 노트 titles one call answers: the 태스크 screen asks for those of every 태스크 it lists. */
+export const LINK_TARGET_LIMIT = 2000;
+
+/** How many 태스크 due within the weeks a 캘린더 shows, closed ones among them. */
+export const CALENDAR_TASK_LIMIT = 1000;
 
 /** Search returns fewer: past this, relevance beats completeness. */
 export const SEARCH_LIMIT = 50;

@@ -59,7 +59,7 @@ export function TaskPicker({
         <Command label={label} shouldFilter={false} loop>
           <CommandInput placeholder="제목이나 #번호로 찾기" value={query} onValueChange={setQuery} />
           <CommandList>
-            <CommandEmpty>맞는 태스크가 없습니다</CommandEmpty>
+            <CommandEmpty>맞는 태스크가 없습니다. 오래전에 닫은 태스크는 나오지 않을 수 있습니다.</CommandEmpty>
             {shown.map((task) => {
               const project = task.projectId && projectName(task.projectId);
               return (

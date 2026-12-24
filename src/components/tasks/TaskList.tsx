@@ -10,6 +10,7 @@ import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
+import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits";
 import { localDate } from "~/lib/local-date";
 import { EditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
@@ -21,6 +22,7 @@ import { NewTaskInput } from "./NewTaskInput";
 import { TaskRow, useOpenRows, useTaskSources } from "./TaskRow";
 import {
   countTasks,
+  cutShort,
   DUE_GROUPS,
   groupTasks,
   newTask,
@@ -45,6 +47,7 @@ export function TaskList(): ReactElement {
   const [closedOpen, setClosedOpen] = useState(false);
 
   const { total, remaining } = countTasks(tasks ?? []);
+  const cut = cutShort(tasks ?? []);
   const header = (
     <header className="mb-[24px]">
       <div className="flex items-center justify-between gap-[12px]">
@@ -60,6 +63,11 @@ export function TaskList(): ReactElement {
       </div>
       {tasks !== undefined && (
         <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 체크박스가 모두 여기 모인다</p>
+      )}
+      {cut.open && (
+        <p role="status" className="mt-[6px] text-[13px] text-warning">
+          열린 태스크는 {OPEN_TASK_LIMIT.toLocaleString("ko-KR")}개까지만 보입니다. 남은 개수와 막힘 표시도 그만큼만 셉니다.
+        </p>
       )}
     </header>
   );
@@ -189,6 +197,11 @@ export function TaskList(): ReactElement {
             {closed.map(row)}
           </RowGroup>
         ))}
+      {closed !== null && cut.closed && (
+        <p className="mt-[8px] text-[12px] text-subtle">
+          완료와 안 하기로 함은 저마다 최근에 닫은 {LIST_LIMIT}개까지만 보입니다. 더 오래된 것은 검색에서 제목으로 찾습니다.
+        </p>
+      )}
     </EditLock>
   );
 }

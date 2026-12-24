@@ -7,7 +7,7 @@
 
 import { v } from "convex/values";
 import { ownerQuery } from "./owner";
-import { LIST_LIMIT } from "./limits";
+import { CALENDAR_TASK_LIMIT, LIST_LIMIT } from "./limits";
 import { assertCalendarDate } from "./dailyNotes";
 
 /** The 데일리 노트 and the 태스크 due on each day from `from` to `to`, both inclusive. */
@@ -33,7 +33,7 @@ export const range = ownerQuery({
       .withIndex("by_due_date", (q) =>
         q.eq("userId", ownerId).eq("deletedAt", undefined).gte("dueDate", from).lte("dueDate", to),
       )
-      .take(LIST_LIMIT);
+      .take(CALENDAR_TASK_LIMIT);
     return {
       dailyNotes: notes.flatMap((n) =>
         n.dailyNoteDate === undefined ? [] : [{ _id: n._id, date: n.dailyNoteDate }],

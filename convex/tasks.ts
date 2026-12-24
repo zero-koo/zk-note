@@ -29,15 +29,17 @@ import {
   type Owner,
   type Reader,
 } from "./owner";
-import { LIST_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT, TRASH_RETENTION_MS } from "./limits";
+import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT, TRASH_RETENTION_MS } from "./limits";
 import { docTaskIds, parseDetail, parseDoc, type DocNode } from "./noteDoc";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
 import { findLiveNote, saveConflictCopy } from "./notes";
 import { recordStatusChange } from "./taskEvents";
 import { isWebUrl } from "./taskLinks";
 import {
+  CLOSED_STATUSES,
   closedReasonValidator,
   isClosed,
+  OPEN_STATUSES,
   statusValidator,
   taskKindValidator,
   type ClosedReason,
@@ -48,9 +50,9 @@ export const linkValidator = v.object({ url: v.string(), title: v.optional(v.str
 
 /**
  * List the 소유자's 태스크, leaving out the 휴지통 (ADR-0017). Supports optional filter by status
- * and/or linkedDate (Daily Note date, YYYY-MM-DD). Falls back to a full
- * owner scan when no specific index can be used. `followedProjectId` is the
- * 프로젝트 a 하위 태스크 without its own follows (ADR-0018).
+ * and/or linkedDate (Daily Note date, YYYY-MM-DD). Without one it is every
+ * open 태스크 and the closed ones closed last (`openAndRecentlyClosed`).
+ * `followedProjectId` is the 프로젝트 a 하위 태스크 without its own follows (ADR-0018).
  *
  * Sort contract: results are NOT sorted by `sortOrder` server-side — there is
  * no `by_sort_order` index. The client is responsible for sorting by sortOrder
@@ -100,11 +102,51 @@ async function listed(
       )
       .take(LIST_LIMIT);
   }
-  return await ctx.db
-    .query("tasks")
-    .withIndex("by_deleted", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined))
-    .order("desc")
-    .take(LIST_LIMIT);
+  return await openAndRecentlyClosed(ctx);
+}
+
+/**
+ * Up to `OPEN_TASK_LIMIT` open 태스크 and, of each closed status, the
+ * `LIST_LIMIT` closed last, newest made first. A 선행 작업 missing from it is
+ * therefore not open. The app counts the closed 하위 태스크 of a 태스크 from
+ * this list, so those of open ones are here even when closed long ago.
+ */
+async function openAndRecentlyClosed(ctx: Reader): Promise<Doc<"tasks">[]> {
+  const ownerId = ctx.owner._id;
+  const open = await takeOpen(OPEN_TASK_LIMIT, (status) =>
+    ctx.db
+      .query("tasks")
+      .withIndex("by_status", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status))
+      .order("desc"),
+  );
+  const closed = await Promise.all(
+    CLOSED_STATUSES.map((status) =>
+      ctx.db
+        .query("tasks")
+        .withIndex("by_closed", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status))
+        .order("desc")
+        .take(LIST_LIMIT),
+    ),
+  );
+  const children = closed.some((some) => some.length === LIST_LIMIT)
+    ? await Promise.all(open.map((task) => liveChildren(ctx, task._id)))
+    : [];
+  const byId = new Map(
+    [...open, ...closed.flat(), ...children.flat().filter((child) => isClosed(child.status))].map((t) => [t._id, t]),
+  );
+  return [...byId.values()].sort((a, b) => b._creationTime - a._creationTime);
+}
+
+/** Up to `limit` open 태스크 from what `read` finds of each status, those furthest along first and 초안 last. */
+export async function takeOpen(
+  limit: number,
+  read: (status: Status) => { take(n: number): Promise<Doc<"tasks">[]> },
+): Promise<Doc<"tasks">[]> {
+  const open: Doc<"tasks">[] = [];
+  for (const status of [...OPEN_STATUSES].reverse()) {
+    if (open.length < limit) open.push(...(await read(status).take(limit - open.length)));
+  }
+  return open;
 }
 
 /**
