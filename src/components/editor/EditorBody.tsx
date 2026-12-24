@@ -1,8 +1,9 @@
 /**
  * The body of an editor that opens on what this device kept: a 노트's or a
- * 태스크 상세's. It takes no edit until everything it shows is the server's,
- * and from then on always does (ADR-0026). An edit started on an old body
- * would be a false conflict, or overwrite what another device wrote.
+ * 태스크 상세's. It takes no edit until it is unlocked, and from then on always
+ * does (ADR-0026): a 태스크 상세 once all it shows is the server's, a 노트 also
+ * once the server is out of reach. An edit started on an old body while the
+ * new one is on its way would be a false conflict.
  */
 import { useEffect, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";

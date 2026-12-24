@@ -17,16 +17,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import { detailCodec } from "~/lib/editor/task-detail";
-import { useDetailChanges, useDrafts, useSendTask } from "../drafts/DraftsProvider";
+import { useDetailChanges, useSendTask, useTaskDrafts } from "../drafts/DraftsProvider";
 import { newRun, type DetailRun } from "~/lib/drafts/book";
 import { showFolded } from "~/lib/editor/task-fold";
 import { showTaskStates } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { useQueryResult } from "~/lib/query-cache";
+import { useKeptResults, useQueryResult } from "~/lib/query-cache";
 import {
   checkboxes,
   nextRun,
@@ -52,7 +53,7 @@ const OWN_CHANGE = "taskSync";
 
 /**
  * @param noteId  The 노트 a new 태스크 is made from, if the editor shows one.
- * @param isLocked  Whether the editor takes no edit yet.
+ * @param isLocked  Whether the 태스크 in the editor take no edit yet.
  * @returns a function that tells whether the server has said what each 태스크 in the editor is now.
  */
 export function useTaskSync(
@@ -62,7 +63,7 @@ export function useTaskSync(
 ): () => boolean {
   const create = useMutation(api.tasks.create);
   const updateTask = useMutation(api.tasks.update);
-  const drafts = useDrafts();
+  const drafts = useTaskDrafts();
   const sendTask = useSendTask();
   const detailChanges = useDetailChanges();
   const remove = useMutation(api.tasks.remove);
@@ -72,7 +73,10 @@ export function useTaskSync(
   const ids = useMemo(() => JSON.parse(idKey) as string[], [idKey]);
   const found = useQueryResult(api.tasks.lookup, ids.length > 0 ? { taskIds: ids } : "skip");
   // An old answer would look like a change made elsewhere, and undo one made here.
-  const answer = found.isFromDevice && !isLocked ? undefined : found.value;
+  const live = found.isFromDevice && !isLocked ? undefined : found.value;
+  // An edit made offline can leave a set of 태스크 this device never looked up as one.
+  const kept = useKeptResults(api.tasks.lookup, isLocked && live === undefined && ids.length > 0);
+  const answer = useMemo(() => live ?? (kept.length > 0 ? pickKept(ids, kept) : undefined), [live, kept, ids]);
   const codec = useMemo(() => (editor ? detailCodec(editor) : null), [editor]);
   const known = useMemo(
     () =>
@@ -309,6 +313,14 @@ export function useTaskSync(
     editor !== null &&
     JSON.stringify(taskIds(editor.state.doc)) === idKey &&
     (ids.length === 0 || (found.value !== undefined && !found.isFromDevice));
+}
+
+type Lookup = FunctionReturnType<typeof api.tasks.lookup>;
+
+/** What was last kept of each of `ids`, leaving out those never seen. */
+function pickKept(ids: string[], kept: Lookup[]): Lookup {
+  const last = new Map([...kept].reverse().flatMap((lookup) => lookup.map((found) => [found.taskId as string, found])));
+  return ids.flatMap((id) => last.get(id) ?? []);
 }
 
 /**

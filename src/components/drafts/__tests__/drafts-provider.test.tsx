@@ -113,11 +113,59 @@ describe("<DraftsProvider />", () => {
     );
     const view = render(app(false));
     await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
-    await screen.findByText(/보내지 못한 편집이 이 기기에 있습니다/);
+    await screen.findByText(/보내지 못한 편집 1개가 이 기기에 있습니다/);
     expect(saveDetail).not.toHaveBeenCalled();
 
     view.rerender(app(true));
     await waitFor(() => expect(saveDetail).toHaveBeenCalledOnce());
-    expect(screen.queryByText(/보내지 못한 편집이 이 기기에 있습니다/)).toBeNull();
+    expect(screen.queryByText(/보내지 못한 편집 1개가 이 기기에 있습니다/)).toBeNull();
+  });
+
+  describe("an edit of a 노트 left from an earlier run", () => {
+    const applyBody = vi.fn();
+    const applyTitle = vi.fn();
+    const leave = (key: string, edit: object) =>
+      storage.put("u1", `edit-${key}`, JSON.stringify({ kind: "edit", key, seq: 1, list: "gone", trouble: null, edit }));
+    const DOC = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "쓴 글" }] }] });
+    const BODY = { kind: "body", noteId: "n1", title: "회의", base: { version: 3, saveKey: "s1" }, doc: DOC };
+
+    beforeEach(() => {
+      vi.mocked(useMutation).mockImplementation(((ref: never) =>
+        ({ "notes:applyBody": applyBody, "notes:applyTitle": applyTitle })[getFunctionName(ref) as string] ??
+        vi.fn()) as never);
+    });
+    afterEach(() => {
+      applyBody.mockReset();
+      applyTitle.mockReset();
+    });
+
+    it("is sent by its key, and its copy announced when the 노트 is gone", async () => {
+      applyBody.mockResolvedValue({ status: "copied", copyId: "copy1", isNoteGone: true });
+      await leave("k1", BODY);
+      open();
+      expect(await screen.findByText(/다른 곳에서 지운 노트에 쓴 글이 있습니다/)).toBeTruthy();
+      expect(await link()).toBeTruthy();
+      expect(applyBody).toHaveBeenCalledWith({
+        key: "k1", noteId: "n1", title: "회의", baseVersion: 3, saveKey: "s1", doc: DOC,
+      });
+    });
+
+    it("that lost its title to another says so, with a way to the 노트", async () => {
+      applyTitle.mockResolvedValue({ status: "kept", title: "먼저 저장된 제목" });
+      await leave("k1", { kind: "title", noteId: "n1", from: "회의", to: "내 제목" });
+      open();
+      expect((await screen.findByText(/내가 쓴 제목은 「내 제목」입니다/)).textContent).toContain("먼저 저장된 제목");
+      expect(screen.getByRole("link", { name: "노트 열기" }).getAttribute("href")).toBe("/notes/n1");
+    });
+
+    it("that is too large can be thrown away", async () => {
+      await leave("k1", { ...BODY, doc: "가".repeat(400_000) });
+      open();
+      expect(await screen.findByText(/노트가 너무 커서 저장하지 못했습니다/)).toBeTruthy();
+      expect(applyBody).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "버리기" }));
+      await waitFor(() => expect(screen.queryByText(/너무 커서/)).toBeNull());
+      await waitFor(async () => expect(await storage.list("u1")).toEqual([]), { timeout: 2_000 });
+    });
   });
 });

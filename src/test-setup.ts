@@ -12,6 +12,9 @@
  * not about quota, events, or cross-origin rules.
  */
 
+import { beforeEach } from "vitest";
+import { memoryLocks } from "./test-locks";
+
 function createMemoryStorage(): Storage {
   const entries = new Map<string, string>();
 
@@ -35,3 +38,9 @@ if (typeof window !== "undefined" && !window.localStorage) {
     configurable: true,
   });
 }
+
+// Nor has it Web Locks, by which tabs share the unsent edits out.
+const freshLocks = () =>
+  Object.defineProperty(navigator, "locks", { value: memoryLocks(), configurable: true });
+freshLocks();
+beforeEach(freshLocks);

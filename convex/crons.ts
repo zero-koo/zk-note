@@ -7,6 +7,7 @@ import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { TRASH_RETENTION_MS, deleteTask } from "./tasks";
+import { APPLIED_EDIT_RETENTION_MS } from "./appliedEdits";
 import { ORPHAN_RETENTION_MS, purgeAttachment } from "./attachments";
 
 const PURGE_BATCH = 100;
@@ -51,9 +52,27 @@ export const purgeOrphanedAttachments = internalMutation({
   },
 });
 
+/** Forget the keys of edits applied longer than `APPLIED_EDIT_RETENTION_MS` ago, a batch at a time (ADR-0026). */
+export const purgeAppliedEdits = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const cutoff = Date.now() - APPLIED_EDIT_RETENTION_MS;
+    const expired = await ctx.db
+      .query("appliedEdits")
+      .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
+      .take(PURGE_BATCH);
+    for (const edit of expired) await ctx.db.delete(edit._id);
+    if (expired.length === PURGE_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.crons.purgeAppliedEdits, {});
+    }
+    return { purged: expired.length };
+  },
+});
+
 const crons = cronJobs();
 
 crons.interval("purge trash", { hours: 24 }, internal.crons.purgeTrash, {});
 crons.interval("purge orphaned attachments", { hours: 24 }, internal.crons.purgeOrphanedAttachments, {});
+crons.interval("purge applied edits", { hours: 24 }, internal.crons.purgeAppliedEdits, {});
 
 export default crons;

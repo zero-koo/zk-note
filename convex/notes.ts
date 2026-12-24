@@ -6,7 +6,7 @@
 // — the 폴더 a note belongs to, and the 노트 it links to.
 //
 // A 노트's body lives in `noteBodies`, one ProseMirror JSON document per
-// 노트, written only through `saveBody` and `saveConflictCopy` (ADR-0014). Everything else here
+// 노트, written only through `saveBody`, `applyBody` and `saveConflictCopy` (ADR-0014). Everything else here
 // works on the metadata in `notes` and never reads a body.
 
 import { v } from "convex/values";
@@ -25,6 +25,7 @@ import {
   NOTE_TASK_LIMIT,
   SEARCH_LIMIT,
 } from "./limits";
+import { applyOnce, type BodyResult, type TitleResult } from "./appliedEdits";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
 import {
   BODY_MAX_BYTES,
@@ -108,7 +109,7 @@ export async function insertEmptyBody(
   });
 }
 
-/** Update a 노트's title, 폴더 or tags. Bumps updatedAt. The body goes through `saveBody`. */
+/** Update a 노트's title, 폴더 or tags. Bumps updatedAt. The body goes through `saveBody` or `applyBody`. */
 // `isDailyNote` and `dailyNoteDate` are intentionally NOT updatable here —
 // daily-note identity is immutable after creation (CONTEXT.md).
 export const update = ownerMutation({
@@ -179,32 +180,76 @@ export const saveBody = ownerMutation({
     doc: v.string(),
     saveKey: v.string(),
   },
-  handler: async (
-    ctx,
-    args,
-  ): Promise<
-    | { status: "saved"; version: number }
-    | { status: "conflict"; version: number; copyId: Id<"notes"> }
-  > => {
-    const note = await getOwned(ctx, "notes", args.noteId);
-    const body = await bodyOf(ctx, note._id);
-    if (body === null) throw new Error("Note has no body");
-    const current = body.version;
-    if (args.baseVersion === current) {
-      const version = await writeBody(ctx, note._id, body, args.doc, args.saveKey);
-      return { status: "saved", version };
-    }
-    if (body.doc === args.doc) return { status: "saved", version: current };
+  handler: async (ctx, { noteId, ...save }) => await saveOver(ctx, await getOwned(ctx, "notes", noteId), save),
+});
 
-    const copyId = await saveConflictCopy(ctx, {
-      title: note.title,
-      folderId: note.folderId,
-      tags: note.tags,
-      doc: args.doc,
-      saveKey: args.saveKey,
-    });
-    return { status: "conflict", version: current, copyId };
+async function saveOver(
+  ctx: OwnerMutationCtx,
+  note: Doc<"notes">,
+  { baseVersion, doc, saveKey }: { baseVersion: number; doc: string; saveKey: string },
+): Promise<
+  { status: "saved"; version: number } | { status: "conflict"; version: number; copyId: Id<"notes"> }
+> {
+  const body = await bodyOf(ctx, note._id);
+  if (body === null) throw new Error("Note has no body");
+  const current = body.version;
+  if (baseVersion === current) {
+    return { status: "saved", version: await writeBody(ctx, note._id, body, doc, saveKey) };
+  }
+  if (body.doc === doc) return { status: "saved", version: current };
+  const { title, folderId, tags } = note;
+  const copyId = await saveConflictCopy(ctx, { title, folderId, tags, doc, saveKey });
+  return { status: "conflict", version: current, copyId };
+}
+
+/**
+ * `saveBody` for an edit kept on the device until it is answered (ADR-0026):
+ * the same `key` is applied once, however often it arrives. The document of a
+ * 노트 deleted meanwhile goes into a 충돌 사본 too, named after `title`, the
+ * last title the device saw.
+ */
+export const applyBody = ownerMutation({
+  args: {
+    key: v.string(),
+    noteId: v.id("notes"),
+    title: v.string(),
+    baseVersion: v.number(),
+    doc: v.string(),
+    saveKey: v.string(),
   },
+  handler: async (ctx, { key, noteId, title, baseVersion, doc, saveKey }): Promise<BodyResult> =>
+    await applyOnce(ctx, key, async (): Promise<BodyResult> => {
+      const note = await findOwned(ctx, "notes", noteId);
+      if (note === null) {
+        const copyId = await saveConflictCopy(ctx, { title, tags: [], doc, saveKey });
+        return { status: "copied", copyId, isNoteGone: true };
+      }
+      const saved = await saveOver(ctx, note, { baseVersion, doc, saveKey });
+      return saved.status === "saved" ? saved : { status: "copied", copyId: saved.copyId, isNoteGone: false };
+    }),
+});
+
+/**
+ * Rename a 노트 from the title the device saw, once per `key` (ADR-0026). A
+ * title given elsewhere meanwhile stays, and is answered for the 사용자 to
+ * choose. `from` is null when it is not known, and only fits the same title.
+ */
+export const applyTitle = ownerMutation({
+  args: {
+    key: v.string(),
+    noteId: v.id("notes"),
+    from: v.union(v.string(), v.null()),
+    to: v.string(),
+  },
+  handler: async (ctx, { key, noteId, from, to }): Promise<TitleResult> =>
+    await applyOnce(ctx, key, async (): Promise<TitleResult> => {
+      const note = await findOwned(ctx, "notes", noteId);
+      if (note === null) return { status: "kept", title: null };
+      if (note.title === to) return { status: "renamed" };
+      if (note.title !== from) return { status: "kept", title: note.title };
+      await ctx.db.patch(note._id, { title: to, updatedAt: Date.now() });
+      return { status: "renamed" };
+    }),
 });
 
 /**
