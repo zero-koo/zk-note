@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import type { Status } from "../../../../convex/taskStatus";
 import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../../convex/limits";
 import {
@@ -12,6 +12,7 @@ import {
   openByProject,
   projectRows,
   relationsOf,
+  withBlocked,
   segmentsFor,
   weekEnd,
 } from "../task-groups";
@@ -337,6 +338,47 @@ describe("relationsOf", () => {
     ]);
     expect(progress.get(id(1))).toEqual({ closed: 2, total: 3 });
     expect(progress.has(id(5))).toBe(false);
+  });
+});
+
+describe("withBlocked", () => {
+  const id = (n: number) => `t${n}` as Id<"tasks">;
+  const made = (n: number, status: Status, ...blockedBy: number[]) =>
+    ({ _id: id(n), status, blockedBy: blockedBy.map(id) }) as Doc<"tasks">;
+  const blockedOf = (blocked: boolean, rows: Doc<"tasks">[], list?: Doc<"tasks">[], isKept = false) =>
+    withBlocked(
+      rows.map((task) => ({ task, blocked })),
+      list,
+      isKept,
+    ).map((row) => row.blocked);
+
+  it("goes by the 선행 작업 shown, not by what the server counted", () => {
+    expect(blockedOf(true, [made(1, "done"), made(2, "todo", 1)])).toEqual([false, false]);
+    expect(blockedOf(false, [made(1, "todo"), made(2, "todo", 1)])).toEqual([false, true]);
+    // The row is what the 사용자 sees and edits.
+    expect(blockedOf(true, [made(1, "done"), made(2, "todo", 1)], [made(1, "todo")])).toEqual([false, false]);
+  });
+
+  it("looks in the list for one of elsewhere, which is not open when missing", () => {
+    const rows = [made(1, "done"), made(2, "todo", 1, 9)];
+    expect(blockedOf(false, rows, [made(9, "todo")])).toEqual([false, true]);
+    expect(blockedOf(true, rows, [made(9, "done")])).toEqual([false, false]);
+    expect(blockedOf(true, rows, [])).toEqual([false, false]);
+  });
+
+  it("takes what waits on what from the list for rows this device kept", () => {
+    const rows = [made(1, "todo"), made(2, "todo", 1)];
+    expect(blockedOf(true, rows, [made(1, "todo"), made(2, "todo")], true)).toEqual([false, false]);
+    expect(blockedOf(false, [made(1, "todo"), made(2, "todo")], rows, true)).toEqual([false, true]);
+  });
+
+  it("keeps the server's count while one is unknown", () => {
+    const rows = [made(2, "todo", 9), made(3, "done", 9)];
+    const cut = Array.from({ length: OPEN_TASK_LIMIT }, (_, n) => made(100 + n, "todo"));
+    for (const list of [undefined, cut]) {
+      expect(blockedOf(true, rows, list)).toEqual([true, false]);
+      expect(blockedOf(false, rows, list)).toEqual([false, false]);
+    }
   });
 });
 

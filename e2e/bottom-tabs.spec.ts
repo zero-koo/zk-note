@@ -1,6 +1,7 @@
 /** Getting everywhere on a phone, which has the bottom tabs and no sidebar (zk-note#30, DESIGN.md 「모바일 하단 탭」). */
 
 import type { Page } from "@playwright/test";
+import { ANDROID, pressBack, watchBack } from "./android";
 import { untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { ask, body, openNewNote, saveElsewhere, untilWritable, write } from "./notes";
@@ -118,39 +119,11 @@ test("노트 탭의 긴 태그 목록은 잘리지 않고 화면 전체가 스�
   await expect.poll(async () => (await hidden())[0]).toBeGreaterThan(500);
 });
 
-/** Android's back, sent to the browser's `CloseWatcher` as Chrome does there. Without one open it would leave the screen. */
-const pressBack = (page: Page) =>
-  page.evaluate(() => {
-    const open = (window as unknown as { watchers: Set<{ requestClose(): void }> }).watchers;
-    const last = [...open].at(-1);
-    if (last === undefined) return false;
-    last.requestClose();
-    return true;
-  });
-
 test.describe("Android", () => {
-  test.use({
-    userAgent:
-      "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36",
-  });
+  test.use({ userAgent: ANDROID });
 
   test("뒤로 가기는 열린 판을 하나씩 닫고, 화면은 그대로 둔다", async ({ page, user }) => {
-    await page.addInitScript(() => {
-      const Real = (window as unknown as { CloseWatcher: new () => EventTarget & { destroy(): void } }).CloseWatcher;
-      const watchers = new Set<EventTarget>();
-      class Watched extends Real {
-        constructor() {
-          super();
-          watchers.add(this);
-          this.addEventListener("close", () => watchers.delete(this));
-        }
-        destroy() {
-          watchers.delete(this);
-          super.destroy();
-        }
-      }
-      Object.assign(window, { CloseWatcher: Watched, watchers });
-    });
+    await watchBack(page);
     await signIn(page, user);
     await ask(page, "mutation", "projects:create", { name: "이사" });
     await page.setViewportSize(PHONE);

@@ -2,7 +2,7 @@
  * One 프로젝트 (DESIGN.md 「프로젝트」): its 태스크 in 번호 order, narrowed by
  * status, 종류 and 선행 작업, and a line that makes a new one in it.
  */
-import { useState, type ReactElement } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import { useMutation } from "convex/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
@@ -10,7 +10,7 @@ import { api } from "../../../convex/_generated/api";
 import { isClosed } from "../../../convex/taskStatus";
 import { localDate } from "~/lib/local-date";
 import { EditLock, useEditLock } from "~/lib/connection";
-import { useQueryResult } from "~/lib/query-cache";
+import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
@@ -21,7 +21,7 @@ import { BlockerChip, CONTROLS, FilterChip, FoldedGroup, RowGroup, Segments } fr
 import { NewTaskInput } from "../tasks/NewTaskInput";
 import { TaskListShape } from "../tasks/shapes";
 import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
-import { newTask, projectRows, type Nested, type ProjectFilters, type Segment } from "../tasks/task-groups";
+import { newTask, projectRows, withBlocked, type Nested, type ProjectFilters, type Segment } from "../tasks/task-groups";
 import { ProjectIcon } from "./ProjectIcon";
 import { ProjectMenu } from "./ProjectMenu";
 import { useProjectOf } from "./use-project-of";
@@ -29,7 +29,12 @@ import { useProjectOf } from "./use-project-of";
 type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 
 export function ProjectPage({ projectId }: { projectId: string }): ReactElement {
-  const { value: page, isFromDevice } = useQueryResult(api.projects.get, { projectId });
+  const { value: served, isFromDevice } = useQueryResult(api.projects.get, { projectId });
+  const list = useQuery(api.tasks.list, {});
+  const page = useMemo(
+    () => served && { ...served, rows: withBlocked(served.rows, list, isFromDevice) },
+    [served, list, isFromDevice],
+  );
   return (
     <>
       <Link to="/projects" className={`${BACK_LINK} mb-[16px]`}>

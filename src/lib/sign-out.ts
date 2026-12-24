@@ -58,6 +58,7 @@ export function useSignOut(
 export function finishSignOut(url: string): void {
   if (localStorage.getItem(SIGNING_OUT_KEY) === null) return;
   dropTokens(url);
+  forgetChatPlace();
   localStorage.removeItem(SIGNING_OUT_KEY);
 }
 

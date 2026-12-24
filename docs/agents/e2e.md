@@ -46,6 +46,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `allowChat(page)`, `chatButton(page)`, `chat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 여는 버튼과 열린 패널(휴대폰은 시트)을 찾고, 말을 보낸다. 목록으로는 `toChats`, 목록에서 열기는 `openChat`, 열린 대화의 id 는 `chatId`. 허용 목록은 백엔드에 하나라서 `chat.spec.ts` 에서만 쓴다 |
 | `FakeBot.start()` | 서명을 검사하는 가짜 웹훅 수신 서버를 띄워 백엔드에 연결한다. `bot.calls` 에 부름이 쌓이고 `bot.tool(...)` 이 MCP 로 답한다. 이것도 `chat.spec.ts` 에서만 쓴다 |
 | `callTool(token, name, args)` | 토큰을 든 에이전트처럼 MCP 도구를 부른다 |
+| `watchBack(page)`, `pressBack(page)` | Android 의 뒤로 가기를 누른다. `userAgent: ANDROID` 를 켜고, 앱을 열기 전에 `watchBack` 을 부른다. `pressBack` 이 `false` 면 받는 것이 없어 화면이 넘어간다 |
 | `show(page, "hidden")` | 다른 앱이나 탭으로 바꾼 것처럼 화면이 숨었다고 알린다. `"visible"` 로 돌아온다 |
 | `untilKept(page, query, text)` | 쿼리의 결과가 이 기기에 남기를 기다린다. 끊고 다시 열어 볼 것은 「저장됨」이 아니라 이것으로 기다린다 |
 | `forgetKept(page)` | 이 기기에 남은 쿼리 결과를 비우고, 열린 페이지가 더 남기지 못하게 한다. 서버의 답만으로 여는 것을 볼 때, 페이지를 새로 열기 바로 전에 쓴다 |
@@ -55,6 +56,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `expectNoFaults(page, what, sizes?)` | 지금 화면이 폴드·휴대폰·아이패드 폭에서 옆으로 넘치지 않는지, 누를 것이 44px 이상인지(노트의 체크박스 줄은 높이만 다음 줄까지, 옆 줄과 겹치지 않게) 잰다. `hasTouch`, `isMobile` 을 켠 테스트에서 쓴다 |
 | `watchLoading(page)` | 이 뒤로 여는 페이지에서 옮겨진 것과 화면 낭독기가 듣는 것을 적는다. 늦게 온 글꼴이 글자 폭을 바꾸는 것은 세지 않으려고 글꼴을 막는다. 페이지를 열기 전에 부르고, `shifts(page)` 와 `announced(page)` 로 읽는다 |
 | `untilLoaded(page)` | 불러오는 표시가 모두 사라지고 내용이 그려지기를 기다린다. 지금 보이는 표시의 진하기는 `opacities(page)` |
+| `untilSeen(content)` | 본문이 다 채워져 눈에 보이기를 기다린다. 채워지는 동안 본문은 투명하게 있고 `toBeVisible` 은 그것도 보인다고 본다. 자리를 재기 전에 쓴다 |
 | `untilWaitShows(page)` | 불러오는 표시가 나와 눈에 보이기를 기다린다. 표시가 하나도 없으면 통과하지 않는다 |
 | `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
 
