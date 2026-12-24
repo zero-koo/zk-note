@@ -8,7 +8,7 @@
 
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits";
-import { CLOSED_STATUSES, isClosed, type Status, type TaskKind } from "../../../convex/taskStatus";
+import { CLOSED_STATUSES, isClosed, STATUSES, type Status, type TaskKind } from "../../../convex/taskStatus";
 import { localDate } from "~/lib/local-date";
 import { STATUS_LABEL } from "./labels";
 
@@ -225,22 +225,51 @@ export function groupTasks<T extends Groupable>(
 /** Narrowing on a 프로젝트's page; an absent key does not narrow. */
 export type ProjectFilters = Pick<Filters, "kind" | "blockers">;
 
-/** The rows of a 프로젝트's page: in the order given, but a 하위 태스크 under its 상위. */
-export function projectRows<R extends { task: Groupable; blocked: boolean }>(
-  rows: readonly R[],
-  segment: Segment,
-  filters: ProjectFilters,
-): { open: Nested<R>[]; closed: Nested<R>[] } {
-  const inView = rows.filter(
+type ProjectRow = { task: Groupable; blocked: boolean };
+
+const inProjectView = <R extends ProjectRow>(rows: readonly R[], segment: Segment, filters: ProjectFilters): R[] =>
+  rows.filter(
     ({ task, blocked }) =>
       inSegment(task.status, segment) &&
       (filters.kind === undefined || (task.kind ?? "none") === filters.kind) &&
       matchesBlockers(filters.blockers, task.status, blocked),
   );
+
+/** The rows of a 프로젝트's page: in the order given, but a 하위 태스크 under its 상위. */
+export function projectRows<R extends ProjectRow>(
+  rows: readonly R[],
+  segment: Segment,
+  filters: ProjectFilters,
+): { open: Nested<R>[]; closed: Nested<R>[] } {
+  const inView = inProjectView(rows, segment, filters);
   return {
     open: nest(inView.filter(({ task }) => !isClosed(task.status))),
     closed: nest(inView.filter(({ task }) => isClosed(task.status))),
   };
+}
+
+export interface BoardColumn<R> {
+  status: Status;
+  rows: R[];
+}
+
+/**
+ * The same rows as the columns of the 보드 (DESIGN.md 「프로젝트 보드」): one
+ * for each status in view, empty or not, the latest changed first and the
+ * latest closed first. 안 하기로 함 has one only when the segment asks for it.
+ */
+export function boardColumns<R extends ProjectRow & { task: Pick<Doc<"tasks">, "updatedAt" | "closedAt"> }>(
+  rows: readonly R[],
+  segment: Segment,
+  filters: ProjectFilters,
+): BoardColumn<R>[] {
+  const inView = inProjectView(rows, segment, filters);
+  // One closed before `closedAt` was kept, or here and not on the server yet, has none.
+  const at = ({ task }: R) => (isClosed(task.status) ? (task.closedAt ?? task.updatedAt) : task.updatedAt);
+  return STATUSES.filter((status) => (segment === "all" ? status !== "canceled" : status === segment)).map((status) => ({
+    status,
+    rows: inView.filter(({ task }) => task.status === status).sort((a, b) => at(b) - at(a)),
+  }));
 }
 
 /** How many of a 태스크's 하위 태스크 are closed, of how many. */
@@ -280,6 +309,34 @@ export function relationsOf(tasks: readonly Pick<Doc<"tasks">, "_id" | "status" 
     }
   }
   return { blocked, progress };
+}
+
+/**
+ * `given`, the rows of a 프로젝트, with 막힘 told from the 선행 작업 as they are shown,
+ * which may have changes the server has yet to count. One in no row is looked
+ * for in `list`, all of `tasks.list`: not there, it is not open. Where `list`
+ * cannot say, what the server counted holds.
+ *
+ * @param isKept  `given` are what this device kept, and `list`, which is always held, knows more of what waits on what.
+ */
+export function withBlocked<R extends { task: Doc<"tasks">; blocked: boolean }>(
+  given: readonly R[],
+  list: readonly Doc<"tasks">[] | undefined,
+  isKept: boolean,
+): R[] {
+  const listed = new Map(list?.map((task) => [task._id, task]));
+  const rows = given.map((row) => {
+    const latest = isKept ? listed.get(row.task._id) : undefined;
+    return latest ? { ...row, task: { ...row.task, blockedBy: latest.blockedBy } } : row;
+  });
+  const known = new Map([...listed, ...rows.map(({ task }) => [task._id, task] as const)]);
+  const { blocked } = relationsOf([...known.values()]);
+  const hasAllOpen = list !== undefined && !cutShort(list).open;
+  return rows.map((row) => {
+    const { _id, status, blockedBy = [] } = row.task;
+    const isUnsure = !hasAllOpen && !isClosed(status) && blockedBy.some((id) => !known.has(id));
+    return { ...row, blocked: blocked.has(_id) || (isUnsure && row.blocked) };
+  });
 }
 
 /** What a 태스크 made from the 태스크 탭 is created with. It has no 노트 (ADR-0017). */

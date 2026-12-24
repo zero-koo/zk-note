@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
-import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import type { Status } from "../../../../convex/taskStatus";
 import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../../convex/limits";
 import {
+  boardColumns,
   countTasks,
   cutShort,
   dueGroup,
@@ -12,6 +13,7 @@ import {
   openByProject,
   projectRows,
   relationsOf,
+  withBlocked,
   segmentsFor,
   weekEnd,
 } from "../task-groups";
@@ -340,6 +342,47 @@ describe("relationsOf", () => {
   });
 });
 
+describe("withBlocked", () => {
+  const id = (n: number) => `t${n}` as Id<"tasks">;
+  const made = (n: number, status: Status, ...blockedBy: number[]) =>
+    ({ _id: id(n), status, blockedBy: blockedBy.map(id) }) as Doc<"tasks">;
+  const blockedOf = (blocked: boolean, rows: Doc<"tasks">[], list?: Doc<"tasks">[], isKept = false) =>
+    withBlocked(
+      rows.map((task) => ({ task, blocked })),
+      list,
+      isKept,
+    ).map((row) => row.blocked);
+
+  it("goes by the 선행 작업 shown, not by what the server counted", () => {
+    expect(blockedOf(true, [made(1, "done"), made(2, "todo", 1)])).toEqual([false, false]);
+    expect(blockedOf(false, [made(1, "todo"), made(2, "todo", 1)])).toEqual([false, true]);
+    // The row is what the 사용자 sees and edits.
+    expect(blockedOf(true, [made(1, "done"), made(2, "todo", 1)], [made(1, "todo")])).toEqual([false, false]);
+  });
+
+  it("looks in the list for one of elsewhere, which is not open when missing", () => {
+    const rows = [made(1, "done"), made(2, "todo", 1, 9)];
+    expect(blockedOf(false, rows, [made(9, "todo")])).toEqual([false, true]);
+    expect(blockedOf(true, rows, [made(9, "done")])).toEqual([false, false]);
+    expect(blockedOf(true, rows, [])).toEqual([false, false]);
+  });
+
+  it("takes what waits on what from the list for rows this device kept", () => {
+    const rows = [made(1, "todo"), made(2, "todo", 1)];
+    expect(blockedOf(true, rows, [made(1, "todo"), made(2, "todo")], true)).toEqual([false, false]);
+    expect(blockedOf(false, [made(1, "todo"), made(2, "todo")], rows, true)).toEqual([false, true]);
+  });
+
+  it("keeps the server's count while one is unknown", () => {
+    const rows = [made(2, "todo", 9), made(3, "done", 9)];
+    const cut = Array.from({ length: OPEN_TASK_LIMIT }, (_, n) => made(100 + n, "todo"));
+    for (const list of [undefined, cut]) {
+      expect(blockedOf(true, rows, list)).toEqual([true, false]);
+      expect(blockedOf(false, rows, list)).toEqual([false, false]);
+    }
+  });
+});
+
 describe("newTask", () => {
   const note = "n1" as Id<"notes">;
 
@@ -403,5 +446,39 @@ describe("openByProject", () => {
       { status: "todo" },
     ]);
     expect([...counts]).toEqual([[home, 3]]);
+  });
+});
+
+describe("boardColumns", () => {
+  const row = (id: string, status: Status, updatedAt: number, more: { closedAt?: number; kind?: "bug" } = {}) => ({
+    task: { _id: id as Id<"tasks">, status, sortOrder: 0, updatedAt, ...more },
+    blocked: false,
+  });
+  const drawnOn = (...args: Parameters<typeof boardColumns>) =>
+    boardColumns(...args).map(({ status, rows }) => [status, ...rows.map(({ task }) => task._id)]);
+  const rows = [
+    row("a", "todo", 1),
+    row("b", "todo", 3, { kind: "bug" }),
+    // Closed long ago and renamed since.
+    row("c", "done", 9, { closedAt: 2 }),
+    row("d", "done", 4, { closedAt: 4 }),
+    // Closed here just now, or before `closedAt` was kept.
+    row("e", "done", 5),
+    row("f", "canceled", 8, { closedAt: 8 }),
+  ];
+
+  it("has a column for each status but 안 하기로 함, the latest changed or closed first", () => {
+    expect(drawnOn(rows, "all", {})).toEqual([
+      ["draft"],
+      ["todo", "b", "a"],
+      ["in_progress"],
+      ["in_review"],
+      ["done", "e", "d", "c"],
+    ]);
+  });
+
+  it("has the one column of a chosen status, and only what the filters let through", () => {
+    expect(drawnOn(rows, "canceled", {})).toEqual([["canceled", "f"]]);
+    expect(drawnOn(rows, "todo", { kind: "bug" })).toEqual([["todo", "b"]]);
   });
 });

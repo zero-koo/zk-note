@@ -86,6 +86,33 @@ describe("an unsent change of a 태스크", () => {
     });
   });
 
+  it("counts as the latest change of the 태스크 in its 프로젝트, where an app noted when it was made", () => {
+    const page = {
+      project: { _id: "p1" },
+      rows: [{ task: { ...task(), updatedAt: 5 } }, { task: { ...other, updatedAt: 7 } }],
+    };
+    const shownWith = (...times: (number | undefined)[]) => {
+      const taskChanges = times.map((at) => ({ kind: "task", taskId: "t1" as Id<"tasks">, seen, change: DONE, at }) as const);
+      const { rows } = laid({ taskChanges }, "projects:get", page) as typeof page;
+      return rows.map(({ task }) => task.updatedAt);
+    };
+    expect(shownWith(9)).toEqual([9, 7]);
+    // One waiting is replaced in its place, so the last in line need not be the latest.
+    expect(shownWith(9, 8)).toEqual([9, 7]);
+    expect(shownWith(undefined)).toEqual([5, 7]);
+
+    const id = `${LOCAL}5` as Id<"tasks">;
+    const made = {
+      kind: "newTask",
+      taskId: id,
+      at: 6,
+      task: { title: "양말", project: { id: "p1" as Id<"projects">, name: "여행" } },
+    } as const;
+    const change = { kind: "task", taskId: id, seen, change: DONE, at: 8 } as const;
+    const both = laid({ made: new Map([[id, made]]), taskChanges: [change] }, "projects:get", page) as typeof page;
+    expect(both.rows.map(({ task }) => task.updatedAt)).toEqual([5, 7, 8]);
+  });
+
   it("changes each value, in the order they were made", () => {
     const criteria = [{ id: "c1", text: "우유", done: false }];
     const shown = show(

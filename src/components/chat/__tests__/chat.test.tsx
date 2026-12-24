@@ -5,8 +5,9 @@ import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { mutationOf } from "~/test-mutation";
 import { ChatAside, ChatButton } from "../ChatPanel";
-import { CHAT_AT_KEY, CHAT_OPEN_KEY } from "~/lib/chat-place";
+import { CHAT_AT_KEY, CHAT_OPEN_KEY, keepUnsent } from "~/lib/chat-place";
 import { isSafeToReload } from "~/lib/reload";
+import { draftsWrapper } from "../../drafts/testing";
 import { ChatPanelProvider, useChatPanel } from "../chat-panel";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -53,13 +54,19 @@ beforeEach(() => {
     return mutationOf(mutations[name]);
   }) as never);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
+const WithDrafts = draftsWrapper();
 const Panel = () => (
-  <ChatPanelProvider>
-    <ChatButton />
-    <WhileOpen />
-  </ChatPanelProvider>
+  <WithDrafts>
+    <ChatPanelProvider>
+      <ChatButton />
+      <WhileOpen />
+    </ChatPanelProvider>
+  </WithDrafts>
 );
 const WhileOpen = () => (useChatPanel().isOpen ? <ChatAside /> : null);
 const showList = (...chats: unknown[]) => {
@@ -122,19 +129,46 @@ describe("the 대화 button", () => {
     expect(input().value).toBe("쓰던 말");
   });
 
-  it("holds a reload for what is written though the panel is closed, but not for a 대화 that is deleted", async () => {
-    setPage(mine("하나", "done"));
-    showList(chat);
-    expect(await isSafeToReload()).toBe(true);
+  it("holds a reload, and has the browser ask, for what this device could not keep though the panel is closed", async () => {
+    showList();
+    const asksToLeave = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    expect(asksToLeave()).toBe(false);
     fireEvent.change(input(), { target: { value: "쓰던 말" } });
     fireEvent.click(button());
     expect(await isSafeToReload()).toBe(false);
+    expect(asksToLeave()).toBe(true);
+  });
 
-    fireEvent.click(button());
+  it("forgets what was written to a 대화 that is deleted", async () => {
+    setPage(mine("하나", "done"));
+    showList(chat);
+    fireEvent.change(input(), { target: { value: "쓰던 말" } });
     fireEvent.click(screen.getByLabelText("배포해 줘 대화 지우기"));
     fireEvent.click(await screen.findByRole("button", { name: "지우기" }));
     await screen.findByRole("list", { name: "지난 대화" });
+    cleanup();
+    showPage(mine("하나", "done"));
+    expect(input().value).toBe("");
+  });
+
+  it("holds a reload while what is written is being sent, and not while it is only kept", async () => {
+    setPage(mine("하나", "done"));
+    showList(chat);
+    fireEvent.change(input(), { target: { value: "쓰던 말" } });
     expect(await isSafeToReload()).toBe(true);
+    mutations["chats:send"].mockReturnValue(new Promise(() => {}));
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(await isSafeToReload()).toBe(false);
+  });
+
+  it("shows no 사용자 what another wrote here", () => {
+    keepUnsent("someone else", "new", "남의 말");
+    showList();
+    expect(input().value).toBe("");
   });
 
   it("marks an answer that came while closed, and opens at it", () => {

@@ -171,6 +171,33 @@ test.describe("새 버전이 배포되면", () => {
     await expect(prompt(page)).toHaveCount(0);
   });
 
+  test("연결이 끊겨 보내지 못한 글이 있어도 사라진다고 하지 않고, 새 버전에 그 글이 남는다", async ({
+    host,
+    network,
+    page,
+    user,
+  }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    await openNewNote(page);
+    await untilKept(page, "notes:getBody", "");
+    await host.deploy("v2");
+    await comeBack(page);
+    await expect(prompt(page)).toContainText("새 버전이 있습니다");
+    await network.cutBackend();
+    await expect(page.getByText("서버와 연결이 끊겼습니다.")).toBeVisible();
+    await write(page, "끊긴 동안 쓴 글");
+    await expect.poll(() => drafts(page)).toHaveLength(1);
+
+    await prompt(page).getByRole("button", { name: "다시 불러오기" }).click();
+    await expect.poll(() => versionOf(page).catch(() => undefined)).toBe("v2");
+    await expect(body(page)).toHaveText("끊긴 동안 쓴 글");
+    await network.restoreBackend();
+    await expect
+      .poll(async () => ((await ask(page, "query", "notes:getBody")) as { doc: string }).doc)
+      .toContain("끊긴 동안");
+  });
+
   test("미루면 다음에 켤 때 새 버전이다", async ({ host, context, network: _, page, user }) => {
     await signIn(page, user);
     await untilInstalled(page);

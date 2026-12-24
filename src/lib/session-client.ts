@@ -19,35 +19,31 @@
  * It also stands behind the edit locks (connection.tsx): no mutation is taken
  * before the server has accepted the session, when a screen may show what is
  * long out of date. And it knows which mutations still on their way carry
- * something the 사용자 made, which logout asks about.
+ * something the 사용자 made that nothing else holds, which logout and a new
+ * version ask about.
  */
 
 import { useSyncExternalStore } from "react";
-import { ConvexReactClient, useConvex, type MutationOptions } from "convex/react";
+import { ConvexReactClient, useConvex, useMutation, type MutationOptions } from "convex/react";
 import {
   getFunctionName,
   type ArgsAndOptions,
   type FunctionArgs,
   type FunctionReference,
   type FunctionReturnType,
+  type OptionalRestArgs,
 } from "convex/server";
 import { api } from "../../convex/_generated/api";
 
 const FIRST_WAIT_MS = 1_000;
 const LONGEST_WAIT_MS = 30_000;
 
-const OPEN_DAY = getFunctionName(api.dailyNotes.open);
 const UPDATE_TASK = getFunctionName(api.tasks.update);
 
-/**
- * Whether losing the mutation loses nothing the 사용자 wrote. Opening a day
- * makes its empty 노트, which the next visit makes just as well, and a fold is
- * only how a detail is shown (ADR-0015).
- */
+/** Whether losing the mutation loses nothing the 사용자 wrote: a fold is only how a detail is shown (ADR-0015). */
 function carriesNothing(mutation: FunctionReference<"mutation">, args: object = {}): boolean {
-  const name = getFunctionName(mutation);
   const isFold = Object.keys(args).every((key) => key === "taskId" || key === "detailFolded");
-  return name === OPEN_DAY || (name === UPDATE_TASK && isFold);
+  return getFunctionName(mutation) === UPDATE_TASK && isFold;
 }
 
 type SetAuth = Parameters<ConvexReactClient["setAuth"]>;
@@ -127,8 +123,8 @@ export class SessionClient extends ConvexReactClient {
     mutation: Mutation,
     ...argsAndOptions: ArgsAndOptions<Mutation, MutationOptions<FunctionArgs<Mutation>>>
   ): Promise<FunctionReturnType<Mutation>> {
-    if (!this.#isAccepted) throw new Error("No edit is taken before the server has accepted the session.");
-    if (carriesNothing(mutation, argsAndOptions[0])) return super.mutation(mutation, ...argsAndOptions);
+    if (carriesNothing(mutation, argsAndOptions[0])) return this.keptMutation(mutation, ...argsAndOptions);
+    this.#checkAccepted();
     this.#unsentEdits++;
     try {
       return await super.mutation(mutation, ...argsAndOptions);
@@ -137,7 +133,20 @@ export class SessionClient extends ConvexReactClient {
     }
   }
 
-  /** Whether an edit has been made that the server has not answered. */
+  /** As `mutation`, for one whose loss loses nothing: what it carries, if anything, is kept elsewhere until it is answered. */
+  async keptMutation<Mutation extends FunctionReference<"mutation">>(
+    mutation: Mutation,
+    ...argsAndOptions: ArgsAndOptions<Mutation, MutationOptions<FunctionArgs<Mutation>>>
+  ): Promise<FunctionReturnType<Mutation>> {
+    this.#checkAccepted();
+    return super.mutation(mutation, ...argsAndOptions);
+  }
+
+  #checkAccepted(): void {
+    if (!this.#isAccepted) throw new Error("No edit is taken before the server has accepted the session.");
+  }
+
+  /** Whether an edit that only this client holds has been made and not answered. The outbox tells of its own. */
   hasUnsentEdits = (): boolean => this.#unsentEdits > 0;
 
   /** Whether signing in to the deployment has failed and is being tried again. */
@@ -185,6 +194,18 @@ export function useIsRetryingAuth(): boolean {
   const client = useConvex();
   const session = client instanceof SessionClient ? client : null;
   return useSyncExternalStore(session?.onRetryingAuthChange ?? never, session?.isRetryingAuth ?? no, no);
+}
+
+/** As `useMutation`, for what the outbox sends: it keeps each edit on this device until the server has answered. */
+export function useKeptMutation<Mutation extends FunctionReference<"mutation">>(
+  mutation: Mutation,
+): (...args: OptionalRestArgs<Mutation>) => Promise<FunctionReturnType<Mutation>> {
+  const client = useConvex();
+  const send = useMutation(mutation);
+  return (...args) =>
+    client instanceof SessionClient
+      ? client.keptMutation(mutation, ...(args as ArgsAndOptions<Mutation, MutationOptions<FunctionArgs<Mutation>>>))
+      : send(...args);
 }
 
 export function hasUnsentEdits(client: ConvexReactClient): boolean {

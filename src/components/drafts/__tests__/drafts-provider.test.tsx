@@ -12,7 +12,9 @@ import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { createDeviceCache } from "~/lib/device-cache";
 import { cacheKey, QueryCacheProvider } from "~/lib/query-cache";
 import { api } from "../../../../convex/_generated/api";
+import { isSafeToReload } from "~/lib/reload";
 import { DraftsProvider, useDrafts } from "../DraftsProvider";
+import { ReloadGuard } from "../ReloadGuard";
 import { GrowingText } from "../../tasks/page-parts";
 import { ToCheckRow } from "../ToCheck";
 import { useTaskEdits } from "../use-task-edits";
@@ -75,6 +77,7 @@ const open = () =>
       <DraftsProvider>
         <Editing />
         <ToCheckRow />
+        <ReloadGuard />
       </DraftsProvider>
     </PlatformProvider>,
   );
@@ -354,5 +357,19 @@ describe("<DraftsProvider />", () => {
       fireEvent.click(screen.getByRole("button", { name: "버리기" }));
       await waitFor(() => expect(screen.queryByText(/완전히 지워져/)).toBeNull());
     });
+  });
+});
+
+describe("<ReloadGuard />", () => {
+  it("lets a new version in over an unanswered edit on this device, but not over one the device could not keep", async () => {
+    applyDetail.mockReturnValue(new Promise(() => {}));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "저장" }));
+    expect(await isSafeToReload()).toBe(true);
+
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked((await getPlatform()).drafts.put).mockRejectedValue(new Error("disk full"));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(await isSafeToReload()).toBe(false);
   });
 });

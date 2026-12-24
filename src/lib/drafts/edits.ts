@@ -30,7 +30,8 @@ export interface SeenTask {
   status: Status | null;
   isInTrash: boolean;
 }
-export type ValueEdit = { kind: "task"; taskId: Id<"tasks">; seen: SeenTask; change: TaskChange };
+/** `at` is when the 사용자 made it. An app from before did not keep that. */
+export type ValueEdit = { kind: "task"; taskId: Id<"tasks">; seen: SeenTask; change: TaskChange; at?: number };
 export type DetailEdit = { kind: "detail"; taskId: Id<"tasks">; seen: SeenTask; base: Base; doc: string };
 
 /** These make what their id, a local one, stands for. One that was made without something has the real one. `at` is when the 사용자 did. */
