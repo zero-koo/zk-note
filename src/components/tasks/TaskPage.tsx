@@ -47,6 +47,7 @@ import { TaskPicker, type PickableTask } from "./TaskPicker";
 import { isWebUrl } from "../../../convex/taskLinks";
 import { readLink, type LinkKind } from "./task-links";
 import { absoluteTime, closedLabel, relativeTime, statusChangeText } from "./timeline";
+import { useBlockerEdits } from "./use-blocker-edits";
 import { useTaskTrash } from "./trash";
 
 type Page = NonNullable<FunctionReturnType<typeof api.tasks.get>>;
@@ -489,8 +490,7 @@ function ParentProperty({ page, tasks }: { page: Page; tasks: readonly Task[] })
 
 function BlockersProperty({ page, tasks }: { page: Page; tasks: readonly PickableTask[] }): ReactElement {
   const { task } = page;
-  const addBlocker = useMutation(api.tasks.addBlocker);
-  const removeBlocker = useMutation(api.tasks.removeBlocker);
+  const { addBlocker, removeBlocker } = useBlockerEdits();
   const anchor = useRef<HTMLButtonElement>(null);
   const [picking, setPicking] = useState(false);
   const taken = new Set([task._id, ...(task.blockedBy ?? [])]);

@@ -72,7 +72,7 @@ beforeEach(async () => {
   page = {
     project: LIST[0],
     rows: [
-      { ...task(1, "캘린더 버그", "todo", { kind: "bug" }), blocked: true },
+      { ...task(1, "캘린더 버그", "todo", { kind: "bug", blockedBy: ["elsewhere"] }), blocked: true },
       task(2, "끝난 일", "done"),
       { ...task(3, "문서 쓰기", "in_review", { kind: "docs" }), progress: { closed: 1, total: 3 } },
     ],
