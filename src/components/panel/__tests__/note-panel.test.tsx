@@ -78,7 +78,7 @@ describe("NotePanel", () => {
     panel();
 
     const tasks = section("이 노트의 태스크");
-    expect(within(tasks).getByRole("heading").textContent).toBe("이 노트의 태스크1/4");
+    expect(within(tasks).getByRole("heading", { name: "이 노트의 태스크 4개 중 1개 완료" }).textContent).toContain("1/4");
     expect(within(tasks).getByRole("img").getAttribute("aria-label")).toBe("4개 중 1개 완료, 1개 진행 중");
     expect(
       within(tasks)

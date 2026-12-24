@@ -25,12 +25,8 @@
       },
       "a11y": {
         "noAutofocus": "off",
-        "noNoninteractiveElementToInteractiveRole": "off",
-        "noStaticElementInteractions": "off",
         "noSvgWithoutTitle": "off",
-        "useAriaPropsSupportedByRole": "off",
         "useButtonType": "off",
-        "useFocusableInteractive": "off",
         "useSemanticElements": "off"
       }
     }

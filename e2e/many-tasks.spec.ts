@@ -28,7 +28,7 @@ test("닫힌 태스크가 200개를 넘어도 오래된 열린 태스크가 보�
   await page.goto("/tasks");
   await expect(box(page, "오래된 할 일")).toBeVisible();
   await expect(page.getByText("3개 남음")).toBeVisible();
-  await expect(page.getByLabel("남은 태스크 3개")).toBeVisible();
+  await expect(page.getByRole("link", { name: "남은 태스크 3개" })).toBeVisible();
   await expect(page.getByText("최근에 닫은 200개까지만", { exact: false })).toBeVisible();
 
   await choose(page, "막힘");

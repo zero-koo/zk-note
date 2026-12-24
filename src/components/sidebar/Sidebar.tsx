@@ -10,18 +10,32 @@
  * that works without a pointer, and the one that works in the desktop webview
  * if the OS file-drop handler ever swallows HTML drag events.
  *
+ * It is a plain list, not a `role="tree"`: a tree promises one stop for Tab
+ * and arrows between its rows, and these rows hold links and buttons of
+ * their own.
+ *
  * 노트 body, editor and saving are the 노트 화면's business (issue #6); the
  * sidebar only creates a 노트, names it, files it, saves it as `.md`, moves
  * it to the 휴지통, and navigates to it.
  */
-import { useState, type DragEvent, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { buildTree, canMoveFolder, moveTargets, type FolderNode, type Tree, type TreeFolder, type TreeNote } from "./tree";
+import {
+  buildTree,
+  canMoveFolder,
+  moveTargets,
+  pathTo,
+  type FolderNode,
+  type Tree,
+  type TreeFolder,
+  type TreeNote,
+} from "./tree";
 import { Icon, type IconName } from "~/components/layout/icons";
+import { SaidAs } from "~/components/layout/SaidAs";
 import { COUNT, FOCUS_RING, ICON_BUTTON_SM, ROW, ROW_MENU_TRIGGER, ROW_SELECTED } from "~/components/layout/ui";
 import { NoteExportNotice } from "~/components/editor/NoteExportNotice";
 import { useDrafts } from "~/components/drafts/DraftsProvider";
@@ -52,6 +66,9 @@ type Item = { kind: "folder"; id: Id<"folders"> } | { kind: "note"; id: string }
 
 const DRAG_TYPE = "application/x-zk-tree-item";
 
+/** Finds the link or button that names the row of an item. */
+const rowKey = ({ kind, id }: Item) => `${kind}:${id}`;
+
 const sameItem = (a: Item | null, b: Item) => a !== null && a.kind === b.kind && a.id === b.id;
 
 export function Sidebar(): ReactElement {
@@ -73,9 +90,19 @@ export function Sidebar(): ReactElement {
 
   const [editing, setEditing] = useState<Item | null>(null);
   const [moving, setMoving] = useState<Item | null>(null);
+  const [toFocus, setToFocus] = useState<Item | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const [deleting, setDeleting] = useState<Id<"folders"> | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (toFocus === null) return;
+    setToFocus(null);
+    // The picker took the focus with it, to the page or the drawer around the list, unless the 사용자 has gone elsewhere since.
+    if (!document.activeElement?.contains(listRef.current)) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-row="${rowKey(toFocus)}"]`)?.focus();
+  }, [toFocus]);
 
   /** Run a mutation, surfacing a refusal instead of an unhandled rejection. */
   const run = async <T,>(work: Promise<T>): Promise<T | undefined> => {
@@ -88,11 +115,12 @@ export function Sidebar(): ReactElement {
     }
   };
 
+  /** Opens a 폴더 and those it is in, so that what it holds is on screen. */
   const expand = (id: Id<"folders"> | undefined) => {
     if (id === undefined) return;
     setCollapsed((prev) => {
       const next = new Set(prev);
-      next.delete(id);
+      for (const folderId of pathTo(data?.folders ?? [], id)) next.delete(folderId);
       return next;
     });
   };
@@ -146,6 +174,16 @@ export function Sidebar(): ReactElement {
     expand(target);
   };
 
+  const onPick = async (item: Item, target: Id<"folders"> | undefined) => {
+    await onMove(item, target);
+    setToFocus(item);
+  };
+
+  const onCancelMove = (item: Item) => {
+    setMoving(null);
+    setToFocus(item);
+  };
+
   const onRemove = async (id: Id<"folders">) => {
     setDeleting(null);
     await run(removeFolder({ folderId: id }));
@@ -186,6 +224,8 @@ export function Sidebar(): ReactElement {
     onNewFolder,
     onRename,
     onMove,
+    onPick,
+    onCancelMove,
     onRemove,
     onExport,
     onTrash,
@@ -210,7 +250,7 @@ export function Sidebar(): ReactElement {
           onMove={onMove}
           className="min-h-0 flex-1 overflow-auto pb-[16px]"
         >
-          <ul role="tree" aria-label="노트와 폴더">
+          <ul ref={listRef} aria-label="노트와 폴더">
             <Level ctx={ctx} folders={tree.folders} notes={tree.notes} depth={0} />
           </ul>
           {tree.folders.length === 0 && tree.notes.length === 0 && (
@@ -221,9 +261,9 @@ export function Sidebar(): ReactElement {
           <Icon name="trash" className="text-subtle" />
           <span className="min-w-0 flex-1 truncate">휴지통</span>
           {trashed !== undefined && trashed.length > 0 && (
-            <span className={COUNT} aria-label={`휴지통의 노트 ${trashed.length}개`}>
+            <SaidAs className={COUNT} label={`휴지통의 노트 ${trashed.length}개`}>
               {trashed.length}
-            </span>
+            </SaidAs>
           )}
         </Link>
       </nav>
@@ -249,6 +289,9 @@ type RowContext = {
   onNewFolder: (parentId?: Id<"folders">) => Promise<void>;
   onRename: (item: Item, value: string) => Promise<void>;
   onMove: (item: Item, target: Id<"folders"> | undefined) => Promise<void>;
+  /** Moves what the picker was open for, which leaves the focus on it. */
+  onPick: (item: Item, target: Id<"folders"> | undefined) => Promise<void>;
+  onCancelMove: (item: Item) => void;
   onRemove: (id: Id<"folders">) => Promise<void>;
   onExport: (id: Id<"notes">) => void;
   onTrash: (note: TreeNote) => void;
@@ -298,7 +341,7 @@ function FolderRow({ ctx, node, depth }: { ctx: RowContext; node: FolderNode; de
   ];
 
   return (
-    <li role="treeitem" aria-expanded={open} aria-label={folder.name}>
+    <li>
       <DropZone target={folder._id} folders={ctx.folders} onMove={ctx.onMove}>
         <Row depth={depth} item={item}>
           {sameItem(ctx.editing, item) ? (
@@ -313,7 +356,9 @@ function FolderRow({ ctx, node, depth }: { ctx: RowContext; node: FolderNode; de
           ) : (
             <button
               type="button"
-              aria-label={open ? `${folder.name} 접기` : `${folder.name} 펼치기`}
+              data-row={rowKey(item)}
+              aria-label={open ? folder.name : `${folder.name}, 노트 ${countNotes(node)}개`}
+              aria-expanded={open}
               onClick={() => ctx.toggle(folder._id)}
               className={`flex h-full min-w-0 flex-1 items-center gap-[8px] rounded-md text-left ${FOCUS_RING}`}
             >
@@ -370,7 +415,7 @@ function FolderRow({ ctx, node, depth }: { ctx: RowContext; node: FolderNode; de
         </div>
       )}
       {open && (node.folders.length > 0 || node.notes.length > 0) && (
-        <ul role="group">
+        <ul>
           <Level ctx={ctx} folders={node.folders} notes={node.notes} depth={depth + 1} />
         </ul>
       )}
@@ -385,7 +430,7 @@ function NoteRow({ ctx, note, depth }: { ctx: RowContext; note: TreeNote; depth:
   const lock = useOutboxLock();
 
   return (
-    <li role="treeitem" aria-label={title} aria-selected={active}>
+    <li>
       <Row depth={depth} item={item} active={active}>
         <Icon name="file" className="text-subtle" />
         {sameItem(ctx.editing, item) ? (
@@ -398,6 +443,8 @@ function NoteRow({ ctx, note, depth }: { ctx: RowContext; note: TreeNote; depth:
           <Link
             to="/notes/$noteId"
             params={{ noteId: note._id }}
+            data-row={rowKey(item)}
+            aria-current={active ? "page" : undefined}
             className={`min-w-0 flex-1 truncate rounded-md pointer-coarse:leading-[44px] ${FOCUS_RING}`}
           >
             {title}
@@ -451,6 +498,7 @@ function Row({
   const folderLock = useEditLock();
   const noteLock = useOutboxLock();
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: dragging is for a pointer; 「이동」 in the row's menu or buttons moves it by keyboard and touch.
     <div
       draggable={!(isFolder ? folderLock : noteLock).disabled}
       onDragStart={(e) => {
@@ -546,16 +594,39 @@ function MovePicker({
 }): ReactElement {
   const targets = moveTargets(ctx.tree, item.kind === "folder" ? item.id : undefined);
   const ROOT = "";
+  const [chosen, setChosen] = useState(current ?? ROOT);
+  // A letter or an arrow on a closed select changes it at once, so what a key chose waits for Enter.
+  const byKey = useRef(false);
+  const move = (value: string) => void ctx.onPick(item, value === ROOT ? undefined : (value as Id<"folders">));
+  const isWaiting = chosen !== (current ?? ROOT);
+  const folderLock = useEditLock();
+  const noteLock = useOutboxLock();
+  const lock = item.kind === "folder" ? folderLock : noteLock;
 
   return (
     <div className="flex items-center gap-[8px] py-[4px] text-[12px]" style={{ paddingLeft: indent(depth + 1) }}>
       <select
         aria-label="이동할 위치"
         autoFocus
-        value={current ?? ROOT}
+        {...lock}
+        value={chosen}
+        onPointerDown={() => {
+          byKey.current = false;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            // The drawer the list is in on a narrow screen would close too.
+            e.stopPropagation();
+            ctx.onCancelMove(item);
+          } else if (e.key !== "Enter") byKey.current = true;
+          else if (isWaiting) {
+            e.preventDefault();
+            move(chosen);
+          }
+        }}
         onChange={(e) => {
-          const value = e.target.value;
-          void ctx.onMove(item, value === ROOT ? undefined : (value as Id<"folders">));
+          if (byKey.current) setChosen(e.target.value);
+          else move(e.target.value);
         }}
         className={`min-w-0 flex-1 rounded-md border border-border-strong bg-surface pointer-coarse:h-[44px] ${FOCUS_RING}`}
       >
@@ -565,9 +636,19 @@ function MovePicker({
           </option>
         ))}
       </select>
+      {isWaiting && (
+        <button
+          type="button"
+          onClick={() => move(chosen)}
+          {...lock}
+          className={`shrink-0 rounded-sm border border-border-strong px-[4px] pointer-coarse:h-[44px] pointer-coarse:px-[12px] ${FOCUS_RING}`}
+        >
+          옮기기
+        </button>
+      )}
       <button
         type="button"
-        onClick={() => ctx.setMoving(null)}
+        onClick={() => ctx.onCancelMove(item)}
         className={`rounded-sm border border-border-strong px-[4px] pointer-coarse:h-[44px] pointer-coarse:px-[12px] ${FOCUS_RING}`}
       >
         취소
@@ -595,6 +676,7 @@ function DropZone({
   const accepts = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE);
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: only what a pointer drags can land here; the keyboard's way is <MovePicker>.
     <div
       className={`${className ?? ""} ${over ? "rounded-md ring-1 ring-accent" : ""}`}
       onDragOver={(e) => {

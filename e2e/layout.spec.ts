@@ -219,7 +219,7 @@ test("체크박스는 그림 둘레를 눌러도 체크되고, 폴더는 메뉴�
   await expect(page.getByLabel("새 이름")).toBeFocused();
   await page.keyboard.type("개인");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("treeitem", { name: "개인" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "개인", exact: true })).toBeVisible();
 });
 
 /** Whether the caret is on the part of the screen the 노트 scrolls in. */
