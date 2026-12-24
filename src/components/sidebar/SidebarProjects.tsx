@@ -112,7 +112,7 @@ function ProjectRow({ ctx, node, depth }: { ctx: RowContext; node: Node; depth: 
   const isGroup = children.length > 0;
   const counted = [...(project ? [project] : []), ...(isOpen ? [] : below)];
   const remaining = counted.reduce((sum, { _id }) => sum + (ctx.remaining.get(_id) ?? 0), 0);
-  const label = <OwnName className="min-w-0 flex-1 truncate text-left" name={name} path={path} />;
+  const label = <OwnName className="min-w-0 flex-1 truncate text-left" name={name} fullName={project?.name ?? path} />;
 
   return (
     <>

@@ -35,7 +35,7 @@ import {
 } from "../ui/dropdown-menu";
 import { Popover, PopoverContent } from "../ui/popover";
 import { nameProblem } from "../projects/names";
-import { ProjectIcon } from "../projects/ProjectIcon";
+import { ProjectIcon, WholeName } from "../projects/ProjectIcon";
 import { useProjectOf } from "../projects/use-project-of";
 import { Criteria } from "./Criteria";
 import { KIND_LABEL, KIND_OPTIONS, taskNumber } from "./labels";
@@ -348,7 +348,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
         className={`-ml-[8px] ${PROPERTY_BUTTON}`}
       >
         <ProjectIcon color={projects.find((p) => p._id === shownName?._id)?.color} />
-        {shownName ? <span className={`truncate ${current ? "" : "text-muted"}`}>{shownName.name}</span> : <None />}
+        {shownName ? <WholeName name={shownName.name} className={current ? "" : "text-muted"} /> : <None />}
       </button>
       <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <PopoverContent anchor={anchor} align="start" className="w-[300px] max-w-[calc(100vw-32px)]">
@@ -363,7 +363,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
               {shown.map((project) => (
                 <CommandItem key={project._id} value={project._id} onSelect={() => choose(project._id)}>
                   <ProjectIcon color={project.color} />
-                  <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                  <WholeName name={project.name} className="flex-1" />
                   {project._id === task.projectId && <Icon name="check" size={14} className="text-accent" />}
                 </CommandItem>
               ))}
