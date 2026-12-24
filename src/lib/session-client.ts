@@ -19,7 +19,8 @@
  * It also stands behind the edit locks (connection.tsx): no mutation is taken
  * before the server has accepted the session, when a screen may show what is
  * long out of date. And it knows which mutations still on their way carry
- * something the 사용자 made, which logout asks about.
+ * something the 사용자 made that nothing else holds, which logout and a new
+ * version ask about.
  */
 
 import { useSyncExternalStore } from "react";
@@ -39,6 +40,24 @@ const LONGEST_WAIT_MS = 30_000;
 const OPEN_DAY = getFunctionName(api.dailyNotes.open);
 const UPDATE_TASK = getFunctionName(api.tasks.update);
 
+/** What the outbox sends for an edit, which it keeps until the server has answered and speaks for itself (ADR-0026). */
+const SENT_BY_OUTBOX = new Set(
+  [
+    api.notes.applyCreate,
+    api.notes.applyBody,
+    api.notes.applyTitle,
+    api.notes.applyMove,
+    api.notes.applyTrash,
+    api.taskEdits.applyCreate,
+    api.taskEdits.apply,
+    api.taskEdits.applyDetail,
+    api.taskEdits.applyTrash,
+    api.attachments.applyCreate,
+    // Only asks where a file may go.
+    api.attachments.generateUploadUrl,
+  ].map((mutation) => getFunctionName(mutation)),
+);
+
 /**
  * Whether losing the mutation loses nothing the 사용자 wrote. Opening a day
  * makes its empty 노트, which the next visit makes just as well, and a fold is
@@ -47,7 +66,7 @@ const UPDATE_TASK = getFunctionName(api.tasks.update);
 function carriesNothing(mutation: FunctionReference<"mutation">, args: object = {}): boolean {
   const name = getFunctionName(mutation);
   const isFold = Object.keys(args).every((key) => key === "taskId" || key === "detailFolded");
-  return name === OPEN_DAY || (name === UPDATE_TASK && isFold);
+  return SENT_BY_OUTBOX.has(name) || name === OPEN_DAY || (name === UPDATE_TASK && isFold);
 }
 
 type SetAuth = Parameters<ConvexReactClient["setAuth"]>;
@@ -137,7 +156,7 @@ export class SessionClient extends ConvexReactClient {
     }
   }
 
-  /** Whether an edit has been made that the server has not answered. */
+  /** Whether an edit that only this client holds has been made and not answered. The outbox tells of its own. */
   hasUnsentEdits = (): boolean => this.#unsentEdits > 0;
 
   /** Whether signing in to the deployment has failed and is being tried again. */

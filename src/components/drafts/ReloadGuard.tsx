@@ -8,16 +8,15 @@ import { useDrafts } from "./DraftsProvider";
 export function ReloadGuard(): null {
   const { outbox } = useDrafts();
   const convex = useConvex();
-  useEffect(
-    () =>
-      guardReload(async () => {
-        outbox.flush();
-        await outbox.idle();
-        await untilSent(convex);
-        await outbox.idle();
-        return !hasUnsentEdits(convex) && !outbox.isAtRisk();
-      }),
-    [outbox, convex],
-  );
+  useEffect(() => {
+    const wouldLose = () => hasUnsentEdits(convex) || outbox.isAtRisk();
+    return guardReload(async () => {
+      outbox.flush();
+      await outbox.idle();
+      await untilSent(convex, wouldLose);
+      await outbox.idle();
+      return !wouldLose();
+    });
+  }, [outbox, convex]);
   return null;
 }
