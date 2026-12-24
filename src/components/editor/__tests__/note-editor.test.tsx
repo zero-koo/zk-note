@@ -2480,13 +2480,22 @@ describe("단순 체크박스 (ADR-0032)", () => {
   const label = (input: HTMLElement) => input.closest("label")!;
 
   /** Serves `served`, whose 태스크 abc123 has `extra` besides what a checkbox shows. */
-  function serveTask(extra: { task?: object; comments?: number; children?: number; notes?: number } = {}) {
+  function serveTask(
+    extra: { task?: object; comments?: number; children?: number; notes?: number; parentDetail?: object[] } = {},
+  ) {
     serve(note(BODY));
     const answer = vi.mocked(useQuery).getMockImplementation()!;
     const query = async (ref: never, args: never) => {
       switch (getFunctionName(ref)) {
         case "tasks:get":
-          return { task: extra.task ?? {}, children: Array.from({ length: extra.children ?? 0 }) };
+          if ((args as { taskId: string }).taskId === "parent")
+            return { task: { detail: JSON.stringify(extra.parentDetail) } };
+          return {
+            task: { tags: [], ...extra.task },
+            parent: extra.parentDetail ? { _id: "parent" } : null,
+            blockers: [],
+            children: Array.from({ length: extra.children ?? 0 }),
+          };
         case "taskEvents:list":
           return [{ kind: "status" }, ...Array.from({ length: extra.comments ?? 0 }, () => ({ kind: "comment" }))];
         case "tasks:references":
@@ -2563,11 +2572,48 @@ describe("단순 체크박스 (ADR-0032)", () => {
     expect(dialog.textContent).toContain("이 줄에 남는 것: 제목, 체크");
     expect(dialog.textContent).toContain("하위 태스크 2개는 태스크로 남습니다.");
     expect(dialog.textContent).toContain("휴지통으로 가는 것: 번호 #12, 기한, 댓글 3개, 완료 조건 2개");
-    expect(dialog.textContent).toContain("체크박스 2개는 삭제된 태스크로");
+    expect(dialog.textContent).toContain("체크박스는 삭제된 태스크로");
     fireEvent.click(screen.getByRole("button", { name: "취소" }));
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(trashTask).not.toHaveBeenCalled();
     expect(saveBody).not.toHaveBeenCalled();
+  });
+
+  it("says so when the 상위 태스크 shows it in its detail too", async () => {
+    const parentDetail = [{ type: "taskList", content: [{ type: "taskItem", attrs: { taskId: "abc123" }, content: [] }] }];
+    serveTask({ parentDetail });
+    await chooseToPlain();
+
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("체크박스는 삭제된 태스크로");
+    expect(trashTask).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing and says so when the server does not tell what the 태스크 has", async () => {
+    serveTask();
+    vi.mocked(useConvex).mockReturnValue({ query: () => new Promise(() => {}) } as never);
+    await chooseToPlain();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("바뀐 것은 없습니다");
+    expect(trashTask).not.toHaveBeenCalled();
+    expect(saveBody).not.toHaveBeenCalled();
+  });
+
+  it("keeps its box when an edit an app from before it left unsent is opened and gone on with", async () => {
+    const served = packing(["여권", true]);
+    serve(served);
+    const old = JSON.parse(served.body!.doc);
+    delete old.content[0].content[0].attrs;
+    old.content[1].content = [{ type: "text", text: "옛 앱에서 쓴 글" }];
+    drafts.outbox.changeBody(NOTE_ID, "여행", JSON.stringify(old), { version: 1, saveKey: "old" });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    expect((await box("단순 체크박스 여권")).checked).toBe(true);
+    const editor = await editorInstance();
+    act(() => void editor.commands.insertContentAt(editor.state.doc.content.size - 1, "!"));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(savedContent()).toContain("- [x] 여권");
+    expect(savedContent()).toContain("옛 앱에서 쓴 글!");
   });
 
   it("changes once it is told to", async () => {

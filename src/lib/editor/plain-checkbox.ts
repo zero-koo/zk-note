@@ -54,10 +54,10 @@ export const PlainCheckbox = ListItem.extend({
         // Enter on an empty last line leaves the inner list for a new item of the outer one.
         const isLeaving = $from.parent.content.size === 0 && $from.indexAfter(-1) === item.childCount;
         if (!isLeaving) return editor.commands.splitListItem(this.name, isPlainCheckbox(item) ? { checked: false } : {});
-        const outer = $from.depth > 4 ? $from.node(-3) : null;
+        const outer = $from.node(-3);
         return editor.commands.command(({ tr, commands }) => {
           if (!commands.splitListItem(this.name)) return false;
-          if (outer && isPlainCheckbox(outer)) tr.setNodeAttribute(tr.selection.$from.before(-1), "checked", false);
+          if (isPlainCheckbox(outer)) tr.setNodeAttribute(tr.selection.$from.before(-1), "checked", false);
           return true;
         });
       },
@@ -165,8 +165,9 @@ export function plainToTask(editor: Editor, pos: number): void {
   const { taskList, taskItem, paragraph } = editor.schema.nodes;
   // A title is plain text, so an image on the line goes under it.
   const line = item.firstChild!;
-  const images = line.children.filter((child) => child.type.name === "image");
-  const title = line.copy(Fragment.from(line.children.filter((child) => !images.includes(child))));
+  const isImage = (node: ProseMirrorNode) => node.type.name === "image";
+  const images = line.children.filter(isImage);
+  const title = line.copy(Fragment.from(line.children.filter((child) => !isImage(child))));
   const under = item.children.slice(1);
   if (images.length > 0) under.unshift(paragraph.create(null, images));
   swapItem(editor, pos, taskList, taskItem.create({ checked: item.attrs.checked }, [title, ...under]));
@@ -197,7 +198,7 @@ function swapItem(editor: Editor, pos: number, type: NodeType, item: ProseMirror
   tr.replaceWith(listStart, $item.after(), parts);
   // The cursor stays in the line, at its end if it was elsewhere.
   const within = selection.head - pos;
-  const lineEnd = itemStart + 1 + item.firstChild!.nodeSize - 1;
+  const lineEnd = itemStart + item.firstChild!.nodeSize;
   tr.setSelection(TextSelection.near(tr.doc.resolve(within > 0 && within < item.nodeSize ? itemStart + within : lineEnd)));
   joinLists(tr, [itemStart + item.nodeSize + 1, itemStart - 1], type);
   editor.view.dispatch(tr);

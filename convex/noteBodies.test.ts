@@ -8,7 +8,7 @@ import { describe, it, expect } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { identityOf, seedNote, seedTask, twoOwners } from "./fixtures.test";
-import { BODY_MAX_BYTES, type DocNode } from "./noteDoc";
+import { BODY_MAX_BYTES, withPlainChecks, type DocNode } from "./noteDoc";
 
 const text = (t: string, bold = false): DocNode =>
   bold ? ({ type: "text", text: t, marks: [{ type: "bold" }] } as DocNode) : { type: "text", text: t };
@@ -429,16 +429,35 @@ describe("단순 체크박스 saved by an app from before them (ADR-0032)", () =
   it("keeps their boxes and ticks around what that app changed", async () => {
     const before = list(["여권", true], ["메모", null], ["충전기", false]);
     expect(await saved(before, list(["새 줄"], ["여권"], ["메모"], ["충전기"]))).toEqual([
-      ["새 줄"],
+      ["새 줄", null],
       ["여권", true],
-      ["메모"],
+      ["메모", null],
       ["충전기", false],
     ]);
   });
 
   it("tells lines with the same text apart by their order, and leaves a line that app changed a bullet", async () => {
     const before = list(["물", null], ["물", true], ["약", true]);
-    expect(await saved(before, list(["물"], ["물"], ["감기약"]))).toEqual([["물"], ["물", true], ["감기약"]]);
+    expect(await saved(before, list(["물"], ["물"], ["감기약"]))).toEqual([
+      ["물", null],
+      ["물", true],
+      ["감기약", null],
+    ]);
+  });
+
+  it("knows a line by the 노트 it links to and the image it shows", () => {
+    const item = (node: DocNode, checked?: boolean): DocNode => ({
+      type: "listItem",
+      ...(checked === undefined ? {} : { attrs: { checked } }),
+      content: [paragraph(node)],
+    });
+    const link = (target: string) => ({ type: "wikiLink", attrs: { target, noteId: "n1" } });
+    const image = (src: string) => ({ type: "image", attrs: { src } });
+    const last = { type: "doc", content: [item(link("회의"), true), item(image("a"), true), item(image("b"), false)] };
+    const next = { type: "doc", content: [item(link("회의록")), item(image("b"))] };
+
+    const checks = withPlainChecks(next, last).content!.map((node) => node.attrs?.checked);
+    expect(checks).toEqual([true, false]);
   });
 
   it("takes the word of an app that knows them that one is a bullet now", async () => {
@@ -459,6 +478,9 @@ describe("단순 체크박스 saved by an app from before them (ADR-0032)", () =
     const detail = JSON.stringify([list(["여권"], ["약"])]);
     await asMe.mutation(api.tasks.saveDetail, { taskId, baseVersion: 0, detail, saveKey: "old" });
     const { task } = (await asMe.query(api.tasks.get, { taskId }))!;
-    expect(itemsOf(JSON.stringify({ type: "doc", content: JSON.parse(task.detail!) }))).toEqual([["여권", true], ["약"]]);
+    expect(itemsOf(JSON.stringify({ type: "doc", content: JSON.parse(task.detail!) }))).toEqual([
+      ["여권", true],
+      ["약", null],
+    ]);
   });
 });

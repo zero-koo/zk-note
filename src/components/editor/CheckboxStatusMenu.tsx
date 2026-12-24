@@ -7,6 +7,7 @@
  */
 import { useEffect, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { plainToTask } from "~/lib/editor/plain-checkbox";
 import { checkboxAt, setCheckboxStatus, type CheckboxMenuTarget } from "~/lib/editor/task-status";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../ui/dropdown-menu";
@@ -23,13 +24,14 @@ const SHORTCUT =
 
 export function CheckboxStatusMenu({
   editor,
-  isInDetail = false,
+  detailOf,
 }: {
   editor: Editor | null;
-  isInDetail?: boolean;
+  /** The 태스크 whose 상세 the editor holds, if not a 노트. */
+  detailOf?: Id<"tasks">;
 }): ReactElement | null {
   const { setStatus } = useTaskEdits();
-  const { toPlain, dialog } = useToPlain(editor, isInDetail);
+  const { toPlain, dialog } = useToPlain(editor, detailOf);
   const trashLock = useTrashLock();
   // `refocus`: the editor had focus when the menu opened, so it gets it back.
   const [target, setTarget] = useState<(CheckboxMenuTarget & { refocus: boolean }) | null>(null);

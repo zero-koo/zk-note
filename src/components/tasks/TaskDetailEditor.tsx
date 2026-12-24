@@ -65,7 +65,7 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
   return (
     <>
       <EditorBody editor={editor} isLocked={isLocked} />
-      <CheckboxStatusMenu editor={editor} isInDetail />
+      <CheckboxStatusMenu editor={editor} detailOf={task._id} />
     </>
   );
 }
