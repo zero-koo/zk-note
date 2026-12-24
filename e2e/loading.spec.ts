@@ -122,7 +122,8 @@ for (const statuses of [[], ["todo"], ["draft", "todo", "in_progress", "in_revie
     // Of the placeholder, then of the field that comes in its place.
     const line = page.locator("main .loading-shape .border.rounded-lg:not(.border-dashed)");
     const field = page.getByRole("main").getByRole("textbox", { name: "새 태스크" }).locator("..");
-    for (const width of [1440, 900, 390]) {
+    // At 436 the filters are a few pixels too wide for one line.
+    for (const width of [1440, 900, 436, 390]) {
       await page.setViewportSize({ width, height: 900 });
       for (const [path, query] of [
         ["/tasks", "tasks:list"],
