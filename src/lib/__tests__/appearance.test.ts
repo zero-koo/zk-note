@@ -68,6 +68,24 @@ test("늦게 온 글꼴은 남기지 않고, 쓰는 글꼴만 남긴다", async 
   expect(kept().every((file) => file.includes("gowun-dodum"))).toBe(true);
 });
 
+test("글꼴과 코드 글꼴을 함께 받아도 둘 다 입혀지고 남는다", async () => {
+  const { kept } = stubCaches();
+  const { chooseFont } = await import("../appearance");
+  const text = chooseFont("pen");
+  const code = chooseFont("d2coding");
+  await vi.waitFor(() => expect(held).toHaveLength(3));
+  arrive("d2coding");
+  await code;
+  expect(held).toHaveLength(3);
+  arrive("pen");
+  await text;
+  expect(FONT_SANS()).toMatch(/^"ZK Pen"/);
+  expect(document.documentElement.style.getPropertyValue("--font-mono")).toMatch(/^"D2Coding"/);
+  expect(kept().map((file) => /(pen|d2coding)-(common|rest|whole)/.exec(file)?.[0])).toEqual(
+    expect.arrayContaining(["pen-common", "pen-rest", "d2coding-whole"]),
+  );
+});
+
 test("받는 동안 다른 탭이 캐시를 지워도 고른 글꼴이 남는다", async () => {
   const { kept, deleteAll } = stubCaches();
   const { chooseFont } = await import("../appearance");
@@ -102,5 +120,9 @@ test("모르는 값이 남아 있으면 기본 글꼴과 크기로 켜진다", a
   const { APPLY_APPEARANCE, useAppearance } = await import("../appearance");
   new Function(APPLY_APPEARANCE)();
   expect(document.documentElement.getAttribute("style")).toBeNull();
-  expect(renderHook(useAppearance).result.current).toMatchObject({ font: "pretendard", textSize: "normal" });
+  expect(renderHook(useAppearance).result.current).toMatchObject({
+    fonts: { text: "pretendard", code: "jetbrains-mono" },
+    textSize: "normal",
+    lineHeight: "normal",
+  });
 });

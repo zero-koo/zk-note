@@ -1,17 +1,27 @@
 /**
- * How the app looks on this device: the font, and the size of what is written in 노트 (ADR-0033). Kept in localStorage,
- * for the page to have it before its first paint, and past a logout. `src/styles/fonts.css` has the fonts' files.
+ * How the app looks on this device: its fonts, and the size and line height of what is written in 노트 (ADR-0033). Kept in
+ * localStorage, for the page to have it before its first paint, and past a logout. `src/styles/fonts.css` has the fonts'
+ * files.
  */
 
 import { useSyncExternalStore } from "react";
+import d2codingWhole from "../fonts/d2coding-whole.woff2?url";
 import gowunCommon from "../fonts/gowun-dodum-common.woff2?url";
 import gowunRest from "../fonts/gowun-dodum-rest.woff2?url";
 import notoCommon from "../fonts/noto-serif-kr-common.woff2?url";
 import notoRest from "../fonts/noto-serif-kr-rest.woff2?url";
+import penCommon from "../fonts/pen-common.woff2?url";
+import penRest from "../fonts/pen-rest.woff2?url";
 import { getPlatform } from "./platform";
 
+/** What a font is for. One is chosen for each. */
+export type FontUse = "text" | "code";
+
 interface Font {
+  use: FontUse;
   label: string;
+  /** Said under the label. */
+  note?: string;
   /** For `font-family`. */
   stack: string;
   previewStack: string;
@@ -19,12 +29,20 @@ interface Font {
   needs: { family: string; files: string[] } | null;
 }
 
-/** `--font-sans` in globals.css. */
+/** `--font-sans` and `--font-mono` in globals.css. */
 const PRETENDARD = '"Pretendard Variable", Pretendard, system-ui, sans-serif';
+const JETBRAINS_MONO = '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace';
 const DEVICE = 'system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 
-const present = (label: string, stack: string): Font => ({ label, stack, previewStack: stack, needs: null });
+const present = (use: FontUse, label: string, stack: string): Font => ({
+  use,
+  label,
+  stack,
+  previewStack: stack,
+  needs: null,
+});
 const downloaded = (label: string, family: string, files: string[]): Font => ({
+  use: "text",
   label,
   stack: `"${family}", "${family} Rest", ${PRETENDARD}`,
   previewStack: `"${family} Preview", ${PRETENDARD}`,
@@ -32,28 +50,78 @@ const downloaded = (label: string, family: string, files: string[]): Font => ({
 });
 
 export const FONTS = {
-  pretendard: present("Pretendard", PRETENDARD),
+  pretendard: present("text", "Pretendard", PRETENDARD),
   "gowun-dodum": downloaded("고운 돋움", "Gowun Dodum", [gowunCommon, gowunRest]),
   "noto-serif-kr": downloaded("Noto Serif KR (명조)", "Noto Serif KR", [notoCommon, notoRest]),
-  device: present("기기 기본 글꼴", DEVICE),
+  // 나눔손글씨 펜 drawn larger. Its license keeps its name from a changed file (src/fonts/README.md).
+  pen: { ...downloaded("손글씨 펜", "ZK Pen", [penCommon, penRest]), note: "나눔손글씨 펜을 고쳐 만듦" },
+  device: present("text", "기기 기본 글꼴", DEVICE),
+  "jetbrains-mono": present("code", "JetBrains Mono", JETBRAINS_MONO),
+  d2coding: {
+    use: "code",
+    label: "D2Coding",
+    note: "한글 폭이 영문의 두 배",
+    stack: `"D2Coding", ${JETBRAINS_MONO}`,
+    previewStack: `"D2Coding Preview", ${JETBRAINS_MONO}`,
+    needs: { family: "D2Coding", files: [d2codingWhole] },
+  },
 } satisfies Record<string, Font>;
 
-/** `scale` multiplies the sizes of `.note-body`, whose 15px it makes 17px and 19px. */
+/** `css` multiplies the sizes of `.note-body`, whose 15px it makes 17px and 19px. */
 export const TEXT_SIZES = {
-  normal: { label: "보통", scale: "1" },
-  large: { label: "크게", scale: "calc(17 / 15)" },
-  larger: { label: "아주 크게", scale: "calc(19 / 15)" },
+  normal: { label: "보통", css: "1" },
+  large: { label: "크게", css: "calc(17 / 15)" },
+  larger: { label: "아주 크게", css: "calc(19 / 15)" },
+};
+
+/** `css` is the line height of `.note-body`. */
+export const LINE_HEIGHTS = {
+  tight: { label: "좁게", css: "1.5" },
+  normal: { label: "보통", css: "1.7" },
+  wide: { label: "넓게", css: "1.9" },
 };
 
 export type FontId = keyof typeof FONTS;
 export type TextSize = keyof typeof TEXT_SIZES;
+export type LineHeight = keyof typeof LINE_HEIGHTS;
 
-/** Where a choice is kept, and the CSS it sets. */
-const FONT = { key: "zk-note.font", property: "--font-sans" };
-const TEXT_SIZE = { key: "zk-note.text-size", property: "--note-scale" };
+export const fontsFor = (use: FontUse) => (Object.keys(FONTS) as FontId[]).filter((id) => FONTS[id].use === use);
 
-const mapValues = <T>(of: Record<string, T>, to: (value: T) => unknown) =>
-  Object.fromEntries(Object.entries(of).map(([key, value]) => [key, to(value)]));
+interface Setting<T extends string> {
+  /** Where the choice is kept. */
+  key: string;
+  /** The CSS it sets. */
+  property: string;
+  /** `family` is a font to wait for before the page shows. */
+  values: Record<T, { css: string; family?: string }>;
+  standard: T;
+}
+
+const fontSetting = (key: string, property: string, use: FontUse, standard: FontId): Setting<FontId> => ({
+  key,
+  property,
+  values: Object.fromEntries(
+    fontsFor(use).map((id) => [id, { css: FONTS[id].stack, family: FONTS[id].needs?.family }]),
+  ) as Setting<FontId>["values"],
+  standard,
+});
+
+const FONT: Record<FontUse, Setting<FontId>> = {
+  text: fontSetting("zk-note.font", "--font-sans", "text", "pretendard"),
+  code: fontSetting("zk-note.code-font", "--font-mono", "code", "jetbrains-mono"),
+};
+const TEXT_SIZE: Setting<TextSize> = {
+  key: "zk-note.text-size",
+  property: "--note-scale",
+  values: TEXT_SIZES,
+  standard: "normal",
+};
+const LINE_HEIGHT: Setting<LineHeight> = {
+  key: "zk-note.line-height",
+  property: "--note-line-height",
+  values: LINE_HEIGHTS,
+  standard: "normal",
+};
 
 /** How long to show nothing for a font that is not on this device any more. One that is takes some tens of ms. */
 const FONT_WAIT_MS = 1_000;
@@ -64,50 +132,50 @@ const FONT_WAIT_MS = 1_000;
  */
 export const APPLY_APPEARANCE = `(() => {
   const root = document.documentElement;
-  const read = (key, values) => {
+  const families = [];
+  for (const { key, property, values } of ${JSON.stringify([FONT.text, FONT.code, TEXT_SIZE, LINE_HEIGHT])}) {
     try {
       const value = localStorage.getItem(key);
-      return Object.hasOwn(values, value) ? values[value] : undefined;
+      if (!Object.hasOwn(values, value)) continue;
+      root.style.setProperty(property, values[value].css);
+      if (values[value].family) families.push(values[value].family);
     } catch {}
-  };
-  const scale = read("${TEXT_SIZE.key}", ${JSON.stringify(mapValues(TEXT_SIZES, ({ scale }) => scale))});
-  if (scale) root.style.setProperty("${TEXT_SIZE.property}", scale);
-  const font = read("${FONT.key}", ${JSON.stringify(
-    mapValues(FONTS, ({ stack, needs }) => ({ stack, family: needs?.family })),
-  )});
-  if (!font) return;
-  root.style.setProperty("${FONT.property}", font.stack);
-  if (!font.family) return;
+  }
+  if (families.length === 0) return;
   root.dataset.fontPending = "";
   const show = () => delete root.dataset.fontPending;
-  document.fonts.load('1em "' + font.family + '"', "가").then(show, show);
+  Promise.all(families.map((family) => document.fonts.load('1em "' + family + '"', "가"))).then(show, show);
   setTimeout(show, ${FONT_WAIT_MS});
 })()`;
 
+/** A font on its way to being the chosen one, or the last that did not arrive. */
+type Download = { font: FontId; hasFailed: boolean } | null;
+
 interface Appearance {
-  font: FontId;
+  fonts: Record<FontUse, FontId>;
+  downloads: Record<FontUse, Download>;
   textSize: TextSize;
-  /** The font on its way to being `font`, or the last that did not arrive. */
-  download: { font: FontId; hasFailed: boolean } | null;
+  lineHeight: LineHeight;
 }
 
 let current: Appearance | undefined;
 const listeners = new Set<() => void>();
 
-function stored<T extends string>(key: string, values: Record<T, unknown>, fallback: T): T {
+function stored<T extends string>({ key, values, standard }: Setting<T>): T {
   try {
     const value = localStorage.getItem(key);
-    return value !== null && Object.hasOwn(values, value) ? (value as T) : fallback;
+    return value !== null && Object.hasOwn(values, value) ? (value as T) : standard;
   } catch {
-    return fallback;
+    return standard;
   }
 }
 
 function appearance(): Appearance {
   return (current ??= {
-    font: stored(FONT.key, FONTS, "pretendard"),
-    textSize: stored(TEXT_SIZE.key, TEXT_SIZES, "normal"),
-    download: null,
+    fonts: { text: stored(FONT.text), code: stored(FONT.code) },
+    downloads: { text: null, code: null },
+    textSize: stored(TEXT_SIZE),
+    lineHeight: stored(LINE_HEIGHT),
   });
 }
 
@@ -123,8 +191,8 @@ export function useAppearance(): Appearance {
   }, appearance);
 }
 
-function apply({ key, property }: typeof FONT, choice: string, css: string): void {
-  document.documentElement.style.setProperty(property, css);
+function apply<T extends string>({ key, property, values }: Setting<T>, choice: T): void {
+  document.documentElement.style.setProperty(property, values[choice].css);
   try {
     localStorage.setItem(key, choice);
   } catch (error) {
@@ -133,41 +201,48 @@ function apply({ key, property }: typeof FONT, choice: string, css: string): voi
 }
 
 export function chooseTextSize(textSize: TextSize): void {
-  apply(TEXT_SIZE, textSize, TEXT_SIZES[textSize].scale);
+  apply(TEXT_SIZE, textSize);
   update({ textSize });
 }
 
-/** Has the app in `font` once all of it is on this device, unless another is chosen meanwhile. */
+export function chooseLineHeight(lineHeight: LineHeight): void {
+  apply(LINE_HEIGHT, lineHeight);
+  update({ lineHeight });
+}
+
+/** Has the app in `font` once all of it is on this device, unless another for the same use is chosen meanwhile. */
 export async function chooseFont(font: FontId): Promise<void> {
-  const download = { font, hasFailed: false };
-  const isLatest = () => appearance().download === download;
-  update({ download });
-  const { stack, needs } = FONTS[font];
+  const { use, needs } = FONTS[font];
+  const download: Download = { font, hasFailed: false };
+  const isLatest = () => appearance().downloads[use] === download;
+  const setDownload = (next: Download) => update({ downloads: { ...appearance().downloads, [use]: next } });
+  setDownload(download);
   try {
     if (needs) {
       await keep(needs.files);
       await document.fonts.load(`1em "${needs.family}"`, "가");
     }
     if (isLatest()) {
-      apply(FONT, font, stack);
-      update({ font, download: null });
+      apply(FONT[use], font);
+      update({ fonts: { ...appearance().fonts, [use]: font } });
+      setDownload(null);
     }
   } catch (error) {
     console.warn("글꼴을 받지 못했습니다:", error);
-    if (isLatest()) update({ download: { font, hasFailed: true } });
+    if (isLatest()) setDownload({ font, hasFailed: true });
   }
   // Again, since another tab that opened meanwhile drops what it does not know to be chosen.
-  await keepChosenFont();
+  await keepChosenFonts();
 }
 
-/** Where the service worker finds the font with no network (ADR-0031). It is not in the shell, which every device keeps. */
+/** Where the service worker finds the fonts with no network (ADR-0031). They are not in the shell, which every device keeps. */
 const KEPT_FONTS = "zk-note-fonts";
 
-/** Has the font in use kept, and no other. At the start too: a new version of the app may have other files for it. */
-export async function keepChosenFont(): Promise<void> {
+/** Has the fonts in use kept, and no others. At the start too: a new version of the app may have other files for them. */
+export async function keepChosenFonts(): Promise<void> {
   try {
     if ((await openKept()) === null) return;
-    await keep(wantedFiles());
+    await keep(filesInUse());
   } catch {
     // Offline, or no room. The next start tries again.
     return;
@@ -175,11 +250,13 @@ export async function keepChosenFont(): Promise<void> {
   await dropUnwanted();
 }
 
-/** The files of the font in use, and of one on its way. */
-function wantedFiles(): string[] {
-  const { font, download } = appearance();
-  const wanted = download === null || download.hasFailed ? [font] : [font, download.font];
-  return wanted.flatMap((id) => FONTS[id].needs?.files ?? []);
+const filesOf = (fonts: FontId[]) => fonts.flatMap((id) => FONTS[id].needs?.files ?? []);
+const filesInUse = () => filesOf(Object.values(appearance().fonts));
+
+/** What those on their way have here so far. */
+function filesArriving(): string[] {
+  const downloads = Object.values(appearance().downloads);
+  return filesOf(downloads.flatMap((download) => (download && !download.hasFailed ? [download.font] : [])));
 }
 
 /**
@@ -211,7 +288,7 @@ async function dropUnwanted(): Promise<void> {
   try {
     const cache = await openKept();
     if (cache === null) return;
-    const files = wantedFiles();
+    const files = [...filesInUse(), ...filesArriving()];
     if (files.length === 0) return void (await caches.delete(KEPT_FONTS));
     const others = (await cache.keys()).filter(({ url }) => !files.includes(new URL(url).pathname));
     await Promise.all(others.map((request) => cache.delete(request, { ignoreVary: true })));

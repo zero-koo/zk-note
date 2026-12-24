@@ -1,10 +1,11 @@
-/** The font and text size chosen in 설정 (ADR-0033), on the app as deployed: which files are asked for matters here. */
+/** The fonts, text size and line height chosen in 설정 (ADR-0033), on the app as deployed: which files are asked for matters here. */
 
 import type { Page } from "@playwright/test";
 import { untilKept } from "./device-cache";
 import { expect, test as base } from "./fixtures";
 import { Host, untilInstalled } from "./host";
-import { body, openNewNote } from "./notes";
+import { expectNoFaults } from "./layout";
+import { ask, body, noteId, openNewNote, saveElsewhere, untilWritable } from "./notes";
 import { signIn } from "./sign-in";
 
 const test = base.extend<{ host: Host }>({
@@ -16,14 +17,20 @@ const test = base.extend<{ host: Host }>({
   baseURL: async ({ host }, use) => use(host.url),
 });
 
+/** 설정, with the fonts for text or for code laid out to choose from. */
+async function openFonts(page: Page, list: "글꼴" | "코드 글꼴" = "글꼴"): Promise<void> {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: new RegExp(`^${list}`) }).click();
+}
 const fontRadio = (page: Page, name: string) => page.getByRole("radio", { name });
-const fontFilesAsked = (host: Host) => host.requests.filter((path) => /(gowun-dodum|noto-serif-kr)-(common|rest)/.test(path));
+const fontFilesAsked = (host: Host) =>
+  host.requests.filter((path) => /(gowun-dodum|noto-serif-kr|pen|d2coding)-(common|rest|whole)/.test(path));
 const keptFonts = (page: Page) =>
   page.evaluate(async () => {
     const files: string[] = [];
     for (const name of await caches.keys()) {
       for (const { url } of await (await caches.open(name)).keys()) {
-        const font = /\/((?:gowun-dodum|noto-serif-kr)-(?:common|rest))/.exec(url);
+        const font = /\/((?:gowun-dodum|noto-serif-kr|pen|d2coding)-(?:common|rest|whole))/.exec(url);
         if (font) files.push(font[1]);
       }
     }
@@ -53,7 +60,7 @@ test("고른 글꼴이 앱 전체에 바로 입혀지고, 코드블록은 그대
   await expect(body(page).locator("pre")).toContainText("const code");
   const note = page.url();
 
-  await page.goto("/settings");
+  await openFonts(page);
   await expect(fontRadio(page, "Pretendard")).toBeChecked();
   await fontRadio(page, "고운 돋움").check();
   await expect.poll(() => drawnWith(page, "main h1")).toEqual(["Gowun Dodum"]);
@@ -63,26 +70,30 @@ test("고른 글꼴이 앱 전체에 바로 입혀지고, 코드블록은 그대
   await expect.poll(() => drawnWith(page, ".note-body p")).toEqual(["Gowun Dodum"]);
   expect((await drawnWith(page, ".note-body pre code")).join()).toContain("JetBrains Mono");
 
-  await page.goto("/settings");
+  await openFonts(page);
   await expect(fontRadio(page, "고운 돋움")).toBeChecked();
   await fontRadio(page, "Pretendard").check();
   await expect.poll(async () => (await drawnWith(page, "main h1")).join()).toContain("Pretendard");
-  await page.reload();
+  await openFonts(page);
   await expect(fontRadio(page, "Pretendard")).toBeChecked();
 });
 
 test("고른 글꼴만 받아 두고, 네트워크가 없어도 그 글꼴로 켜진다", async ({ host, context, page, user, network }) => {
   await signIn(page, user);
   await untilInstalled(page);
-  await page.goto("/settings");
+  await openFonts(page);
   await expect(fontRadio(page, "Pretendard")).toBeChecked();
   for (const [name, font] of [
     ["고운 돋움", /^Gowun Dodum/],
     ["Noto Serif KR (명조)", /^Noto Serif KR/],
+    ["손글씨 펜", /^ZK Pen/],
   ] as const) {
     const sample = `label:has([aria-label="${name}"]) [style*=font-family]`;
     await expect.poll(() => drawnWith(page, sample)).toEqual([expect.stringMatching(font)]);
   }
+  await page.getByRole("button", { name: /^코드 글꼴/ }).click();
+  const codeSample = 'label:has([aria-label="D2Coding"]) [style*=font-family]';
+  await expect.poll(() => drawnWith(page, codeSample)).toEqual(["ZK Code Preview"]);
   expect(fontFilesAsked(host)).toEqual([]);
   expect(await keptFonts(page)).toEqual([]);
 
@@ -90,6 +101,10 @@ test("고른 글꼴만 받아 두고, 네트워크가 없어도 그 글꼴로 �
   await expect.poll(() => keptFonts(page)).toEqual(["gowun-dodum-common", "gowun-dodum-rest"]);
   await fontRadio(page, "Noto Serif KR").check();
   await expect.poll(() => keptFonts(page)).toEqual(["noto-serif-kr-common", "noto-serif-kr-rest"]);
+  await fontRadio(page, "D2Coding").check();
+  await expect.poll(() => keptFonts(page)).toEqual(["d2coding-whole", "noto-serif-kr-common", "noto-serif-kr-rest"]);
+  await fontRadio(page, "손글씨 펜").check();
+  await expect.poll(() => keptFonts(page)).toEqual(["d2coding-whole", "pen-common", "pen-rest"]);
 
   await untilKept(page, "auth:currentUser", user.name);
   await page.close();
@@ -98,7 +113,8 @@ test("고른 글꼴만 받아 두고, 네트워크가 없어도 그 글꼴로 �
   await reopened.goto("/settings");
   await expect(reopened.getByRole("heading", { name: "설정" })).toBeVisible();
   await reopened.locator("main h1").evaluate((title) => void (title.textContent = "설정 뷁"));
-  await expect.poll(() => drawnWith(reopened, "main h1")).toEqual([expect.stringMatching(/^Noto Serif KR/)]);
+  await expect.poll(() => drawnWith(reopened, "main h1")).toEqual(["ZK Pen"]);
+  await expect.poll(() => drawnWith(reopened, "main p code")).toEqual(["D2Coding"]);
 });
 
 test.describe("글꼴을 읽는 데 시간이 걸려도", () => {
@@ -107,7 +123,7 @@ test.describe("글꼴을 읽는 데 시간이 걸려도", () => {
 
   test("켤 때 다른 글꼴이 먼저 보이지 않는다", async ({ page, user }) => {
     await signIn(page, user);
-    await page.goto("/settings");
+    await openFonts(page);
     await fontRadio(page, "Noto Serif KR").check();
     await expect.poll(() => drawnWith(page, "main h1")).toEqual([expect.stringMatching(/^Noto Serif KR/)]);
     await page.route(/noto-serif-kr-common/, async (route) => {
@@ -144,7 +160,7 @@ test.describe("글꼴을 읽는 데 시간이 걸려도", () => {
 test("글꼴을 받지 못하면 알리고 쓰던 글꼴로 남는다", async ({ page, user, network }) => {
   await signIn(page, user);
   await untilInstalled(page);
-  await page.goto("/settings");
+  await openFonts(page);
   await expect(fontRadio(page, "Pretendard")).toBeChecked();
   await network.goOffline();
   await fontRadio(page, "고운 돋움").click();
@@ -160,20 +176,21 @@ test("글꼴을 받지 못하면 알리고 쓰던 글꼴로 남는다", async ({
 
 test("글꼴을 바꿔도 화면의 줄이 밀리지 않는다", async ({ page, user }) => {
   await signIn(page, user);
-  await page.goto("/settings");
+  await openFonts(page);
   await expect(page.getByText("발급한 토큰이 없습니다.")).toBeVisible();
   const lines = () =>
     page.evaluate(() =>
       [...document.querySelectorAll("nav a, main h1, main h2, main h3, main label, main button")].map((el) => {
         const { top, height } = el.getBoundingClientRect();
-        return [el.textContent, Math.round(top), Math.round(height)];
+        return [el.tagName, Math.round(top), Math.round(height)];
       }),
     );
   await page.evaluate(() => document.fonts.ready);
   const before = await lines();
-  for (const name of ["고운 돋움", "Noto Serif KR", "기기 기본 글꼴"]) {
+  for (const name of ["고운 돋움", "Noto Serif KR", "손글씨 펜", "기기 기본 글꼴"]) {
     await fontRadio(page, name).check();
-    const first = { "고운 돋움": '"Gowun Dodum"', "Noto Serif KR": '"Noto Serif KR"' }[name] ?? "system-ui";
+    const first =
+      { "고운 돋움": '"Gowun Dodum"', "Noto Serif KR": '"Noto Serif KR"', "손글씨 펜": '"ZK Pen"' }[name] ?? "system-ui";
     await expect
       .poll(() => page.locator("body").evaluate((el) => getComputedStyle(el).fontFamily))
       .toMatch(new RegExp(`^${first}`));
@@ -181,31 +198,173 @@ test("글꼴을 바꿔도 화면의 줄이 밀리지 않는다", async ({ page, 
   }
 });
 
-test("글자 크기는 노트 본문에 적용되고, 체크박스는 글자 줄의 가운데에 있으며, 다시 켜도 남는다", async ({ page, user }) => {
-  await signIn(page, user);
+/** A 노트 with a 태스크, a 단순 체크박스, code in a line, a table, and a table drawn in a code block. */
+async function openNoteOfAll(page: Page): Promise<void> {
   await openNewNote(page);
-  await body(page).click();
-  await page.keyboard.type("[ ] 장보기");
-  await expect(body(page).locator("li[data-task-id]")).toHaveCount(1);
+  const taskId = await ask(page, "mutation", "tasks:create", { title: "장보기" });
+  const text = (value: string, marks?: object[]) => ({ type: "text", text: value, ...(marks && { marks }) });
+  const paragraph = (...content: object[]) => ({ type: "paragraph", content });
+  const cell = (type: string, value: string) => ({ type, content: [paragraph(text(value))] });
+  await saveElsewhere(page, noteId(page), {
+    type: "doc",
+    content: [
+      { type: "taskList", content: [{ type: "taskItem", attrs: { taskId }, content: [{ type: "paragraph" }] }] },
+      { type: "bulletList", content: [{ type: "listItem", attrs: { checked: false }, content: [paragraph(text("우유"))] }] },
+      paragraph(text("코드가 없는 줄")),
+      paragraph(text("줄 속의 "), text("let 합계 = 0", [{ type: "code" }]), text(" 코드")),
+      {
+        type: "table",
+        content: [
+          { type: "tableRow", content: [cell("tableHeader", "단계"), cell("tableHeader", "값")] },
+          { type: "tableRow", content: [cell("tableCell", "설계"), cell("tableCell", "30")] },
+        ],
+      },
+      { type: "codeBlock", content: [text("| 이름 | 값   |\n|------|------|\n| abcd | 한글 |\n| 가나 | 12│→ |")] },
+    ],
+  });
+  await expect(body(page).locator("table")).toBeVisible();
+}
+
+const inlineCode = ".note-body p code";
+const columnsOf = (page: Page) =>
+  body(page)
+    .locator("pre code")
+    .evaluate((code) => {
+      const lines = [new Map<number, number>()];
+      let at = 0;
+      const texts = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        for (const [i, char] of [...node.textContent!].entries()) {
+          if (char === "\n") {
+            lines.push(new Map());
+            at = 0;
+            continue;
+          }
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          if (char === "|") lines.at(-1)!.set(at, range.getBoundingClientRect().left);
+          at += /[가-힣]/.test(char) ? 2 : 1;
+        }
+      }
+      return lines.map((line) => [...line]);
+    });
+
+test("D2Coding 은 인라인 코드와 코드블록에 입혀지고, 한글이 섞인 표의 세로줄이 맞으며, 줄이 높아지지 않는다", async ({
+  page,
+  user,
+}) => {
+  await signIn(page, user);
+  await openNoteOfAll(page);
+  const note = page.url();
+  const heights = () =>
+    body(page)
+      .locator(":scope > p, :scope > pre")
+      .evaluateAll((blocks) => blocks.map((block) => block.getBoundingClientRect().height));
+  const before = await heights();
+  expect(before[0]).toBe(before[1]);
+
+  await openFonts(page, "코드 글꼴");
+  await expect(fontRadio(page, "JetBrains Mono")).toBeChecked();
+  await fontRadio(page, "D2Coding").check();
+  await expect.poll(() => drawnWith(page, "main p code")).toEqual(["D2Coding"]);
+  expect((await drawnWith(page, "main h1")).join()).toContain("Pretendard");
+
+  await page.goto(note);
+  await expect(body(page).locator("table")).toBeVisible();
+  await expect.poll(() => drawnWith(page, inlineCode)).toEqual(["D2Coding"]);
+  expect(await drawnWith(page, ".note-body pre code")).toEqual(["D2Coding"]);
+  expect(await heights()).toEqual(before);
+
+  const [header, ...rows] = await columnsOf(page);
+  expect(header.map(([at]) => at)).toEqual([0, 7, 14]);
+  expect(rows).toHaveLength(3);
+  for (const row of rows) {
+    expect(row.map(([at]) => at)).toEqual([0, 7, 14]);
+    for (const [i, [, left]] of row.entries()) expect(Math.abs(left - header[i][1])).toBeLessThan(0.05);
+  }
+});
+
+test("글자 크기와 줄 간격은 노트 본문에만 적용되고, 체크박스와 접기 단추는 글자 줄의 가운데에 있으며, 다시 켜도 남는다", async ({
+  page,
+  user,
+}) => {
+  await signIn(page, user);
+  await openNoteOfAll(page);
   const note = page.url();
   const measure = () =>
-    body(page)
-      .locator("li")
-      .evaluate((li) => {
-        const line = li.querySelector("p")!;
-        const middle = (el: Element) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
-        return { size: getComputedStyle(line).fontSize, off: middle(li.querySelector("input")!) - middle(line) };
-      });
+    body(page).evaluate((el) => {
+      const middle = (part: Element) => part.getBoundingClientRect().top + part.getBoundingClientRect().height / 2;
+      const task = el.querySelector("li[data-task-id]")!;
+      const plain = el.querySelector("li[data-check]")!;
+      const line = task.querySelector("p")!;
+      const code = el.querySelector("pre code")!;
+      return {
+        size: getComputedStyle(line).fontSize,
+        line: line.getBoundingClientRect().height,
+        cell: el.querySelector("td p")!.getBoundingClientRect().height,
+        code: parseFloat(getComputedStyle(code).lineHeight),
+        off: [
+          middle(task.querySelector("input")!) - middle(line),
+          middle(task.querySelector(".task-fold")!) - middle(line),
+          middle(plain.querySelector("input")!) - middle(plain.querySelector("p")!),
+        ],
+        menu: document.querySelector("nav a")!.getBoundingClientRect().height,
+      };
+    });
   const normal = await measure();
-  expect(normal.size).toBe("15px");
+  expect(normal).toMatchObject({ size: "15px", line: 25.5, code: 21.45 });
 
-  await page.goto("/settings");
-  await page.getByRole("button", { name: "아주 크게" }).click();
-  await page.goto(note);
-  await expect(body(page).locator("li")).toHaveCount(1);
-  const larger = await measure();
-  expect(larger.size).toBe("19px");
-  expect(Math.abs(larger.off - normal.off)).toBeLessThan(0.6);
+  for (const [size, px] of [
+    ["보통", 15],
+    ["아주 크게", 19],
+  ] as const) {
+    for (const [spacing, times] of [
+      ["좁게", 1.5],
+      ["보통", 1.7],
+      ["넓게", 1.9],
+    ] as const) {
+      await page.goto("/settings");
+      await page.getByRole("group", { name: "글자 크기" }).getByRole("button", { name: size, exact: true }).click();
+      await page.getByRole("group", { name: "줄 간격" }).getByRole("button", { name: spacing }).click();
+      await page.goto(note);
+      await expect(body(page).locator("table")).toBeVisible();
+      const now = await measure();
+      const what = `${size}, ${spacing}`;
+      expect(now.size, what).toBe(`${px}px`);
+      expect(now.line, what).toBeCloseTo(px * times, 1);
+      expect(now.cell, what).toBeCloseTo((14 / 15) * px * times, 1);
+      expect(now.code, what).toBeCloseTo((13 / 15) * px * (times - 0.05), 1);
+      for (const [i, off] of now.off.entries()) expect(Math.abs(off - normal.off[i]), what).toBeLessThan(0.6);
+      expect(now.menu, what).toBe(normal.menu);
+    }
+  }
+});
+
+test.describe("손가락으로 누르는 화면에서", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("설정이 화면 안에 있고, 줄 간격을 좁게 해도 체크박스 줄은 44px 씩 떨어져 있다", async ({ page, user }) => {
+    await signIn(page, user);
+    await openNewNote(page);
+    const note = page.url();
+    await openFonts(page);
+    await page.getByRole("button", { name: /^코드 글꼴/ }).click();
+    await page.getByRole("group", { name: "줄 간격" }).getByRole("button", { name: "좁게" }).click();
+    await expect(page.getByText("발급한 토큰이 없습니다.")).toBeVisible();
+    await expectNoFaults(page, "펼친 설정");
+
+    await page.goto(note);
+    await untilWritable(page);
+    await body(page).click();
+    await page.keyboard.type("[ ] 하나");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("둘");
+    const boxes = body(page).locator("li[data-task-id] input");
+    await expect(boxes).toHaveCount(2);
+    const [first, second] = await boxes.evaluateAll((all) => all.map((box) => box.getBoundingClientRect().top));
+    expect(second - first).toBeGreaterThanOrEqual(44);
+  });
 });
 
 test("데스크톱 앱처럼 파일로 된 글꼴만 허용해도 모든 글꼴을 읽는다", async ({ page }) => {
