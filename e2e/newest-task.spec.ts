@@ -1,0 +1,95 @@
+/**
+ * Out of the server's reach, a 태스크 has the newest title, status, 기한 and
+ * 상세 this device has of it, whichever screen they came with and whichever is
+ * opened first (zk-note#134, zk-note#136).
+ */
+
+import type { Page } from "@playwright/test";
+import { drafts, untilKept } from "./device-cache";
+import { expect, test } from "./fixtures";
+import type { Network } from "./network";
+import { ask, body, openNewNote, untilWritable, withTask } from "./notes";
+import { signIn } from "./sign-in";
+
+/**
+ * Leaves the server's reach with a 태스크 whose own page and 노트 were last open before 「장보기」 became 「장보기 목록」,
+ * `status`, due on 2026-12-31 and with 「우유」 for its 상세.
+ */
+async function changedSinceSeen(
+  page: Page,
+  network: Network,
+  status = "todo",
+): Promise<{ note: string; task: string; taskId: string }> {
+  await openNewNote(page);
+  await body(page).click();
+  await page.keyboard.type("[ ] 장보기");
+  const taskId = (await withTask(body(page)).getAttribute("data-task-id"))!;
+  await untilKept(page, "tasks:lookup", "장보기");
+  await expect(page.getByText("저장됨", { exact: true })).toBeVisible();
+  const [note, task] = [page.url(), `/tasks/${taskId}`];
+  await page.goto(task);
+  await untilKept(page, "tasks:get", "장보기");
+
+  await page.goto("/tasks");
+  await expect(page.getByRole("main").getByText("장보기")).toBeVisible();
+  const detail = JSON.stringify([{ type: "paragraph", content: [{ type: "text", text: "우유" }] }]);
+  await ask(page, "mutation", "tasks:updateStatus", { taskId, status });
+  await ask(page, "mutation", "tasks:update", { taskId, title: "장보기 목록", dueDate: "2026-12-31", detail });
+  await untilKept(page, "tasks:list", "장보기 목록");
+  await network.cutBackend();
+  return { note, task, taskId };
+}
+
+const served = async (page: Page, taskId: string) =>
+  ((await ask(page, "query", "tasks:get", { taskId })) as { task: { title: string; status: string } }).task;
+
+// `network` first: it must be there before the browser opens the app.
+test.beforeEach(({ network: _, page, user }) => signIn(page, user));
+
+test("끊긴 채 태스크 화면과 노트를 차례로 열어도 가장 새 제목이 보인다", async ({ page, network }) => {
+  const { note, task } = await changedSinceSeen(page, network);
+  await page.goto(task);
+  await expect(page.getByLabel("태스크 제목")).toHaveValue("장보기 목록");
+  await page.goto(note);
+  await expect(body(page)).toContainText("장보기 목록");
+});
+
+test("끊긴 채 가장 새 제목에 이어 쓰면 묻지 않고 저장된다", async ({ page, network }) => {
+  const { note, taskId } = await changedSinceSeen(page, network);
+  await page.goto(note);
+  await untilWritable(page);
+  await body(page).getByRole("listitem").getByText("장보기").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(", 우유");
+  await network.restoreBackend();
+  await expect.poll(async () => (await served(page, taskId)).title).toBe("장보기 목록, 우유");
+  await expect(page.getByRole("button", { name: /^확인할 것/ })).toHaveCount(0);
+});
+
+test("끊긴 채 태스크 화면과 노트를 차례로 열어도 가장 새 상태, 기한, 상세가 보인다", async ({ page, network }) => {
+  const { note, task } = await changedSinceSeen(page, network, "done");
+  await page.goto(task);
+  await expect(page.getByLabel("상태 바꾸기")).toHaveText("완료");
+  await expect(page.getByLabel("기한", { exact: true })).toHaveValue("2026-12-31");
+  await expect(page.getByLabel(/ 상세$/)).toHaveText("우유");
+  await page.goto(note);
+  await expect(body(page).getByRole("checkbox")).toBeChecked();
+});
+
+test("끊긴 채 가장 새 상태에서 바꾼 상태가 그대로 보이고, 묻지 않고 저장된다", async ({ page, network }) => {
+  const { note, task, taskId } = await changedSinceSeen(page, network, "done");
+  await page.goto(task);
+  await page.getByLabel("상태 바꾸기").click();
+  await page.getByRole("menuitemradio", { name: "진행 중" }).click();
+  await expect(page.getByLabel("상태 바꾸기")).toHaveText("진행 중");
+  await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("in_progress");
+  await page.goto(note);
+  await expect(body(page)).toContainText("장보기 목록");
+  await expect(body(page).getByRole("checkbox")).not.toBeChecked();
+  await page.goto("/tasks");
+  await page.goto(task);
+  await expect(page.getByLabel("상태 바꾸기")).toHaveText("진행 중");
+  await network.restoreBackend();
+  await expect.poll(async () => (await served(page, taskId)).status).toBe("in_progress");
+  await expect(page.getByRole("button", { name: /^확인할 것/ })).toHaveCount(0);
+});
