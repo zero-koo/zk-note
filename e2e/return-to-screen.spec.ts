@@ -2,15 +2,8 @@ import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import type { Network } from "./network";
 import { body, onAnotherDevice, openNewNote, write } from "./notes";
+import { show } from "./screen";
 import { signIn, type User } from "./sign-in";
-
-/** Headless Chromium never hides a page, so the page is told that it is. */
-async function show(page: Page, state: "hidden" | "visible"): Promise<void> {
-  await page.evaluate((state) => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
-    document.dispatchEvent(new Event("visibilitychange"));
-  }, state);
-}
 
 /** Without help, the client would now wait 8 to 24 seconds before the next. */
 async function untilWaitsAreLong(network: Network): Promise<void> {

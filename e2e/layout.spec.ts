@@ -45,6 +45,7 @@ async function fill(page: Page) {
       plainCheckbox("아랫줄", true),
     ],
   };
+  const detailed = await create("tasks", { title: "상세가 있는 것", detail: JSON.stringify([paragraph("상세")]) });
   const taskId = await create("tasks", {
     title: LONG,
     projectId,
@@ -71,6 +72,10 @@ async function fill(page: Page) {
       content: [checkbox(taskId, paragraph("상세에 적은 글"), list, plain), checkbox(child), checkbox(next)],
     },
     plain,
+    {
+      type: "bulletList",
+      content: [plainCheckbox("태스크가 딸린 것", false, { type: "taskList", content: [checkbox(detailed)] })],
+    },
     { type: "table", content: [row("tableHeader"), row("tableCell")] },
     { type: "codeBlock", attrs: { language: "ts" }, content: [{ type: "text", text: "가나다 abc ".repeat(20) }] },
     ...Array.from({ length: 20 }, (_, i) => paragraph(`문단 ${i + 1}`)),
@@ -195,17 +200,27 @@ test("로그인 화면도 어느 폭에서나 44px 이상이다", async ({ page,
   ]);
 });
 
-test("연달은 체크박스는 그림 바로 아래를 눌러도 아랫줄이 체크되지 않는다", async ({ page, user }) => {
+test("붙어 있는 체크박스는 그림의 끝을 눌러도 옆 줄이 체크되지 않는다", async ({ page, user }) => {
   await signIn(page, user);
   await openNewNote(page);
   await body(page).tap();
-  await page.keyboard.type("[ ] 윗줄\n아랫줄");
-  const boxes = body(page).locator("li[data-task-id] input");
-  await expect(boxes).toHaveCount(2);
-  const upper = (await boxes.first().boundingBox())!;
-  await page.touchscreen.tap(upper.x + upper.width / 2, upper.y + upper.height / 2 + 20);
-  await expect(boxes.first()).toBeChecked();
-  await expect(boxes.last()).not.toBeChecked();
+  await page.keyboard.type("[ ] 윗줄\n아랫줄\n\n( ) 윗줄\n아랫줄");
+  for (const kind of ["li[data-task-id]", "li[data-check]"]) {
+    const boxes = body(page).locator(`${kind} input`);
+    await expect(boxes).toHaveCount(2);
+    const [upper, lower] = await boxes.evaluateAll((all) =>
+      all.map((box) => {
+        const { x, y, width, height } = box.getBoundingClientRect();
+        return { x: x + width / 2, top: y + 1, bottom: y + height - 1 };
+      }),
+    );
+    await page.touchscreen.tap(upper.x, upper.bottom);
+    await expect(boxes.first()).toBeChecked();
+    await expect(boxes.last()).not.toBeChecked();
+    await page.touchscreen.tap(lower.x, lower.top);
+    await expect(boxes.last()).toBeChecked();
+    await expect(boxes.first()).toBeChecked();
+  }
 });
 
 test("체크박스는 그림 둘레를 눌러도 체크되고, 폴더는 메뉴로 이름을 바꾼다", async ({ page, user }) => {
@@ -217,7 +232,7 @@ test("체크박스는 그림 둘레를 눌러도 체크되고, 폴더는 메뉴�
   const line = body(page).locator("li[data-task-id]");
   await expect(line).toHaveCount(1);
   const box = (await line.locator("input").boundingBox())!;
-  await page.touchscreen.tap(box.x - 12, box.y - 8);
+  await page.touchscreen.tap(box.x - 12, box.y - 6);
   await expect(line.locator("input")).toBeChecked();
   // The first letter still takes the caret.
   const text = (await line.locator("p").boundingBox())!;

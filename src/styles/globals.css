@@ -259,10 +259,13 @@
   }
   /*
    * What a finger presses on a checkbox's line: 44px from the text leftward for
-   * the box, and the next 44px for the fold button. Lines stand that far apart.
+   * the box, and the next 44px for the fold button. Both are as tall as the
+   * line and the gap to the next, so that neither reaches into another line.
    */
   @media (pointer: coarse) {
     .note-body {
+      --line-gap: 8px;
+      --press: calc(1em * var(--line) + var(--line-gap));
       --fold-room: 36px;
       --list-indent: 12px;
     }
@@ -278,8 +281,8 @@
     }
     .note-body,
     .note-body li > div > ul[data-type="taskList"] {
-      /* What 좁게 takes from a line goes here, for the lines to stand as far apart. */
-      --line-pad: calc(10px + max(0em, (1.7 - var(--line)) * 0.5em));
+      /* 2px of the gap is the margin between the lines. */
+      --line-pad: calc((var(--line-gap) - 2px) / 2);
     }
     .note-body li > label {
       position: relative;
@@ -287,15 +290,15 @@
     .note-body li > label::after {
       content: "";
       position: absolute;
-      top: calc(50% - 22px);
+      top: calc(50% - var(--press) / 2);
       right: -10px;
       width: 44px;
-      height: 44px;
+      height: var(--press);
     }
     .note-body .task-fold::after {
       content: "";
       position: absolute;
-      inset: -12px 0 -12px -24px;
+      inset: calc(10px - var(--press) / 2) 0 calc(10px - var(--press) / 2) -24px;
     }
     /* Nothing to see there, so nothing larger to press by accident. */
     .note-body li:not(:hover) > div > .task-fold[data-look="empty"]:not(:focus-visible)::after {
@@ -529,7 +532,10 @@
   }
   @media (pointer: coarse) {
     .note-body li[data-check] {
-      padding: calc(10px + max(0em, (1.7 - var(--line)) * 0.5em)) 0;
+      padding-top: var(--line-gap);
+    }
+    .note-body li[data-check] > div > ul[data-type="taskList"] {
+      margin-top: var(--line-gap);
     }
     /* Room for the 44px a finger presses, which begins at the text. */
     .note-body :is(ul, ol):has(> li[data-check]) {
