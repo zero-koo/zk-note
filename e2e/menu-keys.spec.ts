@@ -53,7 +53,7 @@ test("체크박스에서 연 상태 메뉴는 바로 누른 키를 본문에 흘
   await expect(task).toHaveCount(1);
   await withoutFrames(page, async () => {
     await task.locator("input").click({ button: "right" });
-    await expect(page.getByRole("menuitem", { name: "단순 체크박스로 바꾸기" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "체크박스로 바꾸기" })).toBeVisible();
     await page.keyboard.press("End");
     await page.keyboard.press("Enter");
   });

@@ -69,7 +69,7 @@ export function TaskList(): ReactElement {
         </Link>
       </div>
       {tasks !== undefined && (
-        <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 체크박스가 모두 여기 모인다</p>
+        <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 태스크가 모두 여기 모인다</p>
       )}
       {cut.open && (
         <p role="status" className="mt-[6px] text-[13px] text-muted">
@@ -176,7 +176,7 @@ export function TaskList(): ReactElement {
       />
 
       {tasks.length === 0 ? (
-        <p className="text-[14px] text-muted">아직 태스크가 없습니다. 여기 적거나 노트에 체크박스를 쓰면 모입니다.</p>
+        <p className="text-[14px] text-muted">아직 태스크가 없습니다. 여기 적거나 노트에 태스크를 쓰면 모입니다.</p>
       ) : (
         groups.length === 0 &&
         (closed === null || closed.length === 0) && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>

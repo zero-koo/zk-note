@@ -20,6 +20,7 @@ import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon, type IconName } from "../layout/icons";
+import { SaidAs } from "../layout/SaidAs";
 import { Loading, WHEN_CONNECTED } from "../layout/loading";
 import { BACK_LINK, FOCUS_RING, ICON_BUTTON_SM, ROW_MENU_TRIGGER } from "../layout/ui";
 import { Command, CommandInput, CommandItem, CommandList } from "../ui/command";
@@ -728,7 +729,16 @@ function Children({ page }: { page: Page }): ReactElement {
   const { children } = page;
   const closedCount = children.filter((c) => isClosed(c.status)).length;
   return (
-    <Section title="하위 태스크" count={children.length > 0 ? `${closedCount}/${children.length}` : undefined}>
+    <Section
+      title="하위 태스크"
+      count={
+        children.length > 0 ? (
+          <SaidAs label={`${children.length}개 중 ${closedCount}개 닫힘`}>
+            {closedCount}/{children.length}
+          </SaidAs>
+        ) : undefined
+      }
+    >
       {children.length === 0 ? (
         <p className="text-[13px] text-subtle">상세에 [ ] 로 태스크를 적으면 하위 태스크가 됩니다.</p>
       ) : (

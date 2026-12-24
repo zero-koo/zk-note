@@ -105,6 +105,7 @@ function Buttons({
   };
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: nothing to press itself; it hears what comes up from the toolbar's buttons and fields.
     <div
       ref={menu}
       // Before the tooltip of the button the keyboard is on, which would take the Esc for itself.

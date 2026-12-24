@@ -229,7 +229,7 @@ describe("<TaskList />", () => {
       ["날짜 없음", ["장보기"]],
     ]);
     expect(screen.getByText("12.12 토").className).toContain("text-warning");
-    expect(screen.getByText("5개 남음 · 노트의 체크박스가 모두 여기 모인다")).toBeTruthy();
+    expect(screen.getByText("5개 남음 · 노트의 태스크가 모두 여기 모인다")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "닫힘 1" }));
     expect(
@@ -729,7 +729,7 @@ describe("<TaskList />", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "휴지통으로 옮기기" }));
     const dialog = await screen.findByRole("alertdialog");
 
-    expect(dialog.textContent).toContain("노트 2곳에 이 태스크의 체크박스가 있습니다");
+    expect(dialog.textContent).toContain("이 태스크가 노트 2곳에 있습니다");
     expect(trashTask).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "휴지통으로 옮기기" }));
@@ -767,7 +767,8 @@ describe("<TaskList />", () => {
     expect(within(row).getByText("#12")).toBeTruthy();
     expect(within(row).getByText("버그")).toBeTruthy();
     expect(within(row).getByText("막힘")).toBeTruthy();
-    expect(within(row).getByLabelText("하위 태스크 2개 중 1개 닫힘").textContent).toBe("하위 1/2");
+    expect(within(row).getByText("하위 태스크 2개 중 1개 닫힘")).toBeTruthy();
+    expect(within(row).getByText("하위 1/2")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /닫힘/, expanded: false }));
     const closed = screen.getByRole("list", { name: "닫힘" });
@@ -879,7 +880,8 @@ describe("<TaskList />", () => {
     ];
     render(<TaskList />);
 
-    expect(screen.getByLabelText("완료 조건 2개 중 1개 체크").textContent).toBe("완료 조건 1/2");
+    expect(screen.getByText("완료 조건 2개 중 1개 체크")).toBeTruthy();
+    expect(screen.getByText("완료 조건 1/2")).toBeTruthy();
     expect(screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"))).toEqual(["장보기", "로그인 고치기"]);
     expect(screen.getByRole("button", { name: "전체 2" })).toBeTruthy();
     expect(screen.getByText(/^2개 남음/)).toBeTruthy();

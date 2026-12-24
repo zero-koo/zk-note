@@ -143,14 +143,17 @@ export function CalendarMonth(): ReactElement {
         onKeyDown={onKeyDown}
         className="flex flex-col overflow-hidden rounded-xl border titles:flex-1"
       >
+        {/* biome-ignore lint/a11y/useFocusableInteractive: a day's button takes the focus, as ARIA lets what is in a grid's cell do. */}
         <div role="row" className="grid grid-cols-7 border-b bg-sidebar">
           {WEEKDAYS.map((w) => (
+            // biome-ignore lint/a11y/useFocusableInteractive: there is nothing to do on a weekday's name.
             <div key={w} role="columnheader" className="py-[6px] text-center text-[12px] font-semibold text-muted">
               {w}
             </div>
           ))}
         </div>
         {Array.from({ length: grid.length / 7 }, (_, week) => (
+          // biome-ignore lint/a11y/useFocusableInteractive: a day's button takes the focus.
           <div
             key={week}
             role="row"
@@ -218,6 +221,7 @@ function DayCell({
         : "text-subtle";
 
   return (
+    // biome-ignore lint/a11y/useFocusableInteractive: its button takes the focus.
     <div role="gridcell" aria-selected={selected} className="grid min-w-0 border-r last:border-r-0">
       <button
         type="button"

@@ -29,12 +29,15 @@ const slashRange = (editor: Editor) => {
 
 describe("matchSlashItems", () => {
   it("lists every block in DESIGN.md's order when nothing is typed", () => {
-    expect(names("")).toEqual(["태스크", "단순 체크박스", "데일리 노트 링크", "노트 링크", "코드블록", "표", "이미지·파일"]);
+    expect(names("")).toEqual(["태스크", "체크박스", "데일리 노트 링크", "노트 링크", "코드블록", "표", "이미지·파일"]);
   });
 
   it("finds a block by part of its name, an English alias, or its initial consonants", () => {
     expect(names("태")).toEqual(["태스크"]);
     expect(names("todo")).toEqual(["태스크"]);
+    expect(names("할 일")).toEqual(["태스크"]);
+    expect(names("체크박스")).toEqual(["체크박스"]);
+    expect(names("checkbox")).toEqual(["체크박스"]);
     expect(names("CODE")).toEqual(["코드블록"]);
     expect(names("ㅋㄷ")).toEqual(["코드블록"]);
     expect(names("탯")).toEqual(["태스크"]);

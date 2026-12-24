@@ -12,8 +12,8 @@ import { ask, body, makeNote, noteId, onAnotherDevice, openNewNote, saveElsewher
 import { chooseLogout, signIn, unsentDialog } from "./sign-in";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
-const tree = (page: Page) => page.getByRole("tree");
-const row = (page: Page, name: string) => tree(page).getByRole("treeitem", { name });
+const tree = (page: Page) => page.getByRole("list", { name: "노트와 폴더" });
+const row = (page: Page, name: string) => tree(page).getByRole("listitem").filter({ hasText: name });
 const checkboxes = (page: Page) => body(page).locator("li[data-task-id]");
 const toCheck = (page: Page) => page.getByRole("list", { name: "확인할 것" });
 const openToCheck = (page: Page) => page.getByRole("button", { name: /^확인할 것/ }).click();
@@ -249,7 +249,7 @@ test("폴더로 옮기고 휴지통에 넣고 복원하는 것이 껐다 켜도 
   }
   await ask(page, "mutation", "notes:trash", { noteId: ids["되살릴 것"] });
   await expect(row(page, "버릴 것")).toBeVisible();
-  await expect(page.getByLabel("휴지통의 노트 1개")).toBeVisible();
+  await expect(page.getByRole("link", { name: "휴지통의 노트 1개" })).toBeVisible();
   await untilKept(page, "notes:trashed", "되살릴 것");
   await cut(page, network);
 
@@ -260,7 +260,7 @@ test("폴더로 옮기고 휴지통에 넣고 복원하는 것이 껐다 켜도 
   await page.getByRole("button", { name: "되살릴 것 복원" }).click();
 
   const check = async () => {
-    await expect(row(page, "업무").getByRole("treeitem", { name: "옮길 것" })).toBeVisible();
+    await expect(row(page, "업무").getByRole("link", { name: "옮길 것" })).toBeVisible();
     await expect(row(page, "버릴 것")).toHaveCount(0);
     await expect(row(page, "되살릴 것")).toBeVisible();
     await expect(page.getByRole("list", { name: "휴지통" }).getByRole("link")).toHaveText(["버릴 것"]);

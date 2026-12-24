@@ -11,6 +11,7 @@ import { CRITERIA_LIMIT } from "../../../convex/limits";
 import { useOutboxLock } from "~/lib/connection";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
+import { SaidAs } from "../layout/SaidAs";
 import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import {
   DropdownMenu,
@@ -32,7 +33,16 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
   const met = criteria.filter(({ done }) => done).length;
 
   return (
-    <Section title="완료 조건" count={criteria.length > 0 ? `${met}/${criteria.length}` : undefined}>
+    <Section
+      title="완료 조건"
+      count={
+        criteria.length > 0 ? (
+          <SaidAs label={`${criteria.length}개 중 ${met}개 체크`}>
+            {met}/{criteria.length}
+          </SaidAs>
+        ) : undefined
+      }
+    >
       {criteria.length > 0 && (
         <>
           <ProgressBar label={`완료 조건 ${criteria.length}개 중 ${met}개 체크`} done={met} total={criteria.length} />

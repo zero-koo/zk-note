@@ -147,7 +147,7 @@ describe("AppShell", () => {
     shell();
 
     const nav = screen.getByRole("navigation", { name: "주요 화면" });
-    expect(within(nav).getByLabelText("남은 태스크 3개")).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: /남은 태스크 3개$/ })).toBeTruthy();
   });
 
   it.each([

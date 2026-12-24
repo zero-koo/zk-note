@@ -13,6 +13,7 @@ import { useQuery } from "~/lib/query-cache";
 import { isLocalId } from "~/lib/drafts/names";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
+import { SaidAs } from "../layout/SaidAs";
 import { BUTTON, DANGER_BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { noteName } from "../notes/note-name";
 import { ProjectName } from "../projects/ProjectIcon";
@@ -286,8 +287,8 @@ export function TaskRow({
         <AlertDialogContent>
           <AlertDialogTitle>이 태스크를 휴지통으로 옮길까요?</AlertDialogTitle>
           <AlertDialogDescription>
-            {confirming?.notes ? `노트 ${confirming.notes}곳에` : "노트에"} 이 태스크의 체크박스가 있습니다. 그 체크박스는
-            삭제된 태스크로 흐리게 보이고, 휴지통에서 복원하면 돌아옵니다. 30일 뒤에는 완전히 지워집니다.
+            이 태스크가 {confirming?.notes ? `노트 ${confirming.notes}곳에` : "노트에"} 있습니다. 노트에서는 삭제된 태스크로
+            흐리게 보이고, 휴지통에서 복원하면 돌아옵니다. 30일 뒤에는 완전히 지워집니다.
           </AlertDialogDescription>
           <div className="mt-[20px] flex justify-end gap-[8px]">
             <AlertDialogClose className={BUTTON}>취소</AlertDialogClose>
@@ -342,20 +343,20 @@ function RowMarkers({
         </span>
       )}
       {criteria.length > 0 && (
-        <span
-          aria-label={`완료 조건 ${criteria.length}개 중 ${met}개 체크`}
+        <SaidAs
+          label={`완료 조건 ${criteria.length}개 중 ${met}개 체크`}
           className="shrink-0 text-[12px] tabular-nums text-subtle"
         >
           완료 조건 {met}/{criteria.length}
-        </span>
+        </SaidAs>
       )}
       {progress && (
-        <span
-          aria-label={`하위 태스크 ${progress.total}개 중 ${progress.closed}개 닫힘`}
+        <SaidAs
+          label={`하위 태스크 ${progress.total}개 중 ${progress.closed}개 닫힘`}
           className="shrink-0 text-[12px] tabular-nums text-subtle"
         >
           하위 {progress.closed}/{progress.total}
-        </span>
+        </SaidAs>
       )}
       {task.status === "canceled" && (
         <span className="shrink-0 rounded-sm bg-code-bg px-[6px] text-[12px] text-muted">

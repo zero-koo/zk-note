@@ -225,7 +225,7 @@ test("다른 메뉴와 함께 뜨지 않고, 태스크 제목에는 뜨지 않�
   await expect(body(page).locator("li[data-task-id]")).toHaveCount(1);
   await pickBack(page, 2);
   await expect(menu(page)).toBeVisible();
-  await body(page).getByRole("checkbox", { name: "단순 체크박스 여권" }).click({ button: "right" });
+  await body(page).getByRole("checkbox", { name: "체크박스 여권" }).click({ button: "right" });
   await expect(page.getByRole("menu")).toBeVisible();
   await expect(menu(page)).toHaveCount(0);
   await page.keyboard.press("Escape");

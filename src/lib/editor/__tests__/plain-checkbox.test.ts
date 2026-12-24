@@ -1,4 +1,4 @@
-/** 단순 체크박스 (ADR-0032) on the real extension set: typed, split, copied, exported, and turned into a 태스크's and back. */
+/** 체크박스 (ADR-0032) on the real extension set: typed, split, copied, exported, and turned into a 태스크's and back. */
 import { afterEach, describe, it, expect } from "vitest";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { noteExtensions, storedDoc } from "../extensions";
@@ -45,7 +45,7 @@ function posOf(editor: Editor, type: string, text: string): number {
   return found;
 }
 
-/** The document in short: `( )` and `(x)` a 단순 체크박스, `[ ]` a 태스크's, `-` a bullet, what is under one indented. */
+/** The document in short: `( )` and `(x)` a 체크박스, `[ ]` a 태스크's, `-` a bullet, what is under one indented. */
 function outline(editor: Editor): string[] {
   const lines: string[] = [];
   const walk = (node: JSONContent, depth: number) => {
@@ -118,8 +118,8 @@ describe("making one", () => {
   });
 
   it("comes from the slash menu, joining the list above", () => {
-    const editor = open(`${ul(plain("여권", true))}<p>/단순</p>`);
-    caretAfter(editor, "/단순");
+    const editor = open(`${ul(plain("여권", true))}<p>/체크</p>`);
+    caretAfter(editor, "/체크");
     const { $from } = editor.state.selection;
     insertSimpleBlock(editor, { from: $from.start(), to: $from.pos }, "plainCheckbox");
     type(editor, "충전기");

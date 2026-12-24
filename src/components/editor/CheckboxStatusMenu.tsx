@@ -78,7 +78,7 @@ export function CheckboxStatusMenu({
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => toPlain(target)} {...toPlainLock}>
                 <Icon name="circle" className="text-muted" />
-                단순 체크박스로 바꾸기
+                체크박스로 바꾸기
                 {toPlainLock["data-locked"] === "offline" && <span className="ml-auto text-[12px]">연결되면</span>}
               </DropdownMenuItem>
             </>

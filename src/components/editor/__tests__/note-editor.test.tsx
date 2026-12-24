@@ -1353,7 +1353,7 @@ describe("슬래시 메뉴", () => {
     const { menu } = await slash();
     expect(optionNames(menu)).toEqual([
       "태스크[ ]",
-      "단순 체크박스( )",
+      "체크박스( )",
       "데일리 노트 링크",
       "노트 링크[[",
       "코드블록```",
@@ -2542,7 +2542,7 @@ describe("태스크 상태 (issue #69)", () => {
   });
 });
 
-describe("단순 체크박스 (ADR-0032)", () => {
+describe("체크박스 (ADR-0032)", () => {
   const packing = (...items: [string, boolean][]): Served => {
     const listItem = ([text, checked]: [string, boolean]) => ({
       type: "listItem",
@@ -2588,7 +2588,7 @@ describe("단순 체크박스 (ADR-0032)", () => {
     const root = await screen.findByLabelText("노트 본문");
     await act(() => vi.advanceTimersByTimeAsync(0));
     fireEvent.contextMenu(root.querySelector('li[data-task-id="abc123"] > label')!);
-    fireEvent.click(await screen.findByRole("menuitem", { name: /단순 체크박스로 바꾸기/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^체크박스로 바꾸기/ }));
     await act(() => vi.advanceTimersByTimeAsync(0));
   }
 
@@ -2596,8 +2596,8 @@ describe("단순 체크박스 (ADR-0032)", () => {
     serve(packing(["여권", true], ["충전기", false]));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
-    expect((await box("단순 체크박스 여권")).checked).toBe(true);
-    fireEvent.click(await box("단순 체크박스 충전기"));
+    expect((await box("체크박스 여권")).checked).toBe(true);
+    fireEvent.click(await box("체크박스 충전기"));
     await act(() => vi.advanceTimersByTimeAsync(1000));
 
     expect(savedContent()?.trimEnd()).toBe("- [x] 여권\n- [x] 충전기");
@@ -2610,16 +2610,16 @@ describe("단순 체크박스 (ADR-0032)", () => {
     serve({ ...served, note: { ...served.note, deletedAt: Date.now() } });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
-    fireEvent.click(await box("단순 체크박스 여권"));
+    fireEvent.click(await box("체크박스 여권"));
 
-    expect((await box("단순 체크박스 여권")).checked).toBe(false);
+    expect((await box("체크박스 여권")).checked).toBe(false);
   });
 
   it("becomes a 태스크 from its menu", async () => {
     serve(packing(["여권", false], ["환전", true]));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
-    fireEvent.contextMenu(label(await box("단순 체크박스 환전")));
+    fireEvent.contextMenu(label(await box("체크박스 환전")));
     fireEvent.click(await screen.findByRole("menuitem", { name: "태스크로 바꾸기" }));
     await act(() => vi.advanceTimersByTimeAsync(1000));
 
@@ -2647,7 +2647,7 @@ describe("단순 체크박스 (ADR-0032)", () => {
     expect(dialog.textContent).toContain("이 줄에 남는 것: 제목, 체크");
     expect(dialog.textContent).toContain("하위 태스크 2개는 태스크로 남습니다.");
     expect(dialog.textContent).toContain("휴지통으로 가는 것: 번호 #12, 기한, 댓글 3개, 완료 조건 2개");
-    expect(dialog.textContent).toContain("체크박스는 삭제된 태스크로");
+    expect(dialog.textContent).toContain("다른 곳에서는 이 태스크가 삭제된 태스크로");
     fireEvent.click(screen.getByRole("button", { name: "취소" }));
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(trashTask).not.toHaveBeenCalled();
@@ -2659,7 +2659,7 @@ describe("단순 체크박스 (ADR-0032)", () => {
     serveTask({ parentDetail });
     await chooseToPlain();
 
-    expect((await screen.findByRole("alertdialog")).textContent).toContain("체크박스는 삭제된 태스크로");
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("다른 곳에서는 이 태스크가 삭제된 태스크로");
     expect(trashTask).not.toHaveBeenCalled();
   });
 
@@ -2683,7 +2683,7 @@ describe("단순 체크박스 (ADR-0032)", () => {
     drafts.outbox.changeBody(NOTE_ID, "여행", JSON.stringify(old), { version: 1, saveKey: "old" });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
-    expect((await box("단순 체크박스 여권")).checked).toBe(true);
+    expect((await box("체크박스 여권")).checked).toBe(true);
     const editor = await editorInstance();
     act(() => void editor.commands.insertContentAt(editor.state.doc.content.size - 1, "!"));
     await act(() => vi.advanceTimersByTimeAsync(1000));
@@ -2705,14 +2705,14 @@ describe("단순 체크박스 (ADR-0032)", () => {
     createTask.mockReturnValue(new Promise(() => {}));
     serve(packing(["여권", false]));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
-    fireEvent.contextMenu(label(await box("단순 체크박스 여권")));
+    fireEvent.contextMenu(label(await box("체크박스 여권")));
     fireEvent.click(await screen.findByRole("menuitem", { name: "태스크로 바꾸기" }));
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(createTask).toHaveBeenCalledOnce();
 
-    fireEvent.contextMenu(label(await box("Task item checkbox for 여권")));
+    fireEvent.contextMenu(label(await box("태스크 여권")));
 
-    const item = await screen.findByRole("menuitem", { name: /단순 체크박스로 바꾸기/ });
+    const item = await screen.findByRole("menuitem", { name: /^체크박스로 바꾸기/ });
     expect(item.getAttribute("aria-disabled")).toBe("true");
   });
 });
@@ -3539,7 +3539,7 @@ describe("제목 아래 메타 줄", () => {
     serve(served, { tasks: { abc123: { title: "장보기", status: "done" }, d2: { title: "빨래", status: "in_progress" } } });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await editorInstance();
-    expect(meta()).toBe("데일리 노트태스크 1/2 완료수정 09:05");
+    expect(meta()).toBe("데일리 노트태스크 1/2 완료태스크 2개 중 1개 완료수정 09:05");
   });
 
   it.each([

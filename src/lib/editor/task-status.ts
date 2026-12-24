@@ -1,7 +1,7 @@
 /**
  * Marks the checkboxes whose 태스크 is in a status a tick cannot say (issue
  * #46, ADR-0018) or in the 휴지통 (ADR-0017), so a 노트 draws them in the
- * looks of DESIGN.md 「체크박스」. A checkbox holds only closed or not
+ * looks of DESIGN.md 「태스크의 체크박스」. A checkbox holds only closed or not
  * (ADR-0012), so 초안 · 진행 중 · 리뷰 중 · 안 하기로 함 are drawn over it,
  * never stored: the screen feeds in each 태스크's status (`showTaskStates`).
  *
@@ -17,7 +17,7 @@
  * click or long press on the box asks for the status menu. Both go through
  * `setCheckboxStatus`, which tells the screen (`storage.taskStatus`) to
  * change the 태스크; the look follows from the 태스크 like any other change.
- * A 단순 체크박스 has no status, but its menu is asked for in the same way.
+ * A 체크박스 has no status, but its menu is asked for in the same way.
  */
 
 import { Extension, type Editor } from "@tiptap/core";
@@ -306,7 +306,7 @@ interface PressedCheckbox {
   pos: number;
 }
 
-/** The checkbox (the `li > label` of a 태스크 or a 단순 체크박스) an event landed on, and its item. */
+/** The checkbox (the `li > label` of a 태스크 or a 체크박스) an event landed on, and its item. */
 export function checkboxAt(view: EditorView, target: EventTarget | null): PressedCheckbox | null {
   if (!(target instanceof Element)) return null;
   const label = target.closest("label");

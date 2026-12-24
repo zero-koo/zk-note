@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { isClosed } from "../../../convex/taskStatus";
+import { SaidAs } from "~/components/layout/SaidAs";
 import { useConnection } from "~/lib/connection";
 import { localDate } from "~/lib/local-date";
 import { useQuery } from "~/lib/query-cache";
@@ -14,13 +15,14 @@ export function NoteMeta({ note }: { note: Doc<"notes"> }): ReactElement {
   const { isOffline } = useConnection();
   // Its place alone until all of it is known: the count would push the time aside.
   if (tasks === undefined && !isOffline) return <div className="mt-[6px] h-[20px]" />;
+  const closed = tasks?.filter((task) => isClosed(task.status)).length;
   return (
     <p className="mt-[6px] flex flex-wrap items-center gap-x-[12px] gap-y-[4px] text-[13px] leading-normal text-muted tabular-nums">
       {note.isDailyNote && <span className="rounded-sm bg-code-bg px-[8px] py-px text-[12px]">데일리 노트</span>}
       {tasks != null && tasks.length > 0 && (
-        <span>
-          태스크 {tasks.filter((task) => isClosed(task.status)).length}/{tasks.length} 완료
-        </span>
+        <SaidAs label={`태스크 ${tasks.length}개 중 ${closed}개 완료`}>
+          태스크 {closed}/{tasks.length} 완료
+        </SaidAs>
       )}
       <time dateTime={new Date(note.updatedAt).toISOString()} title={absoluteTime(note.updatedAt)}>
         수정 {editedLabel(note.updatedAt, Date.now())}

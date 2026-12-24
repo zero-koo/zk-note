@@ -9,7 +9,8 @@ import { signIn } from "./sign-in";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
-const inTree = (page: Page, name: string) => page.getByRole("tree").getByRole("link", { name, exact: true });
+const inTree = (page: Page, name: string) =>
+  page.getByRole("list", { name: "노트와 폴더" }).getByRole("link", { name, exact: true });
 const today = (page: Page) => page.getByRole("link", { name: "오늘", exact: true });
 /** How far down the 노트 is scrolled. */
 const scrolled = (page: Page) =>

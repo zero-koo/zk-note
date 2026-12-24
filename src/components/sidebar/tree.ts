@@ -82,11 +82,17 @@ export function moveTargets(tree: Tree, moving?: Id<"folders">): MoveTarget[] {
  * `moveTargets`. `undefined` target means root.
  */
 export function canMoveFolder(folders: TreeFolder[], moving: Id<"folders">, target: Id<"folders"> | undefined): boolean {
+  return target === undefined || !pathTo(folders, target).includes(moving);
+}
+
+/** A 폴더 and every 폴더 it is in, itself first. */
+export function pathTo(folders: TreeFolder[], id: Id<"folders">): Id<"folders">[] {
   const parentOf = new Map(folders.map((f) => [f._id, f.parentId]));
-  let cursor = target;
-  for (let hops = 0; cursor !== undefined && hops <= folders.length; hops++) {
-    if (cursor === moving) return false;
+  const path: Id<"folders">[] = [];
+  let cursor: Id<"folders"> | undefined = id;
+  while (cursor !== undefined && !path.includes(cursor)) {
+    path.push(cursor);
     cursor = parentOf.get(cursor);
   }
-  return true;
+  return path;
 }
