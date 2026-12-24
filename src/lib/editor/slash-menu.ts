@@ -7,6 +7,7 @@
  */
 
 import { Extension, type Editor, type Range } from "@tiptap/core";
+import type { ResolvedPos } from "@tiptap/pm/model";
 import { PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { joinLists, makePlainCheckbox } from "./plain-checkbox";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
@@ -89,8 +90,12 @@ export function slashAllowed(state: EditorState, range: Range): boolean {
   const line = $from.parent;
   if (line.type.spec.code) return false;
   if (range.from !== $from.start() || range.to !== $from.end()) return false;
-  const holder = $from.node(-1);
-  return !(holder.type.name === "taskItem" && $from.index(-1) === 0);
+  return !isTaskTitle($from);
+}
+
+/** Whether `$pos` is in a checkbox's own line, which is the 태스크's title. */
+export function isTaskTitle($pos: ResolvedPos): boolean {
+  return $pos.depth > 0 && $pos.node(-1).type.name === "taskItem" && $pos.index(-1) === 0;
 }
 
 export interface SlashMenuOptions {

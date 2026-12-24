@@ -20,7 +20,7 @@
  */
 import { useEffect, useRef, useState, type DragEvent, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -39,9 +39,8 @@ import { SaidAs } from "~/components/layout/SaidAs";
 import { COUNT, FOCUS_RING, ICON_BUTTON_SM, ROW, ROW_MENU_TRIGGER, ROW_SELECTED } from "~/components/layout/ui";
 import { NoteExportNotice } from "~/components/editor/NoteExportNotice";
 import { useDrafts } from "~/components/drafts/DraftsProvider";
-import { useNewIds } from "~/components/drafts/new-ids";
+import { useIdToOpen, useNewIds } from "~/components/drafts/new-ids";
 import { useNoteExport } from "~/components/editor/use-note-export";
-import { useOpenNewNote } from "~/components/notes/use-open-new-note";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { EditLock, useEditLock, useOutboxLock } from "~/lib/connection";
 import type { Place } from "~/lib/drafts/edits";
@@ -81,9 +80,10 @@ export function Sidebar(): ReactElement {
   const { outbox } = useDrafts();
   const { trash } = useNoteTrash();
   const { idOf, keyOf } = useNewIds();
-  const openNewNote = useOpenNewNote();
+  const idToOpen = useIdToOpen();
   const trashed = useQuery(api.notes.trashed, {});
   const noteExport = useNoteExport();
+  const navigate = useNavigate();
   const { noteId: activeNoteId } = useParams({ strict: false }) as {
     noteId?: string;
   };
@@ -141,7 +141,8 @@ export function Sidebar(): ReactElement {
   const onNewNote = async (folderId?: Id<"folders">) => {
     const madeId = outbox.makeNote(NEW_NOTE_TITLE, folderId ?? null);
     expand(folderId);
-    await openNewNote(madeId);
+    const noteId = await idToOpen(madeId);
+    await navigate({ to: "/notes/$noteId", params: { noteId }, state: { isNewNote: true } });
   };
 
   const onNewFolder = async (parentId?: Id<"folders">) => {

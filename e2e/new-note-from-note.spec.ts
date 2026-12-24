@@ -123,6 +123,10 @@ test("되돌리면 링크만 풀리고, 쓰던 글과 만든 노트는 남는다
   await expect(maker(page)).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(links(page)).toHaveCount(1);
+  await page.keyboard.type(" 에서");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(body(page)).toHaveText("참고 장소 후보");
+  await expect(links(page)).toHaveCount(1);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(body(page)).toHaveText("참고 [[장소 후보");
   await expect(links(page)).toHaveCount(0);
@@ -130,4 +134,30 @@ test("되돌리면 링크만 풀리고, 쓰던 글과 만든 노트는 남는다
   await expect(links(page)).toHaveText("장소 후보");
   await allSent(page);
   expect((await titles(page)).filter((name) => name === "장소 후보")).toHaveLength(1);
+});
+
+test("막 만들어 아직 보내지 못한 노트도 같은 이름이면 먼저 나온다", async ({ page, network }) => {
+  await network.cutBackend();
+  await expect(page.getByText("서버와 연결이 끊겼습니다.")).toBeVisible();
+  await page.keyboard.type("[[장소");
+  await expect(maker(page)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(" 그리고 [[장소");
+  await expect(options(page)).toHaveText(["장소", "새 노트 만들기 장소"]);
+});
+
+test("코드블록에서는 목록이 뜨지 않고, 태스크 제목에서는 새 노트를 만들지 않는다", async ({ page }) => {
+  await page.keyboard.type("``` ");
+  await page.keyboard.type("m = [[1, 2,");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("3]]");
+  await expect(body(page).locator("pre")).toContainText("m = [[1, 2,");
+  await expect(body(page).locator("pre")).toContainText("3]]");
+  await expect(links(page)).toHaveCount(0);
+
+  await openNewNote(page);
+  await body(page).click();
+  await page.keyboard.type("[ ] [[없는 이름");
+  await expect(page.getByText("일치하는 노트가 없습니다")).toBeVisible();
+  await expect(options(page)).toHaveCount(0);
 });

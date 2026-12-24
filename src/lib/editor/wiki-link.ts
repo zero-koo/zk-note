@@ -102,6 +102,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
         editor: this.editor,
         char: "[[",
         findSuggestionMatch: ({ $position }) => findLinkQuery($position),
+        allow: ({ state, range }) => !state.doc.resolve(range.from).parent.type.spec.code,
         render: this.options.picker,
         command: ({ editor, range, props }) => insertLink(editor, range, props),
       }),
@@ -140,15 +141,16 @@ export function findLinkQuery($position: {
   return { range: { from, to: $position.pos }, query: match[1], text: match[0] };
 }
 
-/** Replace the typed `[[query` with a link to `note`. Undoing it brings back what was typed. */
+/**
+ * Replace the typed `[[query` with a link to `note`. It is a step of its own to
+ * undo: that brings back what was typed, and takes nothing written after it.
+ */
 export function insertLink(editor: Editor, range: { from: number; to: number }, note: LinkCandidate): void {
   const attrs: WikiLinkAttrs = { target: linkName(note.title), noteId: note._id };
-  editor
-    .chain()
-    .focus()
-    .command(({ tr }) => closeHistory(tr) === tr)
-    .insertContentAt(range, { type: "wikiLink", attrs })
-    .run();
+  const endStep = () => editor.view.dispatch(closeHistory(editor.state.tr));
+  endStep();
+  editor.chain().focus().insertContentAt(range, { type: "wikiLink", attrs }).run();
+  endStep();
 }
 
 /** Every linked 노트 id in a document, without repeats, in document order. */

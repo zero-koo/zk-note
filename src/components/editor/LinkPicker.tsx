@@ -1,7 +1,8 @@
 /**
  * The list that opens when `[[` is typed: the 소유자's 노트, matched by
- * title, to link to, and last a new one by the name typed. The suggestion plugin tells this component what is
- * typed and where; this component owns the list and the keys that move in it.
+ * title, to link to, and last a new one by the name typed. The suggestion
+ * plugin tells this component what is typed and where; this component owns the
+ * list and the keys that move in it.
  */
 
 import { useDrafts } from "../drafts/DraftsProvider";
@@ -9,6 +10,7 @@ import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactElement } from "react";
 import { api } from "../../../convex/_generated/api";
 import { LINK_PICKER_LIMIT } from "../../../convex/limits";
+import { isTaskTitle } from "~/lib/editor/slash-menu";
 import type { LinkCandidate } from "~/lib/editor/wiki-link";
 import { useConnection } from "~/lib/connection";
 import { useQuery, useSearchQuery } from "~/lib/query-cache";
@@ -22,6 +24,8 @@ interface PickerSession {
   /** Where the typed text is, wherever its line has moved to. Null while it is not drawn. */
   rect: () => DOMRect | null;
   choose: (note: LinkCandidate) => void;
+  /** A 태스크's title keeps only the link's text (ADR-0012), which would leave a new 노트 with nothing pointing at it. */
+  canMakeNote: boolean;
 }
 
 export const createLinkPicker = () =>
@@ -29,26 +33,37 @@ export const createLinkPicker = () =>
     query: props.query,
     rect: () => props.clientRect?.() ?? null,
     choose: (note) => props.command(note),
+    canMakeNote: !isTaskTitle(props.editor.state.doc.resolve(props.range.from)),
   }));
 
 export type LinkPickerBridge = ReturnType<typeof createLinkPicker>;
 
-/** 노트 titled just as typed come first. */
-const exactFirst = (notes: LinkCandidate[], title: string) => [
-  ...notes.filter((note) => note.title === title),
-  ...notes.filter((note) => note.title !== title),
-];
-
-/** The 노트 whose title matches. Out of the server's reach, those of the tree this device kept. */
+/**
+ * The 노트 whose title matches, those titled just as typed first. The lists this
+ * device keeps add what the server's few best matches leave out: an exact title
+ * further down, and what was made or renamed here and is not sent yet. Out of
+ * the server's reach they are all there is.
+ */
 function useCandidates(query: string | null): LinkCandidate[] | undefined {
   const { isOffline } = useConnection();
   const found = useSearchQuery(api.notes.searchTitles, query);
-  const tree = useQuery(api.tree.get, isOffline && query !== null ? {} : "skip");
+  const args = query === null ? "skip" : {};
+  const tree = useQuery(api.tree.get, args);
+  const days = useQuery(api.dailyNotes.list, args);
+  if (!found && !(isOffline && tree)) return undefined;
+
   const title = query?.trim() ?? "";
-  if (found) return exactFirst(found, title);
-  const isMatch = (note: LinkCandidate) => note.title.toLowerCase().includes(title.toLowerCase());
-  return tree && exactFirst(tree.notes.filter(isMatch), title).slice(0, LINK_PICKER_LIMIT);
+  const kept: LinkCandidate[] = [...(tree?.notes ?? []), ...(days ?? []).map(({ _id, date }) => ({ _id, title: date }))];
+  const current = new Map(kept.map((note) => [note._id, note]));
+  const matching = found
+    ? found.map((note) => current.get(note._id) ?? note)
+    : kept.filter((note) => note.title.toLowerCase().includes(title.toLowerCase()));
+  const exact = title === "" ? [] : [...kept, ...matching].filter((note) => note.title === title);
+  return [...new Map([...exact, ...matching].map((note) => [note._id, note])).values()].slice(0, LINK_PICKER_LIMIT);
 }
+
+/** A 노트 there is, or one to make by the name typed. */
+type Choice = { kind: "note"; note: LinkCandidate } | { kind: "new"; title: string };
 
 const optionLook = (isActive: boolean) =>
   `block w-full truncate px-3 py-1.5 pointer-coarse:min-h-[44px] text-left ${isActive ? "bg-accent-subtle" : "hover:bg-hover"}`;
@@ -62,22 +77,26 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
   const { isOffline } = useConnection();
   // A new 노트 is offered once it is known what there is already.
   const isLooking = results === undefined && !isOffline;
-  const newTitle = isLooking ? "" : (session?.query.trim() ?? "");
-  const count = (results?.length ?? 0) + (newTitle ? 1 : 0);
+  const newTitle = isLooking || !session?.canMakeNote ? "" : session.query.trim();
+  const choices: Choice[] = (results ?? []).map((note) => ({ kind: "note", note }));
+  if (newTitle) choices.push({ kind: "new", title: newTitle });
 
-  useEffect(() => setActive(0), [session?.query]);
+  // Also when the list changes under the same query: the same place would be another choice.
+  const listed = choices.map((choice) => (choice.kind === "note" ? keyOf(choice.note._id) : "new")).join();
+  useEffect(() => setActive(0), [session?.query, listed]);
 
-  const choose = (index: number) => {
-    const note = results?.[index] ?? { _id: outbox.makeNote(newTitle, null), title: newTitle };
-    session?.choose(note);
+  const choose = (choice: Choice | undefined) => {
+    if (choice?.kind === "note") session?.choose(choice.note);
+    if (choice?.kind === "new") session?.choose({ _id: outbox.makeNote(choice.title, null), title: choice.title });
   };
 
-  const latest = useRef({ isLooking, count, active, choose });
-  latest.current = { isLooking, count, active, choose };
+  const latest = useRef({ isLooking, choices, active, choose });
+  latest.current = { isLooking, choices, active, choose };
 
   useEffect(() => {
     bridge.handleKeys((event) => {
-      const { isLooking, count, active, choose } = latest.current;
+      const { isLooking, choices, active, choose } = latest.current;
+      const count = choices.length;
       const isChoosing = event.key === "Enter" || event.key === "Tab";
       // Pressed before the list has come, it would break the line off in the middle of the name.
       if (isLooking) return isChoosing;
@@ -90,7 +109,7 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
         setActive((active - 1 + count) % count);
         return true;
       }
-      if (isChoosing) choose(active);
+      if (isChoosing) choose(choices[active]);
       return isChoosing;
     });
     return () => bridge.handleKeys(null);
@@ -99,13 +118,13 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
   const rect = session?.rect();
   if (!session || !rect) return null;
 
-  const option = (index: number) => ({
+  const option = (choice: Choice, index: number) => ({
     type: "button" as const,
     role: "option",
     "aria-selected": index === active,
     // Keep focus in the editor so the command lands at the caret.
     onMouseDown: (e: MouseEvent) => e.preventDefault(),
-    onClick: () => choose(index),
+    onClick: () => choose(choice),
   });
 
   return (
@@ -125,16 +144,17 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
           ) : (
             results.length === 0 && <p className="px-3 py-2 text-muted">일치하는 노트가 없습니다</p>
           )}
-          {results?.map((note, i) => (
-            <button key={keyOf(note._id)} {...option(i)} className={optionLook(i === active)}>
-              {note.title || "제목 없음"}
-            </button>
-          ))}
-          {newTitle && (
-            <button {...option(count - 1)} className={`${optionLook(count - 1 === active)} border-t`}>
-              <Icon name="plus" size={14} className="mr-2 inline-block align-[-2px] text-muted" />새 노트 만들기{" "}
-              <span className="text-muted">{newTitle}</span>
-            </button>
+          {choices.map((choice, i) =>
+            choice.kind === "note" ? (
+              <button key={keyOf(choice.note._id)} {...option(choice, i)} className={optionLook(i === active)}>
+                {choice.note.title || "제목 없음"}
+              </button>
+            ) : (
+              <button key="new" {...option(choice, i)} className={`${optionLook(i === active)} border-t`}>
+                <Icon name="plus" size={14} className="mr-2 inline-block align-[-2px] text-muted" />새 노트 만들기{" "}
+                <span className="text-muted">{choice.title}</span>
+              </button>
+            ),
           )}
         </div>
       </PopoverContent>

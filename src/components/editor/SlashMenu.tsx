@@ -24,7 +24,7 @@ import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "~
 import { useQuery, useSearchQuery } from "~/lib/query-cache";
 import { Icon, type IconName } from "../layout/icons";
 import { useOpenDaily } from "../notes/use-open-daily";
-import { useOpenNewNote } from "../notes/use-open-new-note";
+import { useNavigate } from "@tanstack/react-router";
 import { createSuggestionBridge } from "./suggestion-bridge";
 
 interface SlashSession {
@@ -70,7 +70,7 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
   // The editor the 태스크 picker puts its checkbox into, at the cursor.
   const [taskEditor, setTaskEditor] = useState<Editor | null>(null);
   const openDaily = useOpenDaily();
-  const openNewNote = useOpenNewNote();
+  const navigate = useNavigate();
   const { outbox } = useDrafts();
   const filePicker = useRef<HTMLInputElement>(null);
   // The editor the file picker's files go into, at the cursor.
@@ -107,7 +107,8 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
       case "newNote": {
         const noteId = outbox.makeNote(NEW_NOTE_TITLE, null);
         insertLink(editor, range, { _id: noteId, title: NEW_NOTE_TITLE });
-        void openNewNote(noteId);
+        // Opened by its local id: waiting for the real one would leave what is typed next in this 노트.
+        void navigate({ to: "/notes/$noteId", params: { noteId }, state: { isNewNote: true } });
         return;
       }
       case "attachment":
