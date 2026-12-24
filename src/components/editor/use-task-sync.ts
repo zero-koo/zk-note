@@ -97,7 +97,7 @@ export function useTaskSync(
             // Read and written back, so it compares with what a 노트 holds.
             detail: task.detail === undefined || !codec ? null : codec.write(codec.read(task.detail)),
             detailVersion: task.detailVersion,
-            deleted: task.deleted,
+            isFrozen: task.deleted || (task.detail !== undefined && codec?.knows(task.detail) === false),
           },
         ]),
       ),
@@ -124,14 +124,17 @@ export function useTaskSync(
     const current = new Map(known);
     for (const [id, task] of known) {
       const unsent = task && unsentDetail(task.id);
-      if (unsent) current.set(id, { ...task, detail: codec.write(codec.read(unsent.doc)) });
+      if (unsent) {
+        const detail = codec.write(codec.read(unsent.doc));
+        current.set(id, { ...task, detail, isFrozen: task.isFrozen || !codec.knows(unsent.doc) });
+      }
       if (task && isLive) lent.current.delete(id);
     }
     // A new 태스크 asks anew for all of them. No later plan will have that
     // answer, so each goes by what this 노트 last saw of it.
     if (closing) {
       for (const [id, { server, status }] of agreed.current) {
-        if (!known.has(id)) current.set(id, { id: id as Id<"tasks">, ...server, status, deleted: false });
+        if (!known.has(id)) current.set(id, { id: id as Id<"tasks">, ...server, status, isFrozen: false });
       }
     }
     const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), current, agreed.current);
@@ -281,9 +284,11 @@ export function useTaskSync(
     // A new 태스크 asks anew for all of them. What the last answer showed stays
     // meanwhile: a detail unfolding above the caret breaks Hangul on Android.
     if (!editor || !answer) return;
+    const codec = detailCodec(editor);
     showTaskStates(editor, {
       statuses: answer.flatMap(({ taskId, task }) => (task ? [[taskId, task.status] as [string, Status]] : [])),
       deleted: answer.flatMap(({ taskId, task }) => (task?.deleted ? [taskId] : [])),
+      unknown: answer.flatMap(({ taskId, task }) => (task?.detail && !codec.knows(task.detail) ? [taskId] : [])),
     });
   }, [editor, answer]);
 
@@ -308,9 +313,9 @@ export function useTaskSync(
     if (!editor) return;
     editor.storage.taskFold.onFold = (taskId, folded) => {
       const task = known.get(taskId);
-      // A 태스크 in the 휴지통 is sent nothing (ADR-0017); the fold stays on this screen.
+      // A frozen 태스크 is sent nothing (ADR-0017); the fold stays on this screen.
       // So does one made before the server accepted the session: a fold is not worth an edit kept for it.
-      if (!task || task.deleted || isLocked || !isConfirmed) return;
+      if (!task || task.isFrozen || isLocked || !isConfirmed) return;
       const server = folds.current.get(taskId)?.server ?? !folded;
       folds.current.set(taskId, { server, doc: folded });
       updateTask({ taskId: task.id, detailFolded: folded }).catch(() => {

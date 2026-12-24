@@ -252,6 +252,26 @@ describe("find_notes and read_note", () => {
     ]);
   });
 
+  it("says a line has a color or 음영, and leaves it on the lines it does not change", async () => {
+    const { tool, noteOf, blocksOf } = await agent();
+    const red = p({ type: "text", text: "빨강", color: "red" });
+    const washed = p({ type: "text", text: "음영", highlight: "yellow" });
+    const note = await noteOf([red, washed, p("끝")]);
+
+    const { lines, version } = await tool("read_note", { note });
+    expect(lines.map(({ formatted }: { formatted?: true }) => formatted)).toEqual([true, true, undefined]);
+
+    await tool("edit_note", {
+      note,
+      version,
+      edits: [
+        { line: 2, text: "음영", to: { text: "새 글" } },
+        { line: 3, text: "끝", to: { text: "새 끝" } },
+      ],
+    });
+    expect(await blocksOf(note)).toEqual([red, p("새 글"), p("새 끝")]);
+  });
+
   it("tells a 단순 체크박스 from a 태스크's and from a bullet, and keeps it when its text is changed", async () => {
     const { tool, noteOf, blocksOf, taskCount } = await agent();
     const plain = (checked: boolean | null, value: string): DocNode => ({ ...li(p(value)), attrs: { checked } });

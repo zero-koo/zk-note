@@ -44,13 +44,16 @@ import { withShownTasks } from "~/lib/editor/task-refs";
 import { focusStart, isOnFirstLine } from "~/lib/editor/first-line";
 import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
-import { parseDoc, withPlainChecks, type DocNode } from "../../../convex/noteDoc";
+import { parseDoc, withDropped, type DocNode } from "../../../convex/noteDoc";
+import { fromStored } from "~/lib/editor/tones";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { AttachmentView } from "./AttachmentView";
 import { EditorBody, useIsFilled, useUnlockOnce } from "./EditorBody";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { SlashMenu, createSlashMenu } from "./SlashMenu";
 import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
+import { SelectionMenu } from "./SelectionMenu";
+import { UnknownNote, canEdit } from "./UnknownBody";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
 import { useOpeningCursor } from "./use-opening-cursor";
 import { useTaskSync } from "./use-task-sync";
@@ -104,11 +107,27 @@ export function NoteEditor({ noteId, arrival = "opened", onOpenNote, below }: No
   // Asked along with them, so the line under the title comes whole (NoteMeta).
   useQuery(api.tasks.forNote, { noteId });
 
+  // Asked again when either is another's, not on every edit made here.
+  const { outbox } = useDrafts();
+  const unsentRun = useOutbox((outbox) => outbox.body(noteId)?.base.saveKey);
+  const unknown = useMemo(
+    () => [outbox.body(noteId)?.doc, body?.doc].flatMap((doc) => (doc ? [parseDoc(doc)] : [])).find((doc) => !canEdit(doc)),
+    [outbox, noteId, unsentRun, body?.doc],
+  );
+
   if (note === undefined || body === undefined) {
     return (
       <Loading>
         <NoteShape />
       </Loading>
+    );
+  }
+  if (unknown) {
+    return (
+      <>
+        <UnknownNote note={note} doc={unknown} />
+        {below}
+      </>
     );
   }
   // Keyed so that moving to another 노트 starts a fresh editor —
@@ -230,7 +249,7 @@ function LoadedNoteEditor({
   const imeEnterHeld = useRef(false);
   const editor = useEditor({
     extensions,
-    content: unsent ? unsentDoc(unsent.doc, body.doc) : JSON.parse(body.doc),
+    content: fromStored(unsent ? unsentDoc(unsent.doc, body.doc) : parseDoc(body.doc)),
     editable: !isLocked,
     // SPA shell is prerendered (vite.config.ts); the editor only exists in the browser.
     immediatelyRender: false,
@@ -474,11 +493,12 @@ function LoadedNoteEditor({
         <LinkPicker bridge={picker} />
         <SlashMenu bridge={slash} />
         <CheckboxStatusMenu editor={editor} />
+        <SelectionMenu editor={editor} />
       </article>
       {isFilled && below}
     </>
   );
 }
 
-/** An unsent body, with the 단순 체크박스 an app from before them left out, as the server will put them back (ADR-0032). */
-const unsentDoc = (unsent: string, body: string): DocNode => withPlainChecks(parseDoc(unsent), parseDoc(body));
+/** An unsent body, with what an app from before left out of it, as the server will put it back (ADR-0032, ADR-0034). */
+const unsentDoc = (unsent: string, body: string): DocNode => withDropped(parseDoc(unsent), parseDoc(body));

@@ -31,7 +31,7 @@ import {
   type Reader,
 } from "./owner";
 import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT, TRASH_RETENTION_MS } from "./limits";
-import { docTaskIds, parseDetail, parseDoc, withPlainChecks, type DocNode } from "./noteDoc";
+import { docTaskIds, parseDetail, parseDoc, withDropped, type DocNode } from "./noteDoc";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
 import { findLiveNote, saveConflictCopy } from "./notes";
 import { recordStatusChange } from "./taskEvents";
@@ -391,7 +391,7 @@ export async function saveDetailOver(
   task: Doc<"tasks">,
   { baseVersion, detail: sent, saveKey }: { baseVersion: number; detail: string; saveKey: string },
 ): Promise<{ status: "saved" } | { status: "conflict"; copyId: Id<"notes"> }> {
-  const detail = sent && JSON.stringify(withPlainChecks(parseDetail(sent), readDetail(task.detail ?? "")).content);
+  const detail = sent && JSON.stringify(withDropped(parseDetail(sent), readDetail(task.detail ?? "")).content);
   if (baseVersion === (task.detailVersion ?? 0) || saveKey === task.detailSaveKey) {
     await updateTask(ctx, task, { detail }, saveKey);
     return { status: "saved" };

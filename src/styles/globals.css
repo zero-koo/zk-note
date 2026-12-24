@@ -34,6 +34,20 @@
   --color-project-teal: light-dark(#009292, #54e0d8);
   --color-project-purple: light-dark(#8935d6, #b07cef);
   --color-project-pink: light-dark(#dc2794, #fe94c8);
+  --color-ink-red: light-dark(#ca0d27, #fd7a7e);
+  --color-ink-orange: light-dark(#a14e03, #ff9a4f);
+  --color-ink-yellow: light-dark(#7a6204, #edca33);
+  --color-ink-green: light-dark(#02762d, #44c56c);
+  --color-ink-teal: light-dark(#047171, #54e0d8);
+  --color-ink-purple: light-dark(#8935d6, #be8afe);
+  --color-ink-pink: light-dark(#c30280, #fe94c8);
+  --color-wash-red: light-dark(#feddda, #572526);
+  --color-wash-orange: light-dark(#ffdfcd, #532a09);
+  --color-wash-yellow: light-dark(#ffe594, #423600);
+  --color-wash-green: light-dark(#c5f5cb, #134121);
+  --color-wash-teal: light-dark(#aaf7f5, #02403d);
+  --color-wash-purple: light-dark(#ece0ff, #3f2c56);
+  --color-wash-pink: light-dark(#ffdbea, #52253c);
 
   --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
@@ -663,6 +677,65 @@
   .note-body pre .hljs-comment,
   .note-body pre .hljs-quote {
     color: var(--color-subtle);
+  }
+  /* The colors and 음영 of text (ADR-0034), in a body and in the menu that gives them. */
+  [data-color="red"] {
+    color: var(--color-ink-red);
+  }
+  [data-color="orange"] {
+    color: var(--color-ink-orange);
+  }
+  [data-color="yellow"] {
+    color: var(--color-ink-yellow);
+  }
+  [data-color="green"] {
+    color: var(--color-ink-green);
+  }
+  [data-color="teal"] {
+    color: var(--color-ink-teal);
+  }
+  [data-color="purple"] {
+    color: var(--color-ink-purple);
+  }
+  [data-color="pink"] {
+    color: var(--color-ink-pink);
+  }
+  [data-highlight="red"] {
+    background: var(--color-wash-red);
+  }
+  [data-highlight="orange"] {
+    background: var(--color-wash-orange);
+  }
+  [data-highlight="yellow"] {
+    background: var(--color-wash-yellow);
+  }
+  [data-highlight="green"] {
+    background: var(--color-wash-green);
+  }
+  [data-highlight="teal"] {
+    background: var(--color-wash-teal);
+  }
+  [data-highlight="purple"] {
+    background: var(--color-wash-purple);
+  }
+  [data-highlight="pink"] {
+    background: var(--color-wash-pink);
+  }
+  .note-body mark {
+    color: inherit;
+    border-radius: var(--radius-2xs);
+    box-decoration-break: clone;
+  }
+  /* A link is blue whatever color the text around it has. */
+  .note-body a [data-color] {
+    color: inherit;
+  }
+  /* The faded text of a ticked line is too faint on a 음영. */
+  .note-body li[data-check="true"] > div > p:first-child mark {
+    color: var(--color-muted);
+  }
+  .note-body .kept-selection {
+    background: var(--color-selection);
   }
   .note-body a {
     color: var(--color-accent-fg);

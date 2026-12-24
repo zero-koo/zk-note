@@ -392,6 +392,60 @@ describe("충돌 사본 (ADR-0014)", () => {
   });
 });
 
+describe("colors saved by an app from before them (ADR-0034)", () => {
+  const red = (value: string): DocNode => ({ ...text(value), color: "red" });
+  /** As that app writes text: what stood apart by color alone is one piece. */
+  const plain = text;
+  const known = (...blocks: DocNode[]): DocNode[] =>
+    blocks.map((block, i) => (i === 0 ? { ...block, knowsTones: true } : block));
+
+  async function saved(before: DocNode[], after: DocNode[]) {
+    const { asMe } = await twoOwners();
+    const noteId = await myNote(asMe);
+    await asMe.mutation(api.notes.saveBody, { saveKey: "new", noteId, baseVersion: 1, doc: doc(...known(...before)) });
+    const save = { key: "1", title: "내 노트", saveKey: "old", noteId, baseVersion: 2, doc: doc(...after) };
+    await asMe.mutation(api.notes.applyBody, save);
+    return JSON.parse((await asMe.query(api.notes.getBody, { noteId })).doc).content;
+  }
+
+  it("come back on the lines that app left alone, whatever else it did to them", async () => {
+    const before = [paragraph(text("앞 "), red("빨강"), text(" 뒤")), paragraph(red("지울 줄")), paragraph(red("고칠 줄"))];
+    const after = [paragraph(plain("새 줄")), paragraph(plain("앞 "), text("빨강 뒤", true)), paragraph(plain("고친 줄"))];
+    expect(await saved(before, after)).toEqual([
+      paragraph(plain("새 줄")),
+      paragraph(plain("앞 "), { ...text("빨강", true), color: "red" }, text(" 뒤", true)),
+      paragraph(plain("고친 줄")),
+    ]);
+  });
+
+  it("tell lines with the same text apart by their order", async () => {
+    const lines = [paragraph(text("물")), paragraph(red("물"))];
+    expect(await saved(lines, [paragraph(plain("물")), paragraph(plain("물"))])).toEqual(lines);
+  });
+
+  it("stay off when an app that knows them took them off", async () => {
+    const after = known(paragraph(text("빨강")), paragraph(text("둘째")));
+    expect(await saved([paragraph(red("빨강")), paragraph(text("둘째"))], after)).toEqual(after);
+  });
+
+  it("come back in a 태스크's detail and in a 충돌 사본", async () => {
+    const { asMe } = await twoOwners();
+    const taskId = await asMe.mutation(api.tasks.create, { title: "여행", detail: JSON.stringify([paragraph(red("여권"))]) });
+    const detail = JSON.stringify([paragraph(plain("여권")), paragraph(plain("약"))]);
+    await asMe.mutation(api.tasks.saveDetail, { taskId, baseVersion: 0, detail, saveKey: "old" });
+    const { task } = (await asMe.query(api.tasks.get, { taskId }))!;
+    expect(JSON.parse(task.detail!)).toEqual([paragraph(red("여권")), paragraph(plain("약"))]);
+
+    const noteId = await myNote(asMe);
+    await asMe.mutation(api.notes.saveBody, { saveKey: "new", noteId, baseVersion: 1, doc: doc(paragraph(red("여권"))) });
+    const late = { saveKey: "old", noteId, baseVersion: 1, doc: doc(paragraph(plain("여권")), paragraph(plain("늦은 글"))) };
+    const refused = await asMe.mutation(api.notes.saveBody, late);
+    if (refused.status !== "conflict") throw new Error("taken");
+    const copy = JSON.parse((await asMe.query(api.notes.getBody, { noteId: refused.copyId })).doc);
+    expect(copy.content[0]).toEqual(paragraph(red("여권")));
+  });
+});
+
 describe("단순 체크박스 saved by an app from before them (ADR-0032)", () => {
   type Item = [line: string, checked?: boolean | null];
   /** `checked` left out is how that app writes every item. */

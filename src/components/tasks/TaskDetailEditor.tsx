@@ -5,10 +5,11 @@
  * and offline it is not (ADR-0026).
  */
 
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import type { Doc } from "../../../convex/_generated/dataModel";
+import { parseDetail } from "../../../convex/noteDoc";
 import { useConnection, useIsEditLocked } from "~/lib/connection";
 import { baseAt, type Base } from "~/lib/drafts/outbox";
 import { noteExtensions } from "~/lib/editor/extensions";
@@ -22,18 +23,31 @@ import { useTaskEdits } from "../drafts/use-task-edits";
 import { AttachmentView } from "../editor/AttachmentView";
 import { EditorBody, useIsFilled, useUnlockOnce } from "../editor/EditorBody";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
+import { SelectionMenu } from "../editor/SelectionMenu";
+import { UnknownBody, canEdit } from "../editor/UnknownBody";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
 
-export function TaskDetailEditor({
-  task,
-  onFilled,
-}: {
+interface TaskDetailEditorProps {
   task: Doc<"tasks">;
   /** Once it is as tall as it opens. */
   onFilled?: () => void;
-}): ReactElement {
+}
+
+export function TaskDetailEditor({ task, onFilled }: TaskDetailEditorProps): ReactElement {
+  const unsent = useOutbox((outbox) => outbox.details().get(task._id)?.doc);
+  const unknown = useMemo(
+    () => [unsent, task.detail].flatMap((detail) => (detail ? [parseDetail(detail)] : [])).find((doc) => !canEdit(doc)),
+    [unsent, task.detail],
+  );
+  if (unknown) {
+    return <UnknownBody doc={unknown} label={`${task.title} 상세`} className="task-detail-body" onFilled={onFilled} />;
+  }
+  return <KnownDetailEditor task={task} onFilled={onFilled} />;
+}
+
+function KnownDetailEditor({ task, onFilled }: TaskDetailEditorProps): ReactElement {
   const isOld = useIsEditLocked();
   const { isOffline } = useConnection();
   const [isLocked, setIsLocked] = useState(isOld && !isOffline);
@@ -78,6 +92,7 @@ export function TaskDetailEditor({
     <>
       <EditorBody editor={editor} isLocked={isLocked} />
       <CheckboxStatusMenu editor={editor} detailOf={task._id} />
+      <SelectionMenu editor={editor} />
     </>
   );
 }

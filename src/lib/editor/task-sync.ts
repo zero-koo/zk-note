@@ -22,7 +22,8 @@
  *     what was saved first: a detail then goes into a 충돌 사본, and a title or
  *     status waits in 「확인할 것」 (ADR-0026).
  *     A copy not filled yet has nothing of its own to send: it shows the 태스크.
- *   - A 태스크 in the 휴지통 (ADR-0017) always wins and is sent nothing, so
+ *   - A 태스크 in the 휴지통 (ADR-0017), or whose detail a newer app wrote
+ *     with what this one does not know (ADR-0034), always wins and is sent nothing, so
  *     what is typed into its checkbox goes back and never makes a 태스크.
  */
 
@@ -59,8 +60,8 @@ export type KnownTask = {
   detail: string | null;
   /** Which save of the detail this is; absent before the first since zk-note#15. */
   detailVersion?: number;
-  /** In the 휴지통: still the 소유자's, but nothing here changes it. */
-  deleted: boolean;
+  /** Still the 소유자's, but nothing here changes it: in the 휴지통, or with a detail this app does not know all of. */
+  isFrozen: boolean;
 } | null;
 
 /** A 태스크's title, done-ness and detail, as one side holds them. */
@@ -203,9 +204,9 @@ export function planTaskSync(
       continue;
     }
 
-    // A 태스크 in the 휴지통 is always seen as for the first time, so the
-    // first plan after it is restored has no edit from before to send.
-    const last = task.deleted ? undefined : agreed.get(task.id);
+    // A frozen 태스크 is always seen as for the first time, so the first
+    // plan after it is restored has no edit from before to send.
+    const last = task.isFrozen ? undefined : agreed.get(task.id);
     const server: TaskFace = {
       title: task.title,
       done: isClosed(task.status),
@@ -218,7 +219,7 @@ export function planTaskSync(
       // the line was written before details were the 태스크's, and is kept.
       if (task.detail === null) {
         shown.detail = first.detail;
-        if (first.detail !== "" && !task.deleted) {
+        if (first.detail !== "" && !task.isFrozen) {
           steps.push({ kind: "setDetail", taskId: task.id, detail: first.detail });
         }
       }
@@ -253,7 +254,7 @@ export function planTaskSync(
       if (c.detail !== shown.detail) steps.push({ kind: "redetail", pos: c.pos, detail: shown.detail });
       if (!c.filled) steps.push({ kind: "fill", pos: c.pos });
     }
-    if (task.deleted) nextAgreed.delete(task.id);
+    if (task.isFrozen) nextAgreed.delete(task.id);
     else nextAgreed.set(task.id, { server, doc: shown, status });
   }
   return { steps, agreed: nextAgreed };

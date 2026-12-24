@@ -13,13 +13,13 @@ import * as h from "./html";
 import type { Status } from "../../../../convex/taskStatus";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
-type Answer = { title: string; done: boolean; status?: Status; detail?: string | null; deleted?: boolean } | null;
+type Answer = { title: string; done: boolean; status?: Status; detail?: string | null; isFrozen?: boolean } | null;
 const known = (entries: Record<string, Answer>) =>
   new Map<string, KnownTask>(
     Object.entries(entries).map(([id, answer]) => {
       if (answer === null) return [id, null];
       const { done, ...task } = answer;
-      return [id, { id: id as Id<"tasks">, status: done ? "done" : "todo", detail: "", deleted: false, ...task }];
+      return [id, { id: id as Id<"tasks">, status: done ? "done" : "todo", detail: "", isFrozen: false, ...task }];
     }),
   );
 const load = (html: string) => openEditor({ extensions: noteExtensions(), content: html });
@@ -198,7 +198,7 @@ describe("planTaskSync, the detail under a checkbox", () => {
 
 describe("planTaskSync, a 태스크 in the 휴지통 (ADR-0017)", () => {
   const trashed = (title: string, done = false, detail: string | null = "") => ({
-    a: { title, done, detail, deleted: true },
+    a: { title, done, detail, isFrozen: true },
   });
 
   it("sends nothing and takes back a title, a tick and detail changed here", () => {

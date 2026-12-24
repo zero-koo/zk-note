@@ -37,6 +37,7 @@ describe("표의 숫자 열", () => {
     });
     expect(JSON.parse(storedDoc(editor)).content[0]).toEqual({
       type: "table",
+      knowsTones: true,
       content: [
         { type: "tableRow", content: [cell("tableHeader", "진행")] },
         { type: "tableRow", content: [cell("tableCell", "12")] },
