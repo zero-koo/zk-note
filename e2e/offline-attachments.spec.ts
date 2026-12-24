@@ -197,7 +197,7 @@ test("기기에 두지 않는 큰 첨부를 올리는 중이면 로그아웃 전
   await expect.poll(() => drafts(page)).toEqual([]);
 
   await chooseLogout(page);
-  await expect(unsentDialog(page)).toContainText("올리는 중인 큰 첨부는 남지 않습니다");
+  await expect(unsentDialog(page)).toContainText("이 기기에 두지 못하고 올리는 중인 첨부는 남지 않습니다");
   await unsentDialog(page).getByRole("button", { name: "취소" }).click();
   letUp();
   await expect(card(page, /^큰 영상/)).toBeVisible();

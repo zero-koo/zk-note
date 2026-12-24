@@ -28,7 +28,7 @@ export function LogoutDialog({
         <AlertDialogTitle>아직 서버에 저장하지 못한 편집이 있습니다</AlertDialogTitle>
         <AlertDialogDescription>
           남겨 두면 노트와 태스크를 만들고 고치고 옮긴 것과 넣은 첨부는 이 기기에서 같은 계정으로 다시 로그인할 때 저장합니다.
-          댓글 같은 다른 변경과 올리는 중인 큰 첨부는 남지 않습니다. 버린 편집은 되돌릴 수 없습니다.
+          댓글 같은 다른 변경과 이 기기에 두지 못하고 올리는 중인 첨부는 남지 않습니다. 버린 편집은 되돌릴 수 없습니다.
         </AlertDialogDescription>
         {failed && (
           <p role="alert" className="mt-[8px] text-[13px] text-danger">
