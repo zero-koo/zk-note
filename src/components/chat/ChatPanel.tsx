@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "cn";
+import { ariaShortcut, shortcutLabel } from "~/lib/shortcuts";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING, ICON_BUTTON } from "../layout/ui";
 import { readStored, writeStored } from "../layout/use-stored-open";
@@ -30,9 +31,9 @@ export function ChatButton({ className }: { className?: string }): ReactElement 
       type="button"
       data-chat-button=""
       aria-label={hasUnread ? "대화, 새 답 있음" : "대화"}
-      title={isOpen ? "대화 닫기 (⌘J)" : "대화 열기 (⌘J)"}
+      title={`${isOpen ? "대화 닫기" : "대화 열기"} (${shortcutLabel("chat")})`}
       aria-pressed={isOpen}
-      aria-keyshortcuts="Meta+J Control+J"
+      aria-keyshortcuts={ariaShortcut("chat")}
       // A press leaves the keyboard where it is, for closing to give it back there.
       onMouseDown={(e) => e.preventDefault()}
       onClick={toggle}

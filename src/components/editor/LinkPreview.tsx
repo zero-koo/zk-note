@@ -5,7 +5,7 @@
  * there at once, offline too (ADR-0025, ADR-0026). Only to be read.
  */
 
-import { useContext, useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
@@ -26,6 +26,7 @@ import { Bar, Loading } from "../layout/loading";
 import { BUTTON } from "../layout/ui";
 import { noteName } from "../notes/note-name";
 import { Drawer, DrawerContent } from "../ui/drawer";
+import { useFocusOnOpen } from "../ui/focus-on-open";
 import { Popover, PopoverContent } from "../ui/popover";
 import { NoteLinksContext, useNoteLinks, WikiLinkView } from "./note-links";
 import { NoteMeta } from "./NoteMeta";
@@ -46,7 +47,7 @@ interface Shown {
 export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement | null {
   const [shown, setShown] = useState<Shown | null>(null);
   const press = useRef<LinkPress>(null);
-  const openButton = useRef<HTMLButtonElement>(null);
+  const focusOnOpen = useFocusOnOpen("[data-slot=open-note]");
 
   useEffect(() => {
     if (!editor) return;
@@ -87,7 +88,7 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
   const content = (
     <Preview key={noteId} noteId={noteId} name={name} isGone={isGone}>
       {by !== "mouse" && !isGone && (
-        <button ref={openButton} type="button" onClick={open} className={`${BUTTON} w-full`}>
+        <button data-slot="open-note" type="button" onClick={open} className={`${BUTTON} w-full`}>
           노트 열기
         </button>
       )}
@@ -110,7 +111,8 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
         anchor={link}
         align="start"
         aria-label="노트 미리보기"
-        initialFocus={by === "key" && (openButton as RefObject<HTMLElement | null>)}
+        ref={focusOnOpen.ref}
+        initialFocus={by === "key" && focusOnOpen.initialFocus}
         finalFocus={false}
         onPointerEnter={() => press.current?.hold(true)}
         onPointerLeave={() => by === "mouse" && press.current?.hold(false)}

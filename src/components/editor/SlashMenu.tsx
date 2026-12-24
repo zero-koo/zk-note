@@ -22,6 +22,8 @@ import { insertLink } from "~/lib/editor/wiki-link";
 import { SLASH_MENU_KEY, insertCheckbox, insertSimpleBlock, type SlashBlock, type SlashItem } from "~/lib/editor/slash-menu";
 import { Popover, PopoverContent } from "~/components/ui/popover";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
+import { ariaShortcut } from "~/lib/shortcuts";
+import { ShortcutHint } from "~/components/ui/shortcut-hint";
 import { useQuery, useSearchQuery } from "~/lib/query-cache";
 import { EmojiPanel } from "../emoji/EmojiPanel";
 import { Icon, type IconName } from "../layout/icons";
@@ -186,6 +188,7 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
                 <CommandItem
                   key={item.block}
                   value={item.block}
+                  aria-keyshortcuts={item.shortcut && ariaShortcut(item.shortcut)}
                   // Keep focus in the editor so the block lands at the caret.
                   onMouseDown={(e) => e.preventDefault()}
                   onSelect={() => session && choose(session, item)}
@@ -194,6 +197,7 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
                   <Icon name={ICON[item.block]} className="text-muted" />
                   <span className="flex-1">{item.name}</span>
                   {item.hint && <kbd className="font-mono text-[11px] text-subtle">{item.hint}</kbd>}
+                  {item.shortcut && <ShortcutHint id={item.shortcut} />}
                 </CommandItem>
               ))}
             </CommandList>

@@ -6,6 +6,8 @@
  * opens the 노트 its checkbox is in at its line (`useRevealTask`), or its own
  * page when no 노트 has it: the 태스크 목록 may fold it under its 상위.
  */
+import { keystrokes, normalize } from "~/lib/hangul";
+import { shortcutLabel } from "~/lib/shortcuts";
 import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useState, type ReactElement } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -13,15 +15,7 @@ import { api } from "../../../convex/_generated/api";
 import type { PaletteNote, PaletteTask } from "../../../convex/search";
 import { matchRuns, searchTerms } from "../../../convex/searchTerms";
 import { withAbove } from "../../../convex/tagText";
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "~/components/ui/command";
+import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
 import { useConnection } from "~/lib/connection";
 import { useSearchQuery } from "~/lib/query-cache";
 import { isDate } from "../calendar/month";
@@ -36,24 +30,35 @@ import { isClosed } from "../../../convex/taskStatus";
 export function SearchPalette({
   open,
   onOpenChange,
+  onListShortcuts,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onListShortcuts: () => void;
 }): ReactElement {
   return (
     <CommandDialog title="검색" open={open} onOpenChange={onOpenChange} className="top-[20%] w-[560px] translate-y-0">
-      <Palette onDone={() => onOpenChange(false)} />
+      <Palette onDone={() => onOpenChange(false)} onListShortcuts={onListShortcuts} />
     </CommandDialog>
   );
 }
 
 type Results = { query: string; notes: PaletteNote[]; tasks: PaletteTask[] };
 
+/** Opens the list of shortcuts: last while nothing is typed, first once it is asked for. It is found here, so offline too. */
+const SHORTCUTS_KEY = "shortcuts";
+const SHORTCUTS_WORDS = ["단축키 보기", "키보드 단축키", "shortcuts", "keyboard shortcuts"];
+const isForShortcuts = (query: string) => {
+  const typed = keystrokes(normalize(query));
+  // From "단축" on: "단추" is another word.
+  return typed.length > 5 && SHORTCUTS_WORDS.some((word) => keystrokes(normalize(word)).startsWith(typed));
+};
+
 const noteKey = (n: PaletteNote) => `note:${n._id}`;
 const taskKey = (t: PaletteTask) => `task:${t._id}`;
 const tagKey = (tag: string) => `tag:${tag}`;
 
-function Palette({ onDone }: { onDone: () => void }): ReactElement {
+function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortcuts: () => void }): ReactElement {
   const { keyOf } = useNewIds();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
@@ -63,6 +68,7 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
   // headings and highlights follow the query that answer is for.
   const [results, setResults] = useState<Results | undefined>(live && { query, ...live });
   const [selected, setSelected] = useState("");
+  const asksShortcuts = isForShortcuts(query);
   const { isOffline } = useConnection();
   // What is typed is searched on the server: the last answer would pass for one to it.
   const cannotSearch = isOffline && live === undefined && query.trim() !== "";
@@ -77,8 +83,9 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
     else if (!cannotSearch && !(asksForTag && firstTag)) return;
     const first = live?.notes[0] ? noteKey(live.notes[0]) : live?.tasks[0] && taskKey(live.tasks[0]);
     const tag = firstTag && tagKey(firstTag);
-    setSelected((asksForTag ? (tag ?? first) : (first ?? tag)) ?? "");
-  }, [live, query, cannotSearch, asksForTag, firstTag]);
+    const found = asksForTag ? (tag ?? first) : (first ?? tag);
+    setSelected(asksShortcuts ? SHORTCUTS_KEY : (found ?? SHORTCUTS_KEY));
+  }, [live, query, cannotSearch, asksForTag, firstTag, asksShortcuts]);
 
   const found = cannotSearch ? undefined : results;
   const shownFor = found?.query ?? query;
@@ -112,22 +119,47 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
     </CommandGroup>
   );
 
+  const shortcuts = (
+    <CommandGroup heading="명령">
+      <CommandItem
+        value={SHORTCUTS_KEY}
+        onSelect={() => {
+          onDone();
+          onListShortcuts();
+        }}
+      >
+        <Icon name="keyboard" className="shrink-0 text-muted" />
+        단축키 보기
+      </CommandItem>
+    </CommandGroup>
+  );
+
   return (
     <Command label="검색어" shouldFilter={false} loop value={selected} onValueChange={setSelected}>
       <CommandInput
         placeholder="노트·태스크·태그 검색"
         value={query}
         onValueChange={setQuery}
-        trailing={<kbd className="rounded-sm border border-border-strong px-[6px] text-[11px] text-subtle">Esc</kbd>}
+        trailing={
+          <kbd className="rounded-sm border border-border-strong px-[6px] text-[11px] text-subtle">
+            {shortcutLabel("close")}
+          </kbd>
+        }
       />
       <CommandList>
         {asksForTag && tagGroup}
+        {asksShortcuts && shortcuts}
         {found === undefined ? (
           <div className="flex h-[69px] items-center justify-center text-[13px] text-subtle">
             {cannotSearch ? "검색은 연결되면 됩니다" : isOffline ? WHEN_CONNECTED : <Spinner />}
           </div>
         ) : (
-          <CommandEmpty>{recent ? "아직 노트가 없습니다" : "찾은 것이 없습니다"}</CommandEmpty>
+          found.notes.length + found.tasks.length + tags.length === 0 &&
+          !asksShortcuts && (
+            <p className="py-[24px] text-center text-[13px] text-subtle">
+              {recent ? "아직 노트가 없습니다" : "찾은 것이 없습니다"}
+            </p>
+          )
         )}
         {found && found.notes.length > 0 && (
           <CommandGroup heading={recent ? "최근 노트" : "노트"}>
@@ -164,6 +196,7 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
           </CommandGroup>
         )}
         {!asksForTag && tagGroup}
+        {recent && !asksShortcuts && shortcuts}
       </CommandList>
     </Command>
   );

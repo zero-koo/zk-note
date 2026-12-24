@@ -27,8 +27,10 @@ import { Icon } from "./icons";
 import logo from "./logo.svg?inline";
 import { hasRightPanel, SCREEN_SCROLL_ID, screenOf } from "./screen";
 import { SearchPalette } from "./SearchPalette";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { TabBar } from "./TabBar";
 import { SaveStateSlotContext } from "./save-state";
+import { isPressed } from "~/lib/shortcuts";
 import { closePopups } from "../ui/use-back-closes";
 import { ICON_BUTTON, ROW } from "./ui";
 import { RightPanelShownContext } from "./right-panel";
@@ -58,6 +60,7 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
   const [sidebarOpen, toggleSidebar] = useStoredOpen(SIDEBAR_KEY, true);
   const [panelOpen, togglePanel] = useStoredOpen(PANEL_KEY, useMediaQuery(PANEL_AUTO_OPEN_QUERY));
   const [searching, setSearching] = useState(false);
+  const [listsShortcuts, setListsShortcuts] = useState(false);
   const [saveStateSlot, setSaveStateSlot] = useState<HTMLElement | null>(null);
   useRevealTask();
 
@@ -65,9 +68,11 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
   const { mayChat, toggle: toggleChat } = chat;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
-      const key = e.key.toLowerCase();
-      const run = key === "k" ? () => setSearching(true) : key === "j" && mayChat === true ? toggleChat : null;
+      const run = isPressed(e, "search")
+        ? () => setSearching(true)
+        : mayChat === true && isPressed(e, "chat")
+          ? toggleChat
+          : null;
       if (!run) return;
       e.preventDefault();
       closePopups();
@@ -136,7 +141,8 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
         {mobile && <TabBar screen={screen} />}
       </div>
       {mobile && <ChatSheet />}
-      <SearchPalette open={searching} onOpenChange={setSearching} />
+      <SearchPalette open={searching} onOpenChange={setSearching} onListShortcuts={() => setListsShortcuts(true)} />
+      <ShortcutsDialog open={listsShortcuts} onOpenChange={setListsShortcuts} />
       <FieldEmojis />
     </div>
   );

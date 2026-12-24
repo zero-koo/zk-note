@@ -51,12 +51,14 @@ const RESULTS: Record<string, unknown> = {
     ],
     tasks: [],
   },
+  단축: { notes: [], tasks: [] },
   없는말: { notes: [], tasks: [] },
   여행: { notes: [{ _id: "n-1", title: "여행 계획", place: null, excerpt: null }], tasks: [] },
   "#여행": { notes: [{ _id: "n-1", title: "여행 계획", place: null, excerpt: null }], tasks: [] },
 };
 
 const onOpenChange = vi.fn();
+const onListShortcuts = vi.fn();
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 26) });
@@ -70,7 +72,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const open = () => render(<SearchPalette open onOpenChange={onOpenChange} />, { wrapper: draftsWrapper() });
+const open = () =>
+  render(<SearchPalette open onOpenChange={onOpenChange} onListShortcuts={onListShortcuts} />, { wrapper: draftsWrapper() });
 const input = () => screen.getByRole("combobox", { name: "검색어" });
 const type = (text: string) => fireEvent.change(input(), { target: { value: text } });
 const key = (k: string) => fireEvent.keyDown(input(), { key: k });
@@ -108,6 +111,17 @@ describe("SearchPalette", () => {
       "2026-12-14 회고2026-12-14",
       "2026-12-14",
     ]);
+  });
+
+  it("lists the shortcuts when asked for them", () => {
+    open();
+    expect(screen.getAllByRole("option").at(-1)!.textContent).toBe("단축키 보기");
+    type("단축");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["단축키 보기"]);
+    key("Enter");
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onListShortcuts).toHaveBeenCalledOnce();
   });
 
   it("opens the first 노트 on Enter and closes", () => {
