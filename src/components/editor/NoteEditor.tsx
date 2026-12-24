@@ -304,11 +304,12 @@ function LoadedNoteEditor({
     },
   });
 
-  const { isAllLive: hasLiveTasks, isAllShown } = useTaskSync(
-    editor,
-    { noteId: note._id, date: note.dailyNoteDate },
-    { isLocked, canCreate },
-  );
+  const {
+    ids: taskIds,
+    isTextWaiting,
+    isAllLive: hasLiveTasks,
+    isAllShown,
+  } = useTaskSync(editor, { noteId: note._id, date: note.dailyNoteDate }, { isLocked, canCreate });
 
   useEffect(
     () =>
@@ -473,7 +474,7 @@ function LoadedNoteEditor({
           </div>
           <NoteMeta note={note} />
         </header>
-        {!isTrashed && <SaveState noteId={note._id} />}
+        {!isTrashed && <SaveState noteId={note._id} taskIds={taskIds} isTaskTextWaiting={isTextWaiting} />}
         {title.question && <TitleQuestion question={title.question} />}
         {!canCreate && hasPressedLocked && (
           <p role="alert" className="text-sm text-muted">

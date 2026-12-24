@@ -117,7 +117,7 @@ describe("an 첨부 put in offline", () => {
     outbox.changeTitle("n2" as Id<"notes">, "전", "후");
     await passes();
     expect(log).toEqual(["title"]);
-    expect(outbox.status(NOTE)).toBe("saving");
+    expect(outbox.status(NOTE, [])).toBe("saving");
     finish("file1" as Id<"_storage">);
     await settles();
     expect(log).toEqual(["title", "newAttachment", "body"]);

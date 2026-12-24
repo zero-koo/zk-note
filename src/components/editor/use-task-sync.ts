@@ -16,7 +16,7 @@
  * are seen as for the first time.
  */
 
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import type { Editor } from "@tiptap/core";
@@ -35,6 +35,8 @@ import { showFolded } from "~/lib/editor/task-fold";
 import { lockUnfilled, showTaskStates } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { isLocalId, nameOf, withIds, type Names } from "~/lib/drafts/names";
+import { ADOPTED_DOC } from "~/lib/editor/adopt-doc";
+import { LINK_NAME_SYNC } from "~/lib/editor/wiki-link";
 import { newestById, OverlayContext, useKeptResults, useQueryResult } from "~/lib/query-cache";
 import {
   checkboxes,
@@ -79,14 +81,15 @@ interface MadeIn {
 /**
  * @param isLocked  Whether the editor takes no edit yet.
  * @param canCreate  Whether a checkbox stored with no 태스크 may be made one yet. One typed here always may.
- * @returns `isAllLive` tells whether the server has said what each 태스크 in the editor is now, and `isAllShown` whether
+ * @returns `ids` are of the 태스크 in the editor. `isTextWaiting` says that something typed may not have gone to the
+ *   outbox yet. `isAllLive` tells whether the server has said what each 태스크 in the editor is now, and `isAllShown` whether
  *   it or this device has.
  */
 export function useTaskSync(
   editor: Editor | null,
   madeIn: MadeIn,
   { isLocked, canCreate }: { isLocked: boolean; canCreate: boolean },
-): { isAllLive: () => boolean; isAllShown: () => boolean } {
+): { ids: readonly string[]; isTextWaiting: boolean; isAllLive: () => boolean; isAllShown: () => boolean } {
   const updateTask = useMutation(api.tasks.update);
   const taskEdits = useTaskEdits();
   const [unsentDetails, unsentDetail] = useUnsentDetails();
@@ -130,8 +133,15 @@ export function useTaskSync(
   const lent = useRef(new Set<string>());
   // Per 태스크, the run the next edit of its detail here belongs to.
   const runs = useRef(new Map<string, Base>());
-  const sync = useRef((_editor: Editor, _closing = false) => {});
-  sync.current = (editor, closing) => {
+  const [isTextWaiting, setIsTextWaiting] = useState(false);
+  // The same, for a page that goes before the next render.
+  const textWaits = useRef(false);
+  const setTextWaits = useCallback((waits: boolean) => {
+    textWaits.current = waits;
+    setIsTextWaiting(waits);
+  }, []);
+  const sync = useRef((_editor: Editor, _isLeaving = false) => {});
+  sync.current = (editor, isLeaving) => {
     const codec = detailCodec(editor);
     if (putNewIds(editor, names)) {
       const named = <T>(map: Map<string, T>, then: (value: T) => T = (value) => value) =>
@@ -153,16 +163,16 @@ export function useTaskSync(
       }
       if (task && isLive) lent.current.delete(id);
     }
-    // A new 태스크 asks anew for all of them. No later plan will have that
-    // answer, so each goes by what this 노트 last saw of it.
-    if (closing) {
+    // A new 태스크 asks anew for all of them. There may be no later plan to
+    // have that answer, so each goes by what this 노트 last saw of it.
+    if (isLeaving) {
       for (const [id, { server, status }] of agreed.current) {
         if (!known.has(id)) current.set(id, { id: id as Id<"tasks">, ...server, status, frozen: null });
       }
     }
     const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), current, agreed.current);
     // First, so that what is sent below has the ids of the 태스크 made.
-    if (!isLocked && make(editor, plan.steps)) return sync.current(editor, closing);
+    if (!isLocked && make(editor, plan.steps)) return sync.current(editor, isLeaving);
     if (isLocked) plan.agreed.clear();
     for (const [id, { server, doc }] of plan.agreed) {
       // Unanswered, its detail is still from the run it was.
@@ -236,6 +246,8 @@ export function useTaskSync(
           break;
       }
     }
+    // What is typed on a checkbox whose 태스크 is still being looked up waits for that.
+    if (isLeaving || taskIds(editor.state.doc).every((id) => known.has(id))) setTextWaits(false);
     if (!tr.docChanged || editor.isDestroyed) return;
     dispatchOwn(editor, tr);
     // A detail shown here brings checkboxes of its own, unfilled. When their
@@ -243,7 +255,7 @@ export function useTaskSync(
     const unfilled = checkboxes(editor.state.doc, codec.write).some(
       (c) => !c.filled && c.taskId !== null && known.has(c.taskId),
     );
-    if (unfilled && !closing) sync.current(editor);
+    if (unfilled) sync.current(editor, isLeaving);
   };
 
   /**
@@ -311,12 +323,22 @@ export function useTaskSync(
     const trackIds = () => setIdKey(JSON.stringify(taskIds(editor.state.doc)));
     // Opening plans once, from the effect below.
     trackIds();
-    const stop = whenTypingPauses(editor, OWN_CHANGE, () => sync.current(editor), trackIds);
+    const onUpdate = (transaction: Transaction) => {
+      trackIds();
+      const isTyped = ![OWN_CHANGE, ADOPTED_DOC, LINK_NAME_SYNC].some((mark) => transaction.getMeta(mark));
+      if (isTyped && editor.isEditable) setTextWaits(true);
+    };
+    const stop = whenTypingPauses(editor, OWN_CHANGE, () => sync.current(editor), onUpdate);
+    // After the plan `whenTypingPauses` makes then, which leaves what waits for its 태스크 to be looked up.
+    const stopLeaving = onWriteTyped(() => {
+      if (textWaits.current) sync.current(editor, true);
+    });
     return () => {
       stop();
+      stopLeaving();
       sync.current(editor, true);
     };
-  }, [editor]);
+  }, [editor, setTextWaits]);
 
   useEffect(() => {
     if (editor && !editor.view.composing) sync.current(editor);
@@ -380,7 +402,12 @@ export function useTaskSync(
   // The editor is asked, since it may show other 태스크 than when this rendered.
   const knowsAll = (hasAnswer: boolean) =>
     editor !== null && JSON.stringify(taskIds(editor.state.doc)) === idKey && (ids.length === 0 || hasAnswer);
-  return { isAllLive: () => knowsAll(isLive), isAllShown: () => knowsAll(ids.every((id) => known.has(id))) };
+  return {
+    ids,
+    isTextWaiting,
+    isAllLive: () => knowsAll(isLive),
+    isAllShown: () => knowsAll(ids.every((id) => known.has(id))),
+  };
 }
 
 type Lookup = FunctionReturnType<typeof api.tasks.lookup>;
@@ -401,7 +428,7 @@ export function whenTypingPauses(
   editor: Editor,
   ownChange: string,
   sync: () => void,
-  onEveryUpdate: () => void = () => {},
+  onEveryUpdate: (transaction: Transaction) => void = () => {},
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const schedule = () => {
@@ -413,7 +440,7 @@ export function whenTypingPauses(
     }, TASK_SYNC_DELAY_MS);
   };
   const onUpdate = ({ transaction }: { transaction: Transaction }) => {
-    onEveryUpdate();
+    onEveryUpdate(transaction);
     if (!transaction.getMeta(ownChange)) schedule();
   };
   editor.on("update", onUpdate);

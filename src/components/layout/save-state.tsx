@@ -17,21 +17,30 @@ const STATUS_LABEL: Record<SaveStatus, string> = {
   pending: "저장 대기",
   saving: "저장 중…",
   error: "저장 실패 — 이 기기에 남겨 두고 다시 보냅니다",
-  tooLarge: "저장 안 됨 — 노트가 너무 큽니다 (1MB 초과). 내용을 줄이면 다시 저장합니다",
+  tooLarge: "저장 안 됨 — 글이 너무 큽니다 (1MB 초과). 내용을 줄이면 다시 저장합니다",
 };
 
 const OFFLINE_LABEL = "이 기기에 저장됨 — 연결되면 보냅니다";
 
-export function SaveState({ noteId }: { noteId: Id<"notes"> }): ReactElement | null {
+interface SaveStateProps {
+  noteId: Id<"notes">;
+  /** The 태스크 its body shows. */
+  taskIds: readonly string[];
+  /** Something typed on their checkboxes is not in the outbox yet. */
+  isTaskTextWaiting: boolean;
+}
+
+export function SaveState({ noteId, taskIds, isTaskTextWaiting }: SaveStateProps): ReactElement | null {
   const slot = useContext(SaveStateSlotContext);
   const { isOffline } = useConnection();
-  const status = useOutbox((outbox) => outbox.status(noteId));
+  const status = useOutbox((outbox) => outbox.status(noteId, taskIds));
   const isKept = useOutbox((outbox) => !outbox.hasFailedToKeep());
   if (slot === null) return null;
-  return createPortal(
-    <span role="status">
-      {isOffline && isKept && status !== "saved" && status !== "tooLarge" ? OFFLINE_LABEL : STATUS_LABEL[status]}
-    </span>,
-    slot,
-  );
+  const label =
+    status === "saved"
+      ? STATUS_LABEL[isTaskTextWaiting ? "pending" : "saved"]
+      : isOffline && isKept && status !== "tooLarge"
+        ? OFFLINE_LABEL
+        : STATUS_LABEL[status];
+  return createPortal(<span role="status">{label}</span>, slot);
 }
