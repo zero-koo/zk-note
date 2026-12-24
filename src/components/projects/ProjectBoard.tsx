@@ -16,7 +16,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
-import type { Doc } from "../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
 import { useOutboxLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
@@ -61,27 +61,35 @@ const BOARD =
 const COLUMN = "@container flex min-w-0 snap-start flex-col rounded-xl bg-sidebar";
 
 export function ProjectBoard({
-  rows,
+  projectId,
+  allRows,
   columns,
   today,
 }: {
-  /** Every row of the 프로젝트, those the filters hide too, to name a 상위 from. */
-  rows: readonly Row[];
+  projectId: Id<"projects">;
+  /** Those the filters hide too, to name a 상위 from. */
+  allRows: readonly Row[];
   columns: BoardColumn<Row>[];
   today: string;
 }): ReactElement {
-  const { keyOf } = useNewIds();
+  const { idOf, keyOf } = useNewIds();
   const taskEdits = useTaskEdits();
   const lock = useOutboxLock();
   const isMobile = useIsMobile();
-  const parentTitle = useParentTitles(rows);
+  const parentTitle = useParentTitles(allRows);
+  const board = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState("");
   const arrival = useRef<Arrival | null>(null);
+  /** The card whose menu has the focus is about to go where it is not shown. */
+  const isFocusLeaving = useRef(false);
 
   const move = useCallback(
     (task: Task, to: Status, byMenu: boolean) => {
       if (task.status === to) return;
-      arrival.current = { key: keyOf(task._id), byMenu };
+      // A filter may leave no column for it to arrive in.
+      const isShown = board.current?.querySelector(`[data-column=${to}]`) != null;
+      arrival.current = isShown ? { key: keyOf(task._id), byMenu } : null;
+      isFocusLeaving.current = byMenu && !isShown;
       taskEdits.setStatus(task, to);
       setSaid(`${task.title}: ${STATUS_LABEL[to]}`);
     },
@@ -91,13 +99,18 @@ export function ProjectBoard({
   const onChoose = useCallback((task: Task, to: Status) => move(task, to, true), [move]);
   const { dragged, onPointerDown } = useCardDrag(onDrop);
 
-  // A phone shows one column, which had better not be an empty 초안.
-  const board = useRef<HTMLDivElement>(null);
-  const first = useRef(columns.findIndex(({ rows }) => rows.length > 0));
   useLayoutEffect(() => {
-    const column = board.current?.children[first.current];
-    if (isMobile && first.current > 0) column?.scrollIntoView({ block: "nearest", inline: "start" });
-  }, [isMobile]);
+    if (!isFocusLeaving.current || document.activeElement !== document.body) return;
+    isFocusLeaving.current = false;
+    board.current?.focus({ preventScroll: true });
+  });
+
+  // A phone shows one column, which had better not be an empty 초안.
+  const first = columns.findIndex(({ rows }) => rows.length > 0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(first): it stays at the column it shows when cards move.
+  useLayoutEffect(() => {
+    if (isMobile && first > 0) board.current?.children[first].scrollIntoView({ block: "nearest", inline: "start" });
+  }, [isMobile, columns.length]);
 
   return (
     <>
@@ -105,32 +118,35 @@ export function ProjectBoard({
         ref={board}
         role="group"
         aria-label="보드"
+        tabIndex={-1}
         data-board
-        data-scroll-restoration-id="board"
-        className={`${BOARD} ${dragged ? "**:cursor-grabbing" : ""}`}
+        // The router carries the place of one over to another of the same name.
+        data-scroll-restoration-id={`board-${projectId}`}
+        className={`outline-hidden ${BOARD} ${dragged ? "**:cursor-grabbing" : ""}`}
       >
         {columns.map(({ status, rows }) => (
-          <Column key={status} status={status} count={rows.length} isOver={dragged?.over === status}>
-            {(limit) =>
-              rows
-                .slice(0, limit)
-                .map(({ task, blocked, progress }) => (
-                  <Card
-                    key={keyOf(task._id)}
-                    cardKey={keyOf(task._id)}
-                    task={task}
-                    parent={parentTitle(task)}
-                    blocked={blocked}
-                    progress={progress ?? undefined}
-                    today={today}
-                    isDragged={dragged?.taskId === task._id}
-                    arrival={arrival}
-                    onPointerDown={lock.disabled ? undefined : onPointerDown}
-                    onChoose={onChoose}
-                  />
-                ))
-            }
-          </Column>
+          <Column
+            key={status}
+            status={status}
+            rows={rows}
+            scrollId={`board-${projectId}-${status}`}
+            isOver={dragged?.over === status}
+            renderCard={({ task, blocked, progress }) => (
+              <Card
+                key={keyOf(task._id)}
+                cardKey={keyOf(task._id)}
+                task={task}
+                parent={parentTitle(task)}
+                blocked={blocked}
+                progress={progress ?? undefined}
+                today={today}
+                isDragged={dragged !== null && idOf(dragged.taskId) === task._id}
+                arrival={arrival}
+                onPointerDown={lock.disabled ? undefined : onPointerDown}
+                onChoose={onChoose}
+              />
+            )}
+          />
         ))}
       </div>
       <p role="status" className="sr-only">
@@ -140,7 +156,7 @@ export function ProjectBoard({
   );
 }
 
-/** The title of a 태스크's 상위. One in another 프로젝트 is asked for. */
+/** The title of a 태스크's 상위. One not among `rows` is asked for. */
 function useParentTitles(rows: readonly Row[]): (task: Task) => string | undefined {
   const titles = new Map<string, string>(rows.map(({ task }) => [task._id, task.title]));
   const elsewhere = [
@@ -153,15 +169,17 @@ function useParentTitles(rows: readonly Row[]): (task: Task) => string | undefin
 
 function Column({
   status,
-  count,
+  rows,
+  scrollId,
   isOver,
-  children,
+  renderCard,
 }: {
   status: Status;
-  count: number;
+  rows: readonly Row[];
+  scrollId: string;
   /** A card is held over it, and would come here. */
   isOver: boolean;
-  children: (limit: number) => ReactElement[];
+  renderCard: (row: Row) => ReactElement;
 }): ReactElement {
   const [limit, setLimit] = useState(isClosed(status) ? FIRST_CLOSED : FIRST_OPEN);
   const label = STATUS_LABEL[status];
@@ -170,26 +188,26 @@ function Column({
       <h2 className="flex h-[34px] shrink-0 items-center gap-[8px] px-[12px] text-[12px] font-semibold text-muted">
         <StatusBox status={status} size="sm" />
         {label}
-        <Count n={count} />
+        <Count n={rows.length} />
       </h2>
       <div
-        data-scroll-restoration-id={`board-${status}`}
+        data-scroll-restoration-id={scrollId}
         className="flex min-h-0 flex-1 flex-col gap-[8px] overflow-y-auto rounded-b-xl px-[8px] pt-[4px] pb-[8px]"
       >
-        {count === 0 ? (
+        {rows.length === 0 ? (
           <p className="px-[4px] text-[12px] text-subtle">태스크 없음</p>
         ) : (
           <ul aria-label={label} className="flex flex-col gap-[8px]">
-            {children(limit)}
+            {rows.slice(0, limit).map(renderCard)}
           </ul>
         )}
-        {count > limit && (
+        {rows.length > limit && (
           <button
             type="button"
             onClick={() => setLimit(limit + MORE)}
             className={`h-[28px] shrink-0 rounded-md text-[12px] text-muted hover:bg-hover hover:text-foreground pointer-coarse:h-[44px] ${FOCUS_RING}`}
           >
-            {count - limit}개 더 있음 · 더 보기
+            {rows.length - limit}개 더 있음 · 더 보기
           </button>
         )}
       </div>
@@ -248,7 +266,6 @@ const Card = memo(function Card({
     <li
       ref={card}
       data-task-id={task._id}
-      data-status={task.status}
       className={`group relative rounded-lg border bg-canvas select-none hover:border-border-strong ${isDragged ? "opacity-40" : ""}`}
     >
       <ContextMenu>

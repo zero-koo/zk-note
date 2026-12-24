@@ -170,7 +170,7 @@ function ProjectBody({
       {tasks.length === 0 ? (
         <p className="text-[14px] text-muted">아직 태스크가 없습니다.</p>
       ) : view === "board" ? (
-        <ProjectBoard rows={rows} columns={boardColumns(rows, segment, filters)} today={today} />
+        <ProjectBoard projectId={project._id} allRows={rows} columns={boardColumns(rows, segment, filters)} today={today} />
       ) : (
         <ProjectRows rows={rows} segment={segment} filters={filters} today={today} />
       )}

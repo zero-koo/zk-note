@@ -353,18 +353,20 @@ const OVERLAYS = new Map([
   ),
   lay(api.projects.get, (page, unsent) => {
     // The 보드 puts what was changed last first, and so must know of a change before the server does.
-    const changedAt = new Map(unsent.taskChanges.map(({ taskId, at }) => [taskId, at]));
-    const rows = page.rows.map((row) => {
-      const at = changedAt.get(row.task._id);
-      const task = changed(row.task, unsent);
-      return { ...row, task: at === undefined ? task : { ...task, updatedAt: at } };
-    });
+    const changedAt = new Map<string, number>();
+    for (const { taskId, at = 0 } of unsent.taskChanges) changedAt.set(taskId, Math.max(at, changedAt.get(taskId) ?? 0));
+    const latest = (shown: Task) => {
+      const at = changedAt.get(shown._id);
+      const task = changed(shown, unsent);
+      return at ? { ...task, updatedAt: at } : task;
+    };
+    const rows = page.rows.map((row) => ({ ...row, task: latest(row.task) }));
     const shown = new Set<string>(rows.map(({ task }) => task._id));
     for (const task of [...restoredTasks(unsent), ...madeTasks(unsent).map(taskOf)]) {
       const isHere = task.projectId ? task.projectId === page.project._id : shown.has(task.parentId ?? "");
       if (!isHere || shown.has(task._id)) continue;
       shown.add(task._id);
-      rows.push({ task: changed(task, unsent), blocked: false, progress: null });
+      rows.push({ task: latest(task), blocked: false, progress: null });
     }
     return { ...page, rows: live(rows, unsent, ({ task }) => task._id) };
   }),

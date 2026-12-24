@@ -1,12 +1,12 @@
 /**
  * Dragging a card of the 보드 to another column with a mouse (DESIGN.md
- * 「프로젝트 보드」), by pointer events as 블록 are, since a desktop WebView
- * may keep the browser's own drags to itself. A finger scrolls instead, and
- * has the card's menu. Esc, or the window losing the mouse, leaves the card.
+ * 「프로젝트 보드」), by pointer events, since a desktop WebView may keep the
+ * browser's own drags to itself. A finger or a pen scrolls instead, and has the
+ * card's menu. Esc, or the window losing the mouse, leaves the card.
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { Id } from "../../../convex/_generated/dataModel";
-import type { Status } from "../../../convex/taskStatus";
+import { STATUSES, type Status } from "../../../convex/taskStatus";
 import type { ShownTask } from "../drafts/use-task-edits";
 
 /** Less than this is a press, which opens the 태스크. */
@@ -32,8 +32,10 @@ export function useCardDrag<T extends ShownTask>(onDrop: (task: T, to: Status) =
       cancel.current();
       const card = event.currentTarget.closest("li");
       const board = event.currentTarget.closest<HTMLElement>("[data-board]");
-      const isOnButton = (event.target as Element).closest("button") !== null;
-      if (event.button !== 0 || event.pointerType === "touch" || isOnButton || !card || !board) return;
+      const target = event.target as Element;
+      // React also tells the card of a press in its open menu, which is elsewhere on the page.
+      const isOnCard = event.currentTarget.contains(target) && !target.closest("button");
+      if (event.button !== 0 || event.pointerType !== "mouse" || !isOnCard || !card || !board) return;
       const start = { x: event.clientX, y: event.clientY };
       let mouse = start;
       let over: Status | null = null;
@@ -45,7 +47,7 @@ export function useCardDrag<T extends ShownTask>(onDrop: (task: T, to: Status) =
       const look = () => {
         ghost!.style.translate = `${mouse.x - start.x}px ${mouse.y - start.y}px`;
         const column = document.elementFromPoint(mouse.x, mouse.y)?.closest<HTMLElement>("[data-column]");
-        const status = (column?.dataset.column ?? null) as Status | null;
+        const status = STATUSES.find((status) => status === column?.dataset.column) ?? null;
         const next = status === task.status ? null : status;
         if (next !== over) setDragged({ taskId: task._id, over: next });
         over = next;
@@ -68,8 +70,7 @@ export function useCardDrag<T extends ShownTask>(onDrop: (task: T, to: Status) =
           ghost = ghostOf(card);
           setDragged({ taskId: task._id, over });
           frame = requestAnimationFrame(scrollAtSides);
-          // However it ends, letting go of the mouse is no press on the card.
-          window.addEventListener("pointerup", ignoreClick, { once: true });
+          ignoreClickOfRelease();
         }
         look();
       };
@@ -120,12 +121,16 @@ function ghostOf(card: HTMLElement): HTMLElement {
   return ghost;
 }
 
-/** The click of a release comes right after it, if at all. */
-function ignoreClick(): void {
+/** However a drag ends, letting go of the mouse is no press on the card. The next press is one again. */
+function ignoreClickOfRelease(): void {
+  const release = new AbortController();
+  const { signal } = release;
   const ignore = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
   };
-  window.addEventListener("click", ignore, { capture: true, once: true });
-  setTimeout(() => window.removeEventListener("click", ignore, { capture: true }));
+  window.addEventListener("click", ignore, { signal, capture: true });
+  window.addEventListener("pointerdown", () => release.abort(), { signal, capture: true });
+  // The click comes right after the release, if at all.
+  window.addEventListener("pointerup", () => setTimeout(() => release.abort()), { signal });
 }

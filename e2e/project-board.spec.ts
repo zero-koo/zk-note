@@ -129,6 +129,49 @@ test.describe("보드", () => {
     await expect.poll(() => statusOf(page, taskId)).toBe("in_progress");
   });
 
+  test("옮겨 간 칸이 걸러져 보이지 않으면, 나중에 그 칸을 열어도 초점을 빼앗지 않는다", async ({ page }) => {
+    const projectId = await newProject(page);
+    await create(page, projectId, "짐 싸기");
+    await openBoard(page, projectId);
+    await page.getByRole("button", { name: /^할 일/ }).click();
+    await expect(board(page).getByRole("region")).toHaveCount(1);
+    await card(page, "짐 싸기").getByRole("button", { name: "짐 싸기 메뉴" }).press("Enter");
+    await page.getByRole("menuitemradio", { name: "진행 중" }).press("Enter");
+    await expect(cards(page, "할 일")).toHaveCount(0);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(board(page)).toBeFocused();
+    const all = page.getByRole("button", { name: /^전체/ });
+    await all.press("Enter");
+    await expect(cards(page, "진행 중")).toHaveCount(1);
+    await expect(all).toBeFocused();
+  });
+
+  test("오른쪽 클릭 메뉴로도 바꾸고, 열린 메뉴 위에서 누르고 움직여도 카드가 끌리지 않는다", async ({ page }) => {
+    const projectId = await newProject(page);
+    const taskId = await create(page, projectId, "짐 싸기");
+    await create(page, projectId, "상자 사기", "in_progress");
+    await openBoard(page, projectId);
+    await card(page, "짐 싸기").click({ button: "right" });
+    await page.getByRole("menuitemradio", { name: "리뷰 중" }).click();
+    await expect(cards(page, "리뷰 중")).toHaveCount(1);
+    await expect.poll(() => statusOf(page, taskId)).toBe("in_review");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+
+    await card(page, "짐 싸기").hover();
+    await card(page, "짐 싸기").getByRole("button", { name: "짐 싸기 메뉴" }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    // The press that closes the menu is on another card.
+    const other = (await card(page, "상자 사기").boundingBox())!;
+    const to = (await column(page, "완료").boundingBox())!;
+    await page.mouse.move(other.x + 40, other.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 60, to.y + 200, { steps: 5 });
+    await expect(page.getByText("짐 싸기", { exact: true })).toHaveCount(1);
+    await page.mouse.up();
+    await expect(cards(page, "완료")).toHaveCount(0);
+    await expect(cards(page, "리뷰 중")).toHaveCount(1);
+  });
+
   test("서버에 닿지 않아도 보드가 바로 보이고, 끌어 옮긴 것은 맨 위에 남았다가 연결되면 올라간다", async ({
     page,
     network,
@@ -193,6 +236,33 @@ test.describe("보드", () => {
   });
 });
 
+test.describe("보드: 좁은 창", () => {
+  test.use({ viewport: { width: 900, height: 800 } });
+
+  test("가로 끝으로 끌면 가려진 칸이 나오고, 다른 프로젝트의 보드는 처음 자리에서 열린다", async ({ page, user }) => {
+    await signIn(page, user);
+    const projectId = await newProject(page);
+    const other = (await ask(page, "mutation", "projects:create", { name: "여행" })) as string;
+    await create(page, other, "비행기 예약");
+    await create(page, projectId, "짐 싸기");
+    await openBoard(page, other);
+    await openBoard(page, projectId);
+    await expect(column(page, "완료")).not.toBeInViewport({ ratio: 0.5 });
+    await card(page, "짐 싸기").getByRole("link").hover();
+    await page.mouse.down();
+    const { x, y, width, height } = (await board(page).boundingBox())!;
+    await page.mouse.move(x + width - 40, y + height / 2, { steps: 5 });
+    await expect(column(page, "완료")).toBeInViewport({ ratio: 0.99 });
+    await page.mouse.up();
+    await expect(cards(page, "완료")).toHaveCount(1);
+
+    // Without a load, which would forget the place.
+    await page.getByRole("navigation").getByRole("link", { name: "여행" }).click();
+    await expect(cards(page, "할 일")).toHaveText(/비행기 예약/);
+    await expect.poll(() => board(page).evaluate((element) => element.scrollLeft)).toBe(0);
+  });
+});
+
 test.describe("보드: 손가락", () => {
   test.use({ hasTouch: true, isMobile: true });
 
@@ -223,5 +293,11 @@ test.describe("보드: 손가락", () => {
     await expect.poll(() => statusOf(page, taskId)).toBe("in_progress");
     await expect(column(page, "할 일")).toBeInViewport({ ratio: 0.9 });
     await expectNoFaults(page, "보드");
+
+    // Back from one column to all, it is again at the first with a card.
+    await page.getByRole("button", { name: /^리뷰 중/ }).tap();
+    await expect(board(page).getByRole("region")).toHaveCount(1);
+    await page.getByRole("button", { name: /^전체/ }).tap();
+    await expect(column(page, "진행 중")).toBeInViewport({ ratio: 0.9 });
   });
 });

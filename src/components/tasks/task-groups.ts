@@ -258,7 +258,7 @@ export interface BoardColumn<R> {
  * for each status in view, empty or not, the latest changed first and the
  * latest closed first. 안 하기로 함 has one only when the segment asks for it.
  */
-export function boardColumns<R extends { task: Groupable & Pick<Doc<"tasks">, "updatedAt" | "closedAt">; blocked: boolean }>(
+export function boardColumns<R extends ProjectRow & { task: Pick<Doc<"tasks">, "updatedAt" | "closedAt"> }>(
   rows: readonly R[],
   segment: Segment,
   filters: ProjectFilters,
