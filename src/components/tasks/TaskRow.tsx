@@ -132,7 +132,7 @@ export function TaskRow({
   const askToTrash = async () => {
     const count = async () => await convex.query(api.tasks.references, { taskId: task._id });
     // Read before the server is asked: it may take them in meanwhile.
-    const unsaved = outbox.notesShowing(task._id);
+    const unsaved = outbox.notesShowing(task._id).length;
     // Only the server knows of the rest.
     const saved = isReachable && !isLocalId(task._id) ? await count().catch(() => null) : null;
     if (saved === null ? task.linkedNoteId || unsaved > 0 : saved + unsaved > 0) {

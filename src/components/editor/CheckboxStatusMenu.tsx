@@ -7,7 +7,6 @@
  */
 import { useEffect, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { useConnection, useEditLock } from "~/lib/connection";
 import { isLocalId } from "~/lib/drafts/names";
 import { plainToTask } from "~/lib/editor/plain-checkbox";
@@ -18,20 +17,13 @@ import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { StatusRadioItems } from "../tasks/StatusMenu";
-import { useToPlain } from "./use-to-plain";
+import { useToPlain, type EditorSubject } from "./use-to-plain";
 
 const SHORTCUT = IS_APPLE ? "⌘⇧↵" : "Ctrl+Shift+Enter";
 
-export function CheckboxStatusMenu({
-  editor,
-  detailOf,
-}: {
-  editor: Editor | null;
-  /** The 태스크 whose 상세 the editor holds, if not a 노트. */
-  detailOf?: Id<"tasks">;
-}): ReactElement | null {
+export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; shows: EditorSubject }): ReactElement | null {
   const { setStatus } = useTaskEdits();
-  const { toPlain, dialog } = useToPlain(editor, detailOf);
+  const { toPlain, dialog } = useToPlain(editor, shows);
   // `refocus`: the editor had focus when the menu opened, so it gets it back.
   const [target, setTarget] = useState<(CheckboxMenuTarget & { refocus: boolean }) | null>(null);
   const { isOffline } = useConnection();

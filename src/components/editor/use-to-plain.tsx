@@ -40,6 +40,9 @@ interface Outcome {
 const losesNothing = ({ hasDetail, goes, children, isElsewhere }: Outcome) =>
   !hasDetail && goes.length === 0 && children === 0 && !isElsewhere;
 
+/** What the editor holds: the body of a 노트, or the 상세 of a 태스크. */
+export type EditorSubject = { noteId: Id<"notes"> } | { detailOf: Id<"tasks"> };
+
 interface Asked {
   taskId: Id<"tasks">;
   anchor: HTMLElement;
@@ -47,10 +50,9 @@ interface Asked {
 
 type State = { kind: "idle" } | { kind: "asking"; asked: Asked; task: Doc<"tasks">; outcome: Outcome } | { kind: "failed" };
 
-/** @param detailOf  The 태스크 whose 상세 the editor holds, if not a 노트. */
 export function useToPlain(
   editor: Editor | null,
-  detailOf: Id<"tasks"> | undefined,
+  shows: EditorSubject,
 ): { toPlain: (asked: Asked) => void; dialog: ReactElement } {
   const convex = useConvex();
   const { trash } = useTaskTrash();
@@ -84,13 +86,16 @@ export function useToPlain(
 
   const toPlain = async (asked: Asked) => {
     const taskId = outbox.idOf(asked.taskId);
+    const ownNote = "noteId" in shows ? outbox.idOf(shows.noteId) : null;
+    // Read before the server is asked: it may take them in meanwhile.
+    const isUnsavedElsewhere = outbox.notesShowing(taskId).some((noteId) => noteId !== ownNote);
     const found = await inTime(look(taskId)).catch(() => null);
     if (!found) return setState({ kind: "failed" });
     const box = find(asked);
     if (!editor || !box || !found.view) return;
 
     // Where this editor shows it: under which 태스크, or null for the 노트 itself.
-    const shown = holdersOf(editor.state.doc, taskId, detailOf ?? null);
+    const shown = holdersOf(editor.state.doc, taskId, "detailOf" in shows ? shows.detailOf : null);
     const { parent } = found;
     const isInParent =
       parent !== undefined && !shown.includes(parent._id) && docTaskIds(parseDetail(parent.detail ?? "")).includes(taskId);
@@ -98,7 +103,7 @@ export function useToPlain(
       hasDetail: hasDetail(box.item),
       goes: goesOf(found.view, found.events.filter(({ kind }) => kind === "comment").length),
       children: found.view.children.length,
-      isElsewhere: shown.length > 1 || found.notes > (shown.includes(null) ? 1 : 0) || isInParent,
+      isElsewhere: shown.length > 1 || isUnsavedElsewhere || found.notes > (shown.includes(null) ? 1 : 0) || isInParent,
     };
     const { task } = found.view;
     if (losesNothing(outcome)) change(asked, task);

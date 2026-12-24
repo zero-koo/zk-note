@@ -197,7 +197,7 @@ export function TaskList(): ReactElement {
         </Group>
       ))}
 
-      {cut.open && (
+      {cut.open && groups.length > 0 && (
         <p className="mb-[28px] text-[12px] text-subtle">
           열린 태스크가 {openLimit}개를 넘으면 나머지는 보이지 않습니다. 남은 개수와 막힘, 시작 가능도 보이는 것만으로
           정합니다.

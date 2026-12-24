@@ -487,7 +487,7 @@ function LoadedNoteEditor({
         </NoteLinksContext.Provider>
         <LinkPicker bridge={picker} />
         <SlashMenu bridge={slash} />
-        <CheckboxStatusMenu editor={editor} />
+        <CheckboxStatusMenu editor={editor} shows={{ noteId: note._id }} />
         <SelectionMenu editor={editor} />
       </article>
       {isFilled && below}
