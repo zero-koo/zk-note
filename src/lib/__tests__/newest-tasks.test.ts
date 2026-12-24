@@ -146,6 +146,30 @@ describe("a tie of a 태스크", () => {
     expect(read(pageOf(T2))).toEqual(page(child, { parent: summary(now), followedProject: { _id: P2, name: "일" } }));
   });
 
+  it("is followed from however far above, and by none in a circle", () => {
+    const [top, middle, low] = [task(T1, { projectId: P1 }), task(T2, { parentId: T1 }), task(T3, { parentId: T2 })];
+    const kept: [string, unknown] = [boardOf(P1), board(HOME, row(top), row(middle), row(low))];
+    const rows = (...since: [string, unknown][]) =>
+      (keeping(kept, ...since)(boardOf(P1)) as { rows: Row[] }).rows.map(({ task }) => task._id);
+    expect(rows([pageOf(T1), page({ ...top, projectId: P2 })])).toEqual([]);
+    expect(rows([pageOf(T2), page(task(T2, { parentId: T3 }))])).toEqual([T1]);
+    const read = keeping(kept, [boardOf(P2), board(WORK)], [pageOf(T1), page({ ...top, projectId: P2 })]);
+    expect((read(boardOf(P2)) as { rows: Row[] }).rows).toHaveLength(3);
+  });
+
+  it("brings one to a day's list by its 기한, and to a 보드 in the order of its 번호", () => {
+    const DAY = cacheKey(api.tasks.list, { dueDate: "2027-04-04" });
+    const [first, third] = [task(T1, { projectId: P1, number: 1, dueDate: "2027-04-04" }), task(T3, { parentId: T1 })];
+    const second = task(T2, { projectId: P1, number: 2 });
+    const read = keeping(
+      [DAY, []],
+      [boardOf(P1), board(HOME, row(first), row(third))],
+      [LIST, [second, first, { ...third, followedProjectId: P1 }]],
+    );
+    expect(read(DAY)).toEqual([first]);
+    expect((read(boardOf(P1)) as { rows: Row[] }).rows.map(({ task }) => task._id)).toEqual([T1, T2, T3]);
+  });
+
   it("is not brought back to an answer that came after it had gone", () => {
     const read = keeping([LIST, [task(T1, { projectId: P1, number: 3 })]], [boardOf(P1), board(HOME)]);
     expect(read(boardOf(P1))).toEqual(board(HOME));
@@ -158,6 +182,28 @@ describe("a tie of a 태스크", () => {
     expect(progress([parent, { ...child, status: "done", closedAt: 5 }])).toEqual({ closed: 1, total: 1 });
     expect(progress([parent, child, task(T3, { parentId: T1 })])).toEqual({ closed: 0, total: 2 });
     expect(progress([parent])).toBeNull();
+  });
+
+  it("counts anew without the list, but not where it cannot know of them all", () => {
+    const [parent, child] = [task(T1, { projectId: P1, number: 1 }), task(T2, { parentId: T1 })];
+    const done = page({ ...child, status: "done", closedAt: 5 });
+    const progress = (...rows: [string, unknown][]) => (keeping(...rows)(boardOf(P1)) as { rows: Row[] }).rows[0].progress;
+    const kept: [string, unknown] = [boardOf(P1), board(HOME, row(parent, { closed: 0, total: 1 }), row(child))];
+    expect(progress(kept, [pageOf(T2), done])).toEqual({ closed: 1, total: 1 });
+    // The list has no room for those closed long ago.
+    const full = Array.from({ length: LIST_LIMIT }, (_, i) => task(`c${i}` as typeof T1, { status: "done", closedAt: 9 }));
+    const list: [string, unknown] = [LIST, [parent, ...full]];
+    expect(progress([pageOf(T2), done], [boardOf(P1), board(HOME, row(parent))], list)).toBeNull();
+    expect(progress([boardOf(P1), board(HOME, row(parent, { closed: 1, total: 1 }))], list)).toEqual({ closed: 1, total: 1 });
+  });
+
+  it("is to none the server has purged, though an older answer has it", () => {
+    const now = page(task(T1, { parentId: T3, blockedBy: [T2] }));
+    const old: [string, unknown][] = [
+      [pageOf(T2), page(task(T2))],
+      [pageOf(T3), page(task(T3))],
+    ];
+    expect(keeping(...old, [pageOf(T1), now], [LIST, [now.task]])(pageOf(T1))).toEqual(now);
   });
 });
 
@@ -204,9 +250,10 @@ describe("a 태스크 the whole list has no more", () => {
 });
 
 it("the 휴지통 has what has gone there since, and not what came back", () => {
-  const [gone, back] = [task(T1, { deletedAt: 5 }), task(T2, { deletedAt: 3 })];
-  const read = keeping([TRASH, [{ ...back, purgeAt: 3 + TRASH_RETENTION_MS }]], [pageOf(T1), page(gone)], [LIST, [task(T2)]]);
-  expect(read(TRASH)).toEqual([{ ...gone, purgeAt: 5 + TRASH_RETENTION_MS }]);
+  const [gone, back, old] = [task(T1, { deletedAt: 5 }), task(T2, { deletedAt: 3 }), task(T3, { deletedAt: 2 })];
+  const purging = (task: Task) => ({ ...task, purgeAt: task.deletedAt! + TRASH_RETENTION_MS });
+  const read = keeping([TRASH, [purging(back), purging(old)]], [pageOf(T1), page(gone)], [LIST, [task(T2)]]);
+  expect(read(TRASH)).toEqual([purging(gone), purging(old)]);
 });
 
 describe("a month", () => {

@@ -10,7 +10,7 @@ import type { FunctionReference, FunctionReturnType } from "convex/server";
 import type { Value } from "convex/values";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import { LIST_LIMIT, OPEN_TASK_LIMIT, TRASH_RETENTION_MS } from "../../convex/limits";
+import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TRASH_RETENTION_MS } from "../../convex/limits";
 import { CLOSED_STATUSES, isClosed } from "../../convex/taskStatus";
 import { askedBy, cacheKey, cacheKeyStart } from "./cache-key";
 import type { DeviceCache } from "./device-cache";
@@ -18,7 +18,7 @@ import type { DeviceCache } from "./device-cache";
 type Task = Doc<"tasks">;
 type TaskId = Id<"tasks">;
 type ProjectId = Id<"projects">;
-type Values = Partial<Task> & { _id: TaskId };
+type Values = Partial<Task> & Pick<Task, "_id" | "title" | "status">;
 
 /** What one answer tells of a 태스크. A value it has as undefined is one the 태스크 has not. */
 interface Told {
@@ -71,8 +71,8 @@ interface Reading<Q extends FunctionReference<"query">> {
 const READINGS = new Map([
   reading(api.tasks.list, {
     tells: (tasks) => tasks.map(({ followedProjectId, ...task }) => whole(task, task.projectId ?? followedProjectId)),
-    shown: (tasks, newest, at, { status, dueDate, linkedDate }) =>
-      newest
+    shown(tasks, newest, at, { status, dueDate, linkedDate }) {
+      const now = newest
         .members(tasks, at, ({ values }) => {
           if (status !== undefined) return values.status === status;
           if (linkedDate !== undefined) return values.linkedDate === linkedDate;
@@ -81,7 +81,10 @@ const READINGS = new Map([
         .map((known) => ({
           ...taskOf(known),
           followedProjectId: known.values.projectId === undefined ? newest.projectOf(known) : undefined,
-        })),
+        }));
+      const isAll = status === undefined && dueDate === undefined && linkedDate === undefined;
+      return isAll ? now.sort((a, b) => b._creationTime - a._creationTime) : now;
+    },
   }),
   reading(api.tasks.lookup, {
     tells: (found) =>
@@ -94,7 +97,7 @@ const READINGS = new Map([
       found.map(({ taskId, task }) => {
         if (task === null) return { taskId, task };
         const { values, isTrashed } = newest.get(task._id)!;
-        const { title, status, detail, detailVersion } = values as Task;
+        const { title, status, detail, detailVersion } = values;
         return { taskId, task: { ...task, title, status, detail, detailVersion, deleted: isTrashed } };
       }),
   }),
@@ -114,7 +117,8 @@ const READINGS = new Map([
         .map((known) => {
           const { deletedAt = 0, ...task } = taskOf(known);
           return { ...task, deletedAt, purgeAt: deletedAt + TRASH_RETENTION_MS };
-        }),
+        })
+        .sort((a, b) => b.deletedAt - a.deletedAt),
   }),
   reading(api.tasks.get, {
     tells: ({ task, project, followedProject, parent, duplicateOf, blockers, children }) => [
@@ -130,13 +134,18 @@ const READINGS = new Map([
         const project = [...newest.projects, page.project, page.followedProject].find((project) => project?._id === id);
         return id !== undefined && project ? { _id: id, name: project.name } : null;
       };
+      const { parentId, duplicateOf, blockedBy = [] } = page.task;
+      const found = new Set([page.parent, page.duplicateOf, ...page.blockers].map((above) => above?._id));
+      // The server had none of these any more, whatever an older answer says of them.
+      const purged = new Set([parentId, duplicateOf, ...blockedBy].filter((id) => !found.has(id)));
+      const above = (id: TaskId | undefined) => (purged.has(id) ? null : newest.summary(id));
       return {
         task,
         project: named(task.projectId),
         followedProject: named(followed),
-        parent: newest.summary(task.parentId),
-        duplicateOf: newest.summary(task.duplicateOf),
-        blockers: (task.blockedBy ?? []).flatMap((id) => newest.summary(id) ?? []),
+        parent: above(task.parentId),
+        duplicateOf: above(task.duplicateOf),
+        blockers: (task.blockedBy ?? []).flatMap((id) => above(id) ?? []),
         children: newest
           .members(page.children, at, ({ values }) => values.parentId === task._id)
           .map(({ values }) => newest.summary(values._id)!),
@@ -148,11 +157,18 @@ const READINGS = new Map([
     shown({ project, rows, cut }, newest, at) {
       const old = new Map(rows.map((row) => [row.task._id, row]));
       const tasks = rows.map(({ task }) => task);
+      const below = new Map<TaskId | undefined, number>();
+      for (const { parentId } of tasks) below.set(parentId, (below.get(parentId) ?? 0) + 1);
       const now = newest
-        .members(tasks, at, (known) => newest.projectOf(known) === project._id)
+        .members(tasks, at, (known) => newest.projectOf(known) === project._id, {
+          toldAt: (known) => (known.wholeAt === undefined ? undefined : newest.homeOf(known)?.at),
+        })
         .map((known) => {
-          const { blocked = false, progress = null } = old.get(known.values._id) ?? {};
-          return { task: taskOf(known), blocked, progress: newest.progress(known.values._id, progress, at) };
+          const { _id } = known.values;
+          const row = old.get(_id);
+          const counted = row && { at, progress: row.progress, here: below.get(_id) ?? 0 };
+          // The screen tells 막힘 anew, from the 선행 작업 it shows (`withBlocked`).
+          return { task: taskOf(known), blocked: row?.blocked ?? false, progress: newest.progress(_id, counted) };
         });
       const last = Number.MAX_SAFE_INTEGER;
       return { project, cut, rows: now.sort((a, b) => (a.task.number ?? last) - (b.task.number ?? last)) };
@@ -175,6 +191,7 @@ const READINGS = new Map([
   }),
 ]);
 const KEY_STARTS = [...READINGS.keys()];
+const readingOf = (key: string) => READINGS.get(KEY_STARTS.find((start) => key.startsWith(start)) ?? "");
 
 function reading<Q extends FunctionReference<"query">>(
   query: Q,
@@ -192,7 +209,7 @@ export function newestAnswers(device: DeviceCache): (key: string) => Value | und
   let newest: Newest | undefined;
   return (key) => {
     const value = device.get(key);
-    const how = READINGS.get(KEY_STARTS.find((start) => key.startsWith(start)) ?? "");
+    const how = readingOf(key);
     if (value === undefined || value === null || how === undefined) return value;
     newest ??= newestOf(device);
     return how.shown(value, newest, newest.placeOf(key), askedBy(key).args);
@@ -206,7 +223,8 @@ function newestOf(device: DeviceCache) {
   const tasks = mergedFrom(answers);
   const listedAt = answers.findIndex(({ key }) => key === cacheKey(api.tasks.list, {}));
   const list = (answers[listedAt]?.value ?? []) as Task[];
-  if (listedAt !== -1) trashLost(tasks, answers, list, listedAt);
+  const cap = capOf(list);
+  if (listedAt !== -1) trashLost(tasks, answers, cap, listedAt);
 
   const below = new Map<TaskId, Known[]>();
   for (const known of tasks.values()) {
@@ -215,13 +233,18 @@ function newestOf(device: DeviceCache) {
   }
 
   const get = (id: TaskId) => tasks.get(id);
-  /** The 프로젝트 it is in or follows. One above it may have moved since that was told. */
-  function projectOf({ values: { projectId, parentId }, home }: Known): ProjectId | undefined {
-    const above = projectId === undefined && parentId !== undefined ? get(parentId) : undefined;
-    return above?.home && home && above.home.at < home.at ? projectOf(above) : home?.projectId;
+  /** Where it is. What is above one that follows may have moved since that was told. */
+  function homeOf({ values: { projectId, parentId }, home }: Known, depth = 0): Known["home"] {
+    const parent = projectId === undefined && parentId !== undefined ? get(parentId) : undefined;
+    // Told at different times, two may each be above the other.
+    const above = parent && depth < TASK_DEPTH_LIMIT ? homeOf(parent, depth + 1) : undefined;
+    return above && home && above.at < home.at ? above : home;
   }
+  /** The 프로젝트 it is in or follows. */
+  const projectOf = (known: Known) => homeOf(known)?.projectId;
   return {
     get,
+    homeOf,
     projectOf,
     projects: (device.get(cacheKey(api.projects.list, {})) ?? []) as Doc<"projects">[],
     placeOf: (key: string) => answers.findIndex((answer) => answer.key === key),
@@ -229,7 +252,7 @@ function newestOf(device: DeviceCache) {
     summary(id: TaskId | undefined): Summary | null {
       const known = id && get(id);
       if (!known) return null;
-      const { _id, title, number, status } = known.values as Task;
+      const { _id, title, number, status } = known.values;
       return { _id, title, number, status, deleted: known.isTrashed };
     },
     /**
@@ -248,12 +271,20 @@ function newestOf(device: DeviceCache) {
         (known) => known.isTrashed === isTrashed && belongs(known),
       );
     },
-    /** How many of its 하위 태스크 are closed. `old`, told `at`, stands while the list knows no better: it lacks those closed long ago. */
-    progress(id: TaskId, old: Progress | null, at: number): Progress | null {
-      const children = below.get(id) ?? [];
-      const isAll = capOf(list) === NO_CAP || children.length >= (old?.total ?? 0);
-      if (listedAt === -1 || listedAt >= at || !isAll) return old;
-      const closed = children.filter(({ values }) => isClosed(values.status!)).length;
+    /**
+     * How many of its 하위 태스크 are closed. `counted` is what its 보드 said
+     * `at` that time, `here` of them among its rows: with others, only a list
+     * that lacks none can tell the count anew.
+     */
+    progress(id: TaskId, counted?: { at: number; progress: Progress | null; here: number }): Progress | null {
+      let children = below.get(id) ?? [];
+      if (counted) {
+        const { at, progress, here } = counted;
+        const isListed = listedAt !== -1 && listedAt < at && cap === NO_CAP;
+        if ((progress?.total ?? 0) > here && !isListed) return progress;
+        children = children.filter(({ wholeAt = Infinity }) => wholeAt <= at);
+      }
+      const closed = children.filter(({ values }) => isClosed(values.status)).length;
       return children.length === 0 ? null : { closed, total: children.length };
     },
   };
@@ -265,7 +296,7 @@ function mergedFrom(answers: Answer[]): Map<TaskId, Known> {
   const tasks = new Map<TaskId, Known>();
   for (const [at, { key, value }] of answers.entries()) {
     if (value === null) continue;
-    for (const told of READINGS.get(KEY_STARTS.find((start) => key.startsWith(start))!)!.tells(value)) {
+    for (const told of readingOf(key)!.tells(value)) {
       const id = told.values._id;
       const newer = tasks.get(id);
       if (newer?.wholeAt !== undefined) continue;
@@ -285,15 +316,14 @@ function mergedFrom(answers: Answer[]): Map<TaskId, Known> {
   return tasks;
 }
 
-/** Marks as in the 휴지통 those last seen before `list`, the whole list, that it would have if they were not. */
-function trashLost(tasks: Map<TaskId, Known>, answers: Answer[], list: Task[], listedAt: number): void {
-  const cap = capOf(list);
+/** Marks as in the 휴지통 those last seen before the whole list, which has no gap after `cap`, that it would have if they were not. */
+function trashLost(tasks: Map<TaskId, Known>, answers: Answer[], cap: number, listedAt: number): void {
   for (const known of tasks.values()) {
     const { status, closedAt, updatedAt = 0 } = known.values;
     // What was made here is told of before the server has answered for it.
     if (known.seenAt <= listedAt || answers[known.seenAt].isExpected) continue;
     // One closed since was closed after that.
-    if ((closedAt ?? (isClosed(status!) ? 0 : updatedAt)) > cap) known.isTrashed = true;
+    if ((closedAt ?? (isClosed(status) ? 0 : updatedAt)) > cap) known.isTrashed = true;
   }
 }
 
