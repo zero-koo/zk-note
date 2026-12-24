@@ -8,8 +8,8 @@
 //
 // WRAPPER NOTE (ADR-0002): this file imports `httpAction` and so declares a
 // raw function, but it resolves no 소유자 and touches no table. Every read
-// and write goes through an `agentQuery`/`agentMutation` in `agentTools.ts`,
-// which resolves the 소유자 from the token's hash. The raw token is never
+// and write goes through an `agentQuery`/`agentMutation` in `agentTools.ts` or
+// `chatTools.ts`, which resolves the 소유자 from the token's hash. The raw token is never
 // logged or passed on; only its hash leaves this file.
 //
 // The tool table below is the whole surface. Each tool's `inputSchema` is
@@ -29,8 +29,9 @@ import {
   listProjectsArgs,
   updateTaskArgs,
 } from "./agentTools";
-import { LIST_LIMIT } from "./limits";
-import { hashToken } from "./tokenHash";
+import { READ_LIMIT, readChatArgs, replyChatArgs } from "./chatTools";
+import { CHAT_TEXT_MAX, LIST_LIMIT } from "./limits";
+import { hashToken, type TokenScope } from "./tokenHash";
 
 const PROTOCOL_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
 const LATEST_PROTOCOL_VERSION = PROTOCOL_VERSIONS[PROTOCOL_VERSIONS.length - 1];
@@ -41,6 +42,8 @@ type Tool<Args extends PropertyValidators = PropertyValidators> = {
   description: string;
   args: Args;
   describe?: { [K in keyof Args]?: string };
+  /** Listed only to a token that has it. The function itself refuses the others. */
+  scope?: TokenScope;
 } & (
   | { kind: "query"; ref: FunctionReference<"query", "internal"> }
   | { kind: "mutation"; ref: FunctionReference<"mutation", "internal"> }
@@ -158,6 +161,35 @@ const TOOLS: Tool[] = [
       "The owner's projects by name, each with the number its next task will take. Archived projects are left out: " +
       "they take no new tasks, but `project#number` and find_tasks still reach the tasks they hold.",
   }),
+  tool({
+    name: "read_chat",
+    kind: "query",
+    ref: internal.chatTools.read_chat,
+    args: readChatArgs,
+    scope: "chat",
+    description:
+      `Read a chat with the owner: its newest ${READ_LIMIT} messages, oldest first. \`from\` is "owner" or "bot", a bot's with ` +
+      "the name of its token in `author`. `done` is whether the owner's message has been answered, or an answer is finished. " +
+      "`unanswered` holds the ids of the owner's messages that wait for an answer. When it is empty, someone has answered " +
+      "them already: there is nothing to do.",
+    describe: { chat: "The chat's id, as the call that woke you gives it." },
+  }),
+  tool({
+    name: "reply_chat",
+    kind: "mutation",
+    ref: internal.chatTools.reply_chat,
+    args: replyChatArgs,
+    scope: "chat",
+    description:
+      "Answer in a chat with the owner. With done: false it shows how far you are, as often as you like: each reply takes the place " +
+      "of the unfinished one before it. The last reply finishes the answer. `unanswered` in the result holds messages the " +
+      "owner wrote after the ones you answered: answer those too before you stop.",
+    describe: {
+      upTo: "The id of the last unanswered message you have read. This answers it and every one before it.",
+      text: `Plain text: Markdown is shown as typed. At most ${CHAT_TEXT_MAX} characters.`,
+      done: "Whether this is the whole answer. Defaults to true.",
+    },
+  }),
 ];
 
 /** A JSON-RPC error a method answers with, as opposed to a failure. */
@@ -171,9 +203,10 @@ class RpcError extends Error {
 }
 
 type Params = Record<string, unknown>;
+type Agent = { tokenHash: string; scopes: TokenScope[] };
 
-const METHODS: Record<string, (ctx: ActionCtx, tokenHash: string, params: Params) => Promise<unknown>> = {
-  initialize: async (_ctx, _tokenHash, params) => ({
+const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => Promise<unknown>> = {
+  initialize: async (_ctx, _agent, params) => ({
     protocolVersion:
       typeof params.protocolVersion === "string" && PROTOCOL_VERSIONS.includes(params.protocolVersion)
         ? params.protocolVersion
@@ -182,14 +215,14 @@ const METHODS: Record<string, (ctx: ActionCtx, tokenHash: string, params: Params
     serverInfo: SERVER_INFO,
   }),
   ping: async () => ({}),
-  "tools/list": async () => ({
-    tools: TOOLS.map((tool) => ({
+  "tools/list": async (_ctx, { scopes }) => ({
+    tools: TOOLS.filter(({ scope }) => scope === undefined || scopes.includes(scope)).map((tool) => ({
       name: tool.name,
       description: tool.description,
       inputSchema: objectSchema(tool.args, tool.describe ?? {}),
     })),
   }),
-  "tools/call": async (ctx, tokenHash, params) => {
+  "tools/call": async (ctx, { tokenHash }, params) => {
     const tool = TOOLS.find((candidate) => candidate.name === params.name);
     if (tool === undefined) throw new RpcError(-32602, `Unknown tool: ${String(params.name)}`);
     const args = params.arguments ?? {};
@@ -211,8 +244,8 @@ const METHODS: Record<string, (ctx: ActionCtx, tokenHash: string, params: Params
 };
 
 export const mcp = httpAction(async (ctx, request) => {
-  const tokenHash = await bearerHash(request);
-  if (tokenHash === null || !(await isLive(ctx, tokenHash))) {
+  const agent = await agentOf(ctx, request);
+  if (agent === null) {
     return rpcResponse(401, rpcError(null, -32001, "Missing, invalid or revoked API token"), {
       "WWW-Authenticate": "Bearer",
     });
@@ -235,7 +268,7 @@ export const mcp = httpAction(async (ctx, request) => {
   const method = METHODS[message.method];
   if (method === undefined) return rpcResponse(200, rpcError(id, -32601, `Method not found: ${message.method}`));
   try {
-    const result = await method(ctx, tokenHash, isRecord(message.params) ? message.params : {});
+    const result = await method(ctx, agent, isRecord(message.params) ? message.params : {});
     return rpcResponse(200, { jsonrpc: "2.0", id, result });
   } catch (error) {
     if (error instanceof RpcError) return rpcResponse(200, rpcError(id, error.code, error.message));
@@ -253,12 +286,15 @@ async function bearerHash(request: Request): Promise<string | null> {
   return match === null ? null : await hashToken(match[1]);
 }
 
-async function isLive(ctx: ActionCtx, tokenHash: string): Promise<boolean> {
+/** Who holds the request's token, or `null` when it has none that is live. */
+async function agentOf(ctx: ActionCtx, request: Request): Promise<Agent | null> {
+  const tokenHash = await bearerHash(request);
+  if (tokenHash === null) return null;
   try {
-    await ctx.runQuery(internal.agentTools.whoami, { tokenHash });
-    return true;
+    const { scopes } = await ctx.runQuery(internal.agentTools.whoami, { tokenHash });
+    return { tokenHash, scopes };
   } catch (error) {
-    if (error instanceof ConvexError) return false;
+    if (error instanceof ConvexError) return null;
     throw error;
   }
 }

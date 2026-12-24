@@ -19,6 +19,14 @@ describe("apiTokens", () => {
     expect(await asMe.query(api.apiTokens.list, {})).toEqual([]);
   });
 
+  it("says what a token may reach, 태스크 only unless told more", async () => {
+    const { asMe } = await twoOwners();
+    await asMe.mutation(api.apiTokens.create, { name: "가 워커", hash: await hashToken(newToken()) });
+    await asMe.mutation(api.apiTokens.create, { name: "나 봇", hash: await hashToken(newToken()), scopes: ["chat"] });
+
+    expect((await asMe.query(api.apiTokens.list, {})).map((token) => token.scopes)).toEqual([[], ["chat"]]);
+  });
+
   it("never hands a hash back", async () => {
     const { asMe } = await twoOwners();
     const hash = await hashToken(newToken());

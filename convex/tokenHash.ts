@@ -4,6 +4,15 @@
 // hash; the MCP route hashes what an agent presents and looks that up. Both
 // sides import these, so they cannot disagree on the format.
 
+import { v, type Infer } from "convex/values";
+
+/**
+ * What a token may reach besides 태스크, which every token may. One made
+ * before a permission existed does not have it (ADR-0028).
+ */
+export const tokenScopeValidator = v.literal("chat");
+export type TokenScope = Infer<typeof tokenScopeValidator>;
+
 const TOKEN_PREFIX = "zkn_";
 
 /** Long enough for "워커 2", short enough to sit beside a comment's time. */

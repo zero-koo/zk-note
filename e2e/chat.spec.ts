@@ -1,5 +1,6 @@
 /** 대화 with the 봇 (ADR-0027). */
 
+import { FakeBot } from "./bot";
 import { allowChat, chatInput, chatLink, say } from "./chats";
 import { kept, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
@@ -58,4 +59,66 @@ test("지운 대화는 목록에서도 기기에서도 사라진다", async ({ p
 
   await expect(page.getByText("아직 대화가 없습니다.")).toBeVisible();
   await expect.poll(async () => (await kept(page)).join()).not.toContain("지울 말");
+});
+
+test("봇을 부르고, 진행을 보다가, 답을 받는다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  const bot = await FakeBot.start();
+  try {
+    await page.goto("/settings");
+    await page.getByLabel("토큰 이름").fill("제로");
+    await page.getByLabel("내 대화를 읽고 답하게 하기").check();
+    await page.getByRole("button", { name: "발급", exact: true }).click();
+    bot.token = await page.getByRole("status").locator("code").first().innerText();
+
+    await chatLink(page).click();
+    await say(page, "배포해 줘");
+    await expect(page.getByText("답을 기다리는 중…")).toBeVisible();
+    const chatId = new URL(page.url()).pathname.split("/").at(-1)!;
+    await expect.poll(() => bot.calls).toEqual([{ chatId }]);
+
+    // Out of reach, the answer may be there already: it does not claim to be waiting.
+    await network.cutBackend();
+    await expect(page.getByText("연결되면 답이 왔는지 확인합니다.")).toBeVisible();
+    await network.restoreBackend();
+    await expect(page.getByText("답을 기다리는 중…")).toBeVisible();
+
+    const { unanswered } = await bot.tool<{ unanswered: string[] }>("read_chat", { chat: chatId });
+    const reply = (text: string, done: boolean) =>
+      bot.tool("reply_chat", { chat: chatId, upTo: unanswered[0], text, done });
+    const answer = page.getByRole("listitem", { name: "제로" });
+    await reply("빌드하는 중", false);
+    await expect(answer).toContainText("빌드하는 중");
+    await expect(page.getByText("쓰는 중…")).toBeVisible();
+    await reply("배포했습니다", true);
+    await expect(answer).toContainText("배포했습니다");
+    await expect(answer).toHaveCount(1);
+    await expect(page.getByText("쓰는 중…")).toBeHidden();
+  } finally {
+    await bot.stop();
+  }
+});
+
+test("부르지 못하면 까닭을 알리고, 다시 부를 수 있다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await chatLink(page).click();
+  await say(page, "안녕");
+  await expect(page.getByText("봇이 연결되지 않았습니다")).toBeVisible();
+
+  const bot = await FakeBot.start();
+  try {
+    await setVariables(localStack(), { CHAT_BOT_WEBHOOK_SECRET: `whsec_${btoa("not the one it checks with")}` });
+    await page.getByRole("button", { name: "다시 부르기" }).click();
+    await expect(page.getByText("봇이 부름을 받지 않았습니다")).toBeVisible();
+    expect(bot.calls).toEqual([]);
+
+    await bot.connect();
+    await page.getByRole("button", { name: "다시 부르기" }).click();
+    await expect(page.getByText("답을 기다리는 중…")).toBeVisible();
+    await expect.poll(() => bot.calls.length).toBe(1);
+  } finally {
+    await bot.stop();
+  }
 });

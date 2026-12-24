@@ -26,6 +26,8 @@ const BACKEND_VERSION = "precompiled-2026-12-21-26984c6";
 export interface LocalStack {
   appUrl: string;
   convexUrl: string;
+  /** Where the backend serves its HTTP actions, `/mcp` among them. */
+  siteUrl: string;
   /** Opens the backend's internal functions. Made for one run, by its own backend. */
   adminKey: string;
   /** What the backend signs access tokens with. */
@@ -47,6 +49,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   try {
     const [cloudPort, sitePort, appPort] = await freePorts(3);
     const convexUrl = `http://127.0.0.1:${cloudPort}`;
+    const siteUrl = `http://127.0.0.1:${sitePort}`;
     const appUrl = `http://127.0.0.1:${appPort}`;
     const build = run(process.execPath, [...VITE, "build"], { cwd: ROOT, env: { ...process.env, VITE_CONVEX_URL: convexUrl } });
     // Awaited below. Until then a failed build must not end the process before `stop` runs.
@@ -77,7 +80,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     });
     children.push(preview);
     await untilAnswered(appUrl, preview);
-    process.env.ZK_NOTE_E2E_STACK = JSON.stringify({ appUrl, convexUrl, adminKey, jwtPrivateKey } satisfies LocalStack);
+    process.env.ZK_NOTE_E2E_STACK = JSON.stringify({ appUrl, convexUrl, siteUrl, adminKey, jwtPrivateKey } satisfies LocalStack);
     return stop;
   } catch (error) {
     await stop();

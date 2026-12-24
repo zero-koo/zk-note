@@ -9,8 +9,9 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import { botWebhook } from "./botWebhook";
 import { CHAT_MESSAGE_LIMIT, CHAT_TEXT_MAX, LIST_LIMIT } from "./limits";
-import { findOwned, getOwned, ownerMutation, ownerQuery, type Owner } from "./owner";
+import { findOwned, getOwned, ownerMutation, ownerQuery, type Owner, type OwnerMutationCtx, type Reader } from "./owner";
 
 const TITLE_MAX = 60;
 
@@ -19,7 +20,7 @@ export function mayChat(owner: Owner): boolean {
   return allowed.includes(owner._id);
 }
 
-function requireChat(owner: Owner): void {
+export function requireChat(owner: Owner): void {
   if (!mayChat(owner)) throw new Error("This user may not chat");
 }
 
@@ -76,12 +77,21 @@ export const send = ownerMutation({
       chatId,
       from: "owner",
       text,
-      status: "failed",
+      status: "waiting",
       calledAt: now,
-      failure: "not_connected",
     });
     await ctx.db.patch(chatId, { updatedAt: now });
+    await callBot(ctx, chatId);
     return chatId;
+  },
+});
+
+/** Call the 봇 once more for what it has not answered. */
+export const callAgain = ownerMutation({
+  args: { chatId: v.id("chats") },
+  handler: async (ctx, args) => {
+    requireChat(ctx.owner);
+    await callBot(ctx, (await getOwned(ctx, "chats", args.chatId))._id);
   },
 });
 
@@ -98,7 +108,52 @@ export const remove = ownerMutation({
 
 export type ChatMessage = Doc<"chatMessages">;
 
-function checkText(raw: string): string {
+type OwnerMessage = Extract<ChatMessage, { from: "owner" }>;
+type BotMessage = Extract<ChatMessage, { from: "bot" }>;
+
+/** The 소유자's 말 the 봇 has yet to answer, oldest first. */
+export async function unanswered(ctx: Pick<Reader, "db">, chatId: Id<"chats">): Promise<OwnerMessage[]> {
+  const byStatus = await Promise.all(
+    (["waiting", "failed"] as const).map((status) =>
+      ctx.db
+        .query("chatMessages")
+        .withIndex("by_chat_and_status", (q) => q.eq("chatId", chatId).eq("status", status))
+        .take(LIST_LIMIT),
+    ),
+  );
+  return byStatus
+    .flat()
+    .filter((message) => message.from === "owner")
+    .sort((a, b) => a._creationTime - b._creationTime);
+}
+
+/** What the 봇 is still writing. */
+export async function unfinished(ctx: Pick<Reader, "db">, chatId: Id<"chats">): Promise<BotMessage | undefined> {
+  const waiting = await ctx.db
+    .query("chatMessages")
+    .withIndex("by_chat_and_status", (q) => q.eq("chatId", chatId).eq("status", "waiting"))
+    .take(LIST_LIMIT);
+  return waiting.filter((message) => message.from === "bot").at(-1);
+}
+
+/** One call covers every unanswered 말, so they all wait on this one, those an earlier call failed too. */
+async function callBot(ctx: OwnerMutationCtx, chatId: Id<"chats">): Promise<void> {
+  const asked = await unanswered(ctx, chatId);
+  if (asked.length === 0) return;
+  const calledAt = Date.now();
+  const isConnected = botWebhook() !== null;
+  for (const message of asked) {
+    await ctx.db.patch(
+      message._id,
+      isConnected
+        ? { status: "waiting", calledAt, failure: undefined }
+        : { status: "failed", calledAt, failure: "not_connected" },
+    );
+  }
+  if (isConnected) await ctx.scheduler.runAfter(0, internal.chatJobs.callBot, { chatId, calledAt });
+}
+
+export function checkText(raw: string): string {
   const text = raw.trim();
   if (text === "") throw new Error("Message is empty");
   if (text.length > CHAT_TEXT_MAX) throw new Error(`Message is longer than ${CHAT_TEXT_MAX}`);

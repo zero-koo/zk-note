@@ -15,6 +15,7 @@ import { internalMutation, internalQuery, mutation, query } from "./_generated/s
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { RegisteredMutation, RegisteredQuery } from "convex/server";
+import type { TokenScope } from "./tokenHash";
 import { ConvexError, v, type ObjectType, type PropertyValidators } from "convex/values";
 
 /** The 사용자 record that owns a document. */
@@ -36,8 +37,8 @@ export type OwnerQueryCtx = QueryCtx & { owner: Owner };
 export type OwnerMutationCtx = MutationCtx & { owner: Owner };
 
 /** An agent acting as the 소유자 through an API 토큰, `author` being the token's name (ADR-0020). */
-export type AgentQueryCtx = OwnerQueryCtx & { author: string };
-export type AgentMutationCtx = OwnerMutationCtx & { author: string };
+export type AgentQueryCtx = OwnerQueryCtx & { author: string; scopes: TokenScope[] };
+export type AgentMutationCtx = OwnerMutationCtx & { author: string; scopes: TokenScope[] };
 
 /**
  * Who makes a change, for the helpers the app's functions and the agent's
@@ -143,14 +144,14 @@ export function ownerMutation<Args extends PropertyValidators, Output>(fn: {
 async function resolveAgent(
   ctx: QueryCtx | MutationCtx,
   tokenHash: string,
-): Promise<{ owner: Owner; author: string }> {
+): Promise<{ owner: Owner; author: string; scopes: TokenScope[] }> {
   const token = await ctx.db
     .query("apiTokens")
     .withIndex("by_hash", (q) => q.eq("hash", tokenHash))
     .unique();
   const owner = token && (await ctx.db.get(token.userId));
   if (!token || !owner) throw new ConvexError("Invalid or revoked token");
-  return { owner, author: token.name };
+  return { owner, author: token.name, scopes: token.scopes ?? [] };
 }
 
 /**
@@ -161,9 +162,13 @@ async function resolveAgent(
 async function asAgent<Ctx extends QueryCtx | MutationCtx, Args, Output>(
   ctx: Ctx,
   { tokenHash, ...args }: Args & { tokenHash: string },
-  handler: (ctx: Ctx & { owner: Owner; author: string }, args: Args) => Promise<Output>,
+  scope: TokenScope | undefined,
+  handler: (ctx: Ctx & { owner: Owner; author: string; scopes: TokenScope[] }, args: Args) => Promise<Output>,
 ): Promise<Output> {
   const agent = await resolveAgent(ctx, tokenHash);
+  if (scope !== undefined && !agent.scopes.includes(scope)) {
+    throw new ConvexError(`This token lacks the "${scope}" permission. The owner can issue one that has it in the app's settings.`);
+  }
   try {
     return await handler({ ...ctx, ...agent }, args as Args);
   } catch (error) {
@@ -176,28 +181,30 @@ async function asAgent<Ctx extends QueryCtx | MutationCtx, Args, Output>(
  * Declare a query an agent calls through the MCP route (ADR-0020). It is
  * internal, takes the hash of the agent's API 토큰 as `tokenHash`, and runs
  * with the token's 소유자 on `ctx.owner`, so `getOwned` guards it as it
- * guards the app.
+ * guards the app. A token without `scope` is refused (ADR-0028).
  */
 export function agentQuery<Args extends PropertyValidators, Output>(fn: {
+  scope?: TokenScope;
   args: Args;
   handler: (ctx: AgentQueryCtx, args: ObjectType<Args>) => Promise<Output>;
 }): RegisteredQuery<"internal", ObjectType<Args> & { tokenHash: string }, Promise<Output>> {
   return internalQuery({
     args: { ...fn.args, tokenHash: v.string() },
     handler: ((ctx: QueryCtx, args: ObjectType<Args> & { tokenHash: string }) =>
-      asAgent(ctx, args, fn.handler)) as never,
+      asAgent(ctx, args, fn.scope, fn.handler)) as never,
   });
 }
 
 /** The mutation twin of `agentQuery`. */
 export function agentMutation<Args extends PropertyValidators, Output>(fn: {
+  scope?: TokenScope;
   args: Args;
   handler: (ctx: AgentMutationCtx, args: ObjectType<Args>) => Promise<Output>;
 }): RegisteredMutation<"internal", ObjectType<Args> & { tokenHash: string }, Promise<Output>> {
   return internalMutation({
     args: { ...fn.args, tokenHash: v.string() },
     handler: ((ctx: MutationCtx, args: ObjectType<Args> & { tokenHash: string }) =>
-      asAgent(ctx, args, fn.handler)) as never,
+      asAgent(ctx, args, fn.scope, fn.handler)) as never,
   });
 }
 

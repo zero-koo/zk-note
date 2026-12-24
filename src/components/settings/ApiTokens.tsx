@@ -9,7 +9,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { hashToken, newToken, TOKEN_NAME_MAX } from "../../../convex/tokenHash";
 import { useEditLock } from "~/lib/connection";
-import { useQueryResult } from "~/lib/query-cache";
+import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { BUTTON, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
@@ -29,7 +29,9 @@ export function ApiTokens(): ReactElement {
   const create = useMutation(api.apiTokens.create);
   const revoke = useMutation(api.apiTokens.revoke);
   const lock = useEditLock(isFromDevice);
+  const mayChat = useQuery(api.chats.isAllowed, {}) === true;
   const [name, setName] = useState("");
+  const [withChat, setWithChat] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null);
   const [revoking, setRevoking] = useState<{ _id: Id<"apiTokens">; name: string } | null>(null);
@@ -43,13 +45,14 @@ export function ApiTokens(): ReactElement {
     }
     const token = newToken();
     try {
-      await create({ name: trimmed, hash: await hashToken(token) });
+      await create({ name: trimmed, hash: await hashToken(token), scopes: withChat ? ["chat"] : [] });
     } catch {
       setError("토큰을 만들지 못했습니다. 다시 해 보세요.");
       return;
     }
     setError(null);
     setName("");
+    setWithChat(false);
     setIssued({ name: trimmed, token });
   };
 
@@ -60,13 +63,13 @@ export function ApiTokens(): ReactElement {
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">
         에이전트가 MCP 로 내 태스크를 만들고 고칠 때 쓰는 열쇠입니다. 에이전트가 남긴 태스크와 댓글에는 토큰 이름이
-        붙습니다.
+        붙습니다.{mayChat && " 대화를 허락한 토큰은 내 대화도 읽고 답합니다."}
       </p>
       <CopyLine label="MCP 주소" value={MCP_URL} />
 
       <form
         aria-label="토큰 발급"
-        className="mt-[20px] flex gap-[8px]"
+        className="mt-[20px] flex flex-wrap gap-[8px]"
         onSubmit={(event) => {
           event.preventDefault();
           void issue();
@@ -84,6 +87,18 @@ export function ApiTokens(): ReactElement {
         <button type="submit" disabled={name.trim() === ""} {...lock} className={BUTTON}>
           발급
         </button>
+        {mayChat && (
+          <label title={lock.title} className="flex w-full items-center gap-[8px] text-[13px] text-muted">
+            <input
+              type="checkbox"
+              checked={withChat}
+              disabled={lock.disabled}
+              onChange={(event) => setWithChat(event.target.checked)}
+              className={`size-[14px] accent-accent ${FOCUS_RING}`}
+            />
+            내 대화를 읽고 답하게 하기
+          </label>
+        )}
       </form>
       {error && (
         <p role="alert" className="mt-[8px] text-[13px] text-danger">
@@ -120,6 +135,9 @@ export function ApiTokens(): ReactElement {
               className="flex min-h-[40px] items-center gap-[10px] border-t px-[12px] first:border-t-0"
             >
               <span className="min-w-0 flex-1 truncate text-[14px]">{token.name}</span>
+              {token.scopes.includes("chat") && (
+                <span className="rounded-sm bg-code-bg px-[6px] py-[1px] text-[12px] text-muted">대화</span>
+              )}
               <span className="text-[12px] text-subtle tabular-nums">
                 {new Date(token._creationTime).toLocaleDateString("ko-KR")} 발급
               </span>

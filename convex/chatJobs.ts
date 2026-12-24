@@ -5,9 +5,35 @@
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import { internalAction, internalMutation } from "./_generated/server";
+import { botWebhook, callWebhook } from "./botWebhook";
+import { callFailureValidator } from "./chatStatus";
+import { unanswered, unfinished } from "./chats";
 
 const PURGE_BATCH = 100;
+
+/** Wake the 봇 for a 대화. It is told which one, and reads what was said through MCP (ADR-0028). */
+export const callBot = internalAction({
+  args: { chatId: v.id("chats"), calledAt: v.number() },
+  handler: async (ctx, { chatId, calledAt }) => {
+    const webhook = botWebhook();
+    const failure =
+      webhook === null ? "not_connected" : await callWebhook(webhook, `chat_${chatId}_${calledAt}`, { chatId });
+    if (failure !== null) await ctx.runMutation(internal.chatJobs.callFailed, { chatId, calledAt, failure });
+  },
+});
+
+/** Mark what waited on the call made at `calledAt`, unless it was answered or called for again since. A 봇 that has written since was reached after all. */
+export const callFailed = internalMutation({
+  args: { chatId: v.id("chats"), calledAt: v.number(), failure: callFailureValidator },
+  handler: async (ctx, { chatId, calledAt, failure }) => {
+    const draft = await unfinished(ctx, chatId);
+    if (draft !== undefined && draft.updatedAt >= calledAt) return;
+    for (const message of await unanswered(ctx, chatId)) {
+      if (message.calledAt === calledAt) await ctx.db.patch(message._id, { status: "failed", failure });
+    }
+  },
+});
 
 /** Delete the 말 of a deleted 대화, a batch at a time. */
 export const purgeMessages = internalMutation({
