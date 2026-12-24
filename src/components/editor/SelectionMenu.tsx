@@ -3,29 +3,21 @@
  * like, a link, a color and a 음영. The 노트 and the 태스크 상세 share it. A
  * mouse gets it above the text. A finger gets it at the foot of the screen,
  * over the on-screen keyboard, for the system's own menu shows by the text.
+ * There it has the buttons for blocks as well (BlockBar.tsx).
  *
  * Pressing it leaves the cursor, and a phone's keyboard, in the editor. ⌘/ or
  * Alt+F10 moves into it, the arrows go along it, and Esc goes back.
  */
 
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent,
-  type ReactElement,
-  type RefObject,
-} from "react";
-import { createPortal, flushSync } from "react-dom";
+import { useRef, useState, type KeyboardEvent, type ReactElement, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { Toolbar } from "@base-ui/react/toolbar";
 import { PROJECT_COLORS, type ProjectColor } from "../../../convex/projectColors";
 import { IS_APPLE } from "~/lib/keyboard";
 import { linkAddress, setLink, setTone, toggleFormat, type Format, type Formats } from "~/lib/editor/format";
 import type { Tone } from "~/lib/editor/tones";
-import { LOST_ON_RELOAD } from "~/lib/reload";
+import { lostOnReload } from "~/lib/reload";
 import { Icon, type IconName } from "../layout/icons";
 import { scrollerOf } from "../layout/scroller";
 import { FOCUS_RING } from "../layout/ui";
@@ -33,6 +25,8 @@ import { useMediaQuery } from "../layout/use-media-query";
 import { COLOR_LABEL } from "../projects/ProjectIcon";
 import { Popover, PopoverContent } from "../ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { BlockButtons } from "./BlockBar";
+import { TouchBar } from "./TouchBar";
 import { usePicked } from "./use-picked";
 
 const FORMATS: readonly { format: Format; name: string; icon: IconName; apple: string; other: string }[] = [
@@ -57,7 +51,16 @@ export function SelectionMenu({ editor }: { editor: Editor | null }): ReactEleme
   const isTouch = useMediaQuery("(pointer: coarse)");
   if (!editor || !picked) return null;
   const buttons = <Buttons editor={editor} picked={picked} menu={menu} />;
-  if (isTouch) return <TouchBar editor={editor}>{buttons}</TouchBar>;
+  if (isTouch) {
+    return (
+      <TouchBar editor={editor} leastWidth={360} className="mx-auto max-w-[420px]">
+        {buttons}
+        <div className="border-t">
+          <BlockButtons editor={editor} />
+        </div>
+      </TouchBar>
+    );
+  }
   return (
     <Popover open>
       <PopoverContent
@@ -286,7 +289,7 @@ function LinkForm({ href, onDone }: { href: string | null; onDone: (href: string
           autoCorrect="off"
           spellCheck={false}
           autoFocus
-          {...LOST_ON_RELOAD}
+          {...lostOnReload(href ?? "")}
           onFocus={(event) => event.currentTarget.select()}
           value={typed}
           onChange={(event) => {
@@ -329,63 +332,4 @@ function pickedRect({ view }: Editor): DOMRect {
     end.bottom,
   );
   return new DOMRect(left, top, 0, end.bottom - top);
-}
-
-function TouchBar({ editor, children }: { editor: Editor; children: ReactElement }): ReactElement {
-  const bar = useRef<HTMLDivElement>(null);
-  const keyboard = useKeyboardHeight();
-  const [height, setHeight] = useState(0);
-  useLayoutEffect(() => {
-    const sizes = new ResizeObserver(() => setHeight(bar.current!.offsetHeight));
-    sizes.observe(bar.current!);
-    return () => sizes.disconnect();
-  }, []);
-
-  // What was just picked is often right over the keyboard, where the bar comes. Asked again when either grows.
-  useLayoutEffect(() => {
-    const scroller = scrollerOf(editor.view.dom) ?? document.documentElement;
-    const { paddingBottom } = scroller.style;
-    const top = bar.current!.getBoundingClientRect().top - 8;
-    const covered = Math.max(0, scroller.getBoundingClientRect().bottom - top);
-    scroller.style.paddingBottom = `${parseFloat(getComputedStyle(scroller).paddingBottom) + covered}px`;
-    const picked = editor.view.coordsAtPos(editor.state.selection.to, -1);
-    if (picked.bottom > top && picked.top < window.innerHeight) scroller.scrollBy({ top: picked.bottom - top });
-    return () => {
-      scroller.style.paddingBottom = paddingBottom;
-    };
-  }, [editor, height, keyboard]);
-
-  return createPortal(
-    <div
-      ref={bar}
-      data-slot="selection-bar"
-      style={{ "--keyboard": `${keyboard}px` } as CSSProperties}
-      className="fixed inset-x-[2px] bottom-[calc(max(var(--keyboard),env(safe-area-inset-bottom))+8px)] z-50 mx-auto max-w-[420px] rounded-lg border border-border-strong bg-surface text-foreground shadow-popover mobile:bottom-[calc(max(var(--keyboard),var(--tabbar-height)+env(safe-area-inset-bottom))+8px)]"
-    >
-      {children}
-    </div>,
-    document.body,
-  );
-}
-
-/** How much of the page the on-screen keyboard covers. iOS lays it over the page; on Android the page gets shorter instead. */
-function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(coveredHeight);
-  useEffect(() => {
-    const { visualViewport } = window;
-    if (!visualViewport) return;
-    const measure = () => setHeight(coveredHeight());
-    visualViewport.addEventListener("resize", measure);
-    visualViewport.addEventListener("scroll", measure);
-    return () => {
-      visualViewport.removeEventListener("resize", measure);
-      visualViewport.removeEventListener("scroll", measure);
-    };
-  }, []);
-  return height;
-}
-
-function coveredHeight(): number {
-  const { visualViewport, innerHeight } = window;
-  return visualViewport ? Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop) : 0;
 }

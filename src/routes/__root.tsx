@@ -3,7 +3,7 @@ import { createRootRoute, Outlet, HeadContent, Scripts } from "@tanstack/react-r
 import { APPLY_APPEARANCE } from "~/lib/appearance";
 import { ConvexClientProvider } from "~/lib/convex";
 import { PlatformProvider } from "~/lib/platform";
-import { STARTUP_IMAGES } from "~/lib/startup-images";
+import { CANVAS, STARTUP_IMAGES } from "~/lib/startup-images";
 import { AuthGate } from "~/components/auth/AuthGate";
 import { AppShell } from "~/components/layout/AppShell";
 import { FollowNames } from "~/components/drafts/new-ids";
@@ -11,6 +11,7 @@ import { BootLoading, LoadingStatus } from "~/components/layout/loading";
 import { DraftsProvider } from "~/components/drafts/DraftsProvider";
 import { ReloadGuard } from "~/components/drafts/ReloadGuard";
 import { UpdatePrompt } from "~/components/UpdatePrompt";
+import { UpdatesProvider } from "~/components/updates";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
 import "../styles/fonts.css";
@@ -57,24 +58,26 @@ function RootLayout() {
           usePlatform) but outside Convex — the update channel shares no data
           or auth with the backend (ADR-0006). */}
       <PlatformProvider fallback={<BootLoading />}>
-        <ConvexClientProvider>
-          {/* AuthGate innermost of the three: it needs the Convex auth context
-              to know whether anyone is signed in, and SignInScreen needs the
-              platform adapter to hand the OAuth flow off. Every route lives
-              behind it, so no page can open a subscription while signed out
-              (ADR-0002). The gates stay three separate things on purpose —
-              ADR-0008. */}
-          <AuthGate>
-            <DraftsProvider>
-              <FollowNames />
-              <ReloadGuard />
-              <AppShell>
-                <Outlet />
-              </AppShell>
-            </DraftsProvider>
-          </AuthGate>
-        </ConvexClientProvider>
-        <UpdatePrompt />
+        <UpdatesProvider>
+          <ConvexClientProvider>
+            {/* AuthGate innermost of the three: it needs the Convex auth context
+                to know whether anyone is signed in, and SignInScreen needs the
+                platform adapter to hand the OAuth flow off. Every route lives
+                behind it, so no page can open a subscription while signed out
+                (ADR-0002). The gates stay three separate things on purpose —
+                ADR-0008. */}
+            <AuthGate>
+              <DraftsProvider>
+                <FollowNames />
+                <ReloadGuard />
+                <AppShell>
+                  <Outlet />
+                </AppShell>
+              </DraftsProvider>
+            </AuthGate>
+          </ConvexClientProvider>
+          <UpdatePrompt />
+        </UpdatesProvider>
       </PlatformProvider>
     </RootDocument>
   );
@@ -86,9 +89,9 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
-        {/* Not in `head`, which keeps one meta of a name. The colors are `--color-canvas`. */}
-        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF" />
-        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181C" />
+        {/* Not in `head`, which keeps one meta of a name. A chosen theme puts its own before these (ADR-0037). */}
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content={CANVAS.light} />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content={CANVAS.dark} />
       </head>
       <body>
         <div id="app-root">{children}</div>

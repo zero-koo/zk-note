@@ -1,7 +1,42 @@
-/** Putting whole blocks on the clipboard, and taking them from it, outside of a copy or paste the browser started. */
+/** What a copy is as text, and putting whole blocks on the clipboard and taking them from it, outside of a copy or paste the browser started. */
 
-import type { Editor } from "@tiptap/core";
+import { Extension, type Editor } from "@tiptap/core";
 import { DOMParser as BodyParser, Fragment, Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Plugin } from "@tiptap/pm/state";
+import { wikiLinkText } from "./wiki-link";
+
+/**
+ * The text of what is copied, for where only text can be pasted (zk-note#92). Tiptap's own is of what is picked in the
+ * editor, which copying whole blocks is not, and leaves out what is no text.
+ */
+export const CopiedText = Extension.create({
+  name: "copiedText",
+  addProseMirrorPlugins() {
+    const { editor } = this;
+    return [
+      new Plugin({
+        props: {
+          clipboardTextSerializer: ({ content }) =>
+            content.textBetween(0, content.size, "\n\n", (leaf) => nameOf(editor, leaf)),
+        },
+      }),
+    ];
+  },
+});
+
+/** What stands in text for a node that holds none. */
+function nameOf(editor: Editor, { type, attrs }: ProseMirrorNode): string {
+  switch (type.name) {
+    case "hardBreak":
+      return "\n";
+    case "wikiLink":
+      return wikiLinkText(attrs.target);
+    case "attachment":
+      return editor.storage.attachment.names.get(attrs.attachmentId) ?? "";
+    default:
+      return "";
+  }
+}
 
 /** As ⌘C would. Fails when the browser does not let it. */
 export async function writeBlocks({ view }: Editor, blocks: readonly ProseMirrorNode[]): Promise<void> {

@@ -275,6 +275,47 @@ describe("a value given elsewhere first", () => {
     expect(outbox.issues()).toHaveLength(1);
   });
 
+  it.each<[string, TaskChange[], Partial<Task>]>([
+    [
+      "제목",
+      [
+        { kind: "title", from: "장보기", to: "장보기 목" },
+        { kind: "title", from: "장보기 목", to: "장보기 목록" },
+        { kind: "title", from: "장보기 목록", to: "장보기" },
+      ],
+      { title: "다른 제목" },
+    ],
+    [
+      "완료 조건",
+      [
+        { kind: "criterion", id: "c1", from: text("우유"), to: text("우유 두") },
+        { kind: "criterion", id: "c1", from: text("우유 두"), to: text("우유 두 통") },
+        { kind: "criterion", id: "c1", from: text("우유 두 통"), to: text("우유") },
+      ],
+      { criteria: [{ id: "c1", text: "두유", done: false }] },
+    ],
+  ])(
+    "is one question while the 사용자 types on in the %s, and none once it is as it was",
+    async (_, [first, more, back], elsewhere) => {
+      server.task!.criteria = [{ id: "c1", text: "우유", done: false }];
+      const outbox = await open();
+      change(outbox, first);
+      Object.assign(server.task!, elsewhere);
+      outbox.connect(answering());
+      await passes();
+      change(outbox, more);
+      await passes();
+      expect(outbox.issues()).toHaveLength(1);
+      const again = await restart(outbox);
+      expect(again.issues()).toMatchObject([{ edit: { change: { ...more, from: "from" in first && first.from } } }]);
+      again.connect(answering());
+      change(again, back);
+      await passes();
+      expect(again.hasUnsent()).toBe(false);
+      expect(server.task).toMatchObject(elsewhere);
+    },
+  );
+
   it("is no clash when it is the same", async () => {
     const outbox = await open();
     change(outbox, { kind: "title", from: "장보기", to: "마트" });

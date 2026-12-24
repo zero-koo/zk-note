@@ -131,6 +131,7 @@ test("데스크톱 앱은 캐시에 담지 못하는 주소에서도 글꼴을 �
 });
 
 test("모르는 값이 남아 있으면 기본 글꼴과 크기로 켜진다", async () => {
+  localStorage.setItem("zk-note.theme", "sepia");
   localStorage.setItem("zk-note.font", "toString");
   localStorage.setItem("zk-note.text-size", "huge");
   localStorage.setItem("zk-note.code-font", "pen");
@@ -139,6 +140,7 @@ test("모르는 값이 남아 있으면 기본 글꼴과 크기로 켜진다", a
   new Function(APPLY_APPEARANCE)();
   expect(document.documentElement.getAttribute("style")).toBeNull();
   expect(renderHook(useAppearance).result.current).toMatchObject({
+    theme: "system",
     fonts: { text: "pretendard", code: "jetbrains-mono" },
     textSize: "normal",
     lineHeight: "normal",

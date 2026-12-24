@@ -4,8 +4,8 @@
  *
  * Plans run when the 태스크 answer changes (a toggle from the 태스크 list
  * shows up at once), after the 사용자 pauses typing (a title is sent once it
- * is written, not letter by letter), and when the 노트 closes (a toggle made
- * just before leaving still reaches its 태스크). Editor changes made here are
+ * is written, not letter by letter), and when the 노트 or the page closes (a
+ * toggle made just before leaving still reaches its 태스크). Editor changes made here are
  * not undoable: the 사용자 did not make them. Filling a checkbox in does not
  * change the 노트 as stored, which holds only the 태스크's id (ADR-0014).
  *
@@ -30,6 +30,7 @@ import { useTaskEdits, type ShownTask } from "../drafts/use-task-edits";
 import { useTaskTrash } from "../tasks/trash";
 import { baseAt, type Base, type NewTaskValues, type TrashedTask } from "~/lib/drafts/edits";
 import { taskOf } from "~/lib/drafts/overlay";
+import { onWriteTyped } from "~/lib/leaving";
 import { showFolded } from "~/lib/editor/task-fold";
 import { lockUnfilled, showTaskStates } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -393,8 +394,8 @@ function pickKept(ids: string[], kept: Lookup[]): Lookup {
 /**
  * Run `sync` once typing pauses, waiting out IME composition: changing the
  * document mid-composition breaks the IME's input. Changes tagged `ownChange`
- * were made by a sync and do not schedule one. Returns a function that stops
- * listening.
+ * were made by a sync and do not schedule one. A page about to close waits for
+ * neither. Returns a function that stops listening.
  */
 export function whenTypingPauses(
   editor: Editor,
@@ -406,6 +407,7 @@ export function whenTypingPauses(
   const schedule = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
+      timer = undefined;
       if (editor.view.composing) schedule();
       else sync();
     }, TASK_SYNC_DELAY_MS);
@@ -415,7 +417,14 @@ export function whenTypingPauses(
     if (!transaction.getMeta(ownChange)) schedule();
   };
   editor.on("update", onUpdate);
+  const stopWriting = onWriteTyped(() => {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    sync();
+  });
   return () => {
+    stopWriting();
     clearTimeout(timer);
     editor.off("update", onUpdate);
   };

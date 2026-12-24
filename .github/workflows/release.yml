@@ -1,28 +1,77 @@
 name: Release
 
-# 태그 push 가 유일한 트리거다. 버전을 올리고 릴리스를 내는 절차는 두 줄이다:
-#   pnpm version patch --message "chore: 버전 %s"
-#   git push --follow-tags
-# 태그는 package.json 에서 파생되므로 (pnpm 기본 prefix "v") 둘이 어긋날 수 없다.
+# main 의 CI 가 끝날 때마다 돌아, CI 를 통과한 가장 새 커밋으로 데스크톱 앱을 만들어 올린다 (ADR-0006).
+# CI 가 실패로 끝났을 때도 돈다. 그 커밋을 기다리느라 미룬 앞 커밋이 있을 수 있다.
+#
+# 저장소 변수 DESKTOP_RELEASES 가 on 일 때만 올린다. 아니면 만들어 보기만 한다. 잘못된 버전이 나갔을 때 멈추는 스위치다.
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
 
-# 릴리스 생성과 에셋 업로드에 필요하다.
-permissions:
-  contents: write
+permissions: {}
+
+# 앞의 것이 끝난 뒤에 돌고, 기다리는 것은 마지막 하나만 남는다. 건너뛸 실행은 줄에 세우지 않는다. 밖에서 main 이라는
+# 이름의 브랜치로 PR 을 보내면 그 CI 도 여기를 부르는데, 기다리던 실행을 밀어내면 안 된다.
+concurrency:
+  group: >-
+    release-${{ github.ref == 'refs/heads/main' &&
+    (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push') && 'main' || github.run_id }}
 
 jobs:
-  release:
-    # macos-latest 는 Apple Silicon 이라 aarch64-apple-darwin 이 네이티브다.
-    # 이 지도는 darwin-aarch64 하나만 대상으로 한다 (Intel·Windows·Linux 는 범위 밖).
-    runs-on: macos-latest
+  # 부른 CI 의 커밋은 보지 않는다. 무엇을 만들지는 언제나 origin/main 에서 고른다. 그래서 PR 의 코드는 이 아래로 오지 못한다.
+  plan:
+    name: 만들 커밋 고르기
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - id: plan
+        run: node release/plan.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    name: 만들고 서명하기
+    needs: plan
+    if: needs.plan.outputs.sha != ''
+    # Apple Silicon 만 만든다 (ADR-0006).
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      APP_VERSION: ${{ needs.plan.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      # 서명 키가 있는 job 이다. GitHub 이 만들지 않은 액션은 커밋으로 고정한다.
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 11.6.0
 
@@ -31,61 +80,71 @@ jobs:
           node-version: 26
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
-
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
-
-      # 정상 경로(pnpm version)에서는 태그가 package.json 에서 파생되므로 어긋날 수
-      # 없지만, 손으로 태그를 달면 어긋난다. 그대로 릴리스가 나가면 updater 가
-      # 조용히 실패하므로 (설치된 앱이 새 버전을 영영 못 봄) 여기서 막는다.
-      - name: 태그와 package.json 버전 일치 검사
-        run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          PKG="$(node -p "require('./package.json').version")"
-          echo "태그: $GITHUB_REF_NAME (→ $TAG) / package.json: $PKG"
-          if [ "$TAG" != "$PKG" ]; then
-            echo "::error::태그($GITHUB_REF_NAME)와 package.json($PKG)의 버전이 다릅니다. pnpm version 으로 올렸는지 확인하세요."
-            exit 1
-          fi
 
       - name: 의존성 설치
         run: pnpm install --frozen-lockfile
 
-      - name: 린트
-        run: pnpm lint
+      # 손으로 만들 때와 같은 명령이고 번호만 다르다.
+      - name: 만들기
+        run: pnpm desktop:build --config "{\"version\":\"$APP_VERSION\"}"
 
-      - name: 타입 검사
-        run: pnpm typecheck
-
-      - name: 테스트
-        run: pnpm test
-
-      - uses: tauri-apps/tauri-action@v0
+      # 키는 이 단계만 본다. 만든 앱을 묶고 서명할 뿐이라, 도는 것은 Tauri CLI 하나다.
+      - name: 묶고 서명하기
+        run: pnpm tauri bundle --bundles app --config "{\"version\":\"$APP_VERSION\"}"
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # 업데이터 서명 키 (지도 #16). 이 값이 없으면 .sig 가 만들어지지 않고
-          # 설치된 앱이 업데이트를 검증하지 못한다.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      - name: 이름 바꾸기
+        run: |
+          mkdir dist/desktop
+          cd src-tauri/target/release/bundle/macos
+          mv ZK-Note.app.tar.gz "$GITHUB_WORKSPACE/dist/desktop/ZK-Note_aarch64.app.tar.gz"
+          mv ZK-Note.app.tar.gz.sig "$GITHUB_WORKSPACE/dist/desktop/ZK-Note_aarch64.app.tar.gz.sig"
+
+      # 켜지지 않는 앱은 다음 업데이트도 받지 못한다. 올릴 파일을 풀어서 본다.
+      - name: 켜지는지 보기
+        run: |
+          tar -xzf dist/desktop/ZK-Note_aarch64.app.tar.gz -C "$RUNNER_TEMP"
+          app="$RUNNER_TEMP/ZK-Note.app/Contents"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$APP_VERSION"
+          "$app/MacOS/zk-note" &
+          sleep 15
+          kill $!
+
+      - uses: actions/upload-artifact@v4
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: ${{ github.ref_name }}
-          # draft 로 두면 안 된다. 엔드포인트가 보는 releases/latest 는 draft 와
-          # prerelease 를 건너뛰므로, draft 인 채로는 태그를 밀어도 설치된 앱이
-          # 새 버전을 영영 못 본다 — 에러 없이 조용히 실패하는 종류의 함정이다.
-          releaseDraft: false
-          prerelease: false
-          # 기본값이 true 지만 채널 전체가 이 파일 하나에 걸려 있으므로 명시한다.
-          # latest.json 이 안 올라가면 엔드포인트가 404 가 되고 업데이트가 멈춘다.
-          #
-          # 이름 주의: @v0 이 가리키는 버전은 `includeUpdaterJson` 이다.
-          # dev 브랜치의 `uploadUpdaterJson` 을 쓰면 GitHub 가 조용히 무시하고
-          # "Unexpected input(s)" 경고만 남긴다 — v0.1.0 릴리스에서 실제로 겪었다.
-          includeUpdaterJson: true
-          # bundle.targets 는 tauri.conf.json 에서 ["app"] 으로 좁혀 뒀다.
-          # "all" 은 DMG 실패가 updater 산출물 생성까지 중단시킨다 (지도 #20).
-          args: --target aarch64-apple-darwin
+          name: desktop
+          path: dist/desktop
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: 올리기
+    needs: [plan, build]
+    if: vars.DESKTOP_RELEASES == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # 쓰는 권한은 여기만 있다. 의존성을 설치하지 않고 앱도 만들지 않는다.
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop
+          path: desktop
+
+      - run: release/publish.sh desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          VERSION: ${{ needs.plan.outputs.version }}

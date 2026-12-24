@@ -7,14 +7,15 @@
  * contract with it: which commands it calls, which event it trusts, and that
  * the authorization URL goes to the *system* browser — never to this WebView.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createTauriAdapter, LOOPBACK_EVENT, loopbackRedirect, type LoopbackEvent } from "../tauri";
-import { OAuthCancelledError } from "../types";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { createTauriAdapter, LOOPBACK_EVENT, loopbackRedirect, QUIT_EVENT, type LoopbackEvent } from "../tauri";
+import { OAuthCancelledError, type PendingUpdate } from "../types";
 
 const invoke = vi.fn();
 const openUrl = vi.fn();
 const unlisten = vi.fn();
 let emit: ((payload: LoopbackEvent) => void) | null = null;
+let askToQuit = () => {};
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invoke(...args),
@@ -22,6 +23,10 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 vi.mock("@tauri-apps/api/event", () => ({
   listen: async (name: string, handler: (event: { payload: LoopbackEvent }) => void) => {
+    if (name === QUIT_EVENT) {
+      askToQuit = handler as unknown as () => void;
+      return unlisten;
+    }
     expect(name).toBe(LOOPBACK_EVENT);
     emit = (payload) => handler({ payload });
     return unlisten;
@@ -38,7 +43,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ save: (...args: unknown[]) => save
 vi.mock("@tauri-apps/plugin-fs", () => ({ writeFile: (...args: unknown[]) => writeFile(...args) }));
 
 const check = vi.fn();
-vi.mock("@tauri-apps/plugin-updater", () => ({ check: () => check() }));
+vi.mock("@tauri-apps/plugin-updater", () => ({ check: (...args: unknown[]) => check(...args) }));
 
 const PORT = 51004;
 const AUTH_URL = new URL("https://elated-chipmunk-307.convex.site/api/auth/signin/google?code=v");
@@ -55,6 +60,25 @@ describe("createTauriAdapter", () => {
 
   it('returns an adapter with kind === "tauri"', () => {
     expect(createTauriAdapter().kind).toBe("tauri");
+  });
+
+  it.each([
+    ["once what was typed is saved", async () => {}],
+    ["when it could not be saved, too", async () => Promise.reject(new Error("disk full"))],
+  ])("quits %s", async (_, outcome) => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    let finish = () => {};
+    const stop = createTauriAdapter().onQuit(() => new Promise<void>((resolve) => (finish = resolve)).then(outcome));
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("listen_for_quit", { isListening: true }));
+    askToQuit();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(invoke).not.toHaveBeenCalledWith("quit_now");
+    finish();
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("quit_now"));
+    stop();
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalled());
+    expect(invoke).toHaveBeenCalledWith("listen_for_quit", { isListening: false });
+    error.mockRestore();
   });
 
   describe("the files not uploaded yet", () => {
@@ -202,26 +226,74 @@ describe("createTauriAdapter", () => {
     });
   });
 
+  it("has the window in the chosen theme, and in the device's when that is chosen", async () => {
+    const adapter = createTauriAdapter();
+    await adapter.setFrameTheme("dark");
+    expect(invoke).toHaveBeenLastCalledWith("set_theme", { theme: "dark" });
+    await adapter.setFrameTheme("system");
+    expect(invoke).toHaveBeenLastCalledWith("set_theme", { theme: null });
+  });
+
   describe("watchForUpdate", () => {
+    let stop = () => {};
+    const watch = (onFound: (update: PendingUpdate) => void) => (stop = createTauriAdapter().watchForUpdate(onFound));
+    const HOUR = 60 * 60 * 1_000;
+
+    beforeEach(() => void check.mockReset().mockResolvedValue(null));
+    afterEach(() => {
+      stop();
+      vi.useRealTimers();
+    });
+
     it("tells of a newer version, and registers no service worker", async () => {
       const register = vi.fn();
       vi.stubGlobal("navigator", { serviceWorker: { register } });
       check.mockResolvedValue({ version: "9.9.9" });
       const onFound = vi.fn();
-      createTauriAdapter().watchForUpdate(onFound);
+      watch(onFound);
       await vi.waitFor(() => expect(onFound).toHaveBeenCalledWith(expect.objectContaining({ version: "9.9.9" })));
       expect(register).not.toHaveBeenCalled();
       vi.unstubAllGlobals();
     });
 
-    it("carries on when the update channel is out of reach", async () => {
+    it("finds a version that comes out while the app runs, and one after a look that failed", async () => {
+      vi.useFakeTimers();
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      check.mockRejectedValue(new Error("offline"));
+      check.mockRejectedValueOnce(new Error("offline"));
       const onFound = vi.fn();
-      createTauriAdapter().watchForUpdate(onFound);
-      await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+      watch(onFound);
+      await vi.advanceTimersByTimeAsync(HOUR / 2);
+      expect(warn).toHaveBeenCalled();
       expect(onFound).not.toHaveBeenCalled();
+      check.mockResolvedValue({ version: "9.9.9" });
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(onFound).toHaveBeenCalledWith(expect.objectContaining({ version: "9.9.9" }));
       warn.mockRestore();
+    });
+
+    it("looks as the 사용자 comes back, but not each time they switch windows", async () => {
+      vi.useFakeTimers();
+      watch(() => {});
+      await vi.advanceTimersByTimeAsync(1_000);
+      window.dispatchEvent(new Event("focus"));
+      expect(check).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(HOUR / 3);
+      window.dispatchEvent(new Event("focus"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(check).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(HOUR / 3);
+      const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(check).toHaveBeenCalledTimes(2);
+      visibility.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(check).toHaveBeenCalledTimes(3);
+      visibility.mockRestore();
+      stop();
+      await vi.advanceTimersByTimeAsync(3 * HOUR);
+      window.dispatchEvent(new Event("focus"));
+      expect(check).toHaveBeenCalledTimes(3);
     });
   });
 });

@@ -17,11 +17,13 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { localDate } from "~/lib/local-date";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
+import { insertEmoji } from "~/lib/editor/emoji-suggestion";
 import { insertLink } from "~/lib/editor/wiki-link";
 import { SLASH_MENU_KEY, insertCheckbox, insertSimpleBlock, type SlashBlock, type SlashItem } from "~/lib/editor/slash-menu";
 import { Popover, PopoverContent } from "~/components/ui/popover";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
 import { useQuery, useSearchQuery } from "~/lib/query-cache";
+import { EmojiPanel } from "../emoji/EmojiPanel";
 import { Icon, type IconName } from "../layout/icons";
 import { useOpenDaily } from "../notes/use-open-daily";
 import { useNavigate } from "@tanstack/react-router";
@@ -52,6 +54,7 @@ const ICON: Record<SlashBlock, IconName> = {
   codeBlock: KIND_LOOK.codeBlock.icon,
   table: "table",
   attachment: "image",
+  emoji: "smile",
 };
 
 /**
@@ -68,8 +71,8 @@ const anchorAt = (editor: Editor, at: () => number) => ({
 export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement {
   const session = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot, bridge.getSnapshot);
   const [active, setActive] = useState(0);
-  // The editor the 태스크 picker puts its checkbox into, at the cursor.
-  const [taskEditor, setTaskEditor] = useState<Editor | null>(null);
+  // What an item opened to choose from, and the editor what is chosen goes into, at the cursor.
+  const [opened, setOpened] = useState<{ block: "task" | "emoji"; editor: Editor } | null>(null);
   const openDaily = useOpenDaily();
   const navigate = useNavigate();
   const { outbox } = useDrafts();
@@ -84,8 +87,9 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
   const choose = ({ editor, range }: SlashSession, item: SlashItem) => {
     switch (item.block) {
       case "task":
+      case "emoji":
         editor.chain().focus().deleteRange(range).run();
-        setTaskEditor(editor);
+        setOpened({ block: item.block, editor });
         return;
       case "dailyLink": {
         editor.chain().focus().deleteRange(range).run();
@@ -196,7 +200,18 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
           </Command>
         </PopoverContent>
       </Popover>
-      {taskEditor && <TaskPicker editor={taskEditor} onDone={() => setTaskEditor(null)} />}
+      {opened?.block === "task" && <TaskPicker editor={opened.editor} onDone={() => setOpened(null)} />}
+      {opened?.block === "emoji" && (
+        <EmojiPanel
+          anchor={anchorAt(opened.editor, () => opened.editor.state.selection.from)}
+          onPick={(char) => insertEmoji(opened.editor, opened.editor.state.selection, char)}
+          onClose={() => {
+            // At once, as in TaskPicker.
+            opened.editor.view.focus();
+            setOpened(null);
+          }}
+        />
+      )}
       <input
         ref={filePicker}
         type="file"

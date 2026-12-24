@@ -9,12 +9,13 @@
 import { Extension, type Editor, type Range } from "@tiptap/core";
 import type { ResolvedPos } from "@tiptap/pm/model";
 import { PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { initials, keystrokes } from "../hangul";
 import { KIND_NAME, joinLists } from "./blocks";
 import { makePlainCheckbox } from "./plain-checkbox";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
 
 export type SlashBlock =
-  "task" | "plainCheckbox" | "dailyLink" | "noteLink" | "newNote" | "codeBlock" | "table" | "attachment";
+  "task" | "plainCheckbox" | "dailyLink" | "noteLink" | "newNote" | "codeBlock" | "table" | "attachment" | "emoji";
 
 export interface SlashItem {
   block: SlashBlock;
@@ -40,31 +41,9 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   { block: "codeBlock", name: KIND_NAME.codeBlock, hint: "```", aliases: ["code", "codeblock"] },
   { block: "table", name: "표", hint: null, aliases: ["테이블", "table"] },
   { block: "attachment", name: "이미지·파일", hint: null, aliases: ["파일", "첨부", "사진", "image", "file", "attachment"] },
+  { block: "emoji", name: "이모지", hint: ":", aliases: ["이모티콘", "스마일", "emoji", "smile"] },
 ];
 
-const INITIALS = [..."ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"];
-// Compound vowels and final clusters as the keys that type them, so a
-// syllable still being composed ("탯" on the way to "태스") reads as the
-// start of the word it becomes.
-const MEDIALS = "ㅏ ㅐ ㅑ ㅒ ㅓ ㅔ ㅕ ㅖ ㅗ ㅗㅏ ㅗㅐ ㅗㅣ ㅛ ㅜ ㅜㅓ ㅜㅔ ㅜㅣ ㅠ ㅡ ㅡㅣ ㅣ".split(" ");
-const FINALS = [
-  "",
-  ..."ㄱ ㄲ ㄱㅅ ㄴ ㄴㅈ ㄴㅎ ㄷ ㄹ ㄹㄱ ㄹㅁ ㄹㅂ ㄹㅅ ㄹㅌ ㄹㅍ ㄹㅎ ㅁ ㅂ ㅂㅅ ㅅ ㅆ ㅇ ㅈ ㅊ ㅋ ㅌ ㅍ ㅎ".split(" "),
-];
-
-/** Each 한글 syllable as `pick` makes it from its parts; anything else as it is. */
-function bySyllable(text: string, pick: (initial: number, medial: number, final: number) => string): string {
-  return [...text]
-    .map((ch) => {
-      const code = ch.charCodeAt(0) - 0xac00;
-      if (code < 0 || code >= 11172) return ch;
-      return pick(Math.floor(code / 588), Math.floor((code % 588) / 28), code % 28);
-    })
-    .join("");
-}
-
-const keystrokes = (text: string) => bySyllable(text, (i, m, f) => INITIALS[i] + MEDIALS[m] + FINALS[f]);
-const initials = (text: string) => bySyllable(text, (i) => INITIALS[i]);
 const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, "");
 
 /**
@@ -139,7 +118,7 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
 export function insertSimpleBlock(
   editor: Editor,
   range: Range,
-  block: Exclude<SlashBlock, "task" | "dailyLink" | "newNote" | "attachment">,
+  block: Exclude<SlashBlock, "task" | "dailyLink" | "newNote" | "attachment" | "emoji">,
 ): void {
   const chain = editor.chain().focus().deleteRange(range);
   switch (block) {

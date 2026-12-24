@@ -19,6 +19,7 @@ import { Step, StepResult } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { TrashedTask } from "../drafts/edits";
 import {
+  canMove,
   convertRows,
   deleteRows,
   duplicateRows,
@@ -206,6 +207,10 @@ export const taskRows = (rows: readonly Row[]): Row[] =>
 
 /** Those whose 태스크 is lost when they become `kind`. */
 export const tasksLost = (rows: readonly Row[], kind: BlockKind): Row[] => (kind === "task" ? [] : taskRows(rows));
+
+/** Whether the rows may go to `gap`: it changes something, and neither end is in a checkbox that takes no change. */
+export const canMoveTo = (state: EditorState, rows: readonly Row[], gap: number | null): gap is number =>
+  gap !== null && canMove(state.doc, rows, gap) && !isInFrozen(state, rows[0].pos) && !isInFrozen(state, gap);
 
 export function moveBlocks(editor: Editor, rows: readonly Row[], direction: "up" | "down"): boolean {
   const gap = gapNext(editor.state.doc, rows, direction);

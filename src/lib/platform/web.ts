@@ -4,6 +4,7 @@
  */
 
 import { isIos } from "../ios";
+import { CANVAS } from "../startup-images";
 import { watchServiceWorker } from "./service-worker";
 import { PressExpiredError, type OAuthFlow, type PlatformAdapter } from "./types";
 import { createWebDraftStorage } from "./web-drafts";
@@ -70,6 +71,24 @@ export function createWebAdapter(): PlatformAdapter {
         setTimeout(() => URL.revokeObjectURL(url), 100);
       }
     },
+
+    /**
+     * The first `theme-color` that fits counts, so the chosen one stands before those of the device (routes/__root.tsx).
+     * It is turned off but never taken out: React may have taken the one of the script in <head> for its own.
+     */
+    async setFrameTheme(theme): Promise<void> {
+      let meta = document.querySelector<HTMLMetaElement>("meta[data-chosen-theme]");
+      if (meta === null) {
+        meta = document.createElement("meta");
+        meta.name = "theme-color";
+        meta.dataset.chosenTheme = "";
+        document.head.prepend(meta);
+      }
+      meta.media = theme === "system" ? "not all" : "all";
+      if (theme !== "system") meta.content = CANVAS[theme];
+    },
+
+    onQuit: () => () => {},
 
     // The dev server has no /sw.js, and its files must not be kept.
     watchForUpdate: (onFound) => (import.meta.env.PROD ? watchServiceWorker(onFound) : () => {}),

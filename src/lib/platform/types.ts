@@ -10,6 +10,7 @@
  * ticket that first consumes them, together with their real implementations.
  */
 
+import type { Theme } from "../appearance";
 import type { DraftStorage } from "../drafts/storage";
 
 /**
@@ -25,8 +26,10 @@ export interface PendingUpdate {
   notes?: string;
   /** Publish date from the manifest, when present. */
   date?: string;
+  /** Get the version onto this device, which can take minutes. On the web it already is. */
+  download?(): Promise<void>;
   /**
-   * Download, install, and relaunch into the new version. On the web, reload into it.
+   * Install what `download` got and relaunch into it. On the web, reload into it.
    *
    * The running process is replaced, so this normally does not return — treat
    * any code after the await as unreachable. Callers MUST NOT invoke this
@@ -130,9 +133,23 @@ export interface PlatformAdapter {
   saveFile(name: string, data: Blob): Promise<void>;
 
   /**
+   * Have what is around the page in `theme` too (ADR-0037).
+   * - Desktop: the window's title bar, from the next start on before the page is there.
+   * - Web: the browser's bar or the phone's status bar.
+   */
+  setFrameTheme(theme: Theme): Promise<void>;
+
+  /**
+   * Has the app wait for `save` before it quits, though not for long, until the returned function is called.
+   * - Desktop: the window's close button and the app menu, which end the app without a word to the page.
+   * - Web: nothing. The page hears of it itself (`beforeunload`).
+   */
+  onQuit(save: () => Promise<void>): () => void;
+
+  /**
    * Look for newer versions until the returned function is called, telling `onFound` of each.
    *
-   * - Desktop: asks the manifest at `plugins.updater.endpoints` once (ADR-0006).
+   * - Desktop: asks the manifest at `plugins.updater.endpoints` now, every hour, and as the 사용자 comes back (ADR-0006).
    * - Web: a deployment, through the service worker, which this registers (ADR-0031).
    *
    * Never apply one before the 사용자 accepts it. Failures are logged and

@@ -64,14 +64,14 @@ export function rowsBetween(doc: ProseMirrorNode, from: number, to: number): Row
 }
 
 /** The item that a row is under, or null for one of the body's own. */
-function holderOf(doc: ProseMirrorNode, row: Row): Row | null {
+export function holderOf(doc: ProseMirrorNode, row: Row): Row | null {
   const $pos = doc.resolve(row.pos);
   const depth = isList($pos.parent) ? $pos.depth - 1 : $pos.depth;
   return depth === 0 ? null : { pos: $pos.before(depth), node: $pos.node(depth) };
 }
 
 /** The empty last line, which the editor puts back when something goes under it. */
-const isTrailingLine = (doc: ProseMirrorNode, row: Row) =>
+export const isTrailingLine = (doc: ProseMirrorNode, row: Row) =>
   endOf(row) === doc.content.size && row.node.type.name === "paragraph" && row.node.content.size === 0;
 
 /** Where something goes to be right before a row: in the middle of its list, or beside the list. */

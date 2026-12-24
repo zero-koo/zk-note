@@ -39,18 +39,16 @@ export function screenOf(pathname: string): Screen {
   return { kind: "other" };
 }
 
-/** The 휴지통, 태스크 and 프로젝트 screens are 700px wide on their own; they have no right panel (DESIGN.md 「Layout」). */
-const WITHOUT_RIGHT_PANEL: readonly Screen["kind"][] = ["noteTrash", "tasks", "trash", "task", "projects", "project", "chat"];
-export const hasRightPanel = (screen: Screen): boolean => !WITHOUT_RIGHT_PANEL.includes(screen.kind);
-
 /** Whether a 노트 is on the screen, or on its way there: `/daily` leads to one. */
 export const showsNote = (screen: Screen): boolean => screen.kind === "note" || screen.kind === "daily";
+
+/** Whether the screen has a right panel (DESIGN.md 「Layout」). */
+export const hasRightPanel = (screen: Screen): boolean => showsNote(screen) || screen.kind === "calendar";
 
 export const SCREEN_SCROLL_ID = "screen";
 
 /**
- * What the router scrolls to the top when a screen opens. The shell keeps one
- * scroller for all of them, so a screen would open as far down as the last one
- * was left.
+ * The one scroller all screens share. The router scrolls it to the top when a
+ * screen opens, or that would open as far down as the last one was left.
  */
 export const SCREEN_SCROLLER = `[data-scroll-restoration-id="${SCREEN_SCROLL_ID}"]`;

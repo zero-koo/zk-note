@@ -415,11 +415,8 @@ export async function saveDetailOver(
 }
 
 /** The 충돌 사본 a detail refused by `task` goes into. */
-export function detailCopy(
-  { title, tags }: { title: string; tags: string[] },
-  { detail, saveKey }: { detail: string; saveKey: string },
-) {
-  return { title: `${title} 상세`, tags, doc: JSON.stringify(parseDetail(detail)), saveKey };
+export function detailCopy({ title }: { title: string }, { detail, saveKey }: { detail: string; saveKey: string }) {
+  return { title: `${title} 상세`, doc: JSON.stringify(parseDetail(detail)), saveKey };
 }
 
 export const setProject = ownerMutation({

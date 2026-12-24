@@ -8,7 +8,7 @@ import { expect, test } from "./fixtures";
 import { expectNoFaults } from "./layout";
 import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
 import { localStack, setVariables } from "./local-stack";
-import { ask, body, openNewNote, untilWritable, write } from "./notes";
+import { NOTE_MENUS, ask, body, openNewNote, untilWritable, withTask, write } from "./notes";
 import { logOut, signIn } from "./sign-in";
 
 async function issueChatToken(page: Page): Promise<string> {
@@ -112,6 +112,21 @@ test("봇을 부르고, 진행을 보다가, 답을 받는다", async ({ page, u
   }
 });
 
+test("대화 버튼은 늦게 나타나도 저장 상태를 밀지 않고, 설정을 여닫아도 제자리에 있다", async ({ page, user }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await signIn(page, user);
+  const saveState = page.getByRole("banner").getByRole("status");
+  await expect(saveState).toHaveText("저장됨");
+  const before = await saveState.boundingBox();
+  await allowChat(page);
+  expect(await saveState.boundingBox()).toEqual(before);
+  const place = await chatButton(page).boundingBox();
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "설정", level: 1 })).toBeVisible();
+  await expect(chatButton(page)).toBeVisible();
+  expect(await chatButton(page).boundingBox()).toEqual(place);
+});
+
 test("부르지 못하면 까닭을 알리고, 다시 부를 수 있다", async ({ page, user }) => {
   await signIn(page, user);
   await allowChat(page);
@@ -163,6 +178,28 @@ test.describe("터치 기기", () => {
     await toChats(page);
     await expect(page.getByRole("list", { name: "지난 대화" })).toBeVisible();
     await expectNoFaults(page, "지난 대화");
+  });
+
+  test("태블릿에서 노트의 블록 막대가 옆에 연 대화를 덮지 않는다", async ({ page, user }) => {
+    await page.setViewportSize({ width: 1194, height: 834 });
+    await signIn(page, user);
+    await allowChat(page);
+    await openNewNote(page);
+    await body(page).tap();
+    const right = async () => {
+      const { x, width } = (await page.locator('[data-slot="touch-bar"]').boundingBox())!;
+      return x + width;
+    };
+    await expect(page.getByRole("toolbar", { name: "블록" })).toBeVisible();
+    // Opened with the cursor staying in the 노트.
+    await chatButton(page).tap();
+    await body(page).tap();
+    const panel = (await chat(page).boundingBox())!;
+    await expect.poll(right).toBeLessThanOrEqual(panel.x);
+    await page.keyboard.type("오늘");
+    await page.keyboard.press("Shift+ArrowLeft");
+    await expect(page.getByRole("toolbar", { name: "글 모양" })).toBeVisible();
+    await expect.poll(right).toBeLessThanOrEqual(panel.x);
   });
 
   test("휴대폰에서는 아래에서 올라오고, 닫으면 있던 자리로 돌아간다", async ({ page, user }) => {
@@ -442,3 +479,22 @@ test("대화의 폭을 끌거나 키보드로 바꾸면 다음에도 그 폭이�
   const { x: left, width: wide } = (await chat(page).boundingBox())!;
   expect(left + wide).toBeLessThanOrEqual(761);
 });
+
+for (const [name, open] of NOTE_MENUS) {
+  test(`${name} 메뉴를 연 채 ⌘J 를 누르면 메뉴가 닫히고 대화 칸에 써진다`, async ({ page, user }) => {
+    await signIn(page, user);
+    await allowChat(page);
+    await openNewNote(page);
+    await body(page).click();
+    await page.keyboard.type("[ ] 장보기");
+    await expect(withTask(body(page))).toHaveCount(1);
+    await open(page);
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+j");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(chatInput(page)).toBeFocused();
+    await page.keyboard.type("봇에게");
+    await expect(chatInput(page)).toHaveValue("봇에게");
+    await expect(body(page)).toHaveText("장보기");
+  });
+}

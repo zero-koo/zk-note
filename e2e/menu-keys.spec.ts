@@ -1,8 +1,8 @@
-/** A menu takes the keys from the moment it is on screen, however late the next frame comes (focus-on-open.ts). */
+/** A menu takes the keys from the moment it is on screen, however late the next frame comes (focus-on-open.ts), and gives way to a shortcut (use-back-closes.ts). */
 
 import { expect, test } from "./fixtures";
 import { withoutFrames } from "./frames";
-import { ask, body, openNewNote, write, withTask } from "./notes";
+import { NOTE_MENUS, ask, body, openNewNote, withTask, write } from "./notes";
 import { signIn } from "./sign-in";
 
 test.beforeEach(async ({ page, user }) => {
@@ -57,4 +57,30 @@ test("목록에서 오른쪽 클릭으로 연 메뉴도 바로 누른 키를 받
     await page.keyboard.press("Enter");
   });
   await expect(page.getByRole("alertdialog", { name: "이 태스크를 휴지통으로 옮길까요?" })).toBeVisible();
+});
+
+for (const [name, open] of NOTE_MENUS) {
+  test(`${name} 메뉴를 연 채 ⌘K 를 누르면 메뉴가 닫히고 검색 칸에 써진다`, async ({ page }) => {
+    await body(page).click();
+    await page.keyboard.type("[ ] 장보기");
+    await expect(withTask(body(page))).toHaveCount(1);
+    await open(page);
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    const search = page.getByPlaceholder("노트·태스크 검색");
+    await expect(search).toBeFocused();
+    await page.keyboard.type("찾기");
+    await expect(search).toHaveValue("찾기");
+    await expect(body(page)).toHaveText("장보기");
+  });
+}
+
+test("태스크 화면의 고르는 창을 연 채 ⌘K 를 눌러도 창이 닫히고 검색 칸에 써진다", async ({ page }) => {
+  await page.goto(`/tasks/${await ask(page, "mutation", "tasks:create", { title: "장보기" })}`);
+  await page.getByRole("button", { name: "선행 작업 추가" }).click();
+  await expect(page.getByRole("combobox", { name: "선행 작업 추가" })).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.locator("[data-slot=popover-content]")).toHaveCount(0);
+  await expect(page.getByPlaceholder("노트·태스크 검색")).toBeFocused();
 });
