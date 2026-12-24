@@ -115,3 +115,29 @@ test("상태 메뉴가 열려 있을 때 다른 체크박스를 오른쪽 클릭
   await page.mouse.click(other.x + other.width / 2, other.y + other.height / 2, { button: "right" });
   await expect(page.getByRole("menuitemradio", { name: "진행 중" })).toBeVisible();
 });
+
+test("상태 메뉴를 다른 체크박스의 오른쪽 클릭으로 닫아도, 그 메뉴를 닫으면 커서가 있던 곳으로 돌아온다", async ({
+  page,
+  user,
+}) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await body(page).click();
+  await page.keyboard.type("쓰던 글");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("[ ] 장보기");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("우유");
+  await expect(withTask(body(page))).toHaveCount(2);
+  for (const key of ["ArrowUp", "ArrowUp", "End", "ArrowLeft"]) await page.keyboard.press(key);
+  // The lower one first: its menu opens below it, clear of the other.
+  await checkbox(page).last().click({ button: "right" });
+  await expect(menu(page)).toBeVisible();
+  const other = (await checkbox(page).first().boundingBox())!;
+  await page.mouse.click(other.x + other.width / 2, other.y + other.height / 2, { button: "right" });
+  const isAtOther = async () => (await menu(page).boundingBox())!.y < other.y + 60;
+  await expect.poll(isAtOther).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toHaveCount(0);
+  await expectCursorBack(page);
+});
