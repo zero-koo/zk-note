@@ -182,13 +182,10 @@ describe("notes.search", () => {
 
   it("filters by tag when one is given, and treats an empty tag as none", async () => {
     const { asMe } = await twoOwners();
-    const tagged = (await asMe.mutation(api.notes.create, {
-      title: "태그 있는 노트",
-      tags: ["일기"],
-    })) as Id<"notes">;
-    const plain = await myNote(asMe, "태그 없는 노트");
-    for (const noteId of [tagged, plain]) {
-      await asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: doc(paragraph(text("비밀"))) });
+    const bodies = { "태그 있는 노트": "비밀 #일기", "태그 없는 노트": "비밀" };
+    for (const [title, body] of Object.entries(bodies)) {
+      const noteId = await myNote(asMe, title);
+      await asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: doc(paragraph(text(body))) });
     }
 
     const filtered = await asMe.query(api.notes.search, { query: "비밀", tag: "일기" });
@@ -239,10 +236,9 @@ describe("충돌 사본 (ADR-0014)", () => {
     const noteId = (await asMe.mutation(api.notes.create, {
       title: "회의",
       folderId,
-      tags: ["업무"],
     })) as Id<"notes">;
     await savedElsewhere(asMe, noteId);
-    const late = doc(paragraph(text("이 기기의 편집")));
+    const late = doc(paragraph(text("이 기기의 편집 #업무")));
 
     const copyId = await lateSave(asMe, noteId, late);
 

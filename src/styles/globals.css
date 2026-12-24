@@ -2,8 +2,8 @@
 
 /* ─── Design tokens ───────────────────────────────────────────────────────
  * DESIGN.md 「Colors › 구현」. Each value is one light-dark() pair; the
- * browser picks the side from the OS via color-scheme, so dark mode needs no
- * JS and no class toggle.
+ * browser picks the side by the page's color-scheme: the OS's, or the theme
+ * chosen in 설정, which src/lib/appearance.ts sets on <html> (ADR-0037).
  */
 @theme {
   --color-canvas: light-dark(#ffffff, #17181c);
@@ -221,6 +221,13 @@
     --detail-x: 14px;
     --detail-y: 12px;
   }
+  /* A look at another 노트, in a box or a sheet of its own. */
+  .note-body.note-preview {
+    min-height: 0;
+    --note-scale: 0.9;
+    /* Its boxes are not pressed and nothing folds, so no room is left for a finger. */
+    --list-indent: 0px;
+  }
   .note-body.task-detail-body {
     min-height: 1.5em;
     font-size: calc(14px * var(--note-scale, 1));
@@ -252,10 +259,13 @@
   }
   /*
    * What a finger presses on a checkbox's line: 44px from the text leftward for
-   * the box, and the next 44px for the fold button. Lines stand that far apart.
+   * the box, and the next 44px for the fold button. Both are as tall as the
+   * line and the gap to the next, so that neither reaches into another line.
    */
   @media (pointer: coarse) {
     .note-body {
+      --line-gap: 8px;
+      --press: calc(1em * var(--line) + var(--line-gap));
       --fold-room: 36px;
       --list-indent: 12px;
     }
@@ -271,8 +281,8 @@
     }
     .note-body,
     .note-body li > div > ul[data-type="taskList"] {
-      /* What 좁게 takes from a line goes here, for the lines to stand as far apart. */
-      --line-pad: calc(10px + max(0em, (1.7 - var(--line)) * 0.5em));
+      /* 2px of the gap is the margin between the lines. */
+      --line-pad: calc((var(--line-gap) - 2px) / 2);
     }
     .note-body li > label {
       position: relative;
@@ -280,15 +290,15 @@
     .note-body li > label::after {
       content: "";
       position: absolute;
-      top: calc(50% - 22px);
+      top: calc(50% - var(--press) / 2);
       right: -10px;
       width: 44px;
-      height: 44px;
+      height: var(--press);
     }
     .note-body .task-fold::after {
       content: "";
       position: absolute;
-      inset: -12px 0 -12px -24px;
+      inset: calc(10px - var(--press) / 2) 0 calc(10px - var(--press) / 2) -24px;
     }
     /* Nothing to see there, so nothing larger to press by accident. */
     .note-body li:not(:hover) > div > .task-fold[data-look="empty"]:not(:focus-visible)::after {
@@ -522,7 +532,10 @@
   }
   @media (pointer: coarse) {
     .note-body li[data-check] {
-      padding: calc(10px + max(0em, (1.7 - var(--line)) * 0.5em)) 0;
+      padding-top: var(--line-gap);
+    }
+    .note-body li[data-check] > div > ul[data-type="taskList"] {
+      margin-top: var(--line-gap);
     }
     /* Room for the 44px a finger presses, which begins at the text. */
     .note-body :is(ul, ol):has(> li[data-check]) {
@@ -810,9 +823,26 @@
   }
   /* A 태스크 상세 on its own has no states, and shows `[[이름]]` (ADR-0013). */
   .note-body .wiki-link[data-link-state] {
-    padding: 0 3px;
+    position: relative;
+    padding: 0 3px 0 calc(3px + 1.15em);
     border-radius: var(--radius-xs);
     background: var(--color-accent-subtle);
+  }
+  /* In the padding, not in the line: it cannot part from the name at a line's end, nor make the line taller. */
+  .note-body .wiki-link > svg {
+    position: absolute;
+    top: 0.15em;
+    left: 3px;
+    width: 0.95em;
+    height: 0.95em;
+  }
+  /* Held, it opens a preview. The browser would select its name, or show a menu, over that. */
+  @media (pointer: coarse) {
+    .note-body .wiki-link[data-preview] {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
   }
   .note-body .wiki-link[role="link"] {
     cursor: pointer;

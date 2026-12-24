@@ -1,6 +1,8 @@
 /** What the sections of the 태스크 page share (DESIGN.md 「태스크 화면」). */
-import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
+import { useLayoutEffect, type ReactElement, type ReactNode } from "react";
 import { useOutboxLock } from "~/lib/connection";
+import { FINDS_EMOJI } from "../emoji/FieldEmojis";
+import { useTextInPlace } from "../ui/use-text-in-place";
 
 export function Section({ title, count, children }: { title: string; count?: ReactNode; children: ReactNode }): ReactElement {
   return (
@@ -32,10 +34,7 @@ function fitHeight(el: HTMLTextAreaElement): void {
   el.style.height = `${el.scrollHeight}px`;
 }
 
-/**
- * A line of a 태스크's text edited in place, as tall as it wraps to: saved when it loses
- * focus or on Enter, put back on Escape or when left empty.
- */
+/** A line of a 태스크's text edited in place (`useTextInPlace`), as tall as it wraps to. */
 export function GrowingText({
   label,
   text,
@@ -44,13 +43,15 @@ export function GrowingText({
 }: {
   label: string;
   text: string;
-  /** Given what was typed, unchanged too, but never nothing. */
-  onSave: (text: string) => void;
+  /** As in `useTextInPlace`. */
+  onSave: (change: { from: string; to: string }) => void;
   className: string;
 }): ReactElement {
   const lock = useOutboxLock();
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const field = useTextInPlace<HTMLTextAreaElement>({ text, onSave });
+  const { ref } = field;
   const fit = () => void (ref.current && fitHeight(ref.current));
+  // biome-ignore lint/correctness/useExhaustiveDependencies(ref.current): a ref, which the rule cannot tell from another hook's answer
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || GROWS_BY_ITSELF) return;
@@ -65,31 +66,16 @@ export function GrowingText({
   }, [text]);
   return (
     <textarea
-      key={text}
-      ref={ref}
+      {...field}
+      {...FINDS_EMOJI}
       aria-label={label}
       rows={1}
       readOnly={lock.disabled}
       title={lock.title}
-      defaultValue={text}
       onInput={fit}
-      onBlur={(e) => {
-        const typed = e.currentTarget.value.trim();
-        if (typed !== "") return onSave(typed);
-        e.currentTarget.value = text;
+      onBlur={() => {
+        field.onBlur();
         fit();
-      }}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === "Enter") {
-          e.preventDefault();
-          e.currentTarget.blur();
-        }
-        if (e.key === "Escape") {
-          e.currentTarget.value = text;
-          fit();
-          e.currentTarget.blur();
-        }
       }}
       className={`field-sizing-content min-w-0 flex-1 resize-none overflow-hidden bg-transparent outline-hidden ${className}`}
     />

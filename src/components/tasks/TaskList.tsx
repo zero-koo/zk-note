@@ -131,7 +131,7 @@ export function TaskList(): ReactElement {
     <EditLock on={isFromDevice}>
       {header}
       {tasks.length > 0 && (
-        <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
+        <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:flex-nowrap mobile:items-stretch">
           <Segments tasks={tasks} total={total} chosen={segment} onChoose={setSegment} />
           <div className="flex flex-wrap gap-[8px]">
             <FilterChip

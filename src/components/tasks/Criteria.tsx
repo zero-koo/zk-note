@@ -66,7 +66,7 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                 <GrowingText
                   label={`완료 조건 고치기: ${item.text}`}
                   text={item.text}
-                  onSave={(text) => edit(item, { text: criterionText(text) })}
+                  onSave={({ from, to }) => edit({ ...item, text: criterionText(from) }, { text: criterionText(to) })}
                   className={`text-[14px] leading-[22px] pointer-coarse:-my-[11px] pointer-coarse:py-[11px] ${item.done ? "text-subtle" : "text-foreground"}`}
                 />
                 <DropdownMenu>

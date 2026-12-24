@@ -132,7 +132,7 @@
       }
     },
     "theme": {
-      "strategy": "OS 추종 (color-scheme: light dark + light-dark()), 토글 없음"
+      "strategy": "설정에서 라이트 / 다크 / 기기 설정 (html 의 color-scheme + light-dark()), 처음 값은 기기 설정"
     },
     "shadows": [
       {

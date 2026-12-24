@@ -5,11 +5,14 @@
 mod drafts;
 mod navigation_guard;
 mod oauth_loopback;
+mod quit;
+mod theme;
 
 use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Serialize;
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Event the frontend listens on for the loopback result. Must match
@@ -106,7 +109,21 @@ pub fn run() {
         })
         .build();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(quit::menu).on_menu_event(|app, event| {
+        if event.id() == quit::QUIT_ITEM {
+            quit::ask(app);
+        }
+    });
+
+    builder
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                quit::ask(window.app_handle());
+            }
+        })
         .plugin(guard)
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -115,9 +132,12 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_shell::init())
         .manage(LoopbackSlot::default())
+        .manage(quit::Quit::default())
         .invoke_handler(tauri::generate_handler![
             start_oauth_listener,
             cancel_oauth_listener,
+            quit::listen_for_quit,
+            quit::quit_now,
             drafts::drafts_list,
             drafts::drafts_put,
             drafts::drafts_remove,
@@ -125,7 +145,18 @@ pub fn run() {
             drafts::draft_file_put,
             drafts::draft_file_read,
             drafts::draft_file_remove,
+            theme::set_theme,
         ])
+        .on_page_load(|webview, page| {
+            match page.event() {
+                PageLoadEvent::Started => quit::forget_page(webview.app_handle()),
+                PageLoadEvent::Finished => theme::set_page_background(webview, true),
+            }
+        })
+        .setup(|app| {
+            theme::restore(app.handle());
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

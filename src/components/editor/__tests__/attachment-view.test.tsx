@@ -55,7 +55,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const editor = { storage: { attachment: { answered: new Set() } }, emit: () => {} };
+const editor = { storage: { attachment: { names: new Map() } }, emit: () => {} };
 async function show(answer: unknown, state: Partial<typeof now> = {}) {
   const id = (answer as { _id: string } | null)?._id ?? "gone1";
   const ui = () => (

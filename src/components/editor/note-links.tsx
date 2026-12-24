@@ -5,8 +5,14 @@
  * context rather than props.
  */
 
-import { createContext, useContext, type MouseEvent, type ReactElement } from "react";
+import { createContext, useContext, useMemo, type MouseEvent, type ReactElement } from "react";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
+import { Icon, type IconName } from "../layout/icons";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { useQuery } from "~/lib/query-cache";
+import { isDate } from "../calendar/month";
+import { useNewIds } from "../drafts/new-ids";
 import type { WikiLinkAttrs } from "~/lib/editor/wiki-link";
 
 export interface NoteLinks {
@@ -14,14 +20,42 @@ export interface NoteLinks {
   titles: ReadonlyMap<string, string | null>;
   /** Id-less link name → the one 노트 with exactly that title, or null. Absent = not looked up yet. */
   matches: ReadonlyMap<string, string | null>;
+  /** Whether the 노트, now called `name`, is a 데일리 노트. */
+  isDaily: (noteId: string, name: string) => boolean;
   open: (noteId: string) => void;
 }
 
 export const NoteLinksContext = createContext<NoteLinks>({
   titles: new Map(),
   matches: new Map(),
+  isDaily: () => false,
   open: () => {},
 });
+
+/** What the links of a document point at. */
+export interface LinkRefs {
+  ids: string[];
+  /** Of the links without an id. */
+  names: string[];
+}
+
+export function useNoteLinks(refs: LinkRefs, onOpen: (noteId: Id<"notes">) => void): NoteLinks {
+  const targets = useQuery(api.notes.linkTargets, refs.ids.length > 0 ? { noteIds: refs.ids } : "skip");
+  const matches = useQuery(api.notes.resolveTitles, refs.names.length > 0 ? { titles: refs.names } : "skip");
+  const days = useQuery(api.dailyNotes.list, refs.ids.length + refs.names.length > 0 ? {} : "skip");
+  const { idOf } = useNewIds();
+  const dayIds = useMemo(() => new Set<string>(days?.map(({ _id }) => _id)), [days]);
+  return useMemo(
+    () => ({
+      titles: new Map((targets ?? []).map((t) => [t.noteId, t.title])),
+      matches: new Map((matches ?? []).map((m) => [m.title, m.noteId])),
+      // The list holds the newest days only. An older one is told by its name, which is its date.
+      isDaily: (noteId, name) => dayIds.has(idOf(noteId)) || isDate(name),
+      open: (id) => onOpen(id as Id<"notes">),
+    }),
+    [targets, matches, dayIds, idOf, onOpen],
+  );
+}
 
 /**
  * - linked: has an id whose 노트 exists. Click opens it.
@@ -43,11 +77,21 @@ function linkState(attrs: WikiLinkAttrs, links: NoteLinks): LinkState {
   return links.titles.get(noteId) === null ? "broken" : "linked";
 }
 
+/** While not looked up yet it has the usual one, so that the name after it stays in its place. */
+const LINK_ICON: Record<LinkState, IconName> = {
+  linked: "file",
+  matched: "file",
+  loading: "file",
+  broken: "fileX",
+  unlinked: "fileDashed",
+};
+
 const LINK_HINT: Record<LinkState, string | undefined> = {
   linked: undefined,
   loading: undefined,
   matched: undefined,
-  broken: "연결된 노트가 지워졌습니다. 휴지통에 있으면 복원할 때 다시 이어집니다",
+  // Its preview tells (LinkPreview).
+  broken: undefined,
   unlinked: "이 이름의 노트가 없거나 여러 개라 연결할 수 없습니다. [[ 로 노트를 골라 링크를 다시 넣어 주세요",
 };
 
@@ -66,6 +110,7 @@ export function WikiLinkView({ node, updateAttributes }: ReactNodeViewProps): Re
       as="span"
       className="wiki-link"
       data-link-state={state}
+      data-preview={state === "broken" ? attrs.noteId : (target ?? undefined)}
       title={LINK_HINT[state]}
       role={target ? "link" : undefined}
       onClick={(event: MouseEvent) => {
@@ -75,6 +120,7 @@ export function WikiLinkView({ node, updateAttributes }: ReactNodeViewProps): Re
         links.open(target);
       }}
     >
+      <Icon name={target && links.isDaily(target, shown) ? "calendar" : LINK_ICON[state]} strokeWidth={2} />
       {shown}
     </NodeViewWrapper>
   );

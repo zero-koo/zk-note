@@ -31,7 +31,7 @@ export const DANGER_BUTTON = `h-[30px] pointer-coarse:h-[44px] shrink-0 rounded-
 export const SEGMENTS = "flex rounded-lg bg-sidebar p-[3px] mobile:overflow-x-auto";
 
 export const segmentLook = (isChosen: boolean) =>
-  `flex h-[28px] pointer-coarse:h-[44px] pointer-coarse:min-w-[44px] items-center justify-center gap-[6px] whitespace-nowrap rounded-md px-[12px] text-[13px] mobile:flex-auto mobile:px-[8px] ${FOCUS_RING} ${
+  `flex h-[28px] pointer-coarse:h-[44px] pointer-coarse:min-w-[44px] items-center justify-center gap-[6px] whitespace-nowrap rounded-md px-[12px] text-[13px] mobile:grow mobile:shrink-0 mobile:px-[8px] ${FOCUS_RING} ${
     isChosen
       ? "bg-surface font-semibold text-foreground shadow-[var(--shadow-segment),0_0_0_1px_var(--color-border)]"
       : "text-muted hover:text-foreground"

@@ -16,6 +16,7 @@ import { PlainCheckbox } from "./plain-checkbox";
 import { TaskNode } from "./task-node";
 import { WikiLink, type WikiLinkOptions } from "./wiki-link";
 import { Attachment, type AttachmentOptions } from "./attachment";
+import { CopiedText } from "./clipboard";
 import { CodeBlock } from "./code-block";
 import { NumberColumns } from "./number-columns";
 import { stripTasks } from "./task-refs";
@@ -40,6 +41,7 @@ export function noteExtensions({
     TextColor,
     Highlight,
     KeptSelection,
+    CopiedText,
     CodeBlock,
     PlainCheckbox,
     TaskList,

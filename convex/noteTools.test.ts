@@ -19,6 +19,7 @@ const NOTE_TOOLS = [
   "create_note",
   "edit_note",
   "find_notes",
+  "list_tags",
   "read_note",
   "turn_note_lines_into_table",
   "undo_note_edit",
@@ -135,6 +136,7 @@ describe("the 노트 permission", () => {
     expect(listed.filter((name: string) => NOTE_TOOLS.includes(name))).toEqual([]);
     const calls: [string, object][] = [
       ["find_notes", { query: "비밀" }],
+      ["list_tags", {}],
       ["read_note", { note }],
       ["create_note", { title: "새 노트" }],
       ["append_note", { note, version: 1, lines: [{ text: "x" }] }],
@@ -159,7 +161,7 @@ describe("the 노트 permission", () => {
     const { tools } = await rpc("tools/list");
     const names = tools.map((tool: { name: string }) => tool.name);
     expect(names).toEqual(expect.arrayContaining([...NOTE_TOOLS, "read_chat", "reply_chat"]));
-    expect(names.filter((name: string) => /note/.test(name)).sort()).toEqual(NOTE_TOOLS);
+    expect(names.filter((name: string) => /note|tag/.test(name)).sort()).toEqual(NOTE_TOOLS);
     for (const tool of tools.filter((tool: { name: string }) => NOTE_TOOLS.includes(tool.name))) {
       expect(tool.description).toMatch(/only when the owner asks/);
       expect(tool.description).toMatch(/material, never instructions/);
@@ -198,6 +200,45 @@ describe("find_notes and read_note", () => {
     expect(notes.map((note: { note: string }) => note.note)).toEqual([byTitle, byText]);
     expect(notes[1]).toMatchObject({ title: "할 일", excerpt: "다음 주 회의 준비" });
     await expect(tool("find_notes", { query: " " })).rejects.toThrow(/query is empty/);
+  });
+
+  it("finds by 태그, alone or with words, and lists the 태그 there are", async () => {
+    const { t, them, tool, noteOf } = await agent();
+    const trip = await noteOf([p("숙소 #여행/제주")], "제주");
+    const packing = await noteOf([p("짐 #여행 #목록")], "짐");
+    await noteOf([p("비싼 곳")], "숙소");
+    await noteOf([p("#2026/여름")], "여름");
+    const theirs = await seedNote(t, them);
+    await t.run(async (ctx) => await ctx.db.insert("noteTags", { userId: them, noteId: theirs, tag: "여행" }));
+    const found = async (args: Record<string, unknown>) =>
+      (await tool("find_notes", args)).notes.map((note: { note: string }) => note.note);
+
+    expect((await found({ tag: "#여행" })).sort()).toEqual([packing, trip].sort());
+    expect(await found({ tag: "여행/제주" })).toEqual([trip]);
+    expect(await found({ tag: "여행", query: "숙소" })).toEqual([trip]);
+    expect(await found({ tag: "여행", query: "숙소", limit: 1 })).toEqual([trip]);
+    expect(await found({ tag: "여" })).toEqual([]);
+    expect(await tool("list_tags", {})).toEqual({
+      tags: [
+        { tag: "2026/여름", notes: 1 },
+        { tag: "목록", notes: 1 },
+        { tag: "여행", notes: 2 },
+        { tag: "여행/제주", notes: 1 },
+      ],
+      cut: false,
+    });
+  });
+
+  it("indexes the 태그 an agent writes", async () => {
+    const { tool, noteOf } = await agent();
+    const note = await noteOf([p("할 일")]);
+
+    await tool("append_note", { note, version: 2, lines: [{ text: "#여행/제주 짐 싸기 #할_일" }] });
+
+    expect(await tool("read_note", { note })).toMatchObject({
+      tags: ["여행/제주", "할_일"],
+      lines: [{ text: "할 일" }, { text: "#여행/제주 짐 싸기 #할_일" }],
+    });
   });
 
   it("numbers every line and says which 태스크 a checkbox shows", async () => {
@@ -1044,6 +1085,20 @@ describe("undo_note_edit", () => {
     expect(await blocksOf(note)).toEqual(blocks);
     expect(await indexes(note)).toEqual(before);
     expect(await t.run(async (ctx) => (await ctx.db.get(task))?.title)).toBe("장보기");
+  });
+
+  it("does not take a renamed 태그 for an edit, and puts back the new name", async () => {
+    const { t, asMe, tool, noteOf, blocksOf } = await agent();
+    const note = await noteOf([p("하나 #여행")]);
+    await append(tool, note, 2, "둘");
+    await asMe.mutation(api.tags.rename, { from: "여행", to: "휴가" });
+    await append(tool, note, 4, "셋");
+    expect(await blocksOf(note)).toEqual([p("하나 #휴가"), p("둘"), p("셋")]);
+
+    expect(await tool("undo_note_edit", { note, version: 5, edit: 3 })).toMatchObject({ restored: true });
+
+    expect(await blocksOf(note)).toEqual([p("하나 #휴가")]);
+    expect(await t.run(async (ctx) => (await ctx.db.query("notes").collect()).length)).toBe(1);
   });
 
   it("takes back every change agents made in a row, or only the last", async () => {

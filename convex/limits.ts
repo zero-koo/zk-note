@@ -80,6 +80,13 @@ export const TASK_DEPTH_LIMIT = 100;
 /** How long a 태스크 (ADR-0017) or a 노트 (ADR-0029) stays in the 휴지통 before it is purged. */
 export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
+/**
+ * How many pairs of 노트 and 태그 one query reads. The app gets all of them at
+ * once, to show any 태그 offline, and says when it is reached. Each may read a
+ * 노트 of its own, and a function may make 4,096 such reads.
+ */
+export const TAG_PAIR_LIMIT = 4000;
+
 /** The newest 말 of a 대화 its screen shows. */
 export const CHAT_MESSAGE_LIMIT = 200;
 

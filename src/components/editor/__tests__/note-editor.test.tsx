@@ -1412,6 +1412,7 @@ describe("슬래시 메뉴", () => {
       "코드블록```",
       "표",
       "이미지·파일",
+      "이모지:",
     ]);
     expect(menu.querySelector('[aria-selected="true"]')?.textContent).toBe("태스크[ ]");
   });

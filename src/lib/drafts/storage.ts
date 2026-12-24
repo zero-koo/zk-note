@@ -2,8 +2,21 @@
 export interface DraftStorage {
   list(userId: string): Promise<Array<[key: string, value: string]>>;
   put(userId: string, key: string, value: string): Promise<void>;
+  /** Not there where a `put` outlives the page that asked for it. */
+  haste?: DraftHaste;
   remove(userId: string, key: string): Promise<void>;
   files: DraftFiles;
+}
+
+/**
+ * For a page about to close. `list` has what is kept this way too, and a later
+ * `put` or `remove` takes its place.
+ */
+export interface DraftHaste {
+  /** Keeps `value` before it returns. Throws where there is no room. */
+  put(userId: string, key: string, value: string): void;
+  /** Moves the draft `key` to where `put` of the storage keeps them, if it is not there. */
+  settle(userId: string, key: string): Promise<void>;
 }
 
 /** The files not uploaded yet, kept as safe as the edits are, by the local id of the 첨부. */

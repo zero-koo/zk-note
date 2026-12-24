@@ -45,15 +45,20 @@ import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
 import { parseDoc, withDropped, type DocNode } from "../../../convex/noteDoc";
 import { fromStored } from "~/lib/editor/tones";
-import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
+import { LinkPreview } from "./LinkPreview";
+import { NoteLinksContext, useNoteLinks, WikiLinkView, type LinkRefs } from "./note-links";
 import { AttachmentView } from "./AttachmentView";
 import { EditorBody, useIsFilled, useUnlockOnce } from "./EditorBody";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { SlashMenu, createSlashMenu } from "./SlashMenu";
+import { EmojiList } from "../emoji/EmojiList";
+import { createEmojiBridge } from "./emoji-bridge";
+import { FINDS_EMOJI } from "../emoji/FieldEmojis";
 import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
 import { SelectionMenu } from "./SelectionMenu";
 import { UnknownNote, firstUnknown } from "./UnknownBody";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
+import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion";
 import { attachFailure, useAttach } from "./use-attach";
 import { useOpeningCursor } from "./use-opening-cursor";
 import { NEW_IDS, useTaskSync } from "./use-task-sync";
@@ -84,10 +89,6 @@ import { TitleQuestion, useNoteTitle } from "./NoteTitle";
 import { NoteExportNotice } from "./NoteExportNotice";
 import { useNoteExport } from "./use-note-export";
 
-interface LinkRefs {
-  ids: string[];
-  names: string[];
-}
 const NO_LINKS = JSON.stringify({ ids: [], names: [] } satisfies LinkRefs);
 type EditorDoc = Parameters<typeof linkedNoteIds>[0];
 
@@ -223,6 +224,7 @@ function LoadedNoteEditor({
 
   const [picker] = useState(createLinkPicker);
   const [slash] = useState(createSlashMenu);
+  const [emoji] = useState(createEmojiBridge);
   const [extensions] = useState(() => [
     ...noteExtensions({
       links: { nodeView: ReactNodeViewRenderer(WikiLinkView), picker: picker.render },
@@ -236,6 +238,7 @@ function LoadedNoteEditor({
       },
     }),
     SlashMenuExtension.configure({ render: slash.render }),
+    EmojiSuggestion.configure({ render: emoji.render }),
     TaskFold,
     TaskStatus,
     BlockMenu,
@@ -259,7 +262,7 @@ function LoadedNoteEditor({
       attributes: { class: "note-body", "aria-label": "노트 본문" },
       // Asked before the menus' own key handlers, so an open menu is left its arrows here.
       handleKeyDown: (view, event) => {
-        const menuOpen = picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length);
+        const menuOpen = picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length) || emoji.takesKeys();
         const title = titleRef.current;
         if (!title || menuOpen || !isPlainKey(event, "ArrowUp") || !isOnFirstLine(view)) return false;
         title.focus();
@@ -375,16 +378,7 @@ function LoadedNoteEditor({
     arrival,
   });
 
-  const targets = useQuery(api.notes.linkTargets, refs.ids.length > 0 ? { noteIds: refs.ids } : "skip");
-  const matches = useQuery(api.notes.resolveTitles, refs.names.length > 0 ? { titles: refs.names } : "skip");
-  const links = useMemo<NoteLinks>(
-    () => ({
-      titles: new Map((targets ?? []).map((t) => [t.noteId, t.title])),
-      matches: new Map((matches ?? []).map((m) => [m.title, m.noteId])),
-      open: (id) => onOpenNote(id as Id<"notes">),
-    }),
-    [targets, matches, onOpenNote],
-  );
+  const links = useNoteLinks(refs, onOpenNote);
 
   // A renamed target renames the link in the editor (ADR-0011). That alone
   // is not saved; the next edit's save carries the new name (ADR-0014).
@@ -415,6 +409,7 @@ function LoadedNoteEditor({
               defaultValue={title.shown}
               readOnly={isLocked || title.isFixed}
               placeholder={NEW_NOTE_TITLE}
+              {...FINDS_EMOJI}
               onChange={(e) => title.change(e.target.value)}
               onKeyDown={(e) => {
                 if (!editor || isLocked) return;
@@ -486,9 +481,11 @@ function LoadedNoteEditor({
               <EditorBody editor={editor} isLocked={isLocked} shows={{ noteId: note._id }} />
             </div>
           </div>
+          <LinkPreview editor={editor} />
         </NoteLinksContext.Provider>
         <LinkPicker bridge={picker} />
         <SlashMenu bridge={slash} />
+        <EmojiList source={emoji} />
         <CheckboxStatusMenu editor={editor} shows={{ noteId: note._id }} />
         <SelectionMenu editor={editor} />
       </article>

@@ -11,7 +11,7 @@ import { PROJECT_COLORS, type ProjectColor } from "../../../convex/projectColors
 import type { Placement } from "../../../convex/projects";
 import { useEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
-import { LOST_ON_RELOAD } from "~/lib/reload";
+import { lostOnReload } from "~/lib/reload";
 import { Icon } from "../layout/icons";
 import { Bar, Loading } from "../layout/loading";
 import { BUTTON, DANGER_BUTTON, FOCUS_RING } from "../layout/ui";
@@ -148,7 +148,7 @@ function RenameForm({ project, onDone }: { project: MenuProject; onDone: () => v
       <input
         aria-label="프로젝트 이름"
         autoFocus
-        {...LOST_ON_RELOAD}
+        {...lostOnReload(project.name)}
         onFocus={(e) => e.currentTarget.select()}
         value={name}
         aria-invalid={problem !== null}

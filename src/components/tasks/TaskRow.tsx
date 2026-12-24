@@ -9,6 +9,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed } from "../../../convex/taskStatus";
 import { useConnection, useOutboxLock } from "~/lib/connection";
+import { FINDS_EMOJI } from "../emoji/FieldEmojis";
 import { useQuery } from "~/lib/query-cache";
 import { isLocalId } from "~/lib/drafts/names";
 import { useDrafts } from "../drafts/DraftsProvider";
@@ -33,6 +34,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { useTextInPlace } from "../ui/use-text-in-place";
 import { CANCELED_REASON_LABEL, KIND_LABEL, taskNumber } from "./labels";
 import { StatusBox, StatusRadioItems } from "./StatusMenu";
 import { TaskDetailEditor } from "./TaskDetailEditor";
@@ -122,11 +124,6 @@ export function TaskRow({
   /** What there is to ask before it goes to the 휴지통: how many 노트 have a checkbox for it, if that can be known. */
   const [confirming, setConfirming] = useState<{ notes: number | null } | null>(null);
   const done = isClosed(task.status);
-  const rename = (title: string) => {
-    setEditing(false);
-    const next = title.trim();
-    if (next !== "") taskEdits.rename(task, next);
-  };
   // A 태스크 no 노트 shows goes without asking: the 휴지통 gives it back
   // anyway. One that 노트 show is asked about, since those checkboxes change.
   const askToTrash = async () => {
@@ -206,21 +203,10 @@ export function TaskRow({
               </Link>
             )}
             {editing ? (
-              <input
-                aria-label="태스크 제목"
-                defaultValue={task.title}
-                autoFocus
-                onFocus={(e) => e.currentTarget.select()}
-                onBlur={(e) => rename(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing) return;
-                  if (e.key === "Enter") e.currentTarget.blur();
-                  if (e.key === "Escape") {
-                    e.currentTarget.value = task.title;
-                    e.currentTarget.blur();
-                  }
-                }}
-                className="-mx-[6px] h-[28px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent"
+              <TitleInput
+                title={task.title}
+                onSave={({ from, to }) => taskEdits.rename({ ...task, title: from }, to)}
+                onDone={() => setEditing(false)}
               />
             ) : (
               <button
@@ -323,6 +309,32 @@ export function DueDate({ task, today }: { task: Task; today: string }): ReactEl
     <span className={group === "overdue" && !isClosed(task.status) ? "font-semibold text-warning" : "text-muted"}>
       {dueLabel(task.dueDate, today)}
     </span>
+  );
+}
+
+function TitleInput({
+  title,
+  onSave,
+  onDone,
+}: {
+  title: string;
+  onSave: (change: { from: string; to: string }) => void;
+  onDone: () => void;
+}): ReactElement {
+  const field = useTextInPlace<HTMLInputElement>({ text: title, onSave });
+  return (
+    <input
+      {...field}
+      {...FINDS_EMOJI}
+      aria-label="태스크 제목"
+      autoFocus
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={() => {
+        field.onBlur();
+        onDone();
+      }}
+      className="-mx-[6px] h-[28px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent"
+    />
   );
 }
 

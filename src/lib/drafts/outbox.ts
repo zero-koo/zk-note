@@ -6,7 +6,8 @@
  * was lost is simply sent again.
  *
  * What makes that safe is that an edit handed to the server is never changed:
- * later typing goes into a new edit behind it. After a restart every edit
+ * later typing goes into a new edit behind it, and none is sent while the disk
+ * may hold it as it was before: a restart would then go on from that. After a restart every edit
  * found may have been sent, so none of them is changed either.
  *
  * Edits of one body that follow from each other share a `saveKey`. When one
@@ -84,7 +85,7 @@ import { nameOf, newLocalId, type MadeTable, type Names } from "./names";
 import { digest, MADE_PREFIX, parseEdit, parseLegacyDraft, parseMade, storedEdit, storedMade } from "./stored";
 import type { Unsent } from "./overlay";
 import type { DraftStorage } from "./storage";
-import { joined, madeOver, onTopOf } from "./task-change";
+import { joined, madeOver, onTopOf, typesOn } from "./task-change";
 import { createDraftWriter } from "./writer";
 
 /** Why an edit went into a 충돌 사본. */
@@ -202,10 +203,15 @@ export interface Outbox {
   filesSize(): number;
   /** Whether an edit is on its way, not one waiting for the 사용자. */
   isSending(): boolean;
+  /** Have every edit on this device before this returns, as far as there is room: the page may be about to close. */
+  keepNow(): void;
   /** Whether closing the app now would lose an edit. */
   isAtRisk(): boolean;
   /** Whether this device refuses to keep an edit. */
   hasFailedToKeep(): boolean;
+  /** Resolves once every edit made so far is on this device, or could not be. */
+  untilKept(): Promise<void>;
+  /** As `untilKept`, and lets go of what the server has answered. */
   idle(): Promise<void>;
   /** Edits are neither written nor sent from here on. `resume` takes it back. */
   stop(): void;
@@ -298,7 +304,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     for (const listener of listeners) listener();
   };
 
-  const writer = createDraftWriter(storage, userId, () => tell());
+  const writer = createDraftWriter(storage, userId, { onHealth: () => tell(), onWritten: () => pump() });
   const keep = ({ key, seq, list, edit, trouble }: Entry) => {
     clearTimeout(forgetting.get(key));
     forgetting.delete(key);
@@ -409,6 +415,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     const waiting = entries.filter(
       (entry) =>
         entry.trouble === null &&
+        !writer.isOutdated(EDIT_PREFIX + entry.key) &&
         !busy.has(lineOf(entry)) &&
         !isHeld(entry.edit) &&
         !entries.some((other) => other.seq < entry.seq && other.trouble === null && mustFollow(entry.edit, other.edit)),
@@ -433,8 +440,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         entry.due = Date.now() + ELSEWHERE_MS;
         return pump();
       }
-      // Written meanwhile, it may point at what is still to be made.
-      if (isHeld(entry.edit)) return pump();
+      // Written meanwhile, it may point at what is still to be made, or not be on disk yet.
+      if (isHeld(entry.edit) || writer.isOutdated(EDIT_PREFIX + entry.key)) return pump();
       // What still has a local id by now stands for something given up.
       renameAll(nameOrSelf);
       entry.edit = renamed(entry.edit, () => null);
@@ -693,6 +700,9 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         entries.push({ key, seq, list, edit, trouble, isSent: true, isFound: true, failures: 0, due: 0 });
         sizes.set(key, docBytes(value));
         lastSeq = Math.max(lastSeq, seq);
+        storage.haste
+          ?.settle(userId, storedKey)
+          .catch((error: unknown) => console.error("임시 저장을 옮기지 못했습니다:", error));
       } else if (lists.has(LEGACY)) {
         await adoptLegacy(storedKey, value);
       }
@@ -849,6 +859,17 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     changeTask(taskId, seen, change) {
       const edit: ValueEdit = { kind: "task", taskId: idOf(taskId), seen, change, at: Date.now() };
       const waiting = last(slotOf(edit));
+      if (waiting?.trouble?.kind === "taskKept") {
+        const kept = (waiting.edit as ValueEdit).change;
+        if (typesOn(kept, change)) {
+          // Still the one question, now about this text, and none once it is as it was.
+          edit.change = joined(kept, change);
+          waiting.edit = edit;
+          if (isNoChange(edit.change)) cancel(waiting);
+          else keep(waiting);
+          return tell();
+        }
+      }
       // One the server has answered is the 사용자's to decide, and this another
       // edit. A move is one too: where it goes depends on the moves before it.
       if (!waiting || isAnswered(waiting.trouble) || change.kind === "criterionMove") {
@@ -978,8 +999,10 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     size: () => [...sizes.values()].reduce((total, size) => total + size, 0),
     filesSize: () => entries.reduce((total, { edit }) => total + (edit.kind === "newAttachment" ? edit.size : 0), 0),
     isSending: () => entries.some(({ trouble }) => trouble === null),
-    isAtRisk: () => entries.some(isUnsent) && (!writer.isIdle() || writer.hasFailed()),
+    isAtRisk: () => entries.some(isUnsent) && (writer.isWriting() || writer.hasFailed()),
+    keepNow: writer.keepNow,
     hasFailedToKeep: writer.hasFailed,
+    untilKept: () => writer.idle(),
     async idle() {
       for (const [key, timer] of [...forgetting]) {
         clearTimeout(timer);

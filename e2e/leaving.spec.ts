@@ -1,0 +1,196 @@
+/**
+ * What was typed right before the page goes is there when it opens again
+ * (zk-note#70). Where the backend is cut, nothing but this device can have
+ * kept it.
+ */
+
+import type { Page } from "@playwright/test";
+import { drafts, untilKept } from "./device-cache";
+import { expect, test } from "./fixtures";
+import { compose } from "./ime";
+import { ask, body, noteId, openNewNote, write } from "./notes";
+import { show } from "./screen";
+import { signIn } from "./sign-in";
+
+/** Leaves the moment the editor has taken `last` in, sooner than the test itself could. */
+async function leaveOnceTyped(page: Page, last: string, typing: () => Promise<void>): Promise<void> {
+  const left = page.waitForEvent("domcontentloaded");
+  await page.evaluate((last) => {
+    addEventListener("input", () => {
+      if (document.querySelector(".note-body")?.textContent?.includes(last)) queueMicrotask(() => location.reload());
+    });
+  }, last);
+  // The last keys may find the page gone.
+  await typing().catch(() => {});
+  await left;
+}
+
+/**
+ * This device is still writing the next draft until `finishWriting`, and what
+ * is typed meanwhile waits behind it. The page closing ends that write undone.
+ */
+const holdNextWrite = (page: Page) =>
+  page.evaluate(() => {
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
+      const request = put.apply(this, args);
+      if (this.name !== "drafts") return request;
+      IDBObjectStore.prototype.put = put;
+      let isHeld = true;
+      addEventListener("finish-writing", () => (isHeld = false));
+      const hold = () => {
+        if (isHeld) this.count().onsuccess = hold;
+      };
+      hold();
+      return request;
+    };
+  });
+const finishWriting = (page: Page) => page.evaluate(() => void dispatchEvent(new Event("finish-writing")));
+/** What a closing page kept that is not where the other drafts are yet. */
+const keptInHaste = (page: Page) =>
+  page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("zk-note.draft")));
+
+const fillLocalStorage = (page: Page) =>
+  page.evaluate(() => {
+    for (let size = 1 << 22; size >= 1; size >>= 1) {
+      try {
+        for (let i = 0; ; i++) localStorage.setItem(`filler-${size}-${i}`, "x".repeat(size));
+      } catch {
+        // A smaller one may still fit.
+      }
+    }
+  });
+
+const savedNote = async (page: Page) => ((await ask(page, "query", "notes:getBody")) as { doc: string }).doc;
+const saved = (page: Page) => page.getByRole("status").filter({ hasText: "저장됨" });
+
+test("체크박스에 친 글이 남는다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await write(page, "[ ] 장보기");
+  await expect.poll(() => savedNote(page)).toContain("taskId");
+  await expect(saved(page)).toBeVisible();
+
+  await network.cutBackend();
+  await leaveOnceTyped(page, "우유", () => page.keyboard.type(", 우유"));
+  await expect(body(page)).toHaveText("장보기, 우유");
+});
+
+test("체크박스에 조합하던 한글이 남는다", async ({ context, page, user, network }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await write(page, "[ ] 장보기 ");
+  await expect.poll(() => savedNote(page)).toContain("taskId");
+  await expect(saved(page)).toBeVisible();
+
+  await network.cutBackend();
+  const ime = await context.newCDPSession(page);
+  await leaveOnceTyped(page, "빵", async () => {
+    for (const text of ["ㅃ", "빠", "빵"]) await compose(ime, text);
+  });
+  await expect(body(page)).toHaveText("장보기 빵");
+});
+
+test("다른 앱으로 바꿔도 조합하던 새 체크박스가 기기에 남고, 돌아와 이어 쓸 수 있다", async ({
+  context,
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await network.cutBackend();
+  await body(page).click();
+  await page.keyboard.type("[ ] 장보기 ");
+  const ime = await context.newCDPSession(page);
+  await compose(ime, "빠");
+  // Waiting for the syllable to end, however long that takes.
+  await page.waitForTimeout(600);
+  expect(JSON.stringify(await drafts(page))).not.toContain("newTask");
+
+  await show(page, "hidden");
+  await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("장보기 빠");
+  expect(JSON.stringify(await drafts(page))).toContain("newTask");
+  await show(page, "visible");
+  await compose(ime, "빵");
+  await ime.send("Input.insertText", { text: "빵" });
+  await page.keyboard.type(" 사기");
+  await expect(body(page)).toHaveText("장보기 빵 사기");
+
+  await network.restoreBackend();
+  await expect(saved(page)).toBeVisible();
+  const tasks = (await ask(page, "query", "tasks:forNote")) as { title: string }[];
+  expect(tasks.map(({ title }) => title)).toEqual(["장보기 빵 사기"]);
+});
+
+test("기기가 글을 적는 중에 떠나도 마지막에 친 글이 남는다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await untilKept(page, "notes:getBody", noteId(page));
+  await network.cutBackend();
+  await holdNextWrite(page);
+  await body(page).click();
+  await leaveOnceTyped(page, "먼저 나중", () => page.keyboard.type("먼저 나중"));
+  await expect(body(page)).toHaveText("먼저 나중");
+});
+
+test("보낸 글보다 옛 글로 열려 서버의 새 글을 덮지 않는다", async ({ page, user }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await expect(saved(page)).toBeVisible();
+
+  await holdNextWrite(page);
+  await body(page).click();
+  await leaveOnceTyped(page, "먼저 나중", () => page.keyboard.type("먼저 나중"));
+  await expect.poll(() => savedNote(page)).toContain("먼저 나중");
+  await expect(body(page)).toHaveText("먼저 나중");
+  await write(page, " 이어서");
+  await expect.poll(() => savedNote(page)).toContain("먼저 나중 이어서");
+});
+
+test("닫힌 탭이 떠나며 남긴 글을 다른 탭이 이어받고, 옛 글로 덮지 않는다", async ({ context, page, user }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await write(page, "처음");
+  await expect.poll(() => savedNote(page)).toContain("처음");
+  const closing = await context.newPage();
+  await closing.goto(page.url());
+  await expect(body(closing)).toHaveText("처음");
+
+  await holdNextWrite(closing);
+  await write(closing, " 닫는 탭");
+  await closing.close();
+  await expect(body(page)).toHaveText("처음 닫는 탭");
+  await write(page, " 남은 탭");
+  await expect.poll(() => savedNote(page)).toContain("처음 닫는 탭 남은 탭");
+  await expect.poll(() => keptInHaste(page)).toEqual([]);
+
+  await page.reload();
+  await expect(body(page)).toHaveText("처음 닫는 탭 남은 탭");
+  await expect(page.getByText("충돌 사본")).toHaveCount(0);
+});
+
+for (const hasRoom of [true, false]) {
+  test(`숨었다 돌아와 이어 쓴 글을 숨을 때의 기록이 덮지 않는다${hasRoom ? "" : ", 그 기록을 고쳐 적을 자리가 없어도"}`, async ({
+    page,
+    user,
+    network,
+  }) => {
+    await signIn(page, user);
+    await openNewNote(page);
+    await untilKept(page, "notes:getBody", noteId(page));
+    await network.cutBackend();
+    await holdNextWrite(page);
+    await write(page, "숨기 전");
+    await show(page, "hidden");
+    expect(await keptInHaste(page)).toHaveLength(1);
+    if (!hasRoom) await fillLocalStorage(page);
+
+    await show(page, "visible");
+    await write(page, " 돌아와서");
+    await finishWriting(page);
+    await expect.poll(() => keptInHaste(page)).toEqual([]);
+    await page.reload();
+    await expect(body(page)).toHaveText("숨기 전 돌아와서");
+  });
+}
