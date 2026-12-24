@@ -1061,7 +1061,8 @@ describe("노트 링크", () => {
     const picker = await screen.findByRole("listbox", { name: "링크할 노트" });
     const options = await vi.waitFor(() => {
       const found = picker.querySelectorAll('[role="option"]');
-      expect(found).toHaveLength(2);
+      // The last one makes a new 노트.
+      expect(found).toHaveLength(3);
       return found;
     });
 
@@ -1357,6 +1358,7 @@ describe("슬래시 메뉴", () => {
       "체크박스( )",
       "데일리 노트 링크",
       "노트 링크[[",
+      "새 노트",
       "코드블록```",
       "표",
       "이미지·파일",

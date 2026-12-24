@@ -8,6 +8,7 @@
  */
 
 import { Node, mergeAttributes, nodeInputRule, type Editor } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { NodeViewRenderer } from "@tiptap/core";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
@@ -139,10 +140,15 @@ export function findLinkQuery($position: {
   return { range: { from, to: $position.pos }, query: match[1], text: match[0] };
 }
 
-/** Replace the typed `[[query` with a link to `note`. */
+/** Replace the typed `[[query` with a link to `note`. Undoing it brings back what was typed. */
 export function insertLink(editor: Editor, range: { from: number; to: number }, note: LinkCandidate): void {
   const attrs: WikiLinkAttrs = { target: linkName(note.title), noteId: note._id };
-  editor.chain().focus().insertContentAt(range, { type: "wikiLink", attrs }).run();
+  editor
+    .chain()
+    .focus()
+    .command(({ tr }) => closeHistory(tr) === tr)
+    .insertContentAt(range, { type: "wikiLink", attrs })
+    .run();
 }
 
 /** Every linked 노트 id in a document, without repeats, in document order. */

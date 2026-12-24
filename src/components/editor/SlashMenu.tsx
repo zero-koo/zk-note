@@ -7,6 +7,7 @@
  * there, or a copy of a 태스크 that exists (ADR-0012).
  */
 
+import { useDrafts } from "../drafts/DraftsProvider";
 import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import type { Editor, Range } from "@tiptap/core";
@@ -15,6 +16,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { localDate } from "~/lib/local-date";
+import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { insertLink } from "~/lib/editor/wiki-link";
 import { SLASH_MENU_KEY, insertCheckbox, insertSimpleBlock, type SlashBlock, type SlashItem } from "~/lib/editor/slash-menu";
 import { Popover, PopoverContent } from "~/components/ui/popover";
@@ -22,6 +24,7 @@ import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "~
 import { useQuery, useSearchQuery } from "~/lib/query-cache";
 import { Icon, type IconName } from "../layout/icons";
 import { useOpenDaily } from "../notes/use-open-daily";
+import { useOpenNewNote } from "../notes/use-open-new-note";
 import { createSuggestionBridge } from "./suggestion-bridge";
 
 interface SlashSession {
@@ -44,6 +47,7 @@ const ICON: Record<SlashBlock, IconName> = {
   plainCheckbox: "circle",
   dailyLink: "calendar",
   noteLink: "link",
+  newNote: "file",
   codeBlock: "code",
   table: "table",
   attachment: "image",
@@ -66,6 +70,8 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
   // The editor the 태스크 picker puts its checkbox into, at the cursor.
   const [taskEditor, setTaskEditor] = useState<Editor | null>(null);
   const openDaily = useOpenDaily();
+  const openNewNote = useOpenNewNote();
+  const { outbox } = useDrafts();
   const filePicker = useRef<HTMLInputElement>(null);
   // The editor the file picker's files go into, at the cursor.
   const fileEditor = useRef<Editor | null>(null);
@@ -96,6 +102,12 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
             if (!editor.isDestroyed) insertLink(editor, { from: at, to: at }, { _id: noteId, title: date });
           })
           .finally(() => editor.off("transaction", follow));
+        return;
+      }
+      case "newNote": {
+        const noteId = outbox.makeNote(NEW_NOTE_TITLE, null);
+        insertLink(editor, range, { _id: noteId, title: NEW_NOTE_TITLE });
+        void openNewNote(noteId);
         return;
       }
       case "attachment":
