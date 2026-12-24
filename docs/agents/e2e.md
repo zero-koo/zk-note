@@ -54,6 +54,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `untilKept(page, query, text)` | 쿼리의 결과가 이 기기에 남기를 기다린다. 끊고 다시 열어 볼 것은 「저장됨」이 아니라 이것으로 기다린다 |
 | `forgetKept(page)` | 이 기기에 남은 쿼리 결과를 비우고, 열린 페이지가 더 남기지 못하게 한다. 서버의 답만으로 여는 것을 볼 때, 페이지를 새로 열기 바로 전에 쓴다 |
 | `saveElsewhere(page, noteId, doc)` | 다른 기기가 저장한 것처럼 노트의 본문을 바꾼다. 앱의 저장과 겹쳐 충돌 사본이 되면 실패하므로, 앱이 쓴 것이 서버에 닿은 뒤에 부른다 |
+| `holdFiles(page)` | 아직 열지 않은 화면의 파일을 붙잡는다. 주소만 바뀌고 앞 화면이 남아 있는 사이를 볼 때 쓴다. 돌려준 함수를 부르면 보낸다. `serviceWorkers: "block"` 을 켠 테스트에서 쓴다 |
 | `drafts(page, more?)` | 이 기기에 남은 못 보낸 편집을 읽는다. `more` 를 주면 옛 앱이 남긴 것처럼 먼저 넣는다 |
 | `holdNextWrite(page, store?)` / `finishWriting(page)` | 이 기기가 다음 편집을 적는 데서 멈춰 있게 한다. `"files"` 를 주면 노트에 넣는 파일이다. 그대로 페이지가 닫히면 적지 못한 것이 된다 |
 | `tabs(page)`, `accountButton(page)`, `accountMenu(page)` | 휴대폰의 하단 탭, 위쪽의 계정 버튼, 그것이 여는 시트를 찾는다. `toNotes(page)` 는 노트 탭을 누른다 |

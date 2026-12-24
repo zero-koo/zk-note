@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
-import { ask, body, noteId, openNewNote, untilWritable, write } from "./notes";
+import { ask, body, makeNote, noteId, openNewNote, untilWritable, write } from "./notes";
 import { signIn } from "./sign-in";
 import { toNotes } from "./tabs";
 
@@ -143,6 +143,23 @@ test("뒤로, 앞으로 가서 돌아온 노트에는 두지 않는다", async (
   await today(page).click();
   await expect(title(page)).not.toHaveValue("보던 노트");
   await expect(body(page)).toBeFocused();
+});
+
+test("만든 노트를 서버의 답이 오기 전에 떠났다가 뒤로 돌아오면 두지 않는다", async ({ network, page, user }) => {
+  await signIn(page, user);
+  await leaveNote(page, "보던 노트", "보던 글");
+  network.holdAnswers();
+  await makeNote(page);
+  await expect(page).toHaveURL(/\/notes\/local-/);
+  await inTree(page, "보던 노트").click();
+  await expect(title(page)).toHaveValue("보던 노트");
+  network.releaseAnswers();
+  await expect(page.locator('a[href^="/notes/local-"]')).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/notes\/(?!local-)/);
+  await expect(title(page)).toHaveValue("제목 없음");
+  await expectNoCursor(page);
 });
 
 test("노트가 풀리기 전에 다른 칸을 쓰거나 창을 열면 그대로 둔다", async ({ page, user, network }) => {

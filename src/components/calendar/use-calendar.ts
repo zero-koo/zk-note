@@ -3,7 +3,7 @@
  * the URL (`/calendar?d=YYYY-MM-DD`) so both read one value, and the shown
  * month's data. Both ask for the same range, so Convex serves them one subscription.
  */
-import { useNavigate, useSearch, type HistoryState } from "@tanstack/react-router";
+import { useNavigate, useRouter, useSearch, type HistoryState } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { localDate } from "~/lib/local-date";
@@ -28,16 +28,23 @@ export function useMonthData(selected: string) {
   return { grid, days: data && daysOf(data.dailyNotes, data.tasks), isFromDevice };
 }
 
-/** Open the 데일리 노트 for `date`, `noteId` if known to be there, or else made first. */
+/**
+ * Open the 데일리 노트 for `date`, `noteId` if known to be there, or else made
+ * first. It is not opened if the 사용자 has gone to another screen or day by then.
+ */
 export function useOpenDay(): (date: string, noteId: Id<"notes"> | null | undefined) => void {
   const open = useOpenDaily();
   const navigate = useNavigate();
+  const { history } = useRouter();
   const show = (noteId: Id<"notes">, state?: HistoryState) => navigate({ to: "/notes/$noteId", params: { noteId }, state });
   return (date, noteId) => {
     if (noteId) return void show(noteId);
     const state = noteId === null ? { isNewNote: true as const } : undefined;
+    const { href } = history.location;
     void open(date).then(
-      (made) => show(made, state),
+      (made) => {
+        if (history.location.href === href) void show(made, state);
+      },
       () => {},
     );
   };
