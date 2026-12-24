@@ -6,7 +6,7 @@ import { PressExpiredError, usePlatform } from "~/lib/platform";
 import { useKept } from "~/lib/query-cache";
 import { useDrafts } from "../drafts/DraftsProvider";
 
-/** An export the server leaves waiting this long is given up: its file would come as a surprise. */
+/** The server is not waited for longer: a file that late would come as a surprise. */
 export const EXPORT_WAIT_MS = 10_000;
 
 export type NoteExportState =
@@ -84,7 +84,7 @@ export function useNoteExport(): NoteExport {
       const { fileName, markdown } = latest.current.isOffline
         ? await makeOffline()
         : await inTime(make("server"), giveUp).catch((error: unknown) => {
-            if (latest.current.isOffline) return makeOffline();
+            if (error instanceof UnreachableError) return makeOffline();
             throw error;
           });
       await save(fileName, new Blob([markdown], { type: "text/markdown;charset=utf-8" }));

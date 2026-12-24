@@ -17,7 +17,7 @@ export function NoteExportNotice({ state, className }: { state: NoteExportState;
     case "unreachable":
       return (
         <p role="alert" className={`text-danger ${className}`}>
-          연결이 없어 이 노트를 내보낼 수 없습니다. 연결되면 다시 해 주세요.
+          연결이 없어 이 노트를 내보내지 못했습니다. 연결되면 다시 해 주세요.
         </p>
       );
     case "ready":

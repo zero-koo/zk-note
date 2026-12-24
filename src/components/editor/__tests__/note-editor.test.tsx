@@ -2878,7 +2878,7 @@ describe("마크다운으로 내보내기", () => {
       await openWithSilentServer({ isSocketOpen: false });
       await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
       await chooseExport();
-      await vi.waitFor(() => expect(alertText()).toContain("연결이 없어 이 노트를 내보낼 수 없습니다"));
+      await vi.waitFor(() => expect(alertText()).toContain("연결이 없어 이 노트를 내보내지 못했습니다"));
       await expectNothingLater();
     });
 

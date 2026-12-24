@@ -7,7 +7,7 @@ import { expect, test } from "./fixtures";
 import { ask, body, noteId, openNewNote, saveElsewhere, untilWritable, write } from "./notes";
 import { signIn } from "./sign-in";
 
-const OFFLINE = "연결이 없어 이 노트를 내보낼 수 없습니다";
+const OFFLINE = "연결이 없어 이 노트를 내보내지 못했습니다";
 const lost = (page: Page) => page.getByText(/서버와 연결이 끊겼습니다|서버에 연결되지 않아 마지막으로 본 내용을 보여 줍니다/);
 
 async function chooseExport(page: Page, menu = "노트 메뉴"): Promise<void> {
@@ -15,7 +15,6 @@ async function chooseExport(page: Page, menu = "노트 메뉴"): Promise<void> {
   await page.getByRole("menuitem", { name: "마크다운으로 내보내기" }).click();
 }
 
-/** Every file downloaded from here on. */
 function downloadsOf(page: Page): Download[] {
   const downloads: Download[] = [];
   page.on("download", (download) => downloads.push(download));
@@ -87,6 +86,17 @@ test.describe("연결이 없을 때 내보내기", () => {
     await chooseExport(page, "안 열어 본 노트 메뉴");
     expect((await download).suggestedFilename()).toBe("안 열어 본 노트.md");
     await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("내보내는 도중에 끊겨도 이 기기에 다 있으면 저장한다", async ({ page, network }) => {
+    await openWithTask(page);
+    network.holdAnswersOnceAsked("notes:get");
+    const download = page.waitForEvent("download");
+    await chooseExport(page, "제목 없음 메뉴");
+    await expect.poll(() => network.isHoldingAnswers).toBe(true);
+    await network.cutBackend();
+    network.releaseAnswers();
+    expect(await textOf(await download)).toBe("이사 준비\n\n- [ ] 짐 싸기\n");
   });
 
   test("내보내는 도중에 끊기면 알리고, 연결된 뒤에도 저장하지 않는다", async ({ page, network }) => {

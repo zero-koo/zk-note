@@ -82,7 +82,7 @@ async function share(file: File): Promise<void> {
     await navigator.share({ files: [file] });
   } catch (error) {
     const name = error instanceof DOMException ? error.name : "";
-    if (name === "AbortError") return; // The 사용자 closed the sheet.
+    if (name === "AbortError") return;
     throw name === "NotAllowedError" ? new PressExpiredError() : error;
   }
 }

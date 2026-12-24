@@ -227,6 +227,14 @@ describe("exporting from what the device kept", () => {
     });
   });
 
+  it("goes by the answer to the 노트's own question before one only seen again since", async () => {
+    const source = device({
+      ...stored(list(ref("a"))),
+      "tasks:lookup": [looked(["a", "옛 이름"], ["b", "둘째"]), { args: { taskIds: ["a"] }, ...looked(["a", "새 이름"]) }],
+    });
+    expect((await exported(source)).markdown).toBe("- [ ] 새 이름\n");
+  });
+
   it("writes the edits not sent yet", async () => {
     const source = device(
       { ...stored(p("저장한 글")), "tasks:lookup": [looked(["a", "일", detail(p("옛 상세"))])] },

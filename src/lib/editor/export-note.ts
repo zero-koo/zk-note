@@ -14,7 +14,7 @@ import { type DocNode, docAttachmentIds, docLinkIds, docTaskIds, parseDetail, pa
 import { isClosed } from "../../../convex/taskStatus";
 import type { Outbox } from "../drafts/outbox";
 import { NEW_NOTE_TITLE } from "../note-title";
-import type { KeptResults } from "../query-cache";
+import { type KeptResults, newestById } from "../query-cache";
 import { MISSING_ATTACHMENT } from "./attachment";
 import { toMarkdown } from "./markdown";
 import { fillTasks, unfilledTaskIds, type TaskContent } from "./task-refs";
@@ -56,6 +56,8 @@ export function deviceSource(kept: KeptResults, outbox: Pick<Outbox, "body" | "t
     if (value === undefined) throw new Error(`This device has not kept the ${what}.`);
     return value;
   };
+  // As the 노트's own screen has it first: another answer may be older, and only seen again since.
+  const taskAnswers = (taskIds: string[]) => [kept.get(api.tasks.lookup, { taskIds }) ?? [], ...kept.all(api.tasks.lookup)];
   return {
     async note(noteId) {
       const note = need(kept.get(api.notes.get, { noteId, withTrashed: true }), "노트's title");
@@ -63,7 +65,7 @@ export function deviceSource(kept: KeptResults, outbox: Pick<Outbox, "body" | "t
       return { title: outbox.titles().get(noteId) ?? note.title, doc: parseDoc(doc) };
     },
     async tasks(ids) {
-      const known = newestById(kept.all(api.tasks.lookup), ({ taskId }) => taskId);
+      const known = newestById(taskAnswers(ids), ({ taskId }) => taskId);
       return ids.map((id) => {
         const found = need(known.get(id), "태스크");
         const unsent = outbox.details().get(id);
@@ -77,11 +79,6 @@ export function deviceSource(kept: KeptResults, outbox: Pick<Outbox, "body" | "t
     },
     attachment: async (attachmentId) => need(kept.get(api.attachments.get, { attachmentId }), "첨부"),
   };
-}
-
-/** @param answers  The newest first. */
-function newestById<T>(answers: T[][], idOf: (item: T) => string): Map<string, T> {
-  return new Map([...answers].reverse().flatMap((items) => items.map((item) => [idOf(item), item])));
 }
 
 /** A 노트 to export: its title, and its body as stored or as an open editor has it. */
