@@ -4,15 +4,18 @@
  * handle is no part of the document: it stands over the editor, by the block
  * the mouse is at. ⌘/ opens the same menu for the block the cursor is in.
  *
- * With several blocks picked, the handle of any of them is for all.
+ * With several blocks picked, the handle of any of them is for all. Dragged,
+ * it moves them. A finger has a bar instead (BlockBar.tsx).
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import type { Editor } from "@tiptap/core";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
   actionsFor,
+  canMoveTo,
   deleteBlocks,
   duplicateBlocks,
   follow,
@@ -50,7 +53,9 @@ import {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
 } from "../ui/dropdown-menu";
+import { BlockBar } from "./BlockBar";
 import { KIND_LOOK } from "./block-kinds";
+import { useBlockDrag } from "./use-block-drag";
 import { useConvert, useLoseLock, type EditorSubject } from "./use-convert";
 
 export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSubject }): ReactElement {
@@ -59,15 +64,17 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
   const [isOpen, setIsOpen] = useState(false);
   const { convert, dialog } = useConvert(editor, shows);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const hovered = useHoveredRow(editor, !isTouch && !isOpen);
+  const drag = useBlockDrag(editor);
+  const { isDragging, line } = drag;
+  const hovered = useHoveredRow(editor, !isTouch && !isOpen && !isDragging);
 
   const open = useCallback(
     (rows: readonly Row[]) => {
-      if (rows.length === 0 || !editor.isEditable) return;
+      if (rows.length === 0 || !editor.isEditable || isDragging) return;
       setTarget(editor, rangeOf(rows));
       setIsOpen(true);
     },
-    [editor],
+    [editor, isDragging],
   );
   const close = useCallback(() => {
     setIsOpen(false);
@@ -79,9 +86,9 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
   useEffect(() => {
     editor.storage.blockMenu.onOpen = () => open(pickedRows(editor.state));
   }, [editor, open]);
-  const rows = useTargetRows(editor, isOpen, close);
+  const openRows = useTargetRows(editor, isOpen, close);
 
-  const row = rows?.[0] ?? hovered;
+  const row = (isDragging ? targetRows(editor.state) : openRows)?.[0] ?? hovered;
   // Put in place as the browser has just laid the line out, which may have moved since the last time.
   useLayoutEffect(() => {
     if (!handle.current || !row) return;
@@ -112,24 +119,35 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
             event.preventDefault();
             if (editor.view.composing) editor.view.dom.blur();
           }}
-          onClick={() => open(rowsFor(editor, row))}
-          className={`absolute top-0 left-0 z-10 flex items-center justify-center rounded-sm text-subtle hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground ${FOCUS_RING}`}
+          onPointerDown={(event) => drag.onPointerDown(event, rowsFor(editor, row))}
+          onClick={() => drag.isDrop() || open(rowsFor(editor, row))}
+          className={`absolute top-0 left-0 z-10 flex cursor-grab items-center justify-center rounded-sm text-subtle hover:bg-hover active:cursor-grabbing hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground ${FOCUS_RING}`}
         >
           <Icon name="grip" size={14} />
         </button>
       )}
-      {rows && (
+      {line &&
+        createPortal(
+          <div
+            data-slot="drop-line"
+            style={{ left: line.left, top: line.top, width: line.width, height: line.height }}
+            className="pointer-events-none fixed z-40 rounded-full bg-accent"
+          />,
+          document.body,
+        )}
+      {isTouch && <BlockBar editor={editor} />}
+      {openRows && (
         <DropdownMenu open onOpenChange={(open) => open || close()}>
           <DropdownMenuContent
             anchor={{
-              getBoundingClientRect: () => handleRect(editor.view, rows[0]) ?? new DOMRect(),
+              getBoundingClientRect: () => handleRect(editor.view, openRows[0]) ?? new DOMRect(),
               contextElement: editor.view.dom,
             }}
             finalFocus={false}
             aria-label="블록 메뉴"
             className="w-[232px]"
           >
-            <Items editor={editor} rows={rows} onConvert={convert} onNotice={setNotice} />
+            <Items editor={editor} rows={openRows} onConvert={convert} onNotice={setNotice} />
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -163,7 +181,7 @@ function Items({
   const tasks = taskRows(rows);
   const taskId = rows.length === 1 && tasks.length === 1 ? (tasks[0].node.attrs.taskId as Id<"tasks">) : null;
   const loseLock = useLoseLock(tasks.map(({ node }) => node.attrs.taskId as string));
-  const canMoveTo = (direction: "up" | "down") => canEdit && gapNext(state.doc, rows, direction) !== null;
+  const canMove = (direction: "up" | "down") => canMoveTo(state, rows, gapNext(state.doc, rows, direction));
 
   /** Whether it is on the clipboard now. */
   const copy = () =>
@@ -239,12 +257,12 @@ function Items({
         {tasks.length > 0 && <Hint>새 태스크로</Hint>}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuItem disabled={!canMoveTo("up")} onClick={() => moveBlocks(editor, rows, "up")}>
+      <DropdownMenuItem disabled={!canMove("up")} onClick={() => moveBlocks(editor, rows, "up")}>
         <Icon name="arrowUp" className="text-muted" />
         위로 옮기기
         <Shortcut apple="⌥⇧↑" other="Alt+Shift+↑" />
       </DropdownMenuItem>
-      <DropdownMenuItem disabled={!canMoveTo("down")} onClick={() => moveBlocks(editor, rows, "down")}>
+      <DropdownMenuItem disabled={!canMove("down")} onClick={() => moveBlocks(editor, rows, "down")}>
         <Icon name="arrowDown" className="text-muted" />
         아래로 옮기기
         <Shortcut apple="⌥⇧↓" other="Alt+Shift+↓" />
@@ -262,7 +280,7 @@ function Items({
 const Hint = ({ children }: { children: string }) => <span className="ml-auto text-[12px] text-subtle">{children}</span>;
 
 const Shortcut = ({ apple, other }: { apple: string; other: string }) => (
-  <kbd className="ml-auto font-mono text-[11px] text-subtle">{IS_APPLE ? apple : other}</kbd>
+  <kbd className="ml-auto pointer-coarse:hidden font-mono text-[11px] text-subtle">{IS_APPLE ? apple : other}</kbd>
 );
 
 /** The blocks a handle is for: all that are picked when its own is one of them. */
