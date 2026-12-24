@@ -1,7 +1,7 @@
 /**
  * The contents of the 첨부 the 사용자 has seen, kept on this device by the
  * 첨부's id (ADR-0026). An image is kept as it is shown, any other file as it
- * is opened. What an id stands for never changes, so a kept file is never
+ * is opened, and one uploaded from here as it lands. What an id stands for never changes, so a kept file is never
  * asked for again.
  *
  * Files belong to one session of one 사용자, like the query results in
@@ -165,13 +165,12 @@ export function withUnsentFiles(
   files: AttachmentFiles,
   unsent: { idOf(id: string): string; file(id: string): Promise<Blob | undefined> },
 ): AttachmentFiles {
-  const read = async (id: string, orElse: (id: string) => Promise<Blob | undefined>) =>
-    (isLocalId(id) ? await unsent.file(id).catch(() => undefined) : undefined) ?? (await orElse(unsent.idOf(id)));
+  const waiting = async (id: string) => (isLocalId(id) ? await unsent.file(id).catch(() => undefined) : undefined);
   return {
     ...files,
-    read: (id) => read(id, files.read),
-    has: async (id) => (await read(id, async () => undefined)) !== undefined || (await files.has(unsent.idOf(id))),
-    fetch: (file) => read(file._id, (_id) => files.fetch({ ...file, _id })),
+    read: async (id) => (await waiting(id)) ?? (await files.read(unsent.idOf(id))),
+    has: async (id) => (await waiting(id)) !== undefined || (await files.has(unsent.idOf(id))),
+    fetch: async (file) => (await waiting(file._id)) ?? (await files.fetch({ ...file, _id: unsent.idOf(file._id) })),
   };
 }
 

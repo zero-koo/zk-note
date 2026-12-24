@@ -14,8 +14,10 @@ const PREFIX = "local-";
 const LOCAL_ID = /local-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 const QUOTED = new RegExp(`"(${LOCAL_ID.source})"`, "g");
 
-export const newLocalId = <Table extends "notes" | "tasks" | "attachments">(): Id<Table> =>
-  `${PREFIX}${crypto.randomUUID()}` as Id<Table>;
+/** The tables of what can be made here. */
+export type MadeTable = "notes" | "tasks" | "attachments";
+
+export const newLocalId = <Table extends MadeTable>(): Id<Table> => `${PREFIX}${crypto.randomUUID()}` as Id<Table>;
 
 export const isLocalId = (id: string): boolean => id.startsWith(PREFIX);
 

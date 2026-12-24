@@ -112,9 +112,9 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
 /**
  * What opening the 첨부 does, or null while it cannot be: its URL opens in the
  * browser, and the file is kept meanwhile. Without the server, or before it
- * has the file, the one on this device is
- * saved where the 사용자 says. It is not opened in the app, where a page or a
- * drawing among them would run as the app itself.
+ * has the file, the one on this device is saved where the 사용자 says. It is not
+ * opened in the app, where a page or a drawing among them would run as the app
+ * itself.
  */
 function useOpenFile(
   attachment: (RemoteFile & { fileName: string }) | null,

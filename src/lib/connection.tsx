@@ -4,7 +4,7 @@
  * The app opens on what this device kept, before the server has accepted the
  * session. Until then it subscribes to nothing (ADR-0002) and takes no edit
  * but those the outbox holds: 노트 and 태스크 made, moved and trashed, a 노트's
- * text and title, and a 태스크's values.
+ * text and title, a 태스크's values, and 첨부 put in and taken out.
  * Once accepted, a lost connection takes the others too: Convex holds them
  * until it is back.
  *
@@ -119,9 +119,9 @@ function useLockProps(isLocked: boolean): EditLockProps {
 
 /**
  * `useEditLock` for the edits the outbox holds: 노트 and 태스크 made, moved,
- * trashed and renamed, and a 태스크's 상태, 기한, 상세 and 완료 조건. They are
- * locked only while the server may be about to say what is there now: an edit
- * of an old value would be asked about for nothing.
+ * trashed and renamed, a 태스크's 상태, 기한, 상세 and 완료 조건, and 첨부 put
+ * in and taken out. They are locked only while the server may be about to say
+ * what is there now: an edit of an old value would be asked about for nothing.
  * Also for exporting a 노트, which then goes by what this device kept.
  */
 export function useOutboxLock(isOld = false): EditLockProps {

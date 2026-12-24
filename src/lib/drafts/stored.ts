@@ -7,7 +7,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import type { TaskChange } from "../../../convex/taskChange";
 import { STATUSES } from "../../../convex/taskStatus";
 import { NEW_NOTE_TITLE } from "../note-title";
-import { pointsAt, isMaking, type Answered, type Base, type Edit, type SeenTask, type Trouble } from "./edits";
+import { pointsAt, isMaking, type Answered, type Base, type Edit, type SeenTask } from "./edits";
 import { isLocalId } from "./names";
 
 const KINDS = ["edit", "localEdit", "attachmentEdit"] as const;
@@ -80,10 +80,6 @@ export function parseEdit(value: string): StoredEdit | null {
     return null;
   if (!isEdit(asObject(raw.edit)) || (raw.trouble !== null && !isStoredAnswer(asObject(raw.trouble)))) return null;
   return raw as unknown as StoredEdit;
-}
-
-export function isAnswered(trouble: Trouble | null): trouble is Answered {
-  return trouble !== null && !["tooLarge", "failed", "fileLost"].includes(trouble.kind);
 }
 
 function isStoredAnswer({ kind, title, value, folder, without }: Raw): boolean {

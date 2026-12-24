@@ -26,6 +26,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { usePlatform } from "~/lib/platform";
 import { openDrafts, type Drafts } from "~/lib/drafts/drafts";
 import type { DetailEdit } from "~/lib/drafts/edits";
+import type { MadeTable } from "~/lib/drafts/names";
 import type { CopyReason, Outbox, SendEdit } from "~/lib/drafts/outbox";
 import { overlayOf } from "~/lib/drafts/overlay";
 import { refusingDraftStorage } from "~/lib/drafts/storage";
@@ -165,7 +166,7 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
 }
 
 /** What the screens ask of something made here. */
-const LANDED: Record<"notes" | "tasks" | "attachments", (id: string) => [FunctionReference<"query">, object][]> = {
+const LANDED: Record<MadeTable, (id: string) => [FunctionReference<"query">, object][]> = {
   notes: (id) => [
     [api.notes.get, { noteId: id, withTrashed: true }],
     [api.notes.getBody, { noteId: id }],

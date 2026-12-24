@@ -211,7 +211,8 @@ function targetTitle({ edit, trouble }: Issue, taskTitles: ReadonlyMap<string, s
 }
 
 /** Whether what the 사용자 made it is words they may want to keep. */
-const isText = ({ kind }: Edit) => !["move", "noteTrash", "taskTrash", "newDay", "newAttachment"].includes(kind);
+const isText = ({ kind }: Edit) => !WORDLESS.has(kind);
+const WORDLESS: ReadonlySet<Edit["kind"]> = new Set(["move", "noteTrash", "taskTrash", "newDay", "newAttachment"]);
 
 const placeName = (place: Place) => place?.name ?? "최상위";
 

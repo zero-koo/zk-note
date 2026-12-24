@@ -65,6 +65,9 @@ function tauriDraftStorage(): DraftStorage {
   };
 }
 
+/** Must match `MISSING` in src-tauri/src/drafts.rs. */
+const MISSING_FILE = "missing";
+
 function tauriDraftFiles(call: <T>(command: string, args: Record<string, string>) => Promise<T>): DraftFiles {
   return {
     ids: (userId) => call<string[]>("draft_files_ids", { userId }),
@@ -77,7 +80,7 @@ function tauriDraftFiles(call: <T>(command: string, args: Record<string, string>
       call<ArrayBuffer>("draft_file_read", { userId, id }).then(
         (bytes) => new Blob([bytes]),
         (error: unknown) => {
-          if (error === "missing") return undefined;
+          if (error === MISSING_FILE) return undefined;
           throw error;
         },
       ),

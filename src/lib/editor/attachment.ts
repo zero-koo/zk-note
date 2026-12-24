@@ -4,8 +4,9 @@
  * stored body goes stale when a storage URL changes (ADR-0014).
  *
  * A file pasted or dropped into the editor gets its id first, from this
- * device or, if it is too large to keep there, by being uploaded. Until then, a placeholder stands where it will go; it is a decoration,
- * not part of the document, so a body saved meanwhile holds nothing of it.
+ * device or, if it cannot be kept there, by being uploaded. Until then a
+ * placeholder stands where it will go; it is a decoration, not part of the
+ * document, so a body saved meanwhile holds nothing of it.
  * Edits made meanwhile move the placeholder along with the text around it.
  * An 첨부 that comes back with nowhere to go is left alone: no body shows it,
  * so it is purged like any 첨부 no body shows (ADR-0019).
@@ -27,7 +28,7 @@ export interface AttachmentOptions {
   nodeView: NodeViewRenderer | null;
   /** Make a file an 첨부 of this 노트, answering its id, which may be a local one (ADR-0026). Absent where nothing can be attached. */
   upload: ((file: File) => Promise<string>) | null;
-  /** A file that could not be uploaded. Its placeholder is already gone. */
+  /** A file that could not be made one. Its placeholder is already gone. */
   onUploadError: (file: File, error: unknown) => void;
 }
 

@@ -15,7 +15,7 @@ import { useDrafts } from "../drafts/DraftsProvider";
 import { whenNamed } from "../drafts/new-ids";
 
 /** The largest file kept on this device to be uploaded (ADR-0026). */
-export const UNSENT_FILE_MAX_BYTES = 20 * 1024 * 1024;
+const UNSENT_FILE_MAX_BYTES = 20 * 1024 * 1024;
 
 const WHY = {
   tooLarge: "20MB 를 넘는 파일은 연결돼 있을 때만 넣을 수 있습니다. 연결된 뒤 다시 넣어 주세요.",

@@ -45,7 +45,8 @@ pub fn drafts_remove(app: AppHandle, user_id: String, key: String) -> Result<(),
     remove(&drafts_dir(&app)?, &user_id, &key, DRAFT)
 }
 
-/// What `draft_file_read` rejects with when there is no such file.
+/// What `draft_file_read` rejects with when there is no such file. Must match
+/// `MISSING_FILE` in src/lib/platform/tauri.ts.
 const MISSING: &str = "missing";
 
 #[tauri::command]

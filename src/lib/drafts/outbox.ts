@@ -43,9 +43,11 @@ import { BODY_MAX_BYTES, docBytes } from "../../../convex/noteDoc";
 import { isNoChange, type TaskChange } from "../../../convex/taskChange";
 import {
   baseAt,
+  isAnswered,
   isMaking,
   isOfTask,
   isSameRun,
+  MAKES,
   mergedInto,
   mustFollow,
   placeOf,
@@ -75,10 +77,10 @@ import {
   type ValueEdit,
   type Without,
 } from "./edits";
-import { mimeTypeOf } from "../upload-file";
+import { mimeTypeOf, UnreachedError } from "../upload-file";
 import { claimLists, LEGACY } from "./lists";
-import { isLocalId, nameOf, newLocalId, type Names } from "./names";
-import { digest, isAnswered, MADE_PREFIX, parseEdit, parseLegacyDraft, parseMade, storedEdit, storedMade } from "./stored";
+import { nameOf, newLocalId, type MadeTable, type Names } from "./names";
+import { digest, MADE_PREFIX, parseEdit, parseLegacyDraft, parseMade, storedEdit, storedMade } from "./stored";
 import type { Unsent } from "./overlay";
 import type { DraftStorage } from "./storage";
 import { joined, madeOver, onTopOf } from "./task-change";
@@ -166,7 +168,7 @@ export interface Outbox {
   /** For overlay.ts to lay over the results of the queries. The same object until something in it changes. */
   unsent(): Unsent;
   /** The real ids of what the server has made since the app opened. The same map until it makes one. */
-  landed(): ReadonlyMap<string, Landed>;
+  landed(): ReadonlyMap<string, MadeTable>;
   /** Send what waits for typing to pause now, of every 노트 when none is given. */
   flush(noteId?: Id<"notes">): void;
   status(noteId: Id<"notes">): SaveStatus;
@@ -209,9 +211,6 @@ export interface Outbox {
   close(): void;
 }
 
-/** The table of what was made. */
-type Landed = "notes" | "tasks" | "attachments";
-
 export const SEND_DELAY_MS = 500;
 /** The waits before each retry of an edit the server failed on. */
 export const RETRY_MS = [1_000, 5_000, 30_000];
@@ -247,7 +246,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   let details: ReadonlyMap<string, DetailEdit> = new Map();
   let issues: readonly Issue[] = [];
   let names: Names = new Map();
-  let landed: ReadonlyMap<string, Landed> = new Map();
+  let landed: ReadonlyMap<string, MadeTable> = new Map();
   /** The 태스크 among them, which the 노트 that shows them may still be on its way without. */
   const landedTasks: NewTask[] = [];
   let unsent: Unsent = {
@@ -302,7 +301,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     forgetting.delete(key);
     const stored = storedEdit({ key, seq, list, edit, trouble: isAnswered(trouble) ? trouble : null });
     sizes.set(key, docBytes(stored));
-    if (edit.kind === "newAttachment" && isLocalId(edit.attachmentId)) fileOf.set(key, edit.attachmentId);
+    if (edit.kind === "newAttachment") fileOf.set(key, edit.attachmentId);
     writer.write(EDIT_PREFIX + key, stored);
   };
   const remove = (entry: Entry) => {
@@ -452,7 +451,9 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       if (isStopped) return;
       if (error instanceof FileLostError) return refuse(entry, { kind: "fileLost" });
       console.error("편집을 보내지 못했습니다:", error);
-      const wait = RETRY_MS[entry.failures++];
+      // A connection lost midway is no answer, so it is tried for as long as it takes.
+      const lastWait = error instanceof UnreachedError ? RETRY_MS.at(-1) : undefined;
+      const wait = RETRY_MS[entry.failures++] ?? lastWait;
       entry.due = Date.now() + (wait ?? 0);
       if (wait === undefined) refuse(entry, { kind: "failed" });
       else if (!entry.isFound) yieldToFollower(entry);
@@ -806,9 +807,20 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       const attachmentId = newLocalId<"attachments">();
       await navigator.locks.request(fileLock(userId), { mode: "shared" }, async () => {
         await storage.files.put(userId, attachmentId, file);
+        // Discarded meanwhile, with what was here by then.
+        if (isStopped) {
+          await storage.files.remove(userId, attachmentId);
+          throw new Error("edits are discarded");
+        }
         const about = { fileName: file.name, mimeType: mimeTypeOf(file), size: file.size, storageId: null, at: Date.now() };
         make({ kind: "newAttachment", attachmentId, noteId, ...about });
         await writer.idle();
+        const entry = entries.find(({ edit }) => subjectOf(edit) === attachmentId);
+        if (entry && !entry.isSent && !writer.isKept(EDIT_PREFIX + entry.key)) {
+          cancel(entry);
+          tell();
+          throw new Error("the edit could not be kept");
+        }
       });
       return attachmentId;
     },
@@ -987,13 +999,6 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
 /** Whether `edit` makes the 노트 or changes what it says or shows. */
 const isOf = (noteId: Id<"notes">, edit: Edit) =>
   "noteId" in edit && edit.noteId === noteId && edit.kind !== "move" && edit.kind !== "noteTrash";
-
-const MAKES = {
-  newNote: { id: "noteId", table: "notes" },
-  newDay: { id: "noteId", table: "notes" },
-  newTask: { id: "taskId", table: "tasks" },
-  newAttachment: { id: "attachmentId", table: "attachments" },
-} as const satisfies Record<NewEdit["kind"], { id: string; table: Landed }>;
 
 /** Files are slow to send, so they go beside the rest. */
 const lineOf = ({ edit }: Entry) => (edit.kind === "newAttachment" ? "files" : "edits");

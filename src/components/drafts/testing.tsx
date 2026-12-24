@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { openDrafts, type Drafts } from "~/lib/drafts/drafts";
+import type { MadeTable } from "~/lib/drafts/names";
 import type { SendEdit } from "~/lib/drafts/outbox";
 import { memoryDraftStorage, type DraftStorage } from "~/lib/drafts/storage";
 import { DraftsContext, WithUnsentEdits } from "./DraftsProvider";
@@ -9,8 +10,7 @@ import { DraftsContext, WithUnsentEdits } from "./DraftsProvider";
 export const testDrafts = (storage: DraftStorage = memoryDraftStorage()): Promise<Drafts> => openDrafts(storage, "user");
 
 /** The id `takingAll` gives what was made as `localId`. */
-export const madeId = <Table extends "notes" | "tasks" | "attachments">(localId: Id<Table>) =>
-  `made-of-${localId.slice(6)}` as Id<Table>;
+export const madeId = <Table extends MadeTable>(localId: Id<Table>) => `made-of-${localId.slice(6)}` as Id<Table>;
 
 /** A server that takes every edit, but for what `answers` does instead. */
 export const takingAll = (answers: Partial<SendEdit> = {}): SendEdit => ({

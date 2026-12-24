@@ -4,6 +4,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { baseAt } from "../edits";
 import { isLocalId } from "../names";
 import { FORGET_MS, openOutbox, RETRY_MS, SEND_DELAY_MS, type Outbox, type SendEdit } from "../outbox";
+import { UnreachedError } from "../../upload-file";
 import { memoryDraftStorage } from "../storage";
 import { UNANSWERING } from "./unanswering";
 
@@ -87,7 +88,8 @@ describe("an 첨부 put in offline", () => {
     expect(bodies).toEqual([bodyWith("att1")]);
     expect(outbox.idOf(id)).toBe("att1");
     expect(outbox.landed().get("att1")).toBe("attachments");
-    expect(onUploaded).toHaveBeenCalledWith("att1", expect.any(Blob));
+    const [[made, file]] = onUploaded.mock.calls;
+    expect([made, await file.text()]).toEqual(["att1", "그림"]);
     await passes(FORGET_MS);
     expect(outbox.hasUnsent()).toBe(false);
     expect(outbox.filesSize()).toBe(0);
@@ -137,6 +139,22 @@ describe("an 첨부 put in offline", () => {
     expect(await storage.files.ids("u1")).toEqual([]);
   });
 
+  it("goes up once the connection holds, however often it was lost midway", async () => {
+    let isLost = true;
+    const outbox = await open();
+    outbox.connect({
+      ...send,
+      upload: (file) => (isLost ? Promise.reject(new UnreachedError()) : send.upload(file)),
+    });
+    const id = await outbox.makeAttachment(NOTE, photo());
+    outbox.changeBody(NOTE, "회의", bodyWith(id), baseAt(1));
+    await passes(10 * 60_000);
+    expect(outbox.issues()).toEqual([]);
+    isLost = false;
+    await passes(RETRY_MS.at(-1));
+    expect(bodies).toEqual([bodyWith("att1")]);
+  });
+
   it("says so when its file is gone from this device, and holds the body until told", async () => {
     const outbox = await open();
     const id = await outbox.makeAttachment(NOTE, photo());
@@ -168,6 +186,26 @@ describe("an 첨부 put in offline", () => {
     const outbox = await open();
     await expect(outbox.makeAttachment(NOTE, photo())).rejects.toThrow("full");
     expect(outbox.hasUnsent()).toBe(false);
+  });
+
+  it("is refused, and its file let go of, when this device cannot keep the edit", async () => {
+    storage.put = () => Promise.reject(new DOMException("full", "QuotaExceededError"));
+    const outbox = await open();
+    await expect(outbox.makeAttachment(NOTE, photo())).rejects.toThrow("could not be kept");
+    await settles();
+    expect(outbox.hasUnsent()).toBe(false);
+    expect(await storage.files.ids("u1")).toEqual([]);
+  });
+
+  it("is refused when the edits are discarded while its file is written", async () => {
+    const outbox = await open();
+    const { put } = storage.files;
+    storage.files.put = async (...args) => {
+      outbox.stop();
+      await put(...args);
+    };
+    await expect(outbox.makeAttachment(NOTE, photo())).rejects.toThrow("discarded");
+    expect(await storage.files.ids("u1")).toEqual([]);
   });
 });
 

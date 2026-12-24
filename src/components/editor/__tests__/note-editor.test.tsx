@@ -3035,7 +3035,7 @@ describe("첨부 (issue #10)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("says which file could not be uploaded", async () => {
+  it("says which files could not be uploaded", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 500 })));
     const storage = memoryDraftStorage();
     storage.files.put = () => Promise.reject(new Error("full"));
@@ -3046,9 +3046,11 @@ describe("첨부 (issue #10)", () => {
 
     const files = new DataTransfer();
     files.items.add(new File(["zip"], "자료.zip", { type: "application/zip" }));
+    files.items.add(new File(["zip"], "부록.zip", { type: "application/zip" }));
     fireEvent.paste(root, { clipboardData: files });
 
-    expect((await screen.findByRole("alert")).textContent).toContain("자료.zip");
+    const alert = await screen.findByRole("alert");
+    await vi.waitFor(() => expect(alert.textContent).toMatch(/자료\.zip.*부록\.zip/));
     expect(createAttachment).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });

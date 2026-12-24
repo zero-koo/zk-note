@@ -7,7 +7,7 @@ import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import type { MoveResult, NoteMade, TaskMade } from "../../../convex/appliedEdits";
 import { isNoChange, type TaskChange } from "../../../convex/taskChange";
 import type { Status, TaskKind } from "../../../convex/taskStatus";
-import { localIdsIn, withIds } from "./names";
+import { localIdsIn, withIds, type MadeTable } from "./names";
 import { isMadeOn, joined, type KeptValue } from "./task-change";
 
 /** The body version an edit was made on, and the key of the run of edits made on it. */
@@ -105,14 +105,23 @@ export type Trouble =
   /** It was made, without what is no longer there to make it in or under. */
   | { kind: "madeWithout"; without: Without[] };
 export type Without = (NoteMade | TaskMade)["without"][number];
+const TRIED_AGAIN = ["tooLarge", "failed", "fileLost"] as const satisfies readonly Trouble["kind"][];
 /** The server's word on an edit, which lasts across restarts. The other troubles are tried again. */
-export type Answered = Exclude<Trouble, { kind: "tooLarge" | "failed" | "fileLost" }>;
+export type Answered = Exclude<Trouble, { kind: (typeof TRIED_AGAIN)[number] }>;
+export const isAnswered = (trouble: Trouble | null): trouble is Answered =>
+  trouble !== null && !(TRIED_AGAIN as readonly Trouble["kind"][]).includes(trouble.kind);
 
 export const placeOf = (folder: Extract<MoveResult, { status: "kept" }>["folder"]): Place =>
   folder && { id: folder._id, name: folder.name };
 
-export const isMaking = (edit: Edit): edit is NewEdit =>
-  edit.kind === "newNote" || edit.kind === "newDay" || edit.kind === "newTask" || edit.kind === "newAttachment";
+/** What each kind of edit that makes something makes, and where it has the local id of that. */
+export const MAKES = {
+  newNote: { id: "noteId", table: "notes" },
+  newDay: { id: "noteId", table: "notes" },
+  newTask: { id: "taskId", table: "tasks" },
+  newAttachment: { id: "attachmentId", table: "attachments" },
+} as const satisfies Record<NewEdit["kind"], { id: string; table: MadeTable }>;
+export const isMaking = (edit: Edit): edit is NewEdit => edit.kind in MAKES;
 const isTrashing = (edit: Edit): edit is TrashEdit => edit.kind === "noteTrash" || edit.kind === "taskTrash";
 export const isOfNote = (edit: Edit): edit is NoteEdit => "noteId" in edit && edit.kind !== "newAttachment";
 export const isOfTask = (edit: Edit): edit is TaskEdit => "taskId" in edit;
