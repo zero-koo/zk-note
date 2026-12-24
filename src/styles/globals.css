@@ -221,6 +221,13 @@
     --detail-x: 14px;
     --detail-y: 12px;
   }
+  /* A look at another 노트, in a box or a sheet of its own. */
+  .note-body.note-preview {
+    min-height: 0;
+    --note-scale: 0.9;
+    /* Its boxes are not pressed and nothing folds, so no room is left for a finger. */
+    --list-indent: 0px;
+  }
   .note-body.task-detail-body {
     min-height: 1.5em;
     font-size: calc(14px * var(--note-scale, 1));
@@ -822,6 +829,14 @@
     left: 3px;
     width: 0.95em;
     height: 0.95em;
+  }
+  /* Held, it opens a preview. The browser would select its name, or show a menu, over that. */
+  @media (pointer: coarse) {
+    .note-body .wiki-link[data-preview] {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
   }
   .note-body .wiki-link[role="link"] {
     cursor: pointer;
