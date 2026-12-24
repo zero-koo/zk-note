@@ -572,3 +572,24 @@ describe("what another version of the app left (ADR-0015)", () => {
     expect(storage.rows.size).toBe(1);
   });
 });
+
+it("says of a 노트 what became of the title, status and detail its checkboxes show", async () => {
+  const NOTE = "n1" as Id<"notes">;
+  const outbox = await open();
+  const status = () => outbox.status(NOTE, [TASK]);
+  change(outbox, { kind: "dueDate", from: null, to: "2026-12-24" });
+  expect(status()).toBe("saved");
+  for (const edit of [
+    () => change(outbox, { kind: "title", from: "장보기", to: "장보기 목록" }),
+    () => change(outbox, { kind: "status", from: "todo", to: "in_progress" }),
+    () => outbox.changeDetail(TASK, SEEN, "마트에서", baseAt(3)),
+  ]) {
+    edit();
+    expect(status()).toBe("pending");
+    expect(outbox.status(NOTE, ["t2"])).toBe("saved");
+    const disconnect = outbox.connect(answering());
+    await passes();
+    expect(status()).toBe("saved");
+    disconnect();
+  }
+});

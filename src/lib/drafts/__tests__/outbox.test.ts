@@ -306,7 +306,7 @@ describe("an edit the server does not take", () => {
     outbox.changeTitle(NOTE, "회의", "주간 회의");
     await passes();
     expect(server.note?.title).toBe("주간 회의");
-    expect(outbox.status(NOTE)).toBe("error");
+    expect(outbox.status(NOTE, [])).toBe("error");
     expect(outbox.issues()).toEqual([]);
     for (const wait of RETRY_MS) await passes(wait);
     expect(body).toHaveBeenCalledTimes(1 + RETRY_MS.length);
