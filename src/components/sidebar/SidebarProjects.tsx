@@ -3,7 +3,7 @@
  * it those not in 보관, folded or not as this device last had it. By name, so
  * a row stays where it was while its 태스크 change.
  */
-import { useEffect, useRef, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
@@ -15,6 +15,7 @@ import { ProjectIcon } from "~/components/projects/ProjectIcon";
 import { useQuery } from "~/lib/query-cache";
 import { cutShort, openByProject } from "../tasks/task-groups";
 import { RemainingCount } from "./RemainingCount";
+import { ShortList, useShownRow } from "./ShortList";
 import { SidebarRowsShape } from "./SidebarRowsShape";
 
 const PROJECTS_KEY = "zk-note.shell.projects";
@@ -60,11 +61,7 @@ export function SidebarProjects(): ReactElement {
         )}
       </div>
       {isOpen && hasList && (
-        // Five rows and a half, so that a cut one tells there are more. The padding leaves the focus ring room.
-        <div
-          id={LIST_ID}
-          className="-mx-[4px] my-[2px] max-h-[158px] scroll-py-[4px] overflow-y-auto p-[4px] font-normal pointer-coarse:max-h-[246px]"
-        >
+        <ShortList id={LIST_ID}>
           {projects === undefined ? (
             <Loading className="py-[4px] pl-[22px] text-subtle">
               <div className="pl-[14px]">
@@ -84,7 +81,7 @@ export function SidebarProjects(): ReactElement {
               ))}
             </ul>
           )}
-        </div>
+        </ShortList>
       )}
     </div>
   );
@@ -101,10 +98,7 @@ function ProjectRow({
   remaining: number;
   hasMore: boolean;
 }): ReactElement {
-  const row = useRef<HTMLLIElement>(null);
-  useEffect(() => {
-    if (isActive) row.current?.scrollIntoView({ block: "nearest" });
-  }, [isActive]);
+  const row = useShownRow(isActive);
 
   return (
     <li ref={row}>
