@@ -284,12 +284,29 @@ const TOOLS: Tool[] = [
     args: findNotesArgs,
     scope: "notes",
     description:
-      `Find the owner's notes by title or text, title matches first. ${NOTE_RULES} \`excerpt\` is where the text matched, or null. ` +
+      `Find the owner's notes by title or text, title matches first, by tag, or by both. ${NOTE_RULES} \`excerpt\` is where the text matched, or null. ` +
+      `With only a tag they come latest edit first; with both, the ${SEARCH_LIMIT} best matches of each kind are looked through for the tag. ` +
       "The titles of tasks shown in a note are not part of its text: find_tasks finds those.",
     describe: {
-      query: "Words of the title or the text.",
+      query: "Words of the title or the text. Leave out to get every note with the tag.",
+      tag: "A tag, like 여행 or 여행/제주: notes with it or with one under it.",
       limit: `How many to return. Defaults to 20, at most ${SEARCH_LIMIT}.`,
     },
+  }),
+  tool({
+    name: "list_tags",
+    kind: "query",
+    ref: internal.noteTools.list_tags,
+    args: {},
+    scope: "notes",
+    activity: "finding_notes",
+    description:
+      `List the tags of the owner's notes, with how many notes have each or one under it. ${NOTE_RULES} ` +
+      "A tag is text in a note: `#여행`, or " +
+      "`#여행/제주` for one under another, after a space or at the start of a line, with a letter in it and no spaces. So a note gets " +
+      "one by writing it with append_note or edit_note, and loses it when the text goes. Use one there is before making another. " +
+      "`cut: true` means there are too many to list all.",
+    describe: {},
   }),
   tool({
     name: "read_note",

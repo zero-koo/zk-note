@@ -12,7 +12,7 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { AgentMutationCtx, Reader } from "./owner";
 import { parseDoc, type DocNode } from "./noteDoc";
-import { bodyOf, saveConflictCopy, saveOver } from "./notes";
+import { bodyOf, renamed, saveConflictCopy, saveOver } from "./notes";
 import { sha256 } from "./tokenHash";
 
 /** As long as the 첨부 a replaced body showed are kept (ADR-0019). */
@@ -44,6 +44,13 @@ async function editMaking(ctx: Reader, note: Doc<"notes">, version: number): Pro
     .unique();
 }
 
+/** The agent's change that left `body` as it is, but for the 태그 renamed since: that is no edit of the 노트 (ADR-0038). */
+async function lastEdit(ctx: Reader, note: Doc<"notes">, { version, retags = [] }: Doc<"noteBodies">) {
+  let edited = version;
+  for (const retag of [...retags].reverse()) if (retag.version === edited) edited -= 1;
+  return await editMaking(ctx, note, edited);
+}
+
 /** A change an agent asks for: the version it read and what it asked, whole. */
 interface Asked {
   version: number;
@@ -69,7 +76,7 @@ export async function editAsAgent(
     );
   }
   const doc = JSON.stringify(await change(parseDoc(body.doc)));
-  const last = await editMaking(ctx, note, version);
+  const last = await lastEdit(ctx, note, body);
   const saved = await saveOver(ctx, note, {
     baseVersion: version,
     doc,
@@ -104,13 +111,15 @@ export async function undoEdit(
   if (undone === null)
     throw new Error(`No agent's edit kept made version ${edit} of this note. read_note lists the latest ones.`);
   const body = await bodyOf(ctx, note._id);
-  const latest = await editMaking(ctx, note, version);
+  const latest = await lastEdit(ctx, note, body);
   const isOwnersSince = latest === null || latest.runBaseVersion >= edit;
+  const retagsSince = (body.retags ?? []).filter(({ made }) => made > edit);
+  const before = renamed(undone.doc, retagsSince);
   if (version === body.version && isOwnersSince) {
-    const { title, folderId, tags } = note;
+    const { title, folderId } = note;
     const saveKey = `agent-undo-${undone._id}`;
-    return { restored: false, copy: await saveConflictCopy(ctx, { title, folderId, tags, doc: undone.doc, saveKey }) };
+    return { restored: false, copy: await saveConflictCopy(ctx, { title, folderId, doc: JSON.stringify(before), saveKey }) };
   }
-  const applied = await editAsAgent(ctx, note, { version, request: { undo: edit } }, async () => parseDoc(undone.doc));
+  const applied = await editAsAgent(ctx, note, { version, request: { undo: edit } }, async () => before);
   return { restored: true, ...applied };
 }

@@ -162,6 +162,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./auth.ts",
       "./backfillAttachmentRefs.ts",
       "./backfillNoteLinks.ts",
+      "./backfillNoteTags.ts",
       "./backfillNoteTaskRefs.ts",
       "./backfillTaskParents.ts",
       "./chatJobs.ts",
@@ -238,6 +239,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./authRedirect.ts",
       "./backfillAttachmentRefs.ts",
       "./backfillNoteLinks.ts",
+      "./backfillNoteTags.ts",
       "./backfillNoteTaskRefs.ts",
       "./backfillTaskParents.ts",
       // botWebhook.ts declares no functions — it signs and makes the call that
@@ -299,6 +301,11 @@ describe("the wrapper is structural, not a convention", () => {
       // searchTerms.ts declares no functions — it reads a search query, for
       // search.ts and for the palette's rows.
       "./searchTerms.ts",
+      // tagText.ts declares no functions — it says what a 태그 is in a text, for
+      // the backend and the editor (ADR-0038).
+      "./tagText.ts",
+      // The 태그 of the 노트 (ADR-0038).
+      "./tags.ts",
       // taskChange.ts declares no functions — it says what one change of a
       // 태스크 is and when it clashes, for the backend and the app (ADR-0026).
       "./taskChange.ts",
