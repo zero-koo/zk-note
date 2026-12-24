@@ -571,8 +571,11 @@ Google OAuth 클라이언트는 바꾸지 않는다. Google 이 되돌리는 곳
 - **함수를 먼저 배포한다.** `main` 에 머지하면 웹은 바로 새 화면으로 바뀌지만 Convex 함수는
   `npx convex deploy` 를 해야 바뀐다. 함수가 바뀐 PR 은 머지 전에 함수를 배포한다. 설치된 데스크탑 앱도 같은
   함수를 쓰므로 옛 화면에서도 도는 변경이어야 한다.
-- **SITE_URL 은 주소 하나만 받는다.** 도메인을 바꾸면 SITE_URL 도 바꾼다. PR 마다 생기는 Preview 주소에서는
-  로그인할 수 없다. Preview 도 prod Convex 를 본다.
+- **SITE_URL 은 주소 하나만 받는다.** 도메인을 바꾸면 SITE_URL 도 바꾼다.
+- **`main` 만 배포하고 PR 의 Preview 는 만들지 않는다.** Preview 가 무료 요금제의 배포 한도(하루 100번)를 다 쓰면
+  Production 배포까지 막힌다. Preview 에서는 로그인도 되지 않는다.
+- **배포할 브랜치는 `vercel.json` 의 `git.deploymentEnabled` 가 정한다.** `*` 는 `feat/x` 처럼 `/` 가 든 이름에 맞지
+  않아 `**` 로 끈다. `**` 는 `main` 에도 맞으므로 `"main": true` 를 지우면 Production 배포도 멈춘다.
 - **`convex/_generated` 는 커밋한다.** Vercel, `ci.yml`, `release.yml` 은 배포 키가 없어 생성하지 못한다. `convex/` 에
   파일을 더하거나 지우면 `npx convex dev` 가 고친 `api.d.ts` 를 함께 커밋한다.
 - **설치가 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` 로 멈추면 pnpm 이 오래된 것이다.** 9.15.9 와 10.4.1 은

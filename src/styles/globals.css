@@ -201,19 +201,20 @@
  * Preflight strips list markers, heading sizes and margins, so the editor's
  * content gets its typography back here. Scoped to .note-body (set by
  * NoteEditor) so nothing else inherits it.
- * `--note-scale` is the size chosen in 설정 (src/lib/appearance.ts).
+ * `--note-scale` and `--note-line-height` are the size and the line height chosen in 설정 (src/lib/appearance.ts).
  */
 @layer components {
   .note-body {
     min-height: 60vh;
     outline: none;
     font-size: calc(15px * var(--note-scale, 1));
-    line-height: 1.7;
+    --line: var(--note-line-height, 1.7);
+    line-height: var(--line);
     overflow-wrap: break-word;
     /* A checkbox's line: the box, how far it sits below the line's top (lower as a line gets taller), and the room left
      * of it for the fold button. */
     --check: 18px;
-    --check-top: calc(5px + (15px * 1.7 / 2) * (var(--note-scale, 1) - 1));
+    --check-top: calc(5px + (15px / 2) * (var(--line) * var(--note-scale, 1) - 1.7));
     --fold-room: 28px;
     --list-indent: 0px;
     --line-pad: 3px;
@@ -236,7 +237,7 @@
   .note-body.task-detail-body,
   .note-body li > div > ul[data-type="taskList"] {
     --check: 15px;
-    --check-top: calc(4px + (14px * 1.7 / 2) * (var(--note-scale, 1) - 1));
+    --check-top: calc(4px + (14px / 2) * (var(--line) * var(--note-scale, 1) - 1.7));
     --fold-room: 22px;
     --list-indent: 14px;
   }
@@ -264,7 +265,8 @@
     }
     .note-body,
     .note-body li > div > ul[data-type="taskList"] {
-      --line-pad: 10px;
+      /* What 좁게 takes from a line goes here, for the lines to stand as far apart. */
+      --line-pad: calc(10px + max(0em, (1.7 - var(--line)) * 0.5em));
     }
     .note-body li > label {
       position: relative;
@@ -481,7 +483,7 @@
   }
   .note-body li[data-check] > label {
     flex-shrink: 0;
-    margin-top: calc(0.85em - var(--check) / 2);
+    margin-top: calc(0.5em * var(--line) - var(--check) / 2);
     user-select: none;
     -webkit-touch-callout: none;
     touch-action: manipulation;
@@ -505,7 +507,7 @@
   }
   @media (pointer: coarse) {
     .note-body li[data-check] {
-      padding: 10px 0;
+      padding: calc(10px + max(0em, (1.7 - var(--line)) * 0.5em)) 0;
     }
     /* Room for the 44px a finger presses, which begins at the text. */
     .note-body :is(ul, ol):has(> li[data-check]) {
@@ -622,6 +624,8 @@
     background: var(--color-code-bg);
     border-radius: var(--radius-sm);
     padding: 0.1em 0.35em;
+    /* Fonts sit at their own heights, and one that sits apart would push the line taller. */
+    line-height: 1;
   }
   .note-body pre {
     position: relative;
@@ -635,7 +639,9 @@
     padding: 14px 16px;
     white-space: pre;
     font-size: calc(13px * var(--note-scale, 1));
-    line-height: 1.65;
+    line-height: calc(var(--line) - 0.05);
+    /* Chrome on Linux rounds each letter's width to a pixel otherwise: 6.5px to 7px, and 한글 is no longer two wide. */
+    text-rendering: geometricPrecision;
   }
   .note-body pre[data-language]::after {
     content: attr(data-language);
@@ -821,7 +827,7 @@
     gap: 12px;
     min-width: 280px;
     /* A line and the padding, for a card with no text yet. */
-    min-height: calc(1.7em + 26px);
+    min-height: calc(1em * var(--line) + 26px);
     padding: 12px 40px 12px 12px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
