@@ -1,6 +1,6 @@
 // convex/noteTools.ts
 //
-// How an agent finds, reads and changes 노트, through the MCP route (ADR-0030).
+// How an agent finds, reads, makes and changes 노트, through the MCP route (ADR-0030).
 // Every tool takes a token with the 노트 permission.
 //
 // An agent names a 노트 by id and what is in it by line (`noteLines.ts`). A
@@ -15,25 +15,29 @@ import type { Doc } from "./_generated/dataModel";
 import { editAsAgent, recentEdits, undoEdit } from "./agentEdits";
 import { describer, findTask, iso } from "./agentTools";
 import { SEARCH_LIMIT } from "./limits";
-import { parseDoc, type DocNode } from "./noteDoc";
+import { EMPTY_DOC, parseDoc, type DocNode } from "./noteDoc";
 import { appendLines, docLines, replaceLines, replaceProblem, taskIdOf, type Line, type NewLine } from "./noteLines";
-import { bodyOf, findLiveNote } from "./notes";
-import { agentMutation, agentQuery, findOwned, type Reader } from "./owner";
+import { bodyOf, createNote, findLiveNote, FIRST_VERSION, saveOver } from "./notes";
+import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
 import { excerpt, searchTerms } from "./searchTerms";
+import { sha256 } from "./tokenHash";
 
 const DEFAULT_FIND_LIMIT = 20;
 
 /** How many lines one read returns. */
 export const READ_LINE_LIMIT = 500;
 
-/** The one place an agent reaches a 노트 through, found or named. One in the 휴지통 is not found. */
+/**
+ * The one place an agent reaches a 노트 through, found or named. One in the 휴지통 is not found.
+ * `create_note` alone also looks one up, by what it was asked to make.
+ */
 async function reachableNote(ctx: Reader, id: string): Promise<Doc<"notes"> | null> {
   return await findLiveNote(ctx, id);
 }
 
 async function noteAt(ctx: Reader, id: string): Promise<Doc<"notes">> {
   const note = await reachableNote(ctx, id);
-  if (note === null) throw new Error("Note not found. Give the id find_notes returns.");
+  if (note === null) throw new Error("Note not found. Give the id find_notes or create_note returns.");
   return note;
 }
 
@@ -99,6 +103,56 @@ export const read_note = agentQuery({
 
 const newLineValidator = v.union(v.object({ text: v.string() }), v.object({ task: v.string() }));
 
+export const createNoteArgs = { title: v.string(), lines: v.optional(v.array(newLineValidator)) };
+
+/**
+ * Make a 노트 at root, where the app makes one, and save its lines as the app
+ * saves a body. The same request sent again finds the 노트 it made by the hash
+ * of what was asked, renamed since or not. One in the 휴지통 is as good as gone.
+ */
+export const create_note = agentMutation({
+  scope: "notes",
+  args: createNoteArgs,
+  handler: async (ctx, { title: given, lines = [] }) => {
+    const title = given.trim();
+    if (title === "") throw new Error("title is empty");
+    if (/[\r\n]/.test(title)) throw new Error("title must be one line");
+
+    const version = lines.length === 0 ? FIRST_VERSION : FIRST_VERSION + 1;
+    const saveKey = `agent-create-${await sha256(JSON.stringify({ title, lines }))}`;
+    const made = await ctx.db
+      .query("notes")
+      .withIndex("by_save_key", (q) => q.eq("userId", ctx.owner._id).eq("saveKey", saveKey))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .first();
+    if (made !== null) {
+      return { note: made._id, title: made.title, version, alreadyApplied: true };
+    }
+
+    const namesake = await ctx.db
+      .query("notes")
+      .withIndex("by_title", (q) => q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("title", title))
+      .first();
+    if (namesake !== null) {
+      throw new Error(
+        `Note ${namesake._id} has this title already. Nothing was made. Read that one and add to it, or give another title.`,
+      );
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(title)) {
+      throw new Error("A date alone is the title of a daily note, which only the app makes. Nothing was made. Add words to the title.");
+    }
+
+    const noteId = await createNote(ctx, { title, saveKey });
+    if (lines.length > 0) {
+      const doc = appendLines(parseDoc(EMPTY_DOC), await newLines(ctx, lines));
+      const note = await getOwned(ctx, "notes", noteId);
+      const saved = await saveOver(ctx, note, { baseVersion: FIRST_VERSION, doc: JSON.stringify(doc), saveKey });
+      if (saved.status !== "saved") throw new Error("The note changed while it was being made");
+    }
+    return { note: noteId, title, version, alreadyApplied: false };
+  },
+});
+
 export const appendNoteArgs = { note: v.string(), version: v.number(), lines: v.array(newLineValidator) };
 
 export const append_note = agentMutation({
@@ -108,7 +162,7 @@ export const append_note = agentMutation({
     const note = await noteAt(ctx, id);
     if (lines.length === 0) throw new Error("lines is empty");
     return await editAsAgent(ctx, note, { version, request: { append: lines } }, async (doc) =>
-      appendLines(doc, await Promise.all(lines.map((line, i) => newLine(ctx, line, `lines[${i}]`)))),
+      appendLines(doc, await newLines(ctx, lines)),
     );
   },
 });
@@ -152,6 +206,9 @@ export const undo_note_edit = agentMutation({
   args: undoNoteEditArgs,
   handler: async (ctx, args) => await undoEdit(ctx, await noteAt(ctx, args.note), args),
 });
+
+const newLines = (ctx: Reader, lines: Infer<typeof newLineValidator>[]): Promise<NewLine[]> =>
+  Promise.all(lines.map((line, i) => newLine(ctx, line, `lines[${i}]`)));
 
 async function newLine(ctx: Reader, line: Infer<typeof newLineValidator>, where: string): Promise<NewLine> {
   if ("text" in line) return line;

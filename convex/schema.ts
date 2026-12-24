@@ -73,8 +73,10 @@ export default defineSchema({
     linkedNoteIds: v.array(v.id("notes")),
     isDailyNote: v.boolean(),
     dailyNoteDate: v.optional(v.string()), // YYYY-MM-DD (Daily Notes only)
-    // Set on a 충돌 사본: the `saveKey` of the save, or an agent's undo, it was made for.
-    // That save retried updates this 노트 rather than making another (ADR-0014).
+    // Set on a 노트 made by a request that may come again, which then finds this
+    // one rather than making another. On a 충돌 사본 it is the `saveKey` of the
+    // save, or an agent's undo, it was made for (ADR-0014); on a 노트 an agent
+    // made, the hash of what it asked (ADR-0030).
     saveKey: v.optional(v.string()),
     updatedAt: v.number(),
     // Set while the 노트 is in the 휴지통 (ADR-0029). Purged a while after.
