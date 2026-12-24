@@ -7,7 +7,7 @@ import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { EditLock } from "~/lib/connection";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
-import { draftsWrapper, testDrafts } from "../../drafts/testing";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
 import type { Drafts } from "~/lib/drafts/drafts";
 import { TaskDetailEditor } from "../TaskDetailEditor";
 
@@ -68,5 +68,36 @@ describe("<TaskDetailEditor />", () => {
       seen: { title: "장보기", status: "todo", isInTrash: false },
     });
     outbox.close();
+  });
+
+  it("leaves a detail just saved, and the caret in it, until the 태스크 that has it is shown", async () => {
+    const drafts = await testDrafts();
+    let land!: () => void;
+    const saved = new Promise<void>((resolve) => (land = resolve));
+    drafts.outbox.connect(takingAll({ detail: () => saved.then(() => ({ status: "saved", isInTrash: false })) }));
+    const view = render(<TaskDetailEditor task={task("우유", 2)} />, { wrapper: draftsWrapper(drafts) });
+    const { editor } = (await screen.findByLabelText("장보기 상세")) as unknown as { editor: Editor };
+    act(() => void editor.chain().setTextSelection(3).insertContent(" 두 통").run());
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(drafts.outbox.details().size).toBe(1);
+
+    act(() => {
+      editor.commands.insertContent("!");
+      editor.commands.deleteRange({ from: 7, to: 8 });
+      editor.commands.setTextSelection(4);
+    });
+    // Typing pauses with the answer here, and not yet on screen.
+    const stop = drafts.outbox.subscribe(() => {
+      if (drafts.outbox.details().size > 0) return;
+      stop();
+      vi.advanceTimersByTime(500);
+      view.rerender(<TaskDetailEditor task={task("우유 두 통", 3)} />);
+    });
+    await act(async () => land());
+
+    expect(drafts.outbox.details().size).toBe(0);
+    expect(editor.getText()).toBe("우유 두 통");
+    expect(editor.state.selection.from).toBe(4);
+    drafts.outbox.close();
   });
 });

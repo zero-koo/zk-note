@@ -24,7 +24,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
 import { detailCodec } from "~/lib/editor/task-detail";
 import { useConnection } from "~/lib/connection";
-import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
+import { useUnsentDetails } from "../drafts/DraftsProvider";
 import { useTaskEdits, type ShownTask } from "../drafts/use-task-edits";
 import { baseAt, type Base } from "~/lib/drafts/outbox";
 import { showFolded } from "~/lib/editor/task-fold";
@@ -67,9 +67,8 @@ export function useTaskSync(
 ): () => boolean {
   const create = useMutation(api.tasks.create);
   const updateTask = useMutation(api.tasks.update);
-  const { outbox } = useDrafts();
   const taskEdits = useTaskEdits();
-  const unsentDetails = useOutbox((outbox) => outbox.details());
+  const [unsentDetails, unsentDetail] = useUnsentDetails();
   const { isConfirmed, isOffline } = useConnection();
   const remove = useMutation(api.tasks.remove);
 
@@ -123,7 +122,7 @@ export function useTaskSync(
     // 태스크's, which is still the old one.
     const current = new Map(known);
     for (const [id, task] of known) {
-      const unsent = task && outbox.details().get(task.id);
+      const unsent = task && unsentDetail(task.id);
       if (unsent) current.set(id, { ...task, detail: codec.write(codec.read(unsent.doc)) });
       if (task && isLive) lent.current.delete(id);
     }
@@ -141,7 +140,7 @@ export function useTaskSync(
       if (!known.has(id)) continue;
       const last = agreed.current.get(id);
       const run = runs.current.get(id);
-      const held = outbox.details().get(id)?.base ?? baseAt(known.get(id)?.detailVersion ?? 0);
+      const held = unsentDetail(id)?.base ?? baseAt(known.get(id)?.detailVersion ?? 0);
       runs.current.set(
         id,
         nextRun(last && run ? { ...side(last, "detail"), run } : null, server.detail, doc.detail, held),

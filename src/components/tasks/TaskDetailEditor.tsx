@@ -18,7 +18,7 @@ import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
-import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
+import { useOutbox, useUnsentDetails } from "../drafts/DraftsProvider";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { AttachmentView } from "../editor/AttachmentView";
 import { EditorBody, useUnlockOnce } from "../editor/EditorBody";
@@ -72,9 +72,9 @@ function useDetailSync(
   isLocked: boolean,
 ): void {
   const { detail, detailVersion } = task;
-  const { outbox } = useDrafts();
   const { saveDetail } = useTaskEdits();
-  const unsent = useOutbox((outbox) => outbox.details().get(task._id));
+  const [unsentDetails, unsentDetail] = useUnsentDetails();
+  const unsent = unsentDetails.get(task._id);
   // What this view last saw from the backend and last showed, and the run its
   // next edit belongs to. Null until the first plan.
   const last = useRef<(Side<string> & { run: Base }) | null>(null);
@@ -85,7 +85,7 @@ function useDetailSync(
     const doc = codec.write(editor.state.doc.content);
     // A detail not sent yet, from this view or another, stands for the
     // 태스크's, which is still the old one.
-    const { doc: text, base } = outbox.details().get(task._id) ?? { doc: detail ?? "", base: baseAt(detailVersion ?? 0) };
+    const { doc: text, base } = unsentDetail(task._id) ?? { doc: detail ?? "", base: baseAt(detailVersion ?? 0) };
     // Read and written back, so it compares with what the editor holds.
     const server = codec.write(codec.read(text));
     const prev = last.current;
