@@ -46,7 +46,7 @@ const DEFAULT_FIND_LIMIT = 50;
 /** Lets `mcp.ts` refuse a revoked or unknown token before it reads a request. */
 export const whoami = agentQuery({
   args: {},
-  handler: async (ctx) => ({ name: ctx.author }),
+  handler: async (ctx) => ({ name: ctx.author, scopes: ctx.scopes }),
 });
 
 export const createTaskArgs = {

@@ -7,7 +7,7 @@
 import { v } from "convex/values";
 import { getOwned, ownerMutation, ownerQuery } from "./owner";
 import { LIST_LIMIT } from "./limits";
-import { isTokenHash, TOKEN_NAME_MAX } from "./tokenHash";
+import { isTokenHash, TOKEN_NAME_MAX, tokenScopeValidator } from "./tokenHash";
 
 /** The 소유자's tokens by name, without their hashes. */
 export const list = ownerQuery({
@@ -17,13 +17,13 @@ export const list = ownerQuery({
       .query("apiTokens")
       .withIndex("by_name", (q) => q.eq("userId", ctx.owner._id))
       .take(LIST_LIMIT);
-    return tokens.map(({ _id, _creationTime, name }) => ({ _id, _creationTime, name }));
+    return tokens.map(({ _id, _creationTime, name, scopes = [] }) => ({ _id, _creationTime, name, scopes }));
   },
 });
 
 /** Keep a new token's hash under a name no other token of the 소유자 has. */
 export const create = ownerMutation({
-  args: { name: v.string(), hash: v.string() },
+  args: { name: v.string(), hash: v.string(), scopes: v.optional(v.array(tokenScopeValidator)) },
   handler: async (ctx, args) => {
     const name = args.name.trim();
     if (name === "") throw new Error("Token name is empty");
@@ -34,7 +34,7 @@ export const create = ownerMutation({
       .withIndex("by_name", (q) => q.eq("userId", ctx.owner._id).eq("name", name))
       .first();
     if (taken !== null) throw new Error(`A token named ${name} already exists`);
-    return await ctx.db.insert("apiTokens", { userId: ctx.owner._id, name, hash: args.hash });
+    return await ctx.db.insert("apiTokens", { userId: ctx.owner._id, name, hash: args.hash, scopes: args.scopes });
   },
 });
 

@@ -1,0 +1,70 @@
+/**
+ * The 봇's side, without Orca: a webhook receiver that checks signatures the
+ * way Standard Webhooks says, and an agent that answers through the backend's
+ * own MCP route.
+ */
+
+import { createHmac, randomBytes } from "node:crypto";
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { localStack, setVariables } from "./local-stack";
+
+export class FakeBot {
+  #server: Server;
+  #secret = randomBytes(24);
+  /** What each correctly signed call carried. */
+  readonly calls: { chatId: string }[] = [];
+  token = "";
+
+  private constructor() {
+    this.#server = createServer((request, response) => {
+      void this.#take(request).then((ok) => {
+        response.writeHead(ok ? 200 : 401, { "Content-Type": "application/json" });
+        response.end(JSON.stringify(ok ? { callId: "call_e2e", status: "queued" } : {}));
+      });
+    });
+  }
+
+  /** Starts it and has the backend call it. */
+  static async start(): Promise<FakeBot> {
+    const bot = new FakeBot();
+    await new Promise<void>((listening) => bot.#server.listen(0, "127.0.0.1", listening));
+    await bot.connect();
+    return bot;
+  }
+
+  connect(): Promise<void> {
+    const { port } = this.#server.address() as AddressInfo;
+    return setVariables(localStack(), {
+      CHAT_BOT_WEBHOOK_URL: `http://127.0.0.1:${port}/hooks/wh_e2e`,
+      CHAT_BOT_WEBHOOK_SECRET: `whsec_${this.#secret.toString("base64")}`,
+    });
+  }
+
+  async stop(): Promise<void> {
+    await setVariables(localStack(), { CHAT_BOT_WEBHOOK_URL: "", CHAT_BOT_WEBHOOK_SECRET: "" });
+    await new Promise((closed) => this.#server.close(closed));
+  }
+
+  async tool<T>(name: string, args: Record<string, unknown>): Promise<T> {
+    const response = await fetch(`${localStack().siteUrl}/mcp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+    });
+    const { result, error } = await response.json();
+    if (error || result.isError) throw new Error(error?.message ?? result.content[0].text);
+    return result.structuredContent as T;
+  }
+
+  async #take(request: IncomingMessage): Promise<boolean> {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    const { "webhook-id": id, "webhook-timestamp": at, "webhook-signature": given } = request.headers;
+    const expected = createHmac("sha256", this.#secret).update(`${id}.${at}.${body}`).digest("base64");
+    const isFresh = Math.abs(Date.now() / 1000 - Number(at)) < 300;
+    if (!isFresh || given !== `v1,${expected}`) return false;
+    this.calls.push(JSON.parse(body));
+    return true;
+  }
+}

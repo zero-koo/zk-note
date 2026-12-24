@@ -9,6 +9,7 @@ import { v } from "convex/values";
 import { editResult } from "./appliedEdits";
 import { callFailureValidator } from "./chatStatus";
 import { criterionValidator } from "./criterion";
+import { tokenScopeValidator } from "./tokenHash";
 import { closedReasonValidator, statusValidator, taskKindValidator } from "./taskStatus";
 
 export default defineSchema({
@@ -253,6 +254,8 @@ export default defineSchema({
     userId: v.id("users"),
     name: v.string(),
     hash: v.string(),
+    // Absent on a token that reaches 태스크 only.
+    scopes: v.optional(v.array(tokenScopeValidator)),
   })
     .index("by_name", ["userId", "name"])
     .index("by_hash", ["hash"]),
