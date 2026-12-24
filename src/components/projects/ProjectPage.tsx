@@ -151,10 +151,16 @@ function ProjectBody({
             onRemoved={() => void navigate({ to: "/projects" })}
           />
         </div>
-        {/* In one line, as the placeholder keeps room for. */}
+        {/* As tall as the switch, which the placeholder keeps room for: on a phone the text takes two lines of 17px. */}
         <div className="mt-[6px] flex items-center justify-between gap-[12px]">
-          <p className="text-[13px] text-muted">
-            {archived && "보관 중 · "}열린 태스크 {remaining}개{cut && " · 많아서 일부가 보이지 않을 수 있습니다"}
+          <p className="text-[13px] leading-[17px] text-muted">
+            {archived && "보관 중 · "}열린 태스크 {remaining}개
+            {cut && (
+              <>
+                {" · "}
+                <span className="whitespace-nowrap">더 있을 수 있음</span>
+              </>
+            )}
           </p>
           <ViewSwitch view={view} onChoose={onChooseView} />
         </div>
