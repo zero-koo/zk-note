@@ -60,7 +60,7 @@ export const noteId = (page: Page) => page.url().split("/").at(-1)!;
 /** Calls the backend past the app, as an agent would: on the open 노트, unless other `args` are given. */
 export async function ask(
   page: Page,
-  kind: "query" | "mutation",
+  kind: "query" | "mutation" | "action",
   path: string,
   args: object = { noteId: noteId(page) },
 ): Promise<unknown> {

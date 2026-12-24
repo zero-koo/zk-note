@@ -6,7 +6,7 @@ import { untilInstalled } from "./host";
 import { compose } from "./ime";
 import { untilLoaded } from "./layout-shift";
 import { ask, body, openNewNote, untilWritable, withTask, write } from "./notes";
-import { logOut, loginButton, signIn } from "./sign-in";
+import { chooseLogout, logOut, loginButton, signIn } from "./sign-in";
 import { expectNoFaults } from "./layout";
 
 const list = (page: Page) => page.getByRole("listbox", { name: "이모지" });
@@ -28,7 +28,7 @@ async function openPanel(page: Page): Promise<void> {
   await expect(options(page).first()).toBeVisible();
 }
 
-test.beforeEach(async ({ page, user }) => {
+test.beforeEach(async ({ network: _, page, user }) => {
   await signIn(page, user);
   await openNewNote(page);
 });
@@ -261,6 +261,25 @@ test("로그아웃하면 최근에 쓴 이모지를 잊는다", async ({ page })
   await logOut(page);
   await expect(loginButton(page)).toBeVisible();
   expect(await recent()).toBeNull();
+});
+
+test("로그아웃이 서버의 답을 기다리는 동안 고른 이모지도 잊는다", async ({ page, network }) => {
+  const recent = () => page.evaluate(() => localStorage.getItem("zk-note.recent-emoji"));
+  await untilWritable(page);
+  network.holdAnswers();
+  await logOut(page, async () => {
+    await chooseLogout(page);
+    // Typed before it, the emoji would be an edit the logout asks about.
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("zk-note.signing-out"))).toBe("1");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await body(page).click();
+    await page.keyboard.type(":불");
+    await expect(options(page).first()).toBeVisible();
+    await page.keyboard.press("Enter");
+    expect(await recent()).toContain("🔥");
+  });
+  await expect(loginButton(page)).toBeVisible();
+  await expect.poll(recent).toBeNull();
 });
 
 test.describe("휴대폰", () => {

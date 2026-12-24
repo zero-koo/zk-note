@@ -1,14 +1,16 @@
 /** 대화 with the 봇 (ADR-0027). */
 
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { FakeBot } from "./bot";
 import { allowChat, chat, chatButton, chatId, chatInput, openChat, say, toChats, userIdOf } from "./chats";
-import { forgetKept, kept, untilKept } from "./device-cache";
+import { drafts, forgetKept, kept, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
 import { expectNoFaults } from "./layout";
 import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
 import { localStack, setVariables } from "./local-stack";
+import type { Network } from "./network";
 import { NOTE_MENUS, ask, body, openNewNote, untilWritable, withTask, write } from "./notes";
 import { chooseLogout, logOut, loginButton, signIn } from "./sign-in";
 
@@ -356,6 +358,73 @@ test("연결 없이 로그아웃하다 꺼져도 다시 켜면 열어 둔 대화
   await expect(loginButton(again)).toBeVisible();
   expect(await place(again)).toEqual([null, null]);
   expect(await allKept(again)).not.toContain("쓰다 만 말");
+});
+
+/** Ends the page's session on the server alone, as when it runs out. */
+async function endSession(page: Page, network: Network): Promise<void> {
+  await ask(page, "action", "auth:signOut", {});
+  network.expireNextTokens(1);
+  await page.reload();
+  await expect(loginButton(page)).toBeVisible();
+}
+const keptPlace = (page: Page) =>
+  page.evaluate(() =>
+    ["zk-note.shell.chat", "zk-note.chat.at", "zk-note.recent-emoji"].map((key) => localStorage.getItem(key)),
+  );
+
+test("세션이 저절로 끝난 뒤 다른 사용자가 로그인하면 앞 사용자의 대화와 최근 이모지가 없고, 쓰다 만 말은 앞 사용자에게 남는다", async ({
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await openNewNote(page);
+  await write(page, ":불");
+  await expect(page.getByRole("listbox", { name: "이모지" }).getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await chatButton(page).click();
+  await say(page, "배포해 줘");
+  await expect.poll(() => chatId(page)).toBeTruthy();
+  await chatInput(page).fill("쓰다 만 말");
+  expect(await keptPlace(page)).toEqual(["open", expect.any(String), expect.stringContaining("🔥")]);
+  await expect.poll(() => drafts(page)).toEqual([]);
+
+  await endSession(page, network);
+  expect(await keptPlace(page)).toEqual([null, null, null]);
+
+  await signIn(page, { id: randomUUID(), name: "다른 사람" });
+  await allowChat(page);
+  await expect(chat(page)).toHaveCount(0);
+  await chatButton(page).click();
+  await expect(chatInput(page)).toHaveValue("");
+  await endSession(page, network);
+
+  await signIn(page, user);
+  await allowChat(page);
+  await chatButton(page).click();
+  await openChat(page, "배포해 줘");
+  await expect(chatInput(page)).toHaveValue("쓰다 만 말");
+});
+
+test("로그아웃을 마무리하는 사이에 다른 탭이 대화를 열어도 기기에 남지 않는다", async ({ context, page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  const other = await context.newPage();
+  // As a press there would, just before that tab hears of the logout.
+  await other.addInitScript(() =>
+    window.addEventListener("storage", ({ key, newValue }) => {
+      if (key !== "zk-note.signing-out" || newValue !== null) return;
+      localStorage.setItem("zk-note.shell.chat", "open");
+      sessionStorage.setItem("pressed", "yes");
+    }),
+  );
+  await other.goto("/");
+  await expect(chatButton(other)).toBeVisible();
+  await logOut(page);
+  await expect.poll(() => other.evaluate(() => sessionStorage.getItem("pressed"))).toBe("yes");
+  await expect(loginButton(other)).toBeVisible();
+  await expect.poll(() => keptPlace(other)).toEqual([null, null, null]);
 });
 
 test("대화를 열고 닫아도 노트에 쓰던 글과 커서가 그대로다", async ({ page, user }) => {
