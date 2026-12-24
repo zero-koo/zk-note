@@ -1,6 +1,6 @@
 /**
  * A 프로젝트's 태스크 as a 그래프 of what waits on what (DESIGN.md 「프로젝트
- * 그래프」, ADR-0037). It is only looked at: each 태스크 is a link to its page.
+ * 그래프」, ADR-0039). It is only looked at: each 태스크 is a link to its page.
  * The links are a list in reading order, and each says what comes before and
  * after it, so a screen reader hears of the ties the lines draw.
  */

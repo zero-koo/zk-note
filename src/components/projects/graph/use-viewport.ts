@@ -1,7 +1,7 @@
 /**
  * Moving about the 그래프 and zooming it: a drag, a wheel, a pinch of two
  * fingers or of a trackpad. d3-zoom reads the gestures; here is what the app
- * decides of them (ADR-0037). What moves is a style on `layer`, not React's.
+ * decides of them (ADR-0039). What moves is a style on `layer`, not React's.
  */
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { select } from "d3-selection";

@@ -31,7 +31,7 @@ import { useProjectOf } from "./use-project-of";
 
 type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 
-/** Apart from the app's first load: it brings what lays out and moves a 그래프 (ADR-0037). */
+/** Apart from the app's first load: it brings what lays out and moves a 그래프 (ADR-0039). */
 const ProjectGraph = lazy(() => import("./graph/ProjectGraph").catch(() => ({ default: GraphMissing })));
 
 // As wide and as tall as the screen: what is in it scrolls, not the page. What stands there while it loads is too.

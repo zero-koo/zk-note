@@ -1,6 +1,6 @@
 /**
  * Where each 태스크 of the 그래프 stands: in columns from left to right, a
- * 선행 작업 before what waits on it, none over another (ADR-0037). Where 태스크
+ * 선행 작업 before what waits on it, none over another (ADR-0039). Where 태스크
  * wait on each other, one of the lines runs back.
  */
 import { graphlib, layout } from "@dagrejs/dagre";
