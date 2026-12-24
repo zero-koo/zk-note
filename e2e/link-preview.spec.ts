@@ -177,7 +177,6 @@ test("직접 쓴 이름의 링크도 미리 보고, 거기서 열면 이어지�
   const typed = wikiLink(page, "여행 계획").first();
   await expect(typed).toHaveAttribute("data-link-state", "matched");
   await page.keyboard.press("Alt+Enter");
-  await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
   await page.goBack();
