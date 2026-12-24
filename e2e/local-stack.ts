@@ -2,7 +2,7 @@
  * What the browser tests run against: a Convex backend on this machine with
  * the functions in `convex/`, and a production build of the app that points at
  * it. Both are new for every run. The backend and its data are gone after it;
- * the build stays in .e2e/app.
+ * the build stays in .e2e/app, and `convex/_generated` is brought up to date.
  */
 
 import { execFile, spawn, type ChildProcess } from "node:child_process";
@@ -105,7 +105,8 @@ async function deploy({ convexUrl, adminKey, appUrl }: Pick<LocalStack, "convexU
   };
   await setVariables({ convexUrl, adminKey }, variables);
 
-  await run(process.execPath, [CONVEX, "deploy", "--typecheck", "disable", "--codegen", "disable"], {
+  // It also writes `convex/_generated`, which CI then compares with what is committed.
+  await run(process.execPath, [CONVEX, "deploy", "--typecheck", "disable"], {
     cwd: ROOT,
     env: {
       ...process.env,
