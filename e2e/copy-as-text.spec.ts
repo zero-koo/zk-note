@@ -1,6 +1,6 @@
 /** What of a 노트 comes along where only text can be pasted, as in a messenger (zk-note#92). */
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { picture, store } from "./files";
 import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
@@ -53,19 +53,58 @@ test("고른 글을 복사하면 노트 링크, 태스크, 체크박스, 첨부�
   await expect(body(page).locator("[data-attachment-id]")).toHaveCount(2);
 });
 
+const copyBlock = async (page: Page, block: Locator) => {
+  await block.hover();
+  await page.getByRole("button", { name: "블록 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "복사" }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+};
+
 test("블록 메뉴로 복사해도 그 블록의 이름이 남는다", async ({ page }) => {
   // Text picked elsewhere is not what is copied.
   await body(page).getByText("끝", { exact: true }).dblclick();
-  const copy = async (block: ReturnType<typeof body>) => {
-    await block.hover();
-    await page.getByRole("button", { name: "블록 메뉴" }).click();
-    await page.getByRole("menuitem", { name: "복사" }).click();
-    await expect(page.getByRole("menu")).toHaveCount(0);
-  };
-  await copy(body(page).locator("p").first());
+  await copyBlock(page, body(page).locator("p").first());
   await expect.poll(() => copiedText(page)).toBe("앞[[여행 계획]]뒤");
-  await copy(body(page).getByText("여권"));
+  await copyBlock(page, body(page).getByText("여권"));
   await expect.poll(() => copiedText(page)).toBe("여권");
-  await copy(body(page).getByText("예약 확인서.txt"));
+  await copyBlock(page, body(page).getByText("예약 확인서.txt"));
   await expect.poll(() => copiedText(page)).toBe("예약 확인서.txt");
+});
+
+test("글이 없는 블록을 블록 메뉴로 복사하면 골라 둔 글이 아니라 그 블록이 복사된다", async ({ page }) => {
+  await saveElsewhere(page, noteId(page), {
+    type: "doc",
+    content: [line(text("골라 둔 글")), { type: "horizontalRule" }, line(text("끝"))],
+  });
+  await body(page).getByText("골라 둔 글").click({ clickCount: 3 });
+  expect(await page.evaluate(() => getSelection()?.toString())).toContain("골라 둔 글");
+  await page.evaluate(() => navigator.clipboard.writeText("전에 복사한 글"));
+
+  await copyBlock(page, body(page).locator("hr"));
+  await expect.poll(() => copiedText(page)).not.toBe("전에 복사한 글");
+  expect(await copiedText(page)).toBe("");
+
+  await body(page).getByText("끝", { exact: true }).hover();
+  await page.getByRole("button", { name: "블록 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "아래에 붙여넣기" }).click();
+  await expect(body(page).locator("hr")).toHaveCount(2);
+  await expect(body(page).getByText("골라 둔 글")).toHaveCount(1);
+});
+
+test("아직 불러오지 못한 첨부를 블록 메뉴로 복사해도 골라 둔 글이 복사되지 않는다", async ({ network, page }) => {
+  const file = await store(page, { name: "계약서.txt", type: "text/plain", body: Buffer.from("계약") });
+  network.holdAnswersOnceAsked("attachments:get");
+  await saveElsewhere(page, noteId(page), {
+    type: "doc",
+    content: [line(text("골라 둔 글")), attachment(file), line(text("끝"))],
+  });
+  await body(page).getByText("골라 둔 글").click({ clickCount: 3 });
+  await page.evaluate(() => navigator.clipboard.writeText("전에 복사한 글"));
+
+  await copyBlock(page, body(page).locator("[data-attachment-id]"));
+  await expect.poll(() => copiedText(page)).not.toBe("전에 복사한 글");
+  expect(network.isHoldingAnswers).toBe(true);
+  await expect(body(page).getByText("계약서.txt")).toHaveCount(0);
+  expect(await copiedText(page)).toBe("");
+  network.releaseAnswers();
 });
