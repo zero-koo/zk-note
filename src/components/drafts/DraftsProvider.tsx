@@ -34,6 +34,7 @@ import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/l
 import { useConnection } from "~/lib/connection";
 import { OverlayContext, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
 import { keepStorage } from "~/lib/keep-storage";
+import { writeTyped } from "~/lib/leaving";
 import { uploadFile } from "~/lib/upload-file";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { BootLoading } from "../layout/loading";
@@ -214,12 +215,33 @@ function UnsentNotice(): ReactElement {
   // Edits on this device go out the next time the app opens here. Closing is
   // held up where they can go out now, and where they are not on the device.
   useEffect(() => {
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+    const leave = () => {
+      writeTyped();
+      outbox.keepNow();
       outbox.flush();
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      leave();
       if (outbox.isAtRisk() || (outbox.isSending() && !isOffline)) event.preventDefault();
     };
+    // A phone may end a page out of sight without another word.
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") leave();
+    };
+    // The desktop app quits without a word to the page. The quickest way to is ⌘Q.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Meta") writeTyped();
+    };
     window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
+    };
   }, [outbox, isOffline]);
 
   return (

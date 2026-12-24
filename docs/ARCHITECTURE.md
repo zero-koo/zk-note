@@ -647,7 +647,7 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 
 | 무엇 | 어디에 | 상한 |
 |---|---|---|
-| 못 보낸 편집 (`src/lib/drafts/`) | 데스크탑: 앱 데이터 디렉터리의 파일. 웹: IndexedDB `zk-note` (ADR-0015) | 지우지 않는다. 쿼리 결과의 50MB 에 함께 센다 |
+| 못 보낸 편집 (`src/lib/drafts/`) | 데스크탑: 앱 데이터 디렉터리의 파일. 웹: IndexedDB `zk-note` (ADR-0015). 떠나는 순간 못 적은 것은 `localStorage` | 지우지 않는다. 쿼리 결과의 50MB 에 함께 센다 |
 | 올리지 못한 첨부 파일 (`DraftStorage.files`) | 데스크탑: 같은 디렉터리의 `.bin` 파일. 웹: IndexedDB `zk-note-uploads` | 하나 20MB. 지우지 않는다. 첨부의 500MB 에 함께 센다 |
 | 쿼리 결과 (`src/lib/device-cache.ts`) | IndexedDB `zk-note-cache` | 50MB, 오래 안 본 것부터 지운다 |
 | 본 이미지, 연 파일, 여기서 올린 파일 (`src/lib/attachment-files.ts`) | IndexedDB `zk-note-files` | 500MB |
