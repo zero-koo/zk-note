@@ -19,6 +19,29 @@ afterEach(() => {
   localStorage.clear();
 });
 
+it("goes once however often it is sent before the answer, by the field opened again too", async () => {
+  let answer = () => {};
+  const post = vi.fn((_: string) => new Promise<void>((resolve) => (answer = resolve)));
+  const first = open("t1");
+  act(() => first.result.current.write(" 보낼 글 "));
+  act(() => first.result.current.send(post));
+  act(() => first.result.current.send(post));
+  first.unmount();
+  const back = open("t1");
+  expect(back.result.current.isSending).toBe(true);
+  act(() => back.result.current.write("보낼 글\n"));
+  act(() => back.result.current.send(post));
+  expect(post.mock.calls).toEqual([["보낼 글"]]);
+  expect(open("t2").result.current.isSending).toBe(false);
+  await act(async () => answer());
+  expect(back.result.current).toMatchObject({ text: "", isSending: false });
+  // The same words again are another one.
+  act(() => back.result.current.write("보낼 글"));
+  act(() => back.result.current.send(post));
+  expect(post).toHaveBeenCalledTimes(2);
+  await act(async () => answer());
+});
+
 it("is there again for the same thing alone, and does not hold up leaving", () => {
   const first = open("t1");
   act(() => first.result.current.write("쓰다 만 글"));

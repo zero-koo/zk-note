@@ -169,6 +169,8 @@ export interface Outbox {
   trashTask(task: TrashedTask, to: boolean): void;
   /** The real id of what `id` stands for, or `id` itself: what it is, as far as is known here. */
   idOf<T extends string>(id: T): T;
+  /** Whether the 사용자 gave up what `id` stands for before the server had made it. It never will be. */
+  isGivenUp(id: string): boolean;
   /** For overlay.ts to lay over the results of the queries. The same object until something in it changes. */
   unsent(): Unsent;
   /** The real ids of what the server has made since the app opened. The same map until it makes one. */
@@ -267,6 +269,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     ...{ titles: new Map(), taskChanges: [], names, arriving: [] },
     ...{ made: new Map(), moves: new Map(), trashes: new Map() },
   };
+  const givenUp = new Set<string>();
   let isStopped = false;
 
   const idOf = <T extends string>(id: T): T => nameOf(names, id);
@@ -803,6 +806,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   /** Give up what `edit` was to make, with all that was changed of it, and take it out of the texts that show it. */
   function giveUp(edit: NewEdit): void {
     const id = subjectOf(edit);
+    givenUp.add(id);
     for (const entry of entries.filter((other) => subjectOf(other.edit) === id)) cancel(entry);
     // The files put into it go too, unless something else shows them.
     for (const entry of [...entries]) {
@@ -862,6 +866,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     },
     trashTask: (task, to) => changeOnto({ kind: "taskTrash", taskId: idOf(task._id), task, to, at: Date.now() }),
     idOf,
+    isGivenUp: (id) => givenUp.has(id),
     unsent: () => unsent,
     landed: () => landed,
     changeBody: (noteId, title, doc, base) => changeText({ kind: "body", noteId: idOf(noteId), title, base, doc }),

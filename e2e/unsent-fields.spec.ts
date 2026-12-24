@@ -69,6 +69,28 @@ test("보내는 중에 나갔다 돌아와도 보낸 댓글이 칸에 남지 않
   await expect(comment(page)).toHaveValue("");
 });
 
+test("댓글을 보내는 동안 다시 눌러도, 나갔다 돌아와 눌러도 한 번만 달린다", async ({ network, page }) => {
+  await page.goto(`/tasks/${await makeTask(page, "우유")}`);
+  const send = () => comment(page).press("ControlOrMeta+Enter");
+  const sent = () => network.mutations.filter((name) => name === "taskEvents:addComment").length;
+  await comment(page).fill("한 번만");
+  network.holdAnswers();
+  await send();
+  await send();
+  await comeBack(page);
+  await expect(comment(page)).toHaveValue("한 번만");
+  await send();
+  // Another one need not wait.
+  await comment(page).fill("그다음 것");
+  await send();
+  await expect.poll(sent).toBeGreaterThan(1);
+  network.releaseAnswers();
+  await expect(comments(page)).toContainText("그다음 것");
+  await expect(comment(page)).toHaveValue("");
+  await expect(comments(page).getByText("한 번만")).toHaveCount(1);
+  expect(sent()).toBe(2);
+});
+
 test("새 태스크와 새 프로젝트, 링크, 토큰 이름도 쓰다 만 채로 남는다", async ({ page }) => {
   const project = (await ask(page, "mutation", "projects:create", { name: "여행" })) as string;
   const task = await makeTask(page, "우유");

@@ -35,7 +35,7 @@ it("moves the others of the 노트 on when one goes in, and ends each once it is
   await settles();
   files.putIn(files.unattended()[0], { index: 1, isEmptyLine: false });
   expect(files.unattended().map(({ place }) => place.index)).toEqual([3, 1]);
-  files.giveUp(files.unattended()[0]);
+  files.letGo(files.unattended()[0], "told");
   expect(first.attaching.end).toHaveBeenCalledWith("done");
   expect(second.attaching.end).toHaveBeenCalledWith("told");
   expect(elsewhere.attaching.end).not.toHaveBeenCalled();
