@@ -9,10 +9,12 @@
 import { Extension, type Editor, type Range } from "@tiptap/core";
 import type { ResolvedPos } from "@tiptap/pm/model";
 import { PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
-import { initials, keystrokes } from "../hangul";
-import { KIND_NAME, joinLists } from "./blocks";
+import { joinLists } from "./blocks";
+import { KIND_NAME } from "./kinds";
 import { makePlainCheckbox } from "./plain-checkbox";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
+import { initials, keystrokes, normalize } from "../hangul";
+import { OPENS, TYPED, type ShortcutId } from "../shortcuts";
 
 export type SlashBlock =
   "task" | "plainCheckbox" | "dailyLink" | "noteLink" | "newNote" | "codeBlock" | "table" | "attachment" | "emoji";
@@ -22,29 +24,46 @@ export interface SlashItem {
   name: string;
   /** What typing the block by hand looks like, when it can be typed. */
   hint: string | null;
+  /** What makes the block with no menu. */
+  shortcut?: ShortcutId;
   /** Other words the item is found by. */
   aliases: readonly string[];
 }
 
 /** In the order DESIGN.md lists them. 수식 waits for its block. */
 export const SLASH_ITEMS: readonly SlashItem[] = [
-  { block: "task", name: KIND_NAME.task, hint: "[ ]", aliases: ["할 일", "todo", "task"] },
+  { block: "task", name: KIND_NAME.task, hint: TYPED.task, shortcut: "task", aliases: ["할 일", "todo", "task"] },
   {
     block: "plainCheckbox",
     name: KIND_NAME.plainCheckbox,
-    hint: "( )",
+    hint: TYPED.plainCheckbox,
+    shortcut: "plainCheckbox",
     aliases: ["체크리스트", "준비물", "checklist", "checkbox"],
   },
   { block: "dailyLink", name: "데일리 노트 링크", hint: null, aliases: ["오늘", "daily", "today"] },
-  { block: "noteLink", name: "노트 링크", hint: "[[", aliases: ["링크", "위키", "link", "note", "wiki"] },
+  {
+    block: "noteLink",
+    name: OPENS.linkPicker.name,
+    hint: OPENS.linkPicker.typed,
+    aliases: ["링크", "위키", "link", "note", "wiki"],
+  },
   { block: "newNote", name: "새 노트", hint: null, aliases: ["페이지", "하위", "page", "new"] },
-  { block: "codeBlock", name: KIND_NAME.codeBlock, hint: "```", aliases: ["code", "codeblock"] },
+  {
+    block: "codeBlock",
+    name: KIND_NAME.codeBlock,
+    hint: TYPED.codeBlock,
+    shortcut: "codeBlock",
+    aliases: ["code", "codeblock"],
+  },
   { block: "table", name: "표", hint: null, aliases: ["테이블", "table"] },
   { block: "attachment", name: "이미지·파일", hint: null, aliases: ["파일", "첨부", "사진", "image", "file", "attachment"] },
-  { block: "emoji", name: "이모지", hint: ":", aliases: ["이모티콘", "스마일", "emoji", "smile"] },
+  {
+    block: "emoji",
+    name: OPENS.emojiList.name,
+    hint: OPENS.emojiList.typed,
+    aliases: ["이모티콘", "스마일", "emoji", "smile"],
+  },
 ];
-
-const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, "");
 
 /**
  * The items `query` (what follows the `/`) finds: by part of a name or an

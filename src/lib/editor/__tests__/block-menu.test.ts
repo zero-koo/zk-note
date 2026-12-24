@@ -19,7 +19,8 @@ import {
   setTarget,
   targetRows,
 } from "../block-menu";
-import { BLOCK_KINDS, blocksOf, canMove, gapAfter, gapBefore, rangeOf, rowsIn, type BlockKind, type Row } from "../blocks";
+import { blocksOf, canMove, gapAfter, gapBefore, rangeOf, rowsIn, type Row } from "../blocks";
+import { BLOCK_KINDS, type BlockKind } from "../kinds";
 import { noteExtensions } from "../extensions";
 import { openEditor } from "./editor";
 import { IMAGE, TABLE, link, task, tasks } from "./html";

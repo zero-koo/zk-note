@@ -496,7 +496,7 @@ describe("<TaskPage />", () => {
     render(<TaskPage taskId="t1" />);
     const box = screen.getByRole("textbox", { name: "댓글" });
     fireEvent.change(box, { target: { value: "  리뷰 반영함  " } });
-    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
     expect(called("taskEvents:addComment")).toHaveBeenCalledWith({ taskId: "t1", body: "리뷰 반영함" });
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect((box as HTMLTextAreaElement).value).toBe("");

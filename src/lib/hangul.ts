@@ -25,3 +25,5 @@ function bySyllable(text: string, pick: (initial: number, medial: number, final:
 export const keystrokes = (text: string) => bySyllable(text, (i, m, f) => INITIALS[i] + MEDIALS[m] + FINALS[f]);
 /** The initial consonant of each syllable: "ㅌㅅㅋ" for 태스크. */
 export const initials = (text: string) => bySyllable(text, (i) => INITIALS[i]);
+/** As it is compared: no capitals, no spaces. */
+export const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, "");

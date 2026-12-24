@@ -1,6 +1,6 @@
 /** How the kinds of blocks are drawn, the same in the slash menu and the block menu (DESIGN.md 「블록 메뉴」). */
 
-import { KIND_NAME, type BlockKind } from "~/lib/editor/blocks";
+import { KIND_NAME, type BlockKind } from "~/lib/editor/kinds";
 import type { IconName } from "../layout/icons";
 
 interface KindLook {
