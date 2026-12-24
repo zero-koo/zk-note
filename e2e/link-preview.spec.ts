@@ -18,7 +18,7 @@ const make = (page: Page, title: string) => ask(page, "mutation", "notes:create"
 async function openLinks(page: Page, user: User): Promise<string> {
   await signIn(page, user);
   const [plan, trashed, gone] = [await make(page, "여행 계획"), await make(page, "버린 노트"), await make(page, "없앤 노트")];
-  const day = (await ask(page, "mutation", "dailyNotes:open", { date: "2026-12-24" })) as string;
+  const day = (await ask(page, "mutation", "dailyNotes:open", { date: "2025-11-05" })) as string;
   const tasks = [];
   for (const [title, status] of [
     ["숙소 예약", "done"],
@@ -37,7 +37,7 @@ async function openLinks(page: Page, user: User): Promise<string> {
   await ask(page, "mutation", "notes:trash", { noteId: trashed });
   await ask(page, "mutation", "notes:remove", { noteId: gone });
   await openNewNote(page);
-  const links = [link("여행 계획", plan), link("2026-12-24", day), link("버린 노트", trashed), link("없앤 노트", gone)];
+  const links = [link("여행 계획", plan), link("2025-11-05", day), link("버린 노트", trashed), link("없앤 노트", gone)];
   await saveElsewhere(page, noteId(page), { type: "doc", content: links.map((link) => line(text("글 "), link)) });
   await expect(body(page).locator('[data-link-state="broken"]')).toHaveCount(2);
   return plan;
@@ -83,8 +83,8 @@ test("링크에 마우스를 올리면 그 자리에서 앞부분이 보이고, 
 
 test("데일리 노트, 휴지통에 있는 노트, 지워진 노트의 링크도 알맞게 보인다", async ({ page, network: _, user }) => {
   await openLinks(page, user);
-  await hover(page, "2026-12-24");
-  await expect(preview(page).getByRole("heading", { name: "12월 24일 목요일" })).toBeVisible();
+  await hover(page, "2025-11-05");
+  await expect(preview(page).getByRole("heading", { name: "2025년 11월 5일 수요일" })).toBeVisible();
   await expect(preview(page)).toContainText("보일 글이 없습니다");
   await hover(page, "버린 노트");
   await expect(preview(page)).toContainText("휴지통에 있는 노트입니다");
@@ -182,7 +182,7 @@ test("링크에 올릴 때만 묻고, 한 번 본 것은 연결 없이도 바로
   await hover(page, "여행 계획");
   await expect(preview(page)).toContainText("바다를");
   await expect(preview(page)).toContainText("태스크 1/2 완료");
-  await hover(page, "2026-12-24");
+  await hover(page, "2025-11-05");
   await expect(preview(page)).toContainText("연결되면 보입니다");
 });
 
