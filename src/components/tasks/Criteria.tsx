@@ -8,7 +8,7 @@ import type { ReactElement } from "react";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { criterionText, type Criterion } from "../../../convex/criterion";
 import { CRITERIA_LIMIT } from "../../../convex/limits";
-import { useTaskEditLock } from "~/lib/connection";
+import { useOutboxLock } from "~/lib/connection";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { SaidAs } from "../layout/SaidAs";
@@ -25,7 +25,7 @@ import { GrowingText, ProgressBar, Section } from "./page-parts";
 import { StatusBox } from "./StatusMenu";
 
 export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
-  const lock = useTaskEditLock();
+  const lock = useOutboxLock();
   const taskEdits = useTaskEdits();
   const edit = ({ id, text, done }: Criterion, patch: { text?: string; done?: boolean }) =>
     taskEdits.changeCriterion(task, id, { text, done }, { text, done, ...patch });
@@ -106,7 +106,6 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
       {criteria.length < CRITERIA_LIMIT && (
         <NewTaskInput
           label="완료 조건 추가"
-          lock={lock}
           onCreate={(text) =>
             taskEdits.changeCriterion(task, crypto.randomUUID(), null, { text: criterionText(text), done: false })
           }

@@ -8,11 +8,12 @@
  * the 노트's checkbox follows, as it does for a toggle in the 태스크 목록
  * (ADR-0012).
  */
+import { useNewIds } from "../drafts/new-ids";
 import type { ReactElement, ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { EditLock, useConnection, useTaskEditLock } from "~/lib/connection";
+import { EditLock, useConnection, useOutboxLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
@@ -88,8 +89,9 @@ function Section({ title, count, children }: { title: string; count?: ReactNode;
 const Empty = ({ children }: { children: ReactNode }) => <p className="text-subtle">{children}</p>;
 
 function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement {
+  const { keyOf } = useNewIds();
   const taskEdits = useTaskEdits();
-  const lock = useTaskEditLock();
+  const lock = useOutboxLock();
   if (tasks === undefined) return <Section title="이 노트의 태스크">{null}</Section>;
   if (tasks.length === 0) {
     return (
@@ -130,7 +132,7 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
               <StatusRadioItems status={task.status} onChange={(status) => taskEdits.setStatus(task, status)} />
             );
             return (
-              <li key={task._id}>
+              <li key={keyOf(task._id)}>
                 <ContextMenu>
                   <ContextMenuTrigger className="group flex items-center gap-[4px] py-[1px] pointer-coarse:h-[44px]">
                     <button

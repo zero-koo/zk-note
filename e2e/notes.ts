@@ -20,11 +20,18 @@ export async function write(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text);
 }
 
-export async function openNewNote(page: Page): Promise<void> {
+/** Makes a 노트 and waits until the editor takes what is typed, with the server there or not. */
+export async function makeNote(page: Page): Promise<void> {
   await page.getByRole("button", { name: "새 노트", exact: true }).click();
   // The 데일리 노트 stays on screen, with a body of its own, until this one has loaded.
   await expect(page.getByLabel("노트 제목")).toHaveValue("제목 없음");
   await untilWritable(page);
+}
+
+/** The same with the server there: the 노트 has its real id. */
+export async function openNewNote(page: Page): Promise<void> {
+  await makeNote(page);
+  await expect(page).toHaveURL(/\/notes\/(?!local-)/);
 }
 
 /** The same 노트 on another device, which shows only what the backend holds. */

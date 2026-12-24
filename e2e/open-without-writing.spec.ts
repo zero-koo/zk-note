@@ -82,7 +82,7 @@ for (const [name, endingOf] of Object.entries(ENDINGS)) {
     await openNewNote(page);
     await page.keyboard.type("다른 노트");
     await expect.poll(() => network.mutations).toContain("notes:applyTitle");
-    expect(new Set(network.mutations)).toEqual(new Set(["dailyNotes:open", "notes:create", "notes:applyTitle"]));
+    expect(new Set(network.mutations)).toEqual(new Set(["dailyNotes:open", "notes:applyCreate", "notes:applyTitle"]));
     expect(await stored()).toEqual(before);
   });
 }

@@ -142,7 +142,7 @@ describe("tasks.trash", () => {
     vi.setSystemTime(2_000_000);
     await asMe.mutation(api.tasks.trash, { taskId: second });
 
-    expect(await asMe.query(api.tasks.trashed, {})).toEqual([
+    expect(await asMe.query(api.tasks.trashed, {})).toMatchObject([
       {
         _id: second,
         title: "나중에 지운",

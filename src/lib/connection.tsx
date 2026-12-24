@@ -3,7 +3,8 @@
  *
  * The app opens on what this device kept, before the server has accepted the
  * session. Until then it subscribes to nothing (ADR-0002) and takes no edit
- * but those the outbox holds: a 노트's text and title, and a 태스크's values.
+ * but those the outbox holds: 노트 and 태스크 made, moved and trashed, a 노트's
+ * text and title, and a 태스크's values.
  * Once accepted, a lost connection takes the others too: Convex holds them
  * until it is back.
  *
@@ -68,12 +69,25 @@ function useLasting(isDown: boolean): boolean {
   return isDown && lasted;
 }
 
-const EditLockContext = createContext(false);
+const EditLockContext = createContext({ isOld: false, isUnmade: false });
 
-/** Locks the edits inside while `on`, as for values the server has not confirmed yet. */
-export function EditLock({ on, children }: { on: boolean; children: ReactNode }): ReactElement {
+/**
+ * Locks the edits inside while `on`, as for values the server has not confirmed yet.
+ *
+ * @param isUnmade  They are of what the server has not made yet, so only the outbox can take any.
+ */
+export function EditLock({
+  on,
+  isUnmade = false,
+  children,
+}: {
+  on: boolean;
+  isUnmade?: boolean;
+  children: ReactNode;
+}): ReactElement {
   const outer = useContext(EditLockContext);
-  return <EditLockContext.Provider value={outer || on}>{children}</EditLockContext.Provider>;
+  const lock = useMemo(() => ({ isOld: outer.isOld || on, isUnmade: outer.isUnmade || isUnmade }), [outer, on, isUnmade]);
+  return <EditLockContext.Provider value={lock}>{children}</EditLockContext.Provider>;
 }
 
 const LOCKED_HINT = "연결되면 할 수 있습니다";
@@ -88,24 +102,29 @@ interface EditLockProps {
 /** @param isOld  The value edited is what this device kept, where no `<EditLock>` above says so. */
 export function useIsEditLocked(isOld = false): boolean {
   const { isConfirmed } = useConnection();
-  return useContext(EditLockContext) || !isConfirmed || isOld;
+  return useContext(EditLockContext).isOld || !isConfirmed || isOld;
 }
 
 /** Props for a control that edits, spread after its own. */
 export function useEditLock(isOld = false): EditLockProps {
+  const { isUnmade } = useContext(EditLockContext);
+  return useLockProps(useIsEditLocked(isOld) || isUnmade);
+}
+
+function useLockProps(isLocked: boolean): EditLockProps {
   const { isOffline } = useConnection();
-  if (!useIsEditLocked(isOld)) return {};
+  if (!isLocked) return {};
   return { disabled: true, title: LOCKED_HINT, "data-locked": isOffline ? "offline" : "waiting" };
 }
 
 /**
- * `useEditLock` for a 태스크's 제목, 상태, 기한, 상세 and 완료 조건. The outbox holds
- * their edits, so they are locked only while the server may be about to say
- * what the 태스크 is now: an edit of an old value would be asked about for nothing.
+ * `useEditLock` for the edits the outbox holds: 노트 and 태스크 made, moved,
+ * trashed and renamed, and a 태스크's 상태, 기한, 상세 and 완료 조건. They are
+ * locked only while the server may be about to say what is there now: an edit
+ * of an old value would be asked about for nothing.
  * Also for exporting a 노트, which then goes by what this device kept.
  */
-export function useTaskEditLock(isOld = false): EditLockProps {
+export function useOutboxLock(isOld = false): EditLockProps {
   const { isOffline } = useConnection();
-  const lock = useEditLock(isOld);
-  return isOffline ? {} : lock;
+  return useLockProps(useIsEditLocked(isOld) && !isOffline);
 }
