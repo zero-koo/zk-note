@@ -1,5 +1,7 @@
 /** Reloading the app without losing what the 사용자 wrote. */
 
+import { writeTyped } from "~/lib/leaving";
+
 type Guard = () => Promise<boolean>;
 const guards = new Set<Guard>();
 
@@ -36,8 +38,21 @@ export function hasUnsubmitted(): boolean {
 export async function isSafeToReload(): Promise<boolean> {
   // Titles and names are saved as their fields lose focus.
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  writeTyped();
   const answers = await Promise.all([...guards].map((guard) => guard()));
   return answers.every(Boolean) && !hasUnsubmitted();
+}
+
+/** Does `work` with the screen taking no input: what is written meanwhile would go with the app `work` replaces. */
+export async function withoutInput<T>(work: () => Promise<T>): Promise<T> {
+  // `work` starts first: a field saves what is in it as it loses focus, which being inert would do too late.
+  const working = work();
+  document.body.inert = true;
+  try {
+    return await working;
+  } finally {
+    document.body.inert = false;
+  }
 }
 
 /** Reloads without the browser asking whether to leave. */

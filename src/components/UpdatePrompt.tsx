@@ -1,44 +1,14 @@
-/**
- * Tells of a new version and applies it when the 사용자 says so, never before: installing replaces the running app
- * (ADR-0006, ADR-0031). Where that would lose something not saved anywhere, it asks once more.
- */
-
-import { useEffect, useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { FOCUS_RING } from "~/components/layout/ui";
-import { usePlatform } from "~/lib/platform";
-import type { PendingUpdate } from "~/lib/platform/types";
-import { isSafeToReload } from "~/lib/reload";
-
-type Found = { update: PendingUpdate; stage: "found" | "wouldLose" | "installing" };
+import { useUpdates } from "./updates";
 
 const PROMPT_BUTTON = `rounded px-3 py-1.5 whitespace-nowrap disabled:cursor-wait disabled:opacity-60 pointer-coarse:min-h-[44px] ${FOCUS_RING}`;
 
+/** Tells of a new version at the foot of the screen, and of how installing it goes. */
 export function UpdatePrompt(): ReactElement | null {
-  const platform = usePlatform();
-  const [found, setFound] = useState<Found | null>(null);
-
-  useEffect(
-    () =>
-      platform.watchForUpdate((update) =>
-        setFound((current) => (current?.stage === "installing" ? current : { update, stage: "found" })),
-      ),
-    [platform],
-  );
-
-  if (found === null) return null;
+  const { found, isQuiet, install, putOff } = useUpdates();
+  if (found === null || (isQuiet && found.stage === "found")) return null;
   const { update, stage } = found;
-
-  const install = async () => {
-    setFound({ update, stage: "installing" });
-    try {
-      if (stage !== "wouldLose" && !(await isSafeToReload())) return setFound({ update, stage: "wouldLose" });
-      // The app is replaced partway through: only a failure comes back here.
-      await update.installAndRelaunch();
-    } catch (error) {
-      console.warn("업데이트 설치 실패:", error);
-      setFound({ update, stage: "found" });
-    }
-  };
 
   return (
     <div
@@ -49,6 +19,8 @@ export function UpdatePrompt(): ReactElement | null {
       <span className="flex-1">
         {stage === "wouldLose" ? (
           "아직 저장하지 못했거나 쓰다 만 글이 있습니다. 지금 다시 시작하면 사라집니다."
+        ) : stage === "failed" ? (
+          "새 버전으로 바꾸지 못했습니다. 연결을 확인하고 다시 해 보세요."
         ) : (
           <>
             새 버전{update.version !== undefined && <strong> {update.version}</strong>}이 있습니다.
@@ -67,7 +39,7 @@ export function UpdatePrompt(): ReactElement | null {
       <button
         type="button"
         disabled={stage === "installing"}
-        onClick={() => setFound(null)}
+        onClick={putOff}
         className={`${PROMPT_BUTTON} border border-border-strong hover:bg-hover`}
       >
         나중에

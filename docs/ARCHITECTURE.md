@@ -537,11 +537,11 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
 
 - DB 는 나뉜다. dev 에서 만든 노트는 데스크탑 앱에 보이지 않는다.
 - Vite 는 `vite build` 때 `.env.production` 을 `.env.local` 보다 위에 둔다. 그래서
-  로컬 데스크탑 빌드와 CI 릴리스(`release.yml`)가 둘 다 prod 를 본다. `.env.local` 을
+  로컬 데스크탑 빌드와 CI 릴리스(`release.yml`)가 둘 다 prod 를 본다. 둘은 같은 `pnpm desktop:build` 로 만든다. `.env.local` 을
   고칠 필요가 없다.
 - 로컬에서 설치용 앱을 만들 때는 `pnpm desktop:build` 를 쓴다. updater 서명 키는
   `release.yml` 에만 있으므로 updater 산출물을 끄고 `.app` 하나만 만든다. 결과는
-  `src-tauri/target/release/bundle/macos/ZK-Note.app`.
+  `src-tauri/target/release/bundle/macos/ZK-Note.app`. 번호가 0.1.2 라 다음 확인 때 채널의 앱으로 바꾸라고 알린다.
 - SITE_URL 은 웹 로그인이 돌아올 주소다. 데스크탑은 언제나 루프백 절대 주소를 `redirectTo` 로
   보내므로(ADR-0004) SITE_URL 을 바꿔도 로그인이 그대로다 (`convex/authRedirect.test.ts`).
   Google 화면에서 15분을 넘기면 `redirectTo` 쿠키가 만료돼 SITE_URL 로 돌아간다. 데스크탑은 그 전에
@@ -746,7 +746,7 @@ TipTap (ProseMirror JSON)
 6. ~~**Tauri OAuth 콜백 패턴**~~ → **해결됨 (2026-08-14, ADR-0004)**: 임시 루프백 서버(`http://127.0.0.1:<port>`). Tauri 딥링크가 macOS 런타임 등록 불가라 현 개발 흐름으로 검증 불가능한 것이 결정적. Google·RFC 8252도 데스크탑에 루프백을 권장. 구현체는 자체 구현으로 확정 (2026-12-13, ADR-0009)
 7. ~~**Convex × Tauri WebView 연결성**~~ → **해결됨 (2026-08-14, ADR-0001)**: 빌드된 앱의 `tauri://localhost` origin + 현행 CSP에서 WebSocket이 0.7초 만에 연결되고 약 4분간 재연결 0회로 유지됨. Convex는 WS 핸드셰이크에서 Origin을 검사하지 않음. **CSP 수정 불필요.** 측정 방법과 함정은 `docs/adr/0001-convex-websocket-over-tauri-webview.md` 참고
 11. ~~**노트 source of truth (A 마크다운 vs B `prosemirror-sync`)**~~ → **해결됨 (2026-08-14, ADR-0003)**: A 채택. 왕복 손실 0건 실측, B의 오프라인 미지원 제약이 로드맵과 충돌. 스키마·검색·Export는 현 설계 유지
-8. ~~**Tauri 자동 업데이트 호스팅**~~ → **해결됨 (2026-08-15, ADR-0006)**: **GitHub Releases**. 아티팩트와 manifest 가 같은 릴리스에 함께 올라가 둘이 어긋날 여지가 구조적으로 없는 것이 결정적. 엔드포인트는 버전 무관 고정 URL `releases/latest/download/latest.json`, 릴리스는 `v*` 태그 push 가 GitHub Actions 로 만든다. Convex Storage 는 채널을 앱 백엔드에 묶어 "독립 인프라" 전제가 깨져 기각
+8. ~~**Tauri 자동 업데이트 호스팅**~~ → **해결됨 (2026-08-15, ADR-0006)**: **GitHub Releases**. 아티팩트와 manifest 가 같은 릴리스에 함께 올라가 둘이 어긋날 여지가 구조적으로 없는 것이 결정적. 엔드포인트는 버전 무관 고정 URL `releases/latest/download/latest.json`, 릴리스는 `main` 의 CI 가 통과하면 GitHub Actions 가 만든다(2026-12-25. 그 전에는 `v*` 태그 push). Convex Storage 는 채널을 앱 백엔드에 묶어 "독립 인프라" 전제가 깨져 기각
 9. **데스크탑 코드 서명**: macOS 공증 / Windows 코드 서명 적용 시점 (개인 사용 단계에서는 생략) — **자가 업데이트만 놓고 보면 공증 없이 동작함이 실측됐다 (2026-08-15, ADR-0006).** updater 가 Rust 파일 I/O 로 번들을 써 quarantine 이 붙지 않아 Gatekeeper 를 구조적으로 지나간다. **다만 브라우저로 받는 첫 설치는 막힌다** — quarantine 이 붙은 미공증 앱은 실행되지 않고 macOS 가 휴지통으로 옮기며, ad-hoc 재서명으로도 풀리지 않는다. 현재는 터미널 설치(`tar` 추출)로 우회 중이며, 이 우회를 그만두고 싶어지는 시점이 곧 공증 도입 시점이다
 10. **모바일 PWA 한계** → **잠정 결론 (2026-12-22, `zk-note#6`)**: PWA 를 유지하고 Tauri 모바일은 만들지 않는다. 시뮬레이터와 에뮬레이터에서 설치와 가짜 로그인 서버와의 왕복이 됐다. 설치와 오프라인 실행은 만들었다(2026-12-24, ADR-0031). 찾은 문제는 대부분 Tauri 로 옮겨도 남을 것으로 본다. PWA 로는 iOS 공유 받기, 위젯, 예약 알림이 안 된다. 실제 로그인 완료를 포함한 iPad 와 Galaxy Fold 실기기 확인이 끝나면 확정한다. 확인 목록과 추천을 뒤집을 조건은 `docs/research/mobile-pwa-or-tauri.md`
 12. ~~**인증 방식 (A 커스텀 users 테이블 vs B `@convex-dev/auth`)**~~ → **해결됨 (2026-08-16, ADR-0007)**: **B 채택.** 브라우저가 들고 있는 Google ID 토큰은 한 시간짜리이고 갱신 수단이 없어 A 로는 세션이 유지되지 않으며, 제대로 고치는 방법이 곧 이 라이브러리를 손으로 짓는 것이었던 점이 결정적. `users.tokenIdentifier`·`by_token`·`upsertUser` 가 사라지고 신원 해석은 `convex/owner.ts` 하나에 남는다

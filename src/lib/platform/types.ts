@@ -26,8 +26,10 @@ export interface PendingUpdate {
   notes?: string;
   /** Publish date from the manifest, when present. */
   date?: string;
+  /** Get the version onto this device, which can take minutes. On the web it already is. */
+  download?(): Promise<void>;
   /**
-   * Download, install, and relaunch into the new version. On the web, reload into it.
+   * Install what `download` got and relaunch into it. On the web, reload into it.
    *
    * The running process is replaced, so this normally does not return — treat
    * any code after the await as unreachable. Callers MUST NOT invoke this
@@ -140,7 +142,7 @@ export interface PlatformAdapter {
   /**
    * Look for newer versions until the returned function is called, telling `onFound` of each.
    *
-   * - Desktop: asks the manifest at `plugins.updater.endpoints` once (ADR-0006).
+   * - Desktop: asks the manifest at `plugins.updater.endpoints` now, every hour, and as the 사용자 comes back (ADR-0006).
    * - Web: a deployment, through the service worker, which this registers (ADR-0031).
    *
    * Never apply one before the 사용자 accepts it. Failures are logged and

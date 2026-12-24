@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { buildInfo } from "./release/build-info";
 import { serviceWorker } from "./service-worker/plugin";
 
 /**
@@ -41,6 +42,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     serviceWorker(),
+    buildInfo(),
   ],
   resolve: {
     alias: {
