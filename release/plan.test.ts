@@ -6,11 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { changesApp, isAfter, pickCommit } from "./plan.ts";
 import { git, versionOf } from "./version.ts";
 
-const ran = (headSha: string, conclusion: string) => ({
-  headSha,
-  status: conclusion ? "completed" : "in_progress",
-  conclusion,
-});
+/** GitHub gives a run that has not ended an empty conclusion. */
+const ran = (headSha: string, conclusion: string) => ({ headSha, conclusion });
 
 describe("the commit to build", () => {
   it("is the newest that passed CI", () => {
