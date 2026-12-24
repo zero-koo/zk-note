@@ -2,7 +2,7 @@
 import type { ReactElement, ReactNode } from "react";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { Icon, type IconName } from "../layout/icons";
-import { FOCUS_RING } from "../layout/ui";
+import { FOCUS_RING, SEGMENTS, segmentLook } from "../layout/ui";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,18 +27,14 @@ export function Segments({
   onChoose: (segment: Segment) => void;
 }): ReactElement {
   return (
-    <div role="group" aria-label="상태" className="flex rounded-lg bg-sidebar p-[3px] mobile:overflow-x-auto">
+    <div role="group" aria-label="상태" className={SEGMENTS}>
       {segmentsFor(tasks, chosen).map(({ key, label }) => (
         <button
           key={key}
           type="button"
           aria-pressed={chosen === key}
           onClick={() => onChoose(key)}
-          className={`flex h-[28px] pointer-coarse:h-[44px] pointer-coarse:min-w-[44px] items-center justify-center gap-[6px] whitespace-nowrap rounded-md px-[12px] text-[13px] mobile:flex-auto mobile:px-[8px] ${FOCUS_RING} ${
-            chosen === key
-              ? "bg-surface font-semibold text-foreground shadow-[var(--shadow-segment),0_0_0_1px_var(--color-border)]"
-              : "text-muted hover:text-foreground"
-          }`}
+          className={segmentLook(chosen === key)}
         >
           {label}
           {key === "all" && <span className="text-[12px] font-normal tabular-nums text-subtle">{total}</span>}

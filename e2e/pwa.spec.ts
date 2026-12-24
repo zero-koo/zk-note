@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache";
 import { expect, test as base } from "./fixtures";
-import { Host } from "./host";
+import { Host, untilInstalled } from "./host";
 import { localStack } from "./local-stack";
 import { ask, body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
 import { accountRow, loginButton, signIn } from "./sign-in";
@@ -21,15 +21,6 @@ const prompt = (page: Page) => page.getByTestId("update-prompt");
 const saved = (page: Page) => expect(page.getByRole("status").and(page.getByText("저장됨", { exact: true }))).toBeVisible();
 const versionOf = (page: Page) =>
   page.evaluate(() => /~(\w+)\.js$/.exec(document.querySelector<HTMLLinkElement>("link[rel=modulepreload]")!.href)?.[1]);
-
-/** The whole app is on this device. */
-const untilInstalled = (page: Page) =>
-  page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-    if (navigator.serviceWorker.controller === null) {
-      await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
-    }
-  });
 
 /** Coming back to the app is when it looks for a new version. */
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));

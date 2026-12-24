@@ -24,6 +24,16 @@ export const BUTTON = `h-[30px] pointer-coarse:h-[44px] shrink-0 rounded-md bord
 /** BUTTON for what deletes. */
 export const DANGER_BUTTON = `h-[30px] pointer-coarse:h-[44px] shrink-0 rounded-md border border-danger px-[12px] text-[13px] font-semibold text-danger hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`;
 
+/** The box around a row of segments, one of which is chosen. */
+export const SEGMENTS = "flex rounded-lg bg-sidebar p-[3px] mobile:overflow-x-auto";
+
+export const segmentLook = (isChosen: boolean) =>
+  `flex h-[28px] pointer-coarse:h-[44px] pointer-coarse:min-w-[44px] items-center justify-center gap-[6px] whitespace-nowrap rounded-md px-[12px] text-[13px] mobile:flex-auto mobile:px-[8px] ${FOCUS_RING} ${
+    isChosen
+      ? "bg-surface font-semibold text-foreground shadow-[var(--shadow-segment),0_0_0_1px_var(--color-border)]"
+      : "text-muted hover:text-foreground"
+  }`;
+
 /** The link above a screen's title, to the list it is from. */
 export const BACK_LINK = `-ml-[6px] touch-target inline-flex h-[28px] items-center gap-[4px] rounded-md px-[6px] text-[13px] text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`;
 

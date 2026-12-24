@@ -8,6 +8,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { extname, join, normalize, resolve } from "node:path";
+import type { Page } from "@playwright/test";
 import { writeServiceWorker } from "../service-worker/plugin";
 
 const BUILD = resolve(import.meta.dirname, "../.e2e/app/client");
@@ -23,6 +24,15 @@ const TYPES: Record<string, string> = {
 
 /** `__CONVEX_VERSION__` (vite.config.ts), as built. */
 const CONVEX_VERSION = /"[0-9a-f]{16}"/g;
+
+/** The whole app is on this device. */
+export const untilInstalled = (page: Page) =>
+  page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (navigator.serviceWorker.controller === null) {
+      await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+    }
+  });
 
 export class Host {
   readonly url: string;

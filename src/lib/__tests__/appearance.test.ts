@@ -1,0 +1,106 @@
+import { renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+const FONT_SANS = () => document.documentElement.style.getPropertyValue("--font-sans");
+
+/** Answers to the files asked for, held until the test lets one font's go. */
+let held: { file: string; answer: (response: Response) => void }[];
+const arrive = (font: string) => {
+  for (const { file, answer } of held) if (file.includes(font)) answer(new Response("font"));
+};
+
+beforeEach(() => {
+  vi.resetModules();
+  localStorage.clear();
+  document.documentElement.removeAttribute("style");
+  held = [];
+  vi.stubGlobal("fetch", (file: string) => new Promise<Response>((answer) => void held.push({ file, answer })));
+  Object.defineProperty(document, "fonts", { configurable: true, value: { load: async () => [] } });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+test("받는 중에 다른 글꼴을 고르면, 먼저 고른 것이 늦게 와도 나중 것으로 남는다", async () => {
+  const { chooseFont } = await import("../appearance");
+  const first = chooseFont("noto-serif-kr");
+  const second = chooseFont("gowun-dodum");
+  await vi.waitFor(() => expect(held).toHaveLength(4));
+  arrive("gowun-dodum");
+  await second;
+  arrive("noto-serif-kr");
+  await first;
+  expect(FONT_SANS()).toMatch(/^"Gowun Dodum"/);
+  expect(localStorage.getItem("zk-note.font")).toBe("gowun-dodum");
+});
+
+/** `caches`, holding one cache. `kept` is what a new start would find in it. */
+function stubCaches(): { kept: () => string[]; deleteAll: () => void } {
+  let files = new Map<string, Response>();
+  const pathOf = (request: string | Request) =>
+    new URL(typeof request === "string" ? request : request.url, location.href).pathname;
+  vi.stubGlobal("caches", {
+    open: async () => {
+      const opened = files;
+      return {
+        match: async (file: string) => opened.get(pathOf(file)),
+        put: async (file: string, response: Response) => void opened.set(pathOf(file), response),
+        keys: async () => [...opened.keys()].map((path) => ({ url: new URL(path, "http://localhost").href })),
+        delete: async (request: Request) => opened.delete(pathOf(request)),
+      };
+    },
+    delete: async () => ((files = new Map()), true),
+  });
+  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {} });
+  return { kept: () => [...files.keys()], deleteAll: () => (files = new Map()) };
+}
+afterEach(() => void Reflect.deleteProperty(navigator, "serviceWorker"));
+
+test("늦게 온 글꼴은 남기지 않고, 쓰는 글꼴만 남긴다", async () => {
+  const { kept } = stubCaches();
+  const { chooseFont } = await import("../appearance");
+  const first = chooseFont("noto-serif-kr");
+  const second = chooseFont("gowun-dodum");
+  await vi.waitFor(() => expect(held).toHaveLength(4));
+  arrive("gowun-dodum");
+  await second;
+  arrive("noto-serif-kr");
+  await first;
+  expect(kept()).toHaveLength(2);
+  expect(kept().every((file) => file.includes("gowun-dodum"))).toBe(true);
+});
+
+test("받는 동안 다른 탭이 캐시를 지워도 고른 글꼴이 남는다", async () => {
+  const { kept, deleteAll } = stubCaches();
+  const { chooseFont } = await import("../appearance");
+  const chosen = chooseFont("gowun-dodum");
+  await vi.waitFor(() => expect(held).toHaveLength(2));
+  deleteAll();
+  arrive("gowun-dodum");
+  await vi.waitFor(() => expect(held).toHaveLength(4));
+  arrive("gowun-dodum");
+  await chosen;
+  expect(kept()).toHaveLength(2);
+});
+
+test("데스크톱 앱은 캐시에 담지 못하는 주소에서도 글꼴을 바꾼다", async () => {
+  vi.stubGlobal("isTauri", true);
+  const refuse = async () => {
+    throw new TypeError("Request url is not HTTP/HTTPS");
+  };
+  vi.stubGlobal("caches", { open: async () => ({ match: refuse, put: refuse, keys: async () => [] }) });
+  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {} });
+  const { chooseFont } = await import("../appearance");
+  const chosen = chooseFont("noto-serif-kr");
+  await vi.waitFor(() => expect(held).toHaveLength(2));
+  arrive("noto-serif-kr");
+  await chosen;
+  expect(FONT_SANS()).toMatch(/^"Noto Serif KR"/);
+});
+
+test("모르는 값이 남아 있으면 기본 글꼴과 크기로 켜진다", async () => {
+  localStorage.setItem("zk-note.font", "toString");
+  localStorage.setItem("zk-note.text-size", "huge");
+  const { APPLY_APPEARANCE, useAppearance } = await import("../appearance");
+  new Function(APPLY_APPEARANCE)();
+  expect(document.documentElement.getAttribute("style")).toBeNull();
+  expect(renderHook(useAppearance).result.current).toMatchObject({ font: "pretendard", textSize: "normal" });
+});
