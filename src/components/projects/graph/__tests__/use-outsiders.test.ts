@@ -1,0 +1,59 @@
+import { renderHook } from "@testing-library/react";
+import { getFunctionName, type FunctionReference } from "convex/server";
+import { beforeEach, expect, it, vi } from "vitest";
+import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
+import { useConnection } from "~/lib/connection";
+import { useQuery } from "~/lib/query-cache";
+import { useOutsiders } from "../use-outsiders";
+
+vi.mock("~/lib/query-cache", () => ({ useQuery: vi.fn() }));
+vi.mock("~/lib/connection", () => ({ useConnection: vi.fn() }));
+
+const id = (name: string) => name as Id<"tasks">;
+const rows = [
+  { task: { _id: id("a"), blockedBy: ["open", "old", "trashed", "purged"].map(id) } as Doc<"tasks"> },
+  { task: { _id: id("b"), blockedBy: [id("a")] } as Doc<"tasks"> },
+];
+const LIST = [{ _id: "open", title: "다른 프로젝트의 일", status: "todo" }];
+
+let answers: Record<string, unknown>;
+const asked: unknown[] = [];
+const setOffline = (isOffline: boolean) =>
+  vi.mocked(useConnection).mockReturnValue({ isOffline } as ReturnType<typeof useConnection>);
+
+beforeEach(() => {
+  asked.length = 0;
+  setOffline(false);
+  vi.mocked(useQuery).mockImplementation(((query: FunctionReference<"query">, args: unknown) => {
+    if (args === "skip") return undefined;
+    asked.push(args);
+    return answers[getFunctionName(query)];
+  }) as typeof useQuery);
+});
+
+it("finds an open one in the list, and asks only for those it lacks", () => {
+  answers = {
+    "tasks:list": LIST,
+    "tasks:lookup": [
+      { taskId: "old", task: { title: "오래전에 끝낸 일", status: "done", deleted: false } },
+      { taskId: "trashed", task: { title: "지운 일", status: "todo", deleted: true } },
+      { taskId: "purged", task: null },
+    ],
+  };
+  const { find, isWaiting } = renderHook(() => useOutsiders(rows)).result.current;
+  expect(isWaiting).toBe(false);
+  expect(asked).toContainEqual({ taskIds: ["old", "purged", "trashed"] });
+  expect(find(id("open"))).toMatchObject({ title: "다른 프로젝트의 일", status: "todo" });
+  expect(find(id("old"))).toEqual({ title: "오래전에 끝낸 일", status: "done", task: null });
+  expect(find(id("trashed"))).toBe("gone");
+  expect(find(id("purged"))).toBe("gone");
+});
+
+it("waits for what is on its way, but not while the server is out of reach", () => {
+  answers = { "tasks:list": LIST };
+  expect(renderHook(() => useOutsiders(rows)).result.current.isWaiting).toBe(true);
+  setOffline(true);
+  const { find, isWaiting } = renderHook(() => useOutsiders(rows)).result.current;
+  expect(isWaiting).toBe(false);
+  expect(find(id("old"))).toBeUndefined();
+});
