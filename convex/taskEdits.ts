@@ -117,7 +117,7 @@ export const applyDetail = ownerMutation({
     await applyOnce(ctx, key, async (): Promise<DetailResult> => {
       const task = await findOwned(ctx, "tasks", taskId);
       if (task === null) {
-        const copyId = await saveConflictCopy(ctx, detailCopy({ title, tags: [] }, save));
+        const copyId = await saveConflictCopy(ctx, detailCopy({ title }, save));
         return { status: "copied", copyId, isTaskGone: true };
       }
       const saved = await saveDetailOver(ctx, task, save);

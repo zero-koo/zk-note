@@ -41,6 +41,8 @@ import { relinked, withTitles } from "./markdownLinks";
 import { bodyOf, createNote, findLiveNote, saveOver } from "./notes";
 import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
 import { excerpt, searchTerms } from "./searchTerms";
+import { notesWithin, taggedNotes } from "./tags";
+import { isWithin, withAbove } from "./tagText";
 import { sha256 } from "./tokenHash";
 
 const DEFAULT_FIND_LIMIT = 20;
@@ -62,27 +64,45 @@ async function noteAt(ctx: Reader, id: string): Promise<Doc<"notes">> {
   return note;
 }
 
-export const findNotesArgs = { query: v.string(), limit: v.optional(v.number()) };
+export const findNotesArgs = {
+  query: v.optional(v.string()),
+  tag: v.optional(v.string()),
+  limit: v.optional(v.number()),
+};
 
-/** 노트 whose title matches first, then those whose body does, each by relevance. */
+/** A 태그 as an agent writes it: with its `#` or without. */
+const tagName = (written: string) => written.trim().replace(/^#/, "").normalize("NFC");
+
+/**
+ * 노트 whose title matches first, then those whose body does, each by relevance.
+ * With a `tag` only those with it or one under it; with nothing else, all of
+ * them, latest edit first.
+ */
 export const find_notes = agentQuery({
   scope: "notes",
   args: findNotesArgs,
   handler: async (ctx, args) => {
-    const query = args.query.trim();
-    if (query === "") throw new Error("query is empty: give words of the note's title or text");
+    const query = args.query?.trim() ?? "";
+    const tag = tagName(args.tag ?? "");
+    if (query === "" && tag === "") throw new Error("query is empty: give words of the note's title or text, or a tag");
     const limit = Math.min(Math.max(Math.floor(args.limit ?? DEFAULT_FIND_LIMIT), 1), SEARCH_LIMIT);
+    if (query === "") {
+      const tagged = (await notesWithin(ctx, tag)).slice(0, limit);
+      return { notes: await Promise.all(tagged.map(async (note) => ({ ...(await summary(ctx, note)), excerpt: null }))) };
+    }
+    // The search cannot filter by 태그, so what it finds is filtered here: look at as many as it may give.
+    const found = tag === "" ? limit : SEARCH_LIMIT;
     const [byTitle, byBody] = await Promise.all([
       ctx.db
         .query("notes")
         .withSearchIndex("search_titles", (q) =>
           q.search("title", query).eq("userId", ctx.owner._id).eq("deletedAt", undefined),
         )
-        .take(limit),
+        .take(found),
       ctx.db
         .query("noteBodies")
         .withSearchIndex("search_text", (q) => q.search("text", query).eq("userId", ctx.owner._id).eq("deletedAt", undefined))
-        .take(limit),
+        .take(found),
     ]);
     const matched = new Map(byBody.map((body) => [body.noteId, excerpt(body.text, searchTerms(query))]));
     const ids = [...new Set([...byTitle.map((note) => note._id), ...matched.keys()])];
@@ -90,10 +110,26 @@ export const find_notes = agentQuery({
     return {
       notes: await Promise.all(
         notes
+          .filter((note) => tag === "" || note.tags.some((had) => isWithin(had, tag)))
           .slice(0, limit)
           .map(async (note) => ({ ...(await summary(ctx, note)), excerpt: matched.get(note._id) ?? null })),
       ),
     };
+  },
+});
+
+/** Every 태그 the 소유자's 노트 have, by name, with how many have it or one under it. */
+export const list_tags = agentQuery({
+  scope: "notes",
+  args: {},
+  handler: async (ctx) => {
+    const { notes, cut } = await taggedNotes(ctx);
+    const counts = new Map<string, number>();
+    for (const { tags } of notes) {
+      for (const tag of withAbove(tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+    const tags = [...counts].map(([tag, count]) => ({ tag, notes: count }));
+    return { tags: tags.sort((a, b) => (a.tag < b.tag ? -1 : 1)), cut };
   },
 });
 

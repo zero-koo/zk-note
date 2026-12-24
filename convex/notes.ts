@@ -48,6 +48,7 @@ import {
   searchText,
   withDropped,
 } from "./noteDoc";
+import { docTags, retagged, type Retag } from "./tagText";
 
 /** `findOwned` for a 노트, answering `null` for one in the 휴지통 too. */
 export async function findLiveNote(ctx: Reader, noteId: string): Promise<Doc<"notes"> | null> {
@@ -98,9 +99,10 @@ export const create = ownerMutation({
     folderId: v.optional(v.id("folders")),
     tags: v.optional(v.array(v.string())),
   },
-  handler: async (ctx, args) => {
-    await getOwnedIfPresent(ctx, "folders", args.folderId);
-    return await createNote(ctx, args);
+  // `tags` is taken and left unread: a 노트 has the 태그 in its body (ADR-0036).
+  handler: async (ctx, { title, folderId }) => {
+    await getOwnedIfPresent(ctx, "folders", folderId);
+    return await createNote(ctx, { title, folderId });
   },
 });
 
@@ -118,13 +120,13 @@ export const applyCreate = ownerMutation({
 /** `create` for the app and for an agent, which names its request in `saveKey` (ADR-0030). The caller has checked that `folderId` is the 소유자's. */
 export async function createNote(
   ctx: OwnerMutationCtx,
-  { title, folderId, tags = [], saveKey }: { title: string; folderId?: Id<"folders">; tags?: string[]; saveKey?: string },
+  { title, folderId, saveKey }: { title: string; folderId?: Id<"folders">; saveKey?: string },
 ): Promise<Id<"notes">> {
   const noteId = await ctx.db.insert("notes", {
     userId: ctx.owner._id,
     title,
     folderId,
-    tags,
+    tags: [],
     linkedNoteIds: [],
     isDailyNote: false,
     saveKey,
@@ -145,7 +147,7 @@ export async function insertEmptyBody(ctx: OwnerMutationCtx, noteId: Id<"notes">
   });
 }
 
-/** Update a 노트's title, 폴더 or tags. Bumps updatedAt. The body goes through `saveBody` or `applyBody`. */
+/** Update a 노트's title or 폴더. Bumps updatedAt. `tags` is left unread, as in `create`. The body goes through `saveBody` or `applyBody`. */
 // `isDailyNote` and `dailyNoteDate` are intentionally NOT updatable here —
 // daily-note identity is immutable after creation (CONTEXT.md).
 export const update = ownerMutation({
@@ -162,7 +164,6 @@ export const update = ownerMutation({
     const patch: Partial<Doc<"notes">> = { updatedAt: Date.now() };
     if (args.title !== undefined) patch.title = args.title;
     if (args.folderId !== undefined) patch.folderId = args.folderId;
-    if (args.tags !== undefined) patch.tags = args.tags;
     await ctx.db.patch(note._id, patch);
   },
 });
@@ -213,9 +214,13 @@ const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
  * A 노트 in the 휴지통 takes no document, whatever its base. Written there it
  * would be purged with the 노트, unseen (ADR-0029).
  *
+ * A save made on the version before a rename of 태그 is not stale (ADR-0036):
+ * it is put under the rename, which stays a version of its own. The answer is
+ * the version before that one, so the editor takes in the renamed text next.
+ *
  * The search text, `linkedNoteIds`, the `noteLinks` rows behind
- * backlinks, the `noteTaskRefs` rows and the `attachmentRefs` rows are
- * derived here from the document.
+ * backlinks, the 태그 with their `noteTags` rows, the `noteTaskRefs` rows and
+ * the `attachmentRefs` rows are derived here from the document.
  * Links to anything that is not one of the 소유자's 노트 are left out.
  */
 export const saveBody = ownerMutation({
@@ -240,15 +245,19 @@ export async function saveOver(
   { baseVersion, doc: sent, saveKey, writer }: { baseVersion: number; doc: string; saveKey: string; writer: "app" | "agent" },
 ): Promise<{ status: "saved"; version: number } | { status: "conflict"; version: number; copyId: Id<"notes"> }> {
   const body = await bodyOf(ctx, note._id);
-  const doc = writer === "app" ? JSON.stringify(withDropped(parseDoc(sent), parseDoc(body.doc))) : sent;
   const current = body.version;
-  if (baseVersion === current && note.deletedAt === undefined) {
-    return { status: "saved", version: await writeBody(ctx, note._id, body, doc, saveKey) };
+  const since = (body.retags ?? []).filter(({ version }) => version > baseVersion);
+  const doc =
+    writer === "app" ? JSON.stringify(withDropped(since.reduce(retagged, parseDoc(sent)), parseDoc(body.doc))) : sent;
+  // Nothing but the renames came after the version this was made on.
+  const isCurrent = current - baseVersion === since.length;
+  if (isCurrent && note.deletedAt === undefined) {
+    return { status: "saved", version: await writeBody(ctx, note._id, body, doc, saveKey, since) };
   }
-  if (body.doc === doc) return { status: "saved", version: current };
-  const { title, tags } = note;
+  if (body.doc === doc) return { status: "saved", version: current - since.length };
+  const { title } = note;
   const folderId = await folderStillThere(ctx, note);
-  const copyId = await saveConflictCopy(ctx, { title, folderId, tags, doc, saveKey });
+  const copyId = await saveConflictCopy(ctx, { title, folderId, doc, saveKey });
   return { status: "conflict", version: current, copyId };
 }
 
@@ -271,7 +280,7 @@ export const applyBody = ownerMutation({
     await applyOnce(ctx, key, async (): Promise<BodyResult> => {
       const note = await findOwned(ctx, "notes", noteId);
       if (note === null) {
-        const copyId = await saveConflictCopy(ctx, { title, tags: [], doc, saveKey });
+        const copyId = await saveConflictCopy(ctx, { title, doc, saveKey });
         return { status: "copied", copyId, isNoteGone: true };
       }
       const saved = await saveOver(ctx, note, { baseVersion, doc, saveKey, writer: "app" });
@@ -310,9 +319,9 @@ export const applyTitle = ownerMutation({
  */
 export async function saveConflictCopy(
   ctx: OwnerMutationCtx,
-  copyOf: { title: string; folderId?: Id<"folders">; tags: string[]; doc: string; saveKey: string },
+  copyOf: { title: string; folderId?: Id<"folders">; doc: string; saveKey: string },
 ): Promise<Id<"notes">> {
-  const { title, folderId, tags, doc, saveKey } = copyOf;
+  const { title, folderId, doc, saveKey } = copyOf;
   const last = await ctx.db
     .query("notes")
     .withIndex("by_save_key", (q) => q.eq("userId", ctx.owner._id).eq("saveKey", saveKey))
@@ -326,7 +335,7 @@ export async function saveConflictCopy(
       userId: ctx.owner._id,
       title: title + CONFLICT_COPY_SUFFIX,
       folderId,
-      tags,
+      tags: [],
       linkedNoteIds: [],
       isDailyNote: false,
       saveKey,
@@ -338,7 +347,8 @@ export async function saveConflictCopy(
 
 /**
  * Write `doc` as the body of `noteId` at the version after `body`'s, with
- * what is derived from it. Returns the new version.
+ * what is derived from it. Returns that version. The renames of 태그 in
+ * `over`, which `doc` has already been through, count as the versions after it.
  */
 async function writeBody(
   ctx: OwnerMutationCtx,
@@ -346,6 +356,7 @@ async function writeBody(
   body: Doc<"noteBodies"> | null,
   doc: string,
   saveKey: string,
+  over: Retag[] = [],
 ): Promise<number> {
   const size = docBytes(doc);
   if (size > BODY_MAX_BYTES) throw new Error("Note body is too large");
@@ -353,17 +364,61 @@ async function writeBody(
   const text = searchText(parsed, size);
 
   const linked = await indexLinks(ctx, noteId, parsed);
+  const tags = await indexTags(ctx, noteId, parsed);
   await indexTaskRefs(ctx, noteId, parsed);
   await indexAttachmentRefs(ctx, noteId, parsed);
 
-  const version = (body?.version ?? 0) + 1;
-  if (body === null) {
-    await ctx.db.insert("noteBodies", { userId: ctx.owner._id, noteId, doc, version, text, saveKey });
-  } else {
-    await ctx.db.patch(body._id, { doc, version, text, saveKey });
+  const saved = (body?.version ?? 0) + 1;
+  const retags = over.map(({ from, to }, i) => ({ version: saved + 1 + i, from, to }));
+  const next = { doc, version: saved + retags.length, text, saveKey, retags: retags.length > 0 ? retags : undefined };
+  if (body === null) await ctx.db.insert("noteBodies", { userId: ctx.owner._id, noteId, ...next });
+  else await ctx.db.patch(body._id, next);
+  await ctx.db.patch(noteId, { linkedNoteIds: linked, tags, updatedAt: Date.now() });
+  return saved;
+}
+
+/** How many renames in a row a save may have missed. One that missed more goes into a 충돌 사본. */
+const RETAGS_KEPT = 50;
+
+/**
+ * Rename a 태그 in a 노트's body, in the 휴지통 or not, as a version of its own.
+ * It is no edit of the 노트, so `updatedAt` stays. A body so full that the
+ * longer name does not fit keeps its text. Returns the size of the body read.
+ */
+export async function retagNote(ctx: OwnerMutationCtx, noteId: Id<"notes">, retag: Retag): Promise<number> {
+  const body = await bodyOf(ctx, noteId);
+  const bytes = docBytes(body.doc);
+  const parsed = parseDoc(body.doc);
+  const next = retagged(parsed, retag);
+  if (next === parsed) return bytes;
+  const doc = JSON.stringify(next);
+  const size = docBytes(doc);
+  if (size > BODY_MAX_BYTES) return bytes;
+  const version = body.version + 1;
+  const retags = [...(body.retags ?? []), { version, ...retag }].slice(-RETAGS_KEPT);
+  await ctx.db.patch(body._id, { doc, version, text: searchText(next, size), retags });
+  await ctx.db.patch(noteId, { tags: await indexTags(ctx, noteId, next) });
+  return bytes;
+}
+
+/** Match the `noteTags` rows of `noteId` to the 태그 in `doc`, which it returns. */
+export async function indexTags(
+  ctx: Pick<OwnerMutationCtx, "db" | "owner">,
+  noteId: Id<"notes">,
+  doc: DocNode,
+): Promise<string[]> {
+  const tags = docTags(doc);
+  const wanted = new Set(tags);
+  // Bounded by `NOTE_TAG_LIMIT`.
+  const rows = await ctx.db
+    .query("noteTags")
+    .withIndex("by_note", (q) => q.eq("noteId", noteId))
+    .collect();
+  for (const row of rows) {
+    if (!wanted.delete(row.tag)) await ctx.db.delete(row._id);
   }
-  await ctx.db.patch(noteId, { linkedNoteIds: linked, updatedAt: Date.now() });
-  return version;
+  for (const tag of wanted) await ctx.db.insert("noteTags", { userId: ctx.owner._id, noteId, tag });
+  return tags;
 }
 
 /**
@@ -568,6 +623,9 @@ export async function deleteNote(
   }
   for await (const ref of ctx.db.query("noteTaskRefs").withIndex("by_note", (q) => q.eq("noteId", noteId))) {
     await ctx.db.delete(ref._id);
+  }
+  for await (const row of ctx.db.query("noteTags").withIndex("by_note", (q) => q.eq("noteId", noteId))) {
+    await ctx.db.delete(row._id);
   }
   await dropAttachmentRefs(ctx, noteId);
   await ctx.scheduler.runAfter(0, internal.crons.dropAgentEdits, { noteId });

@@ -107,9 +107,9 @@ export async function undoEdit(
   const latest = await editMaking(ctx, note, version);
   const isOwnersSince = latest === null || latest.runBaseVersion >= edit;
   if (version === body.version && isOwnersSince) {
-    const { title, folderId, tags } = note;
+    const { title, folderId } = note;
     const saveKey = `agent-undo-${undone._id}`;
-    return { restored: false, copy: await saveConflictCopy(ctx, { title, folderId, tags, doc: undone.doc, saveKey }) };
+    return { restored: false, copy: await saveConflictCopy(ctx, { title, folderId, doc: undone.doc, saveKey }) };
   }
   const applied = await editAsAgent(ctx, note, { version, request: { undo: edit } }, async () => parseDoc(undone.doc));
   return { restored: true, ...applied };

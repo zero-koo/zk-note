@@ -65,6 +65,7 @@ export default defineSchema({
     userId: v.id("users"),
     title: v.string(),
     folderId: v.optional(v.id("folders")),
+    // The 태그 in the body, derived from it on every save (ADR-0036).
     tags: v.array(v.string()),
     // The 소유자's 노트 the body links to, derived from the body on every
     // save. Used for backlinks.
@@ -112,6 +113,9 @@ export default defineSchema({
     // The `saveKey` of the save that wrote `doc`. A 충돌 사본 written by
     // any other key has been edited since, and is not written over.
     saveKey: v.optional(v.string()),
+    // The renames of 태그 that made the latest versions, oldest first (ADR-0036).
+    // A save made on the version before them is put under them, not refused.
+    retags: v.optional(v.array(v.object({ version: v.number(), from: v.string(), to: v.union(v.string(), v.null()) }))),
     // The 노트's own `deletedAt`, written with it, for the search to filter by.
     deletedAt: v.optional(v.number()),
   })
@@ -171,6 +175,17 @@ export default defineSchema({
   })
     .index("by_note", ["noteId"])
     .index("by_task", ["taskId"]),
+
+  // One per pair of 노트 and 태그 in its body, matched to the body on every
+  // save like `noteLinks` (ADR-0036). By name, so a 태그 and those under it
+  // are one stretch of `by_tag`.
+  noteTags: defineTable({
+    userId: v.id("users"),
+    noteId: v.id("notes"),
+    tag: v.string(),
+  })
+    .index("by_note", ["noteId"])
+    .index("by_tag", ["userId", "tag"]),
 
   // One per pair of body and 첨부 it shows, matched to the body on every
   // save like `noteTaskRefs`. A body is a 노트's or a 태스크's detail, so
