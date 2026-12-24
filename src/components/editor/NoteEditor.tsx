@@ -45,6 +45,7 @@ import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
 import { parseDoc, withDropped, type DocNode } from "../../../convex/noteDoc";
 import { fromStored } from "~/lib/editor/tones";
+import { isDate } from "../calendar/month";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { AttachmentView } from "./AttachmentView";
 import { EditorBody, useIsFilled, useUnlockOnce } from "./EditorBody";
@@ -384,7 +385,8 @@ function LoadedNoteEditor({
     () => ({
       titles: new Map((targets ?? []).map((t) => [t.noteId, t.title])),
       matches: new Map((matches ?? []).map((m) => [m.title, m.noteId])),
-      isDaily: (noteId) => dayIds.has(idOf(noteId)),
+      // The list holds the newest days only. An older one is told by its name, which is its date.
+      isDaily: (noteId, name) => dayIds.has(idOf(noteId)) || isDate(name),
       open: (id) => onOpenNote(id as Id<"notes">),
     }),
     [targets, matches, dayIds, idOf, onOpenNote],

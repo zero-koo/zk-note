@@ -15,8 +15,8 @@ export interface NoteLinks {
   titles: ReadonlyMap<string, string | null>;
   /** Id-less link name → the one 노트 with exactly that title, or null. Absent = not looked up yet. */
   matches: ReadonlyMap<string, string | null>;
-  /** Whether it is a 데일리 노트. */
-  isDaily: (noteId: string) => boolean;
+  /** Whether the 노트, now called `name`, is a 데일리 노트. */
+  isDaily: (noteId: string, name: string) => boolean;
   open: (noteId: string) => void;
 }
 
@@ -88,7 +88,7 @@ export function WikiLinkView({ node, updateAttributes }: ReactNodeViewProps): Re
         links.open(target);
       }}
     >
-      <Icon name={target && links.isDaily(target) ? "calendar" : LINK_ICON[state]} strokeWidth={2} />
+      <Icon name={target && links.isDaily(target, shown) ? "calendar" : LINK_ICON[state]} strokeWidth={2} />
       {shown}
     </NodeViewWrapper>
   );

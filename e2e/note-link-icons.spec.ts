@@ -32,17 +32,33 @@ test("노트, 데일리 노트, 없는 노트, 깨진 링크의 아이콘이 다
   await openWith(page, (links) => links.map((link) => line(link)));
   const icons = wikiLinks(page).locator("svg");
   await expect(icons).toHaveCount(4);
-  await expect.poll(async () => new Set(await icons.evaluateAll((all) => all.map((icon) => icon.innerHTML))).size).toBe(4);
+  const drawing = (icon: Locator) => icon.evaluate((svg) => svg.innerHTML);
+  const inSidebar = (name: string | RegExp) =>
+    page
+      .locator("li", { has: page.getByRole("link", { name }) })
+      .last()
+      .locator("svg")
+      .first();
+  await expect(icons.nth(1)).toHaveJSProperty("innerHTML", await drawing(inSidebar(/12월 24일/)));
+  await expect(icons.nth(0)).toHaveJSProperty("innerHTML", await drawing(inSidebar("여행 계획")));
+  await expect(icons.nth(2).locator("[stroke-dasharray]")).toHaveCount(1);
+  expect(new Set(await Promise.all((await icons.all()).map(drawing))).size).toBe(4);
   for (const icon of await icons.all()) await expect(icon).toHaveAttribute("aria-hidden", "true");
 });
 
-test("제목과 표와 문단의 줄 높이가 그대로고, 줄 끝에서 아이콘과 이름이 떨어지지 않는다", async ({ page }) => {
+test("제목, 문단, 태스크 상세, 표의 줄 높이가 그대로고, 줄 끝에서 아이콘과 이름이 떨어지지 않는다", async ({ page }) => {
   const cell = (...content: object[]) => ({ type: "tableCell", content: [line(...content)] });
+  const makeTask = () => ask(page, "mutation", "tasks:create", { title: "할 일" });
+  const tasks = [await makeTask(), await makeTask()];
   await openWith(page, ([plain]) => [
     { type: "heading", attrs: { level: 2 }, content: [text("글")] },
     { type: "heading", attrs: { level: 2 }, content: [plain] },
     line(text("글")),
     line(plain),
+    ...[text("글"), plain].map((content, i) => ({
+      type: "taskList",
+      content: [{ type: "taskItem", attrs: { taskId: tasks[i] }, content: [line(text("할 일")), line(content)] }],
+    })),
     {
       type: "table",
       content: [
@@ -58,6 +74,10 @@ test("제목과 표와 문단의 줄 높이가 그대로고, 줄 끝에서 아�
   expect(await height(root.locator(":scope > p").nth(1))).toBe(await height(root.locator(":scope > p").nth(0)));
   expect(await height(root.locator("tr").nth(2))).toBe(await height(root.locator("tr").nth(1)));
 
+  const details = root.locator("li[data-task-id] p", { hasNotText: "할 일" });
+  await expect(details).toHaveCount(2);
+  expect(await height(details.nth(1))).toBe(await height(details.nth(0)));
+
   await page.setViewportSize({ width: 390, height: 844 });
   const gaps = await wikiLinks(page).evaluateAll((links) =>
     links.map((link) => {
@@ -69,7 +89,7 @@ test("제목과 표와 문단의 줄 높이가 그대로고, 줄 끝에서 아�
       return { across: first.left - icon.right, down: Math.abs((first.top + first.bottom - icon.top - icon.bottom) / 2) };
     }),
   );
-  expect(gaps).toHaveLength(33);
+  expect(gaps).toHaveLength(34);
   for (const { across, down } of gaps) {
     expect(across).toBeGreaterThan(0);
     expect(across).toBeLessThan(8);
