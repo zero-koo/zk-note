@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { forgetKept } from "./device-cache";
 import { expect, test } from "./fixtures";
-import { announced, opacities, shifts, untilLoaded, watchLoading } from "./layout-shift";
+import { announced, opacities, shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
 import { ask, body, openNewNote, saveElsewhere } from "./notes";
 import { signIn } from "./sign-in";
 
@@ -31,6 +31,8 @@ async function fill(page: Page) {
   for (let day = 1; day <= 6; day++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
   const today = await page.evaluate(() => new Date().toLocaleDateString("sv"));
   const projectId = await create("projects", { name: "결제 이전" });
+  // With that one, as many as the sidebar keeps room for.
+  for (const name of ["이사", "여행"]) await create("projects", { name });
   const note = await create("notes", { title: "회의록" });
   const taskId = await create("tasks", {
     title: "계약서 검토",
@@ -93,7 +95,8 @@ for (const [name, viewport] of [
       network.holdAnswersOnceAsked(query);
       await page.goto(path);
       await expect.poll(() => network.isHoldingAnswers).toBe(true);
-      await expect.poll(async () => Math.min(...(await opacities(page))), path).toBeGreaterThan(0.4);
+      await untilWaitShows(page, path);
+      await expect.poll(() => announced(page), path).toContain("불러오는 중");
       const place = withRows.includes(path) ? await firstRow.boundingBox() : null;
       network.releaseAnswers();
       await expect(content).toBeVisible();
@@ -151,26 +154,26 @@ test("오래 기다리던 화면에서 옮기면, 새 화면의 기다림은 처
   await forgetKept(page);
   network.holdAnswersOnceAsked("projects:overview");
   await page.goto("/projects");
-  await expect.poll(async () => Math.min(...(await opacities(page)))).toBeGreaterThan(0.4);
+  // Until the screen asks, what shows is the spinner of the app opening.
+  await expect.poll(() => network.isHoldingAnswers).toBe(true);
+  await untilWaitShows(page);
 
-  const firstSeen = page.evaluate(
+  const shownAfterClick = page.evaluate(
     () =>
       new Promise<number>((resolve) => {
         const before = document.querySelector("main [data-loading]");
-        let since: number | undefined;
+        let clickedAt = Infinity;
+        addEventListener("click", () => (clickedAt = performance.now()), { capture: true, once: true });
         const look = (now: number) => {
           const place = document.querySelector("main [data-loading]");
-          if (place && place !== before) {
-            since ??= now;
-            if (Number(getComputedStyle(place).opacity) > 0) return resolve(now - since);
-          }
+          if (place && place !== before && Number(getComputedStyle(place).opacity) > 0) return resolve(now - clickedAt);
           requestAnimationFrame(look);
         };
         requestAnimationFrame(look);
       }),
   );
   await page.getByRole("link", { name: "태스크", exact: true }).click();
-  expect(await firstSeen).toBeGreaterThan(100);
+  expect(await shownAfterClick).toBeGreaterThan(150);
   network.releaseAnswers();
 });
 
@@ -188,7 +191,7 @@ test("움직임 줄이기를 켜면 기다리는 표시가 움직이지 않는�
     network.holdAnswersOnceAsked("projects:overview");
     await page.goto("/projects");
     await expect.poll(() => network.isHoldingAnswers).toBe(true);
-    await expect.poll(async () => Math.min(...(await opacities(page)))).toBeGreaterThan(0.4);
+    await untilWaitShows(page);
   };
   await open();
   expect(await moving()).toContain("loading-breathe");

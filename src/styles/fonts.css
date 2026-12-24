@@ -1,6 +1,6 @@
 /*
- * The fonts to choose from in 설정, besides Pretendard and the device's own (src/lib/appearance.ts). A file is asked for
- * only when a character on screen needs it. Each font is in two files: what is common, and the rest of 한글.
+ * The fonts to choose from in 설정, besides those always there (src/lib/appearance.ts). A file is asked for only when a
+ * character on screen needs it. A font for text is in two files: what is common, and the rest of 한글.
  */
 @font-face {
   font-family: "Gowun Dodum";
@@ -26,6 +26,22 @@
   font-display: swap;
   unicode-range: U+AC00-D7A3;
 }
+@font-face {
+  font-family: "ZK Pen";
+  src: url("../fonts/pen-common.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "ZK Pen Rest";
+  src: url("../fonts/pen-rest.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+AC00-D7A3;
+}
+@font-face {
+  font-family: "D2Coding";
+  src: url("../fonts/d2coding-whole.woff2") format("woff2");
+  font-display: swap;
+}
 
 /* Only the characters of the sample in 설정. Not inlined: the desktop app's CSP refuses a font in a data: URL. */
 @font-face {
@@ -35,6 +51,14 @@
 @font-face {
   font-family: "Noto Serif KR Preview";
   src: url("../fonts/noto-serif-kr-preview.woff2?no-inline") format("woff2");
+}
+@font-face {
+  font-family: "ZK Pen Preview";
+  src: url("../fonts/pen-preview.woff2?no-inline") format("woff2");
+}
+@font-face {
+  font-family: "D2Coding Preview";
+  src: url("../fonts/d2coding-preview.woff2?no-inline") format("woff2");
 }
 
 /* For as long as `APPLY_APPEARANCE` waits. Not `visibility`, under which the editor could not take the cursor. */

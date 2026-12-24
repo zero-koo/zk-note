@@ -42,9 +42,11 @@ try {
     await page.screenshot({ path, omitBackground: true });
   };
 
-  // 탭은 아이콘을 16px 로 그린다.
-  writeFileSync(join(web, "favicon.svg"), `${await showIcon(100, { mark: "mark-small" })}\n`);
-  await png(join(web, "favicon-32.png"), 32);
+  const svg = async (path, mark) => writeFileSync(path, `${await showIcon(100, { mark })}\n`);
+
+  await svg(join(root, "src/components/layout/logo.svg"), "mark");
+  await svg(join(web, "favicon.svg"), "mark-favicon");
+  await png(join(web, "favicon-32.png"), 32, { mark: "mark-favicon" });
   await png(join(web, "icon-192.png"), 192);
   await png(join(web, "icon-512.png"), 512);
   await png(join(web, "icon-maskable-512.png"), 512, { square: true });
@@ -77,7 +79,9 @@ try {
   copyFileSync(join(iconset, "icon_128x128@2x.png"), join(desktop, "128x128@2x.png"));
 
   // Windows 용은 여백이 없다. 여섯 크기를 한 그림에서 만들고 대부분 작아서 작은 크기용을 준다.
-  execFileSync("pnpm", ["tauri", "icon", join(web, "favicon.svg"), "-o", temp], { cwd: root, stdio: "pipe" });
+  const windows = join(temp, "windows.svg");
+  await svg(windows, "mark-small");
+  execFileSync("pnpm", ["tauri", "icon", windows, "-o", temp], { cwd: root, stdio: "pipe" });
   copyFileSync(join(temp, "icon.ico"), join(desktop, "icon.ico"));
 } finally {
   await browser.close();

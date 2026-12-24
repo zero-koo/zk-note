@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
 import { noteName } from "~/components/notes/note-name";
+import { ProjectIcon } from "~/components/projects/ProjectIcon";
 import { dayTitle } from "~/components/sidebar/day-label";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useNewIds } from "../drafts/new-ids";
@@ -19,8 +20,8 @@ import { FOCUS_RING, ICON_BUTTON } from "./ui";
 
 /** `to` is the 태스크, 프로젝트 or 대화 list or the 휴지통 the screen belongs to. The 폴더 of a 노트 is only named. */
 type Parent = { name: string; to?: "/tasks" | "/projects" | "/chat" | "/notes/trash" };
-/** `current` is "" only until it is known. */
-type Crumbs = { parent?: Parent; current: string };
+/** `icon` is the dot of a 프로젝트. `current` is "" only until it is known. */
+type Crumbs = { parent?: Parent; icon?: ReactElement; current: string };
 
 const TASKS: Parent = { name: "태스크", to: "/tasks" };
 const PROJECTS: Parent = { name: "프로젝트", to: "/projects" };
@@ -76,6 +77,7 @@ export function BreadcrumbBar({
             <span aria-hidden="true">/</span>
           </>
         )}
+        {crumbs.icon && <span className="-mr-[2px] self-center">{crumbs.icon}</span>}
         <b aria-current="page" className="truncate font-semibold text-foreground">
           {crumbs.current}
         </b>
@@ -131,9 +133,12 @@ export function MobileBreadcrumbBar({
   return (
     <header className="flex min-h-[48px] shrink-0 items-center gap-[8px] border-b py-[4px] pr-[8px] pl-[20px]">
       <div className="flex min-w-0 flex-1 flex-col leading-[1.4]">
-        <b aria-current="page" className="min-h-[1.4em] truncate text-[13px] font-semibold">
-          {crumbs.current}
-        </b>
+        <div className="flex min-w-0 items-center gap-[4px]">
+          {crumbs.icon}
+          <b aria-current="page" className="min-h-[1.4em] truncate text-[13px] font-semibold">
+            {crumbs.current}
+          </b>
+        </div>
         <span
           ref={saveStateRef}
           className={cn("min-h-[1.4em] text-[12px] break-keep text-subtle", !showsNote(screen) && "empty:hidden")}
@@ -196,9 +201,15 @@ function useCrumbs(screen: Screen): Crumbs {
     }
     case "projects":
       return { current: "프로젝트" };
-    case "project":
+    case "project": {
       if (projects === undefined) return { parent: PROJECTS, current: "" };
-      return { parent: PROJECTS, current: projects.find((p) => p._id === screen.projectId)?.name ?? MISSING };
+      const project = projects.find((p) => p._id === screen.projectId);
+      return {
+        parent: PROJECTS,
+        icon: project && <ProjectIcon color={project.color} size={12} />,
+        current: project?.name ?? MISSING,
+      };
+    }
     case "calendar":
       return { current: "캘린더" };
     case "chats":

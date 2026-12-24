@@ -55,6 +55,8 @@ export function TaskList(): ReactElement {
 
   const { total, remaining } = countTasks(tasks ?? []);
   const cut = cutShort(tasks ?? []);
+  // A row names its 프로젝트 before its other marks, which it would push aside.
+  const isWaiting = tasks === undefined || (projects === undefined && !isOffline);
   const header = (
     <header className="mb-[24px]">
       <div className="flex items-center justify-between gap-[12px]">
@@ -68,10 +70,9 @@ export function TaskList(): ReactElement {
           {trashed !== undefined && trashed.length > 0 && <Count n={trashed.length} />}
         </Link>
       </div>
-      {tasks !== undefined && (
-        <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 태스크가 모두 여기 모인다</p>
-      )}
-      {cut.open && (
+      {/* While waiting, the placeholder below keeps the place of this line. */}
+      {!isWaiting && <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 태스크가 모두 여기 모인다</p>}
+      {!isWaiting && cut.open && (
         <p role="status" className="mt-[6px] text-[13px] text-muted">
           열린 태스크는 {OPEN_TASK_LIMIT.toLocaleString("ko-KR")}개까지만 보입니다. 남은 개수와 막힘, 시작 가능도 보이는
           것만으로 정합니다.
@@ -80,8 +81,7 @@ export function TaskList(): ReactElement {
     </header>
   );
 
-  // A row names its 프로젝트 before its other marks, which it would push aside.
-  if (tasks === undefined || (projects === undefined && !isOffline)) {
+  if (isWaiting) {
     return (
       <>
         {header}
@@ -150,7 +150,7 @@ export function TaskList(): ReactElement {
               onChange={(note) => setFilters((f) => ({ ...f, note }))}
             />
             <FilterChip
-              icon="hash"
+              icon="layers"
               name="프로젝트"
               value={filters.project}
               options={[...projectOptions, { value: "none" as const, label: "프로젝트 없음" }]}

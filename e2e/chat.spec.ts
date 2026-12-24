@@ -5,7 +5,7 @@ import { allowChat, chatInput, chatLink, say } from "./chats";
 import { forgetKept, kept, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { expectNoFaults } from "./layout";
-import { opacities, shifts, untilLoaded, watchLoading } from "./layout-shift";
+import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
 import { localStack, setVariables } from "./local-stack";
 import { ask } from "./notes";
 import { signIn } from "./sign-in";
@@ -157,6 +157,8 @@ test("처음 여는 사이드바와 대화는 자리를 보이다가 튀지 않�
   await signIn(page, user);
   await allowChat(page);
   for (let day = 1; day <= 6; day++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
+  // As many as the sidebar keeps room for.
+  for (const name of ["이사", "여행", "결제 이전"]) await ask(page, "mutation", "projects:create", { name });
   await chatLink(page).click();
   await say(page, "배포해 줘");
   const chat = new URL(page.url()).pathname;
@@ -169,7 +171,7 @@ test("처음 여는 사이드바와 대화는 자리를 보이다가 튀지 않�
     network.holdAnswersOnceAsked(query);
     await page.goto(path);
     await expect.poll(() => network.isHoldingAnswers).toBe(true);
-    await expect.poll(async () => Math.min(...(await opacities(page))), path).toBeGreaterThan(0.4);
+    await untilWaitShows(page, path);
     network.releaseAnswers();
     await expect(page.getByRole("main").getByText("배포해 줘").first()).toBeVisible();
     await untilLoaded(page);

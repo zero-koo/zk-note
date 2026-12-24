@@ -1,7 +1,6 @@
-/** The # of a 프로젝트 in the color it was given (DESIGN.md 「프로젝트 색」), gray without one. */
+/** The dot of a 프로젝트 in the color it was given (DESIGN.md 「프로젝트 색」), gray without one. */
 import type { ReactElement } from "react";
 import type { ProjectColor } from "../../../convex/projectColors";
-import { Icon } from "../layout/icons";
 
 export const COLOR_LABEL: Record<ProjectColor, string> = {
   red: "빨강",
@@ -25,7 +24,18 @@ const COLOR_CLASS: Record<ProjectColor, string> = {
 };
 
 export function ProjectIcon({ color, size = 14 }: { color: ProjectColor | undefined; size?: 12 | 14 | 20 }): ReactElement {
-  return <Icon name="hash" size={size} className={color === undefined ? "text-subtle" : COLOR_CLASS[color]} />;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 12 12"
+      fill="currentColor"
+      aria-hidden="true"
+      className={`shrink-0 ${color === undefined ? "text-subtle" : COLOR_CLASS[color]}`}
+    >
+      <circle cx="6" cy="6" r="3.5" />
+    </svg>
+  );
 }
 
 /** Which 프로젝트 a 태스크 in a list is in. `className` sets how wide the name may get. */

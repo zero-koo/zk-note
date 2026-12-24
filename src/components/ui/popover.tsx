@@ -1,5 +1,6 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { cn } from "cn";
+import { useFocusOnOpen } from "./focus-on-open";
 import { useBackClosesPopup } from "./use-back-closes";
 
 function Popover(props: PopoverPrimitive.Root.Props) {
@@ -17,6 +18,7 @@ function PopoverContent({
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<PopoverPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset" | "anchor">) {
+  const focusOnOpen = useFocusOnOpen();
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
@@ -29,6 +31,7 @@ function PopoverContent({
       >
         <PopoverPrimitive.Popup
           data-slot="popover-content"
+          {...focusOnOpen}
           className={cn(
             "z-50 flex max-h-(--available-height) w-72 origin-(--transform-origin) flex-col overflow-hidden rounded-lg border border-border-strong bg-surface text-[14px] text-foreground shadow-popover outline-none",
             className,

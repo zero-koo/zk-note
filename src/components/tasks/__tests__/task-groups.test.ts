@@ -9,6 +9,7 @@ import {
   dueLabel,
   groupTasks,
   newTask,
+  openByProject,
   projectRows,
   relationsOf,
   segmentsFor,
@@ -387,5 +388,20 @@ describe("newTask", () => {
       task: { status: "in_review" },
       filters: { project: "none", kind: "none" },
     });
+  });
+});
+
+describe("openByProject", () => {
+  it("counts open 태스크 by 프로젝트, with those that follow it and without those in none", () => {
+    const [home, pay] = ["p-home", "p-pay"] as Id<"projects">[];
+    const counts = openByProject([
+      { status: "draft", projectId: home },
+      { status: "in_review", projectId: home },
+      { status: "todo", followedProjectId: home },
+      { status: "done", projectId: home },
+      { status: "canceled", projectId: pay },
+      { status: "todo" },
+    ]);
+    expect([...counts]).toEqual([[home, 3]]);
   });
 });

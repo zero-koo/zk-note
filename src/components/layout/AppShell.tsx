@@ -19,6 +19,7 @@ import { PrimaryNav } from "~/components/sidebar/PrimaryNav";
 import { Sidebar } from "~/components/sidebar/Sidebar";
 import { BreadcrumbBar, MobileBreadcrumbBar } from "./BreadcrumbBar";
 import { Icon } from "./icons";
+import logo from "./logo.svg?inline";
 import { hasRightPanel, SCREEN_SCROLL_ID, screenOf } from "./screen";
 import { SearchPalette } from "./SearchPalette";
 import { TabBar } from "./TabBar";
@@ -115,22 +116,17 @@ function SidebarContents({ onCollapse }: { onCollapse: () => void }): ReactEleme
   return (
     <>
       <div className="flex h-[48px] shrink-0 items-center gap-[8px] pr-[10px] pl-[16px]">
-        <span
-          aria-hidden="true"
-          className="grid size-[22px] place-items-center rounded-md bg-foreground text-[12px] font-extrabold text-canvas"
-        >
-          Z
-        </span>
+        <img src={logo} alt="" className="size-[22px]" />
         <span className="flex-1 font-bold">ZK-Note</span>
         <button type="button" aria-label="사이드바 접기" title="사이드바 접기" onClick={onCollapse} className={ICON_BUTTON}>
           <Icon name="panelLeft" />
         </button>
       </div>
-      {/* Rows a finger can press are too tall for a tablet on its side to leave the tree any room, so there all of it scrolls. */}
-      <div className="flex min-h-0 flex-1 flex-col pointer-coarse:block pointer-coarse:overflow-y-auto">
+      {/* The tree scrolls in what room is left. Where that is too little, all of it scrolls, as it always does under a finger, whose rows are taller. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pointer-coarse:block">
         <PrimaryNav />
         <DailyNotes />
-        <div className="min-h-0 flex-1">
+        <div className="min-h-[180px] flex-1">
           <Sidebar />
         </div>
       </div>

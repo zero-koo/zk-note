@@ -28,30 +28,35 @@ test("고른 색이 프로젝트가 보이는 곳마다 나오고, 서버에 닿
     ["/tasks", () => main.getByRole("listitem").getByTitle("이사")],
     [`/tasks/${taskId}`, () => main.getByLabel("프로젝트 바꾸기")],
     [`/tasks/${taskId}`, () => main.getByRole("link", { name: "이사" })],
+    ["/tasks", (page) => page.getByRole("list", { name: "프로젝트 바로가기" }).getByRole("link", { name: "이사" })],
+    [`/projects/${projectId}`, (page) => page.getByRole("navigation", { name: "위치" })],
     ["/calendar", () => main.getByRole("button", { name: /오늘.*태스크 1개/ })],
     ["/calendar", (page) => page.getByRole("list", { name: "이날이 기한인 태스크" }).getByTitle("이사")],
   ];
   const expectEverywhere = async (color: string) => {
     for (const [path, place] of places) {
       if (new URL(page.url()).pathname !== path) await page.goto(path);
-      await expect(place(page).locator(`svg:has(path[d^="M4 9h16"])`), path).toHaveCSS("stroke", color);
+      await expect(place(page).locator("svg[fill=currentColor]"), path).toHaveCSS("fill", color);
     }
   };
-  const choose = async (color: string) => {
+  const choose = async (color: string, saved?: string) => {
     await main.getByRole("button", { name: "이사 메뉴" }).click();
     await page.getByRole("menuitem", { name: "색" }).click();
     await page.getByRole("menuitemradio", { name: color }).click();
     await expect(page.getByRole("menu")).toHaveCount(0);
+    // It shows before the server has it, and opening another page would drop it on its way.
+    const colorOnServer = async () => ((await ask(page, "query", "projects:list", {})) as { color?: string }[])[0].color;
+    await expect.poll(colorOnServer).toBe(saved);
   };
 
   await expectEverywhere(GRAY);
 
   await page.goto("/projects");
-  await choose("초록");
+  await choose("초록", "green");
   await expectEverywhere(GREEN);
 
   await page.goto(`/projects/${projectId}`);
-  await choose("분홍");
+  await choose("분홍", "pink");
   await expectEverywhere(PINK);
   // Results are written a moment after they are shown, and the walk above does not wait for that.
   for (const [path, query, text] of [
