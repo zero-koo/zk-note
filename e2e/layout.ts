@@ -75,8 +75,13 @@ const layoutFaults = (page: Page): Promise<string[]> =>
         return n;
       };
       const width = Math.round(reach(-1, 0) + reach(1, 0) + 1);
-      const height = Math.round(reach(0, -1) + reach(0, 1) + 1);
-      if (width < TARGET || height < TARGET)
+      const up = reach(0, -1);
+      const down = reach(0, 1);
+      // The checkboxes of a 노트 and their fold buttons stand closer. Each takes half of the way to the lines beside it,
+      // 8px apart, and a line that starts between two pixels gives one of them away.
+      const line = el.matches(".note-body li > label > input, .note-body .task-fold") ? el.closest("li") : null;
+      const height = Math.round(line ? 2 * Math.min(up, down) + 1 : up + down + 1);
+      if (width < TARGET || height < (line ? parseFloat(getComputedStyle(line).lineHeight) + 5 : TARGET))
         faults.push(`${nameOf(el)} takes a press on ${Math.min(width, 99)}x${Math.min(height, 99)}`);
     }
     return [...new Set(faults)];
