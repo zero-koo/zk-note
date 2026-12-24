@@ -20,6 +20,8 @@ export class Network {
   #queryToHold: string | null = null;
   /** The mutations sent so far, by name. */
   readonly mutations: string[] = [];
+  /** The queries subscribed to so far. */
+  readonly queries: { name: string; args: unknown }[] = [];
   /** How many times the browser has tried to connect to the backend. */
   tries = 0;
   /** How many of them got through. */
@@ -138,6 +140,8 @@ export class Network {
     socket.onMessage((message) => {
       const parsed = JSON.parse(message.toString());
       if (parsed.type === "Mutation") this.mutations.push(parsed.udfPath);
+      for (const { udfPath, args } of parsed.modifications ?? [])
+        if (udfPath !== undefined) this.queries.push({ name: udfPath, args: args[0] });
       if (this.#queryToHold !== null && asks(parsed, this.#queryToHold)) {
         this.#queryToHold = null;
         this.holdAnswers();
