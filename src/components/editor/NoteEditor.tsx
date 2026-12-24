@@ -35,7 +35,7 @@ import type { FunctionReturnType } from "convex/server";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { useConnection, useEditLock } from "~/lib/connection";
+import { useConnection, useTaskEditLock } from "~/lib/connection";
 import { baseAt, type Base } from "~/lib/drafts/outbox";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { holdReload } from "~/lib/reload";
@@ -80,6 +80,7 @@ import { TrashNoteItem } from "../notes/TrashNoteItem";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { NoteMeta } from "./NoteMeta";
 import { TitleQuestion, useNoteTitle } from "./NoteTitle";
+import { NoteExportNotice } from "./NoteExportNotice";
 import { useNoteExport } from "./use-note-export";
 
 interface LinkRefs {
@@ -160,10 +161,9 @@ function LoadedNoteEditor({
   const canCreate = waiting === "none";
   const { isOffline } = useConnection();
   const [hasPressedLocked, setHasPressedLocked] = useState(false);
-  const lock = useEditLock(!canCreate);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const noteExport = useNoteExport();
-  const [exportFailed, setExportFailed] = useState(false);
+  const exportLock = useTaskEditLock(!canCreate);
   const trash = useTrashNote();
   const [trashFailed, setTrashFailed] = useState(false);
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
@@ -359,17 +359,9 @@ function LoadedNoteEditor({
   useEffect(() => () => outbox.flush(note._id), [outbox, note._id]);
 
   /** The 노트 as it stands on screen, edits not saved yet included. */
-  const onExport = async () => {
+  const onExport = () => {
     if (!editor) return;
-    setExportFailed(false);
-    try {
-      await noteExport.run(() => ({
-        title: title.current,
-        doc: editor.getJSON() as DocNode,
-      }));
-    } catch {
-      setExportFailed(true);
-    }
+    void noteExport.run(() => ({ title: title.current, doc: editor.getJSON() as DocNode }));
   };
 
   const moveToTrash = () => {
@@ -409,10 +401,10 @@ function LoadedNoteEditor({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
-                  disabled={!editor || noteExport.exporting}
-                  onClick={() => void onExport()}
-                  // It asks the server for what the ids in the body stand for.
-                  {...lock}
+                  disabled={!editor || noteExport.state.kind === "exporting"}
+                  onClick={onExport}
+                  // Out of the server's reach, it is made from what this device kept.
+                  {...exportLock}
                 >
                   <Icon name="download" size={14} className="text-muted" />
                   마크다운으로 내보내기
@@ -445,11 +437,7 @@ function LoadedNoteEditor({
           {uploadFailed} 을(를) 올리지 못했습니다. 연결을 확인한 뒤 다시 넣어 주세요.
         </p>
       )}
-      {exportFailed && (
-        <p role="alert" className="text-sm text-danger">
-          노트를 내보내지 못했습니다. 연결을 확인한 뒤 다시 해 주세요.
-        </p>
-      )}
+      <NoteExportNotice state={noteExport.state} className="text-sm" />
       {trashFailed && (
         <p role="alert" className="text-sm text-danger">
           노트를 휴지통으로 옮기지 못했습니다. 연결을 확인한 뒤 다시 해 주세요.

@@ -5,9 +5,11 @@
  */
 import { describe, it, expect } from "vitest";
 import { getFunctionName } from "convex/server";
-import { exportNote, fileStem } from "../export-note";
+import { deviceSource, exportNote, fileStem, serverSource } from "../export-note";
 import type { DocNode } from "../../../../convex/noteDoc";
 import { LIST_LIMIT } from "../../../../convex/limits";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Outbox } from "../../drafts/outbox";
 
 interface Backend {
   tasks?: Record<string, { title: string; status: string; detail?: string; deleted?: boolean }>;
@@ -15,8 +17,8 @@ interface Backend {
   files?: Record<string, { fileName: string; mimeType: string; url: string }>;
 }
 
-function client({ tasks = {}, titles = {}, files = {} }: Backend) {
-  return {
+function server({ tasks = {}, titles = {}, files = {} }: Backend) {
+  return serverSource({
     query: async (ref: never, args: { taskIds: string[]; noteIds: string[]; attachmentId: string }) => {
       switch (getFunctionName(ref)) {
         case "tasks:lookup":
@@ -29,7 +31,7 @@ function client({ tasks = {}, titles = {}, files = {} }: Backend) {
           throw new Error(`unexpected query ${getFunctionName(ref)}`);
       }
     },
-  } as never;
+  } as never);
 }
 
 const p = (...content: (string | DocNode)[]): DocNode => ({
@@ -51,7 +53,7 @@ const table = (cell: DocNode): DocNode => ({
 const detail = (...blocks: DocNode[]) => JSON.stringify(blocks);
 
 async function markdown(content: DocNode[], backend: Backend = {}): Promise<string> {
-  return (await exportNote(client(backend), { title: "회의", doc: { type: "doc", content } })).markdown;
+  return (await exportNote(server(backend), { title: "회의", doc: { type: "doc", content } })).markdown;
 }
 
 const FILES: Backend["files"] = {
@@ -61,7 +63,7 @@ const FILES: Backend["files"] = {
 
 describe("exportNote", () => {
   it("names the file after the 노트", async () => {
-    const { fileName } = await exportNote(client({}), { title: "12/22 회의", doc: { type: "doc", content: [p("글")] } });
+    const { fileName } = await exportNote(server({}), { title: "12/22 회의", doc: { type: "doc", content: [p("글")] } });
     expect(fileName).toBe("12 22 회의.md");
   });
 
@@ -175,8 +177,75 @@ describe("exportNote", () => {
   });
 
   it("fails when something cannot be looked up", async () => {
-    const offline = { query: () => Promise.reject(new Error("offline")) } as never;
+    const offline = serverSource({ query: () => Promise.reject(new Error("offline")) } as never);
     await expect(exportNote(offline, { title: "회의", doc: { type: "doc", content: [list(ref("a"))] } })).rejects.toThrow();
+  });
+});
+
+describe("exporting from what the device kept", () => {
+  const NOTE = "note1" as Id<"notes">;
+  const doc = (...content: DocNode[]) => JSON.stringify({ type: "doc", content });
+
+  /** `kept` is by query, the newest answer first, each with what was asked. */
+  function device(
+    kept: Record<string, { args?: object; value: unknown }[]>,
+    { body, title, details = {} }: { body?: string; title?: string; details?: Record<string, string> } = {},
+  ) {
+    const answers = (query: never) => kept[getFunctionName(query)] ?? [];
+    return deviceSource(
+      {
+        get: (query, args) =>
+          answers(query as never).find((answer) => JSON.stringify(answer.args) === JSON.stringify(args))?.value as never,
+        all: (query) => answers(query as never).map(({ value }) => value) as never,
+      },
+      {
+        body: () => (body === undefined ? undefined : ({ doc: body } as ReturnType<Outbox["body"]>)),
+        titles: () => new Map(title === undefined ? [] : [[NOTE, title]]),
+        details: () => new Map(Object.entries(details).map(([id, doc]) => [id, { doc }])) as never,
+      },
+    );
+  }
+  const stored = (...content: DocNode[]) => ({
+    "notes:get": [{ args: { noteId: NOTE, withTrashed: true }, value: { title: "계획" } }],
+    "notes:getBody": [{ args: { noteId: NOTE }, value: { version: 1, doc: doc(...content) } }],
+  });
+  const looked = (...tasks: [string, string, string?][]) => ({
+    value: tasks.map(([taskId, title, detail]) => ({ taskId, task: { title, status: "todo", detail } })),
+  });
+  const exported = async (source: ReturnType<typeof device>) => exportNote(source, await source.note(NOTE));
+
+  it("writes the 노트 whole, by the newest answer that has each 태스크", async () => {
+    const source = device({
+      ...stored(list(ref("a"), ref("b")), file("pdf"), p(link("옛 이름", "n1"), " ", link("모르는 노트", "n2"))),
+      "tasks:lookup": [looked(["a", "새 이름"]), looked(["a", "전 이름"], ["b", "둘째"])],
+      "attachments:get": [{ args: { attachmentId: "pdf" }, value: FILES!.pdf }],
+      "notes:linkTargets": [{ value: [{ noteId: "n1", title: "이름" }] }],
+    });
+    expect(await exported(source)).toEqual({
+      fileName: "계획.md",
+      markdown: "- [ ] 새 이름\n\n- [ ] 둘째\n\n[회의록.pdf](https://files.example/pdf)\n\n[[이름]] [[모르는 노트]]\n",
+    });
+  });
+
+  it("writes the edits not sent yet", async () => {
+    const source = device(
+      { ...stored(p("저장한 글")), "tasks:lookup": [looked(["a", "일", detail(p("옛 상세"))])] },
+      { title: "고친 제목", body: doc(p("고친 글"), list(ref("a"))), details: { a: detail(p("고친 상세")) } },
+    );
+    expect(await exported(source)).toEqual({
+      fileName: "고친 제목.md",
+      markdown: "고친 글\n\n- [ ] 일\n\n  고친 상세\n",
+    });
+  });
+
+  it.each([
+    ["the 노트", {}],
+    ["its body", { "notes:get": stored()["notes:get"] }],
+    ["a 태스크", stored(list(ref("a")))],
+    ["a 태스크 inside another", { ...stored(list(ref("a"))), "tasks:lookup": [looked(["a", "일", detail(list(ref("b")))])] }],
+    ["an 첨부", stored(file("pdf"))],
+  ])("refuses when %s was never seen here", async (_, kept) => {
+    await expect(exported(device(kept))).rejects.toThrow();
   });
 });
 

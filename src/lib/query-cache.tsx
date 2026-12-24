@@ -217,6 +217,25 @@ export function useKeptResults<Q extends Query>(query: Q, on: boolean): Function
   return useMemo(() => kept.map((value) => overlay(getFunctionName(query), value, {})), [kept, start, overlay]);
 }
 
+/** What this device kept, read when asked rather than on render. As everywhere, with the unsent edits in it. */
+export interface KeptResults {
+  get<Q extends Query>(query: Q, args: Q["_args"]): FunctionReturnType<Q> | undefined;
+  /** Whatever `query` was asked with, newest first. */
+  all<Q extends Query>(query: Q): FunctionReturnType<Q>[];
+}
+
+export function useKept(): KeptResults {
+  const device = useContext(QueryCacheContext)?.device;
+  const overlay = useContext(OverlayContext);
+  return useMemo(
+    () => ({
+      get: (query, args) => overlay(getFunctionName(query), device?.get(cacheKey(query, args)), args),
+      all: (query) => (device?.all(cacheKeyStart(query)) ?? []).map((value) => overlay(getFunctionName(query), value, {})),
+    }),
+    [device, overlay],
+  );
+}
+
 /**
  * The exception to the cache: the subscription closes with the component, and
  * nothing is kept on the device. `_reason` is for the reader of the call, which has to say why.

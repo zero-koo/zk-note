@@ -47,8 +47,6 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     // Locked only while the server may still answer (offline-notes.spec.ts).
     await expect(body(page)).toHaveAttribute("contenteditable", "true");
     await expect(page.getByTitle(LOCKED).and(page.getByLabel("새 노트", { exact: true }))).toBeDisabled();
-    await page.getByLabel("노트 메뉴").click();
-    await expect(page.getByRole("menuitem", { name: "마크다운으로 내보내기" })).toBeDisabled();
 
     await page.goto(project);
     // Its values can be changed here (offline-tasks.spec.ts), not what else is in the 프로젝트.
