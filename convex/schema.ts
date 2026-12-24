@@ -6,6 +6,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { authTables } from "@convex-dev/auth/server";
 import { v } from "convex/values";
+import { agentNoteChangeValidator } from "./agentNoteChange";
 import { editResult } from "./appliedEdits";
 import { botActivityValidator, callFailureValidator } from "./chatStatus";
 import { criterionValidator } from "./criterion";
@@ -152,6 +153,15 @@ export default defineSchema({
     // Set on an undo: the version made by the change it took back.
     undoes: v.optional(v.number()),
   }).index("by_note_and_version", ["noteId", "version"]),
+
+  // One per change an agent made to a 노트 other than to its body, with what
+  // it was before (agentNoteChange.ts, ADR-0040). Purged like `agentEdits`.
+  agentNoteChanges: defineTable({
+    userId: v.id("users"),
+    noteId: v.id("notes"),
+    author: v.string(), // the API 토큰's name, as in `taskEvents`
+    change: agentNoteChangeValidator,
+  }).index("by_note", ["noteId"]),
 
   // One per pair of 노트 where the source's body links to the target,
   // matched to the body on every save. The target's backlinks read it by

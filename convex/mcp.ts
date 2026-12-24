@@ -9,8 +9,9 @@
 // WRAPPER NOTE (ADR-0002): this file imports `httpAction` and so declares a
 // raw function, but it resolves no 소유자 and touches no table. Every read
 // and write goes through an `agentQuery`/`agentMutation` in `agentTools.ts`,
-// `chatTools.ts` or `noteTools.ts`, which resolves the 소유자 from the token's hash. The raw token is never
-// logged or passed on; only its hash leaves this file.
+// `chatTools.ts`, `noteTools.ts` or `noteOrganizing.ts`, which resolves the
+// 소유자 from the token's hash. The raw token is never logged or passed on; only
+// its hash leaves this file.
 //
 // The tool table below is the whole surface. Each tool's `inputSchema` is
 // derived from the same validators its function checks, so the description
@@ -36,10 +37,19 @@ import { READ_LIMIT, readChatArgs, replyChatArgs } from "./chatTools";
 import { CHAT_TEXT_MAX, LIST_LIMIT, SEARCH_LIMIT } from "./limits";
 import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines";
 import {
+  NOTES_AT_ONCE,
+  RENAME_NOTE_LIMIT,
+  renameNoteArgs,
+  renameTagArgs,
+  tagNotesArgs,
+  trashNotesArgs,
+} from "./noteOrganizing";
+import {
   addNoteTableRowsArgs,
   appendNoteArgs,
   createNoteArgs,
   editNoteArgs,
+  FIND_SCAN,
   findNotesArgs,
   READ_LINE_LIMIT,
   readNoteArgs,
@@ -284,12 +294,24 @@ const TOOLS: Tool[] = [
     args: findNotesArgs,
     scope: "notes",
     description:
-      `Find the owner's notes by title or text, title matches first, by tag, or by both. ${NOTE_RULES} \`excerpt\` is where the text matched, or null. ` +
-      `With only a tag they come latest edit first; with both, the ${SEARCH_LIMIT} best matches of each kind are looked through for the tag. ` +
+      `Find the owner's notes by the words, tag, dates and links you give; a note fits all of them. ${NOTE_RULES} \`excerpt\` is where ` +
+      "the text matched, or the text around the link to `linksTo`, or null. With words, title matches come first, and the " +
+      `${SEARCH_LIMIT} best matches of each kind are looked through for the rest. Without, daily notes asked for by date come latest date ` +
+      `first and others latest edit first; dates, links and the trash look through the first ${FIND_SCAN}. ` +
       "The titles of tasks shown in a note are not part of its text: find_tasks finds those.",
     describe: {
-      query: "Words of the title or the text. Leave out to get every note with the tag.",
+      query: "Words of the title or the text. Leave out to get every note that fits the rest.",
       tag: "A tag, like 여행 or 여행/제주: notes with it or with one under it.",
+      updatedAfter: "Edited at or after this time, with its zone: 2026-12-25T00:00:00+09:00.",
+      updatedBefore: "Edited before this time.",
+      dailyFrom: "Daily notes only, of this date or later: YYYY-MM-DD.",
+      dailyTo: "Daily notes only, of this date or earlier: YYYY-MM-DD.",
+      linksTo: "A note's id: only the notes that link to it, its backlinks.",
+      inTrash:
+        "true gives the notes in the trash instead, latest thrown away first, with when each is deleted for good, `purgeAt`. Words are then looked for in titles only.",
+      skip:
+        "How many of the first to leave out, to go on past `limit`: as many as you have got, until none come. " +
+        "Changing a note may move it among them, so get all of them before you change any.",
       limit: `How many to return. Defaults to 20, at most ${SEARCH_LIMIT}.`,
     },
   }),
@@ -304,7 +326,7 @@ const TOOLS: Tool[] = [
       `List the tags of the owner's notes, with how many notes have each or one under it. ${NOTE_RULES} ` +
       "A tag is text in a note: `#여행`, or " +
       "`#여행/제주` for one under another, after a space or at the start of a line, with a letter in it and no spaces. So a note gets " +
-      "one by writing it with append_note or edit_note, and loses it when the text goes. Use one there is before making another. " +
+      "one by writing it with append_note or edit_note, and loses it when the text goes; tag_notes does both to many notes. Use one there is before making another. " +
       "`cut: true` means there are too many to list all.",
     describe: {},
   }),
@@ -327,7 +349,8 @@ const TOOLS: Tool[] = [
       "as it was. `colored` marks a line with a text color or highlight, which `text` does not show and a line given new text loses. " +
       `At most ${READ_LINE_LIMIT} lines come at once; \`nextLine\` is where to go on, or null. \`agentEdits\` are the latest changes ` +
       "agents made, by the version each made, for undo_note_edit; one that itself was an undo says what it `undoes`. The last of them, " +
-      "if the owner has not edited the note since, undoes all that agents did.",
+      "if the owner has not edited the note since, undoes all that agents did. `agentChanges`, when there are any, are the latest renames, " +
+      "tag renames and moves to and from the trash agents made, with what was there before in `from`.",
     describe: { note: NOTE, fromLine: "The first line to return. Defaults to 1." },
   }),
   tool({
@@ -342,7 +365,7 @@ const TOOLS: Tool[] = [
       "edit_note take as they are: its lines are numbered from 1 in the order you gave them, a list item taking one each and a table one for each cell, row by row. " +
       "Refused when a note has the title " +
       "already, naming that note. The same request sent again makes no second note and answers with alreadyApplied: true, the " +
-      "note's `title` now and the `version` it was made at: call read_note before you write to it then. No tool deletes a note, and undo_note_edit does not take back its making: the owner moves it to the trash in the app.",
+      "note's `title` now and the `version` it was made at: call read_note before you write to it then. undo_note_edit does not take back its making: trash_notes moves it to the trash.",
     describe: {
       title: "One line. Not a date alone (YYYY-MM-DD): that is a daily note's, which only the app makes.",
       lines: `What it starts with. Empty when left out. ${NEW_BLOCK} ${TEXTS}`,
@@ -441,6 +464,72 @@ const TOOLS: Tool[] = [
       note: NOTE,
       version: NOTE_VERSION,
       edit: "The version the change to undo made: what the tool that made it returned, or one of `agentEdits`.",
+    },
+  }),
+  tool({
+    name: "rename_note",
+    activity: "writing_note",
+    kind: "mutation",
+    ref: internal.noteOrganizing.rename_note,
+    args: renameNoteArgs,
+    scope: "notes",
+    description:
+      `Change a note's title. ${NOTE_RULES} Links to it made in the app follow it; a \`[[title]]\` written by name alone does not, as when ` +
+      "the owner renames it: find those with find_notes. Refused for a daily note, and when another note has the title. " +
+      "Returns the title it `was`: to take the change back, give that, which is taken whatever it is.",
+    describe: { note: NOTE, title: "One line. Not a date alone (YYYY-MM-DD)." },
+  }),
+  tool({
+    name: "tag_notes",
+    activity: "writing_note",
+    kind: "mutation",
+    ref: internal.noteOrganizing.tag_notes,
+    args: tagNotesArgs,
+    scope: "notes",
+    description:
+      `Put tags on notes and take tags off them, at most ${NOTES_AT_ONCE} notes at a time: all of them change or none does. ${NOTE_RULES} ` +
+      "A tag is put on by writing it at the end of the note. One taken off goes whole from a paragraph of nothing but tags; anywhere else it " +
+      "loses its `#` and stays as a word. Taking off 여행 leaves 여행/제주. Each note comes back with the tags it `was` given and has now, and its `version`. " +
+      "To take the change back, call undo_note_edit with `undo` as its `edit`. A note that is so already is left alone, with alreadyApplied: true, and " +
+      "`undo` is null when it was not this request that made it so. The same request sent again changes nothing.",
+    describe: {
+      notes: "The notes' ids, from find_notes or create_note.",
+      add: "Like 여행 or 여행/제주. Use the ones list_tags gives before making another.",
+      remove: "Exactly as list_tags or find_notes gives them.",
+    },
+  }),
+  tool({
+    name: "rename_tag",
+    activity: "writing_note",
+    kind: "mutation",
+    ref: internal.noteOrganizing.rename_tag,
+    args: renameTagArgs,
+    scope: "notes",
+    description:
+      `Rename a tag, and those under it, in every note that has it. ${NOTE_RULES} Call it first without \`notes\`: it changes nothing and ` +
+      "says how many notes have the tag, those in the trash counted (`inTrash`). Tell the owner, and once they agree call it again with that number. " +
+      "To take it back, rename it back the same way. Refused when notes have the new name already, as two tags made one cannot be " +
+      `parted again, and past ${RENAME_NOTE_LIMIT} notes. A rename in many notes takes a few seconds more to reach them all.`,
+    describe: {
+      tag: "The tag as it is, like 여행.",
+      to: "Its new name. `/` puts it under another: 취미/여행.",
+      notes: "How many notes the call without it said have the tag. If that has changed, nothing is.",
+    },
+  }),
+  tool({
+    name: "trash_notes",
+    activity: "writing_note",
+    kind: "mutation",
+    ref: internal.noteOrganizing.trash_notes,
+    args: trashNotesArgs,
+    scope: "notes",
+    description:
+      `Move notes to the trash, or bring them back from it, at most ${NOTES_AT_ONCE} at a time: all of them move or none does. ${NOTE_RULES} ` +
+      "Never choose yourself what to throw away. The owner can restore a note in the app, and you with `restore`, until `purgeAt`, 30 days on, " +
+      "when it is deleted for good. No tool does that sooner. Links to a note in the trash show as broken until it is back; its tasks stay.",
+    describe: {
+      notes: "The notes' ids, from find_notes: with inTrash for those in the trash.",
+      restore: "true brings them back. Defaults to false.",
     },
   }),
 ];

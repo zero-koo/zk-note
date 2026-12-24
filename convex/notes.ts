@@ -26,6 +26,7 @@ import {
   SEARCH_LIMIT,
   TRASH_RETENTION_MS,
 } from "./limits";
+import { dropChanges } from "./agentNoteChange";
 import {
   applyOnce,
   type BodyResult,
@@ -310,10 +311,15 @@ export const applyTitle = ownerMutation({
       if (note === null) return { status: "kept", title: null };
       if (note.title === to) return { status: "renamed" };
       if (note.title !== from) return { status: "kept", title: note.title };
-      await ctx.db.patch(note._id, { title: to, updatedAt: Date.now() });
+      await setTitle(ctx, note._id, to);
       return { status: "renamed" };
     }),
 });
+
+/** Links to the 노트 show it by the title it has now, so none is written anew (ADR-0011). */
+export async function setTitle(ctx: OwnerMutationCtx, noteId: Id<"notes">, title: string): Promise<void> {
+  await ctx.db.patch(noteId, { title, updatedAt: Date.now() });
+}
 
 /**
  * Put a refused document in the 충돌 사본 its run of edits already has, or in
@@ -541,9 +547,12 @@ export const trash = ownerMutation({
   args: { noteId: v.id("notes") },
   handler: async (ctx, args) => {
     const note = await getOwned(ctx, "notes", args.noteId);
-    if (note.deletedAt === undefined) await setDeletedAt(ctx, note._id, Date.now());
+    if (note.deletedAt === undefined) await trashNote(ctx, note._id);
   },
 });
+
+export const trashNote = async (ctx: OwnerMutationCtx, noteId: Id<"notes">): Promise<void> =>
+  await setDeletedAt(ctx, noteId, Date.now());
 
 export const restore = ownerMutation({
   args: { noteId: v.id("notes") },
@@ -558,7 +567,7 @@ export const applyTrash = ownerMutation({
       const note = await findOwned(ctx, "notes", noteId);
       if (note === null) return { status: "gone" };
       if (to !== (note.deletedAt !== undefined)) {
-        if (to) await setDeletedAt(ctx, note._id, Date.now());
+        if (to) await trashNote(ctx, note._id);
         else await restoreNote(ctx, note);
       }
       return { status: "moved" };
@@ -642,6 +651,7 @@ export async function deleteNote(
     await ctx.db.delete(row._id);
   }
   await dropAttachmentRefs(ctx, noteId);
+  await dropChanges(ctx, noteId);
   await ctx.scheduler.runAfter(0, internal.crons.dropAgentEdits, { noteId });
   const body = await findBody(ctx, noteId);
   if (body !== null) await ctx.db.delete(body._id);

@@ -124,10 +124,22 @@ export const retaggedName = (tag: string, { from, to }: Retag): string | null =>
   !isWithin(tag, from) ? tag : to === null ? null : to + tag.slice(from.length);
 
 /** `doc` after `retag`, or `doc` itself when it holds no such 태그. */
-export function retagged(doc: DocNode, retag: Retag): DocNode {
+export const retagged = (doc: DocNode, retag: Retag): DocNode => withLines(doc, (inline) => retaggedLine(inline, retag));
+
+/** `doc` without the `#` of each of `tags`, those under one left alone, or `doc` itself when it holds none. */
+export const unhashed = (doc: DocNode, tags: ReadonlySet<string>): DocNode =>
+  withLines(doc, (inline) =>
+    withCuts(
+      inline,
+      lineTags(inline).flatMap(({ tag, from }) => (tags.has(tag) ? [withoutHash(from)] : [])),
+    ),
+  );
+
+/** `doc` with `rewrite` done to each line that may hold 태그. What it hands back as it was stays the same object. */
+function withLines(doc: DocNode, rewrite: (inline: DocNode[]) => DocNode[]): DocNode {
   const walk = (node: DocNode): DocNode => {
     if (HOLDS_NO_TAGS.has(node.type) || node.content === undefined) return node;
-    const content = isLine(node) ? retaggedLine(node.content, retag) : node.content.map(walk);
+    const content = isLine(node) ? rewrite(node.content) : node.content.map(walk);
     return content.every((child, i) => child === node.content![i]) && content.length === node.content.length
       ? node
       : { ...node, content };
@@ -138,17 +150,45 @@ export function retagged(doc: DocNode, retag: Retag): DocNode {
 function retaggedLine(inline: DocNode[], { from, to }: Retag): DocNode[] {
   const depth = from.split("/").length;
   const text = lineText(inline);
-  const cuts = tagsIn(text).flatMap((found) => {
+  const cuts = tagsIn(text).flatMap((found): Cut[] => {
     if (!isWithin(found.tag, from)) return [];
+    if (to === null) return [withoutHash(found.from)];
     const written = text
       .slice(found.from + 1, found.to)
       .split("/")
       .slice(0, depth)
       .join("/");
-    return [{ start: found.from, end: found.from + 1 + written.length }];
+    return [{ start: found.from, end: found.from + 1 + written.length, put: `#${to}` }];
   });
-  if (cuts.length === 0) return inline;
+  return withCuts(inline, cuts);
+}
 
+/** The 태그 in a line, where `withCuts` finds them. */
+export const lineTags = (inline: DocNode[]): FoundTag[] => tagsIn(lineText(inline));
+
+/** Whether a block is a paragraph of 태그 and nothing else. */
+export function isTagLine(block: DocNode | undefined): block is DocNode & { content: DocNode[] } {
+  if (block?.type !== "paragraph" || !isLine(block)) return false;
+  const text = lineText(block.content!);
+  const tags = tagsIn(text);
+  const between = [0, ...tags.map(({ to }) => to)].map((start, i) => text.slice(start, tags[i]?.from));
+  return tags.length > 0 && between.join("").trim() === "";
+}
+
+/** A stretch of a line's text, and what is written in its place. */
+export interface Cut {
+  start: number;
+  end: number;
+  put: string;
+}
+
+/** The word of the 태그 at `from` stays and its `#` goes. */
+const withoutHash = (from: number): Cut => ({ start: from, end: from + 1, put: "" });
+
+/** `inline` with `cuts` made in its text, in order, or `inline` itself when there are none. */
+export function withCuts(inline: DocNode[], cuts: Cut[]): DocNode[] {
+  if (cuts.length === 0) return inline;
+  const text = lineText(inline);
   let at = 0;
   return inline.flatMap((node) => {
     const start = at;
@@ -160,8 +200,7 @@ function retaggedLine(inline: DocNode[], { from, to }: Retag): DocNode[] {
       if (cut.end <= start || cut.start >= at) continue;
       next += text.slice(done, Math.max(cut.start, done));
       // A 태그 in several pieces, one of them bold, is written anew in the first.
-      if (to === null) next += text.slice(Math.max(cut.start + 1, start), Math.min(cut.end, at));
-      else if (cut.start >= start) next += `#${to}`;
+      if (cut.start >= start) next += cut.put;
       done = Math.min(cut.end, at);
     }
     if (done === start) return [node];

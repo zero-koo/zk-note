@@ -114,6 +114,23 @@ export const purgeAgentEdits = internalMutation({
   },
 });
 
+/** Forget what else agents changed of 노트, as long ago (ADR-0040). */
+export const purgeAgentNoteChanges = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const cutoff = Date.now() - AGENT_EDIT_RETENTION_MS;
+    const expired = await ctx.db
+      .query("agentNoteChanges")
+      .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
+      .take(PURGE_BATCH);
+    for (const row of expired) await ctx.db.delete(row._id);
+    if (expired.length === PURGE_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.crons.purgeAgentNoteChanges, {});
+    }
+    return { purged: expired.length };
+  },
+});
+
 /** Forget the bodies agents replaced in a 노트 that was deleted, a batch at a time. */
 export const dropAgentEdits = internalMutation({
   args: { noteId: v.id("notes") },
@@ -144,5 +161,6 @@ crons.interval("purge trashed notes", { hours: 24 }, internal.crons.purgeTrashed
 crons.interval("purge orphaned attachments", { hours: 24 }, internal.crons.purgeOrphanedAttachments, {});
 crons.interval("purge applied edits", { hours: 24 }, internal.crons.purgeAppliedEdits, {});
 crons.interval("purge agent edits", { hours: 24 }, internal.crons.purgeAgentEdits, {});
+crons.interval("purge agent note changes", { hours: 24 }, internal.crons.purgeAgentNoteChanges, {});
 
 export default crons;

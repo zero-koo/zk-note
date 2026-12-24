@@ -4,17 +4,20 @@
 // Every tool takes a token with the 노트 permission.
 //
 // An agent names a 노트 by id and what is in it by line (`noteLines.ts`). A
-// change gives each line's number and the text it was read with, at the
-// version it was read: one that fits none of them exactly is refused.
+// change of a body gives each line's number and the text it was read with, at
+// the version it was read: one that fits none of them exactly is refused.
+// What an agent changes of whole 노트 is in `noteOrganizing.ts`.
 //
 // Errors never quote a 노트, nor an argument that may hold its words by
 // mistake. A function's error is logged by the deployment.
 
-import { v, type Infer } from "convex/values";
+import { v, type Infer, type ObjectType } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { editAsAgent, recentEdits, undoEdit } from "./agentEdits";
+import { recentChanges } from "./agentNoteChange";
 import { describer, findTask, iso } from "./agentTools";
-import { SEARCH_LIMIT } from "./limits";
+import { assertCalendarDate } from "./dailyNotes";
+import { SEARCH_LIMIT, TRASH_RETENTION_MS } from "./limits";
 import { docLinkIds, EMPTY_DOC, FIRST_VERSION, hasColor, parseDoc, plainCheck, type DocNode } from "./noteDoc";
 import {
   addRows,
@@ -50,18 +53,22 @@ const DEFAULT_FIND_LIMIT = 20;
 /** How many lines one read returns. */
 export const READ_LINE_LIMIT = 500;
 
+/** How many 노트 a search by date, link or 휴지통 looks through for what else was asked. */
+export const FIND_SCAN = 1000;
+
 /**
- * The one place an agent reaches a 노트 through, found or named. One in the 휴지통 is not found.
- * `create_note` alone also looks one up, by what it was asked to make.
+ * Where an agent reaches a 노트, found or named. One in the 휴지통 is not found,
+ * but by `trash_notes` and by `find_notes` when asked for those.
+ * `create_note` also looks one up, by what it was asked to make.
  */
-async function reachableNote(ctx: Reader, id: string): Promise<Doc<"notes"> | null> {
+export async function reachableNote(ctx: Reader, id: string): Promise<Doc<"notes"> | null> {
   return await findLiveNote(ctx, id);
 }
 
-const reachableNotes = async (ctx: Reader, ids: string[]): Promise<Doc<"notes">[]> =>
+export const reachableNotes = async (ctx: Reader, ids: string[]): Promise<Doc<"notes">[]> =>
   (await Promise.all(ids.map((id) => reachableNote(ctx, id)))).filter((note) => note !== null);
 
-async function noteAt(ctx: Reader, id: string): Promise<Doc<"notes">> {
+export async function noteAt(ctx: Reader, id: string): Promise<Doc<"notes">> {
   const note = await reachableNote(ctx, id);
   if (note === null) throw new Error("Note not found. Give the id find_notes or create_note returns.");
   return note;
@@ -70,57 +77,183 @@ async function noteAt(ctx: Reader, id: string): Promise<Doc<"notes">> {
 export const findNotesArgs = {
   query: v.optional(v.string()),
   tag: v.optional(v.string()),
+  updatedAfter: v.optional(v.string()),
+  updatedBefore: v.optional(v.string()),
+  dailyFrom: v.optional(v.string()),
+  dailyTo: v.optional(v.string()),
+  linksTo: v.optional(v.string()),
+  inTrash: v.optional(v.boolean()),
+  skip: v.optional(v.number()),
   limit: v.optional(v.number()),
 };
 
 /** A 태그 as an agent writes it: with its `#` or without. */
-const tagName = (written: string) => written.trim().replace(/^#/, "").normalize("NFC");
+export const tagName = (written: string) => written.trim().replace(/^#/, "").normalize("NFC");
+
+/** What `find_notes` was asked for, read. */
+interface Wanted {
+  query: string;
+  tag: string;
+  /** From `after` on, and before `before`. */
+  updated: { after: number; before: number } | null;
+  /** Both days included. */
+  daily: { from: string; to: string } | null;
+  linksTo: Doc<"notes"> | null;
+  inTrash: boolean;
+}
+
+interface Found {
+  note: Doc<"notes">;
+  excerpt: string | null;
+}
 
 /**
  * 노트 whose title matches first, then those whose body does, each by relevance.
- * With a `tag` only those with it or one under it; with nothing else, all of
- * them, latest edit first.
+ * With no words, 데일리 노트 asked for by date come latest date first, those in
+ * the 휴지통 latest thrown away first, and others latest edit first.
  */
 export const find_notes = agentQuery({
   scope: "notes",
   args: findNotesArgs,
   handler: async (ctx, args) => {
-    const query = args.query?.trim() ?? "";
-    const tag = tagName(args.tag ?? "");
-    if (query === "" && tag === "") throw new Error("query is empty: give words of the note's title or text, or a tag");
+    const wanted = await wantedNotes(ctx, args);
     const limit = Math.min(Math.max(Math.floor(args.limit ?? DEFAULT_FIND_LIMIT), 1), SEARCH_LIMIT);
-    if (query === "") {
-      const tagged = await reachableNotes(ctx, await noteIdsWithin(ctx, tag));
-      const latest = tagged.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit);
-      return { notes: await Promise.all(latest.map(async (note) => ({ ...(await summary(ctx, note)), excerpt: null }))) };
-    }
-    // The search cannot filter by 태그, so what it finds is filtered here: look at as many as it may give.
-    const found = tag === "" ? limit : SEARCH_LIMIT;
-    const [byTitle, byBody] = await Promise.all([
-      ctx.db
-        .query("notes")
-        .withSearchIndex("search_titles", (q) =>
-          q.search("title", query).eq("userId", ctx.owner._id).eq("deletedAt", undefined),
-        )
-        .take(found),
-      ctx.db
-        .query("noteBodies")
-        .withSearchIndex("search_text", (q) => q.search("text", query).eq("userId", ctx.owner._id).eq("deletedAt", undefined))
-        .take(found),
-    ]);
-    const matched = new Map(byBody.map((body) => [body.noteId, excerpt(body.text, searchTerms(query))]));
-    const ids = [...new Set([...byTitle.map((note) => note._id), ...matched.keys()])];
-    const notes = await reachableNotes(ctx, ids);
+    const skip = Math.max(Math.floor(args.skip ?? 0), 0);
+    const all = await foundNotes(ctx, wanted, Math.min(skip + limit, SEARCH_LIMIT));
+    const found = all.filter(({ note }) => isWanted(note, wanted)).slice(skip, skip + limit);
     return {
       notes: await Promise.all(
-        notes
-          .filter((note) => tag === "" || note.tags.some((had) => isWithin(had, tag)))
-          .slice(0, limit)
-          .map(async (note) => ({ ...(await summary(ctx, note)), excerpt: matched.get(note._id) ?? null })),
+        found.map(async ({ note, excerpt }) => ({ ...(await summary(ctx, note)), excerpt, ...trashTimes(note) })),
       ),
     };
   },
 });
+
+async function wantedNotes(ctx: Reader, args: ObjectType<typeof findNotesArgs>): Promise<Wanted> {
+  const { updatedAfter, updatedBefore, dailyFrom, dailyTo, linksTo, inTrash = false } = args;
+  const wanted: Wanted = {
+    query: args.query?.trim() ?? "",
+    tag: tagName(args.tag ?? ""),
+    updated:
+      updatedAfter === undefined && updatedBefore === undefined
+        ? null
+        : { after: timeOf("updatedAfter", updatedAfter) ?? 0, before: timeOf("updatedBefore", updatedBefore) ?? Infinity },
+    daily:
+      dailyFrom === undefined && dailyTo === undefined
+        ? null
+        : { from: dayOf("dailyFrom", dailyFrom) ?? "", to: dayOf("dailyTo", dailyTo) ?? "9999-12-31" },
+    linksTo: linksTo === undefined ? null : await noteAt(ctx, linksTo),
+    inTrash,
+  };
+  const { query, tag, updated, daily } = wanted;
+  if (query === "" && tag === "" && updated === null && daily === null && wanted.linksTo === null && !inTrash) {
+    throw new Error("query is empty: give words of the note's title or text, or a tag, dates, linksTo or inTrash");
+  }
+  return wanted;
+}
+
+/** A moment, which only a time with its zone says: what day it is depends on where the 소유자 is. */
+function timeOf(name: string, given: string | undefined): number | undefined {
+  if (given === undefined) return undefined;
+  const isTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(given);
+  const time = isTime ? Date.parse(given) : Number.NaN;
+  if (Number.isNaN(time)) throw new Error(`${name} must be a time with its zone, such as 2026-12-25T00:00:00+09:00`);
+  return time;
+}
+
+function dayOf(name: string, given: string | undefined): string | undefined {
+  if (given === undefined) return undefined;
+  try {
+    assertCalendarDate(given);
+  } catch {
+    throw new Error(`${name} must be a date, YYYY-MM-DD`);
+  }
+  return given;
+}
+
+/**
+ * 노트 among which are those wanted: read by whichever of what was asked leaves
+ * the fewest out. `words` is how many matches a search by words alone looks at.
+ */
+async function foundNotes(ctx: Reader, wanted: Wanted, words: number): Promise<Found[]> {
+  const { query, tag, updated, daily, linksTo, inTrash } = wanted;
+  const userId = ctx.owner._id;
+  const plain = (notes: Doc<"notes">[]): Found[] => notes.map((note) => ({ note, excerpt: null }));
+  const latestEdited = (a: Found, b: Found) => b.note.updatedAt - a.note.updatedAt;
+
+  if (inTrash) {
+    const trashed = await ctx.db
+      .query("notes")
+      .withIndex("by_updated", (q) => q.eq("userId", userId).gt("deletedAt", 0))
+      .order("desc")
+      .take(FIND_SCAN);
+    // The search leaves out what is in the 휴지통, so words are looked for in the titles here.
+    const terms = searchTerms(query);
+    return plain(trashed.filter(({ title }) => terms.every((term) => title.toLowerCase().includes(term))));
+  }
+  if (query !== "") {
+    // The search filters by nothing else, so what it finds is filtered after: look at as many as it may give.
+    const isAll = tag === "" && updated === null && daily === null && linksTo === null;
+    const take = isAll ? words : SEARCH_LIMIT;
+    const [byTitle, byBody] = await Promise.all([
+      ctx.db
+        .query("notes")
+        .withSearchIndex("search_titles", (q) => q.search("title", query).eq("userId", userId).eq("deletedAt", undefined))
+        .take(take),
+      ctx.db
+        .query("noteBodies")
+        .withSearchIndex("search_text", (q) => q.search("text", query).eq("userId", userId).eq("deletedAt", undefined))
+        .take(take),
+    ]);
+    const matched = new Map(byBody.map((body) => [body.noteId, excerpt(body.text, searchTerms(query))]));
+    const ids = [...new Set([...byTitle.map((note) => note._id), ...matched.keys()])];
+    return (await reachableNotes(ctx, ids)).map((note) => ({ note, excerpt: matched.get(note._id) ?? null }));
+  }
+  if (linksTo !== null) {
+    const rows = await ctx.db
+      .query("noteLinks")
+      .withIndex("by_target", (q) => q.eq("targetId", linksTo._id))
+      .take(FIND_SCAN);
+    const around = new Map(rows.map((row) => [row.sourceId, `${row.before}[[${linksTo.title}]]${row.after}`]));
+    const sources = await reachableNotes(ctx, [...around.keys()]);
+    return sources.map((note) => ({ note, excerpt: around.get(note._id) ?? null })).sort(latestEdited);
+  }
+  if (daily !== null) {
+    const days = ctx.db
+      .query("notes")
+      .withIndex("by_deleted_and_daily_date", (q) =>
+        q
+          .eq("userId", userId)
+          .eq("deletedAt", undefined)
+          .eq("isDailyNote", true)
+          .gte("dailyNoteDate", daily.from)
+          .lte("dailyNoteDate", daily.to),
+      );
+    return plain(await days.order("desc").take(FIND_SCAN));
+  }
+  if (tag !== "") return plain(await reachableNotes(ctx, await noteIdsWithin(ctx, tag))).sort(latestEdited);
+  const { after, before } = updated ?? { after: 0, before: Infinity };
+  const edited = ctx.db
+    .query("notes")
+    .withIndex("by_updated", (q) =>
+      q.eq("userId", userId).eq("deletedAt", undefined).gte("updatedAt", after).lt("updatedAt", before),
+    );
+  return plain(await edited.order("desc").take(FIND_SCAN));
+}
+
+function isWanted(note: Doc<"notes">, { tag, updated, daily, linksTo }: Wanted): boolean {
+  const day = note.dailyNoteDate;
+  return (
+    (tag === "" || note.tags.some((had) => isWithin(had, tag))) &&
+    (updated === null || (note.updatedAt >= updated.after && note.updatedAt < updated.before)) &&
+    (daily === null || (day !== undefined && day >= daily.from && day <= daily.to)) &&
+    (linksTo === null || (note._id !== linksTo._id && note.linkedNoteIds.includes(linksTo._id)))
+  );
+}
+
+/** When a 노트 went to the 휴지통, and when it is deleted for good. Nothing of one outside it. */
+export const trashTimes = ({ deletedAt }: Doc<"notes">) =>
+  deletedAt === undefined ? {} : { deletedAt: iso(deletedAt), purgeAt: iso(deletedAt + TRASH_RETENTION_MS) };
 
 /** Every 태그 the 소유자's 노트 have, by name, with how many have it or one under it. */
 export const list_tags = agentQuery({
@@ -164,6 +297,14 @@ export const read_note = agentQuery({
         at: iso(edit._creationTime),
         ...(edit.undoes === undefined ? {} : { undoes: edit.undoes }),
       })),
+      ...listed(
+        "agentChanges",
+        (await recentChanges(ctx, note._id)).map(({ _creationTime, author, change }) => ({
+          author,
+          at: iso(_creationTime),
+          ...change,
+        })),
+      ),
     };
   },
 });
@@ -176,6 +317,31 @@ const newTableValidator = v.object({ header: v.array(v.string()), rows: tableRow
 const newBlockValidator = v.union(textLine, taskLine, v.object({ table: newTableValidator }));
 const givenLine = v.object({ line: v.number(), text: v.string() });
 
+export function titleOf(given: string): string {
+  const title = given.trim();
+  if (title === "") throw new Error("title is empty");
+  if (/[\r\n]/.test(title)) throw new Error("title must be one line");
+  return title;
+}
+
+/** Throw when another 노트 has `title`, or when it is one of a 데일리 노트. `nothing` says what was not done. */
+export async function assertTitleFree(ctx: Reader, title: string, nothing: string): Promise<void> {
+  const namesake = await ctx.db
+    .query("notes")
+    .withIndex("by_title", (q) => q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("title", title))
+    .first();
+  if (namesake !== null) {
+    throw new Error(
+      `Note ${namesake._id} has this title already. ${nothing} Read that one and add to it, or give another title.`,
+    );
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(title)) {
+    throw new Error(
+      `A date alone is the title of a daily note, which only the app makes. ${nothing} Add words to the title.`,
+    );
+  }
+}
+
 export const createNoteArgs = { title: v.string(), lines: v.optional(v.array(newBlockValidator)) };
 
 /**
@@ -187,10 +353,7 @@ export const create_note = agentMutation({
   scope: "notes",
   args: createNoteArgs,
   handler: async (ctx, { title: given, lines = [] }) => {
-    const title = given.trim();
-    if (title === "") throw new Error("title is empty");
-    if (/[\r\n]/.test(title)) throw new Error("title must be one line");
-
+    const title = titleOf(given);
     const version = lines.length === 0 ? FIRST_VERSION : FIRST_VERSION + 1;
     const saveKey = `agent-create-${await sha256(JSON.stringify({ title, lines }))}`;
     const made = await ctx.db
@@ -202,21 +365,7 @@ export const create_note = agentMutation({
       return { note: made._id, title: made.title, version, alreadyApplied: true };
     }
 
-    const namesake = await ctx.db
-      .query("notes")
-      .withIndex("by_title", (q) => q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("title", title))
-      .first();
-    if (namesake !== null) {
-      throw new Error(
-        `Note ${namesake._id} has this title already. Nothing was made. Read that one and add to it, or give another title.`,
-      );
-    }
-    if (/^\d{4}-\d{2}-\d{2}$/.test(title)) {
-      throw new Error(
-        "A date alone is the title of a daily note, which only the app makes. Nothing was made. Add words to the title.",
-      );
-    }
-
+    await assertTitleFree(ctx, title, "Nothing was made.");
     const noteId = await createNote(ctx, { title, saveKey });
     if (lines.length > 0) {
       const doc = appendBlocks(parseDoc(EMPTY_DOC), await newBlocks(ctx, lines));
