@@ -30,6 +30,7 @@ import { SearchPalette } from "./SearchPalette";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { TabBar } from "./TabBar";
 import { SaveStateSlotContext } from "./save-state";
+import { newPresses } from "~/lib/keyboard";
 import { isPressed } from "~/lib/shortcuts";
 import { closePopups } from "../ui/use-back-closes";
 import { ICON_BUTTON, ROW } from "./ui";
@@ -43,6 +44,8 @@ export const SIDEBAR_KEY = "zk-note.shell.sidebar";
 export const PANEL_KEY = "zk-note.shell.panel";
 /** Narrower than this, the right panel is collapsed until the 사용자 opens it (DESIGN.md 「반응형」). */
 const PANEL_AUTO_OPEN_QUERY = "(width >= 1280px)";
+
+const isNewPress = newPresses();
 
 export function AppShell({ children }: { children: ReactNode }): ReactElement {
   return (
@@ -75,6 +78,7 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
           : null;
       if (!run) return;
       e.preventDefault();
+      if (!isNewPress(e)) return;
       closePopups();
       run();
     };

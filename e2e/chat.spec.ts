@@ -5,6 +5,7 @@ import { FakeBot } from "./bot";
 import { allowChat, chat, chatButton, chatId, chatInput, openChat, say, toChats, userIdOf } from "./chats";
 import { forgetKept, kept, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
+import { compose } from "./ime";
 import { expectNoFaults } from "./layout";
 import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
 import { localStack, setVariables } from "./local-stack";
@@ -618,4 +619,55 @@ test("메뉴를 연 채 ⌘J 로 연 대화를 닫으면 메뉴를 열기 전에
   await expect(chatInput(page)).toBeFocused();
   await page.keyboard.press("ControlOrMeta+j");
   await expect(chatButton(page)).toBeFocused();
+});
+
+test("한글을 조합하는 중에 ⌘J 를 한 번 누르면 대화가 열린 채로 있고 글자가 남는다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await openNewNote(page);
+  await write(page, "장보");
+  const ime = await page.context().newCDPSession(page);
+  await compose(ime, "기");
+  const at = Date.now() / 1000;
+  const press = {
+    type: "rawKeyDown",
+    code: "KeyJ",
+    modifiers: process.platform === "darwin" ? 4 : 2,
+    timestamp: at,
+  } as const;
+  await ime.send("Input.dispatchKeyEvent", { ...press, key: "Process", windowsVirtualKeyCode: 229 });
+  // Chrome on macOS sends the same press again once the syllable is in.
+  await ime.send("Input.dispatchKeyEvent", { ...press, key: "ㅓ", windowsVirtualKeyCode: 74 });
+  await expect(chatInput(page)).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(chatInput(page)).toBeFocused();
+  await expect(body(page)).toHaveText("장보기");
+  await ime.send("Input.dispatchKeyEvent", { ...press, timestamp: at + 1, key: "ㅓ", windowsVirtualKeyCode: 74 });
+  await expect(chat(page)).toHaveCount(0);
+  await expect(body(page)).toBeFocused();
+});
+
+test("고르는 창을 마우스로 열고 ⌘J 로 연 대화를 닫으면 쓰던 곳으로 돌아간다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await page.goto(`/tasks/${await ask(page, "mutation", "tasks:create", { title: "장보기" })}`);
+  const detail = page.getByLabel("장보기 상세");
+  await untilWritable(page, detail);
+  await detail.click();
+  for (const [button, letter] of [
+    ["프로젝트 바꾸기", "우"],
+    ["상위 고르기", "유"],
+    ["선행 작업 추가", "빵"],
+  ]) {
+    await page.getByRole("button", { name: button }).click();
+    await expect(page.locator("[data-slot=popover-content]").getByRole("combobox")).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+j");
+    await expect(page.locator("[data-slot=popover-content]")).toHaveCount(0);
+    await expect(chatInput(page)).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+j");
+    await expect(chat(page)).toHaveCount(0);
+    await expect(detail, button).toBeFocused();
+    await page.keyboard.type(letter);
+  }
+  await expect(detail).toHaveText("우유빵");
 });
