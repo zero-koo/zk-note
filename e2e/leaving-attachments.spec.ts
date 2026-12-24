@@ -6,7 +6,7 @@ import { drafts } from "./device-cache";
 import { card, pasteFile } from "./files";
 import { expect, test } from "./fixtures";
 import { body, noteId, openNewNote, write } from "./notes";
-import { signIn } from "./sign-in";
+import { chooseLogout, signIn, unsentDialog } from "./sign-in";
 
 const TOO_LARGE_TO_KEEP = 20 * 1024 * 1024 + 1;
 const REPORT = { name: "보고서.pdf", type: "application/pdf" };
@@ -106,4 +106,28 @@ test("데스크톱 앱은 넣던 파일을 다 적고 꺼진다", async ({ conte
   await reopened.goto(url);
   await expect(card(reopened, /^보고서/)).toBeVisible();
   await expect(lost(reopened)).toHaveCount(0);
+});
+
+test("큰 파일을 올리던 중에 로그아웃하면 먼저 묻는다", async ({ context, network: _, page, user }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await write(page, "글");
+  await expect.poll(() => drafts(page)).toEqual([]);
+  await holdUploads(context);
+  await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
+  await expect(body(page).getByText("올리는 중…")).toBeVisible();
+  await chooseLogout(page);
+  await expect(unsentDialog(page)).toBeVisible();
+});
+
+test("넣지 못한 까닭을 말하자마자 새로 고치면 다시 말한다", async ({ context, network: _, page, user }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await write(page, "글");
+  await expect.poll(() => drafts(page)).toEqual([]);
+  await context.route("**/api/storage/upload**", (route) => route.abort());
+  await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
+  await expect(page.getByRole("alert").filter({ hasText: "올리지 못했습니다" })).toBeVisible();
+  await page.reload();
+  await expect(lost(page)).toContainText(REPORT.name);
 });

@@ -31,10 +31,10 @@ import { overlayOf } from "~/lib/drafts/overlay";
 import { refusingDraftStorage } from "~/lib/drafts/storage";
 import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files";
 import { forgetLost, isAttaching, untilAttached, watchLostFiles, type LostFile } from "~/lib/attaching";
-import { untilUnsentOnDisk } from "~/lib/chat-place";
 import { useConnection } from "~/lib/connection";
 import { OverlayContext, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
 import { keepStorage } from "~/lib/keep-storage";
+import { untilOnDisk } from "~/lib/kept-at-once";
 import { writeTyped } from "~/lib/leaving";
 import { hasUnsubmitted } from "~/lib/reload";
 import { useKeptMutation } from "~/lib/session-client";
@@ -250,7 +250,7 @@ function UnsentNotice(): ReactElement {
       platform.onQuit(async () => {
         writeTyped();
         await untilAttached();
-        await Promise.all([outbox.untilKept(), untilUnsentOnDisk()]);
+        await Promise.all([outbox.untilKept(), untilOnDisk()]);
       }),
     [platform, outbox],
   );
@@ -314,8 +314,8 @@ function LostFilesNotice(): ReactElement | null {
     >
       <p>노트에 다 넣기 전에 앱이 닫혀 들어가지 못한 파일이 있습니다. 다시 넣어 주세요.</p>
       <ul className="flex flex-wrap gap-3">
-        {lost.map(({ note, name }) => (
-          <li key={note} className="wrap-anywhere">
+        {lost.map(({ key, name }) => (
+          <li key={key} className="wrap-anywhere">
             {name}
           </li>
         ))}
@@ -332,7 +332,7 @@ function StayingNotice({ onDismiss, children }: { onDismiss: () => void; childre
       <button
         type="button"
         onClick={onDismiss}
-        className="self-start rounded border border-border-strong px-3 py-1.5 hover:bg-hover"
+        className="self-start rounded border border-border-strong px-3 py-1.5 hover:bg-hover pointer-coarse:min-h-[44px]"
       >
         닫기
       </button>
