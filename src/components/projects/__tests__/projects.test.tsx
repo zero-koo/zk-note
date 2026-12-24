@@ -49,7 +49,7 @@ const task = (number: number, title: string, status: string, more: Record<string
   progress: null as null | { closed: number; total: number },
 });
 
-let page: { project: Record<string, unknown>; rows: ReturnType<typeof task>[] } | null;
+let page: { project: Record<string, unknown>; rows: ReturnType<typeof task>[]; cut: boolean } | null;
 let contents: { tasks: number; followers: number; stranded: number; tooMany: boolean };
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {};
 const called = (name: string) => mutations[name];
@@ -62,6 +62,7 @@ beforeEach(() => {
       task(2, "끝난 일", "done"),
       { ...task(3, "문서 쓰기", "in_review", { kind: "docs" }), progress: { closed: 1, total: 3 } },
     ],
+    cut: false,
   };
   contents = { tasks: 3, followers: 5, stranded: 0, tooMany: false };
   for (const name of Object.keys(mutations)) delete mutations[name];
@@ -208,6 +209,14 @@ describe("deleting a 프로젝트 that cannot go or takes more along", () => {
 });
 
 describe("<ProjectPage />", () => {
+  it("says when it does not show every 태스크", () => {
+    const { rerender } = render(<ProjectPage projectId="p1" />);
+    expect(screen.queryByRole("status")).toBeNull();
+    page = { ...page!, cut: true };
+    rerender(<ProjectPage projectId="p1" />);
+    expect(screen.getByRole("status").textContent).toContain("일부가 보이지 않을 수 있습니다");
+  });
+
   const titles = (list: string) =>
     within(screen.getByRole("list", { name: list }))
       .getAllByRole("checkbox")
@@ -250,7 +259,7 @@ describe("<ProjectPage />", () => {
   });
 
   it("takes no new 태스크 in 보관 and offers the way back", () => {
-    page = { project: LIST[2], rows: [] };
+    page = { project: LIST[2], rows: [], cut: false };
     render(<ProjectPage projectId="p3" />);
     expect(screen.queryByRole("textbox", { name: "새 태스크" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "보관 해제" }));

@@ -3,10 +3,13 @@
  * of a 중복 (ADR-0018). It opens beside whatever asked for it.
  */
 import { useState, type ReactElement, type RefObject } from "react";
+import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
+import { useQuery } from "~/lib/query-cache";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../ui/command";
 import { Popover, PopoverContent } from "../ui/popover";
+import { cutShort } from "./task-groups";
 import { StatusBox } from "./StatusMenu";
 
 export interface PickableTask {
@@ -46,6 +49,7 @@ export function TaskPicker({
 }): ReactElement {
   const [query, setQuery] = useState("");
   const shown = pickable(tasks, query);
+  const lacksClosed = cutShort(useQuery(api.tasks.list, {}) ?? []).closed;
 
   return (
     <Popover
@@ -59,7 +63,7 @@ export function TaskPicker({
         <Command label={label} shouldFilter={false} loop>
           <CommandInput placeholder="제목이나 #번호로 찾기" value={query} onValueChange={setQuery} />
           <CommandList>
-            <CommandEmpty>맞는 태스크가 없습니다</CommandEmpty>
+            <CommandEmpty>맞는 태스크가 없습니다{lacksClosed && ". 오래전에 닫은 태스크는 나오지 않습니다."}</CommandEmpty>
             {shown.map((task) => {
               const project = task.projectId && projectName(task.projectId);
               return (

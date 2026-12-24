@@ -7,7 +7,8 @@
  */
 
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { isClosed, type Status, type TaskKind } from "../../../convex/taskStatus";
+import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits";
+import { CLOSED_STATUSES, isClosed, type Status, type TaskKind } from "../../../convex/taskStatus";
 import { localDate } from "~/lib/local-date";
 import { STATUS_LABEL } from "./labels";
 
@@ -141,6 +142,15 @@ function withRow<T extends Groupable>(inView: readonly T[]): T[] {
 export function countTasks(tasks: readonly Groupable[]): { total: number; remaining: number } {
   const rows = withRow(tasks);
   return { total: rows.length, remaining: rows.filter((t) => !isClosed(t.status)).length };
+}
+
+/** Whether `tasks.list` reached what it reads of the open 태스크, or of a closed status: there may be more. */
+export function cutShort(tasks: readonly Pick<Doc<"tasks">, "status">[]): { open: boolean; closed: boolean } {
+  const count = (has: (status: Status) => boolean) => tasks.filter((t) => has(t.status)).length;
+  return {
+    open: count((status) => !isClosed(status)) >= OPEN_TASK_LIMIT,
+    closed: CLOSED_STATUSES.some((closed) => count((status) => status === closed) >= LIST_LIMIT),
+  };
 }
 
 /** Each row right after that of its 상위, one step in, when both are here. Otherwise the order given. */

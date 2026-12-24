@@ -845,6 +845,25 @@ describe("<TaskList />", () => {
     expect(screen.getByText(/^4개 남음/)).toBeTruthy();
   });
 
+  it("says that older closed 태스크 are left out once a closed status fills its share, whatever is filtered", async () => {
+    const closed = (count: number) => Array.from({ length: count }, (_, i) => task(`c${i}`, `끝남 ${i}`, "done", i));
+    const note = () => screen.queryByText(/최근에 닫은 200개까지만 보이고/);
+    others = closed(199);
+    const { rerender } = render(<TaskList />);
+    expect(note()).toBeNull();
+
+    others = closed(200);
+    rerender(<TaskList />);
+    expect(note()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "할 일" }));
+    expect(note()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "완료" }));
+    fireEvent.click(screen.getByRole("button", { name: "종류" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "버그" }));
+    expect(screen.getByText("조건에 맞는 태스크가 없습니다.")).toBeTruthy();
+    expect(note()).toBeTruthy();
+  });
+
   it("links to the 휴지통 with how many 태스크 are in it", () => {
     trashed = [{ _id: "x1" }, { _id: "x2" }];
     render(<TaskList />);

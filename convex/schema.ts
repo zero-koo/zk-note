@@ -221,6 +221,8 @@ export default defineSchema({
   })
     .index("by_user", ["userId"])
     .index("by_status", ["userId", "deletedAt", "status"])
+    // Closed ones by when they closed. Those closed before `closedAt` was kept come first.
+    .index("by_closed", ["userId", "deletedAt", "status", "closedAt"])
     .index("by_deleted", ["userId", "deletedAt"])
     .index("by_deleted_at", ["deletedAt"])
     .index("by_due_date", ["userId", "deletedAt", "dueDate"])

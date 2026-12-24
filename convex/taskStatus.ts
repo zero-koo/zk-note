@@ -19,6 +19,8 @@ export function isClosed(status: Status): status is ClosedStatus {
   return (CLOSED_STATUSES as readonly Status[]).includes(status);
 }
 
+export const OPEN_STATUSES = STATUSES.filter((status) => !isClosed(status));
+
 /** Why a `canceled` 태스크 was closed. Every `canceled` 태스크 has one. */
 export const CLOSED_REASONS = ["not_planned", "duplicate"] as const;
 export type ClosedReason = (typeof CLOSED_REASONS)[number];

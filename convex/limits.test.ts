@@ -56,7 +56,7 @@ describe("list caps", () => {
     expect(found).toHaveLength(SEARCH_LIMIT);
   });
 
-  it("태스크 목록은 LIST_LIMIT 에서 멈춘다", async () => {
+  it("상태로 거른 태스크 목록은 LIST_LIMIT 에서 멈춘다", async () => {
     const { t, asMe } = await twoOwners();
     const me = await asMe.query(api.auth.currentUser, {});
     await t.run(async (ctx) => {
@@ -72,7 +72,7 @@ describe("list caps", () => {
       }
     });
 
-    const tasks = await asMe.query(api.tasks.list, {});
+    const tasks = await asMe.query(api.tasks.list, { status: "todo" });
     expect(tasks).toHaveLength(LIST_LIMIT);
   });
 

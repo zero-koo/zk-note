@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useQuery } from "convex/react";
+import { OPEN_TASK_LIMIT } from "../../../../convex/limits";
 import { PrimaryNav } from "../PrimaryNav";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -27,5 +28,13 @@ describe("<PrimaryNav />", () => {
     ]);
     render(<PrimaryNav />);
     expect(screen.getByLabelText("남은 태스크 3개").textContent).toBe("3");
+  });
+
+  it("says there may be more once the list reaches its cap", () => {
+    vi.mocked(useQuery).mockReturnValue(
+      Array.from({ length: OPEN_TASK_LIMIT }, (_, i) => ({ _id: `t${i}`, status: "todo" })),
+    );
+    render(<PrimaryNav />);
+    expect(screen.getByLabelText(`남은 태스크 ${OPEN_TASK_LIMIT}개 이상`).textContent).toBe(`${OPEN_TASK_LIMIT}+`);
   });
 });

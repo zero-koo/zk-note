@@ -29,15 +29,17 @@ import {
   type Owner,
   type Reader,
 } from "./owner";
-import { LIST_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT, TRASH_RETENTION_MS } from "./limits";
+import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT, TRASH_RETENTION_MS } from "./limits";
 import { docTaskIds, parseDetail, parseDoc, type DocNode } from "./noteDoc";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
 import { findLiveNote, saveConflictCopy } from "./notes";
 import { recordStatusChange } from "./taskEvents";
 import { isWebUrl } from "./taskLinks";
 import {
+  CLOSED_STATUSES,
   closedReasonValidator,
   isClosed,
+  OPEN_STATUSES,
   statusValidator,
   taskKindValidator,
   type ClosedReason,
@@ -48,9 +50,9 @@ export const linkValidator = v.object({ url: v.string(), title: v.optional(v.str
 
 /**
  * List the 소유자's 태스크, leaving out the 휴지통 (ADR-0017). Supports optional filter by status
- * and/or linkedDate (Daily Note date, YYYY-MM-DD). Falls back to a full
- * owner scan when no specific index can be used. `followedProjectId` is the
- * 프로젝트 a 하위 태스크 without its own follows (ADR-0018).
+ * and/or linkedDate (Daily Note date, YYYY-MM-DD). Without one it is every
+ * open 태스크 and the closed ones closed last (`openAndRecentlyClosed`).
+ * `followedProjectId` is the 프로젝트 a 하위 태스크 without its own follows (ADR-0018).
  *
  * Sort contract: results are NOT sorted by `sortOrder` server-side — there is
  * no `by_sort_order` index. The client is responsible for sorting by sortOrder
@@ -64,7 +66,7 @@ export const list = ownerQuery({
   },
   handler: async (ctx, args) => {
     const tasks = await listed(ctx, args);
-    const followed = projectFollower(ctx);
+    const followed = projectFollower(ctx, tasks);
     return await Promise.all(tasks.map(async (task) => ({ ...task, followedProjectId: await followed(task) })));
   },
 });
@@ -100,21 +102,59 @@ async function listed(
       )
       .take(LIST_LIMIT);
   }
-  return await ctx.db
-    .query("tasks")
-    .withIndex("by_deleted", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined))
-    .order("desc")
-    .take(LIST_LIMIT);
+  return await openAndRecentlyClosed(ctx);
+}
+
+/**
+ * Up to `OPEN_TASK_LIMIT` open 태스크 and, of each closed status, the
+ * `LIST_LIMIT` closed last, newest made first. Below that first cap a
+ * 선행 작업 missing from it is not open.
+ */
+async function openAndRecentlyClosed(ctx: Reader): Promise<Doc<"tasks">[]> {
+  const ownerId = ctx.owner._id;
+  const open = await takeOpen(OPEN_TASK_LIMIT, (status) =>
+    ctx.db
+      .query("tasks")
+      .withIndex("by_status", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status))
+      .order("desc"),
+  );
+  const closed = await Promise.all(
+    CLOSED_STATUSES.map((status) =>
+      ctx.db
+        .query("tasks")
+        .withIndex("by_closed", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status))
+        .order("desc")
+        .take(LIST_LIMIT),
+    ),
+  );
+  return [...open, ...closed.flat()].sort((a, b) => b._creationTime - a._creationTime);
+}
+
+/** Up to `limit` open 태스크 from what `read` finds of each status, those furthest along first and 초안 last. */
+export async function takeOpen(
+  limit: number,
+  read: (status: Status) => { take(n: number): Promise<Doc<"tasks">[]> },
+): Promise<Doc<"tasks">[]> {
+  const open: Doc<"tasks">[] = [];
+  for (const status of [...OPEN_STATUSES].reverse()) {
+    if (open.length < limit) open.push(...(await read(status).take(limit - open.length)));
+  }
+  return open;
 }
 
 /**
  * Tells the 프로젝트 a 하위 태스크 without one of its own follows: that of the
  * nearest 태스크 above it that has one, in the 휴지통 or not (ADR-0018).
  * Undefined for a 태스크 with its own 프로젝트 or none above. 태스크 read on
- * the way up are kept for the next call.
+ * the way up are kept for the next call, and those in `known` are not read again.
  */
-function projectFollower(ctx: Reader): (task: Doc<"tasks">) => Promise<Id<"projects"> | undefined> {
-  const read = new Map<Id<"tasks">, Promise<Doc<"tasks"> | null>>();
+function projectFollower(
+  ctx: Reader,
+  known: Doc<"tasks">[] = [],
+): (task: Doc<"tasks">) => Promise<Id<"projects"> | undefined> {
+  const read = new Map<Id<"tasks">, Promise<Doc<"tasks"> | null>>(
+    known.map((task) => [task._id, Promise.resolve(task)]),
+  );
   const above = (id: Id<"tasks">) => {
     const found = read.get(id) ?? findOwned(ctx, "tasks", id);
     read.set(id, found);

@@ -9,13 +9,14 @@ import { Icon } from "~/components/layout/icons";
 import { COUNT, ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { useQuery } from "~/lib/query-cache";
 import { useOnToday } from "./use-on-today";
-import { countTasks } from "../tasks/task-groups";
+import { countTasks, cutShort } from "../tasks/task-groups";
 
 export function PrimaryNav(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
   const mayChat = useQuery(api.chats.isAllowed, {});
   const onToday = useOnToday();
   const remaining = tasks && countTasks(tasks).remaining;
+  const hasMore = tasks !== undefined && cutShort(tasks).open;
 
   return (
     <nav aria-label="주요 화면" className="flex flex-col px-[8px] pb-[4px] font-medium">
@@ -31,8 +32,9 @@ export function PrimaryNav(): ReactElement {
         <Icon name="checks" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">태스크</span>
         {remaining !== undefined && remaining > 0 && (
-          <span className={COUNT} aria-label={`남은 태스크 ${remaining}개`}>
+          <span className={COUNT} aria-label={`남은 태스크 ${remaining}개${hasMore ? " 이상" : ""}`}>
             {remaining}
+            {hasMore && "+"}
           </span>
         )}
       </Link>

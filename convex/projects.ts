@@ -8,8 +8,8 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { findOwned, getOwned, ownerMutation, ownerQuery, type Actor, type Reader } from "./owner";
 import { LIST_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
-import { isClosed, STATUSES } from "./taskStatus";
-import { liveChildren, takeNumber, trashTask } from "./tasks";
+import { isClosed, OPEN_STATUSES } from "./taskStatus";
+import { liveChildren, takeNumber, takeOpen, trashTask } from "./tasks";
 
 /** The 소유자's 프로젝트, by name, 보관 ones among them. */
 export const list = ownerQuery({
@@ -20,8 +20,6 @@ export const list = ownerQuery({
       .withIndex("by_name", (q) => q.eq("userId", ctx.owner._id))
       .take(LIST_LIMIT),
 });
-
-const OPEN_STATUSES = STATUSES.filter((status) => !isClosed(status));
 
 /**
  * Every 프로젝트 with its open 태스크 counted by status and when it was last
@@ -70,8 +68,9 @@ export const overview = ownerQuery({
  * One 프로젝트 for its page: its 태스크 outside the 휴지통 in 번호 order, then
  * the 하위 태스크 that follow them here with no 번호, below one in the 휴지통
  * too (ADR-0018), each with what its row says of its ties. Those are read
- * here because a 선행 작업 need not be one of them. `null` for an id that is
- * not one of the 소유자's 프로젝트.
+ * here because a 선행 작업 need not be one of them. Past `PROJECT_TASK_LIMIT`
+ * it is `cut`, open 태스크 kept before the rest. `null` for an id that is not
+ * one of the 소유자's 프로젝트.
  */
 export const get = ownerQuery({
   args: { projectId: v.string() },
@@ -83,9 +82,22 @@ export const get = ownerQuery({
       .withIndex("by_number", (q) => q.eq("projectId", project._id))
       .order("desc")
       .take(PROJECT_TASK_LIMIT);
+    const open = newest.length === PROJECT_TASK_LIMIT
+      ? await takeOpen(PROJECT_TASK_LIMIT, (status) =>
+          ctx.db
+            .query("tasks")
+            .withIndex("by_project_and_status", (q) =>
+              q.eq("projectId", project._id).eq("deletedAt", undefined).eq("status", status),
+            )
+            .order("desc"),
+        )
+      : [];
+    const numbered = [...new Map([...open, ...newest].map((task) => [task._id, task])).values()];
     const rows: { task: Doc<"tasks">; blocked: boolean; progress: { closed: number; total: number } | null }[] = [];
     let seen = 0;
-    let level: Doc<"tasks">[] = newest.reverse();
+    let level: Doc<"tasks">[] = numbered
+      .slice(0, PROJECT_TASK_LIMIT)
+      .sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
     while (level.length > 0) {
       const read = await Promise.all(
         level.slice(0, PROJECT_TASK_LIMIT - seen).map(async (task) => ({
@@ -107,7 +119,7 @@ export const get = ownerQuery({
       }
       level = read.flatMap(({ children }) => children.filter((child) => child.projectId === undefined));
     }
-    return { project, rows };
+    return { project, rows, cut: seen === PROJECT_TASK_LIMIT };
   },
 });
 
