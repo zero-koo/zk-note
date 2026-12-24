@@ -40,7 +40,7 @@ export function AppearanceSettings(): ReactElement {
           <code className="rounded-sm bg-code-bg px-[0.35em] py-[0.1em] font-mono text-[0.86em] leading-none">
             let 합계 = 0
           </code>{" "}
-          같은 코드는 코드 글꼴로 보인다.
+          같은 코드는 코드 글꼴로 보인다. 크기와 간격을 바꾸면 이 글도 바뀐다.
         </p>
       </Group>
     </section>
