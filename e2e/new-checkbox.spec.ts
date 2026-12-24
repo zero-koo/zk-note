@@ -2,13 +2,14 @@ import type { CDPSession, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
 import type { Network } from "./network";
-import { body, onAnotherDevice, openNewNote } from "./notes";
+import { body, onAnotherDevice, openNewNote, untilWritable } from "./notes";
 import { signIn } from "./sign-in";
 
 /** Writes 「새 」 on a new checkbox and goes on to compose 「안」 while the answer that makes its 태스크 is on its way. */
 async function composeBeforeAnswer(page: Page, editor: Locator, network: Network): Promise<CDPSession> {
   const creates = () => network.mutations.filter((name) => name === "tasks:create").length;
   const before = creates();
+  await untilWritable(page, editor);
   network.holdAnswers();
   await editor.locator("p").last().click();
   await page.keyboard.type("[ ] 새 ");

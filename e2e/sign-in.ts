@@ -51,6 +51,15 @@ export async function chooseLogout(page: Page): Promise<void> {
   await page.getByRole("menuitem", { name: "로그아웃" }).click();
 }
 
+/**
+ * Does `act`, which logs out, and waits for the reload a logout ends in. The
+ * login screen shows a moment before it, and the reload would cut off whatever
+ * the test did there.
+ */
+export async function logOut(page: Page, act = () => chooseLogout(page)): Promise<void> {
+  await Promise.all([page.waitForEvent("domcontentloaded"), act()]);
+}
+
 /** Asked at logout about edits the backend does not have. */
 export const unsentDialog = (page: Page) =>
   page.getByRole("alertdialog", { name: "아직 서버에 저장하지 못한 편집이 있습니다" });

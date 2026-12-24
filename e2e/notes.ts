@@ -1,13 +1,19 @@
 /** Writing 노트, and looking at what the backend has of them. */
 
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { localStack } from "./local-stack";
 import { signIn, type User } from "./sign-in";
 
 export const body = (page: Page) => page.getByLabel("노트 본문");
 
+/** An editor that opens on what this device kept drops what is typed until it unlocks (ADR-0026). */
+export async function untilWritable(page: Page, editor: Locator = body(page)): Promise<void> {
+  await expect(editor).toHaveAttribute("contenteditable", "true");
+}
+
 /** Types at the end of the 노트's one line. */
 export async function write(page: Page, text: string): Promise<void> {
+  await untilWritable(page);
   await body(page).click();
   await page.keyboard.press("End");
   await page.keyboard.type(text);
@@ -17,6 +23,7 @@ export async function openNewNote(page: Page): Promise<void> {
   await page.getByRole("button", { name: "새 노트", exact: true }).click();
   // The 데일리 노트 stays on screen, with a body of its own, until this one has loaded.
   await expect(page.getByLabel("노트 제목")).toHaveValue("제목 없음");
+  await untilWritable(page);
 }
 
 /** The same 노트 on another device, which shows only what the backend holds. */
