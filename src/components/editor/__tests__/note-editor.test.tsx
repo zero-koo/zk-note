@@ -324,8 +324,6 @@ function serve(served: Served | undefined, backend: Backend = {}) {
         return served?.body;
       case "tree:get":
         return { folders: [], notes: [] };
-      case "dailyNotes:list":
-        return [];
       case "tasks:forNote":
         return Object.entries(backend.tasks ?? {}).map(([taskId, task]) => withId(taskId, task));
       case "notes:linkTargets":
