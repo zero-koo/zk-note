@@ -17,7 +17,7 @@ import { Sidebar } from "~/components/sidebar/Sidebar";
 import { Sheet, SheetContent } from "~/components/ui/sheet";
 import { BreadcrumbBar, MobileBreadcrumbBar } from "./BreadcrumbBar";
 import { Icon } from "./icons";
-import { hasRightPanel, screenOf } from "./screen";
+import { hasRightPanel, SCREEN_SCROLL_ID, screenOf } from "./screen";
 import { SearchPalette } from "./SearchPalette";
 import { TabBar } from "./TabBar";
 import { SaveStateSlotContext } from "./save-state";
@@ -103,7 +103,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
           />
         )}
         <div className="flex min-h-0 flex-1">
-          <div className="min-w-0 flex-1 overflow-auto">
+          <div data-scroll-restoration-id={SCREEN_SCROLL_ID} className="min-w-0 flex-1 overflow-auto">
             <RightPanelShownContext value={panelShown}>
               <SaveStateSlotContext value={saveStateSlot}>{children}</SaveStateSlotContext>
             </RightPanelShownContext>
