@@ -55,6 +55,8 @@ async function fill(page: Page) {
   await ask(page, "mutation", "tasks:addBlocker", { taskId, blockerId: child });
   await ask(page, "mutation", "criteria:add", { taskId, text: LONG });
   await ask(page, "mutation", "criteria:add", { taskId, text: "짧은 조건" });
+  // A title narrower than a finger.
+  await create("tasks", { title: "빵", projectId });
   await create("tasks", { title: "끝난 일", status: "done" });
   // Every status has its segment then, which together are wider than a phone.
   for (const status of ["draft", "in_progress", "in_review", "canceled"])
@@ -113,6 +115,19 @@ test("화면이 어느 폭에서도 옆으로 넘치지 않고, 손가락으로 
     await untilLoaded(page);
     await expectNoFaults(page, path);
   }
+});
+
+test("태스크 줄에서 제목을 고치는 칸도 표시들에 밀려 44px 보다 좁아지지 않는다", async ({ page, user }) => {
+  await signIn(page, user);
+  const { project } = await fill(page);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto(project);
+  await page.getByRole("main").getByRole("button", { name: LONG, exact: true }).tap();
+  await expect(page.getByLabel("태스크 제목")).toBeFocused();
+  await expectNoFaults(page, "제목을 고치는 줄", [
+    [360, 780],
+    [390, 844],
+  ]);
 });
 
 test("시트와 메뉴도 어느 폭에서나 화면 안에 있고 44px 이상이다", async ({ page, user }) => {

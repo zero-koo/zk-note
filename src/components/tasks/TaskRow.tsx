@@ -214,7 +214,7 @@ export function TaskRow({
                 title={lock.title ?? "눌러서 제목 고치기"}
                 onClick={() => setEditing(true)}
                 disabled={lock.disabled}
-                className={`min-w-0 shrink cursor-text truncate pointer-coarse:min-h-[44px] rounded-sm text-left text-[14px] narrow:whitespace-normal ${FOCUS_RING} ${
+                className={`min-w-0 shrink cursor-text truncate pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] rounded-sm text-left text-[14px] narrow:whitespace-normal ${FOCUS_RING} ${
                   done ? "text-subtle line-through" : "text-foreground"
                 }`}
               >
@@ -333,7 +333,7 @@ function TitleInput({
         field.onBlur();
         onDone();
       }}
-      className="-mx-[6px] h-[28px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent"
+      className="-mx-[6px] h-[28px] pointer-coarse:h-[44px] min-w-0 pointer-coarse:min-w-[44px] flex-1 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent"
     />
   );
 }

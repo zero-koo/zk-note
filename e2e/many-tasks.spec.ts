@@ -77,3 +77,40 @@ test("열린 태스크가 한도에 이르러도 목록이 불러온 뒤 밀리�
   expect(Math.abs((await top("main label:has([aria-label='새 태스크'])")) - before)).toBeLessThan(2);
   await expect(page.getByText("나머지는 보이지 않습니다", { exact: false })).toBeAttached();
 });
+
+test("태스크가 한도에 이른 프로젝트도 불러온 뒤 아래가 움직이지 않고, 다 보이지 않을 수 있다고 알린다", async ({
+  page,
+  user,
+  network,
+}) => {
+  test.setTimeout(180_000);
+  await signIn(page, user);
+  const projectId = (await ask(page, "mutation", "projects:create", { name: "이사" })) as string;
+  // One at a time: they take their numbers from the 프로젝트.
+  for (let i = 0; i < 1000; i++) await ask(page, "mutation", "tasks:create", { title: `할 일 ${i}`, projectId });
+  const emulation = await page.context().newCDPSession(page);
+  const row = page.locator("main [class*='@container/row']").first();
+  for (const archived of [false, true]) {
+    await ask(page, "mutation", "projects:setArchived", { projectId, archived });
+    for (const isTouch of [false, true]) {
+      await emulation.send("Emulation.setTouchEmulationEnabled", { enabled: isTouch });
+      for (const width of [360, 390]) {
+        const what = `${archived ? "보관 중 " : ""}${isTouch ? "터치" : "마우스"} ${width}px`;
+        await page.setViewportSize({ width, height: 844 });
+        await forgetKept(page);
+        network.holdAnswersOnceAsked("projects:get");
+        await page.goto(`/projects/${projectId}`);
+        await expect.poll(() => network.isHoldingAnswers).toBe(true);
+        await untilWaitShows(page);
+        expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(isTouch);
+        const before = (await row.boundingBox())!.y;
+        network.releaseAnswers();
+        const count = page.getByText("열린 태스크 1000개");
+        await expect(count).toBeVisible();
+        await untilLoaded(page);
+        expect.soft((await row.boundingBox())!.y - before, what).toBeCloseTo(0, 0);
+        expect.soft(await count.textContent(), what).toContain("더 있을 수 있음");
+      }
+    }
+  }
+});
