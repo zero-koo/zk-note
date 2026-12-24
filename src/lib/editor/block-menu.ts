@@ -138,8 +138,14 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
 
 const marked = ({ pos, node }: Row) => Decoration.node(pos, pos + node.nodeSize, { class: "block-target" });
 
-/** Where blocks are after a change, or null when they are gone. */
+/**
+ * Where blocks are after a change, or null when they are gone. So they are
+ * when what they began or ended with was written over: a body saved elsewhere
+ * comes in as one stretch, and which of its blocks they became nobody can tell.
+ */
 function carried({ from, to }: BlockRange, { mapping }: Transaction): BlockRange | null {
+  // Not the blocks' own marks, which a change of their attributes puts in anew.
+  if (mapping.mapResult(from + 1, -1).deletedAcross || mapping.mapResult(to - 1, 1).deletedAcross) return null;
   const next = { from: mapping.map(from, 1), to: mapping.map(to, -1) };
   return next.from < next.to ? next : null;
 }

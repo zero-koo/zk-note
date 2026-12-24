@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { DocNode } from "../../../../convex/noteDoc";
 import type { TrashedTask } from "~/lib/drafts/edits";
+import { adoptDoc } from "../adopt-doc";
 import {
   BlockMenu,
   actionsFor,
@@ -433,6 +435,22 @@ describe("the blocks the menu is for", () => {
     const { pos, node } = row(editor, "나");
     editor.view.dispatch(editor.state.tr.delete(pos, pos + node.nodeSize));
     expect(targetRows(editor.state)).toBeNull();
+  });
+
+  it("are let go of when written over, rather than taken for others", () => {
+    const editor = open(p("가") + p("나") + p("다"));
+    setTarget(editor, rangeOf(rows(editor, "다")));
+    adoptDoc(editor, open(p("가") + p("나 고침") + p("다 고침") + p("라")).getJSON() as DocNode);
+    expect(targetRows(editor.state)).toBeNull();
+  });
+
+  it("are kept when only their attributes, or another line, change", () => {
+    const editor = open(p("가") + tasks(task("빵", { id: "t1" })));
+    setTarget(editor, rangeOf(rows(editor, "빵")));
+    const { pos, node } = row(editor, "빵");
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: true }));
+    adoptDoc(editor, open(p("가 고침") + tasks(task("빵", { id: "t1", done: true }))).getJSON() as DocNode);
+    expect(targetRows(editor.state)!.map(({ node }) => node.textContent)).toEqual(["빵"]);
   });
 
   it("changes nothing in an editor that is locked, nor makes a 태스크", () => {
