@@ -17,7 +17,7 @@ import { cutShort, openByProject } from "../tasks/task-groups";
 import { RemainingCount } from "./RemainingCount";
 import { SidebarRowsShape } from "./SidebarRowsShape";
 
-export const PROJECTS_KEY = "zk-note.shell.projects";
+const PROJECTS_KEY = "zk-note.shell.projects";
 const LIST_ID = "sidebar-projects";
 
 export function SidebarProjects(): ReactElement {
@@ -29,6 +29,7 @@ export function SidebarProjects(): ReactElement {
   const [isOpen, toggle] = useStoredOpen(PROJECTS_KEY, true);
   const remaining = openByProject(tasks ?? []);
   const hasMore = tasks !== undefined && cutShort(tasks).open;
+  const hasList = projects?.length !== 0;
   const hasActiveRow = isOpen && projects?.some(({ _id }) => _id === activeId) === true;
 
   return (
@@ -44,7 +45,7 @@ export function SidebarProjects(): ReactElement {
           <Icon name="layers" className="text-subtle" />
           <span className="min-w-0 flex-1 truncate">프로젝트</span>
         </Link>
-        {projects?.length !== 0 && (
+        {hasList && (
           <button
             type="button"
             aria-label="프로젝트 목록"
@@ -58,7 +59,7 @@ export function SidebarProjects(): ReactElement {
           </button>
         )}
       </div>
-      {isOpen && (
+      {isOpen && hasList && (
         // Five rows and a half, so that a cut one tells there are more. The padding leaves the focus ring room.
         <div
           id={LIST_ID}
@@ -71,19 +72,17 @@ export function SidebarProjects(): ReactElement {
               </div>
             </Loading>
           ) : (
-            projects.length > 0 && (
-              <ul aria-label="프로젝트 바로가기">
-                {projects.map((project) => (
-                  <ProjectRow
-                    key={project._id}
-                    project={project}
-                    isActive={project._id === activeId}
-                    remaining={remaining.get(project._id) ?? 0}
-                    hasMore={hasMore}
-                  />
-                ))}
-              </ul>
-            )
+            <ul aria-label="프로젝트 바로가기">
+              {projects.map((project) => (
+                <ProjectRow
+                  key={project._id}
+                  project={project}
+                  isActive={project._id === activeId}
+                  remaining={remaining.get(project._id) ?? 0}
+                  hasMore={hasMore}
+                />
+              ))}
+            </ul>
           )}
         </div>
       )}

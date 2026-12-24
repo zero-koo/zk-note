@@ -21,6 +21,10 @@ test.beforeEach(async ({ page, user }) => {
 test("프로젝트를 이름 순으로 남은 태스크 수와 함께 보이고, 누르면 그 프로젝트로 간다", async ({ page }) => {
   await expect(all(page)).toBeVisible();
   await expect(fold(page)).toHaveCount(0);
+  // No empty list is left between the rows.
+  const bottom = (box: { y: number; height: number } | null) => box!.y + box!.height;
+  const calendar = sidebar(page).getByRole("link", { name: "캘린더" });
+  expect((await calendar.boundingBox())!.y).toBe(bottom(await all(page).boundingBox()));
 
   const moving = await makeProject(page, "이사");
   await makeProject(page, "결제 이전");
