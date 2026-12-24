@@ -168,7 +168,7 @@ export function TaskRow({
       className="@container/row border-t first:border-t-0"
     >
       <ContextMenu>
-        <ContextMenuTrigger className="group grid min-h-[40px] grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_64px_var(--end)_var(--end)] items-center gap-x-[var(--gap)] gap-y-[2px] py-[6px] pr-[var(--edge)] pl-[calc(var(--edge)+var(--indent))] [--box:18px] [--edge:10px] [--end:22px] [--fold:20px] [--gap:10px] hover:bg-hover/40 pointer-coarse:min-h-[44px] pointer-coarse:[--box:36px] pointer-coarse:[--edge:4px] pointer-coarse:[--end:36px] pointer-coarse:[--fold:36px] narrow:min-h-0 narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_var(--end)_var(--end)] narrow:py-[8px] narrow:[--gap:8px] narrow:not-pointer-coarse:[--edge:12px] pointer-coarse:[--gap:8px] pointer-coarse:narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_var(--end)_var(--end)] pointer-coarse:narrow:py-[6px]">
+        <ContextMenuTrigger className="group grid min-h-[40px] grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_64px_var(--end)_var(--end)] items-center gap-x-[var(--gap)] gap-y-[2px] py-[6px] pr-[var(--edge)] pl-[calc(var(--edge)+var(--indent))] [--box:18px] [--edge:10px] [--end:22px] [--fold:20px] [--gap:10px] hover:bg-hover/40 pointer-coarse:min-h-[44px] pointer-coarse:[--box:36px] pointer-coarse:[--edge:4px] pointer-coarse:[--end:36px] pointer-coarse:[--fold:36px] narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_var(--end)_var(--end)] narrow:py-[8px] narrow:[--gap:8px] narrow:not-pointer-coarse:[--edge:12px] pointer-coarse:[--gap:8px] pointer-coarse:narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_var(--end)_var(--end)] pointer-coarse:narrow:py-[6px]">
           <button
             type="button"
             aria-label={`${task.title} 상세`}
@@ -231,7 +231,7 @@ export function TaskRow({
             <Link
               to="/notes/$noteId"
               params={{ noteId: source.noteId }}
-              className={`touch-target flex h-[22px] max-w-[200px] pointer-coarse:max-w-[120px] narrow:max-w-[min(200px,100%)] pointer-coarse:narrow:max-w-[min(200px,100%)] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:justify-self-start pointer-coarse:narrow:col-end-4 pointer-coarse:narrow:my-[11px] ${FOCUS_RING}`}
+              className={`touch-target flex h-[22px] max-w-[200px] pointer-coarse:max-w-[120px] narrow:max-w-[min(200px,100%)] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:justify-self-start pointer-coarse:narrow:col-end-4 pointer-coarse:narrow:my-[11px] ${FOCUS_RING}`}
             >
               <Icon name={source.daily ? "calendar" : "file"} size={14} className="text-subtle" />
               <span className="truncate">{source.title}</span>
@@ -336,7 +336,7 @@ function TitleInput({
         field.onBlur();
         onDone();
       }}
-      className={`-mx-[6px] h-[28px] pointer-coarse:h-[44px] min-w-0 pointer-coarse:min-w-[44px] flex-1 ${TITLE_ROOM} rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent`}
+      className={`-mx-[6px] h-[28px] pointer-coarse:h-[44px] min-w-[44px] grow basis-[56px] ${TITLE_ROOM} rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent`}
     />
   );
 }
@@ -370,17 +370,14 @@ export function RowMarkers({
         </span>
       )}
       {criteria.length > 0 && (
-        <SaidAs
-          label={`완료 조건 ${criteria.length}개 중 ${met}개 체크`}
-          className="shrink-0 text-[12px] tabular-nums text-subtle"
-        >
+        <SaidAs label={`완료 조건 ${criteria.length}개 중 ${met}개 체크`} className="text-[12px] tabular-nums text-subtle">
           완료 조건 {met}/{criteria.length}
         </SaidAs>
       )}
       {progress && (
         <SaidAs
           label={`하위 태스크 ${progress.total}개 중 ${progress.closed}개 닫힘`}
-          className="shrink-0 text-[12px] tabular-nums text-subtle"
+          className="text-[12px] tabular-nums text-subtle"
         >
           하위 {progress.closed}/{progress.total}
         </SaidAs>

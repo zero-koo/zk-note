@@ -18,6 +18,9 @@ const rowFaults = (page: Page): Promise<string[]> =>
         .map((el) => ({ name: el.textContent || el.getAttribute("aria-label"), box: el.getBoundingClientRect() }));
       const chip = row.querySelector("a[href^='/notes/']")?.getBoundingClientRect().width ?? 0;
       if (chip > 200.5) found.push(`${title}: the 노트 takes ${Math.round(chip)}`);
+      const isDeep = title.includes("아래") || title === "빵";
+      for (const part of isDeep ? ["버그", "막힘", "완료 조건", "하위", "회의록"] : [])
+        if (!drawn.some(({ name }) => name?.includes(part))) found.push(`${title}: no ${part}`);
       const end = row.getBoundingClientRect().right;
       for (const { name, box } of drawn)
         if (box.right > end + 0.5) found.push(`${title}: "${name}" is ${Math.round(box.right - end)} past the end`);
@@ -45,7 +48,8 @@ for (const device of ["터치", "마우스"]) {
       for (const title of ["맨 위", "한 단계 아래의 태스크", "빵", "세 단계 아래의 태스크", "더 깊은 태스크"]) {
         const taskId = await create("tasks", { title, projectId, linkedNoteId, kind: "bug", parentId });
         await ask(page, "mutation", "tasks:addBlocker", { taskId, blockerId });
-        await ask(page, "mutation", "criteria:add", { taskId, text: "조건" });
+        // Two digits each way is as wide as this marker gets.
+        for (let i = 1; i <= 10; i++) await ask(page, "mutation", "criteria:add", { taskId, text: `조건 ${i}` });
         parentId = taskId;
       }
 
@@ -57,6 +61,15 @@ for (const device of ["터치", "마우스"]) {
           await page.setViewportSize({ width, height });
           await expect.poll(() => rowFaults(page), `${path} ${width}x${height}`).toEqual([]);
           if (device === "터치") await expectNoFaults(page, path, [[width, height]]);
+        }
+
+        const deepest = page.getByRole("main").getByRole("button", { name: "더 깊은 태스크", exact: true });
+        await deepest.click();
+        const field = page.getByLabel("태스크 제목");
+        for (const [width, height] of SCREEN_SIZES) {
+          await page.setViewportSize({ width, height });
+          await expect.poll(async () => (await field.boundingBox())!.width, `${path} ${width}`).toBeGreaterThanOrEqual(44);
+          await expect.poll(() => rowFaults(page), `${path} ${width}x${height}, 고치는 중`).toEqual([]);
         }
       }
     });
