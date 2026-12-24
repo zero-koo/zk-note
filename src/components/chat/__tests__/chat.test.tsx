@@ -7,6 +7,7 @@ import { mutationOf } from "~/test-mutation";
 import { ChatAside, ChatButton } from "../ChatPanel";
 import { CHAT_AT_KEY, CHAT_OPEN_KEY } from "~/lib/chat-place";
 import { isSafeToReload } from "~/lib/reload";
+import { draftsWrapper } from "../../drafts/testing";
 import { ChatPanelProvider, useChatPanel } from "../chat-panel";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -64,7 +65,7 @@ const Panel = () => (
 const WhileOpen = () => (useChatPanel().isOpen ? <ChatAside /> : null);
 const showList = (...chats: unknown[]) => {
   results["chats:list"] = chats;
-  return render(<Panel />);
+  return render(<Panel />, { wrapper: draftsWrapper() });
 };
 const setPage = (...messages: unknown[]) => {
   window.localStorage.setItem(CHAT_AT_KEY, "c1");
@@ -72,7 +73,7 @@ const setPage = (...messages: unknown[]) => {
 };
 const showPage = (...messages: unknown[]) => {
   setPage(...messages);
-  return render(<Panel />);
+  return render(<Panel />, { wrapper: draftsWrapper() });
 };
 const button = () => screen.getByRole("button", { name: /^대화(, 새 답 있음)?$/ });
 const input = () => screen.getByLabelText<HTMLTextAreaElement>("봇에게 할 말");
@@ -102,7 +103,7 @@ describe("the 대화 list", () => {
 describe("the 대화 button", () => {
   it("is not there for a 사용자 who may not chat, nor is the panel left open", () => {
     results["chats:isAllowed"] = false;
-    render(<Panel />);
+    render(<Panel />, { wrapper: draftsWrapper() });
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByLabelText("봇에게 할 말")).toBeNull();
   });
@@ -122,19 +123,41 @@ describe("the 대화 button", () => {
     expect(input().value).toBe("쓰던 말");
   });
 
-  it("holds a reload for what is written though the panel is closed, but not for a 대화 that is deleted", async () => {
+  it("holds a reload for what this device could not keep though the panel is closed, but not for a 대화 that is deleted", async () => {
     setPage(mine("하나", "done"));
     showList(chat);
+    const refusal = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await isSafeToReload()).toBe(true);
     fireEvent.change(input(), { target: { value: "쓰던 말" } });
     fireEvent.click(button());
     expect(await isSafeToReload()).toBe(false);
+    refusal.mockRestore();
 
     fireEvent.click(button());
     fireEvent.click(screen.getByLabelText("배포해 줘 대화 지우기"));
     fireEvent.click(await screen.findByRole("button", { name: "지우기" }));
     await screen.findByRole("list", { name: "지난 대화" });
     expect(await isSafeToReload()).toBe(true);
+  });
+
+  it("holds a reload while what is written is being sent, and not while it is only kept", async () => {
+    setPage(mine("하나", "done"));
+    showList(chat);
+    fireEvent.change(input(), { target: { value: "쓰던 말" } });
+    expect(await isSafeToReload()).toBe(true);
+    mutations["chats:send"].mockReturnValue(new Promise(() => {}));
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(await isSafeToReload()).toBe(false);
+  });
+
+  it("shows no 사용자 what another wrote here", () => {
+    window.localStorage.setItem("zk-note.chat.unsent.other.new", "남의 말");
+    window.localStorage.setItem("zk-note.chat.unsent.user.new", "내 말");
+    showList();
+    expect(input().value).toBe("내 말");
   });
 
   it("marks an answer that came while closed, and opens at it", () => {
@@ -183,7 +206,7 @@ describe("a 대화", () => {
         hasEarlier: false,
       };
       window.localStorage.setItem(CHAT_AT_KEY, "c1");
-      render(<Panel />);
+      render(<Panel />, { wrapper: draftsWrapper() });
       return screen.getByRole("status").textContent;
     };
     expect(doing(now, now - 5000)).toContain("노트를 읽는 중…");
@@ -288,7 +311,7 @@ describe("a 대화", () => {
   it("says so when the 대화 is gone", () => {
     setPage();
     results["chats:get"] = null;
-    render(<Panel />);
+    render(<Panel />, { wrapper: draftsWrapper() });
     expect(screen.getByText("이 대화를 찾을 수 없습니다.")).toBeDefined();
   });
 });

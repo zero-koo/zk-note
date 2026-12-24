@@ -1,8 +1,9 @@
 /**
  * The 대화 that stays open beside every screen (zk-note#63, DESIGN.md 「대화」):
  * whether it is open, which 대화 it is at, and what is written in it and not
- * yet sent. All of it outlives the screen, the panel being closed, and the
- * change between the panel of a wide screen and the sheet of a narrow one.
+ * yet sent. All of it outlives the screen, the panel being closed, the page,
+ * and the change between the panel of a wide screen and the sheet of a narrow
+ * one.
  */
 
 import {
@@ -21,8 +22,9 @@ import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { CHAT_AT_KEY, CHAT_OPEN_KEY } from "~/lib/chat-place";
+import { CHAT_AT_KEY, CHAT_OPEN_KEY, isUnsentKept, keepUnsent, keptUnsent } from "~/lib/chat-place";
 import { guardReload } from "~/lib/reload";
+import { useDrafts } from "../drafts/DraftsProvider";
 import { preloadBotText } from "./BotWords";
 import { readStored, writeStored } from "../layout/use-stored-open";
 import { useIsMobile } from "../layout/use-mobile";
@@ -90,6 +92,7 @@ const isInPanel = (element: Element | null) => element?.closest("[data-chat-pane
 const isFocusFree = () => document.activeElement === document.body || isInPanel(document.activeElement);
 
 export function ChatPanelProvider({ children }: { children: ReactNode }): ReactElement {
+  const { userId } = useDrafts();
   const { value: isAllowed, isFromDevice } = useQueryResult(api.chats.isAllowed, {});
   // A no from this device may be from before the 사용자 was let in.
   const mayChat = isFromDevice && isAllowed === false ? undefined : isAllowed;
@@ -99,7 +102,9 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
   // The sheet covers the screen, so an app that starts on a phone starts without it.
   const [isOpen, setIsOpen] = useState(() => !mobile && readStored(CHAT_OPEN_KEY) === "open");
   const [at, setAt] = useState<string | null>(() => readStored(CHAT_AT_KEY) || null);
-  const [unsent, setUnsent] = useState<Readonly<Record<string, Unsent>>>({});
+  const [unsent, setUnsent] = useState<Readonly<Record<string, Unsent>>>(() =>
+    Object.fromEntries(keptUnsent(userId).map(([chat, text]) => [chat, { text, state: "writing" }])),
+  );
   const focusAsked = useRef(false);
   const focusWas = useRef<HTMLElement | null>(null);
 
@@ -169,10 +174,17 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
     (key: string, value: Partial<Unsent>) => setUnsent((all) => ({ ...all, [key]: { ...(all[key] ?? NOTHING), ...value } })),
     [],
   );
+  const setText = useCallback(
+    (key: string, text: string) => {
+      keepUnsent(userId, key, text);
+      put(key, { text, state: "writing" });
+    },
+    [userId, put],
+  );
   const texts = useMemo(
     (): UnsentTexts => ({
       unsentTo: (chatId) => unsent[chatId ?? NEW] ?? NOTHING,
-      write: (chatId, text) => put(chatId ?? NEW, { text, state: "writing" }),
+      write: (chatId, text) => setText(chatId ?? NEW, text),
       send: async (chatId) => {
         const key = chatId ?? NEW;
         const { text, state } = latest.current.unsent[key] ?? NOTHING;
@@ -180,21 +192,30 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
         put(key, { state: "sending" });
         try {
           const sentTo = await sendTo({ chatId, text });
-          put(key, NOTHING);
+          setText(key, "");
           if (chatId === undefined && latest.current.at === null) goTo(sentTo);
         } catch {
           put(key, { state: "failed" });
         }
       },
       drop: (chatId) => {
-        put(chatId, NOTHING);
+        setText(chatId, "");
         if (latest.current.at === chatId) goTo(null);
       },
     }),
-    [unsent, put, sendTo, goTo],
+    [unsent, put, setText, sendTo, goTo],
   );
   // The field may not be on the page, so `data-lost-on-reload` would miss it.
-  useEffect(() => guardReload(async () => Object.values(latest.current.unsent).every(({ text }) => text.trim() === "")), []);
+  // One being sent would be there to send again though the server has it.
+  useEffect(
+    () =>
+      guardReload(async () =>
+        Object.entries(latest.current.unsent).every(
+          ([chat, { text, state }]) => state !== "sending" && (text.trim() === "" || isUnsentKept(userId, chat, text)),
+        ),
+      ),
+    [userId],
+  );
 
   const hasUnread = chats?.some((chat) => isUnread(chat) && !(isOpen && chat._id === at)) === true;
   const panel = useMemo(
