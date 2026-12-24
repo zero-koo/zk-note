@@ -1,7 +1,7 @@
 /**
- * Out of the server's reach, a 태스크 has the newest title, status, 기한 and
- * 상세 this device has of it, whichever screen they came with and whichever is
- * opened first (zk-note#134, zk-note#136).
+ * Out of the server's reach, a 태스크 has the newest values and ties this
+ * device has of it, whichever screen they came with and whichever is opened
+ * first (zk-note#134, zk-note#136, zk-note#137).
  */
 
 import type { Page } from "@playwright/test";
@@ -113,4 +113,69 @@ test("끊긴 채 캘린더를 열면 다른 달로 옮긴 기한이 가장 새 �
   await page.goto("/calendar?d=2031-05-14");
   await expect(day("2031-05-14")).toHaveAccessibleName(/태스크 1개 중 1개 남음/);
   await expect(page.getByRole("region", { name: "이날이 기한인 태스크" })).toContainText("장보기");
+});
+
+const listed = (page: Page, text: string) => untilKept(page, 'tasks:list",{}', text);
+
+/** A 태스크 「장보기」 in the 프로젝트 「집」 with a 하위 태스크, its page and the boards of 「집」 and 「일」 seen, and `/tasks` open. */
+async function seenEverywhere(page: Page) {
+  const create = (name: string, args: object) => ask(page, "mutation", name, args) as Promise<string>;
+  const home = await create("projects:create", { name: "집" });
+  const work = await create("projects:create", { name: "일" });
+  const taskId = await create("tasks:create", { title: "장보기", projectId: home });
+  const childId = await create("tasks:create", { title: "우유", parentId: taskId });
+  const blockerId = await create("tasks:create", { title: "지갑 찾기" });
+  for (const [path, query, text] of [
+    [`/tasks/${taskId}`, "tasks:get", "우유"],
+    [`/projects/${home}`, "projects:get", "장보기"],
+    [`/projects/${work}`, "projects:get", work],
+  ]) {
+    await page.goto(path);
+    await untilKept(page, query, text);
+  }
+  await page.goto("/tasks");
+  await expect(page.getByRole("main").getByText("장보기")).toBeVisible();
+  return { home, work, taskId, childId, blockerId };
+}
+
+test("끊긴 채 열어도 옮긴 프로젝트와 새 선행 작업이 보이고, 옛 프로젝트에는 없다", async ({ page, network }) => {
+  const { home, work, taskId, blockerId } = await seenEverywhere(page);
+  await ask(page, "mutation", "tasks:addBlocker", { taskId, blockerId });
+  await ask(page, "mutation", "tasks:setProject", { taskId, projectId: work });
+  await listed(page, `"followedProjectId":"${work}"`);
+  await network.cutBackend();
+
+  await page.goto(`/tasks/${taskId}`);
+  await expect(page.getByLabel("프로젝트 바꾸기")).toHaveText("일");
+  await expect(page.getByRole("main").getByRole("link", { name: /지갑 찾기/ })).toBeVisible();
+  await page.goto(`/projects/${work}`);
+  await expect(page.getByRole("main").getByText("장보기")).toBeVisible();
+  await expect(page.getByRole("main").getByText("우유")).toBeVisible();
+  await page.goto(`/projects/${home}`);
+  await expect(page.getByRole("heading", { name: "집" })).toBeVisible();
+  await expect(page.getByRole("main").getByText("장보기")).toHaveCount(0);
+});
+
+test("끊긴 채 열어도 휴지통에 간 태스크는 그렇다고 알리고, 프로젝트에는 없다", async ({ page, network }) => {
+  const { home, taskId, childId } = await seenEverywhere(page);
+  await ask(page, "mutation", "tasks:trash", { taskId });
+  // The list says nothing of what has gone: the 하위 태스크 changes after it.
+  await ask(page, "mutation", "tasks:update", { taskId: childId, title: "두유" });
+  await listed(page, "두유");
+  await network.cutBackend();
+
+  await page.goto(`/tasks/${taskId}`);
+  await expect(page.getByText("휴지통에 있는 태스크입니다.")).toBeVisible();
+  await page.goto(`/projects/${home}`);
+  await expect(page.getByRole("main").getByText("두유")).toBeVisible();
+  await expect(page.getByRole("main").getByText("장보기")).toHaveCount(0);
+});
+
+test("끊긴 채 열어도 닫힌 하위 태스크가 상위의 수에 든다", async ({ page, network }) => {
+  const { home, childId } = await seenEverywhere(page);
+  await ask(page, "mutation", "tasks:updateStatus", { taskId: childId, status: "done" });
+  await listed(page, '"status":"done"');
+  await network.cutBackend();
+  await page.goto(`/projects/${home}`);
+  await expect(page.getByText("하위 태스크 1개 중 1개 닫힘")).toBeVisible();
 });

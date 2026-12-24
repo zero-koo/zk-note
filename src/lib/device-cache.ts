@@ -26,8 +26,8 @@ export interface DeviceCache {
   readonly ready: Promise<void>;
   /** The same object each time, until a new value is put. */
   get(key: string): Value | undefined;
-  /** Every value whose key starts with one of `starts`, the last put first. */
-  all(...starts: string[]): { key: string; value: Value }[];
+  /** Every value whose key starts with one of `starts`, the last put first. One only expected is after them all. */
+  all(...starts: string[]): { key: string; value: Value; isExpected: boolean }[];
   put(key: string, value: Value): void;
   /** Puts what this device expects the server to say. Any answer is newer. */
   expect(key: string, value: Value): void;
@@ -141,7 +141,7 @@ export function createDeviceCache(
       return [...entries]
         .filter(([key]) => starts.some((start) => key.startsWith(start)))
         .sort(([, a], [, b]) => b.receivedAt - a.receivedAt)
-        .map(([key, entry]) => ({ key, value: valueOf(entry) }));
+        .map(([key, entry]) => ({ key, value: valueOf(entry), isExpected: entry.receivedAt === 0 }));
     },
     put(key, value) {
       if (isClosed) return;

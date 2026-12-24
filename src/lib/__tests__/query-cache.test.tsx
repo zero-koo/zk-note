@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/react";
 import { ConvexProvider, useQuery as useConvexQuery, type ConvexReactClient } from "convex/react";
 import { makeFunctionReference } from "convex/server";
+import type { Value } from "convex/values";
 import { memoryCacheStorage } from "~/test-cache-storage";
 import { api } from "../../../convex/_generated/api";
 import { cacheKey } from "../cache-key";
@@ -350,9 +351,10 @@ describe("what the device keeps", () => {
 
 it("what is kept, asked for rather than shown, has the newest titles too", () => {
   const device = createDeviceCache("alice", memoryCacheStorage());
-  const found = (title: string) => [{ taskId: "t1", task: { _id: "t1", title } }];
+  const told = { status: "todo", detail: undefined, detailVersion: undefined, detailFolded: false, deleted: false };
+  const found = (title: string) => [{ taskId: "t1", task: { _id: "t1", title, ...told } }] as unknown as Value;
   device.put(cacheKey(api.tasks.lookup, { taskIds: ["t1"] }), found("옛 제목"));
-  device.put(cacheKey(api.tasks.list, {}), [{ _id: "t1", title: "새 제목" }]);
+  device.put(cacheKey(api.tasks.list, {}), [{ _id: "t1", title: "새 제목", status: "todo", updatedAt: 1 }]);
   let kept!: KeptResults;
   function Reader() {
     kept = useKept();
