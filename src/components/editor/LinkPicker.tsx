@@ -1,15 +1,21 @@
 /**
  * The list that opens when `[[` is typed: the 소유자's 노트, matched by
- * title, to link to. The suggestion plugin tells this component what is
- * typed and where; this component owns the list and the keys that move in it.
+ * title, to link to, and last a new one by the name typed. The suggestion
+ * plugin tells this component what is typed and where; this component owns the
+ * list and the keys that move in it.
  */
 
+import { useDrafts } from "../drafts/DraftsProvider";
 import { useNewIds } from "../drafts/new-ids";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactElement } from "react";
 import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { LINK_PICKER_LIMIT } from "../../../convex/limits";
+import { isTaskTitle } from "~/lib/editor/slash-menu";
 import type { LinkCandidate } from "~/lib/editor/wiki-link";
 import { useConnection } from "~/lib/connection";
-import { useSearchQuery } from "~/lib/query-cache";
+import { useQuery, useSearchQuery, useUncachedQuery } from "~/lib/query-cache";
+import { Icon } from "../layout/icons";
 import { Spinner } from "../layout/loading";
 import { Popover, PopoverContent } from "../ui/popover";
 import { createSuggestionBridge } from "./suggestion-bridge";
@@ -19,6 +25,8 @@ interface PickerSession {
   /** Where the typed text is, wherever its line has moved to. Null while it is not drawn. */
   rect: () => DOMRect | null;
   choose: (note: LinkCandidate) => void;
+  /** A 태스크's title keeps only the link's text (ADR-0012), which would leave a new 노트 with nothing pointing at it. */
+  canMakeNote: boolean;
 }
 
 export const createLinkPicker = () =>
@@ -26,45 +34,113 @@ export const createLinkPicker = () =>
     query: props.query,
     rect: () => props.clientRect?.() ?? null,
     choose: (note) => props.command(note),
+    canMakeNote: !isTaskTitle(props.editor.state.doc.resolve(props.range.from)),
   }));
 
 export type LinkPickerBridge = ReturnType<typeof createLinkPicker>;
 
+/**
+ * The 노트 whose title matches, those titled just as typed first. The server
+ * answers its few best matches, which may leave out one titled just so, and
+ * knows nothing of what was made or renamed here and is not sent yet. So it is
+ * asked for the exact title too, and the lists this device keeps are looked in.
+ * Out of the server's reach those lists are all there is.
+ */
+function useCandidates(query: string | null): LinkCandidate[] | undefined {
+  const { isOffline } = useConnection();
+  const title = query?.trim() ?? "";
+  const found = useSearchQuery(api.notes.searchTitles, query);
+  // biome-ignore lint/plugin/no-uncached-query: Asked anew with every key, as the search is.
+  const named = useUncachedQuery(api.notes.resolveTitles, title ? { titles: [title] } : "skip");
+  const args = query === null ? "skip" : {};
+  const tree = useQuery(api.tree.get, args);
+  const days = useQuery(api.dailyNotes.list, args);
+  const answered = found && (title === "" || named) ? [...(named ?? []).flatMap(noteNamed), ...found] : undefined;
+  if (!answered && !(isOffline && tree)) return undefined;
+
+  const kept: LinkCandidate[] = [...(tree?.notes ?? []), ...(days ?? []).map(({ _id, date }) => ({ _id, title: date }))];
+  const current = new Map(kept.map((note) => [note._id, note]));
+  const matching = answered
+    ? answered.map((note) => current.get(note._id) ?? note)
+    : kept.filter((note) => note.title.toLowerCase().includes(title.toLowerCase()));
+  const exact = title === "" ? [] : [...kept, ...matching].filter((note) => note.title === title);
+  return [...new Map([...exact, ...matching].map((note) => [note._id, note])).values()].slice(0, LINK_PICKER_LIMIT);
+}
+
+const noteNamed = ({ title, noteId }: { title: string; noteId: Id<"notes"> | null }): LinkCandidate[] =>
+  noteId ? [{ _id: noteId, title }] : [];
+
+/** A 노트 there is, or one to make by the name typed. */
+type Choice = { kind: "note"; note: LinkCandidate } | { kind: "new"; title: string };
+
+const optionLook = (isActive: boolean) =>
+  `block w-full truncate px-3 py-1.5 pointer-coarse:min-h-[44px] text-left ${isActive ? "bg-accent-subtle" : "hover:bg-hover"}`;
+
 export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactElement | null {
   const { keyOf } = useNewIds();
+  const { outbox } = useDrafts();
   const session = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot, bridge.getSnapshot);
-  const results = useSearchQuery(api.notes.searchTitles, session?.query ?? null);
-  const [active, setActive] = useState(0);
+  const results = useCandidates(session?.query ?? null);
+  /** The `keyOfChoice` the arrows went to. The first is chosen until they do. */
+  const [wanted, setWanted] = useState<string | null>(null);
   const { isOffline } = useConnection();
+  // A new 노트 is offered once it is known what there is already.
+  const isLooking = results === undefined && !isOffline;
+  const newTitle = isLooking || !session?.canMakeNote ? "" : session.query.trim();
+  const choices: Choice[] = (results ?? []).map((note) => ({ kind: "note", note }));
+  if (newTitle) choices.push({ kind: "new", title: newTitle });
 
-  useEffect(() => setActive(0), [session?.query]);
+  const keyOfChoice = (choice: Choice) => (choice.kind === "note" ? keyOf(choice.note._id) : "new");
+  // By what it is, not by its place: the list may change under the same query.
+  const active = Math.max(
+    0,
+    choices.findIndex((choice) => keyOfChoice(choice) === wanted),
+  );
+  useEffect(() => setWanted(null), [session?.query]);
 
-  const latest = useRef({ session, results, active });
-  latest.current = { session, results, active };
+  const choose = (choice: Choice | undefined) => {
+    if (choice?.kind === "note") session?.choose(choice.note);
+    if (choice?.kind === "new") session?.choose({ _id: outbox.makeNote(choice.title, null), title: choice.title });
+  };
+
+  const moveTo = (index: number) => setWanted(keyOfChoice(choices[index]));
+
+  const latest = useRef({ isLooking, choices, active, choose, moveTo });
+  latest.current = { isLooking, choices, active, choose, moveTo };
 
   useEffect(() => {
     bridge.handleKeys((event) => {
-      const { session, results, active } = latest.current;
-      if (!session || !results || results.length === 0) return false;
+      const { isLooking, choices, active, choose, moveTo } = latest.current;
+      const count = choices.length;
+      const isChoosing = event.key === "Enter" || event.key === "Tab";
+      // Pressed before the list has come, it would break the line off in the middle of the name.
+      if (isLooking) return isChoosing;
+      if (count === 0) return false;
       if (event.key === "ArrowDown") {
-        setActive((active + 1) % results.length);
+        moveTo((active + 1) % count);
         return true;
       }
       if (event.key === "ArrowUp") {
-        setActive((active - 1 + results.length) % results.length);
+        moveTo((active - 1 + count) % count);
         return true;
       }
-      if (event.key === "Enter" || event.key === "Tab") {
-        session.choose(results[active]);
-        return true;
-      }
-      return false;
+      if (isChoosing) choose(choices[active]);
+      return isChoosing;
     });
     return () => bridge.handleKeys(null);
   }, [bridge]);
 
   const rect = session?.rect();
   if (!session || !rect) return null;
+
+  const option = (choice: Choice, index: number) => ({
+    type: "button" as const,
+    role: "option",
+    "aria-selected": index === active,
+    // Keep focus in the editor so the command lands at the caret.
+    onMouseDown: (e: MouseEvent) => e.preventDefault(),
+    onClick: () => choose(choice),
+  });
 
   return (
     <Popover open>
@@ -76,31 +152,24 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
         className="w-auto max-w-96 min-w-64 rounded-md border-border text-sm"
       >
         <div role="listbox" aria-label="링크할 노트" className="overflow-y-auto">
-          {results === undefined ? (
-            isOffline ? (
-              <p className="px-3 py-2 text-muted">연결되면 찾습니다</p>
-            ) : (
-              <Spinner className="h-[36px]" />
-            )
-          ) : results.length === 0 ? (
-            <p className="px-3 py-2 text-muted">일치하는 노트가 없습니다</p>
+          {isLooking ? (
+            <Spinner className="h-[36px]" />
+          ) : results === undefined ? (
+            <p className="px-3 py-2 text-muted">연결되면 찾습니다</p>
           ) : (
-            results.map((note, i) => (
-              <button
-                key={keyOf(note._id)}
-                type="button"
-                role="option"
-                aria-selected={i === active}
-                className={`block w-full truncate px-3 py-1.5 pointer-coarse:min-h-[44px] text-left ${
-                  i === active ? "bg-accent-subtle" : "hover:bg-hover"
-                }`}
-                // Keep focus in the editor so the command lands at the caret.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => session.choose(note)}
-              >
-                {note.title || "제목 없음"}
+            results.length === 0 && <p className="px-3 py-2 text-muted">일치하는 노트가 없습니다</p>
+          )}
+          {choices.map((choice, i) =>
+            choice.kind === "note" ? (
+              <button key={keyOf(choice.note._id)} {...option(choice, i)} className={optionLook(i === active)}>
+                {choice.note.title || "제목 없음"}
               </button>
-            ))
+            ) : (
+              <button key="new" {...option(choice, i)} className={`${optionLook(i === active)} border-t`}>
+                <Icon name="plus" size={14} className="mr-2 inline-block align-[-2px] text-muted" />새 노트 만들기{" "}
+                <span className="text-muted">{choice.title}</span>
+              </button>
+            ),
           )}
         </div>
       </PopoverContent>
