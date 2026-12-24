@@ -49,7 +49,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `show(page, "hidden")` | 다른 앱이나 탭으로 바꾼 것처럼 화면이 숨었다고 알린다. `"visible"` 로 돌아온다 |
 | `untilKept(page, query, text)` | 쿼리의 결과가 이 기기에 남기를 기다린다. 끊고 다시 열어 볼 것은 「저장됨」이 아니라 이것으로 기다린다 |
 | `forgetKept(page)` | 이 기기에 남은 쿼리 결과를 비우고, 열린 페이지가 더 남기지 못하게 한다. 서버의 답만으로 여는 것을 볼 때, 페이지를 새로 열기 바로 전에 쓴다 |
-| `saveElsewhere(page, noteId, doc)` | 다른 기기가 저장한 것처럼 노트의 본문을 바꾼다 |
+| `saveElsewhere(page, noteId, doc)` | 다른 기기가 저장한 것처럼 노트의 본문을 바꾼다. 앱의 저장과 겹쳐 충돌 사본이 되면 실패하므로, 앱이 쓴 것이 서버에 닿은 뒤에 부른다 |
 | `drafts(page, more?)` | 이 기기에 남은 못 보낸 편집을 읽는다. `more` 를 주면 옛 앱이 남긴 것처럼 먼저 넣는다 |
 | `tabs(page)`, `accountButton(page)`, `accountMenu(page)` | 휴대폰의 하단 탭, 위쪽의 계정 버튼, 그것이 여는 시트를 찾는다. `toNotes(page)` 는 노트 탭을 누른다 |
 | `expectNoFaults(page, what, sizes?)` | 지금 화면이 폴드·휴대폰·아이패드 폭에서 옆으로 넘치지 않는지, 누를 것이 44px 이상인지(노트의 체크박스 줄은 높이만 다음 줄까지, 옆 줄과 겹치지 않게) 잰다. `hasTouch`, `isMobile` 을 켠 테스트에서 쓴다 |
