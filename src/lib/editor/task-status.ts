@@ -219,7 +219,20 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
             },
           },
         },
-        view: () => ({ destroy: cancelPress }),
+        view: ({ dom }) => {
+          // The browser follows a touch with a press at the same place, where the menu is by now.
+          const endPress = (event: TouchEvent) => {
+            if (press.kind === "opened") event.preventDefault();
+          };
+          // Not in `handleDOMEvents`: ProseMirror listens to touches passively, so they cannot be prevented there.
+          dom.addEventListener("touchend", endPress, { passive: false });
+          return {
+            destroy: () => {
+              dom.removeEventListener("touchend", endPress);
+              cancelPress();
+            },
+          };
+        },
       }),
     ];
   },

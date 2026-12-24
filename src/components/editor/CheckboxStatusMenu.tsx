@@ -41,10 +41,14 @@ export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; s
     <>
       <DropdownMenu
         open
-        onOpenChange={(open) => {
+        onOpenChange={(open, { reason }) => {
           if (open) return;
           setTarget(null);
-          if (target.refocus && !editor.isDestroyed) editor.view.focus();
+          if (!target.refocus) return;
+          const refocus = () => editor.isDestroyed || editor.view.focus();
+          if (reason !== "outside-press") return refocus();
+          // The rest of the press comes after this, and moves the focus to what it lands on, if anything.
+          setTimeout(() => document.activeElement === document.body && refocus());
         }}
       >
         <DropdownMenuContent anchor={target.anchor} finalFocus={false}>
