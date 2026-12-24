@@ -161,7 +161,12 @@ test("끊긴 기기에서 쓴 글은 그 사이 휴지통에 간 노트의 사�
   await expect(body(other)).toHaveText("처음, 끊긴 동안의 글");
 });
 
-test("끊긴 기기에서 바꾼 제목은 휴지통에 갔다 온 뒤에도 묻고, 이어 쓴 제목도 올라간다", async ({ browser, page, user, network }) => {
+test("끊긴 기기에서 바꾼 제목은 휴지통에 갔다 온 뒤에도 묻고, 이어 쓴 제목도 올라간다", async ({
+  browser,
+  page,
+  user,
+  network,
+}) => {
   await begin(page, "회의", "글");
   const other = await onAnotherDevice(browser, user, page);
   await expect(title(other)).toHaveValue("회의");
@@ -193,7 +198,10 @@ test("연결이 없어도 보내고 복원한다", async ({ page, network }) => 
 
   await trashOpenNote(page);
   await expect(notice(page)).toBeVisible();
-  await page.getByRole("link", { name: /^휴지통/ }).first().click();
+  await page
+    .getByRole("link", { name: /^휴지통/ })
+    .first()
+    .click();
   await expect(trashList(page).getByRole("link")).toHaveText(["남은 것", "지운 것"]);
   await trashList(page).getByRole("button", { name: "지운 것 복원" }).click();
   await expect(trashList(page).getByRole("link")).toHaveText(["남은 것"]);

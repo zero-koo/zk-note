@@ -299,7 +299,11 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     };
     forgetAll(entry.key);
   };
-  const forgetLater = (key: string) => forgetting.set(key, setTimeout(() => forget(key), FORGET_MS));
+  const forgetLater = (key: string) =>
+    forgetting.set(
+      key,
+      setTimeout(() => forget(key), FORGET_MS),
+    );
   const forget = (key: string) => {
     // On a full disk this may be the last there is of what `next` goes on from.
     const next = replacedBy.get(key);
@@ -664,10 +668,13 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   }
 
   return {
-    makeNote: (title, folderId) => make({ kind: "newNote", noteId: newLocalId(), title, folderId, at: Date.now() }) as Id<"notes">,
+    makeNote: (title, folderId) =>
+      make({ kind: "newNote", noteId: newLocalId(), title, folderId, at: Date.now() }) as Id<"notes">,
     makeDay(date) {
       const known = entries.find(({ edit }) => edit.kind === "newDay" && edit.date === date);
-      return (known ? subjectOf(known.edit) : make({ kind: "newDay", noteId: newLocalId(), date, at: Date.now() })) as Id<"notes">;
+      return (
+        known ? subjectOf(known.edit) : make({ kind: "newDay", noteId: newLocalId(), date, at: Date.now() })
+      ) as Id<"notes">;
     },
     makeTask: (task) => make({ kind: "newTask", taskId: newLocalId(), task, at: Date.now() }) as Id<"tasks">,
     moveNote(noteId, title, from, to) {
@@ -684,8 +691,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     unsent: () => unsent,
     landed: () => landed,
     changeBody: (noteId, title, doc, base) => changeText({ kind: "body", noteId: idOf(noteId), title, base, doc }),
-    changeDetail: (taskId, seen, doc, base) =>
-      changeText({ kind: "detail", taskId: idOf(taskId), seen, base, doc }),
+    changeDetail: (taskId, seen, doc, base) => changeText({ kind: "detail", taskId: idOf(taskId), seen, base, doc }),
     changeTask(taskId, seen, change) {
       const edit: ValueEdit = { kind: "task", taskId: idOf(taskId), seen, change };
       const waiting = last(slotOf(edit));

@@ -47,8 +47,6 @@ describe("calendar.range", () => {
 
   it("refuses a date that is not YYYY-MM-DD", async () => {
     const { asMe } = await twoOwners();
-    await expect(
-      asMe.query(api.calendar.range, { from: "2026-12-1", to: "2026-12-31" }),
-    ).rejects.toThrow(/YYYY-MM-DD/);
+    await expect(asMe.query(api.calendar.range, { from: "2026-12-1", to: "2026-12-31" })).rejects.toThrow(/YYYY-MM-DD/);
   });
 });

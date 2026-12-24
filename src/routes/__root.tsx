@@ -1,10 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  createRootRoute,
-  Outlet,
-  HeadContent,
-  Scripts,
-} from "@tanstack/react-router";
+import { createRootRoute, Outlet, HeadContent, Scripts } from "@tanstack/react-router";
 import { ConvexClientProvider } from "~/lib/convex";
 import { PlatformProvider } from "~/lib/platform";
 import { STARTUP_IMAGES } from "~/lib/startup-images";
@@ -90,9 +85,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181C" />
       </head>
       <body>
-        <div id="app-root">
-          {children}
-        </div>
+        <div id="app-root">{children}</div>
         <Scripts />
       </body>
     </html>

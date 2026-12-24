@@ -111,8 +111,7 @@ export function slotOf(edit: Edit): string {
 }
 
 /** What the edits sent in the order made share. The order of a list depends on what is in it. */
-const laneOf = (edit: Edit) =>
-  edit.kind === "task" && "id" in edit.change ? `criteria ${edit.taskId}` : slotOf(edit);
+const laneOf = (edit: Edit) => (edit.kind === "task" && "id" in edit.change ? `criteria ${edit.taskId}` : slotOf(edit));
 
 /**
  * Whether `next` must wait until `edit`, made before it, is answered. What was

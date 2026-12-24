@@ -102,10 +102,7 @@ export type TaskSyncStep =
  *
  * @param writeDetail  The blocks under a line as stored (`detailCodec`).
  */
-export function checkboxes(
-  doc: ProseMirrorNode,
-  writeDetail: (blocks: Fragment) => string,
-): Checkbox[] {
+export function checkboxes(doc: ProseMirrorNode, writeDetail: (blocks: Fragment) => string): Checkbox[] {
   const found: Checkbox[] = [];
   const visit = (parent: ProseMirrorNode, start: number, open: ReadonlySet<string>) => {
     parent.forEach((node, offset) => {
@@ -147,9 +144,7 @@ function isPlain(line: ProseMirrorNode): boolean {
  */
 function titleOf(line: ProseMirrorNode): string {
   return line
-    .textBetween(0, line.content.size, "", (leaf) =>
-      leaf.type.name === "wikiLink" ? `[[${leaf.attrs.target}]]` : "",
-    )
+    .textBetween(0, line.content.size, "", (leaf) => (leaf.type.name === "wikiLink" ? `[[${leaf.attrs.target}]]` : ""))
     .trim();
 }
 
@@ -207,7 +202,11 @@ export function planTaskSync(
     // A 태스크 in the 휴지통 is always seen as for the first time, so the
     // first plan after it is restored has no edit from before to send.
     const last = task.deleted ? undefined : agreed.get(task.id);
-    const server: TaskFace = { title: task.title, done: isClosed(task.status), detail: task.detail ?? last?.doc.detail ?? "" };
+    const server: TaskFace = {
+      title: task.title,
+      done: isClosed(task.status),
+      detail: task.detail ?? last?.doc.detail ?? "",
+    };
     const shown: TaskFace = { ...server };
     let { status } = task;
     if (last === undefined) {
@@ -229,20 +228,12 @@ export function planTaskSync(
       shown.title = title.shown;
       if (title.send) steps.push({ kind: "rename", taskId: task.id, from: last.doc.title, title: title.shown });
 
-      const done = settle(
-        edited.find((c) => c.checked !== last.doc.done)?.checked,
-        server.done,
-        side(last, "done"),
-      );
+      const done = settle(edited.find((c) => c.checked !== last.doc.done)?.checked, server.done, side(last, "done"));
       shown.done = done.shown;
       if (done.shown !== server.done) status = done.send ? (done.shown ? "done" : "todo") : last.status;
       if (done.send) steps.push({ kind: "setDone", taskId: task.id, from: last.status, done: done.shown });
 
-      const detail = settle(
-        edited.find((c) => c.detail !== last.doc.detail)?.detail,
-        server.detail,
-        side(last, "detail"),
-      );
+      const detail = settle(edited.find((c) => c.detail !== last.doc.detail)?.detail, server.detail, side(last, "detail"));
       shown.detail = detail.shown;
       if (detail.send) steps.push({ kind: "setDetail", taskId: task.id, detail: detail.shown });
     }
@@ -294,12 +285,7 @@ export function settle<T>(edit: T | undefined, server: T, last: Side<T>): { show
  * made on, so that the backend sees it is. `held` being that very run means
  * another view on this device carried it on: the edit then goes on its own.
  */
-export function nextRun(
-  last: (Side<string> & { run: Base }) | null,
-  server: string,
-  shown: string,
-  held: Base,
-): Base {
+export function nextRun(last: (Side<string> & { run: Base }) | null, server: string, shown: string, held: Base): Base {
   if (!last || shown === server || server === last.server) {
     return { version: held.version, saveKey: held.saveKey };
   }

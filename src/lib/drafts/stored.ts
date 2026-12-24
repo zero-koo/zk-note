@@ -63,7 +63,13 @@ const isBase = ({ version, saveKey }: Raw) => typeof version === "number" && isT
 
 export function parseEdit(value: string): StoredEdit | null {
   const raw = parseObject(value);
-  if ((raw.kind !== "edit" && raw.kind !== "localEdit") || !isText(raw.key) || typeof raw.seq !== "number" || !isText(raw.list)) return null;
+  if (
+    (raw.kind !== "edit" && raw.kind !== "localEdit") ||
+    !isText(raw.key) ||
+    typeof raw.seq !== "number" ||
+    !isText(raw.list)
+  )
+    return null;
   if (!isEdit(asObject(raw.edit)) || (raw.trouble !== null && !isStoredAnswer(asObject(raw.trouble)))) return null;
   return raw as unknown as StoredEdit;
 }

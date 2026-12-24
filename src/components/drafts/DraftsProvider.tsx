@@ -211,14 +211,10 @@ function UnsentNotice(): ReactElement {
 
   return (
     <>
-      {isOnlyHere && (
-        <NoticeLine>보내지 못한 편집 {count}개가 이 기기에 있습니다. 연결되면 보냅니다.</NoticeLine>
-      )}
+      {isOnlyHere && <NoticeLine>보내지 못한 편집 {count}개가 이 기기에 있습니다. 연결되면 보냅니다.</NoticeLine>}
       {hasFailedToKeep && (
         <NoticeLine>
-          <span className="text-danger">
-            이 기기에 편집을 저장하지 못했습니다. 서버에 저장될 때까지 앱을 끄지 마세요.
-          </span>
+          <span className="text-danger">이 기기에 편집을 저장하지 못했습니다. 서버에 저장될 때까지 앱을 끄지 마세요.</span>
         </NoticeLine>
       )}
     </>
@@ -232,20 +228,11 @@ const COPY_NOTICE: Record<CopyReason, string> = {
   taskGone: "다른 곳에서 완전히 지운 태스크에 쓴 상세가 있습니다. 이 기기에서 고친 내용은 충돌 사본 노트로 저장했습니다.",
 };
 
-function CopyNotice({
-  copies,
-  onDismiss,
-}: {
-  copies: Copy[];
-  onDismiss: () => void;
-}): ReactElement {
+function CopyNotice({ copies, onDismiss }: { copies: Copy[]; onDismiss: () => void }): ReactElement {
   const targets = useQuery(api.notes.linkTargets, { noteIds: copies.map(({ copyId }) => copyId) });
   const titles = new Map((targets ?? []).map((t) => [t.noteId, t.title]));
   return (
-    <div
-      role="alert"
-      className="flex shrink-0 flex-col gap-2 border-t border-border-strong bg-sidebar px-4 py-3 text-sm"
-    >
+    <div role="alert" className="flex shrink-0 flex-col gap-2 border-t border-border-strong bg-sidebar px-4 py-3 text-sm">
       {[...new Set(copies.map(({ reason }) => reason))].map((reason) => (
         <p key={reason}>{COPY_NOTICE[reason]}</p>
       ))}

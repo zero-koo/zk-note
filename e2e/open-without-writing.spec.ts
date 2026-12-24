@@ -11,17 +11,17 @@ const EMPTY = { type: "paragraph" };
 
 /** The blocks each body ends in. An agent's body may end in what the editor puts an empty line under. */
 const ENDINGS: Record<string, (page: Page, noteId: string) => Promise<object[]>> = {
-  "글": async () => [paragraph("끝")],
+  글: async () => [paragraph("끝")],
   "빈 줄 하나": async () => [EMPTY],
   "빈 줄 셋": async () => [EMPTY, EMPTY, EMPTY],
-  "체크박스": async (page) => {
+  체크박스: async (page) => {
     const taskId = await ask(page, "mutation", "tasks:create", { title: "할 일" });
     return [{ type: "taskList", content: [{ type: "taskItem", attrs: { taskId }, content: [EMPTY] }] }];
   },
-  "표": async () => [
+  표: async () => [
     { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [paragraph("칸")] }] }] },
   ],
-  "첨부": async (page, noteId) => {
+  첨부: async (page, noteId) => {
     const file = { fileName: "메모.txt", mimeType: "text/plain", size: 2 };
     const url = (await ask(page, "mutation", "attachments:generateUploadUrl", {})) as string;
     const sent = await fetch(url, { method: "POST", headers: { "Content-Type": file.mimeType }, body: "메모" });
@@ -36,10 +36,9 @@ const docOf = (...blocks: object[]) => ({ type: "doc", content: blocks });
 for (const [name, endingOf] of Object.entries(ENDINGS)) {
   test(`끝이 ${name}인 데일리 노트를 열기만 하면 저장하지 않는다`, async ({ page, user, network }) => {
     await signIn(page, user);
-    const noteId = (await ask(page, "query", "dailyNotes:list", {}) as { _id: string }[])[0]._id;
+    const noteId = ((await ask(page, "query", "dailyNotes:list", {})) as { _id: string }[])[0]._id;
     const ending = await endingOf(page, noteId);
-    const stored = () =>
-      Promise.all(["notes:get", "notes:getBody"].map((query) => ask(page, "query", query, { noteId })));
+    const stored = () => Promise.all(["notes:get", "notes:getBody"].map((query) => ask(page, "query", query, { noteId })));
     const cursorIn = async (text: string) => {
       await expect(body(page)).toContainText(text);
       await expect(body(page)).toBeFocused();

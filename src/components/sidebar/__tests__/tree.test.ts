@@ -1,12 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import {
-  buildTree,
-  canMoveFolder,
-  moveTargets,
-  type TreeFolder,
-  type TreeNote,
-} from "../tree";
+import { buildTree, canMoveFolder, moveTargets, type TreeFolder, type TreeNote } from "../tree";
 
 const fid = (s: string) => s as Id<"folders">;
 const nid = (s: string) => s as Id<"notes">;
@@ -44,10 +38,7 @@ describe("buildTree", () => {
   });
 
   it("puts children of a missing parent at root rather than hiding them", () => {
-    const tree = buildTree(
-      [folder("b", "고아 폴더", "gone")],
-      [note("n1", "고아 노트", "gone")],
-    );
+    const tree = buildTree([folder("b", "고아 폴더", "gone")], [note("n1", "고아 노트", "gone")]);
 
     expect(tree.folders.map((f) => f.folder.name)).toEqual(["고아 폴더"]);
     expect(tree.notes.map((n) => n.title)).toEqual(["고아 노트"]);

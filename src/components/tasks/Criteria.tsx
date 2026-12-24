@@ -38,7 +38,10 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
           <ProgressBar label={`완료 조건 ${criteria.length}개 중 ${met}개 체크`} done={met} total={criteria.length} />
           <ul aria-label="완료 조건" className="mb-[8px] overflow-hidden rounded-xl border">
             {criteria.map((item, i) => (
-              <li key={item.id} className="group flex items-start gap-[10px] border-t px-[10px] py-[9px] pointer-coarse:py-[11px] pointer-coarse:pr-[11px] pointer-coarse:pl-[13px] first:border-t-0">
+              <li
+                key={item.id}
+                className="group flex items-start gap-[10px] border-t px-[10px] py-[9px] pointer-coarse:py-[11px] pointer-coarse:pr-[11px] pointer-coarse:pl-[13px] first:border-t-0"
+              >
                 <button
                   type="button"
                   role="checkbox"
@@ -61,7 +64,10 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                     <Icon name="more" size={14} />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem disabled={i === 0} onClick={() => taskEdits.moveCriterion(task, item.id, criteria[i - 1].id)}>
+                    <DropdownMenuItem
+                      disabled={i === 0}
+                      onClick={() => taskEdits.moveCriterion(task, item.id, criteria[i - 1].id)}
+                    >
                       <Icon name="arrowUp" size={14} className="text-muted" />
                       위로
                     </DropdownMenuItem>
@@ -73,7 +79,10 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                       아래로
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => taskEdits.changeCriterion(task, item.id, { text: item.text, done: item.done }, null)} className="text-danger">
+                    <DropdownMenuItem
+                      onClick={() => taskEdits.changeCriterion(task, item.id, { text: item.text, done: item.done }, null)}
+                      className="text-danger"
+                    >
                       <Icon name="trash" size={14} />
                       지우기
                     </DropdownMenuItem>

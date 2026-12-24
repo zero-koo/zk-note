@@ -55,10 +55,7 @@ export function TaskPage({ taskId }: { taskId: string }): ReactElement {
   const { keyOf } = useNewIds();
 
   const back = (
-    <Link
-      to="/tasks"
-      className={`${BACK_LINK} mb-[16px]`}
-    >
+    <Link to="/tasks" className={`${BACK_LINK} mb-[16px]`}>
       <Icon name="chevronLeft" size={14} />
       태스크
     </Link>
@@ -67,7 +64,9 @@ export function TaskPage({ taskId }: { taskId: string }): ReactElement {
     return (
       <>
         {back}
-        <p className="text-muted"><LoadingText /></p>
+        <p className="text-muted">
+          <LoadingText />
+        </p>
       </>
     );
   }
@@ -166,10 +165,7 @@ function TaskBody({ page, isAwaited }: { page: Page; isAwaited: boolean }): Reac
         <Property label="만든 이">
           <span className="pt-[6px] text-[14px] mobile:pt-0 pointer-coarse:pt-[12px] pointer-coarse:mobile:pt-0">
             {task.createdBy ?? "나"}
-            <time
-              dateTime={new Date(task._creationTime).toISOString()}
-              className="ml-[8px] text-[12px] text-subtle"
-            >
+            <time dateTime={new Date(task._creationTime).toISOString()} className="ml-[8px] text-[12px] text-subtle">
               {absoluteTime(task._creationTime)}
             </time>
           </span>
@@ -194,7 +190,9 @@ function TaskBody({ page, isAwaited }: { page: Page; isAwaited: boolean }): Reac
 function Property({ label, children }: { label: string; children: ReactNode }): ReactElement {
   return (
     <div className="grid min-h-[32px] grid-cols-[96px_minmax(0,1fr)] items-start gap-[12px] mobile:grid-cols-1 mobile:gap-[2px]">
-      <dt className="pt-[6px] text-[13px] text-muted mobile:pt-[4px] pointer-coarse:pt-[12px] pointer-coarse:mobile:pt-[4px] mobile:text-[12px] mobile:font-semibold">{label}</dt>
+      <dt className="pt-[6px] text-[13px] text-muted mobile:pt-[4px] pointer-coarse:pt-[12px] pointer-coarse:mobile:pt-[4px] mobile:text-[12px] mobile:font-semibold">
+        {label}
+      </dt>
       <dd className="flex min-w-0 flex-wrap items-center gap-[4px]">{children}</dd>
     </div>
   );
@@ -265,9 +263,7 @@ function StatusProperty({
         tasks={tasks.filter((t) => t._id !== task._id)}
         projectName={projectName}
         onPick={(duplicateOf) =>
-          void updateStatus({ taskId: task._id, status: "canceled", closedReason: "duplicate", duplicateOf }).catch(
-            () => {},
-          )
+          void updateStatus({ taskId: task._id, status: "canceled", closedReason: "duplicate", duplicateOf }).catch(() => {})
         }
       />
     </Property>
@@ -352,11 +348,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
         className={`-ml-[8px] ${PROPERTY_BUTTON}`}
       >
         <Icon name="hash" size={14} className="text-subtle" />
-        {shownName ? (
-          <span className={`truncate ${current ? "" : "text-muted"}`}>{shownName.name}</span>
-        ) : (
-          <None />
-        )}
+        {shownName ? <span className={`truncate ${current ? "" : "text-muted"}`}>{shownName.name}</span> : <None />}
       </button>
       <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <PopoverContent anchor={anchor} align="start" className="w-[300px] max-w-[calc(100vw-32px)]">
@@ -393,7 +385,9 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
                 </CommandItem>
               )}
               {name === "" && naming && (
-                <p className="px-[8px] py-[6px] text-[13px] text-subtle">이름을 적고 Enter 를 누르면 만들어 이 태스크를 넣습니다.</p>
+                <p className="px-[8px] py-[6px] text-[13px] text-subtle">
+                  이름을 적고 Enter 를 누르면 만들어 이 태스크를 넣습니다.
+                </p>
               )}
               {name !== "" && problem === null && (
                 <CommandItem
@@ -483,8 +477,7 @@ function ParentProperty({
   const update = useMutation(api.tasks.update);
   const anchor = useRef<HTMLButtonElement>(null);
   const [picking, setPicking] = useState(false);
-  const setParent = (parentId: Id<"tasks"> | null) =>
-    void update({ taskId: task._id, parentId }).catch(() => {});
+  const setParent = (parentId: Id<"tasks"> | null) => void update({ taskId: task._id, parentId }).catch(() => {});
   const excluded = belowOrSelf(task._id, tasks);
 
   return (
@@ -558,8 +551,7 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
   const platform = usePlatform();
   const [adding, setAdding] = useState(false);
   const links = task.links ?? [];
-  const save = (next: { url: string; title?: string }[]) =>
-    void update({ taskId: task._id, links: next }).catch(() => {});
+  const save = (next: { url: string; title?: string }[]) => void update({ taskId: task._id, links: next }).catch(() => {});
 
   return (
     <Property label="링크">
@@ -583,10 +575,7 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
                   <span className="shrink-0 font-semibold">{read.label}</span>
                   {link.title && <span className="min-w-0 truncate text-muted">{link.title}</span>}
                 </a>
-                <RemoveButton
-                  label={`링크 빼기: ${read.label}`}
-                  onClick={() => save(links.filter((_, j) => j !== i))}
-                />
+                <RemoveButton label={`링크 빼기: ${read.label}`} onClick={() => save(links.filter((_, j) => j !== i))} />
               </li>
             );
           })}
@@ -618,7 +607,8 @@ const LINK_ICON: Record<LinkKind, IconName> = {
   page: "link",
 };
 
-const INPUT = "h-[30px] pointer-coarse:h-[44px] min-w-0 rounded-md border border-border-strong bg-canvas px-[8px] text-[13px] outline-hidden focus:border-accent";
+const INPUT =
+  "h-[30px] pointer-coarse:h-[44px] min-w-0 rounded-md border border-border-strong bg-canvas px-[8px] text-[13px] outline-hidden focus:border-accent";
 
 function LinkForm({
   onAdd,
@@ -676,7 +666,11 @@ function LinkForm({
       >
         추가
       </button>
-      <button type="button" onClick={onCancel} className={`h-[30px] pointer-coarse:h-[44px] pointer-coarse:min-w-[44px] rounded-md px-[8px] text-[13px] text-muted hover:bg-hover ${FOCUS_RING}`}>
+      <button
+        type="button"
+        onClick={onCancel}
+        className={`h-[30px] pointer-coarse:h-[44px] pointer-coarse:min-w-[44px] rounded-md px-[8px] text-[13px] text-muted hover:bg-hover ${FOCUS_RING}`}
+      >
         취소
       </button>
       {refused && (
@@ -719,7 +713,14 @@ function RemoveButton({
   const editLock = useEditLock();
   const lock = ownLock ?? editLock;
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} {...lock} className={`${ICON_BUTTON_SM} pointer-coarse:mx-[7px]`}>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      {...lock}
+      className={`${ICON_BUTTON_SM} pointer-coarse:mx-[7px]`}
+    >
       <Icon name="x" size={14} />
     </button>
   );
@@ -761,7 +762,10 @@ function Children({ page }: { page: Page }): ReactElement {
             {children.map((child) => {
               const done = isClosed(child.status);
               return (
-                <li key={child._id} className="flex h-[40px] items-center gap-[10px] border-t px-[10px] pointer-coarse:h-[44px] pointer-coarse:px-[13px] first:border-t-0">
+                <li
+                  key={child._id}
+                  className="flex h-[40px] items-center gap-[10px] border-t px-[10px] pointer-coarse:h-[44px] pointer-coarse:px-[13px] first:border-t-0"
+                >
                   <button
                     type="button"
                     role="checkbox"
@@ -780,7 +784,9 @@ function Children({ page }: { page: Page }): ReactElement {
                       done ? "text-subtle line-through" : "text-foreground"
                     }`}
                   >
-                    {child.number !== undefined && <span className="mr-[6px] text-[13px] tabular-nums text-subtle">#{child.number}</span>}
+                    {child.number !== undefined && (
+                      <span className="mr-[6px] text-[13px] tabular-nums text-subtle">#{child.number}</span>
+                    )}
                     {child.title}
                   </Link>
                 </li>
@@ -814,7 +820,9 @@ function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
   return (
     <Section title="타임라인">
       {events === undefined ? (
-        <p className="text-[13px] text-subtle"><LoadingText /></p>
+        <p className="text-[13px] text-subtle">
+          <LoadingText />
+        </p>
       ) : events.length === 0 ? (
         <p className="mb-[12px] text-[13px] text-subtle">아직 댓글도 상태 변경도 없습니다.</p>
       ) : (

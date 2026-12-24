@@ -141,8 +141,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const property = (name: string) =>
-  screen.getByText(name, { selector: "dt" }).parentElement as HTMLElement;
+const property = (name: string) => screen.getByText(name, { selector: "dt" }).parentElement as HTMLElement;
 
 async function pick(trigger: HTMLElement, query: string, option: RegExp) {
   fireEvent.click(trigger);
@@ -165,10 +164,11 @@ describe("<TaskPage />", () => {
     expect(within(property("선행 작업")).getByRole("link").textContent).toContain("세션 정리");
     expect(within(property("링크")).getByRole("link").textContent).toBe("PR #75세션 고침");
     expect(screen.getByRole("img", { name: "하위 태스크 2개 중 1개 닫힘" })).toBeTruthy();
-    expect(within(screen.getByRole("list", { name: "하위 태스크" })).getAllByRole("link").map((a) => a.textContent)).toEqual([
-      "재현 조건 적기",
-      "테스트 추가",
-    ]);
+    expect(
+      within(screen.getByRole("list", { name: "하위 태스크" }))
+        .getAllByRole("link")
+        .map((a) => a.textContent),
+    ).toEqual(["재현 조건 적기", "테스트 추가"]);
   });
 
   describe("완료 조건", () => {
@@ -189,7 +189,11 @@ describe("<TaskPage />", () => {
     });
 
     it("lists them in order with how many are checked, apart from the 하위 태스크", () => {
-      expect(section().getAllByRole("checkbox").map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-checked")])).toEqual([
+      expect(
+        section()
+          .getAllByRole("checkbox")
+          .map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-checked")]),
+      ).toEqual([
         ["재현된다", "true"],
         ["고쳐진다", "false"],
         ["테스트가 있다", "false"],
@@ -202,7 +206,9 @@ describe("<TaskPage />", () => {
       fireEvent.click(section().getByRole("checkbox", { name: "고쳐진다" }));
       expect(sent).toEqual([
         {
-          taskId: "t1", kind: "criterion", id: "c2",
+          taskId: "t1",
+          kind: "criterion",
+          id: "c2",
           from: { text: "고쳐진다", done: false },
           to: { text: "고쳐진다", done: true },
         },
@@ -216,7 +222,9 @@ describe("<TaskPage />", () => {
       fireEvent.keyDown(input, { key: "Enter" });
       expect(sent).toEqual([
         {
-          taskId: "t1", kind: "criterion", id: expect.any(String),
+          taskId: "t1",
+          kind: "criterion",
+          id: expect.any(String),
           from: null,
           to: { text: "문서가 맞다", done: false },
         },
@@ -238,7 +246,10 @@ describe("<TaskPage />", () => {
     });
 
     it("moves one up and down and deletes it from its menu, all shown before the backend answers", async () => {
-      const shown = () => section().getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"));
+      const shown = () =>
+        section()
+          .getAllByRole("checkbox")
+          .map((box) => box.getAttribute("aria-label"));
       await menu("고쳐진다", "위로");
       expect(shown()).toEqual(["고쳐진다", "재현된다", "테스트가 있다"]);
       await menu("재현된다", "아래로");

@@ -27,8 +27,7 @@ import { reload } from "./reload";
 const SIGNING_OUT_KEY = "zk-note.signing-out";
 const WAIT_MS = 3_000;
 
-const atMost = (work: Promise<unknown>) =>
-  Promise.race([work, new Promise((resolve) => setTimeout(resolve, WAIT_MS))]);
+const atMost = (work: Promise<unknown>) => Promise.race([work, new Promise((resolve) => setTimeout(resolve, WAIT_MS))]);
 
 /**
  * @param beforeReload  What must be done before memory is dropped.

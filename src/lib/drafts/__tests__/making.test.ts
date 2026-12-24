@@ -23,7 +23,7 @@ function fakeServer() {
     trash: { status: "moved" } as Awaited<ReturnType<SendEdit["trash"]>>,
     isFolderGone: false,
   };
-  const once = <T,>(edit: { key?: string; kind: string }, apply: () => T): T => {
+  const once = <T>(edit: { key?: string; kind: string }, apply: () => T): T => {
     server.log.push(edit.kind);
     server.received.push(edit);
     // No edit may arrive with an id only this device knows.
@@ -234,7 +234,11 @@ describe("태스크 made offline", () => {
     const outbox = await open();
     const parentId = outbox.makeTask({ title: "여행" });
     const childId = outbox.makeTask({ title: "짐 싸기", parent: { id: parentId, title: "여행", status: "todo" } });
-    outbox.changeTask(parentId, { title: "여행", status: "todo", isInTrash: false }, { kind: "dueDate", from: null, to: "2026-12-25" });
+    outbox.changeTask(
+      parentId,
+      { title: "여행", status: "todo", isInTrash: false },
+      { kind: "dueDate", from: null, to: "2026-12-25" },
+    );
     outbox.connect({
       ...fake.send,
       newTask: async (edit) => (edit.taskId === parentId ? Promise.reject(new Error("no")) : fake.send.newTask(edit)),
@@ -292,7 +296,10 @@ describe("moving a 노트 offline", () => {
   it("to a 폴더 that is gone, or of a 노트 that is, waits for the 사용자", async () => {
     const outbox = await open();
     outbox.connect(fake.send);
-    for (const [status, kind] of [["folderGone", "folderGone"], ["gone", "noteGone"]] as const) {
+    for (const [status, kind] of [
+      ["folderGone", "folderGone"],
+      ["gone", "noteGone"],
+    ] as const) {
       fake.server.move = { status };
       outbox.moveNote(NOTE._id, "회의", null, FOLDER);
       await passes();

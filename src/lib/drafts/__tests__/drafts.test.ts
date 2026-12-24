@@ -4,8 +4,7 @@ import { openDrafts, type Drafts } from "../drafts";
 import { memoryDraftStorage } from "../storage";
 
 const NOTE = "n1" as Id<"notes">;
-const edit = (drafts: Drafts, text: string) =>
-  drafts.outbox.changeBody(NOTE, "회의", text, { version: 3, saveKey: "k1" });
+const edit = (drafts: Drafts, text: string) => drafts.outbox.changeBody(NOTE, "회의", text, { version: 3, saveKey: "k1" });
 
 it("are kept on when they could not be deleted", async () => {
   const storage = memoryDraftStorage();

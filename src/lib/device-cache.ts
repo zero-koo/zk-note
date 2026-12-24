@@ -108,17 +108,15 @@ export function createDeviceCache(
     if (kept.length + gone.length > 0) storage.write(kept, gone).catch(logFailure);
   }
 
-  const ready = storage
-    .open(owner)
-    .then((rows) => {
-      for (const { key, json, bytes, usedAt } of rows) {
-        // What arrived while opening is newer.
-        if (entries.has(key) || removed.has(key)) continue;
-        entries.set(key, { json, bytes, usedAt, seen: false });
-        total += bytes;
-        lastUse = Math.max(lastUse, usedAt);
-      }
-    }, logFailure);
+  const ready = storage.open(owner).then((rows) => {
+    for (const { key, json, bytes, usedAt } of rows) {
+      // What arrived while opening is newer.
+      if (entries.has(key) || removed.has(key)) continue;
+      entries.set(key, { json, bytes, usedAt, seen: false });
+      total += bytes;
+      lastUse = Math.max(lastUse, usedAt);
+    }
+  }, logFailure);
 
   const valueOf = (entry: Entry): Value =>
     entry.json === null ? entry.value : (entry.value ??= jsonToConvex(JSON.parse(entry.json)));

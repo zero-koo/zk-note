@@ -345,7 +345,7 @@ describe("an edit found on opening that the server may have", () => {
     await passes(0);
     const again = await restart(first);
     let left = times;
-    const flaky = <T,>(answer: () => Promise<T>) => (left-- > 0 ? Promise.reject(new Error("busy")) : answer());
+    const flaky = <T>(answer: () => Promise<T>) => (left-- > 0 ? Promise.reject(new Error("busy")) : answer());
     const { body, title, onCopied } = answering();
     again.connect({ ...UNANSWERING, body: (e) => flaky(() => body(e)), title: (e) => flaky(() => title(e)), onCopied });
     await passes(0);

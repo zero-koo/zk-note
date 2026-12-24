@@ -18,8 +18,7 @@ export const TaskNode = TaskItem.extend({
         // the same id — two checkboxes claiming one 태스크.
         keepOnSplit: false,
         parseHTML: (el: HTMLElement) => el.getAttribute("data-task-id"),
-        renderHTML: (attrs: Record<string, unknown>) =>
-          attrs.taskId ? { "data-task-id": String(attrs.taskId) } : {},
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.taskId ? { "data-task-id": String(attrs.taskId) } : {}),
       },
       // Marks an item stored without a 태스크, by an app that closed or is
       // from before it could be made at once. Whether it still has none is
@@ -33,8 +32,7 @@ export const TaskNode = TaskItem.extend({
         default: false,
         keepOnSplit: false,
         parseHTML: () => false,
-        renderHTML: (attrs: Record<string, unknown>) =>
-          attrs.taskId && !attrs.filled ? { "data-task-unfilled": "" } : {},
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.taskId && !attrs.filled ? { "data-task-unfilled": "" } : {}),
       },
     };
   },

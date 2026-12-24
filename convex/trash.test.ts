@@ -56,9 +56,7 @@ describe("tasks.trash", () => {
     expect(ids(await asMe.query(api.tasks.list, { linkedDate: "2026-12-21" }))).toEqual([kept]);
     expect(ids(await asMe.query(api.tasks.list, { dueDate: "2026-12-21" }))).toEqual([kept]);
     expect(ids(await asMe.query(api.tasks.forNote, { noteId: daily }))).toEqual([kept]);
-    expect(
-      ids((await asMe.query(api.calendar.range, { from: "2026-12-01", to: "2026-12-31" })).tasks),
-    ).toEqual([kept]);
+    expect(ids((await asMe.query(api.calendar.range, { from: "2026-12-01", to: "2026-12-31" })).tasks)).toEqual([kept]);
     expect(ids((await asMe.query(api.search.palette, { query: "보고서" })).tasks)).toEqual([kept]);
   });
 
@@ -127,9 +125,7 @@ describe("tasks.trash", () => {
 
     await asMe.mutation(api.tasks.restore, { taskId });
 
-    expect((await asMe.query(api.tasks.list, {})).map((t) => [t.title, t.status])).toEqual([
-      ["보고서 쓰기", "in_progress"],
-    ]);
+    expect((await asMe.query(api.tasks.list, {})).map((t) => [t.title, t.status])).toEqual([["보고서 쓰기", "in_progress"]]);
     expect(await asMe.query(api.tasks.trashed, {})).toEqual([]);
     expect((await asMe.query(api.tasks.lookup, { taskIds: [taskId] }))[0].task?.deleted).toBe(false);
   });
@@ -172,9 +168,7 @@ describe("tasks.trash", () => {
     for (const fn of [api.tasks.trash, api.tasks.restore]) {
       await expect(asMe.mutation(fn, { taskId: theirs })).rejects.toThrow(/not found or not owned/i);
     }
-    await expect(asMe.query(api.tasks.references, { taskId: theirs })).rejects.toThrow(
-      /not found or not owned/i,
-    );
+    await expect(asMe.query(api.tasks.references, { taskId: theirs })).rejects.toThrow(/not found or not owned/i);
     expect(await asMe.query(api.tasks.trashed, {})).toEqual([]);
     expect((await t.run(async (ctx) => ctx.db.get(theirs)))?.deletedAt).toBeDefined();
   });

@@ -24,8 +24,20 @@ const BOX: Record<Status, { box: string; mark?: "check" | "x" | "dot" | "hole" }
 
 /** A mark's empty box takes a darker line, or it could not be seen at that size. */
 const BOX_SIZE = {
-  md: { box: "size-[18px] rounded-sm", emptyLine: "border-border-strong", icon: 12, dot: "size-[50%] rounded-2xs", hole: "size-[40%] rounded-2xs" },
-  sm: { box: "size-[12px] rounded-xs", emptyLine: "border-border-strong", icon: 8, dot: "size-[50%] rounded-2xs", hole: "size-[40%] rounded-2xs" },
+  md: {
+    box: "size-[18px] rounded-sm",
+    emptyLine: "border-border-strong",
+    icon: 12,
+    dot: "size-[50%] rounded-2xs",
+    hole: "size-[40%] rounded-2xs",
+  },
+  sm: {
+    box: "size-[12px] rounded-xs",
+    emptyLine: "border-border-strong",
+    icon: 8,
+    dot: "size-[50%] rounded-2xs",
+    hole: "size-[40%] rounded-2xs",
+  },
   mark: {
     box: "size-[9px] rounded-2xs mobile:size-[7px] mobile:border-[1.25px]",
     emptyLine: "border-subtle",

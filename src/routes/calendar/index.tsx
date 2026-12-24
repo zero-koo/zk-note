@@ -4,8 +4,7 @@ import { CalendarMonth } from "~/components/calendar/CalendarMonth";
 import { isDate } from "~/components/calendar/month";
 
 export const Route = createFileRoute("/calendar/")({
-  validateSearch: (search: Record<string, unknown>): { d?: string } =>
-    isDate(search.d) ? { d: search.d } : {},
+  validateSearch: (search: Record<string, unknown>): { d?: string } => (isDate(search.d) ? { d: search.d } : {}),
   component: CalendarPage,
 });
 

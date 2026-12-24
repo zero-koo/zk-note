@@ -24,8 +24,7 @@ const known = (entries: Record<string, Answer>) =>
   );
 const load = (html: string) => openEditor({ extensions: noteExtensions(), content: html });
 /** A 노트 of one checkbox for the 태스크 `id`, and the blocks under it. */
-const one = (title: string, id: string, done = false, ...under: string[]) =>
-  h.tasks(h.task(title, { id, done }, ...under));
+const one = (title: string, id: string, done = false, ...under: string[]) => h.tasks(h.task(title, { id, done }, ...under));
 /**
  * The checkboxes of a 노트 written as `html`. Read from storage they are
  * unfilled; `filled` stands for a 노트 that has shown its 태스크 already.
@@ -35,16 +34,8 @@ const boxes = (html: string, filled = false) => {
   return checkboxes(editor.state.doc, detailCodec(editor).write).map((c) => ({ ...c, filled }));
 };
 /** Without `agreed` the 노트 has just opened; with it, it has shown its 태스크. */
-const plan = (
-  html: string,
-  tasks: Record<string, Answer>,
-  agreed: Record<string, Agreed> = {},
-) =>
-  planTaskSync(
-    boxes(html, Object.keys(agreed).length > 0),
-    known(tasks),
-    new Map(Object.entries(agreed)),
-  );
+const plan = (html: string, tasks: Record<string, Answer>, agreed: Record<string, Agreed> = {}) =>
+  planTaskSync(boxes(html, Object.keys(agreed).length > 0), known(tasks), new Map(Object.entries(agreed)));
 /** A detail as stored: one paragraph of text, or the blocks `html` holds. */
 const d = (html: string) => {
   const editor = load(html.startsWith("<") ? html : `<p>${html}</p>`);
@@ -158,10 +149,7 @@ describe("planTaskSync", () => {
   });
 
   it("does not take an unfilled copy for an edit, and fills it", () => {
-    const items = [
-      ...boxes(one("장보기", "a", true), true),
-      ...boxes(one("", "a"), false).map((c) => ({ ...c, pos: 100 })),
-    ];
+    const items = [...boxes(one("장보기", "a", true), true), ...boxes(one("", "a"), false).map((c) => ({ ...c, pos: 100 }))];
     const agreed = new Map(Object.entries(settled("장보기", true)));
     const { steps } = planTaskSync(items, known(task("장보기", true)), agreed);
     expect(steps).toEqual([

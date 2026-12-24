@@ -126,7 +126,10 @@ function changeAll(outbox: Outbox) {
 }
 const ALL_CHANGED = {
   ...{ title: "장보기 목록", status: "in_progress", dueDate: "2026-12-24", detail: "마트에서", detailVersion: 4 },
-  criteria: [{ id: "c2", text: "빵", done: false }, { id: "c1", text: "우유", done: false }],
+  criteria: [
+    { id: "c2", text: "빵", done: false },
+    { id: "c1", text: "우유", done: false },
+  ],
 };
 
 describe("a 태스크 edited offline", () => {
@@ -244,7 +247,11 @@ describe("a value given elsewhere first", () => {
   it.each<[TaskChange, TaskChange, Partial<Task>]>([
     [{ kind: "title", from: "장보기", to: "마트" }, { kind: "title", from: "마트", to: "장보기" }, { title: "다른 제목" }],
     [{ kind: "status", from: "todo", to: "done" }, { kind: "status", from: "done", to: "todo" }, { status: "in_progress" }],
-    [{ kind: "dueDate", from: null, to: "2026-12-24" }, { kind: "dueDate", from: "2026-12-24", to: null }, { dueDate: "2026-12-31" }],
+    [
+      { kind: "dueDate", from: null, to: "2026-12-24" },
+      { kind: "dueDate", from: "2026-12-24", to: null },
+      { dueDate: "2026-12-31" },
+    ],
   ])("stays, and nothing is asked, when the 사용자 changed theirs back after it was sent", async (there, back, elsewhere) => {
     const first = await open();
     change(first, there);
@@ -290,7 +297,10 @@ describe("완료 조건 changed on two devices", () => {
     const outbox = await open();
     change(outbox, { kind: "criterion", id: "c1", from: text("우유"), to: text("우유", true) });
     change(outbox, { kind: "criterion", id: "c3", from: null, to: text("잼") });
-    server.task!.criteria = [{ id: "c1", text: "우유 두 통", done: false }, { id: "c4", text: "치즈", done: false }];
+    server.task!.criteria = [
+      { id: "c1", text: "우유 두 통", done: false },
+      { id: "c4", text: "치즈", done: false },
+    ];
     outbox.connect(answering());
     await passes();
     expect(server.task!.criteria).toEqual([
@@ -448,8 +458,7 @@ describe("a 태스크 deleted elsewhere", () => {
 
 describe("what another version of the app left (ADR-0015)", () => {
   const DETAIL = { detail: "옛 앱의 상세", baseVersion: 3, saveKey: "d1" };
-  const leave = (fields: object) =>
-    storage.put("u1", "task-t1", JSON.stringify({ kind: "task", taskId: TASK, ...fields }));
+  const leave = (fields: object) => storage.put("u1", "task-t1", JSON.stringify({ kind: "task", taskId: TASK, ...fields }));
 
   it("a draft is moved here whole, and asks where the 태스크 differs", async () => {
     await leave({ title: "옛 앱의 제목", done: true, detail: DETAIL });
@@ -507,7 +516,11 @@ describe("what another version of the app left (ADR-0015)", () => {
 
   it("an edit of a status this app does not know stays on disk, unsent", async () => {
     const edit = { kind: "task", taskId: TASK, seen: SEEN, change: { kind: "status", from: "todo", to: "someday" } };
-    await storage.put("u1", "edit-k1", JSON.stringify({ kind: "edit", key: "k1", seq: 1, list: "gone", trouble: null, edit }));
+    await storage.put(
+      "u1",
+      "edit-k1",
+      JSON.stringify({ kind: "edit", key: "k1", seq: 1, list: "gone", trouble: null, edit }),
+    );
     expect((await open()).hasUnsent()).toBe(false);
     expect(storage.rows.size).toBe(1);
   });

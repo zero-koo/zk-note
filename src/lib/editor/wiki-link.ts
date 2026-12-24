@@ -66,8 +66,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
       noteId: {
         default: null,
         parseHTML: (el: HTMLElement) => el.getAttribute("data-note-id"),
-        renderHTML: (attrs: Record<string, unknown>) =>
-          attrs.noteId ? { "data-note-id": String(attrs.noteId) } : {},
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.noteId ? { "data-note-id": String(attrs.noteId) } : {}),
       },
     };
   },
@@ -149,17 +148,9 @@ export function findLinkQuery($position: {
 }
 
 /** Replace the typed `[[query` with a link to `note`. */
-export function insertLink(
-  editor: Editor,
-  range: { from: number; to: number },
-  note: LinkCandidate,
-): void {
+export function insertLink(editor: Editor, range: { from: number; to: number }, note: LinkCandidate): void {
   const attrs: WikiLinkAttrs = { target: linkName(note.title), noteId: note._id };
-  editor
-    .chain()
-    .focus()
-    .insertContentAt(range, { type: "wikiLink", attrs })
-    .run();
+  editor.chain().focus().insertContentAt(range, { type: "wikiLink", attrs }).run();
 }
 
 /** Every linked 노트 id in a document, without repeats, in document order. */
@@ -191,10 +182,7 @@ export const LINK_NAME_SYNC = "linkNameSync";
  * its last name. Not undoable: the 사용자 did not make this change. Returns
  * whether anything changed.
  */
-export function syncLinkNames(
-  editor: Editor,
-  titles: ReadonlyMap<string, string | null>,
-): boolean {
+export function syncLinkNames(editor: Editor, titles: ReadonlyMap<string, string | null>): boolean {
   const { tr } = editor.state;
   editor.state.doc.descendants((node, pos) => {
     if (node.type.name !== "wikiLink" || !node.attrs.noteId) return;

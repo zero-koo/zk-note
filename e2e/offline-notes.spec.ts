@@ -311,10 +311,9 @@ test.describe("보내지 못한 편집은 잃거나 섞이지 않는다", () => 
     await page.reload();
     await untilWritable(page);
     await expect(body(page)).toHaveText("옛 버전에서 쓴 글");
-    await expect.poll(async () => (await drafts(page)).map(({ key }) => key).sort()).toEqual([
-      expect.stringMatching(/^edit-old-run-[0-9a-f]+$/),
-      expect.stringMatching(/^edit-old-run-[0-9a-f]+-title$/),
-    ]);
+    await expect
+      .poll(async () => (await drafts(page)).map(({ key }) => key).sort())
+      .toEqual([expect.stringMatching(/^edit-old-run-[0-9a-f]+$/), expect.stringMatching(/^edit-old-run-[0-9a-f]+-title$/)]);
     // As if the app had closed after writing the new rows and before deleting the old one.
     await drafts(page, [{ key: "note-old-run", value: old }]);
     await page.reload();

@@ -53,7 +53,12 @@ describe("making a 노트 or a 태스크 by key", () => {
     await asMe.mutation(api.projects.setArchived, { projectId: archived, archived: true });
     const parentId = await asMe.mutation(api.tasks.create, { title: "상위" });
     await asMe.mutation(api.tasks.remove, { taskId: parentId });
-    const withArchived = await asMe.mutation(api.taskEdits.applyCreate, { key: "a", title: "하나", projectId: archived, parentId });
+    const withArchived = await asMe.mutation(api.taskEdits.applyCreate, {
+      key: "a",
+      title: "하나",
+      projectId: archived,
+      parentId,
+    });
     expect(withArchived.without).toEqual(["project", "parent"]);
     expect(await task(withArchived.taskId)).not.toHaveProperty("projectId");
 
@@ -103,7 +108,9 @@ describe("notes.applyMove", () => {
     const [gone, to] = [await folder("지움"), await folder("일")];
     const noteId = await asMe.mutation(api.notes.create, { title: "회의", folderId: gone });
     await asMe.mutation(api.folders.remove, { folderId: gone });
-    expect(await asMe.mutation(api.notes.applyMove, { key: "a", noteId, from: null, to: gone })).toEqual({ status: "folderGone" });
+    expect(await asMe.mutation(api.notes.applyMove, { key: "a", noteId, from: null, to: gone })).toEqual({
+      status: "folderGone",
+    });
     expect(await asMe.mutation(api.notes.applyMove, { key: "b", noteId, from: gone, to })).toEqual({ status: "moved" });
     expect((await note(noteId))?.folderId).toBe(to);
     await asMe.mutation(api.notes.remove, { noteId });

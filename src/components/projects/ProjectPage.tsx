@@ -29,15 +29,14 @@ export function ProjectPage({ projectId }: { projectId: string }): ReactElement 
   const { value: page, isFromDevice } = useQueryResult(api.projects.get, { projectId });
   return (
     <>
-      <Link
-        to="/projects"
-        className={`${BACK_LINK} mb-[16px]`}
-      >
+      <Link to="/projects" className={`${BACK_LINK} mb-[16px]`}>
         <Icon name="chevronLeft" size={14} />
         프로젝트
       </Link>
       {page === undefined ? (
-        <p className="text-muted"><LoadingText /></p>
+        <p className="text-muted">
+          <LoadingText />
+        </p>
       ) : page === null ? (
         <p className="text-[14px] text-muted">이 프로젝트를 찾을 수 없습니다.</p>
       ) : (
@@ -149,10 +148,7 @@ function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactEle
       {tasks.length === 0 ? (
         <p className="text-[14px] text-muted">아직 태스크가 없습니다.</p>
       ) : (
-        open.length === 0 &&
-        closed.length === 0 && (
-          <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
-        )
+        open.length === 0 && closed.length === 0 && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
       )}
       {open.length > 0 && (
         <RowGroup label={openLabel} count={open.length}>

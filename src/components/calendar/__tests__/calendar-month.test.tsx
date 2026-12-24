@@ -86,9 +86,7 @@ describe("CalendarMonth", () => {
     expect(screen.getByRole("heading").textContent).toBe("2026년 12월");
     expect(vi.mocked(useQuery).mock.calls[0][1]).toEqual({ from: "2026-11-29", to: "2027-01-09" });
     expect(day(/^12월 13일/).getAttribute("aria-label")).toBe("12월 13일 일요일, 데일리 노트 있음");
-    expect(day(/^12월 14일/).getAttribute("aria-label")).toBe(
-      "12월 14일 월요일, 오늘, 태스크 2개 중 1개 남음",
-    );
+    expect(day(/^12월 14일/).getAttribute("aria-label")).toBe("12월 14일 월요일, 오늘, 태스크 2개 중 1개 남음");
     expect(day(/^12월 12일/).getAttribute("aria-label")).toContain("기한 지남");
     expect(day(/^12월 14일/).textContent).toContain("남은 일");
     expect(day(/^12월 14일/).textContent).toContain("닫힘 1");
@@ -100,7 +98,9 @@ describe("CalendarMonth", () => {
 
     fireEvent.click(day(/^12월 20일/), { detail: 1 });
 
-    expect(navigate.mock.calls).toEqual([[{ to: "/calendar", search: { d: "2026-12-20" }, replace: true, resetScroll: false }]]);
+    expect(navigate.mock.calls).toEqual([
+      [{ to: "/calendar", search: { d: "2026-12-20" }, replace: true, resetScroll: false }],
+    ]);
     expect(openDaily).not.toHaveBeenCalled();
   });
 
@@ -112,9 +112,7 @@ describe("CalendarMonth", () => {
     fireEvent.keyDown(day(/^12월 20일/), { key: "Enter" });
 
     expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-20" });
-    await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith({ to: "/notes/$noteId", params: { noteId: "n-1220" } }),
-    );
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/notes/$noteId", params: { noteId: "n-1220" } }));
   });
 
   it("opens the day a double-click began on, though its first click turned the month", () => {
@@ -214,7 +212,12 @@ describe("CalendarMonth beside the right panel", () => {
     await new Promise((r) => setTimeout(r, 50));
     fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
 
-    expect(navigate).toHaveBeenLastCalledWith({ to: "/calendar", search: { d: "2026-12-15" }, replace: true, resetScroll: false });
+    expect(navigate).toHaveBeenLastCalledWith({
+      to: "/calendar",
+      search: { d: "2026-12-15" },
+      replace: true,
+      resetScroll: false,
+    });
   });
 
   it("scrolls the day pressed clear of the sheet", () => {

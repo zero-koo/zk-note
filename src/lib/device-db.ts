@@ -16,7 +16,10 @@ export function dropOthers(store: IDBObjectStore, owner: string): void {
  * path), in call order. It answers what the request `act` returns found, once
  * everything is written, and rejects with nothing written.
  */
-export function deviceDatabase(name: string, stores: Record<string, string[]>): <T>(act: Act<T>, mode?: IDBTransactionMode) => Promise<T | undefined> {
+export function deviceDatabase(
+  name: string,
+  stores: Record<string, string[]>,
+): <T>(act: Act<T>, mode?: IDBTransactionMode) => Promise<T | undefined> {
   let opening: Promise<IDBDatabase> | undefined;
   const database = () =>
     (opening ??= new Promise((resolve, reject) => {

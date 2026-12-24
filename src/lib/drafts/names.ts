@@ -14,14 +14,12 @@ const PREFIX = "local-";
 const LOCAL_ID = /local-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 const QUOTED = new RegExp(`"(${LOCAL_ID.source})"`, "g");
 
-export const newLocalId = <Table extends "notes" | "tasks">(): Id<Table> =>
-  `${PREFIX}${crypto.randomUUID()}` as Id<Table>;
+export const newLocalId = <Table extends "notes" | "tasks">(): Id<Table> => `${PREFIX}${crypto.randomUUID()}` as Id<Table>;
 
 export const isLocalId = (id: string): boolean => id.startsWith(PREFIX);
 
 /** The local ids anywhere in `text`, without repeats. */
-export const localIdsIn = (text: string): string[] =>
-  text.includes(PREFIX) ? [...new Set(text.match(LOCAL_ID) ?? [])] : [];
+export const localIdsIn = (text: string): string[] => (text.includes(PREFIX) ? [...new Set(text.match(LOCAL_ID) ?? [])] : []);
 
 /** `json` with each local id in it replaced by what `idOf` says it goes by now, `null` for nothing. */
 export const withIds = (json: string, idOf: (localId: string) => string | null): string =>

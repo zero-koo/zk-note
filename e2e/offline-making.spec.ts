@@ -39,7 +39,10 @@ const servedTasks = async (page: Page) => (await ask(page, "query", "tasks:list"
 
 async function choose(page: Page, name: string, item: string): Promise<void> {
   await row(page, name).hover();
-  await row(page, name).getByRole("button", { name: `${name} 메뉴` }).first().click();
+  await row(page, name)
+    .getByRole("button", { name: `${name} 메뉴` })
+    .first()
+    .click();
   await page.getByRole("menuitem", { name: item }).click();
 }
 
@@ -74,7 +77,12 @@ async function watchFrames(page: Page): Promise<() => Promise<string[]>> {
 // `network` first: it must be there before the browser opens the app.
 test.beforeEach(({ network: _, page, user }) => signIn(page, user));
 
-test("새 노트와 체크박스가 껐다 켜도 남고, 연결되면 서로 이어진 채 한 번만 올라간다", async ({ browser, page, user, network }) => {
+test("새 노트와 체크박스가 껐다 켜도 남고, 연결되면 서로 이어진 채 한 번만 올라간다", async ({
+  browser,
+  page,
+  user,
+  network,
+}) => {
   await cut(page, network);
   await makeNote(page);
   await expect(page).toHaveURL(LOCAL_URL);
@@ -182,7 +190,10 @@ test("두 기기가 각각 만든 오늘의 데일리 노트는 하나가 되고
   }
   await cut(page, network);
   await cut(other, otherNetwork);
-  for (const [device, text] of [[page, "집에서 쓴 글"], [other, "밖에서 쓴 글"]] as const) {
+  for (const [device, text] of [
+    [page, "집에서 쓴 글"],
+    [other, "밖에서 쓴 글"],
+  ] as const) {
     await device.getByRole("link", { name: "오늘의 데일리 노트 열기" }).click();
     await expect(device).toHaveURL(/\/notes\/local-/);
     await write(device, text);
@@ -194,7 +205,10 @@ test("두 기기가 각각 만든 오늘의 데일리 노트는 하나가 되고
   await otherNetwork.restoreBackend();
   await expect(other).toHaveURL(page.url());
   await expect(body(other)).toHaveText("집에서 쓴 글");
-  await other.getByRole("link", { name: /충돌 사본/ }).first().click();
+  await other
+    .getByRole("link", { name: /충돌 사본/ })
+    .first()
+    .click();
   await expect(body(other)).toHaveText("밖에서 쓴 글");
   expect(await ask(page, "query", "dailyNotes:list", {})).toHaveLength(2);
 });

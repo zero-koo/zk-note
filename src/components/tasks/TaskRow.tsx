@@ -237,7 +237,9 @@ export function TaskRow({
               <span className="truncate">{source.title}</span>
             </Link>
           ) : (
-            <span className="px-[6px] text-[12px] text-subtle narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:px-0 pointer-coarse:narrow:col-end-4">{source === null && "노트 없음"}</span>
+            <span className="px-[6px] text-[12px] text-subtle narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:px-0 pointer-coarse:narrow:col-end-4">
+              {source === null && "노트 없음"}
+            </span>
           )}
           <span className="justify-self-end text-[12px] tabular-nums narrow:col-start-4 narrow:row-start-1 pointer-coarse:narrow:col-end-6 pointer-coarse:narrow:row-start-2 pointer-coarse:narrow:pr-[8px]">
             {task.dueDate &&
@@ -274,8 +276,8 @@ export function TaskRow({
         <AlertDialogContent>
           <AlertDialogTitle>이 태스크를 휴지통으로 옮길까요?</AlertDialogTitle>
           <AlertDialogDescription>
-            {confirming?.notes ? `노트 ${confirming.notes}곳에` : "노트에"} 이 태스크의 체크박스가 있습니다. 그 체크박스는 삭제된 태스크로 흐리게 보이고, 휴지통에서
-            복원하면 돌아옵니다. 30일 뒤에는 완전히 지워집니다.
+            {confirming?.notes ? `노트 ${confirming.notes}곳에` : "노트에"} 이 태스크의 체크박스가 있습니다. 그 체크박스는
+            삭제된 태스크로 흐리게 보이고, 휴지통에서 복원하면 돌아옵니다. 30일 뒤에는 완전히 지워집니다.
           </AlertDialogDescription>
           <div className="mt-[20px] flex justify-end gap-[8px]">
             <AlertDialogClose className={BUTTON}>취소</AlertDialogClose>
@@ -321,7 +323,10 @@ function RowMarkers({
         </span>
       )}
       {blocked && (
-        <span title="닫히지 않은 선행 작업이 있습니다" className="flex shrink-0 items-center gap-[3px] text-[12px] font-semibold text-warning">
+        <span
+          title="닫히지 않은 선행 작업이 있습니다"
+          className="flex shrink-0 items-center gap-[3px] text-[12px] font-semibold text-warning"
+        >
           <Icon name="ban" size={14} />
           막힘
         </span>

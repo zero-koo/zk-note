@@ -135,9 +135,11 @@ describe("<DraftsProvider />", () => {
     const BODY = { kind: "body", noteId: "n1", title: "회의", base: { version: 3, saveKey: "s1" }, doc: DOC };
 
     beforeEach(() => {
-      vi.mocked(useMutation).mockImplementation(((ref: never) =>
-        ({ "notes:applyBody": applyBody, "notes:applyTitle": applyTitle })[getFunctionName(ref) as string] ??
-        vi.fn()) as never);
+      vi.mocked(useMutation).mockImplementation(
+        ((ref: never) =>
+          ({ "notes:applyBody": applyBody, "notes:applyTitle": applyTitle })[getFunctionName(ref) as string] ??
+          vi.fn()) as never,
+      );
     });
     afterEach(() => {
       applyBody.mockReset();
@@ -151,7 +153,12 @@ describe("<DraftsProvider />", () => {
       expect(await screen.findByText(/다른 곳에서 지운 노트에 쓴 글이 있습니다/)).toBeTruthy();
       expect(await link()).toBeTruthy();
       expect(applyBody).toHaveBeenCalledWith({
-        key: "k1", noteId: "n1", title: "회의", baseVersion: 3, saveKey: "s1", doc: DOC,
+        key: "k1",
+        noteId: "n1",
+        title: "회의",
+        baseVersion: 3,
+        saveKey: "s1",
+        doc: DOC,
       });
     });
 
@@ -213,14 +220,21 @@ describe("<DraftsProvider />", () => {
         "u1",
         "edit-k1",
         JSON.stringify({
-          kind: "edit", key: "k1", seq: 1, list: "gone", trouble: null,
+          kind: "edit",
+          key: "k1",
+          seq: 1,
+          list: "gone",
+          trouble: null,
           edit: { kind: "task", taskId: "t1", seen: { title: "장보기", status: "todo", isInTrash: false }, change },
         }),
       );
 
     beforeEach(() => {
-      vi.mocked(useMutation).mockImplementation(((ref: never) =>
-        ({ "taskEdits:apply": apply, "taskEdits:applyTrash": restore })[getFunctionName(ref) as string] ?? vi.fn()) as never);
+      vi.mocked(useMutation).mockImplementation(
+        ((ref: never) =>
+          ({ "taskEdits:apply": apply, "taskEdits:applyTrash": restore })[getFunctionName(ref) as string] ??
+          vi.fn()) as never,
+      );
     });
     afterEach(() => {
       apply.mockReset();

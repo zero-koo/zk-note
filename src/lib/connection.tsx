@@ -41,13 +41,7 @@ export const useConnection = (): Connection => useContext(ConnectionContext);
 /** A wait this long means the server is out of reach. */
 export const SLOW_MS = 3_000;
 
-export function ConnectionProvider({
-  isConfirmed,
-  children,
-}: {
-  isConfirmed: boolean;
-  children: ReactNode;
-}): ReactElement {
+export function ConnectionProvider({ isConfirmed, children }: { isConfirmed: boolean; children: ReactNode }): ReactElement {
   const isRetrying = useIsRetryingAuth();
   const isReachable = useIsSocketOpen() && !isRetrying && isConfirmed;
   const isOffline = useLasting(!isReachable);
@@ -92,10 +86,7 @@ export function EditLock({
   children: ReactNode;
 }): ReactElement {
   const outer = useContext(EditLockContext);
-  const lock = useMemo(
-    () => ({ isOld: outer.isOld || on, isUnmade: outer.isUnmade || isUnmade }),
-    [outer, on, isUnmade],
-  );
+  const lock = useMemo(() => ({ isOld: outer.isOld || on, isUnmade: outer.isUnmade || isUnmade }), [outer, on, isUnmade]);
   return <EditLockContext.Provider value={lock}>{children}</EditLockContext.Provider>;
 }
 

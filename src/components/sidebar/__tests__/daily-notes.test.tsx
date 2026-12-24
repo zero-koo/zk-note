@@ -25,16 +25,7 @@ vi.mock("convex/react", async (importOriginal) => ({
 const navigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => options,
-  Link: ({
-    to,
-    params,
-    children,
-    ...rest
-  }: {
-    to: string;
-    params?: { noteId: string };
-    children: React.ReactNode;
-  }) => (
+  Link: ({ to, params, children, ...rest }: { to: string; params?: { noteId: string }; children: React.ReactNode }) => (
     <a href={params ? `/notes/${params.noteId}` : to} {...rest}>
       {children}
     </a>
@@ -100,7 +91,13 @@ describe("DailyPage", () => {
     openDaily.mockReturnValue(new Promise(() => {}));
     const Drafts = draftsWrapper(drafts);
 
-    render(<ConnectionProvider isConfirmed={false}><Drafts><DailyPage /></Drafts></ConnectionProvider>);
+    render(
+      <ConnectionProvider isConfirmed={false}>
+        <Drafts>
+          <DailyPage />
+        </Drafts>
+      </ConnectionProvider>,
+    );
     expect(navigate).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
 
@@ -128,9 +125,10 @@ function serve(days: typeof DAYS, tasksByDate: Record<string, string[]> = {}) {
 }
 
 const dayLinks = () =>
-  [...screen.getByRole("list", { name: "날짜별 데일리 노트" }).querySelectorAll("a")].map(
-    (a) => [a.textContent, a.getAttribute("href")],
-  );
+  [...screen.getByRole("list", { name: "날짜별 데일리 노트" }).querySelectorAll("a")].map((a) => [
+    a.textContent,
+    a.getAttribute("href"),
+  ]);
 
 describe("DailyNotes", () => {
   it("lists the recent days by date and weekday, and marks the open one", () => {
@@ -171,8 +169,6 @@ describe("DailyNotes", () => {
 
     render(<DailyNotes />);
 
-    expect(
-      screen.getByRole("link", { name: "오늘의 데일리 노트 열기" }).getAttribute("href"),
-    ).toBe("/daily");
+    expect(screen.getByRole("link", { name: "오늘의 데일리 노트 열기" }).getAttribute("href")).toBe("/daily");
   });
 });

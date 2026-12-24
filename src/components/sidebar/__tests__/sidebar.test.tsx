@@ -8,15 +8,7 @@
  * against convex-test in convex/*.test.ts, not here.
  */
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from "vitest";
-import {
-  act,
-  render,
-  screen,
-  cleanup,
-  fireEvent,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import React from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
@@ -100,9 +92,7 @@ beforeEach(async () => {
     getFunctionName(ref) === "notes:trashed" ? trashed : DATA) as never);
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
-    mutations[name] ??= vi.fn(async () =>
-      name === "folders:create" ? "f-new" : null,
-    );
+    mutations[name] ??= vi.fn(async () => (name === "folders:create" ? "f-new" : null));
     return mutations[name];
   }) as never);
 });
@@ -115,7 +105,11 @@ afterEach(() => {
 
 const show = (sidebar = <Sidebar />) => {
   const Drafts = draftsWrapper(drafts);
-  return render(<PlatformProvider><Drafts>{sidebar}</Drafts></PlatformProvider>);
+  return render(
+    <PlatformProvider>
+      <Drafts>{sidebar}</Drafts>
+    </PlatformProvider>,
+  );
 };
 const openMenu = (title: string) => fireEvent.click(screen.getByRole("button", { name: `${title} 메뉴` }));
 const choose = async (title: string, item: string) => {
@@ -249,7 +243,9 @@ describe("Sidebar", () => {
     });
 
     await waitFor(() =>
-      expect(sent.move).toHaveBeenCalledWith(expect.objectContaining({ noteId: "n-root", to: { id: "f-home", name: "개인" } })),
+      expect(sent.move).toHaveBeenCalledWith(
+        expect.objectContaining({ noteId: "n-root", to: { id: "f-home", name: "개인" } }),
+      ),
     );
   });
 
@@ -261,18 +257,14 @@ describe("Sidebar", () => {
       target: { value: "" },
     });
 
-    await waitFor(() =>
-      expect(sent.move).toHaveBeenCalledWith(expect.objectContaining({ noteId: "n-plan", to: null })),
-    );
+    await waitFor(() => expect(sent.move).toHaveBeenCalledWith(expect.objectContaining({ noteId: "n-plan", to: null })));
   });
 
   it("does not offer a 폴더 its own subtree as a destination", () => {
     show();
 
     fireEvent.click(screen.getByRole("button", { name: "업무 이동" }));
-    const options = within(
-      screen.getByRole("combobox", { name: "이동할 위치" }),
-    ).getAllByRole("option");
+    const options = within(screen.getByRole("combobox", { name: "이동할 위치" })).getAllByRole("option");
 
     expect(options.map((o) => o.textContent?.trim())).toEqual(["최상위", "개인"]);
   });
@@ -349,7 +341,9 @@ describe("Sidebar drag and drop", () => {
     drag(row("루트 노트"), row("개인").querySelector("[draggable]")!);
 
     await waitFor(() =>
-      expect(sent.move).toHaveBeenCalledWith(expect.objectContaining({ noteId: "n-root", to: { id: "f-home", name: "개인" } })),
+      expect(sent.move).toHaveBeenCalledWith(
+        expect.objectContaining({ noteId: "n-root", to: { id: "f-home", name: "개인" } }),
+      ),
     );
   });
 

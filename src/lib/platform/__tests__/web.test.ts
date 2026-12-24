@@ -20,11 +20,7 @@ describe("createWebAdapter", () => {
       const adapter = createWebAdapter();
       await adapter.openExternal("https://example.com");
       expect(window.open).toHaveBeenCalledOnce();
-      expect(window.open).toHaveBeenCalledWith(
-        "https://example.com",
-        "_blank",
-        "noopener",
-      );
+      expect(window.open).toHaveBeenCalledWith("https://example.com", "_blank", "noopener");
     });
   });
 
@@ -105,9 +101,7 @@ describe("createWebAdapter", () => {
     it("reports that there is no code for the caller to redeem", async () => {
       const flow = await createWebAdapter().beginOAuthFlow();
 
-      await expect(
-        flow.finish(new URL("https://accounts.google.com/o/oauth2")),
-      ).resolves.toBeNull();
+      await expect(flow.finish(new URL("https://accounts.google.com/o/oauth2"))).resolves.toBeNull();
     });
 
     it("does not open a second window for the authorization URL", async () => {

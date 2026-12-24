@@ -39,10 +39,7 @@ export function indexedDbFileStorage(): FileStorage {
       });
     },
     async read(owner, id, usedAt) {
-      const row = await change<{ blob: Blob } | undefined>(
-        (tx) => tx.objectStore(FILES).get([owner, id]),
-        "readonly",
-      );
+      const row = await change<{ blob: Blob } | undefined>((tx) => tx.objectStore(FILES).get([owner, id]), "readonly");
       // Apart from the read, which must do on a full disk too. There even this write is refused.
       if (row) {
         change((tx) => {

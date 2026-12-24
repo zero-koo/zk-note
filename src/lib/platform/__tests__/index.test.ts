@@ -61,7 +61,7 @@ describe("getPlatform", () => {
   // isTauri() always false, so the desktop app silently ran the WEB adapter and
   // every desktop-only path quietly did nothing — no error, no log. This is the
   // marker a packaged build actually carries, so it is the one that must work.
-  it('returns a tauri adapter when only window.__TAURI_INTERNALS__ is present (packaged build without withGlobalTauri)', async () => {
+  it("returns a tauri adapter when only window.__TAURI_INTERNALS__ is present (packaged build without withGlobalTauri)", async () => {
     // Tauri 2 always injects __TAURI_INTERNALS__; __TAURI__ exists only when
     // app.withGlobalTauri is enabled in tauri.conf.json (it is not here).
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

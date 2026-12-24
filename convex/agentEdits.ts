@@ -96,7 +96,8 @@ export async function undoEdit(
   { version, edit }: { version: number; edit: number },
 ): Promise<({ restored: true } & Applied) | { restored: false; copy: Id<"notes"> }> {
   const undone = await editMaking(ctx, note, edit);
-  if (undone === null) throw new Error(`No agent's edit kept made version ${edit} of this note. read_note lists the latest ones.`);
+  if (undone === null)
+    throw new Error(`No agent's edit kept made version ${edit} of this note. read_note lists the latest ones.`);
   const body = await bodyOf(ctx, note._id);
   const latest = await editMaking(ctx, note, version);
   const isOwnersSince = latest === null || latest.runBaseVersion >= edit;

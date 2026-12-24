@@ -134,8 +134,8 @@ function RenameForm({ project, onDone }: { project: MenuProject; onDone: () => v
         </p>
       )}
       <AlertDialogDescription>
-        에이전트(MCP)는 태스크를 「{project.name}#번호」로 부릅니다. 이름을 바꾸면 옛 이름으로는 찾지 못하니, 에이전트
-        안내나 문서에 적어 둔 이름도 함께 고쳐야 합니다. 태스크 번호는 그대로입니다.
+        에이전트(MCP)는 태스크를 「{project.name}#번호」로 부릅니다. 이름을 바꾸면 옛 이름으로는 찾지 못하니, 에이전트 안내나
+        문서에 적어 둔 이름도 함께 고쳐야 합니다. 태스크 번호는 그대로입니다.
       </AlertDialogDescription>
       <Buttons>
         <button
@@ -242,9 +242,8 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
           type="button"
           disabled={!ready}
           onClick={() =>
-            void remove({ projectId: project._id, placement: holds && placement ? placement : undefined }).then(
-              onDone,
-              () => setFailed(true),
+            void remove({ projectId: project._id, placement: holds && placement ? placement : undefined }).then(onDone, () =>
+              setFailed(true),
             )
           }
           className={DANGER_BUTTON}
@@ -284,7 +283,9 @@ function Choice({
       />
       <span className="min-w-0">
         <span className="block text-[14px]">{label}</span>
-        <span id={hintId} className="block text-[12px] text-muted">{hint}</span>
+        <span id={hintId} className="block text-[12px] text-muted">
+          {hint}
+        </span>
       </span>
     </label>
   );

@@ -30,13 +30,7 @@ import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
 const OWN_CHANGE = "detailSync";
 
 /** @param isAwaited  `task` is from before the server answered for its real id: a detail sent since is not in it. */
-export function TaskDetailEditor({
-  task,
-  isAwaited = false,
-}: {
-  task: Doc<"tasks">;
-  isAwaited?: boolean;
-}): ReactElement {
+export function TaskDetailEditor({ task, isAwaited = false }: { task: Doc<"tasks">; isAwaited?: boolean }): ReactElement {
   const isOld = useIsEditLocked();
   const { isOffline } = useConnection();
   const [isLocked, setIsLocked] = useState(isOld && !isOffline);
@@ -66,7 +60,12 @@ export function TaskDetailEditor({
   );
   useDetailSync(editor, task, { isLocked, isAwaited });
   const isAllLive = () => !isOld && hasLiveTasks();
-  useUnlockOnce(editor, isLocked, () => isOffline || isAllLive(), () => setIsLocked(false));
+  useUnlockOnce(
+    editor,
+    isLocked,
+    () => isOffline || isAllLive(),
+    () => setIsLocked(false),
+  );
   useEffect(() => {
     if (!canCreate && !isLocked && !isUnsent && isAllLive()) setCanCreate(true);
   });
@@ -114,9 +113,7 @@ function useDetailSync(
     // Read and written back, so it compares with what the editor holds.
     const server = codec.write(codec.read(text));
     // On first sight the 태스크 wins, as in a 노트.
-    const { shown, send } = prev
-      ? settle(doc !== prev.doc ? doc : undefined, server, prev)
-      : { shown: server, send: false };
+    const { shown, send } = prev ? settle(doc !== prev.doc ? doc : undefined, server, prev) : { shown: server, send: false };
     const run = nextRun(prev, server, shown, base);
     // What is sent counts as seen: refused, it gives way to what the 태스크 holds.
     // Locked, nothing is settled: the server's detail comes as on first sight.

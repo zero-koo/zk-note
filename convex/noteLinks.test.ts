@@ -23,7 +23,11 @@ describe("notes.searchTitles", () => {
   it("offers the most recently edited 노트 for an empty query", async () => {
     const { t, asMe, me } = await twoOwners();
     await t.run(async (ctx) => {
-      for (const [title, updatedAt] of [["가장 옛것", 1], ["새것", 3], ["옛것", 2]] as const) {
+      for (const [title, updatedAt] of [
+        ["가장 옛것", 1],
+        ["새것", 3],
+        ["옛것", 2],
+      ] as const) {
         await ctx.db.insert("notes", {
           userId: me,
           title,

@@ -91,8 +91,7 @@ const notesOf = ({ trashes }: Unsent, to: boolean) =>
   [...trashes.values()].filter((edit): edit is NoteTrash => edit.kind === "noteTrash" && edit.to === to);
 const tasksOf = ({ trashes }: Unsent, to: boolean) =>
   [...trashes.values()].filter((edit): edit is TaskTrash => edit.kind === "taskTrash" && edit.to === to);
-const restoredTasks = (unsent: Unsent): Task[] =>
-  tasksOf(unsent, false).map(({ task: { deletedAt: _, ...task } }) => task);
+const restoredTasks = (unsent: Unsent): Task[] => tasksOf(unsent, false).map(({ task: { deletedAt: _, ...task } }) => task);
 
 /** `items`, and those of `more` that are not among them. */
 function joinedBy<T, M extends T>(items: T[], more: M[], idOf: (item: T) => string): T[] {
@@ -124,8 +123,13 @@ function withDays(days: { _id: Id<"notes">; date: string }[], unsent: Unsent): t
 }
 
 const matches = (title: string, query: string) => title.toLowerCase().includes(query.trim().toLowerCase());
-const summaryOf = ({ _id, title, number, status, deletedAt }: Task) =>
-  ({ _id, title, number, status, deleted: deletedAt !== undefined });
+const summaryOf = ({ _id, title, number, status, deletedAt }: Task) => ({
+  _id,
+  title,
+  number,
+  status,
+  deleted: deletedAt !== undefined,
+});
 
 function parentSummary(parent: NonNullable<NewTask["task"]["parent"]>, { made }: Unsent) {
   const own = made.get(parent.id);
@@ -159,10 +163,15 @@ const OVERLAYS = new Map([
       notes: live([...mine, ...withTitles(notes, unsent, byId)], unsent, byId),
       tasks: live(
         [
-          ...mineToDo.filter(({ title }) => matches(title, text)).map(({ _id, title, status, linkedNoteId, dueDate }) => ({
-            ...{ _id, title, status, noteId: linkedNoteId ?? null, dueDate },
-          })),
-          ...changedAll(tasks.map((task) => ({ ...task, dueDate: task.dueDate ?? undefined })), unsent),
+          ...mineToDo
+            .filter(({ title }) => matches(title, text))
+            .map(({ _id, title, status, linkedNoteId, dueDate }) => ({
+              ...{ _id, title, status, noteId: linkedNoteId ?? null, dueDate },
+            })),
+          ...changedAll(
+            tasks.map((task) => ({ ...task, dueDate: task.dueDate ?? undefined })),
+            unsent,
+          ),
         ],
         unsent,
         byId,
@@ -240,7 +249,8 @@ const OVERLAYS = new Map([
     // The 상위 of one made here was made before it.
     for (const task of [...mine].reverse()) {
       const above = task.projectId ? undefined : known.get(task.parentId ?? "");
-      if (!known.has(task._id)) known.set(task._id, { ...task, followedProjectId: above?.projectId ?? above?.followedProjectId });
+      if (!known.has(task._id))
+        known.set(task._id, { ...task, followedProjectId: above?.projectId ?? above?.followedProjectId });
     }
     const added = mine
       .filter((task) => linkedDate === undefined || task.linkedDate === linkedDate)
@@ -248,8 +258,7 @@ const OVERLAYS = new Map([
     const listed = new Set(tasks.map(byId));
     const all = [...added.filter(({ _id }) => !listed.has(_id)), ...tasks];
     return changedAll(live(all, unsent, byId), unsent).filter(
-      (task) =>
-        (status === undefined || task.status === status) && (dueDate === undefined || task.dueDate === dueDate),
+      (task) => (status === undefined || task.status === status) && (dueDate === undefined || task.dueDate === dueDate),
     );
   }),
   lay(

@@ -80,9 +80,7 @@ describe("ConvexClientProvider", () => {
       </ConvexClientProvider>,
     );
 
-    expect(screen.getByTestId("url").textContent).toBe(
-      "https://test-deployment.convex.cloud",
-    );
+    expect(screen.getByTestId("url").textContent).toBe("https://test-deployment.convex.cloud");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -82,9 +82,7 @@ async function listed(
     const status = args.status;
     return await ctx.db
       .query("tasks")
-      .withIndex("by_status", (q) =>
-        q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status),
-      )
+      .withIndex("by_status", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status))
       .take(LIST_LIMIT);
   }
   if (args.linkedDate !== undefined) {
@@ -98,9 +96,7 @@ async function listed(
   if (args.dueDate !== undefined) {
     return await ctx.db
       .query("tasks")
-      .withIndex("by_due_date", (q) =>
-        q.eq("userId", ownerId).eq("deletedAt", undefined).eq("dueDate", args.dueDate),
-      )
+      .withIndex("by_due_date", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined).eq("dueDate", args.dueDate))
       .take(LIST_LIMIT);
   }
   return await openAndRecentlyClosed(ctx);
@@ -153,9 +149,7 @@ function projectFollower(
   ctx: Reader,
   known: Doc<"tasks">[] = [],
 ): (task: Doc<"tasks">) => Promise<Id<"projects"> | undefined> {
-  const read = new Map<Id<"tasks">, Promise<Doc<"tasks"> | null>>(
-    known.map((task) => [task._id, Promise.resolve(task)]),
-  );
+  const read = new Map<Id<"tasks">, Promise<Doc<"tasks"> | null>>(known.map((task) => [task._id, Promise.resolve(task)]));
   const above = (id: Id<"tasks">) => {
     const found = read.get(id) ?? findOwned(ctx, "tasks", id);
     read.set(id, found);
@@ -222,12 +216,9 @@ export const forNote = ownerQuery({
     const ids = body ? docTaskIds(parseDoc(body.doc)).slice(0, LIST_LIMIT) : [];
     const tasks = await Promise.all(ids.map((id) => findOwned(ctx, "tasks", id)));
 
-    return tasks
-      .flatMap((task) =>
-        task === null || task.deletedAt !== undefined
-          ? []
-          : [{ _id: task._id, title: task.title, status: task.status }],
-      );
+    return tasks.flatMap((task) =>
+      task === null || task.deletedAt !== undefined ? [] : [{ _id: task._id, title: task.title, status: task.status }],
+    );
   },
 });
 
@@ -312,11 +303,7 @@ export async function setStatus(
 
   const now = Date.now();
   const closed = closedFields(task, args.status, args.closedReason, now);
-  if (
-    args.status === task.status &&
-    closed.closedReason === task.closedReason &&
-    original?._id === task.duplicateOf
-  ) {
+  if (args.status === task.status && closed.closedReason === task.closedReason && original?._id === task.duplicateOf) {
     return;
   }
   await ctx.db.patch(task._id, {
@@ -428,8 +415,7 @@ export const setProject = ownerMutation({
 /** Put a 태스크 in a 프로젝트, taking its next 번호, or (`null`) in none. */
 export async function putInProject(ctx: Actor, task: Doc<"tasks">, projectId: Id<"projects"> | null): Promise<void> {
   if (projectId === (task.projectId ?? null)) return;
-  const numbered =
-    projectId === null ? { projectId: undefined, number: undefined } : await takeNumber(ctx, projectId);
+  const numbered = projectId === null ? { projectId: undefined, number: undefined } : await takeNumber(ctx, projectId);
   await ctx.db.patch(task._id, { ...numbered, updatedAt: Date.now() });
 }
 
@@ -503,8 +489,7 @@ export async function liveChildren(ctx: Reader, taskId: Id<"tasks">): Promise<Do
  * in the 휴지통 are left out.
  */
 export async function taskView(ctx: Reader, task: Doc<"tasks">) {
-  const find = async (id: Id<"tasks"> | undefined) =>
-    id === undefined ? null : await findOwned(ctx, "tasks", id);
+  const find = async (id: Id<"tasks"> | undefined) => (id === undefined ? null : await findOwned(ctx, "tasks", id));
   const project = task.projectId ? await findOwned(ctx, "projects", task.projectId) : null;
   const parent = await find(task.parentId);
   const duplicateOf = await find(task.duplicateOf);
@@ -575,11 +560,7 @@ export async function checkParent(
 }
 
 /** Whether `taskId` is `parentId` or above it, walking up at most `TASK_DEPTH_LIMIT` steps. */
-async function isAncestorOrSelf(
-  db: MutationCtx["db"],
-  taskId: Id<"tasks">,
-  parentId: Id<"tasks">,
-): Promise<boolean> {
+async function isAncestorOrSelf(db: MutationCtx["db"], taskId: Id<"tasks">, parentId: Id<"tasks">): Promise<boolean> {
   let id: Id<"tasks"> | undefined = parentId;
   for (let depth = 0; id !== undefined && depth < TASK_DEPTH_LIMIT; depth++) {
     if (id === taskId) return true;

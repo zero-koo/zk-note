@@ -62,7 +62,14 @@ export function FollowNames(): null {
   const realId = id && idOf(id);
   useEffect(() => {
     if (!realId || realId === id) return;
-    const stay = { search: true, hash: true, state: true, replace: true, resetScroll: false, hashScrollIntoView: false } as const;
+    const stay = {
+      search: true,
+      hash: true,
+      state: true,
+      replace: true,
+      resetScroll: false,
+      hashScrollIntoView: false,
+    } as const;
     if (noteId) void navigate({ to: "/notes/$noteId", params: { noteId: realId }, ...stay });
     else void navigate({ to: "/tasks/$taskId", params: { taskId: realId }, ...stay });
   }, [navigate, id, realId, noteId]);

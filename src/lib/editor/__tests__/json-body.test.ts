@@ -33,7 +33,8 @@ function depth(node: unknown): number {
   return 0;
 }
 
-const NESTED = "<ul><li><p><strong>1단</strong></p><ul><li><p><strong>2단</strong></p><ul><li><p><strong>3단</strong></p></li></ul></li></ul></li></ul>";
+const NESTED =
+  "<ul><li><p><strong>1단</strong></p><ul><li><p><strong>2단</strong></p><ul><li><p><strong>3단</strong></p></li></ul></li></ul></li></ul>";
 
 const RICH = [
   "<h1>회의</h1>",

@@ -19,8 +19,5 @@ export function useOpenDaily(): (date: string) => Promise<Id<"notes">> {
     known.current = (date) =>
       (days?.find((day) => day.date === date) ?? trashed?.find((note) => note.dailyNoteDate === date))?._id;
   });
-  return useCallback(
-    async (date) => known.current(date) ?? (await idToOpen(outbox.makeDay(date))),
-    [outbox, idToOpen],
-  );
+  return useCallback(async (date) => known.current(date) ?? (await idToOpen(outbox.makeDay(date))), [outbox, idToOpen]);
 }

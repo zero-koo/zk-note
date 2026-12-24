@@ -15,13 +15,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { localDate } from "~/lib/local-date";
 import { insertLink } from "~/lib/editor/wiki-link";
-import {
-  SLASH_MENU_KEY,
-  insertCheckbox,
-  insertSimpleBlock,
-  type SlashBlock,
-  type SlashItem,
-} from "~/lib/editor/slash-menu";
+import { SLASH_MENU_KEY, insertCheckbox, insertSimpleBlock, type SlashBlock, type SlashItem } from "~/lib/editor/slash-menu";
 import { Popover, PopoverContent } from "~/components/ui/popover";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
 import { useConnection } from "~/lib/connection";
@@ -164,7 +158,14 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
           <Command
             shouldFilter={false}
             value={items[active]?.block ?? ""}
-            onValueChange={(block) => setActive(Math.max(0, items.findIndex((item) => item.block === block)))}
+            onValueChange={(block) =>
+              setActive(
+                Math.max(
+                  0,
+                  items.findIndex((item) => item.block === block),
+                ),
+              )
+            }
           >
             <CommandList label="블록 삽입" className="p-0">
               {items.map((item) => (
@@ -250,7 +251,12 @@ function TaskPicker({ editor, onDone }: { editor: Editor; onDone: () => void }):
         onDone();
       }}
     >
-      <PopoverContent anchor={anchorAt(editor, () => editor.state.selection.from)} align="start" finalFocus={false} className="w-[320px]">
+      <PopoverContent
+        anchor={anchorAt(editor, () => editor.state.selection.from)}
+        align="start"
+        finalFocus={false}
+        className="w-[320px]"
+      >
         <Command label="태스크 넣기" shouldFilter={false} loop value={selected} onValueChange={setSelected}>
           <CommandInput placeholder="태스크 찾기 또는 새로 만들기" value={query} onValueChange={setQuery} />
           <CommandList label="넣을 태스크">
@@ -269,15 +275,9 @@ function TaskPicker({ editor, onDone }: { editor: Editor; onDone: () => void }):
             {tasks.length > 0 && (
               <CommandGroup heading={title ? "태스크" : "최근 태스크"}>
                 {tasks.map((task) => (
-                  <CommandItem
-                    key={task._id}
-                    value={taskKey(task)}
-                    onSelect={() => put({ taskId: task._id })}
-                  >
+                  <CommandItem key={task._id} value={taskKey(task)} onSelect={() => put({ taskId: task._id })}>
                     <Icon name="square" className="text-muted" />
-                    <span
-                      className={`min-w-0 flex-1 truncate ${task.status === "done" ? "text-subtle line-through" : ""}`}
-                    >
+                    <span className={`min-w-0 flex-1 truncate ${task.status === "done" ? "text-subtle line-through" : ""}`}>
                       {task.title}
                     </span>
                   </CommandItem>

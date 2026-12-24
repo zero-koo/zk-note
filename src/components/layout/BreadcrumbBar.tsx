@@ -55,10 +55,7 @@ export function BreadcrumbBar({
           <Icon name="panelLeft" />
         </button>
       )}
-      <nav
-        aria-label="위치"
-        className="flex min-w-0 items-baseline gap-[6px] text-[13px] whitespace-nowrap text-muted"
-      >
+      <nav aria-label="위치" className="flex min-w-0 items-baseline gap-[6px] text-[13px] whitespace-nowrap text-muted">
         {crumbs.parent !== undefined && (
           <>
             {crumbs.parent.to === undefined ? (
@@ -89,15 +86,10 @@ export function BreadcrumbBar({
       >
         <Icon name="search" />
         <span className="flex-1 text-left">검색</span>
-        <kbd className="rounded border border-border-strong bg-canvas px-[5px] font-sans text-[11px] text-subtle">
-          ⌘K
-        </kbd>
+        <kbd className="rounded border border-border-strong bg-canvas px-[5px] font-sans text-[11px] text-subtle">⌘K</kbd>
       </button>
       {/* As wide as 「저장 대기」 at least, so the search does not move as the 사용자 types. */}
-      <span
-        ref={saveStateRef}
-        className="min-w-[48px] text-[12px] leading-[1.4] break-keep text-subtle empty:hidden"
-      />
+      <span ref={saveStateRef} className="min-w-[48px] text-[12px] leading-[1.4] break-keep text-subtle empty:hidden" />
       {panel !== undefined && (
         <button
           type="button"

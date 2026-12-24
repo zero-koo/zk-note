@@ -39,17 +39,12 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
   const { days } = useMonthData(selected);
   const day = days?.get(selected);
   const tasks = days && [...(day?.open ?? []), ...(day?.closed ?? [])];
-  const numbers = new Map(
-    useQuery(api.tasks.list, { dueDate: selected })?.map((task) => [task._id, task.number]),
-  );
+  const numbers = new Map(useQuery(api.tasks.list, { dueDate: selected })?.map((task) => [task._id, task.number]));
   const taskEdits = useTaskEdits();
   const lock = useOutboxLock();
 
   return (
-    <section
-      aria-label="선택한 날"
-      className="flex flex-col gap-[28px] text-[13px] leading-normal mobile:gap-[16px]"
-    >
+    <section aria-label="선택한 날" className="flex flex-col gap-[28px] text-[13px] leading-normal mobile:gap-[16px]">
       <div className="flex flex-col gap-[10px]">
         <h2 className="flex items-center gap-[8px] text-[16px] font-semibold text-foreground">
           {dayLabel(selected, "long")}
@@ -75,7 +70,10 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
               const done = isClosed(task.status);
               const number = numbers.get(task._id);
               return (
-                <li key={task._id} className="flex items-start gap-[8px] py-[4px] mobile:py-[7px] pointer-coarse:py-[12px] pointer-coarse:mobile:py-[12px] mobile:text-[14px]">
+                <li
+                  key={task._id}
+                  className="flex items-start gap-[8px] py-[4px] mobile:py-[7px] pointer-coarse:py-[12px] pointer-coarse:mobile:py-[12px] mobile:text-[14px]"
+                >
                   <button
                     type="button"
                     role="checkbox"
@@ -87,9 +85,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
                   >
                     <StatusBox status={task.status} />
                   </button>
-                  <span
-                    className={`min-w-0 flex-1 break-words ${done ? "text-subtle line-through" : "text-foreground"}`}
-                  >
+                  <span className={`min-w-0 flex-1 break-words ${done ? "text-subtle line-through" : "text-foreground"}`}>
                     {task.title}
                   </span>
                   {number !== undefined && (

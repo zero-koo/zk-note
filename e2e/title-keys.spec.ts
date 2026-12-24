@@ -17,11 +17,14 @@ test("제목에서 Enter 와 ↓ 로 본문 맨 앞에, 본문 맨 윗줄에서 
   await expect(body(page)).toBeFocused();
   // Long enough to wrap onto a second line of the same block.
   await page.keyboard.type("가나다라 ".repeat(40));
-  const lines = await body(page).locator("p").first().evaluate((p) => {
-    const text = document.createRange();
-    text.selectNodeContents(p);
-    return new Set([...text.getClientRects()].map((rect) => rect.top)).size;
-  });
+  const lines = await body(page)
+    .locator("p")
+    .first()
+    .evaluate((p) => {
+      const text = document.createRange();
+      text.selectNodeContents(p);
+      return new Set([...text.getClientRects()].map((rect) => rect.top)).size;
+    });
   expect(lines).toBeGreaterThan(2);
   for (let i = 1; i < lines; i++) {
     await page.keyboard.press("ArrowUp");

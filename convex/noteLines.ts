@@ -11,15 +11,7 @@
 import type { DocNode } from "./noteDoc";
 
 export type LineKind =
-  | "paragraph"
-  | "heading"
-  | "bullet"
-  | "numbered"
-  | "checkbox"
-  | "code"
-  | "attachment"
-  | "divider"
-  | "other";
+  "paragraph" | "heading" | "bullet" | "numbered" | "checkbox" | "code" | "attachment" | "divider" | "other";
 
 export interface Line {
   kind: LineKind;
@@ -86,7 +78,12 @@ export function docLines(doc: DocNode): Line[] {
         const table = ++tables;
         node.content?.forEach((row, r) =>
           row.content?.forEach((cell, c) => {
-            const place = { table, row: r + 1, column: c + 1, ...(cell.type === "tableHeader" ? { header: true as const } : {}) };
+            const place = {
+              table,
+              row: r + 1,
+              column: c + 1,
+              ...(cell.type === "tableHeader" ? { header: true as const } : {}),
+            };
             walk(cell.content ?? [], { ...at, inTable: { node, cell: place } });
           }),
         );
@@ -109,7 +106,8 @@ export function replaceProblem(line: Line, to: NewLine): string | null {
   if (line.kind === "attachment" || line.kind === "divider" || line.kind === "other") {
     return "holds no text of its own: only the app can change it";
   }
-  if (taskIdOf(line.node) !== null) return "is a task's checkbox: change the task itself with update_task, or the line in the app";
+  if (taskIdOf(line.node) !== null)
+    return "is a task's checkbox: change the task itself with update_task, or the line in the app";
   if (holdsImage(line)) return HOLDS_IMAGE;
   const isItem = line.node !== line.textNode;
   if ("taskId" in to && isItem && nested(line.node).length > 0) {
@@ -240,8 +238,16 @@ export function addRows(doc: DocNode, table: DocNode, rows: string[][]): DocNode
 const tableNode = ({ header, rows }: NewTable): DocNode => ({
   type: "table",
   content: [
-    rowNode(header, header.map(() => "tableHeader")),
-    ...rows.map((row) => rowNode(row, row.map(() => "tableCell"))),
+    rowNode(
+      header,
+      header.map(() => "tableHeader"),
+    ),
+    ...rows.map((row) =>
+      rowNode(
+        row,
+        row.map(() => "tableCell"),
+      ),
+    ),
   ],
 });
 

@@ -32,17 +32,14 @@ export function DailyNotes(): ReactElement {
   return (
     <nav aria-label="데일리 노트" className="flex flex-col px-[8px] pt-[8px]">
       <SectionHeader title="데일리 노트">
-        <Link
-          to="/daily"
-          aria-label="오늘의 데일리 노트 열기"
-          title="오늘의 데일리 노트 열기"
-          className={ICON_BUTTON_SM}
-        >
+        <Link to="/daily" aria-label="오늘의 데일리 노트 열기" title="오늘의 데일리 노트 열기" className={ICON_BUTTON_SM}>
           <Icon name="plus" size={14} />
         </Link>
       </SectionHeader>
       {shown === undefined ? (
-        <p className="px-[8px] py-[4px] text-subtle"><LoadingText /></p>
+        <p className="px-[8px] py-[4px] text-subtle">
+          <LoadingText />
+        </p>
       ) : (
         <ul aria-label="날짜별 데일리 노트">
           {shown.map((day, i) => (
@@ -57,11 +54,7 @@ export function DailyNotes(): ReactElement {
         </ul>
       )}
       {days !== undefined && days.length > RECENT_DAYS && (
-        <button
-          type="button"
-          onClick={() => setShowAll((v) => !v)}
-          className={`${ROW} text-[12px] text-subtle`}
-        >
+        <button type="button" onClick={() => setShowAll((v) => !v)} className={`${ROW} text-[12px] text-subtle`}>
           {showAll ? "최근 것만 보기" : `지난 날 모두 보기 (${days.length})`}
         </button>
       )}

@@ -25,8 +25,8 @@ export function TrashedNotice({
     <div className="mb-[16px] flex items-center gap-[12px] rounded-lg border bg-sidebar px-[14px] py-[10px] text-[13px] text-muted">
       <div className="flex-1">
         <p>
-          휴지통에 있는 {note.isDailyNote ? "데일리 노트" : "노트"}입니다.{" "}
-          {days === 0 ? "곧" : `${days}일 뒤`} 완전히 지워집니다.
+          휴지통에 있는 {note.isDailyNote ? "데일리 노트" : "노트"}입니다. {days === 0 ? "곧" : `${days}일 뒤`} 완전히
+          지워집니다.
         </p>
       </div>
       <button

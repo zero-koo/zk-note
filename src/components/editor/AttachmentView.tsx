@@ -21,12 +21,7 @@ import { usePlatform } from "~/lib/platform";
 import { Icon } from "../layout/icons";
 import { ICON_BUTTON_SM } from "../layout/ui";
 import { AttachmentImage } from "./AttachmentImage";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
 
 const UNAVAILABLE = "연결되면 볼 수 있습니다";
 
@@ -81,7 +76,13 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
     shown = <div className="attachment-card attachment-missing">{MISSING_ATTACHMENT}</div>;
   } else {
     const card = (
-      <button type="button" className="attachment-card w-full text-left" disabled={!open} onClick={open?.run} title={open?.label ?? UNAVAILABLE}>
+      <button
+        type="button"
+        className="attachment-card w-full text-left"
+        disabled={!open}
+        onClick={open?.run}
+        title={open?.label ?? UNAVAILABLE}
+      >
         <Icon name="file" size={20} className="text-muted" />
         <span className="min-w-0 flex-1 truncate">{attachment.fileName}</span>
         <span className="shrink-0 text-[12px] text-subtle tabular-nums">
