@@ -9,6 +9,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { EditLock, useEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
+import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
@@ -101,6 +102,7 @@ function NewProject(): ReactElement {
             setError(null);
           }}
           {...lock}
+          {...LOST_ON_RELOAD}
           className={`h-[30px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] placeholder:text-subtle ${FOCUS_RING}`}
         />
         <button type="submit" disabled={name.trim() === "" || making} {...lock} className={BUTTON}>

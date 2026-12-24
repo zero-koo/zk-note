@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { serviceWorker } from "./service-worker/plugin";
 
 /**
  * Changes whenever the shape of a query's result may have: the app drops what
@@ -39,6 +40,7 @@ export default defineConfig({
     }),
     react(),
     tailwindcss(),
+    serviceWorker(),
   ],
   resolve: {
     alias: {

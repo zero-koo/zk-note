@@ -1,0 +1,237 @@
+/** The app as installed (ADR-0031): it opens with no network at all, and moves to a new version when told to. */
+
+import type { Page } from "@playwright/test";
+import { untilKept } from "./device-cache";
+import { expect, test as base } from "./fixtures";
+import { Host } from "./host";
+import { localStack } from "./local-stack";
+import { body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
+import { accountRow, loginButton, signIn } from "./sign-in";
+
+const test = base.extend<{ host: Host }>({
+  host: async ({}, use) => {
+    const host = await Host.start();
+    await use(host);
+    await host.stop();
+  },
+  baseURL: async ({ host }, use) => use(host.url),
+});
+
+const prompt = (page: Page) => page.getByTestId("update-prompt");
+const saved = (page: Page) => expect(page.getByRole("status").and(page.getByText("저장됨", { exact: true }))).toBeVisible();
+const versionOf = (page: Page) =>
+  page.evaluate(() => /~(\w+)\.js$/.exec(document.querySelector<HTMLLinkElement>("link[rel=modulepreload]")!.href)?.[1]);
+
+/** The whole app is on this device. */
+const untilInstalled = (page: Page) =>
+  page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (navigator.serviceWorker.controller === null) {
+      await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+    }
+  });
+
+/** Coming back to the app is when it looks for a new version. */
+const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+
+/** Marks the page, so that a reload shows. */
+const mark = (page: Page) => page.evaluate(() => void Object.assign(window, { isSamePage: true }));
+const isSamePage = (page: Page) => page.evaluate(() => "isSamePage" in window);
+
+test.describe("네트워크가 전혀 없을 때", () => {
+  test.beforeEach(async ({ network: _, page, user }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+  });
+
+  test("앱을 새로 켜서 노트를 고치고, 다시 연결되면 저장된다", async ({ browser, context, page, user, network }) => {
+    await openNewNote(page);
+    await write(page, "연결된 동안 쓴 글");
+    await saved(page);
+    await untilKept(page, "notes:getBody", "연결된 동안 쓴 글");
+    const url = page.url();
+    await page.close();
+    await network.goOffline();
+
+    const reopened = await context.newPage();
+    await reopened.goto(url);
+    await expect(body(reopened)).toHaveText("연결된 동안 쓴 글");
+    await write(reopened, ", 비행기에서 쓴 글");
+    await expect(reopened.getByText("이 기기에 저장됨 — 연결되면 보냅니다")).toBeVisible();
+    await reopened.reload();
+    await untilWritable(reopened);
+    await expect(body(reopened)).toHaveText("연결된 동안 쓴 글, 비행기에서 쓴 글");
+
+    await network.goOnline();
+    await saved(reopened);
+    const other = await onAnotherDevice(browser, user, reopened);
+    await expect(body(other)).toHaveText("연결된 동안 쓴 글, 비행기에서 쓴 글");
+  });
+
+  test("열어 보지 않은 화면과 글꼴도 있다", async ({ context, page, network }) => {
+    await page.close();
+    await network.goOffline();
+    const reopened = await context.newPage();
+    await reopened.goto("/settings");
+    await expect(reopened.getByRole("heading", { name: "설정" })).toBeVisible();
+    await expect(accountRow(reopened)).toBeVisible();
+    const loaded = await reopened.evaluate(async () => {
+      const faces = await Promise.all(["뷁", "a", "漢"].map((text) => document.fonts.load('15px "Pretendard Variable"', text)));
+      return faces.flat().map((face) => face.status);
+    });
+    expect(loaded.length).toBeGreaterThan(0);
+    expect(new Set(loaded)).toEqual(new Set(["loaded"]));
+  });
+});
+
+test("서비스 워커는 로그인이 돌아오는 주소와 Convex 를 건드리지 않는다", async ({ host, network: _, page, user }) => {
+  await page.goto("/");
+  await expect(loginButton(page)).toBeVisible();
+  await untilInstalled(page);
+  const seen: { url: string; byWorker: boolean }[] = [];
+  page.on("response", (response) => seen.push({ url: response.url(), byWorker: response.fromServiceWorker() }));
+  host.requests = [];
+  await signIn(page, user);
+
+  const { convexUrl } = localStack();
+  expect(seen.find(({ url }) => url === `${host.url}/`)?.byWorker).toBe(true);
+  expect(seen.find(({ url }) => url.includes("/auth/callback"))?.byWorker).toBe(false);
+  expect(host.requests).toContain("/auth/callback");
+  const toConvex = seen.filter(({ url }) => url.startsWith(convexUrl));
+  expect(toConvex.length).toBeGreaterThan(0);
+  expect(toConvex.filter(({ byWorker }) => byWorker)).toEqual([]);
+});
+
+test.describe("새 버전이 배포되면", () => {
+  test("알리고, 누를 때만 다시 불러오며 쓰던 글이 남는다", async ({ host, network: _, page, user }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    await openNewNote(page);
+    await mark(page);
+    await host.deploy("v2");
+    await comeBack(page);
+    await expect(prompt(page)).toContainText("새 버전이 있습니다");
+
+    // The old version goes on, with files the server no longer has.
+    await page.getByRole("link", { name: "캘린더" }).click();
+    await expect(page.getByRole("button", { name: "다음 달" })).toBeVisible();
+    await page.goBack();
+    await write(page, "누르기 직전에 쓴 글");
+    expect(await isSamePage(page)).toBe(true);
+    expect(await versionOf(page)).toBeUndefined();
+
+    await Promise.all([
+      page.waitForEvent("domcontentloaded"),
+      prompt(page).getByRole("button", { name: "다시 불러오기" }).click(),
+    ]);
+    await untilWritable(page);
+    await expect(body(page)).toHaveText("누르기 직전에 쓴 글");
+    expect(await versionOf(page)).toBe("v2");
+    await expect(prompt(page)).toHaveCount(0);
+  });
+
+  test("미루면 다음에 켤 때 새 버전이다", async ({ host, context, network: _, page, user }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    await host.deploy("v2");
+    await comeBack(page);
+    await prompt(page).getByRole("button", { name: "나중에" }).click();
+    await expect(prompt(page)).toHaveCount(0);
+    const keep = await context.newPage();
+    await page.close();
+    // The browser lets the next version in a moment after the last window of the app is gone.
+    await expect
+      .poll(async () => {
+        await keep.goto("/");
+        const version = await versionOf(keep);
+        await keep.goto("about:blank");
+        return version;
+      })
+      .toBe("v2");
+  });
+
+  test("다른 탭은 그대로 두고 알리며, 옛 화면이 계속 열린다", async ({ host, context, network: _, page, user }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    const other = await context.newPage();
+    await other.goto("/tasks");
+    await expect(accountRow(other)).toBeVisible();
+    await mark(other);
+    await host.deploy("v2");
+    await comeBack(page);
+    await prompt(page).getByRole("button", { name: "다시 불러오기" }).click();
+    await expect.poll(() => versionOf(page).catch(() => undefined)).toBe("v2");
+
+    await expect(prompt(other)).toBeVisible();
+    await other.getByRole("link", { name: "캘린더" }).click();
+    await expect(other.getByRole("button", { name: "다음 달" })).toBeVisible();
+    expect(await isSamePage(other)).toBe(true);
+    await prompt(other).getByRole("button", { name: "다시 불러오기" }).click();
+    await expect.poll(() => versionOf(other).catch(() => undefined)).toBe("v2");
+  });
+
+  test("파일이 빠진 배포는 받지 않고, 하던 버전이 네트워크 없이도 열린다", async ({ host, network, page, user }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    await host.deploy("v2");
+    host.lose(/^ProjectMenu/);
+    await comeBack(page);
+    await expect.poll(() => host.requests.some((path) => path.includes("ProjectMenu"))).toBe(true);
+    await expect
+      .poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.installing === null))
+      .toBe(true);
+    await expect(prompt(page)).toHaveCount(0);
+    await network.goOffline();
+    await page.reload();
+    await expect(accountRow(page)).toBeVisible();
+    expect(await versionOf(page)).toBeUndefined();
+  });
+
+  test("서비스 워커를 끈 배포는 기기에서 워커와 캐시를 지운다", async ({ host, network: _, page, user }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    await host.deploy("v2");
+    await host.turnServiceWorkerOff();
+    await comeBack(page);
+    await expect.poll(() => page.evaluate(() => caches.keys())).toEqual([]);
+    await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+    await page.reload();
+    await expect(accountRow(page)).toBeVisible();
+    expect(await versionOf(page)).toBe("v2");
+    expect(host.requests).toContain(new URL(page.url()).pathname);
+  });
+});
+
+test.describe("서비스 워커가 없는 브라우저에서 새 버전이 배포되면", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("옛 화면은 저절로 다시 불러오지 않고, 누르면 새 버전으로 열린다", async ({ host, network: _, page, user }) => {
+    await signIn(page, user);
+    await mark(page);
+    await host.deploy("v2");
+    await page.getByRole("link", { name: "캘린더" }).click();
+    await expect(page.getByText("이 화면을 열지 못했습니다")).toBeVisible();
+    expect(await isSamePage(page)).toBe(true);
+    await page.getByRole("button", { name: "다시 불러오기" }).click();
+    await expect(page.getByRole("button", { name: "다음 달" })).toBeVisible();
+    expect(await versionOf(page)).toBe("v2");
+  });
+});
+
+test("브라우저가 설치를 권하면 앱 안의 버튼이 그 창을 연다", async ({ network: _, page, user }) => {
+  await signIn(page, user);
+  const install = page.getByRole("button", { name: "앱 설치" });
+  await expect(install).toHaveCount(0);
+  await page.evaluate(() => {
+    const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+      prompt: async () => {
+        document.title = "설치 창";
+        return { outcome: "accepted" };
+      },
+    });
+    window.dispatchEvent(event);
+  });
+  await install.click();
+  await expect(page).toHaveTitle("설치 창");
+  await expect(install).toHaveCount(0);
+});

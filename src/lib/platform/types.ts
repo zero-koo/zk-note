@@ -19,14 +19,14 @@ import type { DraftStorage } from "../drafts/storage";
  * have to stash the in-flight update between two calls.
  */
 export interface PendingUpdate {
-  /** Semver of the available update, e.g. `"0.1.2"`. */
-  version: string;
+  /** Semver of the available update, e.g. `"0.1.2"`. A web deployment has none. */
+  version?: string;
   /** Release notes from the manifest, when present. */
   notes?: string;
   /** Publish date from the manifest, when present. */
   date?: string;
   /**
-   * Download, install, and relaunch into the new version.
+   * Download, install, and relaunch into the new version. On the web, reload into it.
    *
    * The running process is replaced, so this normally does not return — treat
    * any code after the await as unreachable. Callers MUST NOT invoke this
@@ -112,23 +112,13 @@ export interface PlatformAdapter {
   saveFile(name: string, data: Blob): Promise<void>;
 
   /**
-   * Ask the update channel whether a newer version exists (ADR-0006).
-   * Returns `null` when already up to date.
+   * Look for newer versions until the returned function is called, telling `onFound` of each.
    *
-   * - Desktop: queries the manifest at `plugins.updater.endpoints`.
-   * - Web: always `null`. The browser has nothing to self-update, and saying so
-   *   here keeps the caller free of platform branches.
+   * - Desktop: asks the manifest at `plugins.updater.endpoints` once (ADR-0006).
+   * - Web: a deployment, through the service worker, which this registers (ADR-0031).
    *
-   * Rejects only on unexpected errors; routine failures (offline, endpoint
-   * unreachable) are the caller's to swallow — see the UX contract below.
-   *
-   * UX contract:
-   *   - Called once per app start, in the foreground. No polling timer.
-   *   - On a hit, the UI announces the version and waits for the user to accept
-   *     before calling `installAndRelaunch()`. Never auto-apply — a note editor
-   *     that restarts mid-edit loses work.
-   *   - On failure, log and carry on silently. The next app start retries, so
-   *     there is nothing for the user to act on.
+   * Never apply one before the 사용자 accepts it. Failures are logged and
+   * nothing more: the next start tries again, and the 사용자 can do nothing.
    */
-  checkForUpdate(): Promise<PendingUpdate | null>;
+  watchForUpdate(onFound: (update: PendingUpdate) => void): () => void;
 }

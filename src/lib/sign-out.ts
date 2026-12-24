@@ -22,6 +22,7 @@ import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvex } from "convex/react";
 import { dropTokens } from "./auth-tokens";
 import { wipeDevice } from "./device";
+import { reload } from "./reload";
 
 const SIGNING_OUT_KEY = "zk-note.signing-out";
 const WAIT_MS = 3_000;
@@ -45,14 +46,9 @@ export function useSignOut(
     if (tellServer) await atMost(signOut());
     await beforeReload();
     dropTokens(url);
+    // The auth library, too, asks whether to leave the page while it refreshes. This does not.
     reload();
   };
-}
-
-function reload(): void {
-  // While refreshing, the auth library asks whether to leave the page.
-  window.addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true });
-  window.location.reload();
 }
 
 /** Finish a logout an earlier run began. Must run before anything reads the tokens. */

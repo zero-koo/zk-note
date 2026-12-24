@@ -3,6 +3,7 @@
  * Imported lazily by `index.tsx` when `window.__TAURI__` is absent.
  */
 
+import { watchServiceWorker } from "./service-worker";
 import type { OAuthFlow, PlatformAdapter } from "./types";
 import { createWebDraftStorage } from "./web-drafts";
 
@@ -63,14 +64,7 @@ export function createWebAdapter(): PlatformAdapter {
       }
     },
 
-    /**
-     * The browser has nothing to self-update — the page is always whatever the
-     * server last served. Answering `null` (rather than omitting the method or
-     * throwing) is what keeps `UpdatePrompt` free of platform branches: it asks
-     * every platform the same question and simply gets "no" here.
-     */
-    async checkForUpdate(): Promise<null> {
-      return null;
-    },
+    // The dev server has no /sw.js, and its files must not be kept.
+    watchForUpdate: (onFound) => (import.meta.env.PROD ? watchServiceWorker(onFound) : () => {}),
   };
 }

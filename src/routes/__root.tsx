@@ -10,10 +10,28 @@ import { PlatformProvider } from "~/lib/platform";
 import { AuthGate } from "~/components/auth/AuthGate";
 import { AppShell } from "~/components/layout/AppShell";
 import { DraftsProvider } from "~/components/drafts/DraftsProvider";
+import { ReloadGuard } from "~/components/drafts/ReloadGuard";
 import { UpdatePrompt } from "~/components/UpdatePrompt";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
 import "../styles/globals.css";
+
+/**
+ * What an iPad shows while the installed app starts, for the screens `pnpm icons` draws. iOS wants the exact size, and
+ * shows a blank screen on the others.
+ */
+const STARTUP_IMAGES = [
+  [834, 1194],
+  [834, 1210],
+].flatMap(([width, height]) =>
+  ["portrait", "landscape"].flatMap((orientation) =>
+    ["light", "dark"].map((scheme) => ({
+      rel: "apple-touch-startup-image",
+      href: `/startup/${width}x${height}-${orientation}-${scheme}.png`,
+      media: `(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: 2) and (orientation: ${orientation}) and (prefers-color-scheme: ${scheme})`,
+    })),
+  ),
+);
 
 export const Route = createRootRoute({
   head: () => ({
@@ -21,14 +39,21 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1.0, viewport-fit=cover" },
       { title: "ZK-Note" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "ZK-Note" },
+      // The page starts below the status bar, which takes the theme color.
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
     ],
     // 파일은 `pnpm icons` 가 만든다.
     links: [
+      { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
       { rel: "icon", href: "/favicon-32.png", type: "image/png", sizes: "32x32" },
       // Android Chrome 은 네 모서리가 불투명한 그림에 여백을 두른다. 이것이 없으면 apple-touch-icon 을 쓴다.
       { rel: "icon", href: "/icon-192.png", type: "image/png", sizes: "192x192" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
+      ...STARTUP_IMAGES,
     ],
   }),
   component: RootLayout,
@@ -52,6 +77,7 @@ function RootLayout() {
               ADR-0008. */}
           <AuthGate>
             <DraftsProvider>
+              <ReloadGuard />
               <AppShell>
                 <Outlet />
               </AppShell>
@@ -69,6 +95,9 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
     <html lang="en">
       <head>
         <HeadContent />
+        {/* Not in `head`, which keeps one meta of a name. The colors are `--color-canvas`. */}
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF" />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181C" />
       </head>
       <body>
         <div id="app-root">

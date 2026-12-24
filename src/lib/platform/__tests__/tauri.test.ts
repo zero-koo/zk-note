@@ -45,6 +45,9 @@ const writeFile = vi.fn();
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: (...args: unknown[]) => save(...args) }));
 vi.mock("@tauri-apps/plugin-fs", () => ({ writeFile: (...args: unknown[]) => writeFile(...args) }));
 
+const check = vi.fn();
+vi.mock("@tauri-apps/plugin-updater", () => ({ check: () => check() }));
+
 const PORT = 51004;
 const AUTH_URL = new URL("https://elated-chipmunk-307.convex.site/api/auth/signin/google?code=v");
 
@@ -186,6 +189,29 @@ describe("createTauriAdapter", () => {
 
       expect(invoke).toHaveBeenCalledWith("cancel_oauth_listener", { port: PORT });
       expect(openUrl).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("watchForUpdate", () => {
+    it("tells of a newer version, and registers no service worker", async () => {
+      const register = vi.fn();
+      vi.stubGlobal("navigator", { serviceWorker: { register } });
+      check.mockResolvedValue({ version: "9.9.9" });
+      const onFound = vi.fn();
+      createTauriAdapter().watchForUpdate(onFound);
+      await vi.waitFor(() => expect(onFound).toHaveBeenCalledWith(expect.objectContaining({ version: "9.9.9" })));
+      expect(register).not.toHaveBeenCalled();
+      vi.unstubAllGlobals();
+    });
+
+    it("carries on when the update channel is out of reach", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      check.mockRejectedValue(new Error("offline"));
+      const onFound = vi.fn();
+      createTauriAdapter().watchForUpdate(onFound);
+      await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+      expect(onFound).not.toHaveBeenCalled();
+      warn.mockRestore();
     });
   });
 });

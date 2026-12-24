@@ -1,0 +1,94 @@
+/**
+ * Where the app is deployed, as Vercel serves it (vercel.json): the page for any path but a missing file of /assets.
+ * `deploy` puts a new version in place of the old one, whose files are gone.
+ */
+
+import { cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { extname, join, normalize, resolve } from "node:path";
+import { writeServiceWorker } from "../service-worker/plugin";
+
+const BUILD = resolve(import.meta.dirname, "../.e2e/app/client");
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".webmanifest": "application/manifest+json",
+};
+
+export class Host {
+  readonly url: string;
+  /** Paths asked for since the last deployment. */
+  requests: string[] = [];
+  #server: Server;
+  #dir: string;
+
+  private constructor(server: Server, dir: string) {
+    this.#server = server;
+    this.#dir = dir;
+    this.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  }
+
+  static async start(): Promise<Host> {
+    const dir = mkdtempSync(join(tmpdir(), "zk-note-host-"));
+    cpSync(BUILD, dir, { recursive: true });
+    let host: Host;
+    const server = createServer((request, response) => {
+      const { status, type, body } = host.#answer(new URL(request.url!, "http://host").pathname);
+      response.writeHead(status, { "Content-Type": type, "Cache-Control": "public, max-age=0, must-revalidate" }).end(body);
+    });
+    await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
+    return (host = new Host(server, dir));
+  }
+
+  #answer(path: string): { status: number; type: string; body: Buffer | string } {
+    this.requests.push(path);
+    const file = normalize(path === "/" ? "/index.html" : path);
+    try {
+      return { status: 200, type: TYPES[extname(file)] ?? "text/plain", body: readFileSync(join(this.#dir, file)) };
+    } catch {
+      if (path.startsWith("/assets/")) return { status: 404, type: "text/plain", body: "NOT_FOUND" };
+      return { status: 200, type: TYPES[".html"], body: readFileSync(join(this.#dir, "index.html")) };
+    }
+  }
+
+  /** The same app with `version` in the name of every script, and none of the old files. */
+  async deploy(version: string): Promise<void> {
+    const assets = join(this.#dir, "assets");
+    const scripts = readdirSync(assets).filter((file) => file.endsWith(".js"));
+    const renamed = new Map(scripts.map((file) => [file, file.replace(/(~\w+)?\.js$/, `~${version}.js`)]));
+    const names = new RegExp(scripts.map((file) => file.replace(/[.$]/g, "\\$&")).join("|"), "g");
+    const rename = (text: string) => text.replace(names, (file) => renamed.get(file)!);
+    for (const [file, next] of renamed) {
+      writeFileSync(join(assets, file), rename(readFileSync(join(assets, file), "utf8")));
+      renameSync(join(assets, file), join(assets, next));
+    }
+    const page = join(this.#dir, "index.html");
+    writeFileSync(page, rename(readFileSync(page, "utf8")));
+    await writeServiceWorker(this.#dir, { off: false });
+    this.requests = [];
+  }
+
+  /** As a build with `SERVICE_WORKER=off`. */
+  async turnServiceWorkerOff(): Promise<void> {
+    await writeServiceWorker(this.#dir, { off: true });
+    this.requests = [];
+  }
+
+  /** A file of the deployment does not arrive. */
+  lose(file: RegExp): void {
+    const assets = join(this.#dir, "assets");
+    for (const name of readdirSync(assets).filter((name) => file.test(name))) rmSync(join(assets, name));
+  }
+
+  async stop(): Promise<void> {
+    this.#server.closeAllConnections();
+    await new Promise((closed) => this.#server.close(closed));
+    rmSync(this.#dir, { recursive: true, force: true });
+  }
+}
