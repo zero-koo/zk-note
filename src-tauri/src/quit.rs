@@ -40,8 +40,8 @@ pub fn ask(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn listen_for_quit(is_listening: bool, quit: State<'_, Quit>) {
-    quit.is_page_listening.store(is_listening, Ordering::Relaxed);
+pub fn listen_for_quit(quit: State<'_, Quit>) {
+    quit.is_page_listening.store(true, Ordering::Relaxed);
 }
 
 /// The page that listened is gone, and the next one says so itself once it does.

@@ -8,7 +8,14 @@
  * the authorization URL goes to the *system* browser — never to this WebView.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { createTauriAdapter, LOOPBACK_EVENT, loopbackRedirect, QUIT_EVENT, type LoopbackEvent } from "../tauri";
+import {
+  createTauriAdapter,
+  LOOPBACK_EVENT,
+  loopbackRedirect,
+  openTauriAdapter,
+  QUIT_EVENT,
+  type LoopbackEvent,
+} from "../tauri";
 import { OAuthCancelledError, type PendingUpdate } from "../types";
 
 const invoke = vi.fn();
@@ -68,16 +75,33 @@ describe("createTauriAdapter", () => {
   ])("quits %s", async (_, outcome) => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     let finish = () => {};
-    const stop = createTauriAdapter().onQuit(() => new Promise<void>((resolve) => (finish = resolve)).then(outcome));
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("listen_for_quit", { isListening: true }));
+    const adapter = await openTauriAdapter();
+    expect(invoke).toHaveBeenCalledWith("listen_for_quit");
+    const save = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)).then(outcome));
+    const stop = adapter.onQuit(save);
     askToQuit();
     await new Promise((resolve) => setTimeout(resolve));
     expect(invoke).not.toHaveBeenCalledWith("quit_now");
     finish();
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("quit_now"));
     stop();
-    await vi.waitFor(() => expect(unlisten).toHaveBeenCalled());
-    expect(invoke).toHaveBeenCalledWith("listen_for_quit", { isListening: false });
+    invoke.mockClear();
+    askToQuit();
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("quit_now"));
+    expect(save).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
+  it("quits at once with nothing to save, as on the login screen", async () => {
+    await openTauriAdapter();
+    askToQuit();
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("quit_now"));
+  });
+
+  it("opens though Rust cannot be told, as the app can still be used", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    invoke.mockRejectedValue(new Error("not allowed"));
+    expect((await openTauriAdapter()).kind).toBe("tauri");
     error.mockRestore();
   });
 

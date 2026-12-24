@@ -21,12 +21,20 @@ export class Desktop {
   #filePut = Promise.resolve();
   /** What the page listens for a quit with. */
   #quitHandler: number | null = null;
+  /** Whether it has said so (src-tauri/src/quit.rs). */
+  #isListening = false;
+  #listenDelay = 0;
 
   /** Must be called before the browser opens the app. */
   static async of(context: BrowserContext): Promise<Desktop> {
     const desktop = new Desktop();
     await context.exposeBinding("rust", ({ page }, command: string, args: Args, body?: number[]) =>
       desktop.#answer(page, command, args, body),
+    );
+    context.on("page", (page) =>
+      page.on("request", (request) => {
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) desktop.#isListening = false;
+      }),
     );
     await context.addInitScript(() => {
       const { rust } = window as unknown as {
@@ -56,9 +64,9 @@ export class Desktop {
     return desktop;
   }
 
-  /** Presses the window's close button. The app goes once the page has answered. */
+  /** Presses the window's close button. The app goes once the page has answered, or at once when that does not listen. */
   async quit(page: Page): Promise<void> {
-    if (this.#quitHandler === null) throw new Error("The page does not listen for a quit.");
+    if (!this.#isListening || this.#quitHandler === null) return page.close();
     const closed = page.waitForEvent("close");
     await page.evaluate((id) => {
       const { __TAURI_INTERNALS__: tauri } = window as unknown as {
@@ -67,6 +75,11 @@ export class Desktop {
       tauri.runCallback(id);
     }, this.#quitHandler);
     await closed;
+  }
+
+  /** It takes this long for a page to be known to listen for a quit. */
+  slowToListen(ms: number): void {
+    this.#listenDelay = ms;
   }
 
   /** The version takes until the returned function is called to arrive. */
@@ -122,6 +135,8 @@ export class Desktop {
         if (args.event === QUIT_EVENT) this.#quitHandler = Number(args.handler);
         return { value: 1 };
       case "listen_for_quit":
+        await new Promise((resolve) => setTimeout(resolve, this.#listenDelay));
+        this.#isListening = true;
         return { value: null };
       case "quit_now":
         await page.close();
