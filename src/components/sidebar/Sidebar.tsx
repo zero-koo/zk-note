@@ -13,6 +13,7 @@
 import { useEffectEvent, useLayoutEffect, useState, type ReactElement } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
+import { NOTE_LIST_LIMIT } from "../../../convex/limits";
 import type { TreeNote } from "../../../convex/tree";
 import { Icon } from "~/components/layout/icons";
 import { SaidAs } from "~/components/layout/SaidAs";
@@ -22,7 +23,7 @@ import { useDrafts } from "~/components/drafts/DraftsProvider";
 import { useIdToOpen, useNewIds } from "~/components/drafts/new-ids";
 import { useNoteExport } from "~/components/editor/use-note-export";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
-import { useOutboxLock } from "~/lib/connection";
+import { useConnection, useOutboxLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { Loading } from "~/components/layout/loading";
 import { useNoteTrash } from "~/components/notes/trash";
@@ -53,6 +54,7 @@ export function Sidebar(): ReactElement {
   const noteExport = useNoteExport();
   const navigate = useNavigate();
   const lock = useOutboxLock();
+  const { isOffline } = useConnection();
   const { noteId: activeNoteId } = useParams({ strict: false }) as {
     noteId?: string;
   };
@@ -111,6 +113,12 @@ export function Sidebar(): ReactElement {
           })}
         </ul>
         {notes.length === 0 && <p className="px-[8px] py-[4px] text-subtle">아직 노트가 없습니다.</p>}
+        {notes.length >= NOTE_LIST_LIMIT && (
+          <p className="px-[8px] py-[4px] text-[12px] break-keep text-subtle">
+            최근에 만든 노트 {NOTE_LIST_LIMIT.toLocaleString("ko")}개까지만 보입니다. 더 오래된 것은{" "}
+            {isOffline && "연결되면 "}검색에서 찾습니다.
+          </p>
+        )}
       </div>
       <Link to="/notes/trash" className={`${ROW} my-[8px] shrink-0`} activeProps={{ className: ROW_SELECTED }}>
         <Icon name="trash" className="text-subtle" />

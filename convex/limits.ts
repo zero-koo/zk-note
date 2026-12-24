@@ -5,14 +5,19 @@
 // until it trips the transaction read limit, and the failure arrives late, on
 // the account with the most data.
 //
-// These are caps, not pagination: the screens that need to walk past the cap
-// (노트 목록) will move to `paginationOpts` when they are built,
-// and that ticket owns the client change. Until then a cap is the honest
-// bound — it keeps the failure mode "you see the newest N" instead of
-// "the query throws for heavy users".
+// These are caps, not pagination: they keep the failure mode "you see the
+// newest N" instead of "the query throws for heavy users".
 
-/** Newest-N cap for 노트 · 태스크 · 폴더 lists. The whole 태스크 list has `OPEN_TASK_LIMIT` too. */
+/** Newest-N cap for 노트 · 태스크 lists, and how many 폴더 are read, oldest first. The sidebar's 노트 have `NOTE_LIST_LIMIT`, and the whole 태스크 list `OPEN_TASK_LIMIT` too. */
 export const LIST_LIMIT = 200;
+
+/**
+ * How many 노트 `tree.get` answers, the last made. The sidebar shows them all,
+ * and with no connection they are all there is to find one in, so it is far
+ * past real use, and the sidebar says when it is reached. At 2000 the sidebar
+ * holds up the page for over half a second as the app opens.
+ */
+export const NOTE_LIST_LIMIT = 1000;
 
 /**
  * How many open 태스크 `tasks.list` answers. A 태스크 missing from it reads as

@@ -135,7 +135,7 @@ describe("notes.trash", () => {
         if (deletedAt === undefined) live.push(noteId);
       }
     });
-    expect(ids((await asMe.query(api.tree.get, {})).notes)).toEqual(live);
+    expect(ids((await asMe.query(api.tree.get, {})).notes)).toEqual([...live].reverse());
     expect(ids(await asMe.query(api.notes.list, {}))).toEqual(live);
     expect(await asMe.query(api.notes.search, { query: "분기" })).toHaveLength(SEARCH_LIMIT);
     for (const query of ["", "보고서", "분기"]) {
