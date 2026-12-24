@@ -53,6 +53,15 @@ export const DUE_GROUPS: readonly { key: DueGroup; label: string }[] = [
   { key: "none", label: "날짜 없음" },
 ];
 
+/**
+ * Narrowing by 선행 작업. 막힘: the row has the 막힘 mark. 시작 가능: 할 일
+ * with no open 선행 작업. 태스크 of other statuses that are not 막힘 match neither.
+ */
+export type BlockerFilter = "blocked" | "ready";
+
+const matchesBlockers = (filter: BlockerFilter | undefined, status: Status, blocked: boolean): boolean =>
+  filter === undefined || (filter === "blocked" ? blocked : status === "todo" && !blocked);
+
 /** Narrowing by the filter chips; an absent key does not narrow. */
 export interface Filters {
   due?: DueGroup;
@@ -62,6 +71,7 @@ export interface Filters {
   project?: Id<"projects"> | "none";
   /** A 종류, or "none" for 태스크 without one. */
   kind?: TaskKind | "none";
+  blockers?: BlockerFilter;
 }
 
 const toDate = (day: string) => {
@@ -104,7 +114,7 @@ export interface Grouped<T> {
 
 type Groupable = Pick<
   Doc<"tasks">,
-  "_id" | "status" | "dueDate" | "sortOrder" | "linkedNoteId" | "projectId" | "kind" | "parentId"
+  "_id" | "status" | "dueDate" | "sortOrder" | "linkedNoteId" | "projectId" | "kind" | "parentId" | "blockedBy"
 > & { followedProjectId?: Id<"projects"> };
 
 /**
@@ -150,7 +160,8 @@ function nest<R extends { task: Groupable }>(rows: readonly R[]): Nested<R>[] {
 /**
  * The rows of the list by due group. A 하위 태스크 with no 기한 goes in the
  * group of its open 상위, to sit under it, and the due filter goes by that
- * group too.
+ * group too. Pass the whole list: a 선행 작업 that the segment or filters hide
+ * still blocks.
  */
 export function groupTasks<T extends Groupable>(
   tasks: readonly T[],
@@ -158,12 +169,14 @@ export function groupTasks<T extends Groupable>(
   filters: Filters,
   today: string,
 ): Grouped<T> {
+  const { blocked } = relationsOf(tasks);
   const matching = tasks.filter(
     (t) =>
       inSegment(t.status, segment) &&
       (filters.note === undefined || (t.linkedNoteId ?? "none") === filters.note) &&
       (filters.project === undefined || (t.projectId ?? t.followedProjectId ?? "none") === filters.project) &&
-      (filters.kind === undefined || (t.kind ?? "none") === filters.kind),
+      (filters.kind === undefined || (t.kind ?? "none") === filters.kind) &&
+      matchesBlockers(filters.blockers, t.status, blocked.has(t._id)),
   );
   const openById = new Map(matching.filter((t) => !isClosed(t.status)).map((t) => [t._id, t]));
   const groupOf = (task: T): DueGroup => {
@@ -188,9 +201,7 @@ export function groupTasks<T extends Groupable>(
 }
 
 /** Narrowing on a 프로젝트's page; an absent key does not narrow. */
-export interface ProjectFilters extends Pick<Filters, "kind"> {
-  blocked?: true;
-}
+export type ProjectFilters = Pick<Filters, "kind" | "blockers">;
 
 /** The rows of a 프로젝트's page: in the order given, but a 하위 태스크 under its 상위. */
 export function projectRows<R extends { task: Groupable; blocked: boolean }>(
@@ -202,7 +213,7 @@ export function projectRows<R extends { task: Groupable; blocked: boolean }>(
     ({ task, blocked }) =>
       inSegment(task.status, segment) &&
       (filters.kind === undefined || (task.kind ?? "none") === filters.kind) &&
-      (filters.blocked === undefined || blocked),
+      matchesBlockers(filters.blockers, task.status, blocked),
   );
   return {
     open: nest(inView.filter(({ task }) => !isClosed(task.status))),
@@ -218,7 +229,7 @@ export interface Progress {
 
 /** What a row says about a 태스크's ties to others (ADR-0018). */
 export interface Relations {
-  /** 태스크 with a 선행 작업 that is neither closed nor in the 휴지통. */
+  /** Open 태스크 with a 선행 작업 that is neither closed nor in the 휴지통. */
   blocked: ReadonlySet<Id<"tasks">>;
   /** 하위 태스크 counts by 상위, for those that have any. */
   progress: ReadonlyMap<Id<"tasks">, Progress>;
@@ -239,7 +250,7 @@ export function relationsOf(
       const status = statusOf.get(id);
       return status !== undefined && !isClosed(status);
     };
-    if (task.blockedBy?.some(open)) blocked.add(task._id);
+    if (!isClosed(task.status) && task.blockedBy?.some(open)) blocked.add(task._id);
     if (task.parentId !== undefined) {
       const counted = progress.get(task.parentId) ?? { closed: 0, total: 0 };
       progress.set(task.parentId, {
@@ -275,5 +286,7 @@ export function newTask(segment: Segment, filters: Filters, today: string): { ta
   if (filters.project !== undefined && filters.project !== "none") task.projectId = filters.project;
   if (filters.kind !== undefined) kept.kind = filters.kind;
   if (filters.kind !== undefined && filters.kind !== "none") task.kind = filters.kind;
+  // A new 태스크 has no 선행 작업, so it is never 막힘.
+  if (matchesBlockers(filters.blockers, task.status, false)) kept.blockers = filters.blockers;
   return { task, filters: kept };
 }

@@ -213,6 +213,11 @@ describe("<ProjectPage />", () => {
       .getAllByRole("checkbox")
       .map((box) => box.getAttribute("aria-label"));
 
+  const narrowTo = async (option: string) => {
+    fireEvent.click(screen.getByRole("button", { name: /^선행 작업/ }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: option }));
+  };
+
   it("lists its 태스크 in 번호 order with 막힘 and 하위 진행, closed ones folded away", () => {
     render(<ProjectPage projectId="p1" />);
     expect(titles("열림")).toEqual(["캘린더 버그", "문서 쓰기"]);
@@ -222,9 +227,12 @@ describe("<ProjectPage />", () => {
     expect(titles("닫힘")).toEqual(["끝난 일"]);
   });
 
-  it("narrows by status and 막힘", () => {
+  it("narrows by status and 선행 작업", async () => {
+    page!.rows.push(task(4, "새 화면", "todo"));
     render(<ProjectPage projectId="p1" />);
-    fireEvent.click(screen.getByRole("button", { name: "막힘" }));
+    await narrowTo("시작 가능");
+    expect(titles("열림")).toEqual(["새 화면"]);
+    await narrowTo("막힘");
     expect(titles("열림")).toEqual(["캘린더 버그"]);
     fireEvent.click(screen.getByRole("button", { name: "리뷰 중" }));
     expect(screen.getByText("조건에 맞는 태스크가 없습니다.")).toBeTruthy();
@@ -232,12 +240,13 @@ describe("<ProjectPage />", () => {
 
   it("makes a new 태스크 in the 프로젝트, dropping 막힘 so it shows", async () => {
     render(<ProjectPage projectId="p1" />);
-    fireEvent.click(screen.getByRole("button", { name: "막힘" }));
+    await narrowTo("막힘");
     const input = screen.getByRole("textbox", { name: "새 태스크" });
     fireEvent.change(input, { target: { value: "새 일" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(called("tasks:create")).toHaveBeenCalledWith({ title: "새 일", status: "todo", projectId: "p1" });
-    expect(screen.getByRole("button", { name: "막힘" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "선행 작업" })).toBeTruthy();
+    expect(titles("열림")).toEqual(["캘린더 버그", "문서 쓰기"]);
   });
 
   it("takes no new 태스크 in 보관 and offers the way back", () => {

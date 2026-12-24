@@ -32,7 +32,7 @@ describe("groupTasks", () => {
   const t = (
     status: Status,
     sortOrder: number,
-    more: { dueDate?: string; linkedNoteId?: string; parentId?: number; projectId?: string; followedProjectId?: string; kind?: "bug" | "docs" } = {},
+    more: { dueDate?: string; linkedNoteId?: string; parentId?: number; projectId?: string; followedProjectId?: string; kind?: "bug" | "docs"; blockedBy?: number[] } = {},
   ) => ({
     _id: `t${sortOrder}` as Id<"tasks">,
     status,
@@ -43,6 +43,7 @@ describe("groupTasks", () => {
     projectId: more.projectId as Id<"projects"> | undefined,
     followedProjectId: more.followedProjectId as Id<"projects"> | undefined,
     kind: more.kind,
+    blockedBy: more.blockedBy?.map((n) => `t${n}` as Id<"tasks">),
   });
 
   it("orders a group by due date, then by sortOrder", () => {
@@ -146,7 +147,7 @@ describe("groupTasks", () => {
     expect(countTasks(tasks)).toEqual({ total: 4, remaining: 4 });
   });
 
-  it("narrows a 프로젝트's rows by status, 종류 and 막힘, a 하위 태스크 under its 상위", () => {
+  it("narrows a 프로젝트's rows by status, 종류 and 선행 작업, a 하위 태스크 under its 상위", () => {
     const row = (task: ReturnType<typeof t>, blocked = false) => ({ task, blocked });
     const at = (r: ReturnType<typeof row>, depth = 0) => ({ ...r, depth });
     const rows = [
@@ -161,8 +162,55 @@ describe("groupTasks", () => {
       closed: [at(rows[1])],
     });
     expect(projectRows(rows, "todo", { kind: "bug" })).toEqual({ open: [at(rows[0])], closed: [] });
-    expect(projectRows(rows, "all", { blocked: true })).toEqual({ open: [at(rows[0])], closed: [] });
+    expect(projectRows(rows, "all", { blockers: "blocked" })).toEqual({ open: [at(rows[0])], closed: [] });
+    expect(projectRows(rows, "all", { blockers: "ready" })).toEqual({
+      open: [at(rows[2]), at(rows[3]), at(rows[4])],
+      closed: [],
+    });
+    expect(projectRows(rows, "all", { blockers: "ready", kind: "docs" })).toEqual({ open: [at(rows[2])], closed: [] });
     expect(projectRows(rows, "done", {})).toEqual({ open: [], closed: [at(rows[1])] });
+  });
+
+  it("narrows to 막힘 of any open status, or to 할 일 with no open 선행 작업", () => {
+    const tasks = [
+      t("in_progress", 1),
+      t("done", 2),
+      t("todo", 3, { blockedBy: [1] }),
+      t("todo", 4, { blockedBy: [2] }),
+      t("todo", 5),
+      t("draft", 6),
+      t("draft", 7, { blockedBy: [1] }),
+      t("in_review", 8),
+      t("done", 9, { blockedBy: [1] }),
+    ];
+    expect(drawn(tasks, "all", { blockers: "blocked" })).toEqual({ none: ["t3", "t7"], closed: [] });
+    expect(drawn(tasks, "all", { blockers: "ready" })).toEqual({ none: ["t4", "t5"], closed: [] });
+  });
+
+  it("narrows by 선행 작업 together with the segment and the other filters, which do not hide what blocks", () => {
+    const tasks = [
+      t("in_progress", 1),
+      t("todo", 2, { blockedBy: [1], dueDate: MONDAY, linkedNoteId: "n1", projectId: "p1", kind: "bug" }),
+      t("draft", 3, { blockedBy: [1] }),
+      t("todo", 4, { dueDate: MONDAY, linkedNoteId: "n1", projectId: "p1", kind: "bug" }),
+      t("todo", 5),
+    ];
+    expect(drawn(tasks, "todo", { blockers: "blocked" })).toEqual({ today: ["t2"], closed: [] });
+    expect(drawn(tasks, "in_progress", { blockers: "ready" })).toEqual({ closed: [] });
+    for (const other of [{ due: "today" }, { note: "n1" }, { project: "p1" }, { kind: "bug" }]) {
+      expect(drawn(tasks, "all", { blockers: "blocked", ...other })).toEqual({ today: ["t2"], closed: [] });
+      expect(drawn(tasks, "all", { blockers: "ready", ...other })).toEqual({ today: ["t4"], closed: [] });
+    }
+  });
+
+  it("sets a 하위 태스크 under its 상위 when both are 시작 가능, and on its own when only it is", () => {
+    const tasks = [
+      t("todo", 1, { projectId: "p1" }),
+      t("todo", 2, { parentId: 1, followedProjectId: "p1" }),
+      t("in_progress", 3, { projectId: "p1" }),
+      t("todo", 4, { parentId: 3, followedProjectId: "p1" }),
+    ];
+    expect(drawn(tasks, "all", { blockers: "ready" })).toEqual({ none: ["t1", "> t2", "t4"], closed: [] });
   });
 
   it("closes 완료 and 안 하기로 함 together under 전체, and gives each status its own segment", () => {
@@ -225,7 +273,7 @@ describe("relationsOf", () => {
     parentId: more.parentId === undefined ? undefined : id(more.parentId),
   });
 
-  it("is 막힘 while a 선행 작업 is open, not once it is closed or out of the list", () => {
+  it("is 막힘 while a 선행 작업 is open, not once that is closed or out of the list, nor when closed itself", () => {
     const { blocked } = relationsOf([
       r(1, "in_review"),
       r(2, "canceled"),
@@ -233,6 +281,7 @@ describe("relationsOf", () => {
       r(4, "todo", { blockedBy: [2] }),
       r(5, "todo", { blockedBy: [9] }),
       r(6, "todo", { blockedBy: [2, 1] }),
+      r(7, "done", { blockedBy: [1] }),
     ]);
     expect([...blocked].sort()).toEqual([id(3), id(6)]);
   });
@@ -279,6 +328,13 @@ describe("newTask", () => {
       filters: { due: "today" },
     });
     expect(newTask("all", { note: "none" }, MONDAY).filters).toEqual({ note: "none" });
+  });
+
+  it("lets go of 막힘, and keeps 시작 가능 only when it is made 할 일", () => {
+    expect(newTask("all", { blockers: "blocked", kind: "bug" }, MONDAY).filters).toEqual({ kind: "bug" });
+    expect(newTask("all", { blockers: "ready" }, MONDAY).filters).toEqual({ blockers: "ready" });
+    expect(newTask("todo", { blockers: "ready" }, MONDAY).filters).toEqual({ blockers: "ready" });
+    expect(newTask("in_progress", { blockers: "ready" }, MONDAY).filters).toEqual({});
   });
 
   it("goes into the 프로젝트 and takes the 종류 the filters name, keeping them", () => {

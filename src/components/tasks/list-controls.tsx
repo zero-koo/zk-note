@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { segmentsFor, type Segment } from "./task-groups";
+import { segmentsFor, type BlockerFilter, type Segment } from "./task-groups";
 
 export function Segments({
   tasks,
@@ -133,27 +133,6 @@ const chipClass = (applied: boolean) =>
     applied ? "border-solid border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"
   }`;
 
-/** A filter with one thing to narrow by: pressed or not. */
-export function ToggleChip({
-  icon,
-  name,
-  pressed,
-  onToggle,
-}: {
-  icon: IconName;
-  name: string;
-  pressed: boolean;
-  onToggle: () => void;
-}): ReactElement {
-  return (
-    <button type="button" aria-pressed={pressed} onClick={onToggle} className={chipClass(pressed)}>
-      <Icon name={icon} size={14} className="text-subtle" />
-      {name}
-      {pressed && <Icon name="x" size={12} className="text-subtle" />}
-    </button>
-  );
-}
-
 export function FilterChip<V extends string>({
   icon,
   name,
@@ -196,3 +175,17 @@ export function FilterChip<V extends string>({
   );
 }
 
+const BLOCKER_OPTIONS: { value: BlockerFilter; label: string }[] = [
+  { value: "blocked", label: "막힘" },
+  { value: "ready", label: "시작 가능" },
+];
+
+export function BlockerChip({
+  value,
+  onChange,
+}: {
+  value: BlockerFilter | undefined;
+  onChange: (value: BlockerFilter | undefined) => void;
+}): ReactElement {
+  return <FilterChip icon="workflow" name="선행 작업" value={value} options={BLOCKER_OPTIONS} onChange={onChange} />;
+}
