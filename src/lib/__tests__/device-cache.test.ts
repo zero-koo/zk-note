@@ -79,6 +79,27 @@ describe("the device cache", () => {
     expect(storedKeys()).toEqual(["a", "c"]);
   });
 
+  it("gives what the server said last first, whatever was read back since, across starts", async () => {
+    const first = await open();
+    first.put("tasks|a", "옛 제목");
+    first.put("tasks|b", "새 제목");
+    await written();
+
+    const next = await open();
+    next.touch("tasks|a");
+    expect(next.all("tasks|")).toEqual(["새 제목", "옛 제목"]);
+    await written();
+    expect((await open()).all("tasks|")).toEqual(["새 제목", "옛 제목"]);
+  });
+
+  it("counts what the server was only expected to say as older than any answer", async () => {
+    const cache = await open();
+    cache.put("tasks|list", "다른 곳에서 바꾼 제목");
+    cache.expect("tasks|made", "만들 때의 제목");
+    cache.expect("tasks|list", "만들 때의 제목");
+    expect(cache.all("tasks|")).toEqual(["다른 곳에서 바꾼 제목", "만들 때의 제목"]);
+  });
+
   it("starts empty for another 사용자, another session and another version, and deletes the last one's rows", async () => {
     for (const owner of ["v1|bob", "v1|alice|session2", "v2|alice"]) {
       const last = await open("v1|alice");

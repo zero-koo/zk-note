@@ -193,9 +193,10 @@ describe("<DraftsProvider />", () => {
     vi.mocked(useMutation).mockImplementation((() => async () => ({ status: "made", taskId: "t9", without: [] })) as never);
     const device = createDeviceCache("u1", memoryCacheStorage());
     const lookup = cacheKey(api.tasks.lookup, { taskIds: ["t9"] });
+    const expected = vi.spyOn(device, "expect");
     const put = vi.spyOn(device, "put");
     const titles = () =>
-      put.mock.calls.flatMap(([key, value]) =>
+      [...expected.mock.calls, ...put.mock.calls].flatMap(([key, value]) =>
         key === lookup ? (value as { task: { title: string } }[]).map(({ task }) => task.title) : [],
       );
     answers.set("tasks:lookup", [{ taskId: "t9", task: { title: "장보기 목록" } }]);
@@ -215,6 +216,7 @@ describe("<DraftsProvider />", () => {
     fireEvent.click(await screen.findByRole("button", { name: "만들기" }));
 
     await waitFor(() => expect(titles()).toEqual(["장보기", "장보기 목록"]));
+    expect(device.get(lookup)).toEqual(answers.get("tasks:lookup"));
   });
 
   it("opens before the session is confirmed, says what is unsent, has it spared, and sends it only after", async () => {
