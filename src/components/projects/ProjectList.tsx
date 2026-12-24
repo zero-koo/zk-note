@@ -103,7 +103,7 @@ function NewProject(): ReactElement {
           }}
           {...lock}
           {...LOST_ON_RELOAD}
-          className={`h-[30px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] placeholder:text-subtle ${FOCUS_RING}`}
+          className={`h-[30px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] placeholder:text-subtle ${FOCUS_RING}`}
         />
         <button type="submit" disabled={name.trim() === "" || making} {...lock} className={BUTTON}>
           만들기
@@ -122,11 +122,11 @@ function ProjectRow({ project, now }: { project: Overview; now: number }): React
   const total = project.open.reduce((sum, { count }) => sum + count, 0);
   return (
     <li className="@container/row border-t first:border-t-0">
-      <div className="group grid min-h-[40px] grid-cols-[minmax(0,1fr)_auto_64px_72px_22px] items-center gap-x-[12px] px-[12px] hover:bg-hover/40 narrow:grid-cols-[minmax(0,1fr)_auto_22px] narrow:gap-y-[4px] narrow:py-[8px]">
+      <div className="group grid min-h-[40px] pointer-coarse:min-h-[44px] grid-cols-[minmax(0,1fr)_auto_64px_72px_22px] items-center gap-x-[12px] px-[12px] hover:bg-hover/40 narrow:grid-cols-[minmax(0,1fr)_auto_22px] narrow:gap-y-[4px] narrow:py-[8px] pointer-coarse:narrow:py-[12px]">
         <Link
           to="/projects/$projectId"
           params={{ projectId: project._id }}
-          className={`flex min-w-0 items-center gap-[8px] rounded-sm text-[14px] hover:underline ${FOCUS_RING}`}
+          className={`touch-target flex min-w-0 items-center gap-[8px] rounded-sm text-[14px] hover:underline ${FOCUS_RING}`}
         >
           <Icon name="hash" size={14} className="text-subtle" />
           <span className="truncate">{project.name}</span>

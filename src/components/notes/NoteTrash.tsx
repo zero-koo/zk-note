@@ -23,7 +23,7 @@ export function NoteTrash(): ReactElement {
         <Link
           to="/notes/$noteId"
           params={{ noteId: _id }}
-          className={`rounded-sm hover:text-foreground hover:underline ${FOCUS_RING}`}
+          className={`touch-target rounded-sm hover:text-foreground hover:underline ${FOCUS_RING}`}
         >
           {name}
         </Link>

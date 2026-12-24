@@ -57,10 +57,10 @@ export function TrashScreen<Id extends string>({
             return (
               <li
                 key={id}
-                className="grid min-h-[40px] grid-cols-[18px_minmax(0,1fr)_auto_auto] items-center gap-[10px] border-t px-[10px] first:border-t-0 mobile:grid-cols-[18px_minmax(0,1fr)_auto] mobile:gap-y-[2px] mobile:px-[12px] mobile:py-[8px]"
+                className="grid min-h-[40px] pointer-coarse:min-h-[44px] grid-cols-[18px_minmax(0,1fr)_auto_auto] items-center gap-[10px] border-t px-[10px] first:border-t-0 mobile:grid-cols-[18px_minmax(0,1fr)_auto] mobile:gap-y-[2px] mobile:px-[12px] mobile:py-[8px] pointer-coarse:mobile:pt-0"
               >
                 {icon}
-                <span className="min-w-0 truncate text-[14px] text-muted mobile:whitespace-normal">{shown ?? title}</span>
+                <span className="min-w-0 truncate text-[14px] text-muted pointer-coarse:py-[11px] mobile:whitespace-normal">{shown ?? title}</span>
                 <span className="text-[12px] text-subtle tabular-nums mobile:col-start-2 mobile:row-start-2">
                   {days === 0 ? "곧 완전 삭제" : `${days}일 뒤 완전 삭제`}
                 </span>
@@ -69,7 +69,7 @@ export function TrashScreen<Id extends string>({
                   aria-label={`${title} 복원`}
                   onClick={() => restore(id)}
                   {...lock}
-                  className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover mobile:col-start-3 mobile:row-start-1 ${FOCUS_RING}`}
+                  className={`touch-target h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover mobile:col-start-3 mobile:row-start-1 ${FOCUS_RING}`}
                 >
                   복원
                 </button>

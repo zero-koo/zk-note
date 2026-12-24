@@ -4,6 +4,7 @@ import { FakeBot } from "./bot";
 import { allowChat, chatInput, chatLink, say } from "./chats";
 import { kept, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
+import { expectNoFaults } from "./layout";
 import { localStack, setVariables } from "./local-stack";
 import { signIn } from "./sign-in";
 
@@ -121,4 +122,32 @@ test("부르지 못하면 까닭을 알리고, 다시 부를 수 있다", async 
   } finally {
     await bot.stop();
   }
+});
+
+test.describe("터치 기기", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("대화는 어느 폭에서도 넘치지 않고, 키보드가 올라와도 쓰는 칸이 보인다", async ({ page, user }) => {
+    await signIn(page, user);
+    await allowChat(page);
+    await page.goto("/chat");
+    await chatInput(page).fill("배포해 줘. 끝나면 알려 줘. ".repeat(30));
+    await page.getByRole("button", { name: "보내기" }).tap();
+    await expect(page.getByText("봇이 연결되지 않았습니다")).toBeVisible();
+    await expectNoFaults(page, "대화");
+
+    await page.setViewportSize({ width: 476, height: 751 });
+    await chatInput(page).tap();
+    await page.keyboard.type("그리고");
+    await page.setViewportSize({ width: 476, height: 400 });
+    await expect(chatInput(page)).toBeFocused();
+    await expect(chatInput(page)).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 751, height: 476 });
+    await expect(chatInput(page)).toHaveValue("그리고");
+    await expect(chatInput(page)).toBeInViewport({ ratio: 1 });
+
+    await page.goto("/chat");
+    await expect(page.getByRole("list", { name: "지난 대화" })).toBeVisible();
+    await expectNoFaults(page, "지난 대화");
+  });
 });

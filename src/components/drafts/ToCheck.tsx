@@ -46,7 +46,11 @@ export function ToCheckNotice(): ReactElement {
       {(count, open) => (
         <NoticeLine>
           확인할 편집이 {count}개 있습니다.{" "}
-          <button type="button" onClick={open} className={`rounded-sm underline hover:text-foreground ${FOCUS_RING}`}>
+          <button
+            type="button"
+            onClick={open}
+            className={`rounded-sm underline hover:text-foreground pointer-coarse:-my-[6px] pointer-coarse:min-h-[44px] ${FOCUS_RING}`}
+          >
             확인할 것 열기
           </button>
         </NoticeLine>
@@ -157,7 +161,7 @@ const REASON: Record<Trouble["kind"], string> = {
   failed: "저장하지 못했습니다. 이 기기에는 남아 있습니다. 다시 고치거나 앱을 다시 켜면 다시 보냅니다.",
 };
 
-const TARGET_LINK = `rounded-sm hover:underline ${FOCUS_RING}`;
+const TARGET_LINK = `touch-target rounded-sm hover:underline ${FOCUS_RING}`;
 
 function TargetLink({ edit, children }: { edit: Edit; children: ReactNode }): ReactElement {
   return edit.kind === "body" || edit.kind === "title" ? (

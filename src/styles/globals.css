@@ -58,14 +58,44 @@
 /* DESIGN.md 「Layout › 반응형」. `MOBILE_QUERY` in layout/use-mobile.ts is the same width. */
 @custom-variant mobile (@media (width <= 760px));
 /* A list row too narrow for one line, whatever the screen: beside the sidebar
-   a tablet leaves it less room than a phone does. */
-@custom-variant narrow (@container row (width <= 560px));
+   a tablet leaves it less room than a phone does. Controls apart enough for a
+   finger leave less for the title, so there a wider row is too narrow already. */
+@custom-variant narrow {
+  @container row (width <= 560px) {
+    @slot;
+  }
+  @media (pointer: coarse) {
+    @container row (width <= 680px) {
+      @slot;
+    }
+  }
+}
 
 /* DESIGN.md 「캘린더」. The month's cells are wide enough (88px) to name their 태스크; below that they show marks. */
 @custom-variant titles {
   @media (width > 760px) {
     @container month (width >= 616px) {
       @slot;
+    }
+  }
+}
+
+/*
+ * DESIGN.md 「Layout › 터치」. A finger presses at least 44px of a control drawn
+ * smaller. The controls around it have to leave that much room, or the later
+ * one takes the press.
+ */
+@utility touch-target {
+  @media (pointer: coarse) {
+    &:not(.absolute) { position: relative; }
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      translate: -50% -50%;
     }
   }
 }
@@ -87,6 +117,8 @@
 
   #app-root {
     height: 100%;
+    /* The foot belongs to what sits there: the bottom tabs, the sidebar. */
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
 
   /* Tailwind v4 borders default to currentColor; bare `border` utilities
@@ -119,6 +151,7 @@
     --check-top: 5px;
     --fold-room: 28px;
     --list-indent: 0px;
+    --line-pad: 3px;
     --detail-x: 14px;
     --detail-y: 12px;
   }
@@ -134,6 +167,37 @@
     --fold-room: 22px;
     --list-indent: 14px;
   }
+  .note-body li > div > ul[data-type="taskList"] { --line-pad: 1px; }
+  /*
+   * What a finger presses on a checkbox's line: 44px from the text leftward for
+   * the box, and the next 44px for the fold button. Lines stand that far apart.
+   */
+  @media (pointer: coarse) {
+    .note-body { --fold-room: 36px; --list-indent: 12px; }
+    @variant mobile {
+      .note-body { --list-indent: 40px; }
+    }
+    .note-body.task-detail-body,
+    .note-body li > div > ul[data-type="taskList"] { --fold-room: 39px; --list-indent: 28px; }
+    .note-body,
+    .note-body li > div > ul[data-type="taskList"] { --line-pad: 10px; }
+    .note-body li > label { position: relative; }
+    .note-body li > label::after {
+      content: "";
+      position: absolute;
+      top: calc(50% - 22px);
+      right: -10px;
+      width: 44px;
+      height: 44px;
+    }
+    .note-body .task-fold::after {
+      content: "";
+      position: absolute;
+      inset: -12px 0 -12px -24px;
+    }
+    /* Nothing to see there, so nothing larger to press by accident. */
+    .note-body li:not(:hover) > div > .task-fold[data-look="empty"]:not(:focus-visible)::after { pointer-events: none; }
+  }
   .note-body > * + * { margin-top: 14px; }
   .note-body > * + :is(h1, h2) { margin-top: 36px; }
   .note-body > * + h3 { margin-top: 28px; }
@@ -147,9 +211,8 @@
   .note-body ol { list-style: decimal; padding-left: 1.5em; }
   .note-body ul[data-type="taskList"] { list-style: none; padding-left: var(--list-indent); }
   /* The task item's node view renders a bare <li> (no data-type). */
-  .note-body ul[data-type="taskList"] > li { display: flex; align-items: flex-start; gap: 10px; padding: 3px 0; }
+  .note-body ul[data-type="taskList"] > li { display: flex; align-items: flex-start; gap: 10px; padding: var(--line-pad) 0; }
   .note-body ul[data-type="taskList"] > li + li { margin-top: 2px; }
-  .note-body li > div > ul[data-type="taskList"] > li { padding: 1px 0; }
   /* A long press on the checkbox opens its status menu (task-status.ts), not the system's. */
   .note-body ul[data-type="taskList"] > li > label {
     flex-shrink: 0;

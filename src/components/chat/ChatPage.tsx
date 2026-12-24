@@ -11,7 +11,7 @@ import { EditLock, useConnection } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
-import { BUTTON, FOCUS_RING, ICON_BUTTON } from "../layout/ui";
+import { BACK_LINK, BUTTON, ICON_BUTTON } from "../layout/ui";
 import { absoluteTime, relativeTime } from "../tasks/timeline";
 import { Composer } from "./Composer";
 import { DeleteChat } from "./DeleteChat";
@@ -28,7 +28,7 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
       <div className="mb-[16px] flex items-center justify-between">
         <Link
           to="/chat"
-          className={`-ml-[6px] inline-flex h-[28px] items-center gap-[4px] rounded-md px-[6px] text-[13px] text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`}
+          className={BACK_LINK}
         >
           <Icon name="chevronLeft" size={14} />
           대화

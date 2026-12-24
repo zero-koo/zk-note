@@ -112,7 +112,7 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
             return (
               <li key={task._id}>
                 <ContextMenu>
-                  <ContextMenuTrigger className="group flex items-center gap-[4px] py-[1px]">
+                  <ContextMenuTrigger className="group flex items-center gap-[4px] py-[1px] pointer-coarse:h-[44px]">
                     <button
                       type="button"
                       role="checkbox"
@@ -121,7 +121,7 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
                       title="완료로 표시"
                       onClick={() => taskEdits.toggle(task)}
                       {...lock}
-                      className={`group/box grid size-[20px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
+                      className={`group/box touch-target grid size-[20px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                     >
                       <StatusBox status={task.status} size="sm" />
                     </button>
@@ -166,7 +166,7 @@ function Outline(): ReactElement {
                   type="button"
                   aria-current={isCurrent ? "location" : undefined}
                   onClick={() => scrollToHeading(index)}
-                  className={`block w-full truncate rounded-sm py-[3px] pr-[8px] text-left hover:bg-hover ${
+                  className={`block w-full truncate rounded-sm py-[3px] pointer-coarse:min-h-[44px] pr-[8px] text-left hover:bg-hover ${
                     heading.level === 3 ? "pl-[22px]" : "pl-[8px]"
                   } ${isCurrent ? "bg-selected font-semibold text-foreground" : "text-muted"} ${FOCUS_RING}`}
                 >

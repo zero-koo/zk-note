@@ -68,7 +68,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       {!mobile && sidebarOpen && (
         <aside
           aria-label="사이드바"
-          className="flex shrink-0 flex-col overflow-hidden border-r bg-sidebar text-[14px] leading-normal"
+          className="flex shrink-0 flex-col overflow-clip border-r bg-sidebar pb-[env(safe-area-inset-bottom)] text-[14px] leading-normal"
           style={{ width: "var(--sidebar-width)" }}
         >
           <SidebarContents
@@ -129,7 +129,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
           <SheetContent
             aria-label="사이드바"
             className="text-[14px] leading-normal"
-            style={{ width: "var(--sidebar-width)" }}
+            style={{ width: "calc(var(--sidebar-width) + env(safe-area-inset-left))" }}
             // A link to the screen already open changes no path, and still means "take me there".
             onClick={(e) => (e.target as Element).closest("a") !== null && setDrawerOn(null)}
           >
@@ -156,10 +156,13 @@ function SidebarContents({ action }: { action?: ReactNode }): ReactElement {
         <span className="flex-1 font-bold">ZK-Note</span>
         {action}
       </div>
-      <PrimaryNav />
-      <DailyNotes />
-      <div className="min-h-0 flex-1">
-        <Sidebar />
+      {/* Rows a finger can press are too tall for a tablet on its side to leave the tree any room, so there all of it scrolls. */}
+      <div className="flex min-h-0 flex-1 flex-col pointer-coarse:block pointer-coarse:overflow-y-auto">
+        <PrimaryNav />
+        <DailyNotes />
+        <div className="min-h-0 flex-1">
+          <Sidebar />
+        </div>
       </div>
       <ToCheckRow />
       <InstallButton className={`${ROW} mx-[8px] mb-[4px] shrink-0 pointer-coarse:h-[44px]`} />

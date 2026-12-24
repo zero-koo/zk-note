@@ -40,7 +40,7 @@ export function TrashedNotice({
         type="button"
         onClick={() => void restore(noteId).catch(() => setFailed(true))}
         {...lock}
-        className={`h-[28px] shrink-0 rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
+        className={`touch-target h-[28px] shrink-0 rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
       >
         복원
       </button>

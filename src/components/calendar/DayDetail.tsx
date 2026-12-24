@@ -77,7 +77,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
               const done = isClosed(task.status);
               const number = numbers.get(task._id);
               return (
-                <li key={task._id} className="flex items-start gap-[8px] py-[4px] mobile:py-[7px] mobile:text-[14px]">
+                <li key={task._id} className="flex items-start gap-[8px] py-[4px] mobile:py-[7px] pointer-coarse:py-[12px] pointer-coarse:mobile:py-[12px] mobile:text-[14px]">
                   <button
                     type="button"
                     role="checkbox"
@@ -85,7 +85,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
                     aria-label={task.title}
                     onClick={() => taskEdits.toggle(task)}
                     {...lock}
-                    className={`group/box mt-[1px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
+                    className={`group/box touch-target mt-[1px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                   >
                     <StatusBox status={task.status} />
                   </button>
@@ -99,7 +99,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
                       to="/tasks/$taskId"
                       params={{ taskId: task._id }}
                       title="태스크 화면 열기"
-                      className={`shrink-0 rounded-sm text-[12px] leading-[20px] tabular-nums text-subtle hover:text-foreground hover:underline mobile:hidden ${FOCUS_RING}`}
+                      className={`touch-target shrink-0 rounded-sm text-[12px] leading-[20px] tabular-nums text-subtle hover:text-foreground hover:underline mobile:hidden ${FOCUS_RING}`}
                     >
                       #{number}
                     </Link>
@@ -131,7 +131,7 @@ function NoteCard({ date, noteId }: { date: string; noteId: Id<"notes"> | null |
       type="button"
       onClick={() => openDay(date, noteId)}
       {...(!noteId && lock)}
-      className={`flex w-full items-start gap-[10px] rounded-lg border bg-sidebar px-[12px] py-[10px] text-left hover:border-border-strong ${FOCUS_RING}`}
+      className={`flex w-full pointer-coarse:min-h-[44px] items-start gap-[10px] rounded-lg border bg-sidebar px-[12px] py-[10px] text-left hover:border-border-strong ${FOCUS_RING}`}
     >
       <Icon name="calendar" size={16} className="mt-[2px] text-subtle" />
       <span className="flex min-w-0 flex-1 flex-col gap-[2px]">

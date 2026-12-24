@@ -387,7 +387,7 @@ function LoadedNoteEditor({
           <input
             ref={titleRef}
             aria-label="노트 제목"
-            className="min-w-0 flex-1 bg-transparent text-[32px] leading-[1.25] font-bold tracking-[-0.025em] outline-none mobile:text-[26px]"
+            className="min-w-0 flex-1 bg-transparent text-[32px] leading-[1.25] font-bold tracking-[-0.025em] outline-none pointer-coarse:min-h-[44px] mobile:text-[26px]"
             defaultValue={title.shown}
             readOnly={isLocked || title.isFixed}
             placeholder={NEW_NOTE_TITLE}

@@ -22,6 +22,7 @@ import {
 } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { parseDoc } from "../../../convex/noteDoc";
@@ -214,7 +215,7 @@ export function Sidebar(): ReactElement {
 
   return (
     <EditLock on={isFromDevice}>
-      <nav aria-label="폴더 트리" className="flex h-full flex-col px-[8px] pt-[8px]">
+      <nav aria-label="폴더 트리" className="flex h-full flex-col px-[8px] pt-[8px] pointer-coarse:h-auto">
         <SectionHeader title="노트">
           <IconButton label="새 폴더" icon="folderPlus" onClick={() => void onNewFolder()} />
           <IconButton label="새 노트" icon="plus" onClick={() => void onNewNote()} />
@@ -308,6 +309,14 @@ function FolderRow({
   const { folder } = node;
   const item: Item = { kind: "folder", id: folder._id };
   const open = !ctx.collapsed.has(folder._id);
+  const lock = useEditLock();
+  const actions: { name: string; label: string; icon: IconName; run: () => void }[] = [
+    { name: "새 노트", label: `${folder.name}에 새 노트`, icon: "plus", run: () => void ctx.onNewNote(folder._id) },
+    { name: "새 폴더", label: `${folder.name}에 새 폴더`, icon: "folderPlus", run: () => void ctx.onNewFolder(folder._id) },
+    { name: "이름 변경", label: `${folder.name} 이름 변경`, icon: "pencil", run: () => ctx.setEditing(item) },
+    { name: "이동", label: `${folder.name} 이동`, icon: "move", run: () => ctx.setMoving(item) },
+    { name: "삭제", label: `${folder.name} 삭제`, icon: "trash", run: () => ctx.setDeleting(folder._id) },
+  ];
 
   return (
     <li role="treeitem" aria-expanded={open} aria-label={folder.name}>
@@ -347,32 +356,27 @@ function FolderRow({
             </button>
           )}
           <RowActions>
-            <IconButton
-              label={`${folder.name}에 새 노트`}
-              icon="plus"
-              onClick={() => void ctx.onNewNote(folder._id)}
-            />
-            <IconButton
-              label={`${folder.name}에 새 폴더`}
-              icon="folderPlus"
-              onClick={() => void ctx.onNewFolder(folder._id)}
-            />
-            <IconButton
-              label={`${folder.name} 이름 변경`}
-              icon="pencil"
-              onClick={() => ctx.setEditing(item)}
-            />
-            <IconButton
-              label={`${folder.name} 이동`}
-              icon="move"
-              onClick={() => ctx.setMoving(item)}
-            />
-            <IconButton
-              label={`${folder.name} 삭제`}
-              icon="trash"
-              onClick={() => ctx.setDeleting(folder._id)}
-            />
+            {actions.map(({ label, icon, run }) => (
+              <IconButton key={icon} label={label} icon={icon} onClick={run} />
+            ))}
           </RowActions>
+          {/* A finger cannot hover for the buttons, nor hit five of them in a row this narrow. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`${folder.name} 메뉴`}
+              className={cn(ROW_MENU_TRIGGER, "hidden pointer-coarse:inline-flex")}
+            >
+              <Icon name="more" size={14} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {actions.map(({ name, icon, run }) => (
+                <DropdownMenuItem key={icon} onClick={run} {...lock}>
+                  <Icon name={icon} size={14} className="text-muted" />
+                  {name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </Row>
       </DropZone>
       {sameItem(ctx.moving, item) && (
@@ -389,14 +393,14 @@ function FolderRow({
           <button
             type="button"
             onClick={() => void ctx.onRemove(folder._id)}
-            className={`rounded-sm border border-danger px-[4px] text-danger ${FOCUS_RING}`}
+            className={`rounded-sm border border-danger px-[4px] pointer-coarse:h-[44px] pointer-coarse:px-[12px] text-danger ${FOCUS_RING}`}
           >
             삭제 확인
           </button>
           <button
             type="button"
             onClick={() => ctx.setDeleting(null)}
-            className={`rounded-sm border border-border-strong px-[4px] ${FOCUS_RING}`}
+            className={`rounded-sm border border-border-strong px-[4px] pointer-coarse:h-[44px] pointer-coarse:px-[12px] ${FOCUS_RING}`}
           >
             취소
           </button>
@@ -444,7 +448,7 @@ function NoteRow({
           <Link
             to="/notes/$noteId"
             params={{ noteId: note._id }}
-            className={`min-w-0 flex-1 truncate rounded-md ${FOCUS_RING}`}
+            className={`min-w-0 flex-1 truncate rounded-md pointer-coarse:leading-[44px] ${FOCUS_RING}`}
           >
             {title}
           </Link>
@@ -503,7 +507,7 @@ function Row({
         e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(item));
         e.dataTransfer.effectAllowed = "move";
       }}
-      className={`group flex h-[28px] items-center gap-[8px] rounded-md pr-[8px] whitespace-nowrap hover:bg-hover ${
+      className={`group flex h-[28px] pointer-coarse:h-[44px] items-center gap-[8px] rounded-md pr-[8px] pointer-coarse:pr-[11px] whitespace-nowrap hover:bg-hover ${
         active ? ROW_SELECTED : ""
       }`}
       style={{ paddingLeft: indent(depth) }}
@@ -515,7 +519,7 @@ function Row({
 
 function RowActions({ children }: { children: ReactNode }): ReactElement {
   return (
-    <span className="hidden shrink-0 gap-[2px] group-focus-within:flex group-hover:flex">
+    <span className="hidden shrink-0 gap-[2px] pointer-fine:group-focus-within:flex pointer-fine:group-hover:flex">
       {children}
     </span>
   );
@@ -576,7 +580,7 @@ function RenameInput({
         if (e.key === "Escape") settle(onCancel);
       }}
       onBlur={() => settle(() => onDone(value))}
-      className="h-[24px] min-w-0 flex-1 rounded-md border border-border-strong bg-surface px-[6px] outline-none focus:border-accent"
+      className="h-[24px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-surface px-[6px] outline-none focus:border-accent"
     />
   );
 }
@@ -614,7 +618,7 @@ function MovePicker({
             value === ROOT ? undefined : (value as Id<"folders">),
           );
         }}
-        className={`min-w-0 flex-1 rounded-md border border-border-strong bg-surface ${FOCUS_RING}`}
+        className={`min-w-0 flex-1 rounded-md border border-border-strong bg-surface pointer-coarse:h-[44px] ${FOCUS_RING}`}
       >
         {targets.map((t) => (
           <option key={t.id ?? ROOT} value={t.id ?? ROOT}>
@@ -625,7 +629,7 @@ function MovePicker({
       <button
         type="button"
         onClick={() => ctx.setMoving(null)}
-        className={`rounded-sm border border-border-strong px-[4px] ${FOCUS_RING}`}
+        className={`rounded-sm border border-border-strong px-[4px] pointer-coarse:h-[44px] pointer-coarse:px-[12px] ${FOCUS_RING}`}
       >
         취소
       </button>

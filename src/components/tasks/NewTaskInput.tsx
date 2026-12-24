@@ -24,7 +24,7 @@ export function NewTaskInput({
     <label
       data-locked={lock["data-locked"]}
       title={lock.title}
-      className={`flex items-center rounded-lg border ${FOCUS_WITHIN_RING} ${className}`}
+      className={`flex items-center rounded-lg border pointer-coarse:min-h-[44px] ${FOCUS_WITHIN_RING} ${className}`}
     >
       <Icon name="plus" size={14} className="text-subtle" />
       <input

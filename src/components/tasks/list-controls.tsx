@@ -34,7 +34,7 @@ export function Segments({
           type="button"
           aria-pressed={chosen === key}
           onClick={() => onChoose(key)}
-          className={`flex h-[28px] items-center justify-center gap-[6px] whitespace-nowrap rounded-md px-[12px] text-[13px] mobile:flex-auto mobile:px-[8px] ${FOCUS_RING} ${
+          className={`flex h-[28px] pointer-coarse:h-[44px] pointer-coarse:min-w-[44px] items-center justify-center gap-[6px] whitespace-nowrap rounded-md px-[12px] text-[13px] mobile:flex-auto mobile:px-[8px] ${FOCUS_RING} ${
             chosen === key
               ? "bg-surface font-semibold text-foreground shadow-[var(--shadow-segment),0_0_0_1px_var(--color-border)]"
               : "text-muted hover:text-foreground"
@@ -111,7 +111,7 @@ export function FoldedGroup({
           type="button"
           aria-expanded={open}
           onClick={onToggle}
-          className={`-ml-[4px] flex items-center gap-[4px] rounded-sm px-[4px] hover:text-foreground ${FOCUS_RING}`}
+          className={`-ml-[4px] flex pointer-coarse:h-[44px] items-center gap-[4px] rounded-sm px-[4px] hover:text-foreground ${FOCUS_RING}`}
         >
           <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
           {label}
@@ -129,7 +129,7 @@ export function FoldedGroup({
 }
 
 const chipClass = (applied: boolean) =>
-  `flex h-[30px] max-w-[220px] items-center gap-[6px] rounded-md border px-[10px] text-[13px] hover:bg-hover ${FOCUS_RING} ${
+  `flex h-[30px] pointer-coarse:h-[44px] max-w-[220px] items-center gap-[6px] rounded-md border px-[10px] text-[13px] hover:bg-hover ${FOCUS_RING} ${
     applied ? "border-solid border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"
   }`;
 

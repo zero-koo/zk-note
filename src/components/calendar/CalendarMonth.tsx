@@ -94,14 +94,14 @@ export function CalendarMonth(): ReactElement {
         sheetOpen ? "[&_[data-date]]:scroll-mb-(--sheet-max-height)" : ""
       }`}
     >
-      <header className="flex flex-wrap items-center gap-[8px]">
+      <header className="flex flex-wrap items-center gap-[8px] pointer-coarse:gap-x-[16px]">
         <h1 className="flex-1 text-[20px] leading-[1.4] whitespace-nowrap font-bold tracking-[-0.015em] tabular-nums">
           {year}년 {monthNumber}월
         </h1>
         <button
           type="button"
           onClick={() => select(today)}
-          className={`h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] font-medium text-foreground hover:bg-hover ${FOCUS_RING}`}
+          className={`touch-target h-[28px] rounded-md border border-border-strong px-[10px] text-[13px] font-medium text-foreground hover:bg-hover ${FOCUS_RING}`}
         >
           오늘
         </button>
