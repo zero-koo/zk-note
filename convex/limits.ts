@@ -11,14 +11,14 @@
 // bound — it keeps the failure mode "you see the newest N" instead of
 // "the query throws for heavy users".
 
-/** Newest-N cap for 노트 · 태스크 · 폴더 lists. Open 태스크 have `OPEN_TASK_LIMIT`. */
+/** Newest-N cap for 노트 · 태스크 · 폴더 lists. The whole 태스크 list has `OPEN_TASK_LIMIT` too. */
 export const LIST_LIMIT = 200;
 
 /**
  * How many open 태스크 `tasks.list` answers. A 태스크 missing from it reads as
  * closed or gone, so it is far past real use, and the 태스크 screen says when
  * it is reached. Raising it takes a look at what one query may read (16 MiB):
- * 1000 open and 1000 closed 태스크 of 5 KB each made it read 7.5 MB.
+ * 1000 open 태스크 and 200 closed ones of 4.5 KB each are 5.4 MB.
  */
 export const OPEN_TASK_LIMIT = 1000;
 

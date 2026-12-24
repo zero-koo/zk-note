@@ -77,7 +77,7 @@ async function lookUpAttachments(client: Client, doc: DocNode) {
   );
 }
 
-/** The backend answers only the first `LIST_LIMIT` ids of a call, without saying so. */
+/** Past a cap of its own, `LIST_LIMIT` or more, a call leaves ids out without saying so. */
 async function inChunks<T>(ids: string[], ask: (ids: string[]) => Promise<T[]>): Promise<T[]> {
   const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += LIST_LIMIT) chunks.push(ids.slice(i, i + LIST_LIMIT));

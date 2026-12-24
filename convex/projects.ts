@@ -82,8 +82,7 @@ export const get = ownerQuery({
       .withIndex("by_number", (q) => q.eq("projectId", project._id))
       .order("desc")
       .take(PROJECT_TASK_LIMIT);
-    const isFull = newest.length === PROJECT_TASK_LIMIT;
-    const open = isFull
+    const open = newest.length === PROJECT_TASK_LIMIT
       ? await takeOpen(PROJECT_TASK_LIMIT, (status) =>
           ctx.db
             .query("tasks")
@@ -120,7 +119,7 @@ export const get = ownerQuery({
       }
       level = read.flatMap(({ children }) => children.filter((child) => child.projectId === undefined));
     }
-    return { project, rows, cut: isFull || seen === PROJECT_TASK_LIMIT };
+    return { project, rows, cut: seen === PROJECT_TASK_LIMIT };
   },
 });
 

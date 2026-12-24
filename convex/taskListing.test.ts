@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { twoOwners } from "./fixtures.test";
-import { LIST_LIMIT, OPEN_TASK_LIMIT } from "./limits";
+import { LIST_LIMIT, OPEN_TASK_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 type Fields = Partial<Omit<Doc<"tasks">, "_id" | "_creationTime">>;
@@ -58,20 +58,6 @@ describe("tasks.list past LIST_LIMIT", () => {
     expect(listed).not.toContain("닫힘 0");
   });
 
-  it("has the closed 하위 태스크 of an open 태스크, however long ago they closed", async () => {
-    const setup = await twoOwners();
-    const [parentId] = await add(setup, [{ title: "상위" }]);
-    await add(setup, [
-      { title: "닫힌 하위", status: "done", closedAt: 1, parentId },
-      { title: "버린 하위", status: "done", closedAt: 1, parentId, deletedAt: 1 },
-    ]);
-    await add(setup, times(LIST_LIMIT, (i) => ({ title: `닫힘 ${i}`, status: "done", closedAt: i + 2 })));
-
-    const listed = await titles(setup);
-    expect(listed.filter((title) => title === "닫힌 하위")).toHaveLength(1);
-    expect(listed).not.toContain("버린 하위");
-  });
-
   it("stops at OPEN_TASK_LIMIT, 진행 중 before 초안", async () => {
     const setup = await twoOwners();
     await add(setup, [{ title: "진행 중", status: "in_progress" }]);
@@ -90,11 +76,11 @@ describe("other reads past their old caps", () => {
     const get = async () => (await setup.asMe.query(api.projects.get, { projectId }))!;
     await add(setup, [{ title: "오래된 할 일", projectId, number: 1 }]);
     expect((await get()).cut).toBe(false);
-    await add(setup, times(OPEN_TASK_LIMIT, (i) => ({ title: "닫힘", status: "done", projectId, number: i + 2 })));
+    await add(setup, times(PROJECT_TASK_LIMIT, (i) => ({ title: "닫힘", status: "done", projectId, number: i + 2 })));
 
     const { rows, cut } = await get();
     expect(rows[0].task.title).toBe("오래된 할 일");
-    expect(rows).toHaveLength(OPEN_TASK_LIMIT);
+    expect(rows).toHaveLength(PROJECT_TASK_LIMIT);
     expect(cut).toBe(true);
   });
 

@@ -65,8 +65,8 @@ export function TaskList(): ReactElement {
         <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 체크박스가 모두 여기 모인다</p>
       )}
       {cut.open && (
-        <p role="status" className="mt-[6px] text-[13px] text-warning">
-          열린 태스크는 {OPEN_TASK_LIMIT.toLocaleString("ko-KR")}개까지만 보입니다. 남은 개수와 막힘 표시도 그만큼만 셉니다.
+        <p role="status" className="mt-[6px] text-[13px] text-muted">
+          열린 태스크는 {OPEN_TASK_LIMIT.toLocaleString("ko-KR")}개까지만 보입니다. 남은 개수와 막힘, 시작 가능도 보이는 것만으로 정합니다.
         </p>
       )}
     </header>
@@ -199,7 +199,7 @@ export function TaskList(): ReactElement {
         ))}
       {closed !== null && cut.closed && (
         <p className="mt-[8px] text-[12px] text-subtle">
-          완료와 안 하기로 함은 저마다 최근에 닫은 {LIST_LIMIT}개까지만 보입니다. 더 오래된 것은 검색에서 제목으로 찾습니다.
+          완료와 안 하기로 함은 저마다 최근에 닫은 {LIST_LIMIT}개까지만 보이고, 하위 진행도 보이는 것만 셉니다. 더 오래된 것은 검색에서 제목으로 찾습니다.
         </p>
       )}
     </EditLock>

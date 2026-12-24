@@ -847,7 +847,7 @@ describe("<TaskList />", () => {
 
   it("says that older closed 태스크 are left out once a closed status fills its share, whatever is filtered", async () => {
     const closed = (count: number) => Array.from({ length: count }, (_, i) => task(`c${i}`, `끝남 ${i}`, "done", i));
-    const note = () => screen.queryByText(/최근에 닫은 200개까지만 보입니다/);
+    const note = () => screen.queryByText(/최근에 닫은 200개까지만 보이고/);
     others = closed(199);
     const { rerender } = render(<TaskList />);
     expect(note()).toBeNull();

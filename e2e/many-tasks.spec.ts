@@ -48,4 +48,6 @@ test("닫힌 태스크가 200개를 넘어도 오래된 열린 태스크가 보�
   await page.goto(`/tasks/${waitingId}`);
   await page.getByRole("button", { name: "상위 고르기" }).click();
   await expect(page.getByRole("option", { name: "오래된 선행" })).toBeVisible();
+  await page.getByPlaceholder("제목이나 #번호로 찾기").fill("없는 제목");
+  await expect(page.getByText("오래전에 닫은 태스크는 나오지 않습니다", { exact: false })).toBeVisible();
 });

@@ -66,7 +66,7 @@ export const list = ownerQuery({
   },
   handler: async (ctx, args) => {
     const tasks = await listed(ctx, args);
-    const followed = projectFollower(ctx);
+    const followed = projectFollower(ctx, tasks);
     return await Promise.all(tasks.map(async (task) => ({ ...task, followedProjectId: await followed(task) })));
   },
 });
@@ -107,9 +107,8 @@ async function listed(
 
 /**
  * Up to `OPEN_TASK_LIMIT` open 태스크 and, of each closed status, the
- * `LIST_LIMIT` closed last, newest made first. A 선행 작업 missing from it is
- * therefore not open. The app counts the closed 하위 태스크 of a 태스크 from
- * this list, so those of open ones are here even when closed long ago.
+ * `LIST_LIMIT` closed last, newest made first. Below that first cap a
+ * 선행 작업 missing from it is not open.
  */
 async function openAndRecentlyClosed(ctx: Reader): Promise<Doc<"tasks">[]> {
   const ownerId = ctx.owner._id;
@@ -128,13 +127,7 @@ async function openAndRecentlyClosed(ctx: Reader): Promise<Doc<"tasks">[]> {
         .take(LIST_LIMIT),
     ),
   );
-  const children = closed.some((some) => some.length === LIST_LIMIT)
-    ? await Promise.all(open.map((task) => liveChildren(ctx, task._id)))
-    : [];
-  const byId = new Map(
-    [...open, ...closed.flat(), ...children.flat().filter((child) => isClosed(child.status))].map((t) => [t._id, t]),
-  );
-  return [...byId.values()].sort((a, b) => b._creationTime - a._creationTime);
+  return [...open, ...closed.flat()].sort((a, b) => b._creationTime - a._creationTime);
 }
 
 /** Up to `limit` open 태스크 from what `read` finds of each status, those furthest along first and 초안 last. */
@@ -153,10 +146,15 @@ export async function takeOpen(
  * Tells the 프로젝트 a 하위 태스크 without one of its own follows: that of the
  * nearest 태스크 above it that has one, in the 휴지통 or not (ADR-0018).
  * Undefined for a 태스크 with its own 프로젝트 or none above. 태스크 read on
- * the way up are kept for the next call.
+ * the way up are kept for the next call, and those in `known` are not read again.
  */
-function projectFollower(ctx: Reader): (task: Doc<"tasks">) => Promise<Id<"projects"> | undefined> {
-  const read = new Map<Id<"tasks">, Promise<Doc<"tasks"> | null>>();
+function projectFollower(
+  ctx: Reader,
+  known: Doc<"tasks">[] = [],
+): (task: Doc<"tasks">) => Promise<Id<"projects"> | undefined> {
+  const read = new Map<Id<"tasks">, Promise<Doc<"tasks"> | null>>(
+    known.map((task) => [task._id, Promise.resolve(task)]),
+  );
   const above = (id: Id<"tasks">) => {
     const found = read.get(id) ?? findOwned(ctx, "tasks", id);
     read.set(id, found);
