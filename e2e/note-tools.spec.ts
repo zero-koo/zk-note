@@ -134,3 +134,31 @@ test("오프라인에서 쓰는 사이에 봇이 고쳐도 쓴 글이 사본으�
   await page.getByRole("button", { name: "충돌 사본 열기" }).click();
   await expect(body(page)).toHaveText("저장한 글, 끊긴 동안 쓴 글");
 });
+
+test("봇이 열어 둔 노트의 제목과 태그를 바꾸면 바로 보이고, 봇이 휴지통에 넣은 노트를 앱에서 복원한다", async ({ page }) => {
+  const token = await issueToken(page, "제로", true);
+  const { note } = await callTool<{ note: string }>(token, "create_note", {
+    title: "제주",
+    lines: [{ text: "항공권 예매" }],
+  });
+  await page.goto(`/notes/${note}`);
+  await expect(body(page)).toContainText("항공권 예매");
+  const title = page.getByRole("textbox", { name: "노트 제목" });
+
+  await callTool(token, "rename_note", { note, title: "제주 준비" });
+  await expect(title).toHaveValue("제주 준비");
+
+  const tagged = await callTool<{ notes: Read[] }>(token, "tag_notes", { notes: [note], add: ["여행"] });
+  await expect(body(page).locator("p", { hasText: "#여행" })).toBeVisible();
+  const [{ version }] = tagged.notes;
+  await callTool(token, "undo_note_edit", { note, version, edit: version });
+  await expect(body(page)).not.toContainText("#여행");
+
+  await callTool(token, "trash_notes", { notes: [note] });
+  await page.getByRole("button", { name: "복원" }).click();
+  await expect
+    .poll(async () => (await callTool<{ notes: { title: string }[] }>(token, "find_notes", { query: "제주" })).notes)
+    .toHaveLength(1);
+  await untilWritable(page);
+  await expect(body(page)).toContainText("항공권 예매");
+});

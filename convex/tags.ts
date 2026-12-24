@@ -10,7 +10,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { TAG_PAIR_LIMIT } from "./limits";
 import { findLiveNote, retagNote } from "./notes";
 import { ownerMutation, ownerQuery, type OwnerMutationCtx, type Reader } from "./owner";
-import { isTag, retagFields, retaggedName, type Retag } from "./tagText";
+import { isTag, isWithin, retagFields, retaggedName, type Retag } from "./tagText";
 
 /** A 노트 with 태그, as a list of them shows it. */
 export interface TaggedNote {
@@ -99,31 +99,49 @@ export const rename = ownerMutation({
     const retag: Retag = { from: args.from.normalize("NFC"), to: args.to?.normalize("NFC") ?? null };
     if (retag.to !== null && !isTag(retag.to)) throw new Error("Not a tag name");
     if (retag.from === retag.to) return { notes: 0 };
-    const pairs = await pairsWithin(ctx, retag.from);
-    if (pairs.length === TAG_PAIR_LIMIT) throw new Error("Tag is in too many notes to rename at once");
-    for (const { tag } of pairs) {
-      const next = retaggedName(tag, retag);
-      if (next !== null && !isTag(next)) throw new Error("A tag under it would be too long");
-    }
-    const noteIds = notesOf(pairs);
-    // The 노트 an earlier rename has yet to reach are not among them by the name they will have.
-    const running = await ctx.db
-      .query("tagRenames")
-      .withIndex("by_user", (q) => q.eq("userId", ctx.owner._id))
-      .collect();
-    for (const { _id, retags } of running) await ctx.db.patch(_id, { retags: [...retags, retag] });
-    const waiting = new Set(running.flatMap((earlier) => earlier.noteIds));
-    // Named once and for all: with `여행` renamed `여행/국내`, asking which
-    // 노트 still have it would never end.
-    const renameId = await ctx.db.insert("tagRenames", {
-      userId: ctx.owner._id,
-      noteIds: noteIds.filter((id) => !waiting.has(id)),
-      retags: [retag],
-    });
-    await continueRename(ctx, renameId);
+    const noteIds = await notesToRename(ctx, retag);
+    await renameIn(ctx, noteIds, retag);
     return { notes: noteIds.length };
   },
 });
+
+/** The 노트 `retag` changes, in the 휴지통 or not. Throws when it cannot be done. */
+export async function notesToRename(ctx: Reader, retag: Retag): Promise<Id<"notes">[]> {
+  const pairs = await pairsWithin(ctx, retag.from);
+  if (pairs.length === TAG_PAIR_LIMIT) throw new Error("Tag is in too many notes to rename at once");
+  for (const { tag } of pairs) {
+    const next = retaggedName(tag, retag);
+    if (next !== null && !isTag(next)) throw new Error("A tag under it would be too long");
+  }
+  return notesOf(pairs);
+}
+
+/** The renames the scheduler has yet to finish. */
+export const runningRenames = async (ctx: Reader): Promise<Doc<"tagRenames">[]> =>
+  await ctx.db
+    .query("tagRenames")
+    .withIndex("by_user", (q) => q.eq("userId", ctx.owner._id))
+    .collect();
+
+/** Do `retag` in `noteIds`, those `notesToRename` gave for it. */
+export async function renameIn(ctx: OwnerMutationCtx, noteIds: Id<"notes">[], retag: Retag): Promise<void> {
+  // The 노트 an earlier rename has yet to reach are not among them by the name they will have.
+  const running = await runningRenames(ctx);
+  for (const { _id, retags } of running) await ctx.db.patch(_id, { retags: [...retags, retag] });
+  const waiting = new Set(running.flatMap((earlier) => earlier.noteIds));
+  // Named once and for all: with `여행` renamed `여행/국내`, asking which
+  // 노트 still have it would never end.
+  const renameId = await ctx.db.insert("tagRenames", {
+    userId: ctx.owner._id,
+    noteIds: noteIds.filter((id) => !waiting.has(id)),
+    retags: [retag],
+  });
+  await continueRename(ctx, renameId);
+}
+
+/** Whether a 태그 within `to` is there that `retag` does not itself move: the two would become one, and no rename parts them. */
+export const wouldMerge = async (ctx: Reader, { from, to }: { from: string; to: string }): Promise<boolean> =>
+  (await pairsWithin(ctx, to)).some(({ tag }) => !isWithin(tag, from));
 
 /** How much text one transaction renames in: each body is read and written back with its search text, of 16 MiB each way. */
 const BATCH_BYTES = 2_000_000;

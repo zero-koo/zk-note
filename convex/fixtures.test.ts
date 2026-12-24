@@ -15,8 +15,11 @@
  * table should break one fixture, not three.
  */
 import { convexTest } from "convex-test";
-import schema from "./schema";
+import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import type { DocNode } from "./noteDoc";
+import schema from "./schema";
+import { hashToken, newToken, type TokenScope } from "./tokenHash";
 
 // Resolved relative to convex/, the same as in each test file.
 const modules = import.meta.glob("./**/*.*s");
@@ -122,4 +125,83 @@ export async function seedAttachment(
     });
     return { attachment, storageId };
   });
+}
+
+export const textNode = (value: string, ...marks: string[]): DocNode => ({
+  type: "text",
+  text: value,
+  ...(marks.length > 0 ? { marks: marks.map((type) => ({ type })) } : {}),
+});
+export const paragraph = (...content: (DocNode | string)[]): DocNode => ({
+  type: "paragraph",
+  ...(content.length > 0 ? { content: content.map((node) => (typeof node === "string" ? textNode(node) : node)) } : {}),
+});
+
+/** 나, with an agent that holds a token of mine and calls the tools through POST /mcp. */
+export async function agent({ scopes }: { scopes?: TokenScope[] } = { scopes: ["notes"] }) {
+  const setup = await twoOwners();
+  const { t, asMe, me } = setup;
+  const token = newToken();
+  await asMe.mutation(api.apiTokens.create, { name: "제로", hash: await hashToken(token), scopes });
+
+  const rpc = async (method: string, params?: unknown) => {
+    const response = await t.fetch("/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    return (await response.json()).result;
+  };
+  /** A tool's result, or a throw carrying the error the agent would read. */
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const result = await rpc("tools/call", { name, arguments: args });
+    if (result.isError) throw new Error(result.content[0].text);
+    return result.structuredContent;
+  };
+  const noteOf = async (blocks: DocNode[], title = "내 노트") => {
+    const note = await asMe.mutation(api.notes.create, { title });
+    await save(note, 1, blocks);
+    return note;
+  };
+  const save = async (noteId: Id<"notes">, baseVersion: number, blocks: DocNode[], saveKey = `app-${baseVersion}`) =>
+    await asMe.mutation(api.notes.saveBody, {
+      noteId,
+      baseVersion,
+      doc: JSON.stringify({ type: "doc", content: blocks }),
+      saveKey,
+    });
+  const blocksOf = async (noteId: Id<"notes">): Promise<DocNode[]> =>
+    JSON.parse((await asMe.query(api.notes.getBody, { noteId })).doc).content;
+  /** What is derived from a body, without the ids of its rows. */
+  const indexes = (noteId: Id<"notes">) =>
+    t.run(async (ctx) => ({
+      tasks: (
+        await ctx.db
+          .query("noteTaskRefs")
+          .withIndex("by_note", (q) => q.eq("noteId", noteId))
+          .collect()
+      )
+        .map((row) => row.taskId)
+        .sort(),
+      links: (
+        await ctx.db
+          .query("noteLinks")
+          .withIndex("by_source", (q) => q.eq("sourceId", noteId))
+          .collect()
+      ).map(({ targetId, before, after }) => ({ targetId, before, after })),
+      attachments: (
+        await ctx.db
+          .query("attachmentRefs")
+          .withIndex("by_holder", (q) => q.eq("holderId", noteId))
+          .collect()
+      ).map((row) => row.attachmentId),
+      text: (await ctx.db
+        .query("noteBodies")
+        .withIndex("by_note", (q) => q.eq("noteId", noteId))
+        .unique())!.text,
+      linkedNoteIds: (await ctx.db.get(noteId))!.linkedNoteIds,
+    }));
+  const taskCount = () => t.run(async (ctx) => (await ctx.db.query("tasks").collect()).length);
+  const myTask = (title: string) => seedTask(t, me, title);
+  return { ...setup, rpc, tool, noteOf, save, blocksOf, indexes, taskCount, myTask };
 }

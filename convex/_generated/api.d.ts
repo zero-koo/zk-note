@@ -10,6 +10,7 @@
 
 import type * as agentDetail from "../agentDetail.js";
 import type * as agentEdits from "../agentEdits.js";
+import type * as agentNoteChange from "../agentNoteChange.js";
 import type * as agentTools from "../agentTools.js";
 import type * as apiTokens from "../apiTokens.js";
 import type * as appliedEdits from "../appliedEdits.js";
@@ -49,6 +50,7 @@ import type * as projectColors from "../projectColors.js";
 import type * as projects from "../projects.js";
 import type * as search from "../search.js";
 import type * as searchTerms from "../searchTerms.js";
+import type * as tagLines from "../tagLines.js";
 import type * as tagText from "../tagText.js";
 import type * as tags from "../tags.js";
 import type * as taskChange from "../taskChange.js";
@@ -69,6 +71,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   agentDetail: typeof agentDetail;
   agentEdits: typeof agentEdits;
+  agentNoteChange: typeof agentNoteChange;
   agentTools: typeof agentTools;
   apiTokens: typeof apiTokens;
   appliedEdits: typeof appliedEdits;
@@ -108,6 +111,7 @@ declare const fullApi: ApiFromModules<{
   projects: typeof projects;
   search: typeof search;
   searchTerms: typeof searchTerms;
+  tagLines: typeof tagLines;
   tagText: typeof tagText;
   tags: typeof tags;
   taskChange: typeof taskChange;
