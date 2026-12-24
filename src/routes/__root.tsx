@@ -32,11 +32,11 @@ export const Route = createRootRoute({
       // The page starts below the status bar, which takes the theme color.
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
     ],
-    // 파일은 `pnpm icons` 가 만든다.
+    // 파일은 `pnpm icons` 가 만든다. 브라우저는 파비콘을 주소로 기억한다. 파비콘의 그림을 바꾸면 `v` 를 올린다.
     links: [
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
-      { rel: "icon", href: "/favicon-32.png", type: "image/png", sizes: "32x32" },
+      { rel: "icon", href: "/favicon.svg?v=2", type: "image/svg+xml", sizes: "any" },
+      { rel: "icon", href: "/favicon-32.png?v=2", type: "image/png", sizes: "32x32" },
       // Android Chrome 은 네 모서리가 불투명한 그림에 여백을 두른다. 이것이 없으면 apple-touch-icon 을 쓴다.
       { rel: "icon", href: "/icon-192.png", type: "image/png", sizes: "192x192" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
