@@ -27,7 +27,9 @@ import { detailCodec, unsentOver, type DetailCodec } from "~/lib/editor/task-det
 import { useConnection } from "~/lib/connection";
 import { useUnsentDetails } from "../drafts/DraftsProvider";
 import { useTaskEdits, type ShownTask } from "../drafts/use-task-edits";
-import { baseAt, type Base, type NewTaskValues } from "~/lib/drafts/edits";
+import { useTaskTrash } from "../tasks/trash";
+import { baseAt, type Base, type NewTaskValues, type TrashedTask } from "~/lib/drafts/edits";
+import { taskOf } from "~/lib/drafts/overlay";
 import { onWriteTyped } from "~/lib/leaving";
 import { showFolded } from "~/lib/editor/task-fold";
 import { lockUnfilled, showTaskStates } from "~/lib/editor/task-status";
@@ -263,20 +265,7 @@ export function useTaskSync(
         break;
       }
       if (!canCreate && !items.every(({ attrs }) => attrs.taskId === null && !attrs.waits)) continue;
-      const { title, done } = step;
-      const status = done ? "done" : "todo";
-      // The 태스크 of a checkbox under it is made after it, and the detail that shows that one is sent then.
-      const isWhole = !items[0].content.content.some((block) => hasNewCheckbox(block));
-      const detail = isWhole ? step.detail : "";
-      const parent = parentAt(tr.doc, step.positions[0]) ?? madeIn.parent;
-      const { noteId: linkedNoteId, date: linkedDate } = madeIn;
-      const taskId = taskEdits.make({
-        ...{ title, status, linkedNoteId, linkedDate, parent },
-        ...(detail !== "" && { detail }),
-      });
-      const face = { title, done, detail };
-      agreed.current.set(taskId, { server: face, doc: face, status });
-      runs.current.set(taskId, baseAt(0));
+      const { _id: taskId } = makeTask(tr.doc, step.positions[0], step);
       for (const pos of step.positions) {
         tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)!.attrs, taskId, filled: true, waits: false });
       }
@@ -284,6 +273,38 @@ export function useTaskSync(
     if (tr.docChanged) dispatchOwn(editor, tr);
     return tr.docChanged;
   }
+
+  /** Makes the checkbox at `pos` a 태스크 with what it shows. Its id has yet to be put on it. */
+  function makeTask(doc: ProseMirrorNode, pos: number, { title, done, detail: shown }: TaskFace): TrashedTask {
+    const status = done ? "done" : "todo";
+    // The 태스크 of a checkbox under it is made after it, and the detail that shows that one is sent then.
+    const isWhole = !doc.nodeAt(pos)!.content.content.some((block) => hasNewCheckbox(block));
+    const detail = isWhole ? shown : "";
+    const parent = parentAt(doc, pos) ?? madeIn.parent;
+    const { noteId: linkedNoteId, date: linkedDate } = madeIn;
+    const task: NewTaskValues = {
+      ...{ title, status, linkedNoteId, linkedDate, parent },
+      ...(detail !== "" && { detail }),
+    };
+    const taskId = taskEdits.make(task);
+    const face = { title, done, detail };
+    agreed.current.set(taskId, { server: face, doc: face, status });
+    runs.current.set(taskId, baseAt(0));
+    return taskOf({ kind: "newTask", taskId, task, at: Date.now() });
+  }
+
+  // The block menu makes 태스크 of its own and moves some to the 휴지통, undo included.
+  const { trash, restore } = useTaskTrash();
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const { blockMenu } = editor.storage;
+    blockMenu.onTrash = (task, to) => (to ? trash(task) : restore(task));
+    blockMenu.makeTask = (doc, pos) => {
+      if (doc.nodeAt(pos)!.attrs.waits && !canCreate) return null;
+      const box = checkboxes(doc, detailCodec(editor).write).find((checkbox) => checkbox.pos === pos);
+      return box && box.title !== "" ? makeTask(doc, pos, { title: box.title, done: box.checked, detail: box.detail }) : null;
+    };
+  });
 
   useEffect(() => {
     if (!editor) return;

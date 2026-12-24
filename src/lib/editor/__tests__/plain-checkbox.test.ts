@@ -3,13 +3,17 @@ import { afterEach, describe, it, expect } from "vitest";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { noteExtensions, storedDoc } from "../extensions";
 import { toMarkdown } from "../markdown";
-import { plainToTask, taskToPlain } from "../plain-checkbox";
+import { BlockMenu, convertBlocks } from "../block-menu";
 import { insertSimpleBlock } from "../slash-menu";
 import { openEditor } from "./editor";
 import { IMAGE, link, task, tasks } from "./html";
 
 const open = (content: string | JSONContent) =>
-  openEditor({ element: document.body.appendChild(document.createElement("div")), extensions: noteExtensions(), content });
+  openEditor({
+    element: document.body.appendChild(document.createElement("div")),
+    extensions: [...noteExtensions(), BlockMenu],
+    content,
+  });
 afterEach(() => document.body.replaceChildren());
 const plain = (text: string, checked: boolean, ...under: string[]) =>
   `<li data-check="${checked}"><p>${text}</p>${under.join("")}</li>`;
@@ -24,6 +28,11 @@ function type(editor: Editor, text: string): void {
     }
   }
 }
+
+const plainToTask = (editor: Editor, pos: number) =>
+  convertBlocks(editor, [{ pos, node: editor.state.doc.nodeAt(pos)! }], "task", []);
+const taskToPlain = (editor: Editor, pos: number) =>
+  convertBlocks(editor, [{ pos, node: editor.state.doc.nodeAt(pos)! }], "plainCheckbox", []);
 
 function press(editor: Editor, key: "Enter" | "Tab"): void {
   editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));

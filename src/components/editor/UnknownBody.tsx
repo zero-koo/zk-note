@@ -12,6 +12,7 @@ import type { DocNode } from "../../../convex/noteDoc";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
+import { BlockMenu } from "~/lib/editor/block-menu";
 import { fromStored } from "~/lib/editor/tones";
 import { isKnown, knownPart } from "~/lib/editor/unknown";
 import { TrashedNotice } from "~/components/notes/TrashedNotice";
@@ -43,6 +44,7 @@ export function UnknownBody({
     ...noteExtensions({ attachments: { nodeView: ReactNodeViewRenderer(AttachmentView) } }),
     TaskFold,
     TaskStatus,
+    BlockMenu,
   ]);
   const editor = useEditor(
     {

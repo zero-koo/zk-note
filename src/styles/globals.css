@@ -331,7 +331,7 @@
     font-weight: 600;
   }
   /* The right panel's outline scrolls a heading to the top; leave it room. */
-  .note-body :is(h2, h3) {
+  .note-body :is(h1, h2, h3, h4, h5, h6) {
     scroll-margin-top: 24px;
   }
   .note-body ul {
@@ -757,6 +757,11 @@
   /* The faded text of a ticked line is too faint on a 음영. */
   .note-body li[data-check="true"] > div > p:first-child mark {
     color: var(--color-muted);
+  }
+  /* What the block menu is for (block-menu.ts). */
+  .note-body .block-target {
+    background: var(--color-accent-subtle);
+    border-radius: var(--radius-sm);
   }
   .note-body .kept-selection {
     background: var(--color-selection);

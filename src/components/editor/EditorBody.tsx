@@ -8,8 +8,10 @@
 import { useEffect, useReducer, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
-import { areAttachmentsAnswered } from "~/lib/editor/attachment";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { EditLock, useConnection } from "~/lib/connection";
+import { areAttachmentsAnswered } from "~/lib/editor/attachment";
+import { BlockHandle } from "./BlockHandle";
 
 /**
  * Call it after the effects that put the server's content in the editor:
@@ -47,11 +49,23 @@ export function useIsFilled(editor: Editor | null, isAllShown: () => boolean): b
   return isFilled;
 }
 
-export function EditorBody({ editor, isLocked }: { editor: Editor | null; isLocked: boolean }): ReactElement {
+export function EditorBody({
+  editor,
+  isLocked,
+  detailOf,
+}: {
+  editor: Editor | null;
+  isLocked: boolean;
+  /** The 태스크 whose 상세 the editor holds, if not a 노트. */
+  detailOf?: Id<"tasks">;
+}): ReactElement {
   const { isOffline } = useConnection();
   return (
     <EditLock on={isLocked}>
-      <EditorContent editor={editor} data-read-only={isLocked && isOffline ? "" : undefined} />
+      <div className="relative">
+        <EditorContent editor={editor} data-read-only={isLocked && isOffline ? "" : undefined} />
+        {editor && !isLocked && <BlockHandle editor={editor} detailOf={detailOf} />}
+      </div>
     </EditLock>
   );
 }
