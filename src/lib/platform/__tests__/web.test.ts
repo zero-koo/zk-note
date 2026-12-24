@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { PressExpiredError } from "../types";
 import { createWebAdapter } from "../web";
 
 describe("createWebAdapter", () => {
@@ -83,6 +84,75 @@ describe("createWebAdapter", () => {
       expect(URL.revokeObjectURL).not.toHaveBeenCalled();
       await vi.runAllTimersAsync();
       expect(URL.revokeObjectURL).toHaveBeenCalledWith(createdUrl);
+    });
+  });
+
+  describe("saveFile where the browser can share files", () => {
+    const IPHONE = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)", maxTouchPoints: 5 };
+    const IPAD = {
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.5 Safari/605.1.15",
+      maxTouchPoints: 5,
+    };
+    const MAC = { ...IPAD, maxTouchPoints: 0 };
+    const FOLD = { userAgent: "Mozilla/5.0 (Linux; Android 16; SM-F966N) Chrome/159.0.0.0 Mobile", maxTouchPoints: 5 };
+
+    const share = vi.fn<(data: ShareData) => Promise<void>>();
+    let downloads: string[];
+    beforeEach(() => {
+      share.mockReset().mockResolvedValue();
+      downloads = [];
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+        downloads.push(this.download);
+      });
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    function save(device: object, canShare = true) {
+      vi.stubGlobal("navigator", { ...device, share, canShare: () => canShare });
+      return createWebAdapter().saveFile("회의.md", new Blob(["# 회의"], { type: "text/markdown" }));
+    }
+
+    it.each([
+      ["iPhone", IPHONE],
+      ["iPad", IPAD],
+    ])("opens the share sheet with the file alone on an %s", async (_, device) => {
+      await save(device);
+      const [data] = share.mock.calls[0];
+      expect(Object.keys(data)).toEqual(["files"]);
+      expect(data.files![0].name).toBe("회의.md");
+      expect(await data.files![0].text()).toBe("# 회의");
+      expect(downloads).toEqual([]);
+    });
+
+    it.each([
+      ["a Mac", MAC],
+      ["Android", FOLD],
+    ])("downloads on %s as ever", async (_, device) => {
+      await save(device);
+      expect(downloads).toEqual(["회의.md"]);
+      expect(share).not.toHaveBeenCalled();
+    });
+
+    it("downloads on an iPhone that cannot share the file", async () => {
+      await save(IPHONE, false);
+      expect(downloads).toEqual(["회의.md"]);
+      expect(share).not.toHaveBeenCalled();
+    });
+
+    it("takes a closed sheet for an answer", async () => {
+      share.mockRejectedValue(new DOMException("Abort due to cancellation of share.", "AbortError"));
+      await expect(save(IPHONE)).resolves.toBeUndefined();
+      expect(downloads).toEqual([]);
+    });
+
+    it("says when the press was too long ago, and passes other failures on", async () => {
+      share.mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+      await expect(save(IPHONE)).rejects.toBeInstanceOf(PressExpiredError);
+      share.mockRejectedValueOnce(new DOMException("", "DataError"));
+      await expect(save(IPHONE)).rejects.toMatchObject({ name: "DataError" });
     });
   });
 
