@@ -1,6 +1,6 @@
 /**
  * The 48px line above the editor (DESIGN.md 「Components › 브레드크럼 줄」):
- * "상위 / 현재", the 대화 button, the ⌘K trigger, a slot for the save state, and the right
+ * "상위 / 현재", a slot for the save state, the 대화 button, the ⌘K trigger, and the right
  * panel toggle. There is no full-width top bar; this line is the only one.
  */
 import type { ReactElement, Ref } from "react";
@@ -60,7 +60,10 @@ export function BreadcrumbBar({
           <Icon name="panelLeft" />
         </button>
       )}
-      <nav aria-label="위치" className="flex min-w-0 items-baseline gap-[6px] text-[13px] whitespace-nowrap text-muted">
+      <nav
+        aria-label="위치"
+        className="mr-auto flex min-w-0 items-baseline gap-[6px] text-[13px] whitespace-nowrap text-muted"
+      >
         {crumbs.parent !== undefined && (
           <>
             {crumbs.parent.to === undefined ? (
@@ -83,8 +86,17 @@ export function BreadcrumbBar({
           {crumbs.current}
         </b>
       </nav>
-      {/* Before the search, which stays where it is as this comes or for who may not chat. */}
-      <span className="ml-auto flex shrink-0">
+      {/* All that comes, goes and grows is before the buttons, so that they stay where they are on every screen.
+          As wide as 「저장 대기」 at least, so a long name is not cut anew as the 사용자 types. */}
+      <span
+        ref={saveStateRef}
+        className={cn(
+          "min-w-[48px] text-right text-[12px] leading-[1.4] break-keep text-subtle",
+          !showsNote(screen) && "empty:hidden",
+        )}
+      />
+      {/* Kept for who may not chat too: whether one may is known late, and the save state would move. */}
+      <span className="flex size-[28px] shrink-0">
         <ChatButton />
       </span>
       <button
@@ -98,23 +110,20 @@ export function BreadcrumbBar({
         <span className="flex-1 text-left">검색</span>
         <kbd className="rounded border border-border-strong bg-canvas px-[5px] font-sans text-[11px] text-subtle">⌘K</kbd>
       </button>
-      {/* As wide as 「저장 대기」 at least, so the search does not move as the 노트 loads or the 사용자 types. */}
-      <span
-        ref={saveStateRef}
-        className={cn("min-w-[48px] text-[12px] leading-[1.4] break-keep text-subtle", !showsNote(screen) && "empty:hidden")}
-      />
-      {panel !== undefined && (
-        <button
-          type="button"
-          aria-label="우측 패널"
-          title={panel.open ? "우측 패널 접기" : "우측 패널 펼치기"}
-          aria-pressed={panel.open}
-          onClick={panel.toggle}
-          className={`${ICON_BUTTON} ${panel.open ? "bg-selected text-foreground" : ""}`}
-        >
-          <Icon name="panelRight" />
-        </button>
-      )}
+      <span className="flex size-[28px] shrink-0">
+        {panel !== undefined && (
+          <button
+            type="button"
+            aria-label="우측 패널"
+            title={panel.open ? "우측 패널 접기" : "우측 패널 펼치기"}
+            aria-pressed={panel.open}
+            onClick={panel.toggle}
+            className={`${ICON_BUTTON} ${panel.open ? "bg-selected text-foreground" : ""}`}
+          >
+            <Icon name="panelRight" />
+          </button>
+        )}
+      </span>
     </header>
   );
 }
