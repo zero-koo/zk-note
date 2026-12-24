@@ -358,6 +358,10 @@
     line-height: 1.4;
     pointer-events: none;
   }
+  /* A phone's lines run under the language, so they start below it. */
+  @variant mobile {
+    .note-body pre[data-language] code { padding-top: 28px; }
+  }
   /* DESIGN.md 「Colors › 문법 강조」. */
   .note-body pre .hljs-keyword,
   .note-body pre .hljs-built_in,

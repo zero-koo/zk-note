@@ -119,3 +119,40 @@ test("표의 숫자 열은 오른쪽에 맞고, 코드블록 구석에 언어가
   const right = async (part: typeof detail) => part.boundingBox().then((box) => box!.x + box!.width);
   expect(await right(detail.locator("table"))).toBeLessThan(await right(detail));
 });
+
+test("휴대폰 폭에서 코드블록의 언어는 오른쪽 위에 있고, 긴 줄을 스크롤해도 코드와 겹치지 않는다", async ({ page, user }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await body(page).click();
+  await page.keyboard.type("```ts ");
+  await page.keyboard.insertText(`const long = "${"가나다 abc ".repeat(20)}";`);
+  const pre = body(page).locator("pre");
+  await expect(pre).toHaveAttribute("data-language", "ts");
+  const look = () =>
+    pre.evaluate((block) => {
+      const code = block.querySelector("code")!;
+      const text = document.createRange();
+      text.selectNodeContents(code);
+      const label = getComputedStyle(block, "::after");
+      const top = block.getBoundingClientRect().top;
+      return {
+        labelRight: parseFloat(label.right),
+        labelTop: parseFloat(label.top),
+        labelBottom: parseFloat(label.top) + parseFloat(label.height),
+        codeTop: Math.min(...[...text.getClientRects()].map((rect) => rect.top)) - top,
+        scrolled: code.scrollLeft,
+        // The page itself must not grow sideways with the line.
+        blockScrolls: block.scrollWidth > block.clientWidth,
+      };
+    });
+  const desktop = await look();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const start = await look();
+  expect(start).toMatchObject({ labelTop: desktop.labelTop, labelRight: desktop.labelRight, blockScrolls: false });
+  expect(start.codeTop).toBeGreaterThanOrEqual(start.labelBottom);
+
+  await pre.locator("code").evaluate((code) => code.scrollTo({ left: code.scrollWidth }));
+  const end = await look();
+  expect(end.scrolled).toBeGreaterThan(100);
+  expect(end).toEqual({ ...start, scrolled: end.scrolled });
+});
