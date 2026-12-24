@@ -81,8 +81,8 @@ interface MadeIn {
 /**
  * @param isLocked  Whether the editor takes no edit yet.
  * @param canCreate  Whether a checkbox stored with no 태스크 may be made one yet. One typed here always may.
- * @returns `ids` are of the 태스크 in the editor. `isTextWaiting` says that something typed may not have gone to the
- *   outbox yet. `isAllLive` tells whether the server has said what each 태스크 in the editor is now, and `isAllShown` whether
+ * @returns `ids` are of the 태스크 in the editor. `isTextWaiting` says that something typed on their checkboxes may not
+ *   have gone to the outbox yet. `isAllLive` tells whether the server has said what each 태스크 in the editor is now, and `isAllShown` whether
  *   it or this device has.
  */
 export function useTaskSync(
@@ -325,8 +325,8 @@ export function useTaskSync(
     trackIds();
     const onUpdate = (transaction: Transaction) => {
       trackIds();
-      const isTyped = ![OWN_CHANGE, ADOPTED_DOC, LINK_NAME_SYNC].some((mark) => transaction.getMeta(mark));
-      if (isTyped && editor.isEditable) setTextWaits(true);
+      const isEdit = ![OWN_CHANGE, ADOPTED_DOC, LINK_NAME_SYNC].some((mark) => transaction.getMeta(mark));
+      if (isEdit && editor.isEditable && changesTask(transaction)) setTextWaits(true);
     };
     const stop = whenTypingPauses(editor, OWN_CHANGE, () => sync.current(editor), onUpdate);
     // After the plan `whenTypingPauses` makes then, which leaves what waits for its 태스크 to be looked up.
@@ -455,6 +455,19 @@ export function whenTypingPauses(
     clearTimeout(timer);
     editor.off("update", onUpdate);
   };
+}
+
+/** Whether `transaction` changes what a checkbox shows of its 태스크, which no body holds. */
+function changesTask(transaction: Transaction): boolean {
+  const range = transaction.changedRange();
+  let isFound = false;
+  if (range) {
+    transaction.doc.nodesBetween(range.from, range.to, ({ type, attrs }) => {
+      isFound ||= type.name === "taskItem" && attrs.taskId !== null;
+      return !isFound;
+    });
+  }
+  return isFound;
 }
 
 function dispatchOwn(editor: Editor, tr: Transaction): void {

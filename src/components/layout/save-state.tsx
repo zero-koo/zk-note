@@ -36,10 +36,11 @@ export function SaveState({ noteId, taskIds, isTaskTextWaiting }: SaveStateProps
   const status = useOutbox((outbox) => outbox.status(noteId, taskIds));
   const isKept = useOutbox((outbox) => !outbox.hasFailedToKeep());
   if (slot === null) return null;
+  const isKeptHere = isOffline && isKept && status !== "saved" && status !== "tooLarge";
   const label =
-    status === "saved"
-      ? STATUS_LABEL[isTaskTextWaiting ? "pending" : "saved"]
-      : isOffline && isKept && status !== "tooLarge"
+    isTaskTextWaiting && (isKeptHere || status === "saved")
+      ? STATUS_LABEL.pending
+      : isKeptHere
         ? OFFLINE_LABEL
         : STATUS_LABEL[status];
   return createPortal(<span role="status">{label}</span>, slot);
