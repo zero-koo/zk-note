@@ -22,6 +22,7 @@ import {
 import { blocksOf, canMove, gapAfter, gapBefore, rangeOf, rowsIn, type Row } from "../blocks";
 import { BLOCK_KINDS, type BlockKind } from "../kinds";
 import { noteExtensions } from "../extensions";
+import { keysOf } from "../../shortcuts";
 import { openEditor } from "./editor";
 import { IMAGE, TABLE, link, task, tasks } from "./html";
 
@@ -461,5 +462,76 @@ describe("the blocks the menu is for", () => {
     editor.setEditable(false);
     expect(convertBlocks(editor, rows(editor, "빵"), "task", [])).toBe(false);
     expect(makeTask).not.toHaveBeenCalled();
+  });
+});
+
+describe("a shortcut in a table's cell", () => {
+  /** Where the line that says `text` ends. */
+  const endOf = ({ state: { doc } }: Editor, text: string): number => {
+    let end = 0;
+    doc.descendants((node, pos) => {
+      if (node.isTextblock && node.textContent === text) end = pos + 1 + node.content.size;
+    });
+    return end;
+  };
+  function press(editor: Editor, kind: BlockKind): void {
+    const [key, ...held] = keysOf(kind)[0].split("-").reverse();
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key,
+        code: /\d/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`,
+        keyCode: key.toUpperCase().charCodeAt(0),
+        ctrlKey: true,
+        altKey: held.includes("Alt"),
+        shiftKey: held.includes("Shift"),
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }
+  const openCell = (content: string) => open(`<table><tr><td>${content}</td></tr></table>`);
+  const titles = ({ state: { doc } }: Editor): string[] => {
+    const found: string[] = [];
+    doc.descendants(({ type, attrs, firstChild }) => {
+      if (type.name === "taskItem" && attrs.taskId !== null) found.push(`${attrs.taskId} ${firstChild!.textContent}`);
+    });
+    return found;
+  };
+
+  const CELL = p("앞") + tasks(task("장보기", { id: "t1" }, p("상세"), tasks(task("두부", { id: "t2" }))));
+  it.each(BLOCK_KINDS.flatMap((kind) => ["장보기", "상세", "두부"].map((line) => [kind, line] as const)))(
+    "%s pressed at %s keeps the 태스크 and their titles",
+    (kind, line) => {
+      const editor = openCell(CELL);
+      editor.commands.setTextSelection(endOf(editor, line));
+      press(editor, kind);
+      expect(titles(editor)).toEqual(["t1 장보기", "t2 두부"]);
+    },
+  );
+
+  it.each(BLOCK_KINDS)("%s pressed with a line and a 태스크 picked keeps the 태스크", (kind) => {
+    const editor = openCell(p("앞") + tasks(task("장보기", { id: "t1" })));
+    editor.commands.setTextSelection({ from: endOf(editor, "앞") - 1, to: endOf(editor, "장보기") });
+    press(editor, kind);
+    expect(titles(editor)).toEqual(["t1 장보기"]);
+  });
+
+  it.each<[BlockKind, string]>([
+    ["paragraph", "paragraph"],
+    ["heading1", "heading"],
+    ["heading3", "heading"],
+    ["bulletList", "bulletList"],
+    ["orderedList", "orderedList"],
+    ["plainCheckbox", "bulletList"],
+    ["task", "taskList"],
+    ["blockquote", "blockquote"],
+    ["codeBlock", "codeBlock"],
+  ])("%s turns a line of text into it", (kind, type) => {
+    const editor = openCell(p("글"));
+    editor.commands.setTextSelection(endOf(editor, "글"));
+    press(editor, kind);
+    const cell = editor.state.doc.firstChild!.firstChild!.firstChild!;
+    expect(cell.firstChild!.type.name).toBe(type);
+    expect(cell.textContent).toBe("글");
   });
 });
