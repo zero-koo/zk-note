@@ -57,6 +57,7 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  Reflect.deleteProperty(navigator, "storage");
   vi.restoreAllMocks();
   applyDetail.mockReset();
 });
@@ -131,7 +132,9 @@ describe("<DraftsProvider />", () => {
     expect(calls).toHaveBeenNthCalledWith(2, "taskEdits:applyCreate", { key: expect.any(String), ...task });
   });
 
-  it("opens before the session is confirmed, says what is unsent, and sends it only after", async () => {
+  it("opens before the session is confirmed, says what is unsent, has it spared, and sends it only after", async () => {
+    const persist = vi.fn(async () => true);
+    Object.defineProperty(navigator, "storage", { configurable: true, value: { persist } });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await storage.put("u1", "task-t1", JSON.stringify({ kind: "task", taskId: "t1", detail: DETAIL }));
     const device = createDeviceCache("u1", memoryCacheStorage());
@@ -154,6 +157,7 @@ describe("<DraftsProvider />", () => {
     await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
     await screen.findByText(/보내지 못한 편집 1개가 이 기기에 있습니다/);
     expect(applyDetail).not.toHaveBeenCalled();
+    expect(persist).toHaveBeenCalledOnce();
 
     view.rerender(app(true));
     await waitFor(() => expect(applyDetail).toHaveBeenCalledOnce());
