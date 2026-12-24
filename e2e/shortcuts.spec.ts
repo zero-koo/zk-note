@@ -123,6 +123,16 @@ test("내용이 든 태스크를 본문으로 되돌리면 전환처럼 묻는�
   await expect(tasks(page)).toHaveCount(0);
 });
 
+test("메뉴에 없는 제목 4~6 의 키를 태스크 줄에서 눌러도 태스크가 그대로다", async ({ network: _, page, user }) => {
+  await openNote(page, user);
+  await page.keyboard.type("[ ] 장보기");
+  await expect(withTask(body(page))).toHaveCount(1);
+  for (const level of [4, 5, 6]) await page.keyboard.press(`Meta+Alt+${level}`);
+  // Comes after them, so what they did would be there by now.
+  await page.keyboard.type(" 목록");
+  await expect(withTask(body(page))).toHaveText("장보기 목록");
+});
+
 test("한글을 조합하는 중에 눌러도 글자를 잃지 않고 한 번만 바뀐다", async ({ network: _, page, user }) => {
   await openNote(page, user);
   await page.keyboard.type("장보");

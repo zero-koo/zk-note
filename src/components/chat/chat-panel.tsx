@@ -37,8 +37,13 @@ export interface Unsent {
 const NOTHING: Unsent = { text: "", state: "writing" };
 const NEW = "new";
 
-/** Focus in these is on its way somewhere, not where the 사용자 was. */
-const PASSED_THROUGH = "[data-chat-panel], [data-chat-button], [role=dialog], [role=alertdialog]";
+/**
+ * Focus in these is on its way somewhere, not where the 사용자 was. A button
+ * that opens a menu or the 대화 is so when pressed with the mouse, which leaves
+ * no focus ring on it.
+ */
+const PASSED_THROUGH =
+  "[data-chat-panel], [role=dialog], [role=alertdialog], [role=menu], :is([data-chat-button], [aria-haspopup=menu]):not(:focus-visible)";
 
 interface ChatPanel {
   /** Whether this 사용자 may have any 대화. Undefined until known. */
@@ -123,7 +128,8 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
   const open = useCallback(
     (chatId?: string) => {
       const active = document.activeElement;
-      if (!isInPanel(active)) focusWas.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      if (active?.closest(PASSED_THROUGH) == null)
+        focusWas.current = active instanceof HTMLElement && active !== document.body ? active : null;
       focusAsked.current = true;
       if (!mobile) writeStored(CHAT_OPEN_KEY, "open");
       setIsOpen(true);
