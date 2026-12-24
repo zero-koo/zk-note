@@ -27,7 +27,7 @@ export interface DeviceCache {
   /** The same object each time, until a new value is put. */
   get(key: string): Value | undefined;
   /** Every value whose key starts with one of `starts`, the last put first. */
-  all(...starts: string[]): Value[];
+  all(...starts: string[]): { key: string; value: Value }[];
   put(key: string, value: Value): void;
   /** Puts what this device expects the server to say. Any answer is newer. */
   expect(key: string, value: Value): void;
@@ -141,7 +141,7 @@ export function createDeviceCache(
       return [...entries]
         .filter(([key]) => starts.some((start) => key.startsWith(start)))
         .sort(([, a], [, b]) => b.receivedAt - a.receivedAt)
-        .map(([, entry]) => valueOf(entry));
+        .map(([key, entry]) => ({ key, value: valueOf(entry) }));
     },
     put(key, value) {
       if (isClosed) return;

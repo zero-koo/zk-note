@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Value } from "convex/values";
 import { memoryCacheStorage } from "~/test-cache-storage";
 import { createDeviceCache } from "../device-cache";
-import { withNewestTasks } from "../newest-tasks";
+import { newestAnswers } from "../newest-tasks";
 import { cacheKey } from "../query-cache";
 
 const task = (title: string) => ({ _id: "t1", title, status: "todo" });
@@ -12,12 +12,13 @@ const list = cacheKey(api.tasks.list, {});
 const page = cacheKey(api.tasks.get, { taskId: "t1" });
 const lookup = cacheKey(api.tasks.lookup, { taskIds: ["t1"] });
 const board = cacheKey(api.projects.get, { projectId: "p1" } as never);
+const marchKey = cacheKey(api.calendar.range, { from: "2027-03-01", to: "2027-03-31" });
 const month = cacheKey(api.calendar.range, { from: "2026-12-01", to: "2026-12-31" });
 
 function keeping(...rows: [key: string, value: Value][]) {
   const device = createDeviceCache("alice", memoryCacheStorage());
   for (const [key, value] of rows) device.put(key, value);
-  return (key: string) => withNewestTasks(device, JSON.parse(key)[0], device.get(key)!);
+  return newestAnswers(device);
 }
 
 describe("a kept answer", () => {
@@ -26,13 +27,13 @@ describe("a kept answer", () => {
       [page, { task: task("옛 제목"), children: [], parent: null }],
       [lookup, [{ taskId: "t1", task: task("옛 제목") }]],
       [board, { rows: [{ task: task("옛 제목") }] }],
-      [month, { tasks: [task("옛 제목")], dailyNotes: [] }],
+      [month, { tasks: [{ ...task("옛 제목"), dueDate: "2026-12-24" }], dailyNotes: [] }],
       [list, [task("새 제목")]],
     );
     expect(read(page)).toEqual({ task: task("새 제목"), children: [], parent: null });
     expect(read(lookup)).toEqual([{ taskId: "t1", task: task("새 제목") }]);
     expect(read(board)).toEqual({ rows: [{ task: task("새 제목") }] });
-    expect(read(month)).toEqual({ tasks: [task("새 제목")], dailyNotes: [] });
+    expect(read(month)).toEqual({ tasks: [{ ...task("새 제목"), dueDate: "2026-12-24" }], dailyNotes: [] });
   });
 
   it("is the same object where it is the newest", () => {
@@ -60,7 +61,7 @@ describe("a kept answer", () => {
     );
     expect(read(page)).toEqual({ task: whole(now), children: [] });
     expect(read(lookup)).toEqual([{ taskId: "t1", task: { ...seen, status: "done", detail: "새 상세", detailVersion: 2 } }]);
-    expect(read(month)).toEqual({ tasks: [{ ...task("장보기"), status: "done" }] });
+    expect(read(month)).toEqual({ tasks: [] });
   });
 
   it("goes by an answer with a few of the values for those, and by the newest whole one for the rest", () => {
@@ -79,5 +80,34 @@ describe("a kept answer", () => {
       [list, [whole({ projectId: "p2", number: 8 })]],
     );
     expect(read(page)).toEqual({ task: whole({ projectId: "p1", number: 3 }), project: { _id: "p1", name: "집" } });
+  });
+
+  describe("of a month", () => {
+    const april = cacheKey(api.calendar.range, { from: "2027-04-01", to: "2027-04-30" });
+    const due = (dueDate: string, more: object = {}) => ({ ...task("장보기"), dueDate, ...more });
+    const month = (...tasks: Value[]) => ({ tasks, dailyNotes: [] });
+
+    it("has a 태스크 whose newest 기한 is in it, with the 프로젝트 it is in, and no longer one whose 기한 is not", () => {
+      const read = keeping(
+        [april, month()],
+        [marchKey, month(due("2027-03-03"))],
+        [list, [whole({ dueDate: "2027-04-04", followedProjectId: "p1" })]],
+      );
+      expect(read(marchKey)).toEqual(month());
+      expect(read(april)).toEqual(month(due("2027-04-04", { projectId: "p1" })));
+    });
+
+    it("stays without a 태스크 that had left it when it came", () => {
+      const read = keeping([list, [whole({ dueDate: "2027-04-04" })]], [april, month()]);
+      expect(read(april)).toEqual(month());
+    });
+
+    it("takes in none that is in the 휴지통, or that the whole list has lost since", () => {
+      const trashed = whole({ dueDate: "2027-04-04", deletedAt: 5 });
+      expect(keeping([april, month()], [page, { task: trashed }])(april)).toEqual(month());
+      const moved = whole({ dueDate: "2027-04-04" });
+      expect(keeping([april, month()], [page, { task: moved }])(april)).toEqual(month(due("2027-04-04")));
+      expect(keeping([april, month()], [page, { task: moved }], [list, []])(april)).toEqual(month());
+    });
   });
 });
