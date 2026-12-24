@@ -355,8 +355,8 @@ describe("undo after another device's change", () => {
 
 describe("a file being uploaded", () => {
   it.each(["moved", "turned into another kind"])("goes in where its line is, when that is %s", async (how) => {
-    let finish!: (id: Id<"attachments">) => void;
-    const upload = () => new Promise<Id<"attachments">>((resolve) => (finish = resolve));
+    let finish!: (id: string) => void;
+    const upload = (file: File) => ({ file, id: new Promise<string>((resolve) => (finish = resolve)), end: () => {} });
     const editor = openEditor({
       extensions: [...noteExtensions({ attachments: { upload } }), BlockMenu],
       content: p("가") + p("나") + p(""),
@@ -365,7 +365,7 @@ describe("a file being uploaded", () => {
     editor.commands.uploadFiles([new File(["x"], "표.pdf")]);
     if (how === "moved") moveBlocks(editor, rows(editor, "가"), "down");
     else convertBlocks(editor, rows(editor, "가"), "heading1", []);
-    finish("a1" as Id<"attachments">);
+    finish("a1");
     await vi.waitFor(() => expect(editor.getHTML()).toContain('data-attachment-id="a1"'));
     const at = editor.state.doc.children.map(({ type, textContent }) => (type.name === "attachment" ? "첨부" : textContent));
     expect(at.filter(Boolean)).toEqual(how === "moved" ? ["나", "가", "첨부"] : ["가", "첨부", "나"]);
