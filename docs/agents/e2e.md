@@ -13,7 +13,10 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 
 실행할 때마다 `e2e/local-stack.ts` 가 빈 포트에 백엔드를 새로 띄우고, `convex/` 를 올리고, 앱을 빌드한다. 끝나면
 백엔드와 데이터는 지우고 빌드만 `.e2e/app` 에 남긴다. `.env.local` 이 어느 배포를 가리키든 쓰지 않는다. 실패하면 `.e2e/results/` 에 trace 가 남고, CI 에서는
-`e2e-results` 로 올라온다. `pnpm exec playwright show-trace <trace.zip>` 으로 연다.
+`e2e-results-<조각>` 으로 올라온다. `pnpm exec playwright show-trace <trace.zip>` 으로 연다.
+
+CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌리고, 결과를 「브라우저 테스트」 하나로 모은다. 가장 긴 조각이 5분을
+넘으면 `.github/workflows/ci.yml` 의 `shard` 에 번호를 하나 더한다. 테스트마다 걸린 시간은 조각의 로그에 있다.
 
 ## 테스트 더하기
 

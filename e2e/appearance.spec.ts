@@ -207,3 +207,28 @@ test("글자 크기는 노트 본문에 적용되고, 체크박스는 글자 줄
   expect(larger.size).toBe("19px");
   expect(Math.abs(larger.off - normal.off)).toBeLessThan(0.6);
 });
+
+test("데스크톱 앱처럼 파일로 된 글꼴만 허용해도 모든 글꼴을 읽는다", async ({ page }) => {
+  await page.route("/", async (route) => {
+    const response = await route.fetch();
+    // What the CSP in src-tauri/tauri.conf.json comes to for fonts.
+    await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": "font-src 'self'" } });
+  });
+  await page.goto("/");
+  const { read, refused } = await page.evaluate(async () => {
+    const read: string[] = [];
+    const refused: string[] = [];
+    await Promise.all(
+      [...document.fonts].map((face) => {
+        const name = face.family.replaceAll('"', "");
+        return face.load().then(
+          () => read.push(name),
+          () => refused.push(`${name} ${face.unicodeRange}`),
+        );
+      }),
+    );
+    return { read, refused };
+  });
+  expect(refused).toEqual([]);
+  expect(read).toContain("JetBrains Mono Variable");
+});
