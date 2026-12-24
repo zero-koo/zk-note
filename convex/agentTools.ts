@@ -16,7 +16,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
 import { LIST_LIMIT } from "./limits";
-import { docAttachmentIds, docText, parseDetail, type DocNode } from "./noteDoc";
+import { docAttachmentIds, docText, parseDetail, plainCheck, type DocNode } from "./noteDoc";
 import { appendCriteria, changeCriteria } from "./criteria";
 import { dropCriterion, editCriterion } from "./criterion";
 import { projectColorValidator } from "./projectColors";
@@ -463,6 +463,7 @@ function hiddenFromText(detail: DocNode): string[] {
   const found = new Set<string>();
   const walk = (node: DocNode) => {
     if (node.type in NOT_TEXT) found.add(NOT_TEXT[node.type]);
+    if (plainCheck(node) !== null) found.add("plain checkboxes");
     if (node.marks?.some((mark) => mark.type === "link" && mark.attrs?.href !== node.text)) {
       found.add("links whose text is not their URL");
     }

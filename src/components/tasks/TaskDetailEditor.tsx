@@ -77,7 +77,7 @@ export function TaskDetailEditor({
   return (
     <>
       <EditorBody editor={editor} isLocked={isLocked} />
-      <CheckboxStatusMenu editor={editor} />
+      <CheckboxStatusMenu editor={editor} detailOf={task._id} />
     </>
   );
 }

@@ -44,7 +44,7 @@ import { withShownTasks } from "~/lib/editor/task-refs";
 import { focusStart, isOnFirstLine } from "~/lib/editor/first-line";
 import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
-import type { DocNode } from "../../../convex/noteDoc";
+import { parseDoc, withPlainChecks, type DocNode } from "../../../convex/noteDoc";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { AttachmentView } from "./AttachmentView";
 import { EditorBody, useIsFilled, useUnlockOnce } from "./EditorBody";
@@ -230,7 +230,7 @@ function LoadedNoteEditor({
   const imeEnterHeld = useRef(false);
   const editor = useEditor({
     extensions,
-    content: JSON.parse(unsent?.doc ?? body.doc),
+    content: unsent ? unsentDoc(unsent.doc, body.doc) : JSON.parse(body.doc),
     editable: !isLocked,
     // SPA shell is prerendered (vite.config.ts); the editor only exists in the browser.
     immediatelyRender: false,
@@ -297,17 +297,17 @@ function LoadedNoteEditor({
     if (!editor) return;
     // Checkboxes this editor already shows stay shown rather than drawn
     // again as placeholders: the body carries only their ids.
-    const take = (doc: string, from: Base) => {
+    const take = (doc: DocNode, from: Base) => {
       base.current = from;
-      adoptDoc(editor, withShownTasks(JSON.parse(doc), editor.getJSON() as DocNode));
+      adoptDoc(editor, withShownTasks(doc, editor.getJSON() as DocNode));
     };
     const adopt = () => {
       if (editor.isDestroyed || editor.view.composing) return;
       const unsent = unsentBody();
       if (unsent) {
-        if (unsent.base.saveKey !== base.current.saveKey) take(unsent.doc, unsent.base);
+        if (unsent.base.saveKey !== base.current.saveKey) take(unsentDoc(unsent.doc, body.doc), unsent.base);
       } else if (body.version > base.current.version) {
-        take(body.doc, baseAt(body.version));
+        take(parseDoc(body.doc), baseAt(body.version));
       }
     };
     adopt();
@@ -479,3 +479,6 @@ function LoadedNoteEditor({
     </>
   );
 }
+
+/** An unsent body, with the 단순 체크박스 an app from before them left out, as the server will put them back (ADR-0032). */
+const unsentDoc = (unsent: string, body: string): DocNode => withPlainChecks(parseDoc(unsent), parseDoc(body));

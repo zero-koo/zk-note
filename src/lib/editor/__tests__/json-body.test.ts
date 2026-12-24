@@ -65,7 +65,8 @@ describe("본문 JSON 저장과 다시 열기", () => {
     const item = { type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "가" }] }] };
     const editor = open({ type: "doc", content: [{ type: "bulletList", attrs: { tight: true }, content: [item] }] });
 
-    expect(JSON.parse(storedDoc(editor))).toEqual({ type: "doc", content: [{ type: "bulletList", content: [item] }] });
+    const kept = { ...item, attrs: { checked: null } };
+    expect(JSON.parse(storedDoc(editor))).toEqual({ type: "doc", content: [{ type: "bulletList", content: [kept] }] });
   });
 
   it("needs a string: a list with bold text three levels deep is past Convex's nesting limit as an object", () => {

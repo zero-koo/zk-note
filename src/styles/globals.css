@@ -455,12 +455,59 @@
     content: "";
     border-radius: var(--radius-2xs);
   }
+  /* A 단순 체크박스 (ADR-0032) hangs where a bullet's dot does. Round and without blue: nothing of a 태스크's. */
+  .note-body li[data-check] {
+    --check: 16px;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-left: -22px;
+  }
+  .note-body li[data-check] > label {
+    flex-shrink: 0;
+    margin-top: calc(0.85em - var(--check) / 2);
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+  .note-body li[data-check] > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .note-body li[data-check] > label > input {
+    border-radius: 50%;
+  }
+  .note-body li[data-check] > label > input:checked {
+    border-color: var(--color-border-strong);
+    background: var(--color-canvas);
+  }
+  .note-body li[data-check] > label > input:hover {
+    border-color: var(--color-muted);
+  }
+  .note-body li[data-check="true"] > div > p:first-child {
+    color: var(--color-subtle);
+  }
+  @media (pointer: coarse) {
+    .note-body li[data-check] {
+      padding: 10px 0;
+    }
+    /* Room for the 44px a finger presses, which begins at the text. */
+    .note-body :is(ul, ol):has(> li[data-check]) {
+      padding-left: 44px;
+    }
+    .note-body li[data-check] > label::after {
+      right: -6px;
+    }
+  }
   .note-body li > label > input:checked::before {
     width: 80%;
     height: 80%;
     border-radius: 0;
     background: var(--color-on-accent);
     mask: var(--glyph-check) center / contain no-repeat;
+  }
+  .note-body li[data-check] > label > input:checked::before {
+    background: var(--color-muted);
   }
   .note-body li[data-status="canceled"] > label > input::before {
     background: var(--color-canvas);

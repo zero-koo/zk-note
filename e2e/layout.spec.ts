@@ -20,6 +20,12 @@ const checkbox = (taskId: string, ...detail: object[]) => ({
   content: [{ type: "paragraph" }, ...detail],
 });
 
+const plainCheckbox = (text: string, checked: boolean, ...rest: object[]) => ({
+  type: "listItem",
+  attrs: { checked },
+  content: [paragraph(text), ...rest],
+});
+
 /** One of each thing the screens draw, with titles longer than a phone is wide. */
 async function fill(page: Page) {
   const create = async (path: string, args: object) => (await ask(page, "mutation", `${path}:create`, args)) as string;
@@ -31,13 +37,20 @@ async function fill(page: Page) {
   const child = await create("tasks", { title: `하위 ${LONG}`, linkedNoteId: note });
   const next = await create("tasks", { title: "바로 아랫줄", linkedNoteId: note });
   const list = { type: "taskList", content: [checkbox(child), checkbox(next)] };
+  const plain = {
+    type: "bulletList",
+    content: [
+      plainCheckbox(LONG, false, { type: "bulletList", content: [plainCheckbox("안쪽", true)] }),
+      plainCheckbox("아랫줄", true),
+    ],
+  };
   const taskId = await create("tasks", {
     title: LONG,
     projectId,
     kind: "bug",
     dueDate: today,
     linkedNoteId: note,
-    detail: JSON.stringify([paragraph("상세에 적은 글"), list]),
+    detail: JSON.stringify([paragraph("상세에 적은 글"), list, plain]),
   });
   await ask(page, "mutation", "tasks:addBlocker", { taskId, blockerId: child });
   await ask(page, "mutation", "criteria:add", { taskId, text: LONG });
@@ -52,7 +65,11 @@ async function fill(page: Page) {
   });
   const content = [
     paragraph(`주소 https://example.com/${"path/".repeat(20)}`),
-    { type: "taskList", content: [checkbox(taskId, paragraph("상세에 적은 글"), list), checkbox(child), checkbox(next)] },
+    {
+      type: "taskList",
+      content: [checkbox(taskId, paragraph("상세에 적은 글"), list, plain), checkbox(child), checkbox(next)],
+    },
+    plain,
     { type: "table", content: [row("tableHeader"), row("tableCell")] },
     { type: "codeBlock", attrs: { language: "ts" }, content: [{ type: "text", text: "가나다 abc ".repeat(20) }] },
     ...Array.from({ length: 20 }, (_, i) => paragraph(`문단 ${i + 1}`)),

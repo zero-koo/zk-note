@@ -131,7 +131,7 @@ const TOOLS: Tool[] = [
     description:
       "Everything about a task: fields, detail as plain text, acceptance criteria, project, parent, children, blockers, links, and its " +
       "timeline of comments and status changes, oldest first. `attachments` are the files the detail shows, which its " +
-      "text leaves out, as it does images embedded by URL, link URLs and subtask checkboxes. `createdBy` and each " +
+      "text leaves out, as it does images embedded by URL, link URLs, subtask checkboxes and whether a plain checkbox is ticked. `createdBy` and each " +
       "timeline entry's `author` are the API token's name when an agent did it, and null when the owner did it in the app. Times are ISO 8601.",
     describe: { task: TASK_REF },
   }),
@@ -149,7 +149,7 @@ const TOOLS: Tool[] = [
       duplicateOf: `Only with closedReason duplicate: the original. ${TASK_REF}`,
       detail:
         `Replaces the whole detail, formatting included. ${DETAIL} Refused when the old detail holds attachments, ` +
-        "images embedded by URL, links whose text is not their URL, or subtask checkboxes: use appendDetail.",
+        "images embedded by URL, links whose text is not their URL, subtask checkboxes or plain checkboxes: use appendDetail.",
       appendDetail: `Added below the detail, which stays as it is. ${DETAIL} Not together with detail.`,
       dueDate: "YYYY-MM-DD, or null to clear.",
       tags: "Replaces all tags.",
@@ -277,7 +277,8 @@ const TOOLS: Tool[] = [
       `Read a note as numbered lines, with the \`version\` a change must name. ${NOTE_RULES} A line is a paragraph, a heading, a ` +
       "list item, a block of code, an attachment and so on; `depth` is how deep in lists it stands. A checkbox line shows a task: " +
       "`text` is its title and `task` says which, null for one that is no task yet or whose task is gone. The task's detail is " +
-      "in get_task. Each paragraph in a table's cell is a line, so an empty cell is one too, which edit_note can fill: `cell` says which `table` of " +
+      "in get_task. A plainCheckbox line is no task and never becomes one by itself: `checked` says whether it is ticked, and giving " +
+      "it new `{ text }` keeps the box and the tick. Each paragraph in a table's cell is a line, so an empty cell is one too, which edit_note can fill: `cell` says which `table` of " +
       "the note it is in, its `row` and `column`, all counted from 1 with the header row as row 1, and `header: true` for a header cell. " +
       "In a table with merged cells `column` is the cell's place among those of its row, not the column it stands under. " +
       "`formatted` marks text with bold and the like, which the text does not show. " +
