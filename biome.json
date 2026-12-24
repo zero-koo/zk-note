@@ -2,7 +2,16 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    "includes": ["**", "!**/*.md", "!convex/_generated", "!**/*.gen.ts", "!design/comps", "!.impeccable", "!!.claude"]
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!convex/_generated",
+      "!**/*.gen.ts",
+      "!design/comps",
+      "!.impeccable",
+      "!src/lib/emoji/emoji.json",
+      "!!.claude"
+    ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 126 },
   "css": { "parser": { "tailwindDirectives": true } },

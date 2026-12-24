@@ -23,6 +23,9 @@ import { OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "./typ
 /** Must match `LOOPBACK_EVENT` in src-tauri/src/lib.rs. */
 export const LOOPBACK_EVENT = "oauth-loopback";
 
+/** Must match `QUIT_EVENT` in src-tauri/src/quit.rs. */
+export const QUIT_EVENT = "quit-asked";
+
 /**
  * Payload of {@link LOOPBACK_EVENT} — the serde shape of `LoopbackEvent` in
  * src-tauri/src/lib.rs.
@@ -32,6 +35,14 @@ export type LoopbackEvent =
   | { kind: "failed"; port: number; reason: string }
   | { kind: "timedOut"; port: number }
   | { kind: "cancelled"; port: number };
+
+/** Asked for this often while the window shows. WebKit stops the page of one that does not, so coming back asks too. */
+const LOOK_EVERY_MS = 60 * 60 * 1_000;
+/** Going back and forth between windows does not ask each time. */
+const LOOK_AGAIN_MS = 10 * 60 * 1_000;
+/** The plugin sets no limit of its own, and a request that hangs would never let the next one go. */
+const LOOK_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1_000;
 
 /**
  * The return address the deployment's redirect whitelist accepts for desktop
@@ -201,8 +212,27 @@ export function createTauriAdapter(): PlatformAdapter {
       await invoke("set_theme", { theme: theme === "system" ? null : theme });
     },
 
+    onQuit(save) {
+      const listening = (async () => {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const { listen } = await import("@tauri-apps/api/event");
+        const unlisten = await listen(QUIT_EVENT, () => {
+          void save()
+            .catch((error: unknown) => console.error("끄기 전에 저장하지 못했습니다:", error))
+            .then(() => invoke("quit_now"));
+        });
+        await invoke("listen_for_quit", { isListening: true });
+        return async () => {
+          await invoke("listen_for_quit", { isListening: false });
+          unlisten();
+        };
+      })();
+      listening.catch((error: unknown) => console.error("앱이 꺼지는 것을 들을 수 없습니다:", error));
+      return () => void listening.then((stop) => stop()).catch(() => {});
+    },
+
     /**
-     * Ask the update channel once whether a newer version exists (ADR-0006).
+     * Ask the update channel for a newer version while the app runs (ADR-0006).
      * CAPABILITIES: `updater:default` (check/download) + `process:default`
      * (relaunch). Both are granted in `src-tauri/capabilities/default.json`.
      *
@@ -210,27 +240,37 @@ export function createTauriAdapter(): PlatformAdapter {
      * `plugins.updater` — this call carries no configuration of its own.
      */
     watchForUpdate(onFound) {
-      let isOver = false;
+      const watching = new AbortController();
+      const { signal } = watching;
+      let lookedAt = 0;
       const look = async () => {
+        lookedAt = Date.now();
         const { check } = await import("@tauri-apps/plugin-updater");
-        const update = await check();
-        if (update === null || isOver) return;
+        const update = await check({ timeout: LOOK_TIMEOUT_MS });
+        if (update === null || signal.aborted) return;
         onFound({
           version: update.version,
           notes: update.body,
           date: update.date,
           installLabel: "지금 설치",
+          download: () => update.download(undefined, { timeout: DOWNLOAD_TIMEOUT_MS }),
           async installAndRelaunch(): Promise<void> {
-            await update.downloadAndInstall();
+            await update.install();
             const { relaunch } = await import("@tauri-apps/plugin-process");
             await relaunch();
           },
         });
       };
-      look().catch((error: unknown) => console.warn("업데이트 확인 실패:", error));
-      return () => {
-        isOver = true;
+      const tryLook = () => void look().catch((error: unknown) => console.warn("업데이트 확인 실패:", error));
+      tryLook();
+      const timer = setInterval(tryLook, LOOK_EVERY_MS);
+      signal.addEventListener("abort", () => clearInterval(timer));
+      const comeBack = () => {
+        if (document.visibilityState === "visible" && Date.now() - lookedAt >= LOOK_AGAIN_MS) tryLook();
       };
+      window.addEventListener("focus", comeBack, { signal });
+      document.addEventListener("visibilitychange", comeBack, { signal });
+      return () => watching.abort();
     },
   };
 }

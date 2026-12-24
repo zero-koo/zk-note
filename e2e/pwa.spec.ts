@@ -110,6 +110,10 @@ test.describe("네트워크가 전혀 없을 때", () => {
     await reopened.goto("/settings");
     await expect(reopened.getByRole("heading", { name: "설정" })).toBeVisible();
     await expect(accountRow(reopened)).toBeVisible();
+    const info = reopened.getByRole("region", { name: "앱 정보" });
+    await expect(info).toContainText(/버전\d+\.\d+\.\d+/);
+    await expect(info).toContainText(/빌드한 날짜\d{4}년 \d+월 \d+일/);
+    await expect(info).toContainText(/커밋[0-9a-f]{7}$/);
     const loaded = await reopened.evaluate(async () => {
       const faces = await Promise.all(
         ["뷁", "a", "漢"].map((text) => document.fonts.load('15px "Pretendard Variable"', text)),

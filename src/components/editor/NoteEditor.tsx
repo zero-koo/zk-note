@@ -51,12 +51,16 @@ import { AttachmentView } from "./AttachmentView";
 import { EditorBody, useIsFilled, useUnlockOnce } from "./EditorBody";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { SlashMenu, createSlashMenu } from "./SlashMenu";
+import { EmojiList } from "../emoji/EmojiList";
+import { createEmojiBridge } from "./emoji-bridge";
+import { FINDS_EMOJI } from "../emoji/FieldEmojis";
 import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
 import { SelectionMenu } from "./SelectionMenu";
 import { UnknownNote, firstUnknown } from "./UnknownBody";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
 import { NoteTags } from "~/lib/editor/note-tags";
 import { TagPicker, createTagPicker } from "../tags/TagPicker";
+import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion";
 import { attachFailure, useAttach } from "./use-attach";
 import { useOpeningCursor } from "./use-opening-cursor";
 import { NEW_IDS, useTaskSync } from "./use-task-sync";
@@ -223,6 +227,7 @@ function LoadedNoteEditor({
   const [picker] = useState(createLinkPicker);
   const [slash] = useState(createSlashMenu);
   const [tags] = useState(createTagPicker);
+  const [emoji] = useState(createEmojiBridge);
   const [extensions] = useState(() => [
     ...noteExtensions({
       links: { nodeView: ReactNodeViewRenderer(WikiLinkView), picker: picker.render },
@@ -237,6 +242,7 @@ function LoadedNoteEditor({
     }),
     SlashMenuExtension.configure({ render: slash.render }),
     NoteTags.configure({ picker: tags.picker }),
+    EmojiSuggestion.configure({ render: emoji.render }),
     TaskFold,
     TaskStatus,
     BlockMenu,
@@ -260,7 +266,8 @@ function LoadedNoteEditor({
       attributes: { class: "note-body", "aria-label": "노트 본문" },
       // Asked before the menus' own key handlers, so an open menu is left its arrows here.
       handleKeyDown: (view, event) => {
-        const menuOpen = picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length) || tags.isOpen();
+        const menuOpen =
+          picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length) || tags.isOpen() || emoji.takesKeys();
         const title = titleRef.current;
         if (!title || menuOpen || !isPlainKey(event, "ArrowUp") || !isOnFirstLine(view)) return false;
         title.focus();
@@ -407,6 +414,7 @@ function LoadedNoteEditor({
               defaultValue={title.shown}
               readOnly={isLocked || title.isFixed}
               placeholder={NEW_NOTE_TITLE}
+              {...FINDS_EMOJI}
               onChange={(e) => title.change(e.target.value)}
               onKeyDown={(e) => {
                 if (!editor || isLocked) return;
@@ -483,6 +491,7 @@ function LoadedNoteEditor({
         <LinkPicker bridge={picker} />
         <SlashMenu bridge={slash} />
         <TagPicker bridge={tags} noteId={note._id} />
+        <EmojiList source={emoji} />
         <CheckboxStatusMenu editor={editor} shows={{ noteId: note._id }} />
         <SelectionMenu editor={editor} />
       </article>

@@ -16,7 +16,7 @@ import { Node, type Editor, type NodeViewRenderer } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
-/** What stands where a purged 첨부 was, on screen and in an export (ADR-0024). */
+/** What stands where a purged 첨부 was, on screen, in a copy and in an export (ADR-0024). */
 export const MISSING_ATTACHMENT = "첨부를 찾을 수 없습니다";
 
 export interface AttachmentAttrs {
@@ -37,8 +37,8 @@ type Uploader = Pick<AttachmentOptions, "onUploadError"> & {
 };
 
 interface AttachmentStorage {
-  /** The 첨부 whose blocks know what they show by now, and so are as tall as they will be. */
-  answered: Set<string>;
+  /** The names of the 첨부 whose blocks know what they show by now, and so are as tall as they will be. */
+  names: Map<string, string>;
 }
 
 declare module "@tiptap/core" {
@@ -67,7 +67,7 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
   },
 
   addStorage() {
-    return { answered: new Set() };
+    return { names: new Map() };
   },
 
   addAttributes() {
@@ -153,18 +153,18 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
   },
 });
 
-/** For the block of `attachmentId` to say that it knows what it shows. */
-export function markAnswered(editor: Editor, attachmentId: string): void {
-  editor.storage.attachment.answered.add(attachmentId);
+/** For the block of `attachmentId` to say that it knows what it shows, and what that is called. */
+export function markAnswered(editor: Editor, attachmentId: string, name: string): void {
+  editor.storage.attachment.names.set(attachmentId, name);
   editor.emit("attachmentAnswered", undefined);
 }
 
 /** Whether every 첨부 block in the editor knows what it shows. */
 export function areAttachmentsAnswered(editor: Editor): boolean {
-  const { answered } = editor.storage.attachment;
+  const { names } = editor.storage.attachment;
   let isWaiting = false;
   editor.state.doc.descendants(({ type, attrs }) => {
-    if (type.name === "attachment" && attrs.attachmentId && !answered.has(attrs.attachmentId)) isWaiting = true;
+    if (type.name === "attachment" && attrs.attachmentId && !names.has(attrs.attachmentId)) isWaiting = true;
   });
   return !isWaiting;
 }

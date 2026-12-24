@@ -91,35 +91,27 @@ test("목록에서 고치던 제목이 새로 고쳐도 남는다", async ({ pag
   await expect(page.getByRole("button", { name: "장보기 목록", exact: true })).toBeVisible();
 });
 
-const STAYS: Record<string, (page: Page) => Promise<void>> = {
-  "⌘ 를 눌러도": (page) => page.keyboard.down("Meta"),
-  "화면이 숨어도": (page) => show(page, "hidden"),
-};
-for (const [what, goAway] of Object.entries(STAYS)) {
-  test(`${what} 고치던 제목이 기기에 남고, 돌아와 이어 쓰거나 Escape 로 버릴 수 있다`, async ({ context, page }) => {
-    const id = await begin(page);
-    await toEnd(taskTitle(page));
-    const ime = await context.newCDPSession(page);
-    await compose(ime, "빠");
-    await goAway(page);
-    await expect.poll(() => servedTitle(page, id)).toBe("장보기빠");
-    await page.keyboard.up("Meta");
-    await show(page, "visible");
+test("화면이 숨어도 고치던 제목이 기기에 남고, 돌아와 이어 쓰거나 Escape 로 버릴 수 있다", async ({ context, page }) => {
+  const id = await begin(page);
+  await toEnd(taskTitle(page));
+  const ime = await context.newCDPSession(page);
+  await compose(ime, "빠");
+  await show(page, "hidden");
+  await expect.poll(() => servedTitle(page, id)).toBe("장보기빠");
+  await show(page, "visible");
 
-    await compose(ime, "빵");
-    await ime.send("Input.insertText", { text: "빵" });
-    await page.keyboard.type(" 사기");
-    await expect(taskTitle(page)).toHaveValue("장보기빵 사기");
-    await expect(taskTitle(page)).toBeFocused();
-    await goAway(page);
-    await expect.poll(() => servedTitle(page, id)).toBe("장보기빵 사기");
-    await page.keyboard.up("Meta");
+  await compose(ime, "빵");
+  await ime.send("Input.insertText", { text: "빵" });
+  await page.keyboard.type(" 사기");
+  await expect(taskTitle(page)).toHaveValue("장보기빵 사기");
+  await expect(taskTitle(page)).toBeFocused();
+  await show(page, "hidden");
+  await expect.poll(() => servedTitle(page, id)).toBe("장보기빵 사기");
 
-    await page.keyboard.press("Escape");
-    await expect(taskTitle(page)).toHaveValue("장보기");
-    await expect.poll(() => servedTitle(page, id)).toBe("장보기");
-  });
-}
+  await page.keyboard.press("Escape");
+  await expect(taskTitle(page)).toHaveValue("장보기");
+  await expect.poll(() => servedTitle(page, id)).toBe("장보기");
+});
 
 test("제목을 고치는 동안 다른 곳에서 바꾼 제목을 말없이 덮지 않는다", async ({ page }) => {
   const id = await begin(page);
@@ -139,10 +131,10 @@ test("겹친 제목을 이어서 고쳐도 한 번만 묻고, Escape 로 버리�
   await ask(page, "mutation", "tasks:update", { taskId: id, title: "다른 곳" });
   await expect(page.getByRole("checkbox", { name: "다른 곳" })).toBeVisible();
   const toCheck = page.getByRole("button", { name: /^확인할 것/ });
-  await page.keyboard.press("Meta");
+  await show(page, "hidden");
   await expect(toCheck).toContainText("1");
   await page.keyboard.type("록");
-  await page.keyboard.press("Meta");
+  await show(page, "hidden");
   await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("장보기 목록");
   await expect(toCheck).toContainText("1");
 

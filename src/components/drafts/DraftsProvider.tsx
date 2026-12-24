@@ -230,21 +230,25 @@ function UnsentNotice(): ReactElement {
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") leave();
     };
-    // The desktop app quits without a word to the page. The quickest way to is ⌘Q.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Meta") writeTyped();
-    };
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("pagehide", leave);
     document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("keydown", onKeyDown, { capture: true });
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
       window.removeEventListener("pagehide", leave);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("keydown", onKeyDown, { capture: true });
     };
   }, [outbox, isOffline]);
+
+  const platform = usePlatform();
+  useEffect(
+    () =>
+      platform.onQuit(async () => {
+        writeTyped();
+        await outbox.untilKept();
+      }),
+    [platform, outbox],
+  );
 
   return (
     <>

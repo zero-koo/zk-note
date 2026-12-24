@@ -6,7 +6,9 @@
 
 import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
 
-export function createSuggestionBridge<Item, Session>(fromProps: (props: SuggestionProps<Item>) => Session) {
+export function createSuggestionBridge<Item, Session, Chosen = Item>(
+  fromProps: (props: SuggestionProps<Item, Chosen>) => Session,
+) {
   let session: Session | null = null;
   let onKey: ((event: KeyboardEvent) => boolean) | null = null;
   const listeners = new Set<() => void>();
@@ -16,7 +18,7 @@ export function createSuggestionBridge<Item, Session>(fromProps: (props: Suggest
     for (const l of listeners) l();
   };
 
-  const render: NonNullable<SuggestionOptions<Item>["render"]> = () => ({
+  const render: NonNullable<SuggestionOptions<Item, Chosen>["render"]> = () => ({
     onStart: (props) => set(fromProps(props)),
     onUpdate: (props) => set(fromProps(props)),
     onExit: () => set(null),

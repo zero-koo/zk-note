@@ -9,6 +9,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed } from "../../../convex/taskStatus";
 import { useConnection, useOutboxLock } from "~/lib/connection";
+import { FINDS_EMOJI } from "../emoji/FieldEmojis";
 import { useQuery } from "~/lib/query-cache";
 import { isLocalId } from "~/lib/drafts/names";
 import { useDrafts } from "../drafts/DraftsProvider";
@@ -318,6 +319,7 @@ function TitleInput({
   return (
     <input
       {...field}
+      {...FINDS_EMOJI}
       aria-label="태스크 제목"
       autoFocus
       onFocus={(e) => e.currentTarget.select()}

@@ -213,6 +213,9 @@ export interface Outbox {
   isAtRisk(): boolean;
   /** Whether this device refuses to keep an edit. */
   hasFailedToKeep(): boolean;
+  /** Resolves once every edit made so far is on this device, or could not be. */
+  untilKept(): Promise<void>;
+  /** As `untilKept`, and lets go of what the server has answered. */
   idle(): Promise<void>;
   /** Edits are neither written nor sent from here on. `resume` takes it back. */
   stop(): void;
@@ -1010,6 +1013,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     isAtRisk: () => entries.some(isUnsent) && (writer.isWriting() || writer.hasFailed()),
     keepNow: writer.keepNow,
     hasFailedToKeep: writer.hasFailed,
+    untilKept: () => writer.idle(),
     async idle() {
       for (const [key, timer] of [...forgetting]) {
         clearTimeout(timer);

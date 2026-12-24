@@ -13,6 +13,7 @@ import { createDeviceCache } from "~/lib/device-cache";
 import { cacheKey, QueryCacheProvider } from "~/lib/query-cache";
 import { api } from "../../../../convex/_generated/api";
 import { DraftsProvider, useDrafts } from "../DraftsProvider";
+import { GrowingText } from "../../tasks/page-parts";
 import { ToCheckRow } from "../ToCheck";
 import { useTaskEdits } from "../use-task-edits";
 
@@ -82,6 +83,31 @@ const openToCheck = async () => fireEvent.click(await screen.findByRole("button"
 const link = () => screen.findByRole("link", { name: "장보기 상세 (충돌 사본) 열기" });
 
 describe("<DraftsProvider />", () => {
+  it("has a title still being typed on this device before the app quits", async () => {
+    let quit = async () => {};
+    vi.spyOn(await getPlatform(), "onQuit").mockImplementation((save) => {
+      quit = save;
+      return () => {};
+    });
+    function Title(): ReactElement {
+      const { rename } = useTaskEdits();
+      const task = { _id: "t1" as Id<"tasks">, title: "장보기", status: "todo" } as const;
+      return <GrowingText label="제목" text="장보기" className="" onSave={({ to }) => rename(task, to)} />;
+    }
+    render(
+      <PlatformProvider>
+        <DraftsProvider>
+          <Title />
+        </DraftsProvider>
+      </PlatformProvider>,
+    );
+    fireEvent.change(await screen.findByRole("textbox", { name: "제목" }), { target: { value: "장보기 목록" } });
+    expect(JSON.stringify(await storage.list("u1"))).not.toContain("장보기 목록");
+
+    await quit();
+    expect(JSON.stringify(await storage.list("u1"))).toContain("장보기 목록");
+  });
+
   it("announces the 충돌 사본 a 태스크's detail went into, with a way to it", async () => {
     open();
     fireEvent.click(await screen.findByRole("button", { name: "저장" }));
