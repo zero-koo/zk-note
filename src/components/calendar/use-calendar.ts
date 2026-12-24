@@ -18,7 +18,8 @@ export type CalendarDay = Day<MonthRange["dailyNotes"][number], MonthRange["task
 export function useSelectedDay(): [string, (date: string) => void] {
   const { d } = useSearch({ strict: false }) as { d?: unknown };
   const navigate = useNavigate();
-  const select = (date: string) => void navigate({ to: "/calendar", search: { d: date }, replace: true });
+  const select = (date: string) =>
+    void navigate({ to: "/calendar", search: { d: date }, replace: true, resetScroll: false });
   return [isDate(d) ? d : localDate(new Date()), select];
 }
 
