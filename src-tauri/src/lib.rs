@@ -121,6 +121,10 @@ pub fn run() {
             drafts::drafts_list,
             drafts::drafts_put,
             drafts::drafts_remove,
+            drafts::draft_files_ids,
+            drafts::draft_file_put,
+            drafts::draft_file_read,
+            drafts::draft_file_remove,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

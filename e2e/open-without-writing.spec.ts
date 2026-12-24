@@ -2,6 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { forgetKept, untilKept } from "./device-cache";
+import { store } from "./files";
 import { expect, test } from "./fixtures";
 import { ask, body, openNewNote, saveElsewhere } from "./notes";
 import { signIn } from "./sign-in";
@@ -22,11 +23,7 @@ const ENDINGS: Record<string, (page: Page, noteId: string) => Promise<object[]>>
     { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [paragraph("칸")] }] }] },
   ],
   첨부: async (page, noteId) => {
-    const file = { fileName: "메모.txt", mimeType: "text/plain", size: 2 };
-    const url = (await ask(page, "mutation", "attachments:generateUploadUrl", {})) as string;
-    const sent = await fetch(url, { method: "POST", headers: { "Content-Type": file.mimeType }, body: "메모" });
-    const { storageId } = (await sent.json()) as { storageId: string };
-    const attachmentId = await ask(page, "mutation", "attachments:create", { noteId, storageId, ...file });
+    const attachmentId = await store(page, { name: "메모.txt", type: "text/plain", body: Buffer.from("메모") }, noteId);
     return [{ type: "attachment", attrs: { attachmentId } }];
   },
 };

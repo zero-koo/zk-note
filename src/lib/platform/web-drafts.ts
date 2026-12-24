@@ -1,9 +1,14 @@
 /**
  * Drafts in IndexedDB (ADR-0015): one record per draft, keyed by 사용자 and
  * draft key, so two tabs writing different drafts do not overwrite each other.
+ *
+ * Files not uploaded yet are in a database of their own. A new store in this
+ * one would need a new version of it, which a tab still open on the old one
+ * holds up.
  */
 
-import type { DraftStorage } from "../drafts/storage";
+import { deviceDatabase, keysOf } from "../device-db";
+import type { DraftFiles, DraftStorage } from "../drafts/storage";
 
 const DB_NAME = "zk-note";
 const STORE = "drafts";
@@ -42,6 +47,30 @@ async function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => 
   });
 }
 
+const FILES = "files";
+
+function webDraftFiles(): DraftFiles {
+  const change = deviceDatabase("zk-note-uploads", { [FILES]: ["owner", "id"] });
+  return {
+    async ids(userId) {
+      const keys = await change((tx) => tx.objectStore(FILES).getAllKeys(keysOf(userId)), "readonly");
+      return (keys as [string, string][]).map(([, id]) => id);
+    },
+    async put(userId, id, file) {
+      await change((tx) => tx.objectStore(FILES).put({ owner: userId, id, blob: file }));
+    },
+    async read(userId, id) {
+      const row = await change<{ blob: Blob } | undefined>((tx) => tx.objectStore(FILES).get([userId, id]), "readonly");
+      return row?.blob;
+    },
+    async remove(userId, id) {
+      await change((tx) => {
+        tx.objectStore(FILES).delete([userId, id]);
+      });
+    },
+  };
+}
+
 export function createWebDraftStorage(): DraftStorage {
   return {
     async list(userId) {
@@ -55,5 +84,6 @@ export function createWebDraftStorage(): DraftStorage {
     async remove(userId, key) {
       await run("readwrite", (s) => s.delete([userId, key]));
     },
+    files: webDraftFiles(),
   };
 }

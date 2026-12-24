@@ -17,7 +17,7 @@
  *   - `@tauri-apps/plugin-process` → capability: `process:default`
  */
 
-import type { DraftStorage } from "../drafts/storage";
+import type { DraftFiles, DraftStorage } from "../drafts/storage";
 import { OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "./types";
 
 /** Must match `LOOPBACK_EVENT` in src-tauri/src/lib.rs. */
@@ -61,6 +61,27 @@ function tauriDraftStorage(): DraftStorage {
     list: (userId) => call<Array<[string, string]>>("drafts_list", { userId }),
     put: (userId, key, value) => call<void>("drafts_put", { userId, key, value }),
     remove: (userId, key) => call<void>("drafts_remove", { userId, key }),
+    files: tauriDraftFiles(call),
+  };
+}
+
+function tauriDraftFiles(call: <T>(command: string, args: Record<string, string>) => Promise<T>): DraftFiles {
+  return {
+    ids: (userId) => call<string[]>("draft_files_ids", { userId }),
+    async put(userId, id, file) {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const headers = { "user-id": userId, "file-id": id };
+      await invoke("draft_file_put", new Uint8Array(await file.arrayBuffer()), { headers });
+    },
+    read: (userId, id) =>
+      call<ArrayBuffer>("draft_file_read", { userId, id }).then(
+        (bytes) => new Blob([bytes]),
+        (error: unknown) => {
+          if (error === "missing") return undefined;
+          throw error;
+        },
+      ),
+    remove: (userId, id) => call<void>("draft_file_remove", { userId, id }),
   };
 }
 

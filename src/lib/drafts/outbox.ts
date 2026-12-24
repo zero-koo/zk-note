@@ -21,10 +21,15 @@
  * (names.ts). The pair is written down before the edit that made it is let go,
  * and every edit still here is given the real id. Whoever still has the local
  * one, a screen or an open editor, may go on using it here.
+ *
+ * The file of a new 첨부 is on this device before its edit is, and until that
+ * is let go. Files go up one at a time, beside the other edits rather than in
+ * line with them: only what shows the 첨부 waits for it.
  */
 
 import type { Id } from "../../../convex/_generated/dataModel";
 import type {
+  AttachmentMade,
   BodyResult,
   DetailResult,
   MoveResult,
@@ -39,7 +44,7 @@ import { isNoChange, type TaskChange } from "../../../convex/taskChange";
 import {
   baseAt,
   isMaking,
-  isOfNote,
+  isOfTask,
   isSameRun,
   mergedInto,
   mustFollow,
@@ -54,6 +59,7 @@ import {
   type DetailEdit,
   type Edit,
   type MoveEdit,
+  type NewAttachment,
   type NewDay,
   type NewEdit,
   type NewNote,
@@ -69,8 +75,9 @@ import {
   type ValueEdit,
   type Without,
 } from "./edits";
+import { mimeTypeOf } from "../upload-file";
 import { claimLists, LEGACY } from "./lists";
-import { nameOf, newLocalId, type Names } from "./names";
+import { isLocalId, nameOf, newLocalId, type Names } from "./names";
 import { digest, isAnswered, MADE_PREFIX, parseEdit, parseLegacyDraft, parseMade, storedEdit, storedMade } from "./stored";
 import type { Unsent } from "./overlay";
 import type { DraftStorage } from "./storage";
@@ -89,6 +96,11 @@ export interface SendEdit {
   /** Asked twice it answers with the same 노트, so it needs no key. */
   newDay(edit: NewDay): Promise<Id<"notes">>;
   newTask(edit: NewTask & { key: string }): Promise<TaskMade>;
+  /** Uploads a file, for `newAttachment` to make an 첨부 of. */
+  upload(file: Blob): Promise<Id<"_storage">>;
+  newAttachment(edit: NewAttachment & { key: string; storageId: Id<"_storage"> }): Promise<AttachmentMade>;
+  /** Handed the file of an 첨부 just made, which is let go of here. */
+  onUploaded(attachmentId: Id<"attachments">, file: Blob): void;
   move(edit: MoveEdit & { key: string }): Promise<MoveResult>;
   trash(edit: TrashEdit & { key: string }): Promise<TrashResult>;
   /** Tell of a 충돌 사본 no open editor has told of. */
@@ -141,6 +153,10 @@ export interface Outbox {
   /** One made here for the same day and not yet answered for is given again. */
   makeDay(date: string): Id<"notes">;
   makeTask(task: NewTaskValues): Id<"tasks">;
+  /** Rejects when this device cannot keep the file. */
+  makeAttachment(noteId: Id<"notes">, file: File): Promise<Id<"attachments">>;
+  /** The file of an 첨부 made here, by its local id, until the server has it. */
+  file(attachmentId: string): Promise<Blob | undefined>;
   moveNote(noteId: Id<"notes">, title: string, from: Place, to: Place): void;
   /** To the 휴지통, or (`to` is false) back from it. */
   trashNote(note: TrashedNote, to: boolean): void;
@@ -150,7 +166,7 @@ export interface Outbox {
   /** For overlay.ts to lay over the results of the queries. The same object until something in it changes. */
   unsent(): Unsent;
   /** The real ids of what the server has made since the app opened. The same map until it makes one. */
-  landed(): ReadonlyMap<string, "notes" | "tasks">;
+  landed(): ReadonlyMap<string, Landed>;
   /** Send what waits for typing to pause now, of every 노트 when none is given. */
   flush(noteId?: Id<"notes">): void;
   status(noteId: Id<"notes">): SaveStatus;
@@ -175,8 +191,10 @@ export interface Outbox {
   hasUnsent(): boolean;
   /** How many texts and values those are of. */
   count(): number;
-  /** How much room they take on this device, in bytes. */
+  /** How much room they take on this device, in bytes, without the files. */
   size(): number;
+  /** How much room the files not uploaded yet take. */
+  filesSize(): number;
   /** Whether an edit is on its way, not one waiting for the 사용자. */
   isSending(): boolean;
   /** Whether closing the app now would lose an edit. */
@@ -190,6 +208,9 @@ export interface Outbox {
   /** Let go of the lists held. */
   close(): void;
 }
+
+/** The table of what was made. */
+type Landed = "notes" | "tasks" | "attachments";
 
 export const SEND_DELAY_MS = 500;
 /** The waits before each retry of an edit the server failed on. */
@@ -212,18 +233,21 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   const forgetting = new Map<string, ReturnType<typeof setTimeout>>();
   /** What is on disk in place of an edit let go, by its key. */
   const replacedBy = new Map<string, string>();
+  /** The 첨부 whose file goes with an edit, by its key. */
+  const fileOf = new Map<string, string>();
   const sizes = new Map<string, number>();
   const listeners = new Set<() => void>();
   const watchers = new Map<string, Set<BodyWatcher>>();
   const closing = new AbortController();
   let send: SendEdit | null = null;
-  let sending: Entry | null = null;
+  /** At most one file and one other edit. */
+  const sending = new Set<Entry>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastSeq = 0;
   let details: ReadonlyMap<string, DetailEdit> = new Map();
   let issues: readonly Issue[] = [];
   let names: Names = new Map();
-  let landed: ReadonlyMap<string, "notes" | "tasks"> = new Map();
+  let landed: ReadonlyMap<string, Landed> = new Map();
   /** The 태스크 among them, which the 노트 that shows them may still be on its way without. */
   const landedTasks: NewTask[] = [];
   let unsent: Unsent = {
@@ -278,6 +302,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     forgetting.delete(key);
     const stored = storedEdit({ key, seq, list, edit, trouble: isAnswered(trouble) ? trouble : null });
     sizes.set(key, docBytes(stored));
+    if (edit.kind === "newAttachment" && isLocalId(edit.attachmentId)) fileOf.set(key, edit.attachmentId);
     writer.write(EDIT_PREFIX + key, stored);
   };
   const remove = (entry: Entry) => {
@@ -312,7 +337,15 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     forgetting.delete(key);
     replacedBy.delete(key);
     writer.write(EDIT_PREFIX + key, null);
+    const attachmentId = fileOf.get(key);
+    fileOf.delete(key);
+    if (attachmentId !== undefined) forgetFile(attachmentId);
   };
+  /** One left behind is swept up when the app opens again. */
+  const forgetFile = (attachmentId: string) =>
+    void storage.files.remove(userId, attachmentId).catch((error: unknown) => {
+      console.error("올린 첨부의 파일을 이 기기에서 지우지 못했습니다:", error);
+    });
   /** `next` holds all that `entry` did, and goes in its place. */
   const replace = (entry: Entry, next: Entry) => {
     replacedBy.set(entry.key, EDIT_PREFIX + next.key);
@@ -369,31 +402,37 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
 
   function pump(): void {
     clearTimeout(timer);
-    if (send === null || sending !== null || isStopped) return;
+    if (send === null || isStopped) return;
+    const busy = new Set([...sending].map(lineOf));
     const waiting = entries.filter(
       (entry) =>
         entry.trouble === null &&
+        !busy.has(lineOf(entry)) &&
         !isHeld(entry.edit) &&
         !entries.some((other) => other.seq < entry.seq && other.trouble === null && mustFollow(entry.edit, other.edit)),
     );
     const next = waiting.find((entry) => entry.due <= Date.now());
-    if (next) void sendOne(send, next);
-    else if (waiting.length > 0) {
+    if (next) {
+      void sendOne(send, next);
+      pump();
+    } else if (waiting.length > 0) {
       timer = setTimeout(pump, Math.min(...waiting.map((entry) => entry.due)) - Date.now());
     }
   }
 
   async function sendOne(send: SendEdit, entry: Entry): Promise<void> {
     if (pointsAt(entry.edit).length > 0) {
-      sending = entry;
+      sending.add(entry);
       const isElsewhere = await isMadeElsewhere(entry).catch(() => true);
-      sending = null;
+      sending.delete(entry);
       if (isStopped) return;
       if (!entries.includes(entry)) return pump();
       if (isElsewhere) {
         entry.due = Date.now() + ELSEWHERE_MS;
         return pump();
       }
+      // Written meanwhile, it may point at what is still to be made.
+      if (isHeld(entry.edit)) return pump();
       // What still has a local id by now stands for something given up.
       renameAll(nameOrSelf);
       entry.edit = renamed(entry.edit, () => null);
@@ -403,7 +442,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       refuse(entry, { kind: "tooLarge" });
       return pump();
     }
-    sending = entry;
+    sending.add(entry);
     entry.isSent = true;
     tell();
     try {
@@ -411,16 +450,19 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       if (!isStopped) answered();
     } catch (error) {
       if (isStopped) return;
+      if (error instanceof FileLostError) return refuse(entry, { kind: "fileLost" });
       console.error("편집을 보내지 못했습니다:", error);
       const wait = RETRY_MS[entry.failures++];
       entry.due = Date.now() + (wait ?? 0);
       if (wait === undefined) refuse(entry, { kind: "failed" });
       else if (!entry.isFound) yieldToFollower(entry);
     } finally {
-      sending = null;
+      sending.delete(entry);
+      if (!isStopped) {
+        tell();
+        pump();
+      }
     }
-    tell();
-    pump();
   }
 
   /** Whether another tab has yet to make what `entry` points at. What one has made since is known by its real id after this. */
@@ -466,6 +508,24 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         const { taskId, without } = await send.newTask({ key, ...edit });
         return () => madeAnswered(entry, edit, taskId, without);
       }
+      case "newAttachment": {
+        const file = await fileFor(edit);
+        let { storageId } = edit;
+        if (storageId === null) {
+          if (!file) throw new FileLostError();
+          storageId = await send.upload(file);
+          // Written down, so that it is not uploaded again should the answer be lost.
+          if (!isStopped && entries.includes(entry)) {
+            entry.edit = { ...(entry.edit as NewAttachment), storageId };
+            keep(entry);
+          }
+        }
+        const { attachmentId } = await send.newAttachment({ key, ...edit, storageId });
+        return () => {
+          if (file) send.onUploaded(attachmentId, file);
+          madeAnswered(entry, edit, attachmentId, []);
+        };
+      }
       case "move": {
         const result = await send.move({ key, ...edit });
         return () => moveAnswered(entry, result);
@@ -487,8 +547,9 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     const stored = MADE_PREFIX + localId;
     writer.write(stored, storedMade({ localId, realId, at: Date.now() }));
     names = new Map(names).set(localId, realId);
-    const made = { ...renamed(edit, nameOrSelf), [isOfNote(edit) ? "noteId" : "taskId"]: realId } as NewEdit;
-    landed = new Map(landed).set(realId, made.kind === "newTask" ? "tasks" : "notes");
+    const { id, table } = MAKES[edit.kind];
+    const made = { ...renamed(edit, nameOrSelf), [id]: realId } as NewEdit;
+    landed = new Map(landed).set(realId, table);
     if (made.kind === "newTask") landedTasks.push(made);
     renameAll(nameOrSelf);
     const watching = watchers.get(localId);
@@ -559,7 +620,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   /** The 태스크 has the edit. The 사용자 is told, once for each 태스크, when that was in a 휴지통 they had not seen it in. */
   function tookEffect(entry: Entry, { taskId, seen }: ValueEdit | DetailEdit, isInTrash: boolean): void {
     const isTold = entries.some(
-      ({ edit, trouble }) => trouble?.kind === "inTrash" && !isOfNote(edit) && edit.taskId === taskId,
+      ({ edit, trouble }) => trouble?.kind === "inTrash" && isOfTask(edit) && edit.taskId === taskId,
     );
     if (!isInTrash || seen.isInTrash || isTold || follower(entry)) return remove(entry);
     settled(entry, { kind: "inTrash" });
@@ -624,6 +685,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
           writer.write(storedKey, null);
           continue;
         }
+        if (edit.kind === "newAttachment") fileOf.set(key, edit.attachmentId);
         entries.push({ key, seq, list, edit, trouble, isSent: true, isFound: true, failures: 0, due: 0 });
         sizes.set(key, docBytes(value));
         lastSeq = Math.max(lastSeq, seq);
@@ -658,12 +720,28 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       .catch((error: unknown) => console.error("지난 임시 저장을 옮기지 못했습니다:", error));
   };
 
+  const fileFor = async ({ attachmentId, mimeType }: NewAttachment): Promise<Blob | undefined> => {
+    const file = await storage.files.read(userId, attachmentId);
+    return file && new Blob([file], { type: mimeType });
+  };
+
+  /** Deletes the files no edit of any tab is of: the app closed between keeping or letting go of one and the other. */
+  const sweepFiles = () =>
+    navigator.locks.request(fileLock(userId), { ifAvailable: true }, async (lock) => {
+      const ids = lock ? await storage.files.ids(userId) : [];
+      if (ids.length === 0) return;
+      const kept = (await storage.list(userId)).map(([, value]) => value);
+      const lost = ids.filter((id) => !kept.some((value) => value.includes(id) && parseMade(value) === null));
+      for (const id of lost) await storage.files.remove(userId, id);
+    });
+
   const found = new Set([LEGACY]);
   for (const [, value] of await storage.list(userId)) {
     const stored = parseEdit(value);
     if (stored) found.add(stored.list);
   }
   await claimLists({ userId, own: list, found, signal: closing.signal }, adopt);
+  sweepFiles().catch((error: unknown) => console.error("남은 첨부 파일을 지우지 못했습니다:", error));
 
   function changeText(shown: BodyEdit | DetailEdit): void {
     // An editor open since before the server's answer writes local ids still.
@@ -702,6 +780,12 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   function giveUp(edit: NewEdit): void {
     const id = subjectOf(edit);
     for (const entry of entries.filter((other) => subjectOf(other.edit) === id)) cancel(entry);
+    // The files put into it go too, unless something else shows them.
+    for (const entry of [...entries]) {
+      if (entry.edit.kind !== "newAttachment" || entry.edit.noteId !== id) continue;
+      const { attachmentId } = entry.edit;
+      if (!entries.some((other) => pointsAt(other.edit).includes(attachmentId))) cancel(entry);
+    }
     renameAll((localId) => (localId === id ? null : localId));
   }
 
@@ -718,6 +802,20 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       return noteId;
     },
     makeTask: (task) => make({ kind: "newTask", taskId: newLocalId(), task, at: Date.now() }) as Id<"tasks">,
+    async makeAttachment(noteId, file) {
+      const attachmentId = newLocalId<"attachments">();
+      await navigator.locks.request(fileLock(userId), { mode: "shared" }, async () => {
+        await storage.files.put(userId, attachmentId, file);
+        const about = { fileName: file.name, mimeType: mimeTypeOf(file), size: file.size, storageId: null, at: Date.now() };
+        make({ kind: "newAttachment", attachmentId, noteId, ...about });
+        await writer.idle();
+      });
+      return attachmentId;
+    },
+    file: async (attachmentId) => {
+      const edit = entries.find((entry) => subjectOf(entry.edit) === attachmentId)?.edit;
+      return edit?.kind === "newAttachment" ? await fileFor(edit) : undefined;
+    },
     moveNote(noteId, title, from, to) {
       if (from?.id !== to?.id) changeOnto({ kind: "move", noteId: idOf(noteId), title, from, to });
     },
@@ -798,7 +896,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       if (own.length === 0) return "saved";
       if (own.some(({ trouble }) => trouble?.kind === "tooLarge")) return "tooLarge";
       if (own.some(({ trouble, failures }) => trouble !== null || failures > 0)) return "error";
-      return own.some((entry) => entry === sending) ? "saving" : "pending";
+      return own.some((entry) => sending.has(entry)) ? "saving" : "pending";
     },
     body: (noteId) => last(`body ${idOf(noteId)}`)?.edit as BodyEdit | undefined,
     isBodyOnItsWay: (noteId) =>
@@ -855,6 +953,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     hasUnsent: () => entries.some(isUnsent),
     count: () => new Set(entries.filter(isUnsent).map(({ edit }) => slotOf(edit))).size,
     size: () => [...sizes.values()].reduce((total, size) => total + size, 0),
+    filesSize: () => entries.reduce((total, { edit }) => total + (edit.kind === "newAttachment" ? edit.size : 0), 0),
     isSending: () => entries.some(({ trouble }) => trouble === null),
     isAtRisk: () => entries.some(isUnsent) && (!writer.isIdle() || writer.hasFailed()),
     hasFailedToKeep: writer.hasFailed,
@@ -885,9 +984,24 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   };
 }
 
-/** Whether `edit` makes the 노트 or changes what it says. */
+/** Whether `edit` makes the 노트 or changes what it says or shows. */
 const isOf = (noteId: Id<"notes">, edit: Edit) =>
-  isOfNote(edit) && edit.noteId === noteId && edit.kind !== "move" && edit.kind !== "noteTrash";
+  "noteId" in edit && edit.noteId === noteId && edit.kind !== "move" && edit.kind !== "noteTrash";
+
+const MAKES = {
+  newNote: { id: "noteId", table: "notes" },
+  newDay: { id: "noteId", table: "notes" },
+  newTask: { id: "taskId", table: "tasks" },
+  newAttachment: { id: "attachmentId", table: "attachments" },
+} as const satisfies Record<NewEdit["kind"], { id: string; table: Landed }>;
+
+/** Files are slow to send, so they go beside the rest. */
+const lineOf = ({ edit }: Entry) => (edit.kind === "newAttachment" ? "files" : "edits");
+
+class FileLostError extends Error {}
+
+/** Shared by the tabs keeping a file, whose edit is not on disk yet. */
+const fileLock = (userId: string) => `zk-note.files.${userId}`;
 
 const isSameMap = <T>(a: ReadonlyMap<string, T>, b: ReadonlyMap<string, T>) =>
   a.size === b.size && [...a].every(([id, value]) => b.get(id) === value);

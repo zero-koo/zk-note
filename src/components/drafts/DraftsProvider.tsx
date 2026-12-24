@@ -29,9 +29,11 @@ import type { DetailEdit } from "~/lib/drafts/edits";
 import type { CopyReason, Outbox, SendEdit } from "~/lib/drafts/outbox";
 import { overlayOf } from "~/lib/drafts/overlay";
 import { refusingDraftStorage } from "~/lib/drafts/storage";
+import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files";
 import { useConnection } from "~/lib/connection";
 import { OverlayContext, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
 import { keepStorage } from "~/lib/keep-storage";
+import { uploadFile } from "~/lib/upload-file";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { BootLoading } from "../layout/loading";
 
@@ -74,6 +76,9 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const moveNote = useMutation(api.notes.applyMove);
   const trashNote = useMutation(api.notes.applyTrash);
   const trashTask = useMutation(api.taskEdits.applyTrash);
+  const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
+  const createAttachment = useMutation(api.attachments.applyCreate);
+  const files = useAttachmentFiles();
   return {
     body: ({ key, noteId, title, base, doc }) =>
       applyBody({ key, noteId, title, baseVersion: base.version, saveKey: base.saveKey, doc }),
@@ -85,6 +90,10 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
     newDay: ({ date }) => openDay({ date, leaveInTrash: true }),
     newTask: ({ key, task: { linkedDate: _, project, parent, ...task } }) =>
       createTask({ key, ...task, projectId: project?.id, parentId: parent?.id }),
+    upload: async (file) => uploadFile(await generateUploadUrl(), file),
+    newAttachment: ({ key, noteId, storageId, fileName, mimeType, size }) =>
+      createAttachment({ key, noteId, storageId, fileName, mimeType, size }),
+    onUploaded: files.keep,
     move: ({ key, noteId, from, to }) => moveNote({ key, noteId, from: from?.id ?? null, to: to?.id ?? null }),
     trash: (edit) =>
       edit.kind === "noteTrash"
@@ -155,22 +164,34 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
   );
 }
 
-/** Lays the unsent edits over every query read inside. */
+/** What the screens ask of something made here. */
+const LANDED: Record<"notes" | "tasks" | "attachments", (id: string) => [FunctionReference<"query">, object][]> = {
+  notes: (id) => [
+    [api.notes.get, { noteId: id, withTrashed: true }],
+    [api.notes.getBody, { noteId: id }],
+  ],
+  tasks: (id) => [[api.tasks.get, { taskId: id }]],
+  attachments: (id) => [[api.attachments.get, { attachmentId: id }]],
+};
+
+/** Lays the unsent edits over every query read inside, and the files not uploaded yet over those kept. */
 export function WithUnsentEdits({ children }: { children: ReactNode }): ReactElement {
+  const { outbox } = useDrafts();
   const unsent = useOutbox((outbox) => outbox.unsent());
+  const seen = useAttachmentFiles();
+  const files = useMemo(() => withUnsentFiles(seen, outbox), [seen, outbox]);
   const overlay = useMemo(() => overlayOf(unsent), [unsent]);
   // To open again without the server, like all that was once on screen.
   useWarmed(
     [...useOutbox((outbox) => outbox.landed())].flatMap(([id, table]): [FunctionReference<"query">, object][] =>
-      table === "tasks"
-        ? [[api.tasks.get, { taskId: id }]]
-        : [
-            [api.notes.get, { noteId: id, withTrashed: true }],
-            [api.notes.getBody, { noteId: id }],
-          ],
+      LANDED[table](id),
     ),
   );
-  return <OverlayContext value={overlay}>{children}</OverlayContext>;
+  return (
+    <OverlayContext value={overlay}>
+      <AttachmentFilesContext value={files}>{children}</AttachmentFilesContext>
+    </OverlayContext>
+  );
 }
 
 /** What the 사용자 should know of edits the server does not have, wherever they are in the app. */
@@ -179,6 +200,9 @@ function UnsentNotice(): ReactElement {
   const { isOffline } = useConnection();
   const count = useOutbox((outbox) => outbox.count());
   useLeaveRoom(useOutbox((outbox) => outbox.size()));
+  const files = useAttachmentFiles();
+  const filesSize = useOutbox((outbox) => outbox.filesSize());
+  useEffect(() => files.leaveRoom(filesSize), [files, filesSize]);
   // What was opened comes back from the server. This would not.
   const isOnlyHere = isOffline && count > 0;
   useEffect(() => {

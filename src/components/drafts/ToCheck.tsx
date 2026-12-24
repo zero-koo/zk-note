@@ -13,7 +13,7 @@ import { docText, parseDetail, parseDoc, type DocNode } from "../../../convex/no
 import type { TaskChange } from "../../../convex/taskChange";
 import type { Status } from "../../../convex/taskStatus";
 import { useQuery } from "~/lib/query-cache";
-import { isMaking, isOfNote, type Edit, type Place, type Trouble, type Without } from "~/lib/drafts/edits";
+import { isMaking, isOfNote, isOfTask, type Edit, type Place, type Trouble, type Without } from "~/lib/drafts/edits";
 import type { Issue } from "~/lib/drafts/outbox";
 import type { KeptValue } from "~/lib/drafts/task-change";
 import { NoticeLine } from "../layout/ConnectionNotice";
@@ -131,7 +131,7 @@ function IssueItem({ issue: { key, edit, trouble }, title }: { issue: Issue; tit
       <div className="flex flex-wrap gap-[8px]">
         {isDone ? (
           <>
-            {trouble.kind === "inTrash" && !isOfNote(edit) ? <Restore taskId={edit.taskId} onRestored={drop} /> : null}
+            {trouble.kind === "inTrash" && isOfTask(edit) ? <Restore taskId={edit.taskId} onRestored={drop} /> : null}
             <button type="button" className={BUTTON} onClick={drop}>
               닫기
             </button>
@@ -162,7 +162,7 @@ function reason(edit: Edit, trouble: Trouble): string {
   }
   // Giving it up gives up what was written in it too.
   if (trouble.kind === "failed" && isMaking(edit)) {
-    return `${REASON.failed} 버리면 여기에 쓴 내용도 함께 버립니다.`;
+    return `${REASON.failed} 버리면 ${edit.kind === "newAttachment" ? "이 파일도" : "여기에 쓴 내용도"} 함께 버립니다.`;
   }
   return REASON[trouble.kind];
 }
@@ -178,18 +178,24 @@ const REASON: Record<Exclude<Trouble["kind"], "madeWithout">, string> = {
   taskGone: "태스크가 다른 곳에서 완전히 지워져 저장하지 못했습니다.",
   inTrash: "고친 내용은 저장했지만, 태스크는 다른 곳에서 휴지통으로 옮겨졌습니다.",
   tooLarge: "너무 커서 저장하지 못했습니다. 이 기기에는 남아 있습니다. 내용을 줄이면 다시 저장합니다.",
+  fileLost: "올릴 파일을 이 기기에서 찾을 수 없습니다. 이 항목을 버리고 파일을 다시 넣어 주세요.",
   failed: "저장하지 못했습니다. 이 기기에는 남아 있습니다. 다시 고치거나 앱을 다시 켜면 다시 보냅니다.",
 };
 
 const TARGET_LINK = `touch-target rounded-sm hover:underline ${FOCUS_RING}`;
 
 function TargetLink({ edit, children }: { edit: Edit; children: ReactNode }): ReactElement {
-  return isOfNote(edit) ? (
+  if (isOfTask(edit)) {
+    return (
+      <Link to="/tasks/$taskId" params={{ taskId: edit.taskId }} className={TARGET_LINK}>
+        {children}
+      </Link>
+    );
+  }
+  // Where an 첨부 was put into is given up.
+  if (edit.noteId === null) return <>{children}</>;
+  return (
     <Link to="/notes/$noteId" params={{ noteId: edit.noteId }} className={TARGET_LINK}>
-      {children}
-    </Link>
-  ) : (
-    <Link to="/tasks/$taskId" params={{ taskId: edit.taskId }} className={TARGET_LINK}>
       {children}
     </Link>
   );
@@ -199,12 +205,13 @@ function targetTitle({ edit, trouble }: Issue, taskTitles: ReadonlyMap<string, s
   if (edit.kind === "title") return trouble.kind === "titleKept" ? trouble.title : (edit.from ?? edit.to);
   if (edit.kind === "newDay") return edit.date;
   if (edit.kind === "noteTrash") return edit.note.title;
+  if (edit.kind === "newAttachment") return edit.fileName;
   if (isOfNote(edit)) return edit.title;
   return taskTitles.get(edit.taskId) ?? ("seen" in edit ? edit.seen : edit.task).title;
 }
 
 /** Whether what the 사용자 made it is words they may want to keep. */
-const isText = ({ kind }: Edit) => kind !== "move" && kind !== "noteTrash" && kind !== "taskTrash" && kind !== "newDay";
+const isText = ({ kind }: Edit) => !["move", "noteTrash", "taskTrash", "newDay", "newAttachment"].includes(kind);
 
 const placeName = (place: Place) => place?.name ?? "최상위";
 
@@ -223,6 +230,8 @@ function describe(edit: Edit): { subject: string; mine: string } {
       return { subject: "새 데일리 노트", mine: edit.date };
     case "newTask":
       return { subject: "새 태스크", mine: edit.task.title };
+    case "newAttachment":
+      return { subject: "새 첨부", mine: edit.fileName };
     case "move":
       return { subject: "노트의 폴더", mine: placeName(edit.to) };
     case "noteTrash":

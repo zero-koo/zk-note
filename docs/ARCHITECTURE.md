@@ -645,14 +645,16 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 무엇 | 어디에 | 상한 |
 |---|---|---|
 | 못 보낸 편집 (`src/lib/drafts/`) | 데스크탑: 앱 데이터 디렉터리의 파일. 웹: IndexedDB `zk-note` (ADR-0015) | 지우지 않는다. 쿼리 결과의 50MB 에 함께 센다 |
+| 올리지 못한 첨부 파일 (`DraftStorage.files`) | 데스크탑: 같은 디렉터리의 `.bin` 파일. 웹: IndexedDB `zk-note-uploads` | 하나 20MB. 지우지 않는다. 첨부의 500MB 에 함께 센다 |
 | 쿼리 결과 (`src/lib/device-cache.ts`) | IndexedDB `zk-note-cache` | 50MB, 오래 안 본 것부터 지운다 |
-| 본 이미지와 연 파일 (`src/lib/attachment-files.ts`) | IndexedDB `zk-note-files` | 500MB |
+| 본 이미지, 연 파일, 여기서 올린 파일 (`src/lib/attachment-files.ts`) | IndexedDB `zk-note-files` | 500MB |
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
 
 - **메모리 캐시**: `~/lib/query-cache` 의 `useQuery` 가 화면을 떠난 뒤에도 구독을 5분(최대 200개) 남긴다. 캐시하지 않는 쿼리는 `useUncachedQuery` 로 읽고 이유를 억제 주석에 적는다. 로그아웃하면 모두 끊는다(ADR-0025).
-- **outbox 에 담는 것**: 노트의 본문과 제목(`notes.applyBody`·`applyTitle`), 태스크의 제목·상태·기한·완료 조건(`taskEdits.apply`)과 상세(`applyDetail`), 새 노트·데일리 노트·태스크(`notes.applyCreate`, `dailyNotes.open`, `taskEdits.applyCreate`), 폴더 이동(`notes.applyMove`), 휴지통과 복원(`notes.applyTrash`, `taskEdits.applyTrash`). 연결돼 있을 때도 이 길로 간다.
+- **outbox 에 담는 것**: 노트의 본문과 제목(`notes.applyBody`·`applyTitle`), 태스크의 제목·상태·기한·완료 조건(`taskEdits.apply`)과 상세(`applyDetail`), 새 노트·데일리 노트·태스크(`notes.applyCreate`, `dailyNotes.open`, `taskEdits.applyCreate`), 새 첨부(`attachments.applyCreate`), 폴더 이동(`notes.applyMove`), 휴지통과 복원(`notes.applyTrash`, `taskEdits.applyTrash`). 연결돼 있을 때도 이 길로 간다.
 - **기기 id**: 새로 만든 것은 서버가 id 를 줄 때까지 `local-<uuid>` 를 쓴다(`src/lib/drafts/names.ts`). 그 id 를 가리키는 편집은 만드는 편집 뒤에 진짜 id 로 바꾸어 보낸다. 쿼리는 두 id 를 모두 받고, 화면은 다시 그려지지 않는다.
-- **담지 않는 것**: 첨부 올리기(zk-note#20 에서 만든다), 폴더와 프로젝트 관리, 태스크의 프로젝트·종류·상위·선행 작업·링크·댓글. 연결 없이 켠 화면에서는 막고 이유를 보인다.
+- **첨부**: 파일은 다른 편집과 나란히 하나씩 올라가고, 그 첨부를 보이는 글만 기다린다. 그동안 화면은 기기의 파일을 보인다(`withUnsentFiles`).
+- **담지 않는 것**: 20MB 를 넘는 첨부, 폴더와 프로젝트 관리, 태스크의 프로젝트·종류·상위·선행 작업·링크·댓글. 연결 없이 켠 화면에서는 막고 이유를 보인다.
 
 ### 9.2 데스크탑과 웹의 차이
 

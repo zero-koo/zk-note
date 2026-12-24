@@ -231,6 +231,7 @@ async function openDrafts(storage = memoryDraftStorage()) {
         : { status: "saved", isInTrash: false };
     },
     newDay: async ({ date }) => openDaily({ date }),
+    newAttachment: async (edit) => ({ status: "made", attachmentId: await createAttachment(edit) }),
     newTask: async ({ task: { linkedDate: _, ...task } }) => ({
       status: "made",
       taskId: await createTask(task),
@@ -264,7 +265,7 @@ let restoreNote: Mock;
 let openDaily: Mock<(args: { date: string }) => Promise<any>>;
 let openNote: Mock<(noteId: Id<"notes">) => void>;
 let generateUploadUrl: ReturnType<typeof vi.fn>;
-let createAttachment: ReturnType<typeof vi.fn>;
+let createAttachment: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<any>>>;
 
 interface Backend {
   /** The 태스크 `tasks.lookup` has yet to answer about: asked for any, it says nothing. */
@@ -2972,9 +2973,44 @@ describe("첨부 (issue #10)", () => {
     await vi.waitFor(() => expect(savedAttachmentIds()).toEqual(["pdf1"]));
   });
 
-  it("uploads a pasted image and saves the body holding the new 첨부's id, not a URL", async () => {
+  it("shows a pasted image at once from this device, and saves the body with its real id, not a URL", async () => {
+    let answer = (_id: string) => {};
+    createAttachment.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    serve(note("<p></p>"), { attachments: { "att-new": IMAGE_FILE } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+
+    const files = new DataTransfer();
+    files.items.add(new File(["png"], "image.png", { type: "image/png" }));
+    fireEvent.paste(root, { clipboardData: files });
+
+    const image = (await screen.findByAltText("image.png")) as HTMLImageElement;
+    expect(image.src).toMatch(/^blob:/);
+    await vi.waitFor(() =>
+      expect(createAttachment).toHaveBeenCalledWith(
+        expect.objectContaining({
+          noteId: NOTE_ID,
+          storageId: "file1",
+          fileName: "image.png",
+          mimeType: "image/png",
+          size: 3,
+        }),
+      ),
+    );
+    expect(saveBody).not.toHaveBeenCalled();
+    answer("att-new");
+    await vi.waitFor(() => expect(savedAttachmentIds()).toEqual(["att-new"]));
+    expect(saveBody.mock.calls.at(-1)?.[0].doc).not.toMatch(/https?:|local-/);
+    // The very same picture.
+    expect(screen.getByAltText("스크린샷.png")).toBe(image);
+  });
+
+  it("sends a file this device cannot keep straight to the server", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ storageId: "st1" })));
     vi.stubGlobal("fetch", fetchMock);
+    const storage = memoryDraftStorage();
+    storage.files.put = () => Promise.reject(new Error("full"));
+    await openDrafts(storage);
     serve(note("<p></p>"), { attachments: { "att-new": IMAGE_FILE } });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const root = await screen.findByLabelText("노트 본문");
@@ -2996,12 +3032,14 @@ describe("첨부 (issue #10)", () => {
       size: 3,
     });
     await vi.waitFor(() => expect(savedAttachmentIds()).toEqual(["att-new"]));
-    expect(saveBody.mock.calls.at(-1)?.[0].doc).not.toMatch(/https?:/);
     vi.unstubAllGlobals();
   });
 
   it("says which file could not be uploaded", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 500 })));
+    const storage = memoryDraftStorage();
+    storage.files.put = () => Promise.reject(new Error("full"));
+    await openDrafts(storage);
     serve(note("<p></p>"));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const root = await screen.findByLabelText("노트 본문");

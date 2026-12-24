@@ -43,6 +43,9 @@ export function memoryFileStorage(): FileStorage & { files: (FileEntry & { blob:
       storage.files = without(entry.owner, makeRoom(storage.files));
       storage.files.push({ ...entry, blob });
     },
+    async trim(owner: string, choose: (entries: FileEntry[]) => string[]) {
+      storage.files = without(owner, choose(storage.files));
+    },
     async remove(owner: string, id: string) {
       storage.files = without(owner, [id]);
     },

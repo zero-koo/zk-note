@@ -10,8 +10,9 @@ import { AttachmentView } from "../AttachmentView";
 const now = { isOffline: false, answer: null as unknown, isFromDevice: false };
 vi.mock("~/lib/connection", () => ({
   useConnection: () => ({ isConfirmed: true, isOffline: now.isOffline }),
-  useEditLock: () => ({}),
+  useOutboxLock: () => ({}),
 }));
+vi.mock("../../drafts/new-ids", () => ({ useNewIds: () => ({ keyOf: (id: string) => id }) }));
 vi.mock("~/lib/query-cache", () => ({
   useQueryResult: () => ({ value: now.answer, isFromDevice: now.isFromDevice }),
 }));

@@ -190,9 +190,15 @@ describe("what the server has not made yet", () => {
   it.each([
     ["태스크", list(ref(LOCAL))],
     ["linked 노트", p(link("새 노트", LOCAL))],
+    ["첨부", file(LOCAL)],
   ])("does not ask the server for a %s, nor write a hole for it", async (_, content) => {
     const doc: DocNode = { type: "doc", content: [content] };
     await expect(exportNote(server({}), { title: "회의", doc })).rejects.toThrow(NotMadeError);
+  });
+
+  it("names an 첨부 not uploaded yet, which has no address", async () => {
+    const backend = { files: { a: { fileName: "사진.png", mimeType: "image/png", size: 1, url: "" } } };
+    expect(await markdown([file("a")], backend as never)).toBe("사진.png (아직 올리지 않은 첨부)\n");
   });
 
   it("does not ask the server for the 노트 itself", async () => {

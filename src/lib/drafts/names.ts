@@ -1,7 +1,7 @@
 /**
  * The ids of what was made on this device before the server gave it one
- * (ADR-0026). A 노트 or 태스크 goes by a local id from the moment it is made:
- * in the URL, on the checkbox, in every edit that points at it. Once the server
+ * (ADR-0026). A 노트, 태스크 or 첨부 goes by a local id from the moment it is made:
+ * in the URL, on the checkbox, in the block, in every edit that points at it. Once the server
  * has made it, its real id takes the place of that one everywhere.
  *
  * No local id may reach the server. An edit holding one waits for the edit
@@ -14,7 +14,8 @@ const PREFIX = "local-";
 const LOCAL_ID = /local-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 const QUOTED = new RegExp(`"(${LOCAL_ID.source})"`, "g");
 
-export const newLocalId = <Table extends "notes" | "tasks">(): Id<Table> => `${PREFIX}${crypto.randomUUID()}` as Id<Table>;
+export const newLocalId = <Table extends "notes" | "tasks" | "attachments">(): Id<Table> =>
+  `${PREFIX}${crypto.randomUUID()}` as Id<Table>;
 
 export const isLocalId = (id: string): boolean => id.startsWith(PREFIX);
 

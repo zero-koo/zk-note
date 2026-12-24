@@ -3,11 +3,11 @@
  * The file's URL is looked up each time the block is shown, so nothing in a
  * stored body goes stale when a storage URL changes (ADR-0014).
  *
- * A file pasted or dropped into the editor is uploaded first. Until the
- * upload lands, a placeholder stands where it will go; it is a decoration,
+ * A file pasted or dropped into the editor gets its id first, from this
+ * device or, if it is too large to keep there, by being uploaded. Until then, a placeholder stands where it will go; it is a decoration,
  * not part of the document, so a body saved meanwhile holds nothing of it.
  * Edits made meanwhile move the placeholder along with the text around it.
- * An upload that lands with nowhere to go is left alone: no body shows it,
+ * An 첨부 that comes back with nowhere to go is left alone: no body shows it,
  * so it is purged like any 첨부 no body shows (ADR-0019).
  */
 
@@ -25,10 +25,10 @@ export interface AttachmentAttrs {
 export interface AttachmentOptions {
   /** How the block is drawn in the editor. Absent in headless use (tests). */
   nodeView: NodeViewRenderer | null;
-  /** Upload a file and make it an 첨부 of this 노트, answering its id. Absent where nothing can be attached. */
+  /** Make a file an 첨부 of this 노트, answering its id, which may be a local one (ADR-0026). Absent where nothing can be attached. */
   upload: ((file: File) => Promise<string>) | null;
   /** A file that could not be uploaded. Its placeholder is already gone. */
-  onUploadError: (file: File) => void;
+  onUploadError: (file: File, error: unknown) => void;
 }
 
 type Uploader = Pick<AttachmentOptions, "onUploadError"> & {
@@ -38,7 +38,7 @@ type Uploader = Pick<AttachmentOptions, "onUploadError"> & {
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     attachment: {
-      /** Upload `files` and put each in at the cursor once it lands. */
+      /** Put each of `files` in at the cursor, once it has an id. */
       uploadFiles: (files: readonly File[]) => ReturnType;
     };
   }
@@ -180,9 +180,9 @@ function startUpload(view: EditorView, file: File, at: number, { upload, onUploa
       else tr.insert(pos, block);
       view.dispatch(tr);
     },
-    () => {
+    (error: unknown) => {
       if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(UPLOADS, remove));
-      onUploadError(file);
+      onUploadError(file, error);
     },
   );
 }

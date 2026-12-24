@@ -326,7 +326,7 @@ export default defineSchema({
 
   attachments: defineTable({
     userId: v.id("users"),
-    noteId: v.id("notes"), // the 노트 it was uploaded into
+    noteId: v.optional(v.id("notes")), // the 노트 it was uploaded into, unless that was gone by then
     storageId: v.id("_storage"), // Convex File Storage
     fileName: v.string(),
     mimeType: v.string(),

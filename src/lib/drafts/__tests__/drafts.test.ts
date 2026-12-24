@@ -26,6 +26,8 @@ it("are deleted when discarded, and one still being written does not come back",
   await others.outbox.idle();
   const drafts = await openDrafts(storage, "u1");
   edit(drafts, "하나");
+  await drafts.outbox.makeAttachment(NOTE, new File(["그림"], "사진.png"));
+  await others.outbox.makeAttachment(NOTE, new File(["남의 그림"], "사진.png"));
 
   const discarded = drafts.discard();
   edit(drafts, "늦은 편집");
@@ -34,5 +36,7 @@ it("are deleted when discarded, and one still being written does not come back",
   await drafts.outbox.idle();
 
   expect(await storage.list("u1")).toEqual([]);
-  expect(await storage.list("u2")).toHaveLength(1);
+  expect(await storage.files.ids("u1")).toEqual([]);
+  expect(await storage.list("u2")).toHaveLength(2);
+  expect(await storage.files.ids("u2")).toHaveLength(1);
 });
