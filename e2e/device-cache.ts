@@ -74,3 +74,25 @@ export const drafts = (page: Page, more: { key: string; value: object }[] = []) 
       }),
     more,
   );
+
+/**
+ * This device is still writing the next draft, or the next file on its way into a 노트, until `finishWriting`, and what
+ * comes after waits behind it. The page closing ends that write undone.
+ */
+export const holdNextWrite = (page: Page, store: "drafts" | "files" = "drafts") =>
+  page.evaluate((store) => {
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
+      const request = put.apply(this, args);
+      if (this.name !== store) return request;
+      IDBObjectStore.prototype.put = put;
+      let isHeld = true;
+      addEventListener("finish-writing", () => (isHeld = false));
+      const hold = () => {
+        if (isHeld) this.count().onsuccess = hold;
+      };
+      hold();
+      return request;
+    };
+  }, store);
+export const finishWriting = (page: Page) => page.evaluate(() => void dispatchEvent(new Event("finish-writing")));

@@ -2,7 +2,7 @@
 
 import type { BrowserContext, Page } from "@playwright/test";
 import { Desktop } from "./desktop";
-import { drafts } from "./device-cache";
+import { drafts, holdNextWrite } from "./device-cache";
 import { card, pasteFile } from "./files";
 import { expect, test } from "./fixtures";
 import { ask, body, noteId, openNewNote, saveElsewhere, write } from "./notes";
@@ -32,7 +32,8 @@ test("파일을 넣자마자 새로 고치면 묻고, 그래도 떠나면 들어
     asked++;
     void dialog.accept();
   });
-  // The page does both itself: a round trip of the test would leave it time to keep the file.
+  // While it asks, the page may still finish keeping the file, which then goes into the 노트 after all.
+  await holdNextWrite(page, "files");
   await Promise.all([
     page.waitForEvent("load"),
     body(page).evaluate((root, { name, type }) => {

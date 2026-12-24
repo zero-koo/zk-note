@@ -79,7 +79,8 @@ test("본 이미지와 연 파일은 서버 없이 보이고, 열지 않은 파�
   await card(page, /^연 글/).click();
   await (await tab).close();
   await untilFiles(page, 2);
-  await untilKept(page, "attachments:get", "안 연 글.txt");
+  for (const name of ["사진.png", "연 글.txt", "안 연 글.txt"])
+    await untilKept(page, "attachments:get", `"fileName":"${name}"`);
 
   await network.cutBackend();
   await page.reload();

@@ -5,7 +5,7 @@
  */
 
 import type { Page } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache";
+import { drafts, finishWriting, holdNextWrite, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
 import { ask, body, noteId, openNewNote, write } from "./notes";
@@ -25,27 +25,6 @@ async function leaveOnceTyped(page: Page, last: string, typing: () => Promise<vo
   await left;
 }
 
-/**
- * This device is still writing the next draft until `finishWriting`, and what
- * is typed meanwhile waits behind it. The page closing ends that write undone.
- */
-const holdNextWrite = (page: Page) =>
-  page.evaluate(() => {
-    const { put } = IDBObjectStore.prototype;
-    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
-      const request = put.apply(this, args);
-      if (this.name !== "drafts") return request;
-      IDBObjectStore.prototype.put = put;
-      let isHeld = true;
-      addEventListener("finish-writing", () => (isHeld = false));
-      const hold = () => {
-        if (isHeld) this.count().onsuccess = hold;
-      };
-      hold();
-      return request;
-    };
-  });
-const finishWriting = (page: Page) => page.evaluate(() => void dispatchEvent(new Event("finish-writing")));
 /** What a closing page kept that is not where the other drafts are yet. */
 const keptInHaste = (page: Page) =>
   page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("zk-note.draft")));
