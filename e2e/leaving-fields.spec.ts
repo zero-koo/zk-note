@@ -198,3 +198,52 @@ test("폴더 이름을 고치는 중이면 묻고, 고친 것이 없으면 묻�
   await expect(newName(page)).toHaveValue("업무");
   expect(await asksToLeave(page)).toBe(false);
 });
+
+const toCheck = (page: Page) => page.getByRole("button", { name: /^확인할 것/ });
+
+test("고치던 제목을 두고 뒤로 가도 저장된다", async ({ page }) => {
+  await allSent(page);
+  const id = (await ask(page, "mutation", "tasks:create", { title: "장보기" })) as string;
+  await page.goto("/tasks");
+  await page.getByRole("link", { name: /장보기/ }).click();
+  await untilWritable(page, page.getByLabel(/ 상세$/));
+  await typeAtEnd(taskTitle(page), " 목록");
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "장보기 목록", exact: true })).toBeVisible();
+  await expect.poll(() => servedTitle(page, id)).toBe("장보기 목록");
+});
+
+test("목록에서 제목을 고치는 동안 다른 곳에서 휴지통에 넣어도 저장하고 알린다", async ({ page }) => {
+  const id = await begin(page);
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: "장보기", exact: true }).click();
+  await typeAtEnd(taskTitle(page), " 목록");
+  await ask(page, "mutation", "tasks:trash", { taskId: id });
+  await expect(taskTitle(page)).toHaveCount(0);
+  await expect(toCheck(page)).toBeVisible();
+  expect(await servedTitle(page, id)).toBe("장보기 목록");
+});
+
+test("고치던 완료 조건을 다른 곳에서 지우면 묻는다", async ({ page }) => {
+  const id = await begin(page);
+  await typeAtEnd(milk(page), " 두 통");
+  const { task } = (await ask(page, "query", "tasks:get", { taskId: id })) as { task: { criteria: { id: string }[] } };
+  await ask(page, "mutation", "criteria:remove", { taskId: id, id: task.criteria[0].id });
+  await expect(milk(page)).toHaveCount(0);
+  await toCheck(page).click();
+  await expect(page.getByRole("dialog")).toContainText("우유 두 통");
+});
+
+test("이름을 바꾸던 노트를 다른 곳에서 휴지통에 넣어도 친 이름이 저장된다", async ({ page }) => {
+  await allSent(page);
+  const id = await ask(page, "mutation", "notes:create", { title: "여행" });
+  await tree(page).getByRole("listitem").filter({ hasText: "여행" }).hover();
+  await page.getByRole("button", { name: "여행 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "이름 변경" }).click();
+  await expect(newName(page)).toBeFocused();
+  await typeAtEnd(newName(page), " 계획");
+  await ask(page, "mutation", "notes:trash", { noteId: id });
+  await expect(newName(page)).toHaveCount(0);
+  const trashed = async () => (await ask(page, "query", "notes:trashed", {})) as { title: string }[];
+  await expect.poll(async () => (await trashed()).map(({ title }) => title)).toEqual(["여행 계획"]);
+});
