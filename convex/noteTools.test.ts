@@ -233,9 +233,12 @@ describe("find_notes and read_note", () => {
     const { tool, noteOf } = await agent();
     const note = await noteOf([p("할 일")]);
 
-    await tool("append_note", { note, version: 2, lines: [{ text: "짐 싸기 #여행" }] });
+    await tool("append_note", { note, version: 2, lines: [{ text: "#여행/제주 짐 싸기 #할_일" }] });
 
-    expect(await tool("read_note", { note })).toMatchObject({ tags: ["여행"] });
+    expect(await tool("read_note", { note })).toMatchObject({
+      tags: ["여행/제주", "할_일"],
+      lines: [{ text: "할 일" }, { text: "#여행/제주 짐 싸기 #할_일" }],
+    });
   });
 
   it("numbers every line and says which 태스크 a checkbox shows", async () => {
