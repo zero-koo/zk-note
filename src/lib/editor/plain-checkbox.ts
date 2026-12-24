@@ -1,5 +1,5 @@
 /**
- * 단순 체크박스 (ADR-0032): a checkbox that is no 태스크. It is a list item
+ * 체크박스 (ADR-0032): a checkbox that is no 태스크. It is a list item
  * whose `checked` is true or false; a bullet's is null. The tick lives in the
  * document and nowhere else.
  *
@@ -107,7 +107,7 @@ function checkboxView({ node, view, getPos }: NodeViewRendererProps): NodeView {
   const show = () => {
     dom.dataset.check = String(shown.attrs.checked);
     input.checked = shown.attrs.checked;
-    input.setAttribute("aria-label", `단순 체크박스 ${shown.firstChild?.textContent ?? ""}`.trim());
+    input.setAttribute("aria-label", `체크박스 ${shown.firstChild?.textContent ?? ""}`.trim());
   };
   show();
   // Ticking leaves the caret, and a phone's keyboard, where they are.
@@ -134,7 +134,7 @@ function checkboxView({ node, view, getPos }: NodeViewRendererProps): NodeView {
   };
 }
 
-/** Makes the line the cursor of `tr` is on a 단순 체크박스: a bullet in place, any other in a list of its own. */
+/** Makes the line the cursor of `tr` is on a 체크박스: a bullet in place, any other in a list of its own. */
 export function makePlainCheckbox(tr: Transaction, checked = false): boolean {
   const { listItem, bulletList } = tr.doc.type.schema.nodes;
   const { $from } = tr.selection;
@@ -158,7 +158,7 @@ export function joinLists(tr: Transaction, edges: readonly number[], type: NodeT
   }
 }
 
-/** Makes the 단순 체크박스 at `pos` a checkbox that becomes a 태스크 (ADR-0012), what is under it its 상세. */
+/** Makes the 체크박스 at `pos` one that becomes a 태스크 (ADR-0012), what is under it its 상세. */
 export function plainToTask(editor: Editor, pos: number): void {
   const item = editor.state.doc.nodeAt(pos);
   if (!item || !isPlainCheckbox(item)) return;
@@ -173,7 +173,7 @@ export function plainToTask(editor: Editor, pos: number): void {
   swapItem(editor, pos, taskList, taskItem.create({ checked: item.attrs.checked }, [title, ...under]));
 }
 
-/** Makes the checkbox at `pos` a 단순 체크박스 with all it shows: the title, the tick, and the 상세 under it. */
+/** Makes the 태스크 at `pos` a 체크박스 with all it shows: the title, the tick, and the 상세 under it. */
 export function taskToPlain(editor: Editor, pos: number): void {
   const item = editor.state.doc.nodeAt(pos);
   if (item?.type.name !== "taskItem") return;

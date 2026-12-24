@@ -229,7 +229,7 @@ describe("<TaskList />", () => {
       ["날짜 없음", ["장보기"]],
     ]);
     expect(screen.getByText("12.12 토").className).toContain("text-warning");
-    expect(screen.getByText("5개 남음 · 노트의 체크박스가 모두 여기 모인다")).toBeTruthy();
+    expect(screen.getByText("5개 남음 · 노트의 태스크가 모두 여기 모인다")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "닫힘 1" }));
     expect(
@@ -729,7 +729,7 @@ describe("<TaskList />", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "휴지통으로 옮기기" }));
     const dialog = await screen.findByRole("alertdialog");
 
-    expect(dialog.textContent).toContain("노트 2곳에 이 태스크의 체크박스가 있습니다");
+    expect(dialog.textContent).toContain("이 태스크가 노트 2곳에 있습니다");
     expect(trashTask).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "휴지통으로 옮기기" }));
