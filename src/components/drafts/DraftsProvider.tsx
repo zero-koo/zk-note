@@ -24,7 +24,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { usePlatform } from "~/lib/platform";
 import { openDrafts, type Drafts } from "~/lib/drafts/drafts";
-import type { CopyReason, Outbox, SendEdit } from "~/lib/drafts/outbox";
+import type { CopyReason, DetailEdit, Outbox, SendEdit } from "~/lib/drafts/outbox";
 import { overlayOf } from "~/lib/drafts/overlay";
 import { refusingDraftStorage } from "~/lib/drafts/storage";
 import { useConnection } from "~/lib/connection";
@@ -45,6 +45,19 @@ export function useOutbox<T>(select: (outbox: Outbox) => T): T {
   const { outbox } = useDrafts();
   const read = () => select(outbox);
   return useSyncExternalStore(outbox.subscribe, read, read);
+}
+
+/**
+ * The details not yet answered for, as last rendered, and a function that
+ * finds the one to show in place of the detail of a rendered 태스크. It asks
+ * the outbox first, which may have been given one since the render. One the
+ * outbox has let go of since, answered, still counts: the rendered 태스크 is
+ * from before the answer and does not have it.
+ */
+export function useUnsentDetails(): [ReadonlyMap<string, DetailEdit>, (taskId: string) => DetailEdit | undefined] {
+  const { outbox } = useDrafts();
+  const rendered = useOutbox((outbox) => outbox.details());
+  return [rendered, (taskId) => outbox.details().get(taskId) ?? rendered.get(taskId)];
 }
 
 function useSendEdit(): Omit<SendEdit, "onCopied"> {

@@ -2027,6 +2027,45 @@ describe("태스크", () => {
     expect(second.baseVersion).toBe(4);
   });
 
+  it("leaves a detail just saved as it is until the 태스크 that has it is shown", async () => {
+    const tasks = { abc123: { title: "장보기", status: "todo" as const, detail: "" } };
+    serve(note(h.tasks(h.task("장보기", { id: "abc123" })) + "<p>아래</p>"), { tasks });
+    let land!: () => void;
+    saveDetail.mockReturnValue(
+      new Promise((resolve) => {
+        land = () => {
+          tasks.abc123.detail = saveDetail.mock.calls[0][0].detail;
+          resolve({ status: "saved" });
+        };
+      }),
+    );
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => {
+      editor.chain().setTextSelection(endOf(editor, "장보기")).splitBlock().insertContent("우유").run();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    const line = [...editor.view.dom.querySelectorAll("li p")].find((p) => p.textContent === "우유")!;
+    const button = editor.view.dom.querySelector(".task-fold")!;
+
+    act(() => {
+      editor.chain().setTextSelection(endOf(editor, "아래")).insertContent("에 쓴다").run();
+    });
+    // Typing pauses with the answer here, and not yet on screen.
+    const stop = drafts.outbox.subscribe(() => {
+      if (drafts.outbox.details().size > 0) return;
+      stop();
+      vi.advanceTimersByTime(500);
+    });
+    await act(async () => land());
+
+    expect(drafts.outbox.details().size).toBe(0);
+    expect(line.isConnected).toBe(true);
+    expect(button.isConnected).toBe(true);
+    expect(saveDetail).toHaveBeenCalledTimes(1);
+  });
+
   it("does not send a refused detail again and again", async () => {
     serve(snapshotNote(h.tasks(h.task("장보기", { id: "abc123" }, "<p>예전 메모</p>"))));
     saveDetail.mockRejectedValue(new Error("refused"));
