@@ -45,6 +45,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `allowChat(page)`, `chatButton(page)`, `chat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 여는 버튼과 열린 패널(휴대폰은 시트)을 찾고, 말을 보낸다. 목록으로는 `toChats`, 목록에서 열기는 `openChat`, 열린 대화의 id 는 `chatId`. 허용 목록은 백엔드에 하나라서 `chat.spec.ts` 에서만 쓴다 |
 | `FakeBot.start()` | 서명을 검사하는 가짜 웹훅 수신 서버를 띄워 백엔드에 연결한다. `bot.calls` 에 부름이 쌓이고 `bot.tool(...)` 이 MCP 로 답한다. 이것도 `chat.spec.ts` 에서만 쓴다 |
 | `callTool(token, name, args)` | 토큰을 든 에이전트처럼 MCP 도구를 부른다 |
+| `show(page, "hidden")` | 다른 앱이나 탭으로 바꾼 것처럼 화면이 숨었다고 알린다. `"visible"` 로 돌아온다 |
 | `untilKept(page, query, text)` | 쿼리의 결과가 이 기기에 남기를 기다린다. 끊고 다시 열어 볼 것은 「저장됨」이 아니라 이것으로 기다린다 |
 | `forgetKept(page)` | 이 기기에 남은 쿼리 결과를 비우고, 열린 페이지가 더 남기지 못하게 한다. 서버의 답만으로 여는 것을 볼 때, 페이지를 새로 열기 바로 전에 쓴다 |
 | `saveElsewhere(page, noteId, doc)` | 다른 기기가 저장한 것처럼 노트의 본문을 바꾼다 |
