@@ -30,7 +30,7 @@ import { refusingDraftStorage } from "~/lib/drafts/storage";
 import { useConnection } from "~/lib/connection";
 import { OverlayContext, useQuery } from "~/lib/query-cache";
 import { NoticeLine } from "../layout/ConnectionNotice";
-import { LoadingText } from "../layout/LoadingText";
+import { BootLoading } from "../layout/loading";
 
 export const DraftsContext = createContext<Drafts | null>(null);
 
@@ -77,13 +77,7 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
 
 export function DraftsProvider({ children }: { children: ReactNode }): ReactElement {
   const user = useQuery(api.auth.currentUser);
-  if (!user) {
-    return (
-      <div role="status" className="p-4 text-muted">
-        <LoadingText />
-      </div>
-    );
-  }
+  if (!user) return <BootLoading />;
   return (
     <UserDrafts key={user._id} userId={user._id}>
       {children}
@@ -133,13 +127,7 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
     return drafts.outbox.connect({ ...sendEdit, onCopied: announceCopy });
   }, [drafts, isConfirmed, announceCopy]);
 
-  if (drafts === null) {
-    return (
-      <div role="status" className="p-4 text-muted">
-        <LoadingText />
-      </div>
-    );
-  }
+  if (drafts === null) return <BootLoading />;
   return (
     <DraftsContext.Provider value={drafts}>
       <UnsentNotice />

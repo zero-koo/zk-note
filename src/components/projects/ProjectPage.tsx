@@ -12,11 +12,12 @@ import { localDate } from "~/lib/local-date";
 import { EditLock, useEditLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
-import { LoadingText } from "../layout/LoadingText";
+import { Bar, Loading, TitleBar } from "../layout/loading";
 import { BACK_LINK, FOCUS_RING, ICON_BUTTON } from "../layout/ui";
 import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
 import { BlockerChip, FilterChip, FoldedGroup, RowGroup, Segments } from "../tasks/list-controls";
 import { NewTaskInput } from "../tasks/NewTaskInput";
+import { TaskListShape } from "../tasks/shapes";
 import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
 import { newTask, projectRows, type Nested, type ProjectFilters, type Segment } from "../tasks/task-groups";
 import { ProjectIcon } from "./ProjectIcon";
@@ -34,9 +35,17 @@ export function ProjectPage({ projectId }: { projectId: string }): ReactElement 
         프로젝트
       </Link>
       {page === undefined ? (
-        <p className="text-muted">
-          <LoadingText />
-        </p>
+        <Loading>
+          <div className="mb-[24px]">
+            <div className="flex h-[40px] items-center mobile:h-[33px]">
+              <TitleBar className="w-[40%]" />
+            </div>
+            <div className="mt-[6px] flex h-[21px] items-center">
+              <Bar className="w-[92px]" />
+            </div>
+          </div>
+          <TaskListShape chips={2} />
+        </Loading>
       ) : page === null ? (
         <p className="text-[14px] text-muted">이 프로젝트를 찾을 수 없습니다.</p>
       ) : (

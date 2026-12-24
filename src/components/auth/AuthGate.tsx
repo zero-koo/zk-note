@@ -26,6 +26,7 @@ import { useEffect, useMemo, useReducer, useState, type ReactElement, type React
 import { useConvex, useConvexAuth } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { ConnectionNotice } from "~/components/layout/ConnectionNotice";
+import { BootLoading } from "~/components/layout/loading";
 import { BUTTON } from "~/components/layout/ui";
 import { AttachmentFilesContext, KEEPS_NOTHING } from "~/lib/attachment-files";
 import { storedSession } from "~/lib/auth-tokens";
@@ -58,9 +59,7 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
 
   if (!isAuthenticated && !device?.results.get(CURRENT_USER)) {
     // Restoring a stored session, or redeeming the `?code=` the OAuth redirect
-    // just left in the URL. Says so out loud for the same reason
-    // PlatformProvider's fallback does: a blank screen is indistinguishable
-    // from a dead app.
+    // just left in the URL.
     return <CheckingSession />;
   }
 
@@ -110,10 +109,14 @@ function CheckingSession(): ReactElement {
     return () => clearTimeout(timer);
   }, []);
   return (
-    <div className="flex flex-col items-start gap-3 p-4 text-muted">
-      <p role="status">{isSlow ? "서버의 답이 늦어지고 있습니다. 계속 연결하는 중…" : "로그인 상태를 확인하는 중…"}</p>
-      {isSlow && <SignOutButton />}
-    </div>
+    <BootLoading>
+      {isSlow && (
+        <>
+          <p role="status">서버의 답이 늦어지고 있습니다. 계속 연결하는 중…</p>
+          <SignOutButton />
+        </>
+      )}
+    </BootLoading>
   );
 }
 

@@ -58,13 +58,14 @@ const OWN_CHANGE = "taskSync";
  * @param noteId  The 노트 a new 태스크 is made from, if the editor shows one.
  * @param isLocked  Whether the editor takes no edit yet.
  * @param canCreate  Whether a new checkbox may be made a 태스크 yet.
- * @returns a function that tells whether the server has said what each 태스크 in the editor is now.
+ * @returns `isAllLive` tells whether the server has said what each 태스크 in the editor is now, and `isAllShown` whether
+ *   it or this device has.
  */
 export function useTaskSync(
   editor: Editor | null,
   noteId: Id<"notes"> | undefined,
   { isLocked, canCreate }: { isLocked: boolean; canCreate: boolean },
-): () => boolean {
+): { isAllLive: () => boolean; isAllShown: () => boolean } {
   const create = useMutation(api.tasks.create);
   const updateTask = useMutation(api.tasks.update);
   const taskEdits = useTaskEdits();
@@ -321,7 +322,9 @@ export function useTaskSync(
   }, [editor, answer, known, updateTask, isLocked, isConfirmed]);
 
   // The editor is asked, since it may show other 태스크 than when this rendered.
-  return () => editor !== null && JSON.stringify(taskIds(editor.state.doc)) === idKey && (ids.length === 0 || isLive);
+  const knowsAll = (hasAnswer: boolean) =>
+    editor !== null && JSON.stringify(taskIds(editor.state.doc)) === idKey && (ids.length === 0 || hasAnswer);
+  return { isAllLive: () => knowsAll(isLive), isAllShown: () => knowsAll(ids.every((id) => known.has(id))) };
 }
 
 type Lookup = FunctionReturnType<typeof api.tasks.lookup>;

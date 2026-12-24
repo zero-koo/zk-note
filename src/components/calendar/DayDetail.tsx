@@ -13,6 +13,7 @@ import { docTaskIds, docText, parseDoc } from "../../../convex/noteDoc";
 import { isClosed } from "../../../convex/taskStatus";
 import { useTaskEdits } from "~/components/drafts/use-task-edits";
 import { Icon } from "~/components/layout/icons";
+import { Bar, barWidth, Loading, WHEN_CONNECTED } from "~/components/layout/loading";
 import { FOCUS_RING } from "~/components/layout/ui";
 import { ProjectName } from "~/components/projects/ProjectIcon";
 import { useProjectOf } from "~/components/projects/use-project-of";
@@ -21,7 +22,7 @@ import { NewTaskInput } from "~/components/tasks/NewTaskInput";
 import { StatusBox } from "~/components/tasks/StatusMenu";
 import { fillTasks } from "~/lib/editor/task-refs";
 import { localDate } from "~/lib/local-date";
-import { EditLock, useEditLock, useTaskEditLock } from "~/lib/connection";
+import { EditLock, useEditLock, useTaskEditLock, useConnection } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar";
 
@@ -44,9 +45,11 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
   const tasks = days && [...(day?.open ?? []), ...(day?.closed ?? [])];
   const numbers = new Map(useQuery(api.tasks.list, { dueDate: selected })?.map((task) => [task._id, task.number]));
   const projectOf = useProjectOf();
+  const projects = useQuery(api.projects.list, {});
   const createTask = useMutation(api.tasks.create);
   const taskEdits = useTaskEdits();
   const lock = useTaskEditLock();
+  const { isOffline } = useConnection();
 
   return (
     <section aria-label="선택한 날" className="flex flex-col gap-[28px] text-[13px] leading-normal mobile:gap-[16px]">
@@ -57,74 +60,103 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
             <span className="rounded-sm bg-accent-subtle px-[6px] py-[1px] text-[12px] text-accent-fg">오늘</span>
           )}
         </h2>
-        <NoteCard date={selected} noteId={days && (day?.note?._id ?? null)} />
-      </div>
-      <section aria-label="이날이 기한인 태스크">
-        <h3 className="mb-[10px] text-[12px] font-semibold text-subtle">
-          이날이 기한인 태스크
-          {tasks !== undefined && tasks.length > 0 && (
-            <span className="ml-[6px] font-medium tabular-nums">
-              {day?.open.length}/{tasks.length} 남음
-            </span>
-          )}
-        </h3>
-        {tasks?.length === 0 && <p className="text-subtle">이날이 기한인 태스크가 없습니다</p>}
-        {tasks !== undefined && tasks.length > 0 && (
-          <ul aria-label="이날이 기한인 태스크">
-            {tasks.map((task) => {
-              const done = isClosed(task.status);
-              const number = numbers.get(task._id);
-              const project = projectOf(task.projectId);
-              return (
-                <li
-                  key={task._id}
-                  className="flex items-start gap-[8px] py-[4px] mobile:py-[7px] pointer-coarse:py-[12px] pointer-coarse:mobile:py-[12px] mobile:text-[14px]"
-                >
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
-                    aria-label={task.title}
-                    onClick={() => taskEdits.toggle(task)}
-                    {...lock}
-                    className={`group/box touch-target mt-[1px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
-                  >
-                    <StatusBox status={task.status} />
-                  </button>
-                  <span className="min-w-0 flex-1">
-                    <span className={`block break-words ${done ? "text-subtle line-through" : "text-foreground"}`}>
-                      {task.title}
-                    </span>
-                    {project && <ProjectName project={project} />}
-                  </span>
-                  {number !== undefined && (
-                    <Link
-                      to="/tasks/$taskId"
-                      params={{ taskId: task._id }}
-                      title="태스크 화면 열기"
-                      className={`touch-target shrink-0 rounded-sm text-[12px] leading-[20px] tabular-nums text-subtle hover:text-foreground hover:underline mobile:hidden ${FOCUS_RING}`}
-                    >
-                      #{number}
-                    </Link>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+        {tasks !== undefined && (projects !== undefined || isOffline) && (
+          <NoteCard date={selected} noteId={day?.note?._id ?? null} />
         )}
-        <NewTaskInput
-          key={selected}
-          label={`새 태스크 · ${dayLabel(selected, "none")} 기한`}
-          onCreate={(title) => void createTask({ title, dueDate: selected }).catch(() => {})}
-          className="mt-[8px] h-[32px] gap-[8px] px-[10px] text-[13px] mobile:h-[40px] mobile:text-[14px]"
-        />
-      </section>
+      </div>
+      {/* A 프로젝트's name is a line of its own, so it comes with its 태스크. */}
+      {(tasks === undefined || projects === undefined) && !isOffline ? (
+        <Loading>
+          <DayShape />
+        </Loading>
+      ) : (
+        <section aria-label="이날이 기한인 태스크">
+          <h3 className="mb-[10px] text-[12px] font-semibold text-subtle">
+            이날이 기한인 태스크
+            {tasks !== undefined && tasks.length > 0 && (
+              <span className="ml-[6px] font-medium tabular-nums">
+                {day?.open.length}/{tasks.length} 남음
+              </span>
+            )}
+          </h3>
+          {tasks === undefined && <p className="text-subtle">{WHEN_CONNECTED}</p>}
+          {tasks?.length === 0 && <p className="text-subtle">이날이 기한인 태스크가 없습니다</p>}
+          {tasks !== undefined && tasks.length > 0 && (
+            <ul aria-label="이날이 기한인 태스크">
+              {tasks.map((task) => {
+                const done = isClosed(task.status);
+                const number = numbers.get(task._id);
+                const project = projectOf(task.projectId);
+                return (
+                  <li
+                    key={task._id}
+                    className="flex items-start gap-[8px] py-[4px] mobile:py-[7px] pointer-coarse:py-[12px] pointer-coarse:mobile:py-[12px] mobile:text-[14px]"
+                  >
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
+                      aria-label={task.title}
+                      onClick={() => taskEdits.toggle(task)}
+                      {...lock}
+                      className={`group/box touch-target mt-[1px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
+                    >
+                      <StatusBox status={task.status} />
+                    </button>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block break-words ${done ? "text-subtle line-through" : "text-foreground"}`}>
+                        {task.title}
+                      </span>
+                      {project && <ProjectName project={project} />}
+                    </span>
+                    {number !== undefined && (
+                      <Link
+                        to="/tasks/$taskId"
+                        params={{ taskId: task._id }}
+                        title="태스크 화면 열기"
+                        className={`touch-target shrink-0 rounded-sm text-[12px] leading-[20px] tabular-nums text-subtle hover:text-foreground hover:underline mobile:hidden ${FOCUS_RING}`}
+                      >
+                        #{number}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <NewTaskInput
+            key={selected}
+            label={`새 태스크 · ${dayLabel(selected, "none")} 기한`}
+            onCreate={(title) => void createTask({ title, dueDate: selected }).catch(() => {})}
+            className="mt-[8px] h-[32px] gap-[8px] px-[10px] text-[13px] mobile:h-[40px] mobile:text-[14px]"
+          />
+        </section>
+      )}
     </section>
   );
 }
 
-/** `noteId` is null for a day without a 데일리 노트, undefined while that is loading. */
-function NoteCard({ date, noteId }: { date: string; noteId: Id<"notes"> | null | undefined }): ReactElement {
+function DayShape(): ReactElement {
+  return (
+    <div className="-mt-[18px] flex flex-col gap-[28px] mobile:-mt-[6px] mobile:gap-[16px]">
+      <div className="h-[82px] rounded-lg border" />
+      <div>
+        <div className="mb-[10px] flex h-[18px] items-center">
+          <Bar className="w-[120px]" />
+        </div>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex h-[28px] items-center gap-[8px] mobile:h-[34px] pointer-coarse:h-[44px]">
+            <Bar className="size-[18px]" />
+            <Bar className={barWidth(i)} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** `noteId` is null for a day without a 데일리 노트. */
+function NoteCard({ date, noteId }: { date: string; noteId: Id<"notes"> | null }): ReactElement {
   const openDay = useOpenDay();
   const preview = useNotePreview(noteId);
   const lock = useEditLock();
@@ -139,7 +171,8 @@ function NoteCard({ date, noteId }: { date: string; noteId: Id<"notes"> | null |
       <Icon name="calendar" size={16} className="mt-[2px] text-subtle" />
       <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
         <span className="font-semibold text-foreground">{noteId === null ? "데일리 노트 만들기" : "데일리 노트"}</span>
-        {preview && <span className="line-clamp-2 break-words text-muted">{preview}</span>}
+        {/* Two lines whatever it says, so the 태스크 below stay put as it arrives and from day to day. */}
+        {noteId !== null && <span className="line-clamp-2 h-[2lh] break-words text-muted">{preview}</span>}
       </span>
       <Icon name="chevronRight" size={14} className="mt-[2px] text-subtle" />
     </button>
@@ -147,7 +180,7 @@ function NoteCard({ date, noteId }: { date: string; noteId: Id<"notes"> | null |
 }
 
 /** The start of the 노트's text. Its checkboxes are stored as ids, so their titles are read from the 태스크 (ADR-0014). */
-function useNotePreview(noteId: Id<"notes"> | null | undefined): string | undefined {
+function useNotePreview(noteId: Id<"notes"> | null): string | undefined {
   const body = useQuery(api.notes.getBody, noteId ? { noteId } : "skip");
   const doc = body && parseDoc(body.doc);
   const taskIds = doc ? docTaskIds(doc).slice(0, PREVIEW_TASKS) : [];

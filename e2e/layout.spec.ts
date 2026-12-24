@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { drafts } from "./device-cache";
 import { expect, test } from "./fixtures";
+import { untilLoaded } from "./layout-shift";
 import { expectNoFaults } from "./layout";
 import { ask, body, openNewNote, write } from "./notes";
 import { loginButton, signIn } from "./sign-in";
@@ -82,7 +83,7 @@ test("화면이 어느 폭에서도 옆으로 넘치지 않고, 손가락으로 
   for (const [path, shown] of screens) {
     await page.goto(path);
     await expect(shown).toBeVisible();
-    await expect(page.getByText("불러오는 중")).toHaveCount(0);
+    await untilLoaded(page);
     await expectNoFaults(page, path);
   }
 });

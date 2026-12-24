@@ -6,6 +6,7 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useAttachmentFiles, type RemoteFile } from "~/lib/attachment-files";
 import { useConnection } from "~/lib/connection";
+import { Spinner } from "../layout/loading";
 
 type Image =
   | { from: "nowhere yet" }
@@ -50,7 +51,13 @@ export function AttachmentImage({
   const local = useLocalUrl(image.from === "device" ? image.blob : null);
   const src = image.from === "url" ? url : local;
   if (image.from === "nowhere") return <>{unavailable}</>;
-  if (src === null) return <div className="attachment-card attachment-waiting text-subtle">첨부 불러오는 중…</div>;
+  if (src === null) {
+    return (
+      <div className="attachment-card">
+        <Spinner size={20} />
+      </div>
+    );
+  }
 
   const onError = () => {
     if (image.from === "url") setImage({ from: "url", hasFailed: true });

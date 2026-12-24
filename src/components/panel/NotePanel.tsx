@@ -12,10 +12,11 @@ import type { ReactElement, ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { EditLock, useTaskEditLock } from "~/lib/connection";
+import { EditLock, useConnection, useTaskEditLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
+import { Bar, barWidth, Loading } from "../layout/loading";
 import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { StatusBox, StatusRadioItems } from "../tasks/StatusMenu";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
@@ -29,7 +30,16 @@ type PanelTask = NonNullable<FunctionReturnType<typeof api.tasks.forNote>>[numbe
 export function NotePanel({ noteId }: { noteId: Id<"notes"> }): ReactElement | null {
   const { value: tasks, isFromDevice } = useQueryResult(api.tasks.forNote, { noteId });
   const backlinks = useBacklinks(noteId);
+  const { isOffline } = useConnection();
   if (tasks === null || backlinks === null) return null;
+  // Together, as the sections stack: one arriving would push those below it.
+  if (!isOffline && (tasks === undefined || backlinks === undefined)) {
+    return (
+      <Loading>
+        <PanelShape />
+      </Loading>
+    );
+  }
   return (
     <div className="flex flex-col gap-[28px] text-[13px] leading-normal">
       <EditLock on={isFromDevice}>
@@ -39,6 +49,25 @@ export function NotePanel({ noteId }: { noteId: Id<"notes"> }): ReactElement | n
         {backlinks && <BacklinkList backlinks={backlinks} />}
       </Section>
       <Outline />
+    </div>
+  );
+}
+
+function PanelShape(): ReactElement {
+  return (
+    <div className="flex flex-col gap-[28px]">
+      {[4, 2, 3].map((rows, section) => (
+        <div key={section}>
+          <div className="mb-[10px] flex h-[18px] items-center">
+            <Bar className="w-[72px]" />
+          </div>
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} className="flex h-[24px] items-center pointer-coarse:h-[44px]">
+              <Bar className={barWidth(section + i)} />
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

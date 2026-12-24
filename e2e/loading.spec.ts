@@ -1,0 +1,238 @@
+/** What a screen shows until its content comes, and that nothing jumps as it does (zk-note#33). */
+
+import type { Page } from "@playwright/test";
+import { forgetKept } from "./device-cache";
+import { expect, test } from "./fixtures";
+import { announced, opacities, shifts, untilLoaded, watchLoading } from "./layout-shift";
+import { ask, body, openNewNote, saveElsewhere } from "./notes";
+import { signIn } from "./sign-in";
+
+const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+
+/** What someone who has used the app for a while opens. */
+async function fill(page: Page) {
+  const create = async (path: string, args: object) => (await ask(page, "mutation", `${path}:create`, args)) as string;
+  for (let day = 1; day <= 6; day++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
+  const today = await page.evaluate(() => new Date().toLocaleDateString("sv"));
+  const projectId = await create("projects", { name: "결제 이전" });
+  const note = await create("notes", { title: "회의록" });
+  const taskId = await create("tasks", {
+    title: "계약서 검토",
+    projectId,
+    kind: "bug",
+    dueDate: today,
+    linkedNoteId: note,
+    detail: JSON.stringify([paragraph("상세 첫 줄"), paragraph("상세 둘째 줄")]),
+  });
+  await ask(page, "mutation", "taskEvents:addComment", { taskId, body: "댓글" });
+  for (let i = 0; i < 8; i++) await create("tasks", { title: `할 일 ${i}`, projectId });
+  await ask(page, "mutation", "notes:trash", { noteId: await create("notes", { title: "지운 노트" }) });
+  await saveElsewhere(page, note, {
+    type: "doc",
+    content: [
+      paragraph("문단"),
+      { type: "taskList", content: [{ type: "taskItem", attrs: { taskId }, content: [{ type: "paragraph" }] }] },
+      ...Array.from({ length: 30 }, (_, i) => paragraph(`문단 ${i}`)),
+    ],
+  });
+  return { note: `/notes/${note}`, task: `/tasks/${taskId}`, project: `/projects/${projectId}` };
+}
+
+/** A row with a chip on its second line is this much taller than one with words there. */
+const ROW_SLACK = 4;
+
+/** Whether all that moved is the sidebar's sections, up by one row. */
+function isChatRowGone(shift: string): boolean {
+  const [, x, y, toX, toY] = /^sidebar .* from ([\d.]+),([\d.]+) \S+ to ([\d.]+),([\d.]+) \S+$/.exec(shift) ?? [];
+  return x !== undefined && x === toX && Number(y) - Number(toY) === 28;
+}
+
+for (const [name, viewport] of [
+  ["넓은 화면", { width: 1440, height: 1600 }],
+  ["휴대폰", { width: 390, height: 844 }],
+] as const) {
+  test(`처음 여는 화면은 내용의 자리를 보이다가, 튀지 않고 내용이 된다: ${name}`, async ({ page, user, network }) => {
+    await signIn(page, user);
+    const { note, task, project } = await fill(page);
+    await page.setViewportSize(viewport);
+    await watchLoading(page);
+    const main = page.getByRole("main");
+    const screens = [
+      ["/daily", "dailyNotes:list", page.getByLabel("노트 본문")],
+      [note, "notes:get", page.getByText("문단 1", { exact: true })],
+      ["/tasks", "tasks:list", main.getByRole("checkbox", { name: "계약서 검토" })],
+      [task, "tasks:get", page.getByText("댓글", { exact: true })],
+      [project, "projects:get", main.getByRole("checkbox", { name: "계약서 검토" })],
+      ["/projects", "projects:overview", main.getByRole("link", { name: "결제 이전" })],
+      ["/calendar", "calendar:range", page.locator("[data-date]").first()],
+      ["/settings", "apiTokens:list", page.getByText("발급한 토큰이 없습니다.")],
+      ["/notes/trash", "notes:trashed", main.getByRole("link", { name: "지운 노트" })],
+      ["/tasks/trash", "tasks:trashed", page.getByText("휴지통이 비어 있습니다.")],
+    ] as const;
+    const withRows: string[] = [project, "/projects"];
+    const firstRow = main.locator("[class*='@container/row']").first();
+    for (const [path, query, content] of screens) {
+      await forgetKept(page);
+      network.holdAnswersOnceAsked(query);
+      await page.goto(path);
+      await expect.poll(() => network.isHoldingAnswers).toBe(true);
+      await expect.poll(async () => Math.min(...(await opacities(page))), path).toBeGreaterThan(0.4);
+      const place = withRows.includes(path) ? await firstRow.boundingBox() : null;
+      network.releaseAnswers();
+      await expect(content).toBeVisible();
+      await untilLoaded(page);
+      // A placeholder of the wrong size leaves no shift behind: it goes, and what comes was not there before.
+      if (place) {
+        const row = (await firstRow.boundingBox())!;
+        expect.soft(Math.abs(row.y - place.y), `${path} 첫 줄의 자리`).toBeLessThan(2);
+        expect.soft(Math.abs(row.height - place.height), `${path} 첫 줄의 높이`).toBeLessThan(ROW_SLACK);
+      }
+      // Who may not chat sees the row kept for 대화 go, once. chat.spec.ts watches the sidebar of who may.
+      const moved = (await shifts(page)).filter((shift) => !isChatRowGone(shift));
+      expect.soft(moved, path).toEqual([]);
+      const heard = (await announced(page)).filter((text) => text.includes("불러오는"));
+      expect.soft(heard, path).toEqual(["불러오는 중"]);
+    }
+  });
+}
+
+test("금방 뜨면 기다리는 표시가 보이지 않는다", async ({ page, user }) => {
+  await signIn(page, user);
+  await expect(page.getByLabel("노트 본문")).toBeVisible();
+  await untilLoaded(page);
+  // Every frame a placeholder is to be seen, for how long the screen has waited. Places less than 0.1 seconds apart are one wait.
+  await page.evaluate(() => {
+    const seen: number[] = [];
+    Object.assign(window, { seen });
+    let since = 0;
+    let last = -Infinity;
+    const look = (now: number) => {
+      const places = [...document.querySelectorAll("[data-loading]")];
+      if (places.length > 0) {
+        if (now - last > 100) since = now;
+        last = now;
+        if (places.some((el) => Number(getComputedStyle(el).opacity) > 0)) seen.push(now - since);
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.getByRole("link", { name: "프로젝트", exact: true }).click();
+  await expect(page.getByText("아직 프로젝트가 없습니다")).toBeVisible();
+  await page.getByRole("link", { name: "태스크", exact: true }).click();
+  await expect(page.getByText("아직 태스크가 없습니다")).toBeVisible();
+  const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+  // On a slow machine an answer can take longer; what shows then has waited its 0.2 seconds.
+  expect(seen.filter((ms) => ms < 150)).toEqual([]);
+});
+
+test("오래 기다리던 화면에서 옮기면, 새 화면의 기다림은 처음부터 센다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  await untilLoaded(page);
+  await forgetKept(page);
+  network.holdAnswersOnceAsked("projects:overview");
+  await page.goto("/projects");
+  await expect.poll(async () => Math.min(...(await opacities(page)))).toBeGreaterThan(0.4);
+
+  const firstSeen = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const before = document.querySelector("main [data-loading]");
+        let since: number | undefined;
+        const look = (now: number) => {
+          const place = document.querySelector("main [data-loading]");
+          if (place && place !== before) {
+            since ??= now;
+            if (Number(getComputedStyle(place).opacity) > 0) return resolve(now - since);
+          }
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
+  await page.getByRole("link", { name: "태스크", exact: true }).click();
+  expect(await firstSeen).toBeGreaterThan(100);
+  network.releaseAnswers();
+});
+
+test("움직임 줄이기를 켜면 기다리는 표시가 움직이지 않는다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  const moving = () =>
+    page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().duration !== 0)
+        .map((a) => (a as CSSAnimation).animationName),
+    );
+  const open = async () => {
+    await forgetKept(page);
+    network.holdAnswersOnceAsked("projects:overview");
+    await page.goto("/projects");
+    await expect.poll(() => network.isHoldingAnswers).toBe(true);
+    await expect.poll(async () => Math.min(...(await opacities(page)))).toBeGreaterThan(0.4);
+  };
+  await open();
+  expect(await moving()).toContain("loading-breathe");
+  network.releaseAnswers();
+  await untilLoaded(page);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open();
+  expect(await moving()).toEqual([]);
+  expect(new Set(await opacities(page))).toEqual(new Set([1]));
+  network.releaseAnswers();
+});
+
+test("프로젝트 지우기 대화상자는 내용이 떠도 크기가 그대로다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  const { project } = await fill(page);
+
+  await page.goto(project);
+  await page.getByRole("button", { name: "결제 이전 메뉴" }).click();
+  network.holdAnswersOnceAsked("projects:contents");
+  await page.getByRole("menuitem", { name: "지우기" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog.locator("[data-loading]")).toHaveCount(1);
+  // Found by its role, so a screen reader hears it though the dialog hides what is behind.
+  await expect(page.getByRole("status").filter({ hasText: "불러오는 중" })).toHaveCount(1);
+  const before = (await dialog.boundingBox())!;
+  network.releaseAnswers();
+  await expect(dialog.getByRole("radiogroup")).toBeVisible();
+  const after = (await dialog.boundingBox())!;
+  expect(Math.abs(after.height - before.height)).toBeLessThan(2);
+});
+
+test("첨부와 앱을 켜는 화면은 회전 표시를 보이고, 그 자리가 움직이지 않는다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await body(page).click();
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["내용"], "계약서.txt", { type: "text/plain" }));
+    document
+      .querySelector(".note-body")!
+      .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  const card = page.locator(".attachment-card");
+  await expect(card).toContainText("계약서.txt");
+  await expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
+  await forgetKept(page);
+  network.holdAnswersOnceAsked("attachments:get");
+  await page.reload();
+  await expect(card.locator("[data-loading]")).toHaveCount(1);
+  const waiting = (await card.boundingBox())!;
+  network.releaseAnswers();
+  await expect(card).toContainText("계약서.txt");
+  expect((await card.boundingBox())!.height).toBeCloseTo(waiting.height, 0);
+
+  await forgetKept(page);
+  network.holdAnswers();
+  await page.reload();
+  await expect.poll(() => opacities(page)).toEqual([1]);
+  const placeholder = page.locator("[data-loading]");
+  const spinner = (await placeholder.boundingBox())!;
+  await expect(page.getByText("서버의 답이 늦어지고 있습니다")).toBeVisible();
+  expect(await placeholder.boundingBox()).toEqual(spinner);
+  network.releaseAnswers();
+  await expect(card).toContainText("계약서.txt");
+});

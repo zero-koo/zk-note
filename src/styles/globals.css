@@ -143,6 +143,46 @@
   }
 }
 
+/* ─── 불러오는 자리 ────────────────────────────────────────────────────────
+ * DESIGN.md 「불러오는 자리」, layout/loading.tsx, which sets --loading-delay.
+ */
+@layer components {
+  .loading {
+    animation: loading-appear 150ms var(--loading-delay) ease-out backwards;
+  }
+  .loading-shape {
+    animation:
+      loading-appear 150ms var(--loading-delay) ease-out backwards,
+      loading-breathe 1.8s calc(var(--loading-delay) + 150ms) ease-in-out infinite;
+  }
+  .loading-spinner {
+    animation: loading-spin 0.9s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .loading {
+      animation: loading-appear 0s var(--loading-delay) backwards;
+    }
+    .loading-spinner {
+      animation: none;
+    }
+  }
+}
+@keyframes loading-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes loading-breathe {
+  50% {
+    opacity: 0.5;
+  }
+}
+@keyframes loading-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
 /* ─── 노트 본문 ───────────────────────────────────────────────────────────
  * Preflight strips list markers, heading sizes and margins, so the editor's
  * content gets its typography back here. Scoped to .note-body (set by
@@ -655,6 +695,8 @@
     align-items: center;
     gap: 12px;
     min-width: 280px;
+    /* A line and the padding, for a card with no text yet. */
+    min-height: calc(1.7em + 26px);
     padding: 12px 40px 12px 12px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
@@ -664,15 +706,6 @@
   .note-body button.attachment-card:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-  /* Most images are there within this, and a card for a moment is a flicker. */
-  .note-body .attachment-waiting {
-    animation: attachment-waiting 0s 0.2s both;
-  }
-  @keyframes attachment-waiting {
-    from {
-      visibility: hidden;
-    }
   }
   .note-body button.attachment-card:enabled:hover {
     background: var(--color-hover);

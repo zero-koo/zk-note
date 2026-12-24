@@ -10,7 +10,7 @@ import { api } from "../../../convex/_generated/api";
 import { EditLock, useEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { LOST_ON_RELOAD } from "~/lib/reload";
-import { LoadingText } from "../layout/LoadingText";
+import { Loading, RowsShape } from "../layout/loading";
 import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { STATUS_LABEL } from "../tasks/labels";
 import { FoldedGroup } from "../tasks/list-controls";
@@ -39,9 +39,9 @@ export function ProjectList(): ReactElement {
       </header>
       <NewProject />
       {projects === undefined ? (
-        <p className="text-muted">
-          <LoadingText />
-        </p>
+        <Loading>
+          <RowsShape rowClassName="narrow:h-[63px]" />
+        </Loading>
       ) : live.length === 0 ? (
         <p className="mb-[28px] text-[14px] text-muted">
           {archived.length === 0 ? "아직 프로젝트가 없습니다. 위에 이름을 적어 만드세요." : "모두 보관했습니다."}

@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { Icon } from "~/components/layout/icons";
 import { COUNT, ROW, ROW_SELECTED } from "~/components/layout/ui";
+import { useConnection } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { useOnToday } from "./use-on-today";
 import { countTasks, cutShort } from "../tasks/task-groups";
@@ -14,6 +15,7 @@ import { countTasks, cutShort } from "../tasks/task-groups";
 export function PrimaryNav(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
   const mayChat = useQuery(api.chats.isAllowed, {});
+  const { isOffline } = useConnection();
   const onToday = useOnToday();
   const remaining = tasks && countTasks(tasks).remaining;
   const hasMore = tasks !== undefined && cutShort(tasks).open;
@@ -42,6 +44,8 @@ export function PrimaryNav(): ReactElement {
         <Icon name="calendar" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">캘린더</span>
       </Link>
+      {/* Its place is kept until the answer, or the sections below would jump down for who may chat. */}
+      {mayChat === undefined && !isOffline && <div className="h-[28px] pointer-coarse:h-[44px]" />}
       {mayChat === true && (
         <Link to="/chat" className={ROW} activeProps={{ className: ROW_SELECTED }}>
           <Icon name="messageCircle" className="text-subtle" />

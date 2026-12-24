@@ -2,10 +2,12 @@
 
 import { FakeBot } from "./bot";
 import { allowChat, chatInput, chatLink, say } from "./chats";
-import { kept, untilKept } from "./device-cache";
+import { forgetKept, kept, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { expectNoFaults } from "./layout";
+import { opacities, shifts, untilLoaded, watchLoading } from "./layout-shift";
 import { localStack, setVariables } from "./local-stack";
+import { ask } from "./notes";
 import { signIn } from "./sign-in";
 
 // One at a time: who may chat is one list for the whole backend.
@@ -149,4 +151,28 @@ test.describe("터치 기기", () => {
     await expect(page.getByRole("list", { name: "지난 대화" })).toBeVisible();
     await expectNoFaults(page, "지난 대화");
   });
+});
+
+test("처음 여는 사이드바와 대화는 자리를 보이다가 튀지 않고 내용이 된다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  for (let day = 1; day <= 6; day++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
+  await chatLink(page).click();
+  await say(page, "배포해 줘");
+  const chat = new URL(page.url()).pathname;
+  await watchLoading(page);
+  for (const [path, query] of [
+    ["/chat", "chats:list"],
+    [chat, "chats:get"],
+  ]) {
+    await forgetKept(page);
+    network.holdAnswersOnceAsked(query);
+    await page.goto(path);
+    await expect.poll(() => network.isHoldingAnswers).toBe(true);
+    await expect.poll(async () => Math.min(...(await opacities(page))), path).toBeGreaterThan(0.4);
+    network.releaseAnswers();
+    await expect(page.getByRole("main").getByText("배포해 줘").first()).toBeVisible();
+    await untilLoaded(page);
+    expect.soft(await shifts(page), path).toEqual([]);
+  }
 });

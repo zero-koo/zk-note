@@ -12,15 +12,16 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits";
 import { localDate } from "~/lib/local-date";
-import { EditLock } from "~/lib/connection";
+import { EditLock, useConnection } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
-import { LoadingText } from "../layout/LoadingText";
+import { Bar, Loading } from "../layout/loading";
 import { FOCUS_RING } from "../layout/ui";
 import { ProjectIcon } from "../projects/ProjectIcon";
 import { useProjectOf } from "../projects/use-project-of";
 import { BlockerChip, Count, FilterChip, FoldedGroup, Group, RowGroup, Segments } from "./list-controls";
 import { NewTaskInput } from "./NewTaskInput";
+import { TaskListShape } from "./shapes";
 import { TaskRow, useOpenRows, useTaskSources } from "./TaskRow";
 import {
   countTasks,
@@ -42,6 +43,7 @@ export function TaskList(): ReactElement {
   const trashed = useQuery(api.tasks.trashed, {});
   const projects = useQuery(api.projects.list, {});
   const projectOf = useProjectOf();
+  const { isOffline } = useConnection();
   const createTask = useMutation(api.tasks.create);
   const { source, noteOptions } = useTaskSources(tasks ?? []);
   const [segment, setSegment] = useState<Segment>("all");
@@ -76,13 +78,17 @@ export function TaskList(): ReactElement {
     </header>
   );
 
-  if (tasks === undefined) {
+  // A row names its 프로젝트 before its other marks, which it would push aside.
+  if (tasks === undefined || (projects === undefined && !isOffline)) {
     return (
       <>
         {header}
-        <p className="text-muted">
-          <LoadingText />
-        </p>
+        <Loading>
+          <div className="-mt-[18px] mb-[24px] flex h-[21px] items-center">
+            <Bar className="w-[260px]" />
+          </div>
+          <TaskListShape chips={5} />
+        </Loading>
       </>
     );
   }

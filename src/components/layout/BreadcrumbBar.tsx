@@ -12,7 +12,7 @@ import { dayTitle } from "~/components/sidebar/day-label";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useQuery } from "~/lib/query-cache";
 import { Icon } from "./icons";
-import type { Screen } from "./screen";
+import { showsNote, type Screen } from "./screen";
 import { FOCUS_RING, ICON_BUTTON } from "./ui";
 
 /** `to` is the 태스크, 프로젝트 or 대화 list or the 휴지통 the screen belongs to. The 폴더 of a 노트 is only named. */
@@ -87,8 +87,11 @@ export function BreadcrumbBar({
         <span className="flex-1 text-left">검색</span>
         <kbd className="rounded border border-border-strong bg-canvas px-[5px] font-sans text-[11px] text-subtle">⌘K</kbd>
       </button>
-      {/* As wide as 「저장 대기」 at least, so the search does not move as the 사용자 types. */}
-      <span ref={saveStateRef} className="min-w-[48px] text-[12px] leading-[1.4] break-keep text-subtle empty:hidden" />
+      {/* As wide as 「저장 대기」 at least, so the search does not move as the 노트 loads or the 사용자 types. */}
+      <span
+        ref={saveStateRef}
+        className={cn("min-w-[48px] text-[12px] leading-[1.4] break-keep text-subtle", !showsNote(screen) && "empty:hidden")}
+      />
       {panel !== undefined && (
         <button
           type="button"
@@ -129,10 +132,13 @@ export function MobileBreadcrumbBar({
         <Icon name="menu" />
       </button>
       <div className="flex min-w-0 flex-1 flex-col leading-[1.4]">
-        <b aria-current="page" className="truncate text-[13px] font-semibold">
+        <b aria-current="page" className="min-h-[1.4em] truncate text-[13px] font-semibold">
           {crumbs.current}
         </b>
-        <span ref={saveStateRef} className="text-[12px] break-keep text-subtle empty:hidden" />
+        <span
+          ref={saveStateRef}
+          className={cn("min-h-[1.4em] text-[12px] break-keep text-subtle", !showsNote(screen) && "empty:hidden")}
+        />
       </div>
       <button type="button" aria-label="검색 열기" onClick={onSearch} className={cn(ICON_BUTTON, "size-[36px]")}>
         <Icon name="search" />

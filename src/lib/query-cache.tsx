@@ -4,7 +4,7 @@
  * elsewhere; `pnpm lint` fails on them (biome/no-uncached-query.grit).
  *
  * Convex's `useQuery` drops its subscription on unmount, so reopening a screen
- * reloads it from scratch and shows "불러오는 중…". Holding
+ * reloads it from scratch and shows a placeholder. Holding
  * `client.watchQuery(query, args).onUpdate(...)` keeps the result in the
  * client's local store, and a later read of the same query and args
  * reads it on its first render. Updates keep arriving through the held

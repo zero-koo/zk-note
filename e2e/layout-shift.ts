@@ -1,0 +1,57 @@
+/** Watching a screen load: what jumps when the content comes, and what shows meanwhile (DESIGN.md 「불러오는 자리」). */
+
+import { expect, type Page } from "@playwright/test";
+
+type Watched = Window & { shifts: string[]; noteShifts: () => void; announced: string[] };
+
+/** Call before the page opens. From then on, every document it opens notes what moves and what a screen reader hears. */
+export async function watchLoading(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const watched = window as unknown as Watched;
+    watched.shifts = [];
+    watched.announced = [];
+    type Shift = PerformanceEntry & {
+      hadRecentInput: boolean;
+      sources: { node: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[];
+    };
+    const note = (entries: PerformanceEntryList) => {
+      for (const { hadRecentInput, sources } of entries as Shift[]) {
+        if (hadRecentInput) continue;
+        for (const { node, previousRect: from, currentRect: to } of sources) {
+          const el = node instanceof Element ? node : node?.parentElement;
+          const name = `${el?.closest("aside[aria-label=사이드바]") ? "sidebar " : ""}${el?.tagName.toLowerCase()} "${(el?.getAttribute("aria-label") ?? el?.textContent ?? "").trim().slice(0, 40)}"`;
+          watched.shifts.push(
+            `${name} from ${from.x},${from.y} ${from.width}x${from.height} to ${to.x},${to.y} ${to.width}x${to.height}`,
+          );
+        }
+      }
+    };
+    const observer = new PerformanceObserver((list) => note(list.getEntries()));
+    observer.observe({ type: "layout-shift", buffered: true });
+    watched.noteShifts = () => note(observer.takeRecords());
+    new MutationObserver((changes) => {
+      const regions = new Set(
+        changes.map(({ target }) => (target instanceof Element ? target : target.parentElement)?.closest("[role=status]")),
+      );
+      for (const region of regions) if (region?.textContent) watched.announced.push(region.textContent);
+    }).observe(document, { childList: true, characterData: true, subtree: true });
+  });
+}
+
+export const shifts = (page: Page) =>
+  page.evaluate(() => {
+    const watched = window as unknown as Watched;
+    watched.noteShifts();
+    return watched.shifts;
+  });
+export const announced = (page: Page) => page.evaluate(() => (window as unknown as Watched).announced);
+
+/** The placeholders on screen, each with how much of it is to be seen. */
+export const opacities = (page: Page) =>
+  page.locator("[data-loading]").evaluateAll((all) => all.map((el) => Number(getComputedStyle(el).opacity)));
+
+/** Waits until the content has come and is drawn, which is when the browser counts what moved. */
+export async function untilLoaded(page: Page): Promise<void> {
+  await expect(page.locator("[data-loading]")).toHaveCount(0);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
