@@ -234,6 +234,9 @@ describe("the wrapper is structural, not a convention", () => {
       "./agentTools.ts",
       // API 토큰 the 소유자 makes for agents (ADR-0020).
       "./apiTokens.ts",
+      // appliedEdits.ts declares no functions — it makes an edit sent twice
+      // apply once, for notes.ts (ADR-0026).
+      "./appliedEdits.ts",
       "./attachments.ts",
       // auth.config.ts declares no functions — it names the JWT issuer the
       // deployment trusts. In scope so that it cannot grow one unnoticed.

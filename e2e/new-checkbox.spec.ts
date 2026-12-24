@@ -132,6 +132,25 @@ test.describe("새 체크박스의 태스크가 한글을 조합하는 중에 �
     await expectOneTask(other, "새 안");
   });
 
+  test("태스크를 조회한 답이 오기 전에 떠나도 조합하던 글자가 제목에 남는다", async ({ browser, page, user, network }) => {
+    await signIn(page, user);
+    await openNewNote(page);
+    const url = page.url();
+    await composeBeforeAnswer(page, body(page), network);
+    network.holdAnswersOnceAsked("tasks:lookup");
+    network.releaseAnswers();
+    await expect(withTask(body(page))).toHaveCount(1);
+    await expect.poll(() => network.isHoldingAnswers).toBe(true);
+    await page.getByRole("link", { name: /^태스크/ }).click();
+    await expect(body(page)).toHaveCount(0);
+    network.releaseAnswers();
+    await expectOneTask(page, "새 안");
+
+    const other = await onAnotherDevice(browser, user, page);
+    await other.goto(url);
+    await expect(withTask(body(other)).locator("p")).toHaveText("새 안");
+  });
+
   test("답이 오기 전에 연결이 끊겨도 글과 태스크가 하나씩 남는다", async ({ browser, page, user, network }) => {
     await signIn(page, user);
     await openNewNote(page);

@@ -21,7 +21,7 @@
  * the session that is all it reads: nothing is subscribed (ADR-0002).
  */
 
-import { createContext, useContext, useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { useConvex, useQuery as useConvexQuery, type ConvexReactClient, type OptionalRestArgsOrSkip } from "convex/react";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { convexToJson } from "convex/values";
@@ -50,6 +50,8 @@ export interface QueryCache {
 export function cacheKey(query: Query, args: Query["_args"]): string {
   return JSON.stringify([getFunctionName(query), convexToJson(args)]);
 }
+/** How the keys of all results of `query` start. */
+const cacheKeyStart = (query: Query): string => `${JSON.stringify([getFunctionName(query)]).slice(0, -1)},`;
 
 /**
  * Returns what writes the live result of `watch` to the device. A result an
@@ -155,6 +157,12 @@ export function QueryCacheProvider({
   return <QueryCacheContext.Provider value={caches}>{children}</QueryCacheContext.Provider>;
 }
 
+/** What an unsent edit changes in the results shown: `queryName`'s answer with the edit in it. */
+export type Overlay = <T>(queryName: string, value: T) => T;
+
+/** Laid over every result read, so a screen shows an edit before the server has it (ADR-0026). */
+export const OverlayContext = createContext<Overlay>((_name, value) => value);
+
 export interface QueryResult<T> {
   value: T | undefined;
   /** `value` is what this device kept: the server has yet to say what it is now. */
@@ -194,7 +202,17 @@ export function useQueryResult<Q extends Query>(
   useEffect(() => {
     if (isFromDevice) caches!.device!.touch(key!);
   }, [caches, key, isFromDevice]);
-  return { value: live === undefined ? kept : live, isFromDevice };
+  const value = live === undefined ? kept : live;
+  const overlay = useContext(OverlayContext);
+  const shown = useMemo(() => overlay(getFunctionName(query), value), [overlay, key, value]);
+  return { value: shown, isFromDevice };
+}
+
+/** Everything this device kept of `query`, whatever it was asked with, newest first. Empty unless `on`. */
+export function useKeptResults<Q extends Query>(query: Q, on: boolean): FunctionReturnType<Q>[] {
+  const device = useContext(QueryCacheContext)?.device;
+  const start = cacheKeyStart(query);
+  return useMemo(() => (on && device ? (device.all(start) as FunctionReturnType<Q>[]) : []), [device, start, on]);
 }
 
 /**

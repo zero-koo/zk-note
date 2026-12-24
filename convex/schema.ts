@@ -6,6 +6,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { authTables } from "@convex-dev/auth/server";
 import { v } from "convex/values";
+import { editResult } from "./appliedEdits";
 import { callFailureValidator } from "./chatStatus";
 import { criterionValidator } from "./criterion";
 import { tokenScopeValidator } from "./tokenHash";
@@ -112,6 +113,14 @@ export default defineSchema({
       searchField: "text",
       filterFields: ["userId"],
     }),
+
+  // One per edit sent by key, with its answer (appliedEdits.ts). Purged a
+  // while after by `_creationTime`.
+  appliedEdits: defineTable({
+    userId: v.id("users"),
+    key: v.string(),
+    result: editResult,
+  }).index("by_key", ["userId", "key"]),
 
   // One per pair of 노트 where the source's body links to the target,
   // matched to the body on every save. The target's backlinks read it by
