@@ -11,15 +11,20 @@ export function guardReload(guard: Guard): () => void {
   return () => guards.delete(guard);
 }
 
+let holds = 0;
+
 /** Not safe to reload until `work` is over. */
 export async function holdReload<T>(work: Promise<T>): Promise<T> {
-  const release = guardReload(async () => false);
+  holds++;
   try {
     return await work;
   } finally {
-    release();
+    holds--;
   }
 }
+
+/** Whether work is under way that a reload would lose. */
+export const isReloadHeld = (): boolean => holds > 0;
 
 /**
  * Spread on a field whose text is kept nowhere until the 사용자 submits it.
@@ -39,8 +44,10 @@ export async function isSafeToReload(): Promise<boolean> {
   // Titles and names are saved as their fields lose focus.
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   writeTyped();
+  // Read before the guards save things: work that ends while they do may leave more to save.
+  const wasHeld = isReloadHeld();
   const answers = await Promise.all([...guards].map((guard) => guard()));
-  return answers.every(Boolean) && !hasUnsubmitted();
+  return !wasHeld && answers.every(Boolean) && !hasUnsubmitted();
 }
 
 /** Does `work` with the screen taking no input: what is written meanwhile would go with the app `work` replaces. */

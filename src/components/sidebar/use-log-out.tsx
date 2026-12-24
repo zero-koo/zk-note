@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from "react";
 import { useConvex } from "convex/react";
 import { useDrafts } from "~/components/drafts/DraftsProvider";
+import { isReloadHeld } from "~/lib/reload";
 import { hasUnsentEdits, untilSent } from "~/lib/session-client";
 import { useSignOut } from "~/lib/sign-out";
 import { LogoutDialog } from "./LogoutDialog";
@@ -13,7 +14,8 @@ export function useLogOut(): { logOut: () => Promise<void>; dialog: ReactElement
   const [asking, setAsking] = useState(false);
 
   // Convex holds what does not go through the outbox: a new 태스크, a comment.
-  const hasUnsent = () => drafts.outbox.hasUnsent() || hasUnsentEdits(convex);
+  // An 첨부 too large to keep here is in neither until it is up.
+  const hasUnsent = () => drafts.outbox.hasUnsent() || hasUnsentEdits(convex) || isReloadHeld();
   const isConnected = () => convex.connectionState().isWebSocketConnected;
 
   const logOut = async () => {
