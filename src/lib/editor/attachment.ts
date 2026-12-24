@@ -37,8 +37,8 @@ type Uploader = Pick<AttachmentOptions, "onUploadError"> & {
 };
 
 interface AttachmentStorage {
-  /** The 첨부 whose blocks know what they show by now, and so are as tall as they will be. */
-  answered: Set<string>;
+  /** What the 첨부 are called, whose blocks know what they show by now, and so are as tall as they will be. */
+  answered: Map<string, string>;
 }
 
 declare module "@tiptap/core" {
@@ -67,7 +67,7 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
   },
 
   addStorage() {
-    return { answered: new Set() };
+    return { answered: new Map() };
   },
 
   addAttributes() {
@@ -87,6 +87,11 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
 
   renderHTML({ HTMLAttributes }) {
     return ["div", { ...HTMLAttributes, class: "attachment" }];
+  },
+
+  renderText({ node }) {
+    // Not `this.storage`, which is another one while the schema is made.
+    return this.editor?.storage.attachment.answered.get(node.attrs.attachmentId) ?? "";
   },
 
   addNodeView() {
@@ -153,9 +158,9 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
   },
 });
 
-/** For the block of `attachmentId` to say that it knows what it shows. */
-export function markAnswered(editor: Editor, attachmentId: string): void {
-  editor.storage.attachment.answered.add(attachmentId);
+/** For the block of `attachmentId` to say that it knows what it shows, and what that is called. */
+export function markAnswered(editor: Editor, attachmentId: string, name: string): void {
+  editor.storage.attachment.answered.set(attachmentId, name);
   editor.emit("attachmentAnswered", undefined);
 }
 

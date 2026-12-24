@@ -43,10 +43,10 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
     if (isGone && attachmentId) files.remove(attachmentId);
   }, [files, isGone, attachmentId]);
 
-  const isAnswered = attachment !== undefined;
+  const name = attachment === null ? MISSING_ATTACHMENT : attachment?.fileName;
   useEffect(() => {
-    if (isAnswered && attachmentId) markAnswered(editor, attachmentId);
-  }, [editor, isAnswered, attachmentId]);
+    if (name !== undefined && attachmentId) markAnswered(editor, attachmentId, name);
+  }, [editor, name, attachmentId]);
 
   const menu = (
     <DropdownMenu>
