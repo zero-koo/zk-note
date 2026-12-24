@@ -17,9 +17,18 @@ export function keptUnsent(userId: string): [chat: string, text: string][] {
   return keysUnder(prefix).map((key) => [key.slice(prefix.length), localStorage.getItem(key) ?? ""]);
 }
 
-/** On this device before it returns, so it is there however the page goes. `""` lets go of it. */
+/** WebKit puts what localStorage was given on disk up to half a second later, and drops it when the app quits before that. */
+const ON_DISK_MS = 700;
+let changedAt = -ON_DISK_MS;
+
+/** Resolves once the desktop app can quit without losing what `keepUnsent` kept. */
+export const untilUnsentOnDisk = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, Math.max(0, changedAt + ON_DISK_MS - performance.now())));
+
+/** Kept before it returns, so a page that goes needs to do nothing more. `""` lets go of it. */
 export function keepUnsent(userId: string, chat: string, text: string): void {
   const key = unsentKey(userId, chat);
+  changedAt = performance.now();
   try {
     if (text === "") localStorage.removeItem(key);
     else localStorage.setItem(key, text);
