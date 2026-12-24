@@ -294,6 +294,38 @@ test("화면을 옮기고 닫았다 열어도 대화와 쓰던 말이 남는다"
   await expect(chat(page).getByRole("listitem", { name: "나" })).toContainText("배포해 줘");
 });
 
+test("쓰다 만 말은 새로 고치거나 닫았다 열어도 대화마다 남고, 보내거나 로그아웃하면 사라진다", async ({
+  context,
+  page,
+  user,
+}) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await chatButton(page).click();
+  await chatInput(page).fill("새로 물을 말");
+  await page.reload();
+  await expect(chatInput(page)).toHaveValue("새로 물을 말");
+  await say(page, "배포해 줘");
+  await expect(chatInput(page)).toHaveValue("");
+
+  await chatInput(page).fill("이어서 할 말");
+  await toChats(page);
+  await chatInput(page).fill("다른 말");
+  await page.close({ runBeforeUnload: true });
+  const again = await context.newPage();
+  await again.goto("/");
+  await expect(chatInput(again)).toHaveValue("다른 말");
+  await openChat(again, "배포해 줘");
+  await expect(chatInput(again)).toHaveValue("이어서 할 말");
+  await say(again, "이어서 할 말");
+  await again.reload();
+  await expect(chat(again).getByRole("listitem", { name: "나" })).toHaveCount(2);
+  await expect(chatInput(again)).toHaveValue("");
+
+  await logOut(again);
+  expect(await again.evaluate(() => JSON.stringify(localStorage))).not.toContain("다른 말");
+});
+
 test("대화를 열고 닫아도 노트에 쓰던 글과 커서가 그대로다", async ({ page, user }) => {
   await signIn(page, user);
   await allowChat(page);
