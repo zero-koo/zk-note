@@ -17,7 +17,7 @@ import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
 import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
-import { useDetailChanges, useDrafts, useSendTask } from "../drafts/DraftsProvider";
+import { useDetailChanges, useSendTask, useTaskDrafts } from "../drafts/DraftsProvider";
 import { AttachmentView } from "../editor/AttachmentView";
 import { EditorBody, useUnlockOnce } from "../editor/EditorBody";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
@@ -61,7 +61,7 @@ function useDetailSync(
   { _id: taskId, detail, detailVersion }: Doc<"tasks">,
   isLocked: boolean,
 ): void {
-  const drafts = useDrafts();
+  const drafts = useTaskDrafts();
   const sendTask = useSendTask();
   const detailChanges = useDetailChanges();
   // What this view last saw from the backend and last showed, and the run its

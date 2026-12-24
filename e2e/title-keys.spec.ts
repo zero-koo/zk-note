@@ -67,7 +67,7 @@ test("오늘의 데일리 노트에서도 오간다", async ({ page, user }) => 
   await expect(title(page)).toBeFocused();
 });
 
-test("읽기 전용으로 켜진 노트에서 눌러도 오류가 없다", async ({ page, user, network }) => {
+test("연결 없이 켜진 노트에서도 오가고, 아직 잠겨 있을 때 눌러도 오류가 없다", async ({ page, user, network }) => {
   await signIn(page, user);
   await openNewNote(page);
   await title(page).fill("보던 노트");
@@ -84,17 +84,15 @@ test("읽기 전용으로 켜진 노트에서 눌러도 오류가 없다", async
   await title(page).click();
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowDown");
-  await expect(title(page)).toBeFocused();
   await body(page).click();
   await page.keyboard.press("ArrowUp");
   await expect(body(page)).toHaveText("보던 글");
-  expect(errors).toEqual([]);
 
-  await network.restoreBackend();
   await expect(body(page)).toHaveAttribute("contenteditable", "true");
   await title(page).click();
   await page.keyboard.press("Enter");
   await expect(body(page)).toBeFocused();
+  expect(errors).toEqual([]);
 });
 
 test("본문이 구분선으로 시작해도 이어 쓴 글이 구분선을 지우지 않는다", async ({ page, user }) => {

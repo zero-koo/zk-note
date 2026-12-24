@@ -2,7 +2,8 @@
  * What the app may do for want of the server (ADR-0026).
  *
  * The app opens on what this device kept, before the server has accepted the
- * session. Until then it subscribes to nothing (ADR-0002) and takes no edit.
+ * session. Until then it subscribes to nothing (ADR-0002) and takes no edit
+ * but those of a 노트's text and title, which the outbox holds.
  * Once accepted, a lost connection takes edits as before: Convex and the
  * drafts hold them until it is back.
  *

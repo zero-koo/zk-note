@@ -8,7 +8,9 @@
  * A checkbox whose 태스크 is in the 휴지통 takes no change: its box does not
  * tick, its status menu and ⌘⇧↵ do nothing, and no edit of the 사용자's may
  * change it, however it comes (typing, Backspace joining the next line in,
- * paste, drop). It can still be deleted as a whole.
+ * paste, drop). It can still be deleted as a whole. So is every checkbox with
+ * a 태스크 while the editor is told its 태스크 are locked (`lockTasks`), as in
+ * a 노트 edited offline, whose 태스크 cannot be (ADR-0026).
  *
  * The status of a checkbox's 태스크 is set from the checkbox too (issue
  * #69): ⌘⇧↵ / Ctrl+Shift+Enter on its line toggles 진행 중, and a right
@@ -34,6 +36,8 @@ export interface StatusMenuTarget {
 export interface TaskStatusStorage {
   onStatus: (taskId: Id<"tasks">, status: Status) => void;
   onMenu: (target: StatusMenuTarget) => void;
+  /** The 사용자 pressed a locked checkbox. */
+  onLocked: () => void;
 }
 
 declare module "@tiptap/core" {
@@ -46,16 +50,21 @@ declare module "@tiptap/core" {
 export interface TaskStates {
   statuses: ReadonlyMap<string, Status>;
   deleted: ReadonlySet<string>;
+  /** No 태스크 here may be changed for now. */
+  isLocked: boolean;
 }
 
 interface StatusState extends TaskStates {
   decorations: DecorationSet;
 }
 
-const NO_STATES: TaskStates = { statuses: new Map(), deleted: new Set() };
+const NO_STATES: TaskStates = { statuses: new Map(), deleted: new Set(), isLocked: false };
 
 /** What a checkbox in the 휴지통 says when pointed at or read out. */
 const DELETED_HINT = "삭제된 태스크 · 휴지통에서 복원할 수 있습니다";
+
+/** What a locked checkbox says when pointed at. */
+const LOCKED_HINT = "태스크는 연결되면 고칠 수 있습니다";
 
 const statusKey = new PluginKey<StatusState>("taskStatus");
 
@@ -77,7 +86,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
   name: "taskStatus",
 
   addStorage() {
-    return { onStatus: () => {}, onMenu: () => {} };
+    return { onStatus: () => {}, onMenu: () => {}, onLocked: () => {} };
   },
 
   addKeyboardShortcuts() {
@@ -90,8 +99,8 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
         const item = $from.node(depth);
         if (item.type.name !== "taskItem" || $from.index(depth) !== 0 || !showsTask(item)) return false;
         const states = statesOf(state);
-        // Swallowed, not passed on: nothing else should act on a line in the 휴지통.
-        if (states.deleted.has(taskIdOf(item))) return true;
+        // Swallowed, not passed on: nothing else should act on a frozen line.
+        if (isFrozen(states, item)) return true;
         const next = checkboxStatus(item, states.statuses) === "in_progress" ? "todo" : "in_progress";
         setCheckboxStatus(editor, taskIdOf(item), next);
         return true;
@@ -124,10 +133,10 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
             const fed: TaskStates | undefined = tr.getMeta(statusKey);
             if (!fed && !tr.docChanged) return prev;
             const next = fed ?? prev;
-            return { statuses: next.statuses, deleted: next.deleted, decorations: draw(tr.doc, next) };
+            return { ...next, decorations: draw(tr.doc, next) };
           },
         },
-        filterTransaction: (tr, state) => !changesDeletedItem(tr, state),
+        filterTransaction: (tr, state) => !changesFrozenItem(tr, state),
         props: {
           decorations: (state) => statusKey.getState(state)?.decorations,
           handleDOMEvents: {
@@ -135,7 +144,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
               const box = checkboxAt(view, event.target);
               if (!box) return false;
               event.preventDefault();
-              if (isDeleted(view.state, box.item)) return true;
+              if (isFrozen(statesOf(view.state), box.item)) return true;
               // A touch's long press brings this event too (Android), before
               // or after the press's own timer: the menu opens once either way.
               if (press.kind === "opened") return true;
@@ -159,7 +168,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
                 timer: setTimeout(() => {
                   press = { kind: "idle" };
                   const again = checkboxAt(view, box.label);
-                  if (!again || isDeleted(view.state, again.item)) return;
+                  if (!again || isFrozen(statesOf(view.state), again.item)) return;
                   press = { kind: "opened" };
                   openMenu(view, again.label, again.item);
                 }, LONG_PRESS_MS),
@@ -181,11 +190,19 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
               return false;
             },
             click(view, event) {
+              // Anywhere on the line: it takes no caret, so a press is all there is to answer.
+              // What is pressed for itself, as a link or a fold, is.
+              const target = event.target instanceof Element ? event.target : null;
+              if (target?.closest("li[data-task-locked]") && !target.closest("a, button")) {
+                event.preventDefault();
+                storage.onLocked();
+                return true;
+              }
               const box = checkboxAt(view, event.target);
               if (!box) return false;
               // A cancelled click leaves the box as it was and fires no change,
               // so the checkbox's own handler never ticks it.
-              if (isDeleted(view.state, box.item)) {
+              if (isFrozen(statesOf(view.state), box.item)) {
                 event.preventDefault();
                 return true;
               }
@@ -248,22 +265,24 @@ const showsTask = (item: ProseMirrorNode) => Boolean(item.attrs.taskId) && item.
 
 const statesOf = (state: EditorState): TaskStates => statusKey.getState(state) ?? NO_STATES;
 
-const isDeleted = (state: EditorState, item: ProseMirrorNode) => statesOf(state).deleted.has(taskIdOf(item));
+/** Whether a checkbox takes no change: its 태스크 is in the 휴지통, or all of them are locked. */
+const isFrozen = ({ deleted, isLocked }: TaskStates, item: ProseMirrorNode) =>
+  Boolean(item.attrs.taskId) && (isLocked || deleted.has(taskIdOf(item)));
 
 /**
- * Whether an edit of the 사용자's changes a checkbox in the 휴지통 that it
- * leaves standing. The 태스크 wins every value of such a checkbox
+ * Whether an edit of the 사용자's changes a frozen checkbox that it leaves
+ * standing. The 태스크 wins every value of such a checkbox
  * (task-sync.ts), so the change would only be taken back, along with
  * whatever it carried in. Changes the editor makes itself, such as the
  * sync's and a body taken in from elsewhere, are kept out of undo and pass.
  */
-function changesDeletedItem(tr: Transaction, state: EditorState): boolean {
-  const { deleted } = statesOf(state);
-  if (deleted.size === 0 || !tr.docChanged || tr.getMeta("addToHistory") === false) return false;
+function changesFrozenItem(tr: Transaction, state: EditorState): boolean {
+  const states = statesOf(state);
+  if ((states.deleted.size === 0 && !states.isLocked) || !tr.docChanged || tr.getMeta("addToHistory") === false) return false;
   let changed = false;
   state.doc.descendants((node, pos) => {
     if (changed) return false;
-    if (node.type.name !== "taskItem" || !deleted.has(taskIdOf(node))) return true;
+    if (node.type.name !== "taskItem" || !isFrozen(states, node)) return true;
     const from = tr.mapping.map(pos, 1);
     const to = tr.mapping.map(pos + node.nodeSize, -1);
     changed = from < to && !tr.doc.nodeAt(from)?.eq(node);
@@ -291,10 +310,26 @@ export function showTaskStates(
   editor: Editor,
   states: { statuses: Iterable<[string, Status]>; deleted: Iterable<string> },
 ): void {
+  feed(editor, { statuses: new Map(states.statuses), deleted: new Set(states.deleted) });
+}
+
+/** Whether the checkboxes with a 태스크 take no change for now. New ones, with none yet, always do. */
+export function lockTasks(editor: Editor, isLocked: boolean): void {
+  feed(editor, { isLocked });
+}
+
+function feed(editor: Editor, change: Partial<TaskStates>): void {
   const current = statusKey.getState(editor.state);
   if (editor.isDestroyed || !current) return;
-  const next: TaskStates = { statuses: new Map(states.statuses), deleted: new Set(states.deleted) };
-  if (sameStatuses(current.statuses, next.statuses) && sameIds(current.deleted, next.deleted)) return;
+  const { statuses, deleted, isLocked } = { ...current, ...change };
+  if (
+    sameStatuses(current.statuses, statuses) &&
+    sameIds(current.deleted, deleted) &&
+    current.isLocked === isLocked
+  ) {
+    return;
+  }
+  const next: TaskStates = { statuses, deleted, isLocked };
   editor.view.dispatch(editor.state.tr.setMeta(statusKey, next).setMeta("addToHistory", false));
 }
 
@@ -303,8 +338,8 @@ const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b
 const sameStatuses = (a: ReadonlyMap<string, Status>, b: ReadonlyMap<string, Status>) =>
   a.size === b.size && [...b].every(([id, status]) => a.get(id) === status);
 
-function draw(doc: ProseMirrorNode, { statuses, deleted }: TaskStates): DecorationSet {
-  if (statuses.size === 0 && deleted.size === 0) return DecorationSet.empty;
+function draw(doc: ProseMirrorNode, { statuses, deleted, isLocked }: TaskStates): DecorationSet {
+  if (statuses.size === 0 && deleted.size === 0 && !isLocked) return DecorationSet.empty;
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== "taskItem" || !node.attrs.taskId) return;
@@ -316,6 +351,8 @@ function draw(doc: ProseMirrorNode, { statuses, deleted }: TaskStates): Decorati
       // The whole item, detail too: the 태스크 wins every value (task-sync.ts),
       // so anything written under it would only be taken back.
       Object.assign(attrs, { "data-task-deleted": "", contenteditable: "false", title: DELETED_HINT });
+    } else if (isLocked) {
+      Object.assign(attrs, { "data-task-locked": "", contenteditable: "false", title: LOCKED_HINT });
     }
     if (Object.keys(attrs).length > 0) decorations.push(Decoration.node(pos, pos + node.nodeSize, attrs));
   });

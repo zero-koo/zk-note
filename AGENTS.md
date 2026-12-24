@@ -8,7 +8,7 @@ ZK-Note 레포에서 에이전트가 참고하는 규약 파일.
 
 `src/` 에서 Convex 쿼리는 `~/lib/query-cache` 의 `useQuery` 로 읽는다. `convex/react` 의 `useQuery` 를 바로 가져오면 `pnpm test` 가 실패한다. 캐시하면 안 되는 쿼리만 같은 파일의 `useUncachedQuery` 에 이유를 적어 쓴다. 서버 쿼리 안에서 `Date.now()` 를 읽지 않는다. 배경은 ADR-0025.
 
-`useQuery` 의 결과는 기기에도 남아, 서버의 답이 오기 전에는 지난번 값이 나온다(ADR-0026). 그 값으로 편집을 시작하는 화면은 `useQueryResult` 의 `isFromDevice` 를 보고 `<EditLock>` 으로 감싼다. 고치는 버튼과 입력에는 `useEditLock()` 을 편다.
+`useQuery` 의 결과는 기기에도 남아, 서버의 답이 오기 전에는 지난번 값이 나온다(ADR-0026). 그 값으로 편집을 시작하는 화면은 `useQueryResult` 의 `isFromDevice` 를 보고 `<EditLock>` 으로 감싼다. 고치는 버튼과 입력에는 `useEditLock()` 을 편다. 노트의 본문과 제목은 예외다. `src/lib/drafts/outbox.ts` 에 담겨 오프라인에서도 고칠 수 있다.
 
 ### 로그인과 연결은 브라우저로 확인한다
 

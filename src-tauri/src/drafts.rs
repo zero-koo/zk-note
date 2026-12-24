@@ -51,8 +51,11 @@ fn list(root: &Path, user_id: &str) -> Result<Vec<(String, String)>, String> {
         let path = entry.map_err(|e| e.to_string())?.path();
         if path.extension().is_some_and(|ext| ext == "json") {
             if let Some(key) = path.file_stem().and_then(|s| s.to_str()) {
-                let value = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-                drafts.push((key.to_owned(), value));
+                // One that cannot be read stays where it is, and does not hold back the others.
+                match fs::read_to_string(&path) {
+                    Ok(value) => drafts.push((key.to_owned(), value)),
+                    Err(e) => eprintln!("could not read draft {key}: {e}"),
+                }
             }
         }
     }
@@ -81,6 +84,15 @@ fn remove(root: &Path, user_id: &str, key: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{list, put, remove, segment};
+
+    #[test]
+    fn one_that_cannot_be_read_does_not_hide_the_others() {
+        let root = std::env::temp_dir().join(format!("zk-drafts-unreadable-{}", std::process::id()));
+        put(&root, "u1", "edit-k1", "kept").unwrap();
+        std::fs::write(root.join("u1/edit-k2.json"), [0xff, 0xfe]).unwrap();
+        assert_eq!(list(&root, "u1").unwrap(), [("edit-k1".to_owned(), "kept".to_owned())]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn a_draft_is_found_again_until_it_is_removed() {

@@ -44,9 +44,8 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await page.goto(note);
     await expect(body(page)).toHaveText("보던 글");
     await expect(notice(page)).toBeVisible();
-    await expect(body(page)).toHaveAttribute("contenteditable", "false");
-    await expect(page.getByLabel("노트 제목")).toHaveAttribute("readonly");
-    await expect(page.getByText("읽기 전용 — 연결되면 고칠 수 있습니다")).toBeVisible();
+    // Locked only while the server may still answer (offline-notes.spec.ts).
+    await expect(body(page)).toHaveAttribute("contenteditable", "true");
     await expect(page.getByTitle(LOCKED).and(page.getByLabel("새 노트", { exact: true }))).toBeDisabled();
     await page.getByLabel("노트 메뉴").click();
     await expect(page.getByRole("menuitem", { name: "마크다운으로 내보내기" })).toBeDisabled();
