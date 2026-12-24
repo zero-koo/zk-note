@@ -29,6 +29,7 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 | `network.failRefreshes()` / `allowRefreshes()` | 소켓은 붙는데 토큰을 새로 받는 요청만 실패한다 |
 | `logOut(page)` | 로그아웃하고, 로그아웃이 페이지를 새로 열 때까지 기다린다. 못 보낸 편집을 묻는 창에서 답할 때는 그 클릭을 `act` 로 준다 |
 | `chooseLogout(page)`, `unsentDialog(page)` | 로그아웃을 고르기만 하고, 못 보낸 편집을 묻는 창을 찾는다 |
+| `network.stallNextTry()` | 다음 연결 시도가 성공도 실패도 하지 않고 멈춘다 |
 | `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다 |
 | `network.holdAnswersOnceAsked(query)` | 브라우저가 그 쿼리를 물은 때부터 서버의 답을 붙잡는다. 그 전의 답은 그대로 간다. 붙잡기 시작했는지는 `isHoldingAnswers`, 보내기는 `releaseAnswers()` |
 | `openNewNote`, `write`, `body` | 노트를 열고 쓴다. `openNewNote` 와 `write` 는 편집기가 풀리기를 기다린다 |
@@ -45,7 +46,7 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 | `expectNoFaults(page, what, sizes?)` | 지금 화면이 폴드·휴대폰·아이패드 폭에서 옆으로 넘치지 않는지, 누를 것이 44px 이상인지 잰다. `hasTouch`, `isMobile` 을 켠 테스트에서 쓴다 |
 | `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
 
-- 시간으로 기다리지 않는다. 화면이나 `network` 의 기록(`refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
+- 시간으로 기다리지 않는다. 아무 일도 없었음을 볼 때만 예외다. 화면이나 `network` 의 기록(`tries`, `connections`, `refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
 - 재시도를 켜지 않는다. 가끔 실패하면 원인을 찾는다.
 - `goOffline()` 뒤에 페이지를 새로 열려면 서비스 워커가 앱 파일을 다 받아 두어야 한다(`pwa.spec.ts` 의 `untilInstalled`). 워커를 보려는
   것이 아니면 `cutBackend()` 를 쓴다.
