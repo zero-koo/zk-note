@@ -98,6 +98,29 @@ test("좁은 화면의 서랍에서 옮기기를 취소해도 서랍은 남고, 
   await expect(folder(page, "work").locator("xpath=ancestor::li[1]").getByRole("link", { name: "plan" })).toBeFocused();
 });
 
+test("좁은 화면의 서랍에서 이름 바꾸기를 Escape 로 취소해도 서랍은 남고, 다시 바꿀 수 있다", async ({ page }) => {
+  await ask(page, "mutation", "notes:create", { title: "plan" });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByRole("button", { name: "메뉴", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "사이드바" });
+  const input = drawer.getByRole("textbox", { name: "새 이름" });
+  const rename = async (name: string) => {
+    await drawer.getByRole("button", { name: "plan 메뉴" }).press("Enter");
+    await page.getByRole("menuitem", { name: "이름 변경" }).press("Enter");
+    await input.fill(name);
+  };
+
+  await rename("버린 이름");
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveCount(0);
+  await expect(drawer.getByRole("link", { name: "plan" })).toBeVisible();
+  await expect(drawer).not.toHaveAttribute("data-ending-style");
+
+  await rename("새 이름");
+  await page.keyboard.press("Enter");
+  await expect(drawer.getByRole("link", { name: "새 이름" })).toBeVisible();
+});
+
 test("노트와 폴더를 키보드만으로 옮기고, 포커스는 옮긴 것을 따라간다", async ({ page }) => {
   const work = await makeFolder(page, "work");
   await makeFolder(page, "inner", work);
