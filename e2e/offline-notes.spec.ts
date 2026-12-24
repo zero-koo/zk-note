@@ -234,6 +234,8 @@ test.describe("네트워크 없이 태스크가 있는 노트를 고친다", () 
     await page.keyboard.press("Enter");
     await page.keyboard.type("[ ] 새 일");
     await expect(status(page, KEPT)).toBeVisible();
+    // The status has said so since the first letter. A reload cuts off the write of the last.
+    await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("새 일");
     await page.reload();
     await untilWritable(page);
     await expect(body(page).locator("li")).toHaveCount(2);
