@@ -49,6 +49,7 @@ test("휴대폰에는 사이드바와 메뉴 버튼이 없고, 하단 메뉴로 
     await expect(page).toHaveURL(path);
     await expect(accountMenu(page)).toHaveCount(0);
     await expect(tabs(page).locator("[aria-current]")).toHaveText([...tab]);
+    await expect(page.getByRole("banner")).toContainText(name.replace(/^.* /, ""));
     await expectSearch(page);
   }
 

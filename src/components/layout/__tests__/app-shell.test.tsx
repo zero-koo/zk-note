@@ -184,6 +184,22 @@ describe("AppShell", () => {
     expect(panel() !== null).toBe(hasPanel);
   });
 
+  it.each([
+    ["/settings", "설정"],
+    ["/notes/n-lost", "노트"],
+    ["/tasks/t-lost", "태스크/찾을 수 없음"],
+    ["/projects/p-lost", "프로젝트/찾을 수 없음"],
+    ["/chat/c-lost", "대화/찾을 수 없음"],
+  ])("leaves no screen without a name: %s", (path, crumbs) => {
+    pathname = path;
+    vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
+      if (args === "skip") return undefined;
+      return { ...DATA, "tasks:get": null, "chats:get": null, "projects:list": [] }[getFunctionName(ref)];
+    }) as never);
+    shell();
+    expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe(crumbs);
+  });
+
   it("names a 태스크 page by its 번호 and title under 태스크, with no right panel", () => {
     pathname = "/tasks/t-12";
     vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
