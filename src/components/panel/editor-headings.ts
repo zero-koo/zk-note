@@ -33,7 +33,7 @@ function headingElements(): HTMLElement[] {
 }
 
 /** A heading gone to that lies so near the end of the page that going there ends at the end. */
-interface Pick {
+interface PickedHeading {
   heading: HTMLElement;
   /** `leftBelow` when last seen. It grows once the page turns back from the heading. */
   leftBelow: number;
@@ -45,7 +45,7 @@ function leftBelow(screen: Element): number {
   return left <= 1 ? 0 : left;
 }
 
-function pickOf(heading: HTMLElement): Pick | null {
+function pickOf(heading: HTMLElement): PickedHeading | null {
   const screen = heading.closest(SCREEN_SCROLLER);
   if (screen === null) return null;
   const toTop =
@@ -61,7 +61,7 @@ function pickOf(heading: HTMLElement): Pick | null {
  * below that line can come no closer, so there it is the one gone to, or else
  * the last.
  */
-function currentOf(elements: HTMLElement[], pick: Pick | null): number | null {
+function currentOf(elements: HTMLElement[], pick: PickedHeading | null): number | null {
   if (elements.length === 0) return null;
   const screen = elements[0].closest(SCREEN_SCROLLER);
   if (screen !== null && leftBelow(screen) === 0) {
@@ -76,7 +76,7 @@ function currentOf(elements: HTMLElement[], pick: Pick | null): number | null {
   return current;
 }
 
-function read(pick: Pick | null): Outline {
+function read(pick: PickedHeading | null): Outline {
   const elements = headingElements();
   return {
     headings: elements.map((h) => ({
@@ -91,7 +91,7 @@ const same = (a: Outline, b: Outline) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Re-read on every change to the page and every scroll, at most once a frame. */
 export function useEditorOutline(): Outline & { goTo: (index: number) => void } {
-  const pick = useRef<Pick | null>(null);
+  const pick = useRef<PickedHeading | null>(null);
   const [outline, setOutline] = useState<Outline>(() => read(null));
 
   const update = useCallback(() => {
