@@ -127,12 +127,10 @@ function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactEle
             onRemoved={() => void navigate({ to: "/projects" })}
           />
         </div>
-        <p className="mt-[6px] text-[13px] text-muted">열린 태스크 {remaining}개</p>
-        {cut && (
-          <p role="status" className="mt-[6px] text-[13px] text-muted">
-            태스크가 많아 일부가 보이지 않을 수 있습니다.
-          </p>
-        )}
+        {/* In one line, as the placeholder keeps room for. */}
+        <p className="mt-[6px] text-[13px] text-muted">
+          열린 태스크 {remaining}개{cut && " · 많아서 일부가 보이지 않을 수 있습니다"}
+        </p>
       </header>
 
       {tasks.length > 0 && (
