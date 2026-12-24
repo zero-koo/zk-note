@@ -325,6 +325,27 @@ export default defineSchema({
     .index("by_name", ["userId", "name"])
     .index("by_hash", ["hash"]),
 
+  // A right to use one address an 첨부 is read or sent through (ADR-0041).
+  // Whoever has the address has it, until it expires, so only its hash is kept.
+  fileGrants: defineTable({
+    userId: v.id("users"),
+    tokenId: v.id("apiTokens"), // the API 토큰 it was given to; it goes with that
+    hash: v.string(),
+    expiresAt: v.number(),
+    use: v.union(
+      v.object({ kind: v.literal("read"), noteId: v.id("notes") }),
+      v.object({
+        kind: v.literal("upload"),
+        fileName: v.string(),
+        mimeType: v.string(),
+        attachmentId: v.optional(v.id("attachments")), // once the file has come
+      }),
+    ),
+  })
+    .index("by_hash", ["hash"])
+    .index("by_token", ["tokenId", "expiresAt"])
+    .index("by_expires_at", ["expiresAt"]),
+
   // A 대화 with the 봇 (ADR-0027). `updatedAt` is when its latest 말 was written.
   chats: defineTable({
     userId: v.id("users"),

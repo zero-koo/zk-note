@@ -1,6 +1,6 @@
 // convex/http.ts
 //
-// The deployment's HTTP surface. Two things live here:
+// The deployment's HTTP surface. Three things live here:
 //
 // - Convex Auth's routes under `/api/auth/*`, so that Google can redirect the
 //   browser back to `https://<deployment>.convex.site/api/auth/callback/google`
@@ -8,6 +8,9 @@
 //   as the redirect URI, so removing these routes breaks sign-in on every
 //   platform. They run before any 사용자 exists — sign-in is what creates the
 //   record owner resolution reads — and touch only the auth tables.
+// - `/files/`, where an agent reads and sends the bytes of an 첨부 (ADR-0041).
+//   The address says whose they are, by a secret in it given out by a tool (see
+//   `fileRoutes.ts`).
 // - `/mcp`, the route agents reach 태스크 through with an API 토큰 (ADR-0020).
 //   It resolves no 소유자 itself: every read and write goes through an
 //   `agentQuery`/`agentMutation`, which resolves one from the token (see
@@ -19,6 +22,7 @@
 
 import { httpRouter } from "convex/server";
 import { auth } from "./auth";
+import { FILES_PATH, readFile, takeFile } from "./fileRoutes";
 import { mcp, mcpMethodNotAllowed } from "./mcp";
 
 const http = httpRouter();
@@ -28,5 +32,7 @@ auth.addHttpRoutes(http);
 http.route({ path: "/mcp", method: "POST", handler: mcp });
 http.route({ path: "/mcp", method: "GET", handler: mcpMethodNotAllowed });
 http.route({ path: "/mcp", method: "DELETE", handler: mcpMethodNotAllowed });
+http.route({ pathPrefix: FILES_PATH, method: "GET", handler: readFile });
+http.route({ pathPrefix: FILES_PATH, method: "POST", handler: takeFile });
 
 export default http;

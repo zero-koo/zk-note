@@ -68,7 +68,7 @@ export const generateUploadUrl = ownerMutation({
 });
 
 /** Makes an 첨부 of the 소유자 out of an uploaded file. */
-async function createAttachment(
+export async function createAttachment(
   ctx: OwnerMutationCtx,
   {
     storageId,

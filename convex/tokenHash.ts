@@ -2,7 +2,8 @@
 //
 // API 토큰 (ADR-0020). The app makes a token in the browser and sends only its
 // hash; the MCP route hashes what an agent presents and looks that up. Both
-// sides import these, so they cannot disagree on the format.
+// sides import these, so they cannot disagree on the format. The secrets in
+// the addresses of files are made and hashed here too (ADR-0041).
 
 import { v, type Infer } from "convex/values";
 
@@ -19,11 +20,14 @@ const TOKEN_PREFIX = "zkn_";
 /** Long enough for "워커 2", short enough to sit beside a comment's time. */
 export const TOKEN_NAME_MAX = 40;
 
-/** A new token: a prefix that says what it is, then 32 random bytes in base64url. */
-export function newToken(): string {
+/** A new token: a prefix that says what it is, then a secret. */
+export const newToken = (): string => TOKEN_PREFIX + newSecret();
+
+/** 32 random bytes in base64url. */
+export function newSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const base64 = btoa(String.fromCharCode(...bytes));
-  return TOKEN_PREFIX + base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 /** The hex SHA-256 of a token, which is all `apiTokens` keeps of it. */

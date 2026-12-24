@@ -19,6 +19,8 @@ const NOTE_TOOLS = [
   "create_note",
   "edit_note",
   "find_notes",
+  "get_note_files",
+  "insert_note_file",
   "list_tags",
   "read_note",
   "rename_note",
@@ -27,6 +29,7 @@ const NOTE_TOOLS = [
   "trash_notes",
   "turn_note_lines_into_table",
   "undo_note_edit",
+  "upload_note_file",
 ];
 const STALE = /changed after you read it.*read_note again/;
 

@@ -157,6 +157,9 @@ describe("the wrapper is structural, not a convention", () => {
     // mcp.ts is the agents' HTTP route (ADR-0020): it resolves no 소유자
     // itself, and every read and write it makes goes through an
     // agentQuery/agentMutation that resolves one from the API 토큰.
+    // fileRoutes.ts serves the addresses agents move files through, and
+    // fileGrants.ts resolves the 소유자 of one from the secret in it, which
+    // stands in for the API 토큰 it was given to (ADR-0041).
     // chatJobs.ts holds what a 대화 change leaves for the scheduler (ADR-0027).
     expect(bypassing.sort()).toEqual([
       "./auth.ts",
@@ -167,6 +170,8 @@ describe("the wrapper is structural, not a convention", () => {
       "./backfillTaskParents.ts",
       "./chatJobs.ts",
       "./crons.ts",
+      "./fileGrants.ts",
+      "./fileRoutes.ts",
       "./mcp.ts",
       "./migrateCriteria.ts",
       "./owner.ts",
@@ -266,6 +271,10 @@ describe("the wrapper is structural, not a convention", () => {
       // The scheduled 휴지통 purge (ADR-0017).
       "./crons.ts",
       "./dailyNotes.ts",
+      // Where the bytes of an 첨부 go to and from an agent, and the grants
+      // that say whose they are (ADR-0041).
+      "./fileGrants.ts",
+      "./fileRoutes.ts",
       "./folders.ts",
       // http.ts mounts Convex Auth's routes and the MCP route.
       "./http.ts",
@@ -287,6 +296,8 @@ describe("the wrapper is structural, not a convention", () => {
       // noteDoc.ts declares no functions — it reads a 노트 body's JSON
       // document, for notes.ts and for the editor (ADR-0014).
       "./noteDoc.ts",
+      // The tools agents read and put in 첨부 with (ADR-0041).
+      "./noteFiles.ts",
       // noteLines.ts declares no functions — it reads a body as numbered lines
       // and replaces them, for noteTools.ts.
       "./noteLines.ts",

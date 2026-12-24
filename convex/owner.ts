@@ -29,8 +29,9 @@ export type OwnerQueryCtx = QueryCtx & { owner: Owner };
 export type OwnerMutationCtx = MutationCtx & { owner: Owner };
 
 /** An agent acting as the 소유자 through an API 토큰, `author` being the token's name (ADR-0020). */
-export type AgentQueryCtx = OwnerQueryCtx & { author: string; scopes: TokenScope[] };
-export type AgentMutationCtx = OwnerMutationCtx & { author: string; scopes: TokenScope[] };
+export type AgentQueryCtx = OwnerQueryCtx & Agent;
+export type AgentMutationCtx = OwnerMutationCtx & Agent;
+type Agent = { author: string; tokenId: Id<"apiTokens">; scopes: TokenScope[] };
 
 /**
  * Who makes a change, for the helpers the app's functions and the agent's
@@ -128,17 +129,14 @@ export function ownerMutation<Args extends PropertyValidators, Output>(fn: {
  * The 소유자 behind an API 토큰's hash, and the token's name (ADR-0020). A
  * revoked token is a deleted row, so it is refused like one never made.
  */
-async function resolveAgent(
-  ctx: QueryCtx | MutationCtx,
-  tokenHash: string,
-): Promise<{ owner: Owner; author: string; scopes: TokenScope[] }> {
+async function resolveAgent(ctx: QueryCtx | MutationCtx, tokenHash: string): Promise<{ owner: Owner } & Agent> {
   const token = await ctx.db
     .query("apiTokens")
     .withIndex("by_hash", (q) => q.eq("hash", tokenHash))
     .unique();
   const owner = token && (await ctx.db.get(token.userId));
   if (!token || !owner) throw new ConvexError("Invalid or revoked token");
-  return { owner, author: token.name, scopes: token.scopes ?? [] };
+  return { owner, author: token.name, tokenId: token._id, scopes: token.scopes ?? [] };
 }
 
 /**
@@ -150,7 +148,7 @@ async function asAgent<Ctx extends QueryCtx | MutationCtx, Args, Output>(
   ctx: Ctx,
   { tokenHash, ...args }: Args & { tokenHash: string },
   scope: TokenScope | undefined,
-  handler: (ctx: Ctx & { owner: Owner; author: string; scopes: TokenScope[] }, args: Args) => Promise<Output>,
+  handler: (ctx: Ctx & { owner: Owner } & Agent, args: Args) => Promise<Output>,
 ): Promise<Output> {
   const agent = await resolveAgent(ctx, tokenHash);
   if (scope !== undefined && !agent.scopes.includes(scope)) {

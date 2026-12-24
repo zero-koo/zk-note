@@ -6,7 +6,8 @@
 // An agent names a 노트 by id and what is in it by line (`noteLines.ts`). A
 // change of a body gives each line's number and the text it was read with, at
 // the version it was read: one that fits none of them exactly is refused.
-// What an agent changes of whole 노트 is in `noteOrganizing.ts`.
+// What an agent changes of whole 노트 is in `noteOrganizing.ts`, and how it
+// reads and puts in 첨부 in `noteFiles.ts`.
 //
 // Errors never quote a 노트, nor an argument that may hold its words by
 // mistake. A function's error is logged by the deployment.
@@ -315,7 +316,7 @@ const newLineValidator = v.union(textLine, taskLine);
 const tableRows = v.array(v.array(v.string()));
 const newTableValidator = v.object({ header: v.array(v.string()), rows: tableRows });
 const newBlockValidator = v.union(textLine, taskLine, v.object({ table: newTableValidator }));
-const givenLine = v.object({ line: v.number(), text: v.string() });
+export const givenLine = v.object({ line: v.number(), text: v.string() });
 
 export function titleOf(given: string): string {
   const title = given.trim();
@@ -493,10 +494,11 @@ export const undo_note_edit = agentMutation({
   handler: async (ctx, args) => await undoEdit(ctx, await noteAt(ctx, args.note), args),
 });
 
-const refusedLine = ({ line }: { line: number }, why: string) => new Error(`Line ${line} ${why}. Nothing was changed.`);
+export const refusedLine = ({ line }: { line: number }, why: string) =>
+  new Error(`Line ${line} ${why}. Nothing was changed.`);
 
 /** A body's lines as an agent names them, and its 노트 links as an agent writes them. */
-async function linesOf(ctx: Reader, doc: DocNode) {
+export async function linesOf(ctx: Reader, doc: DocNode) {
   const lines = docLines(doc);
   // As `read_note` shows them. The body keeps the names it has.
   const shown = withTitles(doc, await linkTitles(ctx, doc));
