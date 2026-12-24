@@ -2,6 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { withoutFrames } from "./frames";
 import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
 import { signIn, type User } from "./sign-in";
 
@@ -128,6 +129,36 @@ test("커서가 링크 옆에 있으면 ⌥↵ 로 열고, Esc 로 쓰던 자리
   await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
+});
+
+test("⌥↵ 로 열자마자 누른 키는 노트에 써지지 않고 미리보기가 받는다", async ({ page, network: _, user }) => {
+  await openLinks(page, user);
+  const written = await body(page).innerText();
+  await body(page).locator("p").last().click();
+  await page.keyboard.press("End");
+  await withoutFrames(page, async () => {
+    await page.keyboard.press("Alt+Enter");
+    await expect(preview(page)).toContainText("지워진 노트입니다");
+    await page.keyboard.press("Enter");
+  });
+  await expect(preview(page)).toBeVisible();
+  expect(await body(page).innerText()).toBe(written);
+  await page.keyboard.press("Escape");
+
+  await body(page)
+    .locator("p")
+    .first()
+    .click({ position: { x: 2, y: 8 } });
+  await page.keyboard.press("End");
+  await withoutFrames(page, async () => {
+    await page.keyboard.press("Alt+Enter");
+    await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeVisible();
+    await page.keyboard.press("Enter");
+  });
+  await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
+  await page.goBack();
+  await expect(wikiLink(page, "여행 계획")).toBeVisible();
+  expect(await body(page).innerText()).toBe(written);
 });
 
 test("직접 쓴 이름의 링크도 미리 보고, 거기서 열면 이어지며, 자기 자신의 링크에서 열면 닫힌다", async ({
