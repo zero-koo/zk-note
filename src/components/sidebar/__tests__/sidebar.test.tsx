@@ -11,6 +11,7 @@ import { act, render, screen, cleanup, fireEvent, waitFor, within } from "@testi
 import React from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
+import { NOTE_LIST_LIMIT } from "../../../../convex/limits";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { PlatformProvider, getPlatform } from "~/lib/platform";
 import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
@@ -20,6 +21,12 @@ import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 // The first export loads this, with the whole editor. Loaded here it is not on the clock of the test that exports.
 import "~/lib/editor/export-note";
 import { Sidebar, NEW_NOTE_TITLE } from "../Sidebar";
+
+// Few enough rows to draw in a test.
+vi.mock("../../../../convex/limits", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../convex/limits")>()),
+  NOTE_LIST_LIMIT: 3,
+}));
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -140,6 +147,37 @@ describe("Sidebar", () => {
     ).toEqual(["계획", "루트 노트"]);
     expect(screen.queryByText("업무")).toBeNull();
     expect(screen.queryByRole("button", { name: /폴더/ })).toBeNull();
+  });
+
+  it("says where to look for older 노트 once the list is as long as it gets, and that it takes a connection", async () => {
+    const upTo = (count: number) => {
+      const notes = Array.from({ length: count }, (_, i) => ({ _id: `n${i}`, title: `노트 ${i}` }));
+      vi.mocked(useQuery).mockImplementation(((ref: never) =>
+        getFunctionName(ref) === "notes:trashed" ? trashed : { folders: [], notes }) as never);
+    };
+    upTo(NOTE_LIST_LIMIT - 1);
+    show();
+    expect(screen.queryByText(/검색에서 찾습니다/)).toBeNull();
+    cleanup();
+
+    upTo(NOTE_LIST_LIMIT);
+    show();
+    expect(screen.getByText(/최근에 만든 노트 3개까지만 보입니다. 더 오래된 것은 검색에서 찾습니다/)).toBeTruthy();
+    cleanup();
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(useConvex).mockReturnValue({
+      connectionState: () => ({ isWebSocketConnected: false }),
+      subscribeToConnectionState: () => () => {},
+    } as never);
+    show(
+      <ConnectionProvider isConfirmed={false}>
+        <Sidebar />
+      </ConnectionProvider>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+    vi.useRealTimers();
+    expect(screen.getByText(/연결되면 검색에서 찾습니다/)).toBeTruthy();
   });
 
   it("links each 노트 to the 노트 화면", () => {
