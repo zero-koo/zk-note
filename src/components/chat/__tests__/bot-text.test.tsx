@@ -75,4 +75,25 @@ describe("what the 봇 wrote", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByRole("link", { name: "비밀" }).title).toBe("https://evil.test/x?q=note");
   });
+
+  it("keeps the address of a link it does not open, and shows one it does as the browser reads it", () => {
+    const { container } = render(<BotText text={"[전화](tel:110) [은행](https://BANK.test/\u202ex)"} />);
+    expect(container.textContent).toContain("전화 (tel:110)");
+    expect(screen.getByRole("link", { name: "은행" }).title).toBe("https://bank.test/%E2%80%AEx");
+  });
+
+  it("leads where a linked image leads", () => {
+    render(<BotText text="[![빌드](https://ci.test/i.svg)](https://ci.test/run)" />);
+    expect(screen.getByRole("link", { name: "빌드" }).title).toBe("https://ci.test/run");
+  });
+
+  it("shows a table that would lose words, and an answer too big to draw, as written", () => {
+    const { container, rerender } = render(<BotText text={"|a|b|\n|-|-|\n|1|2|셋|"} />);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(container.textContent).toContain("셋");
+
+    const wide = 70;
+    rerender(<BotText text={[`|${"a|".repeat(wide)}`, `|${"-|".repeat(wide)}`, ...Array(9000).fill("|")].join("\n")} />);
+    expect(container.querySelectorAll("*").length).toBeLessThan(10);
+  });
 });

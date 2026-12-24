@@ -7,18 +7,32 @@
  * open, which it says when pointed at.
  */
 import { Fragment, useMemo, type ReactElement, type ReactNode } from "react";
-import { markdownToBlocks } from "../../../convex/markdownRead";
+import { markdownToBlocks, overflowProblem } from "../../../convex/markdownRead";
 import type { DocNode } from "../../../convex/noteDoc";
 import { usePlatform } from "~/lib/platform";
 import { FOCUS_RING } from "../layout/ui";
+import { AsWritten } from "./AsWritten";
+
+/** More than any answer to read has. A table of empty cells makes 65,000 of a text the 봇 may send, and stops the app. */
+const MOST_NODES = 5_000;
 
 export function BotText({ text }: { text: string }): ReactElement {
-  const blocks = useMemo(() => markdownToBlocks(text), [text]);
+  const blocks = useMemo(() => readable(text), [text]);
+  if (blocks === null) return <AsWritten text={text} />;
   return (
     <div className="flex flex-col gap-[8px] text-[14px] leading-[1.7] break-words">
       <Blocks nodes={blocks} />
     </div>
   );
+}
+
+/** Null for what is better read as it was written: too much of it, or a table that would leave words out. */
+function readable(text: string): DocNode[] | null {
+  const blocks = markdownToBlocks(text);
+  let left = MOST_NODES;
+  const fits = (nodes: DocNode[]): boolean =>
+    nodes.every(({ content }) => left-- > 0 && (content === undefined || fits(content)));
+  return fits(blocks) && overflowProblem(text) === null ? blocks : null;
 }
 
 const keyed = (nodes: DocNode[] | undefined, show: (node: DocNode) => ReactNode): ReactNode =>
@@ -36,7 +50,7 @@ function Block({ node }: { node: DocNode }): ReactNode {
   switch (type) {
     case "paragraph":
       return (
-        <p>
+        <p className="whitespace-pre-wrap">
           <Inline nodes={content} />
         </p>
       );
@@ -130,8 +144,14 @@ function Inline({ nodes }: { nodes: DocNode[] | undefined }): ReactNode {
     if (node.type === "hardBreak") return <br />;
     if (node.type === "wikiLink") return marked(node, `[[${String(node.attrs?.target)}]]`);
     // Fetching it would tell its server that the answer was read, and could carry words from a 노트 out in its address.
-    if (node.type === "image")
-      return <BotLink href={String(node.attrs?.src)}>{String(node.attrs?.alt || node.attrs?.src)}</BotLink>;
+    if (node.type === "image") {
+      const { src, alt } = node.attrs ?? {};
+      const name = String(alt || src);
+      return marked(
+        node,
+        node.marks?.some(({ type }) => type === "link") ? name : <BotLink href={String(src)}>{name}</BotLink>,
+      );
+    }
     return marked(node, node.text);
   });
 }
@@ -150,20 +170,31 @@ function marked({ marks = [] }: DocNode, text: ReactNode): ReactNode {
   return shown;
 }
 
-/** Checked here too, where it is opened: what reads the Markdown also reads it for 노트, which may come to allow more. */
-const SAFE_ADDRESS = /^(https?:\/\/|mailto:)/i;
+const SAFE_SCHEMES = ["http:", "https:", "mailto:"];
+
+/** The address as the browser reads it, or null for one not to open. */
+function safeAddress(href: string): string | null {
+  const url = URL.canParse(href) ? new URL(href) : null;
+  return url !== null && SAFE_SCHEMES.includes(url.protocol) ? url.href : null;
+}
 
 function BotLink({ href, children }: { href: string; children: ReactNode }): ReactNode {
   const platform = usePlatform();
-  if (!SAFE_ADDRESS.test(href)) return children;
+  const address = safeAddress(href);
+  if (address === null)
+    return (
+      <>
+        {children} ({href})
+      </>
+    );
   return (
     <a
-      href={href}
-      title={href}
+      href={address}
+      title={address}
       rel="noopener noreferrer nofollow"
       onClick={(e) => {
         e.preventDefault();
-        void platform.openExternal(href).catch(() => {});
+        void platform.openExternal(address).catch(() => {});
       }}
       className={`rounded-sm break-all text-accent-fg underline ${FOCUS_RING}`}
     >
