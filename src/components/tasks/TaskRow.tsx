@@ -286,8 +286,8 @@ export function TaskRow({
         <AlertDialogContent>
           <AlertDialogTitle>이 태스크를 휴지통으로 옮길까요?</AlertDialogTitle>
           <AlertDialogDescription>
-            {confirming?.notes ? `노트 ${confirming.notes}곳에` : "노트에"} 이 태스크의 체크박스가 있습니다. 그 체크박스는
-            삭제된 태스크로 흐리게 보이고, 휴지통에서 복원하면 돌아옵니다. 30일 뒤에는 완전히 지워집니다.
+            이 태스크가 {confirming?.notes ? `노트 ${confirming.notes}곳에` : "노트에"} 있습니다. 노트에서는 삭제된 태스크로
+            흐리게 보이고, 휴지통에서 복원하면 돌아옵니다. 30일 뒤에는 완전히 지워집니다.
           </AlertDialogDescription>
           <div className="mt-[20px] flex justify-end gap-[8px]">
             <AlertDialogClose className={BUTTON}>취소</AlertDialogClose>

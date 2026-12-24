@@ -1,4 +1,4 @@
-/** 단순 체크박스 (ADR-0032): ticked in the 노트 alone, never a 태스크, offline as well, and turned into one and back. */
+/** 체크박스 (ADR-0032): ticked in the 노트 alone, never a 태스크, offline as well, and turned into one and back. */
 
 import type { Page } from "@playwright/test";
 import { drafts } from "./device-cache";
@@ -6,8 +6,8 @@ import { expect, test } from "./fixtures";
 import { ask, body, onAnotherDevice, openNewNote, untilWritable } from "./notes";
 import { signIn } from "./sign-in";
 
-const box = (page: Page, text: string) => body(page).getByRole("checkbox", { name: `단순 체크박스 ${text}`, exact: true });
-const taskBox = (page: Page, text: string) => body(page).getByRole("checkbox", { name: `Task item checkbox for ${text}` });
+const box = (page: Page, text: string) => body(page).getByRole("checkbox", { name: `체크박스 ${text}`, exact: true });
+const taskBox = (page: Page, text: string) => body(page).getByRole("checkbox", { name: `태스크 ${text}`, exact: true });
 const saved = (page: Page) => expect(page.getByRole("status").and(page.getByText("저장됨", { exact: true }))).toBeVisible();
 const titles = async (page: Page) =>
   ((await ask(page, "query", "tasks:list", {})) as { title: string }[]).map(({ title }) => title);
@@ -34,8 +34,8 @@ test("( ) 로 쓰고 체크해도 태스크가 되지 않고, 다른 기기에�
 });
 
 test("슬래시 메뉴로 넣는다", async ({ page }) => {
-  await page.keyboard.type("/단순");
-  await expect(page.getByRole("option", { name: /단순 체크박스/ })).toBeVisible();
+  await page.keyboard.type("/체크");
+  await expect(page.getByRole("option", { name: /체크박스/ })).toBeVisible();
   await page.keyboard.press("Enter");
   await page.keyboard.type("여권");
   await expect(box(page, "여권")).toBeVisible();
@@ -64,7 +64,7 @@ test("연결 없이 쓰고 체크한 것이 껐다 켜도 남고, 연결되면 �
   expect(await titles(page)).toEqual([]);
 });
 
-test("연결이 없으면 태스크로는 바꿀 수 있고, 단순 체크박스로는 바꿀 수 없다", async ({ page, network }) => {
+test("연결이 없으면 태스크로는 바꿀 수 있고, 체크박스로는 바꿀 수 없다", async ({ page, network }) => {
   await page.keyboard.type("[ ] 환전하기\n\n( ) 여권");
   await expect.poll(() => titles(page)).toEqual(["환전하기"]);
   await saved(page);
@@ -72,7 +72,7 @@ test("연결이 없으면 태스크로는 바꿀 수 있고, 단순 체크박스
   await expect(page.getByText("서버와 연결이 끊겼습니다")).toBeVisible();
 
   await taskBox(page, "환전하기").click({ button: "right" });
-  await expect(page.getByRole("menuitem", { name: "단순 체크박스로 바꾸기" })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: /^체크박스로 바꾸기/ })).toBeDisabled();
   await page.keyboard.press("Escape");
   await box(page, "여권").click({ button: "right" });
   await page.getByRole("menuitem", { name: "태스크로 바꾸기" }).click();
@@ -93,7 +93,7 @@ test("태스크로 바꿨다가 되돌리면 태스크는 휴지통에 있다", 
   await saved(page);
 
   await taskBox(page, "여권").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "단순 체크박스로 바꾸기" }).click();
+  await page.getByRole("menuitem", { name: /^체크박스로 바꾸기/ }).click();
   await expect(page.getByRole("alertdialog")).toContainText("휴지통으로 가는 것: 댓글 1개");
   await page.getByRole("button", { name: "바꾸기", exact: true }).click();
 
@@ -113,7 +113,7 @@ test("태스크 상세에서도 쓴다", async ({ page }) => {
   await untilWritable(page, detail);
   await detail.click();
   await page.keyboard.type("( ) 여권");
-  await detail.getByRole("checkbox", { name: "단순 체크박스 여권" }).click();
+  await detail.getByRole("checkbox", { name: "체크박스 여권" }).click();
   await expect
     .poll(async () => ((await ask(page, "query", "tasks:get", { taskId })) as { task: { detail?: string } }).task.detail)
     .toContain('"checked":true');

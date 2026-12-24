@@ -488,5 +488,5 @@ function LoadedNoteEditor({
   );
 }
 
-/** An unsent body, with the 단순 체크박스 an app from before them left out, as the server will put them back (ADR-0032). */
+/** An unsent body, with the 체크박스 an app from before them left out, as the server will put them back (ADR-0032). */
 const unsentDoc = (unsent: string, body: string): DocNode => withPlainChecks(parseDoc(unsent), parseDoc(body));

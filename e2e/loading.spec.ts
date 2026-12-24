@@ -9,7 +9,7 @@ import { signIn } from "./sign-in";
 
 const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 
-/** 단순 체크박스 (ADR-0032), whose ticks are the 노트's own, one holding a list of its own. */
+/** 체크박스 (ADR-0032), whose ticks are the 노트's own, one holding a list of its own. */
 const plainChecks = {
   type: "bulletList",
   content: [
@@ -99,7 +99,7 @@ for (const [name, viewport] of [
       await expect(content).toBeVisible();
       await untilLoaded(page);
       if (path === note || path === task)
-        await expect(page.getByRole("checkbox", { name: /^단순 체크박스/ })).toHaveCount(path === note ? 6 : 3);
+        await expect(page.getByRole("checkbox", { name: /^체크박스/ })).toHaveCount(path === note ? 6 : 3);
       // A placeholder of the wrong size leaves no shift behind: it goes, and what comes was not there before.
       if (place) {
         const row = (await firstRow.boundingBox())!;

@@ -1,5 +1,5 @@
 /**
- * Turning a 태스크's checkbox into a 단순 체크박스 (ADR-0032). What the checkbox
+ * Turning a 태스크 in a body into a 체크박스 (ADR-0032). What the 태스크
  * shows stays on the line; the 태스크 goes to the 휴지통 with the rest. When
  * there is a rest, or another checkbox of the 태스크, the 사용자 is asked first.
  */
@@ -112,13 +112,13 @@ export function useToPlain(
         <AlertDialogContent>
           {state.kind === "asking" && (
             <>
-              <AlertDialogTitle>단순 체크박스로 바꿀까요?</AlertDialogTitle>
+              <AlertDialogTitle>체크박스로 바꿀까요?</AlertDialogTitle>
               <AlertDialogDescription render={<div />} className="flex flex-col gap-[8px]">
                 <p>태스크는 휴지통으로 가고 30일 뒤 완전히 지워집니다. 그 전에 복원하면 태스크 목록으로 돌아옵니다.</p>
                 <p>이 줄에 남는 것: 제목, 체크{state.outcome.hasDetail && ", 상세"}</p>
                 {state.outcome.goes.length > 0 && <p>휴지통으로 가는 것: {state.outcome.goes.join(", ")}</p>}
                 {state.outcome.children > 0 && <p>하위 태스크 {state.outcome.children}개는 태스크로 남습니다.</p>}
-                {state.outcome.isElsewhere && <p>다른 곳에 있는 이 태스크의 체크박스는 삭제된 태스크로 흐리게 보입니다.</p>}
+                {state.outcome.isElsewhere && <p>다른 곳에서는 이 태스크가 삭제된 태스크로 흐리게 보입니다.</p>}
               </AlertDialogDescription>
               <div className="mt-[20px] flex justify-end gap-[8px]">
                 <AlertDialogClose className={BUTTON}>취소</AlertDialogClose>
@@ -130,7 +130,7 @@ export function useToPlain(
           )}
           {state.kind === "failed" && (
             <>
-              <AlertDialogTitle>단순 체크박스로 바꾸지 못했습니다</AlertDialogTitle>
+              <AlertDialogTitle>체크박스로 바꾸지 못했습니다</AlertDialogTitle>
               <AlertDialogDescription>바뀐 것은 없습니다. 연결을 확인한 뒤 다시 해 주세요.</AlertDialogDescription>
               <div className="mt-[20px] flex justify-end">
                 <AlertDialogClose className={BUTTON}>닫기</AlertDialogClose>
