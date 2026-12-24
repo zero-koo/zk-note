@@ -15,8 +15,10 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 백엔드와 데이터는 지우고 빌드만 `.e2e/app` 에 남긴다. 올릴 때 `convex/_generated` 도 다시 만든다. 바뀌었으면 함께 커밋한다. `.env.local` 이 어느 배포를 가리키든 쓰지 않는다. 실패하면 `.e2e/results/` 에 trace 가 남고, CI 에서는
 `e2e-results-<조각>` 으로 올라온다. `pnpm exec playwright show-trace <trace.zip>` 으로 연다.
 
-CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌리고, 결과를 「브라우저 테스트」 하나로 모은다. 가장 긴 조각이 5분을
-넘으면 `.github/workflows/ci.yml` 의 `shard` 에 번호를 하나 더한다. 테스트마다 걸린 시간은 조각의 로그에 있다.
+CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌리고, 결과를 「브라우저 테스트」 하나로 모은다. 파일 이름의 순서대로
+나누고, 조각마다 맡는 테스트 수의 비는 `.github/workflows/ci.yml` 의 `PWTEST_SHARD_WEIGHTS` 에 있다. Playwright 문서에는 없는
+설정이다. 가장 긴 조각이 5분을 넘으면 이 비를 먼저 고친다. 조각들의 시간이 고른데도 넘으면 `shard` 에 번호를 하나 더하고 비에도 하나
+더한다. 조각이 늘면 GitHub 이 동시에 돌리는 작업의 한도 때문에 다른 PR 이 더 기다린다. 테스트마다 걸린 시간은 조각의 로그에 있다.
 
 ## 테스트 더하기
 
@@ -35,7 +37,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `network.stallNextTry()` | 다음 연결 시도가 성공도 실패도 하지 않고 멈춘다 |
 | `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다 |
 | `network.holdAnswersOnceAsked(query)` | 브라우저가 그 쿼리를 물은 때부터 서버의 답을 붙잡는다. 그 전의 답은 그대로 간다. 붙잡기 시작했는지는 `isHoldingAnswers`, 보내기는 `releaseAnswers()` |
-| `openNewNote`, `write`, `body` | 노트를 열고 쓴다. `openNewNote` 와 `write` 는 편집기가 풀리기를 기다린다 |
+| `openNewNote`, `write`, `body` | 노트를 열고 쓴다. `openNewNote` 와 `write` 는 편집기가 풀리기를 기다린다. `openNewNote` 는 전에 열려 있던 노트가 사라지기도 기다린다 |
 | `withTask(editor)` | 서버가 만든 태스크의 체크박스. 체크박스의 id 를 읽을 때 쓴다. 답이 오기 전의 id 는 `local-` 로 시작하고 곧 바뀐다 |
 | `makeNote(page)` | `openNewNote` 와 같지만 서버의 id 를 기다리지 않는다. 끊긴 채 만들 때 쓴다 |
 | `untilWritable(page)` | 편집기가 풀리기를 기다린다. 페이지를 새로 연 뒤 `write` 없이 바로 클릭하거나 키를 누를 때 쓴다 |
