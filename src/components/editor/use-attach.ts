@@ -8,9 +8,9 @@ import { useCallback, useRef } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { whileAttaching } from "~/lib/attaching";
 import { useConnection } from "~/lib/connection";
 import { measureImage } from "~/lib/image-size";
-import { holdReload } from "~/lib/reload";
 import { mimeTypeOf, uploadFile } from "~/lib/upload-file";
 import { useDrafts } from "../drafts/DraftsProvider";
 import { whenNamed } from "../drafts/new-ids";
@@ -37,7 +37,7 @@ export const attachFailure = (file: File, error: unknown): string =>
 
 /** Returns what makes a file an 첨부 of the 노트, and answers its id. */
 export function useAttach(noteId: Id<"notes">): (file: File) => Promise<Id<"attachments">> {
-  const { outbox } = useDrafts();
+  const { userId, outbox } = useDrafts();
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
   const { isReachable } = useConnection();
@@ -61,5 +61,5 @@ export function useAttach(noteId: Id<"notes">): (file: File) => Promise<Id<"atta
   };
   const latest = useRef(attach);
   latest.current = attach;
-  return useCallback((file) => holdReload(latest.current(file)), []);
+  return useCallback((file) => whileAttaching(userId, file.name, () => latest.current(file)), [userId]);
 }
