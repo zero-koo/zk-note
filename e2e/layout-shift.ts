@@ -6,6 +6,10 @@ type Watched = Window & { shifts: string[]; noteShifts: () => void; announced: s
 
 /** Call before the page opens. From then on, every document it opens notes what moves and what a screen reader hears. */
 export async function watchLoading(page: Page): Promise<void> {
+  // A font that comes late changes how wide the words are, which is no content moving. So none comes.
+  const browser = await page.context().newCDPSession(page);
+  await browser.send("Network.enable");
+  await browser.send("Network.setBlockedURLs", { urls: ["*.woff2"] });
   await page.addInitScript(() => {
     const watched = window as unknown as Watched;
     watched.shifts = [];
