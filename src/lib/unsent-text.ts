@@ -47,14 +47,15 @@ export function writeText(key: string, text: string): void {
   tell(key);
 }
 
-/** `text` was sent from the field. What was written there since stays, by another tab too. */
+/** `text` was sent from the field. What was written there since stays, by another tab too, unless it is only spaces around it. */
 export function sentText(key: string, text: string): void {
-  if (shown.get(key) === text) {
+  const isSame = (other?: string) => other?.trim() === text.trim();
+  if (isSame(shown.get(key))) {
     roomless.delete(key);
     if (watchers.has(key)) shown.set(key, "");
     else shown.delete(key);
   }
-  if (isTextKept(key, text)) keepText(key, "");
+  if (isSame(keptText(key))) keepText(key, "");
   tell(key);
 }
 

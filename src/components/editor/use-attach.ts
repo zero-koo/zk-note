@@ -42,7 +42,7 @@ export function useAttach(noteId: Id<"notes">): (file: File) => AttachingFile {
     const named = whenNamed(outbox, noteId);
     const stop = new AbortController();
     named.catch(() => stop.abort());
-    const upload = async () => await uploadFile(await generateUploadUrl(), file, stop);
+    const upload = async () => await uploadFile(await generateUploadUrl(), file, stop.signal);
     const [realId, storageId] = await Promise.all([named, upload()]);
     const about = { fileName: file.name, mimeType: mimeTypeOf(file), size: file.size, imageSize };
     return await createAttachment({ noteId: realId, storageId, ...about });

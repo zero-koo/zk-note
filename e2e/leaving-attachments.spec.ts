@@ -305,12 +305,15 @@ test("다른 탭이 큰 파일을 올리는 중이면 로그아웃하기 전에 
   await expect(lost(other)).toContainText(REPORT.name);
 });
 
-/** Has the server refuse to make a 노트, and the 사용자 give it up in 「확인할 것」 once `put` put something in it. */
-async function giveUpNewNote(page: Page, network: Network, put: () => Promise<void>): Promise<void> {
+/** Opens a 노트 the server refuses to make. */
+async function makeRefusedNote(page: Page, network: Network): Promise<void> {
   await page.clock.install();
   network.refuse("notes:applyCreate");
   await makeNote(page);
-  await put();
+}
+
+/** Gives it up in 「확인할 것」. `before` is called once it is there. */
+async function giveUpRefusedNote(page: Page, before = () => {}): Promise<void> {
   const toCheck = page.getByRole("button", { name: /^확인할 것/ });
   await expect(async () => {
     // Past the wait before the next retry.
@@ -318,6 +321,7 @@ async function giveUpNewNote(page: Page, network: Network, put: () => Promise<vo
     await expect(toCheck).toBeVisible({ timeout: 1_000 });
   }).toPass();
   await toCheck.click();
+  before();
   await page.getByRole("list", { name: "확인할 것" }).getByRole("button", { name: "버리기" }).click();
   await expect(toCheck).toHaveCount(0);
 }
@@ -339,12 +343,12 @@ async function reloadsWithoutAsking(page: Page): Promise<void> {
 
 test("만들지 못한 노트를 버리면 다 올린 큰 파일도 버려져, 새로 고쳐도 묻지 않는다", async ({ network, page, user }) => {
   await signIn(page, user);
-  await giveUpNewNote(page, network, async () => {
-    const uploaded = page.waitForResponse("**/api/storage/upload**");
-    await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
-    await uploaded;
-    await expect(uploading(page)).toBeVisible();
-  });
+  await makeRefusedNote(page, network);
+  const uploaded = page.waitForResponse("**/api/storage/upload**");
+  await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
+  await uploaded;
+  await expect(uploading(page)).toBeVisible();
+  await giveUpRefusedNote(page);
   await reloadsWithoutAsking(page);
 });
 
@@ -356,13 +360,12 @@ test("만들지 못한 노트를 나간 뒤에 버리면 올리던 큰 파일이
 }) => {
   await signIn(page, user);
   await holdUploads(context);
-  const stopped = page.waitForEvent("requestfailed", (request) => request.url().includes("/api/storage/upload"));
-  await giveUpNewNote(page, network, async () => {
-    const started = page.waitForRequest("**/api/storage/upload**");
-    await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
-    await started;
-    await toTasks(page);
-  });
-  await stopped;
+  await makeRefusedNote(page, network);
+  const started = page.waitForRequest("**/api/storage/upload**");
+  await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
+  const upload = await started;
+  await toTasks(page);
+  await giveUpRefusedNote(page, () => expect(upload.failure()).toBeNull());
+  await expect.poll(() => upload.failure()).not.toBeNull();
   await reloadsWithoutAsking(page);
 });

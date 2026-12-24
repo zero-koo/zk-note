@@ -81,7 +81,7 @@ import {
 } from "./edits";
 import { mimeTypeOf, UnreachedError } from "../upload-file";
 import { claimLists, LEGACY } from "./lists";
-import { isLocalId, nameOf, newLocalId, type MadeTable, type Names } from "./names";
+import { nameOf, newLocalId, type MadeTable, type Names } from "./names";
 import { unsentTags, type UnsentTags } from "./unsent-tags";
 import { digest, MADE_PREFIX, parseEdit, parseLegacyDraft, parseMade, storedEdit, storedMade } from "./stored";
 import type { Unsent } from "./overlay";
@@ -169,7 +169,7 @@ export interface Outbox {
   trashTask(task: TrashedTask, to: boolean): void;
   /** The real id of what `id` stands for, or `id` itself: what it is, as far as is known here. */
   idOf<T extends string>(id: T): T;
-  /** Whether `id` stands for something the 사용자 gave up before the server had made it. It never will be. */
+  /** Whether the 사용자 gave up what `id` stands for before the server had made it. It never will be. */
   isGivenUp(id: string): boolean;
   /** For overlay.ts to lay over the results of the queries. The same object until something in it changes. */
   unsent(): Unsent;
@@ -269,6 +269,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     ...{ titles: new Map(), taskChanges: [], names, arriving: [] },
     ...{ made: new Map(), moves: new Map(), trashes: new Map() },
   };
+  const givenUp = new Set<string>();
   let isStopped = false;
 
   const idOf = <T extends string>(id: T): T => nameOf(names, id);
@@ -805,6 +806,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   /** Give up what `edit` was to make, with all that was changed of it, and take it out of the texts that show it. */
   function giveUp(edit: NewEdit): void {
     const id = subjectOf(edit);
+    givenUp.add(id);
     for (const entry of entries.filter((other) => subjectOf(other.edit) === id)) cancel(entry);
     // The files put into it go too, unless something else shows them.
     for (const entry of [...entries]) {
@@ -864,7 +866,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     },
     trashTask: (task, to) => changeOnto({ kind: "taskTrash", taskId: idOf(task._id), task, to, at: Date.now() }),
     idOf,
-    isGivenUp: (id) => isLocalId(idOf(id)) && !entries.some(({ edit }) => isMaking(edit) && subjectOf(edit) === id),
+    isGivenUp: (id) => givenUp.has(id),
     unsent: () => unsent,
     landed: () => landed,
     changeBody: (noteId, title, doc, base) => changeText({ kind: "body", noteId: idOf(noteId), title, base, doc }),

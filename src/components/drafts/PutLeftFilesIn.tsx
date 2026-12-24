@@ -28,9 +28,9 @@ export function PutLeftFilesIn(): ReactElement {
   const files = useSyncExternalStore(leftFiles.subscribe, leftFiles.unattended, leftFiles.unattended);
   const [failures, setFailures] = useState<Failure[]>([]);
   const fail = (file: WaitingFile, error: unknown) => {
-    if (outbox.isGivenUp(file.noteId)) return leftFiles.drop(file);
+    if (outbox.isGivenUp(file.noteId)) return leftFiles.letGo(file, "done");
     setFailures((prev) => [...prev, { noteId: file.noteId, text: attachFailure(file.attaching.file, error) }]);
-    leftFiles.giveUp(file);
+    leftFiles.letGo(file, "told");
   };
   const arrived = files.filter(({ outcome }) => outcome !== null);
   // One at a time in each 노트: the place of the next depends on it.

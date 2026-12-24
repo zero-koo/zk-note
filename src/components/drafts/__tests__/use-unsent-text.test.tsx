@@ -29,6 +29,7 @@ it("goes once however often it is sent before the answer, by the field opened ag
   first.unmount();
   const back = open("t1");
   expect(back.result.current.isSending).toBe(true);
+  act(() => back.result.current.write("보낼 글\n"));
   act(() => back.result.current.send(post));
   expect(post.mock.calls).toEqual([["보낼 글"]]);
   expect(open("t2").result.current.isSending).toBe(false);

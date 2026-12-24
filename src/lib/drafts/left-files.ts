@@ -27,10 +27,8 @@ export interface LeftFiles {
   unattended(): readonly WaitingFile[];
   /** `file` went into the body, at `place`. */
   putIn(file: WaitingFile, place: Place): void;
-  /** The 사용자 is told that `file` did not. */
-  giveUp(file: WaitingFile): void;
-  /** The 사용자 gave up the 노트 `file` was to go into. */
-  drop(file: WaitingFile): void;
+  /** `file` did not: the 사용자 is `told`, or gave its 노트 up and that is that (`done`). */
+  letGo(file: WaitingFile, how: "told" | "done"): void;
   subscribe(listener: () => void): () => void;
   /** The session is over with nobody left to put them in, nor any that come after. */
   close(): void;
@@ -49,7 +47,6 @@ export function createLeftFiles(idOf: (noteId: Id<"notes">) => Id<"notes">): Lef
     unattended = files.filter(({ noteId }) => ![...open].some((editor) => isSame(editor.noteId, noteId)));
     for (const listener of listeners) listener();
   };
-  const remove = (file: WaitingFile) => change(files.filter(({ key }) => key !== file.key));
 
   return {
     leave(noteId, { attaching, place }) {
@@ -84,13 +81,9 @@ export function createLeftFiles(idOf: (noteId: Id<"notes">) => Id<"notes">): Lef
       change(others.map(moved));
       file.attaching.end("done");
     },
-    giveUp(file) {
-      remove(file);
-      file.attaching.end("told");
-    },
-    drop(file) {
-      remove(file);
-      file.attaching.end("done");
+    letGo(file, how) {
+      change(files.filter(({ key }) => key !== file.key));
+      file.attaching.end(how);
     },
     subscribe(listener) {
       listeners.add(listener);
