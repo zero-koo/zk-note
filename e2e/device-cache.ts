@@ -19,6 +19,23 @@ export const kept = (page: Page) =>
       }),
   );
 
+/** The edits this browser still keeps, whoever's they are. */
+export const unsent = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string[]>((resolve, reject) => {
+        const request = indexedDB.open("zk-note");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const rows = request.result.transaction("drafts").objectStore("drafts").getAll();
+          rows.onsuccess = () => {
+            request.result.close();
+            resolve(rows.result.map(({ value }) => value));
+          };
+        };
+      }),
+  );
+
 /** Results are written a moment after they are shown. */
 export const untilKept = (page: Page, query: string, text: string) =>
   expect.poll(async () => (await kept(page)).some((row) => row.includes(query) && row.includes(text))).toBe(true);

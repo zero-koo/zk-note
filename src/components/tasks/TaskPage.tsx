@@ -659,6 +659,7 @@ function LinkForm({
       <input
         aria-label="제목 (선택)"
         placeholder="제목 (선택)"
+        {...LOST_ON_RELOAD}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         className={`${INPUT} flex-[1_1_140px]`}

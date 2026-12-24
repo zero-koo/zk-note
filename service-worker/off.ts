@@ -11,5 +11,3 @@ self.addEventListener("activate", (event) =>
     })(),
   ),
 );
-
-export {};

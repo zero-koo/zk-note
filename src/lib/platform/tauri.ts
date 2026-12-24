@@ -74,6 +74,8 @@ export function createTauriAdapter(): PlatformAdapter {
   return {
     kind: "tauri",
 
+    isInstallable: false,
+
     drafts: tauriDraftStorage(),
 
     /**
@@ -196,6 +198,7 @@ export function createTauriAdapter(): PlatformAdapter {
           version: update.version,
           notes: update.body,
           date: update.date,
+          installLabel: "지금 설치",
           async installAndRelaunch(): Promise<void> {
             await update.downloadAndInstall();
             const { relaunch } = await import("@tauri-apps/plugin-process");

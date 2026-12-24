@@ -21,10 +21,10 @@ const STEPS = {
 
 /** Installs the app, or shows how to. Nothing in the installed app, the desktop app, and browsers with no way to. */
 export function InstallButton({ className }: { className: string }): ReactElement | null {
-  const { kind } = usePlatform();
+  const { isInstallable } = usePlatform();
   const way = useInstallWay();
   const [guide, setGuide] = useState<"ios" | "android" | null>(null);
-  if (kind === "tauri") return null;
+  if (!isInstallable) return null;
 
   return (
     <>

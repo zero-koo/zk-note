@@ -9,6 +9,16 @@ export function guardReload(guard: Guard): () => void {
   return () => guards.delete(guard);
 }
 
+/** Not safe to reload until `work` is over. */
+export async function holdReload<T>(work: Promise<T>): Promise<T> {
+  const release = guardReload(async () => false);
+  try {
+    return await work;
+  } finally {
+    release();
+  }
+}
+
 /** Spread on a field whose text is kept nowhere until the 사용자 submits it. */
 export const LOST_ON_RELOAD = { "data-lost-on-reload": "" };
 

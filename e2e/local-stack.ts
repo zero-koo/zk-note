@@ -13,6 +13,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { Host } from "./host";
 
 const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "..");
@@ -41,9 +42,10 @@ export function localStack(): LocalStack {
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
   const children: ChildProcess[] = [];
+  let host: Host | undefined;
   const dataDir = await mkdtemp(join(tmpdir(), "zk-note-e2e-"));
   const stop = async () => {
-    await Promise.all(children.map(stopChild));
+    await Promise.all([...children.map(stopChild), host?.stop()]);
     await rm(dataDir, { recursive: true, force: true });
   };
   try {
@@ -74,12 +76,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     const jwtPrivateKey = await deploy({ convexUrl, adminKey, appUrl });
 
     await build;
-    const preview = spawn(process.execPath, [...VITE, "preview", "--host", "127.0.0.1", "--port", `${appPort}`], {
-      cwd: ROOT,
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-    children.push(preview);
-    await untilAnswered(appUrl, preview);
+    host = await Host.start(appPort);
     process.env.ZK_NOTE_E2E_STACK = JSON.stringify({ appUrl, convexUrl, siteUrl, adminKey, jwtPrivateKey } satisfies LocalStack);
     return stop;
   } catch (error) {

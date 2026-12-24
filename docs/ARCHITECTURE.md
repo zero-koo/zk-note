@@ -370,8 +370,7 @@ Mark.create({
   `{ redirectTo, finish(url), cancel() }` 을 돌려준다. 처음의 `startOAuthFlow(url)` 한 호출로는
   부족했다 — 돌아올 주소가 `signIn` **전에** 필요한데, 데스크탑에서 그 주소는 리스너를 열어야
   생기는 포트다. 웹은 `redirectTo` 가 `/auth/callback`, `finish` 가 `null` 이다 — 라이브러리가
-  이미 탭을 옮겼고 코드는 URL 로 돌아오므로 **호출부가 할 일이 없다는 완결된 답**이며,
-  `checkForUpdate()` 가 웹에서 `null` 인 것과 같은 형태다. 이로써 이 interface 의 모든 멤버가
+  이미 탭을 옮겼고 코드는 URL 로 돌아오므로 **호출부가 할 일이 없다는 완결된 답**이다. 이로써 이 interface 의 모든 멤버가
   양쪽에 실제 구현을 갖는다.
 
 ### 런타임 분기

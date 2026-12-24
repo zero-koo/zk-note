@@ -13,6 +13,7 @@
 
 import { useRef, useState, type ReactElement } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
+import { FOCUS_RING } from "~/components/layout/ui";
 import { InstallButton } from "~/components/install/InstallButton";
 import { OAuthCancelledError, usePlatform, type OAuthFlow } from "~/lib/platform";
 
@@ -99,7 +100,9 @@ export function SignInScreen(): ReactElement {
         </button>
       )}
 
-      <InstallButton className="flex min-h-[44px] items-center justify-center gap-2 self-center px-4 text-sm text-muted underline" />
+      <InstallButton
+        className={`flex min-h-[44px] items-center justify-center gap-2 self-center rounded px-4 text-sm text-muted underline hover:text-foreground ${FOCUS_RING}`}
+      />
 
       {error !== null && (
         <div role="alert" className="text-danger">

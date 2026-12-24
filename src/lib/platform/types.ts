@@ -34,6 +34,8 @@ export interface PendingUpdate {
    * even though its unsaved edits survive as drafts (ADR-0015).
    */
   installAndRelaunch(): Promise<void>;
+  /** What the button that does so says. */
+  installLabel: string;
 }
 
 /** One OAuth sign-in in progress. See {@link PlatformAdapter.beginOAuthFlow}. */
@@ -75,6 +77,9 @@ export interface PlatformAdapter {
 
   /** Discriminator — lets call-sites branch without `instanceof`. */
   kind: "tauri" | "web";
+
+  /** Whether the app can be installed from here: from the browser, but not from the desktop app. */
+  isInstallable: boolean;
 
   /**
    * Prepare an OAuth sign-in on this platform (ADR-0004, ADR-0007, ADR-0009).

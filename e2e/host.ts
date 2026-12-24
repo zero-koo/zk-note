@@ -21,6 +21,9 @@ const TYPES: Record<string, string> = {
   ".webmanifest": "application/manifest+json",
 };
 
+/** `__CONVEX_VERSION__` (vite.config.ts), as built. */
+const CONVEX_VERSION = /"[0-9a-f]{16}"/g;
+
 export class Host {
   readonly url: string;
   /** Paths asked for since the last deployment. */
@@ -34,16 +37,24 @@ export class Host {
     this.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }
 
-  static async start(): Promise<Host> {
+  static async start(port = 0): Promise<Host> {
     const dir = mkdtempSync(join(tmpdir(), "zk-note-host-"));
-    cpSync(BUILD, dir, { recursive: true });
     let host: Host;
     const server = createServer((request, response) => {
       const { status, type, body } = host.#answer(new URL(request.url!, "http://host").pathname);
       response.writeHead(status, { "Content-Type": type, "Cache-Control": "public, max-age=0, must-revalidate" }).end(body);
     });
-    await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
-    return (host = new Host(server, dir));
+    await new Promise<void>((listening) => server.listen(port, "127.0.0.1", listening));
+    host = new Host(server, dir);
+    host.deployFirst();
+    return host;
+  }
+
+  /** The version it started with, once more after `deploy`: a rollback. */
+  deployFirst(): void {
+    rmSync(this.#dir, { recursive: true });
+    cpSync(BUILD, this.#dir, { recursive: true });
+    this.requests = [];
   }
 
   #answer(path: string): { status: number; type: string; body: Buffer | string } {
@@ -57,13 +68,19 @@ export class Host {
     }
   }
 
-  /** The same app with `version` in the name of every script, and none of the old files. */
-  async deploy(version: string): Promise<void> {
+  /**
+   * The same app with `version` in the name of every script, and none of the old files. `changesConvex`: `convex/`
+   * changed too, and the app drops the results it kept (ADR-0026).
+   */
+  async deploy(version: string, { changesConvex = false } = {}): Promise<void> {
     const assets = join(this.#dir, "assets");
     const scripts = readdirSync(assets).filter((file) => file.endsWith(".js"));
     const renamed = new Map(scripts.map((file) => [file, file.replace(/(~\w+)?\.js$/, `~${version}.js`)]));
     const names = new RegExp(scripts.map((file) => file.replace(/[.$]/g, "\\$&")).join("|"), "g");
-    const rename = (text: string) => text.replace(names, (file) => renamed.get(file)!);
+    const rename = (text: string) => {
+      const next = text.replace(names, (file) => renamed.get(file)!);
+      return changesConvex ? next.replace(CONVEX_VERSION, `"${version.padEnd(16, "0")}"`) : next;
+    };
     for (const [file, next] of renamed) {
       writeFileSync(join(assets, file), rename(readFileSync(join(assets, file), "utf8")));
       renameSync(join(assets, file), join(assets, next));

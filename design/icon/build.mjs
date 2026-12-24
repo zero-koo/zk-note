@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "@playwright/test";
+import { STARTUP_IMAGES } from "../../src/lib/startup-images.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 const web = join(root, "public");
@@ -49,20 +50,15 @@ try {
   await png(join(web, "icon-maskable-512.png"), 512, { square: true });
   await png(join(web, "apple-touch-icon.png"), 180, { square: true });
 
-  // iPad 의 홈 화면 앱이 켜지는 동안 보이는 그림. 크기의 목록은 src/routes/__root.tsx 의 `STARTUP_IMAGES` 와 같다.
+  // iPad 의 홈 화면 앱이 켜지는 동안 보이는 그림.
   mkdirSync(join(web, "startup"), { recursive: true });
-  const icon = await showIcon(128);
-  for (const [width, height] of [[834, 1194], [834, 1210]]) {
-    for (const [scheme, canvas] of [["light", "#FFFFFF"], ["dark", "#17181C"]]) {
-      for (const orientation of ["portrait", "landscape"]) {
-        const [w, h] = orientation === "portrait" ? [width, height] : [height, width];
-        await page.setViewportSize({ width: w * 2, height: h * 2 });
-        await page.setContent(
-          `<body style="margin:0;height:100vh;display:grid;place-items:center;background:${canvas}"><div style="width:256px;height:256px">${icon}</div>`,
-        );
-        await page.screenshot({ path: join(web, "startup", `${width}x${height}-${orientation}-${scheme}.png`) });
-      }
-    }
+  const icon = await showIcon(256);
+  for (const { href, width, height, canvas } of STARTUP_IMAGES) {
+    await page.setViewportSize({ width, height });
+    await page.setContent(
+      `<body style="margin:0;height:100vh;display:grid;place-items:center;background:${canvas}"><div style="width:256px">${icon}</div>`,
+    );
+    await page.screenshot({ path: join(web, href) });
   }
 
   const iconset = join(temp, "icon.iconset");

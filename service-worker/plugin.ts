@@ -11,7 +11,6 @@ function shellOf(dir: string): { version: string; assets: string[] } {
   return { version, assets };
 }
 
-/** Writes /sw.js for the build in `dir`. */
 export async function writeServiceWorker(dir: string, { off }: { off: boolean }): Promise<void> {
   const file = off ? "off.ts" : "worker.ts";
   const { code } = await transformWithEsbuild(source(file), file, {
@@ -20,7 +19,7 @@ export async function writeServiceWorker(dir: string, { off }: { off: boolean })
     tsconfigRaw: {},
     sourcemap: false,
   });
-  writeFileSync(join(dir, "sw.js"), code.replace(/export\s*\{\s*\};?/, ""));
+  writeFileSync(join(dir, "sw.js"), code);
 }
 
 const source = (file: string) => readFileSync(join(import.meta.dirname, file), "utf8");

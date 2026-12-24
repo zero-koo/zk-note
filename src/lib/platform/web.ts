@@ -14,6 +14,8 @@ export function createWebAdapter(): PlatformAdapter {
   return {
     kind: "web",
 
+    isInstallable: true,
+
     drafts: createWebDraftStorage(),
 
     /** Open a URL in a new browser tab without opener access. */

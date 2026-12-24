@@ -1,7 +1,7 @@
 /** The app as installed (ADR-0031): it opens with no network at all, and moves to a new version when told to. */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
+import { unsent, untilKept } from "./device-cache";
 import { expect, test as base } from "./fixtures";
 import { Host } from "./host";
 import { localStack } from "./local-stack";
@@ -49,6 +49,8 @@ test.describe("네트워크가 전혀 없을 때", () => {
     await write(page, "연결된 동안 쓴 글");
     await saved(page);
     await untilKept(page, "notes:getBody", "연결된 동안 쓴 글");
+    // An edit stays on disk a moment after it is answered.
+    await expect.poll(() => unsent(page)).toEqual([]);
     const url = page.url();
     await page.close();
     await network.goOffline();
@@ -58,6 +60,7 @@ test.describe("네트워크가 전혀 없을 때", () => {
     await expect(body(reopened)).toHaveText("연결된 동안 쓴 글");
     await write(reopened, ", 비행기에서 쓴 글");
     await expect(reopened.getByText("이 기기에 저장됨 — 연결되면 보냅니다")).toBeVisible();
+    await expect.poll(async () => (await unsent(reopened)).join()).toContain("비행기에서 쓴 글");
     await reopened.reload();
     await untilWritable(reopened);
     await expect(body(reopened)).toHaveText("연결된 동안 쓴 글, 비행기에서 쓴 글");
@@ -68,7 +71,8 @@ test.describe("네트워크가 전혀 없을 때", () => {
     await expect(body(other)).toHaveText("연결된 동안 쓴 글, 비행기에서 쓴 글");
   });
 
-  test("열어 보지 않은 화면과 글꼴도 있다", async ({ context, page, network }) => {
+  test("열어 보지 않은 화면과 글꼴도 있다", async ({ context, page, user, network }) => {
+    await untilKept(page, "auth:currentUser", user.name);
     await page.close();
     await network.goOffline();
     const reopened = await context.newPage();
@@ -150,6 +154,60 @@ test.describe("새 버전이 배포되면", () => {
       .toBe("v2");
   });
 
+  test("미룬 채 네트워크 없이 켜면 하던 버전이 본 내용과 함께 열리고, 연결되면 새 버전이다", async ({ host, context, network, page, user }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    await openNewNote(page);
+    await write(page, "미루기 전에 쓴 글");
+    await saved(page);
+    await untilKept(page, "notes:getBody", "미루기 전에 쓴 글");
+    await untilKept(page, "auth:currentUser", user.name);
+    const url = page.url();
+    await host.deploy("v2", { changesConvex: true });
+    await comeBack(page);
+    await expect(prompt(page)).toBeVisible();
+    await network.goOffline();
+    const reopened = await context.newPage();
+    await page.close();
+    const newIsIn = () => reopened.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.waiting === null);
+    await expect
+      .poll(async () => {
+        await reopened.goto("about:blank");
+        await reopened.waitForTimeout(300);
+        await reopened.goto(url);
+        return newIsIn();
+      })
+      .toBe(true);
+    await reopened.reload();
+    await expect(body(reopened)).toHaveText("미루기 전에 쓴 글");
+    expect(await versionOf(reopened)).toBeUndefined();
+
+    await network.goOnline();
+    await reopened.reload();
+    await expect(body(reopened)).toHaveText("미루기 전에 쓴 글");
+    expect(await versionOf(reopened)).toBe("v2");
+  });
+
+  test("되돌린 배포를 받다가 실패해도 하던 버전이 네트워크 없이 열린다", async ({ host, network, page, user }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    await untilKept(page, "auth:currentUser", user.name);
+    await host.deploy("v2");
+    await comeBack(page);
+    await expect(prompt(page)).toBeVisible();
+    host.deployFirst();
+    host.lose(/^ProjectMenu/);
+    await comeBack(page);
+    await expect.poll(() => host.requests).toContain("/sw.js");
+    await expect
+      .poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.installing === null))
+      .toBe(true);
+    await network.goOffline();
+    await page.reload();
+    await expect(accountRow(page)).toBeVisible();
+    expect(await versionOf(page)).toBeUndefined();
+  });
+
   test("다른 탭은 그대로 두고 알리며, 옛 화면이 계속 열린다", async ({ host, context, network: _, page, user }) => {
     await signIn(page, user);
     await untilInstalled(page);
@@ -173,6 +231,7 @@ test.describe("새 버전이 배포되면", () => {
   test("파일이 빠진 배포는 받지 않고, 하던 버전이 네트워크 없이도 열린다", async ({ host, network, page, user }) => {
     await signIn(page, user);
     await untilInstalled(page);
+    await untilKept(page, "auth:currentUser", user.name);
     await host.deploy("v2");
     host.lose(/^ProjectMenu/);
     await comeBack(page);
@@ -216,6 +275,16 @@ test.describe("서비스 워커가 없는 브라우저에서 새 버전이 배�
     await expect(page.getByRole("button", { name: "다음 달" })).toBeVisible();
     expect(await versionOf(page)).toBe("v2");
   });
+});
+
+test("Chrome 이 설치할 수 있는 앱으로 본다", async ({ network: _, page }) => {
+  await page.goto("/");
+  const chrome = await page.context().newCDPSession(page);
+  const { errors } = await chrome.send("Page.getAppManifest");
+  expect(errors).toEqual([]);
+  // Playwright's pages are incognito, where nothing can be installed.
+  const { installabilityErrors } = await chrome.send("Page.getInstallabilityErrors");
+  expect(installabilityErrors.map(({ errorId }) => errorId).filter((id) => id !== "in-incognito")).toEqual([]);
 });
 
 test("브라우저가 설치를 권하면 앱 안의 버튼이 그 창을 연다", async ({ network: _, page, user }) => {

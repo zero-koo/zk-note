@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { ConvexClientProvider } from "~/lib/convex";
 import { PlatformProvider } from "~/lib/platform";
+import { STARTUP_IMAGES } from "~/lib/startup-images";
 import { AuthGate } from "~/components/auth/AuthGate";
 import { AppShell } from "~/components/layout/AppShell";
 import { DraftsProvider } from "~/components/drafts/DraftsProvider";
@@ -15,23 +16,6 @@ import { UpdatePrompt } from "~/components/UpdatePrompt";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
 import "../styles/globals.css";
-
-/**
- * What an iPad shows while the installed app starts, for the screens `pnpm icons` draws. iOS wants the exact size, and
- * shows a blank screen on the others.
- */
-const STARTUP_IMAGES = [
-  [834, 1194],
-  [834, 1210],
-].flatMap(([width, height]) =>
-  ["portrait", "landscape"].flatMap((orientation) =>
-    ["light", "dark"].map((scheme) => ({
-      rel: "apple-touch-startup-image",
-      href: `/startup/${width}x${height}-${orientation}-${scheme}.png`,
-      media: `(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: 2) and (orientation: ${orientation}) and (prefers-color-scheme: ${scheme})`,
-    })),
-  ),
-);
 
 export const Route = createRootRoute({
   head: () => ({
@@ -53,7 +37,7 @@ export const Route = createRootRoute({
       // Android Chrome 은 네 모서리가 불투명한 그림에 여백을 두른다. 이것이 없으면 apple-touch-icon 을 쓴다.
       { rel: "icon", href: "/icon-192.png", type: "image/png", sizes: "192x192" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
-      ...STARTUP_IMAGES,
+      ...STARTUP_IMAGES.map(({ href, media }) => ({ rel: "apple-touch-startup-image", href, media })),
     ],
   }),
   component: RootLayout,

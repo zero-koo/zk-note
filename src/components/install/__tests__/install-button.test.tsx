@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { watchInstall } from "~/lib/install";
 import { InstallButton } from "../InstallButton";
 
-const platform = { kind: "web" };
+const platform = { isInstallable: true };
 vi.mock("~/lib/platform", () => ({ usePlatform: () => platform }));
 
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/27.3 Safari/605.1.15";
@@ -24,7 +24,7 @@ const offer = (prompt = vi.fn(async () => ({ outcome: "accepted" }))) => {
   return { event, prompt };
 };
 
-beforeEach(() => void (platform.kind = "web"));
+beforeEach(() => void (platform.isInstallable = true));
 afterEach(() => {
   cleanup();
   window.dispatchEvent(new Event("appinstalled"));
@@ -56,6 +56,11 @@ describe("InstallButton", () => {
     expect(screen.getByRole("dialog").textContent).toContain("한 번 더");
   });
 
+  it("shows the way on an unfolded phone, where Chrome says it is a Linux computer", () => {
+    open("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36", 5);
+    expect(button()).not.toBeNull();
+  });
+
   it("shows the way on Android until the browser offers its dialog", async () => {
     open(FOLD, 5);
     fireEvent.click(button()!);
@@ -69,10 +74,10 @@ describe("InstallButton", () => {
   it.each([
     ["on a Mac", () => open(MAC)],
     ["in the installed app", () => open(FOLD, 5, true)],
-    ["in the desktop app", () => ((platform.kind = "tauri"), open(MAC, 5))],
+    ["in the desktop app", () => ((platform.isInstallable = false), open(MAC, 5))],
   ])("is not there %s", (_, start) => {
     start();
-    if (platform.kind === "tauri") offer();
+    if (!platform.isInstallable) offer();
     expect(button()).toBeNull();
   });
 

@@ -10,7 +10,7 @@
 
    ```sh
    curl -sI https://zk-note.vercel.app/sw.js | grep -i content-type          # application/javascript
-   curl -s https://zk-note.vercel.app/sw.js | grep -o 'version: "[^"]*"'     # 배포마다 다르다. JS 가 같으면 같다
+   curl -s https://zk-note.vercel.app/sw.js | grep -o 'version: "[^"]*"'     # `/assets` 의 파일이 바뀌면 바뀐다
    curl -so /dev/null -w '%{http_code}\n' https://zk-note.vercel.app/assets/none.js   # 404
    ```
 
@@ -38,8 +38,8 @@
 
 ## 개발할 때
 
-- `pnpm dev` 는 워커를 등록하지 않는다. 같은 주소(`localhost:3000`)에서 `pnpm start` 로 빌드를 연 적이 있으면 워커가 남아
-  개발 서버 대신 옛 빌드가 뜬다. 개발자 도구 Application › Service Workers 에서 Unregister 한다.
+- `pnpm dev` 는 워커를 등록하지 않는다. `pnpm start`(vite preview)에서도 워커가 설치되지 않는다. `/` 에 다른 주소로 가라고
+  답하기 때문이다. 워커까지 보려면 `e2e/host.ts` 의 `Host` 로 연다.
 - 시험은 `e2e/pwa.spec.ts` 다. `Host` 가 빌드를 Vercel 처럼 내보내고 새 버전 배포를 흉내 낸다.
 - 새 입력 칸의 글이 보내기 전까지 어디에도 남지 않으면 `LOST_ON_RELOAD` 를 편다.
 

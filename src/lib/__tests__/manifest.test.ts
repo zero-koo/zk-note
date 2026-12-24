@@ -1,8 +1,9 @@
 /** What the browser reads to install the app, and what Vercel serves. */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import vercel from "../../../vercel.json";
+import { STARTUP_IMAGES } from "../startup-images";
 
 const at = (path: string) => resolve(__dirname, "../../..", path);
 const manifest = JSON.parse(readFileSync(at("public/manifest.webmanifest"), "utf8"));
@@ -24,15 +25,8 @@ describe("the manifest", () => {
   });
 });
 
-it("draws the iPad's startup images in the screen's own pixels", () => {
-  for (const [width, height] of [[834, 1194], [834, 1210]]) {
-    for (const scheme of ["light", "dark"]) {
-      const image = (orientation: string) => at(`public/startup/${width}x${height}-${orientation}-${scheme}.png`);
-      expect(existsSync(image("portrait"))).toBe(true);
-      expect(sizeOf(image("portrait"))).toBe(`${width * 2}x${height * 2}`);
-      expect(sizeOf(image("landscape"))).toBe(`${height * 2}x${width * 2}`);
-    }
-  }
+it("draws the iPad's startup images in the size the page says", () => {
+  for (const { href, width, height } of STARTUP_IMAGES) expect(sizeOf(at(`public${href}`))).toBe(`${width}x${height}`);
 });
 
 it("answers a missing file of an old version with an error, not with the page", () => {

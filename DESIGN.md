@@ -489,7 +489,7 @@ UI 14px, 칸마다 1px 선 격자, 칸 여백 8px 12px. 머리 = 사이드바 �
 목록의 첫 줄이 Z. 블루(#2563EB) 바탕에 옅은 블루(#A9CBFF) 네모와 흰 Z. 라이트와 다크에서 같은 그림이고, 화면의 색 규칙(블루의 쓰임, 라이트/다크 쌍)은 아이콘에 적용하지 않는다. 바탕의 모서리 반경은 변의 22.5%.
 - 원본은 `design/icon/icon.svg` 하나다. 고친 뒤 `pnpm icons`(macOS)로 `public/` 과 `src-tauri/icons/` 의 파일을 모두 다시 만든다. 만들어진 파일은 직접 고치지 않는다.
 - 32px 이하의 파일과 탭 아이콘, Windows 아이콘은 네모와 획을 키운 `mark-small` 을 쓴다. `icon.icns` 에는 64px 부터 넣고 더 작은 크기는 macOS 가 줄여 그린다.
-- macOS 는 1024 캔버스에서 네 변에 100 을 비운다. 휴대폰이 스스로 모서리를 깎는 `apple-touch-icon` 과 `icon-maskable-512` 는 모서리까지 채운다. 그 밖의 웹 아이콘은 여백이 없고 모서리가 투명하다. `icon-512` 와 `icon-maskable-512` 는 웹 매니페스트(zk-note#5)가 쓸 파일이다.
+- macOS 는 1024 캔버스에서 네 변에 100 을 비운다. 휴대폰이 스스로 모서리를 깎는 `apple-touch-icon` 과 `icon-maskable-512` 는 모서리까지 채운다. 그 밖의 웹 아이콘은 여백이 없고 모서리가 투명하다. `icon-512` 와 `icon-maskable-512` 는 웹 매니페스트가 쓴다. `public/startup/` 은 설치한 iPad 앱이 켜지는 동안의 그림이다. 앱 바탕색 가운데에 128px 아이콘을 둔다.
 
 ## Do's and Don'ts
 

@@ -10,6 +10,7 @@ import type { PendingUpdate } from "./types";
 /** The browser looks for a new version only when a page loads, which an installed app may not do for days. */
 const LOOK_EVERY_MS = 60 * 60 * 1_000;
 const TAKE_OVER_MS = 5_000;
+const LABEL = "다시 불러오기";
 
 export function watchServiceWorker(onFound: (update: PendingUpdate) => void): () => void {
   // Undefined where the browser allows none, as in some private windows.
@@ -23,7 +24,7 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
   container.addEventListener(
     "controllerchange",
     () => {
-      if (isControlled) onFound({ installAndRelaunch: async () => reload() });
+      if (isControlled) onFound({ installLabel: LABEL, installAndRelaunch: async () => reload() });
       isControlled = true;
     },
     { signal },
@@ -34,7 +35,7 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
       if (signal.aborted) return;
       const tell = () => {
         if (registration.waiting === null || registration.active === null) return;
-        onFound({ installAndRelaunch: () => takeOver(container, registration) });
+        onFound({ installLabel: LABEL, installAndRelaunch: () => takeOver(container, registration) });
       };
       const follow = () => registration.installing?.addEventListener("statechange", tell, { signal });
       registration.addEventListener("updatefound", follow, { signal });
