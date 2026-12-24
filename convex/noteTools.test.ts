@@ -12,7 +12,7 @@ import { NOTE_TASK_LIMIT, TRASH_RETENTION_MS } from "./limits";
 import type { DocNode } from "./noteDoc";
 import { hashToken, newToken, type TokenScope } from "./tokenHash";
 
-const NOTE_TOOLS = ["append_note", "edit_note", "find_notes", "read_note", "undo_note_edit"];
+const NOTE_TOOLS = ["append_note", "create_note", "edit_note", "find_notes", "read_note", "undo_note_edit"];
 const STALE = /changed after you read it.*read_note again/;
 
 afterEach(() => {
@@ -101,6 +101,7 @@ describe("the 노트 permission", () => {
     const calls: [string, object][] = [
       ["find_notes", { query: "비밀" }],
       ["read_note", { note }],
+      ["create_note", { title: "새 노트" }],
       ["append_note", { note, version: 1, lines: [{ text: "x" }] }],
       ["edit_note", { note, version: 1, edits: [{ line: 1, text: "비밀", to: { text: "x" } }] }],
       ["undo_note_edit", { note, version: 1, edit: 1 }],
@@ -197,6 +198,140 @@ describe("find_notes and read_note", () => {
     expect(first.lines).toHaveLength(500);
     expect(rest.lines).toEqual([{ line: 501, kind: "paragraph", text: "줄 501" }]);
     expect(rest.nextLine).toBeNull();
+  });
+});
+
+describe("create_note", () => {
+  const today = "2026-12-24";
+
+  it("makes a 노트 that append_note and edit_note take as it was answered", async () => {
+    const { asMe, tool, blocksOf, myTask } = await agent();
+    const task = await myTask("장보기");
+
+    const made = await tool("create_note", { title: " 진행 기록 ", lines: [{ text: "# 하나\n- 이어서" }, { task }, { task }] });
+    expect(made).toEqual({ note: expect.any(String), title: "진행 기록", version: 2, alreadyApplied: false });
+    const { note, version } = made;
+    expect(await blocksOf(note)).toEqual([p("# 하나", { type: "hardBreak" }, "- 이어서"), boxes(box(task), box(task)), p()]);
+
+    await append(tool, note, version, "둘");
+    const edits = [{ line: 1, text: "# 하나\n- 이어서", to: { text: "고침" } }];
+    expect(await tool("edit_note", { note, version: 3, edits })).toEqual({ version: 4, alreadyApplied: false });
+    expect(await blocksOf(note)).toEqual([p("고침"), boxes(box(task), box(task)), p("둘"), p()]);
+    expect((await asMe.query(api.notes.get, { noteId: note })).folderId).toBeUndefined();
+  });
+
+  it("makes an empty one without lines, to be written to as well", async () => {
+    const { tool, blocksOf } = await agent();
+
+    const { note, version } = await tool("create_note", { title: "빈 노트" });
+    expect(await blocksOf(note)).toEqual([p()]);
+    await append(tool, note, version, "하나");
+
+    expect(await blocksOf(note)).toEqual([p("하나"), p()]);
+    expect(await tool("create_note", { title: "빈 노트", lines: [] })).toEqual({ note, title: "빈 노트", version, alreadyApplied: true });
+  });
+
+  it("leaves the same 노트 as the app does, to list, search, link to and tell a 태스크's place", async () => {
+    const { t, asMe, tool, noteOf, blocksOf, indexes, myTask } = await agent();
+    const task = await myTask("장보기");
+
+    const { note } = await tool("create_note", { title: "진행 기록", lines: [{ text: "첫 줄" }, { task }] });
+    const twin = await noteOf(await blocksOf(note), "앱의 노트");
+
+    const row = (id: Id<"notes">) => t.run(async (ctx) => (await ctx.db.get(id))!);
+    const own = { _id: 0, _creationTime: 0, title: "", updatedAt: 0, saveKey: "" };
+    expect({ ...(await row(note)), ...own }).toEqual({ ...(await row(twin)), ...own });
+    expect(await indexes(note)).toEqual(await indexes(twin));
+    expect((await indexes(note)).tasks).toEqual([task]);
+
+    const ids = (rows: { _id: string }[]) => rows.map((found) => found._id);
+    expect(ids(await asMe.query(api.notes.list, {}))).toContain(note);
+    expect(ids(await asMe.query(api.notes.search, { query: "첫" }))).toContain(note);
+    expect(ids(await asMe.query(api.notes.searchTitles, { query: "진행" }))).toEqual([note]);
+    expect(await asMe.query(api.notes.resolveTitles, { titles: ["진행 기록"] })).toEqual([{ title: "진행 기록", noteId: note }]);
+    expect((await tool("find_notes", { query: "진행" })).notes).toMatchObject([{ note, folder: null, dailyNoteDate: null }]);
+
+    const link = { type: "wikiLink", attrs: { target: "진행 기록", noteId: note } };
+    const source = await noteOf([p(link)], "가리키는 노트");
+    expect((await asMe.query(api.notes.backlinks, { noteId: note }))?.links).toMatchObject([{ noteId: source }]);
+  });
+
+  it("makes one 노트 when the same request comes again, whatever became of it since", async () => {
+    const { asMe, tool, save, blocksOf } = await agent();
+    const request = { title: "진행 기록", lines: [{ text: "하나" }] };
+    const made = await tool("create_note", request);
+    const again = { ...made, alreadyApplied: true };
+    expect(await tool("create_note", request)).toEqual(again);
+
+    await save(made.note, 2, [p("오너의 글")]);
+    await asMe.mutation(api.notes.update, { noteId: made.note, title: "바꾼 제목" });
+    expect(await tool("create_note", request)).toEqual({ ...again, title: "바꾼 제목" });
+
+    expect(await blocksOf(made.note)).toEqual([p("오너의 글")]);
+    expect(await asMe.query(api.notes.list, {})).toHaveLength(1);
+  });
+
+  it("makes it anew once the 소유자 has put the first in the 휴지통", async () => {
+    const { asMe, tool } = await agent();
+    const request = { title: "진행 기록", lines: [{ text: "하나" }] };
+    const first = await tool("create_note", request);
+    await asMe.mutation(api.notes.trash, { noteId: first.note });
+
+    const second = await tool("create_note", request);
+
+    expect(second.alreadyApplied).toBe(false);
+    expect((await asMe.query(api.notes.list, {})).map((note) => note._id)).toEqual([second.note]);
+
+    // The first one back under another name, and the second gone: the request finds the first.
+    await asMe.mutation(api.notes.trash, { noteId: second.note });
+    await asMe.mutation(api.notes.restore, { noteId: first.note });
+    await asMe.mutation(api.notes.update, { noteId: first.note, title: "바꾼 제목" });
+    expect(await tool("create_note", request)).toEqual({ ...first, title: "바꾼 제목", alreadyApplied: true });
+  });
+
+  it("is refused a title another 노트 has, and told which", async () => {
+    const { t, asMe, them, tool, noteOf } = await agent();
+    await seedNote(t, them, { title: "남의 제목" });
+    const mine = await noteOf([p("오너의 글")], "회의");
+    const daily = await asMe.mutation(api.dailyNotes.open, { date: today });
+
+    await expect(tool("create_note", { title: "회의 " })).rejects.toThrow(mine);
+    await expect(tool("create_note", { title: today })).rejects.toThrow(daily);
+    expect((await tool("create_note", { title: "남의 제목" })).alreadyApplied).toBe(false);
+    expect(await asMe.query(api.notes.list, {})).toHaveLength(3);
+  });
+
+  it("makes nothing of a request that does not fit", async () => {
+    const { t, asMe, them, tool, myTask } = await agent();
+    const trashed = await myTask("버린 것");
+    await t.run(async (ctx) => await ctx.db.patch(trashed, { deletedAt: 1 }));
+    const theirs = await seedTask(t, them);
+    const bad: [object, RegExp][] = [
+      [{ title: " " }, /title is empty/],
+      [{ title: "두\n줄" }, /one line/],
+      [{ title: today }, /daily note/],
+      [{ title: "제목", lines: [{ text: "하나" }, { task: theirs }] }, /lines\[1\]: task not found/],
+      [{ title: "제목", lines: [{ task: trashed }] }, /in the trash/],
+      [{ title: "제목", lines: [{ text: "가".repeat(400_000) }] }, /too large/],
+    ];
+
+    for (const [args, why] of bad) await expect(tool("create_note", args as Record<string, unknown>)).rejects.toThrow(why);
+
+    expect(await asMe.query(api.notes.list, {})).toEqual([]);
+  });
+
+  it("is not itself undone, so undoing what came after leaves the 노트 as it was made", async () => {
+    const { tool, blocksOf } = await agent();
+    const { note, version } = await tool("create_note", { title: "진행 기록", lines: [{ text: "하나" }] });
+    expect((await tool("read_note", { note })).agentEdits).toEqual([]);
+    await expect(tool("undo_note_edit", { note, version, edit: version })).rejects.toThrow(/No agent's edit/);
+
+    await append(tool, note, 2, "둘");
+    await append(tool, note, 3, "셋");
+    const { agentEdits } = await tool("read_note", { note });
+    expect(await tool("undo_note_edit", { note, version: 4, edit: agentEdits.at(-1).version })).toMatchObject({ restored: true });
+
+    expect(await blocksOf(note)).toEqual([p("하나"), p()]);
   });
 });
 
@@ -580,6 +715,9 @@ it("logs nothing of a 노트, also when a tool refuses or breaks", async () => {
   await tool("read_note", { note });
   await refused("edit_note", { note, version: 2, edits: [{ line: 1, text: "일급비밀", to: { text: "일급비밀 둘" } }] });
   await refused("append_note", { note, version: 1, lines: [{ text: "일급비밀 셋" }] });
+  await refused("create_note", { title: "일급비밀 제목", lines: [{ text: "일급비밀 셋" }] });
+  await refused("create_note", { title: "일급비밀\n제목" });
+  await refused("create_note", { title: "다른 제목", lines: [{ task: "일급비밀 하나" }] });
   const task = "일급비밀 하나";
   await refused("edit_note", { note, version: 2, edits: [{ line: 1, text: task, to: { task } }] });
   await refused("append_note", { note, version: 2, lines: [{ task }] });
@@ -590,7 +728,7 @@ it("logs nothing of a 노트, also when a tool refuses or breaks", async () => {
   });
   await refused("read_note", { note });
 
-  expect(errors).toHaveLength(6);
+  expect(errors).toHaveLength(9);
   const written = JSON.stringify([errors, logged.map((spy) => spy.mock.calls)]);
   expect(written).not.toContain("일급비밀");
 });

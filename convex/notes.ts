@@ -99,20 +99,31 @@ export const create = ownerMutation({
   },
   handler: async (ctx, args) => {
     await getOwnedIfPresent(ctx, "folders", args.folderId);
-
-    const noteId = await ctx.db.insert("notes", {
-      userId: ctx.owner._id,
-      title: args.title,
-      folderId: args.folderId,
-      tags: args.tags ?? [],
-      linkedNoteIds: [],
-      isDailyNote: false,
-      updatedAt: Date.now(),
-    });
-    await insertEmptyBody(ctx, noteId);
-    return noteId;
+    return await createNote(ctx, args);
   },
 });
+
+/** `create` for the app and for an agent, which names its request in `saveKey` (ADR-0030). The caller has checked that `folderId` is the 소유자's. */
+export async function createNote(
+  ctx: OwnerMutationCtx,
+  { title, folderId, tags = [], saveKey }: { title: string; folderId?: Id<"folders">; tags?: string[]; saveKey?: string },
+): Promise<Id<"notes">> {
+  const noteId = await ctx.db.insert("notes", {
+    userId: ctx.owner._id,
+    title,
+    folderId,
+    tags,
+    linkedNoteIds: [],
+    isDailyNote: false,
+    saveKey,
+    updatedAt: Date.now(),
+  });
+  await insertEmptyBody(ctx, noteId);
+  return noteId;
+}
+
+/** The version of the empty body a new 노트 starts with. */
+export const FIRST_VERSION = 1;
 
 /** The body every new 노트 starts with, 데일리 노트 included. */
 export async function insertEmptyBody(
@@ -123,7 +134,7 @@ export async function insertEmptyBody(
     userId: ctx.owner._id,
     noteId,
     doc: EMPTY_DOC,
-    version: 1,
+    version: FIRST_VERSION,
     text: "",
   });
 }

@@ -34,7 +34,7 @@ ADR-0003 은 노트 원본을 마크다운 문자열로 정했다. 결정적 이
 
 | 테이블 | 담는 것 |
 |---|---|
-| `notes` | 메타데이터만: 제목, 폴더, 태그, `linkedNoteIds`, 데일리 노트 날짜, `updatedAt`, 충돌 사본이면 만든 저장의 `saveKey`. `content` 는 없어진다 |
+| `notes` | 메타데이터만: 제목, 폴더, 태그, `linkedNoteIds`, 데일리 노트 날짜, `updatedAt`, 충돌 사본이면 만든 저장의 `saveKey`(에이전트가 만든 노트에도 있다. ADR-0030). `content` 는 없어진다 |
 | `noteBodies` (새) | 노트 하나에 하나. 문서(`doc`, JSON **문자열**), `version`(저장마다 1 증가), 검색용 평문(`text`), 이 문서를 쓴 저장의 `saveKey` |
 | `tasks` | `detail` 이 마크다운에서 JSON 문자열(상세 블록들)로 바뀐다. 나머지는 그대로 |
 
