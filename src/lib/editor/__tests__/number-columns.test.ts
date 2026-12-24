@@ -35,13 +35,10 @@ describe("표의 숫자 열", () => {
       attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
       content: [{ type: "paragraph", content: [{ type: "text", text }] }],
     });
-    expect(JSON.parse(storedDoc(editor)).content[0]).toEqual({
-      type: "table",
-      content: [
-        { type: "tableRow", content: [cell("tableHeader", "진행")] },
-        { type: "tableRow", content: [cell("tableCell", "12")] },
-      ],
-    });
+    expect(JSON.parse(storedDoc(editor)).content[0].content).toEqual([
+      { type: "tableRow", content: [cell("tableHeader", "진행")] },
+      { type: "tableRow", content: [cell("tableCell", "12")] },
+    ]);
     editor.commands.insertContentAt(editor.state.doc.content.size - 4, "개");
     expect(shown(editor)).toEqual([]);
   });

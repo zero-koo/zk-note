@@ -101,4 +101,22 @@ describe("<TaskDetailEditor />", () => {
     expect(editor.state.selection.from).toBe(4);
     drafts.outbox.close();
   });
+
+  it("goes on from what an app from before colors left unsent, with the colors it dropped (ADR-0034)", async () => {
+    const line = (text: string, more = {}) => ({ type: "paragraph", content: [{ type: "text", text, ...more }] });
+    const { outbox } = await testDrafts();
+    const kept = { ...task("", 2), detail: JSON.stringify([line("여권", { color: "red" }), line("약")]) };
+    const old = JSON.stringify([line("여권"), line("약 두 통")]);
+    outbox.changeDetail(kept._id, { title: "장보기", status: "todo", isInTrash: false }, old, { version: 2, saveKey: "old" });
+    render(<TaskDetailEditor task={kept} />, { wrapper: draftsWrapper({ outbox } as Drafts) });
+    const { editor } = (await screen.findByLabelText("장보기 상세")) as unknown as { editor: Editor };
+    act(() => void editor.commands.insertContentAt(editor.state.doc.content.size - 1, "!"));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+    expect(JSON.parse(outbox.details().get("t1")!.doc)).toEqual([
+      { ...line("여권", { color: "red" }), knowsTones: true },
+      line("약 두 통!"),
+    ]);
+    outbox.close();
+  });
 });

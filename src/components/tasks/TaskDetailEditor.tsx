@@ -5,15 +5,16 @@
  * and offline it is not (ADR-0026).
  */
 
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import type { Doc } from "../../../convex/_generated/dataModel";
+import { parseDetail } from "../../../convex/noteDoc";
 import { useConnection, useIsEditLocked } from "~/lib/connection";
 import { baseAt, type Base } from "~/lib/drafts/edits";
 import { withIds } from "~/lib/drafts/names";
 import { noteExtensions } from "~/lib/editor/extensions";
-import { detailCodec } from "~/lib/editor/task-detail";
+import { detailCodec, unsentOver } from "~/lib/editor/task-detail";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
@@ -24,21 +25,33 @@ import { useTaskEdits } from "../drafts/use-task-edits";
 import { AttachmentView } from "../editor/AttachmentView";
 import { EditorBody, useIsFilled, useUnlockOnce } from "../editor/EditorBody";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
+import { SelectionMenu } from "../editor/SelectionMenu";
+import { UnknownBody, firstUnknown } from "../editor/UnknownBody";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
 
-export function TaskDetailEditor({
-  task,
-  isAwaited = false,
-  onFilled,
-}: {
+interface TaskDetailEditorProps {
   task: Doc<"tasks">;
   /** `task` is from before the server answered for its real id: a detail sent since is not in it. */
   isAwaited?: boolean;
   /** Once it is as tall as it opens. */
   onFilled?: () => void;
-}): ReactElement {
+}
+
+export function TaskDetailEditor({ task, isAwaited, onFilled }: TaskDetailEditorProps): ReactElement {
+  const unsent = useOutbox((outbox) => outbox.details().get(task._id)?.doc);
+  const unknown = useMemo(
+    () => firstUnknown([unsent, task.detail].flatMap((detail) => (detail ? [parseDetail(detail)] : []))),
+    [unsent, task.detail],
+  );
+  if (unknown) {
+    return <UnknownBody doc={unknown} label={`${task.title} 상세`} className="task-detail-body" onFilled={onFilled} />;
+  }
+  return <KnownDetailEditor task={task} isAwaited={isAwaited} onFilled={onFilled} />;
+}
+
+function KnownDetailEditor({ task, isAwaited = false, onFilled }: TaskDetailEditorProps): ReactElement {
   const isOld = useIsEditLocked();
   const { isOffline } = useConnection();
   const [isLocked, setIsLocked] = useState(isOld && !isOffline);
@@ -87,6 +100,7 @@ export function TaskDetailEditor({
     <>
       <EditorBody editor={editor} isLocked={isLocked} />
       <CheckboxStatusMenu editor={editor} detailOf={task._id} />
+      <SelectionMenu editor={editor} />
     </>
   );
 }
@@ -118,7 +132,8 @@ function useDetailSync(
     };
     // A detail not sent yet, from this view or another, stands for the
     // 태스크's, which is still the old one.
-    const { doc: text, base } = unsentDetail(task._id) ??
+    const unsent = unsentDetail(task._id);
+    const { doc: text, base } = (unsent && { doc: unsentOver(unsent.doc, detail ?? ""), base: unsent.base }) ??
       (isAwaited && prev ? { doc: prev.server, base: prev.run } : undefined) ?? {
         doc: detail ?? "",
         base: baseAt(detailVersion ?? 0),

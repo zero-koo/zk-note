@@ -11,6 +11,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
+import { IS_APPLE } from "~/lib/keyboard";
 import { usePlatform } from "~/lib/platform";
 import { EditLock, useConnection, useEditLock, useOutboxLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
@@ -788,8 +789,7 @@ function Children({ page }: { page: Page }): ReactElement {
   );
 }
 
-const SUBMIT_HINT =
-  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘↵" : "Ctrl+Enter";
+const SUBMIT_HINT = IS_APPLE ? "⌘↵" : "Ctrl+Enter";
 
 /** @param isPlaced  What stands above has its height, so this will not be pushed down. */
 function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean }): ReactElement {

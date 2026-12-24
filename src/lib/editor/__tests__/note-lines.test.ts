@@ -61,7 +61,11 @@ describe("a body with replaced lines", () => {
 
 describe("a table an agent makes", () => {
   const blank = { header: ["", ""], rows: [["", ""]] };
-  const stored = (editor: Editor) => JSON.parse(storedDoc(editor)) as DocNode;
+  /** What the app stores, without its mark on the first block (ADR-0034), which an agent does not leave. */
+  const stored = (editor: Editor): DocNode => {
+    const [{ knowsTones: _, ...first }, ...rest] = (JSON.parse(storedDoc(editor)) as DocNode).content!;
+    return { type: "doc", content: [first, ...rest] };
+  };
 
   it("is stored as the app stores the one it inserts, and as the app adds a row to it", () => {
     const editor = open("");
@@ -82,7 +86,8 @@ describe("a table an agent makes", () => {
   it("opens unchanged but for the empty line after it, and is edited as any other", () => {
     const editor = open("");
     const made = appendLines({ type: "doc" }, [{ table: { header: ["지표", "값"], rows: [["머지", "3\n건"]] } }]);
-    expect(reopened(editor, made).content).toEqual([...made.content!, { type: "paragraph" }]);
+    reopened(editor, made);
+    expect(stored(editor).content).toEqual([...made.content!, { type: "paragraph" }]);
 
     editor.commands.focus(4);
     editor.commands.insertContent("새 ");

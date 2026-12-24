@@ -281,7 +281,7 @@ const TOOLS: Tool[] = [
       "it new `{ text }` keeps the box and the tick. Each paragraph in a table's cell is a line, so an empty cell is one too, which edit_note can fill: `cell` says which `table` of " +
       "the note it is in, its `row` and `column`, all counted from 1 with the header row as row 1, and `header: true` for a header cell. " +
       "In a table with merged cells `column` is the cell's place among those of its row, not the column it stands under. " +
-      "`formatted` marks text with bold and the like, which the text does not show. " +
+      "`formatted` marks text with bold, a color and the like, which the text does not show and a line given new text loses. " +
       `At most ${READ_LINE_LIMIT} lines come at once; \`nextLine\` is where to go on, or null. \`agentEdits\` are the latest changes ` +
       "agents made, by the version each made, for undo_note_edit; one that itself was an undo says what it `undoes`. The last of them, " +
       "if the owner has not edited the note since, undoes all that agents did.",

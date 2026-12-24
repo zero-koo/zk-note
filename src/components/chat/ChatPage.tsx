@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import { useMutation } from "convex/react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { scrollerOf } from "../layout/scroller";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { ChatMessage } from "../../../convex/chats";
@@ -188,11 +189,4 @@ function useFollowEnd(end: RefObject<HTMLElement | null>, messages: ChatMessage[
     lastShown.current = last?._id;
     if (isAtEnd.current || isJustSent) end.current?.scrollIntoView({ block: "end" });
   }, [end, messages]);
-}
-
-function scrollerOf(element: HTMLElement | null): HTMLElement | null {
-  for (let at = element?.parentElement ?? null; at !== null; at = at.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
-  }
-  return null;
 }
