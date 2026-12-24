@@ -43,12 +43,13 @@ export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; s
         open
         onOpenChange={(open, { reason }) => {
           if (open) return;
-          setTarget(null);
-          if (!target.refocus) return;
-          const refocus = () => editor.isDestroyed || editor.view.focus();
-          if (reason !== "outside-press") return refocus();
-          // The rest of the press comes after this, and moves the focus to what it lands on, if anything.
-          setTimeout(() => document.activeElement === document.body && refocus());
+          const close = () => {
+            setTarget(null);
+            if (target.refocus && !editor.isDestroyed) editor.view.focus();
+          };
+          // Told as the press begins. Gone by then, the rest of it would land under the menu and move the cursor there.
+          if (reason === "outside-press") setTimeout(close);
+          else close();
         }}
       >
         <DropdownMenuContent anchor={target.anchor} finalFocus={false}>
