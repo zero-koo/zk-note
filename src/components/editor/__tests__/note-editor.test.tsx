@@ -19,7 +19,6 @@ import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
 import { memoryDraftStorage } from "~/lib/drafts/storage";
 import type { Drafts } from "~/lib/drafts/drafts";
 import { RETRY_MS } from "~/lib/drafts/outbox";
-import React from "react";
 import type { Editor } from "@tiptap/core";
 import { Selection } from "@tiptap/pm/state";
 import { useConvex, useMutation, useQuery } from "convex/react";

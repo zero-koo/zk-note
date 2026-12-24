@@ -6,6 +6,46 @@
   },
   "formatter": { "indentStyle": "space", "lineWidth": 126 },
   "css": { "parser": { "tailwindDirectives": true } },
-  "linter": { "enabled": false },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "style": "off",
+      "correctness": {
+        "noVoidTypeReturn": "off",
+        "useExhaustiveDependencies": { "level": "error", "options": { "reportUnnecessaryDependencies": false } }
+      },
+      "complexity": { "noCommaOperator": "off" },
+      "suspicious": {
+        "noArrayIndexKey": "off",
+        "noAssignInExpressions": "off",
+        "noConfusingVoidType": "off",
+        "noFocusedTests": "off",
+        "noShadowRestrictedNames": "off",
+        "useIterableCallbackReturn": { "level": "error", "options": { "checkForEach": false } }
+      },
+      "a11y": {
+        "noAutofocus": "off",
+        "noNoninteractiveElementToInteractiveRole": "off",
+        "noStaticElementInteractions": "off",
+        "noSvgWithoutTitle": "off",
+        "useAriaPropsSupportedByRole": "off",
+        "useButtonType": "off",
+        "useFocusableInteractive": "off",
+        "useSemanticElements": "off"
+      }
+    }
+  },
+  "plugins": [{ "path": "./biome/no-uncached-query.grit", "includes": ["src/**", "!**/__tests__/**"] }],
+  "overrides": [
+    {
+      "includes": ["**/__tests__/**", "**/*.test.ts", "e2e/**", "src/components/drafts/testing.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": { "noComponentHookFactories": "off", "noEmptyPattern": "off" },
+          "suspicious": { "noExplicitAny": "off", "noFocusedTests": "error" }
+        }
+      }
+    }
+  ],
   "assist": { "enabled": false }
 }

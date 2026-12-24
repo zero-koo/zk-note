@@ -81,6 +81,7 @@ export function Icon({
       strokeLinejoin="round"
       aria-hidden="true"
       className={`shrink-0 ${className}`}
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: PATHS is written in this file.
       dangerouslySetInnerHTML={{ __html: PATHS[name] }}
     />
   );

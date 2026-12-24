@@ -67,11 +67,8 @@ function DayRow({
   recent: boolean;
 }): ReactElement {
   const cached = useQuery(api.tasks.list, recent ? { linkedDate: date } : "skip");
-  const past = useUncachedQuery(
-    "「지난 날 모두 보기」 opens one per day ever written; held, a year of them would push every screen out of the cache.",
-    api.tasks.list,
-    recent ? "skip" : { linkedDate: date },
-  );
+  // biome-ignore lint/plugin/no-uncached-query: 「지난 날 모두 보기」 opens one per day ever written; held, a year of them would push every screen out of the cache.
+  const past = useUncachedQuery(api.tasks.list, recent ? "skip" : { linkedDate: date });
   const tasks = recent ? cached : past;
   const done = tasks?.filter((t) => isClosed(t.status)).length ?? 0;
 

@@ -824,6 +824,7 @@ function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
         <ol aria-label="타임라인" className="mb-[16px] flex flex-col gap-[12px]">
           {events.map((event) => {
             const when = (
+              // biome-ignore lint/correctness/useJsxKeyInIterable: Not an item itself: it goes inside the keyed <li>.
               <time
                 dateTime={new Date(event._creationTime).toISOString()}
                 title={absoluteTime(event._creationTime)}
