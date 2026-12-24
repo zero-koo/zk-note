@@ -423,12 +423,18 @@ function parentAt(doc: ProseMirrorNode, pos: number): NewTaskValues["parent"] {
   }
 }
 
-/** Puts the real id of each 태스크 and 노트 in place of its local one. Returns whether there was any. */
+const ID_ATTRS = new Map([
+  ["taskItem", "taskId"],
+  ["wikiLink", "noteId"],
+  ["attachment", "attachmentId"],
+]);
+
+/** Puts the real id of each 태스크, 노트 and 첨부 in place of its local one. Returns whether there was any. */
 function putNewIds(editor: Editor, names: Names): boolean {
   if (names.size === 0) return false;
   const { tr } = editor.state;
   tr.doc.descendants((node, pos) => {
-    const attr = node.type.name === "taskItem" ? "taskId" : node.type.name === "wikiLink" ? "noteId" : null;
+    const attr = ID_ATTRS.get(node.type.name);
     const id = attr && node.attrs[attr];
     if (id && names.has(id)) tr.setNodeMarkup(pos, undefined, { ...node.attrs, [attr]: names.get(id) }, node.marks);
   });

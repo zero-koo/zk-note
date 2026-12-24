@@ -57,6 +57,26 @@ describe("createTauriAdapter", () => {
     expect(createTauriAdapter().kind).toBe("tauri");
   });
 
+  describe("the files not uploaded yet", () => {
+    it("go to the app's own directory as they are, by name", async () => {
+      await createTauriAdapter().drafts.files.put("u1", "local-1", new Blob(["그림"]));
+      const [command, bytes, options] = invoke.mock.calls[0];
+      expect(command).toBe("draft_file_put");
+      expect(new TextDecoder().decode(bytes)).toBe("그림");
+      expect(options).toEqual({ headers: { "user-id": "u1", "file-id": "local-1" } });
+    });
+
+    it("that are not there are told from those that cannot be read", async () => {
+      const { files } = createTauriAdapter().drafts;
+      invoke.mockResolvedValueOnce(new TextEncoder().encode("그림").buffer);
+      expect(await (await files.read("u1", "local-1"))!.text()).toBe("그림");
+      invoke.mockRejectedValueOnce("missing");
+      expect(await files.read("u1", "local-1")).toBeUndefined();
+      invoke.mockRejectedValueOnce("Permission denied");
+      await expect(files.read("u1", "local-1")).rejects.toBe("Permission denied");
+    });
+  });
+
   describe("saveFile", () => {
     beforeEach(() => {
       save.mockReset();

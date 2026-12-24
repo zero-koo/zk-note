@@ -6,5 +6,7 @@ const never = () => new Promise<never>(() => {});
 export const UNANSWERING: SendEdit = {
   ...{ body: never, title: never, task: never, detail: never },
   ...{ newNote: never, newDay: never, newTask: never, move: never, trash: never },
+  ...{ upload: never, newAttachment: never },
+  onUploaded: () => {},
   onCopied: () => {},
 };

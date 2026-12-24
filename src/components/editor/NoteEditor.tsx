@@ -30,7 +30,6 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
@@ -39,7 +38,6 @@ import { useConnection, useOutboxLock } from "~/lib/connection";
 import { baseAt, type Base } from "~/lib/drafts/edits";
 import { isLocalId, withIds } from "~/lib/drafts/names";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { holdReload } from "~/lib/reload";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { withShownTasks, withWaiting } from "~/lib/editor/task-refs";
 import { focusStart, isOnFirstLine } from "~/lib/editor/first-line";
@@ -56,12 +54,13 @@ import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
 import { SelectionMenu } from "./SelectionMenu";
 import { UnknownNote, firstUnknown } from "./UnknownBody";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
+import { attachFailure, useAttach } from "./use-attach";
 import { useOpeningCursor } from "./use-opening-cursor";
 import { NEW_IDS, useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
-import { useNewIds, whenNamed } from "../drafts/new-ids";
+import { useNewIds } from "../drafts/new-ids";
 import { Icon } from "../layout/icons";
 import { Loading } from "../layout/loading";
 import { SaveState } from "../layout/save-state";
@@ -187,8 +186,7 @@ function LoadedNoteEditor({
   const { outbox } = useDrafts();
   const { deletedAt } = note;
   const isTrashed = deletedAt !== undefined;
-  const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
-  const createAttachment = useMutation(api.attachments.create);
+  const attach = useAttach(note._id);
   // What is on its way may have a checkbox with no 태스크. Made one before that
   // is saved, it would be made another from the 충돌 사본, should there be one.
   const isBodyOnItsWay = useOutbox((outbox) => outbox.isBodyOnItsWay(note._id));
@@ -200,7 +198,7 @@ function LoadedNoteEditor({
   const isLocked = waiting === "edits";
   const canCreate = waiting === "none";
   const [hasPressedLocked, setHasPressedLocked] = useState(false);
-  const [uploadFailed, setUploadFailed] = useState<string | null>(null);
+  const [notAttached, setNotAttached] = useState<string[]>([]);
   const noteExport = useNoteExport();
   const exportLock = useOutboxLock(!canCreate);
   const { trash } = useNoteTrash();
@@ -230,23 +228,10 @@ function LoadedNoteEditor({
       attachments: {
         nodeView: ReactNodeViewRenderer(AttachmentView),
         upload: async (file) => {
-          setUploadFailed(null);
-          const mimeType = file.type || "application/octet-stream";
-          const url = await generateUploadUrl();
-          const sent = await holdReload(fetch(url, { method: "POST", headers: { "Content-Type": mimeType }, body: file }));
-          if (!sent.ok) throw new Error(`upload ${sent.status}`);
-          const { storageId } = (await sent.json()) as { storageId?: unknown };
-          if (typeof storageId !== "string") throw new Error("upload answered no storageId");
-          return await createAttachment({
-            // One made just now is a moment ahead of the server.
-            noteId: await whenNamed(outbox, note._id),
-            storageId: storageId as Id<"_storage">,
-            fileName: file.name,
-            mimeType,
-            size: file.size,
-          });
+          setNotAttached([]);
+          return await attach(file);
         },
-        onUploadError: (file) => setUploadFailed(file.name),
+        onUploadError: (file, error) => setNotAttached((others) => [...others, attachFailure(file, error)]),
       },
     }),
     SlashMenuExtension.configure({ render: slash.render }),
@@ -477,10 +462,12 @@ function LoadedNoteEditor({
             </button>
           </p>
         )}
-        {uploadFailed !== null && (
-          <p role="alert" className="text-sm text-danger">
-            {uploadFailed} 을(를) 올리지 못했습니다. 연결을 확인한 뒤 다시 넣어 주세요.
-          </p>
+        {notAttached.length > 0 && (
+          <div role="alert" className="text-sm text-danger">
+            {notAttached.map((failure, i) => (
+              <p key={i}>{failure}</p>
+            ))}
+          </div>
         )}
         <NoteExportNotice state={noteExport.state} className="text-sm" />
         <NoteLinksContext.Provider value={links}>

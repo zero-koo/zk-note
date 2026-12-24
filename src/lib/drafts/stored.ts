@@ -7,15 +7,19 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import type { TaskChange } from "../../../convex/taskChange";
 import { STATUSES } from "../../../convex/taskStatus";
 import { NEW_NOTE_TITLE } from "../note-title";
-import { pointsAt, isMaking, type Answered, type Base, type Edit, type SeenTask, type Trouble } from "./edits";
+import { pointsAt, isMaking, type Answered, type Base, type Edit, type SeenTask } from "./edits";
 import { isLocalId } from "./names";
+
+const KINDS = ["edit", "localEdit", "attachmentEdit"] as const;
 
 interface StoredEdit {
   /**
    * An app from before there were local ids would send one as it is, so it
-   * must not take an edit that has one for its own.
+   * must not take an edit that has one for its own. One from before 첨부 had
+   * them would save a body without the 첨부, so an edit with one of those is
+   * told apart again.
    */
-  kind: "edit" | "localEdit";
+  kind: (typeof KINDS)[number];
   key: string;
   seq: number;
   list: string;
@@ -24,10 +28,14 @@ interface StoredEdit {
 }
 
 export const storedEdit = (stored: Omit<StoredEdit, "kind">): string =>
-  JSON.stringify({
-    kind: isMaking(stored.edit) || pointsAt(stored.edit).length > 0 ? "localEdit" : "edit",
-    ...stored,
-  } satisfies StoredEdit);
+  JSON.stringify({ kind: kindOf(stored.edit), ...stored } satisfies StoredEdit);
+
+/** Whether the text of an edit has the local id of an 첨부 in it, inside a document kept as text or not. */
+const HAS_NEW_ATTACHMENT = /attachmentId\W+local-/;
+function kindOf(edit: Edit): StoredEdit["kind"] {
+  if (!isMaking(edit) && pointsAt(edit).length === 0) return "edit";
+  return HAS_NEW_ATTACHMENT.test(JSON.stringify(edit)) ? "attachmentEdit" : "localEdit";
+}
 
 /** The real id the server gave to what was made on this device, and when. */
 interface StoredMade {
@@ -64,7 +72,7 @@ const isBase = ({ version, saveKey }: Raw) => typeof version === "number" && isT
 export function parseEdit(value: string): StoredEdit | null {
   const raw = parseObject(value);
   if (
-    (raw.kind !== "edit" && raw.kind !== "localEdit") ||
+    !(KINDS as readonly unknown[]).includes(raw.kind) ||
     !isText(raw.key) ||
     typeof raw.seq !== "number" ||
     !isText(raw.list)
@@ -72,10 +80,6 @@ export function parseEdit(value: string): StoredEdit | null {
     return null;
   if (!isEdit(asObject(raw.edit)) || (raw.trouble !== null && !isStoredAnswer(asObject(raw.trouble)))) return null;
   return raw as unknown as StoredEdit;
-}
-
-export function isAnswered(trouble: Trouble | null): trouble is Answered {
-  return trouble !== null && trouble.kind !== "tooLarge" && trouble.kind !== "failed";
 }
 
 function isStoredAnswer({ kind, title, value, folder, without }: Raw): boolean {
@@ -102,6 +106,16 @@ function isEdit(edit: Raw): boolean {
       return isText(edit.noteId) && isText(edit.date) && typeof edit.at === "number";
     case "newTask":
       return isText(edit.taskId) && isText(asObject(edit.task).title) && typeof edit.at === "number";
+    case "newAttachment":
+      return (
+        isText(edit.attachmentId) &&
+        isTextOrNull(edit.noteId) &&
+        isText(edit.fileName) &&
+        isText(edit.mimeType) &&
+        typeof edit.size === "number" &&
+        isTextOrNull(edit.storageId) &&
+        typeof edit.at === "number"
+      );
     case "move":
       return isText(edit.noteId) && isText(edit.title) && isPlace(edit.from) && isPlace(edit.to);
     case "noteTrash":

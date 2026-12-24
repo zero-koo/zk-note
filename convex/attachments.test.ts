@@ -110,4 +110,46 @@ describe("attachments", () => {
 
     await expect(asMe.mutation(api.attachments.create, meta)).rejects.toThrow(/not found or not owned/i);
   });
+
+  describe("applyCreate", () => {
+    const FILE = { fileName: "그림.png", mimeType: "image/png", size: 6 };
+    async function uploaded() {
+      const { t, asMe, theirs } = await setup();
+      const storageId = await t.run(async (ctx) => ctx.storage.store(new Blob(["그림"])));
+      return { t, asMe, theirs, storageId };
+    }
+
+    it("makes one 첨부 for a key however often it is sent", async () => {
+      const { t, asMe, storageId } = await uploaded();
+      const noteId = await asMe.mutation(api.notes.create, { title: "내 노트" });
+      const send = () => asMe.mutation(api.attachments.applyCreate, { key: "k", noteId, storageId, ...FILE });
+      const { attachmentId } = await send();
+      expect(await send()).toEqual({ status: "made", attachmentId });
+      expect(await asMe.query(api.attachments.get, { attachmentId })).toMatchObject(FILE);
+      expect(await t.run((ctx) => ctx.db.get(attachmentId))).toMatchObject({ noteId });
+    });
+
+    it("makes it without the 노트 where that is gone, given up, or another's", async () => {
+      const { t, asMe, theirs, storageId } = await uploaded();
+      const gone = await asMe.mutation(api.notes.create, { title: "지울 노트" });
+      await t.run((ctx) => ctx.db.delete(gone));
+      const other = await t.run(async (ctx) => ctx.storage.store(new Blob(["둘"])));
+      const third = await t.run(async (ctx) => ctx.storage.store(new Blob(["셋"])));
+      for (const [key, noteId, file] of [
+        ["a", gone, storageId],
+        ["b", null, other],
+        ["c", theirs.note, third],
+      ] as const) {
+        const { attachmentId } = await asMe.mutation(api.attachments.applyCreate, { key, noteId, storageId: file, ...FILE });
+        expect((await t.run((ctx) => ctx.db.get(attachmentId)))?.noteId).toBeUndefined();
+      }
+    });
+
+    it("refuses another 소유자's stored file", async () => {
+      const { asMe, theirs } = await uploaded();
+      await expect(
+        asMe.mutation(api.attachments.applyCreate, { key: "k", noteId: null, storageId: theirs.storageId, ...FILE }),
+      ).rejects.toThrow(/not found or not owned/i);
+    });
+  });
 });

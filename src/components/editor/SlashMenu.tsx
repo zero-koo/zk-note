@@ -19,7 +19,6 @@ import { insertLink } from "~/lib/editor/wiki-link";
 import { SLASH_MENU_KEY, insertCheckbox, insertSimpleBlock, type SlashBlock, type SlashItem } from "~/lib/editor/slash-menu";
 import { Popover, PopoverContent } from "~/components/ui/popover";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
-import { useConnection } from "~/lib/connection";
 import { useQuery, useSearchQuery } from "~/lib/query-cache";
 import { Icon, type IconName } from "../layout/icons";
 import { useOpenDaily } from "../notes/use-open-daily";
@@ -75,12 +74,7 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
   const itemsKey = items.map((item) => item.block).join();
   useEffect(() => setActive(0), [itemsKey]);
 
-  // Before the server has accepted the session it could only fail (ADR-0026).
-  const { isConfirmed } = useConnection();
-  const isLocked = ({ block }: SlashItem) => !isConfirmed && block === "attachment";
-
   const choose = ({ editor, range }: SlashSession, item: SlashItem) => {
-    if (isLocked(item)) return;
     switch (item.block) {
       case "task":
         editor.chain().focus().deleteRange(range).run();
@@ -177,16 +171,11 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
                   // Keep focus in the editor so the block lands at the caret.
                   onMouseDown={(e) => e.preventDefault()}
                   onSelect={() => session && choose(session, item)}
-                  aria-disabled={isLocked(item)}
-                  className={`py-0 ${isLocked(item) ? "opacity-50" : ""}`}
+                  className="py-0"
                 >
                   <Icon name={ICON[item.block]} className="text-muted" />
                   <span className="flex-1">{item.name}</span>
-                  {isLocked(item) ? (
-                    <span className="text-[11px] text-subtle">연결되면</span>
-                  ) : (
-                    item.hint && <kbd className="font-mono text-[11px] text-subtle">{item.hint}</kbd>
-                  )}
+                  {item.hint && <kbd className="font-mono text-[11px] text-subtle">{item.hint}</kbd>}
                 </CommandItem>
               ))}
             </CommandList>

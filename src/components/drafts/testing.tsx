@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { openDrafts, type Drafts } from "~/lib/drafts/drafts";
+import type { MadeTable } from "~/lib/drafts/names";
 import type { SendEdit } from "~/lib/drafts/outbox";
 import { memoryDraftStorage, type DraftStorage } from "~/lib/drafts/storage";
 import { DraftsContext, WithUnsentEdits } from "./DraftsProvider";
@@ -9,7 +10,7 @@ import { DraftsContext, WithUnsentEdits } from "./DraftsProvider";
 export const testDrafts = (storage: DraftStorage = memoryDraftStorage()): Promise<Drafts> => openDrafts(storage, "user");
 
 /** The id `takingAll` gives what was made as `localId`. */
-export const madeId = <Table extends "notes" | "tasks">(localId: Id<Table>) => `made-of-${localId.slice(6)}` as Id<Table>;
+export const madeId = <Table extends MadeTable>(localId: Id<Table>) => `made-of-${localId.slice(6)}` as Id<Table>;
 
 /** A server that takes every edit, but for what `answers` does instead. */
 export const takingAll = (answers: Partial<SendEdit> = {}): SendEdit => ({
@@ -20,6 +21,9 @@ export const takingAll = (answers: Partial<SendEdit> = {}): SendEdit => ({
   newNote: async ({ noteId }) => ({ status: "made", noteId: madeId(noteId), without: [] }),
   newDay: async ({ noteId }) => madeId(noteId),
   newTask: async ({ taskId }) => ({ status: "made", taskId: madeId(taskId), without: [] }),
+  upload: async () => "file1" as Id<"_storage">,
+  newAttachment: async ({ attachmentId }) => ({ status: "made", attachmentId: madeId(attachmentId) }),
+  onUploaded: () => {},
   move: async () => ({ status: "moved" }),
   trash: async () => ({ status: "moved" }),
   onCopied: () => {},

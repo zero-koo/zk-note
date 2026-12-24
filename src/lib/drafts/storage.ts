@@ -3,26 +3,49 @@ export interface DraftStorage {
   list(userId: string): Promise<Array<[key: string, value: string]>>;
   put(userId: string, key: string, value: string): Promise<void>;
   remove(userId: string, key: string): Promise<void>;
+  files: DraftFiles;
+}
+
+/** The files not uploaded yet, kept as safe as the edits are, by the local id of the 첨부. */
+export interface DraftFiles {
+  ids(userId: string): Promise<string[]>;
+  put(userId: string, id: string, file: Blob): Promise<void>;
+  /** The bytes, whose type may be lost. */
+  read(userId: string, id: string): Promise<Blob | undefined>;
+  remove(userId: string, id: string): Promise<void>;
 }
 
 /** Edits kept in memory only, for tests. */
-export function memoryDraftStorage(): DraftStorage & { rows: Map<string, string> } {
+export function memoryDraftStorage(): DraftStorage & { rows: Map<string, string>; blobs: Map<string, Blob> } {
   const rows = new Map<string, string>();
+  const blobs = new Map<string, Blob>();
+  const idOf = (userId: string, key: string) => JSON.stringify([userId, key]);
+  const listed = <T>(of: Map<string, T>, userId: string) =>
+    [...of].flatMap(([id, value]) => {
+      const [owner, key] = JSON.parse(id) as [string, string];
+      return owner === userId ? [[key, value] as [string, T]] : [];
+    });
   return {
     rows,
-    list: async (userId) =>
-      [...rows].flatMap(([id, value]) => {
-        const [owner, key] = JSON.parse(id) as [string, string];
-        return owner === userId ? [[key, value] as [string, string]] : [];
-      }),
-    put: async (userId, key, value) => void rows.set(JSON.stringify([userId, key]), value),
-    remove: async (userId, key) => void rows.delete(JSON.stringify([userId, key])),
+    blobs,
+    list: async (userId) => listed(rows, userId),
+    put: async (userId, key, value) => void rows.set(idOf(userId, key), value),
+    remove: async (userId, key) => void rows.delete(idOf(userId, key)),
+    files: {
+      ids: async (userId) => listed(blobs, userId).map(([id]) => id),
+      put: async (userId, id, file) => void blobs.set(idOf(userId, id), file),
+      read: async (userId, id) => blobs.get(idOf(userId, id)),
+      remove: async (userId, id) => void blobs.delete(idOf(userId, id)),
+    },
   };
 }
+
+const refuse = () => Promise.reject(new Error("임시 저장소가 열리지 않았습니다"));
 
 /** Stands in for storage that cannot be opened: it holds nothing and keeps nothing. */
 export const refusingDraftStorage: DraftStorage = {
   list: async () => [],
-  put: () => Promise.reject(new Error("임시 저장소가 열리지 않았습니다")),
+  put: refuse,
   remove: async () => {},
+  files: { ids: async () => [], put: refuse, read: async () => undefined, remove: async () => {} },
 };

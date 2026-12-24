@@ -2,7 +2,8 @@
  * How an 첨부 block is drawn: an image as itself, any other file as a card
  * with its name and size. The block holds only the 첨부's id, so the file and
  * its URL are looked up here each time it is shown (ADR-0014). Without the
- * server, only a file seen before is there to show or save (ADR-0026).
+ * server, only a file seen before or put in here is there to show or save
+ * (ADR-0026).
  *
  * Deleting it from the menu deletes the block, as Backspace would. The 첨부
  * itself lives while any body shows it and is purged a while after none does
@@ -13,11 +14,12 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
-import { useAttachmentFiles, type RemoteFile } from "~/lib/attachment-files";
-import { useConnection, useEditLock } from "~/lib/connection";
+import { NO_URL, useAttachmentFiles, type RemoteFile } from "~/lib/attachment-files";
+import { useConnection, useOutboxLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { MISSING_ATTACHMENT, type AttachmentAttrs } from "~/lib/editor/attachment";
 import { usePlatform } from "~/lib/platform";
+import { useNewIds } from "../drafts/new-ids";
 import { Icon } from "../layout/icons";
 import { Spinner } from "../layout/loading";
 import { ICON_BUTTON_SM } from "../layout/ui";
@@ -30,8 +32,9 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
   const { attachmentId } = node.attrs as AttachmentAttrs;
   const { value: attachment, isFromDevice } = useQueryResult(api.attachments.get, attachmentId ? { attachmentId } : "skip");
   const files = useAttachmentFiles();
-  const lock = useEditLock();
+  const lock = useOutboxLock();
   const { isOffline } = useConnection();
+  const { keyOf } = useNewIds();
   const open = useOpenFile(attachment ?? null);
 
   // The server says it is gone, or was never the 사용자's.
@@ -92,7 +95,7 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
       </button>
     );
     shown = attachment.mimeType.startsWith("image/") ? (
-      <AttachmentImage key={attachment._id} file={attachment} alt={attachment.fileName} unavailable={card} />
+      <AttachmentImage key={keyOf(attachment._id)} file={attachment} alt={attachment.fileName} unavailable={card} />
     ) : (
       card
     );
@@ -108,9 +111,10 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
 
 /**
  * What opening the 첨부 does, or null while it cannot be: its URL opens in the
- * browser, and the file is kept meanwhile. Without the server the kept file is
- * saved where the 사용자 says. It is not opened in the app, where a page or a
- * drawing among them would run as the app itself.
+ * browser, and the file is kept meanwhile. Without the server, or before it
+ * has the file, the one on this device is saved where the 사용자 says. It is not
+ * opened in the app, where a page or a drawing among them would run as the app
+ * itself.
  */
 function useOpenFile(
   attachment: (RemoteFile & { fileName: string }) | null,
@@ -118,20 +122,23 @@ function useOpenFile(
   const files = useAttachmentFiles();
   const platform = usePlatform();
   const { isOffline } = useConnection();
-  const id = attachment?._id;
+  const { keyOf } = useNewIds();
+  // The same once it is uploaded, so that nothing is looked up anew then.
+  const id = attachment ? keyOf(attachment._id) : undefined;
+  const isFromHere = isOffline || attachment?.url === NO_URL;
   const [isKept, setIsKept] = useState(false);
   useEffect(() => {
-    if (!isOffline || id === undefined) return;
+    if (!isFromHere || id === undefined) return;
     let isStale = false;
     void files.has(id).then((has) => !isStale && setIsKept(has));
     return () => {
       isStale = true;
       setIsKept(false);
     };
-  }, [files, id, isOffline]);
+  }, [files, id, isFromHere]);
 
-  if (attachment === null) return null;
-  if (!isOffline) {
+  if (attachment === null || id === undefined) return null;
+  if (!isFromHere) {
     return {
       label: "원본 열기",
       icon: "externalLink",
@@ -147,7 +154,7 @@ function useOpenFile(
     icon: "download",
     run: () =>
       void files
-        .read(attachment._id)
+        .read(id)
         .then((blob) => blob && platform.saveFile(attachment.fileName, blob))
         .catch((error: unknown) => console.error("첨부를 저장하지 못했습니다:", error)),
   };

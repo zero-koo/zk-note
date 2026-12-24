@@ -1,7 +1,7 @@
 /**
  * The contents of the 첨부 the 사용자 has seen, kept on this device by the
  * 첨부's id (ADR-0026). An image is kept as it is shown, any other file as it
- * is opened. What an id stands for never changes, so a kept file is never
+ * is opened, and one uploaded from here as it lands. What an id stands for never changes, so a kept file is never
  * asked for again.
  *
  * Files belong to one session of one 사용자, like the query results in
@@ -14,6 +14,7 @@
 
 import { createContext, useContext } from "react";
 import type { FileEntry, FileStorage } from "./attachment-files-storage";
+import { isLocalId } from "./drafts/names";
 
 const FILES_MAX_BYTES = 500 * 1024 * 1024;
 const FILE_MAX_BYTES = 50 * 1024 * 1024;
@@ -23,9 +24,13 @@ export const STALL_MS = 10_000;
 /** Reading takes milliseconds. A database that does not answer must not keep an image from being shown. */
 export const READ_MS = 2_000;
 
+/** In place of the URL of a file the server does not have yet. It is on this device. */
+export const NO_URL = "";
+
 /** An 첨부 as `attachments.get` answers it. */
 export interface RemoteFile {
   _id: string;
+  /** `NO_URL` until the server has the file. */
   url: string;
   size: number;
 }
@@ -36,7 +41,11 @@ export interface AttachmentFiles {
   has(id: string): Promise<boolean>;
   /** The kept file, or else the server's, which is kept from then on. */
   fetch(file: RemoteFile): Promise<Blob | undefined>;
+  /** Keeps a file this device has already. */
+  keep(id: string, blob: Blob): void;
   remove(id: string): void;
+  /** `bytes` of the room are the files' not uploaded yet, which are kept elsewhere and never dropped for these. */
+  leaveRoom(bytes: number): void;
   /** Nothing is kept from here on. */
   close(): void;
 }
@@ -49,26 +58,27 @@ export function createAttachmentFiles(
   // Two blocks may show one 첨부, and a 노트 may be opened again meanwhile.
   const downloads = new Map<string, Promise<Blob | undefined>>();
   let isClosed = false;
+  let room = FILES_MAX_BYTES;
   storage.open(owner).catch(logFailure("다른 사용자의 첨부를 지우지"));
 
   const read = (id: string) => storage.read(owner, id, now()).catch(() => undefined);
 
   const download = async ({ _id: id, url, size }: RemoteFile): Promise<Blob | undefined> => {
-    if (size > FILE_MAX_BYTES) return undefined;
+    if (url === NO_URL || size > FILE_MAX_BYTES) return undefined;
     let blob: Blob;
     try {
       blob = await get(url);
     } catch {
       return undefined;
     }
-    // `size` is what the uploading client said.
-    if (!isClosed && blob.size <= FILE_MAX_BYTES) {
-      const entry = { owner, id, bytes: blob.size, usedAt: now() };
-      storage
-        .put(entry, blob, (others) => leastUsed(others, FILES_MAX_BYTES - blob.size))
-        .catch(logFailure("첨부를 저장하지"));
-    }
+    keep(id, blob);
     return blob;
+  };
+  const keep = (id: string, blob: Blob) => {
+    // What the uploading client said its size is may be wrong.
+    if (isClosed || blob.size > FILE_MAX_BYTES) return;
+    const entry = { owner, id, bytes: blob.size, usedAt: now() };
+    storage.put(entry, blob, (others) => leastUsed(others, room - blob.size)).catch(logFailure("첨부를 저장하지"));
   };
 
   return {
@@ -82,6 +92,12 @@ export function createAttachmentFiles(
         void blob.then(() => downloads.delete(file._id));
       }
       return blob;
+    },
+    keep,
+    leaveRoom(bytes) {
+      if (isClosed || room === FILES_MAX_BYTES - bytes) return;
+      room = FILES_MAX_BYTES - bytes;
+      storage.trim(owner, (entries) => leastUsed(entries, room)).catch(logFailure("오래 안 본 첨부를 지우지"));
     },
     remove(id) {
       storage.remove(owner, id).catch(logFailure("없어진 첨부를 지우지"));
@@ -138,9 +154,25 @@ export const KEEPS_NOTHING: AttachmentFiles = {
   read: async () => undefined,
   has: async () => false,
   fetch: async () => undefined,
+  keep() {},
   remove() {},
+  leaveRoom() {},
   close() {},
 };
+
+/** `files`, and those not uploaded yet, which `unsent` finds by the local id of the 첨부. */
+export function withUnsentFiles(
+  files: AttachmentFiles,
+  unsent: { idOf(id: string): string; file(id: string): Promise<Blob | undefined> },
+): AttachmentFiles {
+  const waiting = async (id: string) => (isLocalId(id) ? await unsent.file(id).catch(() => undefined) : undefined);
+  return {
+    ...files,
+    read: async (id) => (await waiting(id)) ?? (await files.read(unsent.idOf(id))),
+    has: async (id) => (await waiting(id)) !== undefined || (await files.has(unsent.idOf(id))),
+    fetch: async (file) => (await waiting(file._id)) ?? (await files.fetch({ ...file, _id: unsent.idOf(file._id) })),
+  };
+}
 
 export const AttachmentFilesContext = createContext(KEEPS_NOTHING);
 

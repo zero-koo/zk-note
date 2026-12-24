@@ -1,6 +1,6 @@
 /**
- * Lays unsent edits over the results of the queries that show 노트 titles and
- * 태스크, so what was made or changed offline looks the same everywhere
+ * Lays unsent edits over the results of the queries that show 노트 titles,
+ * 태스크 and 첨부, so what was made or changed offline looks the same everywhere
  * (ADR-0026). What the server has not made yet has no result to lay over, and
  * is answered for here.
  *
@@ -17,6 +17,7 @@ import { EMPTY_DOC, FIRST_VERSION } from "../../../convex/noteDoc";
 import { isClosed } from "../../../convex/taskStatus";
 import type { Overlay } from "../query-cache";
 import type { MoveEdit, NewEdit, NewTask, NoteTrash, TaskTrash, TrashEdit, ValueEdit } from "./edits";
+import { NO_URL } from "../attachment-files";
 import { isLocalId, nameOf, type Names } from "./names";
 import { withChange, type TaskValues } from "./task-change";
 
@@ -62,7 +63,7 @@ const NOBODY = "" as Id<"users">;
 
 function madeNotes({ made }: Unsent): Note[] {
   return [...made.values()].flatMap((edit): Note[] => {
-    if (edit.kind === "newTask") return [];
+    if (edit.kind === "newTask" || edit.kind === "newAttachment") return [];
     const { noteId: _id, at } = edit;
     const base = { _id, _creationTime: at, userId: NOBODY, tags: [], linkedNoteIds: [], updatedAt: at };
     return edit.kind === "newDay"
@@ -239,6 +240,16 @@ const OVERLAYS = new Map([
     api.notes.getBody,
     (body) => body,
     () => ({ doc: EMPTY_DOC, version: FIRST_VERSION }),
+  ),
+  lay(
+    api.attachments.get,
+    (attachment) => attachment,
+    ({ attachmentId }, { made }) => {
+      const edit = made.get(attachmentId);
+      if (edit?.kind !== "newAttachment") return null;
+      const { attachmentId: _id, fileName, mimeType, size } = edit;
+      return { _id, fileName, mimeType, size, url: NO_URL };
+    },
   ),
 
   // One that joins a list by an edit of its value is not in the answer to add from.

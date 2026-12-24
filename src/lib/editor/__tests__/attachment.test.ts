@@ -95,7 +95,7 @@ describe("uploading a file into a 노트", () => {
 
     expect(uploading(editor)).toBeUndefined();
     expect(blocks(editor).map((b) => b.type)).toEqual(["paragraph"]);
-    expect(onUploadError).toHaveBeenCalledWith(failing);
+    expect(onUploadError).toHaveBeenCalledWith(failing, new Error("offline"));
   });
 
   it("leaves the uploaded 첨부 out when the text it was going next to is gone", async () => {

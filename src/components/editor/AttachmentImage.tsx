@@ -4,7 +4,7 @@
  * read from here, is shown from its URL.
  */
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { useAttachmentFiles, type RemoteFile } from "~/lib/attachment-files";
+import { NO_URL, useAttachmentFiles, type RemoteFile } from "~/lib/attachment-files";
 import { useConnection } from "~/lib/connection";
 import { Spinner } from "../layout/loading";
 
@@ -41,7 +41,7 @@ export function AttachmentImage({
     void (isOffline ? files.read(_id) : files.fetch({ _id, url, size })).then((blob) => {
       if (isStale) return;
       if (blob) setImage({ from: "device", blob });
-      else setImage(isOffline ? { from: "nowhere" } : { from: "url", hasFailed: false });
+      else setImage(isOffline || url === NO_URL ? { from: "nowhere" } : { from: "url", hasFailed: false });
     });
     return () => {
       isStale = true;

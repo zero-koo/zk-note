@@ -7,7 +7,7 @@ import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import type { MoveResult, NoteMade, TaskMade } from "../../../convex/appliedEdits";
 import { isNoChange, type TaskChange } from "../../../convex/taskChange";
 import type { Status, TaskKind } from "../../../convex/taskStatus";
-import { localIdsIn, withIds } from "./names";
+import { localIdsIn, withIds, type MadeTable } from "./names";
 import { isMadeOn, joined, type KeptValue } from "./task-change";
 
 /** The body version an edit was made on, and the key of the run of edits made on it. */
@@ -32,7 +32,7 @@ export interface SeenTask {
 export type ValueEdit = { kind: "task"; taskId: Id<"tasks">; seen: SeenTask; change: TaskChange };
 export type DetailEdit = { kind: "detail"; taskId: Id<"tasks">; seen: SeenTask; base: Base; doc: string };
 
-/** These three make what their id, a local one, stands for. One that was made without something has the real one. `at` is when the 사용자 did. */
+/** These make what their id, a local one, stands for. One that was made without something has the real one. `at` is when the 사용자 did. */
 export type NewNote = { kind: "newNote"; noteId: Id<"notes">; title: string; folderId: Id<"folders"> | null; at: number };
 /** The 데일리 노트 of `date`. The server may have one already, and then gives that. */
 export type NewDay = { kind: "newDay"; noteId: Id<"notes">; date: string; at: number };
@@ -50,7 +50,20 @@ export interface NewTaskValues {
   /** Of the 데일리 노트 it is made in. The server goes by the 노트. */
   linkedDate?: string;
 }
-export type NewEdit = NewNote | NewDay | NewTask;
+/** An 첨부 whose file is on this device, to be uploaded. `attachmentId` is a local id until then. */
+export interface NewAttachment {
+  kind: "newAttachment";
+  attachmentId: Id<"attachments">;
+  /** The 노트 it was put into. Null once that was given up. */
+  noteId: Id<"notes"> | null;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  /** The uploaded file, which the server has yet to make an 첨부 of. */
+  storageId: Id<"_storage"> | null;
+  at: number;
+}
+export type NewEdit = NewNote | NewDay | NewTask | NewAttachment;
 
 /** Where a 노트 is filed. Null is root. */
 export type Place = { id: Id<"folders">; name: string } | null;
@@ -66,13 +79,15 @@ export type TrashEdit = NoteTrash | TaskTrash;
 
 export type NoteEdit = BodyEdit | TitleEdit | NewNote | NewDay | MoveEdit | NoteTrash;
 export type TaskEdit = ValueEdit | DetailEdit | NewTask | TaskTrash;
-export type Edit = NoteEdit | TaskEdit;
+export type Edit = NoteEdit | TaskEdit | NewAttachment;
 
 /** Why an edit needs the 사용자: until then it stays here. */
 export type Trouble =
   | { kind: "tooLarge" }
   /** The server failed on it, and on every retry. */
   | { kind: "failed" }
+  /** The file to upload is no longer on this device. */
+  | { kind: "fileLost" }
   /** The 노트 was given `title` elsewhere first. */
   | { kind: "titleKept"; title: string }
   /** The 노트 it is of was deleted for good elsewhere. */
@@ -90,18 +105,31 @@ export type Trouble =
   /** It was made, without what is no longer there to make it in or under. */
   | { kind: "madeWithout"; without: Without[] };
 export type Without = (NoteMade | TaskMade)["without"][number];
+const TRIED_AGAIN = ["tooLarge", "failed", "fileLost"] as const satisfies readonly Trouble["kind"][];
 /** The server's word on an edit, which lasts across restarts. The other troubles are tried again. */
-export type Answered = Exclude<Trouble, { kind: "tooLarge" | "failed" }>;
+export type Answered = Exclude<Trouble, { kind: (typeof TRIED_AGAIN)[number] }>;
+export const isAnswered = (trouble: Trouble | null): trouble is Answered =>
+  trouble !== null && !(TRIED_AGAIN as readonly Trouble["kind"][]).includes(trouble.kind);
 
 export const placeOf = (folder: Extract<MoveResult, { status: "kept" }>["folder"]): Place =>
   folder && { id: folder._id, name: folder.name };
 
-export const isMaking = (edit: Edit): edit is NewEdit =>
-  edit.kind === "newNote" || edit.kind === "newDay" || edit.kind === "newTask";
+/** What each kind of edit that makes something makes, and where it has the local id of that. */
+export const MAKES = {
+  newNote: { id: "noteId", table: "notes" },
+  newDay: { id: "noteId", table: "notes" },
+  newTask: { id: "taskId", table: "tasks" },
+  newAttachment: { id: "attachmentId", table: "attachments" },
+} as const satisfies Record<NewEdit["kind"], { id: string; table: MadeTable }>;
+export const isMaking = (edit: Edit): edit is NewEdit => edit.kind in MAKES;
 const isTrashing = (edit: Edit): edit is TrashEdit => edit.kind === "noteTrash" || edit.kind === "taskTrash";
-export const isOfNote = (edit: Edit): edit is NoteEdit => "noteId" in edit;
-/** The 노트 or 태스크 an edit is of. */
-export const subjectOf = (edit: Edit): string => (isOfNote(edit) ? edit.noteId : edit.taskId);
+export const isOfNote = (edit: Edit): edit is NoteEdit => "noteId" in edit && edit.kind !== "newAttachment";
+export const isOfTask = (edit: Edit): edit is TaskEdit => "taskId" in edit;
+/** The 노트, 태스크 or 첨부 an edit is of. */
+export function subjectOf(edit: Edit): string {
+  if (edit.kind === "newAttachment") return edit.attachmentId;
+  return isOfNote(edit) ? edit.noteId : edit.taskId;
+}
 
 /** What an edit is of: the one text or value it changes. */
 export function slotOf(edit: Edit): string {
@@ -157,8 +185,8 @@ export function pointsAt(edit: Edit): string[] {
 
 /**
  * `edit` with each local id it points at replaced by what `idOf` says it goes
- * by. Where that is nothing, a link or a checkbox stands alone, and a new
- * 태스크 is made without.
+ * by. Where that is nothing, a link or a checkbox stands alone, an 첨부 is
+ * said to be missing, and a new 태스크 is made without.
  */
 export function renamed<E extends Edit>(edit: E, idOf: (localId: string) => string | null): E {
   if (pointsAt(edit).length === 0) return edit;

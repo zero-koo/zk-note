@@ -6,7 +6,7 @@ import type { DraftStorage } from "./storage";
 export interface Drafts {
   outbox: Outbox;
   /**
-   * Delete every edit of this 사용자 on this device. Nothing is kept after,
+   * Delete every edit of this 사용자 on this device, and every file not uploaded. Nothing is kept after,
    * unless deleting fails, which rejects.
    */
   discard(): Promise<void>;
@@ -21,6 +21,7 @@ export async function openDrafts(storage: DraftStorage, userId: string): Promise
       try {
         await outbox.idle();
         for (const [key] of await storage.list(userId)) await storage.remove(userId, key);
+        for (const id of await storage.files.ids(userId)) await storage.files.remove(userId, id);
       } catch (error) {
         outbox.resume();
         throw error;
