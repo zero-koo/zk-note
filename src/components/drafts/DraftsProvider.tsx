@@ -12,6 +12,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -251,7 +252,8 @@ function UnsentNotice(): ReactElement {
   }, [outbox, isOffline]);
 
   const platform = usePlatform();
-  useEffect(
+  // Before the screen it comes with can be typed in.
+  useLayoutEffect(
     () =>
       platform.onQuit(async () => {
         writeTyped();

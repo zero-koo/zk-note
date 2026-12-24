@@ -5,6 +5,7 @@ import { expect, test } from "./fixtures";
 import { compose } from "./ime";
 import { ask, body, noteId, openNewNote, saveElsewhere, untilWritable } from "./notes";
 import { signIn } from "./sign-in";
+import { tabs } from "./tabs";
 
 const handle = (page: Page) => page.getByRole("button", { name: "블록 메뉴" });
 const menu = (page: Page) => page.getByRole("menu", { name: "블록 메뉴" });
@@ -287,4 +288,77 @@ test("태스크 상세에서도 쓰고, 태스크 줄에서 태스크를 연다"
   await openMenu(page, "표 사기", detail);
   await item(page, "태스크 열기").click();
   await expect(page.getByLabel("표 사기 상세")).toBeVisible();
+});
+
+/** Leaves the cursor in 「쓰던 글」, before its last letter. */
+async function beWriting(page: Page): Promise<void> {
+  await page.keyboard.type("쓰던 글\n다음 줄");
+  for (const key of ["ArrowUp", "End", "ArrowLeft"]) await page.keyboard.press(key);
+}
+
+/** What is typed next goes where the cursor was. */
+async function expectCursorBack(page: Page): Promise<void> {
+  await page.keyboard.type("큰 ");
+  await expect(body(page).locator("p").first()).toHaveText("쓰던 큰 글");
+}
+
+test("블록 메뉴는 어디를 눌러 닫아도 커서가 있던 곳으로 돌아온다", async ({ page }) => {
+  await beWriting(page);
+  // A slow machine once let the press through to what is under a menu.
+  await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 10 });
+  const title = (await page.getByLabel("노트 제목").boundingBox())!;
+  const text = (await body(page).boundingBox())!;
+  for (const [x, y] of [
+    [title.x + 20, title.y + title.height / 2],
+    [text.x + 20, text.y + text.height - 20],
+    [text.x - 20, text.y + text.height + 40],
+  ]) {
+    await page.keyboard.press("ControlOrMeta+/");
+    await expect(menu(page)).toBeVisible();
+    await page.mouse.click(x, y);
+    await expect(menu(page)).toHaveCount(0);
+    await expect(body(page)).toBeFocused();
+  }
+  await expectCursorBack(page);
+});
+
+test("블록 메뉴를 연 채 오른쪽 클릭하면, 체크박스는 메뉴를 열고 닫을 때 커서를 돌려주고 제목은 커서를 받는다", async ({
+  page,
+}) => {
+  // The menu opens below the line, clear of the checkbox.
+  await page.keyboard.type("[ ] 장보기\n\n쓰던 글");
+  await saved(page);
+  await page.keyboard.press("ArrowLeft");
+  const rightClick = async (on: Locator) => {
+    await page.keyboard.press("ControlOrMeta+/");
+    await expect(menu(page)).toBeVisible();
+    const box = (await on.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
+    await expect(menu(page)).toHaveCount(0);
+  };
+  await rightClick(taskBox(page, "장보기"));
+  await expect(page.getByRole("menuitemradio", { name: "진행 중" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(body(page)).toBeFocused();
+  await page.keyboard.type("큰 ");
+  await expect(body(page).getByText("쓰던 큰 글", { exact: true })).toBeVisible();
+
+  await rightClick(page.getByLabel("노트 제목"));
+  await expect(page.getByLabel("노트 제목")).toBeFocused();
+});
+
+test.describe("손가락으로", () => {
+  test.use({ hasTouch: true });
+
+  test("블록 막대로 연 메뉴를 바깥을 눌러 닫으면 커서가 있던 곳으로 돌아온다", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(tabs(page)).toBeVisible();
+    await beWriting(page);
+    await page.getByRole("toolbar", { name: "블록" }).getByRole("button", { name: "블록 메뉴" }).tap();
+    await expect(menu(page)).toBeVisible();
+    await page.touchscreen.tap(195, 700);
+    await expect(menu(page)).toHaveCount(0);
+    await expect(body(page)).toBeFocused();
+    await expectCursorBack(page);
+  });
 });

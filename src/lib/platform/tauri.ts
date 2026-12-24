@@ -99,6 +99,31 @@ function tauriDraftFiles(call: <T>(command: string, args: Record<string, string>
   };
 }
 
+const quitSavers = new Set<() => Promise<void>>();
+
+/** Has Rust ask this page before the app quits, for as long as the page is there (src-tauri/src/quit.rs). */
+async function listenForQuit(): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const { listen } = await import("@tauri-apps/api/event");
+  await listen(QUIT_EVENT, async () => {
+    for (const saved of await Promise.allSettled([...quitSavers].map((save) => save()))) {
+      if (saved.status === "rejected") console.error("끄기 전에 저장하지 못했습니다:", saved.reason);
+    }
+    await invoke("quit_now");
+  });
+  await invoke("listen_for_quit");
+}
+
+/**
+ * The adapter once Rust knows to ask before it quits. Until then it ends the app at once, so there must be nothing to type in.
+ * If it cannot be told, the app opens all the same and ends unasked.
+ */
+export async function openTauriAdapter(): Promise<PlatformAdapter> {
+  await listenForQuit().catch((error: unknown) => console.error("앱이 꺼지는 것을 들을 수 없습니다:", error));
+  return createTauriAdapter();
+}
+
+/** The app opens with `openTauriAdapter`: without it nothing calls what `onQuit` is given. */
 export function createTauriAdapter(): PlatformAdapter {
   return {
     kind: "tauri",
@@ -213,22 +238,8 @@ export function createTauriAdapter(): PlatformAdapter {
     },
 
     onQuit(save) {
-      const listening = (async () => {
-        const { invoke } = await import("@tauri-apps/api/core");
-        const { listen } = await import("@tauri-apps/api/event");
-        const unlisten = await listen(QUIT_EVENT, () => {
-          void save()
-            .catch((error: unknown) => console.error("끄기 전에 저장하지 못했습니다:", error))
-            .then(() => invoke("quit_now"));
-        });
-        await invoke("listen_for_quit", { isListening: true });
-        return async () => {
-          await invoke("listen_for_quit", { isListening: false });
-          unlisten();
-        };
-      })();
-      listening.catch((error: unknown) => console.error("앱이 꺼지는 것을 들을 수 없습니다:", error));
-      return () => void listening.then((stop) => stop()).catch(() => {});
+      quitSavers.add(save);
+      return () => quitSavers.delete(save);
     },
 
     /**

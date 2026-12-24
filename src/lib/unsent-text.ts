@@ -34,6 +34,9 @@ const shown = new Map<string, string>();
 /** Those there was no room for. */
 const roomless = new Set<string>();
 const watchers = new Map<string, Set<() => void>>();
+const tell = (key: string) => {
+  for (const watcher of watchers.get(key) ?? []) watcher();
+};
 
 export const readText = (key: string): string => shown.get(key) ?? keptText(key);
 
@@ -41,18 +44,39 @@ export function writeText(key: string, text: string): void {
   shown.set(key, text);
   if (keepText(key, text)) roomless.delete(key);
   else roomless.add(key);
-  for (const watcher of watchers.get(key) ?? []) watcher();
+  tell(key);
 }
 
-/** `text` was sent from the field. What was written there since stays, by another tab too. */
+/** `text` was sent from the field. What was written there since stays, by another tab too, unless it is only spaces around it. */
 export function sentText(key: string, text: string): void {
-  if (shown.get(key) === text) {
+  const isSame = (other?: string) => other?.trim() === text.trim();
+  if (isSame(shown.get(key))) {
     roomless.delete(key);
     if (watchers.has(key)) shown.set(key, "");
     else shown.delete(key);
   }
-  if (isTextKept(key, text)) keepText(key, "");
-  for (const watcher of watchers.get(key) ?? []) watcher();
+  if (isSame(keptText(key))) keepText(key, "");
+  tell(key);
+}
+
+/** What is on its way to the server from each field, without the spaces around it. */
+const sending = new Map<string, Set<string>>();
+
+export const isSending = (key: string, text: string): boolean => sending.get(key)?.has(text.trim()) ?? false;
+
+/** Has `post` send the `text` of a field, unless there is none or it is on its way already. */
+export async function sendOnce(key: string, text: string, post: (text: string) => Promise<unknown>): Promise<void> {
+  const trimmed = text.trim();
+  if (trimmed === "" || isSending(key, text)) return;
+  const own = sending.get(key) ?? new Set();
+  sending.set(key, own.add(trimmed));
+  tell(key);
+  try {
+    await post(trimmed);
+  } finally {
+    own.delete(trimmed);
+    tell(key);
+  }
 }
 
 /** For a field on the page. Returns what says it is gone. */

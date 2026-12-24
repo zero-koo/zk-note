@@ -15,6 +15,7 @@ import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { StatusRadioItems } from "../tasks/StatusMenu";
 import { ShortcutHint } from "../ui/shortcut-hint";
+import { closeMenu } from "./close-menu";
 import { useConvert, useLoseLock, type EditorSubject } from "./use-convert";
 
 export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; shows: EditorSubject }): ReactElement | null {
@@ -41,17 +42,12 @@ export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; s
     <>
       <DropdownMenu
         open
-        onOpenChange={(open, { reason, event }) => {
+        onOpenChange={(open, details) => {
           if (open) return;
-          const close = () => {
+          closeMenu(editor, details, () => {
             setTarget(null);
             if (target.refocus && !editor.isDestroyed) editor.view.focus();
-          };
-          // Told as the press begins. Were it gone by now, the press would go on to what is under it and move the cursor.
-          // A right click is let through, to open the menu of another checkbox.
-          const isRightClick = event instanceof MouseEvent && (event.button === 2 || event.ctrlKey);
-          if (reason === "outside-press" && !isRightClick) setTimeout(close);
-          else close();
+          });
         }}
       >
         <DropdownMenuContent anchor={target.anchor} finalFocus={false}>

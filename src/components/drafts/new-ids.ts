@@ -5,7 +5,7 @@
  */
 
 import { useContext, useEffect, useMemo } from "react";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { isLocalId, keyOf, nameOf } from "~/lib/drafts/names";
 import type { Outbox } from "~/lib/drafts/outbox";
 import { OverlayContext } from "~/lib/query-cache";
@@ -23,17 +23,22 @@ export function useNewIds() {
   );
 }
 
-/** Resolves to the real id of what `id` stands for, or after `ms` to whatever it goes by then. */
+/**
+ * Resolves to the real id of what `id` stands for, or after `ms` to whatever
+ * it goes by then. Rejects once that is given up.
+ */
 export function whenNamed<T extends string>(outbox: Outbox, id: T, ms?: number): Promise<T> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const done = () => {
       unsubscribe();
       clearTimeout(timer);
-      resolve(outbox.idOf(id));
+      if (outbox.isGivenUp(id)) reject(new Error("given up before it was made"));
+      else resolve(outbox.idOf(id));
     };
-    const unsubscribe = outbox.subscribe(() => !isLocalId(outbox.idOf(id)) && done());
-    if (!isLocalId(outbox.idOf(id))) done();
+    const isSettled = () => !isLocalId(outbox.idOf(id)) || outbox.isGivenUp(id);
+    const unsubscribe = outbox.subscribe(() => isSettled() && done());
+    if (isSettled()) done();
     else if (ms !== undefined) timer = setTimeout(done, ms);
   });
 }
@@ -45,8 +50,10 @@ export function FollowNames(): null {
   const { noteId, taskId } = useParams({ strict: false }) as { noteId?: string; taskId?: string };
   const id = noteId ?? taskId;
   const realId = id && idOf(id);
+  // On the way to another screen the address is that one's already, and this one still shows.
+  const isLeaving = useLocation({ select: ({ pathname }) => pathname.split("/").at(-1) !== id });
   useEffect(() => {
-    if (!realId || realId === id) return;
+    if (!realId || realId === id || isLeaving) return;
     const stay = {
       search: true,
       hash: true,
@@ -57,6 +64,6 @@ export function FollowNames(): null {
     } as const;
     if (noteId) void navigate({ to: "/notes/$noteId", params: { noteId: realId }, ...stay });
     else void navigate({ to: "/tasks/$taskId", params: { taskId: realId }, ...stay });
-  }, [navigate, id, realId, noteId]);
+  }, [navigate, id, realId, noteId, isLeaving]);
   return null;
 }

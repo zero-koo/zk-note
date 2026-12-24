@@ -13,7 +13,7 @@
 
 import type { Id } from "./_generated/dataModel";
 import { ownerQuery } from "./owner";
-import { LIST_LIMIT } from "./limits";
+import { LIST_LIMIT, NOTE_LIST_LIMIT } from "./limits";
 
 export type TreeFolder = {
   _id: Id<"folders">;
@@ -40,7 +40,8 @@ export const get = ownerQuery({
       .withIndex("by_deleted_and_daily_date", (q) =>
         q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("isDailyNote", false),
       )
-      .take(LIST_LIMIT);
+      .order("desc")
+      .take(NOTE_LIST_LIMIT);
 
     return {
       folders: folders.map(({ _id, name, parentId, sortOrder }) => ({

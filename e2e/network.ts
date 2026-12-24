@@ -18,6 +18,7 @@ export class Network {
   /** Answers waiting to be let through, or null while they pass. */
   #heldAnswers: (() => void)[] | null = null;
   #queryToHold: string | null = null;
+  readonly #refusedMutations = new Set<string>();
   /** The mutations sent so far, by name. */
   readonly mutations: string[] = [];
   /** The queries subscribed to so far. */
@@ -112,6 +113,11 @@ export class Network {
     for (const deliver of held) deliver();
   }
 
+  /** The backend refuses `mutation` from here on: it arrives without what it needs. */
+  refuse(mutation: string): void {
+    this.#refusedMutations.add(mutation);
+  }
+
   /** Token refreshes fail on the network, while the socket still connects. */
   async failRefreshes(): Promise<void> {
     await this.#context.route("**/api/action", async (route) => {
@@ -152,7 +158,8 @@ export class Network {
         // can lose the refusal on its way to the browser.
         if (sentExpiredToken) return;
         const expired = await this.#expireOnItsWay(message);
-        server.send(expired ?? message);
+        const isRefused = parsed.type === "Mutation" && this.#refusedMutations.has(parsed.udfPath);
+        server.send(expired ?? (isRefused ? JSON.stringify({ ...parsed, args: [{}] }) : message));
         sentExpiredToken = expired !== null;
       });
     });

@@ -82,39 +82,53 @@ const open = () =>
     </PlatformProvider>,
   );
 /**
- * Resolves once the effects have run too. What saves the text as the app goes is
- * registered in one, and on a busy machine `findBy…` finds the screen before it.
+ * Resolves once the effects have run too. Whether a reload is safe is told in
+ * one, and on a busy machine `findBy…` finds the screen before it.
  */
 const withEffects = (show: () => unknown) => act(async () => void show());
+
+function Title(): ReactElement {
+  const { rename } = useTaskEdits();
+  const task = { _id: "t1" as Id<"tasks">, title: "장보기", status: "todo" } as const;
+  return <GrowingText label="제목" text="장보기" className="" onSave={({ to }) => rename(task, to)} />;
+}
+/** Does what the app does before it quits. */
+async function quitting(): Promise<() => Promise<void>> {
+  let save = async () => {};
+  vi.spyOn(await getPlatform(), "onQuit").mockImplementation((asked) => {
+    save = asked;
+    return () => {};
+  });
+  return () => save();
+}
 const openToCheck = async () => fireEvent.click(await screen.findByRole("button", { name: /확인할 것/ }));
 
 const link = () => screen.findByRole("link", { name: "장보기 상세 (충돌 사본) 열기" });
 
 describe("<DraftsProvider />", () => {
-  it("has a title still being typed on this device before the app quits", async () => {
-    let quit = async () => {};
-    vi.spyOn(await getPlatform(), "onQuit").mockImplementation((save) => {
-      quit = save;
-      return () => {};
+  it("has a title typed the moment it shows, before the app quits at once", async () => {
+    const quit = await quitting();
+    const container = document.body.appendChild(document.createElement("div"));
+    // It hears of the field before any effect that waits for the screen to be drawn.
+    const hasQuit = new Promise<void>((resolve) => {
+      const seen = new MutationObserver(() => {
+        const field = screen.queryByRole("textbox", { name: "제목" });
+        if (!field) return;
+        seen.disconnect();
+        fireEvent.change(field, { target: { value: "장보기 목록" } });
+        void quit().then(resolve);
+      });
+      seen.observe(container, { childList: true, subtree: true });
     });
-    function Title(): ReactElement {
-      const { rename } = useTaskEdits();
-      const task = { _id: "t1" as Id<"tasks">, title: "장보기", status: "todo" } as const;
-      return <GrowingText label="제목" text="장보기" className="" onSave={({ to }) => rename(task, to)} />;
-    }
-    await withEffects(() =>
-      render(
-        <PlatformProvider>
-          <DraftsProvider>
-            <Title />
-          </DraftsProvider>
-        </PlatformProvider>,
-      ),
+    render(
+      <PlatformProvider>
+        <DraftsProvider>
+          <Title />
+        </DraftsProvider>
+      </PlatformProvider>,
+      { container },
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "제목" }), { target: { value: "장보기 목록" } });
-    expect(JSON.stringify(await storage.list("u1"))).not.toContain("장보기 목록");
-
-    await quit();
+    await waitFor(() => hasQuit);
     expect(JSON.stringify(await storage.list("u1"))).toContain("장보기 목록");
   });
 

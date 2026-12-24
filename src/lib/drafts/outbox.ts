@@ -169,13 +169,16 @@ export interface Outbox {
   trashTask(task: TrashedTask, to: boolean): void;
   /** The real id of what `id` stands for, or `id` itself: what it is, as far as is known here. */
   idOf<T extends string>(id: T): T;
+  /** Whether the 사용자 gave up what `id` stands for before the server had made it. It never will be. */
+  isGivenUp(id: string): boolean;
   /** For overlay.ts to lay over the results of the queries. The same object until something in it changes. */
   unsent(): Unsent;
   /** The real ids of what the server has made since the app opened. The same map until it makes one. */
   landed(): ReadonlyMap<string, MadeTable>;
   /** Send what waits for typing to pause now, of every 노트 when none is given. */
   flush(noteId?: Id<"notes">): void;
-  status(noteId: Id<"notes">): SaveStatus;
+  /** Of the 노트 and of what its body shows of `taskIds`, which only the 태스크 have. */
+  status(noteId: Id<"notes">, taskIds: readonly string[]): SaveStatus;
   /** The newest body not yet answered for. The same object until it changes. */
   body(noteId: Id<"notes">): BodyEdit | undefined;
   /** The 노트 that show the 태스크 in a body of this tab not yet answered for, which the server may not know of. */
@@ -267,6 +270,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     ...{ titles: new Map(), taskChanges: [], names, arriving: [] },
     ...{ made: new Map(), moves: new Map(), trashes: new Map() },
   };
+  const givenUp = new Set<string>();
   let isStopped = false;
 
   const idOf = <T extends string>(id: T): T => nameOf(names, id);
@@ -803,6 +807,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   /** Give up what `edit` was to make, with all that was changed of it, and take it out of the texts that show it. */
   function giveUp(edit: NewEdit): void {
     const id = subjectOf(edit);
+    givenUp.add(id);
     for (const entry of entries.filter((other) => subjectOf(other.edit) === id)) cancel(entry);
     // The files put into it go too, unless something else shows them.
     for (const entry of [...entries]) {
@@ -862,6 +867,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     },
     trashTask: (task, to) => changeOnto({ kind: "taskTrash", taskId: idOf(task._id), task, to, at: Date.now() }),
     idOf,
+    isGivenUp: (id) => givenUp.has(id),
     unsent: () => unsent,
     landed: () => landed,
     changeBody: (noteId, title, doc, base) => changeText({ kind: "body", noteId: idOf(noteId), title, base, doc }),
@@ -936,9 +942,12 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       }
       pump();
     },
-    status(shownId) {
+    status(shownId, taskIds) {
       const noteId = idOf(shownId);
-      const own = entries.filter(({ edit, trouble }) => isOf(noteId, edit) && !isAnswered(trouble));
+      const tasks = new Set(taskIds.map(idOf));
+      const own = entries.filter(
+        ({ edit, trouble }) => (isOf(noteId, edit) || isShownOf(tasks, edit)) && !isAnswered(trouble),
+      );
       if (own.length === 0) return "saved";
       if (own.some(({ trouble }) => trouble?.kind === "tooLarge")) return "tooLarge";
       if (own.some(({ trouble, failures }) => trouble !== null || failures > 0)) return "error";
@@ -1044,6 +1053,13 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
 /** Whether `edit` makes the 노트 or changes what it says or shows. */
 const isOf = (noteId: Id<"notes">, edit: Edit) =>
   "noteId" in edit && edit.noteId === noteId && edit.kind !== "move" && edit.kind !== "noteTrash";
+
+/** Whether `edit` makes one of `tasks` or changes what a checkbox shows of it. */
+const isShownOf = (tasks: ReadonlySet<string>, edit: Edit) =>
+  isOfTask(edit) &&
+  tasks.has(edit.taskId) &&
+  edit.kind !== "taskTrash" &&
+  (edit.kind !== "task" || edit.change.kind === "title" || edit.change.kind === "status");
 
 /** Files are slow to send, so they go beside the rest. */
 const lineOf = ({ edit }: Entry) => (edit.kind === "newAttachment" ? "files" : "edits");

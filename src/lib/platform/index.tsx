@@ -73,7 +73,9 @@ export async function getPlatform(): Promise<PlatformAdapter> {
 
   _pending = (async () => {
     try {
-      const adapter = isTauri() ? (await import("./tauri")).createTauriAdapter() : (await import("./web")).createWebAdapter();
+      const adapter = isTauri()
+        ? await (await import("./tauri")).openTauriAdapter()
+        : (await import("./web")).createWebAdapter();
       _adapter = adapter;
       return adapter;
     } finally {

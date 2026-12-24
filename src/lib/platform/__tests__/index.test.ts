@@ -30,7 +30,7 @@ describe("getPlatform", () => {
       createWebAdapter: () => ({ kind: "web" }),
     }));
     vi.doMock("../tauri", () => ({
-      createTauriAdapter: () => ({ kind: "tauri" }),
+      openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
     // Dynamic import AFTER mocks are registered so the mocks take effect.
@@ -48,7 +48,7 @@ describe("getPlatform", () => {
       createWebAdapter: () => ({ kind: "web" }),
     }));
     vi.doMock("../tauri", () => ({
-      createTauriAdapter: () => ({ kind: "tauri" }),
+      openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
     const { getPlatform } = await import("../index");
@@ -71,7 +71,7 @@ describe("getPlatform", () => {
       createWebAdapter: () => ({ kind: "web" }),
     }));
     vi.doMock("../tauri", () => ({
-      createTauriAdapter: () => ({ kind: "tauri" }),
+      openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
     const { getPlatform } = await import("../index");
@@ -84,7 +84,7 @@ describe("getPlatform", () => {
       createWebAdapter: () => ({ kind: "web" }),
     }));
     vi.doMock("../tauri", () => ({
-      createTauriAdapter: () => ({ kind: "tauri" }),
+      openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
     const { getPlatform } = await import("../index");
@@ -108,7 +108,7 @@ describe("getPlatform", () => {
       },
     }));
     vi.doMock("../tauri", () => ({
-      createTauriAdapter: () => ({ kind: "tauri" }),
+      openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
     const { getPlatform } = await import("../index");

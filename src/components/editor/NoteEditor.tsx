@@ -241,6 +241,7 @@ function LoadedNoteEditor({
         },
         onLeft: (left) => leftFiles.leave(note._id, left),
         onUploadError: (attaching, error) => {
+          if (outbox.isGivenUp(note._id)) return attaching.end("done");
           // The editor outlives this screen by a moment. What it says then nobody sees.
           if (!isOpen.current) return leftFiles.leave(note._id, { attaching, place: { index: 0, isEmptyLine: false } });
           setNotAttached((others) => [...others, attachFailure(attaching.file, error)]);
@@ -304,11 +305,12 @@ function LoadedNoteEditor({
     },
   });
 
-  const { isAllLive: hasLiveTasks, isAllShown } = useTaskSync(
-    editor,
-    { noteId: note._id, date: note.dailyNoteDate },
-    { isLocked, canCreate },
-  );
+  const {
+    ids: taskIds,
+    isTextWaiting,
+    isAllLive: hasLiveTasks,
+    isAllShown,
+  } = useTaskSync(editor, { noteId: note._id, date: note.dailyNoteDate }, { isLocked, canCreate });
 
   useEffect(
     () =>
@@ -473,7 +475,7 @@ function LoadedNoteEditor({
           </div>
           <NoteMeta note={note} />
         </header>
-        {!isTrashed && <SaveState noteId={note._id} />}
+        {!isTrashed && <SaveState noteId={note._id} taskIds={taskIds} isTaskTextWaiting={isTextWaiting} />}
         {title.question && <TitleQuestion question={title.question} />}
         {!canCreate && hasPressedLocked && (
           <p role="alert" className="text-sm text-muted">

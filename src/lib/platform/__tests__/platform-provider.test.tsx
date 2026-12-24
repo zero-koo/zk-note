@@ -25,7 +25,7 @@ describe("PlatformProvider + usePlatform", () => {
       createWebAdapter: () => ({ kind: "web" }),
     }));
     vi.doMock("../tauri", () => ({
-      createTauriAdapter: () => ({ kind: "tauri" }),
+      openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
     const { PlatformProvider, usePlatform } = await import("../index");
