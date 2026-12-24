@@ -188,6 +188,33 @@ test("노트가 풀리기 전에 다른 칸을 쓰거나 창을 열면 그대로
   await expect(body(page)).not.toBeFocused();
 });
 
+test("노트가 풀리기 전에 키보드로 고른 버튼은 포커스를 잃지 않고, 키보드로 연 노트에는 전처럼 둔다", async ({
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  await leaveNote(page, "보던 노트", "보던 글");
+  await inTree(page, "보던 노트").focus();
+  await page.keyboard.press("Enter");
+  await expect(title(page)).toHaveValue("보던 노트");
+  await expect(body(page)).toBeFocused();
+  await untilKept(page, "notes:getBody", "보던 글");
+
+  await network.cutBackend();
+  await page.reload();
+  await expect(body(page)).toHaveAttribute("contenteditable", "false");
+  const fold = page.getByRole("button", { name: "태그", exact: true });
+  const isChosen = () => fold.evaluate((button) => button === document.activeElement);
+  while (!(await isChosen())) await page.keyboard.press("Tab");
+  await expect(body(page)).toHaveAttribute("contenteditable", "false");
+  await untilWritable(page);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(fold).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+});
+
 test("연결 없이 연 노트에는 풀린 뒤에 둔다", async ({ page, user, network }) => {
   await signIn(page, user);
   await leaveNote(page, "보던 노트", "보던 글");

@@ -1,0 +1,58 @@
+/** What a 태스크 row says, however little room its depth leaves (DESIGN.md 「태스크 목록 줄」). */
+
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { SCREEN_SIZES } from "./layout";
+import { untilLoaded } from "./layout-shift";
+import { ask } from "./notes";
+import { signIn } from "./sign-in";
+
+/** Every pair of things in a row that are drawn over one another, one line each. */
+const overlaps = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const found: string[] = [];
+    for (const row of document.querySelectorAll("li[data-task-id]")) {
+      const title = row.querySelector("[role=checkbox]")!.getAttribute("aria-label")!;
+      const drawn = [...row.querySelectorAll(".group > *, .group > div > *")]
+        .filter((el) => !el.matches("div, .sr-only") && el.getBoundingClientRect().width > 0)
+        .map((el) => ({ name: el.textContent || el.getAttribute("aria-label"), box: el.getBoundingClientRect() }));
+      for (const [i, a] of drawn.entries())
+        for (const b of drawn.slice(i + 1)) {
+          const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+          const y = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+          if (x > 0.5 && y > 0.5) found.push(`${title}: "${a.name}" and "${b.name}" by ${Math.round(x)}x${Math.round(y)}`);
+        }
+    }
+    return found;
+  });
+
+for (const device of ["터치", "마우스"]) {
+  test.describe(device, () => {
+    if (device === "터치") test.use({ hasTouch: true, isMobile: true });
+
+    test("하위 태스크가 깊어도 줄의 제목, 표시, 출처 노트가 서로 겹치지 않는다", async ({ page, user }) => {
+      await signIn(page, user);
+      const create = async (path: string, args: object) => (await ask(page, "mutation", `${path}:create`, args)) as string;
+      const projectId = await create("projects", { name: "결제 시스템 이전" });
+      const linkedNoteId = await create("notes", { title: "상반기 이전 계획과 남은 위험을 정리한 회의록" });
+      const blockerId = await create("tasks", { title: "먼저 할 일", projectId });
+      let parentId: string | undefined;
+      for (const title of ["맨 위", "한 단계 아래의 태스크", "빵", "세 단계 아래의 태스크", "더 깊은 태스크"]) {
+        const taskId = await create("tasks", { title, projectId, linkedNoteId, kind: "bug", parentId });
+        await ask(page, "mutation", "tasks:addBlocker", { taskId, blockerId });
+        await ask(page, "mutation", "criteria:add", { taskId, text: "조건" });
+        parentId = taskId;
+      }
+
+      for (const path of [`/projects/${projectId}`, "/tasks"]) {
+        await page.goto(path);
+        await expect(page.getByRole("checkbox", { name: "더 깊은 태스크" })).toBeVisible();
+        await untilLoaded(page);
+        for (const [width, height] of SCREEN_SIZES) {
+          await page.setViewportSize({ width, height });
+          await expect.poll(() => overlaps(page), `${path} ${width}x${height}`).toEqual([]);
+        }
+      }
+    });
+  });
+}
