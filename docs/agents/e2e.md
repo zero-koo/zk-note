@@ -45,7 +45,7 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 | `expectNoFaults(page, what, sizes?)` | 지금 화면이 폴드·휴대폰·아이패드 폭에서 옆으로 넘치지 않는지, 누를 것이 44px 이상인지 잰다. `hasTouch`, `isMobile` 을 켠 테스트에서 쓴다 |
 | `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
 
-- 시간으로 기다리지 않는다. 화면이나 `network` 의 기록(`refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
+- 시간으로 기다리지 않는다. 화면이나 `network` 의 기록(`tries`, `connections`, `refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
 - 재시도를 켜지 않는다. 가끔 실패하면 원인을 찾는다.
 - `goOffline()` 뒤에 페이지를 새로 열려면 서비스 워커가 앱 파일을 다 받아 두어야 한다(`pwa.spec.ts` 의 `untilInstalled`). 워커를 보려는
   것이 아니면 `cutBackend()` 를 쓴다.

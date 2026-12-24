@@ -19,6 +19,10 @@ export class Network {
   #queryToHold: string | null = null;
   /** The mutations sent so far, by name. */
   readonly mutations: string[] = [];
+  /** How many times the browser has tried to connect to the backend. */
+  tries = 0;
+  /** How many of them got through. */
+  connections = 0;
   /** How many access tokens the backend has refused. */
   refusedTokens = 0;
   /** How many token refreshes have failed on the network. */
@@ -113,8 +117,10 @@ export class Network {
   }
 
   async #connect(socket: WebSocketRoute): Promise<void> {
+    this.tries++;
     if (!this.#online) return socket.close();
     await this.#restored;
+    this.connections++;
     this.#sockets.add(socket);
     const server = socket.connectToServer();
     let sent = Promise.resolve();
