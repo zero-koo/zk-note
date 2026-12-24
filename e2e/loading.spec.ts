@@ -110,6 +110,39 @@ for (const [name, viewport] of [
   });
 }
 
+for (const statuses of [[], ["todo"], ["draft", "todo", "in_progress", "in_review", "done", "canceled"]]) {
+  test(`상태가 ${statuses.length}가지여도 태스크를 불러온 뒤 새 태스크 줄이 움직이지 않는다`, async ({
+    page,
+    user,
+    network,
+  }) => {
+    await signIn(page, user);
+    const projectId = (await ask(page, "mutation", "projects:create", { name: "이사" })) as string;
+    for (const status of statuses) await ask(page, "mutation", "tasks:create", { title: `${status} 일`, status, projectId });
+    // Of the placeholder, then of the field that comes in its place.
+    const line = page.locator("main .loading-shape .border.rounded-lg:not(.border-dashed)");
+    const field = page.getByRole("main").getByRole("textbox", { name: "새 태스크" }).locator("..");
+    // At 436 the filters are a few pixels too wide for one line.
+    for (const width of [1440, 900, 436, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [path, query] of [
+        ["/tasks", "tasks:list"],
+        [`/projects/${projectId}`, "projects:get"],
+      ]) {
+        await forgetKept(page);
+        network.holdAnswersOnceAsked(query);
+        await page.goto(path);
+        await expect.poll(() => network.isHoldingAnswers).toBe(true);
+        const place = (await line.first().boundingBox())!;
+        network.releaseAnswers();
+        await expect(field).toBeVisible();
+        await untilLoaded(page);
+        expect.soft(Math.abs((await field.boundingBox())!.y - place.y), `${path} ${width}px`).toBeLessThan(2);
+      }
+    }
+  });
+}
+
 test("금방 뜨면 기다리는 표시가 보이지 않는다", async ({ page, user }) => {
   await signIn(page, user);
   await expect(page.getByLabel("노트 본문")).toBeVisible();
