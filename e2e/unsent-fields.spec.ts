@@ -1,6 +1,7 @@
 /** What was typed in a field that only a button or Enter saves, when the 사용자 leaves it as it is (zk-note#116). */
 
 import type { Locator, Page } from "@playwright/test";
+import { untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { ask } from "./notes";
 import { chooseLogout, signIn } from "./sign-in";
@@ -81,8 +82,15 @@ test("새 태스크와 새 프로젝트, 링크, 토큰 이름도 쓰다 만 채
   await stays(`/projects/${project}`, () => newTask(page), "프로젝트에 쓰다 만 것");
   await stays("/projects", () => page.getByRole("textbox", { name: "새 프로젝트 이름" }), "쓰다 만 프로젝트");
   await stays("/settings", () => page.getByRole("textbox", { name: "토큰 이름" }), "쓰다 만 토큰");
-  await page.goto("/tasks");
+  await page.goto("/calendar");
+  await newTask(page).fill("그날의 쓰다 만 것");
+  await page
+    .getByRole("link", { name: /^태스크/ })
+    .first()
+    .click();
   await expect(newTask(page)).toHaveValue("목록에 쓰다 만 것");
+  await page.goBack();
+  await expect(newTask(page)).toHaveValue("그날의 쓰다 만 것");
 
   await page.goto(`/tasks/${task}`);
   await page.getByRole("button", { name: "링크 추가" }).click();
@@ -91,7 +99,29 @@ test("새 태스크와 새 프로젝트, 링크, 토큰 이름도 쓰다 만 채
   await comeBack(page);
   await expect(url).toHaveValue("https://example.com/a");
   await expect(url).not.toBeFocused();
+  // Emptied to be typed anew, the form stays.
+  await url.fill("");
+  await expect(url).toBeVisible();
   await page.getByRole("button", { name: "취소" }).click();
+  await comeBack(page);
+  await expect(page.getByRole("button", { name: "링크 추가" })).toBeVisible();
+  await expect(url).toHaveCount(0);
+});
+
+test("쓰다 만 링크는 끊긴 채 켜면 잠겼다가, 이어지면 그대로 넣을 수 있다", async ({ network, page }) => {
+  await page.goto(`/tasks/${await makeTask(page, "우유")}`);
+  await page.getByRole("button", { name: "링크 추가" }).click();
+  const url = page.getByRole("textbox", { name: "주소" });
+  await url.fill("https://example.com/a");
+  await untilKept(page, "tasks:get", "우유");
+  await network.cutBackend();
+  await page.reload();
+  await expect(url).toHaveValue("https://example.com/a");
+  await expect(url).toBeDisabled();
+  await expect(page.getByRole("button", { name: "추가", exact: true })).toBeDisabled();
+  await network.restoreBackend();
+  await page.getByRole("button", { name: "추가", exact: true }).click();
+  await expect(page.getByRole("list", { name: "링크" }).getByRole("link")).toHaveCount(1);
   await comeBack(page);
   await expect(page.getByRole("button", { name: "링크 추가" })).toBeVisible();
   await expect(url).toHaveCount(0);

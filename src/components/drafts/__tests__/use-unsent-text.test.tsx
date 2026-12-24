@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Drafts } from "~/lib/drafts/drafts";
+import { keysUnder } from "~/lib/kept-at-once";
 import { forgetUnsentTexts, hasUnkeptText } from "~/lib/unsent-text";
 import { draftsWrapper, madeId, takingAll, testDrafts } from "../testing";
 import { useUnsentText } from "../use-unsent-text";
@@ -76,10 +77,25 @@ it("stays in this tab, and holds up leaving, when the device has no room for it"
   expect(hasUnkeptText()).toBe(false);
 });
 
+it("is what another tab wrote last once the field is opened again", () => {
+  const here = open("t1");
+  act(() => here.result.current.write("이 탭의 글"));
+  const [key] = keysUnder("zk-note.unsent.");
+  localStorage.setItem(key, "다른 탭의 글");
+  here.unmount();
+  const back = open("t1");
+  expect(back.result.current.text).toBe("다른 탭의 글");
+  // Sent there.
+  localStorage.removeItem(key);
+  back.unmount();
+  expect(hasUnkeptText()).toBe(false);
+  expect(open("t1").result.current.text).toBe("");
+});
+
 it("is not taken off the page by what another tab writes there", () => {
   const here = open("t1");
   act(() => here.result.current.write("이 탭의 글"));
-  const [key] = Object.keys(localStorage);
+  const [key] = keysUnder("zk-note.unsent.");
   localStorage.setItem(key, "다른 탭의 글");
   here.rerender();
   expect(here.result.current.text).toBe("이 탭의 글");

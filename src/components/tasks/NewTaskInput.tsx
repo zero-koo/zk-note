@@ -2,7 +2,7 @@
 import type { ReactElement } from "react";
 import { useOutboxLock } from "~/lib/connection";
 import { FINDS_EMOJI } from "../emoji/FieldEmojis";
-import { useUnsentText } from "../drafts/use-unsent-text";
+import { type UnsentField, useUnsentText } from "../drafts/use-unsent-text";
 import { Icon } from "../layout/icons";
 import { FOCUS_WITHIN_RING } from "../layout/ui";
 
@@ -15,7 +15,7 @@ export function NewTaskInput({
 }: {
   onCreate: (title: string) => void;
   /** These two as in `useUnsentText`. */
-  field: string;
+  field: UnsentField;
   of?: string;
   label?: string;
   /** The row's height, spacing and text size, which differ by where it sits. */

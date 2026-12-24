@@ -3,6 +3,10 @@ import { readText, sentText, unsentKey, watchText, writeText } from "~/lib/unsen
 import { useDrafts } from "./DraftsProvider";
 import { useNewIds } from "./new-ids";
 
+/** Part of the key the text is kept under: a renamed one leaves what was typed behind. */
+export type UnsentField =
+  "comment" | "criterion" | "linkUrl" | "linkTitle" | "task" | "projectTask" | "dayTask" | "project" | "token";
+
 export interface UnsentText {
   text: string;
   write: (text: string) => void;
@@ -17,7 +21,7 @@ export interface UnsentText {
  * @param field  Which field it is, the same wherever it is shown.
  * @param of  The id of what it is about, if of one thing. A local one will do.
  */
-export function useUnsentText(field: string, of?: string): UnsentText {
+export function useUnsentText(field: UnsentField, of?: string): UnsentText {
   const { userId } = useDrafts();
   const { idOf, keyOf } = useNewIds();
   const keyFor = (id: string) => unsentKey(userId, of === undefined ? field : `${field}.${id}`);

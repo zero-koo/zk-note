@@ -18,7 +18,7 @@ export function guardReload(guard: Guard): () => void {
  */
 export const lostOnReload = (saved: string) => ({ "data-lost-on-reload": saved });
 
-/** Whether there is text only submitting would save. */
+/** Whether there is text only submitting would save, and which is not on this device either. */
 export function hasUnsubmitted(): boolean {
   const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-lost-on-reload]");
   return hasUnkeptText() || [...fields].some(({ value, dataset }) => value.trim() !== "" && value !== dataset.lostOnReload);

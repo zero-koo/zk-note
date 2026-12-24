@@ -530,18 +530,30 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
   const lock = useEditLock();
   const update = useMutation(api.tasks.update);
   const platform = usePlatform();
-  const [isAsked, setIsAsked] = useState(false);
   const url = useUnsentText("linkUrl", task._id);
   const title = useUnsentText("linkTitle", task._id);
-  // Left half written, it is open again.
-  const adding = isAsked || url.text !== "" || title.text !== "";
-  const close = () => {
-    setIsAsked(false);
+  // `left` half written: open again, but not taking the focus.
+  const [form, setForm] = useState<"closed" | "asked" | "left">(url.text !== "" || title.text !== "" ? "left" : "closed");
+  const adding = form !== "closed";
+  const cancel = () => {
+    setForm("closed");
     url.write("");
     title.write("");
   };
   const links = task.links ?? [];
-  const save = (next: { url: string; title?: string }[]) => void update({ taskId: task._id, links: next }).catch(() => {});
+  /** Whether it was saved. */
+  const save = (next: { url: string; title?: string }[]) =>
+    update({ taskId: task._id, links: next }).then(
+      () => true,
+      () => false,
+    );
+  const add = async (link: { url: string; title?: string }) => {
+    setForm("closed");
+    if (await save([...links, link])) {
+      url.sent(url.text);
+      title.sent(title.text);
+    } else setForm("left");
+  };
 
   return (
     <Property label="링크">
@@ -565,25 +577,16 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
                   <span className="shrink-0 font-semibold">{read.label}</span>
                   {link.title && <span className="min-w-0 truncate text-muted">{link.title}</span>}
                 </a>
-                <RemoveButton label={`링크 빼기: ${read.label}`} onClick={() => save(links.filter((_, j) => j !== i))} />
+                <RemoveButton label={`링크 빼기: ${read.label}`} onClick={() => void save(links.filter((_, j) => j !== i))} />
               </li>
             );
           })}
         </ul>
       )}
       {adding ? (
-        <LinkForm
-          url={url}
-          title={title}
-          takesFocus={isAsked}
-          onCancel={close}
-          onAdd={(link) => {
-            close();
-            save([...links, link]);
-          }}
-        />
+        <LinkForm url={url} title={title} takesFocus={form === "asked"} onCancel={cancel} onAdd={(link) => void add(link)} />
       ) : (
-        <button type="button" onClick={() => setIsAsked(true)} {...lock} className={`${PROPERTY_BUTTON} text-muted`}>
+        <button type="button" onClick={() => setForm("asked")} {...lock} className={`${PROPERTY_BUTTON} text-muted`}>
           <Icon name="plus" size={14} className="text-subtle" />
           링크 추가
         </button>
@@ -616,6 +619,7 @@ function LinkForm({
   onAdd: (link: { url: string; title?: string }) => void;
   onCancel: () => void;
 }): ReactElement {
+  const lock = useEditLock();
   const [refused, setRefused] = useState(false);
   return (
     <form
@@ -645,6 +649,7 @@ function LinkForm({
           setUrl(e.target.value);
           setRefused(false);
         }}
+        {...lock}
         className={`${INPUT} flex-[2_1_220px]`}
       />
       <input
@@ -652,11 +657,13 @@ function LinkForm({
         placeholder="제목 (선택)"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
+        {...lock}
         className={`${INPUT} flex-[1_1_140px]`}
       />
       <button
         type="submit"
         disabled={url.trim() === ""}
+        {...lock}
         className={`h-[30px] pointer-coarse:h-[44px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
       >
         추가

@@ -20,7 +20,7 @@ export function keptUnsent(userId: string): [chat: string, text: string][] {
 }
 
 /** `""` lets go of it. */
-export const keepUnsent = (userId: string, chat: string, text: string): void => keepText(unsentKey(userId, chat), text);
+export const keepUnsent = (userId: string, chat: string, text: string): boolean => keepText(unsentKey(userId, chat), text);
 
 export const isUnsentKept = (userId: string, chat: string, text: string): boolean =>
   isTextKept(unsentKey(userId, chat), text);
