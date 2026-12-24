@@ -1,172 +1,315 @@
 /**
  * A 태스크 is in the answers to several queries, and this device keeps each as
- * it last came. Shown from here, each value of a 태스크 is that of the newest
- * of them to say it, whichever screen it is on (ADR-0026).
- *
- * Its 프로젝트, 번호, 상위, 선행 작업, 중복 원본 and whether it is in the 휴지통 stay as each
- * answer has them: the rest of the answer is made from those. The 캘린더 alone
- * takes in the 태스크 a newer 기한 brings to its days.
+ * it last came. Read from here, an answer is what the server would have said
+ * had it been asked when the newest of them came, as far as they tell
+ * (ADR-0026): every 태스크 in it has its newest values and its newest ties to
+ * others, one that has since joined is in it, and one that has left is not.
  */
 
-import { getFunctionName, type FunctionReturnType } from "convex/server";
+import type { FunctionReference, FunctionReturnType } from "convex/server";
 import type { Value } from "convex/values";
 import { api } from "../../convex/_generated/api";
-import type { Doc } from "../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../convex/_generated/dataModel";
+import { LIST_LIMIT, OPEN_TASK_LIMIT, TRASH_RETENTION_MS } from "../../convex/limits";
+import { CLOSED_STATUSES, isClosed } from "../../convex/taskStatus";
 import { askedBy, cacheKey, cacheKeyStart } from "./cache-key";
 import type { DeviceCache } from "./device-cache";
 
-/** Not `search.palette`: only its blank search is kept, which finds no 태스크. */
-const OF_TASKS = [
-  api.tasks.list,
-  api.tasks.lookup,
-  api.tasks.get,
-  api.tasks.forNote,
-  api.tasks.trashed,
-  api.projects.get,
-  api.calendar.range,
-];
-const KEY_STARTS = OF_TASKS.map(cacheKeyStart);
+type Task = Doc<"tasks">;
+type TaskId = Id<"tasks">;
+type ProjectId = Id<"projects">;
+type Values = Partial<Task> & { _id: TaskId };
 
-const RANGE = getFunctionName(api.calendar.range);
-const WHOLE_LIST = cacheKey(api.tasks.list, {});
-
-type Field = keyof Doc<"tasks">;
-/** Told by an answer with all of a 태스크, where one that is missing means there is none. */
-const OF_WHOLE: Field[] = [
-  "title",
-  "status",
-  "closedAt",
-  "closedReason",
-  "dueDate",
-  "criteria",
-  "detail",
-  "detailVersion",
-  "detailSaveKey",
-  "kind",
-  "links",
-  "tags",
-  "updatedAt",
-];
-/** What `tasks.lookup` tells. */
-const OF_LOOKED_UP: Field[] = ["title", "status", "detail", "detailVersion"];
-/** Of the status it came with. */
-const OF_CLOSING: Field[] = ["closedAt", "closedReason"];
-
-type Task = Record<string, Value | undefined>;
-
-const isTask = (value: Task) => typeof value._id === "string" && typeof value.title === "string";
-
-const isWhole = (task: Task) => "updatedAt" in task;
-
-function namesTold(task: Task): Field[] {
-  if (isWhole(task)) return OF_WHOLE;
-  if ("detailFolded" in task) return OF_LOOKED_UP;
-  return "dueDate" in task ? ["title", "status", "dueDate"] : ["title", "status"];
+/** What one answer tells of a 태스크. A value it has as undefined is one the 태스크 has not. */
+interface Told {
+  values: Values;
+  isTrashed: boolean;
+  /** Told with its 기한: the 프로젝트 it is in, its own or the one it follows. */
+  home?: { projectId: ProjectId | undefined };
+  /** `values` are all there are. */
+  isWhole: boolean;
 }
 
-const toldBy = (task: Task): Task => Object.fromEntries(namesTold(task).map((name) => [name, task[name]]));
+/** What all of them tell, each value from the newest to tell it. An answer goes by its place among them, the newest 0. */
+interface Known extends Omit<Told, "home" | "isWhole"> {
+  /** The newest answer with it. */
+  seenAt: number;
+  home?: { at: number; projectId: ProjectId | undefined };
+  /** The newest answer with all of it. */
+  wholeAt?: number;
+}
 
 type Answer = ReturnType<DeviceCache["all"]>[number];
 
-interface Known {
-  told: Task;
-  /** Its answer had all of it, so it takes nothing from older ones. */
-  isWhole: boolean;
-  isTrashed: boolean;
-  /** Where its 기한 is from: the place of that answer, the newest being 0, and the 프로젝트 it was in there. */
-  due?: { from: number; projectId: Value | undefined };
+const whole = (values: Task, projectId = values.projectId): Told => ({
+  values,
+  isTrashed: values.deletedAt !== undefined,
+  home: { projectId },
+  isWhole: true,
+});
+
+type Page = NonNullable<FunctionReturnType<typeof api.tasks.get>>;
+type Summary = Page["children"][number];
+const summed = ({ deleted, ...values }: Summary, parent: { parentId?: TaskId } = {}): Told => ({
+  values: { ...values, number: values.number, ...parent },
+  isTrashed: deleted,
+  isWhole: false,
+});
+
+interface Reading<Q extends FunctionReference<"query">> {
+  tells(answer: NonNullable<FunctionReturnType<Q>>): Told[];
+  /** `answer`, which came `at`, with what is known now. */
+  shown(
+    answer: NonNullable<FunctionReturnType<Q>>,
+    newest: Newest,
+    at: number,
+    args: Q["_args"],
+  ): NonNullable<FunctionReturnType<Q>>;
+}
+
+/** Not `search.palette`: only its blank search is kept, which finds no 태스크. */
+const READINGS = new Map([
+  reading(api.tasks.list, {
+    tells: (tasks) => tasks.map(({ followedProjectId, ...task }) => whole(task, task.projectId ?? followedProjectId)),
+    shown: (tasks, newest, at, { status, dueDate, linkedDate }) =>
+      newest
+        .members(tasks, at, ({ values }) => {
+          if (status !== undefined) return values.status === status;
+          if (linkedDate !== undefined) return values.linkedDate === linkedDate;
+          return dueDate === undefined || values.dueDate === dueDate;
+        })
+        .map((known) => ({
+          ...taskOf(known),
+          followedProjectId: known.values.projectId === undefined ? newest.projectOf(known) : undefined,
+        })),
+  }),
+  reading(api.tasks.lookup, {
+    tells: (found) =>
+      found.flatMap(({ task }) => {
+        if (task === null) return [];
+        const { _id, title, status, detail, detailVersion, deleted } = task;
+        return { values: { _id, title, status, detail, detailVersion }, isTrashed: deleted, isWhole: false };
+      }),
+    shown: (found, newest) =>
+      found.map(({ taskId, task }) => {
+        if (task === null) return { taskId, task };
+        const { values, isTrashed } = newest.get(task._id)!;
+        const { title, status, detail, detailVersion } = values as Task;
+        return { taskId, task: { ...task, title, status, detail, detailVersion, deleted: isTrashed } };
+      }),
+  }),
+  reading(api.tasks.forNote, {
+    tells: (tasks) => tasks.map((values) => ({ values, isTrashed: false, isWhole: false })),
+    shown: (tasks, newest) =>
+      tasks.flatMap(({ _id }) => {
+        const { title, status, deleted } = newest.summary(_id)!;
+        return deleted ? [] : { _id, title, status };
+      }),
+  }),
+  reading(api.tasks.trashed, {
+    tells: (tasks) => tasks.map(({ purgeAt: _, ...task }) => whole(task)),
+    shown: (tasks, newest, at) =>
+      newest
+        .members(tasks, at, ({ values }) => values.deletedAt !== undefined, { isTrashed: true })
+        .map((known) => {
+          const { deletedAt = 0, ...task } = taskOf(known);
+          return { ...task, deletedAt, purgeAt: deletedAt + TRASH_RETENTION_MS };
+        }),
+  }),
+  reading(api.tasks.get, {
+    tells: ({ task, project, followedProject, parent, duplicateOf, blockers, children }) => [
+      whole(task, (project ?? followedProject)?._id),
+      ...[parent, duplicateOf, ...blockers].flatMap((above) => (above ? summed(above) : [])),
+      ...children.map((child) => summed(child, { parentId: task._id })),
+    ],
+    shown(page, newest, at) {
+      const known = newest.get(page.task._id)!;
+      const task = taskOf(known);
+      const followed = task.projectId === undefined ? newest.projectOf(known) : undefined;
+      const named = (id: ProjectId | undefined) => {
+        const project = [...newest.projects, page.project, page.followedProject].find((project) => project?._id === id);
+        return id !== undefined && project ? { _id: id, name: project.name } : null;
+      };
+      return {
+        task,
+        project: named(task.projectId),
+        followedProject: named(followed),
+        parent: newest.summary(task.parentId),
+        duplicateOf: newest.summary(task.duplicateOf),
+        blockers: (task.blockedBy ?? []).flatMap((id) => newest.summary(id) ?? []),
+        children: newest
+          .members(page.children, at, ({ values }) => values.parentId === task._id)
+          .map(({ values }) => newest.summary(values._id)!),
+      };
+    },
+  }),
+  reading(api.projects.get, {
+    tells: ({ project, rows }) => rows.map(({ task }) => whole(task, task.projectId ?? project._id)),
+    shown({ project, rows, cut }, newest, at) {
+      const old = new Map(rows.map((row) => [row.task._id, row]));
+      const tasks = rows.map(({ task }) => task);
+      const now = newest
+        .members(tasks, at, (known) => newest.projectOf(known) === project._id)
+        .map((known) => {
+          const { blocked = false, progress = null } = old.get(known.values._id) ?? {};
+          return { task: taskOf(known), blocked, progress: newest.progress(known.values._id, progress, at) };
+        });
+      const last = Number.MAX_SAFE_INTEGER;
+      return { project, cut, rows: now.sort((a, b) => (a.task.number ?? last) - (b.task.number ?? last)) };
+    },
+  }),
+  reading(api.calendar.range, {
+    tells: ({ tasks }) =>
+      tasks.map(({ projectId, ...values }) => ({ values, isTrashed: false, home: { projectId }, isWhole: false })),
+    shown: ({ dailyNotes, tasks }, newest, at, { from, to }) => ({
+      dailyNotes,
+      tasks: newest
+        .members(tasks, at, ({ values: { dueDate } }) => dueDate !== undefined && dueDate >= from && dueDate <= to, {
+          toldAt: ({ home }) => home?.at,
+        })
+        .map((known) => {
+          const { _id, title, status, dueDate } = known.values as Task & { dueDate: string };
+          return { _id, title, status, dueDate, projectId: newest.projectOf(known) };
+        }),
+    }),
+  }),
+]);
+const KEY_STARTS = [...READINGS.keys()];
+
+function reading<Q extends FunctionReference<"query">>(
+  query: Q,
+  how: Reading<Q>,
+): [string, Reading<FunctionReference<"query">>] {
+  return [cacheKeyStart(query), how];
 }
 
 /**
- * Reads what this device keeps under a key, with the newest it has of each
- * 태스크. The same object where it is that already. Not to be kept: it knows
- * of what was there when it was first asked for a 태스크.
+ * Reads what this device keeps under a key, as the newest of what it keeps
+ * has it. Not to be kept: it knows of what was there when it was first asked
+ * for a 태스크.
  */
 export function newestAnswers(device: DeviceCache): (key: string) => Value | undefined {
-  let read: { answers: Answer[]; newest: Map<string, Known> } | undefined;
+  let newest: Newest | undefined;
   return (key) => {
     const value = device.get(key);
-    if (value === undefined || !KEY_STARTS.some((start) => key.startsWith(start))) return value;
-    if (read === undefined) {
-      const answers = device.all(...KEY_STARTS);
-      read = { answers, newest: newestOf(answers) };
-    }
-    const { answers, newest } = read;
-    const shown = eachTask(value, (task) => {
-      const told = newest.get(task._id as string)?.told;
-      if (!told) return task;
-      const names = namesTold(task).filter((name) => told[name] !== task[name]);
-      if (names.length === 0) return task;
-      const changed = { ...task };
-      for (const name of names) {
-        if (told[name] === undefined) delete changed[name];
-        else changed[name] = told[name];
-      }
-      return changed;
-    });
-    return askedBy(key).queryName === RANGE ? withMoved(shown as Range, key, answers, newest) : shown;
+    const how = READINGS.get(KEY_STARTS.find((start) => key.startsWith(start)) ?? "");
+    if (value === undefined || value === null || how === undefined) return value;
+    newest ??= newestOf(device);
+    return how.shown(value, newest, newest.placeOf(key), askedBy(key).args);
   };
 }
 
+type Newest = ReturnType<typeof newestOf>;
+
+function newestOf(device: DeviceCache) {
+  const answers = device.all(...KEY_STARTS);
+  const tasks = mergedFrom(answers);
+  const listedAt = answers.findIndex(({ key }) => key === cacheKey(api.tasks.list, {}));
+  const list = (answers[listedAt]?.value ?? []) as Task[];
+  if (listedAt !== -1) trashLost(tasks, answers, list, listedAt);
+
+  const below = new Map<TaskId, Known[]>();
+  for (const known of tasks.values()) {
+    const { parentId } = known.values;
+    if (parentId !== undefined && !known.isTrashed) below.set(parentId, [...(below.get(parentId) ?? []), known]);
+  }
+
+  const get = (id: TaskId) => tasks.get(id);
+  /** The 프로젝트 it is in or follows. One above it may have moved since that was told. */
+  function projectOf({ values: { projectId, parentId }, home }: Known): ProjectId | undefined {
+    const above = projectId === undefined && parentId !== undefined ? get(parentId) : undefined;
+    return above?.home && home && above.home.at < home.at ? projectOf(above) : home?.projectId;
+  }
+  return {
+    get,
+    projectOf,
+    projects: (device.get(cacheKey(api.projects.list, {})) ?? []) as Doc<"projects">[],
+    placeOf: (key: string) => answers.findIndex((answer) => answer.key === key),
+    /** Null too for one this device knows nothing of. */
+    summary(id: TaskId | undefined): Summary | null {
+      const known = id && get(id);
+      if (!known) return null;
+      const { _id, title, number, status } = known.values as Task;
+      return { _id, title, number, status, deleted: known.isTrashed };
+    },
+    /**
+     * Those of an answer that came `at` that still belong in it, and those
+     * told since that do now. One told before was known not to be in it.
+     */
+    members(
+      own: { _id: TaskId }[],
+      at: number,
+      belongs: (known: Known) => boolean,
+      { toldAt = ({ wholeAt }: Known) => wholeAt, isTrashed = false } = {},
+    ): Known[] {
+      const here = new Set(own.map(({ _id }) => _id));
+      const joined = [...tasks.values()].filter((known) => !here.has(known.values._id) && (toldAt(known) ?? at) < at);
+      return [...own.map(({ _id }) => get(_id)!), ...joined].filter(
+        (known) => known.isTrashed === isTrashed && belongs(known),
+      );
+    },
+    /** How many of its 하위 태스크 are closed. `old`, told `at`, stands while the list knows no better: it lacks those closed long ago. */
+    progress(id: TaskId, old: Progress | null, at: number): Progress | null {
+      const children = below.get(id) ?? [];
+      const isAll = capOf(list) === NO_CAP || children.length >= (old?.total ?? 0);
+      if (listedAt === -1 || listedAt >= at || !isAll) return old;
+      const closed = children.filter(({ values }) => isClosed(values.status!)).length;
+      return children.length === 0 ? null : { closed, total: children.length };
+    },
+  };
+}
+type Progress = { closed: number; total: number };
+
 /** By 태스크. `answers` are the newest first. */
-function newestOf(answers: Answer[]): Map<string, Known> {
-  const newest = new Map<string, Known>();
-  for (const [from, answer] of answers.entries()) {
-    eachTask(answer.value, (task) => {
-      const id = task._id as string;
-      const newer = newest.get(id);
-      if (newer?.isWhole) return task;
-      const told = { ...toldBy(task), ...newer?.told };
-      if (told.status !== task.status) for (const name of OF_CLOSING) delete told[name];
-      newest.set(id, {
-        told,
-        isWhole: isWhole(task),
-        isTrashed: newer?.isTrashed ?? (task.deletedAt !== undefined || task.deleted === true),
-        due: newer?.due ?? ("dueDate" in told ? { from, projectId: projectIn(answer.value, task) } : undefined),
+function mergedFrom(answers: Answer[]): Map<TaskId, Known> {
+  const tasks = new Map<TaskId, Known>();
+  for (const [at, { key, value }] of answers.entries()) {
+    if (value === null) continue;
+    for (const told of READINGS.get(KEY_STARTS.find((start) => key.startsWith(start))!)!.tells(value)) {
+      const id = told.values._id;
+      const newer = tasks.get(id);
+      if (newer?.wholeAt !== undefined) continue;
+      const values = { ...told.values, ...newer?.values };
+      // When and why it was closed is of the status it had then.
+      if (values.status !== told.values.status)
+        Object.assign(values, { closedAt: undefined, closedReason: undefined, duplicateOf: undefined });
+      tasks.set(id, {
+        values,
+        isTrashed: newer?.isTrashed ?? told.isTrashed,
+        seenAt: newer?.seenAt ?? at,
+        home: newer?.home ?? (told.home && { at, ...told.home }),
+        wholeAt: told.isWhole ? at : undefined,
       });
-      return task;
-    });
+    }
   }
-  return newest;
+  return tasks;
 }
 
-/** The 프로젝트 `task` is in, its own or the one it follows, as `answer` says. */
-function projectIn(answer: Value, task: Task): Value | undefined {
-  const { project, followedProject } = answer as Record<string, { _id: string } | null | undefined>;
-  return task.projectId ?? task.followedProjectId ?? (project ?? followedProject)?._id;
+/** Marks as in the 휴지통 those last seen before `list`, the whole list, that it would have if they were not. */
+function trashLost(tasks: Map<TaskId, Known>, answers: Answer[], list: Task[], listedAt: number): void {
+  const cap = capOf(list);
+  for (const known of tasks.values()) {
+    const { status, closedAt, updatedAt = 0 } = known.values;
+    // What was made here is told of before the server has answered for it.
+    if (known.seenAt <= listedAt || answers[known.seenAt].isExpected) continue;
+    // One closed since was closed after that.
+    if ((closedAt ?? (isClosed(status!) ? 0 : updatedAt)) > cap) known.isTrashed = true;
+  }
 }
 
-type Range = FunctionReturnType<typeof api.calendar.range>;
-type Due = Range["tasks"][number];
-
-/** `range` with the 태스크 whose 기한 has come into it since, and without those whose 기한 has left it. */
-function withMoved(range: Range, key: string, answers: Answer[], newest: Map<string, Known>): Range {
-  const { from, to } = askedBy(key).args as { from: string; to: string };
-  const isIn = ({ dueDate }: { dueDate?: Value }) => typeof dueDate === "string" && dueDate >= from && dueDate <= to;
-  const place = answers.findIndex((answer) => answer.key === key);
-  const listPlace = answers.findIndex((answer) => answer.key === WHOLE_LIST);
-  const listed = new Set(((answers[listPlace]?.value ?? []) as Task[]).map(({ _id }) => _id as string));
-  const here = new Set<string>(range.tasks.map(({ _id }) => _id));
-  const joined = [...newest].flatMap(([_id, { told, isTrashed, due }]): Due[] => {
-    if (here.has(_id) || isTrashed || due === undefined || due.from >= place || !isIn(told)) return [];
-    // One the whole list has lost since may be in the 휴지통.
-    if (listPlace !== -1 && listPlace < due.from && !listed.has(_id)) return [];
-    const { title, status, dueDate } = told as unknown as Due;
-    return [{ _id: _id as Due["_id"], title, status, dueDate, projectId: due.projectId as Due["projectId"] }];
+const NO_CAP = -1;
+/** `list` has every 태스크 closed after this, and every open one. */
+function capOf(list: Task[]): number {
+  if (list.filter(({ status }) => !isClosed(status)).length >= OPEN_TASK_LIMIT) return Infinity;
+  const caps = CLOSED_STATUSES.map((closed) => {
+    const times = list.flatMap(({ status, closedAt = 0 }) => (status === closed ? closedAt : []));
+    return times.length < LIST_LIMIT ? NO_CAP : Math.min(...times);
   });
-  if (joined.length === 0 && range.tasks.every(isIn)) return range;
-  return { ...range, tasks: [...range.tasks.filter(isIn), ...joined] };
+  return Math.max(...caps);
 }
 
-/** `value` with what `change` makes of each 태스크 anywhere in it. */
-function eachTask(value: Value, change: (task: Task) => Task): Value {
-  if (value === null || typeof value !== "object" || value instanceof ArrayBuffer) return value;
-  if (Array.isArray(value)) {
-    const items = value.map((item) => eachTask(item, change));
-    return items.some((item, i) => item !== value[i]) ? items : value;
-  }
-  const record = value as Record<string, Value>;
-  if (isTask(record)) return change(record) as Value;
-  const fields = Object.entries(record).map(([name, field]): [string, Value] => [name, eachTask(field, change)]);
-  return fields.some(([name, field]) => field !== record[name]) ? Object.fromEntries(fields) : value;
+/** All of a 태스크 told whole. When it went to the 휴지통 may not be known. */
+function taskOf({ values, isTrashed }: Known): Task {
+  const { deletedAt, ...task } = values as Task;
+  return isTrashed ? { ...task, deletedAt: deletedAt ?? task.updatedAt } : task;
 }

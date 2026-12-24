@@ -1,7 +1,7 @@
 /**
- * Out of the server's reach, a 태스크 has the newest title, status, 기한 and
- * 상세 this device has of it, whichever screen they came with and whichever is
- * opened first (zk-note#134, zk-note#136).
+ * Out of the server's reach, a 태스크 has the newest values and ties this
+ * device has of it, whichever screen they came with and whichever is opened
+ * first (zk-note#134, zk-note#136, zk-note#137).
  */
 
 import type { Page } from "@playwright/test";
@@ -177,7 +177,5 @@ test("끊긴 채 열어도 닫힌 하위 태스크가 상위의 수에 든다", 
   await listed(page, '"status":"done"');
   await network.cutBackend();
   await page.goto(`/projects/${home}`);
-  await expect(
-    page.getByLabel("하위 태스크 1개 중 1개 닫힘").or(page.getByText("하위 태스크 1개 중 1개 닫힘")),
-  ).toBeVisible();
+  await expect(page.getByText("하위 태스크 1개 중 1개 닫힘")).toBeVisible();
 });
