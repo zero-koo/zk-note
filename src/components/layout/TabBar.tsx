@@ -15,7 +15,7 @@ const TABS = [
   { to: "/notes", icon: "folder", label: "노트" },
   { to: "/tasks", icon: "checks", label: "태스크" },
   { to: "/calendar", icon: "calendar", label: "캘린더" },
-  { to: "/projects", icon: "hash", label: "프로젝트" },
+  { to: "/projects", icon: "layers", label: "프로젝트" },
 ] as const;
 
 type TabPath = (typeof TABS)[number]["to"];

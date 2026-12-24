@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useQuery } from "convex/react";
+import { getFunctionName } from "convex/server";
 import { OPEN_TASK_LIMIT } from "../../../../convex/limits";
 import { PrimaryNav } from "../PrimaryNav";
 
@@ -12,14 +13,18 @@ vi.mock("convex/react", async (importOriginal) => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
+  useParams: () => ({}),
 }));
 vi.mock("../use-on-today", () => ({ useOnToday: () => false }));
 
 afterEach(cleanup);
 
+const listing = (tasks: object[]) =>
+  vi.mocked(useQuery).mockImplementation(((query: never) => (getFunctionName(query) === "tasks:list" ? tasks : [])) as never);
+
 describe("<PrimaryNav />", () => {
   it("counts the open 태스크 that have a row, those under a 티켓 too, one folded under a 할 일 not", () => {
-    vi.mocked(useQuery).mockReturnValue([
+    listing([
       { _id: "t1", status: "in_review", projectId: "p1" },
       { _id: "t2", status: "todo", parentId: "t1", followedProjectId: "p1" },
       { _id: "t3", status: "todo" },
@@ -31,9 +36,7 @@ describe("<PrimaryNav />", () => {
   });
 
   it("says there may be more once the list reaches its cap", () => {
-    vi.mocked(useQuery).mockReturnValue(
-      Array.from({ length: OPEN_TASK_LIMIT }, (_, i) => ({ _id: `t${i}`, status: "todo" })),
-    );
+    listing(Array.from({ length: OPEN_TASK_LIMIT }, (_, i) => ({ _id: `t${i}`, status: "todo" })));
     render(<PrimaryNav />);
     expect(screen.getByRole("link", { name: `태스크 남은 태스크 ${OPEN_TASK_LIMIT}개 이상` })).toBeTruthy();
     expect(screen.getByText(`${OPEN_TASK_LIMIT}+`)).toBeTruthy();
