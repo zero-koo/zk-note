@@ -88,6 +88,8 @@ export function createWebAdapter(): PlatformAdapter {
       if (theme !== "system") meta.content = CANVAS[theme];
     },
 
+    onQuit: () => () => {},
+
     // The dev server has no /sw.js, and its files must not be kept.
     watchForUpdate: (onFound) => (import.meta.env.PROD ? watchServiceWorker(onFound) : () => {}),
   };

@@ -91,40 +91,37 @@ test("체크박스에 조합하던 한글이 남는다", async ({ context, page,
   await expect(body(page)).toHaveText("장보기 빵");
 });
 
-const STAYS: Record<string, (page: Page) => Promise<void>> = {
-  // The desktop app goes without a word after this, or stays.
-  "⌘ 를 눌러도": (page) => page.keyboard.down("Meta"),
-  "다른 앱으로 바꿔도": (page) => show(page, "hidden"),
-};
-for (const [what, goAway] of Object.entries(STAYS)) {
-  test(`${what} 조합하던 새 체크박스가 기기에 남고, 돌아와 이어 쓸 수 있다`, async ({ context, page, user, network }) => {
-    await signIn(page, user);
-    await openNewNote(page);
-    await network.cutBackend();
-    await body(page).click();
-    await page.keyboard.type("[ ] 장보기 ");
-    const ime = await context.newCDPSession(page);
-    await compose(ime, "빠");
-    // Waiting for the syllable to end, however long that takes.
-    await page.waitForTimeout(600);
-    expect(JSON.stringify(await drafts(page))).not.toContain("newTask");
+test("다른 앱으로 바꿔도 조합하던 새 체크박스가 기기에 남고, 돌아와 이어 쓸 수 있다", async ({
+  context,
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await network.cutBackend();
+  await body(page).click();
+  await page.keyboard.type("[ ] 장보기 ");
+  const ime = await context.newCDPSession(page);
+  await compose(ime, "빠");
+  // Waiting for the syllable to end, however long that takes.
+  await page.waitForTimeout(600);
+  expect(JSON.stringify(await drafts(page))).not.toContain("newTask");
 
-    await goAway(page);
-    await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("장보기 빠");
-    expect(JSON.stringify(await drafts(page))).toContain("newTask");
-    await page.keyboard.up("Meta");
-    await show(page, "visible");
-    await compose(ime, "빵");
-    await ime.send("Input.insertText", { text: "빵" });
-    await page.keyboard.type(" 사기");
-    await expect(body(page)).toHaveText("장보기 빵 사기");
+  await show(page, "hidden");
+  await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("장보기 빠");
+  expect(JSON.stringify(await drafts(page))).toContain("newTask");
+  await show(page, "visible");
+  await compose(ime, "빵");
+  await ime.send("Input.insertText", { text: "빵" });
+  await page.keyboard.type(" 사기");
+  await expect(body(page)).toHaveText("장보기 빵 사기");
 
-    await network.restoreBackend();
-    await expect(saved(page)).toBeVisible();
-    const tasks = (await ask(page, "query", "tasks:forNote")) as { title: string }[];
-    expect(tasks.map(({ title }) => title)).toEqual(["장보기 빵 사기"]);
-  });
-}
+  await network.restoreBackend();
+  await expect(saved(page)).toBeVisible();
+  const tasks = (await ask(page, "query", "tasks:forNote")) as { title: string }[];
+  expect(tasks.map(({ title }) => title)).toEqual(["장보기 빵 사기"]);
+});
 
 test("기기가 글을 적는 중에 떠나도 마지막에 친 글이 남는다", async ({ page, user, network }) => {
   await signIn(page, user);

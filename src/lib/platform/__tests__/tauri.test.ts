@@ -8,13 +8,14 @@
  * the authorization URL goes to the *system* browser — never to this WebView.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { createTauriAdapter, LOOPBACK_EVENT, loopbackRedirect, type LoopbackEvent } from "../tauri";
+import { createTauriAdapter, LOOPBACK_EVENT, loopbackRedirect, QUIT_EVENT, type LoopbackEvent } from "../tauri";
 import { OAuthCancelledError, type PendingUpdate } from "../types";
 
 const invoke = vi.fn();
 const openUrl = vi.fn();
 const unlisten = vi.fn();
 let emit: ((payload: LoopbackEvent) => void) | null = null;
+let askToQuit = () => {};
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invoke(...args),
@@ -22,6 +23,10 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 vi.mock("@tauri-apps/api/event", () => ({
   listen: async (name: string, handler: (event: { payload: LoopbackEvent }) => void) => {
+    if (name === QUIT_EVENT) {
+      askToQuit = handler as unknown as () => void;
+      return unlisten;
+    }
     expect(name).toBe(LOOPBACK_EVENT);
     emit = (payload) => handler({ payload });
     return unlisten;
@@ -55,6 +60,25 @@ describe("createTauriAdapter", () => {
 
   it('returns an adapter with kind === "tauri"', () => {
     expect(createTauriAdapter().kind).toBe("tauri");
+  });
+
+  it.each([
+    ["once what was typed is saved", async () => {}],
+    ["when it could not be saved, too", async () => Promise.reject(new Error("disk full"))],
+  ])("quits %s", async (_, outcome) => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    let finish = () => {};
+    const stop = createTauriAdapter().onQuit(() => new Promise<void>((resolve) => (finish = resolve)).then(outcome));
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("listen_for_quit", { isListening: true }));
+    askToQuit();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(invoke).not.toHaveBeenCalledWith("quit_now");
+    finish();
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("quit_now"));
+    stop();
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalled());
+    expect(invoke).toHaveBeenCalledWith("listen_for_quit", { isListening: false });
+    error.mockRestore();
   });
 
   describe("the files not uploaded yet", () => {

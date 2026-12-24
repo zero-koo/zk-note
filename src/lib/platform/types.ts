@@ -140,6 +140,13 @@ export interface PlatformAdapter {
   setFrameTheme(theme: Theme): Promise<void>;
 
   /**
+   * Has the app wait for `save` before it quits, though not for long, until the returned function is called.
+   * - Desktop: the window's close button and the app menu, which end the app without a word to the page.
+   * - Web: nothing. The page hears of it itself (`beforeunload`).
+   */
+  onQuit(save: () => Promise<void>): () => void;
+
+  /**
    * Look for newer versions until the returned function is called, telling `onFound` of each.
    *
    * - Desktop: asks the manifest at `plugins.updater.endpoints` now, every hour, and as the 사용자 comes back (ADR-0006).
