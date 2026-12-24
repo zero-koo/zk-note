@@ -329,12 +329,17 @@ const OVERLAYS = new Map([
       const below = mine.filter(({ parentId }) => parentId === page.task._id).map(summaryOf);
       const trash = trashes.get(page.task._id);
       const task = trash ? { ...page.task, deletedAt: trash.to ? (page.task.deletedAt ?? trash.at) : undefined } : page.task;
+      const waitsOn = page.task.blockedBy ?? [];
+      // One restored here is in no answer the page could have taken it from when it became a 선행 작업.
+      const back = restoredTasks(unsent).filter(({ _id }) => waitsOn.includes(_id));
+      const blockers = joinedBy(page.blockers, back.map(summaryOf), byId);
+      if (blockers !== page.blockers) blockers.sort((a, b) => waitsOn.indexOf(a._id) - waitsOn.indexOf(b._id));
       return {
         ...page,
         task: changed(task, unsent),
         parent: page.parent && changed(marked(page.parent), unsent),
         duplicateOf: page.duplicateOf && changed(marked(page.duplicateOf), unsent),
-        blockers: changedAll(page.blockers.map(marked), unsent),
+        blockers: changedAll(blockers.map(marked), unsent),
         children: changedAll(live(joinedBy(page.children, below, byId), unsent, byId), unsent),
       };
     },
@@ -363,7 +368,8 @@ const OVERLAYS = new Map([
     const latest = (shown: Task) => {
       const at = changedAt.get(shown._id);
       const task = changed(shown, unsent);
-      return at ? { ...task, updatedAt: at } : task;
+      // Its 선행 작업, which no edit here is of, may have changed since.
+      return at ? { ...task, updatedAt: Math.max(at, task.updatedAt) } : task;
     };
     const rows = page.rows.map((row) => ({ ...row, task: latest(row.task) }));
     const shown = new Set<string>(rows.map(({ task }) => task._id));

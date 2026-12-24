@@ -14,6 +14,7 @@ import {
   projectRows,
   relationsOf,
   withBlocked,
+  withLatestBlockers,
   segmentsFor,
   weekEnd,
 } from "../task-groups";
@@ -342,44 +343,54 @@ describe("relationsOf", () => {
   });
 });
 
-describe("withBlocked", () => {
+describe("the 선행 작업 of the rows of a 프로젝트", () => {
   const id = (n: number) => `t${n}` as Id<"tasks">;
   const made = (n: number, status: Status, ...blockedBy: number[]) =>
-    ({ _id: id(n), status, blockedBy: blockedBy.map(id) }) as Doc<"tasks">;
-  const blockedOf = (blocked: boolean, rows: Doc<"tasks">[], list?: Doc<"tasks">[], isKept = false) =>
+    ({ _id: id(n), status, blockedBy: blockedBy.map(id), updatedAt: n }) as Doc<"tasks">;
+  const blockedOf = (
+    counted: boolean,
+    rows: Doc<"tasks">[],
+    elsewhere: Record<number, Status | "gone"> = {},
+    hasAllOpen = true,
+  ) =>
     withBlocked(
-      rows.map((task) => ({ task, blocked })),
-      list,
-      isKept,
-    ).map((row) => row.blocked);
+      rows.map((task) => ({ task, blocked: counted })),
+      {
+        find: (of) => {
+          const status = elsewhere[Number(of.slice(1))];
+          return status === undefined || status === "gone" ? status : { title: "", status, task: null };
+        },
+        hasAllOpen,
+      },
+    ).map(({ blocked }) => blocked);
 
-  it("goes by the 선행 작업 shown, not by what the server counted", () => {
+  it("block by how they are shown, not by what the server counted", () => {
     expect(blockedOf(true, [made(1, "done"), made(2, "todo", 1)])).toEqual([false, false]);
     expect(blockedOf(false, [made(1, "todo"), made(2, "todo", 1)])).toEqual([false, true]);
     // The row is what the 사용자 sees and edits.
-    expect(blockedOf(true, [made(1, "done"), made(2, "todo", 1)], [made(1, "todo")])).toEqual([false, false]);
+    expect(blockedOf(true, [made(1, "done"), made(2, "todo", 1)], { 1: "todo" })).toEqual([false, false]);
   });
 
-  it("looks in the list for one of elsewhere, which is not open when missing", () => {
+  it("block from elsewhere too, unless closed or gone", () => {
     const rows = [made(1, "done"), made(2, "todo", 1, 9)];
-    expect(blockedOf(false, rows, [made(9, "todo")])).toEqual([false, true]);
-    expect(blockedOf(true, rows, [made(9, "done")])).toEqual([false, false]);
-    expect(blockedOf(true, rows, [])).toEqual([false, false]);
+    expect(blockedOf(false, rows, { 9: "todo" })).toEqual([false, true]);
+    expect(blockedOf(true, rows, { 9: "done" })).toEqual([false, false]);
+    expect(blockedOf(true, rows, { 9: "gone" })).toEqual([false, false]);
+    expect(blockedOf(true, rows)).toEqual([false, false]);
   });
 
-  it("takes what waits on what from the list for rows this device kept", () => {
-    const rows = [made(1, "todo"), made(2, "todo", 1)];
-    expect(blockedOf(true, rows, [made(1, "todo"), made(2, "todo")], true)).toEqual([false, false]);
-    expect(blockedOf(false, [made(1, "todo"), made(2, "todo")], rows, true)).toEqual([false, true]);
-  });
-
-  it("keeps the server's count while one is unknown", () => {
+  it("leave the server's count while one may be open unknown to this device", () => {
     const rows = [made(2, "todo", 9), made(3, "done", 9)];
-    const cut = Array.from({ length: OPEN_TASK_LIMIT }, (_, n) => made(100 + n, "todo"));
-    for (const list of [undefined, cut]) {
-      expect(blockedOf(true, rows, list)).toEqual([true, false]);
-      expect(blockedOf(false, rows, list)).toEqual([false, false]);
-    }
+    expect(blockedOf(true, rows, {}, false)).toEqual([true, false]);
+    expect(blockedOf(false, rows, {}, false)).toEqual([false, false]);
+    expect(blockedOf(false, [made(2, "todo", 8, 9)], { 8: "todo" }, false)).toEqual([true]);
+  });
+
+  it("are those the list knows of for rows this device kept, and so is when they changed", () => {
+    const kept = [{ task: made(1, "todo") }, { task: made(2, "todo", 1) }];
+    const list = [{ ...made(1, "done", 2), updatedAt: 9 }];
+    expect(withLatestBlockers(kept, list)).toEqual([{ task: { ...made(1, "todo", 2), updatedAt: 9 } }, kept[1]]);
+    expect(withLatestBlockers(kept, undefined)).toEqual(kept);
   });
 });
 
