@@ -77,7 +77,8 @@ const statusKey = new PluginKey<StatusState>("taskStatus");
 
 /**
  * A touch on a checkbox: resting on it, or past the long press that opened
- * the menu, whose own click must not tick the box.
+ * the menu, whose own click must not tick the box. It stays `opened` after the
+ * finger lifts, as `contextmenu` may come only then (Windows).
  */
 type Press =
   { kind: "idle" } | { kind: "pressing"; timer: ReturnType<typeof setTimeout>; x: number; y: number } | { kind: "opened" };
