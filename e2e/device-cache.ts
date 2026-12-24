@@ -23,11 +23,18 @@ export const kept = (page: Page) =>
 export const untilKept = (page: Page, query: string, text: string) =>
   expect.poll(async () => (await kept(page)).some((row) => row.includes(query) && row.includes(text))).toBe(true);
 
-/** Empties that, as on a device that never opened the app. */
+/**
+ * Empties that, as on a device that never opened the app. The open page keeps
+ * nothing more: what it was about to write would be there when the next one opens.
+ */
 export const forgetKept = (page: Page) =>
   page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
+        const { put } = IDBObjectStore.prototype;
+        IDBObjectStore.prototype.put = function (...row) {
+          return this.name === "results" ? (this.count() as IDBRequest) : put.apply(this, row);
+        };
         const request = indexedDB.open("zk-note-cache");
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {

@@ -151,26 +151,26 @@ test("오래 기다리던 화면에서 옮기면, 새 화면의 기다림은 처
   await forgetKept(page);
   network.holdAnswersOnceAsked("projects:overview");
   await page.goto("/projects");
+  // Until the screen asks, what shows is the spinner of the app opening.
+  await expect.poll(() => network.isHoldingAnswers).toBe(true);
   await expect.poll(async () => Math.min(...(await opacities(page)))).toBeGreaterThan(0.4);
 
-  const firstSeen = page.evaluate(
+  const shownAfterClick = page.evaluate(
     () =>
       new Promise<number>((resolve) => {
         const before = document.querySelector("main [data-loading]");
-        let since: number | undefined;
+        let clickedAt = Infinity;
+        addEventListener("click", () => (clickedAt = performance.now()), { capture: true, once: true });
         const look = (now: number) => {
           const place = document.querySelector("main [data-loading]");
-          if (place && place !== before) {
-            since ??= now;
-            if (Number(getComputedStyle(place).opacity) > 0) return resolve(now - since);
-          }
+          if (place && place !== before && Number(getComputedStyle(place).opacity) > 0) return resolve(now - clickedAt);
           requestAnimationFrame(look);
         };
         requestAnimationFrame(look);
       }),
   );
   await page.getByRole("link", { name: "태스크", exact: true }).click();
-  expect(await firstSeen).toBeGreaterThan(100);
+  expect(await shownAfterClick).toBeGreaterThan(150);
   network.releaseAnswers();
 });
 
