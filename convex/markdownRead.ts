@@ -15,6 +15,7 @@ type Token = ReturnType<MarkdownIt["parse"]>[number];
 
 /** Tags read in a line, by the token they stand for. Any other is shown as typed. */
 const TAGS: Record<string, string> = { strong: "strong", b: "strong", em: "em", i: "em", s: "s", del: "s", u: "u" };
+const OPEN_TAG = new RegExp(`<(${Object.keys(TAGS).join("|")})>`, "iy");
 const MARKS: Record<string, string> = { strong: "bold", em: "italic", s: "strike", u: "underline" };
 /** The order the editor stores marks in. */
 const MARK_ORDER = ["link", "bold", "code", "italic", "strike", "underline"];
@@ -35,7 +36,8 @@ function makeParser(): MarkdownIt {
   md.linkify.set({ fuzzyLink: false, fuzzyEmail: false, fuzzyIP: false });
   for (const schema of ["ftp:", "mailto:", "//"]) md.linkify.add(schema, null as never);
   // `[a]: b` would vanish from what is shown.
-  md.disable("reference");
+  // `글` right over `---` is a line and a divider here, not a heading.
+  md.disable(["reference", "lheading"]);
 
   // `12. 24. 회의` is a date, where CommonMark has a list in a list. No
   // marker is read in it with a character no text has between number and dot.
@@ -77,7 +79,7 @@ function makeParser(): MarkdownIt {
       state.pos += lineBreak[0].length;
       return true;
     }
-    const open = matchAt(/<(strong|b|em|i|s|del|u)>/iy, state.src, state.pos, state.posMax);
+    const open = matchAt(OPEN_TAG, state.src, state.pos, state.posMax);
     if (open === null) return false;
     const close = `</${open[1]}>`;
     const start = state.pos + open[0].length;
@@ -117,7 +119,7 @@ function matchAt(pattern: RegExp, src: string, at: number, end: number): RegExpE
   return match !== null && at + match[0].length <= end ? match : null;
 }
 
-/** Markdown as blocks: none for nothing. `- [ ]` is a 단순 체크박스 and makes no 태스크 (ADR-0032). */
+/** Markdown as blocks: none for nothing. `- [ ]` is a plain checkbox and makes no 태스크 (ADR-0032). */
 export function markdownToBlocks(markdown: string): DocNode[] {
   const root: DocNode = { type: "doc", content: [] };
   const open = [root];
@@ -140,6 +142,23 @@ export function markdownToBlocks(markdown: string): DocNode[] {
     else if (type in CLOSERS) closed(open.pop()!);
   }
   return root.content!;
+}
+
+/** Why a table in `markdown` cannot be read whole, or `null`: cells past its header's would vanish. */
+export function overflowProblem(markdown: string): string | null {
+  const lines = markdown.split(/\r\n?|\n/);
+  let columns = 0;
+  for (const { type, map } of parser.parse(markdown, {})) {
+    if (type === "table_open") columns = 0;
+    else if (type === "th_open") columns++;
+    else if (type === "tr_open" && columns > 0) {
+      const cells = lines[map![0]].replace(/^[\s>]*\|?/, "").split(/(?<!\\)\|/);
+      if (cells.slice(columns).some((cell) => cell.trim() !== "")) {
+        return "A table has a row with more cells than its header. Nothing was changed. Write \\| for a bar inside a cell, in `code` too.";
+      }
+    }
+  }
+  return null;
 }
 
 const OPENERS: Record<string, (token: Token) => Omit<DocNode, "content">> = {

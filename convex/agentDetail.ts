@@ -10,7 +10,7 @@
 
 import type { Doc } from "./_generated/dataModel";
 import { relinked } from "./markdownLinks";
-import { markdownToBlocks } from "./markdownRead";
+import { markdownToBlocks, overflowProblem } from "./markdownRead";
 import { blocksToMarkdown, notInMarkdown } from "./markdownWrite";
 import { joinBlocks } from "./noteLines";
 import { hasColor, parseDetail, type DocNode } from "./noteDoc";
@@ -21,32 +21,35 @@ import { hasColor, parseDetail, type DocNode } from "./noteDoc";
  */
 export const MARKDOWN_SAVE_KEY = "agent-markdown";
 
-type Held = Pick<Doc<"tasks">, "detail" | "detailSaveKey" | "detailVersion" | "createdBy">;
+type Held = Partial<Pick<Doc<"tasks">, "detail" | "detailSaveKey" | "detailVersion" | "createdBy">>;
 
 /** A detail for `get_task`: its Markdown, and what that leaves out. */
 export function readForAgent(task: Held): { detail: string | null; notInDetail: string[] } {
   const { detail = null } = task;
-  const blocks = detailBlocks(detail ?? "");
+  const blocks = detailBlocks(task);
   if (detail === null || blocks === null) return { detail, notInDetail: [] };
   const colors = blocks.some(hasColor) ? ["text colors"] : [];
-  return { detail: write(withTypedLines(task, blocks)), notInDetail: [...lostOf(task, blocks), ...colors] };
+  return { detail: write(blocks), notInDetail: [...lostOf(blocks), ...colors] };
 }
 
 /** What overwriting a detail would drop and may not. Colors may go, as in the `.md` export (ADR-0034). */
-function lostOf(task: Held, blocks: DocNode[]): string[] {
-  return notInMarkdown(withTypedLines(task, blocks).filter((block) => !block.asTyped));
+function lostOf(blocks: DocNode[]): string[] {
+  return notInMarkdown(blocks.filter((block) => !block.asTyped));
 }
 
-/** The detail an update leaves, or `undefined` for no change (ADR-0021). `null` is a 태스크 to be made. */
-export function newDetail(task: Held | null, args: { detail?: string; appendDetail?: string }): string | undefined {
+/** The detail an update leaves, or `undefined` for no change (ADR-0021). `{}` is a 태스크 to be made. */
+export function newDetail(task: Held, args: { detail?: string; appendDetail?: string }): string | undefined {
   if (args.detail !== undefined && args.appendDetail !== undefined) {
     throw new Error("Give detail or appendDetail, not both");
   }
-  const old = task?.detail ?? "";
-  const held = detailBlocks(old);
-  const read = (markdown: string) => relinked(markdownToBlocks(markdown), held ?? []);
+  const held = detailBlocks(task);
+  const read = (markdown: string) => {
+    const problem = overflowProblem(markdown);
+    if (problem !== null) throw new Error(problem);
+    return relinked(markdownToBlocks(markdown), held ?? []);
+  };
   if (args.detail !== undefined) {
-    const lost = task === null || held === null ? [] : lostOf(task, held);
+    const lost = held === null ? [] : lostOf(held);
     if (lost.length > 0) {
       throw new Error(
         `This task's detail holds ${lost.join(", ")}, which overwriting it would drop. ` +
@@ -56,8 +59,8 @@ export function newDetail(task: Held | null, args: { detail?: string; appendDeta
     return stored(read(args.detail));
   }
   if (!args.appendDetail) return undefined;
-  if (held === null) return `${old}\n\n${args.appendDetail}`;
-  return stored(joinBlocks(withTypedLines(task!, held), read(args.appendDetail)));
+  if (held === null) return `${task.detail}\n\n${args.appendDetail}`;
+  return stored(joinBlocks(held, read(args.appendDetail)));
 }
 
 /**
@@ -87,10 +90,10 @@ function write(blocks: DocNode[]): string {
 
 const stored = (blocks: DocNode[]) => (blocks.length === 0 ? "" : JSON.stringify(blocks));
 
-/** A stored detail's blocks, or `null` for one still in markdown (ADR-0012). */
-function detailBlocks(detail: string): DocNode[] | null {
+/** A 태스크's detail as blocks, or `null` for one still in markdown (ADR-0012). */
+function detailBlocks(task: Held): DocNode[] | null {
   try {
-    return parseDetail(detail).content ?? [];
+    return withTypedLines(task, parseDetail(task.detail ?? "").content ?? []);
   } catch {
     return null;
   }

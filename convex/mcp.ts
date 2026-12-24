@@ -69,7 +69,8 @@ const TASK_REF = "A task: its id, or `project#number` such as `zk-note#12`.";
 const MARKDOWN =
   "Markdown, shown formatted as in the app: headings, nested lists, **bold**, *italic*, ~~strike~~, <u>underline</u>, `code`, " +
   "fenced code, | tables |, [links](https://…), quotes, ---. A line break stays one. `- [ ]` and `- [x]` are plain " +
-  "checkboxes and make no task. A mark to be shown as typed takes a backslash before it (`\\# `, `\\*`, `1\\.`) or goes in `code`.";
+  "checkboxes and make no task. A mark to be shown as typed takes a backslash before it (`\\# `, `\\*`, `1\\.`) or goes in `code`, " +
+  "as should paths with * in them. Items under `1.` are indented three spaces. A bar in a table cell is `\\|`.";
 const CRITERIA =
   "Acceptance criteria: a checklist of its own, apart from the detail and not subtasks. One line of text each.";
 
@@ -338,7 +339,8 @@ const TOOLS: Tool[] = [
       `Replace chosen lines of a note. Every other line stays exactly as it is, formatting, links and attachments included. ${NOTE_RULES} ` +
       "All the edits apply or none does. A line replaced with text stays the kind it was (a heading, a list item), unless the text is " +
       "one line of another: a paragraph becomes `## a heading`, `- an item`, `> a quote`, `---` or a code block, a heading changes its " +
-      "level, and `- [x] text` or `- text` gives a list item its tick or takes its box. Text of several lines is refused. The line keeps " +
+      "level, and `- [x] text` or `- text` gives a list item its tick or takes its box; a numbered item stays numbered. Text that makes several lines, " +
+      "such as a list, is refused; paragraphs in it stay one line, with breaks. The line keeps " +
       "only the formatting and links the new text has. Text for a line of code is taken as typed. Consecutive lines replaced with tasks become one checklist. Lines keep their numbers. Not replaceable: " +
       "a line that already shows a task (use update_task), attachments, dividers, and, with a task, a line holding an image or a " +
       "list item with others nested under it. Returns the new version. The same request sent again changes nothing and answers " +

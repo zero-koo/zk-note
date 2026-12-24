@@ -146,11 +146,11 @@ export function readLine(line: Line, markdown: string): NewLine | { problem: str
   }
   const [block] = blocks;
   const isOne = blocks.length === 1 && docLines({ type: "doc", content: blocks }).length === 1;
+  if (!isOne) return { problem: "would become several lines: give each its own edit, or add them with append_note" };
   if (kind === "heading") {
-    if (isOne && block.type === "heading") return { inline: block.content ?? [], attrs: { level: block.attrs?.level } };
+    if (block.type === "heading") return { inline: block.content ?? [], attrs: { level: block.attrs?.level } };
     return { inline: markdownToInline(markdown) };
   }
-  if (!isOne) return { problem: "would become several lines: give each its own edit, or add them with append_note" };
   if (!isItem(line)) return { block };
   const item = block.type === "bulletList" || block.type === "orderedList" ? block.content![0] : undefined;
   if (item === undefined || kind === "checkbox") {
@@ -166,7 +166,9 @@ export function replaceProblem(line: Line, to: NewLine): string | null {
   }
   if (taskIdOf(line.node) !== null)
     return "is a task's checkbox: change the task itself with update_task, or the line in the app";
-  if (holdsImage(line) && ("taskId" in to || !isWhole(line))) return HOLDS_IMAGE;
+  if ("taskId" in to && holdsImage(line)) return HOLDS_IMAGE;
+  if (!("taskId" in to) && !isWhole(line))
+    return "holds what Markdown cannot write, which replacing it would drop: only the app can change it";
   if ("taskId" in to && isItem(line) && nested(line.node).length > 0) {
     return "has lines nested under it, which a task's checkbox cannot hold";
   }
@@ -245,9 +247,8 @@ export function replaceLines(doc: DocNode, edits: ReadonlyMap<DocNode, NewLine>)
   return { ...doc, content: rebuild(doc.content ?? []) };
 }
 
-const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
 const isSameList = (a: DocNode | undefined, b: DocNode | undefined) =>
-  a !== undefined && a.type === b?.type && LISTS.has(a.type);
+  a !== undefined && a.type === b?.type && a.type in LIST_ITEMS;
 
 /** Why a line cannot be one of those a table takes the place of, or `null` when it can. */
 export function intoTableProblem(doc: DocNode, line: Line): string | null {

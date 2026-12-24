@@ -569,6 +569,8 @@ describe("edit_note", () => {
       boxes(box(task)),
       { type: "attachment", attrs: { attachmentId: attachment } },
       p({ type: "image", attrs: { src: "https://example.com/a.png" } }),
+      p({ type: "text", text: "문서", marks: [{ type: "link", attrs: { href: "docs/a.md" } }] }),
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "제목" }] },
     ];
     const note = await noteOf(blocks);
     const good = { line: 1, text: "하나", to: { text: "바뀜" } };
@@ -583,6 +585,8 @@ describe("edit_note", () => {
       [{ line: 5, text: "", to: { text: "x" } }, /only the app/],
       [{ line: 6, text: "![](https://example.com/a.png)", to: { task } }, /holds an image/],
       [{ line: 3, text: "자식", to: { text: "## 제목" } }, /is a list item/],
+      [{ line: 7, text: "[문서](docs/a.md)", to: { text: "[문서](docs/a.md)" } }, /Markdown cannot write/],
+      [{ line: 8, text: "제목", to: { text: "제목\n\n- 가\n- 나" } }, /several lines/],
       [{ line: 2, text: "부모", to: { text: "- 가\n- 나" } }, /several lines/],
       [{ line: 2, text: "부모", to: { text: "| 가 |\n| --- |\n| 나 |" } }, /several lines/],
       [{ line: 3, text: "자식", to: { task: theirs } }, /task not found/],

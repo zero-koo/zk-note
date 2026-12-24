@@ -36,7 +36,7 @@ import {
   type NewLine,
   type NewTable,
 } from "./noteLines";
-import { markdownToBlocks } from "./markdownRead";
+import { markdownToBlocks, overflowProblem } from "./markdownRead";
 import { relinked, withTitles } from "./markdownLinks";
 import { bodyOf, createNote, findLiveNote, saveOver } from "./notes";
 import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
@@ -133,7 +133,7 @@ const newLineValidator = v.union(textLine, taskLine);
 const tableRows = v.array(v.array(v.string()));
 const newTableValidator = v.object({ header: v.array(v.string()), rows: tableRows });
 const newBlockValidator = v.union(textLine, taskLine, v.object({ table: newTableValidator }));
-const lineRead = v.object({ line: v.number(), text: v.string() });
+const givenLine = v.object({ line: v.number(), text: v.string() });
 
 export const createNoteArgs = { title: v.string(), lines: v.optional(v.array(newBlockValidator)) };
 
@@ -214,7 +214,7 @@ export const append_note = agentMutation({
 export const editNoteArgs = {
   note: v.string(),
   version: v.number(),
-  edits: v.array(lineRead.extend({ to: newLineValidator })),
+  edits: v.array(givenLine.extend({ to: newLineValidator })),
 };
 
 export const edit_note = agentMutation({
@@ -245,7 +245,7 @@ export const edit_note = agentMutation({
 export const turnNoteLinesIntoTableArgs = {
   note: v.string(),
   version: v.number(),
-  lines: v.array(lineRead),
+  lines: v.array(givenLine),
   table: newTableValidator,
 };
 
@@ -274,7 +274,7 @@ export const turn_note_lines_into_table = agentMutation({
 export const addNoteTableRowsArgs = {
   note: v.string(),
   version: v.number(),
-  table: lineRead,
+  table: givenLine,
   rows: tableRows,
 };
 
@@ -313,7 +313,7 @@ async function linesOf(ctx: Reader, doc: DocNode) {
   const shownLines = docLines(shown);
   const describe = lineDescriber(ctx);
   return {
-    async named(given: Infer<typeof lineRead>): Promise<Line> {
+    async named(given: Infer<typeof givenLine>): Promise<Line> {
       const line = lines[given.line - 1];
       if (line === undefined) throw refusedLine(given, `is not in the note, which has ${lines.length}`);
       const { text } = await describe(shownLines[given.line - 1]);
@@ -344,7 +344,10 @@ async function newBlocks(ctx: Reader, given: Infer<typeof newBlockValidator>[]):
   const blocks: NewBlock[] = [];
   let texts: string[] = [];
   const read = () => {
-    if (texts.length > 0) blocks.push({ blocks: markdownToBlocks(texts.join("\n\n")) });
+    const markdown = texts.join("\n\n");
+    const problem = overflowProblem(markdown);
+    if (problem !== null) throw new Error(problem);
+    if (texts.length > 0) blocks.push({ blocks: markdownToBlocks(markdown) });
     texts = [];
   };
   for (const [i, block] of given.entries()) {

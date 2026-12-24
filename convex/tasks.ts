@@ -339,8 +339,12 @@ const updateFields = {
 
 export const update = ownerMutation({
   args: { taskId: v.id("tasks"), ...updateFields },
-  handler: async (ctx, { taskId, ...args }) => await updateTask(ctx, await getOwned(ctx, "tasks", taskId), args),
+  handler: async (ctx, { taskId, ...args }) =>
+    await updateTask(ctx, await getOwned(ctx, "tasks", taskId), args, OLD_APP_SAVE_KEY),
 });
+
+/** `detailSaveKey` of a detail from an app that does not send one, to tell it from an agent's. */
+const OLD_APP_SAVE_KEY = "app";
 
 /**
  * Update 태스크 detail fields. `null` clears `dueDate`, `kind` and

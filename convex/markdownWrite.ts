@@ -14,12 +14,8 @@ import { docText, plainCheck, type DocNode } from "./noteDoc";
 
 type Mark = NonNullable<DocNode["marks"]>[number];
 
-export function blocksToMarkdown(blocks: DocNode[]): string {
-  return writeBlocks(blocks);
-}
-
 /** `line` is what a list item says on its own line, when `blocks` are what is under it. */
-function writeBlocks(blocks: DocNode[], line?: DocNode): string {
+export function blocksToMarkdown(blocks: DocNode[], line?: DocNode): string {
   let out = "";
   let last = line;
   // Two lists of a kind one after the other are one list, unless their markers differ.
@@ -52,7 +48,7 @@ function writeBlock(block: DocNode, isOtherMarker: boolean): string | null {
       return `${lead}${writeInline(block, (text) => markdownToBlocks(lead + text), "<br>")}`.trimEnd();
     }
     case "blockquote":
-      return writeBlocks(content).replace(/^(?=(.?))/gm, (_, next) => (next ? "> " : ">"));
+      return blocksToMarkdown(content).replace(/^(?=(.?))/gm, (_, next) => (next ? "> " : ">"));
     case "bulletList":
       return content.map((item) => writeItem(item, isOtherMarker ? "*" : "-", type)).join("\n");
     case "orderedList": {
@@ -91,7 +87,7 @@ function writeItem(item: DocNode, marker: string, type: string, start?: number):
   const [line = { type: "paragraph" }, ...under] = item.content ?? [];
   const alone: DocNode = { type, attrs: { start }, content: [{ ...item, content: [line] }] };
   const text = writeInline(line, (markdown) => markdownToBlocks(indented(markdown)), "\n", [alone]);
-  const below = writeBlocks(under, line);
+  const below = blocksToMarkdown(under, line);
   return indented((text || (below && "<br>")) + below).trimEnd();
 }
 
@@ -136,7 +132,7 @@ function writeCell(cell: DocNode): string {
 
 /** How a line may be written, the plainest first. `isTagged` writes `<strong>` for `**`, which some spots do not take. */
 const WAYS = [
-  { escape: (text: string) => text },
+  { escape: (text: string) => text, isPlain: true },
   {
     escape: (text: string) =>
       text
@@ -147,12 +143,14 @@ const WAYS = [
   { escape: (text: string) => escapeText(text).replace(/:\/\//g, "\\://") },
   { escape: (text: string) => escapeText(text).replace(/:\/\//g, "\\://"), isTagged: true },
 ];
-type Way = { escape: (text: string) => string; isTagged?: boolean };
+type Way = { escape: (text: string) => string; isPlain?: boolean; isTagged?: boolean };
 
 const escapeText = (text: string) =>
   text
     .replace(/&(?=#?\w+;)/g, "&amp;")
     .replace(/[\\`*~[\]|]|!$/g, "\\$&")
+    // At the end of a heading these close it, and do not show.
+    .replace(/(?<=^|\s)#+$/, "\\$&")
     // Not `\<`: a tag around this looks for its end before escapes are read.
     .replace(/<(?=[a-z/])/gi, "&lt;")
     .replace(/(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, "\\_");
@@ -202,8 +200,9 @@ function inlineToMarkdown(nodes: DocNode[], way: Way, lineBreak: string): string
       !has(marks[i + 1], link)
     );
   };
+  const addresses = new Set(nodes.filter(isAddress));
   nodes.forEach((node, i) => {
-    if (isAddress(node, i)) marks[i] = [{ type: "address" }, ...marks[i].filter(({ type }) => type !== "link")];
+    if (addresses.has(node)) marks[i] = marks[i].filter(({ type }) => type !== "link");
   });
 
   let out = "";
@@ -212,7 +211,7 @@ function inlineToMarkdown(nodes: DocNode[], way: Way, lineBreak: string): string
     while (open.length > kept) out += closing(open.pop()!, way);
   };
   nodes.forEach((node, i) => {
-    const own = marks[i].filter(({ type }) => type !== "address");
+    const own = marks[i];
     const ended = open.findIndex((mark) => !has(own, mark));
     close(ended < 0 ? open.length : ended);
     // What goes on longest is opened first, to be closed last.
@@ -224,7 +223,7 @@ function inlineToMarkdown(nodes: DocNode[], way: Way, lineBreak: string): string
       open.push(mark);
     }
     if (isBreak(i)) out += i === 0 || i === nodes.length - 1 || isBreak(i - 1) || isBreak(i + 1) ? "<br>" : lineBreak;
-    else if (marks[i][0]?.type === "address") out += way === WAYS[0] ? node.text : `<${node.text}>`;
+    else if (addresses.has(node)) out += way.isPlain ? node.text : `<${node.text}>`;
     else out += writePiece(node, way, isStart);
   });
   close(0);
@@ -257,8 +256,8 @@ function writePiece(node: DocNode, way: Way, isStart: boolean): string {
     const pad = /^`|`$|^ .+ $/.test(text) ? " " : "";
     return "`".repeat(ticks) + pad + text + pad + "`".repeat(ticks);
   }
-  const escaped = way === WAYS[0] ? text : way.escape(text);
-  return (isStart && way !== WAYS[0] ? escapeStart(escaped) : escaped).replace(/\n/g, "&#10;");
+  const escaped = way.escape(text);
+  return (isStart && !way.isPlain ? escapeStart(escaped) : escaped).replace(/\n/g, "&#10;");
 }
 
 const has = (marks: Mark[] | undefined, mark: Mark) => marks?.some((other) => markKey(other) === markKey(mark)) === true;

@@ -67,7 +67,7 @@ export const create_task = agentMutation({
       {
         title: args.title,
         status: args.status,
-        detail: args.detail === undefined ? undefined : newDetail(null, { detail: args.detail }),
+        detail: args.detail === undefined ? undefined : newDetail({}, { detail: args.detail }),
         dueDate: args.dueDate === undefined ? undefined : checkDate(args.dueDate),
         tags: args.tags,
         projectId: args.project === undefined ? undefined : (await projectNamed(ctx, args.project))._id,

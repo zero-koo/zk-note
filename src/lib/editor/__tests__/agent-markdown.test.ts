@@ -4,7 +4,7 @@
  * (`convex/markdownWrite.ts`) is written back as the same blocks.
  */
 import { describe, expect, it } from "vitest";
-import { markdownToBlocks } from "../../../../convex/markdownRead";
+import { markdownToBlocks, overflowProblem } from "../../../../convex/markdownRead";
 import { blocksToMarkdown, looksSame, notInMarkdown } from "../../../../convex/markdownWrite";
 import { type DocNode, knowingTones } from "../../../../convex/noteDoc";
 import { noteExtensions, storedDoc } from "../extensions";
@@ -158,5 +158,41 @@ describe("any blocks the editor can hold, but what Markdown cannot say", () => {
       if (!looksSame(again, blocks)) expect({ seed, markdown, blocks: again }).toEqual({ seed, markdown, blocks });
       expect(notInMarkdown(blocks)).toEqual([]);
     }
+  });
+});
+
+it("keeps a # a heading ends in", () => {
+  const heading = [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "C #" }] }];
+  expect(markdownToBlocks(blocksToMarkdown(heading))).toEqual(heading);
+});
+
+describe("Blocks that differ in one thing", () => {
+  it.each([
+    ["- [ ] 글", "- [x] 글"],
+    ["- 글", "- [ ] 글"],
+    ["# 글", "## 글"],
+    ["1. 글", "2. 글"],
+    ["| a |\n| :-- |", "| a |\n| --: |"],
+    ["```ts\na\n```", "```js\na\n```"],
+    ['[글](https://a.b "가")', '[글](https://a.b "나")'],
+    ["**글**", "*글*"],
+  ])("do not look the same: %s, %s", (a, b) => {
+    expect(looksSame(markdownToBlocks(a), markdownToBlocks(b))).toBe(false);
+  });
+});
+
+describe("What agents write otherwise than CommonMark has it", () => {
+  it("reads --- right under a line as a divider", () => {
+    expect(markdownToBlocks("글\n---\n끝").map(({ type }) => type)).toEqual(["paragraph", "horizontalRule", "paragraph"]);
+  });
+
+  it.each([
+    ["| a | b |\n| --- | --- |\n| `x|y` | 1 |", true],
+    ["> | a | b |\n> | --- | --- |\n> | x | y | z |", true],
+    ["| a | b |\n| --- | --- |\n| `x\\|y` | 1 |", false],
+    ["a | b\n--- | ---\n1 | 2", false],
+    ["| a | b |\n| --- | --- |\n| 1 |\n\n글 | 글 | 글", false],
+  ])("tells a table that would lose a cell: %s", (markdown, isLost) => {
+    expect(overflowProblem(markdown) !== null).toBe(isLost);
   });
 });

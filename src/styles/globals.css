@@ -327,6 +327,9 @@
     font-weight: 600;
     line-height: 1.5;
   }
+  .note-body :is(h4, h5, h6) {
+    font-weight: 600;
+  }
   /* The right panel's outline scrolls a heading to the top; leave it room. */
   .note-body :is(h2, h3) {
     scroll-margin-top: 24px;

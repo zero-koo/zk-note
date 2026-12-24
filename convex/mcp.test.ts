@@ -607,6 +607,17 @@ describe("a detail in Markdown", () => {
     expect(await stored(id)).toEqual(blocks);
   });
 
+  it("is refused with a table that would lose a cell", async () => {
+    const { tool, stored } = await inApp();
+    const { id } = await tool("create_task", { title: "표", detail: "글" });
+    const before = await stored(id);
+    const table = "| 명령 | 뜻 |\n| --- | --- |\n| `a|b` | 잇기 |";
+
+    await expect(tool("update_task", { task: id, detail: table })).rejects.toThrow(/more cells than its header/);
+    await expect(tool("update_task", { task: id, appendDetail: table })).rejects.toThrow(/more cells than its header/);
+    expect(await stored(id)).toEqual(before);
+  });
+
   it("goes on in a list it is appended to", async () => {
     const { tool, stored } = await inApp();
     const { id } = await tool("create_task", { title: "기록", detail: "- 하나" });
@@ -649,8 +660,10 @@ describe("a detail in Markdown", () => {
     await save(saved, 0, typed);
     const touched = (await tool("create_task", { title: "봇이 만든 일", detail: "글" })).id;
     await save(touched, 0, typed);
+    const fromOldApp = await asMe.mutation(api.tasks.create, { title: "옛 앱에서 고칠 때" });
+    await asMe.mutation(api.tasks.update, { taskId: fromOldApp, detail: JSON.stringify(typed) });
 
-    for (const task of [made, saved, touched]) {
+    for (const task of [made, saved, touched, fromOldApp]) {
       const before = await stored(task);
       const { detail } = await tool("get_task", { task });
       expect(detail).toBe("\\# 이 아니라 글자\n\n\\- 도 글자\n\n\\*별\\*표");
