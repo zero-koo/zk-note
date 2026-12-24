@@ -39,7 +39,44 @@ export const detailResult = v.union(
 );
 export type DetailResult = Infer<typeof detailResult>;
 
-export const editResult = v.union(bodyResult, titleResult, taskResult, detailResult);
+/** `isFolderGone`: the 폴더 it was made in is, so it is at root. */
+export const noteMade = v.object({ status: v.literal("made"), noteId: v.id("notes"), isFolderGone: v.boolean() });
+export type NoteMade = Infer<typeof noteMade>;
+
+export const taskMade = v.object({
+  status: v.literal("made"),
+  taskId: v.id("tasks"),
+  /** What it was made in or under, and is without: the 프로젝트 is gone or 보관, the 상위 태스크 gone. */
+  without: v.array(v.union(v.literal("project"), v.literal("parent"))),
+});
+export type TaskMade = Infer<typeof taskMade>;
+
+export const moveResult = v.union(
+  v.object({ status: v.literal("moved") }),
+  /** The 노트 was moved elsewhere first and stays there: `null` is root. */
+  v.object({
+    status: v.literal("kept"),
+    folder: v.union(v.object({ _id: v.id("folders"), name: v.string() }), v.null()),
+  }),
+  v.object({ status: v.literal("folderGone") }),
+  v.object({ status: v.literal("gone") }),
+);
+export type MoveResult = Infer<typeof moveResult>;
+
+/** `gone`: deleted for good, so there is nothing to move to the 휴지통 or back. */
+export const trashResult = v.object({ status: v.union(v.literal("moved"), v.literal("gone")) });
+export type TrashResult = Infer<typeof trashResult>;
+
+export const editResult = v.union(
+  bodyResult,
+  titleResult,
+  taskResult,
+  detailResult,
+  noteMade,
+  taskMade,
+  moveResult,
+  trashResult,
+);
 
 /** How long a key is remembered. An edit sent again later than this is taken for a new one. */
 export const APPLIED_EDIT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;

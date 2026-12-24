@@ -32,7 +32,14 @@ import {
   SEARCH_LIMIT,
   TRASH_RETENTION_MS,
 } from "./limits";
-import { applyOnce, type BodyResult, type TitleResult } from "./appliedEdits";
+import {
+  applyOnce,
+  type BodyResult,
+  type MoveResult,
+  type NoteMade,
+  type TitleResult,
+  type TrashResult,
+} from "./appliedEdits";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
 import {
   BODY_MAX_BYTES,
@@ -101,6 +108,17 @@ export const create = ownerMutation({
     await getOwnedIfPresent(ctx, "folders", args.folderId);
     return await createNote(ctx, args);
   },
+});
+
+/** `create` once per `key` (ADR-0026). A 폴더 deleted meanwhile does not hold the 노트 back. */
+export const applyCreate = ownerMutation({
+  args: { key: v.string(), title: v.string(), folderId: v.optional(v.id("folders")) },
+  handler: async (ctx, { key, title, folderId }): Promise<NoteMade> =>
+    await applyOnce(ctx, key, async (): Promise<NoteMade> => {
+      const folder = folderId && (await findOwned(ctx, "folders", folderId));
+      const noteId = await createNote(ctx, { title, folderId: folder?._id });
+      return { status: "made", noteId, isFolderGone: folder === null };
+    }),
 });
 
 /** `create` for the app and for an agent, which names its request in `saveKey` (ADR-0030). The caller has checked that `folderId` is the 소유자's. */
@@ -471,6 +489,21 @@ export const restore = ownerMutation({
   handler: async (ctx, args) => await restoreNote(ctx, await getOwned(ctx, "notes", args.noteId)),
 });
 
+/** `trash`, or `restore` when `to` is false, once per `key` (ADR-0026). */
+export const applyTrash = ownerMutation({
+  args: { key: v.string(), noteId: v.id("notes"), to: v.boolean() },
+  handler: async (ctx, { key, noteId, to }): Promise<TrashResult> =>
+    await applyOnce(ctx, key, async (): Promise<TrashResult> => {
+      const note = await findOwned(ctx, "notes", noteId);
+      if (note === null) return { status: "gone" };
+      if (to !== (note.deletedAt !== undefined)) {
+        if (to) await setDeletedAt(ctx, note._id, Date.now());
+        else await restoreNote(ctx, note);
+      }
+      return { status: "moved" };
+    }),
+});
+
 /** Bring a 노트 back from the 휴지통, to root if its 폴더 is gone. */
 export async function restoreNote(ctx: OwnerMutationCtx, note: Doc<"notes">): Promise<void> {
   await ctx.db.patch(note._id, { folderId: await folderStillThere(ctx, note) });
@@ -501,8 +534,10 @@ export const trashed = ownerQuery({
       .withIndex("by_updated", (q) => q.eq("userId", ctx.owner._id).gt("deletedAt", 0))
       .order("desc")
       .take(LIST_LIMIT);
-    return notes.flatMap(({ _id, title, isDailyNote, deletedAt }) =>
-      deletedAt === undefined ? [] : [{ _id, title, isDailyNote, deletedAt, purgeAt: deletedAt + TRASH_RETENTION_MS }],
+    return notes.flatMap(({ _id, title, isDailyNote, dailyNoteDate, folderId, deletedAt }) =>
+      deletedAt === undefined
+        ? []
+        : [{ _id, title, isDailyNote, dailyNoteDate, folderId, deletedAt, purgeAt: deletedAt + TRASH_RETENTION_MS }],
     );
   },
 });
@@ -567,6 +602,36 @@ export const move = ownerMutation({
     await getOwnedIfPresent(ctx, "folders", args.folderId);
     await ctx.db.patch(note._id, { folderId: args.folderId });
   },
+});
+
+/**
+ * `move` once per `key`, from the 폴더 the device saw the 노트 in (`null` is
+ * root). Moved elsewhere meanwhile it stays, and that is answered for the
+ * 사용자 to choose (ADR-0026). A 폴더 deleted moved its 노트 up, which nobody
+ * asked for of this one, so that is no move elsewhere.
+ */
+export const applyMove = ownerMutation({
+  args: {
+    key: v.string(),
+    noteId: v.id("notes"),
+    from: v.union(v.id("folders"), v.null()),
+    to: v.union(v.id("folders"), v.null()),
+  },
+  handler: async (ctx, { key, noteId, from, to }): Promise<MoveResult> =>
+    await applyOnce(ctx, key, async (): Promise<MoveResult> => {
+      const note = await findOwned(ctx, "notes", noteId);
+      if (note === null) return { status: "gone" };
+      const now = note.folderId ?? null;
+      if (now === to) return { status: "moved" };
+      if (to !== null && (await findOwned(ctx, "folders", to)) === null) return { status: "folderGone" };
+      const isFromGone = from !== null && (await findOwned(ctx, "folders", from)) === null;
+      if (now !== from && !isFromGone) {
+        const folder = now && (await findOwned(ctx, "folders", now));
+        return { status: "kept", folder: folder && { _id: folder._id, name: folder.name } };
+      }
+      await ctx.db.patch(note._id, { folderId: to ?? undefined });
+      return { status: "moved" };
+    }),
 });
 
 /**

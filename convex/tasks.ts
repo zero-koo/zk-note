@@ -231,7 +231,7 @@ export const forNote = ownerQuery({
   },
 });
 
-const createArgs = {
+export const createArgs = {
   title: v.string(),
   status: v.optional(statusValidator),
   detail: v.optional(v.string()),
@@ -686,15 +686,17 @@ export async function trashTask(ctx: Actor, task: Doc<"tasks">): Promise<void> {
 /** Bring a 태스크 back from the 휴지통. Its checkboxes in 노트 come back with it. */
 export const restore = ownerMutation({
   args: { taskId: v.id("tasks") },
-  handler: async (ctx, args) => {
-    const task = await getOwned(ctx, "tasks", args.taskId);
-    await ctx.db.patch(task._id, { deletedAt: undefined });
-  },
+  handler: async (ctx, args) => await restoreTask(ctx, await getOwned(ctx, "tasks", args.taskId)),
 });
+
+export async function restoreTask(ctx: Actor, task: Doc<"tasks">): Promise<void> {
+  await ctx.db.patch(task._id, { deletedAt: undefined });
+}
 
 /**
  * The 휴지통: the 소유자's deleted 태스크, most recently deleted first, each
- * with when it will be purged.
+ * with when it will be purged. They are whole, for the lists to show one
+ * restored on a device before the server knows (ADR-0026).
  */
 export const trashed = ownerQuery({
   args: {},
@@ -705,18 +707,8 @@ export const trashed = ownerQuery({
       .withIndex("by_deleted", (q) => q.eq("userId", ctx.owner._id).gt("deletedAt", 0))
       .order("desc")
       .take(LIST_LIMIT);
-    return tasks.flatMap((task) =>
-      task.deletedAt === undefined
-        ? []
-        : [
-            {
-              _id: task._id,
-              title: task.title,
-              status: task.status,
-              deletedAt: task.deletedAt,
-              purgeAt: task.deletedAt + TRASH_RETENTION_MS,
-            },
-          ],
+    return tasks.flatMap(({ deletedAt, ...task }) =>
+      deletedAt === undefined ? [] : [{ ...task, deletedAt, purgeAt: deletedAt + TRASH_RETENTION_MS }],
     );
   },
 });
