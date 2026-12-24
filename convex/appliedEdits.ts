@@ -7,6 +7,7 @@
 
 import { v, type Infer } from "convex/values";
 import type { OwnerMutationCtx } from "./owner";
+import { criterionValue } from "./taskChange";
 
 export const bodyResult = v.union(
   v.object({ status: v.literal("saved"), version: v.number() }),
@@ -22,7 +23,23 @@ export const titleResult = v.union(
 );
 export type TitleResult = Infer<typeof titleResult>;
 
-export const editResult = v.union(bodyResult, titleResult);
+export const taskResult = v.union(
+  /** `isInTrash`: the 태스크 has it, and is in the 휴지통. */
+  v.object({ status: v.literal("applied"), isInTrash: v.boolean() }),
+  /** The 태스크 was given `value` elsewhere and keeps it: `null` is no 기한, or a 완료 조건 deleted. */
+  v.object({ status: v.literal("kept"), value: v.union(v.string(), criterionValue, v.null()) }),
+  v.object({ status: v.literal("gone") }),
+);
+export type TaskResult = Infer<typeof taskResult>;
+
+export const detailResult = v.union(
+  v.object({ status: v.literal("saved"), isInTrash: v.boolean() }),
+  /** Into a 충돌 사본: the detail was saved elsewhere first, or the 태스크 is gone. */
+  v.object({ status: v.literal("copied"), copyId: v.id("notes"), isTaskGone: v.boolean() }),
+);
+export type DetailResult = Infer<typeof detailResult>;
+
+export const editResult = v.union(bodyResult, titleResult, taskResult, detailResult);
 
 /** How long a key is remembered. An edit sent again later than this is taken for a new one. */
 export const APPLIED_EDIT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;

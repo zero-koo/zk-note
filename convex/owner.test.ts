@@ -238,7 +238,7 @@ describe("the wrapper is structural, not a convention", () => {
       // API 토큰 the 소유자 makes for agents (ADR-0020).
       "./apiTokens.ts",
       // appliedEdits.ts declares no functions — it makes an edit sent twice
-      // apply once, for notes.ts (ADR-0026).
+      // apply once, for notes.ts and taskEdits.ts (ADR-0026).
       "./appliedEdits.ts",
       "./attachments.ts",
       // auth.config.ts declares no functions — it names the JWT issuer the
@@ -300,6 +300,11 @@ describe("the wrapper is structural, not a convention", () => {
       // searchTerms.ts declares no functions — it reads a search query, for
       // search.ts and for the palette's rows.
       "./searchTerms.ts",
+      // taskChange.ts declares no functions — it says what one change of a
+      // 태스크 is and when it clashes, for the backend and the app (ADR-0026).
+      "./taskChange.ts",
+      // Edits of a 태스크 kept on a device until answered (ADR-0026).
+      "./taskEdits.ts",
       // A 태스크's timeline (issue #71).
       "./taskEvents.ts",
       // taskLinks.ts declares no functions — it says which 태스크 links are
