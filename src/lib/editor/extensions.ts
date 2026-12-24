@@ -16,6 +16,7 @@ import { TaskNode } from "./task-node";
 import { WikiLink, type WikiLinkOptions } from "./wiki-link";
 import { Attachment, type AttachmentOptions } from "./attachment";
 import { CodeBlock } from "./code-block";
+import { NumberColumns } from "./number-columns";
 import { stripTasks } from "./task-refs";
 import type { DocNode } from "../../../convex/noteDoc";
 
@@ -47,6 +48,7 @@ export function noteExtensions({
     // onto its line. Stored bodies hold inline images, so this stays.
     Image.configure({ inline: true }),
     TableKit,
+    NumberColumns,
     Attachment.configure(attachments),
   ];
 }

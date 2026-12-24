@@ -76,7 +76,7 @@ export function WikiLinkView({ node, updateAttributes }: ReactNodeViewProps): Re
         links.open(target);
       }}
     >
-      [[{shown}]]
+      {shown}
     </NodeViewWrapper>
   );
 }

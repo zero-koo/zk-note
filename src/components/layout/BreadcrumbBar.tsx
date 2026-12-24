@@ -3,7 +3,7 @@
  * "상위 / 현재", the ⌘K trigger, a slot for the save state, and the right
  * panel toggle. There is no full-width top bar; this line is the only one.
  */
-import type { ReactElement } from "react";
+import type { ReactElement, Ref } from "react";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
@@ -28,6 +28,7 @@ export function BreadcrumbBar({
   onOpenSidebar,
   panel,
   onSearch,
+  saveStateRef,
 }: {
   screen: Screen;
   sidebarOpen: boolean;
@@ -35,11 +36,12 @@ export function BreadcrumbBar({
   /** Absent on screens without a right panel. */
   panel?: { open: boolean; toggle: () => void };
   onSearch: () => void;
+  saveStateRef: Ref<HTMLElement>;
 }): ReactElement {
   const crumbs = useCrumbs(screen);
 
   return (
-    <header className="flex h-[48px] shrink-0 items-center gap-[12px] border-b pr-[16px] pl-[20px]">
+    <header className="flex min-h-[48px] shrink-0 items-center gap-[12px] border-b py-[6px] pr-[16px] pl-[20px]">
       {!sidebarOpen && (
         <button
           type="button"
@@ -89,8 +91,11 @@ export function BreadcrumbBar({
           ⌘K
         </kbd>
       </button>
-      {/* 저장 상태 자리. NoteEditor 의 표시를 옮기는 일은 에디터 본문 티켓이 한다. */}
-      <span data-slot="save-state" className="text-[12px] text-subtle" />
+      {/* As wide as 「저장 대기」 at least, so the search does not move as the 사용자 types. */}
+      <span
+        ref={saveStateRef}
+        className="min-w-[48px] text-[12px] leading-[1.4] break-keep text-subtle empty:hidden"
+      />
       {panel !== undefined && (
         <button
           type="button"
@@ -109,28 +114,33 @@ export function BreadcrumbBar({
 
 /**
  * The same line on a narrow screen: the menu that opens the sidebar drawer,
- * the screen's own name, and a search icon. Save state and the right panel
- * toggle have no room here.
+ * the screen's own name with the save state under it, and a search icon. The
+ * right panel toggle has no room here.
  */
 export function MobileBreadcrumbBar({
   screen,
   onOpenMenu,
   onSearch,
+  saveStateRef,
 }: {
   screen: Screen;
   onOpenMenu: () => void;
   onSearch: () => void;
+  saveStateRef: Ref<HTMLElement>;
 }): ReactElement {
   const crumbs = useCrumbs(screen);
 
   return (
-    <header className="flex h-[48px] shrink-0 items-center gap-[4px] border-b pr-[8px] pl-[4px]">
+    <header className="flex min-h-[48px] shrink-0 items-center gap-[4px] border-b py-[4px] pr-[8px] pl-[4px]">
       <button type="button" aria-label="메뉴" onClick={onOpenMenu} className={cn(ICON_BUTTON, "size-[36px]")}>
         <Icon name="menu" />
       </button>
-      <b aria-current="page" className="min-w-0 flex-1 truncate text-[13px] font-semibold">
-        {crumbs.current}
-      </b>
+      <div className="flex min-w-0 flex-1 flex-col leading-[1.4]">
+        <b aria-current="page" className="truncate text-[13px] font-semibold">
+          {crumbs.current}
+        </b>
+        <span ref={saveStateRef} className="text-[12px] break-keep text-subtle empty:hidden" />
+      </div>
       <button type="button" aria-label="검색 열기" onClick={onSearch} className={cn(ICON_BUTTON, "size-[36px]")}>
         <Icon name="search" />
       </button>

@@ -1,0 +1,31 @@
+/** The line under a 노트's title (DESIGN.md 「에디터 본문」). */
+import type { ReactElement } from "react";
+import { api } from "../../../convex/_generated/api";
+import type { Doc } from "../../../convex/_generated/dataModel";
+import { isClosed } from "../../../convex/taskStatus";
+import { localDate } from "~/lib/local-date";
+import { useQuery } from "~/lib/query-cache";
+import { absoluteTime, clock, dayOf } from "../tasks/timeline";
+
+export function NoteMeta({ note }: { note: Doc<"notes"> }): ReactElement {
+  // What the right panel counts too, and as this device kept it while offline.
+  const tasks = useQuery(api.tasks.forNote, { noteId: note._id });
+  return (
+    <p className="mt-[6px] flex flex-wrap items-center gap-x-[12px] gap-y-[4px] text-[13px] leading-normal text-muted tabular-nums">
+      {note.isDailyNote && <span className="rounded-sm bg-code-bg px-[8px] py-px text-[12px]">데일리 노트</span>}
+      {tasks != null && tasks.length > 0 && (
+        <span>
+          태스크 {tasks.filter((task) => isClosed(task.status)).length}/{tasks.length} 완료
+        </span>
+      )}
+      <time dateTime={new Date(note.updatedAt).toISOString()} title={absoluteTime(note.updatedAt)}>
+        수정 {editedLabel(note.updatedAt, Date.now())}
+      </time>
+    </p>
+  );
+}
+
+/** The time today, and the day alone before that. */
+function editedLabel(at: number, now: number): string {
+  return localDate(new Date(at)) === localDate(new Date(now)) ? clock(at) : dayOf(at, now);
+}

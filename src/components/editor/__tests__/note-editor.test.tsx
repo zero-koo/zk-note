@@ -13,7 +13,8 @@
  */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, type Mock, type MockInstance } from "vitest";
 import { render as renderBare, screen, cleanup, act, fireEvent } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
+import { SaveStateSlotContext } from "../../layout/save-state";
 import { draftsWrapper, testDrafts } from "../../drafts/testing";
 import { memoryDraftStorage } from "~/lib/drafts/book";
 import type { Drafts } from "~/lib/drafts/drafts";
@@ -40,8 +41,26 @@ import { api } from "../../../../convex/_generated/api";
 let drafts: Drafts;
 const render = (ui: ReactElement) => {
   const Drafts = draftsWrapper(drafts);
-  return renderBare(ui, { wrapper: ({ children }) => <PlatformProvider><Drafts>{children}</Drafts></PlatformProvider> });
+  return renderBare(ui, {
+    wrapper: ({ children }) => (
+      <PlatformProvider>
+        <Drafts>
+          <Shell>{children}</Shell>
+        </Drafts>
+      </PlatformProvider>
+    ),
+  });
 };
+/** The part of the shell a 노트 writes in: its breadcrumb line. */
+function Shell({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <div ref={setSlot} data-testid="breadcrumb" />
+      <SaveStateSlotContext value={slot}>{children}</SaveStateSlotContext>
+    </>
+  );
+}
 // Resolved up front, so the provider shows its children on the first render.
 beforeAll(async () => void (await getPlatform()));
 
@@ -253,6 +272,8 @@ function serve(served: Served | undefined, backend: Backend = {}) {
         return served?.note;
       case "notes:getBody":
         return served?.body;
+      case "tasks:forNote":
+        return Object.entries(backend.tasks ?? {}).map(([taskId, task]) => withId(taskId, task));
       case "notes:linkTargets":
         return (args as { noteIds: string[] }).noteIds.map((noteId) => ({
           noteId,
@@ -369,7 +390,7 @@ describe("<NoteEditor />", () => {
     const root = await screen.findByLabelText("노트 본문");
     expect(root.querySelector('ul[data-type="taskList"] > li[data-task-id="abc123"]')).toBeTruthy();
     await vi.waitFor(() =>
-      expect(root.querySelector('[data-link-state="unlinked"]')?.textContent).toBe("[[회의록]]"),
+      expect(root.querySelector('[data-link-state="unlinked"]')?.textContent).toBe("회의록"),
     );
     expect(root.querySelector('img[src="https://example.convex.cloud/storage/abc"]')).toBeTruthy();
     expect(root.querySelector("table")).toBeTruthy();
@@ -903,7 +924,7 @@ describe("노트 링크", () => {
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
     const link = await screen.findByRole("link");
-    expect(link.textContent).toBe("[[새 이름]]");
+    expect(link.textContent).toBe("새 이름");
 
     fireEvent.click(link);
     expect(openNote).toHaveBeenCalledWith("a1");
@@ -933,7 +954,7 @@ describe("노트 링크", () => {
 
     const root = await screen.findByLabelText("노트 본문");
     await vi.waitFor(() =>
-      expect(root.querySelector('[data-link-state="broken"]')?.textContent).toBe("[[사라진 노트]]"),
+      expect(root.querySelector('[data-link-state="broken"]')?.textContent).toBe("사라진 노트"),
     );
     fireEvent.click(root.querySelector('[data-link-state="broken"]')!);
     expect(openNote).not.toHaveBeenCalled();
@@ -961,7 +982,7 @@ describe("노트 링크", () => {
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
     const link = await screen.findByRole("link");
-    expect(link.textContent).toBe("[[안녕하세요]]");
+    expect(link.textContent).toBe("안녕하세요");
     fireEvent.click(link);
     expect(openNote).toHaveBeenCalledWith("h1");
 
@@ -2815,5 +2836,52 @@ describe("a 노트 opened from what this device kept", () => {
     answer(served, {});
     expect(editor.isEditable).toBe(true);
     expect(editor.getText()).toContain("장보기");
+  });
+});
+
+describe("제목 아래 메타 줄", () => {
+  const meta = () => screen.getByText(/^수정/).parentElement!.textContent;
+  const at = (...time: [number, number, number, number, number]) => new Date(...time).getTime();
+
+  it("names a 데일리 노트 and counts the closed 태스크, and says when it was changed today", async () => {
+    vi.setSystemTime(new Date(2026, 11, 24, 15, 0));
+    const served = note(BODY);
+    served.note = { ...served.note, isDailyNote: true, updatedAt: at(2026, 11, 24, 9, 5) };
+    serve(served, { tasks: { abc123: { title: "장보기", status: "done" }, d2: { title: "빨래", status: "in_progress" } } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+    expect(meta()).toBe("데일리 노트태스크 1/2 완료수정 09:05");
+  });
+
+  it.each([
+    ["this year", at(2026, 11, 8, 9, 5), "수정 12월 8일"],
+    ["before", at(2025, 11, 8, 9, 5), "수정 2025년 12월 8일"],
+  ])("says the day alone for a 노트 without 태스크 changed %s", async (_, updatedAt, shown) => {
+    vi.setSystemTime(new Date(2026, 11, 24, 15, 0));
+    const served = note("글");
+    served.note = { ...served.note, updatedAt };
+    serve(served);
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+    expect(meta()).toBe(shown);
+  });
+});
+
+describe("저장 상태의 자리", () => {
+  it("is in the breadcrumb line and not in the 노트", async () => {
+    serve(note("글"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+    expect(screen.getByTestId("breadcrumb").textContent).toBe("저장됨");
+    expect(screen.getByRole("article").textContent).not.toContain("저장됨");
+  });
+
+  it("is empty for a 노트 in the 휴지통", async () => {
+    const served = note("글");
+    served.note = { ...served.note, deletedAt: Date.now() };
+    serve(served);
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+    expect(screen.getByTestId("breadcrumb").textContent).toBe("");
   });
 });

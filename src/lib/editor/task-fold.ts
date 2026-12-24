@@ -175,7 +175,6 @@ function foldButton(
   button.dataset.look = shown;
   button.setAttribute("aria-label", LABEL[shown]);
   if (shown !== "empty") button.setAttribute("aria-expanded", String(shown === "open"));
-  button.textContent = shown === "open" ? "▾" : "▸";
   // Keep the editor's selection where it is; the press is handled on click.
   button.addEventListener("mousedown", (e) => e.preventDefault());
   button.addEventListener("click", () => {

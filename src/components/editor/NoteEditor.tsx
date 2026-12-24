@@ -36,7 +36,7 @@ import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { useConnection, useEditLock } from "~/lib/connection";
-import { baseAt, type Base, type SaveStatus } from "~/lib/drafts/outbox";
+import { baseAt, type Base } from "~/lib/drafts/outbox";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { withShownTasks } from "~/lib/editor/task-refs";
@@ -62,6 +62,7 @@ import { lockTasks, TaskStatus } from "~/lib/editor/task-status";
 import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
+import { SaveState } from "../layout/save-state";
 import { ICON_BUTTON } from "../layout/ui";
 import {
   DropdownMenu,
@@ -74,6 +75,7 @@ import { useTrashNote } from "../notes/trash";
 import { TrashedNotice } from "../notes/TrashedNotice";
 import { TrashNoteItem } from "../notes/TrashNoteItem";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
+import { NoteMeta } from "./NoteMeta";
 import { TitleQuestion, useNoteTitle } from "./NoteTitle";
 import { useNoteExport } from "./use-note-export";
 
@@ -112,16 +114,6 @@ export function NoteEditor({ noteId, onOpenNote }: NoteEditorProps): ReactElemen
     />
   );
 }
-
-const STATUS_LABEL: Record<SaveStatus, string> = {
-  saved: "저장됨",
-  pending: "저장 대기",
-  saving: "저장 중…",
-  error: "저장 실패 — 이 기기에 남겨 두고 다시 보냅니다",
-  tooLarge: "저장 안 됨 — 노트가 너무 큽니다 (1MB 초과). 내용을 줄이면 다시 저장합니다",
-};
-
-const OFFLINE_LABEL = "이 기기에 저장됨 — 연결되면 보냅니다";
 
 /**
  * Whether `key` was pressed alone and is not the IME's. WebKit sends the key
@@ -166,8 +158,6 @@ function LoadedNoteEditor({
   const [exportFailed, setExportFailed] = useState(false);
   const trash = useTrashNote();
   const [trashFailed, setTrashFailed] = useState(false);
-  const status = useOutbox((outbox) => outbox.status(note._id));
-  const isKept = useOutbox((outbox) => !outbox.hasFailedToKeep());
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const title = useNoteTitle(note, titleRef);
@@ -382,34 +372,31 @@ function LoadedNoteEditor({
   };
 
   return (
-    <article className="flex flex-col gap-4">
+    <article className="flex flex-col gap-[16px]">
       {deletedAt !== undefined && (
         <TrashedNotice noteId={note._id} isDailyNote={note.isDailyNote} deletedAt={deletedAt} isOld={!isLive} />
       )}
-      <header className="flex items-center gap-3">
-        <input
-          ref={titleRef}
-          aria-label="노트 제목"
-          className="min-w-0 flex-1 bg-transparent text-2xl font-bold outline-none mobile:text-[26px]"
-          defaultValue={title.current}
-          readOnly={isLocked}
-          placeholder={NEW_NOTE_TITLE}
-          onChange={(e) => title.change(e.target.value)}
-          onKeyDown={(e) => {
-            if (!editor || isLocked) return;
-            const isEnter = isPlainKey(e.nativeEvent, "Enter");
-            if (e.key === "Enter" && !isEnter) imeEnterHeld.current = true;
-            if (isEnter ? imeEnterHeld.current : !isPlainKey(e.nativeEvent, "ArrowDown")) return;
-            e.preventDefault();
-            focusStart(editor.view);
-          }}
-          onKeyUp={() => (imeEnterHeld.current = false)}
-        />
-        {!isTrashed && (
-          <>
-            <span role="status" className="shrink-0 text-sm text-muted">
-              {isOffline && isKept && status !== "saved" && status !== "tooLarge" ? OFFLINE_LABEL : STATUS_LABEL[status]}
-            </span>
+      <header className="mb-[12px]">
+        <div className="flex items-center gap-[12px]">
+          <input
+            ref={titleRef}
+            aria-label="노트 제목"
+            className="min-w-0 flex-1 bg-transparent text-[32px] leading-[1.25] font-bold tracking-[-0.025em] outline-none mobile:text-[26px]"
+            defaultValue={title.current}
+            readOnly={isLocked}
+            placeholder={NEW_NOTE_TITLE}
+            onChange={(e) => title.change(e.target.value)}
+            onKeyDown={(e) => {
+              if (!editor || isLocked) return;
+              const isEnter = isPlainKey(e.nativeEvent, "Enter");
+              if (e.key === "Enter" && !isEnter) imeEnterHeld.current = true;
+              if (isEnter ? imeEnterHeld.current : !isPlainKey(e.nativeEvent, "ArrowDown")) return;
+              e.preventDefault();
+              focusStart(editor.view);
+            }}
+            onKeyUp={() => (imeEnterHeld.current = false)}
+          />
+          {!isTrashed && (
             <DropdownMenu>
               <DropdownMenuTrigger aria-label="노트 메뉴" title="노트 메뉴" className={ICON_BUTTON}>
                 <Icon name="more" />
@@ -428,9 +415,11 @@ function LoadedNoteEditor({
                 <TrashNoteItem onClick={moveToTrash} />
               </DropdownMenuContent>
             </DropdownMenu>
-          </>
-        )}
+          )}
+        </div>
+        <NoteMeta note={note} />
       </header>
+      {!isTrashed && <SaveState noteId={note._id} />}
       {title.question && <TitleQuestion question={title.question} />}
       {areTasksLocked && hasPressedLocked && (
         <p role="alert" className="text-sm text-muted">
