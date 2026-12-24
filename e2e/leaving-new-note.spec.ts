@@ -1,23 +1,12 @@
 /** A 노트 left as the server gives it its real id does not pull the 사용자 back (zk-note#127). */
 
-import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { makeNote, openNewNote } from "./notes";
+import { holdFiles } from "./screen-files";
 import { signIn } from "./sign-in";
 
 // The service worker would answer for the screens' files before `page.route` sees them.
 test.use({ serviceWorkers: "block" });
-
-/** The files of a screen not yet opened wait on their way, until what this returns is called. */
-async function holdFiles(page: Page): Promise<() => void> {
-  let letThrough = () => {};
-  const mayCome = new Promise<void>((resolve) => (letThrough = resolve));
-  await page.route(/\/assets\/.*\.js/, async (route) => {
-    await mayCome;
-    await route.continue();
-  });
-  return letThrough;
-}
 
 test("새 노트가 서버의 id 를 받는 순간에 다른 화면으로 가도 그 화면에 머문다", async ({ network, page, user }) => {
   await signIn(page, user);
