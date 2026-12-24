@@ -2673,6 +2673,24 @@ describe("체크박스 (ADR-0032)", () => {
     expect(trashTask).not.toHaveBeenCalled();
   });
 
+  it("says so when another 노트 shows it in a body not yet saved, which the server cannot tell", async () => {
+    serveTask();
+    drafts.outbox.changeBody("othernote" as Id<"notes">, "다른 노트", docOf(BODY), { version: 1, saveKey: "other" });
+    await chooseToPlain();
+
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("다른 곳에서는 이 태스크가 삭제된 태스크로");
+    expect(trashTask).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing for a body not yet saved of the 노트 itself", async () => {
+    serveTask();
+    drafts.outbox.changeBody(NOTE_ID, "회의", docOf(BODY), { version: 1, saveKey: "own" });
+    await chooseToPlain();
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(trashTask).toHaveBeenCalledExactlyOnceWith({ taskId: "abc123" });
+  });
+
   it("changes nothing and says so when the server does not tell what the 태스크 has", async () => {
     serveTask();
     vi.mocked(useConvex).mockReturnValue({ query: () => new Promise(() => {}) } as never);
