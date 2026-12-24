@@ -15,8 +15,8 @@ src-tauri/target/
 src-tauri/gen/schemas/
 
 # Convex AI guidelines, reinstallable with `npx convex ai-files install`. The
-# rest of convex/_generated is committed: Vercel and CI build without a deploy
-# key, so they cannot generate it (docs/ARCHITECTURE.md §8.2.3).
+# rest of convex/_generated is committed: Vercel and the release build have
+# no deployment to generate it from (docs/ARCHITECTURE.md §8.2.3).
 convex/_generated/ai/
 
 # Convex AI agent skills — vendored copies of get-convex/agent-skills,

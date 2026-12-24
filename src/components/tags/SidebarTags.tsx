@@ -4,13 +4,14 @@
  * Shown like the 프로젝트 above it (SidebarProjects), but there is no screen
  * for all of them, so the whole line folds.
  */
-import { useEffect, useMemo, useRef, type ReactElement } from "react";
+import { useMemo, type ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
 import { Icon } from "~/components/layout/icons";
 import { Loading } from "~/components/layout/loading";
 import { SaidAs } from "~/components/layout/SaidAs";
-import { COUNT, ROW, ROW_SELECTED } from "~/components/layout/ui";
+import { COUNT, indent, ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { useStoredOpen } from "~/components/layout/use-stored-open";
+import { ShortList, useShownRow } from "~/components/sidebar/ShortList";
 import { SidebarRowsShape } from "~/components/sidebar/SidebarRowsShape";
 import { tagRows, type TagRow } from "./tag-rows";
 import { useOpenTag, useTaggedNotes } from "./use-tags";
@@ -39,11 +40,7 @@ export function SidebarTags(): ReactElement {
         <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} className="text-subtle" />
       </button>
       {isOpen && (
-        // As tall as the list of 프로젝트 at most, for the same reasons.
-        <div
-          id={LIST_ID}
-          className="-mx-[4px] my-[2px] max-h-[158px] scroll-py-[4px] overflow-y-auto p-[4px] pointer-coarse:max-h-[246px]"
-        >
+        <ShortList id={LIST_ID}>
           {rows === undefined ? (
             <Loading className="py-[4px] pl-[22px] text-subtle">
               <div className="pl-[14px]">
@@ -62,17 +59,14 @@ export function SidebarTags(): ReactElement {
             </ul>
           )}
           {cut && <p className="py-[4px] pl-[22px] text-[12px] text-subtle">태그가 많아 일부만 보입니다.</p>}
-        </div>
+        </ShortList>
       )}
     </nav>
   );
 }
 
 function Row({ row: { tag, name, depth, notes }, isActive }: { row: TagRow; isActive: boolean }): ReactElement {
-  const row = useRef<HTMLLIElement>(null);
-  useEffect(() => {
-    if (isActive) row.current?.scrollIntoView({ block: "nearest" });
-  }, [isActive]);
+  const row = useShownRow(isActive);
 
   return (
     <li ref={row}>
@@ -81,7 +75,7 @@ function Row({ row: { tag, name, depth, notes }, isActive }: { row: TagRow; isAc
         search={{ tag }}
         aria-current={isActive ? "page" : undefined}
         className={`${ROW} ${isActive ? ROW_SELECTED : ""}`}
-        style={{ paddingLeft: `${22 + depth * 14}px` }}
+        style={{ paddingLeft: indent(depth + 1) }}
       >
         <span aria-hidden="true" className="w-[12px] shrink-0 text-center font-normal text-subtle">
           #

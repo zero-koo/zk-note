@@ -326,6 +326,8 @@ function serve(served: Served | undefined, backend: Backend = {}) {
         return served?.note;
       case "notes:getBody":
         return served?.body;
+      case "tree:get":
+        return { folders: [], notes: [] };
       case "tasks:forNote":
         return Object.entries(backend.tasks ?? {}).map(([taskId, task]) => withId(taskId, task));
       case "notes:linkTargets":
@@ -1070,7 +1072,8 @@ describe("노트 링크", () => {
     const picker = await screen.findByRole("listbox", { name: "링크할 노트" });
     const options = await vi.waitFor(() => {
       const found = picker.querySelectorAll('[role="option"]');
-      expect(found).toHaveLength(2);
+      // The last one makes a new 노트.
+      expect(found).toHaveLength(3);
       return found;
     });
 
@@ -1080,6 +1083,51 @@ describe("노트 링크", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(savedContent()?.trimEnd()).toBe("참고 [[회의록]]");
     expect(savedLinks()).toEqual([{ target: "회의록", noteId: "b2" }]);
+  });
+
+  it("puts the 노트 with exactly the typed title first, though the search left it out", async () => {
+    serve(note(""), { candidates: [{ _id: "a1", title: "회의록 옛것" }], byTitle: { 회의록: "b2" } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.chain().focus().insertContent("[[회의록").run());
+
+    await screen.findByRole("listbox", { name: "링크할 노트" });
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "회의록",
+      "회의록 옛것",
+      "새 노트 만들기 회의록",
+    ]);
+  });
+
+  it("keeps the chosen 노트 chosen when the list changes around it", async () => {
+    const candidates = [
+      { _id: "a1", title: "회의 하나" },
+      { _id: "b2", title: "회의 둘" },
+    ];
+    serve(note(""), { candidates });
+    const { rerender } = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.chain().focus().insertContent("[[회의").run());
+    await screen.findByRole("listbox", { name: "링크할 노트" });
+    fireEvent.keyDown(editor.view.dom, { key: "ArrowDown" });
+
+    serve(note(""), { candidates: [{ _id: "c3", title: "회의 셋" }, ...candidates] });
+    rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    fireEvent.keyDown(editor.view.dom, { key: "Enter" });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(savedLinks()).toEqual([{ target: "회의 둘", noteId: "b2" }]);
+  });
+
+  it("offers nothing in inline code", async () => {
+    serve(note(""));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.chain().focus().toggleCode().insertContent("x").run());
+    act(() => editor.view.dispatch(editor.state.tr.insertText("[[1")));
+
+    expect(editor.getHTML()).toContain("<code>x[[1</code>");
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("moves through the picker with the arrow keys and links with Enter", async () => {
@@ -1366,6 +1414,7 @@ describe("슬래시 메뉴", () => {
       "체크박스( )",
       "데일리 노트 링크",
       "노트 링크[[",
+      "새 노트",
       "코드블록```",
       "표",
       "이미지·파일",

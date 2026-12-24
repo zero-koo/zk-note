@@ -14,6 +14,7 @@ import { DailyNotes, RECENT_DAYS } from "../DailyNotes";
 import { DailyPage } from "~/routes/daily";
 import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import type { Drafts } from "~/lib/drafts/drafts";
+import { LIST_LIMIT } from "../../../../convex/limits";
 import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -47,6 +48,7 @@ beforeEach(async () => {
 afterEach(() => {
   drafts.outbox.close();
   cleanup();
+  localStorage.clear();
   vi.clearAllMocks();
   vi.useRealTimers();
 });
@@ -153,14 +155,75 @@ describe("DailyNotes", () => {
     expect(screen.getByText("1/3")).toBeTruthy();
   });
 
-  it("shows the five most recent days and reaches the older ones on request", () => {
-    serve(DAYS);
+  const inYear = (year: number) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(year, 11, 14));
+  };
+  /** `count` days up to the end of `year`, newest first, one a day. */
+  const daysTo = (year: number, count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const date = new Date(Date.UTC(year, 11, 31 - i)).toISOString().slice(0, 10);
+      return { _id: `n-${date}`, date };
+    });
+
+  it("shows the five most recent days, and folds the older ones by month", () => {
+    inYear(2026);
+    serve([...DAYS, { _id: "n-1130", date: "2026-11-30" }, { _id: "n-1101", date: "2026-11-01" }]);
 
     render(<DailyNotes />);
 
     expect(dayLinks()).toHaveLength(RECENT_DAYS);
-    fireEvent.click(screen.getByRole("button", { name: "지난 날 모두 보기 (6)" }));
+    expect(screen.getByRole("button", { name: "12월, 노트 1개", expanded: false })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "11월, 노트 2개", expanded: false }));
+    expect(dayLinks().slice(RECENT_DAYS)).toEqual([
+      ["11월 30일 월", "/notes/n-1130"],
+      ["11월 1일 일", "/notes/n-1101"],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "11월", expanded: true }));
+    expect(dayLinks()).toHaveLength(RECENT_DAYS);
+  });
+
+  it("folds the months of another year under it, and keeps what was opened", () => {
+    inYear(2027);
+    serve([{ _id: "n-0101", date: "2027-01-01" }, ...DAYS]);
+
+    const { unmount } = render(<DailyNotes />);
+    expect(screen.queryByRole("button", { name: /12월/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "2026년, 노트 2개" }));
+    fireEvent.click(screen.getByRole("button", { name: "2026년 12월, 노트 2개" }));
+    unmount();
+    render(<DailyNotes />);
+
     expect(dayLinks().at(-1)).toEqual(["12월 9일 수", "/notes/n-1209"]);
+  });
+
+  it("marks the folded month or year the open 노트 is in", () => {
+    inYear(2027);
+    serve([...daysTo(2027, 5), ...DAYS]);
+
+    render(<DailyNotes />);
+
+    const marked = () => [...document.querySelectorAll("[aria-current]")].map((el) => el.textContent);
+    expect(marked()).toEqual(["2026년6"]);
+    fireEvent.click(screen.getByRole("button", { name: /^2026년/ }));
+    expect(marked()).toEqual(["12월6"]);
+    fireEvent.click(screen.getByRole("button", { name: /^2026년 12월/ }));
+    expect(marked()).toEqual(["12월 12일 토"]);
+  });
+
+  it("says there may be more, and where, once the list is full", () => {
+    inYear(2026);
+    serve(daysTo(2026, LIST_LIMIT - 1));
+    const { rerender } = render(<DailyNotes />);
+    expect(screen.queryByRole("link", { name: /캘린더/ })).toBeNull();
+
+    serve(daysTo(2026, LIST_LIMIT));
+    rerender(<DailyNotes />);
+
+    expect(screen.getByRole("link", { name: /캘린더/ }).getAttribute("href")).toBe("/calendar");
+    // 200 days back from 12월 31일 is 6월 15일.
+    expect(screen.getByRole("button", { name: "6월, 노트 16개 이상" }).textContent).toBe("6월16+");
+    expect(screen.getByRole("button", { name: "7월, 노트 31개" })).toBeTruthy();
   });
 
   it("links back to today", () => {

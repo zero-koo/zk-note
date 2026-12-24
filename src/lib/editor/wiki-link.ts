@@ -8,7 +8,8 @@
  */
 
 import { Node, mergeAttributes, nodeInputRule, type Editor } from "@tiptap/core";
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { closeHistory } from "@tiptap/pm/history";
+import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model";
 import type { NodeViewRenderer } from "@tiptap/core";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
 import { linkName } from "../../../convex/noteDoc";
@@ -101,6 +102,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
         editor: this.editor,
         char: "[[",
         findSuggestionMatch: ({ $position }) => findLinkQuery($position),
+        allow: ({ state, range }) => !isInCode(state.doc.resolve(range.to)),
         render: this.options.picker,
         command: ({ editor, range, props }) => insertLink(editor, range, props),
       }),
@@ -124,6 +126,10 @@ export const WikiLink = Node.create<WikiLinkOptions>({
   },
 });
 
+/** Whether what ends at `$pos` is code, a block or a part of a line. */
+const isInCode = ($pos: ResolvedPos): boolean =>
+  $pos.parent.type.spec.code === true || $pos.nodeBefore?.marks.some(({ type }) => type.spec.code) === true;
+
 /**
  * The `[[query` the cursor is sitting at the end of, if any. A `]` ends it:
  * from there on the input rule, not the picker, decides.
@@ -139,10 +145,16 @@ export function findLinkQuery($position: {
   return { range: { from, to: $position.pos }, query: match[1], text: match[0] };
 }
 
-/** Replace the typed `[[query` with a link to `note`. */
+/**
+ * Replace the typed `[[query` with a link to `note`. It is a step of its own to
+ * undo: that brings back what was typed, and takes nothing written after it.
+ */
 export function insertLink(editor: Editor, range: { from: number; to: number }, note: LinkCandidate): void {
   const attrs: WikiLinkAttrs = { target: linkName(note.title), noteId: note._id };
+  const endStep = () => editor.view.dispatch(closeHistory(editor.state.tr));
+  endStep();
   editor.chain().focus().insertContentAt(range, { type: "wikiLink", attrs }).run();
+  endStep();
 }
 
 /** Every linked 노트 id in a document, without repeats, in document order. */

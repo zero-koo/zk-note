@@ -1,35 +1,39 @@
 /**
  * The 데일리 노트 section of the sidebar (issues #8, #43): the most recent
- * days with how many of their 태스크 are done, and the rest one click away.
- * 데일리 노트 stay out of the list of 노트 (convex/tree.ts), so this list is
- * where a past day is found again.
+ * days with how many of their 태스크 are done, and the older ones folded by
+ * month (zk-note#78). 데일리 노트 stay out of the list of 노트
+ * (convex/tree.ts), so this list is where a past day is found again.
  */
-import { useState, type ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
+import { LIST_LIMIT } from "../../../convex/limits";
+import { isClosed } from "../../../convex/taskStatus";
 import { useNewIds } from "~/components/drafts/new-ids";
 import { Icon } from "~/components/layout/icons";
+import { Loading } from "~/components/layout/loading";
 import { SaidAs } from "~/components/layout/SaidAs";
-import { COUNT, ICON_BUTTON_SM, ROW, ROW_SELECTED } from "~/components/layout/ui";
-import { useQuery, useUncachedQuery } from "~/lib/query-cache";
+import { COUNT, ICON_BUTTON_SM, indent, ROW, ROW_SELECTED } from "~/components/layout/ui";
+import { useStoredOpen } from "~/components/layout/use-stored-open";
+import { useQuery } from "~/lib/query-cache";
 import { dayLabel } from "./day-label";
-import { Loading } from "../layout/loading";
-import { SidebarRowsShape } from "./SidebarRowsShape";
+import { foldDays, type Day, type Month } from "./past-days";
 import { SectionHeader } from "./SectionHeader";
-import { isClosed } from "../../../convex/taskStatus";
+import { ShortList, useShownRow } from "./ShortList";
+import { SidebarRowsShape } from "./SidebarRowsShape";
 
 export const RECENT_DAYS = 5;
 
 export function DailyNotes(): ReactElement {
   const days = useQuery(api.dailyNotes.list);
-  const { noteId: activeNoteId } = useParams({ strict: false }) as {
-    noteId?: string;
-  };
+  const { noteId } = useParams({ strict: false }) as { noteId?: string };
   const { idOf, keyOf } = useNewIds();
-  const [showAll, setShowAll] = useState(false);
-
-  const shown = days === undefined || showAll ? days : days.slice(0, RECENT_DAYS);
+  const past = foldDays(days?.slice(RECENT_DAYS) ?? [], new Date().getFullYear());
+  const ctx: RowContext = {
+    activeId: noteId && idOf(noteId),
+    keyOf,
+    lastListed: days !== undefined && days.length >= LIST_LIMIT ? days.at(-1) : undefined,
+  };
 
   return (
     <nav aria-label="데일리 노트" className="flex flex-col px-[8px] pt-[8px]">
@@ -38,61 +42,135 @@ export function DailyNotes(): ReactElement {
           <Icon name="plus" size={14} />
         </Link>
       </SectionHeader>
-      {shown === undefined ? (
+      {days === undefined ? (
         <Loading className="px-[8px] py-[4px] text-subtle">
-          {/* The days, and 「지난 날 모두 보기」 under them. */}
+          {/* The days, and a 달 under them. */}
           <SidebarRowsShape count={RECENT_DAYS + 1} />
         </Loading>
       ) : (
         <ul aria-label="날짜별 데일리 노트">
-          {shown.map((day, i) => (
-            <DayRow
-              key={keyOf(day._id)}
-              id={day._id}
-              date={day.date}
-              active={activeNoteId !== undefined && day._id === idOf(activeNoteId)}
-              recent={i < RECENT_DAYS}
-            />
+          <DayRows ctx={ctx} days={days.slice(0, RECENT_DAYS)} depth={0} />
+          <MonthRows ctx={ctx} months={past.months} depth={0} />
+          {past.years.map(({ year, months }) => (
+            <PeriodRow key={year} ctx={ctx} id={year} name={`${year}년`} days={months.flatMap((m) => m.days)} depth={0}>
+              <ul>
+                <MonthRows ctx={ctx} months={months} depth={1} />
+              </ul>
+            </PeriodRow>
           ))}
         </ul>
       )}
-      {days !== undefined && days.length > RECENT_DAYS && (
-        <button type="button" onClick={() => setShowAll((v) => !v)} className={`${ROW} text-[12px] text-subtle`}>
-          {showAll ? "최근 것만 보기" : `지난 날 모두 보기 (${days.length})`}
-        </button>
+      {ctx.lastListed !== undefined && (
+        <Link to="/calendar" className={`${ROW} text-[12px] text-subtle`}>
+          더 오래된 날은 캘린더에서 보기
+        </Link>
       )}
     </nav>
   );
 }
 
-function DayRow({
+type RowContext = {
+  activeId: string | undefined;
+  keyOf: (id: string) => string;
+  /** The oldest day the list reached, when there may be older ones. */
+  lastListed: Day | undefined;
+};
+
+function MonthRows({ ctx, months, depth }: { ctx: RowContext; months: Month[]; depth: number }): ReactElement {
+  return (
+    <>
+      {months.map(({ month, days }) => {
+        const name = `${Number(month.slice(5))}월`;
+        const said = depth > 0 ? `${month.slice(0, 4)}년 ${name}` : name;
+        return (
+          <PeriodRow key={month} ctx={ctx} id={month} name={name} said={said} days={days} depth={depth}>
+            <ShortList>
+              <ul>
+                <DayRows ctx={ctx} days={days} depth={depth + 1} />
+              </ul>
+            </ShortList>
+          </PeriodRow>
+        );
+      })}
+    </>
+  );
+}
+
+function DayRows({ ctx, days, depth }: { ctx: RowContext; days: Day[]; depth: number }): ReactElement {
+  return (
+    <>
+      {days.map((day) => (
+        <DayRow key={ctx.keyOf(day._id)} day={day} depth={depth} isActive={day._id === ctx.activeId} />
+      ))}
+    </>
+  );
+}
+
+/** A 달 or a 해, folded until this device opens it. While folded it is marked for the 노트 on screen that it holds. */
+function PeriodRow({
+  ctx,
   id,
-  date,
-  active,
-  recent,
+  name,
+  said = name,
+  days,
+  depth,
+  children,
 }: {
-  id: Id<"notes">;
-  date: string;
-  active: boolean;
-  /** Among the days shown before 「지난 날 모두 보기」. */
-  recent: boolean;
+  ctx: RowContext;
+  id: string;
+  name: string;
+  /** What a screen reader calls it, when `name` is not enough. */
+  said?: string;
+  days: Day[];
+  depth: number;
+  children: ReactNode;
 }): ReactElement {
-  const cached = useQuery(api.tasks.list, recent ? { linkedDate: date } : "skip");
-  // biome-ignore lint/plugin/no-uncached-query: 「지난 날 모두 보기」 opens one per day ever written; held, a year of them would push every screen out of the cache.
-  const past = useUncachedQuery(api.tasks.list, recent ? "skip" : { linkedDate: date });
-  const tasks = recent ? cached : past;
-  const done = tasks?.filter((t) => isClosed(t.status)).length ?? 0;
+  const [isOpen, toggle] = useStoredOpen(`zk-note.shell.daily.${id}`, false);
+  const isMarked = !isOpen && days.some(({ _id }) => _id === ctx.activeId);
+  const hasMore = ctx.lastListed !== undefined && days.includes(ctx.lastListed);
 
   return (
     <li>
+      <button
+        type="button"
+        aria-label={isOpen ? said : `${said}, 노트 ${days.length}개${hasMore ? " 이상" : ""}`}
+        aria-expanded={isOpen}
+        aria-current={isMarked ? "true" : undefined}
+        onClick={toggle}
+        className={`w-full text-left ${ROW} ${isMarked ? ROW_SELECTED : ""}`}
+        style={{ paddingLeft: indent(depth) }}
+      >
+        <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} className="text-subtle" />
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {!isOpen && (
+          <span className={COUNT}>
+            {days.length}
+            {hasMore && "+"}
+          </span>
+        )}
+      </button>
+      {isOpen && children}
+    </li>
+  );
+}
+
+function DayRow({ day, depth, isActive }: { day: Day; depth: number; isActive: boolean }): ReactElement {
+  const tasks = useQuery(api.tasks.list, { linkedDate: day.date });
+  const done = tasks?.filter((t) => isClosed(t.status)).length ?? 0;
+  // The recent days are in no <ShortList>, and would scroll the whole sidebar.
+  const row = useShownRow(isActive && depth > 0);
+
+  return (
+    <li ref={row}>
       <Link
         to="/notes/$noteId"
-        params={{ noteId: id }}
-        aria-current={active ? "page" : undefined}
-        className={`${ROW} ${active ? ROW_SELECTED : ""}`}
+        params={{ noteId: day._id }}
+        aria-current={isActive ? "page" : undefined}
+        className={`${ROW} ${isActive ? ROW_SELECTED : ""}`}
+        style={{ paddingLeft: indent(depth) }}
       >
         <Icon name="calendar" className="text-subtle" />
-        <span className="min-w-0 flex-1 truncate">{dayLabel(date, "short")}</span>
+        <span className="min-w-0 flex-1 truncate">{dayLabel(day.date, "short")}</span>
         {tasks !== undefined && tasks.length > 0 && (
           <SaidAs
             className={COUNT}

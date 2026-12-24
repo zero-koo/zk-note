@@ -39,7 +39,7 @@ test("데일리 노트의 제목은 날짜와 요일로 보이고, 저장된 이
   await openNewNote(page);
   await body(page).click();
   await page.keyboard.type(`[[${date}`);
-  await page.getByRole("option", { name: date }).click();
+  await page.getByRole("option", { name: date, exact: true }).click();
   await expect(body(page).locator(".wiki-link")).toHaveText(date);
   await saved(page);
 
