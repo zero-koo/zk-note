@@ -46,7 +46,7 @@ import {
   docTaskIds,
   parseDoc,
   searchText,
-  withPlainChecks,
+  withDropped,
 } from "./noteDoc";
 
 /** `findOwned` for a 노트, answering `null` for one in the 휴지통 too. */
@@ -225,17 +225,22 @@ export const saveBody = ownerMutation({
     doc: v.string(),
     saveKey: v.string(),
   },
-  handler: async (ctx, { noteId, ...save }) => await saveOver(ctx, await getOwned(ctx, "notes", noteId), save),
+  handler: async (ctx, { noteId, ...save }) =>
+    await saveOver(ctx, await getOwned(ctx, "notes", noteId), { ...save, writer: "app" }),
 });
 
-/** `saveBody` on a 노트 already read. An agent's changes are saved by it too (ADR-0030). */
+/**
+ * `saveBody` on a 노트 already read. An agent's changes are saved by it too
+ * (ADR-0030). An app may be from before something in the body and have dropped
+ * it (`withDropped`). An agent's `doc` is made here, of the body itself.
+ */
 export async function saveOver(
   ctx: OwnerMutationCtx,
   note: Doc<"notes">,
-  { baseVersion, doc: sent, saveKey }: { baseVersion: number; doc: string; saveKey: string },
+  { baseVersion, doc: sent, saveKey, writer }: { baseVersion: number; doc: string; saveKey: string; writer: "app" | "agent" },
 ): Promise<{ status: "saved"; version: number } | { status: "conflict"; version: number; copyId: Id<"notes"> }> {
   const body = await bodyOf(ctx, note._id);
-  const doc = JSON.stringify(withPlainChecks(parseDoc(sent), parseDoc(body.doc)));
+  const doc = writer === "app" ? JSON.stringify(withDropped(parseDoc(sent), parseDoc(body.doc))) : sent;
   const current = body.version;
   if (baseVersion === current && note.deletedAt === undefined) {
     return { status: "saved", version: await writeBody(ctx, note._id, body, doc, saveKey) };
@@ -269,7 +274,7 @@ export const applyBody = ownerMutation({
         const copyId = await saveConflictCopy(ctx, { title, tags: [], doc, saveKey });
         return { status: "copied", copyId, isNoteGone: true };
       }
-      const saved = await saveOver(ctx, note, { baseVersion, doc, saveKey });
+      const saved = await saveOver(ctx, note, { baseVersion, doc, saveKey, writer: "app" });
       if (saved.status === "saved") return saved;
       return { status: "copied", copyId: saved.copyId, isNoteGone: note.deletedAt !== undefined };
     }),

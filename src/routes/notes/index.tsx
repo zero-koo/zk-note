@@ -1,9 +1,11 @@
 /**
- * `/notes`, the 노트 tab's screen: the folder tree on a page of its own, for
- * the narrow layout where the sidebar is a drawer (issue #47).
+ * `/notes`, the 노트 tab's screen: what the sidebar has of 노트, for the narrow
+ * layout, which has no sidebar (zk-note#30).
  */
 import type { ReactElement } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { useIsMobile } from "~/components/layout/use-mobile";
+import { DailyNotes } from "~/components/sidebar/DailyNotes";
 import { Sidebar } from "~/components/sidebar/Sidebar";
 
 export const Route = createFileRoute("/notes/")({
@@ -11,8 +13,10 @@ export const Route = createFileRoute("/notes/")({
 });
 
 function NotesIndexPage(): ReactElement {
+  const isMobile = useIsMobile();
   return (
-    <main className="mx-auto max-w-[720px] p-8 text-[14px] leading-normal mobile:px-[12px] mobile:pt-[12px]">
+    <main className="mx-auto max-w-[720px] p-8 text-[14px] leading-normal mobile:px-[4px] mobile:pt-[4px] mobile:pb-[24px]">
+      {isMobile && <DailyNotes />}
       <Sidebar />
     </main>
   );

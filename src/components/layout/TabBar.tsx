@@ -1,7 +1,7 @@
 /**
- * The mobile shell's bottom tabs (issue #47, DESIGN.md 「Layout › 반응형」):
- * 오늘 · 노트 · 태스크 · 검색. The home indicator's safe area sits under the
- * 60px row, not inside it.
+ * The bottom tabs of a narrow screen, for the screens opened every day
+ * (zk-note#30, DESIGN.md 「모바일 하단 탭」): 오늘 · 노트 · 태스크 · 캘린더 · 프로젝트.
+ * The home indicator's safe area sits under the 60px row, not inside it.
  */
 import type { ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
@@ -14,6 +14,8 @@ const TABS = [
   { to: "/daily", icon: "home", label: "오늘" },
   { to: "/notes", icon: "folder", label: "노트" },
   { to: "/tasks", icon: "checks", label: "태스크" },
+  { to: "/calendar", icon: "calendar", label: "캘린더" },
+  { to: "/projects", icon: "layers", label: "프로젝트" },
 ] as const;
 
 type TabPath = (typeof TABS)[number]["to"];
@@ -27,24 +29,27 @@ const TAB_OF: Partial<Record<Screen["kind"], TabPath>> = {
   tasks: "/tasks",
   trash: "/tasks",
   task: "/tasks",
-  projects: "/tasks",
-  project: "/tasks",
+  calendar: "/calendar",
+  projects: "/projects",
+  project: "/projects",
 };
 
 const TAB_CLASS = `flex flex-col items-center justify-center gap-[2px] text-[11px] font-medium ${FOCUS_RING}`;
 
-export function TabBar({ screen, onSearch }: { screen: Screen; onSearch: () => void }): ReactElement {
+export function TabBar({ screen }: { screen: Screen }): ReactElement {
   const current = useOnToday() ? "/daily" : TAB_OF[screen.kind];
 
   return (
     <nav
       aria-label="하단 탭"
-      className="box-content grid h-(--tabbar-height) shrink-0 grid-cols-4 border-t bg-sidebar pb-[env(safe-area-inset-bottom)]"
+      className="box-content grid h-(--tabbar-height) shrink-0 grid-cols-5 border-t bg-sidebar pb-[env(safe-area-inset-bottom)]"
     >
       {TABS.map(({ to, icon, label }) => (
         <Link
           key={to}
           to={to}
+          // Or the router marks 노트 for every screen under /notes, today's 데일리 노트 too.
+          activeOptions={{ exact: true }}
           aria-current={current === to ? "page" : undefined}
           className={`${TAB_CLASS} ${current === to ? "font-semibold text-accent-fg" : "text-subtle"}`}
         >
@@ -52,10 +57,6 @@ export function TabBar({ screen, onSearch }: { screen: Screen; onSearch: () => v
           {label}
         </Link>
       ))}
-      <button type="button" onClick={onSearch} className={`${TAB_CLASS} text-subtle`}>
-        <Icon name="search" size={20} />
-        검색
-      </button>
     </nav>
   );
 }

@@ -157,6 +157,8 @@ test("처음 여는 사이드바와 대화는 자리를 보이다가 튀지 않�
   await signIn(page, user);
   await allowChat(page);
   for (let day = 1; day <= 6; day++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
+  // As many as the sidebar keeps room for.
+  for (const name of ["이사", "여행", "결제 이전"]) await ask(page, "mutation", "projects:create", { name });
   await chatLink(page).click();
   await say(page, "배포해 줘");
   const chat = new URL(page.url()).pathname;

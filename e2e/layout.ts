@@ -3,7 +3,7 @@
 import { expect, type Page } from "@playwright/test";
 
 /** 갤럭시 Z Fold8 and iPad 11" at each way they are held, a phone, and an iPad window at its narrowest. In CSS px. */
-const SCREEN_SIZES = [
+export const SCREEN_SIZES = [
   [360, 780],
   [390, 844],
   [844, 390],

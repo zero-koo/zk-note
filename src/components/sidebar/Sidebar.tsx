@@ -99,7 +99,7 @@ export function Sidebar(): ReactElement {
   useEffect(() => {
     if (toFocus === null) return;
     setToFocus(null);
-    // The picker took the focus with it, to the page or the drawer around the list, unless the 사용자 has gone elsewhere since.
+    // The picker took the focus with it, to the page, unless the 사용자 has gone elsewhere since.
     if (!document.activeElement?.contains(listRef.current)) return;
     listRef.current?.querySelector<HTMLElement>(`[data-row="${rowKey(toFocus)}"]`)?.focus();
   }, [toFocus]);
@@ -614,11 +614,8 @@ function MovePicker({
           byKey.current = false;
         }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            // The drawer the list is in on a narrow screen would close too.
-            e.stopPropagation();
-            ctx.onCancelMove(item);
-          } else if (e.key !== "Enter") byKey.current = true;
+          if (e.key === "Escape") ctx.onCancelMove(item);
+          else if (e.key !== "Enter") byKey.current = true;
           else if (isWaiting) {
             e.preventDefault();
             move(chosen);

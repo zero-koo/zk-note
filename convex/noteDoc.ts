@@ -12,6 +12,15 @@ export interface DocNode {
   attrs?: Record<string, unknown>;
   marks?: { type: string; attrs?: Record<string, unknown> }[];
   content?: DocNode[];
+  /**
+   * The names of the color and 음영 of this piece of text (ADR-0034). Beside
+   * the marks, not one of them: an app from before empties a 노트 holding a
+   * mark it does not know, and reads past a key.
+   */
+  color?: string;
+  highlight?: string;
+  /** On a body's first block: the app that wrote it knows of colors, so one that is not there was taken off. */
+  knowsTones?: true;
 }
 
 /** What a new 노트 starts with: the document TipTap makes for an empty editor. */
@@ -121,6 +130,65 @@ export function withPlainChecks(next: DocNode, last: DocNode): DocNode {
     return { ...node, attrs: { checked, ...node.attrs }, ...inner };
   };
   return put(next);
+}
+
+/** `blocks`, a whole body or 상세, as an app that knows of colors writes them (ADR-0034). */
+export const knowingTones = (blocks: DocNode[]): DocNode[] =>
+  blocks.map((block, i) => (i === 0 ? { ...block, knowsTones: true } : block));
+
+/**
+ * `next`, with the colors and 음영 of `last` an app from before them dropped
+ * put back (ADR-0034). Lines are told apart by what they say, those that say
+ * the same by their order: one whose text that app changed has none.
+ */
+export function withTones(next: DocNode, last: DocNode): DocNode {
+  if (next.content?.[0]?.knowsTones) return next;
+  // Not of the block, which that app may have made a heading.
+  const saysOf = (node: DocNode) => node.content!.map(lineKey).join("");
+  const linesOf = new Map<string, DocNode[]>();
+  let hasTones = false;
+  const collect = (node: DocNode) => {
+    if (!isLine(node)) return node.content?.forEach(collect);
+    hasTones ||= node.content!.some(({ color, highlight }) => color !== undefined || highlight !== undefined);
+    linesOf.set(saysOf(node), [...(linesOf.get(saysOf(node)) ?? []), node]);
+  };
+  collect(last);
+  if (!hasTones) return next;
+  const put = (node: DocNode): DocNode => {
+    if (!isLine(node)) return node.content ? { ...node, content: node.content.map(put) } : node;
+    const line = linesOf.get(saysOf(node))?.shift();
+    return line ? { ...node, content: toned(node.content!, line.content!) } : node;
+  };
+  return put(next);
+}
+
+/** What an app from before 단순 체크박스 or colors dropped of `last` when it wrote `next`, put back. */
+export const withDropped = (next: DocNode, last: DocNode): DocNode => withTones(withPlainChecks(next, last), last);
+
+/** A block of text that can have colors. */
+const isLine = (node: DocNode) => node.type !== "codeBlock" && node.content?.some(isInline) === true;
+
+/** `inline` in the colors of `like`, which says the same but may be cut into other pieces. */
+function toned(inline: DocNode[], like: DocNode[]): DocNode[] {
+  const pieces = like.flatMap((node) => Array<DocNode>(node.text?.length ?? 1).fill(node));
+  let at = 0;
+  return inline.flatMap((node) => {
+    const length = node.text?.length ?? 1;
+    const under = pieces.slice(at, at + length);
+    at += length;
+    const parts: DocNode[] = [];
+    for (let start = 0, stop = 0; start < length; start = stop) {
+      while (stop < length && under[stop] === under[start]) stop++;
+      const { color, highlight } = under[start];
+      parts.push({
+        ...node,
+        ...(node.text === undefined ? {} : { text: node.text.slice(start, stop) }),
+        ...(color === undefined ? {} : { color }),
+        ...(highlight === undefined ? {} : { highlight }),
+      });
+    }
+    return parts;
+  });
 }
 
 /** What a line says, the same after a 노트 it links to is renamed. */

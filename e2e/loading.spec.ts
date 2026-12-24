@@ -31,6 +31,7 @@ async function fill(page: Page) {
   for (let day = 1; day <= 6; day++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
   const today = await page.evaluate(() => new Date().toLocaleDateString("sv"));
   const projectId = await create("projects", { name: "결제 이전" });
+  // With that one, as many as the sidebar keeps room for.
   for (const name of ["이사", "여행"]) await create("projects", { name });
   const note = await create("notes", { title: "회의록" });
   const taskId = await create("tasks", {

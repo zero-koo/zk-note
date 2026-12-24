@@ -70,7 +70,12 @@ export async function editAsAgent(
   }
   const doc = JSON.stringify(await change(parseDoc(body.doc)));
   const last = await editMaking(ctx, note, version);
-  const saved = await saveOver(ctx, note, { baseVersion: version, doc, saveKey: `agent-${note._id}-${version}` });
+  const saved = await saveOver(ctx, note, {
+    baseVersion: version,
+    doc,
+    saveKey: `agent-${note._id}-${version}`,
+    writer: "agent",
+  });
   if (saved.status !== "saved") throw new Error("The note changed while it was being saved");
   await ctx.db.insert("agentEdits", {
     userId: ctx.owner._id,

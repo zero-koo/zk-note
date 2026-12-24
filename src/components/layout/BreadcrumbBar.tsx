@@ -13,6 +13,7 @@ import { dayTitle } from "~/components/sidebar/day-label";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useNewIds } from "../drafts/new-ids";
 import { useQuery } from "~/lib/query-cache";
+import { AccountMenu } from "./AccountMenu";
 import { Icon } from "./icons";
 import { showsNote, type Screen } from "./screen";
 import { FOCUS_RING, ICON_BUTTON } from "./ui";
@@ -113,28 +114,23 @@ export function BreadcrumbBar({
 }
 
 /**
- * The same line on a narrow screen: the menu that opens the sidebar drawer,
- * the screen's own name with the save state under it, and a search icon. The
- * right panel toggle has no room here.
+ * The same line on a narrow screen: the screen's own name with the save state
+ * under it, the search and the account. The bottom tabs lead to the other
+ * screens.
  */
 export function MobileBreadcrumbBar({
   screen,
-  onOpenMenu,
   onSearch,
   saveStateRef,
 }: {
   screen: Screen;
-  onOpenMenu: () => void;
   onSearch: () => void;
   saveStateRef: Ref<HTMLElement>;
 }): ReactElement {
   const crumbs = useCrumbs(screen);
 
   return (
-    <header className="flex min-h-[48px] shrink-0 items-center gap-[4px] border-b py-[4px] pr-[8px] pl-[4px]">
-      <button type="button" aria-label="메뉴" onClick={onOpenMenu} className={cn(ICON_BUTTON, "size-[36px]")}>
-        <Icon name="menu" />
-      </button>
+    <header className="flex min-h-[48px] shrink-0 items-center gap-[8px] border-b py-[4px] pr-[8px] pl-[20px]">
       <div className="flex min-w-0 flex-1 flex-col leading-[1.4]">
         <div className="flex min-w-0 items-center gap-[4px]">
           {crumbs.icon}
@@ -148,8 +144,9 @@ export function MobileBreadcrumbBar({
         />
       </div>
       <button type="button" aria-label="검색 열기" onClick={onSearch} className={cn(ICON_BUTTON, "size-[36px]")}>
-        <Icon name="search" />
+        <Icon name="search" size={20} />
       </button>
+      <AccountMenu />
     </header>
   );
 }

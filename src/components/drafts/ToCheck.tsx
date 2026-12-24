@@ -1,7 +1,8 @@
 /**
  * 「확인할 것」: edits the server did not take as they were, kept until the 사용자
- * says what becomes of each (ADR-0026). One row of the sidebar opens the list;
- * where the sidebar is not on screen, a line across the top does.
+ * says what becomes of each (ADR-0026). One row of the sidebar opens the list,
+ * or of the account menu on a narrow screen. While a wide screen has its sidebar
+ * collapsed, a line across the top does.
  */
 
 import { useState, type ReactElement, type ReactNode } from "react";
@@ -23,11 +24,11 @@ import { STATUS_LABEL } from "../tasks/labels";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import { useDrafts, useOutbox } from "./DraftsProvider";
 
-export function ToCheckRow(): ReactElement {
+export function ToCheckRow({ className }: { className?: string }): ReactElement {
   return (
     <ToCheck>
       {(count, open) => (
-        <div className="px-[8px] pb-[8px]">
+        <div className={className}>
           <button type="button" onClick={open} className={`w-full text-left ${ROW}`}>
             <Icon name="info" className="text-subtle" />
             <span className="min-w-0 flex-1 truncate">확인할 것</span>

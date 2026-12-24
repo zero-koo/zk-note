@@ -13,16 +13,14 @@ import { isLocalId } from "~/lib/drafts/names";
 import { plainToTask } from "~/lib/editor/plain-checkbox";
 import { checkboxAt, setCheckboxStatus, type CheckboxMenuTarget } from "~/lib/editor/task-status";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../ui/dropdown-menu";
+import { IS_APPLE } from "~/lib/keyboard";
 import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { StatusRadioItems } from "../tasks/StatusMenu";
 import { useToPlain } from "./use-to-plain";
 
-const SHORTCUT =
-  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
-    ? "⌘⇧↵"
-    : "Ctrl+Shift+Enter";
+const SHORTCUT = IS_APPLE ? "⌘⇧↵" : "Ctrl+Shift+Enter";
 
 export function CheckboxStatusMenu({
   editor,

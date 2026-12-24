@@ -173,7 +173,12 @@ export const create_note = agentMutation({
     if (lines.length > 0) {
       const doc = appendLines(parseDoc(EMPTY_DOC), await newBlocks(ctx, lines));
       const note = await getOwned(ctx, "notes", noteId);
-      const saved = await saveOver(ctx, note, { baseVersion: FIRST_VERSION, doc: JSON.stringify(doc), saveKey });
+      const saved = await saveOver(ctx, note, {
+        baseVersion: FIRST_VERSION,
+        doc: JSON.stringify(doc),
+        saveKey,
+        writer: "agent",
+      });
       if (saved.status !== "saved") throw new Error("The note changed while it was being made");
     }
     return { note: noteId, title, version, alreadyApplied: false };
@@ -400,7 +405,7 @@ async function describeInline(
   const href = node.marks?.find((mark) => mark.type === "link")?.attrs?.href;
   return {
     text,
-    isFormatted: node.marks?.some((mark) => mark.type !== "link"),
+    isFormatted: node.marks?.some((mark) => mark.type !== "link") || node.color !== undefined || node.highlight !== undefined,
     ...(typeof href === "string" ? { link: { text, url: href } } : {}),
   };
 }

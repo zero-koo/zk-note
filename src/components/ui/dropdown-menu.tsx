@@ -4,9 +4,11 @@ import { cn } from "cn";
 import { Icon } from "~/components/layout/icons";
 import { FOCUS_RING } from "~/components/layout/ui";
 import { focusHighlighted, useFocusOnOpen } from "./menu-focus";
+import { useBackClosesPopup } from "./use-back-closes";
 
-function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" onItemHighlighted={focusHighlighted} {...props} />;
+function DropdownMenu(props: MenuPrimitive.Root.Props) {
+  const back = useBackClosesPopup(props);
+  return <MenuPrimitive.Root data-slot="dropdown-menu" onItemHighlighted={focusHighlighted} {...props} {...back} />;
 }
 
 function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {

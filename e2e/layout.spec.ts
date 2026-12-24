@@ -8,6 +8,7 @@ import { untilLoaded } from "./layout-shift";
 import { expectNoFaults } from "./layout";
 import { ask, body, openNewNote, write } from "./notes";
 import { loginButton, signIn } from "./sign-in";
+import { accountButton, accountMenu, tabs, toNotes } from "./tabs";
 
 test.use({ hasTouch: true, isMobile: true });
 
@@ -89,6 +90,7 @@ test("화면이 어느 폭에서도 옆으로 넘치지 않고, 손가락으로 
   const { note, task, project } = await fill(page);
   const screens = [
     [note, page.getByRole("columnheader", { name: "비고" })],
+    ["/notes", page.getByRole("main").getByRole("link", { name: LONG })],
     ["/tasks", page.getByRole("checkbox", { name: LONG, exact: true })],
     [task, page.getByRole("list", { name: "완료 조건" }).getByText("짧은 조건")],
     [project, page.getByRole("checkbox", { name: LONG, exact: true })],
@@ -105,7 +107,7 @@ test("화면이 어느 폭에서도 옆으로 넘치지 않고, 손가락으로 
   }
 });
 
-test("서랍과 시트와 메뉴도 어느 폭에서나 화면 안에 있고 44px 이상이다", async ({ page, user }) => {
+test("시트와 메뉴도 어느 폭에서나 화면 안에 있고 44px 이상이다", async ({ page, user }) => {
   await signIn(page, user);
   const { note, today } = await fill(page);
   const phone = [
@@ -122,20 +124,21 @@ test("서랍과 시트와 메뉴도 어느 폭에서나 화면 안에 있고 44p
   await page.goto(note);
   for (const [width, height] of phone) {
     await page.setViewportSize({ width, height });
-    await page.getByRole("button", { name: "메뉴", exact: true }).tap();
-    await expect(page.getByRole("dialog", { name: "사이드바" })).toBeVisible();
-    await expectNoFaults(page, "서랍", [[width, height]]);
+    await accountButton(page).tap();
+    await expect(accountMenu(page)).toBeVisible();
+    await expectNoFaults(page, "계정 메뉴", [[width, height]]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await toNotes(page);
     await page.getByRole("button", { name: "업무 메뉴" }).tap();
     await expect(page.getByRole("menuitem", { name: "이름 변경" })).toBeVisible();
     await expectNoFaults(page, "폴더 메뉴", [[width, height]]);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
   }
   for (const [width, height] of any) {
     await page.setViewportSize({ width, height });
-    await page.getByRole("button", { name: "검색 열기" }).first().tap();
+    await page.getByRole("button", { name: "검색 열기" }).tap();
     await expect(page.getByRole("option").first()).toBeVisible();
     await expectNoFaults(page, "검색", [[width, height]]);
     await page.keyboard.press("Escape");
@@ -160,12 +163,19 @@ test("확인할 것도 어느 폭에서나 화면 안에 있고 44px 이상이�
   await page.reload();
   const open = page.getByRole("button", { name: /^확인할 것/ });
   await expect(open).toBeVisible();
-  await expectNoFaults(page, "확인할 것 줄");
   await page.setViewportSize({ width: 360, height: 780 });
+  const account = page.getByRole("button", { name: "계정 메뉴, 확인할 것 1개" });
+  await expect(account.getByTestId("to-check-dot")).toBeVisible();
+  await account.tap();
+  await expectNoFaults(page, "확인할 것 줄", [[360, 780]]);
+  await open.tap();
+  await expect(page.getByRole("list", { name: "확인할 것" })).toBeVisible();
+  await expectNoFaults(page, "확인할 것", [[360, 780]]);
+  // Unfolding closes what the account menu opened; the sidebar opens it there.
+  await page.setViewportSize({ width: 844, height: 390 });
   await open.tap();
   await expect(page.getByRole("list", { name: "확인할 것" })).toBeVisible();
   await expectNoFaults(page, "확인할 것", [
-    [360, 780],
     [844, 390],
     [1194, 834],
   ]);
@@ -238,7 +248,7 @@ const showsCaret = (page: Page) =>
 test("쓰는 중에 돌리거나 펼치거나 키보드가 올라와도 쓰던 자리에서 이어진다", async ({ page, user }) => {
   await signIn(page, user);
   await page.setViewportSize({ width: 416, height: 657 });
-  await page.getByRole("button", { name: "메뉴", exact: true }).tap();
+  await toNotes(page);
   await openNewNote(page);
   await body(page).tap();
   for (let i = 1; i <= 25; i++) await page.keyboard.type(`문단 ${i}\n`);
@@ -253,7 +263,7 @@ test("쓰는 중에 돌리거나 펼치거나 키보드가 올라와도 쓰던 �
     [476, 400],
   ]) {
     await page.setViewportSize({ width, height });
-    await expect(page.getByRole("navigation", { name: "하단 탭" })).toHaveCount(width <= 760 ? 1 : 0);
+    await expect(tabs(page)).toHaveCount(width <= 760 ? 1 : 0);
     await expect(body(page)).toBeFocused();
     typed.push(` ${width}x${height}`);
     await page.keyboard.type(typed.at(-1)!);
@@ -261,7 +271,7 @@ test("쓰는 중에 돌리거나 펼치거나 키보드가 올라와도 쓰던 �
     await expect.poll(() => showsCaret(page), `${width}x${height}`).toBe(true);
   }
   // What sits at the foot stays above the keyboard: Android makes the page shorter for it.
-  await expect(page.getByRole("navigation", { name: "하단 탭" })).toBeInViewport({ ratio: 1 });
+  await expect(tabs(page)).toBeInViewport({ ratio: 1 });
 
   await write(page, "\n앞에 글이 조금 있는 줄 [[");
   const list = page.getByRole("listbox", { name: "링크할 노트" });
@@ -326,12 +336,11 @@ test("누를 것이 노치와 홈 표시줄 밑에 들어가지 않는다", asyn
   };
 
   await page.setViewportSize({ width: 744, height: 390 });
-  await expect(page.getByRole("navigation", { name: "하단 탭" })).toBeVisible();
+  await expect(tabs(page)).toBeVisible();
   await expect.poll(() => hidden("header button, nav[aria-label='하단 탭'] > *")).toEqual([]);
-  await page.getByRole("button", { name: "메뉴", exact: true }).tap();
-  await expect
-    .poll(() => hidden("[data-slot=sheet-content] nav[aria-label='주요 화면'] a, [data-testid=account-row]"))
-    .toEqual([]);
+  await accountButton(page).tap();
+  await page.getByRole("button", { name: "로그아웃" }).scrollIntoViewIfNeeded();
+  await expect.poll(() => hidden("[data-slot=drawer-content] button")).toEqual([]);
   await page.keyboard.press("Escape");
 
   await page.setViewportSize({ width: 844, height: 390 });

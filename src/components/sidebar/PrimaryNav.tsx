@@ -16,8 +16,6 @@ import { SidebarProjects } from "./SidebarProjects";
 
 export function PrimaryNav(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});
-  const mayChat = useQuery(api.chats.isAllowed, {});
-  const { isOffline } = useConnection();
   const onToday = useOnToday();
   const remaining = tasks && countTasks(tasks).remaining;
   const hasMore = tasks !== undefined && cutShort(tasks).open;
@@ -38,14 +36,22 @@ export function PrimaryNav(): ReactElement {
         <Icon name="calendar" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">캘린더</span>
       </Link>
-      {/* Its place is kept until the answer, or the sections below would jump down for who may chat. */}
-      {mayChat === undefined && !isOffline && <div className="h-[28px] pointer-coarse:h-[44px]" />}
-      {mayChat === true && (
-        <Link to="/chat" className={ROW} activeProps={{ className: ROW_SELECTED }}>
-          <Icon name="messageCircle" className="text-subtle" />
-          <span className="min-w-0 flex-1 truncate">대화</span>
-        </Link>
-      )}
+      <ChatLink />
     </nav>
+  );
+}
+
+/** Nothing for who may not have any 대화. */
+export function ChatLink(): ReactElement | null {
+  const mayChat = useQuery(api.chats.isAllowed, {});
+  const { isOffline } = useConnection();
+  // Its place is kept until the answer, or what is below would jump down for who may chat.
+  if (mayChat === undefined && !isOffline) return <div className="h-[28px] pointer-coarse:h-[44px]" />;
+  if (mayChat !== true) return null;
+  return (
+    <Link to="/chat" className={ROW} activeProps={{ className: ROW_SELECTED }}>
+      <Icon name="messageCircle" className="text-subtle" />
+      <span className="min-w-0 flex-1 truncate">대화</span>
+    </Link>
   );
 }
