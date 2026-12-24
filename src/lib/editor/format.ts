@@ -22,6 +22,8 @@ export interface Formats {
   isCode: boolean;
   /** The name all of it shares, or null. */
   tones: Record<Tone, string | null>;
+  /** All of it is in a link. */
+  isLinked: boolean;
   /** The address of the first link in it, or null. */
   href: string | null;
 }
@@ -71,6 +73,7 @@ export function formatsOf(state: EditorState): Formats | null {
     on: new Set(FORMATS.filter(isOn)),
     isCode,
     tones: { color: nameOf("color"), highlight: nameOf("highlight") },
+    isLinked: !isCode && links.length === text.length,
     href: links.length > 0 ? String(links[0].attrs.href ?? "") : null,
   };
 }

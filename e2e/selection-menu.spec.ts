@@ -28,7 +28,7 @@ async function expectRoomToPress(page: Page): Promise<void> {
   for (const [width, height] of SCREEN_SIZES) {
     await page.setViewportSize({ width, height });
     await expect(bar).toBeInViewport({ ratio: 1 });
-    const sizes = await bar.locator("button, input").evaluateAll((all) =>
+    const sizes = await bar.locator("button:visible, input").evaluateAll((all) =>
       all.map((el) => {
         const { width, height } = el.getBoundingClientRect();
         return Math.min(width, height);
@@ -152,6 +152,17 @@ test("마우스로 고르는 동안과 한글을 조합하는 동안에는 뜨�
   await ime.send("Input.insertText", { text: "한" });
   await expect(body(page)).toHaveText("오늘 한");
   await expect(menu(page)).toHaveCount(0);
+});
+
+test("고른 글을 끌어 옮긴 뒤에도 뜬다", async ({ page }) => {
+  await page.keyboard.type("오늘 회의");
+  // What a drag leaves behind: a press with no release. The headless browser starts none itself.
+  await body(page).evaluate((el) => {
+    el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    el.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+  });
+  await pickBack(page, 2);
+  await expect(menu(page)).toBeVisible();
 });
 
 test("키보드만으로 메뉴에 들어가 고르고 돌아온다", async ({ page }) => {
@@ -322,5 +333,29 @@ test.describe("휴대폰", () => {
     await expectRoomToPress(page);
     await button(page, "링크").tap();
     await expectRoomToPress(page);
+  });
+
+  test("화면 키보드가 페이지를 덮으면 그 위에 있고, 고른 글을 가리지 않는다", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.keyboard.type("줄\n".repeat(30) + "고를 글");
+    // As on an iPhone, where the page stays as tall as it was.
+    const KEYBOARD_TOP = 480;
+    await page.evaluate((top) => {
+      Object.defineProperty(visualViewport!, "height", { configurable: true, get: () => top });
+      visualViewport!.dispatchEvent(new Event("resize"));
+    }, KEYBOARD_TOP);
+    await pickBack(page, 1);
+    const bar = page.locator('[data-slot="selection-bar"]');
+    const gaps = async () => {
+      const { y, height } = (await bar.boundingBox())!;
+      const text = (await body(page).getByText("고를 글").boundingBox())!;
+      return { toKeyboard: KEYBOARD_TOP - (y + height), toText: y - (text.y + text.height) };
+    };
+    await expect.poll(async () => (await gaps()).toText).toBeGreaterThan(0);
+    expect((await gaps()).toKeyboard).toBe(8);
+    await button(page, "글자 색").tap();
+    await expect(swatch(page, "글자 색", "빨강")).toBeVisible();
+    await expect.poll(async () => (await gaps()).toText).toBeGreaterThan(0);
+    expect((await gaps()).toKeyboard).toBe(8);
   });
 });

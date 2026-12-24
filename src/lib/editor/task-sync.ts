@@ -60,9 +60,15 @@ export type KnownTask = {
   detail: string | null;
   /** Which save of the detail this is; absent before the first since zk-note#15. */
   detailVersion?: number;
-  /** Still the 소유자's, but nothing here changes it: in the 휴지통, or with a detail this app does not know all of. */
-  isFrozen: boolean;
+  frozen: FrozenBy | null;
 } | null;
+
+/**
+ * Why nothing here changes a 태스크 that is still the 소유자's: it is in the
+ * 휴지통 (ADR-0017), or a newer app wrote its detail with what this one does
+ * not know (ADR-0034).
+ */
+export type FrozenBy = "deleted" | "unknown";
 
 /** A 태스크's title, done-ness and detail, as one side holds them. */
 export interface TaskFace {
@@ -205,8 +211,10 @@ export function planTaskSync(
     }
 
     // A frozen 태스크 is always seen as for the first time, so the first
-    // plan after it is restored has no edit from before to send.
-    const last = task.isFrozen ? undefined : agreed.get(task.id);
+    // plan after it is restored has no edit from before to send. What was
+    // written before a newer app's detail came is sent once more: the
+    // backend keeps it as a 충돌 사본.
+    const last = task.frozen === "deleted" ? undefined : agreed.get(task.id);
     const server: TaskFace = {
       title: task.title,
       done: isClosed(task.status),
@@ -219,7 +227,7 @@ export function planTaskSync(
       // the line was written before details were the 태스크's, and is kept.
       if (task.detail === null) {
         shown.detail = first.detail;
-        if (first.detail !== "" && !task.isFrozen) {
+        if (first.detail !== "" && !task.frozen) {
           steps.push({ kind: "setDetail", taskId: task.id, detail: first.detail });
         }
       }
@@ -254,7 +262,7 @@ export function planTaskSync(
       if (c.detail !== shown.detail) steps.push({ kind: "redetail", pos: c.pos, detail: shown.detail });
       if (!c.filled) steps.push({ kind: "fill", pos: c.pos });
     }
-    if (task.isFrozen) nextAgreed.delete(task.id);
+    if (task.frozen) nextAgreed.delete(task.id);
     else nextAgreed.set(task.id, { server, doc: shown, status });
   }
   return { steps, agreed: nextAgreed };

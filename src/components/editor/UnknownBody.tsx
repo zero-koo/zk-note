@@ -14,6 +14,7 @@ import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { fromStored } from "~/lib/editor/tones";
 import { isKnown, knownPart } from "~/lib/editor/unknown";
+import { TrashedNotice } from "~/components/notes/TrashedNotice";
 import { noteName } from "~/components/notes/note-name";
 import { AttachmentView } from "./AttachmentView";
 import { EditorBody, useIsFilled } from "./EditorBody";
@@ -23,8 +24,8 @@ import { useTaskSync } from "./use-task-sync";
 let schema: Schema | undefined;
 const noteSchema = () => (schema ??= getSchema(noteExtensions()));
 
-/** Whether this app can open `doc` for editing without losing any of it. */
-export const canEdit = (doc: DocNode): boolean => isKnown(noteSchema(), doc);
+/** The first of `docs` this app cannot open for editing without losing some of it. */
+export const firstUnknown = (docs: DocNode[]): DocNode | undefined => docs.find((doc) => !isKnown(noteSchema(), doc));
 
 export function UnknownBody({
   doc,
@@ -69,9 +70,21 @@ export function UnknownBody({
   );
 }
 
-export function UnknownNote({ note, doc }: { note: Doc<"notes">; doc: DocNode }): ReactElement {
+export function UnknownNote({
+  note,
+  doc,
+  isOld,
+}: {
+  note: Doc<"notes">;
+  doc: DocNode;
+  /** `note` is what the device kept. */
+  isOld: boolean;
+}): ReactElement {
   return (
     <article>
+      {note.deletedAt !== undefined && (
+        <TrashedNotice noteId={note._id} isDailyNote={note.isDailyNote} deletedAt={note.deletedAt} isOld={isOld} />
+      )}
       <header className="mb-[28px]">
         <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">
           {noteName(note.title, note.isDailyNote)}

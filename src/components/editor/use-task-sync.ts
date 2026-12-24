@@ -22,7 +22,7 @@ import type { FunctionReturnType } from "convex/server";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { api } from "../../../convex/_generated/api";
-import { detailCodec } from "~/lib/editor/task-detail";
+import { detailCodec, unsentOver, type DetailCodec } from "~/lib/editor/task-detail";
 import { useConnection } from "~/lib/connection";
 import { useUnsentDetails } from "../drafts/DraftsProvider";
 import { useTaskEdits, type ShownTask } from "../drafts/use-task-edits";
@@ -39,6 +39,7 @@ import {
   side,
   taskIds,
   type Agreed,
+  type FrozenBy,
   type Side,
   type KnownTask,
   type TaskSyncStep,
@@ -97,7 +98,7 @@ export function useTaskSync(
             // Read and written back, so it compares with what a 노트 holds.
             detail: task.detail === undefined || !codec ? null : codec.write(codec.read(task.detail)),
             detailVersion: task.detailVersion,
-            isFrozen: task.deleted || (task.detail !== undefined && codec?.knows(task.detail) === false),
+            frozen: codec && frozenBy(codec, task),
           },
         ]),
       ),
@@ -125,8 +126,8 @@ export function useTaskSync(
     for (const [id, task] of known) {
       const unsent = task && unsentDetail(task.id);
       if (unsent) {
-        const detail = codec.write(codec.read(unsent.doc));
-        current.set(id, { ...task, detail, isFrozen: task.isFrozen || !codec.knows(unsent.doc) });
+        const detail = codec.write(codec.read(unsentOver(unsent.doc, task.detail ?? "")));
+        current.set(id, { ...task, detail, frozen: task.frozen ?? frozenBy(codec, { detail: unsent.doc }) });
       }
       if (task && isLive) lent.current.delete(id);
     }
@@ -134,7 +135,7 @@ export function useTaskSync(
     // answer, so each goes by what this 노트 last saw of it.
     if (closing) {
       for (const [id, { server, status }] of agreed.current) {
-        if (!known.has(id)) current.set(id, { id: id as Id<"tasks">, ...server, status, isFrozen: false });
+        if (!known.has(id)) current.set(id, { id: id as Id<"tasks">, ...server, status, frozen: null });
       }
     }
     const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), current, agreed.current);
@@ -210,8 +211,8 @@ export function useTaskSync(
         }
         case "setDetail": {
           // What is sent counts as seen: refused, it gives way to what the 태스크 holds.
-          const settled = agreed.current.get(step.taskId)!;
-          settled.server = { ...settled.server, detail: step.detail };
+          const settled = agreed.current.get(step.taskId);
+          if (settled) settled.server = { ...settled.server, detail: step.detail };
           taskEdits.saveDetail(shownTask(step.taskId), step.detail, runs.current.get(step.taskId)!);
           break;
         }
@@ -287,10 +288,12 @@ export function useTaskSync(
     const codec = detailCodec(editor);
     showTaskStates(editor, {
       statuses: answer.flatMap(({ taskId, task }) => (task ? [[taskId, task.status] as [string, Status]] : [])),
-      deleted: answer.flatMap(({ taskId, task }) => (task?.deleted ? [taskId] : [])),
-      unknown: answer.flatMap(({ taskId, task }) => (task?.detail && !codec.knows(task.detail) ? [taskId] : [])),
+      frozen: answer.flatMap(({ taskId, task }) => {
+        const by = task && (frozenBy(codec, task) ?? frozenBy(codec, { detail: unsentDetails.get(taskId)?.doc }));
+        return by ? [[taskId, by] as [string, FrozenBy]] : [];
+      }),
     });
-  }, [editor, answer]);
+  }, [editor, answer, unsentDetails]);
 
   // Folding is the 태스크's too (ADR-0013), settled like its other values:
   // a fold made here is not undone by an answer that predates it.
@@ -315,7 +318,7 @@ export function useTaskSync(
       const task = known.get(taskId);
       // A frozen 태스크 is sent nothing (ADR-0017); the fold stays on this screen.
       // So does one made before the server accepted the session: a fold is not worth an edit kept for it.
-      if (!task || task.isFrozen || isLocked || !isConfirmed) return;
+      if (!task || task.frozen || isLocked || !isConfirmed) return;
       const server = folds.current.get(taskId)?.server ?? !folded;
       folds.current.set(taskId, { server, doc: folded });
       updateTask({ taskId: task.id, detailFolded: folded }).catch(() => {
@@ -373,6 +376,12 @@ export function whenTypingPauses(
 
 function dispatchOwn(editor: Editor, tr: Transaction): void {
   editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta(OWN_CHANGE, true));
+}
+
+/** Why a 태스크, or one with this unsent detail, takes no change here. */
+function frozenBy(codec: DetailCodec, { deleted, detail }: { deleted?: boolean; detail?: string }): FrozenBy | null {
+  if (deleted) return "deleted";
+  return detail !== undefined && !codec.knows(detail) ? "unknown" : null;
 }
 
 /**

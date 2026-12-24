@@ -81,6 +81,8 @@ export function usePicked(editor: Editor | null, menu: RefObject<HTMLElement | n
     dom.addEventListener("compositionend", onCompositionEnd);
     dom.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("mouseup", onMouseUp);
+    // Text picked up and dropped elsewhere ends with this, and no mouseup.
+    document.addEventListener("dragend", onMouseUp);
     document.addEventListener("focusin", lookSoon);
     document.addEventListener("focusout", lookSoon);
     look();
@@ -92,6 +94,7 @@ export function usePicked(editor: Editor | null, menu: RefObject<HTMLElement | n
       dom.removeEventListener("compositionend", onCompositionEnd);
       dom.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("mouseup", onMouseUp);
+      document.removeEventListener("dragend", onMouseUp);
       document.removeEventListener("focusin", lookSoon);
       document.removeEventListener("focusout", lookSoon);
     };

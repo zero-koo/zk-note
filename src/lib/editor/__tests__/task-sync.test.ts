@@ -5,7 +5,7 @@
  * reach there.
  */
 import { describe, it, expect } from "vitest";
-import { checkboxes, planTaskSync, type Agreed, type KnownTask } from "../task-sync";
+import { checkboxes, type FrozenBy, planTaskSync, type Agreed, type KnownTask } from "../task-sync";
 import { detailCodec } from "../task-detail";
 import { noteExtensions } from "../extensions";
 import { openEditor } from "./editor";
@@ -13,13 +13,13 @@ import * as h from "./html";
 import type { Status } from "../../../../convex/taskStatus";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
-type Answer = { title: string; done: boolean; status?: Status; detail?: string | null; isFrozen?: boolean } | null;
+type Answer = { title: string; done: boolean; status?: Status; detail?: string | null; frozen?: FrozenBy } | null;
 const known = (entries: Record<string, Answer>) =>
   new Map<string, KnownTask>(
     Object.entries(entries).map(([id, answer]) => {
       if (answer === null) return [id, null];
       const { done, ...task } = answer;
-      return [id, { id: id as Id<"tasks">, status: done ? "done" : "todo", detail: "", isFrozen: false, ...task }];
+      return [id, { id: id as Id<"tasks">, status: done ? "done" : "todo", detail: "", frozen: null, ...task }];
     }),
   );
 const load = (html: string) => openEditor({ extensions: noteExtensions(), content: html });
@@ -198,7 +198,7 @@ describe("planTaskSync, the detail under a checkbox", () => {
 
 describe("planTaskSync, a 태스크 in the 휴지통 (ADR-0017)", () => {
   const trashed = (title: string, done = false, detail: string | null = "") => ({
-    a: { title, done, detail, isFrozen: true },
+    a: { title, done, detail, frozen: "deleted" as const },
   });
 
   it("sends nothing and takes back a title, a tick and detail changed here", () => {
@@ -234,6 +234,19 @@ describe("planTaskSync, a 태스크 in the 휴지통 (ADR-0017)", () => {
 
     const edited = planTaskSync(boxes(one("우유", "a"), true), known(task("장보기")), restored.agreed);
     expect(edited.steps).toEqual([{ kind: "rename", taskId: "a", from: "장보기", title: "우유" }]);
+  });
+});
+
+describe("planTaskSync, a 태스크 whose detail this app does not know all of (ADR-0034)", () => {
+  const unknown = (detail: string) => ({ a: { title: "장보기", done: false, detail, frozen: "unknown" as const } });
+
+  it("sends the detail written before that came, once, and nothing written after", () => {
+    const html = one("장보기", "a", false, "<p>치던 글</p>");
+    const first = plan(html, unknown(d("새 글")), settled());
+    expect(first.steps).toEqual([{ kind: "setDetail", taskId: "a", detail: d("치던 글") }]);
+
+    const next = planTaskSync(boxes(html, true), known(unknown(d("새 글"))), first.agreed);
+    expect(next.steps).toEqual([{ kind: "redetail", pos: expect.any(Number), detail: d("새 글") }]);
   });
 });
 

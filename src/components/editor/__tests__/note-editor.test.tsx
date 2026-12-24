@@ -2659,6 +2659,38 @@ describe("a body or 상세 a newer app wrote (ADR-0034)", () => {
     expect(saveBody.mock.calls.map(([{ doc }]) => doc)).toEqual([expect.stringContaining("내 글")]);
   });
 
+  it("says so of a 노트 in the 휴지통 too, which can be brought back", async () => {
+    const { note: live } = note("");
+    serve({ note: { ...live, deletedAt: Date.now() }, body: { doc: blocks(callout("새 글")), version: 2 } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    expect(await screen.findByText(NOTICE)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "복원" })).toBeTruthy();
+  });
+
+  it("sends the 상세 being written when a newer app's comes", async () => {
+    const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const open = (detail: object[], detailVersion: number) =>
+      serve(note(BODY), {
+        tasks: { abc123: { title: "장보기", status: "todo", detail: JSON.stringify(detail), detailVersion } },
+      });
+    open([paragraph("우유")], 1);
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    let end = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === "우유") end = pos + node.nodeSize;
+    });
+    act(() => void editor.commands.insertContentAt(end, " 두 통"));
+    open([callout("새 글")], 2);
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(saveDetail.mock.calls.map(([args]) => args)).toEqual([
+      expect.objectContaining({ baseVersion: 1, detail: expect.stringContaining("우유 두 통") }),
+    ]);
+  });
+
   it("sends nothing to a 태스크 whose 상세 it cannot read whole, while the rest of the 노트 takes typing", async () => {
     const detail = JSON.stringify([callout("새 글")]);
     serve(note(BODY), { tasks: { abc123: { title: "장보기", status: "todo", detail, detailVersion: 1 } } });

@@ -13,7 +13,7 @@ import { parseDetail } from "../../../convex/noteDoc";
 import { useConnection, useIsEditLocked } from "~/lib/connection";
 import { baseAt, type Base } from "~/lib/drafts/outbox";
 import { noteExtensions } from "~/lib/editor/extensions";
-import { detailCodec } from "~/lib/editor/task-detail";
+import { detailCodec, unsentOver } from "~/lib/editor/task-detail";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
@@ -24,7 +24,7 @@ import { AttachmentView } from "../editor/AttachmentView";
 import { EditorBody, useIsFilled, useUnlockOnce } from "../editor/EditorBody";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
 import { SelectionMenu } from "../editor/SelectionMenu";
-import { UnknownBody, canEdit } from "../editor/UnknownBody";
+import { UnknownBody, firstUnknown } from "../editor/UnknownBody";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
@@ -38,7 +38,7 @@ interface TaskDetailEditorProps {
 export function TaskDetailEditor({ task, onFilled }: TaskDetailEditorProps): ReactElement {
   const unsent = useOutbox((outbox) => outbox.details().get(task._id)?.doc);
   const unknown = useMemo(
-    () => [unsent, task.detail].flatMap((detail) => (detail ? [parseDetail(detail)] : [])).find((doc) => !canEdit(doc)),
+    () => firstUnknown([unsent, task.detail].flatMap((detail) => (detail ? [parseDetail(detail)] : []))),
     [unsent, task.detail],
   );
   if (unknown) {
@@ -112,7 +112,9 @@ function useDetailSync(editor: Editor | null, task: Doc<"tasks">, isLocked: bool
     const doc = codec.write(editor.state.doc.content);
     // A detail not sent yet, from this view or another, stands for the
     // 태스크's, which is still the old one.
-    const { doc: text, base } = unsentDetail(task._id) ?? { doc: detail ?? "", base: baseAt(detailVersion ?? 0) };
+    const unsent = unsentDetail(task._id);
+    const text = unsent ? unsentOver(unsent.doc, detail ?? "") : (detail ?? "");
+    const base = unsent?.base ?? baseAt(detailVersion ?? 0);
     // Read and written back, so it compares with what the editor holds.
     const server = codec.write(codec.read(text));
     const prev = last.current;

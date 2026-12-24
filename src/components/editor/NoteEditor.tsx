@@ -53,7 +53,7 @@ import { LinkPicker, createLinkPicker } from "./LinkPicker";
 import { SlashMenu, createSlashMenu } from "./SlashMenu";
 import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
 import { SelectionMenu } from "./SelectionMenu";
-import { UnknownNote, canEdit } from "./UnknownBody";
+import { UnknownNote, firstUnknown } from "./UnknownBody";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
 import { useOpeningCursor } from "./use-opening-cursor";
 import { useTaskSync } from "./use-task-sync";
@@ -111,7 +111,7 @@ export function NoteEditor({ noteId, arrival = "opened", onOpenNote, below }: No
   const { outbox } = useDrafts();
   const unsentRun = useOutbox((outbox) => outbox.body(noteId)?.base.saveKey);
   const unknown = useMemo(
-    () => [outbox.body(noteId)?.doc, body?.doc].flatMap((doc) => (doc ? [parseDoc(doc)] : [])).find((doc) => !canEdit(doc)),
+    () => firstUnknown([outbox.body(noteId)?.doc, body?.doc].flatMap((doc) => (doc ? [parseDoc(doc)] : []))),
     [outbox, noteId, unsentRun, body?.doc],
   );
 
@@ -125,7 +125,7 @@ export function NoteEditor({ noteId, arrival = "opened", onOpenNote, below }: No
   if (unknown) {
     return (
       <>
-        <UnknownNote note={note} doc={unknown} />
+        <UnknownNote note={note} doc={unknown} isOld={isOldNote} />
         {below}
       </>
     );

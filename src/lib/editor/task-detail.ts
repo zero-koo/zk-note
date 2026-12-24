@@ -9,7 +9,7 @@
 
 import type { Editor } from "@tiptap/core";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { type DocNode, parseDetail } from "../../../convex/noteDoc";
+import { type DocNode, parseDetail, withDropped } from "../../../convex/noteDoc";
 import { stripTasks } from "./task-refs";
 import { fromStored, toStored } from "./tones";
 import { isKnown, knownPart } from "./unknown";
@@ -37,6 +37,10 @@ export function detailCodec(editor: Editor): DetailCodec {
     knows: (detail) => isKnown(editor.schema, parseDetail(detail)),
   };
 }
+
+/** An unsent detail, with what an app from before left out of it, as the server will put it back over `kept` (ADR-0034). */
+export const unsentOver = (unsent: string, kept: string): string =>
+  unsent && JSON.stringify(withDropped(parseDetail(unsent), parseDetail(kept)).content);
 
 function isEmptyLine(block: ProseMirrorNode): boolean {
   return block.type.name === "paragraph" && block.content.size === 0;

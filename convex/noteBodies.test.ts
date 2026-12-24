@@ -418,6 +418,16 @@ describe("colors saved by an app from before them (ADR-0034)", () => {
     ]);
   });
 
+  it("come back on a line that app made a heading, and not in one it made code", async () => {
+    const heading = (...content: DocNode[]): DocNode => ({ type: "heading", attrs: { level: 2 }, content });
+    const code = (...content: DocNode[]): DocNode => ({ type: "codeBlock", content });
+    const lines = [paragraph(red("제목")), paragraph(red("코드"))];
+    expect(await saved(lines, [heading(plain("제목")), code(plain("코드"))])).toEqual([
+      heading(red("제목")),
+      code(plain("코드")),
+    ]);
+  });
+
   it("tell lines with the same text apart by their order", async () => {
     const lines = [paragraph(text("물")), paragraph(red("물"))];
     expect(await saved(lines, [paragraph(plain("물")), paragraph(plain("물"))])).toEqual(lines);

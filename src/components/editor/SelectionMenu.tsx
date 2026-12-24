@@ -10,6 +10,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -17,22 +18,22 @@ import {
   type ReactElement,
   type RefObject,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { Toolbar } from "@base-ui/react/toolbar";
 import { PROJECT_COLORS, type ProjectColor } from "../../../convex/projectColors";
+import { IS_APPLE } from "~/lib/keyboard";
 import { linkAddress, setLink, setTone, toggleFormat, type Format, type Formats } from "~/lib/editor/format";
 import type { Tone } from "~/lib/editor/tones";
 import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon, type IconName } from "../layout/icons";
+import { scrollerOf } from "../layout/scroller";
 import { FOCUS_RING } from "../layout/ui";
 import { useMediaQuery } from "../layout/use-media-query";
 import { COLOR_LABEL } from "../projects/ProjectIcon";
 import { Popover, PopoverContent } from "../ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { usePicked } from "./use-picked";
-
-const IS_APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 const FORMATS: readonly { format: Format; name: string; icon: IconName; apple: string; other: string }[] = [
   { format: "bold", name: "굵게", icon: "bold", apple: "⌘B", other: "Ctrl+B" },
@@ -86,6 +87,12 @@ function Buttons({
 }): ReactElement {
   const [panel, setPanel] = useState<Panel | null>(null);
   const toggle = (next: Panel) => setPanel(panel === next ? null : next);
+  const toggleSwatches = (tone: Tone) => {
+    const isByKey = menu.current?.contains(document.activeElement) === true;
+    // Shown at once, so that the keyboard goes in before the next key is pressed.
+    flushSync(() => toggle(tone));
+    if (isByKey) menu.current?.querySelector<HTMLElement>(`[data-swatches="${tone}"]:not([hidden]) button`)?.focus();
+  };
   const backToText = () => editor.view.focus();
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -120,7 +127,7 @@ function Buttons({
         ))}
         <MenuButton
           name="링크"
-          isOn={picked.href !== null}
+          isOn={picked.isLinked}
           disabled={picked.isCode}
           panel="link"
           isOpen={panel === "link"}
@@ -136,7 +143,7 @@ function Buttons({
             disabled={picked.isCode}
             panel={tone}
             isOpen={panel === tone}
-            onClick={() => toggle(tone)}
+            onClick={() => toggleSwatches(tone)}
           >
             <span {...{ [`data-${tone}`]: picked.tones[tone] ?? undefined }} className="rounded-sm p-[2px]">
               <Icon name={icon} />
@@ -154,20 +161,17 @@ function Buttons({
           }}
         />
       )}
-      {TONES.map(
-        ({ tone, name, none }) =>
-          panel === tone &&
-          !picked.isCode && (
-            <Swatches
-              key={tone}
-              tone={tone}
-              name={name}
-              none={none}
-              value={picked.tones[tone]}
-              onChoose={(next) => setTone(editor, tone, next)}
-            />
-          ),
-      )}
+      {TONES.map(({ tone, name, none }) => (
+        <Swatches
+          key={tone}
+          tone={tone}
+          name={name}
+          none={none}
+          isShown={panel === tone && !picked.isCode}
+          value={picked.tones[tone]}
+          onChoose={(next) => setTone(editor, tone, next)}
+        />
+      ))}
     </div>
   );
 }
@@ -221,32 +225,24 @@ function MenuButton({
   );
 }
 
-/** Whether the keyboard is in the menu: only then does it go on into what a button opens. */
-const useOpenedByKey = () => useState(() => document.activeElement?.closest("[data-panel]") != null)[0];
-
 function Swatches({
   tone,
   name,
   none,
+  isShown,
   value,
   onChoose,
 }: {
   tone: Tone;
   name: string;
   none: string;
+  /** Hidden it is there still: a toolbar just made does not know its buttons yet, and an arrow key goes nowhere. */
+  isShown: boolean;
   value: string | null;
   onChoose: (next: ProjectColor | null) => void;
 }): ReactElement {
-  const row = useRef<HTMLDivElement>(null);
-  const isByKey = useOpenedByKey();
-  // Not `autoFocus`: the toolbar has yet to count its buttons then, and the first arrow would go nowhere.
-  useEffect(() => {
-    if (!isByKey) return;
-    const frame = requestAnimationFrame(() => row.current?.querySelector("button")?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [isByKey]);
   return (
-    <Toolbar.Root ref={row} aria-label={name} className={`${ROW} mt-[4px] border-t pt-[4px]`}>
+    <Toolbar.Root data-swatches={tone} hidden={!isShown} aria-label={name} className={`${ROW} mt-[4px] border-t pt-[4px]`}>
       {[null, ...PROJECT_COLORS].map((option) => (
         <MenuButton
           key={option}
@@ -327,35 +323,36 @@ function pickedRect({ view }: Editor): DOMRect {
   const start = view.coordsAtPos(from, 1);
   const end = view.coordsAtPos(to, -1);
   const left = start.top === end.top || start.bottom > end.top ? start.left : Math.min(start.left, end.left);
-  const top = Math.min(Math.max(start.top, scrollerOf(view.dom).getBoundingClientRect().top + ROOM_ABOVE_PX), end.bottom);
+  const top = Math.min(
+    Math.max(start.top, (scrollerOf(view.dom) ?? document.documentElement).getBoundingClientRect().top + ROOM_ABOVE_PX),
+    end.bottom,
+  );
   return new DOMRect(left, top, 0, end.bottom - top);
-}
-
-/** What scrolls the editor. */
-function scrollerOf(dom: HTMLElement): HTMLElement {
-  for (let at = dom.parentElement; at; at = at.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
-  }
-  return document.documentElement;
 }
 
 function TouchBar({ editor, children }: { editor: Editor; children: ReactElement }): ReactElement {
   const bar = useRef<HTMLDivElement>(null);
   const keyboard = useKeyboardHeight();
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const sizes = new ResizeObserver(() => setHeight(bar.current!.offsetHeight));
+    sizes.observe(bar.current!);
+    return () => sizes.disconnect();
+  }, []);
 
-  // What was just picked is often right over the keyboard, where the bar comes.
-  useEffect(() => {
-    const scroller = scrollerOf(editor.view.dom);
+  // What was just picked is often right over the keyboard, where the bar comes. Asked again when either grows.
+  useLayoutEffect(() => {
+    const scroller = scrollerOf(editor.view.dom) ?? document.documentElement;
     const { paddingBottom } = scroller.style;
-    const height = bar.current!.offsetHeight + 16;
-    scroller.style.paddingBottom = `${parseFloat(getComputedStyle(scroller).paddingBottom) + height}px`;
-    const hidden =
-      editor.view.coordsAtPos(editor.state.selection.to, -1).bottom + 8 - bar.current!.getBoundingClientRect().top;
-    if (hidden > 0 && hidden < height) scroller.scrollBy({ top: hidden });
+    const top = bar.current!.getBoundingClientRect().top - 8;
+    const covered = Math.max(0, scroller.getBoundingClientRect().bottom - top);
+    scroller.style.paddingBottom = `${parseFloat(getComputedStyle(scroller).paddingBottom) + covered}px`;
+    const picked = editor.view.coordsAtPos(editor.state.selection.to, -1);
+    if (picked.bottom > top && picked.top < window.innerHeight) scroller.scrollBy({ top: picked.bottom - top });
     return () => {
       scroller.style.paddingBottom = paddingBottom;
     };
-  }, [editor]);
+  }, [editor, height, keyboard]);
 
   return createPortal(
     <div
@@ -372,12 +369,11 @@ function TouchBar({ editor, children }: { editor: Editor; children: ReactElement
 
 /** How much of the page the on-screen keyboard covers. iOS lays it over the page; on Android the page gets shorter instead. */
 function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(0);
+  const [height, setHeight] = useState(coveredHeight);
   useEffect(() => {
     const { visualViewport } = window;
     if (!visualViewport) return;
-    const measure = () => setHeight(Math.max(0, window.innerHeight - visualViewport.height - visualViewport.offsetTop));
-    measure();
+    const measure = () => setHeight(coveredHeight());
     visualViewport.addEventListener("resize", measure);
     visualViewport.addEventListener("scroll", measure);
     return () => {
@@ -386,4 +382,9 @@ function useKeyboardHeight(): number {
     };
   }, []);
   return height;
+}
+
+function coveredHeight(): number {
+  const { visualViewport, innerHeight } = window;
+  return visualViewport ? Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop) : 0;
 }

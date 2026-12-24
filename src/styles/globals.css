@@ -539,7 +539,10 @@
     height: 40%;
     background: var(--color-canvas);
   }
-  .note-body[contenteditable="true"] li:not([data-task-locked], [data-task-deleted]) > label:hover > input {
+  .note-body[contenteditable="true"]
+    li:not([data-task-locked], [data-task-deleted], [data-task-unknown])
+    > label:hover
+    > input {
     border-color: var(--color-accent);
   }
   /* A checkbox whose 태스크 has not been looked up yet (task-node.ts `filled`). */
@@ -557,12 +560,12 @@
     border-radius: var(--radius-sm);
     background: var(--color-hover);
   }
-  /* A checkbox that waits for the connection (task-status.ts). Its text is read as ever, so only the box fades. */
-  .note-body li[data-task-locked] > label {
+  /* A checkbox that waits for the connection, or for a newer app (task-status.ts). Its text is read as ever, so only the box fades. */
+  .note-body li:is([data-task-locked], [data-task-unknown]) > label {
     opacity: 0.5;
     cursor: not-allowed;
   }
-  .note-body li[data-task-locked] > div {
+  .note-body li:is([data-task-locked], [data-task-unknown]) > div {
     cursor: not-allowed;
   }
   /* A checkbox whose 태스크 is in the 휴지통 (task-status.ts): faded, taking no press or typing. */

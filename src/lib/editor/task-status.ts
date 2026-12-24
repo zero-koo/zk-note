@@ -5,7 +5,7 @@
  * (ADR-0012), so 초안 · 진행 중 · 리뷰 중 · 안 하기로 함 are drawn over it,
  * never stored: the screen feeds in each 태스크's status (`showTaskStates`).
  *
- * A checkbox whose 태스크 is in the 휴지통 takes no change: its box does not
+ * A checkbox whose 태스크 is frozen (`FrozenBy`) takes no change: its box does not
  * tick, its status menu and ⌘⇧↵ do nothing, and no edit of the 사용자's may
  * change it, however it comes (typing, Backspace joining the next line in,
  * paste, drop). It can still be deleted as a whole. So is a checkbox not
@@ -27,6 +27,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { isClosed, type ClosedStatus, type Status } from "../../../convex/taskStatus";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { isPlainCheckbox } from "./plain-checkbox";
+import type { FrozenBy } from "./task-sync";
 
 /** A checkbox whose menu was asked for. The menu shows at `anchor`, its label, which also finds it again (`checkboxAt`). */
 export type CheckboxMenuTarget = { anchor: HTMLElement } & (
@@ -48,12 +49,10 @@ declare module "@tiptap/core" {
   }
 }
 
-/** Each 태스크's status and which are in the 휴지통, by id, for the checkboxes of this editor. */
+/** Each 태스크's status and which are frozen, by id, for the checkboxes of this editor. */
 export interface TaskStates {
   statuses: ReadonlyMap<string, Status>;
-  deleted: ReadonlySet<string>;
-  /** Those whose detail a newer app wrote with what this one does not know (ADR-0034). */
-  unknown: ReadonlySet<string>;
+  frozen: ReadonlyMap<string, FrozenBy>;
   /** A checkbox not filled in takes no change for now. */
   isLocked: boolean;
 }
@@ -62,15 +61,16 @@ interface StatusState extends TaskStates {
   decorations: DecorationSet;
 }
 
-const NO_STATES: TaskStates = { statuses: new Map(), deleted: new Set(), unknown: new Set(), isLocked: false };
+const NO_STATES: TaskStates = { statuses: new Map(), frozen: new Map(), isLocked: false };
 
-/** What a checkbox in the 휴지통 says when pointed at or read out. */
-const DELETED_HINT = "삭제된 태스크 · 휴지통에서 복원할 수 있습니다";
+/** How a frozen checkbox is marked, and what it says when pointed at or read out. */
+const FROZEN_LOOK: Record<FrozenBy, Record<string, string>> = {
+  deleted: { "data-task-deleted": "", title: "삭제된 태스크 · 휴지통에서 복원할 수 있습니다" },
+  unknown: { "data-task-unknown": "", title: "새 버전에서 쓴 내용이 있어 읽기만 할 수 있습니다" },
+};
 
 /** What a locked checkbox says when pointed at. */
 const LOCKED_HINT = "연결되면 보이고 고칠 수 있습니다";
-
-const UNKNOWN_HINT = "새 버전에서 쓴 내용이 있어 읽기만 할 수 있습니다";
 
 const statusKey = new PluginKey<StatusState>("taskStatus");
 
@@ -274,10 +274,9 @@ const showsTask = (item: ProseMirrorNode) => Boolean(item.attrs.taskId) && item.
 
 const statesOf = (state: EditorState): TaskStates => statusKey.getState(state) ?? NO_STATES;
 
-/** Whether a checkbox takes no change: its 태스크 is in the 휴지통 or not all known, or not shown and locked. */
-const isFrozen = ({ deleted, unknown, isLocked }: TaskStates, item: ProseMirrorNode) =>
-  Boolean(item.attrs.taskId) &&
-  ((isLocked && !item.attrs.filled) || deleted.has(taskIdOf(item)) || unknown.has(taskIdOf(item)));
+/** Whether a checkbox takes no change: its 태스크 is frozen, or not shown and locked. */
+const isFrozen = ({ frozen, isLocked }: TaskStates, item: ProseMirrorNode) =>
+  Boolean(item.attrs.taskId) && ((isLocked && !item.attrs.filled) || frozen.has(taskIdOf(item)));
 
 /**
  * Whether an edit of the 사용자's changes a frozen checkbox that it leaves
@@ -288,12 +287,7 @@ const isFrozen = ({ deleted, unknown, isLocked }: TaskStates, item: ProseMirrorN
  */
 function changesFrozenItem(tr: Transaction, state: EditorState): boolean {
   const states = statesOf(state);
-  if (
-    (states.deleted.size === 0 && states.unknown.size === 0 && !states.isLocked) ||
-    !tr.docChanged ||
-    tr.getMeta("addToHistory") === false
-  )
-    return false;
+  if ((states.frozen.size === 0 && !states.isLocked) || !tr.docChanged || tr.getMeta("addToHistory") === false) return false;
   let changed = false;
   state.doc.descendants((node, pos) => {
     if (changed) return false;
@@ -325,16 +319,12 @@ export function checkboxAt(view: EditorView, target: EventTarget | null): Presse
   return hasMenu ? { label, item, pos: $content.before() } : null;
 }
 
-/** Draw the checkboxes of this editor by these 태스크 statuses, and these 태스크 as in the 휴지통. */
+/** Draw the checkboxes of this editor by these 태스크 statuses, and these 태스크 as frozen. */
 export function showTaskStates(
   editor: Editor,
-  states: { statuses: Iterable<[string, Status]>; deleted: Iterable<string>; unknown?: Iterable<string> },
+  states: { statuses: Iterable<[string, Status]>; frozen: Iterable<[string, FrozenBy]> },
 ): void {
-  feed(editor, {
-    statuses: new Map(states.statuses),
-    deleted: new Set(states.deleted),
-    unknown: new Set(states.unknown),
-  });
+  feed(editor, { statuses: new Map(states.statuses), frozen: new Map(states.frozen) });
 }
 
 /** Whether the checkboxes that do not show their 태스크 yet take no change for now. New ones, with none, always do. */
@@ -345,26 +335,19 @@ export function lockUnfilled(editor: Editor, isLocked: boolean): void {
 function feed(editor: Editor, change: Partial<TaskStates>): void {
   const current = statusKey.getState(editor.state);
   if (editor.isDestroyed || !current) return;
-  const { statuses, deleted, unknown, isLocked } = { ...current, ...change };
-  if (
-    sameStatuses(current.statuses, statuses) &&
-    sameIds(current.deleted, deleted) &&
-    sameIds(current.unknown, unknown) &&
-    current.isLocked === isLocked
-  ) {
+  const { statuses, frozen, isLocked } = { ...current, ...change };
+  if (isSame(current.statuses, statuses) && isSame(current.frozen, frozen) && current.isLocked === isLocked) {
     return;
   }
-  const next: TaskStates = { statuses, deleted, unknown, isLocked };
+  const next: TaskStates = { statuses, frozen, isLocked };
   editor.view.dispatch(editor.state.tr.setMeta(statusKey, next).setMeta("addToHistory", false));
 }
 
-const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...b].every((id) => a.has(id));
+const isSame = <T>(a: ReadonlyMap<string, T>, b: ReadonlyMap<string, T>) =>
+  a.size === b.size && [...b].every(([id, value]) => a.get(id) === value);
 
-const sameStatuses = (a: ReadonlyMap<string, Status>, b: ReadonlyMap<string, Status>) =>
-  a.size === b.size && [...b].every(([id, status]) => a.get(id) === status);
-
-function draw(doc: ProseMirrorNode, { statuses, deleted, unknown, isLocked }: TaskStates): DecorationSet {
-  if (statuses.size === 0 && deleted.size === 0 && unknown.size === 0 && !isLocked) return DecorationSet.empty;
+function draw(doc: ProseMirrorNode, { statuses, frozen, isLocked }: TaskStates): DecorationSet {
+  if (statuses.size === 0 && frozen.size === 0 && !isLocked) return DecorationSet.empty;
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== "taskItem" || !node.attrs.taskId) return;
@@ -372,12 +355,11 @@ function draw(doc: ProseMirrorNode, { statuses, deleted, unknown, isLocked }: Ta
     const attrs: Record<string, string> = {};
     const overlay = overlayOf(checkboxStatus(node, statuses));
     if (overlay) attrs["data-status"] = overlay;
-    if (deleted.has(id)) {
+    const by = frozen.get(id);
+    if (by) {
       // The whole item, detail too: the 태스크 wins every value (task-sync.ts),
       // so anything written under it would only be taken back.
-      Object.assign(attrs, { "data-task-deleted": "", contenteditable: "false", title: DELETED_HINT });
-    } else if (unknown.has(id)) {
-      Object.assign(attrs, { "data-task-unknown": "", contenteditable: "false", title: UNKNOWN_HINT });
+      Object.assign(attrs, { contenteditable: "false" }, FROZEN_LOOK[by]);
     } else if (isLocked && !node.attrs.filled) {
       Object.assign(attrs, { "data-task-locked": "", contenteditable: "false", title: LOCKED_HINT });
     }
