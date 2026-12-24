@@ -20,7 +20,7 @@ import type { TiptapEditorHTMLElement } from "@tiptap/core";
 import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { useQuery } from "~/lib/query-cache";
+import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { CHAT_AT_KEY, CHAT_OPEN_KEY } from "~/lib/chat-place";
 import { guardReload } from "~/lib/reload";
 import { preloadBotText } from "./BotWords";
@@ -90,7 +90,9 @@ const isInPanel = (element: Element | null) => element?.closest("[data-chat-pane
 const isFocusFree = () => document.activeElement === document.body || isInPanel(document.activeElement);
 
 export function ChatPanelProvider({ children }: { children: ReactNode }): ReactElement {
-  const mayChat = useQuery(api.chats.isAllowed, {});
+  const { value: isAllowed, isFromDevice } = useQueryResult(api.chats.isAllowed, {});
+  // A no from this device may be from before the 사용자 was let in.
+  const mayChat = isFromDevice && isAllowed === false ? undefined : isAllowed;
   const chats = useQuery(api.chats.list, mayChat === true ? {} : "skip");
   const sendTo = useMutation(api.chats.send);
   const mobile = useIsMobile();
