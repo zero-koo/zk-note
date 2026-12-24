@@ -22,6 +22,14 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1.0, viewport-fit=cover" },
       { title: "ZK-Note" },
     ],
+    // 파일은 `pnpm icons` 가 만든다.
+    links: [
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
+      { rel: "icon", href: "/favicon-32.png", type: "image/png", sizes: "32x32" },
+      // Android Chrome 은 네 모서리가 불투명한 그림에 여백을 두른다. 이것이 없으면 apple-touch-icon 을 쓴다.
+      { rel: "icon", href: "/icon-192.png", type: "image/png", sizes: "192x192" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
+    ],
   }),
   component: RootLayout,
 });

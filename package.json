@@ -11,6 +11,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "tauri": "tauri",
+    "icons": "node design/icon/build.mjs",
     "desktop:build": "tauri build --bundles app --config '{\"bundle\":{\"createUpdaterArtifacts\":false}}'"
   },
   "dependencies": {
