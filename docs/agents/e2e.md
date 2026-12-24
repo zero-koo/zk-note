@@ -50,7 +50,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `saveElsewhere(page, noteId, doc)` | 다른 기기가 저장한 것처럼 노트의 본문을 바꾼다 |
 | `drafts(page, more?)` | 이 기기에 남은 못 보낸 편집을 읽는다. `more` 를 주면 옛 앱이 남긴 것처럼 먼저 넣는다 |
 | `tabs(page)`, `accountButton(page)`, `accountMenu(page)` | 휴대폰의 하단 탭, 위쪽의 계정 버튼, 그것이 여는 시트를 찾는다. `toNotes(page)` 는 노트 탭을 누른다 |
-| `expectNoFaults(page, what, sizes?)` | 지금 화면이 폴드·휴대폰·아이패드 폭에서 옆으로 넘치지 않는지, 누를 것이 44px 이상인지 잰다. `hasTouch`, `isMobile` 을 켠 테스트에서 쓴다 |
+| `expectNoFaults(page, what, sizes?)` | 지금 화면이 폴드·휴대폰·아이패드 폭에서 옆으로 넘치지 않는지, 누를 것이 44px 이상인지(노트의 체크박스 줄은 높이만 다음 줄까지, 옆 줄과 겹치지 않게) 잰다. `hasTouch`, `isMobile` 을 켠 테스트에서 쓴다 |
 | `watchLoading(page)` | 이 뒤로 여는 페이지에서 옮겨진 것과 화면 낭독기가 듣는 것을 적는다. 늦게 온 글꼴이 글자 폭을 바꾸는 것은 세지 않으려고 글꼴을 막는다. 페이지를 열기 전에 부르고, `shifts(page)` 와 `announced(page)` 로 읽는다 |
 | `untilLoaded(page)` | 불러오는 표시가 모두 사라지고 내용이 그려지기를 기다린다. 지금 보이는 표시의 진하기는 `opacities(page)` |
 | `untilWaitShows(page)` | 불러오는 표시가 나와 눈에 보이기를 기다린다. 표시가 하나도 없으면 통과하지 않는다 |
