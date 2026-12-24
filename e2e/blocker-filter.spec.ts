@@ -2,7 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { onAnotherDevice } from "./notes";
+import { ask, noteId, onAnotherDevice } from "./notes";
 import { signIn } from "./sign-in";
 
 const chip = (page: Page) => page.getByRole("button", { name: /^선행 작업/ });
@@ -37,6 +37,10 @@ async function makeProject(page: Page): Promise<void> {
   await page.getByRole("button", { name: "선행 작업 추가" }).click();
   await page.getByRole("option", { name: /가구 빼기/ }).click();
   await expect(page.getByRole("list", { name: "선행 작업" })).toContainText("가구 빼기");
+  // Shown at once, it is not in the outbox: the page going now may take it along.
+  await expect
+    .poll(async () => ((await ask(page, "query", "tasks:get", { taskId: noteId(page) })) as { blockers: unknown[] }).blockers)
+    .toHaveLength(1);
   await page.goto(project);
   await expect(page.getByText("막힘", { exact: true })).toBeVisible();
 }

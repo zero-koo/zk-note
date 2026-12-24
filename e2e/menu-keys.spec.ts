@@ -50,6 +50,8 @@ test("목록에서 오른쪽 클릭으로 연 메뉴도 바로 누른 키를 받
   await expect.poll(() => ask(page, "query", "tasks:references", { taskId })).toBe(1);
   await page.goto("/tasks");
   const row = page.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name: "장보기" }) });
+  // Until the server has accepted the session the menu opens with its edits locked (ADR-0026).
+  await expect(row.getByRole("checkbox")).toBeEnabled();
   await withoutFrames(page, async () => {
     await row.click({ button: "right" });
     await expect(page.getByRole("menuitem", { name: "휴지통으로 옮기기" })).toBeVisible();
