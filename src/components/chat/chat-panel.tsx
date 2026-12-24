@@ -192,7 +192,9 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
         put(key, { state: "sending" });
         try {
           const sentTo = await sendTo({ chatId, text });
-          setText(key, "");
+          // Another tab may have written something else to the same 대화 since.
+          if (isUnsentKept(userId, key, text)) keepUnsent(userId, key, "");
+          put(key, NOTHING);
           if (chatId === undefined && latest.current.at === null) goTo(sentTo);
         } catch {
           put(key, { state: "failed" });
@@ -203,19 +205,25 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
         if (latest.current.at === chatId) goTo(null);
       },
     }),
-    [unsent, put, setText, sendTo, goTo],
+    [unsent, userId, put, setText, sendTo, goTo],
   );
   // The field may not be on the page, so `data-lost-on-reload` would miss it.
   // One being sent would be there to send again though the server has it.
-  useEffect(
-    () =>
-      guardReload(async () =>
-        Object.entries(latest.current.unsent).every(
-          ([chat, { text, state }]) => state !== "sending" && (text.trim() === "" || isUnsentKept(userId, chat, text)),
-        ),
-      ),
-    [userId],
-  );
+  useEffect(() => {
+    const isSafeToGo = () =>
+      Object.entries(latest.current.unsent).every(
+        ([chat, { text, state }]) => state !== "sending" && (text.trim() === "" || isUnsentKept(userId, chat, text)),
+      );
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!isSafeToGo()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    const release = guardReload(async () => isSafeToGo());
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      release();
+    };
+  }, [userId]);
 
   const hasUnread = chats?.some((chat) => isUnread(chat) && !(isOpen && chat._id === at)) === true;
   const panel = useMemo(

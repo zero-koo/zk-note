@@ -318,6 +318,7 @@ test("쓰다 만 말은 새로 고치거나 닫았다 열어도 대화마다 남
   await openChat(again, "배포해 줘");
   await expect(chatInput(again)).toHaveValue("이어서 할 말");
   await say(again, "이어서 할 말");
+  await expect(chatInput(again)).toHaveValue("");
   await again.reload();
   await expect(chat(again).getByRole("listitem", { name: "나" })).toHaveCount(2);
   await expect(chatInput(again)).toHaveValue("");
