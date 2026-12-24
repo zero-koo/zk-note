@@ -56,6 +56,7 @@ import {
 import { ShortcutHint } from "../ui/shortcut-hint";
 import { BlockBar } from "./BlockBar";
 import { KIND_LOOK } from "./block-kinds";
+import { closeMenu } from "./close-menu";
 import { useBlockDrag } from "./use-block-drag";
 import { useConvert, useLoseLock, type EditorSubject } from "./use-convert";
 
@@ -141,7 +142,7 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
         )}
       {isTouch && <BlockBar editor={editor} />}
       {openRows && (
-        <DropdownMenu open onOpenChange={(open) => open || close()}>
+        <DropdownMenu open onOpenChange={(open, details) => open || closeMenu(editor, details, close)}>
           <DropdownMenuContent
             anchor={{
               getBoundingClientRect: () => handleRect(editor.view, openRows[0]) ?? new DOMRect(),
