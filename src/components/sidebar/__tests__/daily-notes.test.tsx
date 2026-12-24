@@ -32,6 +32,7 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useNavigate: () => navigate,
+  useLocation: ({ select }: { select: (location: { pathname: string }) => unknown }) => select({ pathname: "/daily" }),
   useParams: () => ({ noteId: "n-1212" }),
 }));
 

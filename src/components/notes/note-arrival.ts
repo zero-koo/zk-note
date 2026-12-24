@@ -25,7 +25,8 @@ export function watchArrivals(history: RouterHistory): void {
   const [load] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
   wentBackOrForward = load?.type === "back_forward";
   history.subscribe(({ action }) => {
-    wentBackOrForward = action.type !== "PUSH" && action.type !== "REPLACE";
+    // A replaced address, as when a new 노트 gets its real id, is no new arrival.
+    if (action.type !== "REPLACE") wentBackOrForward = action.type !== "PUSH";
   });
 }
 

@@ -23,6 +23,7 @@ const navigate = vi.fn();
 let search: { d?: string } = {};
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
+  useRouter: () => ({ history: { location: { href: "/calendar" } } }),
   useSearch: () => search,
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
 }));

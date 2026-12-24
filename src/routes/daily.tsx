@@ -7,7 +7,7 @@
  * made on this device (ADR-0026).
  */
 import { useEffect, useState, type ReactElement } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { useOpenDaily } from "~/components/notes/use-open-daily";
@@ -38,10 +38,11 @@ export function DailyPage(): ReactElement {
     openDaily(today).then(setMade);
   }, [mustMake, openDaily, today]);
 
-  // Leaving /daily before there is a 노트 unmounts this, so the 사용자 is not pulled back.
+  // On the way to another screen the address is that one's already, and this one still shows.
+  const isLeaving = useLocation({ select: ({ pathname }) => !pathname.startsWith("/daily") });
   useEffect(() => {
-    if (noteId !== null) void navigate({ to: "/notes/$noteId", params: { noteId }, replace: true });
-  }, [noteId, navigate]);
+    if (noteId !== null && !isLeaving) void navigate({ to: "/notes/$noteId", params: { noteId }, replace: true });
+  }, [noteId, isLeaving, navigate]);
 
   return (
     // As the 노트 it leads to will be, whose place this keeps.
