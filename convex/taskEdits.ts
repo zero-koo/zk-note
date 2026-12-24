@@ -11,13 +11,51 @@
 
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { applyOnce, type DetailResult, type TaskResult } from "./appliedEdits";
+import { applyOnce, type DetailResult, type TaskMade, type TaskResult, type TrashResult } from "./appliedEdits";
 import { changeCriteria } from "./criteria";
 import { criterionText } from "./criterion";
 import { saveConflictCopy } from "./notes";
 import { findOwned, ownerMutation, type OwnerMutationCtx } from "./owner";
 import { changeCriterion, clashWith, isNoChange, reorderCriteria, taskChange, type TaskChange } from "./taskChange";
-import { detailCopy, saveDetailOver, setStatus, updateTask } from "./tasks";
+import { createArgs, createTask, detailCopy, restoreTask, saveDetailOver, setStatus, trashTask, updateTask } from "./tasks";
+
+/**
+ * `tasks.create` once per `key`. What it was made in or under may be gone by
+ * now, or a 프로젝트 in 보관: the 태스크 is made without. Of a 노트 that is
+ * gone nothing is said, since what was written there has a 충돌 사본 to tell of it.
+ */
+export const applyCreate = ownerMutation({
+  args: { key: v.string(), ...createArgs },
+  handler: async (ctx, { key, linkedNoteId, parentId, projectId, ...task }): Promise<TaskMade> =>
+    await applyOnce(ctx, key, async (): Promise<TaskMade> => {
+      const note = linkedNoteId && (await findOwned(ctx, "notes", linkedNoteId));
+      const parent = parentId && (await findOwned(ctx, "tasks", parentId));
+      const project = projectId && (await findOwned(ctx, "projects", projectId));
+      const isProjectOpen = project?.archivedAt === undefined;
+      const taskId = await createTask(ctx, {
+        ...task,
+        linkedNoteId: note?._id,
+        parentId: parent?._id,
+        projectId: isProjectOpen ? project?._id : undefined,
+      });
+      const without: TaskMade["without"] = [];
+      if (project === null || !isProjectOpen) without.push("project");
+      if (parent === null) without.push("parent");
+      return { status: "made", taskId, without };
+    }),
+});
+
+/** `tasks.trash`, or `tasks.restore` when `to` is false, once per `key`. */
+export const applyTrash = ownerMutation({
+  args: { key: v.string(), taskId: v.id("tasks"), to: v.boolean() },
+  handler: async (ctx, { key, taskId, to }): Promise<TrashResult> =>
+    await applyOnce(ctx, key, async (): Promise<TrashResult> => {
+      const task = await findOwned(ctx, "tasks", taskId);
+      if (task === null) return { status: "gone" };
+      if (to !== (task.deletedAt !== undefined)) await (to ? trashTask : restoreTask)(ctx, task);
+      return { status: "moved" };
+    }),
+});
 
 export const apply = ownerMutation({
   args: { key: v.string(), taskId: v.id("tasks"), change: taskChange },

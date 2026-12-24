@@ -9,7 +9,9 @@ import { deviceSource, exportNote, fileStem, serverSource } from "../export-note
 import type { DocNode } from "../../../../convex/noteDoc";
 import { LIST_LIMIT } from "../../../../convex/limits";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { NotMadeError } from "../../drafts/names";
 import type { Outbox } from "../../drafts/outbox";
+import type { Unsent } from "../../drafts/overlay";
 
 interface Backend {
   tasks?: Record<string, { title: string; status: string; detail?: string; deleted?: boolean }>;
@@ -182,6 +184,22 @@ describe("exportNote", () => {
   });
 });
 
+describe("what the server has not made yet", () => {
+  const LOCAL = "local-00000000-0000-4000-8000-000000000000";
+
+  it.each([
+    ["태스크", list(ref(LOCAL))],
+    ["linked 노트", p(link("새 노트", LOCAL))],
+  ])("does not ask the server for a %s, nor write a hole for it", async (_, content) => {
+    const doc: DocNode = { type: "doc", content: [content] };
+    await expect(exportNote(server({}), { title: "회의", doc })).rejects.toThrow(NotMadeError);
+  });
+
+  it("does not ask the server for the 노트 itself", async () => {
+    await expect(server({}).note(LOCAL as Id<"notes">)).rejects.toThrow(NotMadeError);
+  });
+});
+
 describe("exporting from what the device kept", () => {
   const NOTE = "note1" as Id<"notes">;
   const doc = (...content: DocNode[]) => JSON.stringify({ type: "doc", content });
@@ -200,7 +218,7 @@ describe("exporting from what the device kept", () => {
       },
       {
         body: () => (body === undefined ? undefined : ({ doc: body } as ReturnType<Outbox["body"]>)),
-        titles: () => new Map(title === undefined ? [] : [[NOTE, title]]),
+        unsent: () => ({ titles: new Map(title === undefined ? [] : [[NOTE, title]]) }) as unknown as Unsent,
         details: () => new Map(Object.entries(details).map(([id, doc]) => [id, { doc }])) as never,
       },
     );

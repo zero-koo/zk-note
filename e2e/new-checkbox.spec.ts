@@ -1,4 +1,5 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
+import { drafts } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
 import type { Network } from "./network";
@@ -7,9 +8,11 @@ import { signIn } from "./sign-in";
 
 /** Writes 「새 」 on a new checkbox and goes on to compose 「안」 while the answer that makes its 태스크 is on its way. */
 async function composeBeforeAnswer(page: Page, editor: Locator, network: Network): Promise<CDPSession> {
-  const creates = () => network.mutations.filter((name) => name === "tasks:create").length;
+  const creates = () => network.mutations.filter((name) => name === "taskEdits:applyCreate").length;
   const before = creates();
   await untilWritable(page, editor);
+  // Edits are sent one at a time: with the answer to an earlier one held, the 태스크 would not be asked for.
+  await expect.poll(() => drafts(page)).toEqual([]);
   network.holdAnswers();
   await editor.locator("p").last().click();
   await page.keyboard.type("[ ] 새 ");
@@ -46,7 +49,12 @@ async function watchBeforeLine(editor: Locator): Promise<() => Promise<boolean>>
   return () => watch.evaluate(({ disturbed }) => disturbed);
 }
 
-const withTask = (editor: Locator) => editor.locator("li[data-task-id]");
+/** The checkboxes whose 태스크 the server has made. */
+const withTask = (editor: Locator) => editor.locator('li[data-task-id]:not([data-task-id^="local-"])');
+
+/** This device has heard that the 태스크 is made. Its checkbox gets the id once nothing is being composed. */
+const untilMade = (page: Page) =>
+  expect.poll(async () => (await drafts(page)).filter(({ value }) => value.includes("newTask"))).toEqual([]);
 
 /** The 태스크 list holds the 태스크 once. */
 async function expectOneTask(page: Page, title: string): Promise<void> {
@@ -60,11 +68,12 @@ test.describe("새 체크박스의 태스크가 한글을 조합하는 중에 �
     const line = editor.locator("li").last();
     const disturbed = await watchBeforeLine(editor);
     network.releaseAnswers();
-    await expect(line).toHaveAttribute("data-task-id", /./);
+    await untilMade(page);
 
     await compose(ime, "안녕");
     await ime.send("Input.insertText", { text: "안녕" });
     await expect(line.locator("p")).toHaveText("새 안녕");
+    await expect(line).toHaveAttribute("data-task-id", /^(?!local-)/);
     await line.hover();
     await expect(line.getByRole("button", { name: "상세 쓰기" })).toHaveCSS("opacity", "1");
     expect(await disturbed()).toBe(false);
@@ -92,17 +101,27 @@ test.describe("새 체크박스의 태스크가 한글을 조합하는 중에 �
     await page.keyboard.type("위의 상세");
     await editor.getByRole("button", { name: "상세 접기" }).click();
     await expect(editor.getByText("위의 상세")).toBeHidden();
+    await expect.poll(() => network.mutations).toContain("taskEdits:applyDetail");
     await expectUndisturbed(page, editor, network);
   });
 
-  test("태스크가 생기기 전에는 상세 버튼을 누를 수 없다", async ({ page, user, network }) => {
+  test("서버의 답이 오기 전에 상세를 써도 답이 온 뒤에 그대로다", async ({ page, user, network }) => {
     await signIn(page, user);
     await openNewNote(page);
-    await composeBeforeAnswer(page, body(page), network);
-    const button = body(page).getByRole("button", { name: "상세 쓰기" });
-    await expect(button).toBeDisabled();
+    await untilWritable(page);
+    network.holdAnswers();
+    await body(page).click();
+    await page.keyboard.type("[ ] 새");
+    await expect(body(page).locator('li[data-task-id^="local-"]')).toHaveCount(1);
+    await body(page).locator("li").hover();
+    await body(page).getByRole("button", { name: "상세 쓰기" }).click();
+    await page.keyboard.type("상세의 ");
     network.releaseAnswers();
-    await expect(button).toBeEnabled();
+    await expect(withTask(body(page))).toHaveCount(1);
+    await page.keyboard.type("글");
+    await expect(page.getByText("저장됨")).toBeVisible();
+    await page.goto(`/tasks/${await withTask(body(page)).getAttribute("data-task-id")}`);
+    await expect(page.getByLabel("새 상세")).toHaveText("상세의 글");
   });
 
   test("태스크 상세에서 커서 앞이 그대로다", async ({ page, user, network }) => {
@@ -123,7 +142,7 @@ test.describe("새 체크박스의 태스크가 한글을 조합하는 중에 �
     const url = page.url();
     await composeBeforeAnswer(page, body(page), network);
     network.releaseAnswers();
-    await expect(withTask(body(page))).toHaveCount(1);
+    await untilMade(page);
     await page.getByRole("link", { name: /^태스크/ }).click();
     await expect(page).toHaveURL(/\/tasks$/);
 
@@ -140,7 +159,7 @@ test.describe("새 체크박스의 태스크가 한글을 조합하는 중에 �
     await composeBeforeAnswer(page, body(page), network);
     network.holdAnswersOnceAsked("tasks:lookup");
     network.releaseAnswers();
-    await expect(withTask(body(page))).toHaveCount(1);
+    await untilMade(page);
     await expect.poll(() => network.isHoldingAnswers).toBe(true);
     await page.getByRole("link", { name: /^태스크/ }).click();
     await expect(body(page)).toHaveCount(0);
@@ -160,8 +179,9 @@ test.describe("새 체크박스의 태스크가 한글을 조합하는 중에 �
     network.releaseAnswers();
     await compose(ime, "안녕");
     await network.goOnline();
-    await expect(withTask(body(page))).toHaveCount(1);
+    await untilMade(page);
     await ime.send("Input.insertText", { text: "안녕" });
+    await expect(withTask(body(page))).toHaveCount(1);
 
     const other = await onAnotherDevice(browser, user, page);
     await expect(withTask(body(other)).locator("p")).toHaveText("새 안녕");

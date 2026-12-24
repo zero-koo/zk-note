@@ -261,7 +261,7 @@ describe("<TaskPage />", () => {
       expect(shown()).toEqual(["고쳐진다", "테스트가 있다", "재현된다"]);
       await menu("테스트가 있다", "지우기");
       expect(shown()).toEqual(["고쳐진다", "재현된다"]);
-      expect(drafts.outbox.taskChanges().map(({ change }) => change)).toEqual([
+      expect(drafts.outbox.unsent().taskChanges.map(({ change }) => change)).toEqual([
         { kind: "criterionMove", id: "c2", beforeId: "c1" },
         { kind: "criterionMove", id: "c1", beforeId: null },
         { kind: "criterion", id: "c3", from: { text: "테스트가 있다", done: false }, to: null },
@@ -294,7 +294,7 @@ describe("<TaskPage />", () => {
     fireEvent.click(screen.getByRole("button", { name: "기한 빼기" }));
     expect(date().value).toBe("");
     expect(sent).toEqual([{ taskId: "t1", kind: "dueDate", from: null, to: "2026-12-24" }]);
-    expect(drafts.outbox.taskChanges().at(-1)?.change).toEqual({ kind: "dueDate", from: "2026-12-24", to: null });
+    expect(drafts.outbox.unsent().taskChanges.at(-1)?.change).toEqual({ kind: "dueDate", from: "2026-12-24", to: null });
   });
 
   it("offline takes edits of the 태스크's own values, and none of what ties it to others", async () => {
@@ -430,6 +430,16 @@ describe("<TaskPage />", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "선행 작업 빼기: 세션 정리" }));
     expect(called("tasks:removeBlocker")).toHaveBeenCalledWith({ taskId: "t1", blockerId: "t3" });
+  });
+
+  it("does not offer a 태스크 the server has not made yet", async () => {
+    drafts.outbox.connect(takingAll({ newTask: () => new Promise(() => {}) }));
+    drafts.outbox.makeTask({ title: "문서 고치기" });
+    render(<TaskPage taskId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "선행 작업 추가" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "문서" } });
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["#4문서 쓰기zk-note"]);
   });
 
   it("adds a link with a title, removes one, and opens one outside the app", () => {

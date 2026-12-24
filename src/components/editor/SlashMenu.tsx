@@ -7,6 +7,7 @@
  * there, or a copy of a 태스크 that exists (ADR-0012).
  */
 
+import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import type { Editor, Range } from "@tiptap/core";
 import { exitSuggestion } from "@tiptap/suggestion";
@@ -74,9 +75,9 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
   const itemsKey = items.map((item) => item.block).join();
   useEffect(() => setActive(0), [itemsKey]);
 
-  // Before the server has accepted the session these two could only fail (ADR-0026).
+  // Before the server has accepted the session it could only fail (ADR-0026).
   const { isConfirmed } = useConnection();
-  const isLocked = ({ block }: SlashItem) => !isConfirmed && (block === "dailyLink" || block === "attachment");
+  const isLocked = ({ block }: SlashItem) => !isConfirmed && block === "attachment";
 
   const choose = ({ editor, range }: SlashSession, item: SlashItem) => {
     if (isLocked(item)) return;
@@ -88,9 +89,9 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
       case "dailyLink": {
         editor.chain().focus().deleteRange(range).run();
         const date = localDate(new Date());
-        // Today's 데일리 노트 is made first if it has none, which waits for the
-        // backend (until reconnecting, offline). Edits made meanwhile move
-        // the spot the link goes to along with the text around it.
+        // Today's 데일리 노트 is made first if it has none, which may wait for the
+        // backend a moment. Edits made meanwhile move the spot the link goes
+        // to along with the text around it.
         let at = editor.state.selection.from;
         const follow = ({ transaction }: { transaction: Transaction }) => {
           at = transaction.mapping.map(at);
@@ -219,6 +220,7 @@ const NEW_TASK = "new";
 const taskKey = (task: PickableTask) => `task:${task._id}`;
 
 function TaskPicker({ editor, onDone }: { editor: Editor; onDone: () => void }): ReactElement {
+  const { keyOf } = useNewIds();
   const [query, setQuery] = useState("");
   const title = query.trim();
   const found = useSearchQuery(api.search.palette, title || null);
@@ -276,7 +278,7 @@ function TaskPicker({ editor, onDone }: { editor: Editor; onDone: () => void }):
             {tasks.length > 0 && (
               <CommandGroup heading={title ? "태스크" : "최근 태스크"}>
                 {tasks.map((task) => (
-                  <CommandItem key={task._id} value={taskKey(task)} onSelect={() => put({ taskId: task._id })}>
+                  <CommandItem key={keyOf(task._id)} value={taskKey(task)} onSelect={() => put({ taskId: task._id })}>
                     <Icon name="square" className="text-muted" />
                     <span className={`min-w-0 flex-1 truncate ${task.status === "done" ? "text-subtle line-through" : ""}`}>
                       {task.title}

@@ -8,12 +8,14 @@
 import { useEffect, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { useConnection, useEditLock } from "~/lib/connection";
+import { isLocalId } from "~/lib/drafts/names";
 import { plainToTask } from "~/lib/editor/plain-checkbox";
 import { checkboxAt, setCheckboxStatus, type CheckboxMenuTarget } from "~/lib/editor/task-status";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../ui/dropdown-menu";
+import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
-import { useTrashLock } from "../notes/trash";
 import { StatusRadioItems } from "../tasks/StatusMenu";
 import { useToPlain } from "./use-to-plain";
 
@@ -32,9 +34,12 @@ export function CheckboxStatusMenu({
 }): ReactElement | null {
   const { setStatus } = useTaskEdits();
   const { toPlain, dialog } = useToPlain(editor, detailOf);
-  const trashLock = useTrashLock();
   // `refocus`: the editor had focus when the menu opened, so it gets it back.
   const [target, setTarget] = useState<(CheckboxMenuTarget & { refocus: boolean }) | null>(null);
+  const { isOffline } = useConnection();
+  const { idOf } = useNewIds();
+  // Only the server knows all the 태스크 has to lose, and nothing of one it has not made.
+  const toPlainLock = useEditLock(isOffline || (target?.kind === "task" && isLocalId(idOf(target.taskId))));
 
   useEffect(() => {
     if (!editor) return;
@@ -73,10 +78,10 @@ export function CheckboxStatusMenu({
                 shortcut={SHORTCUT}
               />
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => toPlain(target)} {...trashLock}>
+              <DropdownMenuItem onClick={() => toPlain(target)} {...toPlainLock}>
                 <Icon name="circle" className="text-muted" />
                 단순 체크박스로 바꾸기
-                {trashLock["data-locked"] === "offline" && <span className="ml-auto text-[12px]">연결되면</span>}
+                {toPlainLock["data-locked"] === "offline" && <span className="ml-auto text-[12px]">연결되면</span>}
               </DropdownMenuItem>
             </>
           )}

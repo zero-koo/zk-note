@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import type { Download, Page } from "@playwright/test";
 import { untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
-import { ask, body, noteId, openNewNote, saveElsewhere, untilWritable, write } from "./notes";
+import { ask, body, makeNote, noteId, openNewNote, saveElsewhere, untilWritable, write } from "./notes";
 import { signIn } from "./sign-in";
 
 const OFFLINE = "연결이 없어 이 노트를 내보내지 못했습니다";
@@ -62,6 +62,25 @@ test.describe("연결이 없을 때 내보내기", () => {
     await chooseExport(page, "이사 메뉴");
     expect((await fromSidebar).suggestedFilename()).toBe("이사.md");
     expect(await textOf(await fromSidebar)).toBe("이사 준비\n\n- [ ] 짐 싸기\n");
+  });
+
+  test("연결 없이 만든 노트와 태스크도 저장한다", async ({ page, network }) => {
+    await network.cutBackend();
+    await expect(lost(page)).toBeVisible();
+    await makeNote(page);
+    await page.getByLabel("노트 제목").fill("이사");
+    await write(page, "[] 짐 싸기");
+    await expect(body(page).locator("li[data-task-id^='local-']")).toHaveCount(1);
+
+    const fromNote = page.waitForEvent("download");
+    await chooseExport(page);
+    expect((await fromNote).suggestedFilename()).toBe("이사.md");
+    expect(await textOf(await fromNote)).toBe("- [ ] 짐 싸기\n");
+
+    await page.goto("/calendar");
+    const fromSidebar = page.waitForEvent("download");
+    await chooseExport(page, "이사 메뉴");
+    expect(await textOf(await fromSidebar)).toBe("- [ ] 짐 싸기\n");
   });
 
   test("연 적 없는 노트는 내보낼 수 없다고 알리고, 연결된 뒤에도 저장하지 않는다", async ({ page, network }) => {

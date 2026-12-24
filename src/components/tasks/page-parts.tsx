@@ -1,6 +1,6 @@
 /** What the sections of the 태스크 page share (DESIGN.md 「태스크 화면」). */
 import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
-import { useTaskEditLock } from "~/lib/connection";
+import { useOutboxLock } from "~/lib/connection";
 
 export function Section({ title, count, children }: { title: string; count?: ReactNode; children: ReactNode }): ReactElement {
   return (
@@ -48,7 +48,7 @@ export function GrowingText({
   onSave: (text: string) => void;
   className: string;
 }): ReactElement {
-  const lock = useTaskEditLock();
+  const lock = useOutboxLock();
   const ref = useRef<HTMLTextAreaElement>(null);
   const fit = () => void (ref.current && fitHeight(ref.current));
   useLayoutEffect(() => {

@@ -6,6 +6,7 @@ import { PlatformProvider } from "~/lib/platform";
 import { STARTUP_IMAGES } from "~/lib/startup-images";
 import { AuthGate } from "~/components/auth/AuthGate";
 import { AppShell } from "~/components/layout/AppShell";
+import { FollowNames } from "~/components/drafts/new-ids";
 import { BootLoading, LoadingStatus } from "~/components/layout/loading";
 import { DraftsProvider } from "~/components/drafts/DraftsProvider";
 import { ReloadGuard } from "~/components/drafts/ReloadGuard";
@@ -65,6 +66,7 @@ function RootLayout() {
               ADR-0008. */}
           <AuthGate>
             <DraftsProvider>
+              <FollowNames />
               <ReloadGuard />
               <AppShell>
                 <Outlet />

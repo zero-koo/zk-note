@@ -10,6 +10,7 @@
 import type { ReactElement } from "react";
 import { createFileRoute, useNavigate, type ErrorComponentProps } from "@tanstack/react-router";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { useNewIds } from "~/components/drafts/new-ids";
 import { NoteEditor } from "~/components/editor/NoteEditor";
 import { PAGE } from "~/components/layout/ui";
 import { useIsMobile } from "~/components/layout/use-mobile";
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/notes/$noteId")({
 
 function NotePage(): ReactElement {
   const { noteId } = Route.useParams();
+  const { keyOf } = useNewIds();
   const navigate = useNavigate();
   const mobile = useIsMobile();
   const arrival = useNoteArrival();
@@ -35,7 +37,7 @@ function NotePage(): ReactElement {
         arrival={arrival}
         onOpenNote={(id) => navigate({ to: "/notes/$noteId", params: { noteId: id } })}
         // The right panel's 백링크, folded under the 노트 where there is no panel (DESIGN.md 「반응형」).
-        below={mobile && <BacklinksFold key={noteId} noteId={noteId as Id<"notes">} />}
+        below={mobile && <BacklinksFold key={keyOf(noteId)} noteId={noteId as Id<"notes">} />}
       />
     </main>
   );

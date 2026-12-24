@@ -10,6 +10,7 @@ import { api } from "../../../convex/_generated/api";
 import { noteName } from "~/components/notes/note-name";
 import { dayTitle } from "~/components/sidebar/day-label";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
+import { useNewIds } from "../drafts/new-ids";
 import { useQuery } from "~/lib/query-cache";
 import { Icon } from "./icons";
 import { showsNote, type Screen } from "./screen";
@@ -149,6 +150,7 @@ export function MobileBreadcrumbBar({
 
 function useCrumbs(screen: Screen): Crumbs {
   const isNote = screen.kind === "note";
+  const { idOf } = useNewIds();
   const tree = useQuery(api.tree.get, isNote ? {} : "skip");
   const days = useQuery(api.dailyNotes.list, isNote ? {} : "skip");
   const trashed = useQuery(api.notes.trashed, isNote ? {} : "skip");
@@ -160,15 +162,16 @@ function useCrumbs(screen: Screen): Crumbs {
 
   switch (screen.kind) {
     case "note": {
-      const day = days?.find((d) => d._id === screen.noteId);
+      const noteId = idOf(screen.noteId);
+      const day = days?.find((d) => d._id === noteId);
       if (day !== undefined) {
         return { parent: { name: "데일리 노트" }, current: dayTitle(day.date) };
       }
-      const gone = trashed?.find((n) => n._id === screen.noteId);
+      const gone = trashed?.find((n) => n._id === noteId);
       if (gone !== undefined) {
         return { parent: { name: "휴지통", to: "/notes/trash" }, current: noteName(gone.title, gone.isDailyNote) };
       }
-      const note = tree?.notes.find((n) => n._id === screen.noteId);
+      const note = tree?.notes.find((n) => n._id === noteId);
       if (note === undefined) return { current: "" };
       const folder = tree?.folders.find((f) => f._id === note.folderId);
       return { parent: { name: folder?.name ?? "노트" }, current: note.title || NEW_NOTE_TITLE };

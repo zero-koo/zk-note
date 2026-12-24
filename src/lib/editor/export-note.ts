@@ -13,6 +13,7 @@ import { LIST_LIMIT } from "../../../convex/limits";
 import { type DocNode, docAttachmentIds, docLinkIds, docTaskIds, parseDetail, parseDoc } from "../../../convex/noteDoc";
 import { isClosed } from "../../../convex/taskStatus";
 import type { Outbox } from "../drafts/outbox";
+import { isLocalId, NotMadeError } from "../drafts/names";
 import { NEW_NOTE_TITLE } from "../note-title";
 import { type KeptResults, newestById } from "../query-cache";
 import { MISSING_ATTACHMENT } from "./attachment";
@@ -32,17 +33,28 @@ export interface ExportSource {
   attachment(attachmentId: string): Promise<FunctionReturnType<typeof api.attachments.get>>;
 }
 
+/** Rejects with a `NotMadeError` when asked for what only this device has yet. */
 export function serverSource(client: Pick<ConvexReactClient, "query">): ExportSource {
+  const needMade = (ids: string[]) => {
+    if (ids.some(isLocalId)) throw new NotMadeError();
+  };
   return {
     async note(noteId) {
+      needMade([noteId]);
       const [note, body] = await Promise.all([
         client.query(api.notes.get, { noteId }),
         client.query(api.notes.getBody, { noteId }),
       ]);
       return { title: note.title, doc: parseDoc(body.doc) };
     },
-    tasks: (ids) => inChunks(ids, (taskIds) => client.query(api.tasks.lookup, { taskIds })),
-    titles: (ids) => inChunks(ids, (noteIds) => client.query(api.notes.linkTargets, { noteIds })),
+    async tasks(ids) {
+      needMade(ids);
+      return inChunks(ids, (taskIds) => client.query(api.tasks.lookup, { taskIds }));
+    },
+    async titles(ids) {
+      needMade(ids);
+      return inChunks(ids, (noteIds) => client.query(api.notes.linkTargets, { noteIds }));
+    },
     attachment: (attachmentId) => client.query(api.attachments.get, { attachmentId }),
   };
 }
@@ -51,7 +63,7 @@ export function serverSource(client: Pick<ConvexReactClient, "query">): ExportSo
  * What this device kept, with the edits not sent yet in it, as the screens
  * show it (ADR-0026). It rejects rather than leave a hole in the file.
  */
-export function deviceSource(kept: KeptResults, outbox: Pick<Outbox, "body" | "titles" | "details">): ExportSource {
+export function deviceSource(kept: KeptResults, outbox: Pick<Outbox, "body" | "unsent" | "details">): ExportSource {
   const need = <T>(value: T | undefined, what: string): T => {
     if (value === undefined) throw new Error(`This device has not kept the ${what}.`);
     return value;
@@ -62,7 +74,7 @@ export function deviceSource(kept: KeptResults, outbox: Pick<Outbox, "body" | "t
     async note(noteId) {
       const note = need(kept.get(api.notes.get, { noteId, withTrashed: true }), "노트's title");
       const doc = outbox.body(noteId)?.doc ?? need(kept.get(api.notes.getBody, { noteId }), "노트's body").doc;
-      return { title: outbox.titles().get(noteId) ?? note.title, doc: parseDoc(doc) };
+      return { title: outbox.unsent().titles.get(noteId) ?? note.title, doc: parseDoc(doc) };
     },
     async tasks(ids) {
       const known = newestById(taskAnswers(ids), ({ taskId }) => taskId);

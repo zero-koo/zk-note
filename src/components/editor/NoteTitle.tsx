@@ -26,18 +26,26 @@ interface TitleQuestion {
   theirs: string;
 }
 
-/** @param inputRef  The field the title is typed in, whose value this keeps up with the server's. */
-export function useNoteTitle(note: Doc<"notes">, inputRef: RefObject<HTMLInputElement | null>): NoteTitle {
+/**
+ * @param inputRef  The field the title is typed in, whose value this keeps up with the server's.
+ * @param isAwaited  `note` is from before the server answered for its real id: a title sent since is not in it.
+ */
+export function useNoteTitle(
+  note: Doc<"notes">,
+  inputRef: RefObject<HTMLInputElement | null>,
+  isAwaited: boolean,
+): NoteTitle {
   const { outbox } = useDrafts();
-  const unsent = useOutbox((outbox) => outbox.titles().get(note._id));
+  const unsent = useOutbox((outbox) => outbox.unsent().titles.get(outbox.idOf(note._id)));
   const issues = useOutbox((outbox) => outbox.issues());
+  const noteId = outbox.idOf(note._id);
   const question = useMemo(() => {
     for (const { key, edit, trouble } of issues) {
-      if (edit.kind === "title" && edit.noteId === note._id && trouble.kind === "titleKept") {
+      if (edit.kind === "title" && outbox.idOf(edit.noteId) === noteId && trouble.kind === "titleKept") {
         return { key, mine: edit.to, theirs: trouble.title };
       }
     }
-  }, [issues, note._id]);
+  }, [issues, noteId, outbox]);
   const mine = unsent ?? question?.mine;
   const isFixed = mine === undefined && note.title === note.dailyNoteDate;
   const name = isFixed ? dayTitle(note.title) : note.title;
@@ -47,7 +55,7 @@ export function useNoteTitle(note: Doc<"notes">, inputRef: RefObject<HTMLInputEl
   // The field holds what the 사용자 wrote until they have answered for it.
   useEffect(() => {
     const input = inputRef.current;
-    if (input === null || mine !== undefined) return;
+    if (input === null || mine !== undefined || isAwaited) return;
     const take = () => {
       input.value = name;
       seen.current = note.title;
@@ -57,7 +65,7 @@ export function useNoteTitle(note: Doc<"notes">, inputRef: RefObject<HTMLInputEl
     if (input.value === name || input.readOnly || document.activeElement !== input) take();
     input.addEventListener("blur", take);
     return () => input.removeEventListener("blur", take);
-  }, [inputRef, mine, note.title, name]);
+  }, [inputRef, mine, isAwaited, note.title, name]);
 
   return {
     current: mine ?? note.title,
