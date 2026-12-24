@@ -86,6 +86,20 @@ describe("an unsent change of a 태스크", () => {
     });
   });
 
+  it("counts as the latest change of the 태스크 in its 프로젝트, where an app noted when it was made", () => {
+    const page = {
+      project: { _id: "p1" },
+      rows: [{ task: { ...task(), updatedAt: 5 } }, { task: { ...other, updatedAt: 7 } }],
+    };
+    const shownWith = (at?: number) => {
+      const edit = { kind: "task", taskId: "t1" as Id<"tasks">, seen, change: DONE, at } as const;
+      const { rows } = laid({ taskChanges: [edit] }, "projects:get", page) as typeof page;
+      return rows.map(({ task }) => task.updatedAt);
+    };
+    expect(shownWith(9)).toEqual([9, 7]);
+    expect(shownWith()).toEqual([5, 7]);
+  });
+
   it("changes each value, in the order they were made", () => {
     const criteria = [{ id: "c1", text: "우유", done: false }];
     const shown = show(

@@ -3,6 +3,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Status } from "../../../../convex/taskStatus";
 import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../../convex/limits";
 import {
+  boardColumns,
   countTasks,
   cutShort,
   dueGroup,
@@ -403,5 +404,39 @@ describe("openByProject", () => {
       { status: "todo" },
     ]);
     expect([...counts]).toEqual([[home, 3]]);
+  });
+});
+
+describe("boardColumns", () => {
+  const row = (id: string, status: Status, updatedAt: number, more: { closedAt?: number; kind?: "bug" } = {}) => ({
+    task: { _id: id as Id<"tasks">, status, sortOrder: 0, updatedAt, ...more },
+    blocked: false,
+  });
+  const drawnOn = (...args: Parameters<typeof boardColumns>) =>
+    boardColumns(...args).map(({ status, rows }) => [status, ...rows.map(({ task }) => task._id)]);
+  const rows = [
+    row("a", "todo", 1),
+    row("b", "todo", 3, { kind: "bug" }),
+    // Closed long ago and renamed since.
+    row("c", "done", 9, { closedAt: 2 }),
+    row("d", "done", 4, { closedAt: 4 }),
+    // Closed here just now, or before `closedAt` was kept.
+    row("e", "done", 5),
+    row("f", "canceled", 8, { closedAt: 8 }),
+  ];
+
+  it("has a column for each status but 안 하기로 함, the latest changed or closed first", () => {
+    expect(drawnOn(rows, "all", {})).toEqual([
+      ["draft"],
+      ["todo", "b", "a"],
+      ["in_progress"],
+      ["in_review"],
+      ["done", "e", "d", "c"],
+    ]);
+  });
+
+  it("has the one column of a chosen status, and only what the filters let through", () => {
+    expect(drawnOn(rows, "canceled", {})).toEqual([["canceled", "f"]]);
+    expect(drawnOn(rows, "todo", { kind: "bug" })).toEqual([["todo", "b"]]);
   });
 });

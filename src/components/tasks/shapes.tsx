@@ -2,8 +2,8 @@
 import type { ReactElement } from "react";
 import { Bar, barWidth, RowsShape, TitleBar } from "../layout/loading";
 
-/** What stands below the header of a 태스크 list: the status segments and filters, the new 태스크 line, and a group of rows. */
-export function TaskListShape({ chips }: { chips: number }): ReactElement {
+/** The status segments and filters of a 태스크 list, and the new 태스크 line. */
+export function ListControlsShape({ chips }: { chips: number }): ReactElement {
   return (
     <>
       <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
@@ -17,7 +17,16 @@ export function TaskListShape({ chips }: { chips: number }): ReactElement {
           ))}
         </div>
       </div>
-      <div className="mb-[28px] h-[40px] rounded-lg border pointer-coarse:h-[44px]" />
+      <div className="mb-[28px] h-[40px] shrink-0 rounded-lg border pointer-coarse:h-[44px]" />
+    </>
+  );
+}
+
+/** What stands below the header of a 태스크 list: its controls, and a group of rows. */
+export function TaskListShape({ chips }: { chips: number }): ReactElement {
+  return (
+    <>
+      <ListControlsShape chips={chips} />
       <div className="mb-[8px] flex h-[19px] items-center">
         <Bar className="w-[64px]" />
       </div>
