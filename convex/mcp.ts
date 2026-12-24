@@ -188,7 +188,7 @@ const TOOLS: Tool[] = [
     ref: internal.agentTools.list_projects,
     args: listProjectsArgs,
     description:
-      "The owner's projects by name, each with the number its next task will take. Archived projects are left out: " +
+      "The owner's projects by name, each with the number its next task will take and its color, null when it has none. Archived projects are left out: " +
       "they take no new tasks, but `project#number` and find_tasks still reach the tasks they hold.",
     describe: {
       includeArchived: "Give archived projects too, each project with whether it is `archived`. Defaults to false.",
@@ -202,7 +202,10 @@ const TOOLS: Tool[] = [
     description:
       "Create a project, for create_task to put tasks in. Refused when a project has the name already, an archived one included: " +
       "list_projects with includeArchived shows those.",
-    describe: { name: "It starts the name of every task in it, `project#number`." },
+    describe: {
+      name: "It starts the name of every task in it, `project#number`.",
+      color: "Of its # icon in the app. Gray without one.",
+    },
   }),
   tool({
     name: "update_project",
@@ -210,7 +213,7 @@ const TOOLS: Tool[] = [
     ref: internal.agentTools.update_project,
     args: updateProjectArgs,
     description:
-      "Rename a project, archive it or bring it back, when the owner asks for it. Give only what changes. All of it applies or none does. " +
+      "Rename a project, set its color, archive it or bring it back, when the owner asks for it. Give only what changes. All of it applies or none does. " +
       "No tool deletes a project: the owner does that in the app.",
     describe: {
       project: "Its name now. An archived one's is in list_projects with includeArchived.",
@@ -218,6 +221,7 @@ const TOOLS: Tool[] = [
         "The new name. Tasks keep their numbers, but `project#number` works only with the new name: " +
         "ones written in commits and documents no longer reach their tasks.",
       archived: "true puts it away: it takes no new tasks and keeps those it holds. false brings it back.",
+      color: "Of its # icon in the app, or null to clear.",
     },
   }),
   tool({

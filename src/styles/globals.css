@@ -27,6 +27,13 @@
   --color-selection: light-dark(#c9dbfd, #1e3a6e);
   --color-syntax-keyword: light-dark(#b4235a, #f38bb3);
   --color-syntax-string: light-dark(#0f7b6c, #5fd3c0);
+  --color-project-red: light-dark(#cd142a, #ed6c71);
+  --color-project-orange: light-dark(#cf6500, #ff9a4f);
+  --color-project-yellow: light-dark(#9e8003, #edca33);
+  --color-project-green: light-dark(#047b30, #44c56c);
+  --color-project-teal: light-dark(#009292, #54e0d8);
+  --color-project-purple: light-dark(#8935d6, #b07cef);
+  --color-project-pink: light-dark(#dc2794, #fe94c8);
 
   --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;

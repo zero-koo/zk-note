@@ -54,9 +54,9 @@ orca bot tools --bot <봇 이름>    # zk-note 가 보이고 시작 오류가 �
 
 | 도구 | 하는 일 |
 |---|---|
-| `list_projects` | 프로젝트 이름과 다음 번호. 보관한 프로젝트는 `includeArchived: true` 일 때만 나온다 |
-| `create_project` | 프로젝트 만들기. 바로 `create_task` 로 태스크를 넣을 수 있다 |
-| `update_project` | 프로젝트의 이름을 바꾸고, 보관하고, 보관을 풀기 |
+| `list_projects` | 프로젝트 이름과 다음 번호와 색. 보관한 프로젝트는 `includeArchived: true` 일 때만 나온다 |
+| `create_project` | 프로젝트 만들기. `color` 로 색을 정할 수 있다. 바로 `create_task` 로 태스크를 넣을 수 있다 |
+| `update_project` | 프로젝트의 이름과 색을 바꾸고, 보관하고, 보관을 풀기 |
 | `find_tasks` | 제목·상태·프로젝트·종류로 찾기. 닫힌 태스크는 묻지 않으면 빠진다 |
 | `get_task` | 한 태스크의 속성·상세·상세 속 첨부·완료 조건·하위·선행·링크·타임라인 |
 | `create_task` | 만들기. 프로젝트를 주면 번호를 받는다 |
@@ -75,8 +75,8 @@ orca bot tools --bot <봇 이름>    # zk-note 가 보이고 시작 오류가 �
 | `undo_note_edit` | 에이전트가 고치기 전 본문으로 되돌리기. 30일 안에 |
 
 프로젝트를 만들고 고치는 데 따로 권한이 필요하지 않다. 모든 토큰이 할 수 있다. 이름은 보관한 프로젝트의 것까지 겹칠 수 없다.
-`update_project` 는 `project` 로 지금 이름을 받고, `name`(새 이름)과 `archived`(`true` 는 보관, `false` 는 풀기) 가운데
-바꿀 것만 받는다. 프로젝트를 지우는 도구는 없다. 지우기는 앱에서 한다.
+`update_project` 는 `project` 로 지금 이름을 받고, `name`(새 이름), `archived`(`true` 는 보관, `false` 는 풀기), `color` 가운데
+바꿀 것만 받는다. 색은 `red`, `orange`, `yellow`, `green`, `teal`, `purple`, `pink` 이고 `null` 은 색을 없앤다. 프로젝트를 지우는 도구는 없다. 지우기는 앱에서 한다.
 
 프로젝트 이름을 바꾸면 `옛이름#번호` 로는 찾지 못한다. 번호는 그대로이니 새 이름으로 부른다. 옛 이름으로 새
 프로젝트를 만들면 `옛이름#번호` 는 새 프로젝트의 태스크를 가리킨다. 보관한

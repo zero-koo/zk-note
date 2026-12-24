@@ -14,6 +14,7 @@ import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { BUTTON, DANGER_BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { noteName } from "../notes/note-name";
+import { ProjectName } from "../projects/ProjectIcon";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -87,6 +88,7 @@ export function useOpenRows() {
 export function TaskRow({
   task,
   source,
+  project,
   depth,
   today,
   blocked,
@@ -96,6 +98,8 @@ export function TaskRow({
 }: {
   task: Task;
   source: Source | null | undefined;
+  /** The 프로젝트 it is in, to name on the row. A 프로젝트's own page leaves it out. */
+  project?: Doc<"projects">;
   /** How many steps in the row sits, under that of its 상위. */
   depth: number;
   today: string;
@@ -222,6 +226,7 @@ export function TaskRow({
                 {task.title}
               </button>
             )}
+            {project && <ProjectName project={project} className="max-w-[120px] shrink-0" />}
             <RowMarkers task={task} blocked={blocked} progress={progress} />
           </div>
           {source ? (

@@ -33,6 +33,23 @@ describe("calendar.range", () => {
     ]);
   });
 
+  it("says which 프로젝트 a 태스크 is in, its own or the one it follows", async () => {
+    const { asMe } = await twoOwners();
+    const projectId = await asMe.mutation(api.projects.create, { name: "zk-note" });
+    const dueDate = "2026-12-14";
+    const parentId = await asMe.mutation(api.tasks.create, { title: "티켓", dueDate, projectId });
+    await asMe.mutation(api.tasks.create, { title: "하위", dueDate, parentId });
+    await asMe.mutation(api.tasks.create, { title: "장보기", dueDate });
+
+    const { tasks } = await asMe.query(api.calendar.range, { from: dueDate, to: dueDate });
+
+    expect(tasks.map((task) => [task.title, task.projectId])).toEqual([
+      ["티켓", projectId],
+      ["하위", projectId],
+      ["장보기", undefined],
+    ]);
+  });
+
   it("leaves out another 소유자's 데일리 노트 and 태스크", async () => {
     const { t, asMe, them } = await twoOwners();
     const asThem = t.withIdentity(identityOf(them));

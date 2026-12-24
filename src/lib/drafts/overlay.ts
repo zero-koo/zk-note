@@ -89,7 +89,8 @@ const OVERLAYS = new Map([
       if (change.kind !== "dueDate" || change.to === null || status === null) return [];
       if (isInTrash || known.has(taskId)) return [];
       known.add(taskId);
-      return [{ _id: taskId, title, status, dueDate: change.to }];
+      // The edit does not say which 프로젝트 it is in: the server's answer will.
+      return [{ _id: taskId, title, status, dueDate: change.to, projectId: undefined }];
     });
     const isIn = (dueDate: string | undefined) => dueDate !== undefined && dueDate >= from && dueDate <= to;
     return { dailyNotes, tasks: changedAll([...tasks, ...joining], unsent).filter((task) => isIn(task.dueDate)) };

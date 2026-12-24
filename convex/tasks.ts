@@ -145,7 +145,7 @@ export async function takeOpen(
  * Undefined for a 태스크 with its own 프로젝트 or none above. 태스크 read on
  * the way up are kept for the next call, and those in `known` are not read again.
  */
-function projectFollower(
+export function projectFollower(
   ctx: Reader,
   known: Doc<"tasks">[] = [],
 ): (task: Doc<"tasks">) => Promise<Id<"projects"> | undefined> {

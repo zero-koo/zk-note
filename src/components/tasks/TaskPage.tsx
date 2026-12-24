@@ -31,6 +31,8 @@ import {
 } from "../ui/dropdown-menu";
 import { Popover, PopoverContent } from "../ui/popover";
 import { nameProblem } from "../projects/names";
+import { ProjectIcon } from "../projects/ProjectIcon";
+import { useProjectOf } from "../projects/use-project-of";
 import { Criteria } from "./Criteria";
 import { KIND_LABEL, KIND_OPTIONS } from "./labels";
 import { GrowingText, ProgressBar, Section } from "./page-parts";
@@ -90,7 +92,7 @@ function TaskBody({ page }: { page: Page }): ReactElement {
   const { task } = page;
   const tasks = useQuery(api.tasks.list, {});
   const projects = useQuery(api.projects.list, {});
-  const projectName = (id: Id<"projects">) => projects?.find((p) => p._id === id)?.name;
+  const projectOf = useProjectOf();
   const taskEdits = useTaskEdits();
   const restore = useRestoreTask();
   const lock = useEditLock();
@@ -139,9 +141,10 @@ function TaskBody({ page }: { page: Page }): ReactElement {
             <Link
               to="/projects/$projectId"
               params={{ projectId: project._id }}
-              className={`touch-target rounded-sm hover:text-foreground hover:underline ${FOCUS_RING}`}
+              className={`touch-target flex min-w-0 items-center gap-[4px] rounded-sm hover:text-foreground hover:underline ${FOCUS_RING}`}
             >
-              {project.name}
+              <ProjectIcon color={projectOf(project._id)?.color} />
+              <span className="min-w-0 break-words">{project.name}</span>
             </Link>
           ) : (
             <span>프로젝트 없음</span>
@@ -150,12 +153,12 @@ function TaskBody({ page }: { page: Page }): ReactElement {
       </header>
 
       <dl aria-label="속성" className="flex flex-col gap-[4px]">
-        <StatusProperty page={page} tasks={tasks ?? []} projectName={projectName} />
+        <StatusProperty page={page} tasks={tasks ?? []} />
         <DueDateProperty task={task} />
         <ProjectProperty page={page} projects={projects ?? []} />
         <KindProperty task={task} />
-        <ParentProperty page={page} tasks={tasks ?? []} projectName={projectName} />
-        <BlockersProperty page={page} tasks={tasks ?? []} projectName={projectName} />
+        <ParentProperty page={page} tasks={tasks ?? []} />
+        <BlockersProperty page={page} tasks={tasks ?? []} />
         <LinksProperty task={task} />
         <Property label="만든 이">
           <span className="pt-[6px] text-[14px] mobile:pt-0 pointer-coarse:pt-[12px] pointer-coarse:mobile:pt-0">
@@ -195,15 +198,7 @@ function Property({ label, children }: { label: string; children: ReactNode }): 
 
 const None = ({ children = "없음" }: { children?: ReactNode }) => <span className="text-subtle">{children}</span>;
 
-function StatusProperty({
-  page,
-  tasks,
-  projectName,
-}: {
-  page: Page;
-  tasks: readonly PickableTask[];
-  projectName: (id: Id<"projects">) => string | undefined;
-}): ReactElement {
+function StatusProperty({ page, tasks }: { page: Page; tasks: readonly PickableTask[] }): ReactElement {
   const { task } = page;
   const lock = useEditLock();
   const taskLock = useTaskEditLock();
@@ -256,7 +251,6 @@ function StatusProperty({
         anchor={anchor}
         label="중복 원본 고르기"
         tasks={tasks.filter((t) => t._id !== task._id)}
-        projectName={projectName}
         onPick={(duplicateOf) =>
           void updateStatus({ taskId: task._id, status: "canceled", closedReason: "duplicate", duplicateOf }).catch(() => {})
         }
@@ -342,7 +336,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
         {...lock}
         className={`-ml-[8px] ${PROPERTY_BUTTON}`}
       >
-        <Icon name="hash" size={14} className="text-subtle" />
+        <ProjectIcon color={projects.find((p) => p._id === shownName?._id)?.color} />
         {shownName ? <span className={`truncate ${current ? "" : "text-muted"}`}>{shownName.name}</span> : <None />}
       </button>
       <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
@@ -357,7 +351,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
             <CommandList>
               {shown.map((project) => (
                 <CommandItem key={project._id} value={project._id} onSelect={() => choose(project._id)}>
-                  <Icon name="hash" size={14} className="text-subtle" />
+                  <ProjectIcon color={project.color} />
                   <span className="min-w-0 flex-1 truncate">{project.name}</span>
                   {project._id === task.projectId && <Icon name="check" size={14} className="text-accent" />}
                 </CommandItem>
@@ -459,15 +453,7 @@ function belowOrSelf(taskId: Id<"tasks">, tasks: readonly { _id: Id<"tasks">; pa
   return found;
 }
 
-function ParentProperty({
-  page,
-  tasks,
-  projectName,
-}: {
-  page: Page;
-  tasks: readonly Task[];
-  projectName: (id: Id<"projects">) => string | undefined;
-}): ReactElement {
+function ParentProperty({ page, tasks }: { page: Page; tasks: readonly Task[] }): ReactElement {
   const { task } = page;
   const update = useMutation(api.tasks.update);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -486,22 +472,13 @@ function ParentProperty({
         anchor={anchor}
         label="상위 고르기"
         tasks={tasks.filter((t) => !excluded.has(t._id))}
-        projectName={projectName}
         onPick={setParent}
       />
     </Property>
   );
 }
 
-function BlockersProperty({
-  page,
-  tasks,
-  projectName,
-}: {
-  page: Page;
-  tasks: readonly PickableTask[];
-  projectName: (id: Id<"projects">) => string | undefined;
-}): ReactElement {
+function BlockersProperty({ page, tasks }: { page: Page; tasks: readonly PickableTask[] }): ReactElement {
   const { task } = page;
   const addBlocker = useMutation(api.tasks.addBlocker);
   const removeBlocker = useMutation(api.tasks.removeBlocker);
@@ -533,7 +510,6 @@ function BlockersProperty({
         anchor={anchor}
         label="선행 작업 추가"
         tasks={tasks.filter((t) => !taken.has(t._id))}
-        projectName={projectName}
         onPick={(blockerId) => void addBlocker({ taskId: task._id, blockerId }).catch(() => {})}
       />
     </Property>

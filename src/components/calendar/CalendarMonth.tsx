@@ -9,6 +9,8 @@ import { Icon } from "~/components/layout/icons";
 import { FOCUS_RING, ICON_BUTTON } from "~/components/layout/ui";
 import { useRightPanelShown } from "~/components/layout/right-panel";
 import { useIsMobile } from "~/components/layout/use-mobile";
+import { ProjectIcon, ProjectName } from "~/components/projects/ProjectIcon";
+import { useProjectOf } from "~/components/projects/use-project-of";
 import { dayLabel } from "~/components/sidebar/day-label";
 import { StatusBox } from "~/components/tasks/StatusMenu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
@@ -34,6 +36,7 @@ const NO_DAY: CalendarDay = { open: [], closed: [] };
 export function CalendarMonth(): ReactElement {
   const [selected, select] = useSelectedDay();
   const { grid, days } = useMonthData(selected);
+  const projectOf = useProjectOf();
   const open = useOpenDay();
   const openDay = (date: string) => open(date, days?.get(date)?.note?._id);
   const mobile = useIsMobile();
@@ -155,6 +158,7 @@ export function CalendarMonth(): ReactElement {
                 day={days?.get(date) ?? NO_DAY}
                 inMonth={monthOf(date) === month}
                 today={today}
+                projectOf={projectOf}
                 selected={date === selected}
                 onPress={(e) => onPressDay(e, date)}
               />
@@ -174,6 +178,7 @@ function DayCell({
   day,
   inMonth,
   today,
+  projectOf,
   selected,
   onPress,
 }: {
@@ -181,6 +186,7 @@ function DayCell({
   day: CalendarDay;
   inMonth: boolean;
   today: string;
+  projectOf: ReturnType<typeof useProjectOf>;
   selected: boolean;
   onPress: (e: MouseEvent<HTMLElement>) => void;
 }): ReactElement {
@@ -228,18 +234,29 @@ function DayCell({
           ))}
         </span>
         <span className="hidden flex-col gap-[2px] titles:flex">
-          {shown.map((task) => (
-            <Tooltip key={task._id}>
-              <TooltipTrigger
-                render={<span />}
-                className={`flex items-center gap-[5px] text-[12px] leading-[18px] ${inMonth ? "text-foreground" : "text-subtle"}`}
-              >
-                <StatusBox status={task.status} size="sm" />
-                <span className="min-w-0 truncate">{task.title}</span>
-              </TooltipTrigger>
-              <TooltipContent>{task.title}</TooltipContent>
-            </Tooltip>
-          ))}
+          {shown.map((task) => {
+            const project = projectOf(task.projectId);
+            return (
+              <Tooltip key={task._id}>
+                <TooltipTrigger
+                  render={<span />}
+                  className={`flex items-center gap-[5px] text-[12px] leading-[18px] ${inMonth ? "text-foreground" : "text-subtle"}`}
+                >
+                  <StatusBox status={task.status} size="sm" />
+                  {project && (
+                    <span className="-mr-[2px] hidden @min-[840px]/month:block">
+                      <ProjectIcon color={project.color} size={12} />
+                    </span>
+                  )}
+                  <span className="min-w-0 truncate">{task.title}</span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {task.title}
+                  {project && <ProjectName project={project} />}
+                </TooltipContent>
+              </Tooltip>
+            );
+          })}
         </span>
         {footer !== "" && (
           <span

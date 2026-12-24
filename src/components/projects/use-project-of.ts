@@ -1,0 +1,14 @@
+import { api } from "../../../convex/_generated/api";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import { useQuery } from "~/lib/query-cache";
+
+/**
+ * Finds one of the 소유자's 프로젝트, 보관 ones among them. Undefined too while
+ * they are on their way. A 프로젝트's color is read from `projects.list` alone:
+ * one from each screen's own query would differ between what this device kept
+ * of them (ADR-0026).
+ */
+export function useProjectOf(): (id: Id<"projects"> | undefined) => Doc<"projects"> | undefined {
+  const projects = new Map(useQuery(api.projects.list, {})?.map((project) => [project._id, project]));
+  return (id) => id && projects.get(id);
+}

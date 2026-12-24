@@ -9,7 +9,7 @@ import { useState, type ReactElement } from "react";
 import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
-import type { Doc } from "../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits";
 import { localDate } from "~/lib/local-date";
 import { EditLock } from "~/lib/connection";
@@ -17,6 +17,8 @@ import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING } from "../layout/ui";
+import { ProjectIcon } from "../projects/ProjectIcon";
+import { useProjectOf } from "../projects/use-project-of";
 import { BlockerChip, Count, FilterChip, FoldedGroup, Group, RowGroup, Segments } from "./list-controls";
 import { NewTaskInput } from "./NewTaskInput";
 import { TaskRow, useOpenRows, useTaskSources } from "./TaskRow";
@@ -33,12 +35,13 @@ import {
 } from "./task-groups";
 import { KIND_OPTIONS, STATUS_LABEL } from "./labels";
 
-type Task = Doc<"tasks">;
+type Task = Doc<"tasks"> & { followedProjectId?: Id<"projects"> };
 
 export function TaskList(): ReactElement {
   const { value: tasks, isFromDevice } = useQueryResult(api.tasks.list, {});
   const trashed = useQuery(api.tasks.trashed, {});
   const projects = useQuery(api.projects.list, {});
+  const projectOf = useProjectOf();
   const createTask = useMutation(api.tasks.create);
   const { source, noteOptions } = useTaskSources(tasks ?? []);
   const [segment, setSegment] = useState<Segment>("all");
@@ -100,6 +103,7 @@ export function TaskList(): ReactElement {
       key={task._id}
       task={task}
       source={source(task)}
+      project={projectOf(task.projectId ?? task.followedProjectId)}
       depth={depth}
       today={today}
       blocked={relations.blocked.has(task._id)}
@@ -112,7 +116,7 @@ export function TaskList(): ReactElement {
   const projectOptions = (projects ?? [])
     .filter((p) => p.archivedAt === undefined || p._id === filters.project)
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((p) => ({ value: p._id, label: p.name }));
+    .map((p) => ({ value: p._id, label: p.name, icon: <ProjectIcon color={p.color} /> }));
 
   return (
     <EditLock on={isFromDevice}>

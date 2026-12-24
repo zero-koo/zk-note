@@ -9,6 +9,7 @@ import { v } from "convex/values";
 import { editResult } from "./appliedEdits";
 import { callFailureValidator } from "./chatStatus";
 import { criterionValidator } from "./criterion";
+import { projectColorValidator } from "./projectColors";
 import { tokenScopeValidator } from "./tokenHash";
 import { closedReasonValidator, statusValidator, taskKindValidator } from "./taskStatus";
 
@@ -248,6 +249,8 @@ export default defineSchema({
     // Set while the 프로젝트 is 보관: kept and readable, but offered nowhere
     // and taking no new 태스크 (ADR-0022).
     archivedAt: v.optional(v.number()),
+    // Absent: none was chosen, and it is drawn gray.
+    color: v.optional(projectColorValidator),
   }).index("by_name", ["userId", "name"]),
 
   // A 태스크's timeline: comments and status changes, in `_creationTime`
