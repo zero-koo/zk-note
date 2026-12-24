@@ -11,7 +11,6 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
-import { IS_APPLE } from "~/lib/keyboard";
 import { usePlatform } from "~/lib/platform";
 import { EditLock, useConnection, useEditLock, useOutboxLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
@@ -19,6 +18,7 @@ import { isLocalId } from "~/lib/drafts/names";
 import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { LOST_ON_RELOAD } from "~/lib/reload";
+import { isPressed, shortcutLabel } from "~/lib/shortcuts";
 import { Icon, type IconName } from "../layout/icons";
 import { SaidAs } from "../layout/SaidAs";
 import { Loading, WHEN_CONNECTED } from "../layout/loading";
@@ -789,8 +789,6 @@ function Children({ page }: { page: Page }): ReactElement {
   );
 }
 
-const SUBMIT_HINT = IS_APPLE ? "⌘↵" : "Ctrl+Enter";
-
 /** @param isPlaced  What stands above has its height, so this will not be pushed down. */
 function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean }): ReactElement {
   const { value: events, isFromDevice } = useQueryResult(api.taskEvents.list, { taskId });
@@ -880,7 +878,7 @@ function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean
           {...LOST_ON_RELOAD}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+            if (isPressed(e, "comment") && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submit();
             }
@@ -888,7 +886,7 @@ function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean
           className="block w-full resize-y bg-transparent px-[12px] py-[10px] text-[14px] outline-hidden placeholder:text-subtle"
         />
         <div className="flex items-center justify-end gap-[8px] px-[8px] pb-[8px]">
-          <kbd className="font-sans text-[11px] text-subtle">{SUBMIT_HINT}</kbd>
+          <kbd className="font-sans text-[11px] text-subtle">{shortcutLabel("comment")}</kbd>
           <button
             type="submit"
             disabled={body.trim() === "" || lock.disabled}

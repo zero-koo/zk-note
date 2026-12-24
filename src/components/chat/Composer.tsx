@@ -1,4 +1,5 @@
 /** Where the 소유자 writes to the 봇 (DESIGN.md 「대화」). What was typed stays until the server has it, wherever the 사용자 goes. */
+import { isPressed } from "~/lib/shortcuts";
 import { useEffect, useRef, type KeyboardEvent, type ReactElement } from "react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { CHAT_TEXT_MAX } from "../../../convex/limits";
@@ -32,7 +33,7 @@ export function Composer({ chatId }: { chatId?: Id<"chats"> }): ReactElement {
   };
   const onKeyDown = (e: KeyboardEvent) => {
     // Safari ends the composition before the Enter that ended it, which it marks 229.
-    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229 || !enterSends) return;
+    if (!isPressed(e, "sendChat") || e.nativeEvent.isComposing || e.keyCode === 229 || !enterSends) return;
     e.preventDefault();
     submit();
   };

@@ -78,10 +78,12 @@ export async function ask(
 /** Saves `doc` as the 노트's body, as another device would. */
 export async function saveElsewhere(page: Page, noteId: string, doc: object): Promise<void> {
   const { version } = (await ask(page, "query", "notes:getBody", { noteId })) as { version: number };
-  await ask(page, "mutation", "notes:saveBody", {
+  const saved = await ask(page, "mutation", "notes:saveBody", {
     noteId,
     baseVersion: version,
     doc: JSON.stringify(doc),
     saveKey: randomUUID(),
   });
+  // Refused, it went into a 충돌 사본: the app was still saving the 노트.
+  expect(saved).toMatchObject({ status: "saved" });
 }

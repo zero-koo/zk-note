@@ -219,9 +219,9 @@ describe("AppShell", () => {
     expect(chat()).toBeNull();
     expect(panel()).not.toBeNull();
 
-    fireEvent.keyDown(window, { key: "j", metaKey: true });
+    fireEvent.keyDown(window, { key: "j", ctrlKey: true });
     expect(chat()).not.toBeNull();
-    fireEvent.keyDown(window, { key: "j", metaKey: true });
+    fireEvent.keyDown(window, { key: "j", ctrlKey: true });
     expect(chat()).toBeNull();
     expect(panel()).not.toBeNull();
   });
@@ -322,14 +322,11 @@ describe("AppShell", () => {
     expect(panel()).not.toBeNull();
   });
 
-  it.each([
-    ["⌘K", { metaKey: true }],
-    ["Ctrl+K", { ctrlKey: true }],
-  ])("opens the search palette with %s and closes it with Esc", async (_name, mods) => {
+  it("opens the search palette with Ctrl+K and closes it with Esc", async () => {
     shell();
     expect(palette()).toBeNull();
 
-    fireEvent.keyDown(window, { key: "k", ...mods });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const input = await screen.findByRole("combobox", { name: "검색어" });
     await waitFor(() => expect(document.activeElement).toBe(input));
     expect(within(palette()!).getByText("최근 노트")).toBeTruthy();

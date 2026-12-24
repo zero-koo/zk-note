@@ -26,6 +26,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/p
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { isClosed, type ClosedStatus, type Status } from "../../../convex/taskStatus";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { keymapFor } from "../shortcuts";
 import { isPlainCheckbox } from "./blocks";
 import type { FrozenBy } from "./task-sync";
 
@@ -95,7 +96,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
 
   addKeyboardShortcuts() {
     return {
-      "Mod-Shift-Enter": ({ editor }) => {
+      ...keymapFor("inProgress", ({ editor }: { editor: Editor }) => {
         const { state } = editor;
         const { $from } = state.selection;
         const depth = $from.depth - 1;
@@ -108,7 +109,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
         const next = checkboxStatus(item, states.statuses) === "in_progress" ? "todo" : "in_progress";
         setCheckboxStatus(editor, taskIdOf(item), next);
         return true;
-      },
+      }),
     };
   },
 

@@ -7,15 +7,12 @@
 import type { ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { canMoveTo, moveBlocks, pickedRows } from "~/lib/editor/block-menu";
+import { canMoveTo, moveBlocks, pickedRows, whenComposed } from "~/lib/editor/block-menu";
 import { gapNext } from "~/lib/editor/blocks";
 import { formatsOf } from "~/lib/editor/format";
 import { Icon, type IconName } from "../layout/icons";
 import { FOCUS_RING } from "../layout/ui";
 import { TouchBar } from "./TouchBar";
-
-/** The browser has the last letters of a composition for ProseMirror only after it ends. */
-const COMPOSED_MS = 50;
 
 export function BlockBar({ editor }: { editor: Editor }): ReactElement | null {
   // Not while the selection menu shows, which has these buttons too.
@@ -42,13 +39,7 @@ export function BlockButtons({ editor }: { editor: Editor }): ReactElement {
       return { up: canMove("up"), down: canMove("down") };
     },
   });
-  const act = (edit: () => void) => {
-    if (!editor.view.composing) return edit();
-    // Ends the composition. Focus comes back in the same press, or a phone would put its keyboard away.
-    editor.view.dom.blur();
-    editor.view.focus();
-    setTimeout(() => editor.isDestroyed || edit(), COMPOSED_MS);
-  };
+  const act = (edit: () => void) => whenComposed(editor, editor.view.composing, edit);
   const move = (direction: "up" | "down") => () =>
     act(() => {
       moveBlocks(editor, pickedRows(editor.state), direction);
