@@ -33,13 +33,16 @@ import {
 } from "./agentTools";
 import { READ_LIMIT, readChatArgs, replyChatArgs } from "./chatTools";
 import { CHAT_TEXT_MAX, LIST_LIMIT, SEARCH_LIMIT } from "./limits";
+import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines";
 import {
+  addNoteTableRowsArgs,
   appendNoteArgs,
   createNoteArgs,
   editNoteArgs,
   findNotesArgs,
   READ_LINE_LIMIT,
   readNoteArgs,
+  turnNoteLinesIntoTableArgs,
   undoNoteEditArgs,
 } from "./noteTools";
 import { hashToken, type TokenScope } from "./tokenHash";
@@ -73,6 +76,12 @@ const NOTE_VERSION = "The `version` read_note, or your own last change to it, ga
 const NEW_LINE =
   "`{ text }` is plain text, a line break in it staying in the line. `{ task }` is a checkbox of an existing task, " +
   "its id or `project#number`: it shows that task and makes no new one.";
+const AS_READ = "by its number and its whole current `text`, both as read_note gave them";
+const ROWS =
+  `At most ${TABLE_ROWS_MAX} rows at a time. Every row has as many cells as the table has columns, "" for an empty one. A cell is plain ` +
+  `text of at most ${CELL_TEXT_MAX} characters: Markdown is shown as typed.`;
+const NEW_TABLE = `\`header\` is the texts of its first row, at most ${TABLE_COLUMNS_MAX} columns; \`rows\` are the rows under it. ${ROWS}`;
+const NEW_BLOCK = `${NEW_LINE} \`{ table: { header, rows } }\` is a table. ${NEW_TABLE} rows may be [], to be added to later.`;
 
 const TOOLS: Tool[] = [
   tool({
@@ -260,7 +269,10 @@ const TOOLS: Tool[] = [
       `Read a note as numbered lines, with the \`version\` a change must name. ${NOTE_RULES} A line is a paragraph, a heading, a ` +
       "list item, a block of code, an attachment and so on; `depth` is how deep in lists it stands. A checkbox line shows a task: " +
       "`text` is its title and `task` says which, null for one that is no task yet or whose task is gone. The task's detail is " +
-      "in get_task. `formatted` marks text with bold and the like, which the text does not show. " +
+      "in get_task. Each paragraph in a table's cell is a line, so an empty cell is one too, which edit_note can fill: `cell` says which `table` of " +
+      "the note it is in, its `row` and `column`, all counted from 1 with the header row as row 1, and `header: true` for a header cell. " +
+      "In a table with merged cells `column` is the cell's place among those of its row, not the column it stands under. " +
+      "`formatted` marks text with bold and the like, which the text does not show. " +
       `At most ${READ_LINE_LIMIT} lines come at once; \`nextLine\` is where to go on, or null. \`agentEdits\` are the latest changes ` +
       "agents made, by the version each made, for undo_note_edit; one that itself was an undo says what it `undoes`. The last of them, " +
       "if the owner has not edited the note since, undoes all that agents did.",
@@ -274,14 +286,15 @@ const TOOLS: Tool[] = [
     scope: "notes",
     description:
       `Make a new note, outside any folder, when the owner asks for a new one. ${NOTE_RULES} Returns its id as \`note\` and its \`version\`, which append_note and ` +
-      "edit_note take as they are: its lines are numbered from 1 in the order you gave them. Refused when a note has the title " +
+      "edit_note take as they are: its lines are numbered from 1 in the order you gave them, a table taking one for each cell, row by row. " +
+      "Refused when a note has the title " +
       "already, naming that note. The same request sent again makes no second note and answers with alreadyApplied: true, the " +
       "note's `title` now and the `version` it was made at: call read_note before you write to it then. No tool deletes a note, and undo_note_edit does not take back its making: the owner moves it to the trash in the app.",
     describe: {
       title: "One line. Not a date alone (YYYY-MM-DD): that is a daily note's, which only the app makes.",
       lines:
-        `What it starts with, one paragraph or checkbox each. Empty when left out. ${NEW_LINE} ` +
-        "Markdown is not read: headings, bullets and tables stay as typed.",
+        `What it starts with, one paragraph, checkbox or table each. Empty when left out. ${NEW_BLOCK} ` +
+        "Markdown in `text` stays as typed, a table in it too: give `{ table }` instead.",
     },
   }),
   tool({
@@ -291,9 +304,9 @@ const TOOLS: Tool[] = [
     args: appendNoteArgs,
     scope: "notes",
     description:
-      `Add lines at the end of a note, leaving the rest as it is. ${NOTE_RULES} Returns the new version. The same request sent again ` +
-      "adds nothing and answers with alreadyApplied: true.",
-    describe: { note: NOTE, version: NOTE_VERSION, lines: `One paragraph or checkbox each. ${NEW_LINE}` },
+      `Add lines or a table at the end of a note, leaving the rest as it is. ${NOTE_RULES} Returns the new version. The same request sent again ` +
+      "adds nothing and answers with alreadyApplied: true. To add rows to an existing table, use add_note_table_rows.",
+    describe: { note: NOTE, version: NOTE_VERSION, lines: `One paragraph, checkbox or table each. ${NEW_BLOCK}` },
   }),
   tool({
     name: "edit_note",
@@ -315,6 +328,44 @@ const TOOLS: Tool[] = [
     },
   }),
   tool({
+    name: "turn_note_lines_into_table",
+    kind: "mutation",
+    ref: internal.noteTools.turn_note_lines_into_table,
+    args: turnNoteLinesIntoTableArgs,
+    scope: "notes",
+    description:
+      `Put one new table where chosen paragraphs of a note stand. ${NOTE_RULES} The paragraphs go, with their formatting and links, so ` +
+      "carry over into the table what they say. Everything else stays exactly as it is. They must follow one another, empty ones " +
+      "between them named too, and be paragraphs, formatted or not: with a heading, a list item, a checkbox, an attachment, an image, a quote " +
+      "or a table's cell among them nothing is changed. The lines after the table get new numbers: call read_note before you edit " +
+      "them. Returns the new version. The same request sent again changes nothing and answers with alreadyApplied: true.",
+    describe: {
+      note: NOTE,
+      version: NOTE_VERSION,
+      lines: `The paragraphs to replace, in order, each ${AS_READ}.`,
+      table: `What takes their place. ${NEW_TABLE} At least one row.`,
+    },
+  }),
+  tool({
+    name: "add_note_table_rows",
+    kind: "mutation",
+    ref: internal.noteTools.add_note_table_rows,
+    args: addNoteTableRowsArgs,
+    scope: "notes",
+    description:
+      `Add rows at the end of an existing table. ${NOTE_RULES} Its other rows and everything else stay exactly as they are. Refused ` +
+      "when the table has merged cells. To change or fill an existing cell, use edit_note. " +
+      "The lines after the table get new numbers: call read_note before you edit them. Returns the new version. The same " +
+      "request sent again, its version included, adds nothing and answers with alreadyApplied: true: when no answer came, send that. " +
+      "With a newer version it adds the rows once more.",
+    describe: {
+      note: NOTE,
+      version: NOTE_VERSION,
+      table: `Which table: any one line in it, best its first header cell, ${AS_READ}.`,
+      rows: `The rows to add, in order. ${ROWS}`,
+    },
+  }),
+  tool({
     name: "undo_note_edit",
     kind: "mutation",
     ref: internal.noteTools.undo_note_edit,
@@ -326,7 +377,7 @@ const TOOLS: Tool[] = [
     describe: {
       note: NOTE,
       version: NOTE_VERSION,
-      edit: "The version the change to undo made: what append_note or edit_note returned, or one of `agentEdits`.",
+      edit: "The version the change to undo made: what the tool that made it returned, or one of `agentEdits`.",
     },
   }),
 ];

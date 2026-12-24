@@ -47,7 +47,7 @@ async function editMaking(ctx: Reader, note: Doc<"notes">, version: number): Pro
 /** A change an agent asks for: the version it read and what it asked, whole. */
 interface Asked {
   version: number;
-  request: { append: unknown } | { edit: unknown } | { undo: number };
+  request: { append: unknown } | { edit: unknown } | { intoTable: unknown } | { addRows: unknown } | { undo: number };
 }
 
 type Applied = { version: number; alreadyApplied: boolean };

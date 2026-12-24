@@ -16,7 +16,22 @@ import { editAsAgent, recentEdits, undoEdit } from "./agentEdits";
 import { describer, findTask, iso } from "./agentTools";
 import { SEARCH_LIMIT } from "./limits";
 import { EMPTY_DOC, parseDoc, type DocNode } from "./noteDoc";
-import { appendLines, docLines, replaceLines, replaceProblem, taskIdOf, type Line, type NewLine } from "./noteLines";
+import {
+  addRows,
+  addRowsProblem,
+  appendLines,
+  docLines,
+  intoTableProblem,
+  replaceLines,
+  replaceProblem,
+  replaceWithTable,
+  tableProblem,
+  taskIdOf,
+  type Line,
+  type NewBlock,
+  type NewLine,
+  type NewTable,
+} from "./noteLines";
 import { bodyOf, createNote, findLiveNote, FIRST_VERSION, saveOver } from "./notes";
 import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
 import { excerpt, searchTerms } from "./searchTerms";
@@ -101,9 +116,15 @@ export const read_note = agentQuery({
   },
 });
 
-const newLineValidator = v.union(v.object({ text: v.string() }), v.object({ task: v.string() }));
+const textLine = v.object({ text: v.string() });
+const taskLine = v.object({ task: v.string() });
+const newLineValidator = v.union(textLine, taskLine);
+const tableRows = v.array(v.array(v.string()));
+const newTableValidator = v.object({ header: v.array(v.string()), rows: tableRows });
+const newBlockValidator = v.union(textLine, taskLine, v.object({ table: newTableValidator }));
+const readLine = v.object({ line: v.number(), text: v.string() });
 
-export const createNoteArgs = { title: v.string(), lines: v.optional(v.array(newLineValidator)) };
+export const createNoteArgs = { title: v.string(), lines: v.optional(v.array(newBlockValidator)) };
 
 /**
  * Make a 노트 at root, where the app makes one, and save its lines as the app
@@ -144,7 +165,7 @@ export const create_note = agentMutation({
 
     const noteId = await createNote(ctx, { title, saveKey });
     if (lines.length > 0) {
-      const doc = appendLines(parseDoc(EMPTY_DOC), await newLines(ctx, lines));
+      const doc = appendLines(parseDoc(EMPTY_DOC), await newBlocks(ctx, lines));
       const note = await getOwned(ctx, "notes", noteId);
       const saved = await saveOver(ctx, note, { baseVersion: FIRST_VERSION, doc: JSON.stringify(doc), saveKey });
       if (saved.status !== "saved") throw new Error("The note changed while it was being made");
@@ -153,7 +174,7 @@ export const create_note = agentMutation({
   },
 });
 
-export const appendNoteArgs = { note: v.string(), version: v.number(), lines: v.array(newLineValidator) };
+export const appendNoteArgs = { note: v.string(), version: v.number(), lines: v.array(newBlockValidator) };
 
 export const append_note = agentMutation({
   scope: "notes",
@@ -162,7 +183,7 @@ export const append_note = agentMutation({
     const note = await noteAt(ctx, id);
     if (lines.length === 0) throw new Error("lines is empty");
     return await editAsAgent(ctx, note, { version, request: { append: lines } }, async (doc) =>
-      appendLines(doc, await newLines(ctx, lines)),
+      appendLines(doc, await newBlocks(ctx, lines)),
     );
   },
 });
@@ -170,7 +191,7 @@ export const append_note = agentMutation({
 export const editNoteArgs = {
   note: v.string(),
   version: v.number(),
-  edits: v.array(v.object({ line: v.number(), text: v.string(), to: newLineValidator })),
+  edits: v.array(readLine.extend({ to: newLineValidator })),
 };
 
 export const edit_note = agentMutation({
@@ -180,21 +201,69 @@ export const edit_note = agentMutation({
     const note = await noteAt(ctx, id);
     if (edits.length === 0) throw new Error("edits is empty");
     return await editAsAgent(ctx, note, { version, request: { edit: edits } }, async (doc) => {
-      const lines = docLines(doc);
-      const describe = lineDescriber(ctx);
+      const named = lineFinder(ctx, doc);
       const chosen = new Map<DocNode, NewLine>();
       for (const edit of edits) {
-        const refuse = (why: string) => new Error(`Line ${edit.line} ${why}. Nothing was changed.`);
-        const line = lines[edit.line - 1];
-        if (line === undefined) throw refuse(`is not in the note, which has ${lines.length}`);
-        if (chosen.has(line.node)) throw refuse("is given twice");
-        if ((await describe(line)).text !== edit.text) throw refuse("does not read as the text you gave, whole");
+        const line = await named(edit);
+        if (chosen.has(line.node)) throw refusedLine(edit, "is given twice");
         const to = await newLine(ctx, edit.to, `Line ${edit.line}`);
         const problem = replaceProblem(line, to);
-        if (problem !== null) throw refuse(problem);
+        if (problem !== null) throw refusedLine(edit, problem);
         chosen.set(line.node, to);
       }
       return replaceLines(doc, chosen);
+    });
+  },
+});
+
+export const turnNoteLinesIntoTableArgs = {
+  note: v.string(),
+  version: v.number(),
+  lines: v.array(readLine),
+  table: newTableValidator,
+};
+
+export const turn_note_lines_into_table = agentMutation({
+  scope: "notes",
+  args: turnNoteLinesIntoTableArgs,
+  handler: async (ctx, { note: id, version, lines, table }) => {
+    const note = await noteAt(ctx, id);
+    if (lines.length === 0) throw new Error("lines is empty: append_note adds a table without replacing any");
+    if (table.rows.length === 0) throw new Error("table.rows is empty: the lines would be gone with nothing in their place");
+    return await editAsAgent(ctx, note, { version, request: { intoTable: { lines, table } } }, async (doc) => {
+      const named = lineFinder(ctx, doc);
+      const replaced: DocNode[] = [];
+      for (const [i, given] of lines.entries()) {
+        if (given.line !== lines[0].line + i) throw refusedLine(given, "does not come right after the one before it");
+        const line = await named(given);
+        const problem = intoTableProblem(doc, line);
+        if (problem !== null) throw refusedLine(given, problem);
+        replaced.push(line.node);
+      }
+      return replaceWithTable(doc, replaced, checkedTable(table, "table"));
+    });
+  },
+});
+
+export const addNoteTableRowsArgs = {
+  note: v.string(),
+  version: v.number(),
+  table: readLine,
+  rows: tableRows,
+};
+
+export const add_note_table_rows = agentMutation({
+  scope: "notes",
+  args: addNoteTableRowsArgs,
+  handler: async (ctx, { note: id, version, table: given, rows }) => {
+    const note = await noteAt(ctx, id);
+    if (rows.length === 0) throw new Error("rows is empty");
+    return await editAsAgent(ctx, note, { version, request: { addRows: { table: given, rows } } }, async (doc) => {
+      const { inTable } = await lineFinder(ctx, doc)(given);
+      if (inTable === undefined) throw refusedLine(given, "is not in a table");
+      const problem = addRowsProblem(inTable.node, rows);
+      if (problem !== null) throw new Error(`Not added: ${problem}. Nothing was changed.`);
+      return addRows(doc, inTable.node, rows);
     });
   },
 });
@@ -207,8 +276,31 @@ export const undo_note_edit = agentMutation({
   handler: async (ctx, args) => await undoEdit(ctx, await noteAt(ctx, args.note), args),
 });
 
-const newLines = (ctx: Reader, lines: Infer<typeof newLineValidator>[]): Promise<NewLine[]> =>
-  Promise.all(lines.map((line, i) => newLine(ctx, line, `lines[${i}]`)));
+const refusedLine = ({ line }: { line: number }, why: string) => new Error(`Line ${line} ${why}. Nothing was changed.`);
+
+function lineFinder(ctx: Reader, doc: DocNode) {
+  const lines = docLines(doc);
+  const describe = lineDescriber(ctx);
+  return async (given: Infer<typeof readLine>): Promise<Line> => {
+    const line = lines[given.line - 1];
+    if (line === undefined) throw refusedLine(given, `is not in the note, which has ${lines.length}`);
+    if ((await describe(line)).text !== given.text) throw refusedLine(given, "does not read as the text you gave, whole");
+    return line;
+  };
+}
+
+function checkedTable(table: NewTable, where: string): NewTable {
+  const problem = tableProblem(table);
+  if (problem !== null) throw new Error(`${where}: ${problem}. Nothing was changed.`);
+  return table;
+}
+
+const newBlocks = (ctx: Reader, blocks: Infer<typeof newBlockValidator>[]): Promise<NewBlock[]> =>
+  Promise.all(
+    blocks.map(async (block, i) =>
+      "table" in block ? { table: checkedTable(block.table, `lines[${i}].table`) } : await newLine(ctx, block, `lines[${i}]`),
+    ),
+  );
 
 async function newLine(ctx: Reader, line: Infer<typeof newLineValidator>, where: string): Promise<NewLine> {
   if ("text" in line) return line;
@@ -244,7 +336,7 @@ function lineDescriber(ctx: Reader) {
       text: inline.map(({ text }) => text).join(""),
       ...(line.depth > 0 ? { depth: line.depth } : {}),
       ...(line.inQuote ? { inQuote: true } : {}),
-      ...(line.cell === undefined ? {} : { cell: line.cell }),
+      ...(line.inTable === undefined ? {} : { cell: line.inTable.cell }),
       ...(inline.some(({ isFormatted }) => isFormatted) ? { formatted: true } : {}),
       ...listed("links", inline.flatMap(({ link }) => link ?? [])),
       ...listed("noteLinks", inline.flatMap(({ noteLink }) => noteLink ?? [])),

@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { callTool } from "./bot";
 import { expect, test } from "./fixtures";
-import { body, openNewNote, write } from "./notes";
+import { body, openNewNote, untilWritable, write } from "./notes";
 import { signIn } from "./sign-in";
 
 interface Read {
@@ -18,7 +18,7 @@ const noteId = (page: Page) => page.url().split("/").at(-1)!;
 async function issueToken(page: Page, name: string, withNotes: boolean): Promise<string> {
   await page.goto("/settings");
   await page.getByLabel("토큰 이름").fill(name);
-  if (withNotes) await page.getByLabel("내 노트를 읽고 고치게 하기").check();
+  if (withNotes) await page.getByLabel("내 노트를 읽고, 만들고, 고치게 하기").check();
   await page.getByRole("button", { name: "발급", exact: true }).click();
   const token = await page.getByRole("status").locator("code").first().innerText();
   await page.getByRole("button", { name: "다 복사했습니다" }).click();
@@ -40,7 +40,7 @@ test("노트 권한은 발급할 때 고른 토큰에만 있다", async ({ page 
   const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
   await expect(row("제로").getByText("노트", { exact: true })).toBeVisible();
   await expect(row("워커").getByText("노트", { exact: true })).toHaveCount(0);
-  await expect(page.getByLabel("내 노트를 읽고 고치게 하기")).not.toBeChecked();
+  await expect(page.getByLabel("내 노트를 읽고, 만들고, 고치게 하기")).not.toBeChecked();
 });
 
 test("봇이 불릿을 있던 태스크의 체크박스로 바꾸면 열어 둔 노트에 바로 보이고, 되돌릴 수 있다", async ({ page }) => {
@@ -79,6 +79,49 @@ test("봇이 불릿을 있던 태스크의 체크박스로 바꾸면 열어 둔 
   await callTool(token, "undo_note_edit", { note, version: made.version, edit: made.version });
   await expect(boxes).toHaveCount(0);
   await expect(body(page).locator("ul > li")).toHaveText(names);
+});
+
+test("봇이 문단을 표로 바꾸고 행을 더하면 열어 둔 노트에 보이고, 앱에서 칸을 고치고, 되돌릴 수 있다", async ({ page }) => {
+  const token = await issueToken(page, "제로", true);
+  const made = await callTool<{ note: string; version: number }>(token, "create_note", {
+    title: "머지 기록",
+    lines: [{ text: "12-24 #132 머지됨" }, { text: "맺음말" }],
+  });
+  const { note } = made;
+  await page.goto(`/notes/${note}`);
+  await expect(body(page)).toContainText("12-24 #132 머지됨");
+
+  const turned = await callTool<Read>(token, "turn_note_lines_into_table", {
+    note,
+    version: made.version,
+    lines: [{ line: 1, text: "12-24 #132 머지됨" }],
+    table: { header: ["날짜", "PR", "상태"], rows: [["12-24", "#132", "머지됨"]] },
+  });
+  const table = body(page).getByRole("table");
+  await expect(table.locator("th")).toHaveText(["날짜", "PR", "상태"]);
+  const grown = await callTool<Read>(token, "add_note_table_rows", {
+    note,
+    version: turned.version,
+    table: { line: 1, text: "날짜" },
+    rows: [["12-25", "#133", ""]],
+  });
+  await expect(table.locator("td")).toHaveText(["12-24", "#132", "머지됨", "12-25", "#133", ""]);
+
+  // Opening it afresh saves nothing over it, so an undo still puts it back in place.
+  await page.reload();
+  await untilWritable(page);
+  await expect(table.locator("td")).toHaveCount(6);
+  expect((await callTool<Read>(token, "read_note", { note })).version).toBe(grown.version);
+  const undone = await callTool<Read>(token, "undo_note_edit", { note, version: grown.version, edit: grown.version });
+  await expect(table.locator("td")).toHaveCount(3);
+
+  await table.locator("td").last().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(", 확인함");
+  await expect
+    .poll(async () => (await callTool<Read>(token, "read_note", { note })).lines.map(({ text }) => text))
+    .toEqual(["날짜", "PR", "상태", "12-24", "#132", "머지됨, 확인함", "맺음말", ""]);
+  expect((await callTool<Read>(token, "read_note", { note })).version).toBeGreaterThan(undone.version);
 });
 
 test("오프라인에서 쓰는 사이에 봇이 고쳐도 쓴 글이 사본으로 남는다", async ({ page, network }) => {

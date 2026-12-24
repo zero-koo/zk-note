@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Editor } from "@tiptap/core";
 import type { DocNode } from "../../../../convex/noteDoc";
-import { appendLines, docLines, replaceLines, replaceProblem, type NewLine } from "../../../../convex/noteLines";
+import { addRows, appendLines, docLines, replaceLines, replaceProblem, type NewLine } from "../../../../convex/noteLines";
 import { noteExtensions, storedDoc } from "../extensions";
 import { openEditor } from "./editor";
 
@@ -56,5 +56,42 @@ describe("a body with replaced lines", () => {
     const stored = JSON.parse(storedDoc(editor)) as DocNode;
     const added = appendLines(stored, [{ text: "글" }, { taskId: "task1" }]);
     expect(docLines(reopened(editor, added)).map(({ kind }) => kind)).toEqual(["paragraph", "checkbox", "paragraph"]);
+  });
+});
+
+describe("a table an agent makes", () => {
+  const blank = { header: ["", ""], rows: [["", ""]] };
+  const stored = (editor: Editor) => JSON.parse(storedDoc(editor)) as DocNode;
+
+  it("is stored as the app stores the one it inserts, and as the app adds a row to it", () => {
+    const editor = open("");
+    editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: true });
+    const [table] = stored(editor).content!;
+    expect(appendLines({ type: "doc" }, [{ table: blank }]).content).toEqual([table]);
+
+    editor.chain().focus(editor.state.doc.firstChild!.nodeSize - 4).addRowAfter().run();
+    const [grown] = stored(editor).content!;
+    expect(grown.content).toHaveLength(3);
+    expect(addRows({ type: "doc", content: [table] }, table, [["", ""]]).content).toEqual([grown]);
+  });
+
+  it("opens unchanged but for the empty line after it, and is edited as any other", () => {
+    const editor = open("");
+    const made = appendLines({ type: "doc" }, [{ table: { header: ["지표", "값"], rows: [["머지", "3\n건"]] } }]);
+    expect(reopened(editor, made).content).toEqual([...made.content!, { type: "paragraph" }]);
+
+    editor.commands.focus(4);
+    editor.commands.insertContent("새 ");
+    editor.commands.addColumnAfter();
+    const cells = docLines(stored(editor)).map(({ inTable, textNode }) => inTable && [inTable.cell.row, inTable.cell.column, textNode.content?.[0].text]);
+    expect(cells).toEqual([
+      [1, 1, "새 지표"],
+      [1, 2, undefined],
+      [1, 3, "값"],
+      [2, 1, "머지"],
+      [2, 2, undefined],
+      [2, 3, "3"],
+      undefined,
+    ]);
   });
 });

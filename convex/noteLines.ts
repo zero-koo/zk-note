@@ -30,12 +30,26 @@ export interface Line {
   /** How many list items the line is nested in. */
   depth: number;
   inQuote: boolean;
-  /** Where in a table it stands, from 1. */
-  cell?: { row: number; column: number };
+  /** `cell` counts from 1, the tables of the document in order. A merged cell counts once. */
+  inTable?: { node: DocNode; cell: { table: number; row: number; column: number; header?: true } };
 }
 
 /** What takes a line's place. */
 export type NewLine = { text: string } | { taskId: string };
+
+export interface NewTable {
+  header: string[];
+  rows: string[][];
+}
+
+export type NewBlock = NewLine | { table: NewTable };
+
+/** Past this a table is not read side by side on any screen. */
+export const TABLE_COLUMNS_MAX = 20;
+/** Rows a table takes at a time. It grows past this by more requests, up to what a body holds. */
+export const TABLE_ROWS_MAX = 100;
+/** A cell holds a value or a sentence; longer text belongs in a paragraph. */
+export const CELL_TEXT_MAX = 1_000;
 
 const LIST_ITEMS: Record<string, LineKind> = { bulletList: "bullet", orderedList: "numbered", taskList: "checkbox" };
 const BLOCKS: Record<string, LineKind> = {
@@ -59,7 +73,8 @@ const nested = (item: DocNode): DocNode[] => (taskIdOf(item) === null ? (item.co
 
 export function docLines(doc: DocNode): Line[] {
   const lines: Line[] = [];
-  const walk = (blocks: DocNode[], at: Pick<Line, "depth" | "inQuote" | "cell">) => {
+  let tables = 0;
+  const walk = (blocks: DocNode[], at: Pick<Line, "depth" | "inQuote" | "inTable">) => {
     for (const node of blocks) {
       const itemKind = LIST_ITEMS[node.type];
       if (itemKind !== undefined) {
@@ -68,8 +83,12 @@ export function docLines(doc: DocNode): Line[] {
           walk(nested(item), { ...at, depth: at.depth + 1 });
         }
       } else if (node.type === "table") {
+        const table = ++tables;
         node.content?.forEach((row, r) =>
-          row.content?.forEach((cell, c) => walk(cell.content ?? [], { ...at, cell: { row: r + 1, column: c + 1 } })),
+          row.content?.forEach((cell, c) => {
+            const place = { table, row: r + 1, column: c + 1, ...(cell.type === "tableHeader" ? { header: true as const } : {}) };
+            walk(cell.content ?? [], { ...at, inTable: { node, cell: place } });
+          }),
         );
       } else if (CONTAINERS.has(node.type)) {
         walk(node.content ?? [], { ...at, inQuote: at.inQuote || node.type === "blockquote" });
@@ -82,15 +101,16 @@ export function docLines(doc: DocNode): Line[] {
   return lines;
 }
 
+const HOLDS_IMAGE = "holds an image, which replacing it would drop";
+const holdsImage = (line: Line) => line.textNode.content?.some((inline) => inline.type === "image") === true;
+
 /** Why a line cannot be replaced so, or `null` when it can. */
 export function replaceProblem(line: Line, to: NewLine): string | null {
   if (line.kind === "attachment" || line.kind === "divider" || line.kind === "other") {
     return "holds no text of its own: only the app can change it";
   }
   if (taskIdOf(line.node) !== null) return "is a task's checkbox: change the task itself with update_task, or the line in the app";
-  if (line.textNode.content?.some((inline) => inline.type === "image")) {
-    return "holds an image, which replacing it would drop";
-  }
+  if (holdsImage(line)) return HOLDS_IMAGE;
   const isItem = line.node !== line.textNode;
   if ("taskId" in to && isItem && nested(line.node).length > 0) {
     return "has lines nested under it, which a task's checkbox cannot hold";
@@ -156,14 +176,98 @@ export function replaceLines(doc: DocNode, edits: ReadonlyMap<DocNode, NewLine>)
   return { ...doc, content: rebuild(doc.content ?? []) };
 }
 
-/** `doc` with lines added at its end, before the empty line the editor keeps there. */
-export function appendLines(doc: DocNode, lines: NewLine[]): DocNode {
+/** Why a line cannot be one of those a table takes the place of, or `null` when it can. */
+export function intoTableProblem(doc: DocNode, line: Line): string | null {
+  if (line.kind !== "paragraph" || !doc.content?.includes(line.node)) {
+    return "is not a paragraph on its own, outside lists, quotes and tables";
+  }
+  return holdsImage(line) ? HOLDS_IMAGE : null;
+}
+
+/** `doc` with a table where the paragraphs in `replaced` stood, one after the other. */
+export function replaceWithTable(doc: DocNode, replaced: DocNode[], table: NewTable): DocNode {
+  const [first, ...rest] = replaced;
+  const gone = new Set(rest);
+  const blocks = (doc.content ?? []).filter((block) => !gone.has(block));
+  return { ...doc, content: blocks.map((block) => (block === first ? tableNode(table) : block)) };
+}
+
+/** Why `table` cannot be made, or `null` when it can. */
+export function tableProblem({ header, rows }: NewTable): string | null {
+  if (header.length === 0) return "the header is empty";
+  if (header.length > TABLE_COLUMNS_MAX) return `the header has ${header.length} cells, more than ${TABLE_COLUMNS_MAX}`;
+  if (header.some(isTooLong)) return `a header cell is longer than ${CELL_TEXT_MAX} characters`;
+  return rowsProblem(rows, header.length);
+}
+
+/** Why `rows` cannot go at the end of `table`, or `null` when they can. */
+export function addRowsProblem(table: DocNode, rows: string[][]): string | null {
+  const widths = (table.content ?? []).map((row) => row.content?.length ?? 0);
+  const isMerged = table.content?.some((row) =>
+    row.content?.some(({ attrs }) => (attrs?.colspan ?? 1) !== 1 || (attrs?.rowspan ?? 1) !== 1),
+  );
+  if (isMerged || widths.some((width) => width !== widths[0])) {
+    return "the table has merged cells, so which column a cell belongs to is not clear: only the app can add to it";
+  }
+  return rowsProblem(rows, widths[0]);
+}
+
+const isTooLong = (cell: string) => cell.length > CELL_TEXT_MAX;
+
+function rowsProblem(rows: string[][], columns: number): string | null {
+  if (rows.length > TABLE_ROWS_MAX) return `${rows.length} rows are more than the ${TABLE_ROWS_MAX} a table takes at a time`;
+  for (const [i, row] of rows.entries()) {
+    if (row.length !== columns) return `rows[${i}] has ${row.length} cells and the table ${columns} columns`;
+    if (row.some(isTooLong)) return `rows[${i}] has a cell longer than ${CELL_TEXT_MAX} characters`;
+  }
+  return null;
+}
+
+/** `doc` with rows at the end of `table`, which is one of its nodes. */
+export function addRows(doc: DocNode, table: DocNode, rows: string[][]): DocNode {
+  const last = table.content?.at(-1)?.content ?? [];
+  // As the app adds a row: a column of headers goes on, a row of them does not.
+  const types = last.every(({ type }) => type === "tableHeader") ? last.map(() => "tableCell") : last.map(({ type }) => type);
+  const longer = { ...table, content: [...(table.content ?? []), ...rows.map((row) => rowNode(row, types))] };
+  const rebuild = (node: DocNode): DocNode => {
+    if (node === table) return longer;
+    return node.content === undefined ? node : { ...node, content: node.content.map(rebuild) };
+  };
+  return rebuild(doc);
+}
+
+/** A table as the app makes one with 「표」 (`insertTable`): a row of headers, no width or alignment of its own. */
+const tableNode = ({ header, rows }: NewTable): DocNode => ({
+  type: "table",
+  content: [
+    rowNode(header, header.map(() => "tableHeader")),
+    ...rows.map((row) => rowNode(row, row.map(() => "tableCell"))),
+  ],
+});
+
+const rowNode = (cells: string[], types: string[]): DocNode => ({
+  type: "tableRow",
+  content: cells.map((cell, i) => ({
+    type: types[i],
+    attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
+    content: [withText({ type: "paragraph" }, cell)],
+  })),
+});
+
+/** `doc` with lines and tables added at its end, before the empty line the editor keeps there. */
+export function appendLines(doc: DocNode, lines: NewBlock[]): DocNode {
   const blocks = [...(doc.content ?? [])];
   const last = blocks[blocks.length - 1];
   const isEmptyLine = last?.type === "paragraph" && (last.content ?? []).length === 0;
   const tail = isEmptyLine ? [blocks.pop()!] : [];
-  const drafts = lines.map((): DocNode => ({ type: "paragraph" }));
-  const added = replaceLines({ type: "doc", content: drafts }, new Map(drafts.map((draft, i) => [draft, lines[i]])));
+  const edits = new Map<DocNode, NewLine>();
+  const drafts = lines.map((line): DocNode => {
+    if ("table" in line) return tableNode(line.table);
+    const draft: DocNode = { type: "paragraph" };
+    edits.set(draft, line);
+    return draft;
+  });
+  const added = replaceLines({ type: "doc", content: drafts }, edits);
   return { ...doc, content: [...blocks, ...added.content!, ...tail] };
 }
 
