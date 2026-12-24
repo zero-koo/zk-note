@@ -8,7 +8,7 @@
 import { forgetAtOnce, keepAtOnce, keysUnder } from "./kept-at-once";
 
 const prefixOf = (userId: string) => `zk-note.attaching.${userId}.`;
-const running = new Set<Promise<void>>();
+const running = new Set<Promise<AttachingEnd>>();
 
 /** Why a file did not go in is on the screen. A page gone sooner than this may not have shown it. */
 const TOLD_MS = 3_000;
@@ -17,9 +17,15 @@ export interface AttachingFile {
   file: File;
   /** Of the 첨부 it is made. */
   id: Promise<string>;
-  /** To be called once it is in a body, or the 사용자 knows why it is not. */
-  end(): void;
+  end(how: AttachingEnd): void;
 }
+
+/**
+ * How a file stops being on its way. `done`: it is in a body, or the 사용자
+ * deleted where it was to go. `told`: the screen says why it is not. `lost`:
+ * neither, so the app is to say it next time.
+ */
+export type AttachingEnd = "done" | "told" | "lost";
 
 /** Has `attach` make `file` an 첨부. */
 export function startAttaching(userId: string, file: File, attach: (file: File) => Promise<string>): AttachingFile {
@@ -29,16 +35,16 @@ export function startAttaching(userId: string, file: File, attach: (file: File) 
   } catch (error) {
     console.error("넣는 중인 파일의 이름을 적지 못했습니다:", error);
   }
-  let end = () => {};
-  const ended = new Promise<void>((resolve) => (end = resolve));
+  let end: AttachingFile["end"] = () => {};
+  const ended = new Promise<AttachingEnd>((resolve) => (end = resolve));
   const id = attach(file);
   running.add(ended);
   void ended.then(() => running.delete(ended));
   // Held as long as this page is there to finish it.
   void navigator.locks.request(key, async () => {
-    await ended;
-    await id.catch(() => new Promise((resolve) => setTimeout(resolve, TOLD_MS)));
-    forgetAtOnce(key);
+    const how = await ended;
+    if (how === "told") await new Promise((resolve) => setTimeout(resolve, TOLD_MS));
+    if (how !== "lost") forgetAtOnce(key);
   });
   return { file, id, end };
 }

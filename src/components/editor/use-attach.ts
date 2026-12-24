@@ -14,28 +14,10 @@ import { measureImage } from "~/lib/image-size";
 import { mimeTypeOf, uploadFile } from "~/lib/upload-file";
 import { useDrafts } from "../drafts/DraftsProvider";
 import { whenNamed } from "../drafts/new-ids";
+import { NotAttachedError } from "./attach-failure";
 
 /** The largest file kept on this device to be uploaded (ADR-0026). */
 const UNSENT_FILE_MAX_BYTES = 20 * 1024 * 1024;
-
-const WHY = {
-  tooLarge: "20MB 를 넘는 파일은 연결돼 있을 때만 넣을 수 있습니다. 연결된 뒤 다시 넣어 주세요.",
-  notKept: "이 기기에 저장하지 못해 연결 없이 넣을 수 없습니다. 연결된 뒤 다시 넣어 주세요.",
-  inTrash: "노트가 휴지통에 있습니다. 되살린 뒤 다시 넣어 주세요.",
-  noteGone: "노트가 완전히 지워졌습니다.",
-};
-/** The file cannot go in, for a reason of this app's own. */
-export class NotAttachedError extends Error {
-  constructor(readonly why: keyof typeof WHY) {
-    super(why);
-  }
-}
-
-/** Why `file` is not in the 노트, for the 사용자. */
-export const attachFailure = (file: File, error: unknown): string =>
-  error instanceof NotAttachedError
-    ? `${file.name} 을(를) 넣지 못했습니다. ${WHY[error.why]}`
-    : `${file.name} 을(를) 올리지 못했습니다. 연결을 확인한 뒤 다시 넣어 주세요.`;
 
 /** Returns what makes a file an 첨부 of the 노트. */
 export function useAttach(noteId: Id<"notes">): (file: File) => AttachingFile {

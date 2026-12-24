@@ -12,9 +12,9 @@ import { useConnection } from "~/lib/connection";
 import { baseAt } from "~/lib/drafts/edits";
 import type { WaitingFile } from "~/lib/drafts/left-files";
 import { isLocalId } from "~/lib/drafts/names";
-import { withAttachmentAt } from "~/lib/editor/left-file";
+import { placeIn, withAttachmentAt } from "~/lib/editor/attachment-place";
 import { useQueryResult } from "~/lib/query-cache";
-import { attachFailure, NotAttachedError } from "../editor/use-attach";
+import { attachFailure, NotAttachedError } from "../editor/attach-failure";
 import { useDrafts } from "./DraftsProvider";
 import { StayingNotice } from "./StayingNotice";
 
@@ -23,23 +23,24 @@ interface Failure {
   text: string;
 }
 
-export function LeftFiles(): ReactElement {
+export function PutLeftFilesIn(): ReactElement {
   const { leftFiles } = useDrafts();
   const files = useSyncExternalStore(leftFiles.subscribe, leftFiles.unattended, leftFiles.unattended);
   const [failures, setFailures] = useState<Failure[]>([]);
   const fail = (file: WaitingFile, error: unknown) => {
     setFailures((prev) => [...prev, { noteId: file.noteId, text: attachFailure(file.attaching.file, error) }]);
-    leftFiles.remove(file, false);
+    leftFiles.giveUp(file);
   };
-  // One at a time: the place of the next depends on it.
-  const next = files.find(({ outcome }) => outcome !== null);
+  const arrived = files.filter(({ outcome }) => outcome !== null);
+  // One at a time in each 노트: the place of the next depends on it.
+  const next = arrived.filter(({ noteId }, i) => arrived.findIndex((other) => other.noteId === noteId) === i);
   return (
     <>
-      {next?.outcome && (
-        <IfNoteThere key={next.key} onGone={() => fail(next, new NotAttachedError("noteGone"))}>
-          <PutIn file={next} outcome={next.outcome} onFail={(error) => fail(next, error)} />
-        </IfNoteThere>
-      )}
+      {next.map((file) => (
+        <IfReadable key={file.key} onUnreadable={() => fail(file, new NotAttachedError("noteUnread"))}>
+          <PutIn file={file} onFail={(error) => fail(file, error)} />
+        </IfReadable>
+      ))}
       {failures.length > 0 && (
         <StayingNotice onDismiss={() => setFailures([])}>
           <p>다른 화면으로 간 뒤에 노트에 넣지 못한 파일이 있습니다.</p>
@@ -59,21 +60,13 @@ export function LeftFiles(): ReactElement {
   );
 }
 
-function PutIn({
-  file,
-  outcome,
-  onFail,
-}: {
-  file: WaitingFile;
-  outcome: NonNullable<WaitingFile["outcome"]>;
-  onFail: (error: unknown) => void;
-}): null {
+function PutIn({ file, onFail }: { file: WaitingFile; onFail: (error: unknown) => void }): null {
   const { outbox, leftFiles } = useDrafts();
   const { isOffline } = useConnection();
-  const { noteId } = file;
+  const { noteId, outcome } = file;
   const note = useQueryResult(api.notes.get, { noteId, withTrashed: true });
   const body = useQueryResult(api.notes.getBody, { noteId });
-  // As an editor waits before it takes an edit (NoteEditor.tsx).
+  // Put into a body that is about to change, it would make a 충돌 사본 for nothing.
   const isOld = note.isFromDevice || body.isFromDevice || note.isAwaited || body.isAwaited;
   const isDayUnknown = note.value?.isDailyNote === true && isLocalId(note.value._id);
   const isKnown = isOffline || !(isOld || isDayUnknown);
@@ -81,29 +74,33 @@ function PutIn({
   // Before anything else can change the body just rendered.
   useLayoutEffect(() => {
     // An editor may have taken it since, and an effect may run twice.
-    if (!leftFiles.unattended().includes(file)) return;
+    if (outcome === null || !leftFiles.unattended().includes(file)) return;
     if ("error" in outcome) return onFail(outcome.error);
     if (!note.value || !body.value || !isKnown) return;
     if (note.value.deletedAt !== undefined) return onFail(new NotAttachedError("inTrash"));
-    const { doc, base } = outbox.body(noteId) ?? { doc: body.value.doc, base: baseAt(body.value.version) };
-    const next = withAttachmentAt(parseDoc(doc), file.place, outcome.attachmentId);
-    outbox.changeBody(noteId, note.value.title, JSON.stringify(next), base);
+    const unsent = outbox.body(noteId);
+    const doc = parseDoc(unsent?.doc ?? body.value.doc);
+    const place = placeIn(doc, file.place);
+    const title = unsent?.title ?? outbox.unsent().titles.get(outbox.idOf(noteId)) ?? note.value.title;
+    const next = JSON.stringify(withAttachmentAt(doc, place, outcome.attachmentId));
+    outbox.changeBody(noteId, title, next, unsent?.base ?? baseAt(body.value.version));
     outbox.flush(noteId);
-    leftFiles.remove(file, true);
+    leftFiles.putIn(file, place);
   });
   return null;
 }
 
-/** The query of a 노트 deleted for good throws. */
-class IfNoteThere extends Component<{ onGone: () => void; children: ReactNode }, { isGone: boolean }> {
-  override state = { isGone: false };
+/** The queries of a 노트 deleted for good throw. */
+class IfReadable extends Component<{ onUnreadable: () => void; children: ReactNode }, { isUnreadable: boolean }> {
+  override state = { isUnreadable: false };
   static getDerivedStateFromError() {
-    return { isGone: true };
+    return { isUnreadable: true };
   }
-  override componentDidCatch() {
-    this.props.onGone();
+  override componentDidCatch(error: unknown) {
+    console.error("파일을 넣을 노트를 읽지 못했습니다:", error);
+    this.props.onUnreadable();
   }
   override render() {
-    return this.state.isGone ? null : this.props.children;
+    return this.state.isUnreadable ? null : this.props.children;
   }
 }

@@ -39,17 +39,23 @@ export function positionOf(doc: ProseMirrorNode, { index, isEmptyLine }: Place):
   return isEmptyLine && block?.isTextblock && block.content.size === 0 ? pos + 1 : pos;
 }
 
-/** `doc`, a stored body, with the 첨부 at `place`. */
+const LINES = ["paragraph", "heading", "codeBlock"];
+
+/** `place` in `doc`, a stored body, where what was an empty line may have been written in since. */
+export function placeIn(doc: DocNode, { index, isEmptyLine }: Place): Place {
+  const block = doc.content?.[index];
+  return { index, isEmptyLine: isEmptyLine && block !== undefined && LINES.includes(block.type) && !block.content?.length };
+}
+
+/** `doc` with the 첨부 at `place`, one `placeIn` gave for it. */
 export function withAttachmentAt(doc: DocNode, { index, isEmptyLine }: Place, attachmentId: string): DocNode {
   const blocks = doc.content ?? [];
-  const at = blocks[index];
-  const replaces = isEmptyLine && at?.type === "paragraph" && !at.content?.length;
   return {
     ...doc,
     content: [
       ...blocks.slice(0, index),
       { type: "attachment", attrs: { attachmentId } },
-      ...blocks.slice(replaces ? index + 1 : index),
+      ...blocks.slice(isEmptyLine ? index + 1 : index),
     ],
   };
 }

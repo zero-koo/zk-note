@@ -8,7 +8,7 @@ import { noteExtensions, storedDoc } from "../extensions";
 import { openEditor } from "./editor";
 import type { DocNode } from "../../../../convex/noteDoc";
 import type { AttachingFile } from "../../attaching";
-import { placeAfter, placeOf, positionOf, withAttachmentAt, type LeftFile, type Place } from "../left-file";
+import { placeAfter, placeIn, placeOf, positionOf, withAttachmentAt, type LeftFile, type Place } from "../attachment-place";
 
 /** An upload the test settles by hand. */
 function pendingUpload() {
@@ -99,7 +99,7 @@ describe("uploading a file into a 노트", () => {
 
     expect(uploading(editor)).toBeUndefined();
     expect(blocks(editor).map((b) => b.type)).toEqual(["paragraph"]);
-    expect(onUploadError).toHaveBeenCalledWith(failing, new Error("offline"));
+    expect(onUploadError).toHaveBeenCalledWith(expect.objectContaining({ file: failing }), new Error("offline"));
   });
 
   it("leaves the uploaded 첨부 out when the text it was going next to is gone", async () => {
@@ -201,8 +201,24 @@ describe("the place of a file whose editor closed", () => {
 
   it("takes the empty line, but not one that was written in since", () => {
     const place = { index: 1, isEmptyLine: true };
-    expect(outline(withAttachmentAt(body("가", "", "나"), place, "a"))).toEqual(["가", "a", "나"]);
-    expect(outline(withAttachmentAt(body("가", "새 글", "나"), place, "a"))).toEqual(["가", "a", "새 글", "나"]);
+    const into = (doc: DocNode) => outline(withAttachmentAt(doc, placeIn(doc, place), "a"));
+    expect(into(body("가", "", "나"))).toEqual(["가", "a", "나"]);
+    expect(into(body("가", "새 글", "나"))).toEqual(["가", "a", "새 글", "나"]);
+  });
+
+  it("is past the line another file took, or went before", () => {
+    const [first, second] = [
+      { index: 1, isEmptyLine: true },
+      { index: 2, isEmptyLine: false },
+    ];
+    for (const [line, expected] of [
+      ["", ["가", "a", "b", "나"]],
+      ["새 글", ["가", "a", "새 글", "b", "나"]],
+    ] as const) {
+      const doc = body("가", line, "나");
+      const taken = placeIn(doc, first);
+      expect(outline(withAttachmentAt(withAttachmentAt(doc, taken, "a"), placeAfter(second, taken), "b"))).toEqual(expected);
+    }
   });
 
   it("is the end in a body that is shorter by now", () => {

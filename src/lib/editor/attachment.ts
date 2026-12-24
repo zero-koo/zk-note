@@ -17,7 +17,7 @@ import { Node, type Editor, type NodeViewRenderer } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { AttachingFile } from "../attaching";
-import { placeOf, positionOf, type LeftFile } from "./left-file";
+import { placeOf, positionOf, type LeftFile } from "./attachment-place";
 
 /** What stands where a purged 첨부 was, on screen, in a copy and in an export (ADR-0024). */
 export const MISSING_ATTACHMENT = "첨부를 찾을 수 없습니다";
@@ -31,8 +31,8 @@ export interface AttachmentOptions {
   nodeView: NodeViewRenderer | null;
   /** Make a file an 첨부 of this 노트, whose id may be a local one (ADR-0026). Absent where nothing can be attached. */
   upload: ((file: File) => AttachingFile) | null;
-  /** A file that could not be made one. Its placeholder is already gone. */
-  onUploadError: (file: File, error: unknown) => void;
+  /** A file that could not be made one, to be told of and ended. Its placeholder is already gone. */
+  onUploadError: (attaching: AttachingFile, error: unknown) => void;
   /** The editor closes with this file still on its way. It is no longer this editor's to put in. */
   onLeft: (left: LeftFile) => void;
 }
@@ -70,7 +70,12 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
   draggable: true,
 
   addOptions() {
-    return { nodeView: null, upload: null, onUploadError: () => {}, onLeft: () => {} };
+    return {
+      nodeView: null,
+      upload: null,
+      onUploadError: (attaching) => attaching.end("lost"),
+      onLeft: ({ attaching }) => attaching.end("lost"),
+    };
   },
 
   addStorage() {
@@ -225,7 +230,7 @@ function follow(view: EditorView, attaching: AttachingFile, at: number, onUpload
   attaching.id.then(
     (attachmentId) => {
       const pos = placeholderAt(view.state, attaching);
-      if (pos === null) return attaching.end();
+      if (pos === null) return attaching.end("done");
       if (view.isDestroyed) return;
       const tr = view.state.tr.setMeta(UPLOADS, remove);
       const block = view.state.schema.nodes.attachment.create({ attachmentId } satisfies AttachmentAttrs);
@@ -239,13 +244,12 @@ function follow(view: EditorView, attaching: AttachingFile, at: number, onUpload
       else if (line && pos === $pos.start()) tr.insert($pos.before(), block);
       else tr.insert(pos, block);
       view.dispatch(tr);
-      attaching.end();
+      attaching.end("done");
     },
     (error: unknown) => {
       if (view.isDestroyed && placeholderAt(view.state, attaching) !== null) return;
       if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(UPLOADS, remove));
-      onUploadError(attaching.file, error);
-      attaching.end();
+      onUploadError(attaching, error);
     },
   );
 }

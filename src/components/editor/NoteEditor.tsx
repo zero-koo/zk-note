@@ -59,7 +59,8 @@ import { SelectionMenu } from "./SelectionMenu";
 import { UnknownNote, firstUnknown } from "./UnknownBody";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
 import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion";
-import { attachFailure, useAttach } from "./use-attach";
+import { attachFailure } from "./attach-failure";
+import { useAttach } from "./use-attach";
 import { useOpeningCursor } from "./use-opening-cursor";
 import { NEW_IDS, useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
@@ -200,6 +201,7 @@ function LoadedNoteEditor({
   const isLocked = waiting === "edits";
   const canCreate = waiting === "none";
   const [hasPressedLocked, setHasPressedLocked] = useState(false);
+  const isOpen = useRef(false);
   const [notAttached, setNotAttached] = useState<string[]>([]);
   const noteExport = useNoteExport();
   const exportLock = useOutboxLock(!canCreate);
@@ -235,7 +237,12 @@ function LoadedNoteEditor({
           return attach(file);
         },
         onLeft: (left) => leftFiles.leave(note._id, left),
-        onUploadError: (file, error) => setNotAttached((others) => [...others, attachFailure(file, error)]),
+        onUploadError: (attaching, error) => {
+          // The editor outlives this screen by a moment. What it says then nobody sees.
+          if (!isOpen.current) return leftFiles.leave(note._id, { attaching, place: { index: 0, isEmptyLine: false } });
+          setNotAttached((others) => [...others, attachFailure(attaching.file, error)]);
+          attaching.end("told");
+        },
       },
     }),
     SlashMenuExtension.configure({ render: slash.render }),
@@ -379,6 +386,10 @@ function LoadedNoteEditor({
     arrival,
   });
 
+  useEffect(() => {
+    isOpen.current = true;
+    return () => void (isOpen.current = false);
+  }, []);
   // A 노트 in the 휴지통 takes no file.
   useEffect(() => (isTrashed ? undefined : leftFiles.attend(note._id)), [leftFiles, isTrashed, note._id]);
   useEffect(() => {

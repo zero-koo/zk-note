@@ -191,7 +191,10 @@ test("올리는 중에 나갔다 돌아오면 올리는 중인 것이 보이고,
   release();
   await expect(card(page, /^보고서/)).toHaveCount(1);
   await expect.poll(async () => (await savedBlocks(page, note)).filter((type) => type === "attachment")).toHaveLength(1);
+  await expect.poll(() => drafts(page)).toEqual([]);
+  await page.reload();
   await expect(body(page)).toContainText("글 더 쓴 글");
+  await expect(card(page, /^보고서/)).toHaveCount(1);
 });
 
 test("나간 사이 다른 기기가 고친 글에도 충돌 사본 없이 들어간다", async ({ context, network: _, page, user }) => {
@@ -222,8 +225,10 @@ for (const gone of ["휴지통에 간", "완전히 지워진"]) {
     await ask(page, "mutation", gone === "휴지통에 간" ? "notes:trash" : "notes:remove", { noteId: note });
     release();
     await expect(notPutIn(page)).toContainText(REPORT.name);
-    await expect(notPutIn(page)).toContainText(gone === "휴지통에 간" ? "휴지통에 있습니다" : "완전히 지워졌습니다");
+    await expect(notPutIn(page)).toContainText(gone === "휴지통에 간" ? "휴지통에 있습니다" : "지워졌을 수 있습니다");
     await expect(page.getByRole("link", { name: "태스크", exact: true }).first()).toBeVisible();
+    await page.reload();
+    await expect(lost(page)).toContainText(REPORT.name);
   });
 }
 
@@ -245,4 +250,21 @@ test("끊긴 채 넣은 파일도 바로 나가도 들어간다", async ({ conte
   await expect(card(page, /^보고서/)).toBeVisible();
   await network.restoreBackend();
   await expect.poll(() => savedBlocks(page, note)).toContain("attachment");
+});
+
+test("올리던 파일 둘을 두고 나가도 둘 다 들어간다", async ({ context, network: _, page, user }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await write(page, "글");
+  await expect.poll(() => drafts(page)).toEqual([]);
+  const note = noteId(page);
+  const release = await holdUploads(context);
+  await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
+  await pasteFile(page, { ...REPORT, name: "부록.pdf", bytes: TOO_LARGE_TO_KEEP });
+  await expect(uploading(page)).toHaveCount(2);
+  await toTasks(page);
+  release();
+  await expect.poll(() => savedBlocks(page, note)).toEqual(["paragraph", "attachment", "attachment"]);
+  await page.goBack();
+  await expect(card(page, /^(보고서|부록)/)).toHaveCount(2);
 });

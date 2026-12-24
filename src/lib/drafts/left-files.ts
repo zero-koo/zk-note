@@ -6,7 +6,7 @@
  */
 
 import type { Id } from "../../../convex/_generated/dataModel";
-import { placeAfter, type LeftFile } from "../editor/left-file";
+import { placeAfter, type LeftFile, type Place } from "../editor/attachment-place";
 
 export type Outcome = { attachmentId: string } | { error: unknown };
 
@@ -25,15 +25,20 @@ export interface LeftFiles {
   attend(noteId: Id<"notes">): () => void;
   /** Those of the 노트 no editor has open. The same array until something in it changes. */
   unattended(): readonly WaitingFile[];
-  /** `file` is in the body, or is given up. */
-  remove(file: WaitingFile, isIn: boolean): void;
+  /** `file` went into the body, at `place`. */
+  putIn(file: WaitingFile, place: Place): void;
+  /** The 사용자 is told that `file` did not. */
+  giveUp(file: WaitingFile): void;
   subscribe(listener: () => void): () => void;
+  /** The session is over with nobody left to put them in, nor any that come after. */
+  close(): void;
 }
 
 /** @param idOf  The real id of what a local one stands for, as far as is known. */
 export function createLeftFiles(idOf: (noteId: Id<"notes">) => Id<"notes">): LeftFiles {
   let files: readonly WaitingFile[] = [];
   let unattended = files;
+  let isClosed = false;
   const open = new Set<{ noteId: Id<"notes"> }>();
   const listeners = new Set<() => void>();
   const isSame = (a: Id<"notes">, b: Id<"notes">) => idOf(a) === idOf(b);
@@ -45,6 +50,7 @@ export function createLeftFiles(idOf: (noteId: Id<"notes">) => Id<"notes">): Lef
 
   return {
     leave(noteId, { attaching, place }) {
+      if (isClosed) return attaching.end("lost");
       change([...files, { key: crypto.randomUUID(), attaching, place, noteId, outcome: null }]);
       const settle = (outcome: Outcome) =>
         change(files.map((file) => (file.attaching === attaching ? { ...file, outcome } : file)));
@@ -68,16 +74,25 @@ export function createLeftFiles(idOf: (noteId: Id<"notes">) => Id<"notes">): Lef
       };
     },
     unattended: () => unattended,
-    remove(file, isIn) {
+    putIn(file, place) {
       const others = files.filter(({ key }) => key !== file.key);
       const moved = (other: WaitingFile) =>
-        isIn && isSame(other.noteId, file.noteId) ? { ...other, place: placeAfter(other.place, file.place) } : other;
+        isSame(other.noteId, file.noteId) ? { ...other, place: placeAfter(other.place, place) } : other;
       change(others.map(moved));
-      file.attaching.end();
+      file.attaching.end("done");
+    },
+    giveUp(file) {
+      change(files.filter(({ key }) => key !== file.key));
+      file.attaching.end("told");
     },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    close() {
+      isClosed = true;
+      for (const { attaching } of files) attaching.end("lost");
+      change([]);
     },
   };
 }

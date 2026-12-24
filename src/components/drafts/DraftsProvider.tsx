@@ -41,7 +41,7 @@ import { useKeptMutation } from "~/lib/session-client";
 import { uploadFile } from "~/lib/upload-file";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { BootLoading } from "../layout/loading";
-import { LeftFiles } from "./LeftFiles";
+import { PutLeftFilesIn } from "./PutLeftFilesIn";
 import { StayingNotice } from "./StayingNotice";
 
 export const DraftsContext = createContext<Drafts | null>(null);
@@ -151,6 +151,7 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
       });
     return () => {
       isOver = true;
+      opened?.leftFiles.close();
       opened?.outbox.close();
     };
   }, [platform, userId]);
@@ -167,7 +168,7 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
       <UnsentNotice />
       <WithUnsentEdits>
         {children}
-        <LeftFiles />
+        <PutLeftFilesIn />
       </WithUnsentEdits>
       <LostFilesNotice />
       {copies.length > 0 && <CopyNotice copies={copies} onDismiss={() => setCopies([])} />}
