@@ -135,6 +135,8 @@ test("휴대폰 폭에서 코드블록의 언어는 오른쪽 위에 있고, 긴
   await page.keyboard.insertText(`const long = "${"가나다 abc ".repeat(20)}";`);
   const pre = body(page).locator("pre");
   await expect(pre).toHaveAttribute("data-language", "ts");
+  // The page asks for the code's font only now, and the lines move by 1px when it comes.
+  await expect.poll(() => page.evaluate(() => document.fonts.check('13px "JetBrains Mono Variable"'))).toBe(true);
   const look = () =>
     pre.evaluate((block) => {
       const code = block.querySelector("code")!;
@@ -154,6 +156,8 @@ test("휴대폰 폭에서 코드블록의 언어는 오른쪽 위에 있고, 긴
     });
   const desktop = await look();
   await page.setViewportSize({ width: 390, height: 844 });
+  // Until the app hears of the new width, the sidebar is still there and leaves the 노트 none. That is never painted.
+  await expect(page.getByRole("navigation", { name: "하단 탭" })).toBeVisible();
   const start = await look();
   expect(start).toMatchObject({ labelTop: desktop.labelTop, labelRight: desktop.labelRight, blockScrolls: false });
   expect(start.codeTop).toBeGreaterThanOrEqual(start.labelBottom);
