@@ -8,9 +8,10 @@
 
 import { Extension, type Editor, type Range } from "@tiptap/core";
 import { PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { joinLists, makePlainCheckbox } from "./plain-checkbox";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
 
-export type SlashBlock = "task" | "dailyLink" | "noteLink" | "codeBlock" | "table" | "attachment";
+export type SlashBlock = "task" | "plainCheckbox" | "dailyLink" | "noteLink" | "codeBlock" | "table" | "attachment";
 
 export interface SlashItem {
   block: SlashBlock;
@@ -24,6 +25,7 @@ export interface SlashItem {
 /** In the order DESIGN.md lists them. 수식 waits for its block. */
 export const SLASH_ITEMS: readonly SlashItem[] = [
   { block: "task", name: "태스크", hint: "[ ]", aliases: ["할 일", "체크박스", "todo", "task", "checkbox"] },
+  { block: "plainCheckbox", name: "단순 체크박스", hint: "( )", aliases: ["체크리스트", "준비물", "checklist", "checkbox"] },
   { block: "dailyLink", name: "데일리 노트 링크", hint: null, aliases: ["오늘", "daily", "today"] },
   { block: "noteLink", name: "노트 링크", hint: "[[", aliases: ["링크", "위키", "link", "note", "wiki"] },
   { block: "codeBlock", name: "코드블록", hint: "```", aliases: ["code", "codeblock"] },
@@ -125,6 +127,12 @@ export function insertSimpleBlock(
 ): void {
   const chain = editor.chain().focus().deleteRange(range);
   switch (block) {
+    case "plainCheckbox":
+      chain
+        .setParagraph()
+        .command(({ tr }) => makePlainCheckbox(tr))
+        .run();
+      return;
     case "codeBlock":
       chain.setCodeBlock().run();
       return;
@@ -163,12 +171,7 @@ export function insertCheckbox(editor: Editor, task: { title: string } | { taskI
   // Into the list, the item and its line, then past the title.
   tr.setSelection(TextSelection.create(tr.doc, start + 3 + line.content.size));
   // Next to a checkbox list, it joins that list rather than starting another.
-  // Only list to list: `canJoin` also allows an empty paragraph, which `join`
-  // then refuses.
-  for (const edge of [start + list.nodeSize, start]) {
-    const $edge = tr.doc.resolve(edge);
-    if ($edge.nodeBefore?.type === list.type && $edge.nodeAfter?.type === list.type) tr.join(edge);
-  }
+  joinLists(tr, [start + list.nodeSize, start], list.type);
   editor.view.dispatch(tr.scrollIntoView());
   editor.view.focus();
 }

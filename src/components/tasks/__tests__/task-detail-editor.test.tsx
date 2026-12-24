@@ -9,6 +9,7 @@ import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec } from "~/lib/editor/task-detail";
 import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
 import type { Drafts } from "~/lib/drafts/drafts";
+import { mutationOf } from "~/test-mutation";
 import { TaskDetailEditor } from "../TaskDetailEditor";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -20,7 +21,7 @@ vi.mock("convex/react", async (importOriginal) => ({
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.mocked(useQuery).mockReturnValue(undefined);
-  vi.mocked(useMutation).mockReturnValue(vi.fn() as never);
+  vi.mocked(useMutation).mockReturnValue(mutationOf(vi.fn()) as never);
 });
 afterEach(() => {
   cleanup();

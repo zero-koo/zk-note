@@ -72,7 +72,7 @@ export function TaskDetailEditor({ task, isAwaited = false }: { task: Doc<"tasks
   return (
     <>
       <EditorBody editor={editor} isLocked={isLocked} />
-      <CheckboxStatusMenu editor={editor} />
+      <CheckboxStatusMenu editor={editor} detailOf={task._id} />
     </>
   );
 }

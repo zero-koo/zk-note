@@ -11,6 +11,8 @@ async function composeBeforeAnswer(page: Page, editor: Locator, network: Network
   const creates = () => network.mutations.filter((name) => name === "taskEdits:applyCreate").length;
   const before = creates();
   await untilWritable(page, editor);
+  // Edits are sent one at a time: with the answer to an earlier one held, the 태스크 would not be asked for.
+  await expect.poll(() => drafts(page)).toEqual([]);
   network.holdAnswers();
   await editor.locator("p").last().click();
   await page.keyboard.type("[ ] 새 ");
@@ -99,6 +101,7 @@ test.describe("새 체크박스의 태스크가 한글을 조합하는 중에 �
     await page.keyboard.type("위의 상세");
     await editor.getByRole("button", { name: "상세 접기" }).click();
     await expect(editor.getByText("위의 상세")).toBeHidden();
+    await expect.poll(() => network.mutations).toContain("taskEdits:applyDetail");
     await expectUndisturbed(page, editor, network);
   });
 

@@ -15,7 +15,7 @@ import type { Doc } from "./_generated/dataModel";
 import { editAsAgent, recentEdits, undoEdit } from "./agentEdits";
 import { describer, findTask, iso } from "./agentTools";
 import { SEARCH_LIMIT } from "./limits";
-import { EMPTY_DOC, FIRST_VERSION, parseDoc, type DocNode } from "./noteDoc";
+import { EMPTY_DOC, FIRST_VERSION, parseDoc, plainCheck, type DocNode } from "./noteDoc";
 import {
   addRows,
   addRowsProblem,
@@ -362,6 +362,8 @@ function lineDescriber(ctx: Reader) {
         const file = await findOwned(ctx, "attachments", String(node.attrs?.attachmentId ?? ""));
         return { ...described, attachment: file && { fileName: file.fileName, mimeType: file.mimeType, size: file.size } };
       }
+      case "plainCheckbox":
+        return { ...described, checked: plainCheck(node) };
       case "checkbox": {
         const taskId = taskIdOf(node);
         if (taskId === null) return { ...described, task: null, checked: node.attrs?.checked === true };
