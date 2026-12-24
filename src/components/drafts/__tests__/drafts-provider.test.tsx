@@ -179,6 +179,20 @@ describe("<DraftsProvider />", () => {
       expect((await screen.findByRole("definition")).textContent).toMatch(/^가+$/);
     });
 
+    it("of a 데일리 노트 names it by its day", async () => {
+      vi.setSystemTime(new Date(2026, 11, 26));
+      const answered = vi.mocked(useQuery).getMockImplementation()!;
+      vi.mocked(useQuery).mockImplementation(((ref: never, args: never) =>
+        getFunctionName(ref) === "dailyNotes:list" ? [{ _id: "n1", date: "2026-12-24" }] : answered(ref, args)) as never);
+      const tooLarge = { ...BODY, title: "2026-12-24", doc: "가".repeat(400_000) };
+      await leave("k1", tooLarge);
+      await leave("k2", { ...tooLarge, noteId: "n2" });
+      open();
+      await openToCheck();
+      const names = () => screen.getAllByRole("listitem").map((item) => within(item).getByRole("link").textContent);
+      await waitFor(() => expect(names().sort()).toEqual(["12월 24일 목요일", "2026-12-24"]));
+    });
+
     it("that is too large can be thrown away", async () => {
       await leave("k1", { ...BODY, doc: "가".repeat(400_000) });
       open();

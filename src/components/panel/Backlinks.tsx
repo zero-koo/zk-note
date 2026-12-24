@@ -14,6 +14,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { useQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { COUNT, FOCUS_RING } from "../layout/ui";
+import { noteName } from "../notes/note-name";
 
 export type Backlinks = FunctionReturnType<typeof api.notes.backlinks>;
 
@@ -43,11 +44,12 @@ export function BacklinkList({
               size={14}
               className="shrink-0 text-subtle"
             />
-            <span className="min-w-0 truncate">{link.title}</span>
+            <span className="min-w-0 truncate">{noteName(link.title, link.isDailyNote)}</span>
           </Link>
           <p className="mt-[3px] ml-[20px] line-clamp-2 text-[13px] leading-[1.5] break-keep text-muted">
             {link.before}
             <mark className="rounded-[2px] bg-accent-subtle font-semibold text-accent-fg">
+              {/* As the link in the body reads: a 데일리 노트 by its date. */}
               {backlinks.title}
             </mark>
             {link.after}

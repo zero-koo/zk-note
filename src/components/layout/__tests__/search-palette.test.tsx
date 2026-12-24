@@ -34,17 +34,27 @@ const RESULTS: Record<string, unknown> = {
       { _id: "t-alone", title: "보고 일정 잡기", status: "done", noteId: null, dueDate: null },
     ],
   },
+  "2026-12": {
+    notes: [
+      { _id: "n-day", title: "2026-12-14", place: "2026-12-14", excerpt: null },
+      { _id: "n-named", title: "2026-12-14 회고", place: "2026-12-14", excerpt: null },
+      { _id: "n-copy", title: "2026-12-14", place: null, excerpt: null },
+    ],
+    tasks: [],
+  },
   없는말: { notes: [], tasks: [] },
 };
 
 const onOpenChange = vi.fn();
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 26) });
   vi.mocked(useQuery).mockImplementation(((ref: never, args: { query: string }) =>
     getFunctionName(ref) === "search:palette" ? RESULTS[args.query] : undefined) as never);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.clearAllMocks();
 });
@@ -76,6 +86,17 @@ describe("SearchPalette", () => {
     ]);
     const marks = [...document.querySelectorAll("mark")].map((m) => m.textContent);
     expect(marks).toEqual(["보고", "보고", "보고", "보고"]);
+  });
+
+  it("names a 데일리 노트 by its day beside the date it is found by, and only while it is titled by it", () => {
+    open();
+    type("2026-12");
+
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "12월 14일 월요일2026-12-14",
+      "2026-12-14 회고2026-12-14",
+      "2026-12-14",
+    ]);
   });
 
   it("opens the first 노트 on Enter and closes", () => {

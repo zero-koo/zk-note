@@ -7,7 +7,8 @@ import type { ReactElement, Ref } from "react";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
-import { dayLabel } from "~/components/sidebar/day-label";
+import { noteName } from "~/components/notes/note-name";
+import { dayTitle } from "~/components/sidebar/day-label";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useQuery } from "~/lib/query-cache";
 import { Icon } from "./icons";
@@ -163,11 +164,11 @@ function useCrumbs(screen: Screen): Crumbs {
     case "note": {
       const day = days?.find((d) => d._id === screen.noteId);
       if (day !== undefined) {
-        return { parent: { name: "데일리 노트" }, current: dayLabel(day.date, "long") };
+        return { parent: { name: "데일리 노트" }, current: dayTitle(day.date) };
       }
       const gone = trashed?.find((n) => n._id === screen.noteId);
       if (gone !== undefined) {
-        return { parent: { name: "휴지통", to: "/notes/trash" }, current: gone.title || NEW_NOTE_TITLE };
+        return { parent: { name: "휴지통", to: "/notes/trash" }, current: noteName(gone.title, gone.isDailyNote) };
       }
       const note = tree?.notes.find((n) => n._id === screen.noteId);
       if (note === undefined) return { current: "" };

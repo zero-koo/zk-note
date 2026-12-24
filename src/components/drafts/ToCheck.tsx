@@ -19,6 +19,7 @@ import type { KeptValue } from "~/lib/drafts/task-change";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { Icon } from "../layout/icons";
 import { BUTTON, COUNT, FOCUS_RING, ROW } from "../layout/ui";
+import { noteName } from "../notes/note-name";
 import { STATUS_LABEL } from "../tasks/labels";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import { useDrafts, useOutbox } from "./DraftsProvider";
@@ -81,10 +82,16 @@ function Issues({ issues }: { issues: readonly Issue[] }): ReactElement {
   const found = useQuery(api.tasks.lookup, { taskIds });
   /** What each 태스크 is called now. An edit only knows what it was called then. */
   const taskTitles = new Map(found?.flatMap(({ taskId, task }) => (task ? [[taskId, task.title] as const] : [])));
+  // An edit keeps the title its 노트 had, not whether that is a day's.
+  const days = new Map(useQuery(api.dailyNotes.list)?.map(({ _id, date }) => [_id, date]));
+  const nameOf = (issue: Issue) => {
+    const title = targetTitle(issue, taskTitles);
+    return "noteId" in issue.edit ? noteName(title, days.get(issue.edit.noteId) === title) : title;
+  };
   return (
     <ul aria-label="확인할 것" className="overflow-y-auto px-[20px]">
       {issues.map((issue) => (
-        <IssueItem key={issue.key} issue={issue} title={targetTitle(issue, taskTitles)} />
+        <IssueItem key={issue.key} issue={issue} title={nameOf(issue)} />
       ))}
     </ul>
   );

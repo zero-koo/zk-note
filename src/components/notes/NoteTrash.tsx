@@ -1,11 +1,11 @@
 import { useState, type ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
-import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING } from "../layout/ui";
 import { TrashScreen } from "../trash/TrashScreen";
+import { noteName } from "./note-name";
 import { useRestoreNote, useTrashLock } from "./trash";
 
 export function NoteTrash(): ReactElement {
@@ -13,7 +13,7 @@ export function NoteTrash(): ReactElement {
   const restore = useRestoreNote();
   const [failed, setFailed] = useState(false);
   const items = notes?.map(({ _id, title, isDailyNote, purgeAt }) => {
-    const name = title || NEW_NOTE_TITLE;
+    const name = noteName(title, isDailyNote);
     return {
       id: _id,
       title: name,
