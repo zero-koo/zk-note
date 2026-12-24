@@ -1,6 +1,6 @@
 # ADR-0006 — 자동 업데이트는 GitHub Releases 로 보낸다
 
-- **상태**: 수용됨
+- **상태**: 수용됨 (웹의 업데이트는 ADR-0031)
 - **날짜**: 2026-08-15
 - **관련**: `docs/ARCHITECTURE.md` §12-8 · §12-9 · §6.6 · `docs/REQUIREMENTS.md` §9 · §10-7 · `.github/workflows/release.yml` · `src-tauri/tauri.conf.json`
 - **근거**: 지도 [#15](https://github.com/zero-koo/zk-note/issues/15) 의 티켓 #16–#21. 각 티켓의 해결 코멘트에 측정 원문이 있다

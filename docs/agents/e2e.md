@@ -46,7 +46,9 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 
 - 시간으로 기다리지 않는다. 화면이나 `network` 의 기록(`refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
 - 재시도를 켜지 않는다. 가끔 실패하면 원인을 찾는다.
-- `goOffline()` 뒤에는 페이지를 새로 열 수 없다. 앱 파일도 같은 네트워크로 받는다. 다시 여는 것을 보려면 `cutBackend()` 를 쓴다.
+- `goOffline()` 뒤에 페이지를 새로 열려면 서비스 워커가 앱 파일을 다 받아 두어야 한다(`pwa.spec.ts` 의 `untilInstalled`). 워커를 보려는
+  것이 아니면 `cutBackend()` 를 쓴다.
+- 새 버전 배포는 `e2e/host.ts` 의 `Host` 로 흉내 낸다. 빌드의 사본을 Vercel 처럼 내보내고 `deploy("v2")` 가 옛 파일을 치운다.
 
 ## 시험용 로그인은 운영에 없다
 
