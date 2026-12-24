@@ -108,7 +108,8 @@ async function assertNotInsideItself(
 /**
  * Delete a 폴더 by ID. Its children are NOT deleted: direct 하위 폴더 and 노트
  * move up to the deleted 폴더's parent (root when it had none), keeping their
- * own subtrees intact (ADR-0010). Deleting a 폴더 never deletes a 노트.
+ * own subtrees intact (ADR-0010). Deleting a 폴더 never deletes a 노트. One
+ * in the 휴지통 is left as it is, and comes back to root (`notes.restore`).
  */
 export const remove = ownerMutation({
   args: { folderId: v.id("folders") },
@@ -124,7 +125,7 @@ export const remove = ownerMutation({
     const childNotes = await ctx.db
       .query("notes")
       .withIndex("by_folder", (q) =>
-        q.eq("userId", ctx.owner._id).eq("folderId", folder._id),
+        q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("folderId", folder._id),
       )
       .take(FOLDER_CHILD_LIMIT + 1);
     if (

@@ -25,6 +25,8 @@
  * offline it is taken, since a 충돌 사본 is then the worst that can come of it.
  * Its 태스크 stay locked until the server has said what they are too: editing
  * one offline is zk-note#19. Neither locks again.
+ *
+ * A 노트 in the 휴지통 shows as the server has it, and stays locked (ADR-0029).
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
@@ -61,7 +63,16 @@ import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { ICON_BUTTON } from "../layout/ui";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
+import { useTrashNote } from "../notes/trash";
+import { TrashedNotice } from "../notes/TrashedNotice";
+import { TrashNoteItem } from "../notes/TrashNoteItem";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { TitleQuestion, useNoteTitle } from "./NoteTitle";
 import { useNoteExport } from "./use-note-export";
@@ -82,7 +93,7 @@ interface NoteEditorProps {
 type Body = FunctionReturnType<typeof api.notes.getBody>;
 
 export function NoteEditor({ noteId, onOpenNote }: NoteEditorProps): ReactElement {
-  const { value: note, isFromDevice: isOldNote } = useQueryResult(api.notes.get, { noteId });
+  const { value: note, isFromDevice: isOldNote } = useQueryResult(api.notes.get, { noteId, withTrashed: true });
   const { value: body, isFromDevice: isOldBody } = useQueryResult(api.notes.getBody, { noteId });
 
   if (note === undefined || body === undefined) {
@@ -90,9 +101,10 @@ export function NoteEditor({ noteId, onOpenNote }: NoteEditorProps): ReactElemen
   }
   // Keyed so that moving to another 노트 starts a fresh editor —
   // the previous one flushes on unmount and cannot save into the new 노트.
+  // So does the 휴지통, on the way in and out.
   return (
     <LoadedNoteEditor
-      key={note._id}
+      key={`${note._id} ${note.deletedAt}`}
       note={note}
       body={body}
       isLive={!isOldNote && !isOldBody}
@@ -133,6 +145,8 @@ function LoadedNoteEditor({
   onOpenNote: NoteEditorProps["onOpenNote"];
 }): ReactElement {
   const { notes: outbox } = useDrafts();
+  const { deletedAt } = note;
+  const isTrashed = deletedAt !== undefined;
   const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
   const createAttachment = useMutation(api.attachments.create);
   // A new checkbox's 태스크 is made once its 노트 is saved. Made before, it would
@@ -140,7 +154,7 @@ function LoadedNoteEditor({
   const isBodyOnItsWay = useOutbox((outbox) => outbox.isBodyOnItsWay(note._id));
   // What takes no edit yet. It only ever goes on to the next.
   const [locked, setLocked] = useState<"all" | "tasks" | "none">(() =>
-    !isLive ? "all" : isBodyOnItsWay ? "tasks" : "none",
+    !isLive || isTrashed ? "all" : isBodyOnItsWay ? "tasks" : "none",
   );
   const isLocked = locked === "all";
   const areTasksLocked = locked !== "none";
@@ -150,12 +164,16 @@ function LoadedNoteEditor({
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const noteExport = useNoteExport();
   const [exportFailed, setExportFailed] = useState(false);
+  const trash = useTrashNote();
+  const [trashFailed, setTrashFailed] = useState(false);
   const status = useOutbox((outbox) => outbox.status(note._id));
   const isKept = useOutbox((outbox) => !outbox.hasFailedToKeep());
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const title = useNoteTitle(note, titleRef);
-  const [unsent] = useState(() => outbox.body(note._id));
+  // The 휴지통 takes no edit: one still unsent goes into a 충돌 사본.
+  const unsentBody = () => (isTrashed ? undefined : outbox.body(note._id));
+  const [unsent] = useState(unsentBody);
   // What this editor's content descends from. Edits on one base that end up
   // refused all go into one 충돌 사본, so its key changes only with the base.
   const base = useRef<Base>(unsent?.base ?? baseAt(body.version));
@@ -286,7 +304,7 @@ function LoadedNoteEditor({
     };
     const adopt = () => {
       if (editor.isDestroyed || editor.view.composing) return;
-      const unsent = outbox.body(note._id);
+      const unsent = unsentBody();
       if (unsent) {
         if (unsent.base.saveKey !== base.current.saveKey) take(unsent.doc, unsent.base);
       } else if (body.version > base.current.version) {
@@ -310,7 +328,7 @@ function LoadedNoteEditor({
   }, [editor, body, unsentRun]);
 
   const isAllLive = () => isLive && hasLiveTasks();
-  useUnlockOnce(editor, isLocked, () => isOffline || isAllLive(), () => setLocked("tasks"));
+  useUnlockOnce(editor, isLocked, () => !isTrashed && (isOffline || isAllLive()), () => setLocked("tasks"));
   useEffect(() => {
     if (!editor || locked !== "tasks" || isBodyOnItsWay || !isAllLive()) return;
     setLocked("none");
@@ -358,8 +376,16 @@ function LoadedNoteEditor({
     }
   };
 
+  const moveToTrash = () => {
+    setTrashFailed(false);
+    trash(note._id).catch(() => setTrashFailed(true));
+  };
+
   return (
     <article className="flex flex-col gap-4">
+      {deletedAt !== undefined && (
+        <TrashedNotice noteId={note._id} isDailyNote={note.isDailyNote} deletedAt={deletedAt} isOld={!isLive} />
+      )}
       <header className="flex items-center gap-3">
         <input
           ref={titleRef}
@@ -379,25 +405,31 @@ function LoadedNoteEditor({
           }}
           onKeyUp={() => (imeEnterHeld.current = false)}
         />
-        <span role="status" className="shrink-0 text-sm text-muted">
-          {isOffline && isKept && status !== "saved" && status !== "tooLarge" ? OFFLINE_LABEL : STATUS_LABEL[status]}
-        </span>
-        <DropdownMenu>
-          <DropdownMenuTrigger aria-label="노트 메뉴" title="노트 메뉴" className={ICON_BUTTON}>
-            <Icon name="more" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              disabled={!editor || noteExport.exporting}
-              onClick={() => void onExport()}
-              // It asks the server for what the ids in the body stand for.
-              {...lock}
-            >
-              <Icon name="download" size={14} className="text-muted" />
-              마크다운으로 내보내기
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {!isTrashed && (
+          <>
+            <span role="status" className="shrink-0 text-sm text-muted">
+              {isOffline && isKept && status !== "saved" && status !== "tooLarge" ? OFFLINE_LABEL : STATUS_LABEL[status]}
+            </span>
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label="노트 메뉴" title="노트 메뉴" className={ICON_BUTTON}>
+                <Icon name="more" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  disabled={!editor || noteExport.exporting}
+                  onClick={() => void onExport()}
+                  // It asks the server for what the ids in the body stand for.
+                  {...lock}
+                >
+                  <Icon name="download" size={14} className="text-muted" />
+                  마크다운으로 내보내기
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <TrashNoteItem onClick={moveToTrash} />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        )}
       </header>
       {title.question && <TitleQuestion question={title.question} />}
       {areTasksLocked && hasPressedLocked && (
@@ -421,6 +453,11 @@ function LoadedNoteEditor({
       {exportFailed && (
         <p role="alert" className="text-sm text-danger">
           노트를 내보내지 못했습니다. 연결을 확인한 뒤 다시 해 주세요.
+        </p>
+      )}
+      {trashFailed && (
+        <p role="alert" className="text-sm text-danger">
+          노트를 휴지통으로 옮기지 못했습니다. 연결을 확인한 뒤 다시 해 주세요.
         </p>
       )}
       <NoteLinksContext.Provider value={links}>

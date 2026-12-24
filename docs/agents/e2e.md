@@ -31,6 +31,7 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 | `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다 |
 | `network.holdAnswersOnceAsked(query)` | 브라우저가 그 쿼리를 물은 때부터 서버의 답을 붙잡는다. 그 전의 답은 그대로 간다. 붙잡기 시작했는지는 `isHoldingAnswers`, 보내기는 `releaseAnswers()` |
 | `openNewNote`, `write`, `body` | 노트를 열고 쓴다 |
+| `ask` | 화면을 거치지 않고 백엔드의 쿼리나 mutation 을 부른다. 인자를 주지 않으면 열린 노트에 부른다 |
 | `compose(ime, text)` | CDP 로 한글을 조합하는 중인 상태를 만든다 |
 | `allowChat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 말을 보낸다. 허용 목록은 백엔드에 하나라서 `chat.spec.ts` 에서만 쓴다 |
 | `FakeBot.start()` | 서명을 검사하는 가짜 웹훅 수신 서버를 띄워 백엔드에 연결한다. `bot.calls` 에 부름이 쌓이고 `bot.tool(...)` 이 MCP 로 답한다. 이것도 `chat.spec.ts` 에서만 쓴다 |

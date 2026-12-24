@@ -25,13 +25,15 @@ import { useConvex } from "convex/react";
 import { useIsRetryingAuth } from "./session-client";
 
 interface Connection {
+  /** The server is there to answer now. It comes and goes with every hiccup, so it is not for showing. */
+  isReachable: boolean;
   /** The server accepted the session at some point since the app opened. */
   isConfirmed: boolean;
   /** The server has been out of reach long enough to say so. */
   isOffline: boolean;
 }
 
-const ConnectionContext = createContext<Connection>({ isConfirmed: true, isOffline: false });
+const ConnectionContext = createContext<Connection>({ isReachable: true, isConfirmed: true, isOffline: false });
 
 export const useConnection = (): Connection => useContext(ConnectionContext);
 
@@ -46,8 +48,9 @@ export function ConnectionProvider({
   children: ReactNode;
 }): ReactElement {
   const isRetrying = useIsRetryingAuth();
-  const isOffline = useLasting(!useIsSocketOpen() || isRetrying || !isConfirmed);
-  const connection = useMemo(() => ({ isConfirmed, isOffline }), [isConfirmed, isOffline]);
+  const isReachable = useIsSocketOpen() && !isRetrying && isConfirmed;
+  const isOffline = useLasting(!isReachable);
+  const connection = useMemo(() => ({ isReachable, isConfirmed, isOffline }), [isReachable, isConfirmed, isOffline]);
   return <ConnectionContext.Provider value={connection}>{children}</ConnectionContext.Provider>;
 }
 

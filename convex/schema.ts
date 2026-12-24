@@ -77,18 +77,23 @@ export default defineSchema({
     // That save retried updates this 노트 rather than making another (ADR-0014).
     saveKey: v.optional(v.string()),
     updatedAt: v.number(),
+    // Set while the 노트 is in the 휴지통 (ADR-0029). Purged a while after.
+    deletedAt: v.optional(v.number()),
   })
     .index("by_user", ["userId"])
-    .index("by_folder", ["userId", "folderId"])
+    .index("by_folder", ["userId", "deletedAt", "folderId"])
+    // One 노트 per date, in the 휴지통 or not.
     .index("by_daily_date", ["userId", "isDailyNote", "dailyNoteDate"])
-    .index("by_updated", ["userId", "updatedAt"])
+    .index("by_deleted_and_daily_date", ["userId", "deletedAt", "isDailyNote", "dailyNoteDate"])
+    .index("by_updated", ["userId", "deletedAt", "updatedAt"])
+    .index("by_deleted_at", ["deletedAt"])
     // An id-less 노트 link is tied to the one 노트 with exactly its title (ADR-0011).
-    .index("by_title", ["userId", "title"])
+    .index("by_title", ["userId", "deletedAt", "title"])
     .index("by_save_key", ["userId", "saveKey"])
     // The 노트 link picker finds link targets by title (ADR-0011).
     .searchIndex("search_titles", {
       searchField: "title",
-      filterFields: ["userId"],
+      filterFields: ["userId", "deletedAt"],
     }),
 
   // One per 노트 (ADR-0014). Kept off `notes` so lists and the 폴더 tree
@@ -107,11 +112,13 @@ export default defineSchema({
     // The `saveKey` of the save that wrote `doc`. A 충돌 사본 written by
     // any other key has been edited since, and is not written over.
     saveKey: v.optional(v.string()),
+    // The 노트's own `deletedAt`, written with it, for the search to filter by.
+    deletedAt: v.optional(v.number()),
   })
     .index("by_note", ["noteId"])
     .searchIndex("search_text", {
       searchField: "text",
-      filterFields: ["userId"],
+      filterFields: ["userId", "deletedAt"],
     }),
 
   // One per edit sent by key, with its answer (appliedEdits.ts). Purged a

@@ -17,7 +17,7 @@ import { describer, findTask, iso } from "./agentTools";
 import { SEARCH_LIMIT } from "./limits";
 import { parseDoc, type DocNode } from "./noteDoc";
 import { appendLines, docLines, replaceLines, replaceProblem, taskIdOf, type Line, type NewLine } from "./noteLines";
-import { bodyOf } from "./notes";
+import { bodyOf, findLiveNote } from "./notes";
 import { agentMutation, agentQuery, findOwned, type Reader } from "./owner";
 import { excerpt, searchTerms } from "./searchTerms";
 
@@ -26,9 +26,9 @@ const DEFAULT_FIND_LIMIT = 20;
 /** How many lines one read returns. */
 export const READ_LINE_LIMIT = 500;
 
-/** The one place an agent reaches a 노트 through, found or named. */
+/** The one place an agent reaches a 노트 through, found or named. One in the 휴지통 is not found. */
 async function reachableNote(ctx: Reader, id: string): Promise<Doc<"notes"> | null> {
-  return await findOwned(ctx, "notes", id);
+  return await findLiveNote(ctx, id);
 }
 
 async function noteAt(ctx: Reader, id: string): Promise<Doc<"notes">> {
@@ -50,11 +50,11 @@ export const find_notes = agentQuery({
     const [byTitle, byBody] = await Promise.all([
       ctx.db
         .query("notes")
-        .withSearchIndex("search_titles", (q) => q.search("title", query).eq("userId", ctx.owner._id))
+        .withSearchIndex("search_titles", (q) => q.search("title", query).eq("userId", ctx.owner._id).eq("deletedAt", undefined))
         .take(limit),
       ctx.db
         .query("noteBodies")
-        .withSearchIndex("search_text", (q) => q.search("text", query).eq("userId", ctx.owner._id))
+        .withSearchIndex("search_text", (q) => q.search("text", query).eq("userId", ctx.owner._id).eq("deletedAt", undefined))
         .take(limit),
     ]);
     const matched = new Map(byBody.map((body) => [body.noteId, excerpt(body.text, searchTerms(query))]));

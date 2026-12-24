@@ -8,6 +8,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { AGENT_EDIT_RETENTION_MS } from "./agentEdits";
 import { seedAttachment, seedNote, seedTask, twoOwners } from "./fixtures.test";
+import { NOTE_TASK_LIMIT, TRASH_RETENTION_MS } from "./limits";
 import type { DocNode } from "./noteDoc";
 import { hashToken, newToken, type TokenScope } from "./tokenHash";
 
@@ -86,6 +87,9 @@ async function agent({ scopes }: { scopes?: TokenScope[] } = { scopes: ["notes"]
   const myTask = (title: string) => seedTask(t, me, title);
   return { ...setup, rpc, tool, noteOf, save, blocksOf, indexes, taskCount, myTask };
 }
+
+const append = (tool: Awaited<ReturnType<typeof agent>>["tool"], note: string, version: number, line: string) =>
+  tool("append_note", { note, version, lines: [{ text: line }] });
 
 describe("the 노트 permission", () => {
   it.each([[undefined], [["chat"] as TokenScope[]]])("keeps 노트 from a token with %j", async (scopes) => {
@@ -385,9 +389,6 @@ describe("a change and the version it was read at", () => {
 });
 
 describe("undo_note_edit", () => {
-  const append = (tool: Awaited<ReturnType<typeof agent>>["tool"], note: string, version: number, line: string) =>
-    tool("append_note", { note, version, lines: [{ text: line }] });
-
   it("puts back what was there, with the rows derived from it", async () => {
     const { t, tool, noteOf, blocksOf, indexes, myTask } = await agent();
     const task = await myTask("장보기");
@@ -493,6 +494,77 @@ describe("undo_note_edit", () => {
     await asMe.mutation(api.notes.remove, { noteId: deleted });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await kept()).toBe(0);
+  });
+});
+
+describe("a 노트 in the 휴지통", () => {
+  it("cannot be found, read, changed or undone until it is restored", async () => {
+    const { asMe, tool, noteOf, blocksOf } = await agent();
+    const note = await noteOf([p("회의 하나")], "회의 기록");
+    await append(tool, note, 2, "둘");
+    const before = await blocksOf(note);
+    await asMe.mutation(api.notes.trash, { noteId: note });
+
+    expect((await tool("find_notes", { query: "회의" })).notes).toEqual([]);
+    const calls: [string, object][] = [
+      ["read_note", {}],
+      ["append_note", { version: 3, lines: [{ text: "셋" }] }],
+      ["edit_note", { version: 3, edits: [{ line: 1, text: "회의 하나", to: { text: "x" } }] }],
+      ["undo_note_edit", { version: 3, edit: 3 }],
+    ];
+    for (const [name, args] of calls) await expect(tool(name, { note, ...args })).rejects.toThrow(/Note not found/);
+    expect(await blocksOf(note)).toEqual(before);
+    expect(await asMe.query(api.notes.list, {})).toEqual([]);
+
+    await asMe.mutation(api.notes.restore, { noteId: note });
+    expect((await tool("find_notes", { query: "회의" })).notes).toHaveLength(1);
+    await tool("undo_note_edit", { note, version: 3, edit: 3 });
+    expect(await blocksOf(note)).toEqual([p("회의 하나")]);
+  });
+
+  it("takes no place among the results, by title or by text", async () => {
+    const { asMe, tool, noteOf } = await agent();
+    for (let i = 0; i < 3; i++) {
+      await asMe.mutation(api.notes.trash, { noteId: await noteOf([p("분기 보고")], "회의") });
+    }
+    const titled = await noteOf([p("본문")], "회의");
+    const written = await noteOf([p("분기 보고")], "다른 제목");
+
+    const found = async (query: string) =>
+      (await tool("find_notes", { query, limit: 1 })).notes.map((row: { note: string }) => row.note);
+    expect(await found("회의")).toEqual([titled]);
+    expect(await found("분기")).toEqual([written]);
+  });
+
+  it("keeps the bodies agents replaced until it is purged for good", async () => {
+    vi.useFakeTimers();
+    const { t, asMe, me, tool, noteOf } = await agent();
+    const kept = () => t.run(async (ctx) => (await ctx.db.query("agentEdits").collect()).map((edit) => edit.noteId));
+    const purge = async () => {
+      await t.mutation(internal.crons.purgeTrashedNotes, {});
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+    };
+    const live = await noteOf([p("하나")]);
+    const gone = await noteOf([p("하나")]);
+    await append(tool, live, 2, "둘");
+    await append(tool, gone, 2, "둘");
+    await asMe.mutation(api.notes.trash, { noteId: gone });
+    await purge();
+    expect(await kept()).toEqual([live, gone]);
+
+    // More 태스크 than it may have: the 노트 is not deleted, and keeps them.
+    await t.run(async (ctx) => {
+      const task = { userId: me, title: "할 일", status: "todo" as const, tags: [], sortOrder: 0, updatedAt: 0 };
+      for (let i = 0; i <= NOTE_TASK_LIMIT; i++) await ctx.db.insert("tasks", { ...task, linkedNoteId: gone });
+    });
+    await expect(asMe.mutation(api.notes.remove, { noteId: gone })).rejects.toThrow(/too many tasks/);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await kept()).toEqual([live, gone]);
+
+    vi.setSystemTime(Date.now() + TRASH_RETENTION_MS + 1);
+    await purge();
+    expect(await kept()).toEqual([live]);
+    expect(await t.run(async (ctx) => await ctx.db.get(gone))).toBeNull();
   });
 });
 

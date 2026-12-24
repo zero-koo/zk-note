@@ -25,6 +25,7 @@ const OVERLAYS = new Map([
   lay(api.tree.get, (tree, titles) => ({ ...tree, notes: withTitles(tree.notes, titles, byId) })),
   lay(api.search.palette, (found, titles) => ({ ...found, notes: withTitles(found.notes, titles, byId) })),
   lay(api.notes.searchTitles, (notes, titles) => withTitles(notes, titles, byId)),
+  lay(api.notes.trashed, (notes, titles) => withTitles(notes, titles, byId)),
   lay(api.notes.linkTargets, (targets, titles) =>
     targets.map((target) => {
       const isGone = target.title === null;

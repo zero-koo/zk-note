@@ -109,7 +109,7 @@ describe("CalendarMonth", () => {
 
     fireEvent.keyDown(day(/^12월 20일/), { key: "Enter" });
 
-    expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-20" });
+    expect(openDaily).toHaveBeenCalledWith({ date: "2026-12-20", leaveInTrash: true });
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({ to: "/notes/$noteId", params: { noteId: "n-1220" } }),
     );
@@ -124,7 +124,7 @@ describe("CalendarMonth", () => {
     rerender(<CalendarMonth />);
     fireEvent.click(day(/^2월 6일/), { detail: 2 });
 
-    expect(openDaily.mock.calls).toEqual([[{ date: "2027-01-02" }]]);
+    expect(openDaily.mock.calls).toEqual([[{ date: "2027-01-02", leaveInTrash: true }]]);
   });
 
   it("moves the selected day with arrows and the month with PageDown and the month buttons", () => {
@@ -270,7 +270,7 @@ describe("CalendarMonth beside the right panel", () => {
     fireEvent.click(day(/^12월 14일/), { detail: 1 });
     fireEvent.click(within(sheet()!).getByRole("checkbox", { name: "남은 일" }), { detail: 2 });
 
-    expect(openDaily.mock.calls).toEqual([[{ date: "2026-12-14" }]]);
+    expect(openDaily.mock.calls).toEqual([[{ date: "2026-12-14", leaveInTrash: true }]]);
     expect(sendTask).not.toHaveBeenCalled();
   });
 });

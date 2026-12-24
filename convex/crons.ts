@@ -7,7 +7,9 @@ import { cronJobs } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
-import { TRASH_RETENTION_MS, deleteTask } from "./tasks";
+import { TRASH_RETENTION_MS } from "./limits";
+import { deleteTask } from "./tasks";
+import { deleteNote } from "./notes";
 import { AGENT_EDIT_RETENTION_MS } from "./agentEdits";
 import { APPLIED_EDIT_RETENTION_MS } from "./appliedEdits";
 import { ORPHAN_RETENTION_MS, purgeAttachment } from "./attachments";
@@ -34,6 +36,26 @@ export const purgeTrash = internalMutation({
       await ctx.scheduler.runAfter(0, internal.crons.purgeTrash, {});
     }
     return { purged: expired.length };
+  },
+});
+
+/**
+ * Delete for good the 노트 that have sat in the 휴지통 past
+ * `TRASH_RETENTION_MS`, every 소유자's (ADR-0029). One at a time: a body may be
+ * 1 MiB of the 16 a transaction reads. One with more 태스크 than a run
+ * unlinks is still the first in line for the next.
+ */
+export const purgeTrashedNotes = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const cutoff = Date.now() - TRASH_RETENTION_MS;
+    const expired = await ctx.db
+      .query("notes")
+      .withIndex("by_deleted_at", (q) => q.gt("deletedAt", 0).lt("deletedAt", cutoff))
+      .first();
+    if (expired === null) return;
+    await deleteNote(ctx, expired._id, PURGE_BATCH);
+    await ctx.scheduler.runAfter(0, internal.crons.purgeTrashedNotes, {});
   },
 });
 
@@ -107,6 +129,7 @@ export const dropAgentEdits = internalMutation({
 const crons = cronJobs();
 
 crons.interval("purge trash", { hours: 24 }, internal.crons.purgeTrash, {});
+crons.interval("purge trashed notes", { hours: 24 }, internal.crons.purgeTrashedNotes, {});
 crons.interval("purge orphaned attachments", { hours: 24 }, internal.crons.purgeOrphanedAttachments, {});
 crons.interval("purge applied edits", { hours: 24 }, internal.crons.purgeAppliedEdits, {});
 crons.interval("purge agent edits", { hours: 24 }, internal.crons.purgeAgentEdits, {});

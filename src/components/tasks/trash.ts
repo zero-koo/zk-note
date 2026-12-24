@@ -9,8 +9,6 @@ import type { OptimisticLocalStore } from "convex/browser";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 export function useTrashTask(): (taskId: Id<"tasks">) => void {
   const mutation = useMutation(api.tasks.trash);
   const trash = useMemo(
@@ -54,9 +52,4 @@ function markDeleted(store: OptimisticLocalStore, taskId: Id<"tasks">, deleted: 
       value.map((item) => (item.task?._id === taskId ? { ...item, task: { ...item.task, deleted } } : item)),
     );
   }
-}
-
-/** Whole days until `purgeAt`, rounded up: what the 휴지통 says is left. */
-export function daysLeft(purgeAt: number, now: number): number {
-  return Math.max(0, Math.ceil((purgeAt - now) / DAY_MS));
 }

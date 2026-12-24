@@ -19,9 +19,10 @@ export const range = ownerQuery({
     const ownerId = ctx.owner._id;
     const notes = await ctx.db
       .query("notes")
-      .withIndex("by_daily_date", (q) =>
+      .withIndex("by_deleted_and_daily_date", (q) =>
         q
           .eq("userId", ownerId)
+          .eq("deletedAt", undefined)
           .eq("isDailyNote", true)
           .gte("dailyNoteDate", from)
           .lte("dailyNoteDate", to),

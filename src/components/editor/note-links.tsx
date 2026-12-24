@@ -27,7 +27,7 @@ export const NoteLinksContext = createContext<NoteLinks>({
  * - linked: has an id whose 노트 exists. Click opens it.
  * - matched: no id, but exactly one 노트 has its name. Click ties the link to
  *   that 노트 — the id is saved from then on — and opens it.
- * - broken: has an id whose 노트 is gone.
+ * - broken: has an id whose 노트 is gone or in the 휴지통.
  * - unlinked: no id, and no single 노트 has its name.
  * - loading: not looked up yet.
  */
@@ -47,7 +47,7 @@ const LINK_HINT: Record<LinkState, string | undefined> = {
   linked: undefined,
   loading: undefined,
   matched: undefined,
-  broken: "연결된 노트가 지워졌습니다",
+  broken: "연결된 노트가 지워졌습니다. 휴지통에 있으면 복원할 때 다시 이어집니다",
   unlinked: "이 이름의 노트가 없거나 여러 개라 연결할 수 없습니다. [[ 로 노트를 골라 링크를 다시 넣어 주세요",
 };
 
