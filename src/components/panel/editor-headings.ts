@@ -32,17 +32,21 @@ function headingElements(): HTMLElement[] {
   );
 }
 
+/** How short of the end the page may stop, its lengths being rounded. */
+const END_SLACK_PX = 1;
+
 /** A heading gone to that lies so near the end of the page that going there ends at the end. */
 interface PickedHeading {
   heading: HTMLElement;
-  /** `leftBelow` when last seen. It grows once the page turns back from the heading. */
-  leftBelow: number;
+  screen: Element;
+  /** `leftBelow` of the screen when last looked at. */
+  lastLeft: number;
 }
 
-/** How far down the page can still scroll. A zoomed page may stop a fraction of a pixel short. */
+/** How far down the page can still scroll. */
 function leftBelow(screen: Element): number {
   const left = screen.scrollHeight - screen.clientHeight - screen.scrollTop;
-  return left <= 1 ? 0 : left;
+  return left <= END_SLACK_PX ? 0 : left;
 }
 
 function pickOf(heading: HTMLElement): PickedHeading | null {
@@ -52,8 +56,14 @@ function pickOf(heading: HTMLElement): PickedHeading | null {
     heading.getBoundingClientRect().top -
     screen.getBoundingClientRect().top -
     Number.parseFloat(getComputedStyle(heading).scrollMarginTop);
-  const left = leftBelow(screen);
-  return toTop > left - 1 ? { heading, leftBelow: left } : null;
+  const lastLeft = leftBelow(screen);
+  return toTop >= lastLeft - END_SLACK_PX ? { heading, screen, lastLeft } : null;
+}
+
+/** Null once the page has turned back from the end. */
+function stillPicked(pick: PickedHeading): PickedHeading | null {
+  const left = leftBelow(pick.screen);
+  return left > pick.lastLeft ? null : { ...pick, lastLeft: left };
 }
 
 /**
@@ -95,11 +105,7 @@ export function useEditorOutline(): Outline & { goTo: (index: number) => void } 
   const [outline, setOutline] = useState<Outline>(() => read(null));
 
   const update = useCallback(() => {
-    const screen = pick.current?.heading.closest(SCREEN_SCROLLER);
-    if (pick.current && screen) {
-      const left = leftBelow(screen);
-      pick.current = left > pick.current.leftBelow ? null : { ...pick.current, leftBelow: left };
-    }
+    pick.current &&= stillPicked(pick.current);
     const next = read(pick.current);
     setOutline((prev) => (same(prev, next) ? prev : next));
   }, []);
