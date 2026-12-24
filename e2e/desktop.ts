@@ -127,9 +127,9 @@ export class Desktop {
         this.steps.push("installed");
         return { value: null };
       case "plugin:process|restart":
-        this.steps.push("relaunched");
         // The process is gone at once, with no word to the page and no answer.
         await page.close();
+        this.steps.push("relaunched");
         return { value: null };
       default:
         return { error: `The stand-in for Rust does not know ${command}.` };
