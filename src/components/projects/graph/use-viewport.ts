@@ -6,10 +6,15 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { select } from "d3-selection";
 import { zoom as d3Zoom, zoomIdentity, type D3ZoomEvent, type ZoomTransform } from "d3-zoom";
-import type { Point } from "./layout";
+import type { GraphLayout, Point } from "./layout";
+import { NODE_HEIGHT, NODE_WIDTH } from "./shape";
 
 const MAX_SCALE = 2;
 const MIN_SCALE = 0.1;
+/** The most one turn of a wheel zooms by, as a power of two. */
+const MAX_TURN = 0.4;
+/** A mouse that moves less while it presses has clicked. */
+const CLICK_PX = 4;
 /** Below this a title cannot be read, so the first look goes no smaller. */
 const READABLE_SCALE = 0.8;
 const STEP = 1.4;
@@ -30,7 +35,7 @@ const left = new Map<string, ZoomTransform>();
 
 interface View {
   zoomBy(steps: 1 | -1): void;
-  /** All of it, however small. */
+  /** All of it, as far as `MIN_SCALE` goes. */
   fit(): void;
   /** Moves as little as brings it in. */
   reveal(box: Box): void;
@@ -45,7 +50,7 @@ export function useViewport(
   key: string,
   frame: RefObject<HTMLElement | null>,
   layer: RefObject<HTMLElement | null>,
-  size: { width: number; height: number },
+  size: GraphLayout,
   first: Point,
 ): View {
   const isMoved = useRef(left.has(key));
@@ -55,6 +60,12 @@ export function useViewport(
     () =>
       d3Zoom<HTMLElement, unknown>()
         .scaleExtent([MIN_SCALE, MAX_SCALE])
+        .clickDistance(CLICK_PX)
+        // A trackpad's pinch comes in small turns and a mouse wheel's notch in a large one.
+        .wheelDelta(({ deltaY, deltaMode }) => {
+          const turn = -deltaY * (deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE : 1) * 0.02;
+          return Math.max(-MAX_TURN, Math.min(MAX_TURN, turn));
+        })
         // A wheel moves; with ⌘ or Ctrl, which is also how a browser tells of a trackpad's pinch, it zooms.
         .filter((event) => (event.type === "wheel" ? event.ctrlKey || event.metaKey : !event.ctrlKey && !event.button)),
     [],
@@ -66,7 +77,7 @@ export function useViewport(
     (least: number) => {
       const { clientWidth: w, clientHeight: h } = frame.current!;
       const { size, first } = latest.current;
-      if (w === 0 || size.width === 0) return;
+      if (w === 0) return;
       const whole = Math.min((w - 2 * MARGIN) / size.width, (h - 2 * MARGIN) / size.height, 1);
       const k = Math.max(whole, least);
       const place = (room: number, length: number, look: number) =>
@@ -106,8 +117,9 @@ export function useViewport(
     selection.call(behavior).on("dblclick.zoom", null);
 
     const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey) return;
+      // Also where d3 would leave it to the page, which at the largest and the smallest zooms itself.
       event.preventDefault();
+      if (event.ctrlKey || event.metaKey) return;
       const unit = (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE : 1) / current().k;
       isMoved.current = true;
       behavior.translateBy(selection, -event.deltaX * unit, -event.deltaY * unit);
@@ -115,12 +127,18 @@ export function useViewport(
     element.addEventListener("wheel", onWheel, { passive: false });
 
     // Safari and the desktop app on a Mac tell of a trackpad's pinch in events of their own. An iPhone sends these
-    // besides its touches, which d3 has read already.
+    // for fingers on the screen too, which d3 has read already.
+    let fingers = 0;
+    const onTouch = (event: TouchEvent) => {
+      fingers = event.touches.length;
+    };
+    const touches = ["touchstart", "touchend", "touchcancel"] as const;
+    for (const type of touches) element.addEventListener(type, onTouch, { capture: true, passive: true });
     let scale = 1;
     const onGesture = (event: Event) => {
       const gesture = event as Event & { scale: number; clientX: number; clientY: number };
       event.preventDefault();
-      if (navigator.maxTouchPoints > 0) return;
+      if (fingers > 0) return;
       if (event.type === "gesturestart") scale = current().k;
       const { left: x, top: y } = element.getBoundingClientRect();
       isMoved.current = true;
@@ -131,9 +149,20 @@ export function useViewport(
 
     const before = left.get(key);
     if (before) behavior.transform(selection, before);
-    // Until it is moved by hand it is placed anew for each size, the first among them.
+    const isLost = () => {
+      const t = current();
+      return ![...latest.current.size.places.values()].some(
+        ({ x, y }) =>
+          t.applyX(x + NODE_WIDTH) > 0 &&
+          t.applyX(x) < element.clientWidth &&
+          t.applyY(y + NODE_HEIGHT) > 0 &&
+          t.applyY(y) < element.clientHeight,
+      );
+    };
+    // Until it is moved by hand it is placed anew for each size, the first among them. So is one left where no 태스크
+    // is any more.
     const resized = new ResizeObserver(() => {
-      if (!isMoved.current) fit(READABLE_SCALE);
+      if (!isMoved.current || isLost()) fit(READABLE_SCALE);
     });
     resized.observe(element);
     return () => {
@@ -141,6 +170,7 @@ export function useViewport(
       clearTimeout(rest);
       element.removeEventListener("wheel", onWheel);
       for (const type of gestures) element.removeEventListener(type, onGesture);
+      for (const type of touches) element.removeEventListener(type, onTouch, { capture: true });
       selection.on(".zoom", null);
     };
   }, [behavior, current, fit, frame, key, layer]);

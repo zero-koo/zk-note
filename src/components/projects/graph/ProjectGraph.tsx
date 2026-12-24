@@ -23,6 +23,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../../convex/taskStatus";
 import { useQuery } from "~/lib/query-cache";
+import { useNewIds } from "../../drafts/new-ids";
 import { Icon } from "../../layout/icons";
 import { Loading } from "../../layout/loading";
 import { BUTTON, FOCUS_RING, ICON_BUTTON } from "../../layout/ui";
@@ -32,8 +33,8 @@ import { StatusBox } from "../../tasks/StatusMenu";
 import { inProjectView, projectRows, type ProjectFilters, type Segment } from "../../tasks/task-groups";
 import { ProjectIcon } from "../ProjectIcon";
 import { useProjectOf } from "../use-project-of";
-import { GRAPH_ROOM, ProjectGraphShape } from "./shape";
-import { layoutGraph, NODE_HEIGHT, NODE_WIDTH, type GraphLayout, type Point } from "./layout";
+import { layoutGraph, type GraphLayout, type Point } from "./layout";
+import { GRAPH_ROOM, NODE_HEIGHT, NODE_WIDTH, ProjectGraphShape } from "./shape";
 import { lineOf, neighborsOf, taskGraph, type GraphEdge, type GraphNode, type Neighbors } from "./task-graph";
 import { useOutsiders } from "./use-outsiders";
 import { useViewport } from "./use-viewport";
@@ -41,6 +42,9 @@ import { useViewport } from "./use-viewport";
 type TaskId = Id<"tasks">;
 type Row = NonNullable<FunctionReturnType<typeof api.projects.get>>["rows"][number];
 type Node = GraphNode<Row>;
+
+/** The 프로젝트 whose closed 태스크 are all shown, until the app closes, as the place in the 그래프 is kept. */
+const withClosed = new Set<string>();
 
 export default function ProjectGraph({
   projectId,
@@ -54,7 +58,7 @@ export default function ProjectGraph({
   filters: ProjectFilters;
 }): ReactElement {
   const { find, isWaiting } = useOutsiders(rows);
-  const [wantsClosed, setWantsClosed] = useState(false);
+  const [wantsClosed, setWantsClosed] = useState(() => withClosed.has(projectId));
   const isClosedAsked = segment !== "all" && isClosed(segment);
   if (isWaiting) {
     return (
@@ -73,7 +77,10 @@ export default function ProjectGraph({
     <button
       type="button"
       aria-pressed={wantsClosed}
-      onClick={() => setWantsClosed(!wantsClosed)}
+      onClick={() => {
+        if (!withClosed.delete(projectId)) withClosed.add(projectId);
+        setWantsClosed(!wantsClosed);
+      }}
       className={`h-[28px] shrink-0 rounded-md px-[8px] text-[13px] hover:bg-hover hover:text-foreground pointer-coarse:h-[44px] ${FOCUS_RING} ${wantsClosed ? "bg-selected text-foreground" : "text-muted"}`}
     >
       {wantsClosed ? "닫힌 태스크도 모두 보는 중" : `닫힌 태스크 ${hidden}개 더 보기`}
@@ -107,7 +114,7 @@ export default function ProjectGraph({
   );
 }
 
-/** What is looked at: under the pointer, or chosen with a key or a finger. */
+/** The one chosen with a key or a finger. */
 interface Picked {
   id: TaskId;
   by: "key" | "finger";
@@ -151,7 +158,6 @@ function Canvas({
   const lit = line ?? matching;
   const byFinger = picked?.by === "finger" ? byId.get(picked.id) : undefined;
 
-  const pick = useCallback((next: Picked | null) => setPicked(next), []);
   const reveal = useCallback(
     (id: TaskId) => view.reveal({ ...layout.places.get(id)!, width: NODE_WIDTH, height: NODE_HEIGHT }),
     [layout, view],
@@ -170,7 +176,9 @@ function Canvas({
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip rounded-xl border bg-canvas">
       <div className="flex shrink-0 items-center gap-[2px] border-b p-[4px] pointer-coarse:min-h-[46px] pointer-coarse:gap-[16px] pointer-coarse:py-0 pointer-coarse:pr-[12px]">
         {children}
-        <span className="flex-1" />
+        <span className="min-w-0 flex-1 truncate px-[8px] text-[12px] text-subtle">
+          {matching?.size === 0 && "조건에 맞는 태스크 없음"}
+        </span>
         <button type="button" aria-label="축소" title="축소" onClick={() => view.zoomBy(-1)} className={ICON_BUTTON}>
           <Icon name="minus" size={16} />
         </button>
@@ -244,7 +252,7 @@ function Canvas({
                 isActive={active === node.id}
                 isPicked={picked?.id === node.id}
                 onHover={setHovered}
-                onPick={pick}
+                onPick={setPicked}
                 onReveal={reveal}
               />
             ))}
@@ -387,17 +395,21 @@ const NodeCard = memo(function NodeCard({
         onPointerDown={(event) => {
           pointer.current = event.pointerType;
         }}
-        onPointerEnter={(event) => event.pointerType === "mouse" && onHover(id)}
+        // Not when it comes under a pointer at rest, as the keys bring others into view.
+        onPointerMove={({ pointerType, movementX, movementY }) =>
+          pointerType === "mouse" && (movementX !== 0 || movementY !== 0) && onHover(id)
+        }
         onPointerLeave={(event) => event.pointerType === "mouse" && onHover(null)}
         onFocus={(event) => {
           if (!event.currentTarget.matches(":focus-visible")) return;
+          onHover(null);
           onPick({ id, by: "key" });
           onReveal(id);
         }}
         onBlur={() => isPicked && pointer.current !== "touch" && onPick(null)}
         onClick={onClick}
         className={`flex size-full cursor-pointer flex-col gap-[2px] rounded-lg border px-[10px] pt-[7px] ${faceOf(status, blocked)} ${FOCUS_RING} ${
-          isActive ? "border-accent ring-1 ring-accent" : ""
+          isActive ? "ring-2 ring-accent" : ""
         }`}
       >
         <span className="flex h-[20px] items-center gap-[6px] text-[12px]">
@@ -412,7 +424,7 @@ const NodeCard = memo(function NodeCard({
             </span>
           )}
           <span className="ml-auto flex min-w-0 items-center gap-[4px] text-subtle tabular-nums">
-            {elsewhere === "ask" ? <AskedHome taskId={id} /> : elsewhere !== undefined && <Home projectId={elsewhere} />}
+            {elsewhere === "ask" ? <AskedPlace taskId={id} /> : elsewhere !== undefined && <Home projectId={elsewhere} />}
             {number !== undefined && <span className="shrink-0">{number}</span>}
           </span>
         </span>
@@ -436,15 +448,21 @@ function Home({ projectId }: { projectId: Id<"projects"> | null }): ReactElement
   return (
     <>
       {project && <ProjectIcon color={project.color} />}
-      <span className="truncate">{project?.name ?? "프로젝트 없음"}</span>
+      <span className="truncate">{projectId === null ? "프로젝트 없음" : project?.name}</span>
     </>
   );
 }
 
-/** Of one closed so long ago that `tasks.list` lacks it. */
-function AskedHome({ taskId }: { taskId: TaskId }): ReactElement | null {
+/** Of one closed so long ago that `tasks.list` lacks it, with its 번호. */
+function AskedPlace({ taskId }: { taskId: TaskId }): ReactElement | null {
   const page = useQuery(api.tasks.get, { taskId });
-  return page ? <Home projectId={page.project?._id ?? page.followedProject?._id ?? null} /> : null;
+  if (!page) return null;
+  return (
+    <>
+      <Home projectId={page.project?._id ?? page.followedProject?._id ?? null} />
+      {page.task.projectId && <span className="shrink-0">{taskNumber(page.task)}</span>}
+    </>
+  );
 }
 
 /** The 태스크 with no tie, beside the 그래프, or folded below it where there is no room. */
@@ -460,6 +478,7 @@ function Apart({
   /** There is no 그래프 to stand beside. */
   isAlone: boolean;
 }): ReactElement | null {
+  const { keyOf } = useNewIds();
   const [chosen, setChosen] = useState<boolean>();
   const isOpen = chosen ?? isAlone;
   const { open, closed } = projectRows(rows, segment, filters);
@@ -493,7 +512,7 @@ function Apart({
         className={`min-h-0 flex-1 overflow-y-auto px-[4px] pb-[8px] @min-[860px]/graph:block ${isOpen ? "" : "hidden"}`}
       >
         {listed.map(({ task, blocked, depth }) => (
-          <li key={task._id}>
+          <li key={keyOf(task._id)}>
             <Link
               to="/tasks/$taskId"
               params={{ taskId: task._id }}

@@ -10,7 +10,7 @@ import { isClosed, type Status } from "../../../../convex/taskStatus";
 type TaskId = Id<"tasks">;
 
 /** A 선행 작업 that is not one of the 프로젝트's own 태스크. */
-export interface Outsider {
+interface Outsider {
   title: string;
   status: Status;
   /** Null while only its title is known. */
@@ -36,7 +36,7 @@ export interface GraphEdge {
   to: TaskId;
 }
 
-export interface TaskGraph<R> {
+interface TaskGraph<R> {
   nodes: GraphNode<R>[];
   edges: GraphEdge[];
   /** Those with no tie at all. */
@@ -73,6 +73,14 @@ export function taskGraph<R extends Row>(rows: readonly R[], findOutsider: FindO
   }
   const isOpen = (id: TaskId) => !isClosed(all.get(id)!.status);
   for (const { from, to } of edges) if (isOpen(from) && isOpen(to)) all.get(to)!.blocked = true;
+  // What one from elsewhere waits on need not be here itself.
+  const isOpenAway = (id: TaskId) => {
+    const found = all.has(id) ? undefined : findOutsider(id);
+    return found !== undefined && found !== "gone" && !isClosed(found.status);
+  };
+  for (const node of all.values()) {
+    if (node.outsider && isOpen(node.id)) node.blocked ||= (node.outsider.task?.blockedBy ?? []).some(isOpenAway);
+  }
   for (const node of all.values()) if (unknown.has(node.id) && node.row) node.blocked ||= node.row.blocked;
 
   const tied = new Set(edges.flatMap(({ from, to }) => [from, to]));

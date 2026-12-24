@@ -86,12 +86,39 @@ test.describe("그래프", () => {
     await block(page, buy, measured);
     await openGraph(page, projectId);
     await expect(graph(page).getByRole("listitem")).toHaveCount(4);
+    // What is in the middle stays there when all is laid out anew.
+    await page.getByRole("button", { name: "확대" }).click();
+    const middle = (await graph(page).boundingBox())!;
+    const far = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) =>
+      Math.hypot(x + width / 2 - middle.x - middle.width / 2, y + height / 2 - middle.y - middle.height / 2);
+    const places = await Promise.all(
+      ["상자 사기", "책 싸기", "트럭 부르기", "방 재기"].map(async (title) => ({ title, box: await boxOf(page, title) })),
+    );
+    const { title, box } = places.reduce((near, one) => (far(one.box) < far(near.box) ? one : near));
     await page.getByRole("button", { name: "닫힌 태스크 1개 더 보기" }).click();
-    await expect(node(page, "집 보기")).toBeVisible();
+    await expect(graph(page).getByRole("listitem")).toHaveCount(5);
+    const stayed = await boxOf(page, title);
+    expect(stayed.x).toBeCloseTo(box.x, 0);
+    expect(stayed.y).toBeCloseTo(box.y, 0);
     // The filters are the other views'.
     await page.getByRole("button", { name: "완료", exact: true }).click();
     await expect(node(page, "책 싸기")).toHaveCSS("opacity", "0.25");
     await expect(node(page, "방 재기")).toHaveCSS("opacity", "1");
+  });
+
+  test("다 들어가지 않으면 지금 할 수 있고 가장 많이 이어진 태스크부터 보인다", async ({ page }) => {
+    const projectId = await newProject(page, "이사");
+    let last = await create(page, projectId, "끝난 일 0", "done");
+    for (let i = 1; i <= 8; i++) {
+      const next = await create(page, projectId, i < 6 ? `끝난 일 ${i}` : `일 ${i}`, i < 6 ? "done" : "todo");
+      await block(page, next, last);
+      last = next;
+    }
+    await openGraph(page, projectId);
+    await page.getByRole("button", { name: "닫힌 태스크 5개 더 보기" }).click();
+    await expect(node(page, "일 6")).toBeInViewport({ ratio: 0.99 });
+    await expect(node(page, "일 6")).toContainText("시작 가능");
+    await expect(node(page, "끝난 일 0")).not.toBeInViewport();
   });
 
   test("화살표 키로 이어진 태스크를 오가고, 가려진 것은 보이는 자리로 온다", async ({ page }) => {

@@ -5,12 +5,10 @@
  */
 import { graphlib, layout } from "@dagrejs/dagre";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { NODE_HEIGHT, NODE_WIDTH } from "./shape";
 import type { GraphEdge } from "./task-graph";
 
 type TaskId = Id<"tasks">;
-
-export const NODE_WIDTH = 216;
-export const NODE_HEIGHT = 80;
 
 export interface Point {
   x: number;
@@ -33,7 +31,7 @@ export function layoutGraph(ids: readonly TaskId[], edges: readonly GraphEdge[])
   graph.setGraph({ rankdir: "LR", ranksep: 56, nodesep: 16, edgesep: 12 });
   for (const id of ids) graph.setNode(id, { width: NODE_WIDTH, height: NODE_HEIGHT });
   for (const { from, to } of edges) graph.setEdge(from, to, {});
-  if (ids.length > 0) layout(graph);
+  layout(graph);
 
   const places = new Map<TaskId, Point>();
   const columnAt = new Map<number, TaskId[]>();

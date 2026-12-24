@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { Status } from "../../../../../convex/taskStatus";
-import { layoutGraph, NODE_HEIGHT, NODE_WIDTH } from "../layout";
+import { layoutGraph } from "../layout";
+import { NODE_HEIGHT, NODE_WIDTH } from "../shape";
 import { lineOf, neighborsOf, taskGraph, type FindOutsider } from "../task-graph";
 
 const id = (name: string) => name as Id<"tasks">;
@@ -53,6 +54,15 @@ describe("taskGraph", () => {
       apart: ["b"],
       hidden: 0,
     });
+  });
+
+  it("tells that a 선행 작업 from elsewhere is itself 막힘", () => {
+    const find: FindOutsider = (at) => ({
+      title: at,
+      status: "todo",
+      task: { blockedBy: at === "away" ? [id("further")] : [] },
+    });
+    expect(seen(taskGraph([row("a", "todo", ["away"])], find, false)).nodes).toEqual(["a!", "away!"]);
   });
 
   it("goes by the server's word for 막힘 while a 선행 작업 is unknown", () => {

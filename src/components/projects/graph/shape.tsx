@@ -2,6 +2,10 @@
 import type { ReactElement } from "react";
 import { Bar, barWidth } from "../../layout/loading";
 
+/** How large each 태스크 of the 그래프 is. */
+export const NODE_WIDTH = 216;
+export const NODE_HEIGHT = 80;
+
 /** Fills the height the page leaves it. What stands in it goes by its width: beside the sidebar a tablet has little. */
 export const GRAPH_ROOM = "@container/graph mb-[24px] flex min-h-[360px] flex-1 mobile:mb-[16px]";
 
@@ -12,7 +16,11 @@ export function ProjectGraphShape(): ReactElement {
         {[1, 3, 2, 1].map((nodes, i) => (
           <div key={i} className="flex shrink-0 flex-col gap-[16px]">
             {Array.from({ length: nodes }, (_, j) => (
-              <div key={j} className="flex h-[80px] w-[216px] flex-col justify-center gap-[12px] rounded-lg border px-[10px]">
+              <div
+                key={j}
+                style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
+                className="flex flex-col justify-center gap-[12px] rounded-lg border px-[10px]"
+              >
                 <Bar className="w-[56px]" />
                 <Bar className={barWidth(i + j)} />
               </div>
