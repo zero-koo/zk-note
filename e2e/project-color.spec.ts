@@ -53,6 +53,17 @@ test("고른 색이 프로젝트가 보이는 곳마다 나오고, 서버에 닿
   await page.goto(`/projects/${projectId}`);
   await choose("분홍");
   await expectEverywhere(PINK);
+  // Results are written a moment after they are shown, and the walk above does not wait for that.
+  for (const [path, query, text] of [
+    ["/projects", "projects:overview", "이사"],
+    [`/projects/${projectId}`, "projects:get", "이사"],
+    ["/tasks", "tasks:list", "짐 싸기"],
+    [`/tasks/${taskId}`, "tasks:get", "짐 싸기"],
+    ["/calendar", "calendar:range", "짐 싸기"],
+  ]) {
+    await page.goto(path);
+    await untilKept(page, query, text);
+  }
   await untilKept(page, "projects:list", "pink");
 
   await network.cutBackend();
