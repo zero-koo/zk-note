@@ -147,17 +147,19 @@
  * Preflight strips list markers, heading sizes and margins, so the editor's
  * content gets its typography back here. Scoped to .note-body (set by
  * NoteEditor) so nothing else inherits it.
+ * `--note-scale` is the size chosen in 설정 (src/lib/appearance.ts).
  */
 @layer components {
   .note-body {
     min-height: 60vh;
     outline: none;
-    font-size: 15px;
+    font-size: calc(15px * var(--note-scale, 1));
     line-height: 1.7;
     overflow-wrap: break-word;
-    /* A checkbox's line: the box, how far it sits below the line's top, and the room left of it for the fold button. */
+    /* A checkbox's line: the box, how far it sits below the line's top (lower as a line gets taller), and the room left
+     * of it for the fold button. */
     --check: 18px;
-    --check-top: 5px;
+    --check-top: calc(5px + (15px * 1.7 / 2) * (var(--note-scale, 1) - 1));
     --fold-room: 28px;
     --list-indent: 0px;
     --line-pad: 3px;
@@ -166,7 +168,7 @@
   }
   .note-body.task-detail-body {
     min-height: 1.5em;
-    font-size: 14px;
+    font-size: calc(14px * var(--note-scale, 1));
   }
   @variant mobile {
     .note-body {
@@ -180,7 +182,7 @@
   .note-body.task-detail-body,
   .note-body li > div > ul[data-type="taskList"] {
     --check: 15px;
-    --check-top: 4px;
+    --check-top: calc(4px + (14px * 1.7 / 2) * (var(--note-scale, 1) - 1));
     --fold-room: 22px;
     --list-indent: 14px;
   }
@@ -244,19 +246,19 @@
     margin-top: 8px;
   }
   .note-body h1 {
-    font-size: 26px;
+    font-size: calc(26px * var(--note-scale, 1));
     font-weight: 700;
     line-height: 1.25;
     letter-spacing: -0.025em;
   }
   .note-body h2 {
-    font-size: 20px;
+    font-size: calc(20px * var(--note-scale, 1));
     font-weight: 700;
     line-height: 1.4;
     letter-spacing: -0.015em;
   }
   .note-body h3 {
-    font-size: 16px;
+    font-size: calc(16px * var(--note-scale, 1));
     font-weight: 600;
     line-height: 1.5;
   }
@@ -316,7 +318,7 @@
   }
   /* Weak, for a heading or a table to keep the size of its own. */
   .note-body :where(li > div > .task-fold + p ~ *) {
-    font-size: 14px;
+    font-size: calc(14px * var(--note-scale, 1));
   }
   .note-body li > div > .task-fold + p ~ * {
     margin: 8px var(--detail-x) 0;
@@ -528,7 +530,7 @@
     border-radius: var(--radius-sm);
     background: var(--color-code-bg);
     color: var(--color-muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--note-scale, 1));
     font-weight: 600;
     line-height: 1.5;
     white-space: nowrap;
@@ -575,7 +577,7 @@
     overflow-x: auto;
     padding: 14px 16px;
     white-space: pre;
-    font-size: 13px;
+    font-size: calc(13px * var(--note-scale, 1));
     line-height: 1.65;
   }
   .note-body pre[data-language]::after {
@@ -635,7 +637,7 @@
   .note-body table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: calc(14px * var(--note-scale, 1));
   }
   .note-body :is(th, td) {
     border: 1px solid var(--color-border);
@@ -645,7 +647,7 @@
   .note-body th {
     background: var(--color-sidebar);
     color: var(--color-muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--note-scale, 1));
     font-weight: 600;
   }
   .note-body :is(th, td)[data-number] {
@@ -654,7 +656,7 @@
   }
   @variant mobile {
     .note-body table {
-      font-size: 13px;
+      font-size: calc(13px * var(--note-scale, 1));
     }
     .note-body :is(th, td) {
       padding: 6px 8px;
@@ -706,7 +708,7 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
-    font-size: 14px;
+    font-size: calc(14px * var(--note-scale, 1));
   }
   .note-body button.attachment-card:disabled {
     opacity: 0.5;

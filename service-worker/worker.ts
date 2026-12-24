@@ -1,5 +1,5 @@
 /**
- * Keeps the app shell, the page and the files in /assets, so that the app opens with no network (ADR-0031).
+ * Keeps the app shell, the page and the files in /assets but the fonts to choose from (ADR-0033), so that the app opens with no network (ADR-0031).
  * Everything else goes to the network as if this were not here: Convex, 첨부, and the way back from Google.
  *
  * `plugin.ts` turns this into /sw.js, with the files of that build written into it.
