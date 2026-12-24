@@ -5,6 +5,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { CHAT_TEXT_MAX } from "../../../convex/limits";
 import { useConnection } from "~/lib/connection";
+import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING } from "../layout/ui";
 import { useMediaQuery } from "../layout/use-media-query";
@@ -68,6 +69,7 @@ export function Composer({
           value={text}
           disabled={lock.disabled}
           readOnly={sending}
+          {...LOST_ON_RELOAD}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
           className="block field-sizing-content max-h-[200px] min-h-[28px] min-w-0 flex-1 resize-none bg-transparent px-[4px] py-[3px] text-[14px] outline-hidden placeholder:text-subtle"

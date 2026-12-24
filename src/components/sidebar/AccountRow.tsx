@@ -19,12 +19,9 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { useDrafts } from "~/components/drafts/DraftsProvider";
 import { useQuery } from "~/lib/query-cache";
-import { hasUnsentEdits } from "~/lib/session-client";
+import { hasUnsentEdits, untilSent } from "~/lib/session-client";
 import { useSignOut } from "~/lib/sign-out";
 import { LogoutDialog } from "./LogoutDialog";
-
-/** How long a logout waits for edits still on their way before asking about them. */
-const SEND_WAIT_MS = 3_000;
 
 export function AccountRow(): ReactElement {
   const currentUser = useQuery(api.auth.currentUser);
@@ -39,10 +36,7 @@ export function AccountRow(): ReactElement {
   const isConnected = () => convex.connectionState().isWebSocketConnected;
 
   const askOrSignOut = async () => {
-    const giveUpAt = Date.now() + SEND_WAIT_MS;
-    while (hasUnsent() && isConnected() && Date.now() < giveUpAt) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    await untilSent(convex, hasUnsent);
     if (hasUnsent()) setAsking(true);
     else await signOut();
   };

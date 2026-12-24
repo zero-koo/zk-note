@@ -370,8 +370,7 @@ Mark.create({
   `{ redirectTo, finish(url), cancel() }` 을 돌려준다. 처음의 `startOAuthFlow(url)` 한 호출로는
   부족했다 — 돌아올 주소가 `signIn` **전에** 필요한데, 데스크탑에서 그 주소는 리스너를 열어야
   생기는 포트다. 웹은 `redirectTo` 가 `/auth/callback`, `finish` 가 `null` 이다 — 라이브러리가
-  이미 탭을 옮겼고 코드는 URL 로 돌아오므로 **호출부가 할 일이 없다는 완결된 답**이며,
-  `checkForUpdate()` 가 웹에서 `null` 인 것과 같은 형태다. 이로써 이 interface 의 모든 멤버가
+  이미 탭을 옮겼고 코드는 URL 로 돌아오므로 **호출부가 할 일이 없다는 완결된 답**이다. 이로써 이 interface 의 모든 멤버가
   양쪽에 실제 구현을 갖는다.
 
 ### 런타임 분기
@@ -395,7 +394,7 @@ await platform.saveFile("note.md", new Blob([markdown]));
 | -------- | ----------------------------- | ----------------------------------------------------- |
 | 데스크탑 | `tauri build`                 | `.app` (macOS), `.msi` (Windows), `.AppImage` (Linux) |
 | 웹       | `pnpm build` (Start SPA 모드) | `dist/client` 정적 파일. Vercel 이 올린다 (§8.2.3)    |
-| 모바일   | PWA manifest + service worker | 동일 웹 빌드를 홈 화면 설치                           |
+| 모바일   | 웹과 같은 빌드                | 홈 화면에 설치한 웹 앱(ADR-0031, `docs/pwa.md`)       |
 
 ---
 
@@ -747,7 +746,7 @@ TipTap (ProseMirror JSON)
 11. ~~**노트 source of truth (A 마크다운 vs B `prosemirror-sync`)**~~ → **해결됨 (2026-08-14, ADR-0003)**: A 채택. 왕복 손실 0건 실측, B의 오프라인 미지원 제약이 로드맵과 충돌. 스키마·검색·Export는 현 설계 유지
 8. ~~**Tauri 자동 업데이트 호스팅**~~ → **해결됨 (2026-08-15, ADR-0006)**: **GitHub Releases**. 아티팩트와 manifest 가 같은 릴리스에 함께 올라가 둘이 어긋날 여지가 구조적으로 없는 것이 결정적. 엔드포인트는 버전 무관 고정 URL `releases/latest/download/latest.json`, 릴리스는 `v*` 태그 push 가 GitHub Actions 로 만든다. Convex Storage 는 채널을 앱 백엔드에 묶어 "독립 인프라" 전제가 깨져 기각
 9. **데스크탑 코드 서명**: macOS 공증 / Windows 코드 서명 적용 시점 (개인 사용 단계에서는 생략) — **자가 업데이트만 놓고 보면 공증 없이 동작함이 실측됐다 (2026-08-15, ADR-0006).** updater 가 Rust 파일 I/O 로 번들을 써 quarantine 이 붙지 않아 Gatekeeper 를 구조적으로 지나간다. **다만 브라우저로 받는 첫 설치는 막힌다** — quarantine 이 붙은 미공증 앱은 실행되지 않고 macOS 가 휴지통으로 옮기며, ad-hoc 재서명으로도 풀리지 않는다. 현재는 터미널 설치(`tar` 추출)로 우회 중이며, 이 우회를 그만두고 싶어지는 시점이 곧 공증 도입 시점이다
-10. **모바일 PWA 한계** → **잠정 결론 (2026-12-22, `zk-note#6`)**: PWA 를 유지하고 Tauri 모바일은 만들지 않는다. 시뮬레이터와 에뮬레이터에서 설치와 가짜 로그인 서버와의 왕복이 됐다. 서비스 워커를 넣으면 오프라인에서도 앱 화면은 뜨지만 노트는 연결돼야 보인다. 찾은 문제는 대부분 Tauri 로 옮겨도 남을 것으로 본다. PWA 로는 iOS 공유 받기, 위젯, 예약 알림이 안 된다. 실제 로그인 완료를 포함한 iPad 와 Galaxy Fold 실기기 확인이 끝나면 확정한다. 확인 목록과 추천을 뒤집을 조건은 `docs/research/mobile-pwa-or-tauri.md`
+10. **모바일 PWA 한계** → **잠정 결론 (2026-12-22, `zk-note#6`)**: PWA 를 유지하고 Tauri 모바일은 만들지 않는다. 시뮬레이터와 에뮬레이터에서 설치와 가짜 로그인 서버와의 왕복이 됐다. 설치와 오프라인 실행은 만들었다(2026-12-24, ADR-0031). 찾은 문제는 대부분 Tauri 로 옮겨도 남을 것으로 본다. PWA 로는 iOS 공유 받기, 위젯, 예약 알림이 안 된다. 실제 로그인 완료를 포함한 iPad 와 Galaxy Fold 실기기 확인이 끝나면 확정한다. 확인 목록과 추천을 뒤집을 조건은 `docs/research/mobile-pwa-or-tauri.md`
 12. ~~**인증 방식 (A 커스텀 users 테이블 vs B `@convex-dev/auth`)**~~ → **해결됨 (2026-08-16, ADR-0007)**: **B 채택.** 브라우저가 들고 있는 Google ID 토큰은 한 시간짜리이고 갱신 수단이 없어 A 로는 세션이 유지되지 않으며, 제대로 고치는 방법이 곧 이 라이브러리를 손으로 짓는 것이었던 점이 결정적. `users.tokenIdentifier`·`by_token`·`upsertUser` 가 사라지고 신원 해석은 `convex/owner.ts` 하나에 남는다
 13. **부트 게이트 공통화** → **닫힘 (2026-08-16, ADR-0008)**: ADR-0005 가 예고한 셋째 게이트(인증)가 실물이 됐고, 셋을 나란히 본 결론은 **합치지 않는다**. 판단 기준이 개수에서 모양으로 바뀌었다 — 넷째가 생기는 것 자체는 신호가 아니다
 

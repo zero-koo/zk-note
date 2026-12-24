@@ -121,14 +121,11 @@ describe("createWebAdapter", () => {
     });
   });
 
-  describe("checkForUpdate", () => {
-    // The web build must never self-update. Answering null (rather than
-    // omitting the method) is what lets UpdatePrompt ask every platform the
-    // same question — if this ever returns an update, the browser would start
-    // offering to install one.
-    it("always reports no update available", async () => {
-      const adapter = createWebAdapter();
-      await expect(adapter.checkForUpdate()).resolves.toBeNull();
-    });
+  it("registers no service worker outside a production build", () => {
+    const register = vi.fn();
+    vi.stubGlobal("navigator", { serviceWorker: { register } });
+    createWebAdapter().watchForUpdate(() => {})();
+    expect(register).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

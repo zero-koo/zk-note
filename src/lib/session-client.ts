@@ -190,3 +190,13 @@ export function useIsRetryingAuth(): boolean {
 export function hasUnsentEdits(client: ConvexReactClient): boolean {
   return client instanceof SessionClient ? client.hasUnsentEdits() : client.connectionState().inflightMutations > 0;
 }
+
+const SEND_WAIT_MS = 3_000;
+
+/** Waits a few seconds for edits on their way, while they can get there. */
+export async function untilSent(client: ConvexReactClient, hasUnsent = () => hasUnsentEdits(client)): Promise<void> {
+  const giveUpAt = Date.now() + SEND_WAIT_MS;
+  while (hasUnsent() && client.connectionState().isWebSocketConnected && Date.now() < giveUpAt) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}

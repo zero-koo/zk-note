@@ -10,6 +10,7 @@ import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { DayDetail } from "~/components/calendar/DayDetail";
 import { ToCheckNotice, ToCheckRow } from "~/components/drafts/ToCheck";
+import { InstallButton } from "~/components/install/InstallButton";
 import { NotePanel } from "~/components/panel/NotePanel";
 import { AccountRow } from "~/components/sidebar/AccountRow";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
@@ -22,7 +23,7 @@ import { hasRightPanel, SCREEN_SCROLL_ID, screenOf } from "./screen";
 import { SearchPalette } from "./SearchPalette";
 import { TabBar } from "./TabBar";
 import { SaveStateSlotContext } from "./save-state";
-import { ICON_BUTTON } from "./ui";
+import { ICON_BUTTON, ROW } from "./ui";
 import { RightPanelShownContext } from "./right-panel";
 import { useMediaQuery } from "./use-media-query";
 import { useIsMobile } from "./use-mobile";
@@ -161,6 +162,7 @@ function SidebarContents({ action }: { action?: ReactNode }): ReactElement {
         <Sidebar />
       </div>
       <ToCheckRow />
+      <InstallButton className={`${ROW} mx-[8px] mb-[4px] shrink-0 pointer-coarse:h-[44px]`} />
       <AccountRow />
     </>
   );

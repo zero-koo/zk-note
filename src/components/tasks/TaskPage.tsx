@@ -15,6 +15,7 @@ import { usePlatform } from "~/lib/platform";
 import { EditLock, useEditLock, useTaskEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { useTaskEdits } from "../drafts/use-task-edits";
+import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon, type IconName } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
@@ -646,6 +647,7 @@ function LinkForm({
         placeholder="https://github.com/…/pull/75"
         autoFocus
         value={url}
+        {...LOST_ON_RELOAD}
         aria-invalid={refused}
         aria-describedby={refused ? "link-form-error" : undefined}
         onChange={(e) => {
@@ -657,6 +659,7 @@ function LinkForm({
       <input
         aria-label="제목 (선택)"
         placeholder="제목 (선택)"
+        {...LOST_ON_RELOAD}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         className={`${INPUT} flex-[1_1_140px]`}
@@ -869,6 +872,7 @@ function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
           rows={3}
           disabled={lock.disabled}
           value={body}
+          {...LOST_ON_RELOAD}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {

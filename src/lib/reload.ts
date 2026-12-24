@@ -1,0 +1,38 @@
+/** Reloading the app without losing what the 사용자 wrote. */
+
+type Guard = () => Promise<boolean>;
+const guards = new Set<Guard>();
+
+/** Has `isSafeToReload` ask `guard`, which may take a moment to save things, until the returned function is called. */
+export function guardReload(guard: Guard): () => void {
+  guards.add(guard);
+  return () => guards.delete(guard);
+}
+
+/** Not safe to reload until `work` is over. */
+export async function holdReload<T>(work: Promise<T>): Promise<T> {
+  const release = guardReload(async () => false);
+  try {
+    return await work;
+  } finally {
+    release();
+  }
+}
+
+/** Spread on a field whose text is kept nowhere until the 사용자 submits it. */
+export const LOST_ON_RELOAD = { "data-lost-on-reload": "" };
+
+/** Saves what can be saved. False when a reload would still lose something. */
+export async function isSafeToReload(): Promise<boolean> {
+  // Titles and names are saved as their fields lose focus.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  const answers = await Promise.all([...guards].map((guard) => guard()));
+  const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-lost-on-reload]");
+  return answers.every(Boolean) && [...fields].every((field) => field.value.trim() === "");
+}
+
+/** Reloads without the browser asking whether to leave. */
+export function reload(): void {
+  window.addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true });
+  window.location.reload();
+}

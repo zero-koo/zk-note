@@ -10,6 +10,7 @@ import { PROJECT_TASK_LIMIT } from "../../../convex/limits";
 import type { Placement } from "../../../convex/projects";
 import { useEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
+import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { BUTTON, FOCUS_RING } from "../layout/ui";
@@ -119,6 +120,7 @@ function RenameForm({ project, onDone }: { project: MenuProject; onDone: () => v
       <input
         aria-label="프로젝트 이름"
         autoFocus
+        {...LOST_ON_RELOAD}
         onFocus={(e) => e.currentTarget.select()}
         value={name}
         aria-invalid={problem !== null}

@@ -38,6 +38,7 @@ import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { useConnection, useEditLock } from "~/lib/connection";
 import { baseAt, type Base } from "~/lib/drafts/outbox";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
+import { holdReload } from "~/lib/reload";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { withShownTasks } from "~/lib/editor/task-refs";
 import { focusStart, isOnFirstLine } from "~/lib/editor/first-line";
@@ -191,11 +192,10 @@ function LoadedNoteEditor({
         upload: async (file) => {
           setUploadFailed(null);
           const mimeType = file.type || "application/octet-stream";
-          const sent = await fetch(await generateUploadUrl(), {
-            method: "POST",
-            headers: { "Content-Type": mimeType },
-            body: file,
-          });
+          const url = await generateUploadUrl();
+          const sent = await holdReload(
+            fetch(url, { method: "POST", headers: { "Content-Type": mimeType }, body: file }),
+          );
           if (!sent.ok) throw new Error(`upload ${sent.status}`);
           const { storageId } = (await sent.json()) as { storageId?: unknown };
           if (typeof storageId !== "string") throw new Error("upload answered no storageId");

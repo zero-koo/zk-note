@@ -1,6 +1,7 @@
 /** The line that makes a 태스크 on Enter, then clears for the next one (DESIGN.md 「새 태스크 줄」). */
 import type { ReactElement } from "react";
 import { useEditLock } from "~/lib/connection";
+import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon } from "../layout/icons";
 import { FOCUS_WITHIN_RING } from "../layout/ui";
 
@@ -30,6 +31,7 @@ export function NewTaskInput({
         aria-label={label}
         placeholder={label}
         disabled={lock.disabled}
+        {...LOST_ON_RELOAD}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
           const title = e.currentTarget.value.trim();

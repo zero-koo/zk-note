@@ -3,13 +3,14 @@
  * that agent, and revokes it here. The token is made in this browser and only
  * its hash is sent, so it is on screen once, right after it is made.
  */
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { hashToken, newToken, TOKEN_NAME_MAX, type TokenScope } from "../../../convex/tokenHash";
 import { useEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
+import { guardReload, LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { BUTTON, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
@@ -41,6 +42,9 @@ export function ApiTokens(): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null);
   const [revoking, setRevoking] = useState<{ _id: Id<"apiTokens">; name: string } | null>(null);
+
+  // Shown once. The next one, or leaving the screen, ends it.
+  useEffect(() => (issued === null ? undefined : guardReload(async () => false)), [issued]);
 
   const issue = async () => {
     const trimmed = name.trim();
@@ -89,6 +93,7 @@ export function ApiTokens(): ReactElement {
           maxLength={TOKEN_NAME_MAX}
           onChange={(event) => setName(event.target.value)}
           {...lock}
+          {...LOST_ON_RELOAD}
           className={`h-[30px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] ${FOCUS_RING}`}
         />
         <button type="submit" disabled={name.trim() === ""} {...lock} className={BUTTON}>

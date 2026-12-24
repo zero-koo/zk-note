@@ -74,6 +74,8 @@ export function createTauriAdapter(): PlatformAdapter {
   return {
     kind: "tauri",
 
+    isInstallable: false,
+
     drafts: tauriDraftStorage(),
 
     /**
@@ -179,27 +181,34 @@ export function createTauriAdapter(): PlatformAdapter {
     },
 
     /**
-     * Ask the update channel whether a newer version exists (ADR-0006).
+     * Ask the update channel once whether a newer version exists (ADR-0006).
      * CAPABILITIES: `updater:default` (check/download) + `process:default`
      * (relaunch). Both are granted in `src-tauri/capabilities/default.json`.
      *
      * The endpoint and public key live in `tauri.conf.json` under
      * `plugins.updater` — this call carries no configuration of its own.
      */
-    async checkForUpdate() {
-      const { check } = await import("@tauri-apps/plugin-updater");
-      const update = await check();
-      if (update === null) return null;
-
-      return {
-        version: update.version,
-        notes: update.body,
-        date: update.date,
-        async installAndRelaunch(): Promise<void> {
-          await update.downloadAndInstall();
-          const { relaunch } = await import("@tauri-apps/plugin-process");
-          await relaunch();
-        },
+    watchForUpdate(onFound) {
+      let isOver = false;
+      const look = async () => {
+        const { check } = await import("@tauri-apps/plugin-updater");
+        const update = await check();
+        if (update === null || isOver) return;
+        onFound({
+          version: update.version,
+          notes: update.body,
+          date: update.date,
+          installLabel: "지금 설치",
+          async installAndRelaunch(): Promise<void> {
+            await update.downloadAndInstall();
+            const { relaunch } = await import("@tauri-apps/plugin-process");
+            await relaunch();
+          },
+        });
+      };
+      look().catch((error: unknown) => console.warn("업데이트 확인 실패:", error));
+      return () => {
+        isOver = true;
       };
     },
   };

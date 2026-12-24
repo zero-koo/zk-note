@@ -7,7 +7,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "start": "vite preview",
-    "typecheck": "tsc --noEmit && tsc -p convex --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p convex --noEmit && tsc -p service-worker",
     "test": "vitest run",
     "e2e": "playwright test",
     "tauri": "tauri",
