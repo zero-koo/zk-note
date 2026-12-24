@@ -38,6 +38,8 @@ interface Shown {
   isGone: boolean;
   link: HTMLElement;
   by: AskedBy;
+  /** The editor had the focus this takes, so it gets it back. */
+  refocus: boolean;
 }
 
 /** Within `NoteLinksContext`, whose links it is about. */
@@ -51,7 +53,10 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
     press.current = watchLinks(editor, (link, by) => {
       const noteId = link?.dataset.preview as Id<"notes"> | undefined;
       const isGone = link?.dataset.linkState === "broken";
-      const next = link && noteId ? { noteId, name: link.textContent ?? "", isGone, link, by } : null;
+      const next =
+        link && noteId
+          ? { noteId, name: link.textContent ?? "", isGone, link, by, refocus: by !== "mouse" && editor.isFocused }
+          : null;
       // The mouse passing by leaves alone what was opened by hand, which has the focus.
       setShown((shown) => (by === "mouse" && shown && shown.by !== "mouse" ? shown : next));
     });
@@ -67,14 +72,16 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
   }, [editor, shown]);
 
   if (!shown) return null;
-  const { noteId, name, isGone, link, by } = shown;
+  const { noteId, name, isGone, link, by, refocus } = shown;
   const close = () => {
     setShown(null);
-    if (by === "key") editor?.view.focus();
+    if (refocus) editor?.view.focus();
   };
   /** As pressing the link does, which may give it an id too. */
   const open = () => {
-    close();
+    // Back in the editor, a phone would bring its keyboard up on the way out.
+    if (by === "touch") setShown(null);
+    else close();
     link.click();
   };
   const content = (

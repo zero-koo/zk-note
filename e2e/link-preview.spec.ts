@@ -135,7 +135,7 @@ test("직접 쓴 이름의 링크도 미리 보고, 거기서 열면 이어지�
   network: _,
   user,
 }) => {
-  await openLinks(page, user);
+  const plan = await openLinks(page, user);
   const from = noteId(page);
   await page.getByLabel("노트 제목").fill("쓰던 노트");
   await body(page)
@@ -146,13 +146,18 @@ test("직접 쓴 이름의 링크도 미리 보고, 거기서 열면 이어지�
   const typed = wikiLink(page, "여행 계획").first();
   await expect(typed).toHaveAttribute("data-link-state", "matched");
   await page.keyboard.press("Alt+Enter");
+  await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
   await page.goBack();
   await expect(typed).toHaveAttribute("data-link-state", "linked");
+  // Saved with its id, as the other link to it was, or the next save here would be over the one from elsewhere.
+  await expect
+    .poll(async () => ((await ask(page, "query", "notes:getBody")) as { doc: string }).doc.split(plan).length - 1)
+    .toBe(2);
 
   await saveElsewhere(page, from, { type: "doc", content: [line(link("쓰던 노트", from))] });
-  await expect(wikiLink(page, "쓰던 노트")).toBeVisible();
+  await expect(wikiLink(page, "쓰던 노트")).toHaveAttribute("data-link-state", "linked");
   await body(page)
     .locator("p")
     .first()
@@ -189,29 +194,32 @@ test("링크에 올릴 때만 묻고, 한 번 본 것은 연결 없이도 바로
 test.describe("휴대폰", () => {
   test.use({ hasTouch: true, isMobile: true });
 
+  /** Rests a finger on the link for `ms`, `dy` below where it came down. */
+  async function press(page: Page, ms: number, dy = 0) {
+    const touch = await page.context().newCDPSession(page);
+    const box = (await wikiLink(page, "여행 계획").boundingBox())!;
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    if (dy !== 0)
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x, y: at.y + dy }] });
+    await page.waitForTimeout(ms);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
   test("링크를 길게 누르면 아래에서 올라온 판에 보이고, 짧게 누르면 그 노트로 간다", async ({ page, network: _, user }) => {
     await openLinks(page, user);
     await page.setViewportSize({ width: 390, height: 844 });
     const url = page.url();
-    const touch = await page.context().newCDPSession(page);
-    const box = (await wikiLink(page, "여행 계획").boundingBox())!;
-    const at = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
-    const press = async (ms: number, to = at) => {
-      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at });
-      if (to !== at) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: to });
-      await page.waitForTimeout(ms);
-      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    };
-
-    await press(800, [{ x: at[0].x, y: at[0].y + 60 }]);
+    await press(page, 800, 60);
     await expect(preview(page)).toHaveCount(0);
 
-    await press(800);
+    await press(page, 800);
     await expect(preview(page)).toContainText("바다를");
     await page.waitForTimeout(500);
     await expect(preview(page)).toBeVisible();
     expect(page.url()).toBe(url);
-    expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
+    // The title was picked as the 노트 opened, and stays so.
+    expect(await page.evaluate(() => getSelection()?.toString())).not.toContain("여행 계획");
     await preview(page).getByRole("button", { name: "노트 열기" }).tap();
     await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
     await expect(preview(page)).toHaveCount(0);
@@ -220,5 +228,44 @@ test.describe("휴대폰", () => {
     await expect(wikiLink(page, "여행 계획")).toBeVisible();
     await wikiLink(page, "여행 계획").tap();
     await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
+  });
+
+  test("쓰던 중에 길게 누르면 판이 열린 동안 블록 막대가 없고, 닫으면 커서와 함께 돌아온다", async ({
+    page,
+    network: _,
+    user,
+  }) => {
+    await openLinks(page, user);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const bar = page.getByRole("toolbar", { name: "블록" });
+    await body(page)
+      .locator("p")
+      .first()
+      .tap({ position: { x: 2, y: 8 } });
+    await expect(bar).toBeVisible();
+
+    await press(page, 800);
+    await expect(preview(page)).toContainText("바다를");
+    await expect(bar).toHaveCount(0);
+    await preview(page).getByRole("button", { name: "노트 열기" }).click({ trial: true });
+
+    await page.keyboard.press("Escape");
+    await expect(preview(page)).toHaveCount(0);
+    await expect(bar).toBeVisible();
+    await expect(body(page)).toBeFocused();
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
+
+    // A sheet leaves the rest of the screen in use, so the editor may have the cursor under it.
+    await press(page, 800);
+    await expect(preview(page)).toBeVisible();
+    await body(page).focus();
+    await expect(bar).toHaveCount(1);
+    await expect(preview(page)).toBeVisible();
+    const { x, y, width, height } = (await bar.boundingBox())!;
+    const isCovered = await preview(page).evaluate((sheet, at) => sheet.contains(document.elementFromPoint(at.x, at.y)), {
+      x: x + width / 2,
+      y: y + height / 2,
+    });
+    expect(isCovered).toBe(true);
   });
 });

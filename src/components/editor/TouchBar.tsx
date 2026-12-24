@@ -1,4 +1,4 @@
-/** A bar for fingers at the foot of the screen, over the on-screen keyboard or the 하단 탭, clear of the sidebar and the 대화. It keeps the cursor in sight. */
+/** A bar for fingers at the foot of the screen, over the on-screen keyboard or the 하단 탭, clear of the sidebar and the 대화, and under any sheet. It keeps the cursor in sight. */
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -64,7 +64,7 @@ export function TouchBar({
       ref={bar}
       data-slot="touch-bar"
       style={{ "--keyboard": `${keyboard}px`, left: left + 2, right: right + 2 } as CSSProperties}
-      className={`fixed bottom-[calc(max(var(--keyboard),env(safe-area-inset-bottom))+8px)] z-50 rounded-lg border border-border-strong bg-surface text-foreground shadow-popover mobile:bottom-[calc(max(var(--keyboard),var(--tabbar-height)+env(safe-area-inset-bottom))+8px)] ${className}`}
+      className={`fixed bottom-[calc(max(var(--keyboard),env(safe-area-inset-bottom))+8px)] z-30 rounded-lg border border-border-strong bg-surface text-foreground shadow-popover mobile:bottom-[calc(max(var(--keyboard),var(--tabbar-height)+env(safe-area-inset-bottom))+8px)] ${className}`}
     >
       {children}
     </div>,
