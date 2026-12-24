@@ -25,7 +25,21 @@ export function useBackCloses(isOpen: boolean, close: () => void): void {
   }, [isOpen]);
 }
 
-/** `useBackCloses` for a menu or a popover, which mostly keeps its own open state: spread over its root. */
+/** What closes each menu and popover open now. */
+const openPopups = new Set<() => void>();
+
+/**
+ * Closes every menu and popover. A shortcut that opens something else calls
+ * this first: a menu stays as long as no focus or press outside it closes it.
+ */
+export function closePopups(): void {
+  for (const close of openPopups) close();
+}
+
+/**
+ * For a menu or a popover, which mostly keeps its own open state: spread over
+ * its root, it has `useBackCloses` and `closePopups` close it.
+ */
 export function useBackClosesPopup<Details>({
   open,
   onOpenChange,
@@ -38,6 +52,12 @@ export function useBackClosesPopup<Details>({
   // Without `onOpenChange` a popup held open cannot be closed from here, so back is left alone.
   const canClose = open === undefined ? isOpen : open && onOpenChange !== undefined;
   useBackCloses(canClose, () => actionsRef.current?.close());
+  useEffect(() => {
+    if (!canClose) return;
+    const close = () => actionsRef.current?.close();
+    openPopups.add(close);
+    return () => void openPopups.delete(close);
+  }, [canClose]);
   return {
     actionsRef,
     onOpenChange: (next: boolean, details: Details) => {
