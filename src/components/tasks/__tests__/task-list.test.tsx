@@ -774,6 +774,18 @@ describe("<TaskList />", () => {
     expect(within(closed).getByText("중복")).toBeTruthy();
   });
 
+  it("names the 프로젝트 a row is in, its own or the one it follows", () => {
+    others = [
+      task("t2", "로그인 고치기", "todo", 2, { number: 12, projectId: "p1" }),
+      task("t3", "테스트 추가", "todo", 3, { parentId: "t2", followedProjectId: "p1" }),
+    ];
+    render(<TaskList />);
+
+    const named = (title: string) =>
+      within(screen.getByRole("checkbox", { name: title }).closest("li")!).queryByText("zk-note") !== null;
+    expect(["로그인 고치기", "테스트 추가", "장보기"].map(named)).toEqual([true, true, false]);
+  });
+
   it("opens a 태스크's page from its 번호, its open link and its menu", async () => {
     others = [task("t2", "로그인 고치기", "todo", 2, { number: 12 })];
     render(<TaskList />);

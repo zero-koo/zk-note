@@ -336,7 +336,7 @@ describe("MCP tools", () => {
     await asMe.mutation(api.projects.create, { name: "zk-note" });
     await theirProject(t, them);
 
-    expect(await tool("list_projects")).toEqual({ projects: [{ name: "zk-note", nextNumber: 1 }] });
+    expect(await tool("list_projects")).toEqual({ projects: [{ name: "zk-note", nextNumber: 1, color: null }] });
   });
 
   it("leaves a 보관 프로젝트 out and gives it no new 태스크, but still reaches those it holds by 번호", async () => {
@@ -346,7 +346,7 @@ describe("MCP tools", () => {
     await tool("create_task", { title: "남은 일", project: "old" });
     await asMe.mutation(api.projects.setArchived, { projectId: old, archived: true });
 
-    expect(await tool("list_projects")).toEqual({ projects: [{ name: "zk-note", nextNumber: 1 }] });
+    expect(await tool("list_projects")).toEqual({ projects: [{ name: "zk-note", nextNumber: 1, color: null }] });
     const refused = await call("create_task", { title: "x", project: "old" });
     expect(refused.isError).toBe(true);
     expect(refused.content[0].text).toMatch(/old is archived/);
@@ -359,7 +359,12 @@ describe("MCP tools", () => {
   it("makes a 프로젝트 that takes 태스크 at once and shows in the app", async () => {
     const { asMe, tool } = await agent();
 
-    expect(await tool("create_project", { name: " 새 앱 " })).toEqual({ name: "새 앱", nextNumber: 1, archived: false });
+    expect(await tool("create_project", { name: " 새 앱 " })).toEqual({
+      name: "새 앱",
+      nextNumber: 1,
+      color: null,
+      archived: false,
+    });
 
     expect(await tool("create_task", { title: "첫 일", project: "새 앱" })).toMatchObject({ ref: "새 앱#1" });
     expect((await asMe.query(api.projects.list, {})).map((project) => project.name)).toEqual(["새 앱"]);
@@ -382,9 +387,9 @@ describe("MCP tools", () => {
     }
     expect(await tool("list_projects", { includeArchived: true })).toEqual({
       projects: [
-        { name: "old", nextNumber: 1, archived: true },
-        { name: "other", nextNumber: 1, archived: false },
-        { name: "zk-note", nextNumber: 1, archived: false },
+        { name: "old", nextNumber: 1, color: null, archived: true },
+        { name: "other", nextNumber: 1, color: null, archived: false },
+        { name: "zk-note", nextNumber: 1, color: null, archived: false },
       ],
     });
   });
@@ -397,6 +402,7 @@ describe("MCP tools", () => {
     expect(await tool("update_project", { project: "옛 이름", name: "새 이름" })).toEqual({
       name: "새 이름",
       nextNumber: 2,
+      color: null,
       archived: false,
     });
 
@@ -415,10 +421,25 @@ describe("MCP tools", () => {
     await expect(tool("update_project", { project: "zk", archived: false })).rejects.toThrow("Projects: zk-note (archived)");
 
     const { projects } = await tool("list_projects", { includeArchived: true });
-    expect(projects).toEqual([{ name: "zk-note", nextNumber: 1, archived: true }]);
+    expect(projects).toEqual([{ name: "zk-note", nextNumber: 1, color: null, archived: true }]);
     await tool("update_project", { project: projects[0].name, archived: false });
 
     expect(await tool("create_task", { title: "x", project: "zk-note" })).toMatchObject({ ref: "zk-note#1" });
+  });
+
+  it("gives a 프로젝트 a color, changes it and takes it away", async () => {
+    const { asMe, tool } = await agent();
+    const inApp = async () => (await asMe.query(api.projects.list, {}))[0].color;
+
+    expect(await tool("create_project", { name: "zk-note", color: "green" })).toMatchObject({ color: "green" });
+    expect(await inApp()).toBe("green");
+    expect(await tool("update_project", { project: "zk-note", color: "pink" })).toMatchObject({ color: "pink" });
+    expect(await tool("update_project", { project: "zk-note", archived: false })).toMatchObject({ color: "pink" });
+    expect(await tool("list_projects")).toMatchObject({ projects: [{ color: "pink" }] });
+
+    await expect(tool("update_project", { project: "zk-note", color: "blue" })).rejects.toThrow(/color/);
+    expect(await tool("update_project", { project: "zk-note", color: null })).toMatchObject({ color: null });
+    expect(await inApp()).toBeUndefined();
   });
 
   it("answers a refused call as a tool error the agent can read", async () => {
@@ -594,7 +615,7 @@ describe("MCP isolation", () => {
     const { projectId } = await theirProject(t, them);
 
     expect(await tool("list_projects", { includeArchived: true })).toEqual({ projects: [] });
-    for (const change of [{ name: "탈취" }, { archived: true }]) {
+    for (const change of [{ name: "탈취" }, { archived: true }, { color: "red" }]) {
       await expect(tool("update_project", { project: "남의 프로젝트", ...change })).rejects.toThrow(
         "Unknown project: 남의 프로젝트. Projects: (none)",
       );

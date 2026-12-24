@@ -1,6 +1,7 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "cn";
 
+import { Icon } from "~/components/layout/icons";
 import { FOCUS_RING } from "~/components/layout/ui";
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
@@ -96,6 +97,28 @@ function DropdownMenuRadioItem({ className, children, closeOnClick = true, ...pr
   );
 }
 
+function DropdownMenuSub({ ...props }: MenuPrimitive.SubmenuRoot.Props) {
+  return <MenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" {...props} />;
+}
+
+/** The item a submenu opens from. The submenu is a `DropdownMenuContent` with `side="inline-end"`. */
+function DropdownMenuSubTrigger({ className, children, ...props }: MenuPrimitive.SubmenuTrigger.Props) {
+  return (
+    <MenuPrimitive.SubmenuTrigger
+      data-slot="dropdown-menu-sub-trigger"
+      className={cn(
+        "flex h-[32px] pointer-coarse:h-[44px] cursor-default items-center gap-[10px] rounded-md px-[8px] select-none data-highlighted:bg-hover data-popup-open:bg-hover data-disabled:pointer-events-none data-disabled:opacity-50",
+        FOCUS_RING,
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <Icon name="chevronRight" size={14} className="ml-auto text-subtle" />
+    </MenuPrimitive.SubmenuTrigger>
+  );
+}
+
 function DropdownMenuSeparator({ className, ...props }: MenuPrimitive.Separator.Props) {
   return (
     <MenuPrimitive.Separator
@@ -113,5 +136,7 @@ export {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 };

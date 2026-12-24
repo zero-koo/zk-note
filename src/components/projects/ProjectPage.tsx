@@ -21,7 +21,9 @@ import { BlockerChip, FilterChip, FoldedGroup, RowGroup, Segments } from "../tas
 import { NewTaskInput } from "../tasks/NewTaskInput";
 import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
 import { newTask, projectRows, type Nested, type ProjectFilters, type Segment } from "../tasks/task-groups";
+import { ProjectIcon } from "./ProjectIcon";
 import { ProjectMenu } from "./ProjectMenu";
+import { useProjectOf } from "./use-project-of";
 
 type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 
@@ -52,6 +54,7 @@ function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactEle
   const navigate = useNavigate();
   const taskEdits = useTaskEdits();
   const { keyOf } = useNewIds();
+  const projectOf = useProjectOf();
   const setArchived = useMutation(api.projects.setArchived);
   const [segment, setSegment] = useState<Segment>("all");
   const [filters, setFilters] = useState<ProjectFilters>({});
@@ -103,8 +106,11 @@ function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactEle
           </div>
         )}
         <div className="flex items-start justify-between gap-[12px]">
-          <h1 className="min-w-0 text-[32px] leading-[1.25] font-bold tracking-[-0.025em] break-words mobile:text-[26px]">
-            {project.name}
+          <h1 className="flex min-w-0 gap-[10px] text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">
+            <span className="flex h-[1.25em] shrink-0 items-center">
+              <ProjectIcon color={projectOf(project._id)?.color} size={20} />
+            </span>
+            <span className="min-w-0 break-words">{project.name}</span>
           </h1>
           <ProjectMenu
             project={{ _id: project._id, name: project.name, archived }}

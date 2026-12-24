@@ -352,12 +352,15 @@ const OVERLAYS = new Map([
   }),
   lay(api.calendar.range, ({ dailyNotes, tasks }, unsent, { from, to }) => {
     const isIn = (date: string | undefined): date is string => date !== undefined && date >= from && date <= to;
-    const mine = [...madeTasks(unsent).map(taskOf), ...restoredTasks(unsent)].map(({ _id, title, status, dueDate }) => ({
-      ...{ _id, title, status, dueDate },
-    }));
+    const mine = [...madeTasks(unsent).map(taskOf), ...restoredTasks(unsent)].map(
+      ({ _id, title, status, dueDate, projectId }) => ({
+        ...{ _id, title, status, dueDate, projectId },
+      }),
+    );
     const joining = unsent.taskChanges.flatMap(({ taskId, seen: { title, status, isInTrash }, change }) => {
       if (change.kind !== "dueDate" || change.to === null || status === null || isInTrash) return [];
-      return [{ _id: taskId, title, status, dueDate: change.to }];
+      // The edit does not say which 프로젝트 it is in: the server's answer will.
+      return [{ _id: taskId, title, status, dueDate: change.to, projectId: undefined }];
     });
     const all = [...new Map([...joining, ...mine, ...tasks].map((task) => [task._id, task])).values()];
     return {

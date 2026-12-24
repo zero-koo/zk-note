@@ -14,6 +14,8 @@ import { isClosed } from "../../../convex/taskStatus";
 import { useTaskEdits } from "~/components/drafts/use-task-edits";
 import { Icon } from "~/components/layout/icons";
 import { FOCUS_RING } from "~/components/layout/ui";
+import { ProjectName } from "~/components/projects/ProjectIcon";
+import { useProjectOf } from "~/components/projects/use-project-of";
 import { dayLabel } from "~/components/sidebar/day-label";
 import { NewTaskInput } from "~/components/tasks/NewTaskInput";
 import { StatusBox } from "~/components/tasks/StatusMenu";
@@ -42,6 +44,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
   const day = days?.get(selected);
   const tasks = days && [...(day?.open ?? []), ...(day?.closed ?? [])];
   const numbers = new Map(useQuery(api.tasks.list, { dueDate: selected })?.map((task) => [task._id, task.number]));
+  const projectOf = useProjectOf();
   const taskEdits = useTaskEdits();
   const lock = useOutboxLock();
 
@@ -71,6 +74,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
             {tasks.map((task) => {
               const done = isClosed(task.status);
               const number = numbers.get(task._id);
+              const project = projectOf(task.projectId);
               return (
                 <li
                   key={keyOf(task._id)}
@@ -87,8 +91,11 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
                   >
                     <StatusBox status={task.status} />
                   </button>
-                  <span className={`min-w-0 flex-1 break-words ${done ? "text-subtle line-through" : "text-foreground"}`}>
-                    {task.title}
+                  <span className="min-w-0 flex-1">
+                    <span className={`block break-words ${done ? "text-subtle line-through" : "text-foreground"}`}>
+                      {task.title}
+                    </span>
+                    {project && <ProjectName project={project} />}
                   </span>
                   {number !== undefined && (
                     <Link

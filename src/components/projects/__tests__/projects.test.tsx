@@ -34,7 +34,7 @@ let drafts: Drafts;
 const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper(drafts) });
 
 const LIST = [
-  { _id: "p1", name: "zk-note", nextNumber: 13 },
+  { _id: "p1", name: "zk-note", nextNumber: 13, color: "green" },
   { _id: "p2", name: "blog", nextNumber: 1 },
   { _id: "p3", name: "old", nextNumber: 4, archivedAt: 1 },
 ];
@@ -174,6 +174,25 @@ describe("<ProjectList />", () => {
     fireEvent.click(screen.getByRole("button", { name: "보관한 프로젝트 1" }));
     await choose("old", "보관 해제");
     expect(called("projects:setArchived")).toHaveBeenLastCalledWith({ projectId: "p3", archived: false });
+  });
+
+  it("changes the color and takes it away", async () => {
+    render(<ProjectList />);
+    const colors = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "zk-note 메뉴" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "색" }));
+      return within(await screen.findByRole("menu", { name: "색" }));
+    };
+
+    let menu = await colors();
+    expect(menu.getByRole("menuitemradio", { checked: true }).textContent).toBe("초록");
+    fireEvent.click(menu.getByRole("menuitemradio", { name: "보라" }));
+    expect(called("projects:setColor")).toHaveBeenLastCalledWith({ projectId: "p1", color: "purple" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    menu = await colors();
+    fireEvent.click(menu.getByRole("menuitemradio", { name: "색 없음" }));
+    expect(called("projects:setColor")).toHaveBeenLastCalledWith({ projectId: "p1", color: null });
   });
 
   it("deletes one that holds 태스크 only once told where they go", async () => {

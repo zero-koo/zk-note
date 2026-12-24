@@ -278,6 +278,9 @@ describe("the wrapper is structural, not a convention", () => {
       "./noteTools.ts",
       "./notes.ts",
       "./owner.ts",
+      // projectColors.ts declares no functions — it names the colors a
+      // 프로젝트 can have, for the backend and the app (ADR-0022).
+      "./projectColors.ts",
       // 프로젝트 that number 태스크 (issue #71).
       "./projects.ts",
       // The ⌘K palette's read (issue #48).

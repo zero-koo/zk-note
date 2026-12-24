@@ -1,12 +1,13 @@
 /**
  * What can be done to a 프로젝트 (ADR-0022), from its row in the list and
- * from its page: rename, 보관, delete.
+ * from its page: rename, color, 보관, delete.
  */
 import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { PROJECT_TASK_LIMIT } from "../../../convex/limits";
+import { PROJECT_COLORS, type ProjectColor } from "../../../convex/projectColors";
 import type { Placement } from "../../../convex/projects";
 import { useEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
@@ -28,9 +29,13 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { nameProblem } from "./names";
+import { COLOR_LABEL, ProjectIcon } from "./ProjectIcon";
+import { useProjectOf } from "./use-project-of";
 
 export interface MenuProject {
   _id: Id<"projects">;
@@ -49,6 +54,8 @@ export function ProjectMenu({
   onRemoved?: () => void;
 }): ReactElement {
   const setArchived = useMutation(api.projects.setArchived);
+  const color = useProjectOf()(project._id)?.color;
+  const setColor = useMutation(api.projects.setColor);
   const [asking, setAsking] = useState<"rename" | "remove" | null>(null);
   const done = () => setAsking(null);
   const lock = useEditLock();
@@ -64,6 +71,29 @@ export function ProjectMenu({
             <Icon name="pencil" size={14} className="text-muted" />
             이름 바꾸기
           </DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <ProjectIcon color={color} />색
+            </DropdownMenuSubTrigger>
+            <DropdownMenuContent side="inline-end" alignOffset={-6} className="min-w-[128px]">
+              <DropdownMenuRadioGroup
+                value={color ?? null}
+                onValueChange={(next: ProjectColor | null) =>
+                  void setColor({ projectId: project._id, color: next }).catch(() => {})
+                }
+              >
+                <DropdownMenuRadioItem value={null}>
+                  <ProjectIcon color={undefined} />색 없음
+                </DropdownMenuRadioItem>
+                {PROJECT_COLORS.map((option) => (
+                  <DropdownMenuRadioItem key={option} value={option}>
+                    <ProjectIcon color={option} />
+                    {COLOR_LABEL[option]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenuSub>
           <DropdownMenuItem
             onClick={() => void setArchived({ projectId: project._id, archived: !project.archived }).catch(() => {})}
           >
@@ -199,7 +229,7 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
                 aria-label="옮길 프로젝트"
                 className={`mb-[4px] ml-[30px] flex h-[30px] pointer-coarse:h-[44px] items-center gap-[6px] rounded-md border border-border-strong px-[10px] text-[13px] hover:bg-hover ${FOCUS_RING}`}
               >
-                <Icon name="hash" size={14} className="text-subtle" />
+                <ProjectIcon color={target?.color} />
                 <span className={`min-w-0 flex-1 truncate text-left ${target ? "" : "text-subtle"}`}>
                   {target?.name ?? "프로젝트 고르기"}
                 </span>
@@ -209,6 +239,7 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
                 <DropdownMenuRadioGroup value={targetId} onValueChange={(id: Id<"projects">) => setTargetId(id)}>
                   {targets.map((p) => (
                     <DropdownMenuRadioItem key={p._id} value={p._id}>
+                      <ProjectIcon color={p.color} />
                       <span className="truncate">{p.name}</span>
                     </DropdownMenuRadioItem>
                   ))}

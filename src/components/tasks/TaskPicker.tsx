@@ -8,6 +8,8 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
 import { isLocalId } from "~/lib/drafts/names";
 import { useQuery } from "~/lib/query-cache";
+import { ProjectName } from "../projects/ProjectIcon";
+import { useProjectOf } from "../projects/use-project-of";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../ui/command";
 import { Popover, PopoverContent } from "../ui/popover";
 import { cutShort } from "./task-groups";
@@ -19,6 +21,7 @@ export interface PickableTask {
   number?: number;
   status: Status;
   projectId?: Id<"projects">;
+  followedProjectId?: Id<"projects">;
 }
 
 /** Open ones first, the rest as the list has them; those matching `query` by title or 번호. */
@@ -36,7 +39,6 @@ export function TaskPicker({
   anchor,
   label,
   tasks,
-  projectName,
   onPick,
 }: {
   open: boolean;
@@ -45,9 +47,9 @@ export function TaskPicker({
   /** What the picker is for, read out to assistive tech: "선행 작업 추가". */
   label: string;
   tasks: readonly PickableTask[];
-  projectName: (projectId: Id<"projects">) => string | undefined;
   onPick: (taskId: Id<"tasks">) => void;
 }): ReactElement {
+  const projectOf = useProjectOf();
   const [query, setQuery] = useState("");
   // One the server has not made yet cannot be sent to it.
   const shown = pickable(tasks, query).filter(({ _id }) => !isLocalId(_id));
@@ -67,7 +69,7 @@ export function TaskPicker({
           <CommandList>
             <CommandEmpty>맞는 태스크가 없습니다{lacksClosed && ". 오래전에 닫은 태스크는 나오지 않습니다."}</CommandEmpty>
             {shown.map((task) => {
-              const project = task.projectId && projectName(task.projectId);
+              const project = projectOf(task.projectId ?? task.followedProjectId);
               return (
                 <CommandItem
                   key={task._id}
@@ -85,7 +87,7 @@ export function TaskPicker({
                   <span className={`min-w-0 flex-1 truncate ${isClosed(task.status) ? "text-subtle" : ""}`}>
                     {task.title}
                   </span>
-                  {project && <span className="max-w-[100px] shrink-0 truncate text-[12px] text-subtle">{project}</span>}
+                  {project && <ProjectName project={project} className="max-w-[120px] shrink-0" />}
                 </CommandItem>
               );
             })}

@@ -189,7 +189,7 @@ describe("what the server has not made yet", () => {
     const month = show("calendar:range", { dailyNotes: [], tasks: [] }, { from: "2026-12-01", to: "2026-12-31" });
     expect(month).toEqual({
       dailyNotes: [{ _id: dayId, date: "2026-12-24" }],
-      tasks: [{ _id: parentId, title: "짐 싸기", status: "todo", dueDate: "2026-12-25" }],
+      tasks: [{ _id: parentId, title: "짐 싸기", status: "todo", dueDate: "2026-12-25", projectId: "p1" }],
     });
     expect(show("notes:searchTitles", [], { query: "준비" })).toEqual([{ _id: noteId, title: "여행 준비" }]);
     expect(show("search:palette", { notes: [], tasks: [] }, { query: "짐" }).tasks).toMatchObject([{ _id: parentId }]);

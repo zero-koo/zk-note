@@ -10,7 +10,6 @@ import { api } from "../../../convex/_generated/api";
 import { EditLock, useEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { LOST_ON_RELOAD } from "~/lib/reload";
-import { Icon } from "../layout/icons";
 import { LoadingText } from "../layout/LoadingText";
 import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { STATUS_LABEL } from "../tasks/labels";
@@ -18,7 +17,9 @@ import { FoldedGroup } from "../tasks/list-controls";
 import { StatusBox } from "../tasks/StatusMenu";
 import { absoluteTime, relativeTime } from "../tasks/timeline";
 import { nameProblem } from "./names";
+import { ProjectIcon } from "./ProjectIcon";
 import { ProjectMenu } from "./ProjectMenu";
+import { useProjectOf } from "./use-project-of";
 
 type Overview = FunctionReturnType<typeof api.projects.overview>[number];
 
@@ -121,6 +122,7 @@ function NewProject(): ReactElement {
 }
 
 function ProjectRow({ project, now }: { project: Overview; now: number }): ReactElement {
+  const color = useProjectOf()(project._id)?.color;
   const total = project.open.reduce((sum, { count }) => sum + count, 0);
   return (
     <li className="@container/row border-t first:border-t-0">
@@ -130,7 +132,7 @@ function ProjectRow({ project, now }: { project: Overview; now: number }): React
           params={{ projectId: project._id }}
           className={`touch-target flex min-w-0 items-center gap-[8px] rounded-sm text-[14px] hover:underline ${FOCUS_RING}`}
         >
-          <Icon name="hash" size={14} className="text-subtle" />
+          <ProjectIcon color={color} />
           <span className="truncate">{project.name}</span>
         </Link>
         <span className="flex items-center gap-[10px] narrow:col-start-1 narrow:row-start-2 narrow:pl-[22px]">
