@@ -5,10 +5,12 @@ import {
   chooseFont,
   chooseLineHeight,
   chooseTextSize,
+  chooseTheme,
   FONTS,
   fontsFor,
   LINE_HEIGHTS,
   TEXT_SIZES,
+  THEMES,
   useAppearance,
   type FontUse,
 } from "~/lib/appearance";
@@ -16,7 +18,7 @@ import { Icon } from "../layout/icons";
 import { FOCUS_RING, SEGMENTS, segmentLook } from "../layout/ui";
 
 export function AppearanceSettings(): ReactElement {
-  const { textSize, lineHeight } = useAppearance();
+  const { theme, textSize, lineHeight } = useAppearance();
   return (
     <section aria-labelledby="appearance-title" className="mb-[48px]">
       <h2 id="appearance-title" className="text-[18px] font-semibold">
@@ -25,6 +27,7 @@ export function AppearanceSettings(): ReactElement {
       <p className="mt-[6px] text-[13px] text-muted">이 기기에만 적용됩니다. 로그아웃해도 남습니다.</p>
 
       <Group title="앱 전체">
+        <Steps title="테마" options={THEMES} chosen={theme} onChoose={chooseTheme} />
         <FontPicker use="text" title="글꼴" />
         <FontPicker use="code" title="코드 글꼴" />
       </Group>

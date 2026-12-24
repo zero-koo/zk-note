@@ -2,8 +2,8 @@
 
 /* ─── Design tokens ───────────────────────────────────────────────────────
  * DESIGN.md 「Colors › 구현」. Each value is one light-dark() pair; the
- * browser picks the side from the OS via color-scheme, so dark mode needs no
- * JS and no class toggle.
+ * browser picks the side by the page's color-scheme: the OS's, or the theme
+ * chosen in 설정, which src/lib/appearance.ts sets on <html> (ADR-0037).
  */
 @theme {
   --color-canvas: light-dark(#ffffff, #17181c);
