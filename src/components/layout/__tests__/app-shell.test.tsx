@@ -445,7 +445,10 @@ describe("AppShell at 760px and below", () => {
   beforeEach(() => setViewportWidth(760));
 
   const tabs = () => screen.queryByRole("navigation", { name: "하단 탭" });
-  const drawer = () => screen.queryByRole("dialog", { name: "사이드바" });
+  const openAccount = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "계정 메뉴" }));
+    return screen.findByRole("dialog", { name: "계정" });
+  };
 
   it("hides the sidebar and right panel and shows the bottom tabs", () => {
     shell();
@@ -453,11 +456,14 @@ describe("AppShell at 760px and below", () => {
     expect(sidebar()).toBeNull();
     expect(panel()).toBeNull();
     expect(screen.queryByRole("button", { name: "우측 패널" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "메뉴" })).toBeNull();
     const links = within(tabs()!).getAllByRole("link");
     expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
       ["오늘", "/daily"],
       ["노트", "/notes"],
       ["태스크", "/tasks"],
+      ["캘린더", "/calendar"],
+      ["프로젝트", "/projects"],
     ]);
     expect(within(tabs()!).getByRole("link", { name: "노트" }).getAttribute("aria-current")).toBe("page");
   });
@@ -475,20 +481,49 @@ describe("AppShell at 760px and below", () => {
     expect(within(tabs()!).getByRole("link", { name: "태스크" }).getAttribute("aria-current")).toBe("page");
   });
 
-  it("opens the search palette from the 검색 tab", async () => {
+  it("opens the search palette from the line above the page, the tabs having no search", async () => {
     shell();
-    fireEvent.click(within(tabs()!).getByRole("button", { name: "검색" }));
+    expect(within(tabs()!).queryByRole("button", { name: /검색/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "검색 열기" }));
     expect(await screen.findByRole("dialog", { name: "검색" })).toBeTruthy();
   });
 
-  it("opens the sidebar as a drawer from the menu button and closes it with Esc", async () => {
+  it("leads to every screen without a tab of its own from the account menu, which Esc closes", async () => {
+    vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
+      if (args === "skip") return undefined;
+      return getFunctionName(ref) === "chats:isAllowed" ? true : DATA[getFunctionName(ref)];
+    }) as never);
     shell();
-    fireEvent.click(screen.getByRole("button", { name: "메뉴" }));
-    const opened = await screen.findByRole("dialog", { name: "사이드바" });
-    expect(within(opened).getByRole("navigation", { name: "폴더 트리" })).toBeTruthy();
+    const menu = await openAccount();
+    const links = within(menu).getAllByRole("link");
+    expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+      ["대화", "/chat"],
+      ["노트 휴지통", "/notes/trash"],
+      ["태스크 휴지통", "/tasks/trash"],
+      ["설정", "/settings"],
+    ]);
+    expect(within(menu).getByText("zero-koo")).toBeTruthy();
 
-    fireEvent.keyDown(opened, { key: "Escape" });
-    await waitFor(() => expect(drawer()).toBeNull());
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it.each([
+    ["/projects/p-1", ["프로젝트"]],
+    ["/calendar", ["캘린더"]],
+    ["/chat", []],
+    ["/settings", []],
+  ])("marks the tab %s belongs to, if any", (path, marked) => {
+    pathname = path;
+    shell();
+    const links = within(tabs()!).getAllByRole("link");
+    expect(links.filter((l) => l.hasAttribute("aria-current")).map((l) => l.textContent)).toEqual(marked);
+  });
+
+  it("signs out from the account menu", async () => {
+    shell();
+    fireEvent.click(within(await openAccount()).getByRole("button", { name: "로그아웃" }));
+    await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
   });
 
   it("returns to the desktop shell above 760px without remounting the page", () => {

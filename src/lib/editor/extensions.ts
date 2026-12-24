@@ -19,6 +19,8 @@ import { Attachment, type AttachmentOptions } from "./attachment";
 import { CodeBlock } from "./code-block";
 import { NumberColumns } from "./number-columns";
 import { stripTasks } from "./task-refs";
+import { Highlight, TextColor, toStored } from "./tones";
+import { KeptSelection } from "./format";
 import type { DocNode } from "../../../convex/noteDoc";
 
 /**
@@ -35,6 +37,9 @@ export function noteExtensions({
 } = {}): Extensions {
   return [
     StarterKit.configure({ codeBlock: false, listItem: false }),
+    TextColor,
+    Highlight,
+    KeptSelection,
     CodeBlock,
     PlainCheckbox,
     TaskList,
@@ -58,10 +63,11 @@ export function noteExtensions({
 /**
  * The editor's document as a 노트 body is stored (ADR-0014): a checkbox with
  * an id is kept as a reference to its 태스크 once it has shown the 태스크
- * (`stripTasks`).
+ * (`stripTasks`), and a color as a key (`toStored`).
  */
 export function storedDoc(editor: Editor): string {
-  return JSON.stringify(stripTasks(editor.getJSON() as DocNode, { keepUnfilled: true }));
+  const doc = stripTasks(editor.getJSON() as DocNode, { keepUnfilled: true });
+  return JSON.stringify({ ...doc, content: toStored(doc.content ?? []) });
 }
 
 /**

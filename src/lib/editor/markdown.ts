@@ -14,6 +14,7 @@ import { Markdown } from "tiptap-markdown";
 import { plainCheck, type DocNode } from "../../../convex/noteDoc";
 import { noteExtensions } from "./extensions";
 import type { MarkdownSerializerState } from "./markdown-types";
+import { tonesAsKeys } from "./tones";
 import { wikiLinkText } from "./wiki-link";
 
 type Writer = (state: MarkdownSerializerState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) => void;
@@ -33,7 +34,9 @@ export function toMarkdown(doc: JSONContent): string {
     const nodes = Object.entries({ ...serializer.nodes, ...WRITERS }).map(([name, write]) => [name, untrimmed(write)]);
     // `nodes` is a getter on the serializer's class, so it is shadowed, not assigned.
     const ours = Object.create(serializer, { nodes: { value: Object.fromEntries(nodes) } }) as Serializer;
-    return ours.serialize(editor.schema.nodeFromJSON(doc));
+    // Markdown has no colors. Taken off before the text is written, or bold
+    // text of two colors would come out as two: `**가****나**`.
+    return ours.serialize(editor.schema.nodeFromJSON(tonesAsKeys(doc as DocNode)));
   } finally {
     editor.destroy();
   }

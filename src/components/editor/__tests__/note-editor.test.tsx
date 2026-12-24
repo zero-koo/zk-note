@@ -2717,6 +2717,82 @@ describe("체크박스 (ADR-0032)", () => {
   });
 });
 
+describe("a body or 상세 a newer app wrote (ADR-0034)", () => {
+  const NOTICE = /읽기만 할 수 있습니다/;
+  const blocks = (...content: object[]) => JSON.stringify({ type: "doc", content });
+  const callout = (value: string) => ({
+    type: "callout",
+    content: [{ type: "paragraph", content: [{ type: "text", text: value }] }],
+  });
+
+  it("sends an edit made before that came, and shows the newer body to be read", async () => {
+    serve(note(""));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.commands.insertContent("내 글"));
+    cleanup();
+    serve({ ...note(""), body: { doc: blocks(callout("새 글")), version: 2 } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    expect(await screen.findByText(NOTICE)).toBeTruthy();
+    expect(screen.getByLabelText("노트 본문").textContent).toContain("새 글");
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(saveBody.mock.calls.map(([{ doc }]) => doc)).toEqual([expect.stringContaining("내 글")]);
+  });
+
+  it("says so of a 노트 in the 휴지통 too, which can be brought back", async () => {
+    const { note: live } = note("");
+    serve({ note: { ...live, deletedAt: Date.now() }, body: { doc: blocks(callout("새 글")), version: 2 } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    expect(await screen.findByText(NOTICE)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "복원" })).toBeTruthy();
+  });
+
+  it("sends the 상세 being written when a newer app's comes", async () => {
+    const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const open = (detail: object[], detailVersion: number) =>
+      serve(note(BODY), {
+        tasks: { abc123: { title: "장보기", status: "todo", detail: JSON.stringify(detail), detailVersion } },
+      });
+    open([paragraph("우유")], 1);
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    let end = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === "우유") end = pos + node.nodeSize;
+    });
+    act(() => void editor.commands.insertContentAt(end, " 두 통"));
+    open([callout("새 글")], 2);
+    view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(saveDetail.mock.calls.map(([args]) => args)).toEqual([
+      expect.objectContaining({ baseVersion: 1, detail: expect.stringContaining("우유 두 통") }),
+    ]);
+  });
+
+  it("sends nothing to a 태스크 whose 상세 it cannot read whole, while the rest of the 노트 takes typing", async () => {
+    const detail = JSON.stringify([callout("새 글")]);
+    serve(note(BODY), { tasks: { abc123: { title: "장보기", status: "todo", detail, detailVersion: 1 } } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    const item = root.querySelector<HTMLElement>('li[data-task-id="abc123"]')!;
+    expect(item.getAttribute("contenteditable")).toBe("false");
+    fireEvent.click(item.querySelector("input")!);
+    act(() => void editor.commands.insertContentAt(1, "x"));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(saveBody).toHaveBeenCalled();
+    expect(saveDetail).not.toHaveBeenCalled();
+    expect(setTaskStatus).not.toHaveBeenCalled();
+    expect(renameTask).not.toHaveBeenCalled();
+  });
+});
+
 describe("휴지통의 태스크 (ADR-0017)", () => {
   const TRASHED: Backend["tasks"] = { abc123: { title: "장보기", status: "in_progress", deleted: true } };
   const item = (root: HTMLElement) => root.querySelector<HTMLElement>('li[data-task-id="abc123"]')!;

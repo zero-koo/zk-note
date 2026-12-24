@@ -9,12 +9,17 @@
 
 import type { Editor } from "@tiptap/core";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { type DocNode, parseDetail } from "../../../convex/noteDoc";
+import { type DocNode, parseDetail, withDropped } from "../../../convex/noteDoc";
 import { stripTasks, withWaiting } from "./task-refs";
+import { fromStored, toStored } from "./tones";
+import { isKnown, knownPart } from "./unknown";
 
 export interface DetailCodec {
   write(blocks: Fragment): string;
+  /** Without what this app does not know. A detail not all known must not be written back. */
   read(detail: string): Fragment;
+  /** Whether this app knows all that is in it (ADR-0034). */
+  knows(detail: string): boolean;
 }
 
 export function detailCodec(editor: Editor): DetailCodec {
@@ -24,13 +29,19 @@ export function detailCodec(editor: Editor): DetailCodec {
       blocks.forEach((block) => kept.push(block));
       while (kept.length > 0 && isEmptyLine(kept[kept.length - 1])) kept.pop();
       if (kept.length === 0) return "";
-      return JSON.stringify(kept.map((block) => stripTasks(block.toJSON() as DocNode)));
+      return JSON.stringify(toStored(kept.map((block) => stripTasks(block.toJSON() as DocNode))));
     },
     read(detail) {
-      return Fragment.fromJSON(editor.schema, parseDetail(detail).content?.map(withWaiting));
+      const doc = withWaiting(knownPart(editor.schema, parseDetail(detail)));
+      return Fragment.fromJSON(editor.schema, fromStored(doc).content);
     },
+    knows: (detail) => isKnown(editor.schema, parseDetail(detail)),
   };
 }
+
+/** An unsent detail, with what an app from before left out of it, as the server will put it back over `kept` (ADR-0034). */
+export const unsentOver = (unsent: string, kept: string): string =>
+  unsent && JSON.stringify(withDropped(parseDetail(unsent), parseDetail(kept)).content);
 
 function isEmptyLine(block: ProseMirrorNode): boolean {
   return block.type.name === "paragraph" && block.content.size === 0;

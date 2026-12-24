@@ -1,0 +1,95 @@
+/**
+ * A body or a 상세 a newer app wrote with something this one does not know
+ * (ADR-0034): shown to be read, never saved, so nothing of it is lost.
+ */
+
+import { useEffect, useState, type ReactElement } from "react";
+import { getSchema } from "@tiptap/core";
+import type { Schema } from "@tiptap/pm/model";
+import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import type { Doc } from "../../../convex/_generated/dataModel";
+import type { DocNode } from "../../../convex/noteDoc";
+import { noteExtensions } from "~/lib/editor/extensions";
+import { TaskFold } from "~/lib/editor/task-fold";
+import { TaskStatus } from "~/lib/editor/task-status";
+import { fromStored } from "~/lib/editor/tones";
+import { isKnown, knownPart } from "~/lib/editor/unknown";
+import { TrashedNotice } from "~/components/notes/TrashedNotice";
+import { noteName } from "~/components/notes/note-name";
+import { AttachmentView } from "./AttachmentView";
+import { EditorBody, useIsFilled } from "./EditorBody";
+import { NoteMeta } from "./NoteMeta";
+import { useTaskSync } from "./use-task-sync";
+
+let schema: Schema | undefined;
+const noteSchema = () => (schema ??= getSchema(noteExtensions()));
+
+/** The first of `docs` this app cannot open for editing without losing some of it. */
+export const firstUnknown = (docs: DocNode[]): DocNode | undefined => docs.find((doc) => !isKnown(noteSchema(), doc));
+
+export function UnknownBody({
+  doc,
+  label,
+  className = "",
+  onFilled,
+}: {
+  doc: DocNode;
+  label: string;
+  className?: string;
+  /** Once it is as tall as it opens. */
+  onFilled?: () => void;
+}): ReactElement {
+  const [extensions] = useState(() => [
+    ...noteExtensions({ attachments: { nodeView: ReactNodeViewRenderer(AttachmentView) } }),
+    TaskFold,
+    TaskStatus,
+  ]);
+  const editor = useEditor(
+    {
+      extensions,
+      content: fromStored(knownPart(noteSchema(), doc)),
+      editable: false,
+      immediatelyRender: false,
+      editorProps: { attributes: { class: `note-body ${className}`, "aria-label": label } },
+    },
+    [doc],
+  );
+  const { isAllShown } = useTaskSync(editor, {}, { isLocked: true, canCreate: false });
+  const isFilled = useIsFilled(editor, isAllShown);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(onFilled): Told once.
+  useEffect(() => {
+    if (isFilled) onFilled?.();
+  }, [isFilled]);
+  return (
+    <>
+      <p role="status" className="mb-[12px] rounded-lg border bg-sidebar px-[14px] py-[10px] text-[13px] text-muted">
+        새 버전에서 쓴 내용이 있어 여기서는 읽기만 할 수 있습니다. 앱을 업데이트하거나 화면을 새로 고치면 고칠 수 있습니다.
+      </p>
+      <EditorBody editor={editor} isLocked />
+    </>
+  );
+}
+
+export function UnknownNote({
+  note,
+  doc,
+  isOld,
+}: {
+  note: Doc<"notes">;
+  doc: DocNode;
+  /** `note` is what the device kept. */
+  isOld: boolean;
+}): ReactElement {
+  return (
+    <article>
+      {note.deletedAt !== undefined && <TrashedNotice note={note} deletedAt={note.deletedAt} isOld={isOld} />}
+      <header className="mb-[28px]">
+        <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">
+          {noteName(note.title, note.isDailyNote)}
+        </h1>
+        <NoteMeta note={note} />
+      </header>
+      <UnknownBody doc={doc} label="노트 본문" />
+    </article>
+  );
+}

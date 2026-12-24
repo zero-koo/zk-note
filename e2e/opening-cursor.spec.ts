@@ -6,6 +6,7 @@ import { expect, test } from "./fixtures";
 import { compose } from "./ime";
 import { ask, body, noteId, openNewNote, untilWritable, write } from "./notes";
 import { signIn } from "./sign-in";
+import { toNotes } from "./tabs";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
@@ -208,28 +209,26 @@ test.describe("터치 기기", () => {
     ["태블릿", 1024],
   ] as const) {
     test(`${device}에서는 새로 만든 노트에만 둔다`, async ({ page, user }) => {
-      const openMenu = async () => {
-        if (device === "휴대폰") await page.getByRole("button", { name: "메뉴", exact: true }).tap();
+      const showTree = async () => {
+        if (device === "휴대폰") await toNotes(page);
       };
       await signIn(page, user);
       await page.setViewportSize({ width, height: 844 });
       expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
       await expectNoCursor(page);
 
-      await openMenu();
+      await showTree();
       await page.getByRole("button", { name: "새 노트", exact: true }).tap();
       await expect(title(page)).toHaveValue("제목 없음");
-      // The drawer it was made from has closed, and has not taken the focus back.
-      await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(title(page)).toBeFocused();
       await page.keyboard.type("장보기");
       await saved(page);
 
-      await openMenu();
+      await showTree();
       await page.getByRole("link", { name: "오늘의 데일리 노트 열기" }).tap();
       await expect(title(page)).not.toHaveValue("장보기");
       await expectNoCursor(page);
-      await openMenu();
+      await showTree();
       await inTree(page, "장보기").tap();
       await expect(title(page)).toHaveValue("장보기");
       await expectNoCursor(page);

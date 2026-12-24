@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { ask } from "./notes";
 import { signIn } from "./sign-in";
+import { toNotes } from "./tabs";
 
 type Said = { role: string; name: string };
 
@@ -74,14 +75,13 @@ test("캘린더는 고른 날의 버튼이 포커스를 받고 화살표로 옮�
   expect(grid).toContainEqual({ role: "gridcell", name: "1월 15일 금요일" });
 });
 
-test("좁은 화면의 서랍에서 옮기기를 취소해도 서랍은 남고, 옮긴 줄에 포커스가 간다", async ({ page }) => {
+test("휴대폰의 노트 탭에서 옮기기를 취소하거나 옮기면 그 줄에 포커스가 간다", async ({ page }) => {
   await makeFolder(page, "work");
   await ask(page, "mutation", "notes:create", { title: "plan" });
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.getByRole("button", { name: "메뉴", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "사이드바" });
+  await toNotes(page);
   const move = async () => {
-    await drawer.getByRole("button", { name: "plan 메뉴" }).press("Enter");
+    await list(page).getByRole("button", { name: "plan 메뉴" }).press("Enter");
     await page.getByRole("menuitem", { name: "이동", exact: true }).press("Enter");
     await expect(picker(page)).toBeFocused();
   };
@@ -89,8 +89,7 @@ test("좁은 화면의 서랍에서 옮기기를 취소해도 서랍은 남고, 
   await move();
   await page.keyboard.press("Escape");
   await expect(picker(page)).toHaveCount(0);
-  await expect(drawer.getByRole("link", { name: "plan" })).toBeFocused();
-  await expect(drawer).not.toHaveAttribute("data-ending-style");
+  await expect(list(page).getByRole("link", { name: "plan" })).toBeFocused();
 
   await move();
   await page.keyboard.press("w");
