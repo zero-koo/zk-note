@@ -90,6 +90,8 @@ function isStoredAnswer({ kind, title, value, folder, without }: Raw): boolean {
   return kind === "noteGone" || kind === "folderGone" || kind === "taskGone" || kind === "inTrash";
 }
 
+const isImageSize = ({ width, height }: Raw) => typeof width === "number" && typeof height === "number";
+
 function isEdit(edit: Raw): boolean {
   switch (edit.kind) {
     case "title":
@@ -113,6 +115,7 @@ function isEdit(edit: Raw): boolean {
         isText(edit.fileName) &&
         isText(edit.mimeType) &&
         typeof edit.size === "number" &&
+        (edit.imageSize === undefined || isImageSize(asObject(edit.imageSize))) &&
         isTextOrNull(edit.storageId) &&
         typeof edit.at === "number"
       );

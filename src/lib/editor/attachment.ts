@@ -12,7 +12,7 @@
  * so it is purged like any 첨부 no body shows (ADR-0019).
  */
 
-import { Node, type NodeViewRenderer } from "@tiptap/core";
+import { Node, type Editor, type NodeViewRenderer } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
@@ -36,7 +36,18 @@ type Uploader = Pick<AttachmentOptions, "onUploadError"> & {
   upload: NonNullable<AttachmentOptions["upload"]>;
 };
 
+interface AttachmentStorage {
+  /** The 첨부 whose blocks know what they show by now, and so are as tall as they will be. */
+  answered: Set<string>;
+}
+
 declare module "@tiptap/core" {
+  interface Storage {
+    attachment: AttachmentStorage;
+  }
+  interface EditorEvents {
+    attachmentAnswered: undefined;
+  }
   interface Commands<ReturnType> {
     attachment: {
       /** Put each of `files` in at the cursor, once it has an id. */
@@ -45,7 +56,7 @@ declare module "@tiptap/core" {
   }
 }
 
-export const Attachment = Node.create<AttachmentOptions>({
+export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
   name: "attachment",
   group: "block",
   atom: true,
@@ -53,6 +64,10 @@ export const Attachment = Node.create<AttachmentOptions>({
 
   addOptions() {
     return { nodeView: null, upload: null, onUploadError: () => {} };
+  },
+
+  addStorage() {
+    return { answered: new Set() };
   },
 
   addAttributes() {
@@ -136,6 +151,22 @@ export const Attachment = Node.create<AttachmentOptions>({
     ];
   },
 });
+
+/** For the block of `attachmentId` to say that it knows what it shows. */
+export function markAnswered(editor: Editor, attachmentId: string): void {
+  editor.storage.attachment.answered.add(attachmentId);
+  editor.emit("attachmentAnswered", undefined);
+}
+
+/** Whether every 첨부 block in the editor knows what it shows. */
+export function areAttachmentsAnswered(editor: Editor): boolean {
+  const { answered } = editor.storage.attachment;
+  let isWaiting = false;
+  editor.state.doc.descendants(({ type, attrs }) => {
+    if (type.name === "attachment" && attrs.attachmentId && !answered.has(attrs.attachmentId)) isWaiting = true;
+  });
+  return !isWaiting;
+}
 
 const UPLOADS = new PluginKey<DecorationSet>("attachmentUploads");
 

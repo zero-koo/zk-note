@@ -2,10 +2,20 @@
  * An image 첨부, from this device if it was seen here before, and kept here
  * otherwise (ADR-0026). One that cannot be kept, being too large or not to be
  * read from here, is shown from its URL.
+ *
+ * Its place is as large as it will be before it comes, so that nothing below
+ * it moves (zk-note#55). One uploaded without its size has none until some
+ * browser has drawn it, which tells the server.
  */
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useMutation } from "convex/react";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import type { ImageSize } from "../../../convex/imageSize";
 import { NO_URL, useAttachmentFiles, type RemoteFile } from "~/lib/attachment-files";
 import { useConnection } from "~/lib/connection";
+import { isLocalId } from "~/lib/drafts/names";
+import { sizeOf } from "~/lib/image-size";
 import { Spinner } from "../layout/loading";
 
 type Image =
@@ -19,7 +29,7 @@ type Image =
  * @param unavailable  What to show while the image cannot be had for want of the server.
  */
 export function AttachmentImage({
-  file: { _id, url, size },
+  file: { _id, url, size, imageSize },
   alt,
   unavailable,
 }: {
@@ -50,13 +60,14 @@ export function AttachmentImage({
 
   const local = useLocalUrl(image.from === "device" ? image.blob : null);
   const src = image.from === "url" ? url : local;
-  if (image.from === "nowhere") return <>{unavailable}</>;
+  const recordSize = useRecordSize(_id, imageSize);
+  if (image.from === "nowhere") {
+    const isWide = imageSize !== undefined && imageSize.width >= CARD_WIDTH;
+    return <Place size={isWide ? imageSize : undefined}>{unavailable}</Place>;
+  }
   if (src === null) {
-    return (
-      <div className="attachment-card">
-        <Spinner size={20} />
-      </div>
-    );
+    const spinner = <Spinner size={20} />;
+    return <Place size={imageSize}>{imageSize ? spinner : <div className="attachment-card">{spinner}</div>}</Place>;
   }
 
   const onError = () => {
@@ -71,7 +82,44 @@ export function AttachmentImage({
         setImage({ from: "url", hasFailed: false });
       });
   };
-  return <img src={src} alt={alt} draggable={false} onError={onError} />;
+  return (
+    <Place size={imageSize}>
+      <img src={src} alt={alt} draggable={false} onError={onError} onLoad={(e) => recordSize(sizeOf(e.currentTarget))} />
+    </Place>
+  );
+}
+
+/** As wide as a card is at least (`.attachment-card`). Offline, one stands in for a narrower image as it is. */
+const CARD_WIDTH = 280;
+
+/** Where the image goes, as large as it is drawn. Of no known `size`, as large as what is in it. */
+function Place({ size, children }: { size: ImageSize | undefined; children: ReactNode }): ReactElement {
+  if (!size) return <div>{children}</div>;
+  return (
+    <div className="attachment-place" style={{ width: size.width, aspectRatio: `${size.width} / ${size.height}` }}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Takes the size the image was drawn at, and tells the server if it has none.
+ * Only while the server is there: Convex would hold it otherwise, and what
+ * this device keeps with it.
+ */
+function useRecordSize(id: string, known: ImageSize | undefined): (drawn: ImageSize | undefined) => void {
+  const record = useMutation(api.attachments.recordImageSize);
+  const { isReachable } = useConnection();
+  const [drawn, setDrawn] = useState<ImageSize>();
+  const isTold = useRef(false);
+  useEffect(() => {
+    if (known || !drawn || !isReachable || isLocalId(id) || isTold.current) return;
+    isTold.current = true;
+    record({ attachmentId: id as Id<"attachments">, imageSize: drawn }).catch((error: unknown) =>
+      console.error("이미지의 크기를 남기지 못했습니다:", error),
+    );
+  }, [record, id, known, drawn, isReachable]);
+  return setDrawn;
 }
 
 /** What a page of its own cannot run script from. An SVG can. */
