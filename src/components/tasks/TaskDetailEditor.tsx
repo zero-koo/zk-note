@@ -107,9 +107,9 @@ function KnownDetailEditor({ task, isAwaited = false, onFilled }: TaskDetailEdit
 
   return (
     <>
-      <EditorBody editor={editor} isLocked={isLocked} detailOf={task._id} />
+      <EditorBody editor={editor} isLocked={isLocked} shows={{ detailOf: task._id }} />
       <SlashMenu bridge={slash} />
-      <CheckboxStatusMenu editor={editor} detailOf={task._id} />
+      <CheckboxStatusMenu editor={editor} shows={{ detailOf: task._id }} />
       <SelectionMenu editor={editor} />
     </>
   );

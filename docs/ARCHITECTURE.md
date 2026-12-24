@@ -576,8 +576,9 @@ Google OAuth 클라이언트는 바꾸지 않는다. Google 이 되돌리는 곳
   Production 배포까지 막힌다. Preview 에서는 로그인도 되지 않는다.
 - **배포할 브랜치는 `vercel.json` 의 `git.deploymentEnabled` 가 정한다.** `*` 는 `feat/x` 처럼 `/` 가 든 이름에 맞지
   않아 `**` 로 끈다. `**` 는 `main` 에도 맞으므로 `"main": true` 를 지우면 Production 배포도 멈춘다.
-- **`convex/_generated` 는 커밋한다.** Vercel, `ci.yml`, `release.yml` 은 배포 키가 없어 생성하지 못한다. `convex/` 에
-  파일을 더하거나 지우면 `npx convex dev` 가 고친 `api.d.ts` 를 함께 커밋한다.
+- **`convex/_generated` 는 커밋한다.** Vercel, `ci.yml` 의 타입 검사, `release.yml` 은 배포가 없어 생성하지 못한다.
+  `convex/` 에 파일을 더하거나 지우면 바뀐 `api.d.ts` 를 함께 커밋한다. `npx convex dev` 뿐 아니라 `pnpm e2e` 도 이
+  컴퓨터의 백엔드에 올리며 다시 만든다. 뒤처지면 CI 의 「브라우저 테스트」가 실패한다.
 - **설치가 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` 로 멈추면 pnpm 이 오래된 것이다.** 9.15.9 와 10.4.1 은
   `pnpm-workspace.yaml` 의 `overrides` 를 읽지 않아 실패하고, 10.34.10 은 된다. Vercel 은 새 프로젝트에
   10 을 쓴다.

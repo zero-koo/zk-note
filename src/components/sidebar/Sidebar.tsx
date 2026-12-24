@@ -36,7 +36,7 @@ import {
 } from "./tree";
 import { Icon, type IconName } from "~/components/layout/icons";
 import { SaidAs } from "~/components/layout/SaidAs";
-import { COUNT, FOCUS_RING, ICON_BUTTON_SM, ROW, ROW_MENU_TRIGGER, ROW_SELECTED } from "~/components/layout/ui";
+import { COUNT, FOCUS_RING, ICON_BUTTON_SM, indent, ROW, ROW_MENU_TRIGGER, ROW_SELECTED } from "~/components/layout/ui";
 import { NoteExportNotice } from "~/components/editor/NoteExportNotice";
 import { useDrafts } from "~/components/drafts/DraftsProvider";
 import { useIdToOpen, useNewIds } from "~/components/drafts/new-ids";
@@ -476,9 +476,6 @@ function NoteRow({ ctx, note, depth }: { ctx: RowContext; note: TreeNote; depth:
     </li>
   );
 }
-
-/** 깊이마다 14px (DESIGN.md 「사이드바 · 폴더 트리」). */
-const indent = (depth: number) => `${depth * 14 + 8}px`;
 
 const countNotes = (node: FolderNode): number =>
   node.notes.length + node.folders.reduce((n, child) => n + countNotes(child), 0);

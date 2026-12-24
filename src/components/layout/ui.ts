@@ -12,6 +12,9 @@ export const FOCUS_WITHIN_RING =
 
 export const ROW = `flex h-[28px] pointer-coarse:h-[44px] items-center gap-[8px] rounded-md px-[8px] whitespace-nowrap text-foreground hover:bg-hover ${FOCUS_RING}`;
 
+/** The left padding of a ROW: 깊이마다 14px (DESIGN.md 「사이드바 · 폴더 트리」). */
+export const indent = (depth: number): string => `${depth * 14 + 8}px`;
+
 export const ROW_SELECTED = "bg-selected font-semibold";
 
 export const ICON_BUTTON = `touch-target inline-flex size-[28px] shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`;

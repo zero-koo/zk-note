@@ -7,7 +7,6 @@
  */
 import { useEffect, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
-import type { Id } from "../../../convex/_generated/dataModel";
 import type { BlockKind } from "~/lib/editor/blocks";
 import { checkboxAt, setCheckboxStatus, type CheckboxMenuTarget } from "~/lib/editor/task-status";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../ui/dropdown-menu";
@@ -15,20 +14,13 @@ import { IS_APPLE } from "~/lib/keyboard";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { StatusRadioItems } from "../tasks/StatusMenu";
-import { useConvert, useLoseLock } from "./use-convert";
+import { useConvert, useLoseLock, type EditorSubject } from "./use-convert";
 
 const SHORTCUT = IS_APPLE ? "⌘⇧↵" : "Ctrl+Shift+Enter";
 
-export function CheckboxStatusMenu({
-  editor,
-  detailOf,
-}: {
-  editor: Editor | null;
-  /** The 태스크 whose 상세 the editor holds, if not a 노트. */
-  detailOf?: Id<"tasks">;
-}): ReactElement | null {
+export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; shows: EditorSubject }): ReactElement | null {
   const { setStatus } = useTaskEdits();
-  const { convert, dialog } = useConvert(editor, detailOf);
+  const { convert, dialog } = useConvert(editor, shows);
   // `refocus`: the editor had focus when the menu opened, so it gets it back.
   const [target, setTarget] = useState<(CheckboxMenuTarget & { refocus: boolean }) | null>(null);
   const toPlainLock = useLoseLock(target?.kind === "task" ? [target.taskId] : []);

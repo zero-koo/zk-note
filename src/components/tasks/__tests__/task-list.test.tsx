@@ -9,7 +9,9 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render as renderBare, screen, cleanup, fireEvent, act, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { draftsWrapper, madeId, takingAll, testDrafts } from "../../drafts/testing";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Drafts } from "~/lib/drafts/drafts";
+import { baseAt } from "~/lib/drafts/edits";
 import { Editor as HeadlessEditor, type Editor } from "@tiptap/core";
 import React from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
@@ -749,6 +751,24 @@ describe("<TaskList />", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "휴지통으로 옮기기" }));
     expect(trashTask).toHaveBeenCalledWith({ taskId: "t1" });
+  });
+
+  it.each([
+    [0, "이 태스크가 노트 1곳에 있습니다"],
+    // The saved one may be the same 노트.
+    [1, "이 태스크가 노트에 있습니다"],
+  ])("asks about a 태스크 in a 노트 not saved yet, with %i saved", async (saved, says) => {
+    drafts.outbox.connect(takingAll({ body: () => new Promise(() => {}) }));
+    const doc = { type: "doc", content: [{ type: "taskList", content: [{ type: "taskItem", attrs: { taskId: "t1" } }] }] };
+    drafts.outbox.changeBody("n1" as Id<"notes">, "회의", JSON.stringify(doc), baseAt(1));
+    references.mockResolvedValue(saved);
+    render(<TaskList />);
+
+    fireEvent.click(screen.getByRole("button", { name: "장보기 메뉴" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "휴지통으로 옮기기" }));
+
+    expect((await screen.findByRole("alertdialog")).textContent).toContain(says);
+    expect(trashTask).not.toHaveBeenCalled();
   });
 
   it("keeps the 태스크 when the question is cancelled", async () => {
