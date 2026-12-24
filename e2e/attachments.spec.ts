@@ -5,9 +5,10 @@
 
 import { readFile } from "node:fs/promises";
 import type { Page, Request } from "@playwright/test";
+import { untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
-import { body, openNewNote } from "./notes";
-import { chooseLogout, loginButton, signIn } from "./sign-in";
+import { body, openNewNote, untilWritable } from "./notes";
+import { logOut, loginButton, signIn } from "./sign-in";
 
 const UNAVAILABLE = "연결되면 볼 수 있습니다";
 const MB = 1024 * 1024;
@@ -91,6 +92,7 @@ test("본 이미지와 연 파일은 서버 없이 보이고, 열지 않은 파�
   await card(page, /^연 글/).click();
   await (await tab).close();
   await untilFiles(page, 2);
+  await untilKept(page, "attachments:get", "안 연 글.txt");
 
   await network.cutBackend();
   await page.reload();
@@ -115,7 +117,7 @@ test("같은 이미지를 두 번 받지 않는다", async ({ page }) => {
   await untilFiles(page, 1);
   expect(downloads()).toBe(1);
   await page.reload();
-  await expect(body(page)).toHaveAttribute("contenteditable", "true");
+  await untilWritable(page);
   expect(await drawnWidth(page, "사진.png")).toBe(40);
   expect(downloads()).toBe(1);
 });
@@ -154,7 +156,7 @@ test.describe("로그아웃하면 지워진다", () => {
   });
 
   test("서버에 닿지 않아도", async ({ page }) => {
-    await chooseLogout(page);
+    await logOut(page);
     await expect(loginButton(page)).toBeVisible();
     await untilFiles(page, 0);
   });
@@ -187,7 +189,7 @@ test.describe("남기지 못해도 이미지는 보인다", () => {
       };
     });
     await page.reload();
-    await expect(body(page)).toHaveAttribute("contenteditable", "true");
+    await untilWritable(page);
     await paste(page, "사진.png", "image/png");
     expect(await drawnWidth(page, "사진.png")).toBe(40);
   });

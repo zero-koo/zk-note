@@ -5,11 +5,12 @@
  */
 
 import type { Browser, Page } from "@playwright/test";
+import { untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
 import type { Network } from "./network";
-import { ask, body, noteId, onAnotherDevice, openNewNote, write } from "./notes";
-import { accountRow, chooseLogout, loginButton, signIn, unsentDialog, type User } from "./sign-in";
+import { ask, body, noteId, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
+import { accountRow, chooseLogout, logOut, loginButton, signIn, unsentDialog, type User } from "./sign-in";
 
 const KEPT = "이 기기에 저장됨 — 연결되면 보냅니다";
 const title = (page: Page) => page.getByLabel("노트 제목");
@@ -25,11 +26,6 @@ async function begin(page: Page, text: string): Promise<void> {
   await saved(page);
   // An edit stays on disk a moment after it is answered.
   await expect.poll(async () => (await drafts(page)).filter(({ value }) => value.includes(noteId(page)))).toEqual([]);
-}
-
-/** The 노트 can be written in, though the server is out of reach. */
-async function untilWritable(page: Page): Promise<void> {
-  await expect(body(page)).toHaveAttribute("contenteditable", "true", { timeout: 10_000 });
 }
 
 /** What this browser keeps of unsent edits, read past the app. */
@@ -63,7 +59,6 @@ test.describe("네트워크 없이 노트를 고친다", () => {
     await begin(page, "저장한 글");
     await network.cutBackend();
     await page.reload();
-    await untilWritable(page);
     await write(page, ", 끊긴 동안 쓴 글");
     await title(page).fill("끊긴 동안 쓴 제목");
     await expect(status(page, KEPT)).toBeVisible();
@@ -111,7 +106,6 @@ test.describe("네트워크 없이 노트를 고친다", () => {
     const other = await onAnotherDevice(browser, user, page);
     await network.cutBackend();
     await page.reload();
-    await untilWritable(page);
     await write(page, ", 끊긴 기기");
     await write(other, ", 이어진 기기");
     await saved(other);
@@ -153,7 +147,6 @@ test.describe("네트워크 없이 노트를 고친다", () => {
     const other = await onAnotherDevice(browser, user, page);
     await network.cutBackend();
     await page.reload();
-    await untilWritable(page);
     await write(page, ", 지워진 뒤의 글");
     await ask(other, "mutation", "notes:remove");
 
@@ -199,6 +192,7 @@ test.describe("네트워크 없이 태스크가 있는 노트를 고친다", () 
     await expect
       .poll(async () => JSON.stringify(await ask(page, "query", "notes:getBody")))
       .toMatch(/taskId\\+":\\*"[a-z0-9]+/);
+    await untilKept(page, "tasks:lookup", "장보기");
 
     await network.cutBackend();
     await page.reload();
@@ -239,7 +233,6 @@ test.describe("새 체크박스를 쓰고 화면을 바로 떠나도 마지막 �
     await begin(page, "글");
     await network.cutBackend();
     await page.reload();
-    await untilWritable(page);
     await write(page, "");
     await page.keyboard.press("Enter");
     await page.keyboard.type("[ ] 새 ");
@@ -295,7 +288,6 @@ test.describe("보내지 못한 편집은 잃거나 섞이지 않는다", () => 
     const other = await onAnotherDevice(browser, user, page);
     await network.cutBackend();
     await page.reload();
-    await untilWritable(page);
     await write(page, "");
     await page.keyboard.press("Enter");
     await page.keyboard.type("[ ] 새 일");
@@ -366,10 +358,9 @@ test.describe("보내지 못한 편집은 잃거나 섞이지 않는다", () => 
     const other = await onAnotherDevice(browser, user, page);
     await network.cutBackend();
     await page.reload();
-    await untilWritable(page);
     await write(page, "의 글");
     await chooseLogout(page);
-    await unsentDialog(page).getByRole("button", { name: "남겨 두고 로그아웃" }).click();
+    await logOut(page, () => unsentDialog(page).getByRole("button", { name: "남겨 두고 로그아웃" }).click());
     await expect(loginButton(page)).toBeVisible();
     await network.restoreBackend();
 
@@ -379,7 +370,7 @@ test.describe("보내지 못한 편집은 잃거나 섞이지 않는다", () => 
     await expect(page.getByText("앨리스")).toHaveCount(0);
     await expect(body(other)).toHaveText("앨리스");
     expect(count(network, "notes:applyBody")).toBe(before + 1);
-    await chooseLogout(page);
+    await logOut(page);
     await expect(loginButton(page)).toBeVisible();
 
     await signIn(page, user);

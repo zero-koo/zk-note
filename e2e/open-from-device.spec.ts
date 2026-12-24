@@ -8,7 +8,7 @@ import type { Page } from "@playwright/test";
 import { kept, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { body, onAnotherDevice, openNewNote, write } from "./notes";
-import { accountRow, chooseLogout, loginButton, signIn, unsentDialog } from "./sign-in";
+import { accountRow, chooseLogout, logOut, loginButton, signIn, unsentDialog } from "./sign-in";
 
 const LOCKED = "연결되면 할 수 있습니다";
 const notice = (page: Page) => page.getByText("서버에 연결되지 않아 마지막으로 본 내용을 보여 줍니다");
@@ -126,7 +126,7 @@ test.describe("이 기기에 남은 것은 그 사용자의 것이다", () => {
     await network.cutBackend();
     await page.reload();
     await expect(notice(page)).toBeVisible();
-    await chooseLogout(page);
+    await logOut(page);
     await expect(loginButton(page)).toBeVisible();
     expect(await kept(page)).toEqual([]);
   });
@@ -145,7 +145,7 @@ test.describe("이 기기에 남은 것은 그 사용자의 것이다", () => {
     await write(page, "앨리스의 글");
     await expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
     const note = new URL(page.url()).pathname;
-    await chooseLogout(page);
+    await logOut(page);
     await expect(loginButton(page)).toBeVisible();
     await signIn(page, { id: crypto.randomUUID(), name: "밥" });
     await untilKept(page, "auth:currentUser", "밥");
@@ -170,7 +170,7 @@ test("앱을 켜다 연결이 끊겨도 쓴 글이 없으면 로그아웃할 때
   });
   await page.getByRole("link", { name: "오늘", exact: true }).click();
   await expect(page.getByText("오늘의 데일리 노트")).toBeVisible();
-  await chooseLogout(page);
+  await logOut(page);
   await expect(loginButton(page)).toBeVisible();
 });
 

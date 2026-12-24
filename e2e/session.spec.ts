@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 import { localStack } from "./local-stack";
 import { Network } from "./network";
 import { body, onAnotherDevice, openNewNote, write } from "./notes";
-import { accountRow, chooseLogout, loginButton, signIn, unsentDialog as dialog, type User } from "./sign-in";
+import { accountRow, chooseLogout, logOut, loginButton, signIn, unsentDialog as dialog, type User } from "./sign-in";
 
 test.describe("앱을 껐다 켜도 로그인이 남는다", () => {
   /** What this device kept shows without the server, but takes edits only once the server has accepted the session. */
@@ -97,7 +97,7 @@ test.describe("오프라인에서 로그아웃한다", () => {
   test("못 보낸 글이 없으면 서버의 답 없이 끝난다", async ({ page, user, network }) => {
     await signIn(page, user);
     await network.goOffline();
-    await chooseLogout(page);
+    await logOut(page);
     await expect(accountRow(page)).toBeHidden();
 
     await network.goOnline();
@@ -129,9 +129,10 @@ test.describe("오프라인에서 로그아웃한다", () => {
       await expect(body(other)).toHaveText("저장한 글, 못 보낸 글");
     });
 
-    /** Ends the logout, then signs in again and opens the same 노트. */
-    async function signOutAndBackIn(page: Page, user: User, network: Network): Promise<void> {
+    /** Ends the logout with `answer`, then signs in again and opens the same 노트. */
+    async function signOutAndBackIn(page: Page, user: User, network: Network, answer: string): Promise<void> {
       const note = page.url();
+      await logOut(page, () => dialog(page).getByRole("button", { name: answer }).click());
       await expect(accountRow(page)).toBeHidden();
       await network.goOnline();
       await signIn(page, user);
@@ -139,15 +140,13 @@ test.describe("오프라인에서 로그아웃한다", () => {
     }
 
     test("남겨 두면 다시 로그인할 때 저장한다", async ({ browser, page, user, network }) => {
-      await dialog(page).getByRole("button", { name: "남겨 두고 로그아웃" }).click();
-      await signOutAndBackIn(page, user, network);
+      await signOutAndBackIn(page, user, network, "남겨 두고 로그아웃");
       const other = await onAnotherDevice(browser, user, page);
       await expect(body(other)).toHaveText("저장한 글, 못 보낸 글");
     });
 
     test("버리면 다시 로그인해도 저장하지 않는다", async ({ browser, page, user, network }) => {
-      await dialog(page).getByRole("button", { name: "버리고 로그아웃" }).click();
-      await signOutAndBackIn(page, user, network);
+      await signOutAndBackIn(page, user, network, "버리고 로그아웃");
       await expect(body(page)).toHaveText("저장한 글");
       // Drafts are sent in order at sign-in, so one left over would arrive before this.
       await write(page, ", 새로 쓴 글");
