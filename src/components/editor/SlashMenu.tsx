@@ -25,6 +25,7 @@ import { useQuery, useSearchQuery } from "~/lib/query-cache";
 import { Icon, type IconName } from "../layout/icons";
 import { useOpenDaily } from "../notes/use-open-daily";
 import { useNavigate } from "@tanstack/react-router";
+import { KIND_LOOK } from "./block-kinds";
 import { createSuggestionBridge } from "./suggestion-bridge";
 
 interface SlashSession {
@@ -43,12 +44,12 @@ export const createSlashMenu = () =>
 export type SlashMenuBridge = ReturnType<typeof createSlashMenu>;
 
 const ICON: Record<SlashBlock, IconName> = {
-  task: "square",
-  plainCheckbox: "circle",
+  task: KIND_LOOK.task.icon,
+  plainCheckbox: KIND_LOOK.plainCheckbox.icon,
   dailyLink: "calendar",
   noteLink: "link",
   newNote: "file",
-  codeBlock: "code",
+  codeBlock: KIND_LOOK.codeBlock.icon,
   table: "table",
   attachment: "image",
 };

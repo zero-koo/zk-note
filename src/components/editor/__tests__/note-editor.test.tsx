@@ -1079,6 +1079,51 @@ describe("노트 링크", () => {
     expect(savedLinks()).toEqual([{ target: "회의록", noteId: "b2" }]);
   });
 
+  it("puts the 노트 with exactly the typed title first, though the search left it out", async () => {
+    serve(note(""), { candidates: [{ _id: "a1", title: "회의록 옛것" }], byTitle: { 회의록: "b2" } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.chain().focus().insertContent("[[회의록").run());
+
+    await screen.findByRole("listbox", { name: "링크할 노트" });
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "회의록",
+      "회의록 옛것",
+      "새 노트 만들기 회의록",
+    ]);
+  });
+
+  it("keeps the chosen 노트 chosen when the list changes around it", async () => {
+    const candidates = [
+      { _id: "a1", title: "회의 하나" },
+      { _id: "b2", title: "회의 둘" },
+    ];
+    serve(note(""), { candidates });
+    const { rerender } = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.chain().focus().insertContent("[[회의").run());
+    await screen.findByRole("listbox", { name: "링크할 노트" });
+    fireEvent.keyDown(editor.view.dom, { key: "ArrowDown" });
+
+    serve(note(""), { candidates: [{ _id: "c3", title: "회의 셋" }, ...candidates] });
+    rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    fireEvent.keyDown(editor.view.dom, { key: "Enter" });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    expect(savedLinks()).toEqual([{ target: "회의 둘", noteId: "b2" }]);
+  });
+
+  it("offers nothing in inline code", async () => {
+    serve(note(""));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.chain().focus().toggleCode().insertContent("x").run());
+    act(() => editor.view.dispatch(editor.state.tr.insertText("[[1")));
+
+    expect(editor.getHTML()).toContain("<code>x[[1</code>");
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
   it("moves through the picker with the arrow keys and links with Enter", async () => {
     serve(note(""), {
       candidates: [

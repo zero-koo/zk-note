@@ -9,7 +9,7 @@
 
 import { Node, mergeAttributes, nodeInputRule, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model";
 import type { NodeViewRenderer } from "@tiptap/core";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
 import { linkName } from "../../../convex/noteDoc";
@@ -102,7 +102,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
         editor: this.editor,
         char: "[[",
         findSuggestionMatch: ({ $position }) => findLinkQuery($position),
-        allow: ({ state, range }) => !state.doc.resolve(range.from).parent.type.spec.code,
+        allow: ({ state, range }) => !isInCode(state.doc.resolve(range.to)),
         render: this.options.picker,
         command: ({ editor, range, props }) => insertLink(editor, range, props),
       }),
@@ -125,6 +125,10 @@ export const WikiLink = Node.create<WikiLinkOptions>({
     };
   },
 });
+
+/** Whether what ends at `$pos` is code, a block or a part of a line. */
+const isInCode = ($pos: ResolvedPos): boolean =>
+  $pos.parent.type.spec.code === true || $pos.nodeBefore?.marks.some(({ type }) => type.spec.code) === true;
 
 /**
  * The `[[query` the cursor is sitting at the end of, if any. A `]` ends it:

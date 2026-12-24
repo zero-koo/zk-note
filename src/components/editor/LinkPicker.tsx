@@ -9,11 +9,12 @@ import { useDrafts } from "../drafts/DraftsProvider";
 import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactElement } from "react";
 import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { LINK_PICKER_LIMIT } from "../../../convex/limits";
 import { isTaskTitle } from "~/lib/editor/slash-menu";
 import type { LinkCandidate } from "~/lib/editor/wiki-link";
 import { useConnection } from "~/lib/connection";
-import { useQuery, useSearchQuery } from "~/lib/query-cache";
+import { useQuery, useSearchQuery, useUncachedQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { Spinner } from "../layout/loading";
 import { Popover, PopoverContent } from "../ui/popover";
@@ -39,28 +40,35 @@ export const createLinkPicker = () =>
 export type LinkPickerBridge = ReturnType<typeof createLinkPicker>;
 
 /**
- * The 노트 whose title matches, those titled just as typed first. The lists this
- * device keeps add what the server's few best matches leave out: an exact title
- * further down, and what was made or renamed here and is not sent yet. Out of
- * the server's reach they are all there is.
+ * The 노트 whose title matches, those titled just as typed first. The server
+ * answers its few best matches, which may leave out one titled just so, and
+ * knows nothing of what was made or renamed here and is not sent yet. So it is
+ * asked for the exact title too, and the lists this device keeps are looked in.
+ * Out of the server's reach those lists are all there is.
  */
 function useCandidates(query: string | null): LinkCandidate[] | undefined {
   const { isOffline } = useConnection();
+  const title = query?.trim() ?? "";
   const found = useSearchQuery(api.notes.searchTitles, query);
+  // biome-ignore lint/plugin/no-uncached-query: Asked anew with every key, as the search is.
+  const named = useUncachedQuery(api.notes.resolveTitles, title ? { titles: [title] } : "skip");
   const args = query === null ? "skip" : {};
   const tree = useQuery(api.tree.get, args);
   const days = useQuery(api.dailyNotes.list, args);
-  if (!found && !(isOffline && tree)) return undefined;
+  const answered = found && (title === "" || named) ? [...(named ?? []).flatMap(noteNamed), ...found] : undefined;
+  if (!answered && !(isOffline && tree)) return undefined;
 
-  const title = query?.trim() ?? "";
   const kept: LinkCandidate[] = [...(tree?.notes ?? []), ...(days ?? []).map(({ _id, date }) => ({ _id, title: date }))];
   const current = new Map(kept.map((note) => [note._id, note]));
-  const matching = found
-    ? found.map((note) => current.get(note._id) ?? note)
+  const matching = answered
+    ? answered.map((note) => current.get(note._id) ?? note)
     : kept.filter((note) => note.title.toLowerCase().includes(title.toLowerCase()));
   const exact = title === "" ? [] : [...kept, ...matching].filter((note) => note.title === title);
   return [...new Map([...exact, ...matching].map((note) => [note._id, note])).values()].slice(0, LINK_PICKER_LIMIT);
 }
+
+const noteNamed = ({ title, noteId }: { title: string; noteId: Id<"notes"> | null }): LinkCandidate[] =>
+  noteId ? [{ _id: noteId, title }] : [];
 
 /** A 노트 there is, or one to make by the name typed. */
 type Choice = { kind: "note"; note: LinkCandidate } | { kind: "new"; title: string };
@@ -73,7 +81,8 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
   const { outbox } = useDrafts();
   const session = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot, bridge.getSnapshot);
   const results = useCandidates(session?.query ?? null);
-  const [active, setActive] = useState(0);
+  /** The `keyOfChoice` the arrows went to. The first is chosen until they do. */
+  const [wanted, setWanted] = useState<string | null>(null);
   const { isOffline } = useConnection();
   // A new 노트 is offered once it is known what there is already.
   const isLooking = results === undefined && !isOffline;
@@ -81,32 +90,38 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
   const choices: Choice[] = (results ?? []).map((note) => ({ kind: "note", note }));
   if (newTitle) choices.push({ kind: "new", title: newTitle });
 
-  // Also when the list changes under the same query: the same place would be another choice.
-  const listed = choices.map((choice) => (choice.kind === "note" ? keyOf(choice.note._id) : "new")).join();
-  useEffect(() => setActive(0), [session?.query, listed]);
+  const keyOfChoice = (choice: Choice) => (choice.kind === "note" ? keyOf(choice.note._id) : "new");
+  // By what it is, not by its place: the list may change under the same query.
+  const active = Math.max(
+    0,
+    choices.findIndex((choice) => keyOfChoice(choice) === wanted),
+  );
+  useEffect(() => setWanted(null), [session?.query]);
 
   const choose = (choice: Choice | undefined) => {
     if (choice?.kind === "note") session?.choose(choice.note);
     if (choice?.kind === "new") session?.choose({ _id: outbox.makeNote(choice.title, null), title: choice.title });
   };
 
-  const latest = useRef({ isLooking, choices, active, choose });
-  latest.current = { isLooking, choices, active, choose };
+  const moveTo = (index: number) => setWanted(keyOfChoice(choices[index]));
+
+  const latest = useRef({ isLooking, choices, active, choose, moveTo });
+  latest.current = { isLooking, choices, active, choose, moveTo };
 
   useEffect(() => {
     bridge.handleKeys((event) => {
-      const { isLooking, choices, active, choose } = latest.current;
+      const { isLooking, choices, active, choose, moveTo } = latest.current;
       const count = choices.length;
       const isChoosing = event.key === "Enter" || event.key === "Tab";
       // Pressed before the list has come, it would break the line off in the middle of the name.
       if (isLooking) return isChoosing;
       if (count === 0) return false;
       if (event.key === "ArrowDown") {
-        setActive((active + 1) % count);
+        moveTo((active + 1) % count);
         return true;
       }
       if (event.key === "ArrowUp") {
-        setActive((active - 1 + count) % count);
+        moveTo((active - 1 + count) % count);
         return true;
       }
       if (isChoosing) choose(choices[active]);

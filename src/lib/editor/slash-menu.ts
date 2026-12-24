@@ -9,7 +9,8 @@
 import { Extension, type Editor, type Range } from "@tiptap/core";
 import type { ResolvedPos } from "@tiptap/pm/model";
 import { PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
-import { joinLists, makePlainCheckbox } from "./plain-checkbox";
+import { KIND_NAME, joinLists } from "./blocks";
+import { makePlainCheckbox } from "./plain-checkbox";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
 
 export type SlashBlock =
@@ -26,12 +27,17 @@ export interface SlashItem {
 
 /** In the order DESIGN.md lists them. 수식 waits for its block. */
 export const SLASH_ITEMS: readonly SlashItem[] = [
-  { block: "task", name: "태스크", hint: "[ ]", aliases: ["할 일", "todo", "task"] },
-  { block: "plainCheckbox", name: "체크박스", hint: "( )", aliases: ["체크리스트", "준비물", "checklist", "checkbox"] },
+  { block: "task", name: KIND_NAME.task, hint: "[ ]", aliases: ["할 일", "todo", "task"] },
+  {
+    block: "plainCheckbox",
+    name: KIND_NAME.plainCheckbox,
+    hint: "( )",
+    aliases: ["체크리스트", "준비물", "checklist", "checkbox"],
+  },
   { block: "dailyLink", name: "데일리 노트 링크", hint: null, aliases: ["오늘", "daily", "today"] },
   { block: "noteLink", name: "노트 링크", hint: "[[", aliases: ["링크", "위키", "link", "note", "wiki"] },
   { block: "newNote", name: "새 노트", hint: null, aliases: ["페이지", "하위", "page", "new"] },
-  { block: "codeBlock", name: "코드블록", hint: "```", aliases: ["code", "codeblock"] },
+  { block: "codeBlock", name: KIND_NAME.codeBlock, hint: "```", aliases: ["code", "codeblock"] },
   { block: "table", name: "표", hint: null, aliases: ["테이블", "table"] },
   { block: "attachment", name: "이미지·파일", hint: null, aliases: ["파일", "첨부", "사진", "image", "file", "attachment"] },
 ];
@@ -181,7 +187,7 @@ export function insertCheckbox(editor: Editor, task: { title: string } | { taskI
   // Into the list, the item and its line, then past the title.
   tr.setSelection(TextSelection.create(tr.doc, start + 3 + line.content.size));
   // Next to a checkbox list, it joins that list rather than starting another.
-  joinLists(tr, [start + list.nodeSize, start], list.type);
+  joinLists(tr, [start + list.nodeSize, start]);
   editor.view.dispatch(tr.scrollIntoView());
   editor.view.focus();
 }

@@ -758,6 +758,11 @@
   .note-body li[data-check="true"] > div > p:first-child mark {
     color: var(--color-muted);
   }
+  /* What the block menu is for (block-menu.ts). */
+  .note-body .block-target {
+    background: var(--color-accent-subtle);
+    border-radius: var(--radius-sm);
+  }
   .note-body .kept-selection {
     background: var(--color-selection);
   }

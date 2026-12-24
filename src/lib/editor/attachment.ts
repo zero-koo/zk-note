@@ -97,9 +97,10 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
     return {
       uploadFiles:
         (files) =>
-        ({ view, state }) => {
+        ({ view, state, dispatch }) => {
           const uploader = uploaderOf(this.options);
           if (!uploader || files.length === 0) return false;
+          if (!dispatch) return true;
           for (const file of files) startUpload(view, file, state.selection.from, uploader);
           return true;
         },
