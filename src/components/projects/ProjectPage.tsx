@@ -7,7 +7,6 @@ import { useMutation } from "convex/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
-import { PROJECT_TASK_LIMIT } from "../../../convex/limits";
 import { isClosed } from "../../../convex/taskStatus";
 import { localDate } from "~/lib/local-date";
 import { EditLock, useEditLock } from "~/lib/connection";
@@ -113,7 +112,7 @@ function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactEle
         <p className="mt-[6px] text-[13px] text-muted">열린 태스크 {remaining}개</p>
         {cut && (
           <p role="status" className="mt-[6px] text-[13px] text-warning">
-            태스크가 {PROJECT_TASK_LIMIT.toLocaleString("ko-KR")}개를 넘어 일부가 보이지 않을 수 있습니다. 열린 태스크를 먼저 보입니다.
+            태스크가 많아 일부가 보이지 않을 수 있습니다. 열린 태스크를 먼저 보입니다.
           </p>
         )}
       </header>
