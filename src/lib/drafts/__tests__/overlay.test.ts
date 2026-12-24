@@ -28,6 +28,7 @@ describe("an unsent title of a 노트", () => {
     expect(show("search:palette", { tasks: [], notes })).toEqual({ tasks: [], notes: shown });
     expect(show("notes:searchTitles", notes)).toEqual(shown);
     expect(show("notes:trashed", notes)).toEqual(shown);
+    expect(show("tags:list", { notes, cut: false })).toEqual({ notes: shown, cut: false });
     expect(show("notes:linkTargets", [{ noteId: "n1", title: "옛 제목" }])).toEqual([{ noteId: "n1", title: "새 제목" }]);
     expect(show("notes:backlinks", { links: [{ noteId: "n1", title: "옛 제목" }] })).toEqual({
       links: [{ noteId: "n1", title: "새 제목" }],
@@ -84,6 +85,33 @@ describe("an unsent change of a 태스크", () => {
     expect(show("tasks:get", page, [DONE])).toEqual({
       ...{ task: other, parent: done, duplicateOf: null, blockers: [done], children: [done] },
     });
+  });
+
+  it("counts as the latest change of the 태스크 in its 프로젝트, where an app noted when it was made", () => {
+    const page = {
+      project: { _id: "p1" },
+      rows: [{ task: { ...task(), updatedAt: 5 } }, { task: { ...other, updatedAt: 7 } }],
+    };
+    const shownWith = (...times: (number | undefined)[]) => {
+      const taskChanges = times.map((at) => ({ kind: "task", taskId: "t1" as Id<"tasks">, seen, change: DONE, at }) as const);
+      const { rows } = laid({ taskChanges }, "projects:get", page) as typeof page;
+      return rows.map(({ task }) => task.updatedAt);
+    };
+    expect(shownWith(9)).toEqual([9, 7]);
+    // One waiting is replaced in its place, so the last in line need not be the latest.
+    expect(shownWith(9, 8)).toEqual([9, 7]);
+    expect(shownWith(undefined)).toEqual([5, 7]);
+
+    const id = `${LOCAL}5` as Id<"tasks">;
+    const made = {
+      kind: "newTask",
+      taskId: id,
+      at: 6,
+      task: { title: "양말", project: { id: "p1" as Id<"projects">, name: "여행" } },
+    } as const;
+    const change = { kind: "task", taskId: id, seen, change: DONE, at: 8 } as const;
+    const both = laid({ made: new Map([[id, made]]), taskChanges: [change] }, "projects:get", page) as typeof page;
+    expect(both.rows.map(({ task }) => task.updatedAt)).toEqual([5, 7, 8]);
   });
 
   it("changes each value, in the order they were made", () => {

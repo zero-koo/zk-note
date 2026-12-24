@@ -1,8 +1,8 @@
 /**
- * One 프로젝트 (DESIGN.md 「프로젝트」): its 태스크 in 번호 order, narrowed by
- * status, 종류 and 선행 작업, and a line that makes a new one in it.
+ * One 프로젝트 (DESIGN.md 「프로젝트」): its 태스크 in 번호 order, on a 보드 or
+ * as a 그래프, narrowed by status, 종류 and 선행 작업, and a line that makes a new one in it.
  */
-import { useMemo, useState, type ReactElement } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactElement } from "react";
 import { useMutation } from "convex/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
@@ -19,14 +19,37 @@ import { BACK_LINK, FOCUS_RING, ICON_BUTTON } from "../layout/ui";
 import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
 import { BlockerChip, CONTROLS, FilterChip, FoldedGroup, RowGroup, Segments } from "../tasks/list-controls";
 import { NewTaskInput } from "../tasks/NewTaskInput";
-import { TaskListShape } from "../tasks/shapes";
+import { ListControlsShape, TaskListShape } from "../tasks/shapes";
 import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
-import { newTask, projectRows, withBlocked, type Nested, type ProjectFilters, type Segment } from "../tasks/task-groups";
+import {
+  boardColumns,
+  newTask,
+  projectRows,
+  withBlocked,
+  type Nested,
+  type ProjectFilters,
+  type Segment,
+} from "../tasks/task-groups";
+import { ProjectBoard, ProjectBoardShape } from "./ProjectBoard";
+import { ProjectGraphShape } from "./graph/shape";
 import { ProjectIcon } from "./ProjectIcon";
 import { ProjectMenu } from "./ProjectMenu";
+import { useProjectView, ViewSwitch, type ProjectView } from "./project-view";
 import { useProjectOf } from "./use-project-of";
 
 type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
+
+/** Apart from the app's first load: it brings what lays out and moves a 그래프 (ADR-0039). */
+const ProjectGraph = lazy(() => import("./graph/ProjectGraph").catch(() => ({ default: GraphMissing })));
+
+// As wide and as tall as the screen: what is in it scrolls, not the page. What stands there while it loads is too.
+const WHOLE =
+  "flex h-full flex-col px-[32px] *:data-loading:flex *:data-loading:min-h-0 *:data-loading:flex-1 *:data-loading:flex-col";
+const MAIN: Record<ProjectView, string> = {
+  list: "mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pb-[120px] mobile:pb-[40px]",
+  board: WHOLE,
+  graph: WHOLE,
+};
 
 export function ProjectPage({ projectId }: { projectId: string }): ReactElement {
   const { value: served, isFromDevice } = useQueryResult(api.projects.get, { projectId });
@@ -35,9 +58,10 @@ export function ProjectPage({ projectId }: { projectId: string }): ReactElement 
     () => served && { ...served, rows: withBlocked(served.rows, list, isFromDevice) },
     [served, list, isFromDevice],
   );
+  const [view, chooseView] = useProjectView(projectId);
   return (
-    <>
-      <Link to="/projects" className={`${BACK_LINK} mb-[16px]`}>
+    <main className={`pt-[32px] mobile:px-[20px] mobile:pt-[16px] ${MAIN[page === null ? "list" : view]}`}>
+      <Link to="/projects" className={`${BACK_LINK} mb-[16px] shrink-0 self-start`}>
         <Icon name="chevronLeft" size={14} />
         프로젝트
       </Link>
@@ -47,62 +71,63 @@ export function ProjectPage({ projectId }: { projectId: string }): ReactElement 
             <div className="flex h-[40px] items-center mobile:h-[33px]">
               <TitleBar className="w-[40%]" />
             </div>
-            <div className="mt-[6px] flex h-[21px] items-center">
+            <div className="mt-[6px] flex h-[34px] items-center justify-between pointer-coarse:h-[50px]">
               <Bar className="w-[92px]" />
+              <div className="h-full w-[166px] rounded-lg bg-sidebar" />
             </div>
           </div>
-          <TaskListShape chips={2} />
+          {view === "board" ? (
+            <>
+              <ListControlsShape chips={2} />
+              <ProjectBoardShape />
+            </>
+          ) : view === "graph" ? (
+            <>
+              <ListControlsShape chips={2} makes={false} />
+              <ProjectGraphShape />
+            </>
+          ) : (
+            <TaskListShape chips={2} />
+          )}
         </Loading>
       ) : page === null ? (
         <p className="text-[14px] text-muted">이 프로젝트를 찾을 수 없습니다.</p>
       ) : (
         <EditLock on={isFromDevice}>
-          <ProjectBody page={page} />
+          <ProjectBody page={page} view={view} onChooseView={chooseView} />
         </EditLock>
       )}
-    </>
+    </main>
   );
 }
 
-function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactElement {
+function ProjectBody({
+  page: { project, rows, cut },
+  view,
+  onChooseView,
+}: {
+  page: Page;
+  view: ProjectView;
+  onChooseView: (view: ProjectView) => void;
+}): ReactElement {
   const navigate = useNavigate();
   const taskEdits = useTaskEdits();
-  const { keyOf } = useNewIds();
   const projectOf = useProjectOf();
   const setArchived = useMutation(api.projects.setArchived);
   const [segment, setSegment] = useState<Segment>("all");
   const [filters, setFilters] = useState<ProjectFilters>({});
-  const [closedOpen, setClosedOpen] = useState(false);
-  const openRows = useOpenRows();
   const lock = useEditLock();
   const tasks = rows.map(({ task }) => task);
-  const { source } = useTaskSources(tasks);
 
   const archived = project.archivedAt !== undefined;
   const today = localDate(new Date());
   const remaining = tasks.filter((task) => !isClosed(task.status)).length;
-  const { open, closed } = projectRows(rows, segment, filters);
   const create = (title: string) => {
     const made = newTask(segment, { ...filters, project: project._id }, today);
     const { projectId: _, ...values } = made.task;
     taskEdits.make({ title, ...values, project: { id: project._id, name: project.name } });
     setFilters({ kind: made.filters.kind, blockers: made.filters.blockers });
   };
-  const row = ({ task, blocked, progress, depth }: Nested<Page["rows"][number]>) => (
-    <TaskRow
-      key={keyOf(task._id)}
-      task={task}
-      source={source(task)}
-      depth={depth}
-      today={today}
-      blocked={blocked}
-      progress={progress ?? undefined}
-      isOpen={openRows.isOpen(keyOf(task._id))}
-      onToggleOpen={() => openRows.toggle(keyOf(task._id))}
-    />
-  );
-  const openLabel = segment === "all" || isClosed(segment) ? "열림" : STATUS_LABEL[segment];
-
   return (
     <>
       <header className="mb-[24px]">
@@ -133,9 +158,12 @@ function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactEle
           />
         </div>
         {/* In one line, as the placeholder keeps room for. */}
-        <p className="mt-[6px] text-[13px] text-muted">
-          열린 태스크 {remaining}개{cut && " · 많아서 일부가 보이지 않을 수 있습니다"}
-        </p>
+        <div className="mt-[6px] flex items-center justify-between gap-[12px]">
+          <p className="text-[13px] text-muted">
+            열린 태스크 {remaining}개{cut && " · 많아서 일부가 보이지 않을 수 있습니다"}
+          </p>
+          <ViewSwitch view={view} onChoose={onChooseView} />
+        </div>
       </header>
 
       <div className={CONTROLS}>
@@ -154,7 +182,8 @@ function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactEle
           <BlockerChip value={filters.blockers} onChange={(blockers) => setFilters((f) => ({ ...f, blockers }))} />
         </div>
       </div>
-      {!archived && (
+      {/* One made here has no tie, so the 그래프, which is only looked at, leaves the room to them. */}
+      {!archived && view !== "graph" && (
         <NewTaskInput
           onCreate={create}
           className="mb-[28px] h-[40px] gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px]"
@@ -163,9 +192,64 @@ function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactEle
 
       {tasks.length === 0 ? (
         <p className="text-[14px] text-muted">아직 태스크가 없습니다.</p>
+      ) : view === "board" ? (
+        <ProjectBoard projectId={project._id} allRows={rows} columns={boardColumns(rows, segment, filters)} today={today} />
+      ) : view === "graph" ? (
+        <Suspense
+          fallback={
+            <Loading>
+              <ProjectGraphShape />
+            </Loading>
+          }
+        >
+          <ProjectGraph projectId={project._id} rows={rows} segment={segment} filters={filters} />
+        </Suspense>
       ) : (
-        open.length === 0 && closed.length === 0 && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>
+        <ProjectRows rows={rows} segment={segment} filters={filters} today={today} />
       )}
+    </>
+  );
+}
+
+/** The file of the 그래프 did not come: there is no network, or a new version took it away. */
+const GraphMissing = (): ReactElement => (
+  <p className="text-[14px] text-muted">그래프를 불러오지 못했습니다. 앱을 새로 고치면 다시 불러옵니다.</p>
+);
+
+function ProjectRows({
+  rows,
+  segment,
+  filters,
+  today,
+}: {
+  rows: Page["rows"];
+  segment: Segment;
+  filters: ProjectFilters;
+  today: string;
+}): ReactElement {
+  const { keyOf } = useNewIds();
+  const [closedOpen, setClosedOpen] = useState(false);
+  const openRows = useOpenRows();
+  const { source } = useTaskSources(rows.map(({ task }) => task));
+  const { open, closed } = projectRows(rows, segment, filters);
+  const row = ({ task, blocked, progress, depth }: Nested<Page["rows"][number]>) => (
+    <TaskRow
+      key={keyOf(task._id)}
+      task={task}
+      source={source(task)}
+      depth={depth}
+      today={today}
+      blocked={blocked}
+      progress={progress ?? undefined}
+      isOpen={openRows.isOpen(keyOf(task._id))}
+      onToggleOpen={() => openRows.toggle(keyOf(task._id))}
+    />
+  );
+  const openLabel = segment === "all" || isClosed(segment) ? "열림" : STATUS_LABEL[segment];
+
+  return (
+    <>
+      {open.length === 0 && closed.length === 0 && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>}
       {open.length > 0 && (
         <RowGroup label={openLabel} count={open.length}>
           {open.map(row)}

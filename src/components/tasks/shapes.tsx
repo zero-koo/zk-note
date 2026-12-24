@@ -6,8 +6,8 @@ import { CONTROLS, SEGMENTS_PLACE } from "./list-controls";
 /** How wide each filter is with nothing chosen: 기한, 노트, 프로젝트, 종류, 선행 작업. A 프로젝트's page has the last two. */
 const CHIP_WIDTHS = [64, 64, 87, 64, 90];
 
-/** What stands below the header of a 태스크 list: the status segments and filters, the new 태스크 line, and a group of rows. */
-export function TaskListShape({ chips }: { chips: number }): ReactElement {
+/** The status segments and filters of a 태스크 list, and the new 태스크 line where there is one. */
+export function ListControlsShape({ chips, makes = true }: { chips: number; makes?: boolean }): ReactElement {
   return (
     <>
       <div className={CONTROLS}>
@@ -24,7 +24,16 @@ export function TaskListShape({ chips }: { chips: number }): ReactElement {
           ))}
         </div>
       </div>
-      <div className="mb-[28px] h-[40px] rounded-lg border pointer-coarse:h-[44px]" />
+      {makes && <div className="mb-[28px] h-[40px] shrink-0 rounded-lg border pointer-coarse:h-[44px]" />}
+    </>
+  );
+}
+
+/** What stands below the header of a 태스크 list: its controls, and a group of rows. */
+export function TaskListShape({ chips }: { chips: number }): ReactElement {
+  return (
+    <>
+      <ListControlsShape chips={chips} />
       <div className="mb-[8px] flex h-[19px] items-center">
         <Bar className="w-[64px]" />
       </div>
