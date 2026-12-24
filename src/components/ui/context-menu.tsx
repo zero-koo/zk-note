@@ -1,7 +1,7 @@
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
 import { cn } from "cn";
 
-import { focusHighlighted, useFocusOnOpen } from "./menu-focus";
+import { focusHighlighted, useFocusOnOpen } from "./focus-on-open";
 import { useBackClosesPopup } from "./use-back-closes";
 
 // A context menu is a menu opened at the pointer: its items are the
