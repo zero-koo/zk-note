@@ -333,14 +333,14 @@ describe("what the device keeps", () => {
       </ConvexProvider>
     );
     const view = render(app(false));
-    expect(seen.at(-1)).toEqual({ value: "옛 글", isFromDevice: true, isAwaited: false });
+    expect(seen.at(-1)).toEqual({ value: "옛 글", served: "옛 글", isFromDevice: true, isAwaited: false });
     // Nothing is asked for before the session is confirmed.
     expect(asked).toEqual([]);
     expect(vi.mocked(useConvexQuery).mock.lastCall?.[1]).toBe("skip");
 
     vi.mocked(useConvexQuery).mockReturnValue(null);
     view.rerender(app(true));
-    expect(seen.at(-1)).toEqual({ value: null, isFromDevice: false, isAwaited: false });
+    expect(seen.at(-1)).toEqual({ value: null, served: null, isFromDevice: false, isAwaited: false });
     expect(asked).toEqual([{ noteId: "a" }]);
   });
 });
@@ -377,7 +377,7 @@ describe("a query about what the server has not made yet", () => {
 
     vi.mocked(useConvexQuery).mockReturnValue("서버의 답");
     view.rerender(app("n1", names));
-    expect(seen.at(-1)).toEqual({ value: "서버의 답", isFromDevice: false, isAwaited: false });
+    expect(seen.at(-1)).toEqual({ value: "서버의 답", served: "서버의 답", isFromDevice: false, isAwaited: false });
 
     // Another 노트 is not shown as this one.
     vi.mocked(useConvexQuery).mockReturnValue(undefined);

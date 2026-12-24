@@ -16,13 +16,15 @@ export const CopiedText = Extension.create({
     return [
       new Plugin({
         props: {
-          clipboardTextSerializer: ({ content }) =>
-            content.textBetween(0, content.size, "\n\n", (leaf) => nameOf(editor, leaf)),
+          clipboardTextSerializer: ({ content }) => textOf(editor, content),
         },
       }),
     ];
   },
 });
+
+const textOf = (editor: Editor, content: Fragment) =>
+  content.textBetween(0, content.size, "\n\n", (leaf) => nameOf(editor, leaf));
 
 /** What stands in text for a node that holds none. */
 function nameOf(editor: Editor, { type, attrs }: ProseMirrorNode): string {
@@ -39,8 +41,11 @@ function nameOf(editor: Editor, { type, attrs }: ProseMirrorNode): string {
 }
 
 /** As ⌘C would. Fails when the browser does not let it. */
-export async function writeBlocks({ view }: Editor, blocks: readonly ProseMirrorNode[]): Promise<void> {
-  const { dom, text } = view.serializeForClipboard(new Slice(Fragment.from(blocks), 0, 0));
+export async function writeBlocks(editor: Editor, blocks: readonly ProseMirrorNode[]): Promise<void> {
+  const content = Fragment.from(blocks);
+  const { dom } = editor.view.serializeForClipboard(new Slice(content, 0, 0));
+  // Not the text that comes with `dom`: where these blocks have none, it is of what is picked in the editor.
+  const text = textOf(editor, content);
   const blob = (type: string, data: string) => ({ [type]: new Blob([data], { type }) });
   await navigator.clipboard.write([new ClipboardItem({ ...blob("text/html", dom.innerHTML), ...blob("text/plain", text) })]);
 }

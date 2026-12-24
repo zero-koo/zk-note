@@ -10,6 +10,7 @@ import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits";
 import { CLOSED_STATUSES, isClosed, STATUSES, type Status, type TaskKind } from "../../../convex/taskStatus";
 import { localDate } from "~/lib/local-date";
+import type { Outsiders } from "../projects/use-outsiders";
 import { STATUS_LABEL } from "./labels";
 
 export type { Status };
@@ -313,30 +314,43 @@ export function relationsOf(tasks: readonly Pick<Doc<"tasks">, "_id" | "status" 
 }
 
 /**
- * `given`, the rows of a 프로젝트, with 막힘 told from the 선행 작업 as they are shown,
- * which may have changes the server has yet to count. One in no row is looked
- * for in `list`, all of `tasks.list`: not there, it is not open. Where `list`
- * cannot say, what the server counted holds.
- *
- * @param isKept  `given` are what this device kept, and `list`, which is always held, knows more of what waits on what.
+ * The rows of a 프로젝트 this device kept, with what `list`, all of
+ * `tasks.list`, knows of their 선행 작업: it is always held, and so is newer.
  */
-export function withBlocked<R extends { task: Doc<"tasks">; blocked: boolean }>(
-  given: readonly R[],
+export function withLatestBlockers<R extends { task: Doc<"tasks"> }>(
+  rows: readonly R[],
   list: readonly Doc<"tasks">[] | undefined,
-  isKept: boolean,
 ): R[] {
   const listed = new Map(list?.map((task) => [task._id, task]));
-  const rows = given.map((row) => {
-    const latest = isKept ? listed.get(row.task._id) : undefined;
-    return latest ? { ...row, task: { ...row.task, blockedBy: latest.blockedBy } } : row;
-  });
-  const known = new Map([...listed, ...rows.map(({ task }) => [task._id, task] as const)]);
-  const { blocked } = relationsOf([...known.values()]);
-  const hasAllOpen = list !== undefined && !cutShort(list).open;
   return rows.map((row) => {
-    const { _id, status, blockedBy = [] } = row.task;
-    const isUnsure = !hasAllOpen && !isClosed(status) && blockedBy.some((id) => !known.has(id));
-    return { ...row, blocked: blocked.has(_id) || (isUnsure && row.blocked) };
+    const latest = listed.get(row.task._id);
+    if (!latest) return row;
+    const updatedAt = Math.max(row.task.updatedAt, latest.updatedAt);
+    return { ...row, task: { ...row.task, blockedBy: latest.blockedBy, updatedAt } };
+  });
+}
+
+/**
+ * The rows of a 프로젝트 with 막힘 told from the 선행 작업 as they are shown,
+ * which may have changes the server has yet to count. While nothing is known
+ * of one, what the server counted holds.
+ */
+export function withBlocked<R extends { task: Doc<"tasks">; blocked: boolean }>(
+  rows: readonly R[],
+  { find, hasAllOpen }: Pick<Outsiders, "find" | "hasAllOpen">,
+): R[] {
+  const statusHere = new Map(rows.map(({ task }) => [task._id, task.status]));
+  /** Undefined when it is not known. */
+  const isOpen = (id: Id<"tasks">): boolean | undefined => {
+    const found = find(id);
+    const status = statusHere.get(id) ?? (found === "gone" ? undefined : found?.status);
+    if (status !== undefined) return !isClosed(status);
+    return found === "gone" || hasAllOpen ? false : undefined;
+  };
+  return rows.map((row) => {
+    const { status, blockedBy = [] } = row.task;
+    const blockers = isClosed(status) ? [] : blockedBy.map(isOpen);
+    return { ...row, blocked: blockers.includes(true) || (blockers.includes(undefined) && row.blocked) };
   });
 }
 
