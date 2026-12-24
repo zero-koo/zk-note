@@ -13,20 +13,21 @@ import type { Node } from "@tiptap/pm/model";
 import { focusEnd } from "~/lib/editor/first-line";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useMediaQuery } from "../layout/use-media-query";
-import type { NoteArrival } from "../notes/note-arrival";
+import { hasTabbedSinceArrival, type NoteArrival } from "../notes/note-arrival";
 
 /** A checkbox is no empty line, though its text may still be on its way. */
 const isBlank = (doc: Node) => doc.children.every((block) => block.isTextblock && block.content.size === 0);
 
 const OPEN_POPUP = ":is([role=dialog], [role=alertdialog], [role=menu], [role=listbox])[data-open]";
 
-/** Whether the 사용자 is writing somewhere already, has text selected, or has a menu or a window open. */
+/** Whether the 사용자 is writing somewhere already, has tabbed to a control, has text selected, or has a menu or a window open. */
 function isBusy(): boolean {
   if (document.querySelector(OPEN_POPUP) !== null) return true;
   if (document.getSelection()?.type === "Range") return true;
   const focused = document.activeElement;
   // The search palette's input keeps the focus while the palette closes.
   if (focused === null || focused.closest("[data-closed]") !== null) return false;
+  if (hasTabbedSinceArrival() && focused !== document.body) return true;
   return focused.matches("input, textarea, select, [contenteditable=true]");
 }
 
