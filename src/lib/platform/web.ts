@@ -3,8 +3,9 @@
  * Imported lazily by `index.tsx` when `window.__TAURI__` is absent.
  */
 
+import { isIos } from "../ios";
 import { watchServiceWorker } from "./service-worker";
-import type { OAuthFlow, PlatformAdapter } from "./types";
+import { PressExpiredError, type OAuthFlow, type PlatformAdapter } from "./types";
 import { createWebDraftStorage } from "./web-drafts";
 
 /** Where the deployment sends the browser back to after Google (routes/auth/callback.tsx). */
@@ -51,6 +52,10 @@ export function createWebAdapter(): PlatformAdapter {
      * avoid holding the Blob in memory beyond the download initiation.
      */
     async saveFile(name: string, data: Blob): Promise<void> {
+      // There a download opens as a preview over the whole app.
+      const file = new File([data], name, { type: data.type });
+      if (isIos() && navigator.canShare?.({ files: [file] })) return share(file);
+
       const url = URL.createObjectURL(data);
       try {
         const anchor = document.createElement("a");
@@ -69,4 +74,15 @@ export function createWebAdapter(): PlatformAdapter {
     // The dev server has no /sw.js, and its files must not be kept.
     watchForUpdate: (onFound) => (import.meta.env.PROD ? watchServiceWorker(onFound) : () => {}),
   };
+}
+
+async function share(file: File): Promise<void> {
+  try {
+    // A title or text would be saved as a file of its own.
+    await navigator.share({ files: [file] });
+  } catch (error) {
+    const name = error instanceof DOMException ? error.name : "";
+    if (name === "AbortError") return; // The 사용자 closed the sheet.
+    throw name === "NotAllowedError" ? new PressExpiredError() : error;
+  }
 }

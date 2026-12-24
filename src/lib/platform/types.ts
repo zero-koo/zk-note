@@ -66,6 +66,17 @@ export class OAuthCancelledError extends Error {
   }
 }
 
+/**
+ * {@link PlatformAdapter.saveFile} was called too long after the 사용자 pressed
+ * for the browser to allow it. Called again from a new press, it works.
+ */
+export class PressExpiredError extends Error {
+  constructor() {
+    super("The browser takes this only right after a press.");
+    this.name = "PressExpiredError";
+  }
+}
+
 export interface PlatformAdapter {
   /**
    * Where unsaved edits are kept on this device (issue #31, ADR-0015).
@@ -110,9 +121,11 @@ export interface PlatformAdapter {
   openExternal(url: string): Promise<void>;
 
   /**
-   * Save a file to disk.
+   * Save a file to disk. Resolves too when the 사용자 closes the dialog or sheet.
    * - Desktop: shows an OS native save-dialog via Tauri plugins.
    * - Web: triggers an anchor-download in the browser.
+   * - Web on iPhone and iPad: opens the share sheet, which can save to Files.
+   *   Rejects with {@link PressExpiredError} when the press was too long ago.
    */
   saveFile(name: string, data: Blob): Promise<void>;
 
