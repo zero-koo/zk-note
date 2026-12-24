@@ -239,13 +239,18 @@ describe("projects.remove", () => {
     await t.run(async (ctx) => {
       for (let number = 1; number <= PROJECT_TASK_LIMIT + 1; number++) {
         await ctx.db.insert("tasks", {
-          userId: me, title: `${number}`, status: "todo", tags: [], sortOrder: number, updatedAt: 0, projectId: zk, number,
+          userId: me,
+          title: `${number}`,
+          status: "todo",
+          tags: [],
+          sortOrder: number,
+          updatedAt: 0,
+          projectId: zk,
+          number,
         });
       }
     });
-    await expect(asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "none" } })).rejects.toThrow(
-      /At most/,
-    );
+    await expect(asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "none" } })).rejects.toThrow(/At most/);
     expect((await asMe.query(api.projects.contents, { projectId: zk }))?.tooMany).toBe(true);
     expect(await asMe.query(api.projects.list, {})).toHaveLength(1);
   });

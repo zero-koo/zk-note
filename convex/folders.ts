@@ -8,18 +8,9 @@
 
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import {
-  getOwned,
-  getOwnedIfPresent,
-  ownerMutation,
-  ownerQuery,
-} from "./owner";
+import { getOwned, getOwnedIfPresent, ownerMutation, ownerQuery } from "./owner";
 import type { OwnerMutationCtx } from "./owner";
-import {
-  FOLDER_CHILD_LIMIT,
-  FOLDER_DEPTH_LIMIT,
-  LIST_LIMIT,
-} from "./limits";
+import { FOLDER_CHILD_LIMIT, FOLDER_DEPTH_LIMIT, LIST_LIMIT } from "./limits";
 
 /**
  * List all 폴더 for the 소유자.
@@ -118,20 +109,13 @@ export const remove = ownerMutation({
 
     const childFolders = await ctx.db
       .query("folders")
-      .withIndex("by_parent", (q) =>
-        q.eq("userId", ctx.owner._id).eq("parentId", folder._id),
-      )
+      .withIndex("by_parent", (q) => q.eq("userId", ctx.owner._id).eq("parentId", folder._id))
       .take(FOLDER_CHILD_LIMIT + 1);
     const childNotes = await ctx.db
       .query("notes")
-      .withIndex("by_folder", (q) =>
-        q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("folderId", folder._id),
-      )
+      .withIndex("by_folder", (q) => q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("folderId", folder._id))
       .take(FOLDER_CHILD_LIMIT + 1);
-    if (
-      childFolders.length > FOLDER_CHILD_LIMIT ||
-      childNotes.length > FOLDER_CHILD_LIMIT
-    ) {
+    if (childFolders.length > FOLDER_CHILD_LIMIT || childNotes.length > FOLDER_CHILD_LIMIT) {
       throw new Error("Folder has too many children to delete at once");
     }
 

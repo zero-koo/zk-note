@@ -53,7 +53,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     const convexUrl = `http://127.0.0.1:${cloudPort}`;
     const siteUrl = `http://127.0.0.1:${sitePort}`;
     const appUrl = `http://127.0.0.1:${appPort}`;
-    const build = run(process.execPath, [...VITE, "build"], { cwd: ROOT, env: { ...process.env, VITE_CONVEX_URL: convexUrl } });
+    const build = run(process.execPath, [...VITE, "build"], {
+      cwd: ROOT,
+      env: { ...process.env, VITE_CONVEX_URL: convexUrl },
+    });
     // Awaited below. Until then a failed build must not end the process before `stop` runs.
     build.catch(() => {});
 
@@ -77,7 +80,13 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
     await build;
     host = await Host.start(appPort);
-    process.env.ZK_NOTE_E2E_STACK = JSON.stringify({ appUrl, convexUrl, siteUrl, adminKey, jwtPrivateKey } satisfies LocalStack);
+    process.env.ZK_NOTE_E2E_STACK = JSON.stringify({
+      appUrl,
+      convexUrl,
+      siteUrl,
+      adminKey,
+      jwtPrivateKey,
+    } satisfies LocalStack);
     return stop;
   } catch (error) {
     await stop();
@@ -165,7 +174,10 @@ async function untilAnswered(url: string, server: ChildProcess): Promise<void> {
   server.stderr!.on("data", (chunk) => (log = (log + chunk).slice(-4_000)));
   const giveUpAt = Date.now() + 30_000;
   for (;;) {
-    const ok = await fetch(url).then((response) => response.ok, () => false);
+    const ok = await fetch(url).then(
+      (response) => response.ok,
+      () => false,
+    );
     if (ok) return;
     if (server.exitCode !== null || Date.now() > giveUpAt) throw new Error(`Nothing answers at ${url}:\n${log}`);
     await new Promise((resolve) => setTimeout(resolve, 100));

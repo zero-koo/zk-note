@@ -36,9 +36,9 @@ export function segmentsFor(
   tasks: readonly Pick<Doc<"tasks">, "status">[],
   chosen: Segment,
 ): { key: Segment; label: string }[] {
-  return SEGMENT_ORDER.filter(
-    ({ key, rare }) => !rare || key === chosen || tasks.some((task) => task.status === key),
-  ).map(({ key, label }) => ({ key, label }));
+  return SEGMENT_ORDER.filter(({ key, rare }) => !rare || key === chosen || tasks.some((task) => task.status === key)).map(
+    ({ key, label }) => ({ key, label }),
+  );
 }
 
 const inSegment = (status: Status, segment: Segment) => segment === "all" || segment === status;
@@ -249,9 +249,7 @@ export interface Relations {
  * Read from the list itself, which leaves out the 휴지통: a 선행 작업
  * missing from it is in the 휴지통 or gone, and blocks nothing.
  */
-export function relationsOf(
-  tasks: readonly Pick<Doc<"tasks">, "_id" | "status" | "parentId" | "blockedBy">[],
-): Relations {
+export function relationsOf(tasks: readonly Pick<Doc<"tasks">, "_id" | "status" | "parentId" | "blockedBy">[]): Relations {
   const statusOf = new Map(tasks.map((t) => [t._id, t.status]));
   const blocked = new Set<Id<"tasks">>();
   const progress = new Map<Id<"tasks">, Progress>();

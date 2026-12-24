@@ -66,7 +66,14 @@ test("제목 아래 줄은 연결 없이 켜도 보인다", async ({ page, user,
   const count = page.getByText("태스크 0/1 완료");
   await expect(count).toBeVisible();
   await untilKept(page, "tasks:forNote", "장보기");
-  await untilKept(page, "notes:getBody", await body(page).locator("li").getAttribute("data-task-id").then((id) => id!));
+  await untilKept(
+    page,
+    "notes:getBody",
+    await body(page)
+      .locator("li")
+      .getAttribute("data-task-id")
+      .then((id) => id!),
+  );
   await network.cutBackend();
   await page.reload();
   await expect(count).toBeVisible();
@@ -101,10 +108,17 @@ test("표의 숫자 열은 오른쪽에 맞고, 코드블록 구석에 언어가
   await saveElsewhere(page, noteId(page), doc);
 
   const cells = body(page).locator("table").first().locator("th, td");
-  for (const [name, align] of [["단계", "left"], ["진행", "right"], ["1,284", "right"], ["30", "center"]]) {
+  for (const [name, align] of [
+    ["단계", "left"],
+    ["진행", "right"],
+    ["1,284", "right"],
+    ["30", "center"],
+  ]) {
     await expect(cells.filter({ hasText: name })).toHaveCSS("text-align", align);
   }
-  const language = await body(page).locator("pre").evaluate((pre) => getComputedStyle(pre, "::after").content);
+  const language = await body(page)
+    .locator("pre")
+    .evaluate((pre) => getComputedStyle(pre, "::after").content);
   expect(language).toBe('"ts"');
 
   const detail = body(page).locator("li > div");

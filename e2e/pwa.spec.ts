@@ -103,7 +103,9 @@ test.describe("네트워크가 전혀 없을 때", () => {
     await expect(reopened.getByRole("heading", { name: "설정" })).toBeVisible();
     await expect(accountRow(reopened)).toBeVisible();
     const loaded = await reopened.evaluate(async () => {
-      const faces = await Promise.all(["뷁", "a", "漢"].map((text) => document.fonts.load('15px "Pretendard Variable"', text)));
+      const faces = await Promise.all(
+        ["뷁", "a", "漢"].map((text) => document.fonts.load('15px "Pretendard Variable"', text)),
+      );
       return faces.flat().map((face) => face.status);
     });
     expect(loaded.length).toBeGreaterThan(0);
@@ -177,7 +179,13 @@ test.describe("새 버전이 배포되면", () => {
       .toBe("v2");
   });
 
-  test("미룬 채 네트워크 없이 켜면 하던 버전이 본 내용과 함께 열리고, 연결되면 새 버전이다", async ({ host, context, network, page, user }) => {
+  test("미룬 채 네트워크 없이 켜면 하던 버전이 본 내용과 함께 열리고, 연결되면 새 버전이다", async ({
+    host,
+    context,
+    network,
+    page,
+    user,
+  }) => {
     await signIn(page, user);
     await untilInstalled(page);
     await openNewNote(page);

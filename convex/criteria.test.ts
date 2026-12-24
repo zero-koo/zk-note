@@ -146,7 +146,9 @@ describe("migrateCriteria", () => {
     await below(ticket, "회의에서 나온 일", { linkedNoteId: noteId });
     await asMe.mutation(api.taskEvents.addComment, { taskId: discussed, body: "확인함" });
 
-    await expect(run({ numbers: [1], apply: true })).rejects.toThrow(/하위 티켓" \(number\).*문구가 맞다" \(comments\).*나온 일" \(note of its own\)/);
+    await expect(run({ numbers: [1], apply: true })).rejects.toThrow(
+      /하위 티켓" \(number\).*문구가 맞다" \(comments\).*나온 일" \(note of its own\)/,
+    );
     expect((await read(t, ticket)).criteria).toBeUndefined();
 
     await run({ numbers: [1], keep: [numbered], acceptLoss: true, apply: true });
@@ -171,6 +173,8 @@ describe("migrateCriteria", () => {
   it("refuses a 프로젝트 or 번호 that is not there", async () => {
     const { t, run } = await withOldCriteria();
     await expect(run({ numbers: [1, 99], apply: true })).rejects.toThrow(/zk-note#99/);
-    await expect(t.mutation(internal.migrateCriteria.run, { project: "없음", numbers: [1] })).rejects.toThrow(/Unknown project/);
+    await expect(t.mutation(internal.migrateCriteria.run, { project: "없음", numbers: [1] })).rejects.toThrow(
+      /Unknown project/,
+    );
   });
 });

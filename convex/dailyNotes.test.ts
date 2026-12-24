@@ -59,28 +59,19 @@ describe("dailyNotes.open", () => {
     const theirs = await asThem.mutation(api.dailyNotes.open, { date: "2026-12-13" });
 
     expect(mine).not.toBe(theirs);
-    expect(await asMe.query(api.dailyNotes.list, {})).toEqual([
-      { _id: mine, date: "2026-12-13" },
-    ]);
+    expect(await asMe.query(api.dailyNotes.list, {})).toEqual([{ _id: mine, date: "2026-12-13" }]);
   });
 
-  it.each(["2026-1-3", "2026-02-30", "2026-13-01", "today", ""])(
-    "refuses %j, which is not a calendar date",
-    async (date) => {
-      const { asMe } = await twoOwners();
+  it.each(["2026-1-3", "2026-02-30", "2026-13-01", "today", ""])("refuses %j, which is not a calendar date", async (date) => {
+    const { asMe } = await twoOwners();
 
-      await expect(asMe.mutation(api.dailyNotes.open, { date })).rejects.toThrow(
-        /date/i,
-      );
-    },
-  );
+    await expect(asMe.mutation(api.dailyNotes.open, { date })).rejects.toThrow(/date/i);
+  });
 
   it("refuses a caller with no identity", async () => {
     const { t } = await twoOwners();
 
-    await expect(
-      t.mutation(api.dailyNotes.open, { date: "2026-12-13" }),
-    ).rejects.toThrow(/not authenticated/i);
+    await expect(t.mutation(api.dailyNotes.open, { date: "2026-12-13" })).rejects.toThrow(/not authenticated/i);
   });
 });
 

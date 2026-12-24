@@ -68,10 +68,7 @@ export function clashWith(
 }
 
 /** The 완료 조건 `current` once `from` was changed to `to`: what was not changed stays as it is. */
-export function criterionAfter(
-  current: CriterionValue | null,
-  { from, to }: CriterionChange,
-): CriterionValue | null {
+export function criterionAfter(current: CriterionValue | null, { from, to }: CriterionChange): CriterionValue | null {
   if (from === null || to === null || current === null) return to;
   return {
     text: to.text === from.text ? current.text : to.text,
@@ -80,10 +77,7 @@ export function criterionAfter(
 }
 
 /** Whether a 완료 조건 was changed elsewhere in what `from` to `to` changes, to something else. */
-function criterionClashes(
-  current: CriterionValue | null,
-  { from, to }: CriterionChange,
-): boolean {
+function criterionClashes(current: CriterionValue | null, { from, to }: CriterionChange): boolean {
   if (current === null) return from !== null && to !== null;
   if (from === null) return to !== null && !isSameCriterion(current, to);
   if (to === null) return !isSameCriterion(current, from);
@@ -103,10 +97,7 @@ function criterionOf(list: readonly Criterion[], id: string): CriterionValue | n
 }
 
 /** `list` with the change of a 완료 조건 in it, a new one last. */
-export function changeCriterion(
-  list: readonly Criterion[],
-  change: CriterionChange & { id: string },
-): Criterion[] {
+export function changeCriterion(list: readonly Criterion[], change: CriterionChange & { id: string }): Criterion[] {
   const { id } = change;
   const current = criterionOf(list, id);
   const next = criterionAfter(current, change);

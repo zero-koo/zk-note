@@ -4,11 +4,7 @@
  */
 
 /** A 태스크 checkbox: its line, then the blocks under it. */
-export function task(
-  title: string,
-  { id, done = false }: { id?: string; done?: boolean } = {},
-  ...under: string[]
-): string {
+export function task(title: string, { id, done = false }: { id?: string; done?: boolean } = {}, ...under: string[]): string {
   const idAttr = id ? ` data-task-id="${id}"` : "";
   return `<li data-type="taskItem" data-checked="${done}"${idAttr}><p>${title}</p>${under.join("")}</li>`;
 }

@@ -61,7 +61,10 @@ const WRITERS: Record<string, Writer> = {
     state.renderInline(node);
     // Leading spaces would make a code block, and `1)` a list: only `1.` is
     // escaped by prosemirror-markdown.
-    const line = state.out.slice(start).replace(/^[ \t]+/, "").replace(/^(\d+)\)(?=\s|$)/, "$1\\)");
+    const line = state.out
+      .slice(start)
+      .replace(/^[ \t]+/, "")
+      .replace(/^(\d+)\)(?=\s|$)/, "$1\\)");
     state.out = state.out.slice(0, start) + line;
     state.closeBlock(node);
   },
@@ -70,7 +73,13 @@ const WRITERS: Record<string, Writer> = {
     // A line break in the text shows as a space, and would start a line here.
     const text = (node.text ?? "").replace(/\s*\n\s*/g, " ");
     if (state.inAutolink) state.text(text, false);
-    else state.text(text.replace(/&(?=#?\w+;)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"));
+    else
+      state.text(
+        text
+          .replace(/&(?=#?\w+;)/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;"),
+      );
   },
 
   hardBreak(state, node, parent, index) {

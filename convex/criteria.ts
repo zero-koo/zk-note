@@ -29,8 +29,7 @@ export const remove = ownerMutation({
 /** Put an item right before `beforeId`, or last (`null`). */
 export const move = ownerMutation({
   args: { taskId: v.id("tasks"), id: v.string(), beforeId: v.union(v.string(), v.null()) },
-  handler: async (ctx, args) =>
-    await changeCriteria(ctx, args.taskId, (list) => moveCriterion(list, args.id, args.beforeId)),
+  handler: async (ctx, args) => await changeCriteria(ctx, args.taskId, (list) => moveCriterion(list, args.id, args.beforeId)),
 });
 
 /** Run `change` on an owned 태스크's list as it now is, and store what it gives. */

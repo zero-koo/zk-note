@@ -19,14 +19,9 @@ import { noteName } from "../notes/note-name";
 export type Backlinks = FunctionReturnType<typeof api.notes.backlinks>;
 
 /** `undefined` while loading, `null` for a 노트 that is not the 소유자's. */
-export const useBacklinks = (noteId: Id<"notes">): Backlinks | undefined =>
-  useQuery(api.notes.backlinks, { noteId });
+export const useBacklinks = (noteId: Id<"notes">): Backlinks | undefined => useQuery(api.notes.backlinks, { noteId });
 
-export function BacklinkList({
-  backlinks,
-}: {
-  backlinks: NonNullable<Backlinks>;
-}): ReactElement {
+export function BacklinkList({ backlinks }: { backlinks: NonNullable<Backlinks> }): ReactElement {
   if (backlinks.links.length === 0) {
     return <p className="text-subtle">아직 이 노트를 가리키는 노트가 없습니다</p>;
   }
@@ -39,11 +34,7 @@ export function BacklinkList({
             params={{ noteId: link.noteId }}
             className={`touch-target flex items-center gap-[6px] rounded-sm text-[13px] font-semibold text-foreground hover:underline ${FOCUS_RING}`}
           >
-            <Icon
-              name={link.isDailyNote ? "calendar" : "file"}
-              size={14}
-              className="shrink-0 text-subtle"
-            />
+            <Icon name={link.isDailyNote ? "calendar" : "file"} size={14} className="shrink-0 text-subtle" />
             <span className="min-w-0 truncate">{noteName(link.title, link.isDailyNote)}</span>
           </Link>
           <p className="mt-[3px] ml-[20px] line-clamp-2 text-[13px] leading-[1.5] break-keep text-muted">
@@ -68,11 +59,7 @@ export function BacklinksFold({ noteId }: { noteId: Id<"notes"> }): ReactElement
     <details className="mt-[32px] rounded-lg bg-sidebar px-[14px] py-[12px] text-[14px]">
       <summary className="cursor-pointer font-semibold pointer-coarse:-my-[12px] pointer-coarse:py-[12px]">
         이 노트를 가리키는 노트
-        {backlinks && (
-          <span className={`${COUNT} ml-[6px] font-medium`}>
-            {backlinks.links.length}
-          </span>
-        )}
+        {backlinks && <span className={`${COUNT} ml-[6px] font-medium`}>{backlinks.links.length}</span>}
       </summary>
       <div className="mt-[10px]">{backlinks && <BacklinkList backlinks={backlinks} />}</div>
     </details>

@@ -60,9 +60,9 @@ describe("notes.applyBody", () => {
 
   it("keeps no key of an edit it failed on, so it can be cut down and sent again", async () => {
     const { asMe, edit, body, applied } = await setup();
-    await expect(
-      asMe.mutation(api.notes.applyBody, { ...edit, doc: doc("가".repeat(BODY_MAX_BYTES)) }),
-    ).rejects.toThrow("too large");
+    await expect(asMe.mutation(api.notes.applyBody, { ...edit, doc: doc("가".repeat(BODY_MAX_BYTES)) })).rejects.toThrow(
+      "too large",
+    );
     expect(await applied()).toBe(0);
     await asMe.mutation(api.notes.applyBody, edit);
     expect((await body()).doc).toBe(doc("하나"));
@@ -93,7 +93,10 @@ describe("notes.applyTitle", () => {
   it("leaves a title given elsewhere, and answers with it", async () => {
     const { asMe, noteId } = await setup();
     await asMe.mutation(api.notes.update, { noteId, title: "먼저" });
-    for (const [key, from] of [["k1", "회의"], ["k2", null]] as const) {
+    for (const [key, from] of [
+      ["k1", "회의"],
+      ["k2", null],
+    ] as const) {
       const edit = { key, noteId, from, to: "나중" };
       expect(await asMe.mutation(api.notes.applyTitle, edit)).toEqual({ status: "kept", title: "먼저" });
     }

@@ -18,8 +18,7 @@ export type CalendarDay = Day<MonthRange["dailyNotes"][number], MonthRange["task
 export function useSelectedDay(): [string, (date: string) => void] {
   const { d } = useSearch({ strict: false }) as { d?: unknown };
   const navigate = useNavigate();
-  const select = (date: string) =>
-    void navigate({ to: "/calendar", search: { d: date }, replace: true, resetScroll: false });
+  const select = (date: string) => void navigate({ to: "/calendar", search: { d: date }, replace: true, resetScroll: false });
   return [isDate(d) ? d : localDate(new Date()), select];
 }
 
@@ -33,11 +32,13 @@ export function useMonthData(selected: string) {
 export function useOpenDay(): (date: string, noteId: Id<"notes"> | null | undefined) => void {
   const open = useOpenDaily();
   const navigate = useNavigate();
-  const show = (noteId: Id<"notes">, state?: HistoryState) =>
-    navigate({ to: "/notes/$noteId", params: { noteId }, state });
+  const show = (noteId: Id<"notes">, state?: HistoryState) => navigate({ to: "/notes/$noteId", params: { noteId }, state });
   return (date, noteId) => {
     if (noteId) return void show(noteId);
     const state = noteId === null ? { isNewNote: true as const } : undefined;
-    void open(date).then((made) => show(made, state), () => {});
+    void open(date).then(
+      (made) => show(made, state),
+      () => {},
+    );
   };
 }

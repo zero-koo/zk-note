@@ -40,13 +40,7 @@ export const useConnection = (): Connection => useContext(ConnectionContext);
 /** A wait this long means the server is out of reach. */
 export const SLOW_MS = 3_000;
 
-export function ConnectionProvider({
-  isConfirmed,
-  children,
-}: {
-  isConfirmed: boolean;
-  children: ReactNode;
-}): ReactElement {
+export function ConnectionProvider({ isConfirmed, children }: { isConfirmed: boolean; children: ReactNode }): ReactElement {
   const isRetrying = useIsRetryingAuth();
   const isReachable = useIsSocketOpen() && !isRetrying && isConfirmed;
   const isOffline = useLasting(!isReachable);

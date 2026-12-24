@@ -6,9 +6,7 @@
 
 import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
 
-export function createSuggestionBridge<Item, Session>(
-  fromProps: (props: SuggestionProps<Item>) => Session,
-) {
+export function createSuggestionBridge<Item, Session>(fromProps: (props: SuggestionProps<Item>) => Session) {
   let session: Session | null = null;
   let onKey: ((event: KeyboardEvent) => boolean) | null = null;
   const listeners = new Set<() => void>();

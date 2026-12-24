@@ -16,14 +16,7 @@ import { changeCriteria } from "./criteria";
 import { criterionText } from "./criterion";
 import { saveConflictCopy } from "./notes";
 import { findOwned, ownerMutation, type OwnerMutationCtx } from "./owner";
-import {
-  changeCriterion,
-  clashWith,
-  isNoChange,
-  reorderCriteria,
-  taskChange,
-  type TaskChange,
-} from "./taskChange";
+import { changeCriterion, clashWith, isNoChange, reorderCriteria, taskChange, type TaskChange } from "./taskChange";
 import { detailCopy, saveDetailOver, setStatus, updateTask } from "./tasks";
 
 export const apply = ownerMutation({

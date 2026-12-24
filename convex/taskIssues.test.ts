@@ -105,9 +105,9 @@ describe("tasks.updateStatus", () => {
     await expect(
       asMe.mutation(api.tasks.updateStatus, { taskId, status: "done", closedReason: "duplicate" }),
     ).rejects.toThrow(/closed reason/);
-    await expect(
-      asMe.mutation(api.tasks.updateStatus, { taskId, status: "canceled", duplicateOf: other }),
-    ).rejects.toThrow(/duplicate/);
+    await expect(asMe.mutation(api.tasks.updateStatus, { taskId, status: "canceled", duplicateOf: other })).rejects.toThrow(
+      /duplicate/,
+    );
     await expect(
       asMe.mutation(api.tasks.updateStatus, {
         taskId,
@@ -353,9 +353,7 @@ describe("상위 태스크", () => {
 
     await expect(asMe.mutation(api.tasks.update, { taskId: a, parentId: a })).rejects.toThrow(/ancestor/);
     await expect(asMe.mutation(api.tasks.update, { taskId: a, parentId: c })).rejects.toThrow(/ancestor/);
-    await expect(asMe.mutation(api.tasks.update, { taskId: a, parentId: theirs })).rejects.toThrow(
-      /not found or not owned/i,
-    );
+    await expect(asMe.mutation(api.tasks.update, { taskId: a, parentId: theirs })).rejects.toThrow(/not found or not owned/i);
     await expect(asMe.mutation(api.tasks.create, { title: "D", parentId: theirs })).rejects.toThrow(
       /not found or not owned/i,
     );
@@ -441,10 +439,7 @@ describe("tasks.update", () => {
     });
     expect(await read(t, taskId)).toMatchObject({
       kind: "bug",
-      links: [
-        { url: "https://github.com/zero-koo/zk-note/pull/75", title: "PR" },
-        { url: "http://localhost:3000/tasks" },
-      ],
+      links: [{ url: "https://github.com/zero-koo/zk-note/pull/75", title: "PR" }, { url: "http://localhost:3000/tasks" }],
     });
 
     await asMe.mutation(api.tasks.update, { taskId, kind: null, links: [] });
@@ -487,9 +482,7 @@ describe("backfillTaskParents", () => {
   it("gives each checkbox in a detail its 태스크 as parent, once, keeping parents already set", async () => {
     const { t, asMe, them } = await twoOwners();
     const [parent, child, adopted, keeper, kept, looped] = await Promise.all(
-      ["부모", "자식", "이미 자식", "다른 부모", "그대로", "고리"].map((title) =>
-        asMe.mutation(api.tasks.create, { title }),
-      ),
+      ["부모", "자식", "이미 자식", "다른 부모", "그대로", "고리"].map((title) => asMe.mutation(api.tasks.create, { title })),
     );
     const theirs = await seedTask(t, them);
     await t.run(async (ctx) => {

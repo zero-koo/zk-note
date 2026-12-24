@@ -24,14 +24,14 @@ export function ChatList(): ReactElement {
         <p className="mt-[6px] text-[13px] text-muted">내 컴퓨터에서 도는 봇에게 말을 걸고 답을 받습니다.</p>
       </header>
       {chats === undefined ? (
-        <p className="text-muted"><LoadingText /></p>
+        <p className="text-muted">
+          <LoadingText />
+        </p>
       ) : chats === null ? (
         <p className="text-[14px] text-muted">이 계정은 대화를 쓸 수 없습니다.</p>
       ) : (
         <>
-          <Composer
-            onSent={(chatId) => void navigate({ to: "/chat/$chatId", params: { chatId } })}
-          />
+          <Composer onSent={(chatId) => void navigate({ to: "/chat/$chatId", params: { chatId } })} />
           {chats.length === 0 ? (
             <p className="mt-[28px] text-[14px] text-muted">아직 대화가 없습니다.</p>
           ) : (

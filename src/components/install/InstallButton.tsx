@@ -34,8 +34,7 @@ export function InstallButton({ className }: { className: string }): ReactElemen
           onClick={() => (way.kind === "prompt" ? void way.show() : setGuide(way.kind))}
           className={className}
         >
-          <Icon name="download" className="text-subtle" />
-          앱 설치
+          <Icon name="download" className="text-subtle" />앱 설치
         </button>
       )}
       <Dialog open={guide !== null} onOpenChange={(open) => !open && setGuide(null)}>

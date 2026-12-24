@@ -8,12 +8,7 @@
  * the authorization URL goes to the *system* browser — never to this WebView.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import {
-  createTauriAdapter,
-  LOOPBACK_EVENT,
-  loopbackRedirect,
-  type LoopbackEvent,
-} from "../tauri";
+import { createTauriAdapter, LOOPBACK_EVENT, loopbackRedirect, type LoopbackEvent } from "../tauri";
 import { OAuthCancelledError } from "../types";
 
 const invoke = vi.fn();
@@ -26,10 +21,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: async (
-    name: string,
-    handler: (event: { payload: LoopbackEvent }) => void,
-  ) => {
+  listen: async (name: string, handler: (event: { payload: LoopbackEvent }) => void) => {
     expect(name).toBe(LOOPBACK_EVENT);
     emit = (payload) => handler({ payload });
     return unlisten;
@@ -57,9 +49,7 @@ describe("createTauriAdapter", () => {
     openUrl.mockReset();
     unlisten.mockReset();
     emit = null;
-    invoke.mockImplementation(async (cmd: string) =>
-      cmd === "start_oauth_listener" ? PORT : undefined,
-    );
+    invoke.mockImplementation(async (cmd: string) => (cmd === "start_oauth_listener" ? PORT : undefined));
     openUrl.mockResolvedValue(undefined);
   });
 

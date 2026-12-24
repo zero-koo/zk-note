@@ -228,7 +228,17 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   const keep = ({ key, seq, list, edit, trouble }: Entry) => {
     clearTimeout(forgetting.get(key));
     forgetting.delete(key);
-    writer.write(EDIT_PREFIX + key, JSON.stringify({ kind: "edit", key, seq, list, edit, trouble: isAnswered(trouble) ? trouble : null } satisfies StoredEdit));
+    writer.write(
+      EDIT_PREFIX + key,
+      JSON.stringify({
+        kind: "edit",
+        key,
+        seq,
+        list,
+        edit,
+        trouble: isAnswered(trouble) ? trouble : null,
+      } satisfies StoredEdit),
+    );
   };
   const remove = (entry: Entry) => {
     takeOut(entry);
@@ -249,7 +259,11 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     };
     forgetAll(entry.key);
   };
-  const forgetLater = (key: string) => forgetting.set(key, setTimeout(() => forget(key), FORGET_MS));
+  const forgetLater = (key: string) =>
+    forgetting.set(
+      key,
+      setTimeout(() => forget(key), FORGET_MS),
+    );
   const forget = (key: string) => {
     // On a full disk this may be the last there is of what `next` goes on from.
     const next = replacedBy.get(key);
@@ -302,8 +316,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       (entry) =>
         entry.trouble === null &&
         !entries.some(
-          (other) =>
-            other.seq < entry.seq && other.trouble === null && laneOf(other.edit) === laneOf(entry.edit),
+          (other) => other.seq < entry.seq && other.trouble === null && laneOf(other.edit) === laneOf(entry.edit),
         ),
     );
     const next = waiting.find((entry) => entry.due <= Date.now());
@@ -664,8 +677,7 @@ function slotOf(edit: Edit): string {
   return `task ${edit.taskId} ${change.kind}${"id" in change ? ` ${change.id}` : ""}`;
 }
 /** What the edits sent in the order made share. The order of a list depends on what is in it. */
-const laneOf = (edit: Edit) =>
-  edit.kind === "task" && "id" in edit.change ? `criteria ${edit.taskId}` : slotOf(edit);
+const laneOf = (edit: Edit) => (edit.kind === "task" && "id" in edit.change ? `criteria ${edit.taskId}` : slotOf(edit));
 
 /** Whether `next` goes on from `edit`, so that it can stand for both. */
 function isSameRun(next: Edit, edit: Edit): boolean {
