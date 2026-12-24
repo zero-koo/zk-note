@@ -1,7 +1,8 @@
 /**
  * The signed-in app's frame (issue #43, DESIGN.md 「Layout」):
  * 사이드바 248px | 에디터 | 우측 패널 272px, with no full-width top bar.
- * Sidebar and right panel each collapse, remembered per device. At 760px and
+ * Sidebar and right panel each collapse, remembered per device. The 대화 takes
+ * the right panel's place on any screen (zk-note#63). At 760px and
  * below both give way to the bottom tabs (zk-note#30). Mounted inside
  * `<AuthGate>`, so the sidebar's subscriptions never open for a signed-out
  * 사용자 (ADR-0002).
@@ -9,6 +10,8 @@
 import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
+import { ChatAside, ChatSheet } from "~/components/chat/ChatPanel";
+import { ChatPanelProvider, useChatPanel } from "~/components/chat/chat-panel";
 import { DayDetail } from "~/components/calendar/DayDetail";
 import { ToCheckNotice, ToCheckRow } from "~/components/drafts/ToCheck";
 import { InstallButton } from "~/components/install/InstallButton";
@@ -36,6 +39,14 @@ export const PANEL_KEY = "zk-note.shell.panel";
 const PANEL_AUTO_OPEN_QUERY = "(width >= 1280px)";
 
 export function AppShell({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <ChatPanelProvider>
+      <Shell>{children}</Shell>
+    </ChatPanelProvider>
+  );
+}
+
+function Shell({ children }: { children: ReactNode }): ReactElement {
   const { keyOf } = useNewIds();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const screen = screenOf(pathname);
@@ -46,19 +57,28 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const [saveStateSlot, setSaveStateSlot] = useState<HTMLElement | null>(null);
   useRevealTask();
 
+  const chat = useChatPanel();
+  const { mayChat, toggle: toggleChat } = chat;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setSearching(true);
-      }
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "k") setSearching(true);
+      else if (key === "j" && mayChat === true) toggleChat();
+      else return;
+      e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [mayChat, toggleChat]);
 
   const withPanel = !mobile && hasRightPanel(screen);
-  const panelShown = withPanel && panelOpen;
+  const chatShown = !mobile && chat.isOpen;
+  const panelShown = withPanel && panelOpen && !chatShown;
+  const showPanel = () => {
+    if (chatShown) chat.close();
+    if (!chatShown || !panelOpen) togglePanel();
+  };
   const search = () => setSearching(true);
 
   // `children` keeps its place in the tree across the breakpoint, so resizing never remounts the editor.
@@ -81,14 +101,17 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
             screen={screen}
             sidebarOpen={sidebarOpen}
             onOpenSidebar={toggleSidebar}
-            panel={withPanel ? { open: panelOpen, toggle: togglePanel } : undefined}
+            panel={withPanel ? { open: panelShown, toggle: showPanel } : undefined}
             onSearch={search}
             saveStateRef={setSaveStateSlot}
           />
         )}
         {!mobile && !sidebarOpen && <ToCheckNotice />}
         <div className="flex min-h-0 flex-1">
-          <div data-scroll-restoration-id={SCREEN_SCROLL_ID} className="min-w-0 flex-1 overflow-auto">
+          <div
+            data-scroll-restoration-id={SCREEN_SCROLL_ID}
+            className={`flex-1 overflow-auto ${chatShown ? "min-w-[300px]" : "min-w-0"}`}
+          >
             <RightPanelShownContext value={panelShown}>
               <SaveStateSlotContext value={saveStateSlot}>{children}</SaveStateSlotContext>
             </RightPanelShownContext>
@@ -103,9 +126,11 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
               {screen.kind === "calendar" && <DayDetail />}
             </aside>
           )}
+          {chatShown && <ChatAside />}
         </div>
         {mobile && <TabBar screen={screen} />}
       </div>
+      {mobile && <ChatSheet />}
       <SearchPalette open={searching} onOpenChange={setSearching} />
     </div>
   );

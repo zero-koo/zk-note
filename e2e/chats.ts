@@ -8,10 +8,19 @@ import { localStack, setVariables } from "./local-stack";
 
 export async function allowChat(page: Page): Promise<void> {
   await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: await userIdOf(page) });
-  await expect(chatLink(page)).toBeVisible();
+  await expect(chatButton(page)).toBeVisible();
 }
 
-export const chatLink = (page: Page) => page.getByRole("link", { name: "대화", exact: true }).first();
+export const chatButton = (page: Page) => page.getByRole("banner").getByRole("button", { name: /^대화/ });
+/** The panel beside the screen, or on a phone the sheet over it. */
+export const chat = (page: Page) => page.locator("[data-chat-panel]");
+/** Goes to the list of 대화 from one of them. */
+export const toChats = (page: Page) => chat(page).getByRole("button", { name: "지난 대화", exact: true }).click();
+/** Opens the 대화 of that name from the list. */
+export const openChat = (page: Page, title: string) =>
+  chat(page).getByRole("list", { name: "지난 대화" }).getByRole("button", { name: title, exact: true }).click();
+/** The 대화 on screen, by what the page asked the backend for. */
+export const chatId = async (page: Page) => (await page.evaluate(() => localStorage.getItem("zk-note.chat.at")))!;
 export const chatInput = (page: Page) => page.getByLabel("봇에게 할 말");
 
 export async function say(page: Page, text: string): Promise<void> {

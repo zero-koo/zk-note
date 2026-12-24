@@ -195,7 +195,7 @@ zk-note/
 | `noteBodies` | 노트 하나의 본문. ProseMirror JSON 문자열, 저장 버전, 검색용 평문 (ADR-0014. #34 의 하위 티켓이 만든다) | `userId` |
 | `agentEdits` | 에이전트가 노트 본문을 고칠 때마다 고치기 전 본문. 30일 뒤 지운다 (ADR-0030) | `userId` |
 | `tasks` | 노트와 별개로 존재하는 할 일. `linkedNoteId` 로 노트를 가리킬 수 있다 | `userId` |
-| `chats` | 봇과의 대화 하나. 제목과 마지막으로 말한 시각 (ADR-0027) | `userId` |
+| `chats` | 봇과의 대화 하나. 제목, 마지막으로 말한 시각, 끝난 답과 그것을 본 시각, 봇이 지금 하는 일 (ADR-0027, 0028) | `userId` |
 | `chatMessages` | 대화에서 오간 말. 쓴 이와 답을 받았는지 (ADR-0027) | `userId` |
 | `attachments` | 노트에 딸린 파일. 실제 바이트는 Convex File Storage | `userId` |
 
@@ -410,8 +410,8 @@ await platform.saveFile("note.md", new Blob([markdown]));
   ?view=calendar    → 캘린더 뷰
   ?date=YYYY-MM-DD  → 특정 날짜 필터
 /calendar           → 월간 캘린더 뷰
-/chat               → 봇과의 대화 목록 (ADR-0027)
-/chat/:chatId       → 대화 하나
+/chat               → /daily 로 가면서 옆에 대화 목록을 연다 (전에 쓰던 주소)
+/chat/:chatId       → /daily 로 가면서 옆에 그 대화를 연다 (전에 쓰던 주소)
 /auth/callback      → Google OAuth 콜백 처리
 ```
 

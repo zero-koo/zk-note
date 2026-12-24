@@ -1,6 +1,6 @@
 /**
  * The 48px line above the editor (DESIGN.md 「Components › 브레드크럼 줄」):
- * "상위 / 현재", the ⌘K trigger, a slot for the save state, and the right
+ * "상위 / 현재", the ⌘K trigger, the 대화 button, a slot for the save state, and the right
  * panel toggle. There is no full-width top bar; this line is the only one.
  */
 import type { ReactElement, Ref } from "react";
@@ -12,19 +12,19 @@ import { dayTitle } from "~/components/sidebar/day-label";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useNewIds } from "../drafts/new-ids";
 import { useQuery } from "~/lib/query-cache";
+import { ChatButton } from "~/components/chat/ChatPanel";
 import { AccountMenu } from "./AccountMenu";
 import { Icon } from "./icons";
 import { showsNote, type Screen } from "./screen";
 import { FOCUS_RING, ICON_BUTTON } from "./ui";
 
-/** `to` is the 태스크, 프로젝트 or 대화 list or the 휴지통 the screen belongs to. The 폴더 of a 노트 is only named. */
-type Parent = { name: string; to?: "/tasks" | "/projects" | "/chat" | "/notes/trash" };
+/** `to` is the 태스크 or 프로젝트 list or the 휴지통 the screen belongs to. The 폴더 of a 노트 is only named. */
+type Parent = { name: string; to?: "/tasks" | "/projects" | "/notes/trash" };
 /** `current` is "" only until it is known. */
 type Crumbs = { parent?: Parent; current: string };
 
 const TASKS: Parent = { name: "태스크", to: "/tasks" };
 const PROJECTS: Parent = { name: "프로젝트", to: "/projects" };
-const CHATS: Parent = { name: "대화", to: "/chat" };
 const MISSING = "찾을 수 없음";
 
 export function BreadcrumbBar({
@@ -91,6 +91,7 @@ export function BreadcrumbBar({
         <span className="flex-1 text-left">검색</span>
         <kbd className="rounded border border-border-strong bg-canvas px-[5px] font-sans text-[11px] text-subtle">⌘K</kbd>
       </button>
+      <ChatButton />
       {/* As wide as 「저장 대기」 at least, so the search does not move as the 노트 loads or the 사용자 types. */}
       <span
         ref={saveStateRef}
@@ -114,7 +115,7 @@ export function BreadcrumbBar({
 
 /**
  * The same line on a narrow screen: the screen's own name with the save state
- * under it, the search and the account. The bottom tabs lead to the other
+ * under it, the search, the 대화 and the account. The bottom tabs lead to the other
  * screens.
  */
 export function MobileBreadcrumbBar({
@@ -142,6 +143,7 @@ export function MobileBreadcrumbBar({
       <button type="button" aria-label="검색 열기" onClick={onSearch} className={cn(ICON_BUTTON, "size-[36px]")}>
         <Icon name="search" size={20} />
       </button>
+      <ChatButton className="size-[36px]" />
       <AccountMenu />
     </header>
   );
@@ -156,8 +158,6 @@ function useCrumbs(screen: Screen): Crumbs {
   // The 태스크 page asks the same, so this shares its subscription.
   const task = useQuery(api.tasks.get, screen.kind === "task" ? { taskId: screen.taskId } : "skip");
   const projects = useQuery(api.projects.list, screen.kind === "project" ? {} : "skip");
-  // As does the 대화 page.
-  const chat = useQuery(api.chats.get, screen.kind === "chat" ? { chatId: screen.chatId } : "skip");
 
   switch (screen.kind) {
     case "note": {
@@ -201,10 +201,9 @@ function useCrumbs(screen: Screen): Crumbs {
       return { parent: PROJECTS, current: projects.find((p) => p._id === screen.projectId)?.name ?? MISSING };
     case "calendar":
       return { current: "캘린더" };
-    case "chats":
-      return { current: "대화" };
+    // On its way elsewhere, the 대화 opening beside it.
     case "chat":
-      return { parent: CHATS, current: chat === null ? MISSING : (chat?.chat.title ?? "") };
+      return { current: "대화" };
     case "settings":
       return { current: "설정" };
     case "other":

@@ -120,6 +120,12 @@ const shell = () =>
     { wrapper: Providers },
   );
 
+const allowChat = () =>
+  vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
+    if (args === "skip") return undefined;
+    return { ...DATA, "chats:isAllowed": true, "chats:list": [] }[getFunctionName(ref)];
+  }) as never);
+
 const sidebar = () => screen.queryByRole("complementary", { name: "사이드바" });
 const panel = () => screen.queryByRole("complementary", { name: "우측 패널" });
 const palette = () => screen.queryByRole("dialog", { name: "검색" });
@@ -189,15 +195,35 @@ describe("AppShell", () => {
     ["/notes/n-lost", "노트"],
     ["/tasks/t-lost", "태스크/찾을 수 없음"],
     ["/projects/p-lost", "프로젝트/찾을 수 없음"],
-    ["/chat/c-lost", "대화/찾을 수 없음"],
   ])("leaves no screen without a name: %s", (path, crumbs) => {
     pathname = path;
     vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
       if (args === "skip") return undefined;
-      return { ...DATA, "tasks:get": null, "chats:get": null, "projects:list": [] }[getFunctionName(ref)];
+      return { ...DATA, "tasks:get": null, "projects:list": [] }[getFunctionName(ref)];
     }) as never);
     shell();
     expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe(crumbs);
+  });
+
+  it("puts the 대화 in the right panel's place, by its button or ⌘J, and swaps them", () => {
+    allowChat();
+    shell();
+    const chat = () => screen.queryByRole("complementary", { name: "대화" });
+    expect(panel()).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "대화" }));
+    expect(chat()).not.toBeNull();
+    expect(panel()).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "우측 패널" }));
+    expect(chat()).toBeNull();
+    expect(panel()).not.toBeNull();
+
+    fireEvent.keyDown(window, { key: "j", metaKey: true });
+    expect(chat()).not.toBeNull();
+    fireEvent.keyDown(window, { key: "j", metaKey: true });
+    expect(chat()).toBeNull();
+    expect(panel()).not.toBeNull();
   });
 
   it("names a 태스크 page by its 번호 and title under 태스크, with no right panel", () => {
@@ -505,15 +531,11 @@ describe("AppShell at 760px and below", () => {
   });
 
   it("leads to every screen without a tab of its own from the account menu, which Esc closes", async () => {
-    vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
-      if (args === "skip") return undefined;
-      return getFunctionName(ref) === "chats:isAllowed" ? true : DATA[getFunctionName(ref)];
-    }) as never);
+    allowChat();
     shell();
     const menu = await openAccount();
     const links = within(menu).getAllByRole("link");
     expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
-      ["대화", "/chat"],
       ["노트 휴지통", "/notes/trash"],
       ["태스크 휴지통", "/tasks/trash"],
       ["설정", "/settings"],
@@ -527,7 +549,6 @@ describe("AppShell at 760px and below", () => {
   it.each([
     ["/projects/p-1", ["프로젝트"]],
     ["/calendar", ["캘린더"]],
-    ["/chat", []],
     ["/settings", []],
   ])("marks the tab %s belongs to, if any", (path, marked) => {
     pathname = path;

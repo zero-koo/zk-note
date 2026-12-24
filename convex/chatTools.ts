@@ -5,10 +5,14 @@
 //
 // An answer names the last 말 it has read. A 말 that came while the 봇 was at
 // work stays unanswered, and the tool hands it back.
+//
+// Between the two, the tools the 봇 calls say what it is doing, and the 대화 it
+// read last shows that. The 봇 is asked for nothing more: `mcp.ts` records it.
 
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { checkText, requireChat, unanswered, unfinished } from "./chats";
+import { BOT_SILENT_MS, botActivityValidator } from "./chatStatus";
+import { checkText, mayChat, requireChat, unanswered, unfinished } from "./chats";
 import { agentMutation, agentQuery, findOwned, type AgentQueryCtx } from "./owner";
 
 /** How many of the newest 말 an agent reads: enough to go on from, short enough to read each time. */
@@ -71,10 +75,48 @@ export const reply_chat = agentMutation({
       // A call that seemed to fail reached the 봇 after all, if it is writing.
       await ctx.db.patch(message._id, { status: isDone ? "done" : "waiting", failure: undefined });
     }
-    await ctx.db.patch(chat._id, { updatedAt: now });
-    return { unanswered: asked.filter((message) => message._creationTime > last._creationTime).map(describe) };
+    const left = asked.filter((message) => message._creationTime > last._creationTime);
+    const isAtWork = !isDone || left.length > 0;
+    await ctx.db.patch(chat._id, {
+      updatedAt: now,
+      ...(isDone ? { answeredAt: now } : {}),
+      activity: isAtWork ? { kind: "thinking", author: ctx.author, at: now } : undefined,
+    });
+    return { unanswered: left.map(describe) };
   },
 });
+
+/** The same work goes on this long before it is written down again. */
+const ACTIVITY_REPEAT_MS = 10_000;
+/** How many 대화, the latest first, are looked through for the one the 봇 is at. */
+const ACTIVE_CHATS = 10;
+
+/** Notes what the 봇 is doing, on `chat` as it reads that one, else on the one it read last. */
+export const record_activity = agentMutation({
+  scope: "chat",
+  args: { kind: botActivityValidator, chat: v.optional(v.string()) },
+  handler: async (ctx, { kind, chat: id }) => {
+    if (!mayChat(ctx.owner)) return;
+    const now = Date.now();
+    const chat = id === undefined ? await chatAtWork(ctx, now) : await findOwned(ctx, "chats", id);
+    if (chat === null) return;
+    if (id !== undefined && (await unanswered(ctx, chat._id)).length === 0) return;
+    const last = chat.activity;
+    if (last?.kind === kind && last.author === ctx.author && now - last.at < ACTIVITY_REPEAT_MS) return;
+    await ctx.db.patch(chat._id, { activity: { kind, author: ctx.author, at: now } });
+  },
+});
+
+/** The 대화 this token read last and has yet to answer. One left silent is over: the token may be at other work. */
+async function chatAtWork(ctx: AgentQueryCtx, now: number): Promise<Doc<"chats"> | null> {
+  const latest = await ctx.db
+    .query("chats")
+    .withIndex("by_user_and_updated", (q) => q.eq("userId", ctx.owner._id))
+    .order("desc")
+    .take(ACTIVE_CHATS);
+  const seen = (chat: Doc<"chats">) => (chat.activity?.author === ctx.author ? chat.activity.at : 0);
+  return latest.filter((chat) => now - seen(chat) < BOT_SILENT_MS).sort((a, b) => seen(b) - seen(a))[0] ?? null;
+}
 
 async function chatAt(ctx: AgentQueryCtx, id: string): Promise<Doc<"chats">> {
   requireChat(ctx.owner);

@@ -10,7 +10,6 @@ import { useOutbox } from "~/components/drafts/DraftsProvider";
 import { ToCheckRow } from "~/components/drafts/ToCheck";
 import { InstallButton } from "~/components/install/InstallButton";
 import { Avatar, useAccountName } from "~/components/sidebar/AccountRow";
-import { ChatLink } from "~/components/sidebar/PrimaryNav";
 import { useLogOut } from "~/components/sidebar/use-log-out";
 import { Drawer, DrawerContent, DrawerTrigger } from "~/components/ui/drawer";
 import { Icon, type IconName } from "./icons";
@@ -55,7 +54,6 @@ export function AccountMenu(): ReactElement {
               <span className="min-w-0 truncate">{name}</span>
             </div>
             <ToCheckRow />
-            <ChatLink />
             <Divider />
             <Row to="/notes/trash" icon="trash" label="노트 휴지통" />
             <Row to="/tasks/trash" icon="trash" label="태스크 휴지통" />

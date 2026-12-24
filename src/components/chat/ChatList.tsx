@@ -1,6 +1,5 @@
 /** The 대화 with the 봇 (ADR-0027, DESIGN.md 「대화」): a new one starts above the past ones. */
 import type { ReactElement } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { EditLock } from "~/lib/connection";
@@ -10,55 +9,64 @@ import { Loading, RowsShape } from "../layout/loading";
 import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { absoluteTime, relativeTime } from "../tasks/timeline";
 import { Composer } from "./Composer";
+import { ChatHeader } from "./ChatPanel";
+import { isUnread, useChatPanel } from "./chat-panel";
 import { DeleteChat } from "./DeleteChat";
 
 export function ChatList(): ReactElement {
   const { value: chats, isFromDevice } = useQueryResult(api.chats.list, {});
-  const navigate = useNavigate();
   const now = Date.now();
 
   return (
     <EditLock on={isFromDevice}>
-      <header className="mb-[24px]">
-        <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">대화</h1>
-        <p className="mt-[6px] text-[13px] text-muted">내 컴퓨터에서 도는 봇에게 말을 걸고 답을 받습니다.</p>
-      </header>
-      {chats === undefined ? (
-        <Loading>
-          <div className="mb-[28px] h-[46px] rounded-lg border" />
-          <RowsShape />
-        </Loading>
-      ) : chats === null ? (
-        <p className="text-[14px] text-muted">이 계정은 대화를 쓸 수 없습니다.</p>
-      ) : (
-        <>
-          <Composer onSent={(chatId) => void navigate({ to: "/chat/$chatId", params: { chatId } })} />
-          {chats.length === 0 ? (
-            <p className="mt-[28px] text-[14px] text-muted">아직 대화가 없습니다.</p>
-          ) : (
-            <ul aria-label="지난 대화" className="mt-[28px] overflow-hidden rounded-xl border">
-              {chats.map((chat) => (
-                <ChatRow key={chat._id} chat={chat} now={now} />
-              ))}
-            </ul>
-          )}
-        </>
-      )}
+      <ChatHeader>
+        <h2 className="flex-1 font-semibold">대화</h2>
+      </ChatHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto p-[16px]">
+        {chats === undefined || chats === null ? (
+          <Loading>
+            <div className="mb-[20px] h-[46px] rounded-lg border" />
+            <RowsShape />
+          </Loading>
+        ) : (
+          <>
+            <Composer />
+            {chats.length === 0 ? (
+              <p className="mt-[20px] text-[14px] text-muted">
+                아직 대화가 없습니다. 내 컴퓨터에서 도는 봇에게 말을 걸어 보세요.
+              </p>
+            ) : (
+              <ul aria-label="지난 대화" className="mt-[20px] overflow-hidden rounded-xl border">
+                {chats.map((chat) => (
+                  <ChatRow key={chat._id} chat={chat} now={now} />
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
     </EditLock>
   );
 }
 
 function ChatRow({ chat, now }: { chat: Doc<"chats">; now: number }): ReactElement {
+  const { goTo } = useChatPanel();
+  const isNew = isUnread(chat);
   return (
     <li className="group flex min-h-[40px] pointer-coarse:min-h-[44px] items-center gap-[12px] border-t px-[12px] first:border-t-0 hover:bg-hover/40">
-      <Link
-        to="/chat/$chatId"
-        params={{ chatId: chat._id }}
-        className={`flex min-w-0 flex-1 pointer-coarse:self-stretch items-center gap-[8px] rounded-sm text-[14px] hover:underline ${FOCUS_RING}`}
+      <button
+        type="button"
+        onClick={() => goTo(chat._id)}
+        className={`flex min-w-0 flex-1 pointer-coarse:self-stretch items-center gap-[8px] rounded-sm text-left text-[14px] hover:underline ${isNew ? "font-semibold" : ""} ${FOCUS_RING}`}
       >
-        <Icon name="messageCircle" size={14} className="text-subtle" />
+        <Icon name="messageCircle" size={14} className="shrink-0 text-subtle" />
         <span className="truncate">{chat.title}</span>
-      </Link>
+        {isNew && (
+          <span className="size-[6px] shrink-0 rounded-full bg-accent">
+            <span className="sr-only">새 답</span>
+          </span>
+        )}
+      </button>
       <time
         dateTime={new Date(chat.updatedAt).toISOString()}
         title={absoluteTime(chat.updatedAt)}

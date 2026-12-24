@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { decodeSecret, sign } from "./botWebhook";
+import { ACTIVITY_OF } from "./chatStatus";
 import { identityOf, twoOwners } from "./fixtures.test";
 import { hashToken, newToken, type TokenScope } from "./tokenHash";
 
@@ -272,6 +273,133 @@ describe("the 봇's answer", () => {
     await asMe.mutation(api.chats.remove, { chatId });
 
     await expect(tool("reply_chat", { chat: chatId, upTo: unanswered[0], text: "네" })).rejects.toThrow(/No such chat/);
+  });
+});
+
+describe("what the 봇 is doing", () => {
+  const reading = async () => {
+    const setup = await chatting(["chat", "notes"]);
+    const { asMe, say, tool } = setup;
+    const chatId = await say("회의록 찾아 줘");
+    const at = async (id = chatId) => (await asMe.query(api.chats.get, { chatId: id }))!.chat.activity?.kind;
+    const read = () => tool("read_chat", { chat: chatId }) as Promise<{ unanswered: string[] }>;
+    return { ...setup, chatId, at, read };
+  };
+
+  it("shows from the tools it calls, until it has answered", async () => {
+    const { chatId, tool, at, read } = await reading();
+    expect(await at()).toBeUndefined();
+    const { unanswered } = await read();
+    expect(await at()).toBe("thinking");
+    await tool("find_notes", { query: "회의" });
+    expect(await at()).toBe("finding_notes");
+    await tool("create_note", { title: "비밀 회의" });
+    expect(await at()).toBe("writing_note");
+    await tool("reply_chat", { chat: chatId, upTo: unanswered[0], text: "찾는 중", done: false });
+    await tool("find_tasks", {});
+    expect(await at()).toBe("finding_tasks");
+    await tool("reply_chat", { chat: chatId, upTo: unanswered[0], text: "찾았습니다" });
+    expect(await at()).toBeUndefined();
+    await tool("find_tasks", {});
+    expect(await at()).toBeUndefined();
+  });
+
+  it("names no 노트", async () => {
+    const { asMe, chatId, tool, read } = await reading();
+    await read();
+    await tool("create_note", { title: "비밀 회의" });
+    const { chat } = (await asMe.query(api.chats.get, { chatId }))!;
+    expect(chat.activity).toEqual({ kind: "writing_note", author: "제로", at: expect.any(Number) });
+  });
+
+  it("shows on the 대화 it read last", async () => {
+    const { say, tool, at, read } = await reading();
+    const other = await say("다른 일");
+    await read();
+    vi.advanceTimersByTime(1_000);
+    await tool("read_chat", { chat: other });
+    vi.advanceTimersByTime(1_000);
+    await tool("find_tasks", {});
+    expect(await at(other)).toBe("finding_tasks");
+    expect(await at()).toBe("thinking");
+  });
+
+  it("does not take the work of a token that read no 대화 for it, nor what the 봇 does once it fell silent", async () => {
+    const { t, asMe, tool, at, read } = await reading();
+    await tool("find_tasks", {});
+    expect(await at()).toBeUndefined();
+    await read();
+    const other = newToken();
+    await asMe.mutation(api.apiTokens.create, { name: "워커", hash: await hashToken(other), scopes: ["chat"] });
+    await t.fetch("/mcp", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${other}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "find_tasks", arguments: {} } }),
+    });
+    expect(await at()).toBe("thinking");
+    vi.advanceTimersByTime(3 * 60_000);
+    await tool("find_tasks", {});
+    expect(await at()).toBe("thinking");
+  });
+
+  it("is not shown for a token without the 대화 permission", async () => {
+    const { t, say, tool } = await chatting(["notes"]);
+    await say("안녕");
+    await tool("find_tasks", {});
+    const chats = await t.run(async (ctx) => await ctx.db.query("chats").collect());
+    expect(chats.map(({ activity }) => activity)).toEqual([undefined]);
+  });
+
+  it("is known for every tool but the one that answers", async () => {
+    const { rpc } = await chatting(["chat", "notes"]);
+    const names = (await rpc("tools/list")).tools.map((tool: { name: string }) => tool.name);
+    expect(names.filter((name: string) => ACTIVITY_OF[name] === undefined)).toEqual(["reply_chat"]);
+  });
+
+  it("proves a call that seemed to fail reached it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { calls, messages, chatId, read } = await reading();
+    webhook.mockImplementation(async () => {
+      await read();
+      throw new Error("timed out");
+    });
+    await calls();
+    expect((await messages(chatId)).map(({ status }) => status)).toEqual(["waiting"]);
+  });
+});
+
+describe("an answer the 소유자 has not seen", () => {
+  it("stays unread until seen, and one that came after what was seen too", async () => {
+    const { asMe, say, tool } = await chatting();
+    const chatId = await say("하나");
+    const chat = async () => (await asMe.query(api.chats.list, {}))![0];
+    const answer = async (text: string, done: boolean) => {
+      vi.advanceTimersByTime(1_000);
+      const { unanswered } = await tool("read_chat", { chat: chatId });
+      await tool("reply_chat", { chat: chatId, upTo: unanswered[0], text, done });
+    };
+    await answer("하는 중", false);
+    expect((await chat()).answeredAt).toBeUndefined();
+    await answer("답", true);
+    const first = (await chat()).answeredAt!;
+    expect(first).toEqual(expect.any(Number));
+
+    await say("둘", chatId);
+    await answer("둘째 답", true);
+    await asMe.mutation(api.chats.markRead, { chatId, answeredAt: first });
+    expect((await chat()).readAt).toBe(first);
+    expect((await chat()).answeredAt).toBeGreaterThan(first);
+    await asMe.mutation(api.chats.markRead, { chatId, answeredAt: Date.now() + 60_000 });
+    expect((await chat()).readAt).toBe((await chat()).answeredAt);
+  });
+
+  it("is not another's to mark", async () => {
+    const { t, them, tool, say, asMe } = await chatting();
+    const chatId = await say("하나");
+    const { unanswered } = await tool("read_chat", { chat: chatId });
+    await tool("reply_chat", { chat: chatId, upTo: unanswered[0], text: "답" });
+    await t.withIdentity(identityOf(them)).mutation(api.chats.markRead, { chatId, answeredAt: Date.now() });
+    expect((await asMe.query(api.chats.list, {}))![0].readAt).toBeUndefined();
   });
 });
 

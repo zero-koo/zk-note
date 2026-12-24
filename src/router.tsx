@@ -1,5 +1,5 @@
 import { createRouter } from "@tanstack/react-router";
-import { scrollerToReset } from "./components/layout/screen";
+import { SCREEN_SCROLLER } from "./components/layout/screen";
 import { ScreenError } from "./components/layout/ScreenError";
 import { watchArrivals } from "./components/notes/note-arrival";
 import { keepChosenFont } from "./lib/appearance";
@@ -10,7 +10,7 @@ export function getRouter() {
   const router = createRouter({
     routeTree,
     scrollRestoration: true,
-    scrollToTopSelectors: [scrollerToReset],
+    scrollToTopSelectors: [SCREEN_SCROLLER],
     defaultErrorComponent: ScreenError,
   });
   // The prerendered shell has no history (vite.config.ts).

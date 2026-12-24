@@ -16,8 +16,7 @@ export type Screen =
   | { kind: "projects" }
   | { kind: "project"; projectId: string }
   | { kind: "calendar" }
-  | { kind: "chats" }
-  | { kind: "chat"; chatId: string }
+  | { kind: "chat" }
   | { kind: "settings" }
   | { kind: "other" };
 
@@ -35,13 +34,12 @@ export function screenOf(pathname: string): Screen {
   if (first === "projects" && second !== undefined) return { kind: "project", projectId: decodeURIComponent(second) };
   if (first === "projects") return { kind: "projects" };
   if (first === "calendar") return { kind: "calendar" };
-  if (first === "chat" && second !== undefined) return { kind: "chat", chatId: decodeURIComponent(second) };
-  if (first === "chat") return { kind: "chats" };
+  if (first === "chat") return { kind: "chat" };
   if (first === "settings") return { kind: "settings" };
   return { kind: "other" };
 }
 
-/** The 휴지통, 태스크, 프로젝트 and 대화 screens are 700px wide on their own; they have no right panel (DESIGN.md 「Layout」). */
+/** The 휴지통, 태스크, 프로젝트 and 설정 screens are 700px wide on their own; they have no right panel (DESIGN.md 「Layout」). */
 const WITHOUT_RIGHT_PANEL: readonly Screen["kind"][] = [
   "noteTrash",
   "tasks",
@@ -49,8 +47,8 @@ const WITHOUT_RIGHT_PANEL: readonly Screen["kind"][] = [
   "task",
   "projects",
   "project",
-  "chats",
   "chat",
+  "settings",
 ];
 export const hasRightPanel = (screen: Screen): boolean => !WITHOUT_RIGHT_PANEL.includes(screen.kind);
 
@@ -62,9 +60,6 @@ export const SCREEN_SCROLL_ID = "screen";
 /**
  * What the router scrolls to the top when a screen opens. The shell keeps one
  * scroller for all of them, so a screen would open as far down as the last one
- * was left. A 대화 scrolls itself, to its latest 말.
+ * was left.
  */
-export function scrollerToReset(): Element | null {
-  if (screenOf(window.location.pathname).kind === "chat") return null;
-  return document.querySelector(`[data-scroll-restoration-id="${SCREEN_SCROLL_ID}"]`);
-}
+export const SCREEN_SCROLLER = `[data-scroll-restoration-id="${SCREEN_SCROLL_ID}"]`;

@@ -31,6 +31,7 @@ import {
   updateProjectArgs,
   updateTaskArgs,
 } from "./agentTools";
+import { ACTIVITY_OF } from "./chatStatus";
 import { READ_LIMIT, readChatArgs, replyChatArgs } from "./chatTools";
 import { CHAT_TEXT_MAX, LIST_LIMIT, SEARCH_LIMIT } from "./limits";
 import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines";
@@ -421,13 +422,15 @@ const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => 
       inputSchema: objectSchema(tool.args, tool.describe ?? {}),
     })),
   }),
-  "tools/call": async (ctx, { tokenHash }, params) => {
+  "tools/call": async (ctx, { tokenHash, scopes }, params) => {
     const tool = TOOLS.find((candidate) => candidate.name === params.name);
     if (tool === undefined) throw new RpcError(-32602, `Unknown tool: ${String(params.name)}`);
     const args = params.arguments ?? {};
     const problem = objectProblem(tool.args, args, "");
     if (problem !== null) return toolError(problem);
     const call = { ...(args as Params), tokenHash };
+    // Beside the call, which neither waits for it nor fails with it.
+    const recorded = scopes.includes("chat") ? recordActivity(ctx, tool.name, call) : undefined;
     try {
       const result = tool.kind === "query" ? await ctx.runQuery(tool.ref, call) : await ctx.runMutation(tool.ref, call);
       return {
@@ -437,9 +440,23 @@ const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => 
     } catch (error) {
       if (error instanceof ConvexError) return toolError(typeof error.data === "string" ? error.data : error.message);
       throw error;
+    } finally {
+      await recorded;
     }
   },
 };
+
+/** Shows the 소유자 who waits in a 대화 what the 봇 is doing (ADR-0028). */
+async function recordActivity(ctx: ActionCtx, tool: string, call: Params & { tokenHash: string }): Promise<void> {
+  const kind = ACTIVITY_OF[tool];
+  if (kind === undefined) return;
+  const chat = tool === "read_chat" ? (call.chat as string) : undefined;
+  try {
+    await ctx.runMutation(internal.chatTools.record_activity, { kind, chat, tokenHash: call.tokenHash });
+  } catch (error) {
+    console.error(`MCP ${tool}: what the bot is doing was not recorded`, error);
+  }
+}
 
 export const mcp = httpAction(async (ctx, request) => {
   const agent = await agentOf(ctx, request);
