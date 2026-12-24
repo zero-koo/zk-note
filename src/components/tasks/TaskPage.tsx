@@ -17,7 +17,7 @@ import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { isLocalId } from "~/lib/drafts/names";
 import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
-import { LOST_ON_RELOAD } from "~/lib/reload";
+import { useUnsentText, type UnsentText } from "../drafts/use-unsent-text";
 import { isPressed, shortcutLabel } from "~/lib/shortcuts";
 import { Icon, type IconName } from "../layout/icons";
 import { SaidAs } from "../layout/SaidAs";
@@ -530,7 +530,16 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
   const lock = useEditLock();
   const update = useMutation(api.tasks.update);
   const platform = usePlatform();
-  const [adding, setAdding] = useState(false);
+  const [isAsked, setIsAsked] = useState(false);
+  const url = useUnsentText("linkUrl", task._id);
+  const title = useUnsentText("linkTitle", task._id);
+  // Left half written, it is open again.
+  const adding = isAsked || url.text !== "" || title.text !== "";
+  const close = () => {
+    setIsAsked(false);
+    url.write("");
+    title.write("");
+  };
   const links = task.links ?? [];
   const save = (next: { url: string; title?: string }[]) => void update({ taskId: task._id, links: next }).catch(() => {});
 
@@ -564,14 +573,17 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
       )}
       {adding ? (
         <LinkForm
-          onCancel={() => setAdding(false)}
+          url={url}
+          title={title}
+          takesFocus={isAsked}
+          onCancel={close}
           onAdd={(link) => {
-            setAdding(false);
+            close();
             save([...links, link]);
           }}
         />
       ) : (
-        <button type="button" onClick={() => setAdding(true)} {...lock} className={`${PROPERTY_BUTTON} text-muted`}>
+        <button type="button" onClick={() => setIsAsked(true)} {...lock} className={`${PROPERTY_BUTTON} text-muted`}>
           <Icon name="plus" size={14} className="text-subtle" />
           링크 추가
         </button>
@@ -592,14 +604,18 @@ const INPUT =
   "h-[30px] pointer-coarse:h-[44px] min-w-0 rounded-md border border-border-strong bg-canvas px-[8px] text-[13px] outline-hidden focus:border-accent";
 
 function LinkForm({
+  url: { text: url, write: setUrl },
+  title: { text: title, write: setTitle },
+  takesFocus,
   onAdd,
   onCancel,
 }: {
+  url: UnsentText;
+  title: UnsentText;
+  takesFocus: boolean;
   onAdd: (link: { url: string; title?: string }) => void;
   onCancel: () => void;
 }): ReactElement {
-  const [url, setUrl] = useState("");
-  const [title, setTitle] = useState("");
   const [refused, setRefused] = useState(false);
   return (
     <form
@@ -621,9 +637,8 @@ function LinkForm({
       <input
         aria-label="주소"
         placeholder="https://github.com/…/pull/75"
-        autoFocus
+        autoFocus={takesFocus}
         value={url}
-        {...LOST_ON_RELOAD}
         aria-invalid={refused}
         aria-describedby={refused ? "link-form-error" : undefined}
         onChange={(e) => {
@@ -635,7 +650,6 @@ function LinkForm({
       <input
         aria-label="제목 (선택)"
         placeholder="제목 (선택)"
-        {...LOST_ON_RELOAD}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         className={`${INPUT} flex-[1_1_140px]`}
@@ -804,13 +818,13 @@ function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean
   const lock = useEditLock(isFromDevice);
   const addComment = useMutation(api.taskEvents.addComment);
   const removeComment = useMutation(api.taskEvents.removeComment);
-  const [body, setBody] = useState("");
+  const { text: body, write: setBody, sent } = useUnsentText("comment", taskId);
   const now = Date.now();
   const submit = () => {
     const text = body.trim();
     if (text === "") return;
     void addComment({ taskId, body: text })
-      .then(() => setBody(""))
+      .then(() => sent(body))
       .catch(() => {});
   };
 
@@ -883,7 +897,6 @@ function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean
           rows={3}
           disabled={lock.disabled}
           value={body}
-          {...LOST_ON_RELOAD}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
             if (isPressed(e, "comment") && !e.nativeEvent.isComposing) {

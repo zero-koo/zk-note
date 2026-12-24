@@ -26,6 +26,7 @@ import { forgetChatPlace, forgetUnsent } from "./chat-place";
 import { wipeDevice } from "./device";
 import { forgetRecentEmojis } from "./emoji/recent";
 import { reload } from "./reload";
+import { forgetUnsentTexts } from "./unsent-text";
 
 const SIGNING_OUT_KEY = "zk-note.signing-out";
 const WAIT_MS = 3_000;
@@ -42,6 +43,7 @@ function dropSession(url: string): void {
   dropTokens(url);
   forgetLastUser();
   forgetUnsent();
+  forgetUnsentTexts();
 }
 
 /**

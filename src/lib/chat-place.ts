@@ -3,7 +3,8 @@
  * written to each and not yet sent. A logout leaves the next 사용자 none of it.
  * What is written stays for its writer when the session ends otherwise.
  */
-import { forgetAtOnce, keepAtOnce, keysUnder } from "./kept-at-once";
+import { keysUnder } from "./kept-at-once";
+import { isTextKept, keepText } from "./unsent-text";
 
 export const CHAT_OPEN_KEY = "zk-note.shell.chat";
 export const CHAT_AT_KEY = "zk-note.chat.at";
@@ -19,19 +20,10 @@ export function keptUnsent(userId: string): [chat: string, text: string][] {
 }
 
 /** `""` lets go of it. */
-export function keepUnsent(userId: string, chat: string, text: string): void {
-  const key = unsentKey(userId, chat);
-  try {
-    if (text === "") forgetAtOnce(key);
-    else keepAtOnce(key, text);
-  } catch (error) {
-    // `isUnsentKept` says so.
-    console.error("쓰다 만 말을 이 기기에 남기지 못했습니다:", error);
-  }
-}
+export const keepUnsent = (userId: string, chat: string, text: string): void => keepText(unsentKey(userId, chat), text);
 
 export const isUnsentKept = (userId: string, chat: string, text: string): boolean =>
-  (localStorage.getItem(unsentKey(userId, chat)) ?? "") === text;
+  isTextKept(unsentKey(userId, chat), text);
 
 /** Kept for whoever uses this device, so it goes when a session ends in any way. */
 export function forgetChatPlace(): void {

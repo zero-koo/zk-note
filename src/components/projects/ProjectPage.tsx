@@ -195,6 +195,8 @@ function ProjectBody({
           </div>
         ) : (
           <NewTaskInput
+            field="projectTask"
+            of={project._id}
             onCreate={create}
             className={`gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px] ${NEW_TASK_PLACE}`}
           />
