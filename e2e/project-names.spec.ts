@@ -56,8 +56,26 @@ for (const [name, width] of [
       const option = page.getByRole("option").getByTitle(name, { exact: true });
       await expect(option).toBeVisible();
       expect.soft(await seen(option)).toContain(name.split("/")[1]);
+      await expect(page.getByRole("option", { name: `#1 배포 ${name}`, exact: true })).toBeVisible();
     }
   });
+
+test("그래프의 카드에 있는 다른 프로젝트의 긴 이름도 끝이 보인다", async ({ page, user }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, user);
+  const [web, app] = [await makeProject(page, NAMES[0]), await makeProject(page, NAMES[1])];
+  const blocker = await ask(page, "mutation", "tasks:create", { title: "서버 배포", projectId: app });
+  const taskId = await ask(page, "mutation", "tasks:create", { title: "화면 배포", projectId: web });
+  await ask(page, "mutation", "tasks:addBlocker", { taskId, blockerId: blocker });
+  await page.goto(`/projects/${web}`);
+  await page.getByRole("group", { name: "보기" }).getByRole("button", { name: "그래프" }).click();
+  const card = page
+    .getByRole("group", { name: "그래프" })
+    .getByRole("listitem")
+    .filter({ has: page.getByTitle("서버 배포", { exact: true }) });
+  await expect(card).toContainText(NAMES[1]);
+  expect(await seen(card)).toContain("mathflat-app");
+});
 
 test("/ 옆을 띄어 쓴 이름도 한 묶음에 들고, 띄어쓰기만 다른 둘은 모두 보인다", async ({ page, user }) => {
   await signIn(page, user);

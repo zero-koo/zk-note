@@ -171,7 +171,7 @@ function ProjectRow({ node, depth, now }: { node: ProjectNode<Overview>; depth: 
               className={`touch-target flex min-w-0 items-center gap-[8px] justify-self-start rounded-sm text-[14px] ${FOCUS_RING}`}
             >
               <Icon name="layers" size={14} className="text-subtle" />
-              <OwnName className="truncate" name={name} path={path} />
+              <OwnName className="truncate" name={name} fullName={path} />
               <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} className="text-subtle" />
             </button>
             {!isOpen && <Figures projects={below} now={now} />}
@@ -205,7 +205,7 @@ function ProjectLink({ project, name }: { project: Overview; name: string }): Re
       className={`touch-target flex min-w-0 items-center gap-[8px] rounded-sm text-[14px] hover:underline ${FOCUS_RING}`}
     >
       <ProjectIcon color={color} />
-      <OwnName className="truncate" name={name} path={project.name} />
+      <OwnName className="truncate" name={name} fullName={project.name} />
     </Link>
   );
 }
