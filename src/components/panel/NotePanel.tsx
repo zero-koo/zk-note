@@ -16,6 +16,7 @@ import { EditLock, useConnection, useTaskEditLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
+import { SaidAs } from "../layout/SaidAs";
 import { Bar, barWidth, Loading } from "../layout/loading";
 import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { StatusBox, StatusRadioItems } from "../tasks/StatusMenu";
@@ -106,9 +107,9 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
     <Section
       title="이 노트의 태스크"
       count={
-        <>
+        <SaidAs label={`${tasks.length}개 중 ${done}개 완료`}>
           <b className="font-semibold">{done}</b>/{tasks.length}
-        </>
+        </SaidAs>
       }
     >
       <div

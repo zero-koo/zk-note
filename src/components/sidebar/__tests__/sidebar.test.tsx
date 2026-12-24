@@ -137,7 +137,7 @@ describe("Sidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "업무", expanded: true }));
     expect(named("프로젝트")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "업무", expanded: false }));
+    fireEvent.click(screen.getByRole("button", { name: "업무, 노트 1개", expanded: false }));
     expect(row("프로젝트")).toBeTruthy();
   });
 

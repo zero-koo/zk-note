@@ -3381,7 +3381,7 @@ describe("제목 아래 메타 줄", () => {
     serve(served, { tasks: { abc123: { title: "장보기", status: "done" }, d2: { title: "빨래", status: "in_progress" } } });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await editorInstance();
-    expect(meta()).toBe("데일리 노트태스크 1/2 완료수정 09:05");
+    expect(meta()).toBe("데일리 노트태스크 1/2 완료태스크 2개 중 1개 완료수정 09:05");
   });
 
   it.each([

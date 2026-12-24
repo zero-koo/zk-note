@@ -95,8 +95,8 @@ export function Sidebar(): ReactElement {
   useEffect(() => {
     if (toFocus === null) return;
     setToFocus(null);
-    // The picker took the focus with it, unless the 사용자 has gone elsewhere since.
-    if (document.activeElement !== document.body) return;
+    // The picker took the focus with it, to the page or the drawer around the list, unless the 사용자 has gone elsewhere since.
+    if (!document.activeElement?.contains(listRef.current)) return;
     listRef.current?.querySelector<HTMLElement>(`[data-row="${rowKey(toFocus)}"]`)?.focus();
   }, [toFocus]);
 
@@ -337,7 +337,7 @@ function FolderRow({ ctx, node, depth }: { ctx: RowContext; node: FolderNode; de
             <button
               type="button"
               data-row={rowKey(item)}
-              aria-label={folder.name}
+              aria-label={open ? folder.name : `${folder.name}, 노트 ${countNotes(node)}개`}
               aria-expanded={open}
               onClick={() => ctx.toggle(folder._id)}
               className={`flex h-full min-w-0 flex-1 items-center gap-[8px] rounded-md text-left ${FOCUS_RING}`}
@@ -565,19 +565,24 @@ function MovePicker({
   const byKey = useRef(false);
   const move = (value: string) => void ctx.onPick(item, value === ROOT ? undefined : (value as Id<"folders">));
   const isWaiting = chosen !== (current ?? ROOT);
+  const lock = useEditLock();
 
   return (
     <div className="flex items-center gap-[8px] py-[4px] text-[12px]" style={{ paddingLeft: indent(depth + 1) }}>
       <select
         aria-label="이동할 위치"
         autoFocus
+        {...lock}
         value={chosen}
         onPointerDown={() => {
           byKey.current = false;
         }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") return ctx.onCancelMove(item);
-          if (e.key !== "Enter") byKey.current = true;
+          if (e.key === "Escape") {
+            // The drawer the list is in on a narrow screen would close too.
+            e.stopPropagation();
+            ctx.onCancelMove(item);
+          } else if (e.key !== "Enter") byKey.current = true;
           else if (isWaiting) {
             e.preventDefault();
             move(chosen);
@@ -599,6 +604,7 @@ function MovePicker({
         <button
           type="button"
           onClick={() => move(chosen)}
+          {...lock}
           className={`shrink-0 rounded-sm border border-border-strong px-[4px] pointer-coarse:h-[44px] pointer-coarse:px-[12px] ${FOCUS_RING}`}
         >
           옮기기

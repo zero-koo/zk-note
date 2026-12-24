@@ -12,6 +12,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { docTaskIds, docText, parseDoc } from "../../../convex/noteDoc";
 import { isClosed } from "../../../convex/taskStatus";
 import { useTaskEdits } from "~/components/drafts/use-task-edits";
+import { SaidAs } from "~/components/layout/SaidAs";
 import { Icon } from "~/components/layout/icons";
 import { Bar, barWidth, Loading, WHEN_CONNECTED } from "~/components/layout/loading";
 import { FOCUS_RING } from "~/components/layout/ui";
@@ -74,9 +75,9 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
           <h3 className="mb-[10px] text-[12px] font-semibold text-subtle">
             이날이 기한인 태스크
             {tasks !== undefined && tasks.length > 0 && (
-              <span className="ml-[6px] font-medium tabular-nums">
+              <SaidAs className="ml-[6px] font-medium tabular-nums" label={`${tasks.length}개 중 ${day?.open.length}개 남음`}>
                 {day?.open.length}/{tasks.length} 남음
-              </span>
+              </SaidAs>
             )}
           </h3>
           {tasks === undefined && <p className="text-subtle">{WHEN_CONNECTED}</p>}
