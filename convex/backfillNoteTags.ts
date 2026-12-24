@@ -1,6 +1,6 @@
 // convex/backfillNoteTags.ts
 //
-// One-off: index the 태그 in 노트 saved before them (ADR-0036). No body is
+// One-off: index the 태그 in 노트 saved before them (ADR-0038). No body is
 // changed. `count` says first how many there are, and writes nothing. Every
 // later save keeps the rows matched, so this file goes once it has run on
 // every deployment.

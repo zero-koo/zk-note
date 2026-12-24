@@ -2,8 +2,8 @@
 
 /* ─── Design tokens ───────────────────────────────────────────────────────
  * DESIGN.md 「Colors › 구현」. Each value is one light-dark() pair; the
- * browser picks the side from the OS via color-scheme, so dark mode needs no
- * JS and no class toggle.
+ * browser picks the side by the page's color-scheme: the OS's, or the theme
+ * chosen in 설정, which src/lib/appearance.ts sets on <html> (ADR-0037).
  */
 @theme {
   --color-canvas: light-dark(#ffffff, #17181c);
@@ -220,6 +220,13 @@
     --line-pad: 3px;
     --detail-x: 14px;
     --detail-y: 12px;
+  }
+  /* A look at another 노트, in a box or a sheet of its own. */
+  .note-body.note-preview {
+    min-height: 0;
+    --note-scale: 0.9;
+    /* Its boxes are not pressed and nothing folds, so no room is left for a finger. */
+    --list-indent: 0px;
   }
   .note-body.task-detail-body {
     min-height: 1.5em;
@@ -834,6 +841,14 @@
     left: 3px;
     width: 0.95em;
     height: 0.95em;
+  }
+  /* Held, it opens a preview. The browser would select its name, or show a menu, over that. */
+  @media (pointer: coarse) {
+    .note-body .wiki-link[data-preview] {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
   }
   .note-body .wiki-link[role="link"] {
     cursor: pointer;

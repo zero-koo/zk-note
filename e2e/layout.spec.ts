@@ -56,6 +56,9 @@ async function fill(page: Page) {
   await ask(page, "mutation", "criteria:add", { taskId, text: LONG });
   await ask(page, "mutation", "criteria:add", { taskId, text: "짧은 조건" });
   await create("tasks", { title: "끝난 일", status: "done" });
+  // Every status has its segment then, which together are wider than a phone.
+  for (const status of ["draft", "in_progress", "in_review", "canceled"])
+    await create("tasks", { title: `다른 상태의 일 ${status}`, status });
   const gone = await create("notes", { title: "지운 노트" });
   await ask(page, "mutation", "notes:trash", { noteId: gone });
 

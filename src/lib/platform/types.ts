@@ -10,6 +10,7 @@
  * ticket that first consumes them, together with their real implementations.
  */
 
+import type { Theme } from "../appearance";
 import type { DraftStorage } from "../drafts/storage";
 
 /**
@@ -128,6 +129,13 @@ export interface PlatformAdapter {
    *   Rejects with {@link PressExpiredError} when the press was too long ago.
    */
   saveFile(name: string, data: Blob): Promise<void>;
+
+  /**
+   * Have what is around the page in `theme` too (ADR-0037).
+   * - Desktop: the window's title bar, from the next start on before the page is there.
+   * - Web: the browser's bar or the phone's status bar.
+   */
+  setFrameTheme(theme: Theme): Promise<void>;
 
   /**
    * Look for newer versions until the returned function is called, telling `onFound` of each.

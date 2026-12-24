@@ -1,6 +1,6 @@
 // convex/tagText.ts
 //
-// What a 태그 is in the text of a 노트 (ADR-0036): `#여행`, `#여행/제주`. The
+// What a 태그 is in the text of a 노트 (ADR-0038): `#여행`, `#여행/제주`. The
 // text itself is the 태그, so the editor that paints it, the backend that
 // indexes it and a rename all read it here. No Convex functions.
 

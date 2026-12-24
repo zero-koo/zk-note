@@ -1,12 +1,12 @@
-/** The fonts, text size and line height chosen in 설정 (ADR-0033), on the app as deployed: which files are asked for matters here. */
+/** The theme (ADR-0037), fonts, text size and line height (ADR-0033) chosen in 설정, on the app as deployed: which files are asked for matters here. */
 
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { untilKept } from "./device-cache";
 import { expect, test as base } from "./fixtures";
 import { Host, untilInstalled } from "./host";
 import { expectNoFaults } from "./layout";
 import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
-import { signIn } from "./sign-in";
+import { loginButton, logOut, signIn } from "./sign-in";
 
 const test = base.extend<{ host: Host }>({
   host: async ({}, use) => {
@@ -412,3 +412,128 @@ test("데스크톱 앱처럼 파일로 된 글꼴만 허용해도 모든 글꼴�
   expect(refused).toEqual([]);
   expect(read).toContain("JetBrains Mono Variable");
 });
+
+const CANVAS = { light: "rgb(255, 255, 255)", dark: "rgb(23, 24, 28)" };
+const BAR = { light: "#FFFFFF", dark: "#17181C" };
+type Side = keyof typeof CANVAS;
+
+const themeButton = (page: Page, name: string) =>
+  page.getByRole("group", { name: "테마" }).getByRole("button", { name, exact: true });
+
+/** The page, what the browser draws by itself, and the bar around it are all in `side`. */
+async function expectTheme(page: Page, side: Side): Promise<void> {
+  await expect(page.locator("body")).toHaveCSS("background-color", CANVAS[side]);
+  const native = () =>
+    page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement("input"));
+      probe.style.all = "revert";
+      const { backgroundColor } = getComputedStyle(probe);
+      probe.remove();
+      return backgroundColor === "rgb(255, 255, 255)" ? "light" : "dark";
+    });
+  expect(await native()).toBe(side);
+  // The browser takes the first that fits.
+  const bar = () =>
+    page.evaluate(() => {
+      const metas = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
+      return metas.find(({ media }) => matchMedia(media).matches)?.content;
+    });
+  await expect.poll(bar).toBe(BAR[side]);
+}
+
+/** Counts the frames that show the page, and those not in `side`, of the pages opened after it. */
+async function watchFrames(context: BrowserContext, side: Side): Promise<void> {
+  await context.addInitScript((canvas) => {
+    const frames = { seen: 0, wrong: 0 };
+    Object.assign(window, { frames });
+    const look = () => {
+      if (document.body) {
+        frames.seen++;
+        if (getComputedStyle(document.body).backgroundColor !== canvas) frames.wrong++;
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }, CANVAS[side]);
+}
+async function expectNoFlash(page: Page): Promise<void> {
+  const frames = await page.evaluate(() => (window as unknown as { frames: { seen: number; wrong: number } }).frames);
+  expect(frames.seen).toBeGreaterThan(0);
+  expect(frames.wrong).toBe(0);
+}
+
+test("테마를 고르면 바로, 다른 탭에서도 바뀌고, 다시 켜도 남으며, 기기 설정은 기기를 따라 바뀐다", async ({
+  page,
+  context,
+  user,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await signIn(page, user);
+  await page.goto("/settings");
+  await expect(themeButton(page, "기기 설정")).toHaveAttribute("aria-pressed", "true");
+  await expectTheme(page, "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectTheme(page, "dark");
+
+  const other = await context.newPage();
+  await other.emulateMedia({ colorScheme: "dark" });
+  await other.goto("/settings");
+  await expectTheme(other, "dark");
+
+  await themeButton(page, "라이트").click();
+  await expectTheme(page, "light");
+  await expectTheme(other, "light");
+  await expect(themeButton(other, "라이트")).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(themeButton(page, "라이트")).toHaveAttribute("aria-pressed", "true");
+  await expectTheme(page, "light");
+
+  await themeButton(page, "다크").click();
+  await page.emulateMedia({ colorScheme: "light" });
+  await other.emulateMedia({ colorScheme: "light" });
+  await expectTheme(page, "dark");
+  await expectTheme(other, "dark");
+
+  await themeButton(page, "기기 설정").click();
+  await expectTheme(page, "light");
+  await expectTheme(other, "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectTheme(page, "dark");
+});
+
+for (const [chosen, side, device] of [
+  ["라이트", "light", "dark"],
+  ["다크", "dark", "light"],
+] as const) {
+  test(`기기와 다른 ${chosen}를 골라도 로그인 화면부터 네트워크 없이 켤 때까지 다른 색이 보이지 않는다`, async ({
+    page,
+    context,
+    user,
+    network,
+  }) => {
+    await page.emulateMedia({ colorScheme: device });
+    await signIn(page, user);
+    await untilInstalled(page);
+    await page.goto("/settings");
+    await themeButton(page, chosen).click();
+    await untilKept(page, "auth:currentUser", user.name);
+    await watchFrames(context, side);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "설정" })).toBeVisible();
+    await expectNoFlash(page);
+
+    await network.goOffline();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "설정" })).toBeVisible();
+    await expectTheme(page, side);
+    await expectNoFlash(page);
+
+    await network.goOnline();
+    await logOut(page);
+    await expect(loginButton(page)).toBeVisible();
+    await page.reload();
+    await expect(loginButton(page)).toBeVisible();
+    await expectTheme(page, side);
+    await expectNoFlash(page);
+  });
+}

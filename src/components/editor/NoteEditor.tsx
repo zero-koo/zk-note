@@ -45,8 +45,8 @@ import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
 import { parseDoc, withDropped, type DocNode } from "../../../convex/noteDoc";
 import { fromStored } from "~/lib/editor/tones";
-import { isDate } from "../calendar/month";
-import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
+import { LinkPreview } from "./LinkPreview";
+import { NoteLinksContext, useNoteLinks, WikiLinkView, type LinkRefs } from "./note-links";
 import { AttachmentView } from "./AttachmentView";
 import { EditorBody, useIsFilled, useUnlockOnce } from "./EditorBody";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
@@ -87,10 +87,6 @@ import { TitleQuestion, useNoteTitle } from "./NoteTitle";
 import { NoteExportNotice } from "./NoteExportNotice";
 import { useNoteExport } from "./use-note-export";
 
-interface LinkRefs {
-  ids: string[];
-  names: string[];
-}
 const NO_LINKS = JSON.stringify({ ids: [], names: [] } satisfies LinkRefs);
 type EditorDoc = Parameters<typeof linkedNoteIds>[0];
 
@@ -380,21 +376,7 @@ function LoadedNoteEditor({
     arrival,
   });
 
-  const targets = useQuery(api.notes.linkTargets, refs.ids.length > 0 ? { noteIds: refs.ids } : "skip");
-  const matches = useQuery(api.notes.resolveTitles, refs.names.length > 0 ? { titles: refs.names } : "skip");
-  const days = useQuery(api.dailyNotes.list, refs.ids.length + refs.names.length > 0 ? {} : "skip");
-  const { idOf } = useNewIds();
-  const dayIds = useMemo(() => new Set<string>(days?.map(({ _id }) => _id)), [days]);
-  const links = useMemo<NoteLinks>(
-    () => ({
-      titles: new Map((targets ?? []).map((t) => [t.noteId, t.title])),
-      matches: new Map((matches ?? []).map((m) => [m.title, m.noteId])),
-      // The list holds the newest days only. An older one is told by its name, which is its date.
-      isDaily: (noteId, name) => dayIds.has(idOf(noteId)) || isDate(name),
-      open: (id) => onOpenNote(id as Id<"notes">),
-    }),
-    [targets, matches, dayIds, idOf, onOpenNote],
-  );
+  const links = useNoteLinks(refs, onOpenNote);
 
   // A renamed target renames the link in the editor (ADR-0011). That alone
   // is not saved; the next edit's save carries the new name (ADR-0014).
@@ -496,6 +478,7 @@ function LoadedNoteEditor({
               <EditorBody editor={editor} isLocked={isLocked} shows={{ noteId: note._id }} />
             </div>
           </div>
+          <LinkPreview editor={editor} />
         </NoteLinksContext.Provider>
         <LinkPicker bridge={picker} />
         <SlashMenu bridge={slash} />

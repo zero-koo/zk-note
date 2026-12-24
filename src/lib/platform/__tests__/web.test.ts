@@ -25,6 +25,23 @@ describe("createWebAdapter", () => {
     });
   });
 
+  describe("setFrameTheme", () => {
+    it("puts the chosen color before those of the device, once, and turns it off for the device's own without taking it out", async () => {
+      document.head.innerHTML = '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181C" />';
+      const metas = () => [...document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")];
+      const colors = () => metas().flatMap(({ media, content }) => (media === "not all" ? [] : [content]));
+      const adapter = createWebAdapter();
+      await adapter.setFrameTheme("dark");
+      const [chosen] = metas();
+      await adapter.setFrameTheme("light");
+      expect(colors()).toEqual(["#FFFFFF", "#17181C"]);
+      await adapter.setFrameTheme("system");
+      expect(colors()).toEqual(["#17181C"]);
+      expect(chosen.isConnected).toBe(true);
+      document.head.innerHTML = "";
+    });
+  });
+
   describe("saveFile", () => {
     let createdUrl: string;
     let anchor: HTMLAnchorElement;

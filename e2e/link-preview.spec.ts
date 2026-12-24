@@ -1,0 +1,224 @@
+/** A look at the 노트 a link points at, without going there (zk-note#42). */
+
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
+import { signIn, type User } from "./sign-in";
+
+const text = (text: string, ...marks: string[]) => ({ type: "text", text, marks: marks.map((type) => ({ type })) });
+const line = (...content: object[]) => ({ type: "paragraph", content });
+const link = (target: string, noteId: string) => ({ type: "wikiLink", attrs: { target, noteId } });
+
+const preview = (page: Page) => page.getByRole("dialog", { name: "노트 미리보기" });
+const wikiLink = (page: Page, name: string) => body(page).locator(".wiki-link", { hasText: name });
+
+const make = (page: Page, title: string) => ask(page, "mutation", "notes:create", { title }) as Promise<string>;
+
+/** Opens a 노트 with a link to each of a 노트 with something in it, a day, one in the 휴지통 and one deleted for good. */
+async function openLinks(page: Page, user: User): Promise<string> {
+  await signIn(page, user);
+  const [plan, trashed, gone] = [await make(page, "여행 계획"), await make(page, "버린 노트"), await make(page, "없앤 노트")];
+  const day = (await ask(page, "mutation", "dailyNotes:open", { date: "2025-11-05" })) as string;
+  const tasks = [];
+  for (const [title, status] of [
+    ["숙소 예약", "done"],
+    ["표 예매", "in_progress"],
+  ])
+    tasks.push(await ask(page, "mutation", "tasks:create", { title, status }));
+  await saveElsewhere(page, plan, {
+    type: "doc",
+    content: [
+      { type: "heading", attrs: { level: 2 }, content: [text("강릉")] },
+      line(text("바다를 "), text("오래", "bold"), text(" 본다")),
+      { type: "taskList", content: tasks.map((taskId) => ({ type: "taskItem", attrs: { taskId }, content: [line()] })) },
+      ...Array.from({ length: 20 }, (_, i) => line(text(`${i + 1}번째 줄`))),
+    ],
+  });
+  await ask(page, "mutation", "notes:trash", { noteId: trashed });
+  await ask(page, "mutation", "notes:remove", { noteId: gone });
+  await openNewNote(page);
+  const links = [link("여행 계획", plan), link("2025-11-05", day), link("버린 노트", trashed), link("없앤 노트", gone)];
+  await saveElsewhere(page, noteId(page), { type: "doc", content: links.map((link) => line(text("글 "), link)) });
+  await expect(body(page).locator('[data-link-state="broken"]')).toHaveCount(2);
+  return plan;
+}
+
+const hover = async (page: Page, name: string) => {
+  await page.mouse.move(700, 700);
+  await expect(preview(page)).toHaveCount(0);
+  await wikiLink(page, name).hover();
+};
+
+test("링크에 마우스를 올리면 그 자리에서 앞부분이 보이고, 고칠 수 없으며, 벗어나면 닫힌다", async ({
+  page,
+  network: _,
+  user,
+}) => {
+  await openLinks(page, user);
+  const url = page.url();
+  await wikiLink(page, "여행 계획").hover();
+
+  await expect(preview(page).getByRole("heading", { name: "여행 계획" })).toBeVisible();
+  await expect(preview(page)).toContainText("태스크 1/2 완료");
+  await expect(preview(page).locator("h2", { hasText: "강릉" })).toBeVisible();
+  await expect(preview(page).locator("strong")).toHaveText("오래");
+  await expect(preview(page).locator('li[data-status="in_progress"]')).toContainText("표 예매");
+  await expect(preview(page)).toContainText("4번째 줄");
+  await expect(preview(page)).not.toContainText("5번째 줄");
+  expect(page.url()).toBe(url);
+
+  const box = (await preview(page).getByRole("checkbox").nth(1).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+  await page.waitForTimeout(500);
+  await expect(preview(page)).toBeVisible();
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(preview(page).getByRole("checkbox").nth(1)).not.toBeChecked();
+  await page.mouse.move(700, 700);
+  await expect(preview(page)).toHaveCount(0);
+
+  await wikiLink(page, "여행 계획").click();
+  await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
+});
+
+test("데일리 노트, 휴지통에 있는 노트, 지워진 노트의 링크도 알맞게 보인다", async ({ page, network: _, user }) => {
+  await openLinks(page, user);
+  await hover(page, "2025-11-05");
+  await expect(preview(page).getByRole("heading", { name: "2025년 11월 5일 수요일" })).toBeVisible();
+  await expect(preview(page)).toContainText("보일 글이 없습니다");
+  await hover(page, "버린 노트");
+  await expect(preview(page)).toContainText("휴지통에 있는 노트입니다");
+  await hover(page, "없앤 노트");
+  await expect(preview(page)).toContainText("완전히 지워진 노트입니다");
+});
+
+test("커서가 링크 옆에 있으면 ⌥↵ 로 열고, Esc 로 쓰던 자리에 돌아오고, Enter 로 그 노트에 간다", async ({
+  page,
+  network: _,
+  user,
+}) => {
+  await openLinks(page, user);
+  await body(page)
+    .locator("p")
+    .first()
+    .click({ position: { x: 2, y: 8 } });
+  // Over 「글 」, onto the link, and past it.
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Alt+Enter");
+  await expect(preview(page)).toContainText("바다를");
+  await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
+
+  // The mouse passing over another link leaves it as it is.
+  await wikiLink(page, "없앤 노트").dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
+  await page.waitForTimeout(600);
+  await body(page).locator("p").last().dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
+  await page.waitForTimeout(400);
+  await expect(preview(page)).toContainText("바다를");
+
+  await page.keyboard.press("Escape");
+  await expect(preview(page)).toHaveCount(0);
+  await page.keyboard.type("에서");
+  await expect(body(page).locator("p").first()).toHaveText("글 여행 계획에서");
+
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await wikiLink(page, "여행 계획").hover();
+  await expect(preview(page)).toBeVisible();
+  await page.keyboard.press("Alt+Enter");
+  await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
+});
+
+test("직접 쓴 이름의 링크도 미리 보고, 거기서 열면 이어지며, 자기 자신의 링크에서 열면 닫힌다", async ({
+  page,
+  network: _,
+  user,
+}) => {
+  await openLinks(page, user);
+  const from = noteId(page);
+  await page.getByLabel("노트 제목").fill("쓰던 노트");
+  await body(page)
+    .locator("p")
+    .first()
+    .click({ position: { x: 2, y: 8 } });
+  await page.keyboard.type("[[여행 계획]]");
+  const typed = wikiLink(page, "여행 계획").first();
+  await expect(typed).toHaveAttribute("data-link-state", "matched");
+  await page.keyboard.press("Alt+Enter");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
+  await page.goBack();
+  await expect(typed).toHaveAttribute("data-link-state", "linked");
+
+  await saveElsewhere(page, from, { type: "doc", content: [line(link("쓰던 노트", from))] });
+  await expect(wikiLink(page, "쓰던 노트")).toBeVisible();
+  await body(page)
+    .locator("p")
+    .first()
+    .click({ position: { x: 100, y: 8 } });
+  await page.keyboard.press("Alt+Enter");
+  await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(preview(page)).toHaveCount(0);
+});
+
+test("링크에 올릴 때만 묻고, 한 번 본 것은 연결 없이도 바로 보인다", async ({ page, network, user }) => {
+  const plan = await openLinks(page, user);
+  await page.reload();
+  await expect(wikiLink(page, "여행 계획")).toHaveAttribute("data-link-state", "linked");
+  await page.waitForTimeout(1000);
+  const bodiesAsked = () =>
+    network.queries.filter(({ name, args }) => name === "notes:getBody" && (args as { noteId: string }).noteId === plan);
+  expect(network.queries.map(({ name }) => name)).toContain("notes:linkTargets");
+  expect(bodiesAsked()).toHaveLength(0);
+
+  await wikiLink(page, "여행 계획").hover();
+  await expect(preview(page)).toContainText("바다를");
+  expect(bodiesAsked()).toHaveLength(1);
+
+  await network.cutBackend();
+  await expect(page.getByText("서버와 연결이 끊겼습니다.")).toBeVisible();
+  await hover(page, "여행 계획");
+  await expect(preview(page)).toContainText("바다를");
+  await expect(preview(page)).toContainText("태스크 1/2 완료");
+  await hover(page, "2025-11-05");
+  await expect(preview(page)).toContainText("연결되면 보입니다");
+});
+
+test.describe("휴대폰", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("링크를 길게 누르면 아래에서 올라온 판에 보이고, 짧게 누르면 그 노트로 간다", async ({ page, network: _, user }) => {
+    await openLinks(page, user);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const url = page.url();
+    const touch = await page.context().newCDPSession(page);
+    const box = (await wikiLink(page, "여행 계획").boundingBox())!;
+    const at = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+    const press = async (ms: number, to = at) => {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at });
+      if (to !== at) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: to });
+      await page.waitForTimeout(ms);
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+
+    await press(800, [{ x: at[0].x, y: at[0].y + 60 }]);
+    await expect(preview(page)).toHaveCount(0);
+
+    await press(800);
+    await expect(preview(page)).toContainText("바다를");
+    await page.waitForTimeout(500);
+    await expect(preview(page)).toBeVisible();
+    expect(page.url()).toBe(url);
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
+    await preview(page).getByRole("button", { name: "노트 열기" }).tap();
+    await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
+    await expect(preview(page)).toHaveCount(0);
+
+    await page.goBack();
+    await expect(wikiLink(page, "여행 계획")).toBeVisible();
+    await wikiLink(page, "여행 계획").tap();
+    await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
+  });
+});

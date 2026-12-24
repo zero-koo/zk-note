@@ -5,11 +5,13 @@
 mod drafts;
 mod navigation_guard;
 mod oauth_loopback;
+mod theme;
 
 use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Serialize;
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Event the frontend listens on for the loopback result. Must match
@@ -125,7 +127,17 @@ pub fn run() {
             drafts::draft_file_put,
             drafts::draft_file_read,
             drafts::draft_file_remove,
+            theme::set_theme,
         ])
+        .on_page_load(|webview, page| {
+            if page.event() == PageLoadEvent::Finished {
+                theme::set_page_background(webview, true);
+            }
+        })
+        .setup(|app| {
+            theme::restore(app.handle());
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-/** 태그 (ADR-0036): text in a body, indexed on every save, renamed in every body that has it. */
+/** 태그 (ADR-0038): text in a body, indexed on every save, renamed in every body that has it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";

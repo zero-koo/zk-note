@@ -57,7 +57,7 @@
   > `migrateCriteria.ts`(ADR-0023)도 예외다. 한 소유자의 티켓만 다루지만 명령줄에서 부르므로 호출자가 없다. 소유자는
   > 이름을 받은 프로젝트에서 읽는다.
   > `crons.ts` 의 `dropAgentEdits`(ADR-0030)는 소유자가 확인된, 지운 노트의 id 만 받아 스케줄러에서 돈다.
-  > `crons.ts` 의 `renameTag`(ADR-0036)는 소유자가 확인된, 끝나지 않은 이름 바꾸기의 id 만 받아 스케줄러에서 돈다.
+  > `crons.ts` 의 `renameTag`(ADR-0038)는 소유자가 확인된, 끝나지 않은 이름 바꾸기의 id 만 받아 스케줄러에서 돈다.
   > `chatJobs.ts`(ADR-0027, 0028)는 소유자가 확인된 대화의 id 만 받아 스케줄러에서 돈다.
   > `convex/owner.test.ts` 의 감사 목록이 이 파일들을 이름으로 적는다.
   >

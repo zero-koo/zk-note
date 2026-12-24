@@ -87,6 +87,7 @@ zk-note/
 │   │   ├── main.rs                # 엔트리포인트
 │   │   ├── lib.rs                 # 플러그인 등록 + OAuth 리스너 커맨드
 │   │   ├── oauth_loopback.rs      # 데스크탑 OAuth 루프백 리스너 (ADR-0009)
+│   │   ├── theme.rs               # 창 틀의 테마 (ADR-0037)
 │   │   ├── navigation_guard.rs    # 메인 WebView 가 앱 밖으로 나가지 못하게 (ADR-0009)
 │   │   ├── menu.rs                # 앱 메뉴 정의
 │   │   ├── shortcuts.rs           # 전역 단축키 (Phase 2)
@@ -193,7 +194,7 @@ zk-note/
 | `folders` | 노트를 담는 그릇. `parentId` 로 중첩된다 | `userId` |
 | `notes` | 글 한 편의 메타데이터(제목·폴더·태그·링크). 본문은 `noteBodies` (ADR-0014) | `userId` |
 | `noteBodies` | 노트 하나의 본문. ProseMirror JSON 문자열, 저장 버전, 검색용 평문 (ADR-0014. #34 의 하위 티켓이 만든다) | `userId` |
-| `noteTags` | 노트와 그 본문에 적힌 태그의 쌍. 저장할 때마다 본문에 맞춘다 (ADR-0036) | `userId` |
+| `noteTags` | 노트와 그 본문에 적힌 태그의 쌍. 저장할 때마다 본문에 맞춘다 (ADR-0038) | `userId` |
 | `agentEdits` | 에이전트가 노트 본문을 고칠 때마다 고치기 전 본문. 30일 뒤 지운다 (ADR-0030) | `userId` |
 | `tasks` | 노트와 별개로 존재하는 할 일. `linkedNoteId` 로 노트를 가리킬 수 있다 | `userId` |
 | `chats` | 봇과의 대화 하나. 제목, 마지막으로 말한 시각, 끝난 답과 그것을 본 시각, 봇이 지금 하는 일 (ADR-0027, 0028) | `userId` |
@@ -441,7 +442,7 @@ await platform.saveFile("note.md", new Blob([markdown]));
 ```
 
 - 전체 폭 상단 바(GNB)는 두지 않는다. 저장 상태·검색(⌘K)·우측 패널 토글은 에디터 위 브레드크럼 줄에, 사용자 메뉴는 사이드바 맨 아래 계정 줄에 있다.
-- 테마 토글은 없다. 다크/라이트는 OS 설정(`color-scheme: light dark`)을 따른다.
+- 테마는 설정에서 고른다: 라이트, 다크, 기기 설정(처음 값). `<html>` 의 `color-scheme` 하나로 바뀐다(ADR-0037).
 
 **모바일 반응형** (760px 이하): 사이드바/우측 패널 숨김, 하단 탭 네비게이션(오늘·노트·태스크·캘린더·프로젝트). 검색과 계정 메뉴는 위의 브레드크럼 줄에 있다. 백링크는 노트 끝으로 내려온다.
 
