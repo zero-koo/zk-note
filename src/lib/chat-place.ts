@@ -1,6 +1,7 @@
 /**
  * Where this device keeps whether the 대화 is open, which one, and what is
  * written to each and not yet sent. A logout leaves the next 사용자 none of it.
+ * What is written stays for its writer when the session ends otherwise.
  */
 import { forgetAtOnce, keepAtOnce, keysUnder } from "./kept-at-once";
 
@@ -32,6 +33,11 @@ export function keepUnsent(userId: string, chat: string, text: string): void {
 export const isUnsentKept = (userId: string, chat: string, text: string): boolean =>
   (localStorage.getItem(unsentKey(userId, chat)) ?? "") === text;
 
+/** Kept for whoever uses this device, so it goes when a session ends in any way. */
 export function forgetChatPlace(): void {
-  for (const key of [CHAT_OPEN_KEY, CHAT_AT_KEY, ...keysUnder(UNSENT)]) localStorage.removeItem(key);
+  for (const key of [CHAT_OPEN_KEY, CHAT_AT_KEY]) localStorage.removeItem(key);
+}
+
+export function forgetUnsent(): void {
+  for (const key of keysUnder(UNSENT)) localStorage.removeItem(key);
 }

@@ -33,7 +33,7 @@ import { storedSession } from "~/lib/auth-tokens";
 import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { openDevice, wipeDevice, type Device } from "~/lib/device";
 import { cacheKey, QueryCacheProvider } from "~/lib/query-cache";
-import { useSignOut } from "~/lib/sign-out";
+import { forgetLastUser, useSignOut } from "~/lib/sign-out";
 import { SignInScreen } from "./SignInScreen";
 
 interface AuthGateProps {
@@ -95,9 +95,15 @@ function useDevice(isLoading: boolean, isAuthenticated: boolean): Device | null 
   return device;
 }
 
-/** The session is over, or there was none: what this device kept of one goes with it. */
+/**
+ * The session is over, or there was none: what this device kept of one goes
+ * with it, but for what its 사용자 wrote and has not sent.
+ */
 function SignedOut(): ReactElement {
-  useEffect(() => void wipeDevice(), []);
+  useEffect(() => {
+    forgetLastUser();
+    void wipeDevice();
+  }, []);
   return <SignInScreen />;
 }
 

@@ -81,6 +81,11 @@ const open = () =>
       </DraftsProvider>
     </PlatformProvider>,
   );
+/**
+ * Resolves once the effects have run too. What saves the text as the app goes is
+ * registered in one, and on a busy machine `findBy…` finds the screen before it.
+ */
+const withEffects = (show: () => unknown) => act(async () => void show());
 const openToCheck = async () => fireEvent.click(await screen.findByRole("button", { name: /확인할 것/ }));
 
 const link = () => screen.findByRole("link", { name: "장보기 상세 (충돌 사본) 열기" });
@@ -97,14 +102,16 @@ describe("<DraftsProvider />", () => {
       const task = { _id: "t1" as Id<"tasks">, title: "장보기", status: "todo" } as const;
       return <GrowingText label="제목" text="장보기" className="" onSave={({ to }) => rename(task, to)} />;
     }
-    render(
-      <PlatformProvider>
-        <DraftsProvider>
-          <Title />
-        </DraftsProvider>
-      </PlatformProvider>,
+    await withEffects(() =>
+      render(
+        <PlatformProvider>
+          <DraftsProvider>
+            <Title />
+          </DraftsProvider>
+        </PlatformProvider>,
+      ),
     );
-    fireEvent.change(await screen.findByRole("textbox", { name: "제목" }), { target: { value: "장보기 목록" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "제목" }), { target: { value: "장보기 목록" } });
     expect(JSON.stringify(await storage.list("u1"))).not.toContain("장보기 목록");
 
     await quit();
@@ -363,8 +370,8 @@ describe("<DraftsProvider />", () => {
 describe("<ReloadGuard />", () => {
   it("lets a new version in over an unanswered edit on this device, but not over one the device could not keep", async () => {
     applyDetail.mockReturnValue(new Promise(() => {}));
-    open();
-    fireEvent.click(await screen.findByRole("button", { name: "저장" }));
+    await withEffects(open);
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
     expect(await isSafeToReload()).toBe(true);
 
     vi.spyOn(console, "error").mockImplementation(() => {});
