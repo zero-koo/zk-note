@@ -191,8 +191,12 @@ for (const isReopened of [false, true]) {
     network,
   }) => {
     await signIn(page, user);
-    const { shopping, brush, wall } = await makeWaiting(page, "done", () => fill(page, 200, "done"));
-    await ask(page, "mutation", "tasks:addBlocker", { taskId: wall, blockerId: brush });
+    let roller = "";
+    const { shopping, brush, wall } = await makeWaiting(page, "done", async () => {
+      roller = (await ask(page, "mutation", "tasks:create", { title: "롤러", status: "done" })) as string;
+      await fill(page, 200, "done");
+    });
+    for (const blockerId of [brush, roller]) await ask(page, "mutation", "tasks:addBlocker", { taskId: wall, blockerId });
     await page.goto(`/projects/${shopping}`);
     await untilKept(page, "projects:get", "붓");
     await go(page, "이사");
@@ -201,6 +205,8 @@ for (const isReopened of [false, true]) {
     await expect(box(page, "벽 칠하기")).toBeVisible();
     await untilKept(page, "tasks:lookup", "붓");
     await expect(mark(page)).toHaveCount(0);
+    await page.getByRole("link", { name: "벽 칠하기 열기" }).click();
+    await expect(page.getByRole("button", { name: "선행 작업 빼기: 롤러" })).toBeEnabled();
 
     await network.cutBackend();
     if (isReopened) await page.reload();
@@ -208,6 +214,15 @@ for (const isReopened of [false, true]) {
     await page.getByRole("button", { name: /^닫힘/ }).click();
     await box(page, "붓").click();
     await go(page, "이사");
+    await expect(mark(page)).toBeVisible();
+
+    // Opened again without the server, the app takes no edit of 선행 작업.
+    if (isReopened) return;
+    // What it now waits on was never asked for on its own.
+    await page.getByRole("link", { name: "벽 칠하기 열기" }).click();
+    await page.getByRole("button", { name: "선행 작업 빼기: 롤러" }).click();
+    await go(page, "이사");
+    await expect(box(page, "벽 칠하기")).toBeVisible();
     await expect(mark(page)).toBeVisible();
   });
 }

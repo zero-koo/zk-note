@@ -8,7 +8,7 @@ import { useMemo, useRef } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { useConnection } from "~/lib/connection";
-import { useQuery, useQueryResult } from "~/lib/query-cache";
+import { newestById, useKeptResults, useQuery, useQueryResult } from "~/lib/query-cache";
 import { cutShort } from "../tasks/task-groups";
 import type { FindOutsider } from "./graph/task-graph";
 
@@ -31,13 +31,16 @@ export function useOutsiders(rows: readonly { task: Doc<"tasks"> }[]): Outsiders
   const isMissing = (id: Id<"tasks">) => !listed.has(id) && !servedIds.has(id);
   const missing = list === undefined ? [] : [...wanted].filter(isMissing).sort();
   const looked = useQuery(api.tasks.lookup, missing.length > 0 ? { taskIds: missing } : "skip");
+  // This device may never have asked for just these, but for each among others.
+  const kept = useKeptResults(api.tasks.lookup, missing.length > 0 && looked === undefined);
   // Asking for others leaves no answer for a while. Until it comes, what was said before holds.
   const answered = useRef(new Map<string, NonNullable<typeof looked>[number]["task"]>());
-  for (const { taskId, task } of looked ?? []) answered.current.set(taskId, task);
+  for (const { taskId, task } of looked ?? newestById(kept, ({ taskId }) => taskId).values())
+    answered.current.set(taskId, task);
   const isWaiting = !isOffline && wanted.size > 0 && (list === undefined || (missing.length > 0 && looked === undefined));
   const hasWaited = useRef(false);
   if (!isWaiting) hasWaited.current = true;
-  // `answered` changes with `looked`.
+  // `answered` changes with `looked` and `kept`.
   const find = useMemo<FindOutsider>(
     () => (id) => {
       const task = listed.get(id);
@@ -48,7 +51,7 @@ export function useOutsiders(rows: readonly { task: Doc<"tasks"> }[]): Outsiders
       if (old === undefined) return undefined;
       return old === null || old.deleted ? "gone" : { title: old.title, status: old.status, task: null };
     },
-    [listed, servedIds, looked],
+    [listed, servedIds, looked, kept],
   );
   return {
     find,

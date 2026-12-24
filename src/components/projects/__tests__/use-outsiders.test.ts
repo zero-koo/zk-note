@@ -4,10 +4,13 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { OPEN_TASK_LIMIT } from "../../../../convex/limits";
 import { useConnection } from "~/lib/connection";
-import { useQuery, useQueryResult } from "~/lib/query-cache";
+import { useKeptResults, useQuery, useQueryResult } from "~/lib/query-cache";
 import { useOutsiders } from "../use-outsiders";
 
-vi.mock("~/lib/query-cache", () => ({ useQuery: vi.fn(), useQueryResult: vi.fn() }));
+vi.mock("~/lib/query-cache", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...{ useKeptResults: vi.fn(), useQuery: vi.fn(), useQueryResult: vi.fn() },
+}));
 vi.mock("~/lib/connection", () => ({ useConnection: vi.fn() }));
 
 const id = (name: string) => name as Id<"tasks">;
@@ -20,6 +23,7 @@ const LIST = [{ _id: "open", title: "다른 프로젝트의 일", status: "todo"
 let answers: Record<string, unknown>;
 /** `tasks.list` without the unsent edits, where there are any. */
 let served: unknown;
+const NOTHING_KEPT: never[] = [];
 const asked: unknown[] = [];
 const setOffline = (isOffline: boolean) =>
   vi.mocked(useConnection).mockReturnValue({ isOffline } as ReturnType<typeof useConnection>);
@@ -27,6 +31,7 @@ const setOffline = (isOffline: boolean) =>
 beforeEach(() => {
   asked.length = 0;
   served = undefined;
+  vi.mocked(useKeptResults).mockReturnValue(NOTHING_KEPT);
   setOffline(false);
   vi.mocked(useQuery).mockImplementation(((query: FunctionReference<"query">, args: unknown) => {
     if (args === "skip") return undefined;
@@ -81,4 +86,17 @@ it("goes by what the server listed to tell whether it stopped short", () => {
   expect(renderHook(() => useOutsiders(rows)).result.current.hasAllOpen).toBe(false);
   served = list.slice(1);
   expect(renderHook(() => useOutsiders(rows)).result.current.hasAllOpen).toBe(true);
+});
+
+it("goes by what this device kept of each when it never asked for just these", () => {
+  setOffline(true);
+  answers = { "tasks:list": LIST };
+  const answer = (status: string) => [
+    { taskId: "old", task: { title: "오래전에 끝낸 일", status, deleted: false } },
+    { taskId: "another", task: null },
+  ];
+  vi.mocked(useKeptResults).mockReturnValue([answer("todo"), answer("done")] as never);
+  const { find } = renderHook(() => useOutsiders(rows)).result.current;
+  expect(find(id("old"))).toMatchObject({ status: "todo" });
+  expect(find(id("purged"))).toBeUndefined();
 });
