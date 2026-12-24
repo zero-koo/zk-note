@@ -17,7 +17,7 @@ import { Icon } from "../layout/icons";
 import { Bar, Loading, TitleBar } from "../layout/loading";
 import { BACK_LINK, FOCUS_RING, ICON_BUTTON } from "../layout/ui";
 import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
-import { BlockerChip, FilterChip, FoldedGroup, RowGroup, Segments } from "../tasks/list-controls";
+import { BlockerChip, CONTROLS, FilterChip, FoldedGroup, RowGroup, Segments } from "../tasks/list-controls";
 import { NewTaskInput } from "../tasks/NewTaskInput";
 import { ListControlsShape, TaskListShape } from "../tasks/shapes";
 import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
@@ -153,24 +153,22 @@ function ProjectBody({
         </div>
       </header>
 
-      {tasks.length > 0 && (
-        <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:flex-nowrap mobile:items-stretch">
-          <Segments tasks={tasks} total={tasks.length} chosen={segment} onChoose={setSegment} />
-          <div className="flex flex-wrap gap-[8px]">
-            <FilterChip
-              icon="tag"
-              name="종류"
-              value={filters.kind}
-              options={[
-                ...KIND_OPTIONS.map(({ key, label }) => ({ value: key, label })),
-                { value: "none" as const, label: "종류 없음" },
-              ]}
-              onChange={(kind) => setFilters((f) => ({ ...f, kind }))}
-            />
-            <BlockerChip value={filters.blockers} onChange={(blockers) => setFilters((f) => ({ ...f, blockers }))} />
-          </div>
+      <div className={CONTROLS}>
+        <Segments tasks={tasks} total={tasks.length} chosen={segment} onChoose={setSegment} />
+        <div className="flex flex-wrap gap-[8px]">
+          <FilterChip
+            icon="tag"
+            name="종류"
+            value={filters.kind}
+            options={[
+              ...KIND_OPTIONS.map(({ key, label }) => ({ value: key, label })),
+              { value: "none" as const, label: "종류 없음" },
+            ]}
+            onChange={(kind) => setFilters((f) => ({ ...f, kind }))}
+          />
+          <BlockerChip value={filters.blockers} onChange={(blockers) => setFilters((f) => ({ ...f, blockers }))} />
         </div>
-      )}
+      </div>
       {/* One made here has no tie, so the 그래프, which is only looked at, leaves the room to them. */}
       {!archived && view !== "graph" && (
         <NewTaskInput

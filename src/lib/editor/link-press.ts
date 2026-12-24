@@ -4,6 +4,7 @@
  * The link's own press goes on opening the 노트.
  */
 
+import { isPressed } from "../shortcuts";
 import type { Editor } from "@tiptap/core";
 
 export type AskedBy = "mouse" | "key" | "touch";
@@ -104,8 +105,7 @@ export function watchLinks(editor: Editor, show: (link: HTMLElement | null, by: 
   });
   on("keydown", (event) => {
     forget();
-    const isAsking = event.key === "Enter" && event.altKey && !(event.shiftKey || event.ctrlKey || event.metaKey);
-    const link = isAsking && !event.isComposing ? linkAtCursor(editor) : null;
+    const link = isPressed(event, "previewLink") && !event.isComposing ? linkAtCursor(editor) : null;
     show(link, link ? "key" : "mouse");
     if (!link) return;
     event.preventDefault();

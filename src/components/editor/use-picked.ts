@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Editor } from "@tiptap/core";
 import type { Selection } from "@tiptap/pm/state";
 import { formatsOf, keepSelectionShown, type Formats } from "~/lib/editor/format";
+import { isPressed } from "~/lib/shortcuts";
 
 /** @param menu  The menu's element while it shows. */
 export function usePicked(editor: Editor | null, menu: RefObject<HTMLElement | null>): Formats | null {
@@ -63,9 +64,8 @@ export function usePicked(editor: Editor | null, menu: RefObject<HTMLElement | n
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isShown.current) return;
-      const isToMenu = (event.key === "/" && (event.metaKey || event.ctrlKey)) || (event.key === "F10" && event.altKey);
       if (event.key === "Escape") putAway = editor.state.selection;
-      else if (isToMenu) menu.current?.querySelector("button")?.focus();
+      else if (isPressed(event, "selectionMenu")) menu.current?.querySelector("button")?.focus();
       else return;
       event.preventDefault();
       event.stopPropagation();

@@ -11,7 +11,7 @@
  * step of the same transaction, one that changes no text (`TrashStep`).
  */
 
-import { Extension, type Editor } from "@tiptap/core";
+import { Extension, type Editor, type Range } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
@@ -26,21 +26,28 @@ import {
   gapAfter,
   gapNext,
   insertAt,
+  isPlainCheckbox,
   isTask,
+  isTrailingLine,
   kindsFor,
   moveRows,
   rangeOf,
   rowsBetween,
   sharedKind,
-  type BlockKind,
   type BlockRange,
   type Row,
 } from "./blocks";
+import { isPressed, keymapFor } from "../shortcuts";
+import { BLOCK_KINDS, type BlockKind } from "./kinds";
+import { SLASH_MENU_KEY, isTaskTitle } from "./slash-menu";
+import { makePlainCheckbox } from "./plain-checkbox";
 import { isInFrozen, isReady } from "./task-status";
 
 export interface BlockMenuStorage {
   /** The 사용자 asked for the menu of the blocks the cursor is in. */
   onOpen: () => void;
+  /** The 사용자 asked for the blocks to be turned into `kind`. */
+  onConvert: (rows: readonly Row[], kind: BlockKind) => void;
   /** Makes the checkbox at `pos` of `doc` a 태스크. Null for one with no title. */
   makeTask: (doc: ProseMirrorNode, pos: number) => TrashedTask | null;
   /** Moves a 태스크 to the 휴지통, or (`to` is false) back. */
@@ -75,13 +82,75 @@ class TrashStep extends Step {
   }
 }
 
+/** ProseMirror takes in what was composed up to 20ms after it ends. */
+const COMPOSED_MS = 50;
+
+/** Runs an edit once the syllable being composed, if there is one, is in the document. */
+export function whenComposed(editor: Editor, isComposed: boolean, edit: () => void): void {
+  if (!isComposed) return edit();
+  if (editor.view.composing) {
+    // Ends it. Focus comes back in the same press, or a phone would put its keyboard away.
+    editor.view.dom.blur();
+    editor.view.focus();
+  }
+  setTimeout(() => editor.isDestroyed || edit(), COMPOSED_MS);
+}
+
+/**
+ * Turns what is picked into `kind` as the block menu does, or back into text
+ * when it is that already. The editor's own commands for some of the kinds
+ * would leave the 태스크 of a line behind, and do nothing to a list.
+ */
+function toggleKind(editor: Editor, kind: BlockKind): void {
+  if (!editor.isEditable) return;
+  const slash = SLASH_MENU_KEY.getState(editor.state) as { active: boolean; range: Range } | undefined;
+  // The menu names the shortcut, so it may be pressed over a line that says "/".
+  if (slash?.active) editor.commands.deleteRange(slash.range);
+  const { state } = editor;
+  const picked = pickedRows(state);
+  if (picked.every(isTable)) return CELL_EDITS[kind]?.(editor);
+  const rows = picked.length > 1 && isTrailingLine(state.doc, picked[picked.length - 1]) ? picked.slice(0, -1) : picked;
+  if (rows.length === 0) return;
+  const { kind: now, kinds } = actionsFor(state, rows);
+  const into = now === kind ? "paragraph" : kind;
+  if (into !== now && kinds.has(into)) editor.storage.blockMenu.onConvert(rows, into);
+}
+
+const isTable = ({ node }: Row): boolean => node.type.name === "table";
+
+/**
+ * In a table's cell, which has no 전환: the kinds the slash menu names a key
+ * for there. The keys of the others are left to the editor. A checkbox with a
+ * 태스크 stays one, or the 태스크 would be left behind.
+ */
+const CELL_EDITS: Partial<Record<BlockKind, (editor: Editor) => void>> = {
+  task: (editor) => {
+    const { $from } = editor.state.selection;
+    if (!isTaskTitle($from) || $from.node(-1).attrs.taskId === null) editor.commands.toggleTaskList();
+  },
+  plainCheckbox: (editor) => {
+    const { $from } = editor.state.selection;
+    if (isTaskTitle($from)) return;
+    if (isPlainCheckbox($from.node(-1))) editor.commands.liftListItem("listItem");
+    else
+      editor
+        .chain()
+        .setParagraph()
+        .command(({ tr }) => makePlainCheckbox(tr))
+        .run();
+  },
+  codeBlock: (editor) => {
+    if (!isTaskTitle(editor.state.selection.$from)) editor.commands.toggleCodeBlock();
+  },
+};
+
 const targetKey = new PluginKey<BlockRange | null>("blockTarget");
 
 export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
   name: "blockMenu",
 
   addStorage() {
-    return { onOpen: () => {}, makeTask: () => null, onTrash: () => {} };
+    return { onOpen: () => {}, onConvert: () => {}, makeTask: () => null, onTrash: () => {} };
   },
 
   addKeyboardShortcuts() {
@@ -91,12 +160,12 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
       return true;
     };
     return {
-      "Alt-Shift-ArrowUp": move("up"),
-      "Alt-Shift-ArrowDown": move("down"),
-      "Mod-/": () => {
+      ...keymapFor("moveUp", move("up")),
+      ...keymapFor("moveDown", move("down")),
+      ...keymapFor("blockMenu", () => {
         if (this.editor.isEditable && !this.editor.view.composing) this.storage.onOpen();
         return true;
-      },
+      }),
     };
   },
 
@@ -109,6 +178,9 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
   },
 
   addProseMirrorPlugins() {
+    const { editor } = this;
+    /** When a key was last pressed in the middle of a syllable. */
+    let composedAt = Number.NEGATIVE_INFINITY;
     return [
       new Plugin<BlockRange | null>({
         key: targetKey,
@@ -121,6 +193,21 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
           },
         },
         props: {
+          handleDOMEvents: {
+            // Not a keymap, which ProseMirror asks nothing of while a syllable is being composed.
+            keydown: (view, event) => {
+              const kind = BLOCK_KINDS.find((kind) => isPressed(event, kind));
+              if (!kind) return false;
+              if (!CELL_EDITS[kind] && pickedRows(view.state).every(isTable)) return false;
+              event.preventDefault();
+              // Chrome on macOS sends the press that ends a syllable a second time, as a plain one.
+              if (event.repeat || event.timeStamp - composedAt < COMPOSED_MS) return true;
+              const isComposed = event.isComposing || event.keyCode === 229 || view.composing;
+              if (isComposed) composedAt = event.timeStamp;
+              whenComposed(editor, isComposed, () => toggleKind(editor, kind));
+              return true;
+            },
+          },
           decorations: (state) => {
             const rows = targetRows(state);
             return (
@@ -232,12 +319,45 @@ export const moveBlocksTo = (editor: Editor, rows: readonly Row[], gap: number):
     return true;
   });
 
+/** How much is written from `from` to `pos`, a line's end counting as one. It stays the same when the blocks change kind. */
+function writtenBefore(doc: ProseMirrorNode, from: number, pos: number): number {
+  let count = 0;
+  if (pos > from)
+    doc.nodesBetween(from, pos, (node, at) => {
+      if (!node.isTextblock) return true;
+      const size = node.content.size;
+      count += pos > at + 1 + size ? size + 1 : Math.max(0, pos - at - 1);
+      return false;
+    });
+  return count;
+}
+
+/** The place in `range` that has `count` written before it, or the end of its last line. */
+function placeAfter(doc: ProseMirrorNode, { from, to }: BlockRange, count: number): number {
+  let place = from;
+  let left = count;
+  doc.nodesBetween(from, to, (node, at) => {
+    if (!node.isTextblock) return true;
+    if (left >= 0) place = at + 1 + Math.min(left, node.content.size);
+    left -= node.content.size + 1;
+    return false;
+  });
+  return place;
+}
+
 /** @param lost  The 태스크 of the checkboxes among the rows that become something else. */
 export const convertBlocks = (editor: Editor, rows: readonly Row[], kind: BlockKind, lost: readonly TrashedTask[]): boolean =>
   edit(editor, (tr, makeTasks) => {
-    const offset = tr.selection.head - lineStart(tr.doc, rows[0].pos);
+    const { from, to, anchor, head } = tr.selection;
+    const offset = head - lineStart(tr.doc, rows[0].pos);
+    const isPicked = from < rows[0].pos + rows[0].node.nodeSize && to > rows[rows.length - 1].pos;
+    const picked = [anchor, head].map((pos) => writtenBefore(tr.doc, rows[0].pos, pos));
     const range = convertRows(tr, rows, kind);
-    putCursor(tr, range.from, offset);
+    // What was picked over several lines stays picked, for the next change to be to them all as well.
+    if (rows.length > 1 && isPicked) {
+      const [$anchor, $head] = picked.map((count) => tr.doc.resolve(placeAfter(tr.doc, range, count)));
+      tr.setSelection(TextSelection.between($anchor, $head));
+    } else putCursor(tr, range.from, offset);
     for (const task of lost) tr.step(new TrashStep(task, true));
     makeTasks(range);
     return true;

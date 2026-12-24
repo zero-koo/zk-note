@@ -28,9 +28,10 @@ import {
   tasksLost,
 } from "~/lib/editor/block-menu";
 import { HANDLE, handleRect, rowAtPoint } from "~/lib/editor/block-place";
-import { BLOCK_KINDS, KIND_NAME, blocksOf, gapNext, rangeOf, type BlockKind, type Row } from "~/lib/editor/blocks";
+import { blocksOf, gapNext, rangeOf, type Row } from "~/lib/editor/blocks";
 import { readBlocks, writeBlocks } from "~/lib/editor/clipboard";
-import { IS_APPLE } from "~/lib/keyboard";
+import { BLOCK_KINDS, KIND_NAME, type BlockKind } from "~/lib/editor/kinds";
+import { ariaShortcut, keysLabel, shortcutLabel } from "~/lib/shortcuts";
 import { useIdToOpen } from "../drafts/new-ids";
 import { Icon } from "../layout/icons";
 import { scrollerOf } from "../layout/scroller";
@@ -53,6 +54,7 @@ import {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
 } from "../ui/dropdown-menu";
+import { ShortcutHint } from "../ui/shortcut-hint";
 import { BlockBar } from "./BlockBar";
 import { KIND_LOOK } from "./block-kinds";
 import { useBlockDrag } from "./use-block-drag";
@@ -86,6 +88,9 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
   useEffect(() => {
     editor.storage.blockMenu.onOpen = () => open(pickedRows(editor.state));
   }, [editor, open]);
+  useEffect(() => {
+    editor.storage.blockMenu.onConvert = convert;
+  });
   const openRows = useTargetRows(editor, isOpen, close);
 
   const row = (isDragging ? targetRows(editor.state) : openRows)?.[0] ?? hovered;
@@ -113,7 +118,7 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
           aria-label="블록 메뉴"
           aria-haspopup="menu"
           aria-expanded={isOpen}
-          title={`블록 메뉴 (${IS_APPLE ? "⌘/" : "Ctrl+/"})`}
+          title={`블록 메뉴 (${shortcutLabel("blockMenu")})`}
           // The editor keeps the keyboard and what is picked in it. Letters being composed are put in first.
           onMouseDown={(event) => {
             event.preventDefault();
@@ -225,11 +230,13 @@ function Items({
                 <DropdownMenuRadioItem
                   key={option}
                   value={option}
+                  aria-keyshortcuts={ariaShortcut(option)}
                   onClick={() => option !== kind && onConvert(rows, option)}
                   {...(tasksLost(rows, option).length > 0 && loseLock)}
                 >
                   <Icon name={KIND_LOOK[option].icon} className="text-muted" />
                   {KIND_NAME[option]}
+                  <ShortcutHint id={option} />
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
@@ -257,15 +264,23 @@ function Items({
         {tasks.length > 0 && <Hint>새 태스크로</Hint>}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuItem disabled={!canMove("up")} onClick={() => moveBlocks(editor, rows, "up")}>
+      <DropdownMenuItem
+        aria-keyshortcuts={ariaShortcut("moveUp")}
+        disabled={!canMove("up")}
+        onClick={() => moveBlocks(editor, rows, "up")}
+      >
         <Icon name="arrowUp" className="text-muted" />
         위로 옮기기
-        <Shortcut apple="⌥⇧↑" other="Alt+Shift+↑" />
+        <ShortcutHint id="moveUp" />
       </DropdownMenuItem>
-      <DropdownMenuItem disabled={!canMove("down")} onClick={() => moveBlocks(editor, rows, "down")}>
+      <DropdownMenuItem
+        aria-keyshortcuts={ariaShortcut("moveDown")}
+        disabled={!canMove("down")}
+        onClick={() => moveBlocks(editor, rows, "down")}
+      >
         <Icon name="arrowDown" className="text-muted" />
         아래로 옮기기
-        <Shortcut apple="⌥⇧↓" other="Alt+Shift+↓" />
+        <ShortcutHint id="moveDown" />
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem disabled={!canEdit} onClick={() => deleteBlocks(editor, rows)} className="text-danger">
@@ -278,10 +293,6 @@ function Items({
 }
 
 const Hint = ({ children }: { children: string }) => <span className="ml-auto text-[12px] text-subtle">{children}</span>;
-
-const Shortcut = ({ apple, other }: { apple: string; other: string }) => (
-  <kbd className="ml-auto pointer-coarse:hidden font-mono text-[11px] text-subtle">{IS_APPLE ? apple : other}</kbd>
-);
 
 /** The blocks a handle is for: all that are picked when its own is one of them. */
 function rowsFor(editor: Editor, row: Row): Row[] {
@@ -310,7 +321,7 @@ async function pasteBelow(editor: Editor, rows: readonly Row[]): Promise<Notice 
   return null;
 }
 
-const PASTE_KEYS = IS_APPLE ? "⌘V" : "Ctrl+V";
+const PASTE_KEYS = keysLabel("Mod-v");
 const NOTICES: Record<Notice, { title: string; text: string }> = {
   copy: {
     title: "복사하지 못했습니다",
