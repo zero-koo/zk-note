@@ -29,6 +29,8 @@ export interface DeviceCache {
   /** Every value whose key starts with one of `starts`, the last put first. */
   all(...starts: string[]): Value[];
   put(key: string, value: Value): void;
+  /** Puts what this device expects the server to say. Any answer is newer. */
+  expect(key: string, value: Value): void;
   /** Counts as seen, so it outlives what was not. */
   touch(key: string): void;
   remove(key: string): void;
@@ -109,6 +111,13 @@ export function createDeviceCache(
     if (kept.length + gone.length > 0) storage.write(kept, gone).catch(logFailure);
   }
 
+  const set = (key: string, value: Value, usedAt: number, receivedAt: number) => {
+    entries.set(key, { value, json: null, bytes: entries.get(key)?.bytes ?? 0, usedAt, receivedAt, seen: true });
+    removed.delete(key);
+    changed.add(key);
+    schedule();
+  };
+
   const ready = storage.open(owner).then((rows) => {
     for (const { key, json, bytes, usedAt, receivedAt = usedAt } of rows) {
       // What arrived while opening is newer.
@@ -139,10 +148,10 @@ export function createDeviceCache(
       const entry = entries.get(key);
       if (entry?.seen && entry.value === value) return;
       const at = nextUse();
-      entries.set(key, { value, json: null, bytes: entry?.bytes ?? 0, usedAt: at, receivedAt: at, seen: true });
-      removed.delete(key);
-      changed.add(key);
-      schedule();
+      set(key, value, at, at);
+    },
+    expect(key, value) {
+      if (!isClosed && !entries.has(key)) set(key, value, nextUse(), 0);
     },
     touch(key) {
       const entry = entries.get(key);

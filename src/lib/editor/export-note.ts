@@ -79,7 +79,7 @@ export function deviceSource(kept: KeptResults, outbox: Pick<Outbox, "body" | "u
     if (value === undefined) throw new Error(`This device has not kept the ${what}.`);
     return value;
   };
-  // As the 노트's own screen has it first.
+  // As the 노트's own screen has them first, so that the file says what the screen does.
   const taskAnswers = (taskIds: string[]) => [kept.get(api.tasks.lookup, { taskIds }) ?? [], ...kept.all(api.tasks.lookup)];
   return {
     async note(noteId) {

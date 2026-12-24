@@ -17,7 +17,7 @@ const month = cacheKey(api.calendar.range, { from: "2026-12-01", to: "2026-12-31
 function keeping(...rows: [key: string, value: Value][]) {
   const device = createDeviceCache("alice", memoryCacheStorage());
   for (const [key, value] of rows) device.put(key, value);
-  return (key: string) => withNewestTitles(device, key, device.get(key)!);
+  return (key: string) => withNewestTitles(device, JSON.parse(key)[0], device.get(key)!);
 }
 
 describe("a kept answer", () => {

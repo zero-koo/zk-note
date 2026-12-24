@@ -4,25 +4,34 @@
  * them, whichever screen it is on (ADR-0026).
  */
 
+import { getFunctionName } from "convex/server";
 import type { Value } from "convex/values";
+import { api } from "../../convex/_generated/api";
 import type { DeviceCache } from "./device-cache";
 
-/** How the keys of the answers with 태스크 in them start. `overlay.ts` lays edits over the same ones. */
-const OF_TASKS = ['["tasks:', '["projects:get",', '["calendar:range",'];
+/** Not `search.palette`: only its blank search is kept, which finds no 태스크. */
+const OF_TASKS = [
+  api.tasks.list,
+  api.tasks.lookup,
+  api.tasks.get,
+  api.tasks.forNote,
+  api.tasks.trashed,
+  api.projects.get,
+  api.calendar.range,
+].map((query) => getFunctionName(query));
+const KEY_STARTS = OF_TASKS.map((name) => `["${name}",`);
 
-/**
- * `value` is what is kept by `key`, or a list of what is kept by the keys that
- * start so. The same object where every title is the newest already.
- */
-export function withNewestTitles<T extends Value>(device: DeviceCache, key: string, value: T): T {
-  if (!OF_TASKS.some((start) => key.startsWith(start))) return value;
+/** `value` is an answer to `queryName`, or a list of them. The same object where every title is the newest already. */
+export function withNewestTitles<T extends Value>(device: DeviceCache, queryName: string, value: T): T {
+  if (!OF_TASKS.includes(queryName)) return value;
   const titles = new Map<string, string>();
-  const newest = (id: string, title: string) => {
-    if (!titles.has(id)) titles.set(id, title);
-    return titles.get(id)!;
-  };
-  for (const answer of device.all(...OF_TASKS)) retitled(answer, newest);
-  return retitled(value, newest) as T;
+  for (const answer of device.all(...KEY_STARTS)) {
+    retitled(answer, (id, title) => {
+      if (!titles.has(id)) titles.set(id, title);
+      return title;
+    });
+  }
+  return retitled(value, (id, title) => titles.get(id) ?? title) as T;
 }
 
 function retitled(value: Value, titleOf: (id: string, title: string) => string): Value {

@@ -245,9 +245,10 @@ export function useQueryResult<Q extends Query>(
   useEffect(() => {
     if (isFromDevice) caches!.device!.touch(key!);
   }, [caches, key, isFromDevice]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(query): `kept` is an answer to it.
   const titled = useMemo(
-    () => (kept === undefined ? undefined : withNewestTitles(caches!.device!, key!, kept)),
-    [caches, key, kept],
+    () => (kept === undefined ? undefined : withNewestTitles(caches!.device!, getFunctionName(query), kept)),
+    [caches, kept],
   );
   const value = live === undefined ? titled : live;
   const givenKey = given === null ? null : cacheKey(query, given);
@@ -293,10 +294,7 @@ export function useWarmed(queries: readonly [query: Query, args: Query["_args"]]
 /** Has this device keep `value` as what the server says to `query`, until it says so itself. */
 export function useKeep(): <Q extends Query>(query: Q, args: Q["_args"], value: FunctionReturnType<Q>) => void {
   const device = useContext(QueryCacheContext)?.device;
-  return (query, args, value) => {
-    const key = cacheKey(query, args);
-    if (device?.get(key) === undefined) device?.put(key, value);
-  };
+  return (query, args, value) => device?.expect(cacheKey(query, args), value);
 }
 
 /** Has what this device keeps of the results leave room for `bytes` of something else. */
@@ -319,15 +317,15 @@ export function useKept(): KeptResults {
     () => ({
       get<Q extends Query>(query: Q, args: Q["_args"]) {
         const held = askable(args, overlay.names);
-        const key = held === null ? "" : cacheKey(query, held);
-        const value = device?.get(key);
-        const titled = value === undefined ? undefined : withNewestTitles(device!, key, value);
-        return overlay.shown(getFunctionName(query), titled as FunctionReturnType<Q> | undefined, args, held === null);
+        const name = getFunctionName(query);
+        const value = held === null ? undefined : device?.get(cacheKey(query, held));
+        const titled = value === undefined ? undefined : withNewestTitles(device!, name, value);
+        return overlay.shown(name, titled as FunctionReturnType<Q> | undefined, args, held === null);
       },
       all<Q extends Query>(query: Q) {
         const name = getFunctionName(query);
         const made = overlay.shown<FunctionReturnType<Q> | undefined>(name, undefined, {}, true);
-        const answers = device ? withNewestTitles(device, cacheKeyStart(query), device.all(cacheKeyStart(query))) : [];
+        const answers = device ? withNewestTitles(device, name, device.all(cacheKeyStart(query))) : [];
         const known = (answers as FunctionReturnType<Q>[]).map((value) => overlay.shown(name, value, {}, false));
         return made === undefined ? known : [made, ...known];
       },

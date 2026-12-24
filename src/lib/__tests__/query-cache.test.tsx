@@ -8,6 +8,7 @@ import { render, cleanup } from "@testing-library/react";
 import { ConvexProvider, useQuery as useConvexQuery, type ConvexReactClient } from "convex/react";
 import { makeFunctionReference } from "convex/server";
 import { memoryCacheStorage } from "~/test-cache-storage";
+import { api } from "../../../convex/_generated/api";
 import { ConnectionProvider } from "../connection";
 import { createDeviceCache } from "../device-cache";
 import {
@@ -16,10 +17,12 @@ import {
   OverlayContext,
   QueryCacheProvider,
   QUERY_CACHE_IDLE_MS,
+  useKept,
   useQuery,
   useQueryResult,
   useSearchQuery,
   useUncachedQuery,
+  type KeptResults,
   type Overlay,
 } from "../query-cache";
 
@@ -343,6 +346,27 @@ describe("what the device keeps", () => {
     expect(seen.at(-1)).toEqual({ value: null, served: null, isFromDevice: false, isAwaited: false });
     expect(asked).toEqual([{ noteId: "a" }]);
   });
+});
+
+it("what is kept, asked for rather than shown, has the newest titles too", () => {
+  const device = createDeviceCache("alice", memoryCacheStorage());
+  const found = (title: string) => [{ taskId: "t1", task: { _id: "t1", title } }];
+  device.put(cacheKey(api.tasks.lookup, { taskIds: ["t1"] }), found("옛 제목"));
+  device.put(cacheKey(api.tasks.list, {}), [{ _id: "t1", title: "새 제목" }]);
+  let kept!: KeptResults;
+  function Reader() {
+    kept = useKept();
+    return null;
+  }
+  render(
+    <ConvexProvider client={{} as ConvexReactClient}>
+      <QueryCacheProvider device={device}>
+        <Reader />
+      </QueryCacheProvider>
+    </ConvexProvider>,
+  );
+  expect(kept.get(api.tasks.lookup, { taskIds: ["t1"] })).toEqual(found("새 제목"));
+  expect(kept.all(api.tasks.lookup)).toEqual([found("새 제목")]);
 });
 
 describe("a query about what the server has not made yet", () => {
