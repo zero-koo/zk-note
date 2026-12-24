@@ -241,6 +241,7 @@ function LoadedNoteEditor({
         },
         onLeft: (left) => leftFiles.leave(note._id, left),
         onUploadError: (attaching, error) => {
+          if (outbox.isGivenUp(note._id)) return attaching.end("done");
           // The editor outlives this screen by a moment. What it says then nobody sees.
           if (!isOpen.current) return leftFiles.leave(note._id, { attaching, place: { index: 0, isEmptyLine: false } });
           setNotAttached((others) => [...others, attachFailure(attaching.file, error)]);

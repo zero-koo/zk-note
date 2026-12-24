@@ -9,13 +9,14 @@ export const mimeTypeOf = (file: Blob): string => file.type || "application/octe
 /** The file did not get through. Nothing says it will not the next time. */
 export class UnreachedError extends Error {}
 
-/** Sends `file` to `url`, one `attachments.generateUploadUrl` gave. */
-export async function uploadFile(url: string, file: Blob): Promise<Id<"_storage">> {
+/** Sends `file` to `url`, one `attachments.generateUploadUrl` gave, until `stop` is aborted. */
+export async function uploadFile(url: string, file: Blob, stop = new AbortController()): Promise<Id<"_storage">> {
+  setTimeout(() => stop.abort(), UPLOAD_MS);
   const sent = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": mimeTypeOf(file) },
     body: file,
-    signal: AbortSignal.timeout(UPLOAD_MS),
+    signal: stop.signal,
   }).catch((cause: unknown) => {
     throw new UnreachedError("upload", { cause });
   });

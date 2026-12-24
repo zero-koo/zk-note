@@ -38,10 +38,14 @@ export function useAttach(noteId: Id<"notes">): (file: File) => AttachingFile {
         if (!isServerThere.current) throw new NotAttachedError("notKept");
       }
     } else if (!isServerThere.current) throw new NotAttachedError("tooLarge");
-    const storageId = await uploadFile(await generateUploadUrl(), file);
+    // One made just now is a moment ahead of the server, which may never make it.
+    const named = whenNamed(outbox, noteId);
+    const stop = new AbortController();
+    named.catch(() => stop.abort());
+    const upload = async () => await uploadFile(await generateUploadUrl(), file, stop);
+    const [realId, storageId] = await Promise.all([named, upload()]);
     const about = { fileName: file.name, mimeType: mimeTypeOf(file), size: file.size, imageSize };
-    // One made just now is a moment ahead of the server.
-    return await createAttachment({ noteId: await whenNamed(outbox, noteId), storageId, ...about });
+    return await createAttachment({ noteId: realId, storageId, ...about });
   };
   const latest = useRef(attach);
   latest.current = attach;

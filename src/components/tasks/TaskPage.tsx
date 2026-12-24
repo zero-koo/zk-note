@@ -825,15 +825,9 @@ function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean
   const lock = useEditLock(isFromDevice);
   const addComment = useMutation(api.taskEvents.addComment);
   const removeComment = useMutation(api.taskEvents.removeComment);
-  const { text: body, write: setBody, sent } = useUnsentText("comment", taskId);
+  const { text: body, write: setBody, send, isSending } = useUnsentText("comment", taskId);
   const now = Date.now();
-  const submit = () => {
-    const text = body.trim();
-    if (text === "") return;
-    void addComment({ taskId, body: text })
-      .then(() => sent(body))
-      .catch(() => {});
-  };
+  const submit = () => send((body) => addComment({ taskId, body }));
 
   // Whole, the form under the events too: they would push it down as they come.
   if (!isOffline && (!isPlaced || events === undefined)) return <Loading>{isPlaced && <TimelineShape />}</Loading>;
@@ -917,7 +911,7 @@ function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean
           <kbd className="font-sans text-[11px] text-subtle">{shortcutLabel("comment")}</kbd>
           <button
             type="submit"
-            disabled={body.trim() === "" || lock.disabled}
+            disabled={body.trim() === "" || isSending || lock.disabled}
             className={`h-[28px] pointer-coarse:h-[44px] rounded-md border border-border-strong px-[10px] text-[13px] font-semibold hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
           >
             댓글 달기

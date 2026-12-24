@@ -24,10 +24,11 @@ interface Failure {
 }
 
 export function PutLeftFilesIn(): ReactElement {
-  const { leftFiles } = useDrafts();
+  const { outbox, leftFiles } = useDrafts();
   const files = useSyncExternalStore(leftFiles.subscribe, leftFiles.unattended, leftFiles.unattended);
   const [failures, setFailures] = useState<Failure[]>([]);
   const fail = (file: WaitingFile, error: unknown) => {
+    if (outbox.isGivenUp(file.noteId)) return leftFiles.drop(file);
     setFailures((prev) => [...prev, { noteId: file.noteId, text: attachFailure(file.attaching.file, error) }]);
     leftFiles.giveUp(file);
   };

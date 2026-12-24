@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { readText, sentText, unsentKey, watchText, writeText } from "~/lib/unsent-text";
+import { isSending, readText, sendOnce, sentText, unsentKey, watchText, writeText } from "~/lib/unsent-text";
 import { useDrafts } from "./DraftsProvider";
 import { useNewIds } from "./new-ids";
 
@@ -12,6 +12,10 @@ export interface UnsentText {
   write: (text: string) => void;
   /** `text` was sent, whether or not the field is still on the page. */
   sent: (text: string) => void;
+  /** Has `post` send the text, which is `sent` once it answers, unless it is on its way already. */
+  send: (post: (text: string) => Promise<unknown>) => void;
+  /** Whether the text is on its way, sent before the field was left or since. */
+  isSending: boolean;
 }
 
 /**
@@ -30,8 +34,11 @@ export function useUnsentText(field: UnsentField, of?: string): UnsentText {
   const oldKey = keyFor(keyOf(of ?? ""));
   const texts = useMemo(() => {
     const keys = [...new Set([key, oldKey])];
+    const read = () => keys.map(readText).find((text) => text !== "") ?? "";
+    const sent = (text: string) => keys.forEach((each) => sentText(each, text));
     return {
-      read: () => keys.map(readText).find((text) => text !== "") ?? "",
+      read,
+      sent,
       watch: (watcher: () => void) => {
         const stops = keys.map((each) => watchText(each, watcher));
         return () => stops.forEach((stop) => stop());
@@ -40,9 +47,14 @@ export function useUnsentText(field: UnsentField, of?: string): UnsentText {
         if (oldKey !== key) writeText(oldKey, "");
         writeText(key, text);
       },
-      sent: (text: string) => keys.forEach((each) => sentText(each, text)),
+      isSending: () => isSending(key, read()),
+      send: (post: (text: string) => Promise<unknown>) => {
+        const text = read();
+        void sendOnce(key, text, (trimmed) => post(trimmed).then(() => sent(text))).catch(() => {});
+      },
     };
   }, [key, oldKey]);
   const text = useSyncExternalStore(texts.watch, texts.read, texts.read);
-  return { text, write: texts.write, sent: texts.sent };
+  const isOnItsWay = useSyncExternalStore(texts.watch, texts.isSending, texts.isSending);
+  return { text, write: texts.write, sent: texts.sent, send: texts.send, isSending: isOnItsWay };
 }
