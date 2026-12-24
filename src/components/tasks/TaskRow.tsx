@@ -11,6 +11,7 @@ import { isClosed } from "../../../convex/taskStatus";
 import { useConnection, useOutboxLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { isLocalId } from "~/lib/drafts/names";
+import { useDrafts } from "../drafts/DraftsProvider";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { SaidAs } from "../layout/SaidAs";
@@ -112,6 +113,7 @@ export function TaskRow({
 }): ReactElement {
   const taskEdits = useTaskEdits();
   const { trash } = useTaskTrash();
+  const { outbox } = useDrafts();
   const navigate = useNavigate();
   const convex = useConvex();
   const { isReachable } = useConnection();
@@ -129,10 +131,14 @@ export function TaskRow({
   // anyway. One that 노트 show is asked about, since those checkboxes change.
   const askToTrash = async () => {
     const count = async () => await convex.query(api.tasks.references, { taskId: task._id });
-    // Only the server knows of them all.
-    const notes = isReachable && !isLocalId(task._id) ? await count().catch(() => null) : null;
-    if (notes === null ? task.linkedNoteId : notes > 0) setConfirming({ notes });
-    else trash(task);
+    // Read before the server is asked: it may take them in meanwhile.
+    const unsaved = outbox.notesShowing(task._id);
+    // Only the server knows of the rest.
+    const saved = isReachable && !isLocalId(task._id) ? await count().catch(() => null) : null;
+    if (saved === null ? task.linkedNoteId || unsaved > 0 : saved + unsaved > 0) {
+      // Some may be in both counts.
+      setConfirming({ notes: saved === null || (saved > 0 && unsaved > 0) ? null : saved + unsaved });
+    } else trash(task);
   };
 
   const menu = (
