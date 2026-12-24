@@ -8,8 +8,10 @@
  * come back may not be there for the first try. `SessionClient` listens to it
  * too, and then asks for a token without waiting.
  *
- * Android cuts off the network of an app that is not on the screen, so there
- * the client's tries are held until it is. That includes a tab behind another
+ * Android cuts off the network of an app that is not on the screen. A try made
+ * there does not fail but hangs, and Chrome lets no other to the same server
+ * begin before it ends, which took 16 to 19 seconds after coming back. So the
+ * client's tries are held until the app is on the screen. That includes a tab behind another
  * one, which the page cannot tell apart. Elsewhere a hidden app can still
  * connect, and does.
  *
@@ -58,7 +60,7 @@ export function createWebSocketForScreen(): typeof WebSocket {
   });
 }
 
-/** A try still on its way when the network is cut off would hang, and the client starts no other until it ends. */
+/** The try on its way as the network is cut off would hang too. */
 function giveUpWhenHidden(socket: WebSocket): void {
   const giveUp = () => {
     if (socket.readyState === WebSocket.CONNECTING) socket.close();
