@@ -37,6 +37,7 @@ import {
   type BlockRange,
   type Row,
 } from "./blocks";
+import { COMPOSED_MS, isComposing, newPresses } from "../keyboard";
 import { isPressed, keymapFor } from "../shortcuts";
 import { BLOCK_KINDS, type BlockKind } from "./kinds";
 import { SLASH_MENU_KEY, isTaskTitle } from "./slash-menu";
@@ -82,10 +83,7 @@ class TrashStep extends Step {
   }
 }
 
-/** ProseMirror takes in what was composed up to 20ms after it ends. */
-const COMPOSED_MS = 50;
-
-/** Runs an edit once the syllable being composed, if there is one, is in the document. */
+/** Runs an edit once the syllable being composed, if there is one, is in the document: up to 20ms after it ends. */
 export function whenComposed(editor: Editor, isComposed: boolean, edit: () => void): void {
   if (!isComposed) return edit();
   if (editor.view.composing) {
@@ -108,7 +106,7 @@ function toggleKind(editor: Editor, kind: BlockKind): void {
   if (slash?.active) editor.commands.deleteRange(slash.range);
   const { state } = editor;
   const picked = pickedRows(state);
-  if (picked.every(isTable)) return CELL_EDITS[kind]?.(editor);
+  if (picked.every(isTable)) return toggleInCell(editor, kind);
   const rows = picked.length > 1 && isTrailingLine(state.doc, picked[picked.length - 1]) ? picked.slice(0, -1) : picked;
   if (rows.length === 0) return;
   const { kind: now, kinds } = actionsFor(state, rows);
@@ -118,31 +116,53 @@ function toggleKind(editor: Editor, kind: BlockKind): void {
 
 const isTable = ({ node }: Row): boolean => node.type.name === "table";
 
-/**
- * In a table's cell, which has no 전환: the kinds the slash menu names a key
- * for there. The keys of the others are left to the editor. A checkbox with a
- * 태스크 stays one, or the 태스크 would be left behind.
- */
-const CELL_EDITS: Partial<Record<BlockKind, (editor: Editor) => void>> = {
-  task: (editor) => {
-    const { $from } = editor.state.selection;
-    if (!isTaskTitle($from) || $from.node(-1).attrs.taskId === null) editor.commands.toggleTaskList();
+type Commands = Editor["commands"];
+/** In a table's cell, which has no 전환, the editor's own commands turn a line into a kind. */
+const CELL_EDITS: Record<BlockKind, (commands: Commands, state: EditorState) => boolean> = {
+  paragraph: (commands) => commands.setParagraph(),
+  heading1: (commands) => commands.toggleHeading({ level: 1 }),
+  heading2: (commands) => commands.toggleHeading({ level: 2 }),
+  heading3: (commands) => commands.toggleHeading({ level: 3 }),
+  bulletList: (commands) => commands.toggleBulletList(),
+  orderedList: (commands) => commands.toggleOrderedList(),
+  task: (commands) => commands.toggleTaskList(),
+  plainCheckbox: (commands, { selection: { $from } }) => {
+    if (isTaskTitle($from)) return false;
+    if (isPlainCheckbox($from.node(-1))) return commands.liftListItem("listItem");
+    // Says no of a line that is one already.
+    commands.setParagraph();
+    return commands.command(({ tr }) => makePlainCheckbox(tr));
   },
-  plainCheckbox: (editor) => {
-    const { $from } = editor.state.selection;
-    if (isTaskTitle($from)) return;
-    if (isPlainCheckbox($from.node(-1))) editor.commands.liftListItem("listItem");
-    else
-      editor
-        .chain()
-        .setParagraph()
-        .command(({ tr }) => makePlainCheckbox(tr))
-        .run();
-  },
-  codeBlock: (editor) => {
-    if (!isTaskTitle(editor.state.selection.$from)) editor.commands.toggleCodeBlock();
-  },
+  blockquote: (commands) => commands.toggleBlockquote(),
+  codeBlock: (commands, { selection: { $from } }) => !isTaskTitle($from) && commands.toggleCodeBlock(),
 };
+
+/** Not when a 태스크 would be left behind, or lose its title. */
+function toggleInCell(editor: Editor, kind: BlockKind): void {
+  const { state } = editor;
+  editor.commands.command(({ commands, tr }) => {
+    const isDone = CELL_EDITS[kind](commands, state);
+    if (!hasSameTasks(state.doc, tr.doc)) tr.setMeta("preventDispatch", true);
+    return isDone;
+  });
+}
+
+function hasSameTasks(before: ProseMirrorNode, after: ProseMirrorNode): boolean {
+  const [had, has] = [before, after].map(tasksIn);
+  return (
+    had.length === has.length &&
+    had.every(({ attrs, firstChild }, i) => attrs.taskId === has[i].attrs.taskId && firstChild!.eq(has[i].firstChild!))
+  );
+}
+
+/** The checkboxes in the document that have a 태스크. */
+function tasksIn(doc: ProseMirrorNode): ProseMirrorNode[] {
+  const found: ProseMirrorNode[] = [];
+  doc.descendants((node) => {
+    if (isTask(node) && node.attrs.taskId !== null) found.push(node);
+  });
+  return found;
+}
 
 const targetKey = new PluginKey<BlockRange | null>("blockTarget");
 
@@ -179,8 +199,7 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
 
   addProseMirrorPlugins() {
     const { editor } = this;
-    /** When a key was last pressed in the middle of a syllable. */
-    let composedAt = Number.NEGATIVE_INFINITY;
+    const isNewPress = newPresses();
     return [
       new Plugin<BlockRange | null>({
         key: targetKey,
@@ -198,12 +217,9 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
             keydown: (view, event) => {
               const kind = BLOCK_KINDS.find((kind) => isPressed(event, kind));
               if (!kind) return false;
-              if (!CELL_EDITS[kind] && pickedRows(view.state).every(isTable)) return false;
               event.preventDefault();
-              // Chrome on macOS sends the press that ends a syllable a second time, as a plain one.
-              if (event.repeat || event.timeStamp - composedAt < COMPOSED_MS) return true;
-              const isComposed = event.isComposing || event.keyCode === 229 || view.composing;
-              if (isComposed) composedAt = event.timeStamp;
+              const isComposed = isComposing(event) || view.composing;
+              if (!isNewPress(event, isComposed)) return true;
               whenComposed(editor, isComposed, () => toggleKind(editor, kind));
               return true;
             },
