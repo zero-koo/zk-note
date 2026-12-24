@@ -13,7 +13,6 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
-import React from "react";
 
 describe("ConvexClientProvider", () => {
   beforeEach(() => {

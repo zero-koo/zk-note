@@ -8,7 +8,6 @@
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent, act } from "@testing-library/react";
-import React from "react";
 import { OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "~/lib/platform";
 import { SignInScreen } from "../SignInScreen";
 

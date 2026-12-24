@@ -38,6 +38,9 @@ jobs:
       - name: 포맷 검사
         run: pnpm format:check
 
+      - name: 린트
+        run: pnpm lint
+
       - name: 타입 검사
         run: pnpm typecheck
 

@@ -9,7 +9,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { findOwned, getOwned, ownerMutation, ownerQuery, type Actor, type Reader } from "./owner";
 import { LIST_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
 import { isClosed, OPEN_STATUSES } from "./taskStatus";
-import { liveChildren, takeNumber, takeOpen, trashTask } from "./tasks";
+import { takeNumber, takeOpen, trashTask } from "./tasks";
 
 /** The 소유자's 프로젝트, by name, 보관 ones among them. */
 export const list = ownerQuery({
