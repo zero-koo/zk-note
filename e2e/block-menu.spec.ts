@@ -299,6 +299,7 @@ test("태스크가 만들어지기 전에 연 메뉴는 만들어져도 줄이 �
   await expect(item(page, "전환")).toBeVisible();
   const place = await item(page, "전환").boundingBox();
   await expect(body(page).locator("li[data-checked]")).not.toHaveAttribute("data-task-id");
+  await expect(item(page, "태스크 열기")).toBeDisabled();
   await item(page, "전환").click();
 
   await page.clock.resume();
