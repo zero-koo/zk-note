@@ -248,10 +248,10 @@ describe("deleting a 프로젝트 that cannot go or takes more along", () => {
 describe("<ProjectPage />", () => {
   it("says when it does not show every 태스크", () => {
     const { rerender } = render(<ProjectPage projectId="p1" />);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/일부가 보이지 않을 수 있습니다/)).toBeNull();
     page = { ...page!, cut: true };
     rerender(<ProjectPage projectId="p1" />);
-    expect(screen.getByRole("status").textContent).toContain("일부가 보이지 않을 수 있습니다");
+    expect(screen.getByText(/일부가 보이지 않을 수 있습니다/)).toBeTruthy();
   });
 
   const titles = (list: string) =>

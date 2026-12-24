@@ -5,7 +5,7 @@ import { untilKept } from "./device-cache";
 import { expect, test as base } from "./fixtures";
 import { Host, untilInstalled } from "./host";
 import { expectNoFaults } from "./layout";
-import { ask, body, noteId, openNewNote, saveElsewhere, untilWritable } from "./notes";
+import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
 import { loginButton, logOut, signIn } from "./sign-in";
 
 const test = base.extend<{ host: Host }>({
@@ -330,6 +330,7 @@ test("글자 크기와 줄 간격은 노트 본문에만 적용되고, 체크박
 
   for (const [size, px] of [
     ["보통", 15],
+    ["크게", 17],
     ["아주 크게", 19],
   ] as const) {
     for (const [spacing, times] of [
@@ -357,10 +358,24 @@ test("글자 크기와 줄 간격은 노트 본문에만 적용되고, 체크박
 test.describe("손가락으로 누르는 화면에서", () => {
   test.use({ hasTouch: true, isMobile: true });
 
-  test("설정이 화면 안에 있고, 줄 간격을 좁게 해도 체크박스 줄은 44px 씩 떨어져 있다", async ({ page, user }) => {
+  test("설정이 화면 안에 있고, 체크박스 줄은 34px 안팎이며 줄 간격을 따른다", async ({ page, user }) => {
     await signIn(page, user);
     await openNewNote(page);
     const note = page.url();
+    await body(page).click();
+    await page.keyboard.type("[ ] 하나\n둘\n\n( ) 셋\n넷");
+    await expect(body(page).locator("li input")).toHaveCount(4);
+    /** From one line to the next, of 태스크 and of 체크박스. */
+    const apart = () =>
+      body(page)
+        .locator("li input")
+        .evaluateAll((all) => {
+          const tops = all.map((box) => box.getBoundingClientRect().top);
+          return [tops[1] - tops[0], tops[3] - tops[2]];
+        });
+    for (const px of await apart()) expect(Math.abs(px - 34)).toBeLessThan(1);
+    await expect(page.getByRole("banner").getByRole("status")).toHaveText("저장됨");
+
     await openFonts(page);
     await page.getByRole("button", { name: /^코드 글꼴/ }).click();
     await page.getByRole("group", { name: "줄 간격" }).getByRole("button", { name: "좁게" }).click();
@@ -368,14 +383,8 @@ test.describe("손가락으로 누르는 화면에서", () => {
     await expectNoFaults(page, "펼친 설정");
 
     await page.goto(note);
-    await untilWritable(page);
-    await body(page).click();
-    await page.keyboard.type("[ ] 하나\n둘\n\n( ) 셋\n넷");
-    const boxes = body(page).locator("li input");
-    await expect(boxes).toHaveCount(4);
-    const tops = await boxes.evaluateAll((all) => all.map((box) => box.getBoundingClientRect().top));
-    expect(tops[1] - tops[0]).toBeGreaterThanOrEqual(44);
-    expect(tops[3] - tops[2]).toBeGreaterThanOrEqual(44);
+    await expect(body(page).locator("li input")).toHaveCount(4);
+    for (const px of await apart()) expect(Math.abs(px - 31)).toBeLessThan(1);
   });
 });
 

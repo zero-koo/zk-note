@@ -51,20 +51,13 @@ import {
   DropdownMenuSubTrigger,
 } from "../ui/dropdown-menu";
 import { KIND_LOOK } from "./block-kinds";
-import { useConvert, useLoseLock } from "./use-convert";
+import { useConvert, useLoseLock, type EditorSubject } from "./use-convert";
 
-export function BlockHandle({
-  editor,
-  detailOf,
-}: {
-  editor: Editor;
-  /** The 태스크 whose 상세 the editor holds, if not a 노트. */
-  detailOf?: Id<"tasks">;
-}): ReactElement {
+export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSubject }): ReactElement {
   const handle = useRef<HTMLButtonElement>(null);
   const isTouch = useMediaQuery("(pointer: coarse)");
   const [isOpen, setIsOpen] = useState(false);
-  const { convert, dialog } = useConvert(editor, detailOf);
+  const { convert, dialog } = useConvert(editor, shows);
   const [notice, setNotice] = useState<Notice | null>(null);
   const hovered = useHoveredRow(editor, !isTouch && !isOpen);
 

@@ -40,7 +40,7 @@ import type {
   TrashResult,
 } from "../../../convex/appliedEdits";
 import type { ImageSize } from "../../../convex/imageSize";
-import { BODY_MAX_BYTES, docBytes } from "../../../convex/noteDoc";
+import { BODY_MAX_BYTES, docBytes, docTaskIds, parseDoc } from "../../../convex/noteDoc";
 import { isNoChange, type TaskChange } from "../../../convex/taskChange";
 import {
   baseAt,
@@ -175,6 +175,8 @@ export interface Outbox {
   status(noteId: Id<"notes">): SaveStatus;
   /** The newest body not yet answered for. The same object until it changes. */
   body(noteId: Id<"notes">): BodyEdit | undefined;
+  /** The 노트 that show the 태스크 in a body of this tab not yet answered for, which the server may not know of. */
+  notesShowing(taskId: Id<"tasks">): Id<"notes">[];
   /** Whether a body of the 노트 may still turn out to be saved or copied. */
   isBodyOnItsWay(noteId: Id<"notes">): boolean;
   /** The newest detail not yet answered for, by 태스크. The same map until one changes. */
@@ -912,6 +914,14 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       return own.some((entry) => sending.has(entry)) ? "saving" : "pending";
     },
     body: (noteId) => last(`body ${idOf(noteId)}`)?.edit as BodyEdit | undefined,
+    notesShowing(shownId) {
+      const taskId = idOf(shownId);
+      const newest = new Map<Id<"notes">, string>();
+      for (const { edit } of entries) if (edit.kind === "body") newest.set(edit.noteId, edit.doc);
+      const isShowing = (noteId: Id<"notes">, doc: string) =>
+        unsent.trashes.get(noteId)?.to !== true && docTaskIds(parseDoc(doc)).includes(taskId);
+      return [...newest].flatMap(([noteId, doc]) => (isShowing(noteId, doc) ? [noteId] : []));
+    },
     isBodyOnItsWay: (noteId) =>
       entries.some(({ edit, trouble }) => edit.kind === "body" && edit.noteId === idOf(noteId) && trouble === null),
     details: () => details,

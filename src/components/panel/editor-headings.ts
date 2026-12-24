@@ -1,5 +1,5 @@
 /**
- * The open 노트's outline, read from the editor on the page: its h2 and h3,
+ * The open 노트's outline, read from the editor on the page: its headings,
  * outside any 태스크's line (a heading in a 태스크's detail is the
  * 태스크's, not the 노트's). Reading the page rather than the saved body
  * keeps the list, the scroll target and the current heading one source, and
@@ -9,7 +9,8 @@
 import { useEffect, useState } from "react";
 
 export interface Heading {
-  level: 2 | 3;
+  /** 1 for an h1, and so on. */
+  level: number;
   text: string;
 }
 
@@ -25,7 +26,9 @@ const READING_LINE_PX = 96;
 function headingElements(): HTMLElement[] {
   const body = document.querySelector(".note-body:not(.task-detail-body)");
   if (body === null) return [];
-  return [...body.querySelectorAll<HTMLElement>("h2, h3")].filter((h) => h.closest("li[data-task-id]") === null);
+  return [...body.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")].filter(
+    (h) => h.closest("li[data-task-id]") === null,
+  );
 }
 
 export function scrollToHeading(index: number): void {
@@ -41,7 +44,7 @@ function read(): Outline {
   });
   return {
     headings: elements.map((h) => ({
-      level: h.tagName === "H2" ? 2 : 3,
+      level: Number(h.tagName.slice(1)),
       text: h.textContent?.trim() ?? "",
     })),
     current,
