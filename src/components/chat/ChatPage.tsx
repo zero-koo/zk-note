@@ -211,8 +211,13 @@ function useFollowEnd(ref: RefObject<HTMLElement | null>, messages: ChatMessage[
   const lastShown = useRef<string>(undefined);
   useLayoutEffect(() => {
     const scroller = ref.current!;
+    let last = scroller.scrollTop;
     const onScroll = () => {
-      isAtEnd.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR_END;
+      const top = scroller.scrollTop;
+      if (scroller.scrollHeight - top - scroller.clientHeight < NEAR_END) isAtEnd.current = true;
+      // Far from the end without having gone up, it is the page that grew before this was told.
+      else if (top < last) isAtEnd.current = false;
+      last = top;
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
     // It is narrowed, a keyboard takes part of it, a font comes late.
