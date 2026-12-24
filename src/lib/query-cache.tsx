@@ -29,6 +29,7 @@ import { convexToJson } from "convex/values";
 import { useConnection } from "./connection";
 import type { DeviceCache } from "./device-cache";
 import { isLocalId, nameOf, withIds, type Names } from "./drafts/names";
+import { withNewestTitles } from "./newest-titles";
 
 export const QUERY_CACHE_IDLE_MS = 5 * 60 * 1000;
 // A 노트 holds about 7 queries and a 태스크 2, so this keeps ~28 노트 or ~100 태스크 (ADR-0025).
@@ -244,7 +245,11 @@ export function useQueryResult<Q extends Query>(
   useEffect(() => {
     if (isFromDevice) caches!.device!.touch(key!);
   }, [caches, key, isFromDevice]);
-  const value = live === undefined ? kept : live;
+  const titled = useMemo(
+    () => (kept === undefined ? undefined : withNewestTitles(caches!.device!, key!, kept)),
+    [caches, key, kept],
+  );
+  const value = live === undefined ? titled : live;
   const givenKey = given === null ? null : cacheKey(query, given);
   // biome-ignore lint/correctness/useExhaustiveDependencies(query): `givenKey` stands for it.
   // biome-ignore lint/correctness/useExhaustiveDependencies(given): `givenKey` stands for it, a fresh object each render.
@@ -314,15 +319,16 @@ export function useKept(): KeptResults {
     () => ({
       get<Q extends Query>(query: Q, args: Q["_args"]) {
         const held = askable(args, overlay.names);
-        const value = held === null ? undefined : device?.get(cacheKey(query, held));
-        return overlay.shown(getFunctionName(query), value as FunctionReturnType<Q> | undefined, args, held === null);
+        const key = held === null ? "" : cacheKey(query, held);
+        const value = device?.get(key);
+        const titled = value === undefined ? undefined : withNewestTitles(device!, key, value);
+        return overlay.shown(getFunctionName(query), titled as FunctionReturnType<Q> | undefined, args, held === null);
       },
       all<Q extends Query>(query: Q) {
         const name = getFunctionName(query);
         const made = overlay.shown<FunctionReturnType<Q> | undefined>(name, undefined, {}, true);
-        const known = ((device?.all(cacheKeyStart(query)) ?? []) as FunctionReturnType<Q>[]).map((value) =>
-          overlay.shown(name, value, {}, false),
-        );
+        const answers = device ? withNewestTitles(device, cacheKeyStart(query), device.all(cacheKeyStart(query))) : [];
+        const known = (answers as FunctionReturnType<Q>[]).map((value) => overlay.shown(name, value, {}, false));
         return made === undefined ? known : [made, ...known];
       },
     }),

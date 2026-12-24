@@ -9,6 +9,8 @@ export interface CacheRow {
   bytes: number;
   /** When the 사용자 last had it on screen, or it last changed there. */
   usedAt: number;
+  /** When the server said it, which seeing it again does not change. Rows from before zk-note#134 have none. */
+  receivedAt?: number;
 }
 
 export interface CacheStorage {

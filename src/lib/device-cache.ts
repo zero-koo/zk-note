@@ -26,8 +26,8 @@ export interface DeviceCache {
   readonly ready: Promise<void>;
   /** The same object each time, until a new value is put. */
   get(key: string): Value | undefined;
-  /** Every value whose key starts with `start`, the last seen first. */
-  all(start: string): Value[];
+  /** Every value whose key starts with one of `starts`, the last put first. */
+  all(...starts: string[]): Value[];
   put(key: string, value: Value): void;
   /** Counts as seen, so it outlives what was not. */
   touch(key: string): void;
@@ -42,6 +42,7 @@ export interface DeviceCache {
 type Entry = ({ json: string; value?: Value } | { json: null; value: Value }) & {
   bytes: number;
   usedAt: number;
+  receivedAt: number;
   /** Whether `usedAt` is from this run. One write a run says so. */
   seen: boolean;
 };
@@ -92,7 +93,7 @@ export function createDeviceCache(
         total += bytes - entry.bytes;
         Object.assign(entry, { json, bytes });
       }
-      written.push({ owner, key, json, bytes: entry.bytes, usedAt: entry.usedAt });
+      written.push({ owner, key, json, bytes: entry.bytes, usedAt: entry.usedAt, receivedAt: entry.receivedAt });
     }
     changed.clear();
     const room = maxBytes - others;
@@ -109,10 +110,10 @@ export function createDeviceCache(
   }
 
   const ready = storage.open(owner).then((rows) => {
-    for (const { key, json, bytes, usedAt } of rows) {
+    for (const { key, json, bytes, usedAt, receivedAt = usedAt } of rows) {
       // What arrived while opening is newer.
       if (entries.has(key) || removed.has(key)) continue;
-      entries.set(key, { json, bytes, usedAt, seen: false });
+      entries.set(key, { json, bytes, usedAt, receivedAt, seen: false });
       total += bytes;
       lastUse = Math.max(lastUse, usedAt);
     }
@@ -127,17 +128,18 @@ export function createDeviceCache(
       const entry = entries.get(key);
       return entry && valueOf(entry);
     },
-    all(start) {
+    all(...starts) {
       return [...entries]
-        .filter(([key]) => key.startsWith(start))
-        .sort(([, a], [, b]) => b.usedAt - a.usedAt)
+        .filter(([key]) => starts.some((start) => key.startsWith(start)))
+        .sort(([, a], [, b]) => b.receivedAt - a.receivedAt)
         .map(([, entry]) => valueOf(entry));
     },
     put(key, value) {
       if (isClosed) return;
       const entry = entries.get(key);
       if (entry?.seen && entry.value === value) return;
-      entries.set(key, { value, json: null, bytes: entry?.bytes ?? 0, usedAt: nextUse(), seen: true });
+      const at = nextUse();
+      entries.set(key, { value, json: null, bytes: entry?.bytes ?? 0, usedAt: at, receivedAt: at, seen: true });
       removed.delete(key);
       changed.add(key);
       schedule();
