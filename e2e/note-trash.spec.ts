@@ -84,6 +84,7 @@ test("쓰자마자 키보드로 보내도 글이 함께 가고, 그 자리에서
     await expect(tree(device).getByRole("link")).toHaveCount(0);
   }
   await page.getByRole("button", { name: "복원" }).click();
+  await expect(notice(page)).toHaveCount(0);
   await write(page, ", 다시");
   await saved(page);
   await expect(body(other)).toHaveText("처음, 방금, 다시");
