@@ -51,3 +51,15 @@ const WITHOUT_RIGHT_PANEL: readonly Screen["kind"][] = [
   "chat",
 ];
 export const hasRightPanel = (screen: Screen): boolean => !WITHOUT_RIGHT_PANEL.includes(screen.kind);
+
+export const SCREEN_SCROLL_ID = "screen";
+
+/**
+ * What the router scrolls to the top when a screen opens. The shell keeps one
+ * scroller for all of them, so a screen would open as far down as the last one
+ * was left. A 대화 scrolls itself, to its latest 말.
+ */
+export function scrollerToReset(): Element | null {
+  if (screenOf(window.location.pathname).kind === "chat") return null;
+  return document.querySelector(`[data-scroll-restoration-id="${SCREEN_SCROLL_ID}"]`);
+}

@@ -98,7 +98,7 @@ describe("CalendarMonth", () => {
 
     fireEvent.click(day(/^12월 20일/), { detail: 1 });
 
-    expect(navigate.mock.calls).toEqual([[{ to: "/calendar", search: { d: "2026-12-20" }, replace: true }]]);
+    expect(navigate.mock.calls).toEqual([[{ to: "/calendar", search: { d: "2026-12-20" }, replace: true, resetScroll: false }]]);
     expect(openDaily).not.toHaveBeenCalled();
   });
 
@@ -212,7 +212,7 @@ describe("CalendarMonth beside the right panel", () => {
     await new Promise((r) => setTimeout(r, 50));
     fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
 
-    expect(navigate).toHaveBeenLastCalledWith({ to: "/calendar", search: { d: "2026-12-15" }, replace: true });
+    expect(navigate).toHaveBeenLastCalledWith({ to: "/calendar", search: { d: "2026-12-15" }, replace: true, resetScroll: false });
   });
 
   it("scrolls the day pressed clear of the sheet", () => {
