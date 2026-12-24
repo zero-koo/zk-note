@@ -30,6 +30,7 @@ import type { CopyReason, Outbox, SendEdit } from "~/lib/drafts/outbox";
 import { overlayOf } from "~/lib/drafts/overlay";
 import { refusingDraftStorage } from "~/lib/drafts/storage";
 import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files";
+import { untilUnsentOnDisk } from "~/lib/chat-place";
 import { useConnection } from "~/lib/connection";
 import { OverlayContext, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
 import { keepStorage } from "~/lib/keep-storage";
@@ -245,7 +246,7 @@ function UnsentNotice(): ReactElement {
     () =>
       platform.onQuit(async () => {
         writeTyped();
-        await outbox.untilKept();
+        await Promise.all([outbox.untilKept(), untilUnsentOnDisk()]);
       }),
     [platform, outbox],
   );

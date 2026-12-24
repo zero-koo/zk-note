@@ -4,6 +4,7 @@ import { openOutbox, type Outbox } from "./outbox";
 import type { DraftStorage } from "./storage";
 
 export interface Drafts {
+  userId: string;
   outbox: Outbox;
   /**
    * Delete every edit of this 사용자 on this device, and every file not uploaded. Nothing is kept after,
@@ -15,6 +16,7 @@ export interface Drafts {
 export async function openDrafts(storage: DraftStorage, userId: string): Promise<Drafts> {
   const outbox = await openOutbox(storage, userId);
   return {
+    userId,
     outbox,
     async discard() {
       outbox.stop();
