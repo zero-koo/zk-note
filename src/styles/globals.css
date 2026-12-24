@@ -338,7 +338,7 @@
     font-weight: 600;
   }
   /* The right panel's outline scrolls a heading to the top; leave it room. */
-  .note-body :is(h2, h3) {
+  .note-body :is(h1, h2, h3, h4, h5, h6) {
     scroll-margin-top: 24px;
   }
   .note-body ul {

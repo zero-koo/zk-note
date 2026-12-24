@@ -471,14 +471,14 @@ function LoadedNoteEditor({
             )}
             {/* There but unseen, asking for the 태스크 that fill it. */}
             <div inert={!isFilled} className={isFilled ? undefined : "opacity-0"}>
-              <EditorBody editor={editor} isLocked={isLocked} />
+              <EditorBody editor={editor} isLocked={isLocked} shows={{ noteId: note._id }} />
             </div>
           </div>
           <LinkPreview editor={editor} />
         </NoteLinksContext.Provider>
         <LinkPicker bridge={picker} />
         <SlashMenu bridge={slash} />
-        <CheckboxStatusMenu editor={editor} />
+        <CheckboxStatusMenu editor={editor} shows={{ noteId: note._id }} />
         <SelectionMenu editor={editor} />
       </article>
       {isFilled && below}

@@ -334,3 +334,24 @@ test("옛 앱이 남긴 태스크의 임시 저장을 옮겨 보낸다", async (
   await allSent(page);
   expect(await served(page, id)).toMatchObject({ title: "옛 앱의 제목", status: "done" });
 });
+
+test("아직 저장되지 않은 노트에 넣은 태스크를 휴지통으로 옮길 때도 묻는다", async ({ page, network }) => {
+  await allSent(page);
+  await ask(page, "mutation", "tasks:create", { title: "장보기" });
+  await openNewNote(page);
+  await body(page).click();
+  await page.keyboard.type("/태스크");
+  await expect(page.getByRole("listbox", { name: "블록 삽입" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  const option = page.getByRole("option", { name: "장보기" });
+  await expect(option).toBeVisible();
+  await network.cutBackend();
+  await expect(page.getByText("서버와 연결이 끊겼습니다.")).toBeVisible();
+  await option.click();
+  await expect(withTask(body(page))).toHaveCount(1);
+
+  await page.getByRole("link", { name: /^태스크/ }).click();
+  await page.getByRole("button", { name: "장보기 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "휴지통으로 옮기기" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("이 태스크가 노트에 있습니다");
+});

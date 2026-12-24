@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { withoutFrames } from "./frames";
 import { compose } from "./ime";
-import { ask, body, openNewNote } from "./notes";
+import { ask, body, openNewNote, withTask } from "./notes";
 import { signIn } from "./sign-in";
 
 test.beforeEach(async ({ page, user }) => {
@@ -90,4 +90,44 @@ test("메뉴에서 연 「중복 원본 고르기」 창도 열리자마자 친 
     await page.keyboard.type("abc");
   });
   await expect(input).toHaveValue("abc");
+});
+
+test("⌘K 창은 열리자마자 친 글자를 검색 칸에 받고, 닫으면 쓰던 자리로 돌아간다", async ({ page }) => {
+  await body(page).click();
+  await page.keyboard.type("회의");
+  const input = page.getByRole("combobox", { name: "검색어" });
+  const open = async () => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(input).toBeVisible();
+  };
+  await withoutFrames(page, async () => {
+    await open();
+    await page.keyboard.type("abc");
+  });
+  await expect(input).toHaveValue("abc");
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveCount(0);
+  await expect(body(page)).toBeFocused();
+  await typeHangul(page, open);
+  await expect(input).toHaveValue("한");
+  await expect(body(page)).toHaveText("회의");
+});
+
+test("묻는 창이 열리자마자 친 글자는 노트 본문에 써지지 않고, Enter 는 취소다", async ({ page }) => {
+  await body(page).click();
+  await page.keyboard.type("[ ] 장보기");
+  const box = withTask(body(page));
+  const taskId = await box.getAttribute("data-task-id");
+  await expect.poll(() => ask(page, "query", "tasks:references", { taskId })).toBe(1);
+  await ask(page, "mutation", "taskEvents:addComment", { taskId, body: "메모" });
+  await box.getByRole("checkbox").click({ button: "right" });
+  const question = page.getByRole("alertdialog", { name: "체크박스로 바꿀까요?" });
+  await withoutFrames(page, async () => {
+    await page.getByRole("menuitem", { name: "체크박스로 바꾸기" }).click();
+    await expect(question).toBeVisible();
+    await page.keyboard.type("abc");
+    await page.keyboard.press("Enter");
+  });
+  await expect(question).toHaveCount(0);
+  await expect(box).toHaveText("장보기");
 });
