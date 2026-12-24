@@ -25,6 +25,23 @@ const versionOf = (page: Page) =>
 /** Coming back to the app is when it looks for a new version. */
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
 
+/**
+ * Waits, on a blank `page` with every window of the app closed, for the browser to let the waiting version in. Opening
+ * the app sooner, as the browser stops the old worker, now and then got no answer at all: no worker saw the request.
+ */
+async function untilSwitched(page: Page, host: Host): Promise<void> {
+  const versions = new Map<string, string>();
+  const browser = await page.context().newCDPSession(page);
+  browser.on("ServiceWorker.workerVersionUpdated", (event) => {
+    for (const { versionId, scriptURL, status } of event.versions) {
+      if (scriptURL.startsWith(host.url)) versions.set(versionId, status);
+    }
+  });
+  await browser.send("ServiceWorker.enable");
+  await expect.poll(() => [...versions.values()].filter((status) => status !== "redundant")).toEqual(["activated"]);
+  await browser.detach();
+}
+
 /** Marks the page, so that a reload shows. */
 const mark = (page: Page) => page.evaluate(() => void Object.assign(window, { isSamePage: true }));
 const isSamePage = (page: Page) => page.evaluate(() => "isSamePage" in window);
@@ -157,17 +174,11 @@ test.describe("새 버전이 배포되면", () => {
     await comeBack(page);
     await prompt(page).getByRole("button", { name: "나중에" }).click();
     await expect(prompt(page)).toHaveCount(0);
-    const keep = await context.newPage();
+    const reopened = await context.newPage();
     await page.close();
-    // The browser lets the next version in a moment after the last window of the app is gone.
-    await expect
-      .poll(async () => {
-        await keep.goto("/");
-        const version = await versionOf(keep);
-        await keep.goto("about:blank");
-        return version;
-      })
-      .toBe("v2");
+    await untilSwitched(reopened, host);
+    await reopened.goto("/");
+    expect(await versionOf(reopened)).toBe("v2");
   });
 
   test("미룬 채 네트워크 없이 켜면 하던 버전이 본 내용과 함께 열리고, 연결되면 새 버전이다", async ({
@@ -191,16 +202,8 @@ test.describe("새 버전이 배포되면", () => {
     await network.goOffline();
     const reopened = await context.newPage();
     await page.close();
-    const newIsIn = () => reopened.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.waiting === null);
-    await expect
-      .poll(async () => {
-        await reopened.goto("about:blank");
-        await reopened.waitForTimeout(300);
-        await reopened.goto(url);
-        return newIsIn();
-      })
-      .toBe(true);
-    await reopened.reload();
+    await untilSwitched(reopened, host);
+    await reopened.goto(url);
     await expect(body(reopened)).toHaveText("미루기 전에 쓴 글");
     expect(await versionOf(reopened)).toBeUndefined();
 
