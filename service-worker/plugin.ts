@@ -3,9 +3,13 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { transformWithEsbuild, type Plugin } from "vite";
 
+/** The fonts of src/fonts by the names their files have there, which the page keeps by itself, and only the one in use (src/lib/appearance.ts). */
+const ONLY_IF_CHOSEN = /-(common|rest)-.+\.woff2$/;
+
 /** The files of the build in `dir` that the app needs to open. */
 function shellOf(dir: string): { version: string; assets: string[] } {
   const assets = readdirSync(join(dir, "assets"))
+    .filter((file) => !ONLY_IF_CHOSEN.test(file))
     .sort()
     .map((file) => `/assets/${file}`);
   // The page has the time of its build in it, and does not count: building the same again is no new version.

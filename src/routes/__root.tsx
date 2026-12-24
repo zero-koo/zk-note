@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { createRootRoute, Outlet, HeadContent, Scripts } from "@tanstack/react-router";
+import { APPLY_APPEARANCE } from "~/lib/appearance";
 import { ConvexClientProvider } from "~/lib/convex";
 import { PlatformProvider } from "~/lib/platform";
 import { STARTUP_IMAGES } from "~/lib/startup-images";
@@ -12,6 +13,7 @@ import { ReloadGuard } from "~/components/drafts/ReloadGuard";
 import { UpdatePrompt } from "~/components/UpdatePrompt";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
+import "../styles/fonts.css";
 import "../styles/globals.css";
 
 export const Route = createRootRoute({
@@ -40,6 +42,7 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
       ...STARTUP_IMAGES.map(({ href, media }) => ({ rel: "apple-touch-startup-image", href, media })),
     ],
+    scripts: [{ children: APPLY_APPEARANCE }],
   }),
   component: RootLayout,
 });
@@ -79,7 +82,8 @@ function RootLayout() {
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en">
+    // The script in <head> has set its style by the time React sees it.
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
         {/* Not in `head`, which keeps one meta of a name. The colors are `--color-canvas`. */}
