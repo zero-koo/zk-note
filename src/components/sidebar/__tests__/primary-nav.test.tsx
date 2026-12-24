@@ -27,7 +27,7 @@ describe("<PrimaryNav />", () => {
       { _id: "t5", status: "done" },
     ]);
     render(<PrimaryNav />);
-    expect(screen.getByLabelText("남은 태스크 3개").textContent).toBe("3");
+    expect(screen.getByRole("link", { name: "태스크 남은 태스크 3개" })).toBeTruthy();
   });
 
   it("says there may be more once the list reaches its cap", () => {
@@ -35,6 +35,7 @@ describe("<PrimaryNav />", () => {
       Array.from({ length: OPEN_TASK_LIMIT }, (_, i) => ({ _id: `t${i}`, status: "todo" })),
     );
     render(<PrimaryNav />);
-    expect(screen.getByLabelText(`남은 태스크 ${OPEN_TASK_LIMIT}개 이상`).textContent).toBe(`${OPEN_TASK_LIMIT}+`);
+    expect(screen.getByRole("link", { name: `태스크 남은 태스크 ${OPEN_TASK_LIMIT}개 이상` })).toBeTruthy();
+    expect(screen.getByText(`${OPEN_TASK_LIMIT}+`)).toBeTruthy();
   });
 });

@@ -24,8 +24,8 @@ export interface SlashItem {
 
 /** In the order DESIGN.md lists them. 수식 waits for its block. */
 export const SLASH_ITEMS: readonly SlashItem[] = [
-  { block: "task", name: "태스크", hint: "[ ]", aliases: ["할 일", "체크박스", "todo", "task", "checkbox"] },
-  { block: "plainCheckbox", name: "단순 체크박스", hint: "( )", aliases: ["체크리스트", "준비물", "checklist", "checkbox"] },
+  { block: "task", name: "태스크", hint: "[ ]", aliases: ["할 일", "todo", "task"] },
+  { block: "plainCheckbox", name: "체크박스", hint: "( )", aliases: ["체크리스트", "준비물", "checklist", "checkbox"] },
   { block: "dailyLink", name: "데일리 노트 링크", hint: null, aliases: ["오늘", "daily", "today"] },
   { block: "noteLink", name: "노트 링크", hint: "[[", aliases: ["링크", "위키", "link", "note", "wiki"] },
   { block: "codeBlock", name: "코드블록", hint: "```", aliases: ["code", "codeblock"] },

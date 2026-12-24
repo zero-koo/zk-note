@@ -42,7 +42,7 @@ export function noteExtensions({
     TaskNode.configure({
       nested: true,
       // The line alone: TaskItem's own label runs on into the detail under it.
-      a11y: { checkboxLabel: (item) => `Task item checkbox for ${item.firstChild?.textContent || "empty task item"}` },
+      a11y: { checkboxLabel: (item) => `태스크 ${item.firstChild?.textContent ?? ""}`.trim() },
     }),
     WikiLink.configure(links),
     // Inline, because tiptap-markdown writes an image as inline text and

@@ -459,7 +459,7 @@
     content: "";
     border-radius: var(--radius-2xs);
   }
-  /* A 단순 체크박스 (ADR-0032) hangs where a bullet's dot does. Round and without blue: nothing of a 태스크's. */
+  /* A 체크박스 (ADR-0032) hangs where a bullet's dot does. Round and without blue: nothing of a 태스크's. */
   .note-body li[data-check] {
     --check: 16px;
     display: flex;

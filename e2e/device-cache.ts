@@ -41,7 +41,11 @@ export const forgetKept = (page: Page) =>
       }),
   );
 
-/** What this browser keeps of unsent edits, read past the app, after putting `more` there. */
+/**
+ * What this browser keeps of unsent edits, read past the app, after putting
+ * `more` there. Without what it notes of the real ids of things made here,
+ * which stays long after they are sent.
+ */
 export const drafts = (page: Page, more: { key: string; value: object }[] = []) =>
   page.evaluate(
     (more) =>
@@ -57,7 +61,7 @@ export const drafts = (page: Page, more: { key: string; value: object }[] = []) 
           for (const { key, value } of more) store.put({ userId, key, value: JSON.stringify(value) });
           tx.oncomplete = () => {
             request.result.close();
-            resolve(rows.result);
+            resolve(rows.result.filter(({ key }) => !key.startsWith("made-")));
           };
         };
       }),

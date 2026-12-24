@@ -1,25 +1,44 @@
 /**
  * Lays unsent edits over the results of the queries that show 노트 titles and
- * 태스크, so what was changed offline looks the same everywhere (ADR-0026).
+ * 태스크, so what was made or changed offline looks the same everywhere
+ * (ADR-0026). What the server has not made yet has no result to lay over, and
+ * is answered for here.
  *
- * `notes:get` is left as the server has it: only the 노트's own editor reads
+ * `notes:get` keeps the title the server has: only the 노트's own editor reads
  * it, and compares the two. So is a 태스크's detail, which its editors do too.
  * An export from this device adds both itself (`deviceSource`).
  */
 
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import { TRASH_RETENTION_MS } from "../../../convex/limits";
+import { EMPTY_DOC, FIRST_VERSION } from "../../../convex/noteDoc";
+import { isClosed } from "../../../convex/taskStatus";
 import type { Overlay } from "../query-cache";
-import type { ValueEdit } from "./outbox";
+import type { MoveEdit, NewEdit, NewTask, NoteTrash, TaskTrash, TrashEdit, ValueEdit } from "./edits";
+import { isLocalId, nameOf, type Names } from "./names";
 import { withChange, type TaskValues } from "./task-change";
 
-/** The edits laid over a result. */
-interface Unsent {
-  /** By 노트. */
+/** What the queries do not know of yet. The outbox keeps it. */
+export interface Unsent {
+  /** The titles not yet answered for, by 노트. */
   titles: ReadonlyMap<string, string>;
-  /** Oldest first. */
+  /** The changes to values of 태스크 not yet answered for, oldest first. */
   taskChanges: readonly ValueEdit[];
+  /** What was made, by local id, oldest first. */
+  made: ReadonlyMap<string, NewEdit>;
+  moves: ReadonlyMap<string, MoveEdit>;
+  /** By 노트 or 태스크. */
+  trashes: ReadonlyMap<string, TrashEdit>;
+  /** The 태스크 made since the app opened whose checkbox is in a 노트 body the server does not have yet. */
+  arriving: readonly NewTask[];
+  /** The real ids of what was made here, by local id. */
+  names: Names;
 }
+
+type Note = Doc<"notes">;
+type Task = Doc<"tasks">;
 
 const withTitles = <T extends { title: string | null }>(items: T[], { titles }: Unsent, idOf: (item: T) => string): T[] =>
   titles.size === 0
@@ -29,7 +48,8 @@ const withTitles = <T extends { title: string | null }>(items: T[], { titles }: 
         return title === undefined ? item : { ...item, title };
       });
 
-const byId = (note: { _id: string }) => note._id;
+const byId = (item: { _id: string }) => item._id;
+const byNote = (item: { noteId: string }) => item.noteId;
 
 const changed = <T extends TaskValues & { _id: string }>(task: T, { taskChanges }: Unsent): T =>
   taskChanges.reduce((task, { taskId, change }) => (taskId === task._id ? withChange(task, change) : task), task);
@@ -37,84 +57,370 @@ const changed = <T extends TaskValues & { _id: string }>(task: T, { taskChanges 
 const changedAll = <T extends TaskValues & { _id: string }>(tasks: T[], unsent: Unsent): T[] =>
   unsent.taskChanges.length === 0 ? tasks : tasks.map((task) => changed(task, unsent));
 
+/** The server fills in whose it is. No screen reads it. */
+const NOBODY = "" as Id<"users">;
+
+function madeNotes({ made }: Unsent): Note[] {
+  return [...made.values()].flatMap((edit): Note[] => {
+    if (edit.kind === "newTask") return [];
+    const { noteId: _id, at } = edit;
+    const base = { _id, _creationTime: at, userId: NOBODY, tags: [], linkedNoteIds: [], updatedAt: at };
+    return edit.kind === "newDay"
+      ? [{ ...base, title: edit.date, isDailyNote: true, dailyNoteDate: edit.date }]
+      : [{ ...base, title: edit.title, isDailyNote: false, folderId: edit.folderId ?? undefined }];
+  });
+}
+
+function taskOf({ taskId: _id, at, task: { project, parent, status = "todo", ...values } }: NewTask): Task {
+  return {
+    ...{ _id, _creationTime: at, userId: NOBODY, tags: [], sortOrder: at, updatedAt: at, status },
+    ...values,
+    ...(project && { projectId: project.id }),
+    ...(parent && { parentId: parent.id }),
+    ...(isClosed(status) && { closedAt: at }),
+  };
+}
+const madeTasks = ({ made }: Unsent): NewTask[] =>
+  [...made.values()].filter((edit): edit is NewTask => edit.kind === "newTask");
+
+const isTrashed = (id: string, { trashes }: Unsent) => trashes.get(id)?.to === true;
+/** Without what was moved to the 휴지통 since. */
+const live = <T>(items: T[], unsent: Unsent, idOf: (item: T) => string): T[] =>
+  unsent.trashes.size === 0 ? items : items.filter((item) => !isTrashed(idOf(item), unsent));
+
+const notesOf = ({ trashes }: Unsent, to: boolean) =>
+  [...trashes.values()].filter((edit): edit is NoteTrash => edit.kind === "noteTrash" && edit.to === to);
+const tasksOf = ({ trashes }: Unsent, to: boolean) =>
+  [...trashes.values()].filter((edit): edit is TaskTrash => edit.kind === "taskTrash" && edit.to === to);
+const restoredTasks = (unsent: Unsent): Task[] => tasksOf(unsent, false).map(({ task: { deletedAt: _, ...task } }) => task);
+
+/** `items`, and those of `more` that are not among them. */
+function joinedBy<T, M extends T>(items: T[], more: M[], idOf: (item: T) => string): T[] {
+  if (more.length === 0) return items;
+  const known = new Set(items.map(idOf));
+  return [...items, ...more.filter((item) => !known.has(idOf(item)))];
+}
+
+/** What the 휴지통 lists, with what went there and without what came back since. */
+function inTrash<T extends { _id: string; deletedAt: number }, G extends { _id: string }>(
+  items: T[],
+  gone: { item: G; at: number }[],
+  { trashes }: Unsent,
+): (T | (G & { deletedAt: number; purgeAt: number }))[] {
+  const known = new Set(items.map(byId));
+  const added = gone.flatMap(({ item, at }) =>
+    known.has(item._id) ? [] : [{ ...item, deletedAt: at, purgeAt: at + TRASH_RETENTION_MS }],
+  );
+  return [...added.reverse(), ...items.filter(({ _id }) => trashes.get(_id)?.to !== false)];
+}
+
+/** The days with a 데일리 노트. One made here for a day that has one becomes that one. */
+function withDays(days: { _id: Id<"notes">; date: string }[], unsent: Unsent): typeof days {
+  const mine = [...madeNotes(unsent), ...notesOf(unsent, false).map(({ note }) => note)].flatMap(
+    ({ _id, dailyNoteDate: date }) => (date === undefined ? [] : [{ _id, date }]),
+  );
+  const all = joinedBy(live(days, unsent, byId), live(mine, unsent, byId), ({ date }) => date);
+  return mine.length === 0 ? all : all.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+const matches = (title: string, query: string) => title.toLowerCase().includes(query.trim().toLowerCase());
+const summaryOf = ({ _id, title, number, status, deletedAt }: Task) => ({
+  _id,
+  title,
+  number,
+  status,
+  deleted: deletedAt !== undefined,
+});
+
+function parentSummary(parent: NonNullable<NewTask["task"]["parent"]>, { made }: Unsent) {
+  const own = made.get(parent.id);
+  const { title, status } = own?.kind === "newTask" ? taskOf(own) : parent;
+  return { _id: parent.id, title, number: undefined, status, deleted: false };
+}
+
 /** What to do with the results of each query that shows titles or 태스크, by its name. */
 const OVERLAYS = new Map([
-  lay(api.tree.get, (tree, unsent) => ({ ...tree, notes: withTitles(tree.notes, unsent, byId) })),
-  lay(api.search.palette, ({ notes, tasks }, unsent) => ({
-    notes: withTitles(notes, unsent, byId),
-    tasks: changedAll(
-      tasks.map((task) => ({ ...task, dueDate: task.dueDate ?? undefined })),
+  lay(api.tree.get, (tree, unsent) => {
+    const { moves } = unsent;
+    const mine = [...madeNotes(unsent), ...notesOf(unsent, false).map(({ note }) => note)].flatMap(
+      ({ _id, title, folderId, isDailyNote }) => (isDailyNote ? [] : [{ _id, title, folderId }]),
+    );
+    const notes = withTitles(live(joinedBy(tree.notes, mine, byId), unsent, byId), unsent, byId).map((note) => {
+      const move = moves.get(note._id);
+      return move ? { ...note, folderId: move.to?.id } : note;
+    });
+    return { ...tree, notes };
+  }),
+  lay(api.dailyNotes.list, withDays),
+  lay(api.search.palette, ({ notes, tasks }, unsent, { query }) => {
+    const text = query.trim();
+    const place = (note: Note) => note.dailyNoteDate ?? null;
+    const mine = withTitles(madeNotes(unsent), unsent, byId)
+      .filter(({ title }) => matches(title, text))
+      .map((note) => ({ _id: note._id, title: note.title, place: place(note), excerpt: null }))
+      .reverse();
+    const mineToDo = text === "" ? [] : changedAll(madeTasks(unsent).map(taskOf), unsent);
+    return {
+      notes: live([...mine, ...withTitles(notes, unsent, byId)], unsent, byId),
+      tasks: live(
+        [
+          ...mineToDo
+            .filter(({ title }) => matches(title, text))
+            .map(({ _id, title, status, linkedNoteId, dueDate }) => ({
+              ...{ _id, title, status, noteId: linkedNoteId ?? null, dueDate },
+            })),
+          ...changedAll(
+            tasks.map((task) => ({ ...task, dueDate: task.dueDate ?? undefined })),
+            unsent,
+          ),
+        ],
+        unsent,
+        byId,
+      ).map((task) => ({ ...task, dueDate: task.dueDate ?? null })),
+    };
+  }),
+  lay(api.notes.searchTitles, (notes, unsent, { query }) => {
+    const mine = withTitles(madeNotes(unsent), unsent, byId).filter(({ title }) => matches(title, query));
+    return live(
+      [...mine.reverse().map(({ _id, title }) => ({ _id, title })), ...withTitles(notes, unsent, byId)],
       unsent,
-    ).map((task) => ({ ...task, dueDate: task.dueDate ?? null })),
-  })),
-  lay(api.notes.searchTitles, (notes, unsent) => withTitles(notes, unsent, byId)),
-  lay(api.notes.trashed, (notes, unsent) => withTitles(notes, unsent, byId)),
-  lay(api.notes.linkTargets, (targets, unsent) =>
-    targets.map((target) => {
-      const isGone = target.title === null;
-      return isGone ? target : withTitles([target], unsent, ({ noteId }) => noteId)[0];
-    }),
+      byId,
+    );
+  }),
+  lay(api.notes.trashed, (notes, unsent) => {
+    const gone = notesOf(unsent, true).map(({ note: { _id, title, isDailyNote, dailyNoteDate, folderId }, at }) => ({
+      ...{ item: { _id, title, isDailyNote, dailyNoteDate, folderId }, at },
+    }));
+    return withTitles(inTrash(notes, gone, unsent), unsent, byId);
+  }),
+  lay(
+    api.notes.linkTargets,
+    (targets, unsent, { noteIds }) => {
+      const mine = new Map(madeNotes(unsent).map(({ _id, title }) => [_id as string, title]));
+      const back = new Map(notesOf(unsent, false).map(({ noteId, note }) => [noteId as string, note.title]));
+      const own = (noteId: string) => ({ noteId, title: mine.get(noteId) ?? null });
+      const found = new Map(targets.map((target) => [target.noteId, target]));
+      const asked = localsOf(noteIds ?? [...mine.keys()], unsent, own, (id, noteId) => {
+        const target = found.get(id);
+        return target && { ...target, noteId };
+      });
+      return [...targets, ...asked].map((target) => {
+        const id = nameOf(unsent.names, target.noteId);
+        const title = isTrashed(id, unsent) ? null : (target.title ?? back.get(id) ?? null);
+        if (title === null) return title === target.title ? target : { ...target, title };
+        return withTitles([{ ...target, title }], unsent, () => id)[0];
+      });
+    },
+    () => [],
   ),
-  lay(api.notes.backlinks, (found, unsent) => ({
-    ...found,
-    links: withTitles(found.links, unsent, ({ noteId }) => noteId),
-  })),
+  lay(
+    api.notes.backlinks,
+    (found, unsent) => ({ ...found, links: withTitles(live(found.links, unsent, byNote), unsent, byNote) }),
+    ({ noteId }, unsent) => {
+      const note = madeNotes(unsent).find(({ _id }) => _id === noteId);
+      return note ? { title: unsent.titles.get(noteId) ?? note.title, links: [] } : null;
+    },
+  ),
+  lay(
+    api.notes.get,
+    (note, { trashes }) => {
+      const trash = trashes.get(note._id);
+      if (trash === undefined || trash.to === (note.deletedAt !== undefined)) return note;
+      return { ...note, deletedAt: trash.to ? trash.at : undefined };
+    },
+    ({ noteId }, unsent) => {
+      const note = madeNotes(unsent).find(({ _id }) => _id === noteId);
+      // As the server says of an id that is no 노트.
+      if (!note) throw new Error("Note not found");
+      return note;
+    },
+  ),
+  lay(
+    api.notes.getBody,
+    (body) => body,
+    () => ({ doc: EMPTY_DOC, version: FIRST_VERSION }),
+  ),
 
-  // One that joins a list by its edit is not in the answer to add from.
-  lay(api.tasks.list, (tasks, unsent, { status, dueDate }) =>
-    changedAll(tasks, unsent).filter(
+  // One that joins a list by an edit of its value is not in the answer to add from.
+  lay(api.tasks.list, (tasks, unsent, { status, dueDate, linkedDate }) => {
+    const mine = [...madeTasks(unsent).map(taskOf).reverse(), ...restoredTasks(unsent)];
+    if (mine.length === 0 && unsent.taskChanges.length === 0 && unsent.trashes.size === 0) return tasks;
+    const known = new Map<string, { projectId?: Id<"projects">; followedProjectId?: Id<"projects"> }>();
+    for (const task of tasks) known.set(task._id, task);
+    // The 상위 of one made here was made before it.
+    for (const task of [...mine].reverse()) {
+      const above = task.projectId ? undefined : known.get(task.parentId ?? "");
+      if (!known.has(task._id))
+        known.set(task._id, { ...task, followedProjectId: above?.projectId ?? above?.followedProjectId });
+    }
+    const added = mine
+      .filter((task) => linkedDate === undefined || task.linkedDate === linkedDate)
+      .map((task) => ({ ...task, followedProjectId: known.get(task._id)?.followedProjectId }));
+    const listed = new Set(tasks.map(byId));
+    const all = [...added.filter(({ _id }) => !listed.has(_id)), ...tasks];
+    return changedAll(live(all, unsent, byId), unsent).filter(
       (task) => (status === undefined || task.status === status) && (dueDate === undefined || task.dueDate === dueDate),
-    ),
+    );
+  }),
+  lay(
+    api.tasks.forNote,
+    (tasks, unsent, { noteId }) => {
+      const mine = [...madeTasks(unsent), ...unsent.arriving].filter(({ task }) => task.linkedNoteId === noteId);
+      const added = mine.map(taskOf).map(({ _id, title, status }) => ({ _id, title, status }));
+      return changedAll(live(joinedBy(tasks, added, byId), unsent, byId), unsent);
+    },
+    ({ noteId }, { made }) => (made.has(noteId) ? [] : null),
   ),
-  lay(api.tasks.forNote, (tasks, unsent) => changedAll(tasks, unsent)),
-  lay(api.tasks.trashed, (tasks, unsent) => changedAll(tasks, unsent)),
-  lay(api.tasks.lookup, (found, unsent) =>
-    found.map((item) => (item.task ? { ...item, task: changed(item.task, unsent) } : item)),
+  lay(api.tasks.trashed, (tasks, unsent) => {
+    const gone = tasksOf(unsent, true).map(({ task, at }) => ({ item: task, at }));
+    return changedAll(inTrash(tasks, gone, unsent), unsent);
+  }),
+  lay(
+    api.tasks.lookup,
+    (found, unsent, { taskIds }) => {
+      const mine = new Map(madeTasks(unsent).map((edit) => [edit.taskId as string, taskOf(edit)]));
+      const { trashes } = unsent;
+      const own = (taskId: string) => {
+        const task = mine.get(taskId);
+        if (!task) return { taskId, task: null };
+        const { _id, title, status, detail, detailVersion } = task;
+        return { taskId, task: { _id, title, status, detail, detailVersion, detailFolded: false, deleted: false } };
+      };
+      const answers = new Map(found.map((item) => [item.taskId, item]));
+      const asked = localsOf(taskIds ?? [...mine.keys()], unsent, own, (id, taskId) => {
+        const item = answers.get(id);
+        return item && { ...item, taskId };
+      });
+      return [...found, ...asked].map((item) => {
+        if (!item.task) return item;
+        const trash = trashes.get(item.task._id);
+        const task = trash ? { ...item.task, deleted: trash.to } : item.task;
+        return { ...item, task: changed(task, unsent) };
+      });
+    },
+    () => [],
   ),
-  lay(api.tasks.get, (page, unsent) => ({
-    ...page,
-    task: changed(page.task, unsent),
-    parent: page.parent && changed(page.parent, unsent),
-    duplicateOf: page.duplicateOf && changed(page.duplicateOf, unsent),
-    blockers: changedAll(page.blockers, unsent),
-    children: changedAll(page.children, unsent),
-  })),
-  lay(api.projects.get, (page, unsent) => ({
-    ...page,
-    rows: page.rows.map((row) => ({ ...row, task: changed(row.task, unsent) })),
-  })),
+  lay(
+    api.tasks.get,
+    (page, unsent) => {
+      const { trashes } = unsent;
+      const marked = <T extends { _id: string; deleted: boolean }>(summary: T): T => {
+        const trash = trashes.get(summary._id);
+        return trash ? { ...summary, deleted: trash.to } : summary;
+      };
+      const mine = [...madeTasks(unsent).map(taskOf), ...restoredTasks(unsent)];
+      const below = mine.filter(({ parentId }) => parentId === page.task._id).map(summaryOf);
+      const trash = trashes.get(page.task._id);
+      const task = trash ? { ...page.task, deletedAt: trash.to ? (page.task.deletedAt ?? trash.at) : undefined } : page.task;
+      return {
+        ...page,
+        task: changed(task, unsent),
+        parent: page.parent && changed(marked(page.parent), unsent),
+        duplicateOf: page.duplicateOf && changed(marked(page.duplicateOf), unsent),
+        blockers: changedAll(page.blockers.map(marked), unsent),
+        children: changedAll(live(joinedBy(page.children, below, byId), unsent, byId), unsent),
+      };
+    },
+    ({ taskId }, unsent) => {
+      const edit = unsent.made.get(taskId);
+      if (edit?.kind !== "newTask") return null;
+      const { project, parent } = edit.task;
+      return {
+        task: taskOf(edit),
+        project: project ? { _id: project.id, name: project.name } : null,
+        followedProject: null,
+        parent: parent ? parentSummary(parent, unsent) : null,
+        ...{ duplicateOf: null, blockers: [], children: [] },
+      };
+    },
+  ),
+  lay(
+    api.taskEvents.list,
+    (events) => events,
+    () => [],
+  ),
+  lay(api.projects.get, (page, unsent) => {
+    const rows = page.rows.map((row) => ({ ...row, task: changed(row.task, unsent) }));
+    const shown = new Set<string>(rows.map(({ task }) => task._id));
+    for (const task of [...restoredTasks(unsent), ...madeTasks(unsent).map(taskOf)]) {
+      const isHere = task.projectId ? task.projectId === page.project._id : shown.has(task.parentId ?? "");
+      if (!isHere || shown.has(task._id)) continue;
+      shown.add(task._id);
+      rows.push({ task: changed(task, unsent), blocked: false, progress: null });
+    }
+    return { ...page, rows: live(rows, unsent, ({ task }) => task._id) };
+  }),
   lay(api.calendar.range, ({ dailyNotes, tasks }, unsent, { from, to }) => {
-    const known = new Set<string>(tasks.map(byId));
+    const isIn = (date: string | undefined): date is string => date !== undefined && date >= from && date <= to;
+    const mine = [...madeTasks(unsent).map(taskOf), ...restoredTasks(unsent)].map(
+      ({ _id, title, status, dueDate, projectId }) => ({
+        ...{ _id, title, status, dueDate, projectId },
+      }),
+    );
     const joining = unsent.taskChanges.flatMap(({ taskId, seen: { title, status, isInTrash }, change }) => {
-      if (change.kind !== "dueDate" || change.to === null || status === null) return [];
-      if (isInTrash || known.has(taskId)) return [];
-      known.add(taskId);
+      if (change.kind !== "dueDate" || change.to === null || status === null || isInTrash) return [];
       // The edit does not say which 프로젝트 it is in: the server's answer will.
       return [{ _id: taskId, title, status, dueDate: change.to, projectId: undefined }];
     });
-    const isIn = (dueDate: string | undefined) => dueDate !== undefined && dueDate >= from && dueDate <= to;
-    return { dailyNotes, tasks: changedAll([...tasks, ...joining], unsent).filter((task) => isIn(task.dueDate)) };
+    const all = [...new Map([...joining, ...mine, ...tasks].map((task) => [task._id, task])).values()];
+    return {
+      dailyNotes: withDays(dailyNotes, unsent).filter(({ date }) => isIn(date)),
+      tasks: changedAll(live(all, unsent, byId), unsent).flatMap((task) =>
+        isIn(task.dueDate) ? [{ ...task, dueDate: task.dueDate }] : [],
+      ),
+    };
   }),
 ]);
+
+/**
+ * The answers for the local ones among `ids`: the server was asked for the
+ * real id of one that has it by now (`named`), and not for one it has not
+ * made, which `own` answers for.
+ */
+function localsOf<T>(
+  ids: readonly string[],
+  { names }: Unsent,
+  own: (id: string) => T,
+  named: (realId: string, id: string) => T | undefined,
+): T[] {
+  return ids.filter(isLocalId).flatMap((id) => {
+    const realId = names.get(id);
+    return (realId === undefined ? own(id) : named(realId, id)) ?? [];
+  });
+}
 
 type Lay<Q extends FunctionReference<"query">> = (
   value: NonNullable<FunctionReturnType<Q>>,
   unsent: Unsent,
   args: Q["_args"],
 ) => FunctionReturnType<Q>;
+/** What the server would say of what it has not made yet. Null where it is nothing known here either. */
+type Local<Q extends FunctionReference<"query">> = (args: Q["_args"], unsent: Unsent) => FunctionReturnType<Q>;
 
-function lay<Q extends FunctionReference<"query">>(
-  query: Q,
-  overlay: Lay<Q>,
-): [string, (value: unknown, unsent: Unsent, args: unknown) => unknown] {
-  return [getFunctionName(query), overlay as (value: unknown, unsent: Unsent, args: unknown) => unknown];
+interface Laying {
+  lay(value: unknown, unsent: Unsent, args: unknown): unknown;
+  local?(args: unknown, unsent: Unsent): unknown;
+}
+
+function lay<Q extends FunctionReference<"query">>(query: Q, lay: Lay<Q>, local?: Local<Q>): [string, Laying] {
+  return [getFunctionName(query), { lay, local } as Laying];
 }
 
 export function overlayOf(unsent: Unsent): Overlay {
-  const isNothing = unsent.titles.size === 0 && unsent.taskChanges.length === 0;
-  return (name, value, args) => {
-    const overlay = OVERLAYS.get(name);
-    if (isNothing || !overlay || value === undefined || value === null) return value;
-    return overlay(value, unsent, args) as typeof value;
+  const { names, taskChanges, arriving, ...rest } = unsent;
+  const isNothing =
+    taskChanges.length === 0 && arriving.length === 0 && [names, ...Object.values(rest)].every(({ size }) => size === 0);
+  return {
+    names,
+    shown(name, value, asked, isLocal) {
+      const overlay = OVERLAYS.get(name);
+      if (!overlay) return value;
+      const args = Object.fromEntries(
+        Object.entries(asked).map(([arg, given]) => [arg, typeof given === "string" ? nameOf(names, given) : given]),
+      );
+      const base = isLocal ? overlay.local?.(args, unsent) : value;
+      if ((isNothing && !isLocal) || base === undefined || base === null) return base as typeof value;
+      return overlay.lay(base, unsent, args) as typeof value;
+    },
   };
 }

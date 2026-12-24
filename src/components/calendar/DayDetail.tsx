@@ -4,14 +4,15 @@
  * and on mobile the sheet does. Checking a 태스크 here changes the 태스크, as
  * in the 태스크 목록 (ADR-0012).
  */
+import { useNewIds } from "../drafts/new-ids";
 import type { ReactElement } from "react";
-import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { docTaskIds, docText, parseDoc } from "../../../convex/noteDoc";
 import { isClosed } from "../../../convex/taskStatus";
 import { useTaskEdits } from "~/components/drafts/use-task-edits";
+import { SaidAs } from "~/components/layout/SaidAs";
 import { Icon } from "~/components/layout/icons";
 import { Bar, barWidth, Loading, WHEN_CONNECTED } from "~/components/layout/loading";
 import { FOCUS_RING } from "~/components/layout/ui";
@@ -22,7 +23,7 @@ import { NewTaskInput } from "~/components/tasks/NewTaskInput";
 import { StatusBox } from "~/components/tasks/StatusMenu";
 import { fillTasks } from "~/lib/editor/task-refs";
 import { localDate } from "~/lib/local-date";
-import { EditLock, useEditLock, useTaskEditLock, useConnection } from "~/lib/connection";
+import { EditLock, useConnection, useOutboxLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar";
 
@@ -40,15 +41,15 @@ export function DayDetail(): ReactElement {
 }
 
 function SelectedDay({ selected }: { selected: string }): ReactElement {
+  const { keyOf } = useNewIds();
   const { days } = useMonthData(selected);
   const day = days?.get(selected);
   const tasks = days && [...(day?.open ?? []), ...(day?.closed ?? [])];
   const numbers = new Map(useQuery(api.tasks.list, { dueDate: selected })?.map((task) => [task._id, task.number]));
   const projectOf = useProjectOf();
   const projects = useQuery(api.projects.list, {});
-  const createTask = useMutation(api.tasks.create);
   const taskEdits = useTaskEdits();
-  const lock = useTaskEditLock();
+  const lock = useOutboxLock();
   const { isOffline } = useConnection();
 
   return (
@@ -74,9 +75,9 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
           <h3 className="mb-[10px] text-[12px] font-semibold text-subtle">
             이날이 기한인 태스크
             {tasks !== undefined && tasks.length > 0 && (
-              <span className="ml-[6px] font-medium tabular-nums">
+              <SaidAs className="ml-[6px] font-medium tabular-nums" label={`${tasks.length}개 중 ${day?.open.length}개 남음`}>
                 {day?.open.length}/{tasks.length} 남음
-              </span>
+              </SaidAs>
             )}
           </h3>
           {tasks === undefined && <p className="text-subtle">{WHEN_CONNECTED}</p>}
@@ -89,7 +90,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
                 const project = projectOf(task.projectId);
                 return (
                   <li
-                    key={task._id}
+                    key={keyOf(task._id)}
                     className="flex items-start gap-[8px] py-[4px] mobile:py-[7px] pointer-coarse:py-[12px] pointer-coarse:mobile:py-[12px] mobile:text-[14px]"
                   >
                     <button
@@ -127,7 +128,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
           <NewTaskInput
             key={selected}
             label={`새 태스크 · ${dayLabel(selected, "none")} 기한`}
-            onCreate={(title) => void createTask({ title, dueDate: selected }).catch(() => {})}
+            onCreate={(title) => taskEdits.make({ title, dueDate: selected })}
             className="mt-[8px] h-[32px] gap-[8px] px-[10px] text-[13px] mobile:h-[40px] mobile:text-[14px]"
           />
         </section>
@@ -159,7 +160,7 @@ function DayShape(): ReactElement {
 function NoteCard({ date, noteId }: { date: string; noteId: Id<"notes"> | null }): ReactElement {
   const openDay = useOpenDay();
   const preview = useNotePreview(noteId);
-  const lock = useEditLock();
+  const lock = useOutboxLock();
 
   return (
     <button

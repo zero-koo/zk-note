@@ -8,7 +8,9 @@ import { useState, type ReactElement } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { useNewIds } from "~/components/drafts/new-ids";
 import { Icon } from "~/components/layout/icons";
+import { SaidAs } from "~/components/layout/SaidAs";
 import { COUNT, ICON_BUTTON_SM, ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { useQuery, useUncachedQuery } from "~/lib/query-cache";
 import { dayLabel } from "./day-label";
@@ -24,6 +26,7 @@ export function DailyNotes(): ReactElement {
   const { noteId: activeNoteId } = useParams({ strict: false }) as {
     noteId?: string;
   };
+  const { idOf, keyOf } = useNewIds();
   const [showAll, setShowAll] = useState(false);
 
   const shown = days === undefined || showAll ? days : days.slice(0, RECENT_DAYS);
@@ -43,7 +46,13 @@ export function DailyNotes(): ReactElement {
       ) : (
         <ul aria-label="날짜별 데일리 노트">
           {shown.map((day, i) => (
-            <DayRow key={day._id} id={day._id} date={day.date} active={day._id === activeNoteId} recent={i < RECENT_DAYS} />
+            <DayRow
+              key={keyOf(day._id)}
+              id={day._id}
+              date={day.date}
+              active={activeNoteId !== undefined && day._id === idOf(activeNoteId)}
+              recent={i < RECENT_DAYS}
+            />
           ))}
         </ul>
       )}
@@ -85,9 +94,13 @@ function DayRow({
         <Icon name="calendar" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">{dayLabel(date, "short")}</span>
         {tasks !== undefined && tasks.length > 0 && (
-          <span className={COUNT} title={`태스크 ${done}/${tasks.length} 완료`}>
+          <SaidAs
+            className={COUNT}
+            title={`태스크 ${done}/${tasks.length} 완료`}
+            label={`태스크 ${tasks.length}개 중 ${done}개 완료`}
+          >
             {done}/{tasks.length}
-          </span>
+          </SaidAs>
         )}
       </Link>
     </li>

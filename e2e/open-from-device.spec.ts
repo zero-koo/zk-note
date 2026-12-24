@@ -46,18 +46,18 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await expect(notice(page)).toBeVisible();
     // Locked only while the server may still answer (offline-notes.spec.ts).
     await expect(body(page)).toHaveAttribute("contenteditable", "true");
-    await expect(page.getByTitle(LOCKED).and(page.getByLabel("새 노트", { exact: true }))).toBeDisabled();
+    await expect(page.getByLabel("새 노트", { exact: true })).toBeEnabled();
+    await expect(page.getByTitle(LOCKED).and(page.getByLabel("새 폴더", { exact: true }))).toBeDisabled();
 
     await page.goto(project);
-    // Its values can be changed here (offline-tasks.spec.ts), not what else is in the 프로젝트.
     await expect(page.getByRole("checkbox", { name: "짐 싸기" })).toBeEnabled();
-    await expect(page.getByLabel("새 태스크")).toBeDisabled();
+    await expect(page.getByLabel("새 태스크")).toBeEnabled();
     await page.goto(task);
     await expect(page.getByLabel("태스크 제목")).toHaveValue("짐 싸기");
     await expect(page.getByLabel("프로젝트 바꾸기")).toBeDisabled();
     await page.goto("/calendar");
     await expect(page.getByRole("checkbox", { name: "오늘까지" })).toBeVisible();
-    await expect(page.getByLabel("새 태스크 ·")).toBeDisabled();
+    await expect(page.getByLabel("새 태스크 ·")).toBeEnabled();
     // Today's 노트 was opened, so the app starts on it as ever.
     await page.goto("/");
     await expect(body(page)).toBeVisible();
@@ -78,7 +78,7 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await expect(page.getByText("충돌 사본")).toHaveCount(0);
   });
 
-  test("서버에 가지 못한 변경을 서버에 있는 것처럼 보이지 않는다", async ({ page, user, network }) => {
+  test("서버에 가지 못한 변경을 서버의 답에 섞지 않고, 못 보낸 것이라고 알린다", async ({ page, user, network }) => {
     await signIn(page, user);
     const taskId = await ask(page, "mutation", "tasks:create", { title: "짐 싸기" });
     await ask(page, "mutation", "tasks:trash", { taskId });
@@ -97,7 +97,9 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await again.goto(page.url());
     await page.close();
     await expect(notice(again)).toBeVisible();
-    await expect(restore(again)).toBeVisible();
+    await expect(restore(again)).toHaveCount(0);
+    await expect(again.getByText("보내지 못한 편집 1개가 이 기기에 있습니다")).toBeVisible();
+    expect((await kept(again)).filter((row) => row.includes("tasks:trashed")).join()).toContain("짐 싸기");
   });
 
   test("열어 본 적 없는 화면은 연결되면 보인다고 알린다", async ({ page, user, network }) => {
@@ -157,14 +159,15 @@ test.describe("이 기기에 남은 것은 그 사용자의 것이다", () => {
 test("앱을 켜다 연결이 끊겨도 쓴 글이 없으면 로그아웃할 때 묻지 않는다", async ({ page, user, network }) => {
   await signIn(page, user);
   await network.cutBackend();
-  // The app asks for today's 노트 to be made, and is not answered.
+  // The app makes today's 노트, with nothing in it.
   await page.getByRole("link", { name: "프로젝트", exact: true }).click();
   await page.evaluate(() => {
     const otherDay = new Date().getDate() === 1 ? 2 : 1;
     Date.prototype.getDate = () => otherDay;
   });
   await page.getByRole("link", { name: "오늘", exact: true }).click();
-  await expect(page.getByText("오늘의 데일리 노트")).toBeVisible();
+  await expect(page).toHaveURL(/\/notes\/local-/);
+  await expect(body(page)).toBeVisible();
   await logOut(page);
   await expect(loginButton(page)).toBeVisible();
 });

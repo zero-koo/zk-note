@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render as renderBare, screen, cleanup, fireEvent, act, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
+import { draftsWrapper, madeId, takingAll, testDrafts } from "../../drafts/testing";
 import type { Drafts } from "~/lib/drafts/drafts";
 import { Editor as HeadlessEditor, type Editor } from "@tiptap/core";
 import React from "react";
@@ -133,6 +133,14 @@ beforeEach(async () => {
           ? { status: "copied", copyId: result.copyId, isTaskGone: false }
           : { status: "saved", isInTrash: false };
       },
+      newTask: async ({ taskId, task }) => {
+        createTask(task);
+        return { status: "made", taskId: madeId(taskId), without: [] };
+      },
+      trash: async (edit) => {
+        if (edit.kind === "taskTrash" && edit.to) trashTask({ taskId: edit.taskId });
+        return { status: "moved" };
+      },
     }),
   );
   // Monday 2026-12-14: its week runs to Sunday 12-20.
@@ -145,15 +153,8 @@ beforeEach(async () => {
   empty = false;
   referred = {};
   saveDetail.mockResolvedValue({ status: "saved" });
-  createTask.mockResolvedValue("t-new");
-  trashTask.mockResolvedValue(null);
   references.mockResolvedValue(0);
-  const mutations: Record<string, typeof setStatus> = {
-    "tasks:create": createTask,
-    "tasks:trash": trashTask,
-  };
-  vi.mocked(useMutation).mockImplementation(((ref: never) =>
-    mutationOf(mutations[getFunctionName(ref)] ?? setStatus)) as never);
+  vi.mocked(useMutation).mockImplementation((() => mutationOf(setStatus)) as never);
   vi.mocked(useConvex).mockReturnValue({
     query: (ref: never, args: unknown) =>
       getFunctionName(ref) === "tasks:references" ? references(args) : Promise.reject(new Error("unexpected query")),
@@ -228,7 +229,7 @@ describe("<TaskList />", () => {
       ["날짜 없음", ["장보기"]],
     ]);
     expect(screen.getByText("12.12 토").className).toContain("text-warning");
-    expect(screen.getByText("5개 남음 · 노트의 체크박스가 모두 여기 모인다")).toBeTruthy();
+    expect(screen.getByText("5개 남음 · 노트의 태스크가 모두 여기 모인다")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "닫힘 1" }));
     expect(
@@ -699,12 +700,12 @@ describe("<TaskList />", () => {
   it("offers the line to make a 태스크 when there are none yet", () => {
     empty = true;
     render(<TaskList />);
+    expect(screen.getByText(/아직 태스크가 없습니다/)).toBeTruthy();
 
     const input = screen.getByRole("textbox", { name: "새 태스크" });
     fireEvent.change(input, { target: { value: "첫 태스크" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(screen.getByText(/아직 태스크가 없습니다/)).toBeTruthy();
     expect(createTask).toHaveBeenCalledWith({ title: "첫 태스크", status: "todo" });
   });
 
@@ -728,7 +729,7 @@ describe("<TaskList />", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "휴지통으로 옮기기" }));
     const dialog = await screen.findByRole("alertdialog");
 
-    expect(dialog.textContent).toContain("노트 2곳에 이 태스크의 체크박스가 있습니다");
+    expect(dialog.textContent).toContain("이 태스크가 노트 2곳에 있습니다");
     expect(trashTask).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "휴지통으로 옮기기" }));
@@ -766,7 +767,8 @@ describe("<TaskList />", () => {
     expect(within(row).getByText("#12")).toBeTruthy();
     expect(within(row).getByText("버그")).toBeTruthy();
     expect(within(row).getByText("막힘")).toBeTruthy();
-    expect(within(row).getByLabelText("하위 태스크 2개 중 1개 닫힘").textContent).toBe("하위 1/2");
+    expect(within(row).getByText("하위 태스크 2개 중 1개 닫힘")).toBeTruthy();
+    expect(within(row).getByText("하위 1/2")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /닫힘/, expanded: false }));
     const closed = screen.getByRole("list", { name: "닫힘" });
@@ -855,7 +857,8 @@ describe("<TaskList />", () => {
     fireEvent.change(input, { target: { value: "ADR 쓰기" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(createTask).toHaveBeenCalledWith({ title: "ADR 쓰기", status: "todo", projectId: "p1", kind: "docs" });
+    const project = { id: "p1", name: "zk-note" };
+    expect(createTask).toHaveBeenCalledWith({ title: "ADR 쓰기", status: "todo", project, kind: "docs" });
     expect(screen.getByRole("button", { name: "프로젝트: zk-note" })).toBeTruthy();
   });
 
@@ -877,7 +880,8 @@ describe("<TaskList />", () => {
     ];
     render(<TaskList />);
 
-    expect(screen.getByLabelText("완료 조건 2개 중 1개 체크").textContent).toBe("완료 조건 1/2");
+    expect(screen.getByText("완료 조건 2개 중 1개 체크")).toBeTruthy();
+    expect(screen.getByText("완료 조건 1/2")).toBeTruthy();
     expect(screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"))).toEqual(["장보기", "로그인 고치기"]);
     expect(screen.getByRole("button", { name: "전체 2" })).toBeTruthy();
     expect(screen.getByText(/^2개 남음/)).toBeTruthy();

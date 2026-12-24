@@ -6,6 +6,7 @@
  * `<AuthGate>`, so the sidebar's subscriptions never open for a signed-out
  * 사용자 (ADR-0002).
  */
+import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { DayDetail } from "~/components/calendar/DayDetail";
@@ -36,6 +37,7 @@ export const PANEL_KEY = "zk-note.shell.panel";
 const PANEL_AUTO_OPEN_QUERY = "(width >= 1280px)";
 
 export function AppShell({ children }: { children: ReactNode }): ReactElement {
+  const { keyOf } = useNewIds();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const screen = screenOf(pathname);
   const mobile = useIsMobile();
@@ -117,7 +119,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
               className="shrink-0 overflow-y-auto border-l bg-canvas p-[20px]"
               style={{ width: "var(--panel-width)" }}
             >
-              {screen.kind === "note" && <NotePanel key={screen.noteId} noteId={screen.noteId} />}
+              {screen.kind === "note" && <NotePanel key={keyOf(screen.noteId)} noteId={screen.noteId} />}
               {screen.kind === "calendar" && <DayDetail />}
             </aside>
           )}

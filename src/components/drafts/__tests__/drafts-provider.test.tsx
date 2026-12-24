@@ -12,7 +12,7 @@ import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { createDeviceCache } from "~/lib/device-cache";
 import { cacheKey, QueryCacheProvider } from "~/lib/query-cache";
 import { api } from "../../../../convex/_generated/api";
-import { DraftsProvider } from "../DraftsProvider";
+import { DraftsProvider, useDrafts } from "../DraftsProvider";
 import { ToCheckRow } from "../ToCheck";
 import { useTaskEdits } from "../use-task-edits";
 
@@ -57,6 +57,7 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  Reflect.deleteProperty(navigator, "storage");
   vi.restoreAllMocks();
   applyDetail.mockReset();
 });
@@ -97,7 +98,43 @@ describe("<DraftsProvider />", () => {
     await waitFor(async () => expect(await storage.list("u1")).toEqual([]), { timeout: 2_000 });
   });
 
-  it("opens before the session is confirmed, says what is unsent, and sends it only after", async () => {
+  it("asks the server for what is made, by its own names, leaving a 데일리 노트 in the 휴지통 there", async () => {
+    const calls = vi.fn();
+    vi.mocked(useMutation).mockImplementation(((ref: never) => async (args: object) => {
+      const name = getFunctionName(ref);
+      calls(name, args);
+      return name === "dailyNotes:open" ? "n9" : { status: "made", taskId: "t9", without: [] };
+    }) as never);
+    function Making(): ReactElement {
+      const { outbox } = useDrafts();
+      const make = () => {
+        const linkedNoteId = outbox.makeDay("2026-12-24");
+        const [project, parent] = [
+          { id: "p1" as Id<"projects">, name: "일" },
+          { id: "t1" as Id<"tasks">, title: "여행", status: "todo" as const },
+        ];
+        outbox.makeTask({ title: "짐 싸기", project, parent, linkedNoteId, linkedDate: "2026-12-24" });
+      };
+      return <button onClick={make}>만들기</button>;
+    }
+    render(
+      <PlatformProvider>
+        <DraftsProvider>
+          <Making />
+        </DraftsProvider>
+      </PlatformProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "만들기" }));
+
+    await waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
+    expect(calls).toHaveBeenNthCalledWith(1, "dailyNotes:open", { date: "2026-12-24", leaveInTrash: true });
+    const task = { title: "짐 싸기", projectId: "p1", parentId: "t1", linkedNoteId: "n9" };
+    expect(calls).toHaveBeenNthCalledWith(2, "taskEdits:applyCreate", { key: expect.any(String), ...task });
+  });
+
+  it("opens before the session is confirmed, says what is unsent, has it spared, and sends it only after", async () => {
+    const persist = vi.fn(async () => true);
+    Object.defineProperty(navigator, "storage", { configurable: true, value: { persist } });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await storage.put("u1", "task-t1", JSON.stringify({ kind: "task", taskId: "t1", detail: DETAIL }));
     const device = createDeviceCache("u1", memoryCacheStorage());
@@ -120,6 +157,7 @@ describe("<DraftsProvider />", () => {
     await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
     await screen.findByText(/보내지 못한 편집 1개가 이 기기에 있습니다/);
     expect(applyDetail).not.toHaveBeenCalled();
+    expect(persist).toHaveBeenCalledOnce();
 
     view.rerender(app(true));
     await waitFor(() => expect(applyDetail).toHaveBeenCalledOnce());
@@ -232,7 +270,8 @@ describe("<DraftsProvider />", () => {
     beforeEach(() => {
       vi.mocked(useMutation).mockImplementation(
         ((ref: never) =>
-          ({ "taskEdits:apply": apply, "tasks:restore": restore })[getFunctionName(ref) as string] ?? vi.fn()) as never,
+          ({ "taskEdits:apply": apply, "taskEdits:applyTrash": restore })[getFunctionName(ref) as string] ??
+          vi.fn()) as never,
       );
     });
     afterEach(() => {
@@ -261,18 +300,21 @@ describe("<DraftsProvider />", () => {
     });
 
     it("says a 태스크 is in the 휴지통, and goes once it is brought back", async () => {
+      const answered = vi.mocked(useQuery).getMockImplementation()!;
+      vi.mocked(useQuery).mockImplementation(((ref: never, args: never) =>
+        getFunctionName(ref) === "tasks:trashed"
+          ? [{ _id: "t1", title: "장보기", status: "todo", deletedAt: 1, purgeAt: 2 }]
+          : answered(ref, args)) as never);
       apply.mockResolvedValue({ status: "applied", isInTrash: true });
       await leave({ kind: "dueDate", from: null, to: "2026-12-24" });
       open();
       await openToCheck();
       expect(await screen.findByText(/다른 곳에서 휴지통으로 옮겨졌습니다/)).toBeTruthy();
 
-      restore.mockRejectedValueOnce(new Error("gone"));
-      fireEvent.click(screen.getByRole("button", { name: "복원하기" }));
-      expect((await screen.findByRole("alert")).textContent).toContain("복원하지 못했습니다");
-      restore.mockResolvedValueOnce(null);
-      fireEvent.click(screen.getByRole("button", { name: "복원하기" }));
+      restore.mockResolvedValueOnce({ status: "moved" });
+      fireEvent.click(await screen.findByRole("button", { name: "복원하기" }));
       await waitFor(() => expect(screen.queryByText(/휴지통으로/)).toBeNull());
+      await waitFor(() => expect(restore).toHaveBeenCalledWith(expect.objectContaining({ taskId: "t1", to: false })));
     });
 
     it("on a 태스크 gone for good is there to copy or throw away", async () => {

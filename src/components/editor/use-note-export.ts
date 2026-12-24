@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useConvex } from "convex/react";
 import { useConnection } from "~/lib/connection";
+import { NotMadeError, withIds } from "~/lib/drafts/names";
 import type { ExportSource, NoteToExport } from "~/lib/editor/export-note";
 import { PressExpiredError, usePlatform } from "~/lib/platform";
 import { useKept } from "~/lib/query-cache";
@@ -27,8 +28,8 @@ export interface NoteExport {
 }
 
 /**
- * Exports from the server, or once it is out of reach from what this device
- * kept. Show `state` with `<NoteExportNotice>`, and disable the button while
+ * Exports from the server, or from what this device kept once the server is out
+ * of reach or has yet to make something in the 노트. Show `state` with `<NoteExportNotice>`, and disable the button while
  * it is `exporting`.
  */
 export function useNoteExport(): NoteExport {
@@ -74,7 +75,8 @@ export function useNoteExport(): NoteExport {
         // Loaded when first used: the sidebar is on every screen, the markdown writer is not.
         const { deviceSource, exportNote, serverSource } = await import("~/lib/editor/export-note");
         const source = from === "server" ? serverSource(convex) : deviceSource(latest.current.kept, outbox);
-        return exportNote(source, await read(source));
+        const { title, doc } = await read(source);
+        return exportNote(source, { title, doc: JSON.parse(withIds(JSON.stringify(doc), outbox.idOf)) });
       };
       const makeOffline = () =>
         inTime(make("device")).catch((error: unknown) => {
@@ -84,7 +86,7 @@ export function useNoteExport(): NoteExport {
       const { fileName, markdown } = latest.current.isOffline
         ? await makeOffline()
         : await inTime(make("server"), giveUp).catch((error: unknown) => {
-            if (error instanceof UnreachableError) return makeOffline();
+            if (error instanceof UnreachableError || error instanceof NotMadeError) return makeOffline();
             throw error;
           });
       await save(fileName, new Blob([markdown], { type: "text/markdown;charset=utf-8" }));

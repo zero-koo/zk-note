@@ -203,6 +203,7 @@ async function openDrafts(storage = memoryDraftStorage()) {
   if (drafts) await closeDrafts();
   drafts = await testDrafts(storage);
   disconnect = drafts.outbox.connect({
+    ...takingAll(),
     body: async ({ noteId, doc, base }) => {
       const result = await saveBody({ noteId, doc, baseVersion: base.version, saveKey: base.saveKey });
       return result.status === "conflict"
@@ -229,6 +230,17 @@ async function openDrafts(storage = memoryDraftStorage()) {
         ? { status: "copied", copyId: result.copyId, isTaskGone: false }
         : { status: "saved", isInTrash: false };
     },
+    newDay: async ({ date }) => openDaily({ date }),
+    newTask: async ({ task: { linkedDate: _, ...task } }) => ({
+      status: "made",
+      taskId: await createTask(task),
+      without: [],
+    }),
+    trash: async (edit) => {
+      if (edit.kind === "noteTrash") await (edit.to ? trashNote : restoreNote)({ noteId: edit.noteId });
+      else if (edit.to) await trashTask({ taskId: edit.taskId });
+      return { status: "moved" };
+    },
     onCopied: vi.fn(),
   });
 }
@@ -242,15 +254,14 @@ function changeServed(taskId: string, change: Partial<NonNullable<Backend["tasks
 
 let update: Mock<(args: { noteId: string; title: string }) => Promise<unknown>>;
 let saveBody: Mock;
-let createTask: ReturnType<typeof vi.fn>;
+let createTask: Mock<(args: Record<string, any>) => Promise<any>>;
 let renameTask: Mock<(args: Record<string, any>) => Promise<any>>;
 let saveDetail: Mock<(args: Record<string, any>) => Promise<any>>;
 let setTaskStatus: Mock<(args: Record<string, any>) => Promise<any>>;
-let removeTask: ReturnType<typeof vi.fn>;
 let trashTask: Mock;
 let trashNote: Mock;
 let restoreNote: Mock;
-let openDaily: ReturnType<typeof vi.fn>;
+let openDaily: Mock<(args: { date: string }) => Promise<any>>;
 let openNote: Mock<(noteId: Id<"notes">) => void>;
 let generateUploadUrl: ReturnType<typeof vi.fn>;
 let createAttachment: ReturnType<typeof vi.fn>;
@@ -319,6 +330,9 @@ function serve(served: Served | undefined, backend: Backend = {}) {
           title,
           noteId: backend.byTitle?.[title] ?? null,
         }));
+      case "dailyNotes:list":
+      case "notes:trashed":
+        return [];
       case "notes:searchTitles":
         return backend.candidates ?? [];
       case "attachments:get": {
@@ -387,7 +401,6 @@ beforeEach(async () => {
   renameTask = vi.fn().mockResolvedValue(null);
   saveDetail = vi.fn().mockResolvedValue({ status: "saved" });
   setTaskStatus = vi.fn().mockResolvedValue(null);
-  removeTask = vi.fn().mockResolvedValue(null);
   trashTask = vi.fn().mockResolvedValue(null);
   trashNote = vi.fn().mockResolvedValue(null);
   restoreNote = vi.fn().mockResolvedValue(null);
@@ -396,13 +409,7 @@ beforeEach(async () => {
   generateUploadUrl = vi.fn().mockResolvedValue("https://upload.example/u1");
   createAttachment = vi.fn().mockResolvedValue("att-new");
   const mutations: Record<string, unknown> = {
-    "tasks:create": createTask,
     "tasks:update": renameTask,
-    "tasks:remove": removeTask,
-    "tasks:trash": trashTask,
-    "notes:trash": trashNote,
-    "notes:restore": restoreNote,
-    "dailyNotes:open": openDaily,
     "attachments:generateUploadUrl": generateUploadUrl,
     "attachments:create": createAttachment,
   };
@@ -1346,7 +1353,7 @@ describe("슬래시 메뉴", () => {
     const { menu } = await slash();
     expect(optionNames(menu)).toEqual([
       "태스크[ ]",
-      "단순 체크박스( )",
+      "체크박스( )",
       "데일리 노트 링크",
       "노트 링크[[",
       "코드블록```",
@@ -1401,7 +1408,7 @@ describe("슬래시 메뉴", () => {
     fireEvent.keyDown(body, { key: "Enter" });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(openDaily).toHaveBeenCalledWith({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), leaveInTrash: true });
+    expect(openDaily).toHaveBeenCalledWith({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
     const date = openDaily.mock.calls[0][0].date;
     expect(savedContent()?.trimEnd()).toBe(`[[${date}]]`);
     expect(savedLinks()).toEqual([{ target: date, noteId: "daily1" }]);
@@ -1453,7 +1460,6 @@ describe("슬래시 메뉴", () => {
       expect(createTask).toHaveBeenCalledWith({
         title: "우유 사기",
         status: "todo",
-        detail: "",
         linkedNoteId: NOTE_ID,
       });
       expect(savedTasks()).toEqual([ref("newtask")]);
@@ -1509,7 +1515,6 @@ describe("태스크", () => {
     expect(createTask).toHaveBeenCalledWith({
       title: "우유 사기",
       status: "todo",
-      detail: "",
       linkedNoteId: NOTE_ID,
     });
     expect(savedTasks()).toEqual([ref("newtask")]);
@@ -1540,7 +1545,6 @@ describe("태스크", () => {
     expect(createTask).toHaveBeenCalledWith({
       title: "예전에 쓴 할일",
       status: "done",
-      detail: "",
       linkedNoteId: NOTE_ID,
     });
     expect(savedTasks()).toEqual([ref("newtask")]);
@@ -1689,7 +1693,7 @@ describe("태스크", () => {
     expect(setTaskStatus).toHaveBeenCalledWith({ taskId: "abc123", status: "done" });
   });
 
-  it("deletes a 태스크 whose 노트 closed before its id could be saved", async () => {
+  it("saves the id of a new 태스크 whose 노트 closed before the server had made it", async () => {
     let answer!: (id: string) => void;
     createTask.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     serve(note(h.tasks(h.task("서두른 할일"))));
@@ -1699,9 +1703,75 @@ describe("태스크", () => {
     expect(createTask).toHaveBeenCalledTimes(1);
 
     view.unmount();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(saveBody).not.toHaveBeenCalled();
     await act(async () => answer("late"));
 
-    expect(removeTask).toHaveBeenCalledWith({ taskId: "late" });
+    await vi.waitFor(() => expect(savedTasks()).toEqual([ref("late")]));
+    expect(createTask).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives a new checkbox its real id where the 사용자 is, drawing nothing anew and saving nothing for it", async () => {
+    let answer!: (id: string) => void;
+    createTask.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    serve(note(""));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.commands.insertContent(checkboxList("우유 사기")));
+    act(() => void editor.commands.setTextSelection(endOf(editor, "우유 사기") - 2));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(shownTaskIds(editor)[0]).toMatch(/^local-/);
+    const line = editor.view.dom.querySelector("li p")!;
+    const caret = editor.state.selection.from;
+
+    await act(async () => answer("newtask"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(shownTaskIds(editor)).toEqual(["newtask"]);
+    expect(editor.view.dom.querySelector("li p")).toBe(line);
+    expect(editor.state.selection.from).toBe(caret);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(saveBody).toHaveBeenCalledTimes(1);
+    expect(savedTasks()).toEqual([ref("newtask")]);
+    // Undo takes back what was typed, and not the id.
+    act(() => void editor.commands.insertContent("!"));
+    act(() => void editor.commands.undo());
+    expect(shownTaskIds(editor)).toEqual(["newtask"]);
+  });
+
+  it("makes the 태스크 of a checkbox under another one after it, as its 하위 태스크", async () => {
+    const made: NonNullable<Backend["tasks"]> = {};
+    createTask.mockImplementation(async ({ title, status }) => {
+      const taskId = `made${Object.keys(made).length + 1}`;
+      made[taskId] = { title, status };
+      return taskId;
+    });
+    serve(note(""), { tasks: made });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.commands.insertContent(h.tasks(h.task("위", {}, h.tasks(h.task("아래"))))));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect(createTask.mock.calls.map(([task]) => task)).toEqual([
+      { title: "위", status: "todo", linkedNoteId: NOTE_ID },
+      { title: "아래", status: "todo", linkedNoteId: NOTE_ID, parent: { id: "made1", title: "위", status: "todo" } },
+    ]);
+    expect(shownTaskIds(editor)).toEqual(["made1", "made2"]);
+    const last = saveDetail.mock.calls.at(-1)![0];
+    expect(last.taskId).toBe("made1");
+    expect(last.detail).toContain('"taskId":"made2"');
+  });
+
+  it("makes a checkbox a 태스크 the moment its 노트 closes, too", async () => {
+    serve(note(""));
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const editor = await editorInstance();
+    act(() => void editor.commands.insertContent(checkboxList("서두른 할일")));
+    view.unmount();
+
+    await vi.waitFor(() => expect(savedTasks()).toEqual([ref("newtask")]));
+    expect(createTask).toHaveBeenCalledTimes(1);
   });
 
   describe("closing the 노트 before a new 태스크 is looked up (zk-note#34)", () => {
@@ -1729,7 +1799,6 @@ describe("태스크", () => {
 
       expect(renameTask.mock.calls).toEqual([[{ taskId: "newtask", title: "새 안" }]]);
       expect(createTask).toHaveBeenCalledTimes(1);
-      expect(removeTask).not.toHaveBeenCalled();
     });
 
     it("sends its tick and what was written under it", async () => {
@@ -1807,10 +1876,11 @@ describe("태스크", () => {
       expect(shownTaskIds(editor)).toEqual(["abc123", "newtask"]);
       view.unmount();
 
+      // It waited for the 태스크 to be made, to name it.
       const saves = saveDetail.mock.calls.map(([args]) => args);
-      expect(saves).toHaveLength(2);
-      expect(saves[1].detail).toContain("newtask");
-      expect(saves[1]).toMatchObject({ baseVersion: 3, saveKey: saves[0].saveKey });
+      expect(saves).toHaveLength(1);
+      expect(saves[0].detail).toContain("newtask");
+      expect(saves[0]).toMatchObject({ baseVersion: 3 });
     });
   });
 
@@ -1830,15 +1900,20 @@ describe("태스크", () => {
     expect(renameTask.mock.calls.map(([{ title }]) => title)).toEqual(["장보기 목록", "장보기"]);
   });
 
-  it("does not try again on its own after a 태스크 could not be made", async () => {
-    createTask.mockRejectedValue(new Error("offline"));
+  it("keeps a 태스크 that could not be made on its checkbox, and saves the 노트 once it is", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    createTask.mockRejectedValueOnce(new Error("offline"));
     serve(note(h.tasks(h.task("할일"))));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
-    await editorInstance();
+    const editor = await editorInstance();
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    const [madeHere] = shownTaskIds(editor);
+    expect(madeHere).toMatch(/^local-/);
+    expect(saveBody).not.toHaveBeenCalled();
 
-    await act(() => vi.advanceTimersByTimeAsync(3000));
-
-    expect(createTask).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(RETRY_MS[0]));
+    expect(shownTaskIds(editor)).toEqual(["newtask"]);
+    expect(savedTasks()).toEqual([ref("newtask")]);
   });
 
   const lineTexts = (root: HTMLElement) =>
@@ -2467,7 +2542,7 @@ describe("태스크 상태 (issue #69)", () => {
   });
 });
 
-describe("단순 체크박스 (ADR-0032)", () => {
+describe("체크박스 (ADR-0032)", () => {
   const packing = (...items: [string, boolean][]): Served => {
     const listItem = ([text, checked]: [string, boolean]) => ({
       type: "listItem",
@@ -2492,7 +2567,7 @@ describe("단순 체크박스 (ADR-0032)", () => {
           if ((args as { taskId: string }).taskId === "parent")
             return { task: { detail: JSON.stringify(extra.parentDetail) } };
           return {
-            task: { tags: [], ...extra.task },
+            task: { _id: "abc123", tags: [], ...extra.task },
             parent: extra.parentDetail ? { _id: "parent" } : null,
             blockers: [],
             children: Array.from({ length: extra.children ?? 0 }),
@@ -2513,7 +2588,7 @@ describe("단순 체크박스 (ADR-0032)", () => {
     const root = await screen.findByLabelText("노트 본문");
     await act(() => vi.advanceTimersByTimeAsync(0));
     fireEvent.contextMenu(root.querySelector('li[data-task-id="abc123"] > label')!);
-    fireEvent.click(await screen.findByRole("menuitem", { name: /단순 체크박스로 바꾸기/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^체크박스로 바꾸기/ }));
     await act(() => vi.advanceTimersByTimeAsync(0));
   }
 
@@ -2521,8 +2596,8 @@ describe("단순 체크박스 (ADR-0032)", () => {
     serve(packing(["여권", true], ["충전기", false]));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
-    expect((await box("단순 체크박스 여권")).checked).toBe(true);
-    fireEvent.click(await box("단순 체크박스 충전기"));
+    expect((await box("체크박스 여권")).checked).toBe(true);
+    fireEvent.click(await box("체크박스 충전기"));
     await act(() => vi.advanceTimersByTimeAsync(1000));
 
     expect(savedContent()?.trimEnd()).toBe("- [x] 여권\n- [x] 충전기");
@@ -2535,16 +2610,16 @@ describe("단순 체크박스 (ADR-0032)", () => {
     serve({ ...served, note: { ...served.note, deletedAt: Date.now() } });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
-    fireEvent.click(await box("단순 체크박스 여권"));
+    fireEvent.click(await box("체크박스 여권"));
 
-    expect((await box("단순 체크박스 여권")).checked).toBe(false);
+    expect((await box("체크박스 여권")).checked).toBe(false);
   });
 
   it("becomes a 태스크 from its menu", async () => {
     serve(packing(["여권", false], ["환전", true]));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
-    fireEvent.contextMenu(label(await box("단순 체크박스 환전")));
+    fireEvent.contextMenu(label(await box("체크박스 환전")));
     fireEvent.click(await screen.findByRole("menuitem", { name: "태스크로 바꾸기" }));
     await act(() => vi.advanceTimersByTimeAsync(1000));
 
@@ -2558,7 +2633,6 @@ describe("단순 체크박스 (ADR-0032)", () => {
 
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(trashTask).toHaveBeenCalledExactlyOnceWith({ taskId: "abc123" });
-    expect(removeTask).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(savedContent()).toContain("- [ ] 장보기");
     expect(savedTasks()).toEqual([]);
@@ -2573,7 +2647,7 @@ describe("단순 체크박스 (ADR-0032)", () => {
     expect(dialog.textContent).toContain("이 줄에 남는 것: 제목, 체크");
     expect(dialog.textContent).toContain("하위 태스크 2개는 태스크로 남습니다.");
     expect(dialog.textContent).toContain("휴지통으로 가는 것: 번호 #12, 기한, 댓글 3개, 완료 조건 2개");
-    expect(dialog.textContent).toContain("체크박스는 삭제된 태스크로");
+    expect(dialog.textContent).toContain("다른 곳에서는 이 태스크가 삭제된 태스크로");
     fireEvent.click(screen.getByRole("button", { name: "취소" }));
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(trashTask).not.toHaveBeenCalled();
@@ -2585,7 +2659,7 @@ describe("단순 체크박스 (ADR-0032)", () => {
     serveTask({ parentDetail });
     await chooseToPlain();
 
-    expect((await screen.findByRole("alertdialog")).textContent).toContain("체크박스는 삭제된 태스크로");
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("다른 곳에서는 이 태스크가 삭제된 태스크로");
     expect(trashTask).not.toHaveBeenCalled();
   });
 
@@ -2609,7 +2683,7 @@ describe("단순 체크박스 (ADR-0032)", () => {
     drafts.outbox.changeBody(NOTE_ID, "여행", JSON.stringify(old), { version: 1, saveKey: "old" });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
-    expect((await box("단순 체크박스 여권")).checked).toBe(true);
+    expect((await box("체크박스 여권")).checked).toBe(true);
     const editor = await editorInstance();
     act(() => void editor.commands.insertContentAt(editor.state.doc.content.size - 1, "!"));
     await act(() => vi.advanceTimersByTimeAsync(1000));
@@ -2627,12 +2701,19 @@ describe("단순 체크박스 (ADR-0032)", () => {
     expect(savedTasks()).toEqual([]);
   });
 
-  it("says so when the 태스크 could not be moved to the 휴지통", async () => {
-    serveTask();
-    trashTask.mockRejectedValue(new Error("no"));
-    await chooseToPlain();
+  it("cannot take the place of a 태스크 the server has yet to make", async () => {
+    createTask.mockReturnValue(new Promise(() => {}));
+    serve(packing(["여권", false]));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    fireEvent.contextMenu(label(await box("체크박스 여권")));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "태스크로 바꾸기" }));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(createTask).toHaveBeenCalledOnce();
 
-    expect((await screen.findByRole("alertdialog")).textContent).toContain("태스크 목록에 남아 있습니다");
+    fireEvent.contextMenu(label(await box("태스크 여권")));
+
+    const item = await screen.findByRole("menuitem", { name: /^체크박스로 바꾸기/ });
+    expect(item.getAttribute("aria-disabled")).toBe("true");
   });
 });
 
@@ -2885,7 +2966,7 @@ describe("휴지통", () => {
     await vi.waitFor(() => expect(trashNote).toHaveBeenCalledWith({ noteId: NOTE_ID }));
   });
 
-  it("leaves the 노트 and says so when what was typed does not get through", async () => {
+  it("shows the 노트 in the 휴지통 at once, and is not sent while what was typed does not get through", async () => {
     saveBody.mockReturnValue(new Promise(() => {}));
     serve(note("글"));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
@@ -2893,13 +2974,13 @@ describe("휴지통", () => {
     act(() => void editor.commands.insertContentAt(editor.state.doc.content.size, "<p>방금 쓴 줄</p>"));
 
     await chooseTrash();
+    expect(await screen.findByText("휴지통에 있는 노트입니다. 30일 뒤 완전히 지워집니다.")).toBeTruthy();
+    expect((await editorInstance()).getText()).toContain("방금 쓴 줄");
     await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
-
-    expect((await screen.findByRole("alert")).textContent).toContain("휴지통으로 옮기지 못했습니다");
     expect(trashNote).not.toHaveBeenCalled();
   });
 
-  it("leaves the 노트 when the server did not take what was typed", async () => {
+  it("keeps what was typed for the 사용자 to decide on when the server did not take it", async () => {
     saveBody.mockRejectedValue(new Error("no"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     serve(note("글"));
@@ -2910,8 +2991,9 @@ describe("휴지통", () => {
 
     await chooseTrash();
     await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
-    expect(await screen.findByText(/휴지통으로 옮기지 못했습니다/)).toBeTruthy();
-    expect(trashNote).not.toHaveBeenCalled();
+    expect(trashNote).toHaveBeenCalledWith({ noteId: NOTE_ID });
+    const [kept] = drafts.outbox.issues();
+    expect(kept.edit.kind === "body" && kept.edit.doc).toContain("방금 쓴 줄");
   });
 
   it("shows a 노트 in it to read, not to edit, and brings it back", async () => {
@@ -3231,7 +3313,7 @@ describe("a 노트 opened from what this device kept", () => {
       fireEvent.change(title(), { target: { value: "오프라인 제목" } });
       expect(markdownOf(drafts.outbox.body(NOTE_ID)!.doc)).toContain("오프라인 글");
       expect(drafts.outbox.body(NOTE_ID)!.base.version).toBe(1);
-      expect(drafts.outbox.titles().get(NOTE_ID)).toBe("오프라인 제목");
+      expect(drafts.outbox.unsent().titles.get(NOTE_ID)).toBe("오프라인 제목");
       expect(screen.getByRole("status").textContent).toBe("이 기기에 저장됨 — 연결되면 보냅니다");
     });
 
@@ -3243,7 +3325,7 @@ describe("a 노트 opened from what this device kept", () => {
       });
       fireEvent.click(editor.view.dom.querySelector("li[data-task-id] > label > input")!);
       await act(() => vi.advanceTimersByTimeAsync(500));
-      expect(drafts.outbox.taskChanges().map(({ taskId, change }) => ({ taskId, ...change }))).toEqual([
+      expect(drafts.outbox.unsent().taskChanges.map(({ taskId, change }) => ({ taskId, ...change }))).toEqual([
         { taskId: "abc123", kind: "title", from: "장보기", to: "장보기 목록" },
         { taskId: "abc123", kind: "status", from: "todo", to: "done" },
       ]);
@@ -3251,7 +3333,7 @@ describe("a 노트 opened from what this device kept", () => {
 
       act(() => setCheckboxStatus(editor, "abc123" as Id<"tasks">, "in_progress"));
       await act(() => vi.advanceTimersByTimeAsync(500));
-      expect(drafts.outbox.taskChanges().at(-1)?.change).toEqual({ kind: "status", from: "todo", to: "in_progress" });
+      expect(drafts.outbox.unsent().taskChanges.at(-1)?.change).toEqual({ kind: "status", from: "todo", to: "in_progress" });
       // The 노트 holds only the 태스크's id.
       expect(drafts.outbox.body(NOTE_ID)).toBeUndefined();
       expect(createTask).not.toHaveBeenCalled();
@@ -3381,7 +3463,7 @@ describe("제목 아래 메타 줄", () => {
     serve(served, { tasks: { abc123: { title: "장보기", status: "done" }, d2: { title: "빨래", status: "in_progress" } } });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await editorInstance();
-    expect(meta()).toBe("데일리 노트태스크 1/2 완료수정 09:05");
+    expect(meta()).toBe("데일리 노트태스크 1/2 완료태스크 2개 중 1개 완료수정 09:05");
   });
 
   it.each([

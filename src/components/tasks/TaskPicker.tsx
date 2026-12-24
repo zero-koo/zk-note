@@ -6,6 +6,7 @@ import { useState, type ReactElement, type RefObject } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
+import { isLocalId } from "~/lib/drafts/names";
 import { useQuery } from "~/lib/query-cache";
 import { ProjectName } from "../projects/ProjectIcon";
 import { useProjectOf } from "../projects/use-project-of";
@@ -50,7 +51,8 @@ export function TaskPicker({
 }): ReactElement {
   const projectOf = useProjectOf();
   const [query, setQuery] = useState("");
-  const shown = pickable(tasks, query);
+  // One the server has not made yet cannot be sent to it.
+  const shown = pickable(tasks, query).filter(({ _id }) => !isLocalId(_id));
   const lacksClosed = cutShort(useQuery(api.tasks.list, {}) ?? []).closed;
 
   return (

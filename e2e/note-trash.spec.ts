@@ -7,7 +7,7 @@ import { signIn } from "./sign-in";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
-const tree = (page: Page) => page.getByRole("tree");
+const tree = (page: Page) => page.getByRole("list", { name: "노트와 폴더" });
 const notice = (page: Page, kind = "노트") => page.getByText(`휴지통에 있는 ${kind}입니다. 30일 뒤 완전히 지워집니다.`);
 const trashList = (page: Page) => page.getByRole("list", { name: "휴지통" });
 
@@ -44,7 +44,7 @@ test("사이드바에서 보내면 링크가 깨지고 태스크는 남으며, �
   await expect(link).toHaveAttribute("data-link-state", "linked");
   await saved(page);
 
-  const row = tree(page).getByRole("treeitem", { name: "회의록" });
+  const row = tree(page).getByRole("listitem").filter({ hasText: "회의록" });
   await row.hover();
   await row.getByRole("button", { name: "회의록 메뉴" }).click();
   await page.getByRole("menuitem", { name: "휴지통으로 옮기기" }).click();
@@ -110,7 +110,7 @@ test("휴대폰 너비에서 노트 메뉴로 보내고 휴지통에서 복원�
 
 test("사이드바 메뉴의 이름 변경은 메뉴가 닫힌 뒤에도 입력을 받는다", async ({ page }) => {
   await begin(page, "초안", "글");
-  const row = tree(page).getByRole("treeitem", { name: "초안" });
+  const row = tree(page).getByRole("listitem").filter({ hasText: "초안" });
   await row.hover();
   await row.getByRole("button", { name: "초안 메뉴" }).click();
   await page.getByRole("menuitem", { name: "이름 변경" }).click();
@@ -139,7 +139,7 @@ test("오늘의 데일리 노트를 보내도 그날의 노트는 하나다", as
   await page.getByRole("button", { name: "복원" }).click();
   await expect(notice(page, "데일리 노트")).toHaveCount(0);
   await expect(body(page)).toHaveText("오늘 한 일");
-  expect(await ask(page, "query", "dailyNotes:list", {})).toHaveLength(1);
+  await expect.poll(() => ask(page, "query", "dailyNotes:list", {})).toHaveLength(1);
 });
 
 test("끊긴 기기에서 쓴 글은 그 사이 휴지통에 간 노트의 사본으로 남는다", async ({ browser, page, user, network }) => {
@@ -186,7 +186,7 @@ test("끊긴 기기에서 바꾼 제목은 휴지통에 갔다 온 뒤에도 묻
   await expect(title(other)).toHaveValue("내 새 회의");
 });
 
-test("연결이 없으면 보내지도 복원하지도 못하고 이유를 알린다", async ({ page, network }) => {
+test("연결이 없어도 보내고 복원한다", async ({ page, network }) => {
   await begin(page, "지운 것", "글");
   await trashOpenNote(page);
   await expect(notice(page)).toBeVisible();
@@ -196,13 +196,14 @@ test("연결이 없으면 보내지도 복원하지도 못하고 이유를 알�
   await network.cutBackend();
   await expect(page.getByText("서버와 연결이 끊겼습니다.")).toBeVisible();
 
-  await page.getByRole("button", { name: "노트 메뉴" }).click();
-  const item = page.getByRole("menuitem", { name: /휴지통으로 옮기기/ });
-  await expect(item).toBeDisabled();
-  await expect(item).toContainText("연결되면");
-  await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: /^휴지통/ }).click();
-  const restore = trashList(page).getByRole("button", { name: "지운 것 복원" });
-  await expect(restore).toBeDisabled();
-  await expect(restore).toHaveAttribute("title", "연결되면 할 수 있습니다");
+  await trashOpenNote(page);
+  await expect(notice(page)).toBeVisible();
+  await page
+    .getByRole("link", { name: /^휴지통/ })
+    .first()
+    .click();
+  await expect(trashList(page).getByRole("link")).toHaveText(["남은 것", "지운 것"]);
+  await trashList(page).getByRole("button", { name: "지운 것 복원" }).click();
+  await expect(trashList(page).getByRole("link")).toHaveText(["남은 것"]);
+  await expect(tree(page).getByRole("link", { name: "지운 것" })).toBeVisible();
 });

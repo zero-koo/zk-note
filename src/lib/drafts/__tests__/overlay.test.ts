@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { TaskChange } from "../../../../convex/taskChange";
-import { overlayOf } from "../overlay";
+import type { NewTask } from "../edits";
+import { overlayOf, type Unsent } from "../overlay";
+
+const NOTHING: Unsent = {
+  ...{ titles: new Map(), taskChanges: [], arriving: [], names: new Map() },
+  ...{ made: new Map(), moves: new Map(), trashes: new Map() },
+};
+const laid = (unsent: Partial<Unsent>, query: string, value: unknown, args = {}, isLocal = false) =>
+  overlayOf({ ...NOTHING, ...unsent }).shown(query, value, args, isLocal);
 
 describe("an unsent title of a 노트", () => {
-  const overlay = overlayOf({ titles: new Map([["n1", "새 제목"]]), taskChanges: [] });
-  const show = (query: string, value: unknown) => overlay(query, value, {});
+  const show = (query: string, value: unknown, args = {}) =>
+    laid({ titles: new Map([["n1", "새 제목"]]) }, query, value, { query: "", noteIds: ["n1"], ...args });
 
   it("is shown wherever titles are", () => {
     const notes = [
@@ -37,10 +45,12 @@ describe("an unsent title of a 노트", () => {
 describe("an unsent change of a 태스크", () => {
   const seen = { title: "장보기", status: "todo", isInTrash: false } as const;
   const show = (query: string, value: unknown, changes: TaskChange[], args = {}) =>
-    overlayOf({
-      titles: new Map(),
-      taskChanges: changes.map((change) => ({ kind: "task", taskId: "t1" as Id<"tasks">, seen, change })),
-    })(query, value, args);
+    laid(
+      { taskChanges: changes.map((change) => ({ kind: "task", taskId: "t1" as Id<"tasks">, seen, change })) },
+      query,
+      value,
+      { query: "", ...args },
+    );
   const task = (more = {}) => ({ _id: "t1", title: "장보기", status: "todo", ...more });
   const other = { _id: "t2", title: "빨래", status: "todo" };
   const DONE: TaskChange = { kind: "status", from: "todo", to: "done" };
@@ -123,7 +133,7 @@ describe("an unsent change of a 태스크", () => {
       change: { kind: "dueDate", from: null, to: "2026-12-24" } as const,
     };
     const month = { dailyNotes: [], tasks: [] };
-    expect(overlayOf({ titles: new Map(), taskChanges: [edit] })("calendar:range", month, range)).toEqual(month);
+    expect(laid({ taskChanges: [edit] }, "calendar:range", month, range)).toEqual(month);
   });
 
   it("of an app that only knew closed or not leaves a status that says the same", () => {
@@ -131,3 +141,151 @@ describe("an unsent change of a 태스크", () => {
     expect(show("tasks:list", canceled, [{ kind: "status", from: null, to: "done" }])).toEqual(canceled);
   });
 });
+
+const LOCAL = "local-00000000-0000-4000-8000-00000000000";
+const AT = Date.UTC(2026, 11, 24);
+const FOLDER = "f1" as Id<"folders">;
+
+describe("what the server has not made yet", () => {
+  const noteId = `${LOCAL}1` as Id<"notes">;
+  const dayId = `${LOCAL}2` as Id<"notes">;
+  const parentId = `${LOCAL}3` as Id<"tasks">;
+  const childId = `${LOCAL}4` as Id<"tasks">;
+  const project = { id: "p1" as Id<"projects">, name: "여행" };
+  const parent: NewTask = {
+    ...({ kind: "newTask", taskId: parentId, at: AT } as const),
+    task: { title: "짐 싸기", project, linkedNoteId: noteId, dueDate: "2026-12-25" },
+  };
+  const child: NewTask = {
+    ...({ kind: "newTask", taskId: childId, at: AT + 1 } as const),
+    task: { title: "양말", parent: { id: parentId, title: "짐", status: "todo" } },
+  };
+  const made: Unsent["made"] = new Map([
+    [noteId, { kind: "newNote", noteId, title: "제목 없음", folderId: FOLDER, at: AT }],
+    [dayId, { kind: "newDay", noteId: dayId, date: "2026-12-24", at: AT }],
+    [parentId, parent],
+    [childId, child],
+  ] as unknown as [string, never][]);
+  const titles = new Map([[noteId as string, "여행 준비"]]);
+  const show = (query: string, value: unknown, args = {}) =>
+    laid({ made, titles }, query, value, args, value === undefined) as any;
+
+  it("is in every list it belongs in", () => {
+    expect(show("tree:get", { folders: [], notes: [] }).notes).toEqual([{ _id: noteId, title: "여행 준비", folderId: "f1" }]);
+    const days = [
+      { _id: "n9", date: "2026-12-25" },
+      { _id: "n8", date: "2026-12-01" },
+    ];
+    expect(show("dailyNotes:list", days).map(({ date }: any) => date)).toEqual(["2026-12-25", "2026-12-24", "2026-12-01"]);
+    expect(show("tasks:list", []).map((task: any) => [task._id, task.followedProjectId])).toEqual([
+      [childId, "p1"],
+      [parentId, undefined],
+    ]);
+    expect(show("tasks:list", [], { dueDate: "2026-12-25" })).toHaveLength(1);
+    expect(show("projects:get", { project: { _id: "p1" }, rows: [] }).rows.map(({ task }: any) => task._id)).toEqual([
+      parentId,
+      childId,
+    ]);
+    const month = show("calendar:range", { dailyNotes: [], tasks: [] }, { from: "2026-12-01", to: "2026-12-31" });
+    expect(month).toEqual({
+      dailyNotes: [{ _id: dayId, date: "2026-12-24" }],
+      tasks: [{ _id: parentId, title: "짐 싸기", status: "todo", dueDate: "2026-12-25", projectId: "p1" }],
+    });
+    expect(show("notes:searchTitles", [], { query: "준비" })).toEqual([{ _id: noteId, title: "여행 준비" }]);
+    expect(show("search:palette", { notes: [], tasks: [] }, { query: "짐" }).tasks).toMatchObject([{ _id: parentId }]);
+  });
+
+  it("opens, and what points at it finds it", () => {
+    expect(show("notes:get", undefined, { noteId })).toMatchObject({ _id: noteId, title: "제목 없음", isDailyNote: false });
+    expect(show("notes:getBody", undefined, { noteId }).version).toBe(1);
+    expect(show("tasks:forNote", undefined, { noteId })).toEqual([{ _id: parentId, title: "짐 싸기", status: "todo" }]);
+    expect(show("notes:linkTargets", undefined, { noteIds: [noteId] })).toEqual([{ noteId, title: "여행 준비" }]);
+    expect(show("tasks:lookup", [{ taskId: "t1", task: null }], { taskIds: ["t1", childId] })).toMatchObject([
+      { taskId: "t1" },
+      { taskId: childId, task: { title: "양말", deleted: false } },
+    ]);
+    const page = show("tasks:get", undefined, { taskId: parentId });
+    expect(page).toMatchObject({ project: { _id: "p1", name: "여행" }, children: [{ _id: childId }] });
+    expect(show("tasks:get", undefined, { taskId: childId }).parent).toMatchObject({ _id: parentId, title: "짐 싸기" });
+  });
+
+  it("is no 노트 or 태스크 when it is not known here", () => {
+    const gone = `${LOCAL}9`;
+    expect(show("tasks:get", undefined, { taskId: gone })).toBeNull();
+    expect(show("tasks:forNote", undefined, { noteId: gone })).toBeNull();
+    expect(show("tasks:lookup", undefined, { taskIds: [gone] })).toEqual([{ taskId: gone, task: null }]);
+    expect(() => show("notes:get", undefined, { noteId: gone })).toThrow();
+  });
+
+  it("answers to its local id once it has a real one", () => {
+    const names = new Map([
+      [childId as string, "t7"],
+      [noteId as string, "n7"],
+    ]);
+    const task = { _id: "t7", title: "양말", status: "todo" };
+    expect(laid({ names }, "tasks:lookup", [{ taskId: "t7", task }], { taskIds: [childId] })).toEqual([
+      { taskId: "t7", task },
+      { taskId: childId, task },
+    ]);
+    expect(laid({ names }, "notes:linkTargets", [{ noteId: "n7", title: "여행" }], { noteIds: [noteId] })).toEqual([
+      { noteId: "n7", title: "여행" },
+      { noteId, title: "여행" },
+    ]);
+  });
+});
+
+describe("what was moved offline", () => {
+  const note = { _id: "n1" as Id<"notes">, title: "회의", isDailyNote: false };
+  const day = { _id: "n2" as Id<"notes">, title: "2026-12-24", isDailyNote: true, dailyNoteDate: "2026-12-24" };
+  const task = { _id: "t1", title: "장보기", status: "todo", dueDate: "2026-12-24" };
+  const trashes = (to: boolean): Partial<Unsent> => ({
+    trashes: new Map([
+      ["n1", { kind: "noteTrash", noteId: note._id, note, to, at: AT }],
+      ["n2", { kind: "noteTrash", noteId: day._id, note: day, to, at: AT }],
+      ["t1", { kind: "taskTrash", taskId: "t1", task, to, at: AT }],
+    ] as [string, never][]),
+  });
+  const range = { from: "2026-12-01", to: "2026-12-31" };
+
+  it("is in its new 폴더", () => {
+    const to = { id: FOLDER, name: "일" };
+    const moves = new Map([["n1", { kind: "move", noteId: note._id, title: "회의", from: null, to } as const]]);
+    expect(laid({ moves }, "tree:get", { folders: [], notes: [{ _id: "n1", title: "회의" }] })).toMatchObject({
+      notes: [{ folderId: "f1" }],
+    });
+  });
+
+  it("to the 휴지통 is there and nowhere else", () => {
+    const show = (query: string, value: unknown, args = {}) => laid(trashes(true), query, value, args) as any;
+    expect(show("tree:get", { folders: [], notes: [note] }).notes).toEqual([]);
+    expect(show("dailyNotes:list", [{ _id: "n2", date: "2026-12-24" }])).toEqual([]);
+    expect(show("tasks:list", [task])).toEqual([]);
+    expect(show("calendar:range", { dailyNotes: [{ _id: "n2", date: "2026-12-24" }], tasks: [task] }, range)).toEqual({
+      dailyNotes: [],
+      tasks: [],
+    });
+    expect(show("notes:linkTargets", [{ noteId: "n1", title: "회의" }], { noteIds: ["n1"] })[0].title).toBeNull();
+    expect(show("tasks:lookup", [{ taskId: "t1", task }], { taskIds: ["t1"] })[0].task.deleted).toBe(true);
+    expect(show("notes:get", note).deletedAt).toBe(AT);
+    expect(show("notes:trashed", []).map(byId)).toEqual(["n2", "n1"]);
+    expect(show("tasks:trashed", [])).toMatchObject([{ _id: "t1", deletedAt: AT, purgeAt: AT + 30 * 86_400_000 }]);
+  });
+
+  it("back from the 휴지통 is where it was", () => {
+    const show = (query: string, value: unknown, args = {}) => laid(trashes(false), query, value, args) as any;
+    expect(
+      show(
+        "notes:trashed",
+        [note, day].map((item) => ({ ...item, deletedAt: 1 })),
+      ),
+    ).toEqual([]);
+    expect(show("tasks:trashed", [{ ...task, deletedAt: 1 }])).toEqual([]);
+    expect(show("tree:get", { folders: [], notes: [] }).notes.map(byId)).toEqual(["n1"]);
+    expect(show("dailyNotes:list", [])).toEqual([{ _id: "n2", date: "2026-12-24" }]);
+    expect(show("tasks:list", [])).toMatchObject([task]);
+    expect(show("calendar:range", { dailyNotes: [], tasks: [] }, range).tasks).toMatchObject([task]);
+    expect(show("notes:get", { ...note, deletedAt: 1 }).deletedAt).toBeUndefined();
+    expect(show("notes:linkTargets", [{ noteId: "n1", title: null }], { noteIds: ["n1"] })[0].title).toBe("회의");
+  });
+});
+const byId = ({ _id }: { _id: string }) => _id;

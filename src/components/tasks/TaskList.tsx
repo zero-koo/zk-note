@@ -6,7 +6,6 @@
  * folding is the 태스크's, but here every row starts closed (ADR-0013).
  */
 import { useState, type ReactElement } from "react";
-import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
@@ -14,6 +13,8 @@ import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits";
 import { localDate } from "~/lib/local-date";
 import { EditLock, useConnection } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
+import { useNewIds } from "../drafts/new-ids";
+import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { Bar, Loading } from "../layout/loading";
 import { FOCUS_RING } from "../layout/ui";
@@ -42,9 +43,10 @@ export function TaskList(): ReactElement {
   const { value: tasks, isFromDevice } = useQueryResult(api.tasks.list, {});
   const trashed = useQuery(api.tasks.trashed, {});
   const projects = useQuery(api.projects.list, {});
+  const taskEdits = useTaskEdits();
+  const { keyOf } = useNewIds();
   const projectOf = useProjectOf();
   const { isOffline } = useConnection();
-  const createTask = useMutation(api.tasks.create);
   const { source, noteOptions } = useTaskSources(tasks ?? []);
   const [segment, setSegment] = useState<Segment>("all");
   const [filters, setFilters] = useState<Filters>({});
@@ -67,7 +69,7 @@ export function TaskList(): ReactElement {
         </Link>
       </div>
       {tasks !== undefined && (
-        <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 체크박스가 모두 여기 모인다</p>
+        <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 태스크가 모두 여기 모인다</p>
       )}
       {cut.open && (
         <p role="status" className="mt-[6px] text-[13px] text-muted">
@@ -96,7 +98,9 @@ export function TaskList(): ReactElement {
   const today = localDate(new Date());
   const create = (title: string) => {
     const made = newTask(segment, filters, today);
-    void createTask({ title, ...made.task }).catch(() => {});
+    const { projectId, ...values } = made.task;
+    const project = projects?.find(({ _id }) => _id === projectId);
+    taskEdits.make({ title, ...values, project: project && { id: project._id, name: project.name } });
     setFilters(made.filters);
   };
   // A 태스크 whose 노트 is in the 휴지통 says 「노트 없음」, and is found by it.
@@ -106,7 +110,7 @@ export function TaskList(): ReactElement {
   const relations = relationsOf(tasks);
   const row = ({ task, depth }: Nested<{ task: Task }>) => (
     <TaskRow
-      key={task._id}
+      key={keyOf(task._id)}
       task={task}
       source={source(task)}
       project={projectOf(task.projectId ?? task.followedProjectId)}
@@ -114,8 +118,8 @@ export function TaskList(): ReactElement {
       today={today}
       blocked={relations.blocked.has(task._id)}
       progress={relations.progress.get(task._id)}
-      isOpen={openRows.isOpen(task._id)}
-      onToggleOpen={() => openRows.toggle(task._id)}
+      isOpen={openRows.isOpen(keyOf(task._id))}
+      onToggleOpen={() => openRows.toggle(keyOf(task._id))}
     />
   );
   // A 보관 프로젝트 is not on offer, but one already chosen stays so the choice stays visible.
@@ -172,7 +176,7 @@ export function TaskList(): ReactElement {
       />
 
       {tasks.length === 0 ? (
-        <p className="text-[14px] text-muted">아직 태스크가 없습니다. 여기 적거나 노트에 체크박스를 쓰면 모입니다.</p>
+        <p className="text-[14px] text-muted">아직 태스크가 없습니다. 여기 적거나 노트에 태스크를 쓰면 모입니다.</p>
       ) : (
         groups.length === 0 &&
         (closed === null || closed.length === 0) && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>

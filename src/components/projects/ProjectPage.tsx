@@ -11,6 +11,8 @@ import { isClosed } from "../../../convex/taskStatus";
 import { localDate } from "~/lib/local-date";
 import { EditLock, useEditLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
+import { useNewIds } from "../drafts/new-ids";
+import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { Bar, Loading, TitleBar } from "../layout/loading";
 import { BACK_LINK, FOCUS_RING, ICON_BUTTON } from "../layout/ui";
@@ -59,8 +61,9 @@ export function ProjectPage({ projectId }: { projectId: string }): ReactElement 
 
 function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactElement {
   const navigate = useNavigate();
+  const taskEdits = useTaskEdits();
+  const { keyOf } = useNewIds();
   const projectOf = useProjectOf();
-  const createTask = useMutation(api.tasks.create);
   const setArchived = useMutation(api.projects.setArchived);
   const [segment, setSegment] = useState<Segment>("all");
   const [filters, setFilters] = useState<ProjectFilters>({});
@@ -76,20 +79,21 @@ function ProjectBody({ page: { project, rows, cut } }: { page: Page }): ReactEle
   const { open, closed } = projectRows(rows, segment, filters);
   const create = (title: string) => {
     const made = newTask(segment, { ...filters, project: project._id }, today);
-    void createTask({ title, ...made.task }).catch(() => {});
+    const { projectId: _, ...values } = made.task;
+    taskEdits.make({ title, ...values, project: { id: project._id, name: project.name } });
     setFilters({ kind: made.filters.kind, blockers: made.filters.blockers });
   };
   const row = ({ task, blocked, progress, depth }: Nested<Page["rows"][number]>) => (
     <TaskRow
-      key={task._id}
+      key={keyOf(task._id)}
       task={task}
       source={source(task)}
       depth={depth}
       today={today}
       blocked={blocked}
       progress={progress ?? undefined}
-      isOpen={openRows.isOpen(task._id)}
-      onToggleOpen={() => openRows.toggle(task._id)}
+      isOpen={openRows.isOpen(keyOf(task._id))}
+      onToggleOpen={() => openRows.toggle(keyOf(task._id))}
     />
   );
   const openLabel = segment === "all" || isClosed(segment) ? "열림" : STATUS_LABEL[segment];

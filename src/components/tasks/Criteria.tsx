@@ -8,9 +8,10 @@ import type { ReactElement } from "react";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { criterionText, type Criterion } from "../../../convex/criterion";
 import { CRITERIA_LIMIT } from "../../../convex/limits";
-import { useTaskEditLock } from "~/lib/connection";
+import { useOutboxLock } from "~/lib/connection";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
+import { SaidAs } from "../layout/SaidAs";
 import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import {
   DropdownMenu,
@@ -24,7 +25,7 @@ import { GrowingText, ProgressBar, Section } from "./page-parts";
 import { StatusBox } from "./StatusMenu";
 
 export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
-  const lock = useTaskEditLock();
+  const lock = useOutboxLock();
   const taskEdits = useTaskEdits();
   const edit = ({ id, text, done }: Criterion, patch: { text?: string; done?: boolean }) =>
     taskEdits.changeCriterion(task, id, { text, done }, { text, done, ...patch });
@@ -32,7 +33,16 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
   const met = criteria.filter(({ done }) => done).length;
 
   return (
-    <Section title="완료 조건" count={criteria.length > 0 ? `${met}/${criteria.length}` : undefined}>
+    <Section
+      title="완료 조건"
+      count={
+        criteria.length > 0 ? (
+          <SaidAs label={`${criteria.length}개 중 ${met}개 체크`}>
+            {met}/{criteria.length}
+          </SaidAs>
+        ) : undefined
+      }
+    >
       {criteria.length > 0 && (
         <>
           <ProgressBar label={`완료 조건 ${criteria.length}개 중 ${met}개 체크`} done={met} total={criteria.length} />
@@ -96,7 +106,6 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
       {criteria.length < CRITERIA_LIMIT && (
         <NewTaskInput
           label="완료 조건 추가"
-          lock={lock}
           onCreate={(text) =>
             taskEdits.changeCriterion(task, crypto.randomUUID(), null, { text: criterionText(text), done: false })
           }

@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { useNewIds } from "~/components/drafts/new-ids";
 import { TaskPage } from "~/components/tasks/TaskPage";
 
 export const Route = createFileRoute("/tasks/$taskId")({
@@ -8,9 +9,10 @@ export const Route = createFileRoute("/tasks/$taskId")({
 
 function TaskScreen(): ReactElement {
   const { taskId } = Route.useParams();
+  const { keyOf } = useNewIds();
   return (
     <main className="mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pt-[32px] pb-[120px] mobile:px-[20px] mobile:pt-[16px] mobile:pb-[40px]">
-      <TaskPage key={taskId} taskId={taskId} />
+      <TaskPage key={keyOf(taskId)} taskId={taskId} />
     </main>
   );
 }
