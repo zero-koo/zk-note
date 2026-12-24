@@ -8,8 +8,7 @@ import { ask, body, noteId, openNewNote, saveElsewhere, untilWritable, write } f
 import { signIn } from "./sign-in";
 
 const OFFLINE = "연결이 없어 이 노트를 내보낼 수 없습니다";
-const lost = (page: Page) =>
-  page.getByText(/서버와 연결이 끊겼습니다|서버에 연결되지 않아 마지막으로 본 내용을 보여 줍니다/);
+const lost = (page: Page) => page.getByText(/서버와 연결이 끊겼습니다|서버에 연결되지 않아 마지막으로 본 내용을 보여 줍니다/);
 
 async function chooseExport(page: Page, menu = "노트 메뉴"): Promise<void> {
   await page.getByLabel(menu, { exact: true }).click();

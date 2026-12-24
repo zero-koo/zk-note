@@ -8,8 +8,14 @@ describe("an unsent title of a 노트", () => {
   const show = (query: string, value: unknown) => overlay(query, value, {});
 
   it("is shown wherever titles are", () => {
-    const notes = [{ _id: "n1", title: "옛 제목" }, { _id: "n2", title: "다른 노트" }];
-    const shown = [{ _id: "n1", title: "새 제목" }, { _id: "n2", title: "다른 노트" }];
+    const notes = [
+      { _id: "n1", title: "옛 제목" },
+      { _id: "n2", title: "다른 노트" },
+    ];
+    const shown = [
+      { _id: "n1", title: "새 제목" },
+      { _id: "n2", title: "다른 노트" },
+    ];
     expect(show("tree:get", { folders: [], notes })).toEqual({ folders: [], notes: shown });
     expect(show("search:palette", { tasks: [], notes })).toEqual({ tasks: [], notes: shown });
     expect(show("notes:searchTitles", notes)).toEqual(shown);
@@ -44,7 +50,16 @@ describe("an unsent change of a 태스크", () => {
     expect(show("tasks:list", [task(), other], [DONE])).toEqual([done, other]);
     expect(show("tasks:forNote", [other, task()], [DONE])).toEqual([other, done]);
     expect(show("tasks:trashed", [task()], [DONE])).toEqual([done]);
-    expect(show("tasks:lookup", [{ taskId: "t1", task: task() }, { taskId: "x", task: null }], [DONE])).toEqual([
+    expect(
+      show(
+        "tasks:lookup",
+        [
+          { taskId: "t1", task: task() },
+          { taskId: "x", task: null },
+        ],
+        [DONE],
+      ),
+    ).toEqual([
       { taskId: "t1", task: done },
       { taskId: "x", task: null },
     ]);
@@ -63,14 +78,18 @@ describe("an unsent change of a 태스크", () => {
 
   it("changes each value, in the order they were made", () => {
     const criteria = [{ id: "c1", text: "우유", done: false }];
-    const shown = show("tasks:list", [task({ criteria, closedAt: 5 })], [
-      { kind: "title", from: "장보기", to: "마트" },
-      { kind: "dueDate", from: null, to: "2026-12-24" },
-      { kind: "criterion", id: "c2", from: null, to: { text: "빵", done: false } },
-      { kind: "criterionMove", id: "c2", beforeId: "c1" },
-      { kind: "criterion", id: "c1", from: { text: "우유", done: false }, to: null },
-      DONE,
-    ]);
+    const shown = show(
+      "tasks:list",
+      [task({ criteria, closedAt: 5 })],
+      [
+        { kind: "title", from: "장보기", to: "마트" },
+        { kind: "dueDate", from: null, to: "2026-12-24" },
+        { kind: "criterion", id: "c2", from: null, to: { text: "빵", done: false } },
+        { kind: "criterionMove", id: "c2", beforeId: "c1" },
+        { kind: "criterion", id: "c1", from: { text: "우유", done: false }, to: null },
+        DONE,
+      ],
+    );
     // When it was closed is the server's to say.
     expect(shown).toEqual([
       task({ title: "마트", status: "done", dueDate: "2026-12-24", criteria: [{ id: "c2", text: "빵", done: false }] }),
@@ -100,7 +119,7 @@ describe("an unsent change of a 태스크", () => {
   it("of one in the 휴지통 puts it in no 캘린더", () => {
     const range = { from: "2026-12-01", to: "2026-12-31" };
     const edit = {
-      ...{ kind: "task", taskId: "t1" as Id<"tasks">, seen: { ...seen, isInTrash: true } } as const,
+      ...({ kind: "task", taskId: "t1" as Id<"tasks">, seen: { ...seen, isInTrash: true } } as const),
       change: { kind: "dueDate", from: null, to: "2026-12-24" } as const,
     };
     const month = { dailyNotes: [], tasks: [] };

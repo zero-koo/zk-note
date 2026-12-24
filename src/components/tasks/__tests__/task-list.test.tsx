@@ -73,9 +73,7 @@ const references = vi.fn();
 /** Has each save wait. Returns what answers the oldest one still waiting. */
 function holdSaves(): () => Promise<void> {
   const waiting: (() => void)[] = [];
-  saveDetail.mockImplementation(
-    () => new Promise((resolve) => waiting.push(() => resolve({ status: "saved" }))),
-  );
+  saveDetail.mockImplementation(() => new Promise((resolve) => waiting.push(() => resolve({ status: "saved" }))));
   return () => act(async () => waiting.shift()!());
 }
 
@@ -170,7 +168,17 @@ beforeEach(async () => {
       ];
     }
     if (getFunctionName(ref) === "tasks:list") {
-      return empty ? [] : [...others, task("t1", "장보기", "todo", 1, { linkedNoteId: "n1", linkedDate: "2026-12-13", detail: shoppingDetail, detailVersion: shoppingVersion })];
+      return empty
+        ? []
+        : [
+            ...others,
+            task("t1", "장보기", "todo", 1, {
+              linkedNoteId: "n1",
+              linkedDate: "2026-12-13",
+              detail: shoppingDetail,
+              detailVersion: shoppingVersion,
+            }),
+          ];
     }
     if (getFunctionName(ref) === "tasks:lookup") {
       return (args as { taskIds: string[] }).taskIds.map((taskId) => {
@@ -208,7 +216,9 @@ describe("<TaskList />", () => {
 
     const groups = screen.getAllByRole("list").map((list) => [
       list.getAttribute("aria-label"),
-      within(list).getAllByRole("checkbox").map((b) => b.getAttribute("aria-label")),
+      within(list)
+        .getAllByRole("checkbox")
+        .map((b) => b.getAttribute("aria-label")),
     ]);
     expect(groups).toEqual([
       ["지난 기한", ["회고 쓰기"]],
@@ -221,9 +231,11 @@ describe("<TaskList />", () => {
     expect(screen.getByText("5개 남음 · 노트의 체크박스가 모두 여기 모인다")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "닫힘 1" }));
-    expect(within(screen.getByRole("list", { name: "닫힘" })).getByRole("checkbox").getAttribute("aria-label")).toBe(
-      "보고서 쓰기",
-    );
+    expect(
+      within(screen.getByRole("list", { name: "닫힘" }))
+        .getByRole("checkbox")
+        .getAttribute("aria-label"),
+    ).toBe("보고서 쓰기");
   });
 
   it("narrows the list to one status with the segment, 완료 and 안 하기로 함 apart", () => {
@@ -272,10 +284,7 @@ describe("<TaskList />", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "보고서 쓰기" }));
     await act(() => vi.advanceTimersByTimeAsync(0));
 
-    expect(setStatus.mock.calls).toEqual([
-      [{ taskId: "t1", status: "done" }],
-      [{ taskId: "t2", status: "todo" }],
-    ]);
+    expect(setStatus.mock.calls).toEqual([[{ taskId: "t1", status: "done" }], [{ taskId: "t2", status: "todo" }]]);
   });
 
   it("shows an in-progress 태스크's checkbox as neither done nor not", () => {
@@ -405,7 +414,9 @@ describe("<TaskList />", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
     await land();
 
-    expect(saveDetail).toHaveBeenLastCalledWith(expect.objectContaining({ taskId: "t1", detail: detailOf("우유 두 통과 빵") }));
+    expect(saveDetail).toHaveBeenLastCalledWith(
+      expect.objectContaining({ taskId: "t1", detail: detailOf("우유 두 통과 빵") }),
+    );
   });
 
   it("shows a checkbox in the detail as its own 태스크, and sends the detail holding only its reference", async () => {
@@ -458,9 +469,7 @@ describe("<TaskList />", () => {
       expect(editor.getText()).toBe("우유 두 통");
       await pause();
 
-      expect(sent()).toEqual([
-        { taskId: "t1", baseVersion: 4, detail: detailOf("우유 두 통"), saveKey: expect.any(String) },
-      ]);
+      expect(sent()).toEqual([{ taskId: "t1", baseVersion: 4, detail: detailOf("우유 두 통"), saveKey: expect.any(String) }]);
       expect(editor.getText()).toBe("빵");
     });
 
@@ -468,9 +477,7 @@ describe("<TaskList />", () => {
       const { rerender } = render(<TaskList />);
       const editor = await openDetail("장보기");
       let refuse!: () => void;
-      saveDetail.mockReturnValue(
-        new Promise((resolve) => (refuse = () => resolve({ status: "conflict", copyId: "copy1" }))),
-      );
+      saveDetail.mockReturnValue(new Promise((resolve) => (refuse = () => resolve({ status: "conflict", copyId: "copy1" }))));
       write(editor, " 두 통");
       await pause();
       savedElsewhere("빵", 5);
@@ -517,9 +524,7 @@ describe("<TaskList />", () => {
     it("shows the other device's text in a detail reopened before the refusal", async () => {
       const { rerender } = render(<TaskList />);
       let refuse!: () => void;
-      saveDetail.mockReturnValue(
-        new Promise((resolve) => (refuse = () => resolve({ status: "conflict", copyId: "copy1" }))),
-      );
+      saveDetail.mockReturnValue(new Promise((resolve) => (refuse = () => resolve({ status: "conflict", copyId: "copy1" }))));
       write(await openDetail("장보기"), " 두 통");
       fireEvent.click(screen.getByRole("button", { name: "장보기 상세" }));
       const again = await openDetail("장보기");
@@ -562,7 +567,10 @@ describe("<TaskList />", () => {
     };
     const type = (editor: Editor, text: string) =>
       act(() => {
-        editor.chain().insertContentAt(editor.state.doc.content.size - 1, text).run();
+        editor
+          .chain()
+          .insertContentAt(editor.state.doc.content.size - 1, text)
+          .run();
       });
     const pause = () => act(() => vi.advanceTimersByTimeAsync(500));
 
@@ -749,11 +757,11 @@ describe("<TaskList />", () => {
     render(<TaskList />);
 
     const list = screen.getByRole("list", { name: "날짜 없음" });
-    expect(within(list).getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"))).toEqual([
-      "장보기",
-      "로그인 고치기",
-      "세션 정리",
-    ]);
+    expect(
+      within(list)
+        .getAllByRole("checkbox")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["장보기", "로그인 고치기", "세션 정리"]);
     const row = within(list).getByRole("checkbox", { name: "로그인 고치기" }).closest("li")!;
     expect(within(row).getByText("#12")).toBeTruthy();
     expect(within(row).getByText("버그")).toBeTruthy();
@@ -807,7 +815,10 @@ describe("<TaskList />", () => {
   });
 
   it("shows 초안, 리뷰 중 and 안 하기로 함 segments only when some 태스크 is in them", () => {
-    const segments = () => within(screen.getByRole("group", { name: "상태" })).getAllByRole("button").map((b) => b.firstChild?.textContent);
+    const segments = () =>
+      within(screen.getByRole("group", { name: "상태" }))
+        .getAllByRole("button")
+        .map((b) => b.firstChild?.textContent);
     render(<TaskList />);
     expect(segments()).toEqual(["전체", "할 일", "진행 중", "완료"]);
     cleanup();
@@ -869,7 +880,12 @@ describe("<TaskList />", () => {
     render(<TaskList />);
 
     const rows = within(screen.getByRole("list", { name: "날짜 없음" })).getAllByRole("listitem");
-    expect(rows.map((row) => [within(row).getByRole("checkbox").getAttribute("aria-label"), within(row).queryByText("하위 태스크") !== null])).toEqual([
+    expect(
+      rows.map((row) => [
+        within(row).getByRole("checkbox").getAttribute("aria-label"),
+        within(row).queryByText("하위 태스크") !== null,
+      ]),
+    ).toEqual([
       ["장보기", false],
       ["로그인 고치기", false],
       ["문구 고치기", true],

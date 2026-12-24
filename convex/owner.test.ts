@@ -41,8 +41,7 @@ const sources = import.meta.glob("./**/*.ts", {
  * smearing across a statement boundary into an unrelated import.
  */
 function declaresRawFunctions(src: string): boolean {
-  const importRe =
-    /import\s+(type\s+)?([^;]*?)\s+from\s+['"][^'"]*_generated\/server['"]/g;
+  const importRe = /import\s+(type\s+)?([^;]*?)\s+from\s+['"][^'"]*_generated\/server['"]/g;
 
   for (const match of src.matchAll(importRe)) {
     if (match[1]) continue; // `import type { ... } from ...`
@@ -78,8 +77,7 @@ function importsFromAuthLibrary(src: string, name: string): boolean {
   // it the lazy body happily swallows an earlier import's closing brace and
   // reports whatever binding list it lands on. Newlines are still allowed, so
   // a clause split over several lines matches.
-  const importRe =
-    /import\s+(type\s+)?\{([^;{}]*)\}\s+from\s+['"]@convex-dev\/auth\/server['"]/g;
+  const importRe = /import\s+(type\s+)?\{([^;{}]*)\}\s+from\s+['"]@convex-dev\/auth\/server['"]/g;
 
   for (const match of src.matchAll(importRe)) {
     if (match[1]) continue; // `import type { ... }` generates no code.
@@ -90,24 +88,17 @@ function importsFromAuthLibrary(src: string, name: string): boolean {
 }
 
 const backendFiles = Object.keys(sources).filter(
-  (path) =>
-    !path.endsWith(".test.ts") &&
-    !path.startsWith("./_generated/") &&
-    path !== "./schema.ts",
+  (path) => !path.endsWith(".test.ts") && !path.startsWith("./_generated/") && path !== "./schema.ts",
 );
 
 /** Every non-generated source under convex/, schema included. */
-const allSourceFiles = Object.keys(sources).filter(
-  (path) => !path.endsWith(".test.ts") && !path.startsWith("./_generated/"),
-);
+const allSourceFiles = Object.keys(sources).filter((path) => !path.endsWith(".test.ts") && !path.startsWith("./_generated/"));
 
 describe("owner resolution", () => {
   it("rejects a caller with no identity", async () => {
     const t = convexTest(schema, modules);
 
-    await expect(t.query(api.folders.list, {})).rejects.toThrow(
-      /not authenticated/i,
-    );
+    await expect(t.query(api.folders.list, {})).rejects.toThrow(/not authenticated/i);
   });
 
   // Under Convex Auth (ADR-0007) signing in is what creates the record, so
@@ -118,9 +109,7 @@ describe("owner resolution", () => {
     const { t, me } = await twoOwners();
     await t.run(async (ctx) => await ctx.db.delete(me));
 
-    await expect(
-      t.withIdentity(identityOf(me)).query(api.folders.list, {}),
-    ).rejects.toThrow(/no user record/i);
+    await expect(t.withIdentity(identityOf(me)).query(api.folders.list, {})).rejects.toThrow(/no user record/i);
   });
 
   // getAuthUserId() slices the token's `sub` claim and hands the result back
@@ -131,9 +120,7 @@ describe("owner resolution", () => {
     const t = convexTest(schema, modules);
     const forged = t.withIdentity({ subject: "not-an-id|session" });
 
-    await expect(forged.query(api.folders.list, {})).rejects.toThrow(
-      /no user record/i,
-    );
+    await expect(forged.query(api.folders.list, {})).rejects.toThrow(/no user record/i);
   });
 
   it("runs the handler with the 소유자 resolved once a record exists", async () => {
@@ -161,9 +148,7 @@ describe("the wrapper is structural, not a convention", () => {
   // in one search. If someone adds a backend function with the raw `query` or
   // `mutation` builder, this fails.
   it("declares every backend function through the 소유자 wrapper", () => {
-    const bypassing = backendFiles.filter((path) =>
-      declaresRawFunctions(sources[path]),
-    );
+    const bypassing = backendFiles.filter((path) => declaresRawFunctions(sources[path]));
 
     // The backfills are one-off internal migrations (#49, ADR-0017), run from
     // the CLI with no caller to resolve; each is deleted once it has run.
@@ -199,21 +184,21 @@ describe("the wrapper is structural, not a convention", () => {
   // The audit is only as good as its detector, and the detector reads source
   // text. These pin the ways a bypass could dress itself up.
   it.each([
-    ['double quotes', 'import { mutation } from "./_generated/server";'],
-    ['single quotes', "import { mutation } from './_generated/server';"],
-    ['a subdirectory', 'import { query } from "../_generated/server";'],
-    ['an internal builder', 'import { internalMutation } from "./_generated/server";'],
-    ['a namespace import', 'import * as server from "./_generated/server";'],
-    ['a renamed binding', 'import { mutation as m } from "./_generated/server";'],
-    ['a multiline clause', 'import {\n  query,\n  mutation,\n} from "./_generated/server";'],
+    ["double quotes", 'import { mutation } from "./_generated/server";'],
+    ["single quotes", "import { mutation } from './_generated/server';"],
+    ["a subdirectory", 'import { query } from "../_generated/server";'],
+    ["an internal builder", 'import { internalMutation } from "./_generated/server";'],
+    ["a namespace import", 'import * as server from "./_generated/server";'],
+    ["a renamed binding", 'import { mutation as m } from "./_generated/server";'],
+    ["a multiline clause", 'import {\n  query,\n  mutation,\n} from "./_generated/server";'],
   ])("catches a bypass declared with %s", (_label, src) => {
     expect(declaresRawFunctions(src)).toBe(true);
   });
 
   it.each([
-    ['a type-only import', 'import type { QueryCtx } from "./_generated/server";'],
-    ['inline type bindings', 'import { type QueryCtx } from "./_generated/server";'],
-    ['the wrapper module', 'import { ownerQuery } from "./owner";'],
+    ["a type-only import", 'import type { QueryCtx } from "./_generated/server";'],
+    ["inline type bindings", 'import { type QueryCtx } from "./_generated/server";'],
+    ["the wrapper module", 'import { ownerQuery } from "./owner";'],
   ])("does not cry wolf over %s", (_label, src) => {
     expect(declaresRawFunctions(src)).toBe(false);
   });
@@ -328,9 +313,7 @@ describe("the auth library has one seat per concern", () => {
   // auth library is a one-module change. If identity resolution leaks into a
   // second file, this is what says so.
   it("resolves an identity in exactly one module", () => {
-    const readers = allSourceFiles.filter((path) =>
-      importsFromAuthLibrary(sources[path], "getAuthUserId"),
-    );
+    const readers = allSourceFiles.filter((path) => importsFromAuthLibrary(sources[path], "getAuthUserId"));
 
     expect(readers).toEqual(["./owner.ts"]);
   });
@@ -339,17 +322,13 @@ describe("the auth library has one seat per concern", () => {
   // public functions that never pass the 소유자 wrapper. One call site means
   // one place to read to know what they are.
   it("declares the library's public functions in exactly one module", () => {
-    const declarers = allSourceFiles.filter((path) =>
-      importsFromAuthLibrary(sources[path], "convexAuth"),
-    );
+    const declarers = allSourceFiles.filter((path) => importsFromAuthLibrary(sources[path], "convexAuth"));
 
     expect(declarers).toEqual(["./auth.ts"]);
   });
 
   it("owns the auth tables in exactly one module", () => {
-    const definers = allSourceFiles.filter((path) =>
-      importsFromAuthLibrary(sources[path], "authTables"),
-    );
+    const definers = allSourceFiles.filter((path) => importsFromAuthLibrary(sources[path], "authTables"));
 
     expect(definers).toEqual(["./schema.ts"]);
   });
@@ -365,18 +344,9 @@ describe("the auth library has one seat per concern", () => {
 
   it.each([
     ["a lone binding", 'import { getAuthUserId } from "@convex-dev/auth/server";'],
-    [
-      "one binding among several",
-      'import { authTables, getAuthUserId } from "@convex-dev/auth/server";',
-    ],
-    [
-      "a renamed binding",
-      'import { getAuthUserId as whoIsIt } from "@convex-dev/auth/server";',
-    ],
-    [
-      "a multiline clause",
-      'import {\n  convexAuth,\n  getAuthUserId,\n} from "@convex-dev/auth/server";',
-    ],
+    ["one binding among several", 'import { authTables, getAuthUserId } from "@convex-dev/auth/server";'],
+    ["a renamed binding", 'import { getAuthUserId as whoIsIt } from "@convex-dev/auth/server";'],
+    ["a multiline clause", 'import {\n  convexAuth,\n  getAuthUserId,\n} from "@convex-dev/auth/server";'],
     // The bug this detector shipped with: the match started at an earlier
     // import's brace and smeared over the statement boundary, so the real
     // binding list was never read and every file came back clean.
@@ -411,8 +381,6 @@ describe("the documented wrapper exception", () => {
     const { t, me } = await twoOwners();
     await t.run(async (ctx) => await ctx.db.delete(me));
 
-    expect(
-      await t.withIdentity(identityOf(me)).query(api.auth.currentUser, {}),
-    ).toBeNull();
+    expect(await t.withIdentity(identityOf(me)).query(api.auth.currentUser, {})).toBeNull();
   });
 });

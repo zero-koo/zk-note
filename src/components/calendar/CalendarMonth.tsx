@@ -105,10 +105,22 @@ export function CalendarMonth(): ReactElement {
         >
           오늘
         </button>
-        <button type="button" aria-label="이전 달" title="이전 달" onClick={() => select(addMonths(selected, -1))} className={ICON_BUTTON}>
+        <button
+          type="button"
+          aria-label="이전 달"
+          title="이전 달"
+          onClick={() => select(addMonths(selected, -1))}
+          className={ICON_BUTTON}
+        >
           <Icon name="chevronRight" className="rotate-180" />
         </button>
-        <button type="button" aria-label="다음 달" title="다음 달" onClick={() => select(addMonths(selected, 1))} className={ICON_BUTTON}>
+        <button
+          type="button"
+          aria-label="다음 달"
+          title="다음 달"
+          onClick={() => select(addMonths(selected, 1))}
+          className={ICON_BUTTON}
+        >
           <Icon name="chevronRight" />
         </button>
       </header>
@@ -149,9 +161,7 @@ export function CalendarMonth(): ReactElement {
       </div>
       {/* Room to scroll the last weeks clear of the sheet. */}
       {sheetOpen && <div aria-hidden="true" className="absolute top-full h-(--sheet-max-height) w-px" />}
-      {!panelShown && (
-        <DaySheet open={sheetOpen} onOpenChange={setSheetOpen} takeFocus={mobile} returnFocus={selectedCell} />
-      )}
+      {!panelShown && <DaySheet open={sheetOpen} onOpenChange={setSheetOpen} takeFocus={mobile} returnFocus={selectedCell} />}
     </section>
   );
 }

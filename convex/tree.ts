@@ -30,9 +30,7 @@ export type TreeNote = {
 
 export const get = ownerQuery({
   args: {},
-  handler: async (
-    ctx,
-  ): Promise<{ folders: TreeFolder[]; notes: TreeNote[] }> => {
+  handler: async (ctx): Promise<{ folders: TreeFolder[]; notes: TreeNote[] }> => {
     const folders = await ctx.db
       .query("folders")
       .withIndex("by_user", (q) => q.eq("userId", ctx.owner._id))

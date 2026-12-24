@@ -82,22 +82,21 @@ export const get = ownerQuery({
       .withIndex("by_number", (q) => q.eq("projectId", project._id))
       .order("desc")
       .take(PROJECT_TASK_LIMIT);
-    const open = newest.length === PROJECT_TASK_LIMIT
-      ? await takeOpen(PROJECT_TASK_LIMIT, (status) =>
-          ctx.db
-            .query("tasks")
-            .withIndex("by_project_and_status", (q) =>
-              q.eq("projectId", project._id).eq("deletedAt", undefined).eq("status", status),
-            )
-            .order("desc"),
-        )
-      : [];
+    const open =
+      newest.length === PROJECT_TASK_LIMIT
+        ? await takeOpen(PROJECT_TASK_LIMIT, (status) =>
+            ctx.db
+              .query("tasks")
+              .withIndex("by_project_and_status", (q) =>
+                q.eq("projectId", project._id).eq("deletedAt", undefined).eq("status", status),
+              )
+              .order("desc"),
+          )
+        : [];
     const numbered = [...new Map([...open, ...newest].map((task) => [task._id, task])).values()];
     const rows: { task: Doc<"tasks">; blocked: boolean; progress: { closed: number; total: number } | null }[] = [];
     let seen = 0;
-    let level: Doc<"tasks">[] = numbered
-      .slice(0, PROJECT_TASK_LIMIT)
-      .sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+    let level: Doc<"tasks">[] = numbered.slice(0, PROJECT_TASK_LIMIT).sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
     while (level.length > 0) {
       const read = await Promise.all(
         level.slice(0, PROJECT_TASK_LIMIT - seen).map(async (task) => ({
@@ -146,8 +145,7 @@ export async function renameProject(ctx: Actor, project: Doc<"projects">, name: 
 
 export const setArchived = ownerMutation({
   args: { projectId: v.id("projects"), archived: v.boolean() },
-  handler: async (ctx, args) =>
-    await setProjectArchived(ctx, await getOwned(ctx, "projects", args.projectId), args.archived),
+  handler: async (ctx, args) => await setProjectArchived(ctx, await getOwned(ctx, "projects", args.projectId), args.archived),
 });
 
 /** Put a 프로젝트 in 보관, or bring it back. */

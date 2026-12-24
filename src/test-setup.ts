@@ -40,7 +40,6 @@ if (typeof window !== "undefined" && !window.localStorage) {
 }
 
 // Nor has it Web Locks, by which tabs share the unsent edits out.
-const freshLocks = () =>
-  Object.defineProperty(navigator, "locks", { value: memoryLocks(), configurable: true });
+const freshLocks = () => Object.defineProperty(navigator, "locks", { value: memoryLocks(), configurable: true });
 freshLocks();
 beforeEach(freshLocks);

@@ -6,7 +6,10 @@
 
 /** The words of a query, lowercased. */
 export function searchTerms(query: string): string[] {
-  return query.toLowerCase().split(/\s+/).filter((t) => t !== "");
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((t) => t !== "");
 }
 
 const BEFORE = 20;
@@ -19,12 +22,12 @@ const LENGTH = 80;
  */
 export function excerpt(text: string, terms: string[]): string {
   const lower = text.toLowerCase();
-  const at = Math.min(
-    ...terms.map((t) => lower.indexOf(t)).filter((i) => i >= 0),
-    Number.POSITIVE_INFINITY,
-  );
+  const at = Math.min(...terms.map((t) => lower.indexOf(t)).filter((i) => i >= 0), Number.POSITIVE_INFINITY);
   const start = Number.isFinite(at) ? Math.max(0, at - BEFORE) : 0;
-  const cut = text.slice(start, start + LENGTH).replace(/\s+/g, " ").trim();
+  const cut = text
+    .slice(start, start + LENGTH)
+    .replace(/\s+/g, " ")
+    .trim();
   return (start > 0 ? "…" : "") + cut + (start + LENGTH < text.length ? "…" : "");
 }
 
@@ -35,9 +38,7 @@ export function matchRuns(text: string, terms: string[]): { text: string; hit: b
   let from = 0;
   let plain = 0;
   while (from < text.length) {
-    const term = terms
-      .filter((t) => lower.startsWith(t, from))
-      .reduce((a, b) => (b.length > a.length ? b : a), "");
+    const term = terms.filter((t) => lower.startsWith(t, from)).reduce((a, b) => (b.length > a.length ? b : a), "");
     if (term === "") {
       from += 1;
       continue;

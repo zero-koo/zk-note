@@ -46,9 +46,7 @@ describe("auth", () => {
         }),
     );
 
-    const record = await t
-      .withIdentity(identityOf(me))
-      .query(api.auth.currentUser, {});
+    const record = await t.withIdentity(identityOf(me)).query(api.auth.currentUser, {});
 
     expect(record).toMatchObject({
       name: "Zero Koo",
@@ -75,9 +73,7 @@ describe("auth", () => {
   it("signs in through Google alone", async () => {
     const t = convexTest(schema, modules);
 
-    await expect(
-      t.action(api.auth.signIn, { provider: "e2e" }),
-    ).rejects.toThrow(/available providers are `google`\.$/);
+    await expect(t.action(api.auth.signIn, { provider: "e2e" })).rejects.toThrow(/available providers are `google`\.$/);
     // The list is a literal, so no variable of a deployment can add to it.
     expect(authSource).toContain("providers: [Google],");
   });

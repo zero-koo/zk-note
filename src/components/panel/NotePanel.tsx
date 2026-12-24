@@ -43,22 +43,12 @@ export function NotePanel({ noteId }: { noteId: Id<"notes"> }): ReactElement | n
   );
 }
 
-function Section({
-  title,
-  count,
-  children,
-}: {
-  title: string;
-  count?: ReactNode;
-  children: ReactNode;
-}): ReactElement {
+function Section({ title, count, children }: { title: string; count?: ReactNode; children: ReactNode }): ReactElement {
   return (
     <section aria-label={title} className="flex flex-col">
       <h2 className="mb-[10px] flex items-baseline gap-[6px] text-[12px] font-semibold text-subtle">
         {title}
-        {count !== undefined && (
-          <span className={`${COUNT} font-medium`}>{count}</span>
-        )}
+        {count !== undefined && <span className={`${COUNT} font-medium`}>{count}</span>}
       </h2>
       {children}
     </section>
@@ -127,10 +117,7 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
                     </button>
                     <span className="min-w-0 flex-1 truncate text-foreground">{task.title}</span>
                     <DropdownMenu>
-                      <DropdownMenuTrigger
-                        aria-label={`${task.title} 메뉴`}
-                        className={ROW_MENU_TRIGGER}
-                      >
+                      <DropdownMenuTrigger aria-label={`${task.title} 메뉴`} className={ROW_MENU_TRIGGER}>
                         <Icon name="more" size={14} />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">{statusItems}</DropdownMenuContent>

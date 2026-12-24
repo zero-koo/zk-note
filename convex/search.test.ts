@@ -28,9 +28,7 @@ describe("search.palette", () => {
 
     const { notes } = await asMe.query(api.search.palette, { query: "바다코끼리" });
 
-    expect(notes).toEqual([
-      { _id: mine, title: "잡동사니", place: null, excerpt: "오늘은 바다코끼리 를 보았다" },
-    ]);
+    expect(notes).toEqual([{ _id: mine, title: "잡동사니", place: null, excerpt: "오늘은 바다코끼리 를 보았다" }]);
   });
 
   it("lists a 노트 matched by title and body once, as a title match", async () => {
@@ -54,15 +52,16 @@ describe("search.palette", () => {
 
     const { tasks } = await asMe.query(api.search.palette, { query: "보고서" });
 
-    expect(tasks).toEqual([
-      { _id: task, title: "보고서 쓰기", status: "todo", noteId, dueDate: "2026-12-20" },
-    ]);
+    expect(tasks).toEqual([{ _id: task, title: "보고서 쓰기", status: "todo", noteId, dueDate: "2026-12-20" }]);
   });
 
   it("offers the most recently edited 노트, and no 태스크, for an empty query", async () => {
     const { t, asMe, me } = await twoOwners();
     await t.run(async (ctx) => {
-      for (const [title, updatedAt] of [["옛것", 1], ["새것", 2]] as const) {
+      for (const [title, updatedAt] of [
+        ["옛것", 1],
+        ["새것", 2],
+      ] as const) {
         await ctx.db.insert("notes", {
           userId: me,
           title,

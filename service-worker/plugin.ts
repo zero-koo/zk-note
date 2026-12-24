@@ -5,7 +5,9 @@ import { transformWithEsbuild, type Plugin } from "vite";
 
 /** The files of the build in `dir` that the app needs to open. */
 function shellOf(dir: string): { version: string; assets: string[] } {
-  const assets = readdirSync(join(dir, "assets")).sort().map((file) => `/assets/${file}`);
+  const assets = readdirSync(join(dir, "assets"))
+    .sort()
+    .map((file) => `/assets/${file}`);
   // The page has the time of its build in it, and does not count: building the same again is no new version.
   const version = createHash("sha256").update(source("worker.ts")).update(assets.join()).digest("hex").slice(0, 16);
   return { version, assets };

@@ -43,12 +43,7 @@ import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { withShownTasks } from "~/lib/editor/task-refs";
 import { focusStart, isOnFirstLine } from "~/lib/editor/first-line";
 import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
-import {
-  LINK_NAME_SYNC,
-  linkedNoteIds,
-  syncLinkNames,
-  unlinkedNames,
-} from "~/lib/editor/wiki-link";
+import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
 import type { DocNode } from "../../../convex/noteDoc";
 import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
 import { AttachmentView } from "./AttachmentView";
@@ -105,7 +100,11 @@ export function NoteEditor({ noteId, arrival = "opened", onOpenNote }: NoteEdito
   const { value: body, isFromDevice: isOldBody } = useQueryResult(api.notes.getBody, { noteId });
 
   if (note === undefined || body === undefined) {
-    return <p className="text-muted"><LoadingText /></p>;
+    return (
+      <p className="text-muted">
+        <LoadingText />
+      </p>
+    );
   }
   // Keyed so that moving to another 노트 starts a fresh editor —
   // the previous one flushes on unmount and cannot save into the new 노트.
@@ -193,9 +192,7 @@ function LoadedNoteEditor({
           setUploadFailed(null);
           const mimeType = file.type || "application/octet-stream";
           const url = await generateUploadUrl();
-          const sent = await holdReload(
-            fetch(url, { method: "POST", headers: { "Content-Type": mimeType }, body: file }),
-          );
+          const sent = await holdReload(fetch(url, { method: "POST", headers: { "Content-Type": mimeType }, body: file }));
           if (!sent.ok) throw new Error(`upload ${sent.status}`);
           const { storageId } = (await sent.json()) as { storageId?: unknown };
           if (typeof storageId !== "string") throw new Error("upload answered no storageId");
@@ -219,8 +216,7 @@ function LoadedNoteEditor({
   // subscriptions.
   const [linkKey, setLinkKey] = useState(NO_LINKS);
   const refs = useMemo(() => JSON.parse(linkKey) as LinkRefs, [linkKey]);
-  const trackLinks = (doc: EditorDoc) =>
-    setLinkKey(JSON.stringify({ ids: linkedNoteIds(doc), names: unlinkedNames(doc) }));
+  const trackLinks = (doc: EditorDoc) => setLinkKey(JSON.stringify({ ids: linkedNoteIds(doc), names: unlinkedNames(doc) }));
 
   // Chrome on macOS sends a second, plain keydown for the same press of the Enter that ends a composition.
   const imeEnterHeld = useRef(false);
@@ -322,7 +318,12 @@ function LoadedNoteEditor({
   }, [editor, body, unsentRun]);
 
   const isAllLive = () => isLive && hasLiveTasks();
-  useUnlockOnce(editor, isLocked, () => !isTrashed && (isOffline || isAllLive()), () => setWaiting("newTasks"));
+  useUnlockOnce(
+    editor,
+    isLocked,
+    () => !isTrashed && (isOffline || isAllLive()),
+    () => setWaiting("newTasks"),
+  );
   useEffect(() => {
     if (!editor || waiting !== "newTasks" || isBodyOnItsWay || !isAllLive()) return;
     setWaiting("none");
@@ -331,14 +332,8 @@ function LoadedNoteEditor({
 
   useOpeningCursor({ editor, isLocked, isDailyNote: note.isDailyNote, title: title.current, titleRef, arrival });
 
-  const targets = useQuery(
-    api.notes.linkTargets,
-    refs.ids.length > 0 ? { noteIds: refs.ids } : "skip",
-  );
-  const matches = useQuery(
-    api.notes.resolveTitles,
-    refs.names.length > 0 ? { titles: refs.names } : "skip",
-  );
+  const targets = useQuery(api.notes.linkTargets, refs.ids.length > 0 ? { noteIds: refs.ids } : "skip");
+  const matches = useQuery(api.notes.resolveTitles, refs.names.length > 0 ? { titles: refs.names } : "skip");
   const links = useMemo<NoteLinks>(
     () => ({
       titles: new Map((targets ?? []).map((t) => [t.noteId, t.title])),

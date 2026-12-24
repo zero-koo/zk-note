@@ -104,7 +104,10 @@ export function createQueryCache(
     if (!entry) return;
     entry.holders -= 1;
     if (entry.holders > 0) return;
-    idle.set(key, setTimeout(() => drop(key), idleMs));
+    idle.set(
+      key,
+      setTimeout(() => drop(key), idleMs),
+    );
     while (idle.size > maxIdle) drop(idle.keys().next().value!);
   }
 
@@ -175,10 +178,7 @@ export interface QueryResult<T> {
  * reads the value synchronously. Until the server's answer it is what the
  * device kept; a screen that edits the value asks `useQueryResult` which.
  */
-export function useQuery<Q extends Query>(
-  query: Q,
-  ...args: OptionalRestArgsOrSkip<Q>
-): FunctionReturnType<Q> | undefined {
+export function useQuery<Q extends Query>(query: Q, ...args: OptionalRestArgsOrSkip<Q>): FunctionReturnType<Q> | undefined {
   return useQueryResult(query, ...args).value;
 }
 

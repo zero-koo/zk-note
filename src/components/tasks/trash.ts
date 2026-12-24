@@ -34,7 +34,12 @@ export function useRestoreTask(): (taskId: Id<"tasks">) => void {
     () =>
       mutation.withOptimisticUpdate((store, { taskId }) => {
         const value = store.getQuery(api.tasks.trashed, {});
-        if (value) store.setQuery(api.tasks.trashed, {}, value.filter((task) => task._id !== taskId));
+        if (value)
+          store.setQuery(
+            api.tasks.trashed,
+            {},
+            value.filter((task) => task._id !== taskId),
+          );
         markDeleted(store, taskId, false);
       }),
     [mutation],

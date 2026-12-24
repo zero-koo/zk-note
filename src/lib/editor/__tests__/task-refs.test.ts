@@ -33,9 +33,7 @@ function markdownOf(doc: DocNode): string {
 
 describe("stored 노트", () => {
   it("hold a checkbox with an id as only its id, and one without an id as written", () => {
-    const doc = stored(
-      tasks(task("장보기", { id: "a", done: true }, "<p>우유와 빵</p>"), task("아직 태스크가 아닌 줄")),
-    );
+    const doc = stored(tasks(task("장보기", { id: "a", done: true }, "<p>우유와 빵</p>"), task("아직 태스크가 아닌 줄")));
 
     expect(docTaskIds(doc)).toEqual(["a"]);
     const json = JSON.stringify(doc);
@@ -56,13 +54,14 @@ describe("fillTasks", () => {
   it("puts each 태스크's detail under it, its own checkboxes filled too", () => {
     const note = stored(tasks(task("", { id: "p" })));
     const known = new Map<string, TaskContent>([
-      ["p", { title: "부모", done: false, detail: detailOf("<p>메모 <strong>굵게</strong></p>" + tasks(task("", { id: "c" }))) }],
+      [
+        "p",
+        { title: "부모", done: false, detail: detailOf("<p>메모 <strong>굵게</strong></p>" + tasks(task("", { id: "c" }))) },
+      ],
       ["c", { title: "자식", done: true }],
     ]);
 
-    expect(markdownOf(fillTasks(note, known))).toMatch(
-      /^- \[ \] 부모\n\n\s+메모 \*\*굵게\*\*\n\n\s+- \[x\] 자식$/,
-    );
+    expect(markdownOf(fillTasks(note, known))).toMatch(/^- \[ \] 부모\n\n\s+메모 \*\*굵게\*\*\n\n\s+- \[x\] 자식$/);
   });
 
   it("leaves a reference to a 태스크 it does not have as an empty checkbox", () => {
@@ -77,9 +76,7 @@ describe("fillTasks", () => {
       ["a", { title: "나", done: false, detail: detailOf(tasks(task("", { id: "a" }))) }],
     ]);
 
-    expect(markdownOf(fillTasks(note, known))).toMatch(
-      /^- \[ \] 나\n\n\s+- \[ \]$/,
-    );
+    expect(markdownOf(fillTasks(note, known))).toMatch(/^- \[ \] 나\n\n\s+- \[ \]$/);
   });
 });
 
@@ -134,9 +131,7 @@ describe("withShownTasks", () => {
 
     const taken = withShownTasks(incoming, editor.getJSON() as DocNode);
 
-    expect(markdownOf(taken)).toMatch(
-      /^새 줄\n\n- \[x\] 장보기\n\n\s+우유\n\n- \[ \]$/,
-    );
+    expect(markdownOf(taken)).toMatch(/^새 줄\n\n- \[x\] 장보기\n\n\s+우유\n\n- \[ \]$/);
     expect(docTaskIds(taken)).toEqual(["a", "b"]);
   });
 });

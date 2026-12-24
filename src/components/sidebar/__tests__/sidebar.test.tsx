@@ -8,14 +8,7 @@
  * against convex-test in convex/*.test.ts, not here.
  */
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from "vitest";
-import {
-  render,
-  screen,
-  cleanup,
-  fireEvent,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import React from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
@@ -84,9 +77,7 @@ beforeEach(() => {
     getFunctionName(ref) === "notes:trashed" ? trashed : DATA) as never);
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
-    mutations[name] ??= vi.fn(async () =>
-      name === "notes:create" ? "n-new" : name === "folders:create" ? "f-new" : null,
-    );
+    mutations[name] ??= vi.fn(async () => (name === "notes:create" ? "n-new" : name === "folders:create" ? "f-new" : null));
     return mutations[name];
   }) as never);
 });
@@ -97,7 +88,14 @@ afterEach(() => {
 });
 
 const Drafts = draftsWrapper();
-const show = () => render(<PlatformProvider><Drafts><Sidebar /></Drafts></PlatformProvider>);
+const show = () =>
+  render(
+    <PlatformProvider>
+      <Drafts>
+        <Sidebar />
+      </Drafts>
+    </PlatformProvider>,
+  );
 const openMenu = (title: string) => fireEvent.click(screen.getByRole("button", { name: `${title} 메뉴` }));
 const choose = async (title: string, item: string) => {
   openMenu(title);
@@ -165,9 +163,7 @@ describe("Sidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "개인에 새 노트" }));
 
     await waitFor(() => expect(navigate).toHaveBeenCalled());
-    expect(mutations["notes:create"]).toHaveBeenCalledWith(
-      expect.objectContaining({ folderId: "f-home" }),
-    );
+    expect(mutations["notes:create"]).toHaveBeenCalledWith(expect.objectContaining({ folderId: "f-home" }));
   });
 
   it("creates a sub-폴더 and puts it straight into rename", async () => {
@@ -266,9 +262,7 @@ describe("Sidebar", () => {
     show();
 
     fireEvent.click(screen.getByRole("button", { name: "업무 이동" }));
-    const options = within(
-      screen.getByRole("combobox", { name: "이동할 위치" }),
-    ).getAllByRole("option");
+    const options = within(screen.getByRole("combobox", { name: "이동할 위치" })).getAllByRole("option");
 
     expect(options.map((o) => o.textContent?.trim())).toEqual(["최상위", "개인"]);
   });

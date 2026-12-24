@@ -74,7 +74,9 @@ test("봇이 불릿을 있던 태스크의 체크박스로 바꾸면 열어 둔 
 
   // A checkbox the agent put in is the 태스크 itself.
   await boxes.first().check();
-  await expect.poll(async () => (await callTool<{ status: string }>(token, "get_task", { task: tasks[0] })).status).toBe("done");
+  await expect
+    .poll(async () => (await callTool<{ status: string }>(token, "get_task", { task: tasks[0] })).status)
+    .toBe("done");
 
   await callTool(token, "undo_note_edit", { note, version: made.version, edit: made.version });
   await expect(boxes).toHaveCount(0);

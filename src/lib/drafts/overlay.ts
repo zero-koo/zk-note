@@ -62,8 +62,7 @@ const OVERLAYS = new Map([
   // One that joins a list by its edit is not in the answer to add from.
   lay(api.tasks.list, (tasks, unsent, { status, dueDate }) =>
     changedAll(tasks, unsent).filter(
-      (task) =>
-        (status === undefined || task.status === status) && (dueDate === undefined || task.dueDate === dueDate),
+      (task) => (status === undefined || task.status === status) && (dueDate === undefined || task.dueDate === dueDate),
     ),
   ),
   lay(api.tasks.forNote, (tasks, unsent) => changedAll(tasks, unsent)),

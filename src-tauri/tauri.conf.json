@@ -29,13 +29,7 @@
     "active": true,
     "targets": ["app"],
     "createUpdaterArtifacts": true,
-    "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
-    ]
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   },
   "plugins": {
     "shell": {
@@ -43,9 +37,7 @@
     },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlBMkYxQTBDM0E0OTZGNzUKUldSMWIwazZEQm92bW00clpvcHYvYmlrc3RuM09rTlA2S25RRElNOE5qMVJQN0IzU1IwT3Fqa28K",
-      "endpoints": [
-        "https://github.com/zero-koo/zk-note/releases/latest/download/latest.json"
-      ]
+      "endpoints": ["https://github.com/zero-koo/zk-note/releases/latest/download/latest.json"]
     }
   }
 }

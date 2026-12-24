@@ -58,9 +58,7 @@ describe("tasks", () => {
   it("refuses to remove another 소유자's 태스크", async () => {
     const { asMe, theirs } = await setup();
 
-    await expect(
-      asMe.mutation(api.tasks.remove, { taskId: theirs.task }),
-    ).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.mutation(api.tasks.remove, { taskId: theirs.task })).rejects.toThrow(/not found or not owned/i);
   });
 
   it("refuses to point a new 태스크 at another 소유자's 노트", async () => {
@@ -124,8 +122,7 @@ describe("tasks", () => {
       title: "긴 태스크",
       detail: JSON.stringify([{ type: "paragraph", content: [{ type: "text", text: "상세" }] }]),
     });
-    const folded = async () =>
-      (await asMe.query(api.tasks.lookup, { taskIds: [mine] }))[0].task?.detailFolded;
+    const folded = async () => (await asMe.query(api.tasks.lookup, { taskIds: [mine] }))[0].task?.detailFolded;
 
     await asMe.mutation(api.tasks.update, { taskId: mine, detailFolded: true });
     expect(await folded()).toBe(true);

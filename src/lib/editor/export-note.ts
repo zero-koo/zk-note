@@ -136,9 +136,7 @@ async function lookUpTitles(source: ExportSource, doc: DocNode) {
 async function lookUpAttachments(source: ExportSource, doc: DocNode) {
   return new Map(
     await Promise.all(
-      docAttachmentIds(doc).map(
-        async (attachmentId) => [attachmentId, await source.attachment(attachmentId)] as const,
-      ),
+      docAttachmentIds(doc).map(async (attachmentId) => [attachmentId, await source.attachment(attachmentId)] as const),
     ),
   );
 }

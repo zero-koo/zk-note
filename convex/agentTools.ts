@@ -33,14 +33,7 @@ import {
   unblock,
   updateTask,
 } from "./tasks";
-import {
-  closedReasonValidator,
-  isClosed,
-  STATUSES,
-  statusValidator,
-  taskKindValidator,
-  type Status,
-} from "./taskStatus";
+import { closedReasonValidator, isClosed, STATUSES, statusValidator, taskKindValidator, type Status } from "./taskStatus";
 
 const DEFAULT_FIND_LIMIT = 50;
 
@@ -130,9 +123,7 @@ export const find_tasks = agentQuery({
         statuses.map((status) =>
           ctx.db
             .query("tasks")
-            .withIndex("by_status", (q) =>
-              q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("status", status),
-            )
+            .withIndex("by_status", (q) => q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("status", status))
             .take(LIST_LIMIT),
         ),
       );
@@ -381,7 +372,10 @@ export function describer(ctx: Reader) {
   const projectName = (projectId: Id<"projects"> | undefined): Promise<string | null> => {
     if (projectId === undefined) return Promise.resolve(null);
     if (!names.has(projectId)) {
-      names.set(projectId, findOwned(ctx, "projects", projectId).then((project) => project?.name ?? null));
+      names.set(
+        projectId,
+        findOwned(ctx, "projects", projectId).then((project) => project?.name ?? null),
+      );
     }
     return names.get(projectId)!;
   };
@@ -505,9 +499,7 @@ async function shownAttachments(ctx: Reader, detail: string) {
   const ids = docAttachmentIds(readDetail(detail));
   const attachments = await Promise.all(ids.map((id) => findOwned(ctx, "attachments", id)));
   return attachments.flatMap((attachment) =>
-    attachment === null
-      ? []
-      : [{ fileName: attachment.fileName, mimeType: attachment.mimeType, size: attachment.size }],
+    attachment === null ? [] : [{ fileName: attachment.fileName, mimeType: attachment.mimeType, size: attachment.size }],
   );
 }
 

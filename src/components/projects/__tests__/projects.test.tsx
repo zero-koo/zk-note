@@ -44,7 +44,18 @@ const open = (todo: number, in_review = 0) => [
 ];
 
 const task = (number: number, title: string, status: string, more: Record<string, unknown> = {}) => ({
-  task: { _id: `t${number}`, _creationTime: 0, title, status, number, projectId: "p1", sortOrder: number, tags: [], updatedAt: 0, ...more },
+  task: {
+    _id: `t${number}`,
+    _creationTime: 0,
+    title,
+    status,
+    number,
+    projectId: "p1",
+    sortOrder: number,
+    tags: [],
+    updatedAt: 0,
+    ...more,
+  },
   blocked: false,
   progress: null as null | { closed: number; total: number },
 });
@@ -109,7 +120,11 @@ describe("<ProjectList />", () => {
     const rows = within(screen.getByRole("list", { name: "프로젝트" })).getAllByRole("listitem");
     expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual(["blog", "zk-note"]);
     expect(within(rows[1]).getByText("4개 열림")).toBeTruthy();
-    expect(within(rows[1]).getAllByRole("img").map((i) => i.getAttribute("aria-label"))).toEqual(["할 일 3개", "리뷰 중 1개"]);
+    expect(
+      within(rows[1])
+        .getAllByRole("img")
+        .map((i) => i.getAttribute("aria-label")),
+    ).toEqual(["할 일 3개", "리뷰 중 1개"]);
     expect(within(rows[1]).getByRole("link").getAttribute("href")).toBe("/projects/p1");
 
     expect(screen.queryByText("old")).toBeNull();

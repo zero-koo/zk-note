@@ -14,35 +14,15 @@
  * sidebar only creates a 노트, names it, files it, saves it as `.md`, moves
  * it to the 휴지통, and navigates to it.
  */
-import {
-  useState,
-  type DragEvent,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { useState, type DragEvent, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import {
-  buildTree,
-  canMoveFolder,
-  moveTargets,
-  type FolderNode,
-  type Tree,
-  type TreeFolder,
-  type TreeNote,
-} from "./tree";
+import { buildTree, canMoveFolder, moveTargets, type FolderNode, type Tree, type TreeFolder, type TreeNote } from "./tree";
 import { Icon, type IconName } from "~/components/layout/icons";
-import {
-  COUNT,
-  FOCUS_RING,
-  ICON_BUTTON_SM,
-  ROW,
-  ROW_MENU_TRIGGER,
-  ROW_SELECTED,
-} from "~/components/layout/ui";
+import { COUNT, FOCUS_RING, ICON_BUTTON_SM, ROW, ROW_MENU_TRIGGER, ROW_SELECTED } from "~/components/layout/ui";
 import { NoteExportNotice } from "~/components/editor/NoteExportNotice";
 import { useNoteExport } from "~/components/editor/use-note-export";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
@@ -63,14 +43,11 @@ import { SectionHeader } from "./SectionHeader";
 export { NEW_NOTE_TITLE };
 export const NEW_FOLDER_NAME = "새 폴더";
 
-type Item =
-  | { kind: "folder"; id: Id<"folders"> }
-  | { kind: "note"; id: Id<"notes"> };
+type Item = { kind: "folder"; id: Id<"folders"> } | { kind: "note"; id: Id<"notes"> };
 
 const DRAG_TYPE = "application/x-zk-tree-item";
 
-const sameItem = (a: Item | null, b: Item) =>
-  a !== null && a.kind === b.kind && a.id === b.id;
+const sameItem = (a: Item | null, b: Item) => a !== null && a.kind === b.kind && a.id === b.id;
 
 export function Sidebar(): ReactElement {
   const { value: data, isFromDevice } = useQueryResult(api.tree.get);
@@ -123,9 +100,7 @@ export function Sidebar(): ReactElement {
     });
 
   const onNewNote = async (folderId?: Id<"folders">) => {
-    const noteId = await run(
-      createNote({ title: NEW_NOTE_TITLE, folderId }),
-    );
+    const noteId = await run(createNote({ title: NEW_NOTE_TITLE, folderId }));
     if (noteId === undefined) return;
     expand(folderId);
     await navigate({ to: "/notes/$noteId", params: { noteId }, state: { isNewNote: true } });
@@ -143,9 +118,7 @@ export function Sidebar(): ReactElement {
     const name = value.trim();
     if (name === "") return;
     await run(
-      item.kind === "folder"
-        ? renameFolder({ folderId: item.id, name })
-        : renameNote({ noteId: item.id, title: name }),
+      item.kind === "folder" ? renameFolder({ folderId: item.id, name }) : renameNote({ noteId: item.id, title: name }),
     );
   };
 
@@ -287,15 +260,7 @@ function Level({
   );
 }
 
-function FolderRow({
-  ctx,
-  node,
-  depth,
-}: {
-  ctx: RowContext;
-  node: FolderNode;
-  depth: number;
-}): ReactElement {
+function FolderRow({ ctx, node, depth }: { ctx: RowContext; node: FolderNode; depth: number }): ReactElement {
   const { folder } = node;
   const item: Item = { kind: "folder", id: folder._id };
   const open = !ctx.collapsed.has(folder._id);
@@ -314,11 +279,7 @@ function FolderRow({
         <Row depth={depth} item={item}>
           {sameItem(ctx.editing, item) ? (
             <>
-              <Icon
-                name={open ? "chevronDown" : "chevronRight"}
-                size={14}
-                className="text-subtle"
-              />
+              <Icon name={open ? "chevronDown" : "chevronRight"} size={14} className="text-subtle" />
               <RenameInput
                 initial={folder.name}
                 onDone={(value) => void ctx.onRename(item, value)}
@@ -332,17 +293,9 @@ function FolderRow({
               onClick={() => ctx.toggle(folder._id)}
               className={`flex h-full min-w-0 flex-1 items-center gap-[8px] rounded-md text-left ${FOCUS_RING}`}
             >
-              <Icon
-                name={open ? "chevronDown" : "chevronRight"}
-                size={14}
-                className="text-subtle"
-              />
+              <Icon name={open ? "chevronDown" : "chevronRight"} size={14} className="text-subtle" />
               <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-              {!open && (
-                <span className={`${COUNT} group-focus-within:hidden group-hover:hidden`}>
-                  {countNotes(node)}
-                </span>
-              )}
+              {!open && <span className={`${COUNT} group-focus-within:hidden group-hover:hidden`}>{countNotes(node)}</span>}
             </button>
           )}
           <RowActions>
@@ -369,17 +322,13 @@ function FolderRow({
           </DropdownMenu>
         </Row>
       </DropZone>
-      {sameItem(ctx.moving, item) && (
-        <MovePicker ctx={ctx} item={item} current={folder.parentId} depth={depth} />
-      )}
+      {sameItem(ctx.moving, item) && <MovePicker ctx={ctx} item={item} current={folder.parentId} depth={depth} />}
       {ctx.deleting === folder._id && (
         <div
           className="flex flex-wrap items-center gap-[8px] py-[4px] text-[12px]"
           style={{ paddingLeft: indent(depth + 1) }}
         >
-          <span className="text-muted">
-            폴더만 지우고 안의 항목은 위로 옮깁니다.
-          </span>
+          <span className="text-muted">폴더만 지우고 안의 항목은 위로 옮깁니다.</span>
           <button
             type="button"
             onClick={() => void ctx.onRemove(folder._id)}
@@ -398,27 +347,14 @@ function FolderRow({
       )}
       {open && (node.folders.length > 0 || node.notes.length > 0) && (
         <ul role="group">
-          <Level
-            ctx={ctx}
-            folders={node.folders}
-            notes={node.notes}
-            depth={depth + 1}
-          />
+          <Level ctx={ctx} folders={node.folders} notes={node.notes} depth={depth + 1} />
         </ul>
       )}
     </li>
   );
 }
 
-function NoteRow({
-  ctx,
-  note,
-  depth,
-}: {
-  ctx: RowContext;
-  note: TreeNote;
-  depth: number;
-}): ReactElement {
+function NoteRow({ ctx, note, depth }: { ctx: RowContext; note: TreeNote; depth: number }): ReactElement {
   const item: Item = { kind: "note", id: note._id };
   const title = note.title || NEW_NOTE_TITLE;
   const active = ctx.activeNoteId === note._id;
@@ -466,9 +402,7 @@ function NoteRow({
           </DropdownMenuContent>
         </DropdownMenu>
       </Row>
-      {sameItem(ctx.moving, item) && (
-        <MovePicker ctx={ctx} item={item} current={note.folderId} depth={depth} />
-      )}
+      {sameItem(ctx.moving, item) && <MovePicker ctx={ctx} item={item} current={note.folderId} depth={depth} />}
     </li>
   );
 }
@@ -516,25 +450,10 @@ function RowActions({ children }: { children: ReactNode }): ReactElement {
   );
 }
 
-function IconButton({
-  label,
-  icon,
-  onClick,
-}: {
-  label: string;
-  icon: IconName;
-  onClick: () => void;
-}): ReactElement {
+function IconButton({ label, icon, onClick }: { label: string; icon: IconName; onClick: () => void }): ReactElement {
   const lock = useEditLock();
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      {...lock}
-      className={ICON_BUTTON_SM}
-    >
+    <button type="button" aria-label={label} title={label} onClick={onClick} {...lock} className={ICON_BUTTON_SM}>
       <Icon name={icon} size={14} />
     </button>
   );
@@ -587,27 +506,18 @@ function MovePicker({
   current: Id<"folders"> | undefined;
   depth: number;
 }): ReactElement {
-  const targets = moveTargets(
-    ctx.tree,
-    item.kind === "folder" ? item.id : undefined,
-  );
+  const targets = moveTargets(ctx.tree, item.kind === "folder" ? item.id : undefined);
   const ROOT = "";
 
   return (
-    <div
-      className="flex items-center gap-[8px] py-[4px] text-[12px]"
-      style={{ paddingLeft: indent(depth + 1) }}
-    >
+    <div className="flex items-center gap-[8px] py-[4px] text-[12px]" style={{ paddingLeft: indent(depth + 1) }}>
       <select
         aria-label="이동할 위치"
         autoFocus
         value={current ?? ROOT}
         onChange={(e) => {
           const value = e.target.value;
-          void ctx.onMove(
-            item,
-            value === ROOT ? undefined : (value as Id<"folders">),
-          );
+          void ctx.onMove(item, value === ROOT ? undefined : (value as Id<"folders">));
         }}
         className={`min-w-0 flex-1 rounded-md border border-border-strong bg-surface pointer-coarse:h-[44px] ${FOCUS_RING}`}
       >

@@ -7,8 +7,7 @@ import type { ReactElement } from "react";
 import { Drawer, DrawerContent } from "~/components/ui/drawer";
 import { DayDetail } from "./DayDetail";
 
-const isDay = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest("[data-date]") !== null;
+const isDay = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-date]") !== null;
 
 /** Whether the 사용자 has moved on to something outside the sheet, such as the search palette. */
 const focusIsElsewhere = (): boolean => {

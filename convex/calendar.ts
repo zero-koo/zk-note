@@ -35,13 +35,9 @@ export const range = ownerQuery({
       )
       .take(CALENDAR_TASK_LIMIT);
     return {
-      dailyNotes: notes.flatMap((n) =>
-        n.dailyNoteDate === undefined ? [] : [{ _id: n._id, date: n.dailyNoteDate }],
-      ),
+      dailyNotes: notes.flatMap((n) => (n.dailyNoteDate === undefined ? [] : [{ _id: n._id, date: n.dailyNoteDate }])),
       tasks: tasks.flatMap((t) =>
-        t.dueDate === undefined
-          ? []
-          : [{ _id: t._id, title: t.title, status: t.status, dueDate: t.dueDate }],
+        t.dueDate === undefined ? [] : [{ _id: t._id, title: t.title, status: t.status, dueDate: t.dueDate }],
       ),
     };
   },

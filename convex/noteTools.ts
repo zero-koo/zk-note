@@ -69,7 +69,9 @@ export const find_notes = agentQuery({
     const [byTitle, byBody] = await Promise.all([
       ctx.db
         .query("notes")
-        .withSearchIndex("search_titles", (q) => q.search("title", query).eq("userId", ctx.owner._id).eq("deletedAt", undefined))
+        .withSearchIndex("search_titles", (q) =>
+          q.search("title", query).eq("userId", ctx.owner._id).eq("deletedAt", undefined),
+        )
         .take(limit),
       ctx.db
         .query("noteBodies")
@@ -81,7 +83,9 @@ export const find_notes = agentQuery({
     const notes = (await Promise.all(ids.map((id) => reachableNote(ctx, id)))).filter((note) => note !== null);
     return {
       notes: await Promise.all(
-        notes.slice(0, limit).map(async (note) => ({ ...(await summary(ctx, note)), excerpt: matched.get(note._id) ?? null })),
+        notes
+          .slice(0, limit)
+          .map(async (note) => ({ ...(await summary(ctx, note)), excerpt: matched.get(note._id) ?? null })),
       ),
     };
   },
@@ -160,7 +164,9 @@ export const create_note = agentMutation({
       );
     }
     if (/^\d{4}-\d{2}-\d{2}$/.test(title)) {
-      throw new Error("A date alone is the title of a daily note, which only the app makes. Nothing was made. Add words to the title.");
+      throw new Error(
+        "A date alone is the title of a daily note, which only the app makes. Nothing was made. Add words to the title.",
+      );
     }
 
     const noteId = await createNote(ctx, { title, saveKey });
@@ -338,8 +344,14 @@ function lineDescriber(ctx: Reader) {
       ...(line.inQuote ? { inQuote: true } : {}),
       ...(line.inTable === undefined ? {} : { cell: line.inTable.cell }),
       ...(inline.some(({ isFormatted }) => isFormatted) ? { formatted: true } : {}),
-      ...listed("links", inline.flatMap(({ link }) => link ?? [])),
-      ...listed("noteLinks", inline.flatMap(({ noteLink }) => noteLink ?? [])),
+      ...listed(
+        "links",
+        inline.flatMap(({ link }) => link ?? []),
+      ),
+      ...listed(
+        "noteLinks",
+        inline.flatMap(({ noteLink }) => noteLink ?? []),
+      ),
     };
     switch (kind) {
       case "heading":

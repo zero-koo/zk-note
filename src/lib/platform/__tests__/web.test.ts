@@ -21,11 +21,7 @@ describe("createWebAdapter", () => {
       const adapter = createWebAdapter();
       await adapter.openExternal("https://example.com");
       expect(window.open).toHaveBeenCalledOnce();
-      expect(window.open).toHaveBeenCalledWith(
-        "https://example.com",
-        "_blank",
-        "noopener",
-      );
+      expect(window.open).toHaveBeenCalledWith("https://example.com", "_blank", "noopener");
     });
   });
 
@@ -93,7 +89,10 @@ describe("createWebAdapter", () => {
 
   describe("saveFile where the browser can share files", () => {
     const IPHONE = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)", maxTouchPoints: 5 };
-    const IPAD = { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.5 Safari/605.1.15", maxTouchPoints: 5 };
+    const IPAD = {
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.5 Safari/605.1.15",
+      maxTouchPoints: 5,
+    };
     const MAC = { ...IPAD, maxTouchPoints: 0 };
     const FOLD = { userAgent: "Mozilla/5.0 (Linux; Android 16; SM-F966N) Chrome/159.0.0.0 Mobile", maxTouchPoints: 5 };
 
@@ -116,7 +115,10 @@ describe("createWebAdapter", () => {
       return createWebAdapter().saveFile("회의.md", new Blob(["# 회의"], { type: "text/markdown" }));
     }
 
-    it.each([["iPhone", IPHONE], ["iPad", IPAD]])("opens the share sheet with the file alone on an %s", async (_, device) => {
+    it.each([
+      ["iPhone", IPHONE],
+      ["iPad", IPAD],
+    ])("opens the share sheet with the file alone on an %s", async (_, device) => {
       await save(device);
       const [data] = share.mock.calls[0];
       expect(Object.keys(data)).toEqual(["files"]);
@@ -125,7 +127,10 @@ describe("createWebAdapter", () => {
       expect(downloads).toEqual([]);
     });
 
-    it.each([["a Mac", MAC], ["Android", FOLD]])("downloads on %s as ever", async (_, device) => {
+    it.each([
+      ["a Mac", MAC],
+      ["Android", FOLD],
+    ])("downloads on %s as ever", async (_, device) => {
       await save(device);
       expect(downloads).toEqual(["회의.md"]);
       expect(share).not.toHaveBeenCalled();
@@ -166,9 +171,7 @@ describe("createWebAdapter", () => {
     it("reports that there is no code for the caller to redeem", async () => {
       const flow = await createWebAdapter().beginOAuthFlow();
 
-      await expect(
-        flow.finish(new URL("https://accounts.google.com/o/oauth2")),
-      ).resolves.toBeNull();
+      await expect(flow.finish(new URL("https://accounts.google.com/o/oauth2"))).resolves.toBeNull();
     });
 
     it("does not open a second window for the authorization URL", async () => {

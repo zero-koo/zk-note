@@ -21,14 +21,7 @@
  * mounted too early.
  */
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-  type ReactElement,
-} from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode, type ReactElement } from "react";
 import type { PlatformAdapter } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -61,10 +54,7 @@ function isTauri(): boolean {
   // always false, so the desktop app silently ran the WEB adapter and every
   // desktop-only path quietly did nothing, with no error anywhere.
   if ((globalThis as { isTauri?: boolean }).isTauri) return true;
-  return (
-    typeof window !== "undefined" &&
-    ("__TAURI_INTERNALS__" in window || "__TAURI__" in window)
-  );
+  return typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
 }
 
 // ---------------------------------------------------------------------------
@@ -83,9 +73,7 @@ export async function getPlatform(): Promise<PlatformAdapter> {
 
   _pending = (async () => {
     try {
-      const adapter = isTauri()
-        ? (await import("./tauri")).createTauriAdapter()
-        : (await import("./web")).createWebAdapter();
+      const adapter = isTauri() ? (await import("./tauri")).createTauriAdapter() : (await import("./web")).createWebAdapter();
       _adapter = adapter;
       return adapter;
     } finally {
@@ -130,10 +118,7 @@ const DEFAULT_FALLBACK = (
  * `usePlatform()`. The `children` are not rendered until the adapter is ready
  * to prevent consumers from reading a null adapter.
  */
-export function PlatformProvider({
-  children,
-  fallback = DEFAULT_FALLBACK,
-}: PlatformProviderProps): ReactElement | null {
+export function PlatformProvider({ children, fallback = DEFAULT_FALLBACK }: PlatformProviderProps): ReactElement | null {
   const [adapter, setAdapter] = useState<PlatformAdapter | null>(
     // If already resolved (e.g. hot-reload), use it immediately.
     _adapter,
@@ -148,8 +133,7 @@ export function PlatformProvider({
         if (!cancelled) setAdapter(resolved);
       },
       (err: unknown) => {
-        if (!cancelled)
-          setError(err instanceof Error ? err : new Error(String(err)));
+        if (!cancelled) setError(err instanceof Error ? err : new Error(String(err)));
       },
     );
     return () => {
@@ -169,11 +153,7 @@ export function PlatformProvider({
     return fallback as ReactElement | null;
   }
 
-  return (
-    <PlatformContext.Provider value={adapter}>
-      {children}
-    </PlatformContext.Provider>
-  );
+  return <PlatformContext.Provider value={adapter}>{children}</PlatformContext.Provider>;
 }
 
 // ---------------------------------------------------------------------------

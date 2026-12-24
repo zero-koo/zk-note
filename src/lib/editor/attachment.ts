@@ -140,8 +140,7 @@ const UPLOADS = new PluginKey<DecorationSet>("attachmentUploads");
 
 type UploadMeta = { kind: "add"; id: object; at: number; name: string } | { kind: "remove"; id: object };
 
-const uploaderOf = ({ upload, onUploadError }: AttachmentOptions): Uploader | null =>
-  upload && { upload, onUploadError };
+const uploaderOf = ({ upload, onUploadError }: AttachmentOptions): Uploader | null => upload && { upload, onUploadError };
 
 function placeholder(name: string): HTMLElement {
   const el = document.createElement("div");

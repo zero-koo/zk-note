@@ -20,8 +20,7 @@ let way: InstallWay | null = null;
 const listeners = new Set<() => void>();
 
 const isStandalone = () =>
-  window.matchMedia("(display-mode: standalone)").matches ||
-  (navigator as { standalone?: boolean }).standalone === true;
+  window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 function findWay(): InstallWay | null {
   if (isStandalone()) return null;
@@ -66,5 +65,9 @@ const subscribe = (listener: () => void) => {
 
 /** Null in the installed app, and where there is no way that this app knows of. */
 export function useInstallWay(): InstallWay | null {
-  return useSyncExternalStore(subscribe, () => way, () => null);
+  return useSyncExternalStore(
+    subscribe,
+    () => way,
+    () => null,
+  );
 }

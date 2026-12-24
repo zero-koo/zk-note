@@ -118,12 +118,12 @@ export function docLinkContexts(doc: DocNode): Map<string, LinkContext> {
       const id = child.type === "wikiLink" ? child.attrs?.noteId : undefined;
       if (typeof id !== "string" || id === "" || contexts.has(id)) return;
       const before = parts.slice(0, i).join("").trimStart();
-      const after = parts.slice(i + 1).join("").trimEnd();
+      const after = parts
+        .slice(i + 1)
+        .join("")
+        .trimEnd();
       contexts.set(id, {
-        before:
-          before.length > CONTEXT_BEFORE_CHARS
-            ? `…${before.slice(-CONTEXT_BEFORE_CHARS).trimStart()}`
-            : before,
+        before: before.length > CONTEXT_BEFORE_CHARS ? `…${before.slice(-CONTEXT_BEFORE_CHARS).trimStart()}` : before,
         after: after.slice(0, CONTEXT_AFTER_CHARS),
       });
     });
@@ -132,8 +132,7 @@ export function docLinkContexts(doc: DocNode): Map<string, LinkContext> {
   return contexts;
 }
 
-const isInline = (node: DocNode) =>
-  node.type === "text" || node.type === "wikiLink" || node.type === "hardBreak";
+const isInline = (node: DocNode) => node.type === "text" || node.type === "wikiLink" || node.type === "hardBreak";
 
 function inlinePart(node: DocNode): string {
   if (node.type === "text") return node.text ?? "";

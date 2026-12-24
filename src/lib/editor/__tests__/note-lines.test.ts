@@ -69,7 +69,11 @@ describe("a table an agent makes", () => {
     const [table] = stored(editor).content!;
     expect(appendLines({ type: "doc" }, [{ table: blank }]).content).toEqual([table]);
 
-    editor.chain().focus(editor.state.doc.firstChild!.nodeSize - 4).addRowAfter().run();
+    editor
+      .chain()
+      .focus(editor.state.doc.firstChild!.nodeSize - 4)
+      .addRowAfter()
+      .run();
     const [grown] = stored(editor).content!;
     expect(grown.content).toHaveLength(3);
     expect(addRows({ type: "doc", content: [table] }, table, [["", ""]]).content).toEqual([grown]);
@@ -83,7 +87,9 @@ describe("a table an agent makes", () => {
     editor.commands.focus(4);
     editor.commands.insertContent("새 ");
     editor.commands.addColumnAfter();
-    const cells = docLines(stored(editor)).map(({ inTable, textNode }) => inTable && [inTable.cell.row, inTable.cell.column, textNode.content?.[0].text]);
+    const cells = docLines(stored(editor)).map(
+      ({ inTable, textNode }) => inTable && [inTable.cell.row, inTable.cell.column, textNode.content?.[0].text],
+    );
     expect(cells).toEqual([
       [1, 1, "새 지표"],
       [1, 2, undefined],

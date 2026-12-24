@@ -74,9 +74,7 @@ const statusKey = new PluginKey<StatusState>("taskStatus");
  * the menu, whose own click must not tick the box.
  */
 type Press =
-  | { kind: "idle" }
-  | { kind: "pressing"; timer: ReturnType<typeof setTimeout>; x: number; y: number }
-  | { kind: "opened" };
+  { kind: "idle" } | { kind: "pressing"; timer: ReturnType<typeof setTimeout>; x: number; y: number } | { kind: "opened" };
 
 /** How long a touch must rest on a checkbox to open its status menu. */
 const LONG_PRESS_MS = 500;
@@ -297,10 +295,7 @@ function changesFrozenItem(tr: Transaction, state: EditorState): boolean {
 }
 
 /** The checkbox (TaskItem's `li > label`) an event landed on, and its item. */
-function checkboxAt(
-  view: EditorView,
-  target: EventTarget | null,
-): { label: HTMLElement; item: ProseMirrorNode } | null {
+function checkboxAt(view: EditorView, target: EventTarget | null): { label: HTMLElement; item: ProseMirrorNode } | null {
   if (!(target instanceof Element)) return null;
   const label = target.closest("label");
   const li = label?.parentElement;
@@ -327,11 +322,7 @@ function feed(editor: Editor, change: Partial<TaskStates>): void {
   const current = statusKey.getState(editor.state);
   if (editor.isDestroyed || !current) return;
   const { statuses, deleted, isLocked } = { ...current, ...change };
-  if (
-    sameStatuses(current.statuses, statuses) &&
-    sameIds(current.deleted, deleted) &&
-    current.isLocked === isLocked
-  ) {
+  if (sameStatuses(current.statuses, statuses) && sameIds(current.deleted, deleted) && current.isLocked === isLocked) {
     return;
   }
   const next: TaskStates = { statuses, deleted, isLocked };

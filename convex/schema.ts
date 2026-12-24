@@ -41,11 +41,7 @@ export default defineSchema({
     // and knows nothing about it.
     settings: v.optional(
       v.object({
-        theme: v.union(
-          v.literal("light"),
-          v.literal("dark"),
-          v.literal("system"),
-        ),
+        theme: v.union(v.literal("light"), v.literal("dark"), v.literal("system")),
         // Not built yet. Stored as a ProseMirror JSON document when it is (ADR-0014).
         dailyNoteTemplate: v.optional(v.string()),
       }),
