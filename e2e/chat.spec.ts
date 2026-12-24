@@ -112,6 +112,21 @@ test("봇을 부르고, 진행을 보다가, 답을 받는다", async ({ page, u
   }
 });
 
+test("대화 버튼은 늦게 나타나도 저장 상태를 밀지 않고, 설정을 여닫아도 제자리에 있다", async ({ page, user }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await signIn(page, user);
+  const saveState = page.getByRole("banner").getByRole("status");
+  await expect(saveState).toHaveText("저장됨");
+  const before = await saveState.boundingBox();
+  await allowChat(page);
+  expect(await saveState.boundingBox()).toEqual(before);
+  const place = await chatButton(page).boundingBox();
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "설정", level: 1 })).toBeVisible();
+  await expect(chatButton(page)).toBeVisible();
+  expect(await chatButton(page).boundingBox()).toEqual(place);
+});
+
 test("부르지 못하면 까닭을 알리고, 다시 부를 수 있다", async ({ page, user }) => {
   await signIn(page, user);
   await allowChat(page);
