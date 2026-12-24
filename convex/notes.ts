@@ -17,13 +17,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import type { OwnerMutationCtx, OwnerQueryCtx, Reader } from "./owner";
-import {
-  findOwned,
-  getOwned,
-  getOwnedIfPresent,
-  ownerMutation,
-  ownerQuery,
-} from "./owner";
+import { findOwned, getOwned, getOwnedIfPresent, ownerMutation, ownerQuery } from "./owner";
 import {
   LINK_PICKER_LIMIT,
   LINK_TARGET_LIMIT,
@@ -62,9 +56,7 @@ export const list = ownerQuery({
       await getOwned(ctx, "folders", args.folderId);
       return await ctx.db
         .query("notes")
-        .withIndex("by_folder", (q) =>
-          q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("folderId", args.folderId),
-        )
+        .withIndex("by_folder", (q) => q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("folderId", args.folderId))
         .order("desc")
         .take(LIST_LIMIT);
     }
@@ -126,10 +118,7 @@ export async function createNote(
 export const FIRST_VERSION = 1;
 
 /** The body every new 노트 starts with, 데일리 노트 included. */
-export async function insertEmptyBody(
-  ctx: OwnerMutationCtx,
-  noteId: Id<"notes">,
-): Promise<void> {
+export async function insertEmptyBody(ctx: OwnerMutationCtx, noteId: Id<"notes">): Promise<void> {
   await ctx.db.insert("noteBodies", {
     userId: ctx.owner._id,
     noteId,
@@ -227,9 +216,7 @@ export async function saveOver(
   ctx: OwnerMutationCtx,
   note: Doc<"notes">,
   { baseVersion, doc, saveKey }: { baseVersion: number; doc: string; saveKey: string },
-): Promise<
-  { status: "saved"; version: number } | { status: "conflict"; version: number; copyId: Id<"notes"> }
-> {
+): Promise<{ status: "saved"; version: number } | { status: "conflict"; version: number; copyId: Id<"notes"> }> {
   const body = await bodyOf(ctx, note._id);
   const current = body.version;
   if (baseVersion === current && note.deletedAt === undefined) {
@@ -587,9 +574,7 @@ export const search = ownerQuery({
       // Bounded by relevance order: the tag filter below narrows this page,
       // it does not reach past it.
       .take(SEARCH_LIMIT);
-    const notes = (await Promise.all(bodies.map((b) => ctx.db.get(b.noteId)))).filter(
-      (n): n is Doc<"notes"> => n !== null,
-    );
+    const notes = (await Promise.all(bodies.map((b) => ctx.db.get(b.noteId)))).filter((n): n is Doc<"notes"> => n !== null);
 
     // Tags live on the 노트, not the body, so the filter runs in memory.
     // An empty string counts as "no filter", as it always has.
@@ -660,9 +645,7 @@ export const resolveTitles = ownerQuery({
       titles.map(async (title) => {
         const matches = await ctx.db
           .query("notes")
-          .withIndex("by_title", (q) =>
-            q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("title", title),
-          )
+          .withIndex("by_title", (q) => q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("title", title))
           .take(2);
         return { title, noteId: matches.length === 1 ? matches[0]._id : null };
       }),

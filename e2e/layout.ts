@@ -62,7 +62,8 @@ const layoutFaults = (page: Page): Promise<string[]> =>
       };
       if (!presses(x, y)) {
         // Not a control for a finger: another beside it does the same.
-        if (getComputedStyle(el).pointerEvents !== "none") faults.push(`${nameOf(el)} is covered by ${nameOf(document.elementFromPoint(x, y) ?? document.body)}`);
+        if (getComputedStyle(el).pointerEvents !== "none")
+          faults.push(`${nameOf(el)} is covered by ${nameOf(document.elementFromPoint(x, y) ?? document.body)}`);
         continue;
       }
       if (box.left < -1 || box.right > innerWidth + 1) {
@@ -75,7 +76,8 @@ const layoutFaults = (page: Page): Promise<string[]> =>
       };
       const width = Math.round(reach(-1, 0) + reach(1, 0) + 1);
       const height = Math.round(reach(0, -1) + reach(0, 1) + 1);
-      if (width < TARGET || height < TARGET) faults.push(`${nameOf(el)} takes a press on ${Math.min(width, 99)}x${Math.min(height, 99)}`);
+      if (width < TARGET || height < TARGET)
+        faults.push(`${nameOf(el)} takes a press on ${Math.min(width, 99)}x${Math.min(height, 99)}`);
     }
     return [...new Set(faults)];
   });

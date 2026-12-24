@@ -17,8 +17,7 @@ export const callBot = internalAction({
   args: { chatId: v.id("chats"), calledAt: v.number() },
   handler: async (ctx, { chatId, calledAt }) => {
     const webhook = botWebhook();
-    const failure =
-      webhook === null ? "not_connected" : await callWebhook(webhook, `chat_${chatId}_${calledAt}`, { chatId });
+    const failure = webhook === null ? "not_connected" : await callWebhook(webhook, `chat_${chatId}_${calledAt}`, { chatId });
     if (failure !== null) await ctx.runMutation(internal.chatJobs.callFailed, { chatId, calledAt, failure });
   },
 });

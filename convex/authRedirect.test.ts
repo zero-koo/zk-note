@@ -12,9 +12,7 @@ const SITE = "http://localhost:3000";
 describe("resolveRedirect", () => {
   describe("web (library default, unchanged)", () => {
     it("resolves a relative path against SITE_URL", () => {
-      expect(resolveRedirect("/auth/callback", SITE)).toBe(
-        "http://localhost:3000/auth/callback",
-      );
+      expect(resolveRedirect("/auth/callback", SITE)).toBe("http://localhost:3000/auth/callback");
     });
 
     it("resolves a bare query against SITE_URL", () => {
@@ -22,24 +20,16 @@ describe("resolveRedirect", () => {
     });
 
     it("tolerates a trailing slash on SITE_URL", () => {
-      expect(resolveRedirect("/a", "https://zk.example/")).toBe(
-        "https://zk.example/a",
-      );
+      expect(resolveRedirect("/a", "https://zk.example/")).toBe("https://zk.example/a");
     });
 
     it("accepts an absolute URL under SITE_URL", () => {
-      expect(resolveRedirect("http://localhost:3000/daily", SITE)).toBe(
-        "http://localhost:3000/daily",
-      );
-      expect(resolveRedirect("http://localhost:3000", SITE)).toBe(
-        "http://localhost:3000",
-      );
+      expect(resolveRedirect("http://localhost:3000/daily", SITE)).toBe("http://localhost:3000/daily");
+      expect(resolveRedirect("http://localhost:3000", SITE)).toBe("http://localhost:3000");
     });
 
     it("refuses a host that merely starts with SITE_URL", () => {
-      expect(() =>
-        resolveRedirect("https://zk.example.evil.example/", "https://zk.example"),
-      ).toThrow(/Invalid `redirectTo`/);
+      expect(() => resolveRedirect("https://zk.example.evil.example/", "https://zk.example")).toThrow(/Invalid `redirectTo`/);
     });
   });
 
@@ -52,21 +42,17 @@ describe("resolveRedirect", () => {
     });
 
     it("accepts localhost on any non-privileged port", () => {
-      expect(resolveRedirect("http://localhost:49152/callback", SITE)).toBe(
-        "http://localhost:49152/callback",
-      );
+      expect(resolveRedirect("http://localhost:49152/callback", SITE)).toBe("http://localhost:49152/callback");
     });
 
     it("canonicalises a zero-padded port", () => {
-      expect(resolveRedirect("http://127.0.0.1:05173/callback", SITE)).toBe(
-        "http://127.0.0.1:5173/callback",
-      );
+      expect(resolveRedirect("http://127.0.0.1:05173/callback", SITE)).toBe("http://127.0.0.1:5173/callback");
     });
 
     it("still works when SITE_URL is a real web origin", () => {
-      expect(
-        resolveRedirect("http://127.0.0.1:51004/callback", "https://zk.example"),
-      ).toBe("http://127.0.0.1:51004/callback");
+      expect(resolveRedirect("http://127.0.0.1:51004/callback", "https://zk.example")).toBe(
+        "http://127.0.0.1:51004/callback",
+      );
     });
   });
 
@@ -105,17 +91,13 @@ describe("resolveRedirect", () => {
     ];
 
     it.each(refused)("%s", (redirectTo) => {
-      expect(() => resolveRedirect(redirectTo, SITE)).toThrow(
-        /Invalid `redirectTo`/,
-      );
+      expect(() => resolveRedirect(redirectTo, SITE)).toThrow(/Invalid `redirectTo`/);
     });
 
     // Starts with "/", so the library default prefixes SITE_URL — the result is
     // a path on our own origin, not a protocol-relative hop to evil.example.
     it("keeps a protocol-relative value on our own origin", () => {
-      expect(resolveRedirect("//evil.example/callback", SITE)).toBe(
-        "http://localhost:3000//evil.example/callback",
-      );
+      expect(resolveRedirect("//evil.example/callback", SITE)).toBe("http://localhost:3000//evil.example/callback");
     });
   });
 });

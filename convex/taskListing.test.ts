@@ -17,7 +17,15 @@ const add = async ({ t, me }: Setup, tasks: Fields[]): Promise<Id<"tasks">[]> =>
     const ids = [];
     for (const fields of tasks) {
       ids.push(
-        await ctx.db.insert("tasks", { userId: me, title: "", status: "todo", tags: [], sortOrder: 0, updatedAt: 0, ...fields }),
+        await ctx.db.insert("tasks", {
+          userId: me,
+          title: "",
+          status: "todo",
+          tags: [],
+          sortOrder: 0,
+          updatedAt: 0,
+          ...fields,
+        }),
       );
     }
     return ids;
@@ -36,7 +44,10 @@ describe("tasks.list past LIST_LIMIT", () => {
       { title: "진행 중", status: "in_progress" },
       { title: "리뷰 중", status: "in_review" },
     ]);
-    await add(setup, times(LIST_LIMIT + 5, (i) => ({ title: `닫힘 ${i}`, status: "done", closedAt: i + 1 })));
+    await add(
+      setup,
+      times(LIST_LIMIT + 5, (i) => ({ title: `닫힘 ${i}`, status: "done", closedAt: i + 1 })),
+    );
 
     expect((await titles(setup)).slice(-4)).toEqual(["리뷰 중", "진행 중", "할 일", "초안"]);
   });
@@ -48,7 +59,10 @@ describe("tasks.list past LIST_LIMIT", () => {
       { title: "닫은 때를 모름", status: "done" },
       { title: "안 하기로 함", status: "canceled", closedAt: 1 },
     ]);
-    await add(setup, times(LIST_LIMIT, (i) => ({ title: `닫힘 ${i}`, status: "done", closedAt: i + 1 })));
+    await add(
+      setup,
+      times(LIST_LIMIT, (i) => ({ title: `닫힘 ${i}`, status: "done", closedAt: i + 1 })),
+    );
 
     const listed = await titles(setup);
     expect(listed).toHaveLength(LIST_LIMIT + 1);
@@ -61,7 +75,10 @@ describe("tasks.list past LIST_LIMIT", () => {
   it("stops at OPEN_TASK_LIMIT, 진행 중 before 초안", async () => {
     const setup = await twoOwners();
     await add(setup, [{ title: "진행 중", status: "in_progress" }]);
-    await add(setup, times(OPEN_TASK_LIMIT, () => ({ title: "초안", status: "draft" })));
+    await add(
+      setup,
+      times(OPEN_TASK_LIMIT, () => ({ title: "초안", status: "draft" })),
+    );
 
     const listed = await titles(setup);
     expect(listed).toHaveLength(OPEN_TASK_LIMIT);
@@ -76,7 +93,10 @@ describe("other reads past their old caps", () => {
     const get = async () => (await setup.asMe.query(api.projects.get, { projectId }))!;
     await add(setup, [{ title: "오래된 할 일", projectId, number: 1 }]);
     expect((await get()).cut).toBe(false);
-    await add(setup, times(PROJECT_TASK_LIMIT, (i) => ({ title: "닫힘", status: "done", projectId, number: i + 2 })));
+    await add(
+      setup,
+      times(PROJECT_TASK_LIMIT, (i) => ({ title: "닫힘", status: "done", projectId, number: i + 2 })),
+    );
 
     const { rows, cut } = await get();
     expect(rows[0].task.title).toBe("오래된 할 일");
@@ -86,7 +106,10 @@ describe("other reads past their old caps", () => {
 
   it("calendar.range has the last days of a month with more than LIST_LIMIT due", async () => {
     const setup = await twoOwners();
-    await add(setup, times(LIST_LIMIT, () => ({ status: "done", dueDate: "2026-12-01" })));
+    await add(
+      setup,
+      times(LIST_LIMIT, () => ({ status: "done", dueDate: "2026-12-01" })),
+    );
     await add(setup, [{ title: "월말", dueDate: "2026-12-31" }]);
 
     const { tasks } = await setup.asMe.query(api.calendar.range, { from: "2026-12-01", to: "2026-12-31" });
@@ -99,7 +122,14 @@ describe("other reads past their old caps", () => {
       const ids = [];
       for (let i = 0; i < LIST_LIMIT + 5; i++) {
         ids.push(
-          await ctx.db.insert("notes", { userId: me, title: `노트 ${i}`, tags: [], linkedNoteIds: [], isDailyNote: false, updatedAt: 0 }),
+          await ctx.db.insert("notes", {
+            userId: me,
+            title: `노트 ${i}`,
+            tags: [],
+            linkedNoteIds: [],
+            isDailyNote: false,
+            updatedAt: 0,
+          }),
         );
       }
       return ids;

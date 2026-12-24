@@ -64,7 +64,9 @@ export function createAttachmentFiles(
     // `size` is what the uploading client said.
     if (!isClosed && blob.size <= FILE_MAX_BYTES) {
       const entry = { owner, id, bytes: blob.size, usedAt: now() };
-      storage.put(entry, blob, (others) => leastUsed(others, FILES_MAX_BYTES - blob.size)).catch(logFailure("첨부를 저장하지"));
+      storage
+        .put(entry, blob, (others) => leastUsed(others, FILES_MAX_BYTES - blob.size))
+        .catch(logFailure("첨부를 저장하지"));
     }
     return blob;
   };

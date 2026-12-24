@@ -59,8 +59,7 @@ export function WikiLinkView({ node, updateAttributes }: ReactNodeViewProps): Re
   // from the query is the current one.
   const shown = (attrs.noteId && links.titles.get(attrs.noteId)) || attrs.target;
 
-  const target =
-    state === "linked" ? attrs.noteId : state === "matched" ? links.matches.get(attrs.target) : null;
+  const target = state === "linked" ? attrs.noteId : state === "matched" ? links.matches.get(attrs.target) : null;
 
   return (
     <NodeViewWrapper

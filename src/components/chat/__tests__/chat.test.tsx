@@ -24,10 +24,23 @@ vi.mock("@tanstack/react-router", () => ({
 
 const chat = { _id: "c1", _creationTime: 0, title: "배포해 줘", updatedAt: 0 };
 const mine = (text: string, status: string, more = {}) => ({
-  _id: text, _creationTime: 0, from: "owner", text, status, calledAt: Date.now(), ...more,
+  _id: text,
+  _creationTime: 0,
+  from: "owner",
+  text,
+  status,
+  calledAt: Date.now(),
+  ...more,
 });
 const bots = (text: string, status: string, more = {}) => ({
-  _id: text, _creationTime: 0, from: "bot", author: "제로", text, status, updatedAt: Date.now(), ...more,
+  _id: text,
+  _creationTime: 0,
+  from: "bot",
+  author: "제로",
+  text,
+  status,
+  updatedAt: Date.now(),
+  ...more,
 });
 
 let results: Record<string, unknown>;
@@ -168,7 +181,11 @@ describe("a 대화", () => {
   it("goes to a 말 just sent, and otherwise leaves a reader who scrolled back alone", () => {
     const show = (...messages: unknown[]) => {
       results["chats:get"] = { chat, messages, hasEarlier: false };
-      return <div data-testid="scroller" style={{ overflowY: "auto" }}><ChatPage chatId="c1" /></div>;
+      return (
+        <div data-testid="scroller" style={{ overflowY: "auto" }}>
+          <ChatPage chatId="c1" />
+        </div>
+      );
     };
     const { rerender } = render(show(mine("하나", "waiting")));
     const scroller = screen.getByTestId("scroller");

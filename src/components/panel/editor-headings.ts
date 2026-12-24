@@ -25,9 +25,7 @@ const READING_LINE_PX = 96;
 function headingElements(): HTMLElement[] {
   const body = document.querySelector(".note-body:not(.task-detail-body)");
   if (body === null) return [];
-  return [...body.querySelectorAll<HTMLElement>("h2, h3")].filter(
-    (h) => h.closest("li[data-task-id]") === null,
-  );
+  return [...body.querySelectorAll<HTMLElement>("h2, h3")].filter((h) => h.closest("li[data-task-id]") === null);
 }
 
 export function scrollToHeading(index: number): void {

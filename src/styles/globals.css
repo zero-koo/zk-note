@@ -6,27 +6,27 @@
  * JS and no class toggle.
  */
 @theme {
-  --color-canvas: light-dark(#FFFFFF, #17181C);
-  --color-sidebar: light-dark(#F7F7F8, #131417);
-  --color-surface: light-dark(#FFFFFF, #1F2025);
-  --color-foreground: light-dark(#1A1B1F, #E8E9EC);
-  --color-muted: light-dark(#5F6169, #A0A2AA);
-  --color-subtle: light-dark(#6F717A, #8A8C95);
-  --color-border: light-dark(#ECECEF, #26272D);
-  --color-border-strong: light-dark(#DCDDE1, #33353C);
-  --color-hover: light-dark(#EFEFF2, #24252B);
-  --color-selected: light-dark(#E8E8EC, #2B2C33);
-  --color-accent: light-dark(#2563EB, #60A5FA);
-  --color-accent-fg: light-dark(#1D4FD8, #93C2FD);
-  --color-accent-subtle: light-dark(#E8F0FE, #172B4D);
-  --color-on-accent: light-dark(#FFFFFF, #0B1220);
-  --color-warning: light-dark(#C2410C, #F59E6B);
-  --color-success: light-dark(#15803D, #6EE7A0);
-  --color-danger: light-dark(#DC2626, #F87171);
-  --color-code-bg: light-dark(#F4F4F6, #212228);
-  --color-selection: light-dark(#C9DBFD, #1E3A6E);
-  --color-syntax-keyword: light-dark(#B4235A, #F38BB3);
-  --color-syntax-string: light-dark(#0F7B6C, #5FD3C0);
+  --color-canvas: light-dark(#ffffff, #17181c);
+  --color-sidebar: light-dark(#f7f7f8, #131417);
+  --color-surface: light-dark(#ffffff, #1f2025);
+  --color-foreground: light-dark(#1a1b1f, #e8e9ec);
+  --color-muted: light-dark(#5f6169, #a0a2aa);
+  --color-subtle: light-dark(#6f717a, #8a8c95);
+  --color-border: light-dark(#ececef, #26272d);
+  --color-border-strong: light-dark(#dcdde1, #33353c);
+  --color-hover: light-dark(#efeff2, #24252b);
+  --color-selected: light-dark(#e8e8ec, #2b2c33);
+  --color-accent: light-dark(#2563eb, #60a5fa);
+  --color-accent-fg: light-dark(#1d4fd8, #93c2fd);
+  --color-accent-subtle: light-dark(#e8f0fe, #172b4d);
+  --color-on-accent: light-dark(#ffffff, #0b1220);
+  --color-warning: light-dark(#c2410c, #f59e6b);
+  --color-success: light-dark(#15803d, #6ee7a0);
+  --color-danger: light-dark(#dc2626, #f87171);
+  --color-code-bg: light-dark(#f4f4f6, #212228);
+  --color-selection: light-dark(#c9dbfd, #1e3a6e);
+  --color-syntax-keyword: light-dark(#b4235a, #f38bb3);
+  --color-syntax-string: light-dark(#0f7b6c, #5fd3c0);
 
   --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
@@ -37,9 +37,9 @@
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 10px;
-  --shadow-segment: 0 1px 2px rgb(0 0 0 / .08);
-  --shadow-popover: 0 16px 40px -12px rgb(15 15 30 / .25), 0 2px 6px rgb(15 15 30 / .06);
-  --shadow-sheet: 0 -8px 24px -12px rgb(15 15 30 / .18), 0 -2px 6px rgb(15 15 30 / .06);
+  --shadow-segment: 0 1px 2px rgb(0 0 0 / 0.08);
+  --shadow-popover: 0 16px 40px -12px rgb(15 15 30 / 0.25), 0 2px 6px rgb(15 15 30 / 0.06);
+  --shadow-sheet: 0 -8px 24px -12px rgb(15 15 30 / 0.18), 0 -2px 6px rgb(15 15 30 / 0.06);
 }
 
 :root {
@@ -87,7 +87,9 @@
  */
 @utility touch-target {
   @media (pointer: coarse) {
-    &:not(.absolute) { position: relative; }
+    &:not(.absolute) {
+      position: relative;
+    }
     &::after {
       content: "";
       position: absolute;
@@ -155,9 +157,17 @@
     --detail-x: 14px;
     --detail-y: 12px;
   }
-  .note-body.task-detail-body { min-height: 1.5em; font-size: 14px; }
+  .note-body.task-detail-body {
+    min-height: 1.5em;
+    font-size: 14px;
+  }
   @variant mobile {
-    .note-body { --fold-room: 22px; --list-indent: 14px; --detail-x: 12px; --detail-y: 10px; }
+    .note-body {
+      --fold-room: 22px;
+      --list-indent: 14px;
+      --detail-x: 12px;
+      --detail-y: 10px;
+    }
   }
   /* In a 태스크 상세 the fold button has to stay inside the box around it. */
   .note-body.task-detail-body,
@@ -167,21 +177,35 @@
     --fold-room: 22px;
     --list-indent: 14px;
   }
-  .note-body li > div > ul[data-type="taskList"] { --line-pad: 1px; }
+  .note-body li > div > ul[data-type="taskList"] {
+    --line-pad: 1px;
+  }
   /*
    * What a finger presses on a checkbox's line: 44px from the text leftward for
    * the box, and the next 44px for the fold button. Lines stand that far apart.
    */
   @media (pointer: coarse) {
-    .note-body { --fold-room: 36px; --list-indent: 12px; }
+    .note-body {
+      --fold-room: 36px;
+      --list-indent: 12px;
+    }
     @variant mobile {
-      .note-body { --list-indent: 40px; }
+      .note-body {
+        --list-indent: 40px;
+      }
     }
     .note-body.task-detail-body,
-    .note-body li > div > ul[data-type="taskList"] { --fold-room: 39px; --list-indent: 28px; }
+    .note-body li > div > ul[data-type="taskList"] {
+      --fold-room: 39px;
+      --list-indent: 28px;
+    }
     .note-body,
-    .note-body li > div > ul[data-type="taskList"] { --line-pad: 10px; }
-    .note-body li > label { position: relative; }
+    .note-body li > div > ul[data-type="taskList"] {
+      --line-pad: 10px;
+    }
+    .note-body li > label {
+      position: relative;
+    }
     .note-body li > label::after {
       content: "";
       position: absolute;
@@ -196,23 +220,65 @@
       inset: -12px 0 -12px -24px;
     }
     /* Nothing to see there, so nothing larger to press by accident. */
-    .note-body li:not(:hover) > div > .task-fold[data-look="empty"]:not(:focus-visible)::after { pointer-events: none; }
+    .note-body li:not(:hover) > div > .task-fold[data-look="empty"]:not(:focus-visible)::after {
+      pointer-events: none;
+    }
   }
-  .note-body > * + * { margin-top: 14px; }
-  .note-body > * + :is(h1, h2) { margin-top: 36px; }
-  .note-body > * + h3 { margin-top: 28px; }
-  .note-body.task-detail-body > * + * { margin-top: 8px; }
-  .note-body h1 { font-size: 26px; font-weight: 700; line-height: 1.25; letter-spacing: -0.025em; }
-  .note-body h2 { font-size: 20px; font-weight: 700; line-height: 1.4; letter-spacing: -0.015em; }
-  .note-body h3 { font-size: 16px; font-weight: 600; line-height: 1.5; }
+  .note-body > * + * {
+    margin-top: 14px;
+  }
+  .note-body > * + :is(h1, h2) {
+    margin-top: 36px;
+  }
+  .note-body > * + h3 {
+    margin-top: 28px;
+  }
+  .note-body.task-detail-body > * + * {
+    margin-top: 8px;
+  }
+  .note-body h1 {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+  }
+  .note-body h2 {
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.4;
+    letter-spacing: -0.015em;
+  }
+  .note-body h3 {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.5;
+  }
   /* The right panel's outline scrolls a heading to the top; leave it room. */
-  .note-body :is(h2, h3) { scroll-margin-top: 24px; }
-  .note-body ul { list-style: disc; padding-left: 1.5em; }
-  .note-body ol { list-style: decimal; padding-left: 1.5em; }
-  .note-body ul[data-type="taskList"] { list-style: none; padding-left: var(--list-indent); }
+  .note-body :is(h2, h3) {
+    scroll-margin-top: 24px;
+  }
+  .note-body ul {
+    list-style: disc;
+    padding-left: 1.5em;
+  }
+  .note-body ol {
+    list-style: decimal;
+    padding-left: 1.5em;
+  }
+  .note-body ul[data-type="taskList"] {
+    list-style: none;
+    padding-left: var(--list-indent);
+  }
   /* The task item's node view renders a bare <li> (no data-type). */
-  .note-body ul[data-type="taskList"] > li { display: flex; align-items: flex-start; gap: 10px; padding: var(--line-pad) 0; }
-  .note-body ul[data-type="taskList"] > li + li { margin-top: 2px; }
+  .note-body ul[data-type="taskList"] > li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: var(--line-pad) 0;
+  }
+  .note-body ul[data-type="taskList"] > li + li {
+    margin-top: 2px;
+  }
   /* A long press on the checkbox opens its status menu (task-status.ts), not the system's. */
   .note-body ul[data-type="taskList"] > li > label {
     flex-shrink: 0;
@@ -242,10 +308,18 @@
     background: var(--color-sidebar);
   }
   /* Weak, for a heading or a table to keep the size of its own. */
-  .note-body :where(li > div > .task-fold + p ~ *) { font-size: 14px; }
-  .note-body li > div > .task-fold + p ~ * { margin: 8px var(--detail-x) 0; }
-  .note-body li > div > .task-fold + p + * { margin-top: calc(8px + var(--detail-y)); }
-  .note-body li > div > .task-fold + p ~ :last-child { margin-bottom: var(--detail-y); }
+  .note-body :where(li > div > .task-fold + p ~ *) {
+    font-size: 14px;
+  }
+  .note-body li > div > .task-fold + p ~ * {
+    margin: 8px var(--detail-x) 0;
+  }
+  .note-body li > div > .task-fold + p + * {
+    margin-top: calc(8px + var(--detail-y));
+  }
+  .note-body li > div > .task-fold + p ~ :last-child {
+    margin-bottom: var(--detail-y);
+  }
   /* 완료 and 안 하기로 함, the two a tick stands for. */
   .note-body li[data-checked="true"] > div > .task-fold + p {
     color: var(--color-subtle);
@@ -273,14 +347,27 @@
     background: currentColor;
     mask: var(--glyph-chevron) center / contain no-repeat;
   }
-  .note-body .task-fold[data-look="open"]::before { rotate: 90deg; }
-  .note-body .task-fold[data-look="empty"] { color: var(--color-subtle); }
-  .note-body .task-fold:hover { background: var(--color-hover); color: var(--color-foreground); }
-  .note-body .task-fold:disabled { pointer-events: none; }
+  .note-body .task-fold[data-look="open"]::before {
+    rotate: 90deg;
+  }
+  .note-body .task-fold[data-look="empty"] {
+    color: var(--color-subtle);
+  }
+  .note-body .task-fold:hover {
+    background: var(--color-hover);
+    color: var(--color-foreground);
+  }
+  .note-body .task-fold:disabled {
+    pointer-events: none;
+  }
   .note-body .task-fold:enabled:not([data-look="empty"]),
   .note-body li:hover > div > .task-fold:enabled,
-  .note-body .task-fold:focus-visible { opacity: 1; }
-  .note-body li[data-folded] > div > :not(.task-fold):not(.task-fold + *) { display: none; }
+  .note-body .task-fold:focus-visible {
+    opacity: 1;
+  }
+  .note-body li[data-folded] > div > :not(.task-fold):not(.task-fold + *) {
+    display: none;
+  }
   .note-body .task-fold:focus-visible,
   .note-body li > label > input:focus-visible {
     outline: 2px solid var(--color-accent);
@@ -303,15 +390,24 @@
   }
   .note-body li > label > input:checked,
   .note-body li[data-status="in_progress"] > label > input,
-  .note-body li[data-status="in_review"] > label > input { border-color: var(--color-accent); }
+  .note-body li[data-status="in_review"] > label > input {
+    border-color: var(--color-accent);
+  }
   .note-body li > label > input:checked,
-  .note-body li[data-status="in_review"] > label > input { background: var(--color-accent); }
-  .note-body li[data-status="draft"] > label > input { border-style: dashed; }
+  .note-body li[data-status="in_review"] > label > input {
+    background: var(--color-accent);
+  }
+  .note-body li[data-status="draft"] > label > input {
+    border-style: dashed;
+  }
   .note-body li[data-status="canceled"] > label > input {
     border-color: var(--color-subtle);
     background: var(--color-subtle);
   }
-  .note-body li > label > input::before { content: ""; border-radius: var(--radius-2xs); }
+  .note-body li > label > input::before {
+    content: "";
+    border-radius: var(--radius-2xs);
+  }
   .note-body li > label > input:checked::before {
     width: 80%;
     height: 80%;
@@ -352,11 +448,22 @@
     background: var(--color-hover);
   }
   /* A checkbox that waits for the connection (task-status.ts). Its text is read as ever, so only the box fades. */
-  .note-body li[data-task-locked] > label { opacity: 0.5; cursor: not-allowed; }
-  .note-body li[data-task-locked] > div { cursor: not-allowed; }
+  .note-body li[data-task-locked] > label {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .note-body li[data-task-locked] > div {
+    cursor: not-allowed;
+  }
   /* A checkbox whose 태스크 is in the 휴지통 (task-status.ts): faded, taking no press or typing. */
-  .note-body li[data-task-deleted] > label { opacity: 0.5; cursor: not-allowed; }
-  .note-body li[data-task-deleted] > div { color: var(--color-subtle); cursor: default; }
+  .note-body li[data-task-deleted] > label {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .note-body li[data-task-deleted] > div {
+    color: var(--color-subtle);
+    cursor: default;
+  }
   /* Said in the line too: the hover title never shows on touch. */
   .note-body li[data-task-deleted] > div > .task-fold + p::after {
     content: "삭제된 태스크";
@@ -374,12 +481,23 @@
   }
   /* Edits that wait for the server (src/lib/connection.tsx). */
   /* A filter, since a control shown only on hover sets its own opacity. */
-  [data-locked="offline"] { filter: opacity(0.5); cursor: not-allowed; }
-  .note-body[contenteditable="false"] li > label { cursor: not-allowed; }
-  [data-read-only] .note-body li > label { opacity: 0.5; }
-  .note-body[contenteditable="false"] .task-fold[data-look="empty"] { display: none; }
+  [data-locked="offline"] {
+    filter: opacity(0.5);
+    cursor: not-allowed;
+  }
+  .note-body[contenteditable="false"] li > label {
+    cursor: not-allowed;
+  }
+  [data-read-only] .note-body li > label {
+    opacity: 0.5;
+  }
+  .note-body[contenteditable="false"] .task-fold[data-look="empty"] {
+    display: none;
+  }
   /* Starting a detail would write under a 태스크 that takes nothing back. */
-  .note-body li[data-task-deleted] .task-fold[data-look="empty"] { display: none; }
+  .note-body li[data-task-deleted] .task-fold[data-look="empty"] {
+    display: none;
+  }
   .note-body blockquote {
     border-left: 1px solid var(--color-border-strong);
     padding-left: 14px;
@@ -423,7 +541,9 @@
   }
   /* A phone's lines run under the language, so they start below it. */
   @variant mobile {
-    .note-body pre[data-language] code { padding-top: 28px; }
+    .note-body pre[data-language] code {
+      padding-top: 28px;
+    }
   }
   /* DESIGN.md 「Colors › 문법 강조」. */
   .note-body pre .hljs-keyword,
@@ -431,19 +551,38 @@
   .note-body pre .hljs-literal,
   .note-body pre .hljs-type,
   .note-body pre .hljs-selector-tag,
-  .note-body pre .hljs-name { color: var(--color-syntax-keyword); }
+  .note-body pre .hljs-name {
+    color: var(--color-syntax-keyword);
+  }
   .note-body pre .hljs-string,
   .note-body pre .hljs-regexp,
   .note-body pre .hljs-symbol,
   .note-body pre .hljs-template-tag,
-  .note-body pre .hljs-number { color: var(--color-syntax-string); }
-  .note-body pre .hljs-title.function_ { color: var(--color-accent-fg); }
+  .note-body pre .hljs-number {
+    color: var(--color-syntax-string);
+  }
+  .note-body pre .hljs-title.function_ {
+    color: var(--color-accent-fg);
+  }
   .note-body pre .hljs-comment,
-  .note-body pre .hljs-quote { color: var(--color-subtle); }
-  .note-body a { color: var(--color-accent-fg); text-decoration: underline; }
-  .note-body img { max-width: 100%; }
-  .note-body .tableWrapper { overflow-x: auto; }
-  .note-body table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .note-body pre .hljs-quote {
+    color: var(--color-subtle);
+  }
+  .note-body a {
+    color: var(--color-accent-fg);
+    text-decoration: underline;
+  }
+  .note-body img {
+    max-width: 100%;
+  }
+  .note-body .tableWrapper {
+    overflow-x: auto;
+  }
+  .note-body table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
   .note-body :is(th, td) {
     border: 1px solid var(--color-border);
     padding: 8px 12px;
@@ -455,20 +594,34 @@
     font-size: 12px;
     font-weight: 600;
   }
-  .note-body :is(th, td)[data-number] { text-align: right; font-variant-numeric: tabular-nums; }
-  @variant mobile {
-    .note-body table { font-size: 13px; }
-    .note-body :is(th, td) { padding: 6px 8px; }
+  .note-body :is(th, td)[data-number] {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
-  .note-body .wiki-link { color: var(--color-accent-fg); text-underline-offset: 3px; }
+  @variant mobile {
+    .note-body table {
+      font-size: 13px;
+    }
+    .note-body :is(th, td) {
+      padding: 6px 8px;
+    }
+  }
+  .note-body .wiki-link {
+    color: var(--color-accent-fg);
+    text-underline-offset: 3px;
+  }
   /* A 태스크 상세 on its own has no states, and shows `[[이름]]` (ADR-0013). */
   .note-body .wiki-link[data-link-state] {
     padding: 0 3px;
     border-radius: var(--radius-xs);
     background: var(--color-accent-subtle);
   }
-  .note-body .wiki-link[role="link"] { cursor: pointer; }
-  .note-body .wiki-link[role="link"]:hover { text-decoration: underline; }
+  .note-body .wiki-link[role="link"] {
+    cursor: pointer;
+  }
+  .note-body .wiki-link[role="link"]:hover {
+    text-decoration: underline;
+  }
   .note-body .wiki-link[data-link-state="unlinked"] {
     background: none;
     color: var(--color-muted);
@@ -479,7 +632,11 @@
     color: var(--color-danger);
     text-decoration: line-through;
   }
-  .note-body .attachment { position: relative; width: fit-content; max-width: 100%; }
+  .note-body .attachment {
+    position: relative;
+    width: fit-content;
+    max-width: 100%;
+  }
   .note-body .attachment img {
     display: block;
     border: 1px solid var(--color-border);
@@ -497,11 +654,22 @@
     background: var(--color-surface);
     font-size: 14px;
   }
-  .note-body button.attachment-card:disabled { opacity: 0.5; cursor: not-allowed; }
+  .note-body button.attachment-card:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
   /* Most images are there within this, and a card for a moment is a flicker. */
-  .note-body .attachment-waiting { animation: attachment-waiting 0s 0.2s both; }
-  @keyframes attachment-waiting { from { visibility: hidden; } }
-  .note-body button.attachment-card:enabled:hover { background: var(--color-hover); }
+  .note-body .attachment-waiting {
+    animation: attachment-waiting 0s 0.2s both;
+  }
+  @keyframes attachment-waiting {
+    from {
+      visibility: hidden;
+    }
+  }
+  .note-body button.attachment-card:enabled:hover {
+    background: var(--color-hover);
+  }
   .note-body button.attachment-card:focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
@@ -511,14 +679,21 @@
     border-style: dashed;
     color: var(--color-subtle);
   }
-  .note-body .attachment-uploading { width: fit-content; padding-right: 12px; }
+  .note-body .attachment-uploading {
+    width: fit-content;
+    padding-right: 12px;
+  }
   .note-body .attachment.ProseMirror-selectednode > :first-child {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
-  .note-body .attachment-menu { opacity: 0; }
+  .note-body .attachment-menu {
+    opacity: 0;
+  }
   .note-body .attachment:hover .attachment-menu,
   .note-body .attachment.ProseMirror-selectednode .attachment-menu,
   .note-body .attachment-menu:focus-visible,
-  .note-body .attachment-menu[data-popup-open] { opacity: 1; }
+  .note-body .attachment-menu[data-popup-open] {
+    opacity: 1;
+  }
 }

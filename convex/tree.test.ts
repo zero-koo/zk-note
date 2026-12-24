@@ -24,9 +24,7 @@ describe("tree.get", () => {
     const tree = await asMe.query(api.tree.get, {});
 
     expect(tree.folders.map((f) => f.name)).toEqual(["내 폴더"]);
-    expect(tree.notes).toEqual([
-      { _id: expect.any(String), title: "내 노트", folderId: folder },
-    ]);
+    expect(tree.notes).toEqual([{ _id: expect.any(String), title: "내 노트", folderId: folder }]);
   });
 
   it("leaves 데일리 노트 out of the tree", async () => {
@@ -41,8 +39,6 @@ describe("tree.get", () => {
   it("refuses a caller with no identity", async () => {
     const { t } = await twoOwners();
 
-    await expect(t.query(api.tree.get, {})).rejects.toThrow(
-      /not authenticated/i,
-    );
+    await expect(t.query(api.tree.get, {})).rejects.toThrow(/not authenticated/i);
   });
 });

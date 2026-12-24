@@ -73,9 +73,7 @@ export function SignInScreen(): ReactElement {
     <main className="mx-auto flex min-h-screen max-w-[420px] flex-col justify-center gap-6 p-8">
       <div>
         <h1 className="text-2xl font-bold">ZK-Note</h1>
-        <p className="text-muted">
-          노트와 태스크가 한 곳에서 맞물리는 개인용 마크다운 노트.
-        </p>
+        <p className="text-muted">노트와 태스크가 한 곳에서 맞물리는 개인용 마크다운 노트.</p>
       </div>
 
       <button

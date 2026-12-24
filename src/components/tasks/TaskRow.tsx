@@ -234,7 +234,9 @@ export function TaskRow({
               <span className="truncate">{source.title}</span>
             </Link>
           ) : (
-            <span className="px-[6px] text-[12px] text-subtle narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:px-0 pointer-coarse:narrow:col-end-4">{source === null && "노트 없음"}</span>
+            <span className="px-[6px] text-[12px] text-subtle narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:px-0 pointer-coarse:narrow:col-end-4">
+              {source === null && "노트 없음"}
+            </span>
           )}
           <span className="justify-self-end text-[12px] tabular-nums narrow:col-start-4 narrow:row-start-1 pointer-coarse:narrow:col-end-6 pointer-coarse:narrow:row-start-2 pointer-coarse:narrow:pr-[8px]">
             {task.dueDate &&
@@ -318,7 +320,10 @@ function RowMarkers({
         </span>
       )}
       {blocked && (
-        <span title="닫히지 않은 선행 작업이 있습니다" className="flex shrink-0 items-center gap-[3px] text-[12px] font-semibold text-warning">
+        <span
+          title="닫히지 않은 선행 작업이 있습니다"
+          className="flex shrink-0 items-center gap-[3px] text-[12px] font-semibold text-warning"
+        >
           <Icon name="ban" size={14} />
           막힘
         </span>

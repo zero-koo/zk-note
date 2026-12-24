@@ -66,7 +66,8 @@ export function TaskList(): ReactElement {
       )}
       {cut.open && (
         <p role="status" className="mt-[6px] text-[13px] text-muted">
-          열린 태스크는 {OPEN_TASK_LIMIT.toLocaleString("ko-KR")}개까지만 보입니다. 남은 개수와 막힘, 시작 가능도 보이는 것만으로 정합니다.
+          열린 태스크는 {OPEN_TASK_LIMIT.toLocaleString("ko-KR")}개까지만 보입니다. 남은 개수와 막힘, 시작 가능도 보이는
+          것만으로 정합니다.
         </p>
       )}
     </header>
@@ -76,7 +77,9 @@ export function TaskList(): ReactElement {
     return (
       <>
         {header}
-        <p className="text-muted"><LoadingText /></p>
+        <p className="text-muted">
+          <LoadingText />
+        </p>
       </>
     );
   }
@@ -184,12 +187,7 @@ export function TaskList(): ReactElement {
       {closed !== null &&
         closed.length > 0 &&
         (segment === "all" ? (
-          <FoldedGroup
-            label="닫힘"
-            count={closed.length}
-            open={closedOpen}
-            onToggle={() => setClosedOpen((v) => !v)}
-          >
+          <FoldedGroup label="닫힘" count={closed.length} open={closedOpen} onToggle={() => setClosedOpen((v) => !v)}>
             {closed.map(row)}
           </FoldedGroup>
         ) : (
@@ -199,7 +197,8 @@ export function TaskList(): ReactElement {
         ))}
       {closed !== null && cut.closed && (
         <p className="mt-[8px] text-[12px] text-subtle">
-          완료와 안 하기로 함은 저마다 최근에 닫은 {LIST_LIMIT}개까지만 보이고, 하위 진행도 보이는 것만 셉니다. 더 오래된 것은 검색에서 제목으로 찾습니다.
+          완료와 안 하기로 함은 저마다 최근에 닫은 {LIST_LIMIT}개까지만 보이고, 하위 진행도 보이는 것만 셉니다. 더 오래된 것은
+          검색에서 제목으로 찾습니다.
         </p>
       )}
     </EditLock>

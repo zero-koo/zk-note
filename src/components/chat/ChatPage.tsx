@@ -26,23 +26,16 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
   return (
     <EditLock on={isFromDevice}>
       <div className="mb-[16px] flex items-center justify-between">
-        <Link
-          to="/chat"
-          className={BACK_LINK}
-        >
+        <Link to="/chat" className={BACK_LINK}>
           <Icon name="chevronLeft" size={14} />
           대화
         </Link>
-        {page && (
-          <DeleteChat
-            chat={page.chat}
-            className={ICON_BUTTON}
-            onDeleted={() => void navigate({ to: "/chat" })}
-          />
-        )}
+        {page && <DeleteChat chat={page.chat} className={ICON_BUTTON} onDeleted={() => void navigate({ to: "/chat" })} />}
       </div>
       {page === undefined ? (
-        <p className="text-muted"><LoadingText /></p>
+        <p className="text-muted">
+          <LoadingText />
+        </p>
       ) : page === null ? (
         <p className="text-[14px] text-muted">이 대화를 찾을 수 없습니다.</p>
       ) : (

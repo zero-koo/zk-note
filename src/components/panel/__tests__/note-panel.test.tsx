@@ -46,8 +46,9 @@ beforeEach(async () => {
       { noteId: "n-day", title: "2026-12-14", isDailyNote: true, before: "", after: "" },
     ],
   };
-  vi.mocked(useQuery).mockImplementation(((ref: never) =>
-    ({ "tasks:forNote": answer, "notes:backlinks": backlinks })[getFunctionName(ref)]) as never);
+  vi.mocked(useQuery).mockImplementation(
+    ((ref: never) => ({ "tasks:forNote": answer, "notes:backlinks": backlinks })[getFunctionName(ref)]) as never,
+  );
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
     mutations[name] ??= mutationOf(vi.fn().mockResolvedValue(null));
@@ -65,10 +66,10 @@ afterEach(() => {
 });
 
 let drafts: Drafts;
-const panel = () =>
-  render(<NotePanel noteId={"n-plan" as Id<"notes">} />, { wrapper: draftsWrapper(drafts) });
+const panel = () => render(<NotePanel noteId={"n-plan" as Id<"notes">} />, { wrapper: draftsWrapper(drafts) });
 /** The status each 태스크 was given. */
-const changes = () => drafts.outbox.taskChanges().map(({ taskId, change }) => [taskId, change.kind === "status" && change.to]);
+const changes = () =>
+  drafts.outbox.taskChanges().map(({ taskId, change }) => [taskId, change.kind === "status" && change.to]);
 
 const section = (name: string) => screen.getByRole("region", { name });
 
@@ -78,14 +79,12 @@ describe("NotePanel", () => {
 
     const tasks = section("이 노트의 태스크");
     expect(within(tasks).getByRole("heading").textContent).toBe("이 노트의 태스크1/4");
-    expect(within(tasks).getByRole("img").getAttribute("aria-label")).toBe(
-      "4개 중 1개 완료, 1개 진행 중",
-    );
-    expect(within(tasks).getAllByRole("checkbox").map((c) => c.getAttribute("aria-label"))).toEqual([
-      "PR 리뷰 반영",
-      "서명 키 교체",
-      "다음 책 고르기",
-    ]);
+    expect(within(tasks).getByRole("img").getAttribute("aria-label")).toBe("4개 중 1개 완료, 1개 진행 중");
+    expect(
+      within(tasks)
+        .getAllByRole("checkbox")
+        .map((c) => c.getAttribute("aria-label")),
+    ).toEqual(["PR 리뷰 반영", "서명 키 교체", "다음 책 고르기"]);
   });
 
   it("marks a 태스크 done when its checkbox is checked", () => {
@@ -137,7 +136,10 @@ describe("NotePanel", () => {
   });
 
   it("marks a link to a 데일리 노트 by its date, as the body says it", () => {
-    backlinks = { title: "2026-12-14", links: [{ noteId: "n-meeting", title: "주간 회의", isDailyNote: false, before: "", after: " 참고" }] };
+    backlinks = {
+      title: "2026-12-14",
+      links: [{ noteId: "n-meeting", title: "주간 회의", isDailyNote: false, before: "", after: " 참고" }],
+    };
     panel();
 
     expect(section("백링크").querySelector("mark")?.textContent).toBe("2026-12-14");
@@ -165,10 +167,11 @@ describe("NotePanel", () => {
 
     fireEvent.click(within(section("아웃라인")).getByRole("button", { name: "세부" }));
 
-    expect(within(section("아웃라인")).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "배경",
-      "세부",
-    ]);
+    expect(
+      within(section("아웃라인"))
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["배경", "세부"]);
     expect(detail.scrollIntoView).toHaveBeenCalled();
     expect(background.scrollIntoView).not.toHaveBeenCalled();
   });
@@ -183,10 +186,11 @@ describe("NotePanel", () => {
       await new Promise((resolve) => requestAnimationFrame(resolve));
     });
 
-    expect(within(section("아웃라인")).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "새 제목",
-      "배경",
-    ]);
+    expect(
+      within(section("아웃라인"))
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["새 제목", "배경"]);
   });
 
   it("shows nothing for a 노트 that is not the 소유자's", () => {

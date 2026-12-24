@@ -162,12 +162,7 @@ const LABEL: Record<Look, string> = {
   open: "상세 접기",
 };
 
-function foldButton(
-  view: EditorView,
-  getPos: () => number | undefined,
-  shown: Look,
-  storage: TaskFoldStorage,
-): HTMLElement {
+function foldButton(view: EditorView, getPos: () => number | undefined, shown: Look, storage: TaskFoldStorage): HTMLElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "task-fold";
@@ -186,12 +181,7 @@ function foldButton(
   return button;
 }
 
-function press(
-  state: EditorState,
-  view: EditorView,
-  itemPos: number,
-  storage: TaskFoldStorage,
-): void {
+function press(state: EditorState, view: EditorView, itemPos: number, storage: TaskFoldStorage): void {
   const item = state.doc.nodeAt(itemPos);
   if (!item?.attrs.taskId) return;
   const taskId = String(item.attrs.taskId);

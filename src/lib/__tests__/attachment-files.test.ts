@@ -23,7 +23,12 @@ const remote = (id: string, size = 10) => ({ _id: id, url: `https://files.exampl
 const keptIds = () => storage.files.map(({ id }) => id);
 /** The server answers with files said to be this large. */
 function serveFilesOf(size: number) {
-  vi.stubGlobal("Blob", class { size = size; });
+  vi.stubGlobal(
+    "Blob",
+    class {
+      size = size;
+    },
+  );
   fetchMock.mockImplementation(async () => new Response("내용"));
 }
 

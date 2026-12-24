@@ -80,9 +80,9 @@ describe("notes.saveBody", () => {
     await expect(
       asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: "# 마크다운" }),
     ).rejects.toThrow(/not JSON/);
-    await expect(
-      asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: "[]" }),
-    ).rejects.toThrow(/not a document/);
+    await expect(asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: "[]" })).rejects.toThrow(
+      /not a document/,
+    );
   });
 
   it("refuses a body past the size limit", async () => {
@@ -90,9 +90,9 @@ describe("notes.saveBody", () => {
     const noteId = await myNote(asMe);
     const big = doc(paragraph(text("가".repeat(BODY_MAX_BYTES / 3))));
 
-    await expect(
-      asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: big }),
-    ).rejects.toThrow(/too large/);
+    await expect(asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: big })).rejects.toThrow(
+      /too large/,
+    );
   });
 
   it("saves a body of nearly all text up to the limit, still found by its opening words", async () => {
@@ -139,9 +139,7 @@ describe("notes.saveBody", () => {
     const { t, asMe, them } = await twoOwners();
     const theirs = await seedNote(t, them);
 
-    await expect(asMe.query(api.notes.getBody, { noteId: theirs })).rejects.toThrow(
-      /not found or not owned/i,
-    );
+    await expect(asMe.query(api.notes.getBody, { noteId: theirs })).rejects.toThrow(/not found or not owned/i);
   });
 
   it("refuses to save another 소유자's 노트", async () => {
@@ -207,10 +205,7 @@ describe("노트 bodies stay out of lists", () => {
     const noteId = await myNote(asMe);
     await asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: doc(paragraph(text("본문 글자"))) });
 
-    const listed = JSON.stringify([
-      await asMe.query(api.notes.list, {}),
-      await asMe.query(api.tree.get, {}),
-    ]);
+    const listed = JSON.stringify([await asMe.query(api.notes.list, {}), await asMe.query(api.tree.get, {})]);
 
     expect(listed).not.toContain("본문 글자");
   });

@@ -88,9 +88,9 @@ describe("a change of a title, status or 기한", () => {
   it("reaches a 태스크 in the 휴지통, which says so, and none that is gone", async () => {
     const { t, them, asMe, taskId, apply, task } = await setup();
     const change: TaskChange = { kind: "title", from: "장보기", to: "장 보기" };
-    expect(
-      await t.withIdentity(identityOf(them)).mutation(api.taskEdits.apply, { key: "x", taskId, change }),
-    ).toEqual({ status: "gone" });
+    expect(await t.withIdentity(identityOf(them)).mutation(api.taskEdits.apply, { key: "x", taskId, change })).toEqual({
+      status: "gone",
+    });
     await asMe.mutation(api.tasks.trash, { taskId });
     expect(await apply(change)).toEqual({ status: "applied", isInTrash: true });
     expect(await task()).toMatchObject({ title: "장 보기", deletedAt: expect.any(Number) });
@@ -145,7 +145,10 @@ describe("a change of a 완료 조건", () => {
     const { apply, items } = await withItems();
     await apply({ kind: "criterionMove", id: "b", beforeId: "a" });
     expect(await items()).toEqual(["b b false", "a a false"]);
-    for (const [id, beforeId] of [["x", null], ["a", "x"]] as const) {
+    for (const [id, beforeId] of [
+      ["x", null],
+      ["a", "x"],
+    ] as const) {
       expect(await apply({ kind: "criterionMove", id, beforeId })).toEqual(applied);
     }
     expect(await items()).toEqual(["b b false", "a a false"]);

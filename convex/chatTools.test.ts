@@ -97,7 +97,13 @@ describe("calling the 봇", () => {
   });
 
   it.each<[string, () => Promise<Response>, string]>([
-    ["nothing answers", async () => { throw new Error(`cannot reach ${URL}`); }, "unreachable"],
+    [
+      "nothing answers",
+      async () => {
+        throw new Error(`cannot reach ${URL}`);
+      },
+      "unreachable",
+    ],
     ["it is broken", async () => new Response("", { status: 503 }), "unreachable"],
     ["the signature or key is refused", async () => new Response("", { status: 401 }), "refused"],
     ["the automation is paused", async () => Response.json({ callId: "c", status: "paused" }), "refused"],
@@ -223,7 +229,9 @@ describe("the 봇's answer", () => {
     const { unanswered } = await tool("read_chat", { chat: chatId });
     await tool("reply_chat", { chat: chatId, upTo: unanswered[0], text: "네" });
 
-    await expect(tool("reply_chat", { chat: chatId, upTo: unanswered[0], text: "네" })).rejects.toThrow(/answered it already/);
+    await expect(tool("reply_chat", { chat: chatId, upTo: unanswered[0], text: "네" })).rejects.toThrow(
+      /answered it already/,
+    );
     expect((await tool("read_chat", { chat: chatId })).unanswered).toEqual([]);
     expect(await messages(chatId)).toHaveLength(2);
   });

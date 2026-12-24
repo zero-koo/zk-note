@@ -20,11 +20,7 @@ export function PrimaryNav(): ReactElement {
 
   return (
     <nav aria-label="주요 화면" className="flex flex-col px-[8px] pb-[4px] font-medium">
-      <Link
-        to="/daily"
-        aria-current={onToday ? "page" : undefined}
-        className={`${ROW} ${onToday ? ROW_SELECTED : ""}`}
-      >
+      <Link to="/daily" aria-current={onToday ? "page" : undefined} className={`${ROW} ${onToday ? ROW_SELECTED : ""}`}>
         <Icon name="home" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">오늘</span>
       </Link>

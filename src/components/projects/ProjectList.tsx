@@ -38,7 +38,9 @@ export function ProjectList(): ReactElement {
       </header>
       <NewProject />
       {projects === undefined ? (
-        <p className="text-muted"><LoadingText /></p>
+        <p className="text-muted">
+          <LoadingText />
+        </p>
       ) : live.length === 0 ? (
         <p className="mb-[28px] text-[14px] text-muted">
           {archived.length === 0 ? "아직 프로젝트가 없습니다. 위에 이름을 적어 만드세요." : "모두 보관했습니다."}
@@ -156,10 +158,7 @@ function ProjectRow({ project, now }: { project: Overview; now: number }): React
         >
           {relativeTime(project.activeAt, now)}
         </time>
-        <ProjectMenu
-          project={project}
-          triggerClassName={`${ROW_MENU_TRIGGER} narrow:col-start-3 narrow:row-start-1`}
-        />
+        <ProjectMenu project={project} triggerClassName={`${ROW_MENU_TRIGGER} narrow:col-start-3 narrow:row-start-1`} />
       </div>
     </li>
   );

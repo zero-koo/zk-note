@@ -53,7 +53,12 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
   const hasLiveTasks = useTaskSync(editor, task.linkedNoteId, { isLocked, canCreate });
   useDetailSync(editor, task, isLocked);
   const isAllLive = () => !isOld && hasLiveTasks();
-  useUnlockOnce(editor, isLocked, () => isOffline || isAllLive(), () => setIsLocked(false));
+  useUnlockOnce(
+    editor,
+    isLocked,
+    () => isOffline || isAllLive(),
+    () => setIsLocked(false),
+  );
   useEffect(() => {
     if (!canCreate && !isLocked && !isUnsent && isAllLive()) setCanCreate(true);
   });
@@ -66,11 +71,7 @@ export function TaskDetailEditor({ task }: { task: Doc<"tasks"> }): ReactElement
   );
 }
 
-function useDetailSync(
-  editor: Editor | null,
-  task: Doc<"tasks">,
-  isLocked: boolean,
-): void {
+function useDetailSync(editor: Editor | null, task: Doc<"tasks">, isLocked: boolean): void {
   const { detail, detailVersion } = task;
   const { saveDetail } = useTaskEdits();
   const [unsentDetails, unsentDetail] = useUnsentDetails();
@@ -90,9 +91,7 @@ function useDetailSync(
     const server = codec.write(codec.read(text));
     const prev = last.current;
     // On first sight the 태스크 wins, as in a 노트.
-    const { shown, send } = prev
-      ? settle(doc !== prev.doc ? doc : undefined, server, prev)
-      : { shown: server, send: false };
+    const { shown, send } = prev ? settle(doc !== prev.doc ? doc : undefined, server, prev) : { shown: server, send: false };
     const run = nextRun(prev, server, shown, base);
     // What is sent counts as seen: refused, it gives way to what the 태스크 holds.
     // Locked, nothing is settled: the server's detail comes as on first sight.

@@ -17,9 +17,7 @@ const PAGE_SIZE = 50;
 export const run = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())) },
   handler: async (ctx, args) => {
-    const page = await ctx.db
-      .query("noteBodies")
-      .paginate({ cursor: args.cursor ?? null, numItems: PAGE_SIZE });
+    const page = await ctx.db.query("noteBodies").paginate({ cursor: args.cursor ?? null, numItems: PAGE_SIZE });
     for (const body of page.page) {
       const owner = await ctx.db.get(body.userId);
       if (owner === null) continue;

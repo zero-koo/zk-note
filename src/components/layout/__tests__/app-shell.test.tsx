@@ -64,11 +64,8 @@ vi.mock("@tanstack/react-router", () => ({
     const [, first, second] = pathname.split("/");
     return first === "notes" ? { noteId: second } : {};
   },
-  useRouterState: ({
-    select,
-  }: {
-    select: (s: { location: { pathname: string; hash: string } }) => string;
-  }) => select({ location: { pathname, hash: "" } }),
+  useRouterState: ({ select }: { select: (s: { location: { pathname: string; hash: string } }) => string }) =>
+    select({ location: { pathname, hash: "" } }),
 }));
 
 const DATA: Record<string, unknown> = {
@@ -253,14 +250,11 @@ describe("AppShell", () => {
     cleanup();
     shell();
     expect(panel()).toBeNull();
-    expect(screen.getByRole("button", { name: "우측 패널" }).getAttribute("aria-pressed")).toBe(
-      "false",
-    );
+    expect(screen.getByRole("button", { name: "우측 패널" }).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("stops reading the 노트's panel data while the right panel is collapsed", () => {
-    const readsPanel = () =>
-      vi.mocked(useQuery).mock.calls.some(([ref]) => getFunctionName(ref) === "tasks:forNote");
+    const readsPanel = () => vi.mocked(useQuery).mock.calls.some(([ref]) => getFunctionName(ref) === "tasks:forNote");
     shell();
     expect(readsPanel()).toBe(true);
 

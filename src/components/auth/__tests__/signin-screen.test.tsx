@@ -7,20 +7,9 @@
  * adapter is a stub whose flow is varied to play each platform in turn.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import {
-  render,
-  screen,
-  cleanup,
-  waitFor,
-  fireEvent,
-  act,
-} from "@testing-library/react";
+import { render, screen, cleanup, waitFor, fireEvent, act } from "@testing-library/react";
 import React from "react";
-import {
-  OAuthCancelledError,
-  type OAuthFlow,
-  type PlatformAdapter,
-} from "~/lib/platform";
+import { OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "~/lib/platform";
 import { SignInScreen } from "../SignInScreen";
 
 const signIn = vi.fn();
@@ -34,8 +23,7 @@ vi.mock("@convex-dev/auth/react", () => ({
 
 vi.mock("~/lib/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/lib/platform")>()),
-  usePlatform: (): PlatformAdapter =>
-    ({ kind: "web", beginOAuthFlow }) as unknown as PlatformAdapter,
+  usePlatform: (): PlatformAdapter => ({ kind: "web", beginOAuthFlow }) as unknown as PlatformAdapter,
 }));
 
 const AUTH_URL = new URL("https://accounts.google.com/o/oauth2/v2/auth?x=1");
@@ -68,9 +56,7 @@ describe("SignInScreen", () => {
   });
 
   it("asks Google for a sign-in that returns where the platform says", async () => {
-    beginOAuthFlow.mockResolvedValue(
-      flowReturningTo("http://127.0.0.1:51004/callback"),
-    );
+    beginOAuthFlow.mockResolvedValue(flowReturningTo("http://127.0.0.1:51004/callback"));
     signIn.mockResolvedValue({ signingIn: false, redirect: AUTH_URL });
     finish.mockResolvedValue("c");
 
@@ -141,13 +127,9 @@ describe("SignInScreen", () => {
     await clickSignIn();
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toMatch(
-        /loopback listener timed out/,
-      );
+      expect(screen.getByRole("alert").textContent).toMatch(/loopback listener timed out/);
     });
-    expect(
-      screen.getByRole("button", { name: /로그인/ }).hasAttribute("disabled"),
-    ).toBe(false);
+    expect(screen.getByRole("button", { name: /로그인/ }).hasAttribute("disabled")).toBe(false);
   });
 
   // While the system browser has the user, the app must offer a way out.
@@ -168,9 +150,7 @@ describe("SignInScreen", () => {
 
     expect(cancel).toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: /로그인/ }).hasAttribute("disabled"),
-    ).toBe(false);
+    expect(screen.getByRole("button", { name: /로그인/ }).hasAttribute("disabled")).toBe(false);
     expect(screen.queryByRole("button", { name: "취소" })).toBeNull();
   });
 });

@@ -111,9 +111,7 @@ function CheckingSession(): ReactElement {
   }, []);
   return (
     <div className="flex flex-col items-start gap-3 p-4 text-muted">
-      <p role="status">
-        {isSlow ? "서버의 답이 늦어지고 있습니다. 계속 연결하는 중…" : "로그인 상태를 확인하는 중…"}
-      </p>
+      <p role="status">{isSlow ? "서버의 답이 늦어지고 있습니다. 계속 연결하는 중…" : "로그인 상태를 확인하는 중…"}</p>
       {isSlow && <SignOutButton />}
     </div>
   );

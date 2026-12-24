@@ -35,7 +35,12 @@ const card = (page: Page, name: string | RegExp) => page.getByRole("button", { n
 
 /** The width the image really has, 0 when it could not be drawn. */
 const drawnWidth = (page: Page, name: string) =>
-  page.getByAltText(name).evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth, () => 0));
+  page.getByAltText(name).evaluate((img: HTMLImageElement) =>
+    img.decode().then(
+      () => img.naturalWidth,
+      () => 0,
+    ),
+  );
 
 interface Entry {
   owner: string;

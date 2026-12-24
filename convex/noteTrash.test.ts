@@ -11,7 +11,10 @@ import { seedNote, twoOwners } from "./fixtures.test";
 import { LIST_LIMIT, NOTE_TASK_LIMIT, PALETTE_LIMIT, SEARCH_LIMIT, TRASH_RETENTION_MS } from "./limits";
 
 const text = (value: string) => ({ type: "paragraph", content: [{ type: "text", text: value }] });
-const linkTo = (noteId: string) => ({ type: "paragraph", content: [{ type: "wikiLink", attrs: { noteId, target: "이름" } }] });
+const linkTo = (noteId: string) => ({
+  type: "paragraph",
+  content: [{ type: "wikiLink", attrs: { noteId, target: "이름" } }],
+});
 const checkbox = (taskId: string) => ({
   type: "taskList",
   content: [{ type: "taskItem", attrs: { checked: false, taskId }, content: [{ type: "paragraph" }] }],

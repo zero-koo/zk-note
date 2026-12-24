@@ -29,9 +29,7 @@ const byName = new Intl.Collator("ko", { numeric: true }).compare;
  * the child is not — hiding the child would look like data loss.
  */
 export function buildTree(folders: TreeFolder[], notes: TreeNote[]): Tree {
-  const nodes = new Map<Id<"folders">, FolderNode>(
-    folders.map((folder) => [folder._id, { folder, folders: [], notes: [] }]),
-  );
+  const nodes = new Map<Id<"folders">, FolderNode>(folders.map((folder) => [folder._id, { folder, folders: [], notes: [] }]));
   const root: Tree = { folders: [], notes: [] };
 
   for (const node of nodes.values()) {
@@ -40,17 +38,12 @@ export function buildTree(folders: TreeFolder[], notes: TreeNote[]): Tree {
     (parent ?? root).folders.push(node);
   }
   for (const note of notes) {
-    const parent =
-      note.folderId === undefined ? undefined : nodes.get(note.folderId);
+    const parent = note.folderId === undefined ? undefined : nodes.get(note.folderId);
     (parent ?? root).notes.push(note);
   }
 
   const sort = (level: Tree) => {
-    level.folders.sort(
-      (a, b) =>
-        a.folder.sortOrder - b.folder.sortOrder ||
-        byName(a.folder.name, b.folder.name),
-    );
+    level.folders.sort((a, b) => a.folder.sortOrder - b.folder.sortOrder || byName(a.folder.name, b.folder.name));
     level.notes.sort((a, b) => byName(a.title, b.title));
     level.folders.forEach(sort);
   };
@@ -68,10 +61,7 @@ export type MoveTarget = { id: Id<"folders"> | undefined; label: string };
  * because filing a 폴더 inside itself would cut it off from the root. The
  * backend refuses that too — this only keeps the option from being offered.
  */
-export function moveTargets(
-  tree: Tree,
-  moving?: Id<"folders">,
-): MoveTarget[] {
+export function moveTargets(tree: Tree, moving?: Id<"folders">): MoveTarget[] {
   const targets: MoveTarget[] = [{ id: undefined, label: "최상위" }];
   const walk = (level: FolderNode[], depth: number) => {
     for (const node of level) {
@@ -91,11 +81,7 @@ export function moveTargets(
  * Whether dropping a 폴더 on `target` is allowed — the drag-and-drop twin of
  * `moveTargets`. `undefined` target means root.
  */
-export function canMoveFolder(
-  folders: TreeFolder[],
-  moving: Id<"folders">,
-  target: Id<"folders"> | undefined,
-): boolean {
+export function canMoveFolder(folders: TreeFolder[], moving: Id<"folders">, target: Id<"folders"> | undefined): boolean {
   const parentOf = new Map(folders.map((f) => [f._id, f.parentId]));
   let cursor = target;
   for (let hops = 0; cursor !== undefined && hops <= folders.length; hops++) {
