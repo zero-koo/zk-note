@@ -96,6 +96,19 @@ describe("the 대화 list", () => {
     expect(input().value).toBe("");
   });
 
+  it("does not keep where a new 대화 is when the session ended before the answer", async () => {
+    let answer = (_chatId: string) => {};
+    mutations["chats:send"] = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const { unmount } = showList();
+    fireEvent.change(input(), { target: { value: "배포해 줘" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    await waitFor(() => expect(mutations["chats:send"]).toHaveBeenCalled());
+
+    unmount();
+    await act(async () => answer("c1"));
+    expect(window.localStorage.getItem(CHAT_AT_KEY)).toBeNull();
+  });
+
   it("deletes a past 대화 only once confirmed", async () => {
     showList(chat);
     fireEvent.click(screen.getByLabelText("배포해 줘 대화 지우기"));

@@ -11,6 +11,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import { OPEN_STATUSES } from "../../../convex/taskStatus";
 import { EditLock, useEditLock } from "~/lib/connection";
+import { listGroupKey } from "~/lib/group-open";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { useUnsentText } from "../drafts/use-unsent-text";
 import { Icon } from "../layout/icons";
@@ -146,7 +147,7 @@ function ProjectRows({ nodes, depth, now }: { nodes: ProjectNode<Overview>[]; de
 /** A 프로젝트 or a 묶음 of them, and the rows under it. While folded, its figures are of them all. */
 function ProjectRow({ node, depth, now }: { node: ProjectNode<Overview>; depth: number; now: number }): ReactElement {
   const { path, name, project, children, below } = node;
-  const [isOpen, toggle] = useStoredOpen(`zk-note.projects.${path}`, true);
+  const [isOpen, toggle] = useStoredOpen(listGroupKey(path), true);
 
   return (
     <>
