@@ -375,13 +375,17 @@ function LoadedNoteEditor({
 
   const targets = useQuery(api.notes.linkTargets, refs.ids.length > 0 ? { noteIds: refs.ids } : "skip");
   const matches = useQuery(api.notes.resolveTitles, refs.names.length > 0 ? { titles: refs.names } : "skip");
+  const days = useQuery(api.dailyNotes.list, refs.ids.length + refs.names.length > 0 ? {} : "skip");
+  const { idOf } = useNewIds();
+  const dayIds = useMemo(() => new Set<string>(days?.map(({ _id }) => _id)), [days]);
   const links = useMemo<NoteLinks>(
     () => ({
       titles: new Map((targets ?? []).map((t) => [t.noteId, t.title])),
       matches: new Map((matches ?? []).map((m) => [m.title, m.noteId])),
+      isDaily: (noteId) => dayIds.has(idOf(noteId)),
       open: (id) => onOpenNote(id as Id<"notes">),
     }),
-    [targets, matches, onOpenNote],
+    [targets, matches, dayIds, idOf, onOpenNote],
   );
 
   // A renamed target renames the link in the editor (ADR-0011). That alone

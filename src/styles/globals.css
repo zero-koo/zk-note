@@ -805,9 +805,18 @@
   }
   /* A 태스크 상세 on its own has no states, and shows `[[이름]]` (ADR-0013). */
   .note-body .wiki-link[data-link-state] {
-    padding: 0 3px;
+    position: relative;
+    padding: 0 3px 0 calc(3px + 1.15em);
     border-radius: var(--radius-xs);
     background: var(--color-accent-subtle);
+  }
+  /* In the padding, not in the line: it cannot part from the name at a line's end, nor make the line taller. */
+  .note-body .wiki-link > svg {
+    position: absolute;
+    top: 0.15em;
+    left: 3px;
+    width: 0.95em;
+    height: 0.95em;
   }
   .note-body .wiki-link[role="link"] {
     cursor: pointer;

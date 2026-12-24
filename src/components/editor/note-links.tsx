@@ -7,6 +7,7 @@
 
 import { createContext, useContext, type MouseEvent, type ReactElement } from "react";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
+import { Icon, type IconName } from "../layout/icons";
 import type { WikiLinkAttrs } from "~/lib/editor/wiki-link";
 
 export interface NoteLinks {
@@ -14,12 +15,15 @@ export interface NoteLinks {
   titles: ReadonlyMap<string, string | null>;
   /** Id-less link name → the one 노트 with exactly that title, or null. Absent = not looked up yet. */
   matches: ReadonlyMap<string, string | null>;
+  /** Whether it is a 데일리 노트. */
+  isDaily: (noteId: string) => boolean;
   open: (noteId: string) => void;
 }
 
 export const NoteLinksContext = createContext<NoteLinks>({
   titles: new Map(),
   matches: new Map(),
+  isDaily: () => false,
   open: () => {},
 });
 
@@ -42,6 +46,15 @@ function linkState(attrs: WikiLinkAttrs, links: NoteLinks): LinkState {
   if (!links.titles.has(noteId)) return "loading";
   return links.titles.get(noteId) === null ? "broken" : "linked";
 }
+
+/** While not looked up yet it has the usual one, so that the name after it stays in its place. */
+const LINK_ICON: Record<LinkState, IconName> = {
+  linked: "file",
+  matched: "file",
+  loading: "file",
+  broken: "fileX",
+  unlinked: "fileDashed",
+};
 
 const LINK_HINT: Record<LinkState, string | undefined> = {
   linked: undefined,
@@ -75,6 +88,7 @@ export function WikiLinkView({ node, updateAttributes }: ReactNodeViewProps): Re
         links.open(target);
       }}
     >
+      <Icon name={target && links.isDaily(target) ? "calendar" : LINK_ICON[state]} strokeWidth={2} />
       {shown}
     </NodeViewWrapper>
   );
