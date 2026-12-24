@@ -1,18 +1,25 @@
 /** The 태스크 screens before their 태스크 arrive (DESIGN.md 「불러오는 자리」). */
 import type { ReactElement } from "react";
 import { Bar, barWidth, RowsShape, TitleBar } from "../layout/loading";
+import { CONTROLS, SEGMENTS_PLACE } from "./list-controls";
+
+/** How wide each filter is with nothing chosen: 기한, 노트, 프로젝트, 종류, 선행 작업. A 프로젝트's page has the last two. */
+const CHIP_WIDTHS = [64, 64, 87, 64, 90];
 
 /** What stands below the header of a 태스크 list: the status segments and filters, the new 태스크 line, and a group of rows. */
 export function TaskListShape({ chips }: { chips: number }): ReactElement {
   return (
     <>
-      <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
-        <div className="h-[34px] w-[430px] max-w-full rounded-lg bg-sidebar pointer-coarse:h-[50px] mobile:w-full" />
+      <div className={CONTROLS}>
+        <div className={SEGMENTS_PLACE}>
+          <div className="h-[34px] w-[223px] rounded-lg bg-sidebar pointer-coarse:h-[50px] mobile:w-full" />
+        </div>
         <div className="flex flex-wrap gap-[8px]">
-          {Array.from({ length: chips }, (_, i) => (
+          {CHIP_WIDTHS.slice(-chips).map((width, i) => (
             <div
               key={i}
-              className="h-[30px] w-[72px] rounded-md border border-dashed border-border-strong pointer-coarse:h-[44px]"
+              style={{ width }}
+              className="h-[30px] rounded-md border border-dashed border-border-strong pointer-coarse:h-[44px]"
             />
           ))}
         </div>
