@@ -230,8 +230,7 @@ describe("find_notes and read_note", () => {
       {
         line: 2,
         kind: "paragraph",
-        text: "앞 굵게\n[[회의록]]",
-        formatted: true,
+        text: "앞 **굵게**\n[[회의록]]",
         noteLinks: [{ title: "회의록", note: target }],
       },
       { line: 3, kind: "bullet", text: "하나" },
@@ -259,7 +258,7 @@ describe("find_notes and read_note", () => {
     const note = await noteOf([red, washed, p("끝")]);
 
     const { lines, version } = await tool("read_note", { note });
-    expect(lines.map(({ formatted }: { formatted?: true }) => formatted)).toEqual([true, true, undefined]);
+    expect(lines.map(({ colored }: { colored?: true }) => colored)).toEqual([true, true, undefined]);
 
     await tool("edit_note", {
       note,
@@ -315,14 +314,14 @@ describe("create_note", () => {
 
     const made = await tool("create_note", {
       title: " 진행 기록 ",
-      lines: [{ text: "# 하나\n- 이어서" }, { task }, { task }],
+      lines: [{ text: "하나\n이어서" }, { task }, { task }],
     });
     expect(made).toEqual({ note: expect.any(String), title: "진행 기록", version: 2, alreadyApplied: false });
     const { note, version } = made;
-    expect(await blocksOf(note)).toEqual([p("# 하나", { type: "hardBreak" }, "- 이어서"), boxes(box(task), box(task)), p()]);
+    expect(await blocksOf(note)).toEqual([p("하나", { type: "hardBreak" }, "이어서"), boxes(box(task), box(task)), p()]);
 
     await append(tool, note, version, "둘");
-    const edits = [{ line: 1, text: "# 하나\n- 이어서", to: { text: "고침" } }];
+    const edits = [{ line: 1, text: "하나\n이어서", to: { text: "고침" } }];
     expect(await tool("edit_note", { note, version: 3, edits })).toEqual({ version: 4, alreadyApplied: false });
     expect(await blocksOf(note)).toEqual([p("고침"), boxes(box(task), box(task)), p("둘"), p()]);
     expect((await asMe.query(api.notes.get, { noteId: note })).folderId).toBeUndefined();
@@ -582,7 +581,10 @@ describe("edit_note", () => {
       [{ line: 2, text: "부모", to: { task } }, /nested under it/],
       [{ line: 4, text: "장보기", to: { text: "x" } }, /is a task's checkbox/],
       [{ line: 5, text: "", to: { text: "x" } }, /only the app/],
-      [{ line: 6, text: "[image]", to: { text: "x" } }, /holds an image/],
+      [{ line: 6, text: "![](https://example.com/a.png)", to: { task } }, /holds an image/],
+      [{ line: 3, text: "자식", to: { text: "## 제목" } }, /is a list item/],
+      [{ line: 2, text: "부모", to: { text: "- 가\n- 나" } }, /several lines/],
+      [{ line: 2, text: "부모", to: { text: "| 가 |\n| --- |\n| 나 |" } }, /several lines/],
       [{ line: 3, text: "자식", to: { task: theirs } }, /task not found/],
       [{ line: 3, text: "자식", to: { task: gone } }, /task not found/],
       [{ line: 3, text: "자식", to: { task: "없음#1" } }, /task not found/],
@@ -593,6 +595,118 @@ describe("edit_note", () => {
       await expect(tool("edit_note", { note, version: 2, edits: [good, edit] })).rejects.toThrow(why);
     }
     expect(await blocksOf(note)).toEqual(blocks);
+  });
+});
+
+describe("Markdown in a 노트", () => {
+  const br: DocNode = { type: "hardBreak" };
+  const item = (value: string, checked: boolean | null = null): DocNode => ({ ...li(p(value)), attrs: { checked } });
+
+  it("becomes blocks, texts one after the other read as one, and makes no 태스크", async () => {
+    const { tool, blocksOf, taskCount, myTask } = await agent();
+    const task = await myTask("장보기");
+
+    const { note, version } = await tool("create_note", {
+      title: "진행 기록",
+      lines: [
+        { text: "## 할 일\n- [ ] 여권\n- [x] 충전기" },
+        { text: "- 메모" },
+        { text: "" },
+        { task },
+        { text: "| 가 | 나 |\n|---|---|\n| 1 | **2** |" },
+      ],
+    });
+    await tool("append_note", { note, version, lines: [{ text: "- 하나" }] });
+    await tool("append_note", { note, version: version + 1, lines: [{ text: "- 둘\n\n> 끝" }] });
+
+    expect(await blocksOf(note)).toEqual([
+      { type: "heading", attrs: { level: 2 }, content: [text("할 일")] },
+      bullets(item("여권", false), item("충전기", true), item("메모")),
+      p(),
+      boxes(box(task)),
+      tableOf(tr(th("가"), th("나")), tr(td("1"), { ...td(""), content: [p(text("2", "bold"))] })),
+      bullets(item("하나"), item("둘")),
+      { type: "blockquote", content: [p("끝")] },
+      p(),
+    ]);
+    expect(await taskCount()).toBe(1);
+  });
+
+  it("read from any line and given back to it leaves the 노트 as it was", async () => {
+    const { tool, noteOf, blocksOf } = await agent();
+    const target = await noteOf([p("대상")], "회의록 [새]");
+    const other = await noteOf([p("다른 대상")], "회의록 [새]");
+    const wiki = (noteId: string): DocNode => ({ type: "wikiLink", attrs: { target: "회의록 새", noteId } });
+    const href = "https://example.com/a_(b)";
+    const link = {
+      type: "link",
+      attrs: { href, target: "_blank", rel: "noopener noreferrer nofollow", class: null, title: null },
+    };
+    const image = { src: "https://example.com/a.png", alt: "그림", title: null, width: null, height: null };
+    const blocks: DocNode[] = [
+      { type: "heading", attrs: { level: 2 }, content: [text("1. 개요")] },
+      p("앞 ", text("굵게", "bold"), " ", { ...text("설계"), marks: [link] }, br, wiki(target), text("a*b*", "italic")),
+      p("## 제목이 아니다"),
+      p("- 목록이 아니다", br, br, "`코드`가 아니다"),
+      p({ type: "image", attrs: image }),
+      p("12. 24. 회의 snake_case zk-note#12"),
+      bullets(item("- 항목", true), { ...item("1. 둘"), content: [p("1. 둘"), p(wiki(other))] }),
+      tableOf(tr(th("- 가 | 나")), tr(td("")), tr(td("1. #"))),
+      { type: "codeBlock", attrs: { language: "ts" }, content: [text("a * b * c\n\n# d")] },
+    ];
+    const note = await noteOf(blocks);
+
+    const { lines, version } = await tool("read_note", { note });
+    expect(lines.map(({ text }: { text: string }) => text)).toEqual([
+      "1. 개요",
+      "앞 **굵게** [설계](<https://example.com/a_(b)>)\n[[회의록 새]]*a\\*b\\**",
+      "\\## 제목이 아니다",
+      "\\- 목록이 아니다<br><br>\\`코드\\`가 아니다",
+      "![그림](https://example.com/a.png)",
+      "12. 24. 회의 snake_case zk-note#12",
+      "\\- 항목",
+      "1\\. 둘",
+      "[[회의록 새]]",
+      "- 가 | 나",
+      "",
+      "1. #",
+      "a * b * c\n\n# d",
+    ]);
+    const edits = lines.map(({ line, text }: { line: number; text: string }) => ({ line, text, to: { text } }));
+    await tool("edit_note", { note, version, edits });
+
+    expect(await blocksOf(note)).toEqual(blocks);
+  });
+
+  it("changes the kind of a line it says is another, line by line, each keeping its number", async () => {
+    const { tool, noteOf, blocksOf } = await agent();
+    const heading = (level: number, value: string): DocNode => ({
+      type: "heading",
+      attrs: { level },
+      content: [text(value)],
+    });
+    const note = await noteOf([
+      p("## 제목"),
+      p("- 하나"),
+      p("- 둘"),
+      p("---"),
+      heading(2, "작게"),
+      bullets(item("여권"), item("약", true)),
+    ]);
+
+    const { lines, version } = await tool("read_note", { note });
+    const to = ["## 제목", "- 하나", "- [ ] 둘", "---", "### 작게", "- [x] 여권", "- 약"];
+    const edits = to.map((text, i) => ({ line: i + 1, text: lines[i].text, to: { text } }));
+    await tool("edit_note", { note, version, edits });
+
+    expect(await blocksOf(note)).toEqual([
+      heading(2, "제목"),
+      bullets(item("하나"), item("둘", false)),
+      { type: "horizontalRule" },
+      heading(3, "작게"),
+      bullets(item("여권", true), item("약")),
+    ]);
+    expect((await tool("read_note", { note })).lines).toHaveLength(7);
   });
 });
 
@@ -635,26 +749,30 @@ describe("a table", () => {
 
   it("starts a 노트 made with one, whose lines are numbered cell by cell", async () => {
     const { tool, blocksOf } = await agent();
-    const request = { title: "지표", lines: [{ table: PRS }, { text: "**끝**" }] };
+    const request = { title: "지표", lines: [{ table: PRS }, { text: "끝" }] };
 
     const { note, version } = await tool("create_note", request);
     expect(await tool("create_note", request)).toMatchObject({ note, alreadyApplied: true });
-    await tool("edit_note", { note, version, edits: [{ line: 7, text: "**끝**", to: { text: "맺음" } }] });
+    await tool("edit_note", { note, version, edits: [{ line: 7, text: "끝", to: { text: "맺음" } }] });
 
     expect(await blocksOf(note)).toEqual([prTable(), p("맺음"), p()]);
   });
 
-  it("keeps a cell as typed: Markdown, and a line break in its one paragraph", async () => {
+  it("reads Markdown in a cell, but no blocks: a dash or a number starts no list there", async () => {
     const { tool, blocksOf } = await agent();
 
     const { note } = await tool("create_note", {
       title: "표",
-      lines: [{ table: { header: ["**가** | 나"], rows: [["[a](b)\n둘째"]] } }],
+      lines: [{ table: { header: ["**가** | 나"], rows: [["- `a`\n둘째"], ["1. \\*b*"]] } }],
     });
 
     const [table] = await blocksOf(note);
     const cells = table.content!.map((row) => row.content![0].content);
-    expect(cells).toEqual([[p("**가** | 나")], [p("[a](b)", { type: "hardBreak" }, "둘째")]]);
+    expect(cells).toEqual([
+      [p(text("가", "bold"), " | 나")],
+      [p("- ", text("a", "code"), { type: "hardBreak" }, "둘째")],
+      [p("1. *b*")],
+    ]);
   });
 
   it("takes the place of chosen paragraphs, everything else as stored", async () => {
@@ -671,7 +789,7 @@ describe("a table", () => {
     const blocks = [...before, p("12-24 ", text("#132", "bold")), p(), p("상태 없음"), ...after];
     const note = await noteOf(blocks);
     const lines = [
-      { line: 5, text: "12-24 #132" },
+      { line: 5, text: "12-24 **#132**" },
       { line: 6, text: "" },
       { line: 7, text: "상태 없음" },
     ];
@@ -907,7 +1025,11 @@ describe("undo_note_edit", () => {
     const blocks = [p("하나 ", { type: "wikiLink", attrs: { target: "대상", noteId: target } }, text(" 끝", "bold"))];
     const note = await noteOf(blocks);
     const before = await indexes(note);
-    await tool("edit_note", { note, version: 2, edits: [{ line: 1, text: "하나 [[대상]] 끝", to: { task } }] });
+    await tool("edit_note", {
+      note,
+      version: 2,
+      edits: [{ line: 1, text: "하나 [[대상]]<strong> 끝</strong>", to: { task } }],
+    });
     expect((await indexes(note)).links).toEqual([]);
 
     expect((await tool("read_note", { note })).agentEdits).toEqual([{ version: 3, author: "제로", at: expect.any(String) }]);

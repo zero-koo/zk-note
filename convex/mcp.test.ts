@@ -199,7 +199,6 @@ describe("MCP tools", () => {
     expect(inApp?.task.createdBy).toBe(BOT);
     expect(JSON.parse(inApp?.task.detail ?? "")).toEqual([
       { type: "paragraph", content: [{ type: "text", text: "첫 줄" }] },
-      { type: "paragraph" },
       { type: "paragraph", content: [{ type: "text", text: "셋째 줄" }] },
     ]);
   });
@@ -462,7 +461,7 @@ describe("MCP tools", () => {
   });
 });
 
-describe("a detail holding what plain text cannot", () => {
+describe("a detail holding what Markdown cannot", () => {
   const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 
   /** A 태스크 whose detail the 소유자 wrote in the app: a line of text, then `blocks`. */
@@ -473,7 +472,7 @@ describe("a detail holding what plain text cannot", () => {
     const child = await seedTask(t, me, "하위");
     const taskId = await asMe.mutation(api.tasks.create, { title: "화면 버그" });
     const blocks = [paragraph("재현 화면"), ...makeBlocks({ attachment, child })];
-    await asMe.mutation(api.tasks.update, { taskId, detail: JSON.stringify(blocks) });
+    await asMe.mutation(api.tasks.saveDetail, { taskId, baseVersion: 0, detail: JSON.stringify(blocks), saveKey: "app" });
     const stored = async () => JSON.parse((await asMe.query(api.tasks.get, { taskId }))?.task.detail ?? "null");
     const orphanedAt = async () => (await t.run(async (ctx) => await ctx.db.get(attachment)))?.orphanedAt;
     return { ...setup, taskId, attachment, blocks, stored, orphanedAt };
@@ -496,22 +495,23 @@ describe("a detail holding what plain text cannot", () => {
     expect((await call("get_task", { task: taskId })).structuredContent.title).toBe("화면 버그");
   });
 
-  it("refuses for an 첨부 nested in a list, an image, a checkbox and a link hiding its URL too", async () => {
+  it("refuses for an 첨부 nested in a list, a checkbox, a merged cell and a link out of reach too", async () => {
     const holders = [
       ({ attachment }: { attachment: string }) => ({
         type: "bulletList",
         content: [{ type: "listItem", content: [paragraph("항목"), attachmentBlock(attachment)] }],
       }),
-      () => ({ type: "paragraph", content: [{ type: "image", attrs: { src: "https://example.com/a.png" } }] }),
+      () => ({
+        type: "table",
+        content: [
+          { type: "tableRow", content: [{ type: "tableHeader", attrs: { colspan: 2 }, content: [paragraph("합친 칸")] }] },
+        ],
+      }),
       ({ child }: { child: string }) => ({
         type: "taskList",
         content: [{ type: "taskItem", attrs: { taskId: child }, content: [{ type: "paragraph" }] }],
       }),
-      () => link("설계 문서", "https://example.com/spec"),
-      () => ({
-        type: "bulletList",
-        content: [{ type: "listItem", attrs: { checked: false }, content: [paragraph("준비물")] }],
-      }),
+      () => link("설계 문서", "docs/spec.md"),
     ];
     for (const holder of holders) {
       const { call, taskId, blocks, stored } = await withDetail((made) => [holder(made)]);
@@ -526,7 +526,10 @@ describe("a detail holding what plain text cannot", () => {
 
     await tool("update_task", { task: taskId, appendDetail: "원인\n캐시" });
 
-    expect(await stored()).toEqual([...blocks, paragraph("원인"), paragraph("캐시")]);
+    expect(await stored()).toEqual([
+      ...blocks,
+      { type: "paragraph", content: [{ type: "text", text: "원인" }, { type: "hardBreak" }, { type: "text", text: "캐시" }] },
+    ]);
     expect(await orphanedAt()).toBeUndefined();
   });
 
@@ -535,6 +538,7 @@ describe("a detail holding what plain text cannot", () => {
 
     expect(await tool("get_task", { task: taskId })).toMatchObject({
       attachments: [{ fileName: "secret.png", mimeType: "image/png", size: 9 }],
+      notInDetail: ["attachments"],
     });
   });
 
@@ -547,6 +551,141 @@ describe("a detail holding what plain text cannot", () => {
     await tool("update_task", { task: taskId, detail: "새 상세" });
 
     expect(await stored()).toEqual([paragraph("새 상세")]);
+  });
+});
+
+describe("a detail in Markdown", () => {
+  const MARKDOWN = [
+    "## 할 일",
+    "**중요(필수)**는 `코드` 와 [링크](https://example.com/a) 로 적는다\nhttps://example.com/b",
+    "- [ ] 여권\n- [x] 충전기\n  1. 케이블",
+    "```ts\nconst a = 1;\n```",
+    "| 가 | 나 |\n| --- | --: |\n| ~~1~~ | *2* |",
+    "> 인용",
+    "---",
+    "끝",
+  ].join("\n\n");
+  const line = (text: string) => ({ type: "paragraph", content: text === "" ? undefined : [{ type: "text", text }] });
+  const kinds = (blocks: { type: string }[]) => blocks.map(({ type }) => type);
+
+  async function inApp() {
+    const setup = await agent();
+    const { asMe, t, tool } = setup;
+    const stored = async (taskId: Id<"tasks">) =>
+      JSON.parse((await asMe.query(api.tasks.get, { taskId }))?.task.detail ?? "null");
+    /** A detail the 소유자 saves from the app. */
+    const save = async (taskId: Id<"tasks">, baseVersion: number, blocks: object[]) =>
+      await asMe.mutation(api.tasks.saveDetail, {
+        taskId,
+        baseVersion,
+        detail: JSON.stringify(blocks),
+        saveKey: `app-${baseVersion}`,
+      });
+    /** A 태스크 an agent made before its Markdown was read. */
+    const oldTask = async (text: string): Promise<Id<"tasks">> => {
+      const { id } = await tool("create_task", { title: "옛 일" });
+      const detail = JSON.stringify(text.split("\n").map(line));
+      await t.run(async (ctx) => await ctx.db.patch(id as Id<"tasks">, { detail, detailSaveKey: undefined }));
+      return id;
+    };
+    return { ...setup, stored, save, oldTask };
+  }
+
+  it("is stored as blocks, making no 태스크, and reads as it was written", async () => {
+    const { t, tool, stored } = await inApp();
+    const { id } = await tool("create_task", { title: "정리", detail: MARKDOWN });
+
+    const blocks = await stored(id);
+    expect(kinds(blocks)).toEqual([
+      ...["heading", "paragraph", "bulletList", "codeBlock", "table", "blockquote", "horizontalRule", "paragraph"],
+    ]);
+    expect(blocks[2].content.map((item: any) => item.attrs.checked)).toEqual([false, true]);
+    expect(await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).length)).toBe(1);
+    expect(await tool("get_task", { task: id })).toMatchObject({ detail: MARKDOWN, notInDetail: [] });
+
+    await tool("update_task", { task: id, detail: MARKDOWN });
+    expect(await stored(id)).toEqual(blocks);
+  });
+
+  it("goes on in a list it is appended to", async () => {
+    const { tool, stored } = await inApp();
+    const { id } = await tool("create_task", { title: "기록", detail: "- 하나" });
+    await tool("update_task", { task: id, appendDetail: "- 둘\n\n### 끝" });
+
+    expect((await tool("get_task", { task: id })).detail).toBe("- 하나\n- 둘\n\n### 끝");
+    expect(kinds(await stored(id))).toEqual(["bulletList", "heading"]);
+  });
+
+  it("an agent wrote before that reads as typed, and becomes blocks once written back", async () => {
+    const { tool, stored, oldTask } = await inApp();
+    const id = await oldTask(MARKDOWN);
+    expect(kinds(await stored(id)).every((type) => type === "paragraph")).toBe(true);
+
+    const { detail } = await tool("get_task", { task: id });
+    expect(detail).toBe(MARKDOWN);
+    await tool("update_task", { task: id, detail });
+
+    expect(kinds(await stored(id))).toContain("table");
+    expect((await tool("get_task", { task: id })).detail).toBe(MARKDOWN);
+  });
+
+  it("an agent wrote before that stays as it shows when something is added, and still becomes blocks later", async () => {
+    const { tool, stored, oldTask } = await inApp();
+    const id = await oldTask("## 옛 제목\n- 옛 항목");
+    await tool("update_task", { task: id, appendDetail: "## 새 제목\n\n\\# 글자" });
+
+    expect(kinds(await stored(id))).toEqual(["paragraph", "paragraph", "heading", "paragraph"]);
+    const { detail } = await tool("get_task", { task: id });
+    expect(detail).toBe("## 옛 제목\n- 옛 항목\n\n## 새 제목\n\n\\# 글자");
+    await tool("update_task", { task: id, detail });
+    expect(kinds(await stored(id))).toEqual(["heading", "bulletList", "heading", "paragraph"]);
+  });
+
+  it("the 소유자 wrote keeps the symbols they typed when an agent writes it back", async () => {
+    const { asMe, tool, stored, save } = await inApp();
+    const typed = [line("# 이 아니라 글자"), line("- 도 글자"), line("*별*표")];
+    const made = await asMe.mutation(api.tasks.create, { title: "만들 때", detail: JSON.stringify(typed) });
+    const saved = await asMe.mutation(api.tasks.create, { title: "고칠 때" });
+    await save(saved, 0, typed);
+    const touched = (await tool("create_task", { title: "봇이 만든 일", detail: "글" })).id;
+    await save(touched, 0, typed);
+
+    for (const task of [made, saved, touched]) {
+      const before = await stored(task);
+      const { detail } = await tool("get_task", { task });
+      expect(detail).toBe("\\# 이 아니라 글자\n\n\\- 도 글자\n\n\\*별\\*표");
+      await tool("update_task", { task, detail });
+      expect(await stored(task)).toEqual(before);
+    }
+  });
+
+  it("keeps where a 노트 link and an image go when written back", async () => {
+    const { t, me, asMe, tool, stored, save } = await inApp();
+    const noteId = await seedNote(t, me, { title: "회의록" });
+    const task = await asMe.mutation(api.tasks.create, { title: "보기" });
+    const image = { src: "https://example.com/a.png", alt: "그림", title: null, width: null, height: null };
+    const blocks = [
+      { type: "paragraph", content: [{ type: "wikiLink", attrs: { target: "회의록", noteId } }] },
+      { type: "paragraph", content: [{ type: "image", attrs: image }] },
+    ];
+    await save(task, 0, blocks);
+
+    const { detail } = await tool("get_task", { task });
+    expect(detail).toBe("[[회의록]]\n\n![그림](https://example.com/a.png)");
+    await tool("update_task", { task, detail });
+
+    expect(await stored(task)).toEqual(blocks);
+  });
+
+  it("says a detail has colors, which overwriting it drops", async () => {
+    const { asMe, tool, stored, save } = await inApp();
+    const task = await asMe.mutation(api.tasks.create, { title: "색" });
+    await save(task, 0, [{ type: "paragraph", content: [{ type: "text", text: "빨강", color: "red" }] }]);
+
+    expect(await tool("get_task", { task })).toMatchObject({ detail: "빨강", notInDetail: ["text colors"] });
+    await tool("update_task", { task, detail: "빨강" });
+
+    expect(await stored(task)).toEqual([line("빨강")]);
   });
 });
 

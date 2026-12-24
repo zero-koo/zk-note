@@ -215,6 +215,9 @@ describe("the wrapper is structural, not a convention", () => {
 
   it("covers the whole backend, not an empty file list", () => {
     expect(backendFiles.sort()).toEqual([
+      // agentDetail.ts declares no functions — it reads and writes a 태스크's
+      // detail as an agent's Markdown, for agentTools.ts (ADR-0035).
+      "./agentDetail.ts",
       // agentEdits.ts declares no functions — it saves an agent's change to a
       // 노트 and takes it back, for noteTools.ts (ADR-0030).
       "./agentEdits.ts",
@@ -265,6 +268,11 @@ describe("the wrapper is structural, not a convention", () => {
       // queries take(). It is in the audit's scope so that adding functions
       // to it later cannot slip past the wrapper check.
       "./limits.ts",
+      // The three markdown files declare no functions — they turn a body into
+      // Markdown and back, for the tools agents call (ADR-0035).
+      "./markdownLinks.ts",
+      "./markdownRead.ts",
+      "./markdownWrite.ts",
       // The MCP route agents call (ADR-0020).
       "./mcp.ts",
       "./migrateCriteria.ts",

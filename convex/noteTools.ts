@@ -15,16 +15,20 @@ import type { Doc } from "./_generated/dataModel";
 import { editAsAgent, recentEdits, undoEdit } from "./agentEdits";
 import { describer, findTask, iso } from "./agentTools";
 import { SEARCH_LIMIT } from "./limits";
-import { EMPTY_DOC, FIRST_VERSION, parseDoc, plainCheck, type DocNode } from "./noteDoc";
+import { docLinkIds, EMPTY_DOC, FIRST_VERSION, hasColor, parseDoc, plainCheck, type DocNode } from "./noteDoc";
 import {
   addRows,
   addRowsProblem,
-  appendLines,
+  appendBlocks,
   docLines,
   intoTableProblem,
+  lineText,
+  readLine,
   replaceLines,
   replaceProblem,
   replaceWithTable,
+  rowsFor,
+  tableNode,
   tableProblem,
   taskIdOf,
   type Line,
@@ -32,6 +36,8 @@ import {
   type NewLine,
   type NewTable,
 } from "./noteLines";
+import { markdownToBlocks } from "./markdownRead";
+import { relinked, withTitles } from "./markdownLinks";
 import { bodyOf, createNote, findLiveNote, saveOver } from "./notes";
 import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
 import { excerpt, searchTerms } from "./searchTerms";
@@ -99,7 +105,8 @@ export const read_note = agentQuery({
   handler: async (ctx, args) => {
     const note = await noteAt(ctx, args.note);
     const body = await bodyOf(ctx, note._id);
-    const lines = docLines(parseDoc(body.doc));
+    const doc = parseDoc(body.doc);
+    const lines = docLines(withTitles(doc, await linkTitles(ctx, doc)));
     const start = Math.max(Math.floor(args.fromLine ?? 1), 1) - 1;
     const end = start + READ_LINE_LIMIT;
     const describe = lineDescriber(ctx);
@@ -126,7 +133,7 @@ const newLineValidator = v.union(textLine, taskLine);
 const tableRows = v.array(v.array(v.string()));
 const newTableValidator = v.object({ header: v.array(v.string()), rows: tableRows });
 const newBlockValidator = v.union(textLine, taskLine, v.object({ table: newTableValidator }));
-const readLine = v.object({ line: v.number(), text: v.string() });
+const lineRead = v.object({ line: v.number(), text: v.string() });
 
 export const createNoteArgs = { title: v.string(), lines: v.optional(v.array(newBlockValidator)) };
 
@@ -171,7 +178,7 @@ export const create_note = agentMutation({
 
     const noteId = await createNote(ctx, { title, saveKey });
     if (lines.length > 0) {
-      const doc = appendLines(parseDoc(EMPTY_DOC), await newBlocks(ctx, lines));
+      const doc = appendBlocks(parseDoc(EMPTY_DOC), await newBlocks(ctx, lines));
       const note = await getOwned(ctx, "notes", noteId);
       const saved = await saveOver(ctx, note, {
         baseVersion: FIRST_VERSION,
@@ -193,16 +200,21 @@ export const append_note = agentMutation({
   handler: async (ctx, { note: id, version, lines }) => {
     const note = await noteAt(ctx, id);
     if (lines.length === 0) throw new Error("lines is empty");
-    return await editAsAgent(ctx, note, { version, request: { append: lines } }, async (doc) =>
-      appendLines(doc, await newBlocks(ctx, lines)),
-    );
+    return await editAsAgent(ctx, note, { version, request: { append: lines } }, async (doc) => {
+      const { relink } = await linesOf(ctx, doc);
+      const added = await newBlocks(ctx, lines);
+      return appendBlocks(
+        doc,
+        added.map((block) => ("blocks" in block ? { blocks: relink(block.blocks) } : block)),
+      );
+    });
   },
 });
 
 export const editNoteArgs = {
   note: v.string(),
   version: v.number(),
-  edits: v.array(readLine.extend({ to: newLineValidator })),
+  edits: v.array(lineRead.extend({ to: newLineValidator })),
 };
 
 export const edit_note = agentMutation({
@@ -212,12 +224,15 @@ export const edit_note = agentMutation({
     const note = await noteAt(ctx, id);
     if (edits.length === 0) throw new Error("edits is empty");
     return await editAsAgent(ctx, note, { version, request: { edit: edits } }, async (doc) => {
-      const named = lineFinder(ctx, doc);
+      const { named, relink } = await linesOf(ctx, doc);
       const chosen = new Map<DocNode, NewLine>();
       for (const edit of edits) {
         const line = await named(edit);
         if (chosen.has(line.node)) throw refusedLine(edit, "is given twice");
-        const to = await newLine(ctx, edit.to, `Line ${edit.line}`);
+        const read =
+          "text" in edit.to ? readLine(line, edit.to.text) : await taskNamed(ctx, edit.to.task, `Line ${edit.line}`);
+        if ("problem" in read) throw refusedLine(edit, read.problem);
+        const to = "inline" in read ? { ...read, inline: relink(read.inline, line) } : read;
         const problem = replaceProblem(line, to);
         if (problem !== null) throw refusedLine(edit, problem);
         chosen.set(line.node, to);
@@ -230,7 +245,7 @@ export const edit_note = agentMutation({
 export const turnNoteLinesIntoTableArgs = {
   note: v.string(),
   version: v.number(),
-  lines: v.array(readLine),
+  lines: v.array(lineRead),
   table: newTableValidator,
 };
 
@@ -242,7 +257,7 @@ export const turn_note_lines_into_table = agentMutation({
     if (lines.length === 0) throw new Error("lines is empty: append_note adds a table without replacing any");
     if (table.rows.length === 0) throw new Error("table.rows is empty: the lines would be gone with nothing in their place");
     return await editAsAgent(ctx, note, { version, request: { intoTable: { lines, table } } }, async (doc) => {
-      const named = lineFinder(ctx, doc);
+      const { named, relink } = await linesOf(ctx, doc);
       const replaced: DocNode[] = [];
       for (const [i, given] of lines.entries()) {
         if (given.line !== lines[0].line + i) throw refusedLine(given, "does not come right after the one before it");
@@ -251,7 +266,7 @@ export const turn_note_lines_into_table = agentMutation({
         if (problem !== null) throw refusedLine(given, problem);
         replaced.push(line.node);
       }
-      return replaceWithTable(doc, replaced, checkedTable(table, "table"));
+      return replaceWithTable(doc, replaced, relink([tableNode(checkedTable(table, "table"))])[0]);
     });
   },
 });
@@ -259,7 +274,7 @@ export const turn_note_lines_into_table = agentMutation({
 export const addNoteTableRowsArgs = {
   note: v.string(),
   version: v.number(),
-  table: readLine,
+  table: lineRead,
   rows: tableRows,
 };
 
@@ -270,11 +285,12 @@ export const add_note_table_rows = agentMutation({
     const note = await noteAt(ctx, id);
     if (rows.length === 0) throw new Error("rows is empty");
     return await editAsAgent(ctx, note, { version, request: { addRows: { table: given, rows } } }, async (doc) => {
-      const { inTable } = await lineFinder(ctx, doc)(given);
+      const { named, relink } = await linesOf(ctx, doc);
+      const { inTable } = await named(given);
       if (inTable === undefined) throw refusedLine(given, "is not in a table");
       const problem = addRowsProblem(inTable.node, rows);
       if (problem !== null) throw new Error(`Not added: ${problem}. Nothing was changed.`);
-      return addRows(doc, inTable.node, rows);
+      return addRows(doc, inTable.node, relink(rowsFor(inTable.node, rows)));
     });
   },
 });
@@ -289,15 +305,32 @@ export const undo_note_edit = agentMutation({
 
 const refusedLine = ({ line }: { line: number }, why: string) => new Error(`Line ${line} ${why}. Nothing was changed.`);
 
-function lineFinder(ctx: Reader, doc: DocNode) {
+/** A body's lines as an agent names them, and its 노트 links as an agent writes them. */
+async function linesOf(ctx: Reader, doc: DocNode) {
   const lines = docLines(doc);
+  // As `read_note` shows them. The body keeps the names it has.
+  const shown = withTitles(doc, await linkTitles(ctx, doc));
+  const shownLines = docLines(shown);
   const describe = lineDescriber(ctx);
-  return async (given: Infer<typeof readLine>): Promise<Line> => {
-    const line = lines[given.line - 1];
-    if (line === undefined) throw refusedLine(given, `is not in the note, which has ${lines.length}`);
-    if ((await describe(line)).text !== given.text) throw refusedLine(given, "does not read as the text you gave, whole");
-    return line;
+  return {
+    async named(given: Infer<typeof lineRead>): Promise<Line> {
+      const line = lines[given.line - 1];
+      if (line === undefined) throw refusedLine(given, `is not in the note, which has ${lines.length}`);
+      const { text } = await describe(shownLines[given.line - 1]);
+      if (text !== given.text) throw refusedLine(given, "does not read as the text you gave, whole");
+      return line;
+    },
+    /** `nodes`, new in the body, with the links it had. Those of `from`, the line they replace, come first. */
+    relink(nodes: DocNode[], from?: Line): DocNode[] {
+      return relinked(nodes, [...(from === undefined ? [] : [shownLines[lines.indexOf(from)].textNode]), shown]);
+    },
   };
+}
+
+/** What the 노트 a body links to are called now. One that is gone is left out. */
+async function linkTitles(ctx: Reader, doc: DocNode): Promise<Map<string, string>> {
+  const targets = await Promise.all(docLinkIds(doc).map((id) => reachableNote(ctx, id)));
+  return new Map(targets.flatMap((note) => (note === null ? [] : [[note._id, note.title]])));
 }
 
 function checkedTable(table: NewTable, where: string): NewTable {
@@ -306,16 +339,29 @@ function checkedTable(table: NewTable, where: string): NewTable {
   return table;
 }
 
-const newBlocks = (ctx: Reader, blocks: Infer<typeof newBlockValidator>[]): Promise<NewBlock[]> =>
-  Promise.all(
-    blocks.map(async (block, i) =>
-      "table" in block ? { table: checkedTable(block.table, `lines[${i}].table`) } : await newLine(ctx, block, `lines[${i}]`),
-    ),
-  );
+/** Texts that follow one another are one Markdown text, a blank line between them. An empty one is an empty line. */
+async function newBlocks(ctx: Reader, given: Infer<typeof newBlockValidator>[]): Promise<NewBlock[]> {
+  const blocks: NewBlock[] = [];
+  let texts: string[] = [];
+  const read = () => {
+    if (texts.length > 0) blocks.push({ blocks: markdownToBlocks(texts.join("\n\n")) });
+    texts = [];
+  };
+  for (const [i, block] of given.entries()) {
+    if ("text" in block) {
+      texts.push(block.text.trim() === "" ? "<br>" : block.text);
+      continue;
+    }
+    read();
+    if ("table" in block) blocks.push({ blocks: [tableNode(checkedTable(block.table, `lines[${i}].table`))] });
+    else blocks.push(await taskNamed(ctx, block.task, `lines[${i}]`));
+  }
+  read();
+  return blocks;
+}
 
-async function newLine(ctx: Reader, line: Infer<typeof newLineValidator>, where: string): Promise<NewLine> {
-  if ("text" in line) return line;
-  const task = await findTask(ctx, line.task);
+async function taskNamed(ctx: Reader, ref: string, where: string): Promise<{ taskId: string }> {
+  const task = await findTask(ctx, ref);
   if (task === null) throw new Error(`${where}: task not found. Nothing was changed.`);
   if (task.deletedAt !== undefined) throw new Error(`${where}: the task is in the trash. Nothing was changed.`);
   return { taskId: task._id };
@@ -334,8 +380,8 @@ async function summary(ctx: Reader, note: Doc<"notes">) {
 }
 
 /**
- * How a line reads to an agent. `text` is what an edit of the line has to
- * give back; what the text leaves out stands beside it.
+ * How a line reads to an agent. `text` is its Markdown, which an edit of the
+ * line has to give back; what the text leaves out stands beside it.
  */
 function lineDescriber(ctx: Reader) {
   const tasks = describer(ctx);
@@ -344,11 +390,11 @@ function lineDescriber(ctx: Reader) {
     const inline = await Promise.all((textNode.content ?? []).map((child) => describeInline(ctx, child)));
     const described = {
       kind,
-      text: inline.map(({ text }) => text).join(""),
+      text: lineText(line),
       ...(line.depth > 0 ? { depth: line.depth } : {}),
       ...(line.inQuote ? { inQuote: true } : {}),
       ...(line.inTable === undefined ? {} : { cell: line.inTable.cell }),
-      ...(inline.some(({ isFormatted }) => isFormatted) ? { formatted: true } : {}),
+      ...(hasColor(textNode) ? { colored: true } : {}),
       ...listed(
         "links",
         inline.flatMap(({ link }) => link ?? []),
@@ -389,23 +435,14 @@ async function describeInline(
   ctx: Reader,
   node: DocNode,
 ): Promise<{
-  text: string;
-  isFormatted?: boolean;
   link?: { text: string; url: string };
   noteLink?: { title: string; note: string | null };
 }> {
   if (node.type === "wikiLink") {
     const target = await reachableNote(ctx, String(node.attrs?.noteId ?? ""));
-    const title = target?.title ?? String(node.attrs?.target ?? "");
-    return { text: `[[${title}]]`, noteLink: { title, note: target?._id ?? null } };
+    return { noteLink: { title: target?.title ?? String(node.attrs?.target ?? ""), note: target?._id ?? null } };
   }
-  if (node.type === "hardBreak") return { text: "\n" };
-  if (node.type === "image") return { text: "[image]", link: { text: "[image]", url: String(node.attrs?.src ?? "") } };
-  const text = node.text ?? "";
+  if (node.type === "image") return { link: { text: "[image]", url: String(node.attrs?.src ?? "") } };
   const href = node.marks?.find((mark) => mark.type === "link")?.attrs?.href;
-  return {
-    text,
-    isFormatted: node.marks?.some((mark) => mark.type !== "link") || node.color !== undefined || node.highlight !== undefined,
-    ...(typeof href === "string" ? { link: { text, url: href } } : {}),
-  };
+  return typeof href === "string" ? { link: { text: node.text ?? "", url: href } } : {};
 }
