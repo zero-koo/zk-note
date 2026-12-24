@@ -50,8 +50,7 @@ export const hasRightPanel = (screen: Screen): boolean => showsNote(screen) || s
 export const SCREEN_SCROLL_ID = "screen";
 
 /**
- * What the router scrolls to the top when a screen opens. The shell keeps one
- * scroller for all of them, so a screen would open as far down as the last one
- * was left.
+ * The one scroller all screens share. The router scrolls it to the top when a
+ * screen opens, or that would open as far down as the last one was left.
  */
 export const SCREEN_SCROLLER = `[data-scroll-restoration-id="${SCREEN_SCROLL_ID}"]`;

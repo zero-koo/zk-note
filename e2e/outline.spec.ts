@@ -2,6 +2,7 @@
 
 import { expect, test } from "./fixtures";
 import { body, openNewNote, write } from "./notes";
+import { SCREEN_SCROLLER } from "../src/components/layout/screen";
 import { signIn } from "./sign-in";
 
 test("본문에 쓴 큰 제목이 아웃라인에 나오고, 누르면 그 자리로 가 표시된다", async ({ page, user }) => {
@@ -29,4 +30,45 @@ test("본문에 쓴 큰 제목이 아웃라인에 나오고, 누르면 그 자�
     await expect(body(page).getByRole("heading", { name })).toBeInViewport({ ratio: 1 });
     await expect(current).toHaveText(name);
   }
+});
+
+test("끝까지 내려 화면 위로 못 올라오는 제목도 누르면 표시되고, 끝까지 내리면 마지막 제목이 표시된다", async ({
+  page,
+  user,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await signIn(page, user);
+  await openNewNote(page);
+  await write(page, "# 여행");
+  for (let i = 0; i < 30; i++) await page.keyboard.press("Enter");
+  await page.keyboard.type("## 짐");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("## 표");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("## 예산");
+
+  const outline = page.getByRole("list", { name: "아웃라인" });
+  const current = outline.locator("[aria-current=location]");
+  const screen = page.locator(SCREEN_SCROLLER);
+  const fromEnd = () => screen.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  const wheel = async (by: number) => {
+    await body(page).hover();
+    await page.mouse.wheel(0, by);
+  };
+
+  await wheel(-5000);
+  await expect(current).toHaveText("여행");
+
+  await outline.getByRole("button", { name: "표" }).click();
+  await expect.poll(fromEnd).toBeLessThan(1);
+  await expect(current).toHaveText("표");
+  // Already as far down as it goes: nothing scrolls.
+  await outline.getByRole("button", { name: "짐" }).click();
+  await expect(current).toHaveText("짐");
+
+  await wheel(-5000);
+  await expect(current).toHaveText("여행");
+  await wheel(5000);
+  await expect.poll(fromEnd).toBeLessThan(1);
+  await expect(current).toHaveText("예산");
 });

@@ -24,7 +24,7 @@ import { StatusBox, StatusRadioItems } from "../tasks/StatusMenu";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { BacklinkList, useBacklinks } from "./Backlinks";
-import { scrollToHeading, useEditorOutline } from "./editor-headings";
+import { useEditorOutline } from "./editor-headings";
 import { isClosed } from "../../../convex/taskStatus";
 
 type PanelTask = NonNullable<FunctionReturnType<typeof api.tasks.forNote>>[number];
@@ -170,7 +170,7 @@ const BarPart = ({ count, className }: { count: number; className: string }) =>
   count === 0 ? null : <span className={`rounded-2xs ${className}`} style={{ flex: count }} />;
 
 function Outline(): ReactElement {
-  const { headings, current } = useEditorOutline();
+  const { headings, current, goTo } = useEditorOutline();
   const largest = Math.min(...headings.map(({ level }) => level));
   return (
     <Section title="아웃라인">
@@ -185,7 +185,7 @@ function Outline(): ReactElement {
                 <button
                   type="button"
                   aria-current={isCurrent ? "location" : undefined}
-                  onClick={() => scrollToHeading(index)}
+                  onClick={() => goTo(index)}
                   className={`block w-full truncate rounded-sm py-[3px] pointer-coarse:min-h-[44px] pr-[8px] text-left hover:bg-hover ${isCurrent ? "bg-selected font-semibold text-foreground" : "text-muted"} ${FOCUS_RING}`}
                   style={{ paddingLeft: `${(heading.level - largest) * 14 + 8}px` }}
                 >

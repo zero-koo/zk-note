@@ -28,6 +28,7 @@ import { hasRightPanel, SCREEN_SCROLL_ID, screenOf } from "./screen";
 import { SearchPalette } from "./SearchPalette";
 import { TabBar } from "./TabBar";
 import { SaveStateSlotContext } from "./save-state";
+import { closePopups } from "../ui/use-back-closes";
 import { ICON_BUTTON, ROW } from "./ui";
 import { RightPanelShownContext } from "./right-panel";
 import { useMediaQuery } from "./use-media-query";
@@ -65,10 +66,11 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       const key = e.key.toLowerCase();
-      if (key === "k") setSearching(true);
-      else if (key === "j" && mayChat === true) toggleChat();
-      else return;
+      const run = key === "k" ? () => setSearching(true) : key === "j" && mayChat === true ? toggleChat : null;
+      if (!run) return;
       e.preventDefault();
+      closePopups();
+      run();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

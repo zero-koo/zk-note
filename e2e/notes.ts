@@ -10,6 +10,13 @@ export const body = (page: Page) => page.getByLabel("노트 본문");
 /** The checkboxes whose 태스크 the server has made. Until then they bear a `local-` id, which it does not know. */
 export const withTask = (editor: Locator) => editor.locator('li[data-task-id]:not([data-task-id^="local-"])');
 
+/** The menus of a 노트 with one checkbox, and how each is opened. */
+export const NOTE_MENUS: readonly [name: string, open: (page: Page) => Promise<void>][] = [
+  ["노트의 ⋯", (page) => page.getByRole("button", { name: "노트 메뉴" }).click()],
+  ["체크박스 상태", (page) => body(page).getByRole("checkbox").click({ button: "right" })],
+  ["블록", (page) => page.keyboard.press("ControlOrMeta+/")],
+];
+
 /** An editor that opens on what this device kept drops what is typed until it unlocks (ADR-0026). */
 export async function untilWritable(page: Page, editor: Locator = body(page)): Promise<void> {
   await expect(editor).toHaveAttribute("contenteditable", "true");
