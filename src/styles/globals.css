@@ -835,6 +835,23 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
   }
+  /* The image's place, with a line around it as the image has on its own. Nothing in it makes it larger. */
+  .note-body .attachment-place {
+    position: relative;
+    box-sizing: content-box;
+    max-width: calc(100% - 2px);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+  .note-body .attachment-place > * {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .note-body .attachment-place > img {
+    object-fit: contain;
+  }
   .note-body .attachment-card,
   .note-body .attachment-uploading {
     display: flex;
@@ -848,6 +865,14 @@
     border-radius: var(--radius-lg);
     background: var(--color-surface);
     font-size: calc(14px * var(--note-scale, 1));
+  }
+  .note-body .attachment-place > :is(img, .attachment-card) {
+    border: 0;
+  }
+  .note-body .attachment-place > .attachment-card {
+    min-height: 0;
+    padding-block: 0;
+    overflow: hidden;
   }
   .note-body button.attachment-card:disabled {
     opacity: 0.5;

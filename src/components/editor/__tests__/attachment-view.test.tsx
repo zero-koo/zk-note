@@ -9,9 +9,11 @@ import { AttachmentView } from "../AttachmentView";
 
 const now = { isOffline: false, answer: null as unknown, isFromDevice: false };
 vi.mock("~/lib/connection", () => ({
-  useConnection: () => ({ isConfirmed: true, isOffline: now.isOffline }),
+  useConnection: () => ({ isConfirmed: true, isReachable: !now.isOffline, isOffline: now.isOffline }),
   useOutboxLock: () => ({}),
 }));
+const record = vi.fn(async (_size: unknown) => null);
+vi.mock("convex/react", () => ({ useMutation: () => record }));
 vi.mock("../../drafts/new-ids", () => ({ useNewIds: () => ({ keyOf: (id: string) => id }) }));
 vi.mock("~/lib/query-cache", () => ({
   useQueryResult: () => ({ value: now.answer, isFromDevice: now.isFromDevice }),
@@ -32,6 +34,7 @@ beforeEach(async () => {
   Object.assign(now, { isOffline: false, answer: null, isFromDevice: false });
   storage = memoryFileStorage();
   files = createAttachmentFiles("alice", storage);
+  record.mockClear();
   fetchMock.mockReset().mockImplementation(async () => new Response("내용", PNG));
   vi.stubGlobal("fetch", fetchMock);
   urls = new Set();
@@ -52,12 +55,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const editor = { storage: { attachment: { answered: new Set() } }, emit: () => {} };
 async function show(answer: unknown, state: Partial<typeof now> = {}) {
   const id = (answer as { _id: string } | null)?._id ?? "gone1";
   const ui = () => (
     <PlatformProvider>
       <AttachmentFilesContext value={files}>
-        <AttachmentView {...({ node: { attrs: { attachmentId: id }, nodeSize: 1 } } as unknown as ReactNodeViewProps)} />
+        <AttachmentView
+          {...({ editor, node: { attrs: { attachmentId: id }, nodeSize: 1 } } as unknown as ReactNodeViewProps)}
+        />
       </AttachmentFilesContext>
     </PlatformProvider>
   );
@@ -153,6 +159,46 @@ describe("an image", () => {
     fetchMock.mockResolvedValue(new Response("<svg/>", { headers: { "Content-Type": "image/svg+xml" } }));
     await show(IMAGE);
     expect((await image()).src).toMatch(/^data:image\/svg/);
+  });
+});
+
+describe("the size of an image", () => {
+  /** jsdom loads no images. */
+  const load = async (width: number, height: number) => {
+    const img = await image();
+    Object.defineProperties(img, { naturalWidth: { value: width }, naturalHeight: { value: height } });
+    fireEvent.load(img);
+    await act(async () => {});
+  };
+
+  it("is told to the server once, when it has none", async () => {
+    const { become } = await show(IMAGE);
+    await load(800, 600);
+    expect(record.mock.calls).toEqual([[{ attachmentId: "img1", imageSize: { width: 800, height: 600 } }]]);
+    await become({ isOffline: true });
+    await become({ isOffline: false });
+    expect(record).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["it knows", { ...IMAGE, imageSize: { width: 800, height: 600 } }, 800],
+    ["of an 첨부 it has yet to make", { ...IMAGE, _id: "local-1" }, 800],
+    ["the browser does not know", IMAGE, 0],
+  ])("is not told when it is one %s", async (_, answer, width) => {
+    await show(answer);
+    await load(width, 600);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("drawn without the server is told once it is back", async () => {
+    await show(IMAGE);
+    await vi.waitFor(() => expect(storage.files).toHaveLength(1));
+    cleanup();
+    const { become } = await show(IMAGE, { isOffline: true, isFromDevice: true });
+    await load(800, 600);
+    expect(record).not.toHaveBeenCalled();
+    await become({ isOffline: false, isFromDevice: false });
+    expect(record).toHaveBeenCalledOnce();
   });
 });
 
