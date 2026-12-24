@@ -223,7 +223,7 @@ describe("the wrapper is structural, not a convention", () => {
       // 노트 and takes it back, for noteTools.ts (ADR-0030).
       "./agentEdits.ts",
       // agentNoteChange.ts declares no functions — it keeps what else an agent
-      // changed of a 노트, for noteTools.ts (ADR-0040).
+      // changed of a 노트, for noteOrganizing.ts (ADR-0040).
       "./agentNoteChange.ts",
       // The tools agents call through the MCP route (ADR-0020).
       "./agentTools.ts",
@@ -290,6 +290,8 @@ describe("the wrapper is structural, not a convention", () => {
       // noteLines.ts declares no functions — it reads a body as numbered lines
       // and replaces them, for noteTools.ts.
       "./noteLines.ts",
+      // The tools agents keep 노트 in order with (ADR-0040).
+      "./noteOrganizing.ts",
       // The tools agents read and change 노트 with (ADR-0030).
       "./noteTools.ts",
       "./notes.ts",
@@ -305,7 +307,7 @@ describe("the wrapper is structural, not a convention", () => {
       // search.ts and for the palette's rows.
       "./searchTerms.ts",
       // tagLines.ts declares no functions — it writes 태그 in a body and takes
-      // them out, for noteTools.ts (ADR-0040).
+      // them out, for noteOrganizing.ts (ADR-0040).
       "./tagLines.ts",
       // tagText.ts declares no functions — it says what a 태그 is in a text, for
       // the backend and the editor (ADR-0038).

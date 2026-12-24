@@ -48,8 +48,8 @@ export function identityOf(userId: Id<"users">) {
  * else. `asMe` is the caller's handle; `them` owns everything a test wants to
  * be refused.
  */
-export async function twoOwners() {
-  const t = convexTest(schema, modules);
+export async function twoOwners({ transactionLimits = false } = {}) {
+  const t = convexTest({ schema, modules, transactionLimits });
   const { me, them } = await t.run(async (ctx) => ({
     me: await ctx.db.insert("users", { name: "나" }),
     them: await ctx.db.insert("users", { name: "남" }),
@@ -138,8 +138,10 @@ export const paragraph = (...content: (DocNode | string)[]): DocNode => ({
 });
 
 /** 나, with an agent that holds a token of mine and calls the tools through POST /mcp. */
-export async function agent({ scopes }: { scopes?: TokenScope[] } = { scopes: ["notes"] }) {
-  const setup = await twoOwners();
+export async function agent(
+  { scopes, transactionLimits }: { scopes?: TokenScope[]; transactionLimits?: boolean } = { scopes: ["notes"] },
+) {
+  const setup = await twoOwners({ transactionLimits });
   const { t, asMe, me } = setup;
   const token = newToken();
   await asMe.mutation(api.apiTokens.create, { name: "제로", hash: await hashToken(token), scopes });

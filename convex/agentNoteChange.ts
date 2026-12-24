@@ -35,6 +35,13 @@ export async function recentChanges(ctx: Reader, noteId: Id<"notes">): Promise<D
     .take(RECENT_CHANGES);
 }
 
+/** Whether an agent took `title` from a 노트, as far back as its changes are kept. */
+export async function wasTitled(ctx: Reader, noteId: Id<"notes">, title: string): Promise<boolean> {
+  const rows = ctx.db.query("agentNoteChanges").withIndex("by_note", (q) => q.eq("noteId", noteId));
+  for await (const { change } of rows) if (change.kind === "title" && change.from === title) return true;
+  return false;
+}
+
 /** Forget the changes of a 노트 that is going away. */
 export async function dropChanges(ctx: Pick<MutationCtx, "db">, noteId: Id<"notes">): Promise<void> {
   for await (const row of ctx.db.query("agentNoteChanges").withIndex("by_note", (q) => q.eq("noteId", noteId))) {

@@ -43,6 +43,7 @@ import type * as mcp from "../mcp.js";
 import type * as migrateCriteria from "../migrateCriteria.js";
 import type * as noteDoc from "../noteDoc.js";
 import type * as noteLines from "../noteLines.js";
+import type * as noteOrganizing from "../noteOrganizing.js";
 import type * as noteTools from "../noteTools.js";
 import type * as notes from "../notes.js";
 import type * as owner from "../owner.js";
@@ -104,6 +105,7 @@ declare const fullApi: ApiFromModules<{
   migrateCriteria: typeof migrateCriteria;
   noteDoc: typeof noteDoc;
   noteLines: typeof noteLines;
+  noteOrganizing: typeof noteOrganizing;
   noteTools: typeof noteTools;
   notes: typeof notes;
   owner: typeof owner;

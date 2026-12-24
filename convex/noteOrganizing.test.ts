@@ -10,7 +10,7 @@ import { AGENT_EDIT_RETENTION_MS } from "./agentEdits";
 import { agent, paragraph as p, textNode as text } from "./fixtures.test";
 import { TRASH_RETENTION_MS } from "./limits";
 import type { DocNode } from "./noteDoc";
-import { NOTES_AT_ONCE, RENAME_NOTE_LIMIT } from "./noteTools";
+import { NOTES_AT_ONCE, RENAME_NOTE_LIMIT } from "./noteOrganizing";
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-25T00:00:00Z") });
@@ -61,6 +61,27 @@ describe("rename_note", () => {
   });
 });
 
+describe("rename_note taken back", () => {
+  it("gives back a title another 노트 has, one of a 데일리 노트 and an empty one", async () => {
+    const { tool, noteOf } = await agent();
+    await noteOf([p("x")], "제목 없음");
+    for (const was of ["제목 없음", "2026-01-01", ""]) {
+      const note = await noteOf([p("x")], was);
+      await tool("rename_note", { note, title: `새 이름 ${was}` });
+      expect(await tool("rename_note", { note, title: was })).toMatchObject({ title: was, alreadyApplied: false });
+      expect(await tool("rename_note", { note, title: was })).toMatchObject({ title: was, alreadyApplied: true });
+    }
+  });
+
+  it("does not give one 노트 what another was called", async () => {
+    const { tool, noteOf } = await agent();
+    const note = await noteOf([p("x")], "하나");
+    await tool("rename_note", { note: await noteOf([p("x")], "2026-01-01"), title: "둘" });
+
+    await expect(tool("rename_note", { note, title: "2026-01-01" })).rejects.toThrow(/date alone/);
+  });
+});
+
 describe("tag_notes", () => {
   it("writes 태그 at the end, on the line of 태그 when there is one, and indexes them", async () => {
     const { tool, noteOf, blocksOf, asMe } = await agent();
@@ -81,6 +102,7 @@ describe("tag_notes", () => {
       was: ["여행"],
       tags: ["여행", "숙소", "여행/제주"],
       version: 3,
+      undo: 3,
       alreadyApplied: false,
     });
     expect((await titlesOf(tool, { tag: "숙소" })).sort()).toEqual(["넷", "둘", "셋", "하나"]);
@@ -107,8 +129,8 @@ describe("tag_notes", () => {
 
     const { notes } = await tool("tag_notes", { notes: [note], add: ["숙소"], remove: ["여행", "목록"] });
     expect(await blocksOf(note)).toEqual([p("지난 여행 이야기"), p("#숙소")]);
-    const [{ version }] = notes;
-    await tool("undo_note_edit", { note, version, edit: version });
+    const [{ version, undo }] = notes;
+    await tool("undo_note_edit", { note, version, edit: undo });
 
     expect(await blocksOf(note)).toEqual(before);
     expect(await titlesOf(tool, { tag: "여행" })).toEqual(["내 노트"]);
@@ -124,6 +146,26 @@ describe("tag_notes", () => {
 
     expect(again).toEqual([{ ...first, was: ["여행"], alreadyApplied: true }]);
     expect((await tool("read_note", { note })).version).toBe(first.version);
+  });
+
+  it("gives nothing to undo when another change made the 노트 so", async () => {
+    const { tool, noteOf } = await agent();
+    const note = await noteOf([p("본문")]);
+    await tool("append_note", { note, version: 2, lines: [{ text: "#여행 가자" }] });
+
+    const { notes } = await tool("tag_notes", { notes: [note], add: ["여행"] });
+
+    expect(notes).toMatchObject([{ version: 3, undo: null, alreadyApplied: true }]);
+  });
+
+  it("waits for a rename that has yet to reach every 노트", async () => {
+    const { t, me, tool, noteOf } = await agent();
+    const note = await noteOf([p("#여행")]);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("tagRenames", { userId: me, noteIds: [note], retags: [{ from: "여행", to: "휴가" }] });
+    });
+
+    await expect(tool("tag_notes", { notes: [note], remove: ["휴가"] })).rejects.toThrow(/still going/);
   });
 
   it("changes none when one cannot be", async () => {
@@ -148,9 +190,27 @@ describe("tag_notes", () => {
     const long = [];
     for (let i = 0; i < 3; i++) long.push(await noteOf([p("x".repeat(900_000))], `긴 ${i}`));
 
-    await expect(tool("tag_notes", { notes: long, add: ["여행"] })).rejects.toThrow(/too long to change at once/);
+    await expect(tool("tag_notes", { notes: long, add: ["여행"] })).rejects.toThrow(/too long, or link/);
     expect(await titlesOf(tool, { tag: "여행" })).toEqual([]);
     expect((await tool("tag_notes", { notes: long.slice(0, 1), add: ["여행"] })).notes).toHaveLength(1);
+  });
+
+  it("changes as much as it takes within what one transaction may read, time after time", async () => {
+    const { tool, noteOf } = await agent({ scopes: ["notes"], transactionLimits: true });
+    const long = [];
+    for (let i = 0; i < 9; i++) long.push(await noteOf([p("가".repeat(36_000))], `긴 ${i}`));
+    for (const add of ["여행", "숙소", "제주"]) {
+      expect((await tool("tag_notes", { notes: long, add: [add] })).notes).toHaveLength(9);
+    }
+
+    const targets = [];
+    for (let i = 0; i < 150; i++) targets.push(await noteOf([p()], `대상 ${i}`));
+    const linking = [];
+    for (let i = 0; i < 14; i++) linking.push(await noteOf([p(...targets.map((id) => link(id, "대상")))], `링크 ${i}`));
+    await expect(tool("tag_notes", { notes: linking, add: ["여행"] })).rejects.toThrow(/link to too many others/);
+    for (const add of ["여행", "숙소"]) {
+      expect((await tool("tag_notes", { notes: linking.slice(0, 13), add: [add] })).notes).toHaveLength(13);
+    }
   });
 });
 
@@ -183,20 +243,37 @@ describe("rename_tag", () => {
     expect(await blocksOf(jeju)).toEqual([p("#여행/제주")]);
   });
 
-  it("does not make two 태그 one, but puts one under itself and takes it out again", async () => {
-    const { t, tool, noteOf, blocksOf } = await agent();
-    const trip = await noteOf([p("#여행 #여행/국내")], "하나");
+  it("does not make two 태그 one", async () => {
+    const { tool, noteOf } = await agent();
+    await noteOf([p("#여행 #여행/국내")], "하나");
     await noteOf([p("#휴가/제주")], "둘");
 
-    await expect(tool("rename_tag", { tag: "여행", to: "휴가" })).rejects.toThrow(/would become one tag/);
-    await expect(tool("rename_tag", { tag: "여행/국내", to: "여행" })).rejects.toThrow(/would become one tag/);
+    await expect(tool("rename_tag", { tag: "여행", to: "휴가" })).rejects.toThrow(/would become one/);
+    await expect(tool("rename_tag", { tag: "여행/국내", to: "여행" })).rejects.toThrow(/would become one/);
+  });
 
-    await tool("rename_tag", { tag: "여행", to: "여행/국내", notes: 1 });
+  it("puts one under itself and takes it out again, each once however often it is asked", async () => {
+    const { t, tool, noteOf, blocksOf } = await agent();
+    const trip = await noteOf([p("#여행 #여행/제주")]);
+    const down = { tag: "여행", to: "여행/국내", notes: 1 };
+    const up = { tag: "여행/국내", to: "여행", notes: 1 };
+
+    await tool("rename_tag", down);
     await settle(t);
-    expect(await blocksOf(trip)).toEqual([p("#여행/국내 #여행/국내/국내")]);
-    await tool("rename_tag", { tag: "여행/국내", to: "여행", notes: 1 });
+    await expect(tool("rename_tag", down)).rejects.toThrow(/it was done/);
+    expect(await blocksOf(trip)).toEqual([p("#여행/국내 #여행/국내/제주")]);
+
+    await tool("rename_tag", up);
     await settle(t);
-    expect(await blocksOf(trip)).toEqual([p("#여행 #여행/국내")]);
+    await expect(tool("rename_tag", up)).rejects.toThrow(/No note has this tag/);
+    expect(await blocksOf(trip)).toEqual([p("#여행 #여행/제주")]);
+  });
+
+  it("does not take one out from under itself when that leaves another there", async () => {
+    const { tool, noteOf } = await agent();
+    await noteOf([p("#여행/국내 #여행/국내/국내")]);
+
+    await expect(tool("rename_tag", { tag: "여행/국내", to: "여행" })).rejects.toThrow(/Nothing was changed/);
   });
 
   it("waits for a rename that is still going, and leaves a big one to the 소유자", async () => {
@@ -304,6 +381,23 @@ describe("find_notes by more than words", () => {
     await expect(tool("find_notes", { updatedAfter: "2026-12-21" })).rejects.toThrow(
       /updatedAfter must be a time with its zone/,
     );
+  });
+
+  it("goes on past the limit through 노트 edited at one moment, and through the 휴지통", async () => {
+    const { tool, noteOf } = await agent();
+    const all: Id<"notes">[] = [];
+    for (let i = 0; i < 25; i++) all.push(await noteOf([p("본문")], `노트 ${i}`));
+    await tool("tag_notes", { notes: all, add: ["여행"] });
+    const pages = async (args: Record<string, unknown>) => {
+      const found = [];
+      for (const skip of [0, 10, 20, 30]) found.push(...(await tool("find_notes", { ...args, skip, limit: 10 })).notes);
+      return found.map(({ note }) => note).sort();
+    };
+
+    expect(await pages({ tag: "여행" })).toEqual([...all].sort());
+    expect(await pages({ query: "노트" })).toEqual([...all].sort());
+    await tool("trash_notes", { notes: all });
+    expect(await pages({ inTrash: true })).toEqual([...all].sort());
   });
 
   it("by the date of a 데일리 노트, latest first", async () => {

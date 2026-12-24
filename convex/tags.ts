@@ -139,9 +139,19 @@ export async function renameIn(ctx: OwnerMutationCtx, noteIds: Id<"notes">[], re
   await continueRename(ctx, renameId);
 }
 
-/** Whether a 태그 within `to` is there that `retag` does not itself move: the two would become one, and no rename parts them. */
-export const wouldMerge = async (ctx: Reader, { from, to }: { from: string; to: string }): Promise<boolean> =>
-  (await pairsWithin(ctx, to)).some(({ tag }) => !isWithin(tag, from));
+/**
+ * Whether renaming back undoes a rename, and asking for it again changes
+ * nothing more. Not when a 태그 within `to` is there already, as the two would
+ * become one, nor when one is still within `from` after it.
+ */
+export async function isReversible(ctx: Reader, { from, to }: { from: string; to: string }): Promise<boolean> {
+  const there = (await pairsWithin(ctx, to)).map(({ tag }) => tag);
+  // `여행` to `여행/국내`: what has the new name has the old one above it.
+  if (isWithin(to, from)) return there.length === 0;
+  if (there.some((tag) => !isWithin(tag, from))) return false;
+  // `여행/국내` to `여행`: `여행/국내/국내` would become `여행/국내`.
+  return !(await pairsWithin(ctx, from)).some(({ tag }) => isWithin(to + tag.slice(from.length), from));
+}
 
 /** How much text one transaction renames in: each body is read and written back with its search text, of 16 MiB each way. */
 const BATCH_BYTES = 2_000_000;

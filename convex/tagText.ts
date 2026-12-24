@@ -131,7 +131,7 @@ export const unhashed = (doc: DocNode, tags: ReadonlySet<string>): DocNode =>
   withLines(doc, (inline) =>
     withCuts(
       inline,
-      lineTags(inline).flatMap(({ tag, from }) => (tags.has(tag) ? [{ start: from, end: from + 1, put: "" }] : [])),
+      lineTags(inline).flatMap(({ tag, from }) => (tags.has(tag) ? [withoutHash(from)] : [])),
     ),
   );
 
@@ -152,7 +152,7 @@ function retaggedLine(inline: DocNode[], { from, to }: Retag): DocNode[] {
   const text = lineText(inline);
   const cuts = tagsIn(text).flatMap((found): Cut[] => {
     if (!isWithin(found.tag, from)) return [];
-    if (to === null) return [{ start: found.from, end: found.from + 1, put: "" }];
+    if (to === null) return [withoutHash(found.from)];
     const written = text
       .slice(found.from + 1, found.to)
       .split("/")
@@ -181,6 +181,9 @@ export interface Cut {
   end: number;
   put: string;
 }
+
+/** The word of the 태그 at `from` stays and its `#` goes. */
+const withoutHash = (from: number): Cut => ({ start: from, end: from + 1, put: "" });
 
 /** `inline` with `cuts` made in its text, in order, or `inline` itself when there are none. */
 export function withCuts(inline: DocNode[], cuts: Cut[]): DocNode[] {

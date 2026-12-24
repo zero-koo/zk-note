@@ -1,9 +1,10 @@
 // convex/tagLines.ts
 //
 // 태그 an agent puts on a 노트 and takes off (ADR-0040). A 태그 is text in the
-// body (ADR-0038), so one put on is written in a paragraph of 태그 at its end.
-// One taken off that paragraph goes whole; anywhere else it is a word of the
-// 소유자's, which stays and loses its `#`. Pure functions only.
+// body (ADR-0038), so one put on is written at its end, in a paragraph of 태그
+// and nothing else. One taken off goes whole from any such paragraph; anywhere
+// else it is a word of the 소유자's, which stays and loses its `#`. Pure
+// functions only.
 
 import { hasColor, type DocNode } from "./noteDoc";
 import { appendBlocks } from "./noteLines";

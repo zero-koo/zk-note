@@ -9,8 +9,9 @@
 // WRAPPER NOTE (ADR-0002): this file imports `httpAction` and so declares a
 // raw function, but it resolves no 소유자 and touches no table. Every read
 // and write goes through an `agentQuery`/`agentMutation` in `agentTools.ts`,
-// `chatTools.ts` or `noteTools.ts`, which resolves the 소유자 from the token's hash. The raw token is never
-// logged or passed on; only its hash leaves this file.
+// `chatTools.ts`, `noteTools.ts` or `noteOrganizing.ts`, which resolves the
+// 소유자 from the token's hash. The raw token is never logged or passed on; only
+// its hash leaves this file.
 //
 // The tool table below is the whole surface. Each tool's `inputSchema` is
 // derived from the same validators its function checks, so the description
@@ -36,20 +37,22 @@ import { READ_LIMIT, readChatArgs, replyChatArgs } from "./chatTools";
 import { CHAT_TEXT_MAX, LIST_LIMIT, SEARCH_LIMIT } from "./limits";
 import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines";
 import {
+  NOTES_AT_ONCE,
+  RENAME_NOTE_LIMIT,
+  renameNoteArgs,
+  renameTagArgs,
+  tagNotesArgs,
+  trashNotesArgs,
+} from "./noteOrganizing";
+import {
   addNoteTableRowsArgs,
   appendNoteArgs,
   createNoteArgs,
   editNoteArgs,
   FIND_SCAN,
   findNotesArgs,
-  NOTES_AT_ONCE,
   READ_LINE_LIMIT,
   readNoteArgs,
-  RENAME_NOTE_LIMIT,
-  renameNoteArgs,
-  renameTagArgs,
-  tagNotesArgs,
-  trashNotesArgs,
   turnNoteLinesIntoTableArgs,
   undoNoteEditArgs,
 } from "./noteTools";
@@ -300,12 +303,15 @@ const TOOLS: Tool[] = [
       query: "Words of the title or the text. Leave out to get every note that fits the rest.",
       tag: "A tag, like 여행 or 여행/제주: notes with it or with one under it.",
       updatedAfter: "Edited at or after this time, with its zone: 2026-12-25T00:00:00+09:00.",
-      updatedBefore: "Edited before this time. To go on past `limit`, give the `updatedAt` of the last note you got.",
+      updatedBefore: "Edited before this time.",
       dailyFrom: "Daily notes only, of this date or later: YYYY-MM-DD.",
       dailyTo: "Daily notes only, of this date or earlier: YYYY-MM-DD.",
       linksTo: "A note's id: only the notes that link to it, its backlinks.",
       inTrash:
         "true gives the notes in the trash instead, latest thrown away first, with when each is deleted for good, `purgeAt`. Words are then looked for in titles only.",
+      skip:
+        "How many of the first to leave out, to go on past `limit`: as many as you have got, until none come. " +
+        "Changing a note may move it among them, so get all of them before you change any.",
       limit: `How many to return. Defaults to 20, at most ${SEARCH_LIMIT}.`,
     },
   }),
@@ -464,27 +470,28 @@ const TOOLS: Tool[] = [
     name: "rename_note",
     activity: "writing_note",
     kind: "mutation",
-    ref: internal.noteTools.rename_note,
+    ref: internal.noteOrganizing.rename_note,
     args: renameNoteArgs,
     scope: "notes",
     description:
       `Change a note's title. ${NOTE_RULES} Links to it made in the app follow it; a \`[[title]]\` written by name alone does not, as when ` +
       "the owner renames it: find those with find_notes. Refused for a daily note, and when another note has the title. " +
-      "Returns the title it `was`: to take the change back, give that.",
+      "Returns the title it `was`: to take the change back, give that, which is taken whatever it is.",
     describe: { note: NOTE, title: "One line. Not a date alone (YYYY-MM-DD)." },
   }),
   tool({
     name: "tag_notes",
     activity: "writing_note",
     kind: "mutation",
-    ref: internal.noteTools.tag_notes,
+    ref: internal.noteOrganizing.tag_notes,
     args: tagNotesArgs,
     scope: "notes",
     description:
       `Put tags on notes and take tags off them, at most ${NOTES_AT_ONCE} notes at a time: all of them change or none does. ${NOTE_RULES} ` +
-      "A tag is put on by writing it at the end of the note. One taken off there goes; one in the middle of a text loses its `#` and " +
-      "stays as a word. Taking off 여행 leaves 여행/제주. Each note comes back with the tags it `was` given and has now, and its new `version`: " +
-      "undo_note_edit with that as both `version` and `edit` puts the note back. A note that is so already is left alone, with alreadyApplied: true.",
+      "A tag is put on by writing it at the end of the note. One taken off goes whole from a paragraph of nothing but tags; anywhere else it " +
+      "loses its `#` and stays as a word. Taking off 여행 leaves 여행/제주. Each note comes back with the tags it `was` given and has now, and its `version`. " +
+      "To take the change back, call undo_note_edit with `undo` as its `edit`. A note that is so already is left alone, with alreadyApplied: true, and " +
+      "`undo` is null when it was not this request that made it so. The same request sent again changes nothing.",
     describe: {
       notes: "The notes' ids, from find_notes or create_note.",
       add: "Like 여행 or 여행/제주. Use the ones list_tags gives before making another.",
@@ -495,7 +502,7 @@ const TOOLS: Tool[] = [
     name: "rename_tag",
     activity: "writing_note",
     kind: "mutation",
-    ref: internal.noteTools.rename_tag,
+    ref: internal.noteOrganizing.rename_tag,
     args: renameTagArgs,
     scope: "notes",
     description:
@@ -513,7 +520,7 @@ const TOOLS: Tool[] = [
     name: "trash_notes",
     activity: "writing_note",
     kind: "mutation",
-    ref: internal.noteTools.trash_notes,
+    ref: internal.noteOrganizing.trash_notes,
     args: trashNotesArgs,
     scope: "notes",
     description:

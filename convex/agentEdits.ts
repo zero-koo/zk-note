@@ -5,7 +5,8 @@
 // rises and everything derived from the body follows. The body it replaced
 // is kept for `AGENT_EDIT_RETENTION_MS` in `agentEdits`.
 //
-// A change names the version the agent read. On any other version it is
+// A change names the version it was made on: the one the agent read, or for
+// 태그, which hang on no line, the one there is. On any other version it is
 // refused, except for the very change that ended that version: a request
 // sent again is answered as it was the first time.
 
@@ -51,16 +52,26 @@ async function lastEdit(ctx: Reader, note: Doc<"notes">, { version, retags = [] 
   return await editMaking(ctx, note, edited);
 }
 
-/** A change an agent asks for: the version it read and what it asked, whole. */
+/** What an agent asks for, whole. */
+type Request =
+  | { append: unknown }
+  | { edit: unknown }
+  | { intoTable: unknown }
+  | { addRows: unknown }
+  | { tags: unknown }
+  | { undo: number };
+
+/** A change an agent asks for, and the version it is made on. */
 interface Asked {
   version: number;
-  request:
-    | { append: unknown }
-    | { edit: unknown }
-    | { intoTable: unknown }
-    | { addRows: unknown }
-    | { tags: unknown }
-    | { undo: number };
+  request: Request;
+}
+
+const hashOf = (request: Request) => sha256(JSON.stringify(request));
+
+/** Whether it was this very request that made `version` of a 노트. */
+export async function hasMade(ctx: Reader, note: Doc<"notes">, version: number, request: Request): Promise<boolean> {
+  return (await editMaking(ctx, note, version))?.requestHash === (await hashOf(request));
 }
 
 type Applied = { version: number; alreadyApplied: boolean };
@@ -73,10 +84,8 @@ export async function editAsAgent(
   change: (doc: DocNode) => Promise<DocNode>,
 ): Promise<Applied> {
   const body = await bodyOf(ctx, note._id);
-  const requestHash = await sha256(JSON.stringify(request));
   if (version !== body.version) {
-    const made = await editMaking(ctx, note, version + 1);
-    if (made?.requestHash === requestHash) return { version: made.version, alreadyApplied: true };
+    if (await hasMade(ctx, note, version + 1, request)) return { version: version + 1, alreadyApplied: true };
     throw new Error(
       `The note is at version ${body.version}, not ${version}: it changed after you read it. Nothing was changed. Call read_note again.`,
     );
@@ -97,7 +106,7 @@ export async function editAsAgent(
     runBaseVersion: last?.runBaseVersion ?? version,
     doc: body.doc,
     author: ctx.author,
-    requestHash,
+    requestHash: await hashOf(request),
     ...("undo" in request ? { undoes: request.undo } : {}),
   });
   return { version: saved.version, alreadyApplied: false };
