@@ -66,7 +66,7 @@ test("열린 데일리 노트가 접힌 달에 있으면 그 달에, 펼치면 �
   await expect(marked(page)).toHaveText(["11월 2일 월"]);
   // The month scrolls within itself, to the day on screen.
   await expect(marked(page)).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("navigation", { name: "폴더 트리" })).toBeInViewport();
+  await expect(page.getByRole("navigation", { name: "노트", exact: true })).toBeInViewport();
 
   const lastYears = await ask(page, "mutation", "dailyNotes:open", { date: "2025-12-31" });
   await page.goto(`/notes/${lastYears}`);

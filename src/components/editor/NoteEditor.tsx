@@ -58,8 +58,11 @@ import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
 import { SelectionMenu } from "./SelectionMenu";
 import { UnknownNote, firstUnknown } from "./UnknownBody";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
+import { NoteTags } from "~/lib/editor/note-tags";
+import { TagPicker, createTagPicker } from "../tags/TagPicker";
 import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion";
-import { attachFailure, useAttach } from "./use-attach";
+import { attachFailure } from "./attach-failure";
+import { useAttach } from "./use-attach";
 import { useOpeningCursor } from "./use-opening-cursor";
 import { NEW_IDS, useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
@@ -185,7 +188,7 @@ function LoadedNoteEditor({
   onOpenNote: NoteEditorProps["onOpenNote"];
   below: ReactNode;
 }): ReactElement {
-  const { outbox } = useDrafts();
+  const { outbox, leftFiles } = useDrafts();
   const { deletedAt } = note;
   const isTrashed = deletedAt !== undefined;
   const attach = useAttach(note._id);
@@ -200,6 +203,7 @@ function LoadedNoteEditor({
   const isLocked = waiting === "edits";
   const canCreate = waiting === "none";
   const [hasPressedLocked, setHasPressedLocked] = useState(false);
+  const isOpen = useRef(false);
   const [notAttached, setNotAttached] = useState<string[]>([]);
   const noteExport = useNoteExport();
   const exportLock = useOutboxLock(!canCreate);
@@ -224,20 +228,28 @@ function LoadedNoteEditor({
 
   const [picker] = useState(createLinkPicker);
   const [slash] = useState(createSlashMenu);
+  const [tags] = useState(createTagPicker);
   const [emoji] = useState(createEmojiBridge);
   const [extensions] = useState(() => [
     ...noteExtensions({
       links: { nodeView: ReactNodeViewRenderer(WikiLinkView), picker: picker.render },
       attachments: {
         nodeView: ReactNodeViewRenderer(AttachmentView),
-        upload: async (file) => {
+        upload: (file) => {
           setNotAttached([]);
-          return await attach(file);
+          return attach(file);
         },
-        onUploadError: (file, error) => setNotAttached((others) => [...others, attachFailure(file, error)]),
+        onLeft: (left) => leftFiles.leave(note._id, left),
+        onUploadError: (attaching, error) => {
+          // The editor outlives this screen by a moment. What it says then nobody sees.
+          if (!isOpen.current) return leftFiles.leave(note._id, { attaching, place: { index: 0, isEmptyLine: false } });
+          setNotAttached((others) => [...others, attachFailure(attaching.file, error)]);
+          attaching.end("told");
+        },
       },
     }),
     SlashMenuExtension.configure({ render: slash.render }),
+    NoteTags.configure({ picker: tags.picker }),
     EmojiSuggestion.configure({ render: emoji.render }),
     TaskFold,
     TaskStatus,
@@ -262,7 +274,8 @@ function LoadedNoteEditor({
       attributes: { class: "note-body", "aria-label": "노트 본문" },
       // Asked before the menus' own key handlers, so an open menu is left its arrows here.
       handleKeyDown: (view, event) => {
-        const menuOpen = picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length) || emoji.takesKeys();
+        const menuOpen =
+          picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length) || tags.isOpen() || emoji.takesKeys();
         const title = titleRef.current;
         if (!title || menuOpen || !isPlainKey(event, "ArrowUp") || !isOnFirstLine(view)) return false;
         title.focus();
@@ -378,6 +391,22 @@ function LoadedNoteEditor({
     arrival,
   });
 
+  useEffect(() => {
+    isOpen.current = true;
+    return () => void (isOpen.current = false);
+  }, []);
+  // A 노트 in the 휴지통 takes no file.
+  useEffect(() => (isTrashed ? undefined : leftFiles.attend(note._id)), [leftFiles, isTrashed, note._id]);
+  useEffect(() => {
+    if (!editor || isLocked) return;
+    const take = () => {
+      const left = editor.isDestroyed ? [] : leftFiles.take(note._id);
+      if (left.length > 0) editor.commands.takeLeftFiles(left);
+    };
+    take();
+    return leftFiles.subscribe(take);
+  }, [editor, leftFiles, isLocked, note._id]);
+
   const links = useNoteLinks(refs, onOpenNote);
 
   // A renamed target renames the link in the editor (ADR-0011). That alone
@@ -485,6 +514,7 @@ function LoadedNoteEditor({
         </NoteLinksContext.Provider>
         <LinkPicker bridge={picker} />
         <SlashMenu bridge={slash} />
+        <TagPicker bridge={tags} noteId={note._id} />
         <EmojiList source={emoji} />
         <CheckboxStatusMenu editor={editor} shows={{ noteId: note._id }} />
         <SelectionMenu editor={editor} />

@@ -9,7 +9,7 @@ import { expectNoFaults } from "./layout";
 import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
 import { localStack, setVariables } from "./local-stack";
 import { NOTE_MENUS, ask, body, openNewNote, untilWritable, withTask, write } from "./notes";
-import { logOut, signIn } from "./sign-in";
+import { chooseLogout, logOut, loginButton, signIn } from "./sign-in";
 
 async function issueChatToken(page: Page): Promise<string> {
   await page.goto("/settings");
@@ -327,6 +327,36 @@ test("쓰다 만 말은 새로 고치거나 닫았다 열어도 대화마다 남
   expect(await again.evaluate(() => JSON.stringify(localStorage))).not.toContain("다른 말");
 });
 
+test("연결 없이 로그아웃하다 꺼져도 다시 켜면 열어 둔 대화와 쓰다 만 말이 기기에 남지 않는다", async ({
+  context,
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await chatButton(page).click();
+  await say(page, "배포해 줘");
+  await expect.poll(() => chatId(page)).toBeTruthy();
+  await chatInput(page).fill("쓰다 만 말");
+  const place = (page: Page) =>
+    page.evaluate(() => ["zk-note.shell.chat", "zk-note.chat.at"].map((key) => localStorage.getItem(key)));
+  const allKept = (page: Page) => page.evaluate(() => JSON.stringify(localStorage));
+
+  await network.cutBackend();
+  await chooseLogout(page);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("zk-note.signing-out"))).toBe("1");
+  expect(await place(page)).toEqual(["open", expect.any(String)]);
+  expect(await allKept(page)).toContain("쓰다 만 말");
+  await page.close();
+
+  const again = await context.newPage();
+  await again.goto("/");
+  await expect(loginButton(again)).toBeVisible();
+  expect(await place(again)).toEqual([null, null]);
+  expect(await allKept(again)).not.toContain("쓰다 만 말");
+});
+
 test("대화를 열고 닫아도 노트에 쓰던 글과 커서가 그대로다", async ({ page, user }) => {
   await signIn(page, user);
   await allowChat(page);
@@ -531,3 +561,61 @@ for (const [name, open] of NOTE_MENUS) {
     await expect(body(page)).toHaveText("장보기");
   });
 }
+
+test("노트 고르기 창을 연 채 ⌘J 를 누르면 창이 닫히고 대화 칸에 써진다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await openNewNote(page);
+  await write(page, "[[회의");
+  const list = page.getByRole("listbox", { name: "링크할 노트" });
+  await expect(list).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(list).toHaveCount(0);
+  await expect(chatInput(page)).toBeFocused();
+  await page.keyboard.type("봇에게");
+  await expect(chatInput(page)).toHaveValue("봇에게");
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.keyboard.type("록");
+  await expect(body(page)).toHaveText("[[회의록");
+});
+
+test("메뉴를 연 채 ⌘J 로 연 대화를 닫으면 메뉴를 열기 전에 있던 곳으로 돌아간다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await openNewNote(page);
+  await write(page, "[ ] 장보기");
+  await expect(withTask(body(page))).toHaveCount(1);
+  const more = page.getByRole("button", { name: "노트 메뉴" });
+  const throughChat = async () => {
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+j");
+    await expect(chatInput(page)).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+j");
+    await expect(chat(page)).toHaveCount(0);
+  };
+
+  await more.click();
+  await throughChat();
+  await expect(body(page)).toBeFocused();
+  await page.keyboard.type(" 목록");
+  await expect(body(page)).toHaveText("장보기 목록");
+
+  const title = page.getByLabel("노트 제목");
+  await title.click();
+  await body(page).getByRole("checkbox").click({ button: "right" });
+  await throughChat();
+  await expect(title).toBeFocused();
+
+  // Reached with the keyboard, the button is where the 사용자 was.
+  await page.keyboard.press("Tab");
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
+  await throughChat();
+  await expect(more).toBeFocused();
+
+  await chatButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(chatInput(page)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(chatButton(page)).toBeFocused();
+});

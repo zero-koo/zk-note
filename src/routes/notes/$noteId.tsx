@@ -1,8 +1,8 @@
 /**
  * The 노트 screen: `/notes/$noteId` opens one 노트 by its Convex id.
  *
- * This is the entry point anything that opens a 노트 navigates to — the
- * folder tree included:
+ * This is the entry point anything that opens a 노트 navigates to, the
+ * sidebar included:
  *
  *   navigate({ to: "/notes/$noteId", params: { noteId } })
  */

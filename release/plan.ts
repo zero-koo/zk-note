@@ -10,22 +10,19 @@ import { git, versionOf } from "./version.ts";
 
 export interface CiRun {
   headSha: string;
-  status: string;
   conclusion: string;
 }
 
 export type Pick = { build: string } | { nothing: string };
 
-/** `commits` of main, the newest first. */
+/**
+ * `commits` of main, the newest first. A newer one still in CI is not waited for: while merges keep coming there always
+ * is one, and no app would ever go out.
+ */
 export function pickCommit(commits: string[], runs: CiRun[]): Pick {
-  for (const commit of commits) {
-    const run = runs.find(({ headSha }) => headSha === commit);
-    // One pushed together with a later one has none.
-    if (run === undefined) continue;
-    if (run.status !== "completed") return { nothing: `${commit} 의 CI 가 아직 돌고 있다. 끝나면 다시 고른다.` };
-    if (run.conclusion === "success") return { build: commit };
-  }
-  return { nothing: "CI 를 통과한 커밋이 없다." };
+  const passed = new Set(runs.filter(({ conclusion }) => conclusion === "success").map(({ headSha }) => headSha));
+  const build = commits.find((commit) => passed.has(commit));
+  return build === undefined ? { nothing: "CI 를 통과한 커밋이 없다." } : { build };
 }
 
 /** What the app is not made of. Anything else that changed, a new directory too, is worth a version. */
@@ -59,9 +56,7 @@ export function isAfter(a: string, b: string): boolean {
 
 function plan(): { sha: string; version: string } | { nothing: string } {
   const list = ["run", "list", "--workflow", "ci.yml", "--branch", "main", "--event", "push", "--limit", "50"];
-  const runs = JSON.parse(
-    execFileSync("gh", [...list, "--json", "headSha,status,conclusion"], { encoding: "utf8" }),
-  ) as CiRun[];
+  const runs = JSON.parse(execFileSync("gh", [...list, "--json", "headSha,conclusion"], { encoding: "utf8" })) as CiRun[];
   const pick = pickCommit(git(["rev-list", "--first-parent", "--max-count=50", "origin/main"]).split("\n"), runs);
   if ("nothing" in pick) return pick;
 

@@ -7,6 +7,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useIsMobile } from "~/components/layout/use-mobile";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
 import { Sidebar } from "~/components/sidebar/Sidebar";
+import { SidebarTags } from "~/components/tags/SidebarTags";
 
 export const Route = createFileRoute("/notes/")({
   component: NotesIndexPage,
@@ -16,7 +17,12 @@ function NotesIndexPage(): ReactElement {
   const isMobile = useIsMobile();
   return (
     <main className="mx-auto max-w-[720px] p-8 text-[14px] leading-normal mobile:px-[4px] mobile:pt-[4px] mobile:pb-[24px]">
-      {isMobile && <DailyNotes />}
+      {isMobile && (
+        <>
+          <DailyNotes />
+          <SidebarTags />
+        </>
+      )}
       <Sidebar />
     </main>
   );
