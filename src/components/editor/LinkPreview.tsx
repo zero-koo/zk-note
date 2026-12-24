@@ -12,7 +12,6 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { parseDoc } from "../../../convex/noteDoc";
 import { isClosed } from "../../../convex/taskStatus";
-import { useConnection } from "~/lib/connection";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { watchLinks, type AskedBy, type LinkPress } from "~/lib/editor/link-press";
 import { previewDoc } from "~/lib/editor/preview";
@@ -43,7 +42,6 @@ interface Shown {
 
 /** Within `NoteLinksContext`, whose links it is about. */
 export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement | null {
-  const links = useContext(NoteLinksContext);
   const [shown, setShown] = useState<Shown | null>(null);
   const press = useRef<LinkPress>(null);
   const openButton = useRef<HTMLButtonElement>(null);
@@ -53,10 +51,20 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
     press.current = watchLinks(editor, (link, by) => {
       const noteId = link?.dataset.preview as Id<"notes"> | undefined;
       const isGone = link?.dataset.linkState === "broken";
-      setShown(link && noteId ? { noteId, name: link.textContent ?? "", isGone, link, by } : null);
+      const next = link && noteId ? { noteId, name: link.textContent ?? "", isGone, link, by } : null;
+      // The mouse passing by leaves alone what was opened by hand, which has the focus.
+      setShown((shown) => (by === "mouse" && shown && shown.by !== "mouse" ? shown : next));
     });
     return () => press.current?.stop();
   }, [editor]);
+
+  // A body saved elsewhere may take the link away.
+  useEffect(() => {
+    if (!editor || !shown) return;
+    const look = () => !shown.link.isConnected && setShown(null);
+    editor.on("update", look);
+    return () => void editor.off("update", look);
+  }, [editor, shown]);
 
   if (!shown) return null;
   const { noteId, name, isGone, link, by } = shown;
@@ -64,10 +72,15 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
     setShown(null);
     if (by === "key") editor?.view.focus();
   };
+  /** As pressing the link does, which may give it an id too. */
+  const open = () => {
+    close();
+    link.click();
+  };
   const content = (
     <Preview key={noteId} noteId={noteId} name={name} isGone={isGone}>
       {by !== "mouse" && !isGone && (
-        <button ref={openButton} type="button" onClick={() => links.open(noteId)} className={`${BUTTON} w-full`}>
+        <button ref={openButton} type="button" onClick={open} className={`${BUTTON} w-full`}>
           노트 열기
         </button>
       )}
@@ -84,7 +97,8 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
     );
   }
   return (
-    <Popover open onOpenChange={(open) => !open && close()}>
+    // Opened anew by ⌥↵ over the mouse's, for the focus to go in.
+    <Popover key={by} open onOpenChange={(open) => !open && close()}>
       <PopoverContent
         anchor={link}
         align="start"
@@ -140,10 +154,9 @@ function Live({ noteId }: { noteId: Id<"notes"> }): ReactElement {
   const body = useQuery(api.notes.getBody, { noteId });
   const tasks = useQuery(api.tasks.forNote, { noteId });
   const unsent = useOutbox((outbox) => outbox.body(noteId)?.doc);
-  const { isOffline } = useConnection();
   const stored = unsent ?? body?.doc;
 
-  if (!note || stored === undefined || (tasks === undefined && !isOffline)) {
+  if (!note || stored === undefined || !tasks) {
     return (
       <Loading className="mt-[6px] text-[13px]">
         <div className="mt-[10px] flex h-[96px] flex-col gap-[16px]">
@@ -157,13 +170,12 @@ function Live({ noteId }: { noteId: Id<"notes"> }): ReactElement {
   return (
     <>
       <NoteMeta note={note} />
-      <FirstLines stored={stored} tasks={tasks ?? NO_TASKS} />
+      <FirstLines stored={stored} tasks={tasks} />
     </>
   );
 }
 
 type NoteTask = NonNullable<ReturnType<typeof useQuery<typeof api.tasks.forNote>>>[number];
-const NO_TASKS: NoteTask[] = [];
 const noop = () => {};
 
 function FirstLines({ stored, tasks }: { stored: string; tasks: NoteTask[] }): ReactElement {

@@ -37,6 +37,13 @@ describe("previewDoc", () => {
     expect(shown(doc({ type: "taskList", content: [task("gone")] }))).toEqual([]);
   });
 
+  it("leaves out 첨부 in a table's cells too, which stay", () => {
+    const image: DocNode = { type: "paragraph", content: [{ type: "image", attrs: { src: "x" } }] };
+    const cells = [image, { type: "attachment", attrs: { attachmentId: "a" } }, line("칸")];
+    const row: DocNode = { type: "tableRow", content: cells.map((cell) => ({ type: "tableCell", content: [cell] })) };
+    expect(shown(doc({ type: "table", content: [row] }))).toEqual(["", "", "칸"]);
+  });
+
   it("keeps the rows of a table whole", () => {
     const row: DocNode = { type: "tableRow", content: [1, 2, 3].map(() => ({ type: "tableCell", content: [line("칸")] })) };
     expect(shown(doc({ type: "table", content: Array.from({ length: 20 }, () => row) }))).toHaveLength(8 * 3);

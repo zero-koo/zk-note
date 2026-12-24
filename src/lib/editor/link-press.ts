@@ -90,8 +90,8 @@ export function watchLinks(editor: Editor, show: (link: HTMLElement | null, by: 
     if (held) openHeld(link);
   });
   on("click", (event) => {
-    // Of the press that opened it.
-    if (!hasOpened) return;
+    // Of the press that opened it, which may bring none (iOS). One made by the app is another.
+    if (!hasOpened || !event.isTrusted) return;
     hasOpened = false;
     event.preventDefault();
     event.stopPropagation();

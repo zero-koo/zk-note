@@ -108,6 +108,13 @@ test("커서가 링크 옆에 있으면 ⌥↵ 로 열고, Esc 로 쓰던 자리
   await expect(preview(page)).toContainText("바다를");
   await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
 
+  // The mouse passing over another link leaves it as it is.
+  await wikiLink(page, "없앤 노트").dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
+  await page.waitForTimeout(600);
+  await body(page).locator("p").last().dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
+  await page.waitForTimeout(400);
+  await expect(preview(page)).toContainText("바다를");
+
   await page.keyboard.press("Escape");
   await expect(preview(page)).toHaveCount(0);
   await page.keyboard.type("에서");
@@ -115,10 +122,45 @@ test("커서가 링크 옆에 있으면 ⌥↵ 로 열고, Esc 로 쓰던 자리
 
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
+  await wikiLink(page, "여행 계획").hover();
+  await expect(preview(page)).toBeVisible();
   await page.keyboard.press("Alt+Enter");
   await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
+});
+
+test("직접 쓴 이름의 링크도 미리 보고, 거기서 열면 이어지며, 자기 자신의 링크에서 열면 닫힌다", async ({
+  page,
+  network: _,
+  user,
+}) => {
+  await openLinks(page, user);
+  const from = noteId(page);
+  await page.getByLabel("노트 제목").fill("쓰던 노트");
+  await body(page)
+    .locator("p")
+    .first()
+    .click({ position: { x: 2, y: 8 } });
+  await page.keyboard.type("[[여행 계획]]");
+  const typed = wikiLink(page, "여행 계획").first();
+  await expect(typed).toHaveAttribute("data-link-state", "matched");
+  await page.keyboard.press("Alt+Enter");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
+  await page.goBack();
+  await expect(typed).toHaveAttribute("data-link-state", "linked");
+
+  await saveElsewhere(page, from, { type: "doc", content: [line(link("쓰던 노트", from))] });
+  await expect(wikiLink(page, "쓰던 노트")).toBeVisible();
+  await body(page)
+    .locator("p")
+    .first()
+    .click({ position: { x: 100, y: 8 } });
+  await page.keyboard.press("Alt+Enter");
+  await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(preview(page)).toHaveCount(0);
 });
 
 test("링크에 올릴 때만 묻고, 한 번 본 것은 연결 없이도 바로 보인다", async ({ page, network, user }) => {
