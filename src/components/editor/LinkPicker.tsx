@@ -8,6 +8,7 @@
 import { useDrafts } from "../drafts/DraftsProvider";
 import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactElement } from "react";
+import { exitSuggestion } from "@tiptap/suggestion";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { LINK_PICKER_LIMIT } from "../../../convex/limits";
@@ -18,6 +19,7 @@ import { useQuery, useSearchQuery, useUncachedQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { Spinner } from "../layout/loading";
 import { Popover, PopoverContent } from "../ui/popover";
+import { useBackCloses } from "../ui/use-back-closes";
 import { createSuggestionBridge } from "./suggestion-bridge";
 
 interface PickerSession {
@@ -25,6 +27,8 @@ interface PickerSession {
   /** Where the typed text is, wherever its line has moved to. Null while it is not drawn. */
   rect: () => DOMRect | null;
   choose: (note: LinkCandidate) => void;
+  /** Puts the list away and leaves what is typed. */
+  close: () => void;
   /** A 태스크's title keeps only the link's text (ADR-0012), which would leave a new 노트 with nothing pointing at it. */
   canMakeNote: boolean;
 }
@@ -34,6 +38,7 @@ export const createLinkPicker = () =>
     query: props.query,
     rect: () => props.clientRect?.() ?? null,
     choose: (note) => props.command(note),
+    close: () => exitSuggestion(props.editor.view),
     canMakeNote: !isTaskTitle(props.editor.state.doc.resolve(props.range.from)),
   }));
 
@@ -131,6 +136,8 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
   }, [bridge]);
 
   const rect = session?.rect();
+  // Not by the Popover's `onOpenChange`: that also comes of a touch on the 노트, which may only scroll it.
+  useBackCloses(Boolean(session && rect), () => session?.close());
   if (!session || !rect) return null;
 
   const option = (choice: Choice, index: number) => ({

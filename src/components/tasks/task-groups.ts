@@ -311,6 +311,34 @@ export function relationsOf(tasks: readonly Pick<Doc<"tasks">, "_id" | "status" 
   return { blocked, progress };
 }
 
+/**
+ * `given`, the rows of a 프로젝트, with 막힘 told from the 선행 작업 as they are shown,
+ * which may have changes the server has yet to count. One in no row is looked
+ * for in `list`, all of `tasks.list`: not there, it is not open. Where `list`
+ * cannot say, what the server counted holds.
+ *
+ * @param isKept  `given` are what this device kept, and `list`, which is always held, knows more of what waits on what.
+ */
+export function withBlocked<R extends { task: Doc<"tasks">; blocked: boolean }>(
+  given: readonly R[],
+  list: readonly Doc<"tasks">[] | undefined,
+  isKept: boolean,
+): R[] {
+  const listed = new Map(list?.map((task) => [task._id, task]));
+  const rows = given.map((row) => {
+    const latest = isKept ? listed.get(row.task._id) : undefined;
+    return latest ? { ...row, task: { ...row.task, blockedBy: latest.blockedBy } } : row;
+  });
+  const known = new Map([...listed, ...rows.map(({ task }) => [task._id, task] as const)]);
+  const { blocked } = relationsOf([...known.values()]);
+  const hasAllOpen = list !== undefined && !cutShort(list).open;
+  return rows.map((row) => {
+    const { _id, status, blockedBy = [] } = row.task;
+    const isUnsure = !hasAllOpen && !isClosed(status) && blockedBy.some((id) => !known.has(id));
+    return { ...row, blocked: blocked.has(_id) || (isUnsure && row.blocked) };
+  });
+}
+
 /** What a 태스크 made from the 태스크 탭 is created with. It has no 노트 (ADR-0017). */
 export interface NewTask {
   status: Status;
