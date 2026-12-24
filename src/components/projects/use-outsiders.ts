@@ -4,20 +4,32 @@
  * and the ones closed last, and the sidebar holds it anyway, so it is there
  * offline too. Only what it lacks is asked for.
  */
-import { useRef } from "react";
-import { api } from "../../../../convex/_generated/api";
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import { useMemo, useRef } from "react";
+import { api } from "../../../convex/_generated/api";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { useConnection } from "~/lib/connection";
-import { useQuery } from "~/lib/query-cache";
-import type { FindOutsider } from "./task-graph";
+import { useQuery, useQueryResult } from "~/lib/query-cache";
+import { cutShort } from "../tasks/task-groups";
+import type { FindOutsider } from "./graph/task-graph";
 
-export function useOutsiders(rows: readonly { task: Doc<"tasks"> }[]): { find: FindOutsider; isWaiting: boolean } {
+export interface Outsiders {
+  find: FindOutsider;
+  /** One `find` knows nothing of is not open. */
+  hasAllOpen: boolean;
+  isWaiting: boolean;
+}
+
+export function useOutsiders(rows: readonly { task: Doc<"tasks"> }[]): Outsiders {
   const { isOffline } = useConnection();
   const here = new Set(rows.map(({ task }) => task._id));
   const wanted = new Set(rows.flatMap(({ task }) => (task.blockedBy ?? []).filter((id) => !here.has(id))));
-  const list = useQuery(api.tasks.list, {});
-  const listed = new Map(list?.map((task) => [task._id, task]));
-  const missing = list === undefined ? [] : [...wanted].filter((id) => !listed.has(id)).sort();
+  const { value: list, served } = useQueryResult(api.tasks.list, {});
+  const listed = useMemo(() => new Map(list?.map((task) => [task._id, task])), [list]);
+  const servedIds = useMemo(() => new Set(served?.map(({ _id }) => _id)), [served]);
+  // One closed here since still counts: the server stopped at it.
+  const hasAllOpen = useMemo(() => served !== undefined && !cutShort(served).open, [served]);
+  const isMissing = (id: Id<"tasks">) => !listed.has(id) && !servedIds.has(id);
+  const missing = list === undefined ? [] : [...wanted].filter(isMissing).sort();
   const looked = useQuery(api.tasks.lookup, missing.length > 0 ? { taskIds: missing } : "skip");
   // Asking for others leaves no answer for a while. Until it comes, what was said before holds.
   const answered = useRef(new Map<string, NonNullable<typeof looked>[number]["task"]>());
@@ -25,14 +37,22 @@ export function useOutsiders(rows: readonly { task: Doc<"tasks"> }[]): { find: F
   const isWaiting = !isOffline && wanted.size > 0 && (list === undefined || (missing.length > 0 && looked === undefined));
   const hasWaited = useRef(false);
   if (!isWaiting) hasWaited.current = true;
-  return {
-    find: (id: Id<"tasks">) => {
+  // `answered` changes with `looked`.
+  const find = useMemo<FindOutsider>(
+    () => (id) => {
       const task = listed.get(id);
       if (task) return { title: task.title, status: task.status, task };
+      // It went to the 휴지통 here, before the server knows.
+      if (servedIds.has(id)) return "gone";
       const old = answered.current.get(id);
       if (old === undefined) return undefined;
       return old === null || old.deleted ? "gone" : { title: old.title, status: old.status, task: null };
     },
+    [listed, servedIds, looked],
+  );
+  return {
+    find,
+    hasAllOpen,
     /** Only before the first 그래프: one that is shown stays while more is asked for. */
     isWaiting: isWaiting && !hasWaited.current,
   };

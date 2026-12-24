@@ -1,12 +1,13 @@
 import { renderHook } from "@testing-library/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { beforeEach, expect, it, vi } from "vitest";
-import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import { OPEN_TASK_LIMIT } from "../../../../convex/limits";
 import { useConnection } from "~/lib/connection";
-import { useQuery } from "~/lib/query-cache";
+import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { useOutsiders } from "../use-outsiders";
 
-vi.mock("~/lib/query-cache", () => ({ useQuery: vi.fn() }));
+vi.mock("~/lib/query-cache", () => ({ useQuery: vi.fn(), useQueryResult: vi.fn() }));
 vi.mock("~/lib/connection", () => ({ useConnection: vi.fn() }));
 
 const id = (name: string) => name as Id<"tasks">;
@@ -17,18 +18,25 @@ const rows = [
 const LIST = [{ _id: "open", title: "다른 프로젝트의 일", status: "todo" }];
 
 let answers: Record<string, unknown>;
+/** `tasks.list` without the unsent edits, where there are any. */
+let served: unknown;
 const asked: unknown[] = [];
 const setOffline = (isOffline: boolean) =>
   vi.mocked(useConnection).mockReturnValue({ isOffline } as ReturnType<typeof useConnection>);
 
 beforeEach(() => {
   asked.length = 0;
+  served = undefined;
   setOffline(false);
   vi.mocked(useQuery).mockImplementation(((query: FunctionReference<"query">, args: unknown) => {
     if (args === "skip") return undefined;
     asked.push(args);
     return answers[getFunctionName(query)];
   }) as typeof useQuery);
+  vi.mocked(useQueryResult).mockImplementation(((query: FunctionReference<"query">) => {
+    const value = answers[getFunctionName(query)];
+    return { value, served: served ?? value };
+  }) as typeof useQueryResult);
 });
 
 it("finds an open one in the list, and asks only for those it lacks", () => {
@@ -56,4 +64,21 @@ it("waits for what is on its way, but not while the server is out of reach", () 
   const { find, isWaiting } = renderHook(() => useOutsiders(rows)).result.current;
   expect(isWaiting).toBe(false);
   expect(find(id("old"))).toBeUndefined();
+});
+
+it("knows one the server listed and the screen does not to be in the 휴지통 by now, and does not ask for it", () => {
+  served = LIST;
+  answers = { "tasks:list": [], "tasks:lookup": [] };
+  const { find } = renderHook(() => useOutsiders(rows)).result.current;
+  expect(find(id("open"))).toBe("gone");
+  expect(asked).toContainEqual({ taskIds: ["old", "purged", "trashed"] });
+});
+
+it("goes by what the server listed to tell whether it stopped short", () => {
+  const list = Array.from({ length: OPEN_TASK_LIMIT }, (_, n) => ({ _id: `t${n}`, status: "todo" }));
+  served = list;
+  answers = { "tasks:list": [{ ...list[0], status: "done" }, ...list.slice(1)] };
+  expect(renderHook(() => useOutsiders(rows)).result.current.hasAllOpen).toBe(false);
+  served = list.slice(1);
+  expect(renderHook(() => useOutsiders(rows)).result.current.hasAllOpen).toBe(true);
 });

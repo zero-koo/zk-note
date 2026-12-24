@@ -36,7 +36,7 @@ import { useProjectOf } from "../use-project-of";
 import { layoutGraph, type GraphLayout, type Point } from "./layout";
 import { GRAPH_ROOM, NODE_HEIGHT, NODE_WIDTH, ProjectGraphShape } from "./shape";
 import { lineOf, neighborsOf, taskGraph, type GraphEdge, type GraphNode, type Neighbors } from "./task-graph";
-import { useOutsiders } from "./use-outsiders";
+import { useOutsiders } from "../use-outsiders";
 import { useViewport } from "./use-viewport";
 
 type TaskId = Id<"tasks">;

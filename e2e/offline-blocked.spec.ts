@@ -191,7 +191,7 @@ for (const isReopened of [false, true]) {
     network,
   }) => {
     await signIn(page, user);
-    const { moving, shopping, brush, wall } = await makeWaiting(page, "done", () => fill(page, 200, "done"));
+    const { shopping, brush, wall } = await makeWaiting(page, "done", () => fill(page, 200, "done"));
     await ask(page, "mutation", "tasks:addBlocker", { taskId: wall, blockerId: brush });
     await page.goto(`/projects/${shopping}`);
     await untilKept(page, "projects:get", "붓");
@@ -229,7 +229,10 @@ test("연결 없이 되살린 태스크를 선행 작업으로 더하면 목록�
 
   await network.cutBackend();
   await go(page, "태스크");
-  await page.getByRole("link", { name: /휴지통/ }).last().click();
+  await page
+    .getByRole("link", { name: /휴지통/ })
+    .last()
+    .click();
   await page.getByRole("button", { name: "붓 복원" }).click();
   await go(page, "태스크");
   await page.getByRole("link", { name: "벽 칠하기 열기" }).click();

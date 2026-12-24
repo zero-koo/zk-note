@@ -333,14 +333,14 @@ describe("what the device keeps", () => {
       </ConvexProvider>
     );
     const view = render(app(false));
-    expect(seen.at(-1)).toEqual({ value: "옛 글", isFromDevice: true, isAwaited: false });
+    expect(seen.at(-1)).toMatchObject({ value: "옛 글", isFromDevice: true, isAwaited: false });
     // Nothing is asked for before the session is confirmed.
     expect(asked).toEqual([]);
     expect(vi.mocked(useConvexQuery).mock.lastCall?.[1]).toBe("skip");
 
     vi.mocked(useConvexQuery).mockReturnValue(null);
     view.rerender(app(true));
-    expect(seen.at(-1)).toEqual({ value: null, isFromDevice: false, isAwaited: false });
+    expect(seen.at(-1)).toMatchObject({ value: null, isFromDevice: false, isAwaited: false });
     expect(asked).toEqual([{ noteId: "a" }]);
   });
 });
@@ -366,23 +366,23 @@ describe("a query about what the server has not made yet", () => {
     vi.mocked(useConvexQuery).mockReturnValue(undefined);
     const view = render(app(LOCAL, new Map()));
     expect(asked()).toBe("skip");
-    expect(seen.at(-1)).toEqual({ value: { _id: LOCAL }, isFromDevice: false, isAwaited: false });
+    expect(seen.at(-1)).toMatchObject({ value: { _id: LOCAL }, isFromDevice: false, isAwaited: false });
 
     const names = new Map([[LOCAL, "n1"]]);
     for (const noteId of [LOCAL, "n1"]) {
       view.rerender(app(noteId, names));
       expect(asked()).toEqual({ noteId: "n1" });
-      expect(seen.at(-1)).toEqual({ value: { _id: "n1" }, isFromDevice: false, isAwaited: true });
+      expect(seen.at(-1)).toMatchObject({ value: { _id: "n1" }, isFromDevice: false, isAwaited: true });
     }
 
     vi.mocked(useConvexQuery).mockReturnValue("서버의 답");
     view.rerender(app("n1", names));
-    expect(seen.at(-1)).toEqual({ value: "서버의 답", isFromDevice: false, isAwaited: false });
+    expect(seen.at(-1)).toMatchObject({ value: "서버의 답", isFromDevice: false, isAwaited: false });
 
     // Another 노트 is not shown as this one.
     vi.mocked(useConvexQuery).mockReturnValue(undefined);
     view.rerender(app("n2", names));
-    expect(seen.at(-1)).toEqual({ value: undefined, isFromDevice: false, isAwaited: false });
+    expect(seen.at(-1)).toMatchObject({ value: undefined, isFromDevice: false, isAwaited: false });
   });
 
   it("asks for the others in a list", () => {

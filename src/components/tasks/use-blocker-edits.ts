@@ -10,25 +10,35 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 
 type TaskId = Id<"tasks">;
+type Edit = { taskId: TaskId; blockerId: TaskId };
 
 export function useBlockerEdits() {
+  const add = useMutation(api.tasks.addBlocker);
+  const remove = useMutation(api.tasks.removeBlocker);
+  // Convex shows an edit again on each answer that comes before its own: the time is that of the edit.
   return {
-    addBlocker: useMutation(api.tasks.addBlocker).withOptimisticUpdate(showAdded),
-    removeBlocker: useMutation(api.tasks.removeBlocker).withOptimisticUpdate(showRemoved),
+    addBlocker: (edit: Edit) => {
+      const at = Date.now();
+      return add.withOptimisticUpdate((store) => showAdded(store, edit, at))(edit);
+    },
+    removeBlocker: (edit: Edit) => {
+      const at = Date.now();
+      return remove.withOptimisticUpdate((store) => showRemoved(store, edit, at))(edit);
+    },
   };
 }
 
-function showAdded(store: OptimisticLocalStore, { taskId, blockerId }: { taskId: TaskId; blockerId: TaskId }): void {
+function showAdded(store: OptimisticLocalStore, { taskId, blockerId }: Edit, at: number): void {
   const blocker = store.getQuery(api.tasks.list, {})?.find(({ _id }) => _id === blockerId);
   const added = blocker && summaryOf(blocker);
-  show(store, taskId, {
+  show(store, taskId, at, {
     blockedBy: (ids) => [...ids.filter((id) => id !== blockerId), blockerId],
     blockers: (shown) => (added ? [...shown.filter(({ _id }) => _id !== blockerId), added] : shown),
   });
 }
 
-function showRemoved(store: OptimisticLocalStore, { taskId, blockerId }: { taskId: TaskId; blockerId: TaskId }): void {
-  show(store, taskId, {
+function showRemoved(store: OptimisticLocalStore, { taskId, blockerId }: Edit, at: number): void {
+  show(store, taskId, at, {
     blockedBy: (ids) => ids.filter((id) => id !== blockerId),
     blockers: (shown) => shown.filter(({ _id }) => _id !== blockerId),
   });
@@ -38,14 +48,17 @@ const summaryOf = ({ _id, title, number, status }: Doc<"tasks">) => ({ _id, titl
 
 type Blockers = NonNullable<FunctionReturnType<typeof api.tasks.get>>["blockers"];
 
-/** Changes the 선행 작업 of `taskId` in every answer that has them. `blockers` are what its own page says of them. */
+/** Changes the 선행 작업 of `taskId`, at `at`, in every answer that has them. `blockers` are what its own page says of them. */
 function show(
   store: OptimisticLocalStore,
   taskId: TaskId,
+  at: number,
   change: { blockedBy: (ids: TaskId[]) => TaskId[]; blockers: (shown: Blockers) => Blockers },
 ): void {
   const changed = <T extends Doc<"tasks">>(task: T): T =>
-    task._id === taskId ? { ...task, blockedBy: change.blockedBy(task.blockedBy ?? []) } : task;
+    task._id === taskId
+      ? { ...task, blockedBy: change.blockedBy(task.blockedBy ?? []), updatedAt: Math.max(at, task.updatedAt) }
+      : task;
   for (const { args, value } of store.getAllQueries(api.tasks.list)) {
     if (value) store.setQuery(api.tasks.list, args, value.map(changed));
   }
