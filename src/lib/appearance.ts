@@ -144,7 +144,7 @@ export const APPLY_APPEARANCE = `(() => {
   if (families.length === 0) return;
   root.dataset.fontPending = "";
   const show = () => delete root.dataset.fontPending;
-  Promise.all(families.map((family) => document.fonts.load('1em "' + family + '"', "가"))).then(show, show);
+  Promise.allSettled(families.map((family) => document.fonts.load('1em "' + family + '"', "가"))).then(show);
   setTimeout(show, ${FONT_WAIT_MS});
 })()`;
 
@@ -251,7 +251,8 @@ export async function keepChosenFonts(): Promise<void> {
 }
 
 const filesOf = (fonts: FontId[]) => fonts.flatMap((id) => FONTS[id].needs?.files ?? []);
-const filesInUse = () => filesOf(Object.values(appearance().fonts));
+/** By what is stored: another tab may have chosen since this one looked. */
+const filesInUse = () => filesOf([stored(FONT.text), stored(FONT.code)]);
 
 /** What those on their way have here so far. */
 function filesArriving(): string[] {

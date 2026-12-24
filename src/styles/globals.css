@@ -251,8 +251,8 @@
     }
     .note-body,
     .note-body li > div > ul[data-type="taskList"] {
-      /* More where lines are too low to stand 44px apart, 2px of it between them. */
-      --line-pad: max(10px, (42px - 1em * var(--line)) / 2);
+      /* What 좁게 takes from a line goes here, for the lines to stand as far apart. */
+      --line-pad: calc(10px + max(0em, (1.7 - var(--line)) * 0.5em));
     }
     .note-body li > label {
       position: relative;
@@ -493,7 +493,7 @@
   }
   @media (pointer: coarse) {
     .note-body li[data-check] {
-      padding: max(10px, (43px - 1em * var(--line)) / 2) 0;
+      padding: calc(10px + max(0em, (1.7 - var(--line)) * 0.5em)) 0;
     }
     /* Room for the 44px a finger presses, which begins at the text. */
     .note-body :is(ul, ol):has(> li[data-check]) {

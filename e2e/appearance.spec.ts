@@ -36,14 +36,17 @@ const keptFonts = (page: Page) =>
     }
     return files.sort();
   });
-/** The font the browser draws `selector` with, by the name in its file. */
+/** The font the browser draws `selector` with, by the name in its file. None if the editor draws it anew meanwhile: ask with `poll`. */
 const drawnWith = async (page: Page, selector: string) => {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("DOM.enable");
   await cdp.send("CSS.enable");
   const { root } = await cdp.send("DOM.getDocument");
   const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector });
-  const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
+  const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId }).catch((error: Error) => {
+    if (error.message.includes("Could not find node")) return { fonts: [] };
+    throw error;
+  });
   await cdp.detach();
   return fonts.map(({ familyName }) => familyName);
 };
@@ -58,6 +61,7 @@ test("고른 글꼴이 앱 전체에 바로 입혀지고, 코드블록은 그대
   await page.keyboard.press("Enter");
   await page.keyboard.type("const code = 1;");
   await expect(body(page).locator("pre")).toContainText("const code");
+  await expect(page.getByRole("status").and(page.getByText("저장됨", { exact: true }))).toBeVisible();
   const note = page.url();
 
   await openFonts(page);
@@ -68,7 +72,7 @@ test("고른 글꼴이 앱 전체에 바로 입혀지고, 코드블록은 그대
   await page.goto(note);
   await expect(body(page)).toContainText("본문 글자");
   await expect.poll(() => drawnWith(page, ".note-body p")).toEqual(["Gowun Dodum"]);
-  expect((await drawnWith(page, ".note-body pre code")).join()).toContain("JetBrains Mono");
+  await expect.poll(async () => (await drawnWith(page, ".note-body pre code")).join()).toContain("JetBrains Mono");
 
   await openFonts(page);
   await expect(fontRadio(page, "고운 돋움")).toBeChecked();
@@ -198,17 +202,22 @@ test("글꼴을 바꿔도 화면의 줄이 밀리지 않는다", async ({ page, 
   }
 });
 
-/** A 노트 with a 태스크, a 단순 체크박스, code in a line, a table, and a table drawn in a code block. */
+/** A 노트 with a 태스크 and one in its detail, a 단순 체크박스, code in a line, a table, and a table drawn in a code block. */
 async function openNoteOfAll(page: Page): Promise<void> {
   await openNewNote(page);
   const taskId = await ask(page, "mutation", "tasks:create", { title: "장보기" });
+  const subtaskId = await ask(page, "mutation", "tasks:create", { title: "두부" });
   const text = (value: string, marks?: object[]) => ({ type: "text", text: value, ...(marks && { marks }) });
   const paragraph = (...content: object[]) => ({ type: "paragraph", content });
+  const taskList = (id: unknown, ...detail: object[]) => ({
+    type: "taskList",
+    content: [{ type: "taskItem", attrs: { taskId: id }, content: [{ type: "paragraph" }, ...detail] }],
+  });
   const cell = (type: string, value: string) => ({ type, content: [paragraph(text(value))] });
   await saveElsewhere(page, noteId(page), {
     type: "doc",
     content: [
-      { type: "taskList", content: [{ type: "taskItem", attrs: { taskId }, content: [{ type: "paragraph" }] }] },
+      taskList(taskId, taskList(subtaskId)),
       { type: "bulletList", content: [{ type: "listItem", attrs: { checked: false }, content: [paragraph(text("우유"))] }] },
       paragraph(text("코드가 없는 줄")),
       paragraph(text("줄 속의 "), text("let 합계 = 0", [{ type: "code" }]), text(" 코드")),
@@ -273,7 +282,7 @@ test("D2Coding 은 인라인 코드와 코드블록에 입혀지고, 한글이 �
   await page.goto(note);
   await expect(body(page).locator("table")).toBeVisible();
   await expect.poll(() => drawnWith(page, inlineCode)).toEqual(["D2Coding"]);
-  expect(await drawnWith(page, ".note-body pre code")).toEqual(["D2Coding"]);
+  await expect.poll(() => drawnWith(page, ".note-body pre code")).toEqual(["D2Coding"]);
   expect(await heights()).toEqual(before);
 
   const [header, ...rows] = await columnsOf(page);
@@ -296,7 +305,8 @@ test("글자 크기와 줄 간격은 노트 본문에만 적용되고, 체크박
     body(page).evaluate((el) => {
       const middle = (part: Element) => part.getBoundingClientRect().top + part.getBoundingClientRect().height / 2;
       const task = el.querySelector("li[data-task-id]")!;
-      const plain = el.querySelector("li[data-check]")!;
+      const plain = el.querySelector(":scope > ul > li[data-check]")!;
+      const detail = task.querySelector("li[data-task-id]")!;
       const line = task.querySelector("p")!;
       const code = el.querySelector("pre code")!;
       return {
@@ -308,12 +318,15 @@ test("글자 크기와 줄 간격은 노트 본문에만 적용되고, 체크박
           middle(task.querySelector("input")!) - middle(line),
           middle(task.querySelector(".task-fold")!) - middle(line),
           middle(plain.querySelector("input")!) - middle(plain.querySelector("p")!),
+          middle(detail.querySelector("input")!) - middle(detail.querySelector("p")!),
         ],
         menu: document.querySelector("nav a")!.getBoundingClientRect().height,
       };
     });
   const normal = await measure();
   expect(normal).toMatchObject({ size: "15px", line: 25.5, code: 21.45 });
+  // A little below the middle, where 한글 has its weight.
+  for (const off of normal.off) expect(Math.abs(off)).toBeLessThan(1.5);
 
   for (const [size, px] of [
     ["보통", 15],
@@ -357,13 +370,12 @@ test.describe("손가락으로 누르는 화면에서", () => {
     await page.goto(note);
     await untilWritable(page);
     await body(page).click();
-    await page.keyboard.type("[ ] 하나");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("둘");
-    const boxes = body(page).locator("li[data-task-id] input");
-    await expect(boxes).toHaveCount(2);
-    const [first, second] = await boxes.evaluateAll((all) => all.map((box) => box.getBoundingClientRect().top));
-    expect(second - first).toBeGreaterThanOrEqual(44);
+    await page.keyboard.type("[ ] 하나\n둘\n\n( ) 셋\n넷");
+    const boxes = body(page).locator("li input");
+    await expect(boxes).toHaveCount(4);
+    const tops = await boxes.evaluateAll((all) => all.map((box) => box.getBoundingClientRect().top));
+    expect(tops[1] - tops[0]).toBeGreaterThanOrEqual(44);
+    expect(tops[3] - tops[2]).toBeGreaterThanOrEqual(44);
   });
 });
 

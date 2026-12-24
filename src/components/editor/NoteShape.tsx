@@ -32,7 +32,7 @@ function Lines({ widths }: { widths: string[] }): ReactElement {
   return (
     <div>
       {widths.map((width) => (
-        <div key={width} className="flex h-[25.5px] items-center">
+        <div key={width} className="flex h-[calc(15px*var(--note-scale,1)*var(--note-line-height,1.7))] items-center">
           <Bar className={width} />
         </div>
       ))}

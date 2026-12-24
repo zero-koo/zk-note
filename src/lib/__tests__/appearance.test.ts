@@ -86,6 +86,22 @@ test("글꼴과 코드 글꼴을 함께 받아도 둘 다 입혀지고 남는다
   );
 });
 
+test("다른 탭에서 고른 글꼴을 지우지 않는다", async () => {
+  const { kept } = stubCaches();
+  const { chooseFont, useAppearance } = await import("../appearance");
+  renderHook(useAppearance);
+  vi.resetModules();
+  const elsewhere = (await import("../appearance")).chooseFont("pen");
+  await vi.waitFor(() => expect(held).toHaveLength(2));
+  arrive("pen");
+  await elsewhere;
+  const here = chooseFont("d2coding");
+  await vi.waitFor(() => expect(held).toHaveLength(3));
+  arrive("d2coding");
+  await here;
+  expect(kept()).toHaveLength(3);
+});
+
 test("받는 동안 다른 탭이 캐시를 지워도 고른 글꼴이 남는다", async () => {
   const { kept, deleteAll } = stubCaches();
   const { chooseFont } = await import("../appearance");
@@ -117,6 +133,8 @@ test("데스크톱 앱은 캐시에 담지 못하는 주소에서도 글꼴을 �
 test("모르는 값이 남아 있으면 기본 글꼴과 크기로 켜진다", async () => {
   localStorage.setItem("zk-note.font", "toString");
   localStorage.setItem("zk-note.text-size", "huge");
+  localStorage.setItem("zk-note.code-font", "pen");
+  localStorage.setItem("zk-note.line-height", "2");
   const { APPLY_APPEARANCE, useAppearance } = await import("../appearance");
   new Function(APPLY_APPEARANCE)();
   expect(document.documentElement.getAttribute("style")).toBeNull();

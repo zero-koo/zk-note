@@ -75,6 +75,11 @@ function FontPicker({ use, title }: { use: FontUse; title: string }): ReactEleme
       >
         <span className="shrink-0">{title}</span>
         <span className="ml-auto min-w-0 truncate text-muted">{FONTS[chosen].label}</span>
+        {isDownloading && (
+          <span role="status" className="shrink-0 text-[12px] text-subtle">
+            받는 중…
+          </span>
+        )}
         <Icon name="chevronDown" size={14} className={`shrink-0 text-subtle ${isOpen ? "rotate-180" : ""}`} />
       </button>
       {download?.hasFailed && (
@@ -96,22 +101,22 @@ function FontPicker({ use, title }: { use: FontUse; title: string }): ReactEleme
                 checked={chosen === id}
                 onChange={() => void chooseFont(id)}
                 aria-label={label}
+                aria-describedby={note && `${listId}-${id}`}
                 className={`size-[14px] shrink-0 accent-accent ${FOCUS_RING}`}
               />
               <span className="flex min-w-0 flex-1 items-center gap-x-[12px] mobile:flex-col mobile:items-start">
                 <span className="flex w-[160px] shrink-0 flex-col text-[14px] mobile:w-auto mobile:flex-row mobile:items-baseline mobile:gap-x-[8px]">
                   {label}
-                  {note && <span className="text-[12px] text-subtle">{note}</span>}
+                  {note && (
+                    <span id={`${listId}-${id}`} className="text-[12px] text-subtle">
+                      {note}
+                    </span>
+                  )}
                 </span>
                 <span className="min-w-0 text-[15px] text-muted" style={{ fontFamily: previewStack }}>
                   {samples[use]}
                 </span>
               </span>
-              {isDownloading && download.font === id && (
-                <span role="status" className="shrink-0 text-[12px] text-subtle">
-                  받는 중…
-                </span>
-              )}
             </label>
           );
         })}
