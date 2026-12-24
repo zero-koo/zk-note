@@ -133,6 +133,25 @@ test("제목을 고치는 동안 다른 곳에서 바꾼 제목을 말없이 덮
   expect(await servedTitle(page, id)).toBe("다른 곳");
 });
 
+test("겹친 제목을 이어서 고쳐도 한 번만 묻고, Escape 로 버리면 묻지 않는다", async ({ page }) => {
+  const id = await begin(page);
+  await typeAtEnd(taskTitle(page), " 목");
+  await ask(page, "mutation", "tasks:update", { taskId: id, title: "다른 곳" });
+  await expect(page.getByRole("checkbox", { name: "다른 곳" })).toBeVisible();
+  const toCheck = page.getByRole("button", { name: /^확인할 것/ });
+  await page.keyboard.press("Meta");
+  await expect(toCheck).toContainText("1");
+  await page.keyboard.type("록");
+  await page.keyboard.press("Meta");
+  await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("장보기 목록");
+  await expect(toCheck).toContainText("1");
+
+  await page.keyboard.press("Escape");
+  await expect(toCheck).toHaveCount(0);
+  await expect(taskTitle(page)).toHaveValue("다른 곳");
+  expect(await servedTitle(page, id)).toBe("다른 곳");
+});
+
 test("사이드바에서 바꾸던 노트 이름이 새로 고쳐도 남는다", async ({ page, network }) => {
   await allSent(page);
   await ask(page, "mutation", "notes:create", { title: "여행" });
@@ -149,19 +168,15 @@ test("사이드바에서 바꾸던 노트 이름이 새로 고쳐도 남는다",
   await expect(tree(page).getByRole("link", { name: "여행 계획", exact: true })).toBeVisible();
 });
 
-/** Whether the browser asks before the page goes. The page stays. */
+/** Whether the browser asks before the page goes. The page stays if it does. */
 async function asksToLeave(page: Page): Promise<boolean> {
-  let hasAsked = false;
-  const onDialog = async (dialog: { type(): string; dismiss(): Promise<void> }) => {
-    hasAsked = dialog.type() === "beforeunload";
+  const asked = page.waitForEvent("dialog").then(async (dialog) => {
     await dialog.dismiss();
-  };
-  page.on("dialog", onDialog);
-  const closed = page.waitForEvent("close", { timeout: 1000 }).catch(() => {});
+    return true;
+  });
+  const closed = page.waitForEvent("close").then(() => false);
   await page.close({ runBeforeUnload: true });
-  await closed;
-  if (!page.isClosed()) page.off("dialog", onDialog);
-  return hasAsked;
+  return await Promise.race([asked, closed]);
 }
 
 test("눌러야 남는 글은 떠나기 전에 브라우저가 묻는다", async ({ page }) => {
@@ -187,5 +202,7 @@ test("폴더 이름을 고치는 중이면 묻고, 고친 것이 없으면 묻�
   await typeAtEnd(newName(page), " 기록");
   expect(await asksToLeave(page)).toBe(true);
   await newName(page).press("Escape");
+  await page.getByRole("button", { name: "업무 이름 변경" }).click();
+  await expect(newName(page)).toHaveValue("업무");
   expect(await asksToLeave(page)).toBe(false);
 });

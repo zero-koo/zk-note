@@ -85,7 +85,7 @@ import { nameOf, newLocalId, type MadeTable, type Names } from "./names";
 import { digest, MADE_PREFIX, parseEdit, parseLegacyDraft, parseMade, storedEdit, storedMade } from "./stored";
 import type { Unsent } from "./overlay";
 import type { DraftStorage } from "./storage";
-import { joined, madeOver, onTopOf } from "./task-change";
+import { joined, madeOver, onTopOf, typesOn } from "./task-change";
 import { createDraftWriter } from "./writer";
 
 /** Why an edit went into a 충돌 사본. */
@@ -856,6 +856,17 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     changeTask(taskId, seen, change) {
       const edit: ValueEdit = { kind: "task", taskId: idOf(taskId), seen, change };
       const waiting = last(slotOf(edit));
+      if (waiting?.trouble?.kind === "taskKept") {
+        const kept = (waiting.edit as ValueEdit).change;
+        if (typesOn(kept, change)) {
+          // Still the one question, now about this text, and none once it is as it was.
+          edit.change = joined(kept, change);
+          waiting.edit = edit;
+          if (isNoChange(edit.change)) cancel(waiting);
+          else keep(waiting);
+          return tell();
+        }
+      }
       // One the server has answered is the 사용자's to decide, and this another
       // edit. A move is one too: where it goes depends on the moves before it.
       if (!waiting || isAnswered(waiting.trouble) || change.kind === "criterionMove") {

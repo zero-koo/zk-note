@@ -205,7 +205,7 @@ export function TaskRow({
             {editing ? (
               <TitleInput
                 title={task.title}
-                onSave={(to, from) => taskEdits.rename({ ...task, title: from }, to)}
+                onSave={({ from, to }) => taskEdits.rename({ ...task, title: from }, to)}
                 onDone={() => setEditing(false)}
               />
             ) : (
@@ -311,7 +311,7 @@ function TitleInput({
   onDone,
 }: {
   title: string;
-  onSave: (to: string, from: string) => void;
+  onSave: (change: { from: string; to: string }) => void;
   onDone: () => void;
 }): ReactElement {
   const field = useTextInPlace<HTMLInputElement>({ text: title, onSave });

@@ -5,6 +5,7 @@
  */
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 import { onWriteTyped } from "~/lib/leaving";
+import { lostOnReload } from "~/lib/reload";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
@@ -27,8 +28,8 @@ export function useTextInPlace<F extends Field>({
 }: {
   text: string;
   /** `from` is what `to` was typed over, which `text` may no longer be. */
-  onSave: (to: string, from: string) => void;
-  /** Whether `onSave` hands it to the outbox. What it does not cannot be saved as the page goes. */
+  onSave: (change: { from: string; to: string }) => void;
+  /** Whether `onSave` hands it to the outbox. What it does not cannot be saved as the page goes, so the browser asks. */
   isKept?: boolean;
 }): TextInPlace<F> {
   const ref = useRef<F>(null);
@@ -39,19 +40,19 @@ export function useTextInPlace<F extends Field>({
     if (edit.current === null) show(ref.current, text);
   }, [text]);
 
-  const typed = () => ref.current?.value.trim() ?? "";
+  const typed = () => ref.current?.value.trim() || (edit.current?.start ?? "");
   const save = (to: string) => {
-    if (edit.current === null || to === "" || to === edit.current.saved) return;
+    if (edit.current === null || to === edit.current.saved) return;
     const from = edit.current.saved;
     edit.current.saved = to;
-    onSave(to, from);
+    onSave({ from, to });
   };
   const finish = (to: string) => {
     if (edit.current === null) return;
-    const isSaved = to === edit.current.saved;
+    // What is saved comes back as `text`, unless the server has refused it.
+    show(ref.current, text);
     save(to);
     edit.current = null;
-    show(ref.current, isSaved ? text : to);
   };
 
   const write = useEffectEvent(() => save(typed()));
@@ -60,10 +61,11 @@ export function useTextInPlace<F extends Field>({
   return {
     ref,
     defaultValue: text,
+    ...(!isKept && lostOnReload(text)),
     onChange: () => {
       edit.current ??= { start: text, saved: text };
     },
-    onBlur: () => finish(typed() || (edit.current?.start ?? "")),
+    onBlur: () => finish(typed()),
     onKeyDown: (event) => {
       if (event.nativeEvent.isComposing) return;
       if (event.key === "Enter") {

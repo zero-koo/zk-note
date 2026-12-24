@@ -45,7 +45,6 @@ import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { EditLock, useEditLock, useOutboxLock } from "~/lib/connection";
 import type { Place } from "~/lib/drafts/edits";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { lostOnReload } from "~/lib/reload";
 import { Loading } from "~/components/layout/loading";
 import { useNoteTrash } from "~/components/notes/trash";
 import { TrashNoteItem } from "~/components/notes/TrashNoteItem";
@@ -154,7 +153,7 @@ export function Sidebar(): ReactElement {
     setEditing({ kind: "folder", id });
   };
 
-  const onRename = (item: Item, to: string, from: string) => {
+  const onRename = (item: Item, { from, to }: { from: string; to: string }) => {
     if (item.kind === "folder") return void run(renameFolder({ folderId: item.id, name: to }));
     const note = noteOf(item.id);
     if (note) outbox.changeTitle(note._id, from, to);
@@ -286,7 +285,7 @@ type RowContext = {
   toggle: (id: Id<"folders">) => void;
   onNewNote: (folderId?: Id<"folders">) => Promise<void>;
   onNewFolder: (parentId?: Id<"folders">) => Promise<void>;
-  onRename: (item: Item, to: string, from: string) => void;
+  onRename: (item: Item, change: { from: string; to: string }) => void;
   onMove: (item: Item, target: Id<"folders"> | undefined) => Promise<void>;
   /** Moves what the picker was open for, which leaves the focus on it. */
   onPick: (item: Item, target: Id<"folders"> | undefined) => Promise<void>;
@@ -349,7 +348,7 @@ function FolderRow({ ctx, node, depth }: { ctx: RowContext; node: FolderNode; de
               <RenameInput
                 initial={folder.name}
                 isKept={false}
-                onSave={(to, from) => ctx.onRename(item, to, from)}
+                onSave={(change) => ctx.onRename(item, change)}
                 onDone={() => ctx.setEditing(null)}
               />
             </>
@@ -437,7 +436,7 @@ function NoteRow({ ctx, note, depth }: { ctx: RowContext; note: TreeNote; depth:
           <RenameInput
             initial={note.title}
             isKept
-            onSave={(to, from) => ctx.onRename(item, to, from)}
+            onSave={(change) => ctx.onRename(item, change)}
             onDone={() => ctx.setEditing(null)}
           />
         ) : (
@@ -552,7 +551,7 @@ function RenameInput({
   initial: string;
   /** As in `useTextInPlace`. */
   isKept: boolean;
-  onSave: (to: string, from: string) => void;
+  onSave: (change: { from: string; to: string }) => void;
   onDone: () => void;
 }): ReactElement {
   const field = useTextInPlace<HTMLInputElement>({ text: initial, onSave, isKept });
@@ -561,7 +560,6 @@ function RenameInput({
       {...field}
       aria-label="새 이름"
       autoFocus
-      {...(!isKept && lostOnReload(initial))}
       onFocus={(e) => e.currentTarget.select()}
       onBlur={() => {
         field.onBlur();

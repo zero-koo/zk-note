@@ -43,7 +43,7 @@ export function GrowingText({
   label: string;
   text: string;
   /** As in `useTextInPlace`. */
-  onSave: (to: string, from: string) => void;
+  onSave: (change: { from: string; to: string }) => void;
   className: string;
 }): ReactElement {
   const lock = useOutboxLock();

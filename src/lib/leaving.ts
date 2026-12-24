@@ -1,4 +1,4 @@
-/** What the 사용자 typed but waits in an editor for a pause in typing, for when the page may go before one. */
+/** What the 사용자 typed but waits in an editor for a pause in typing, or in a field for it to lose focus, for when the page may go first. */
 
 const editors = new Set<() => void>();
 
@@ -8,7 +8,7 @@ export function onWriteTyped(write: () => void): () => void {
   return () => editors.delete(write);
 }
 
-/** Hands the outbox all that waits in an editor. */
+/** Hands the outbox all that waits. */
 export function writeTyped(): void {
   for (const write of editors) {
     try {
