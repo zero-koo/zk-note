@@ -67,14 +67,6 @@ export async function pasteFile(page: Page, { body: given, ...file }: FileToPut)
   }, put);
 }
 
-/** Uploads from `page` wait until the returned function is called. */
-export async function holdUploads(page: Page): Promise<() => void> {
-  let letUp = () => {};
-  const held = new Promise<void>((resolve) => (letUp = resolve));
-  await page.route("**/api/storage/upload**", (route) => held.then(() => route.continue()));
-  return letUp;
-}
-
 export const card = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
 export const shown = (page: Page, name: string) => page.getByAltText(name).or(card(page, name));
 

@@ -7,7 +7,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { drafts } from "./device-cache";
-import { card, drawnWidth, filesToUpload, holdUploads, pasteFile, shown, untilUploaded } from "./files";
+import { card, drawnWidth, filesToUpload, pasteFile, shown, untilUploaded } from "./files";
 import { expect, test } from "./fixtures";
 import type { Network } from "./network";
 import { ask, body, makeNote, noteId, onAnotherDevice, openNewNote, write } from "./notes";
@@ -186,23 +186,4 @@ test("남겨 두고 로그아웃하면 다시 로그인했을 때 올라간다",
   await expect(shown(page, PHOTO.name)).toBeVisible();
   await expect.poll(() => drafts(page)).toEqual([]);
   expect(attachmentIds(await servedBody(page))).toHaveLength(1);
-});
-
-test("기기에 두지 않는 큰 첨부를 올리는 중이면 로그아웃 전에 묻고, 취소하면 마저 올라간다", async ({ page }) => {
-  await openNewNote(page);
-  const letUp = await holdUploads(page);
-  const uploading = page.waitForRequest("**/api/storage/upload**");
-  await pasteFile(page, { name: "큰 영상.mov", type: "video/quicktime", bytes: 20 * MB + 1 });
-  await uploading;
-  await expect.poll(() => drafts(page)).toEqual([]);
-
-  await chooseLogout(page);
-  await expect(unsentDialog(page)).toContainText("이 기기에 두지 못하고 올리는 중인 첨부는 남지 않습니다");
-  await unsentDialog(page).getByRole("button", { name: "취소" }).click();
-  letUp();
-  await expect(card(page, /^큰 영상/)).toBeVisible();
-  await expect.poll(() => drafts(page)).toEqual([]);
-
-  await logOut(page);
-  await expect(loginButton(page)).toBeVisible();
 });

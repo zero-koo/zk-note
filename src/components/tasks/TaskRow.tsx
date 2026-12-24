@@ -157,7 +157,6 @@ export function TaskRow({
     </>
   );
 
-  const group = dueGroup(task.dueDate, today);
   return (
     <li
       data-task-id={task._id}
@@ -245,14 +244,7 @@ export function TaskRow({
             </span>
           )}
           <span className="justify-self-end text-[12px] tabular-nums narrow:col-start-4 narrow:row-start-1 pointer-coarse:narrow:col-end-6 pointer-coarse:narrow:row-start-2 pointer-coarse:narrow:pr-[8px]">
-            {task.dueDate &&
-              (group === "today" ? (
-                <span className="rounded-sm bg-accent-subtle px-[6px] py-[1px] font-semibold text-accent-fg">오늘</span>
-              ) : (
-                <span className={group === "overdue" && !done ? "font-semibold text-warning" : "text-muted"}>
-                  {dueLabel(task.dueDate, today)}
-                </span>
-              ))}
+            <DueDate task={task} today={today} />
           </span>
           <Link
             to="/tasks/$taskId"
@@ -306,6 +298,20 @@ export function TaskRow({
   );
 }
 
+/** 오늘 stands out, and so does a day an open 태스크 is past. */
+export function DueDate({ task, today }: { task: Task; today: string }): ReactElement | null {
+  if (task.dueDate === undefined) return null;
+  const group = dueGroup(task.dueDate, today);
+  if (group === "today") {
+    return <span className="rounded-sm bg-accent-subtle px-[6px] py-[1px] font-semibold text-accent-fg">오늘</span>;
+  }
+  return (
+    <span className={group === "overdue" && !isClosed(task.status) ? "font-semibold text-warning" : "text-muted"}>
+      {dueLabel(task.dueDate, today)}
+    </span>
+  );
+}
+
 function TitleInput({
   title,
   onSave,
@@ -333,7 +339,7 @@ function TitleInput({
 }
 
 /** What a row says beyond its title (DESIGN.md 「태스크 목록 줄」): 종류, 막힘, how far its 완료 조건 and 하위 태스크 are, why it was not done. */
-function RowMarkers({
+export function RowMarkers({
   task,
   blocked,
   progress,

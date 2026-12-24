@@ -18,6 +18,7 @@ export class Desktop {
   readonly #drafts = new Map<string, string>();
   readonly #files = new Map<string, number[]>();
   #download = Promise.resolve();
+  #filePut = Promise.resolve();
   /** What the page listens for a quit with. */
   #quitHandler: number | null = null;
 
@@ -75,6 +76,13 @@ export class Desktop {
     return arrive;
   }
 
+  /** A file takes until the returned function is called to be written. */
+  slowFiles(): () => void {
+    let arrive = () => {};
+    this.#filePut = new Promise((resolve) => (arrive = resolve));
+    return arrive;
+  }
+
   /** The edits not sent yet, in the app's own directory. Without the real ids of things made here, which stay. */
   get drafts(): string[] {
     return [...this.#drafts].filter(([key]) => !key.includes("/made-")).map(([, value]) => value);
@@ -100,6 +108,7 @@ export class Desktop {
       case "draft_files_ids":
         return { value: mine(this.#files.keys()).map(nameOf) };
       case "draft_file_put":
+        await this.#filePut;
         this.#files.set(`${args["user-id"]}/${args["file-id"]}`, body!);
         return { value: null };
       case "draft_file_read": {

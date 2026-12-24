@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useConvex } from "convex/react";
+import { isAttaching } from "~/lib/attaching";
 import { guardReload } from "~/lib/reload";
 import { hasUnsentEdits, untilSent } from "~/lib/session-client";
 import { useDrafts } from "./DraftsProvider";
@@ -9,7 +10,7 @@ export function ReloadGuard(): null {
   const { outbox } = useDrafts();
   const convex = useConvex();
   useEffect(() => {
-    const wouldLose = () => hasUnsentEdits(convex) || outbox.isAtRisk();
+    const wouldLose = () => hasUnsentEdits(convex) || outbox.isAtRisk() || isAttaching();
     return guardReload(async () => {
       outbox.flush();
       await outbox.idle();

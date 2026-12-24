@@ -4,7 +4,7 @@ import type { Browser, Page } from "@playwright/test";
 import { drafts } from "./device-cache";
 import { attachElsewhere, pasteFile, picture, untilUploaded } from "./files";
 import { expect, test } from "./fixtures";
-import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
+import { shifts, untilLoaded, untilSeen, untilWaitShows, watchLoading } from "./layout-shift";
 import { Network } from "./network";
 import { ask, body, openNewNote, write } from "./notes";
 import { signIn, type User } from "./sign-in";
@@ -81,7 +81,7 @@ for (const [name, viewport] of [
     await expect.poll(() => sizes(page)).toEqual([{ width: 900, height: 600 }]);
 
     const { other, network, release } = await openAnew(browser, user, page, viewport);
-    await expect(below(other)).toBeVisible();
+    await untilSeen(below(other));
     const before = await placeOf(other);
     release();
     await drawn(other);
@@ -103,7 +103,7 @@ test("전에 올린 이미지는 한 번 본 뒤부터 어느 기기에서도 �
   await drawn(page);
 
   const { other, network: others, release } = await openAnew(browser, user, page);
-  await expect(below(other)).toBeVisible();
+  await untilSeen(below(other));
   const before = await placeOf(other);
   release();
   await drawn(other);

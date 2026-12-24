@@ -8,7 +8,7 @@
 
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits";
-import { CLOSED_STATUSES, isClosed, type Status, type TaskKind } from "../../../convex/taskStatus";
+import { CLOSED_STATUSES, isClosed, STATUSES, type Status, type TaskKind } from "../../../convex/taskStatus";
 import { localDate } from "~/lib/local-date";
 import { STATUS_LABEL } from "./labels";
 
@@ -225,22 +225,51 @@ export function groupTasks<T extends Groupable>(
 /** Narrowing on a 프로젝트's page; an absent key does not narrow. */
 export type ProjectFilters = Pick<Filters, "kind" | "blockers">;
 
-/** The rows of a 프로젝트's page: in the order given, but a 하위 태스크 under its 상위. */
-export function projectRows<R extends { task: Groupable; blocked: boolean }>(
-  rows: readonly R[],
-  segment: Segment,
-  filters: ProjectFilters,
-): { open: Nested<R>[]; closed: Nested<R>[] } {
-  const inView = rows.filter(
+type ProjectRow = { task: Groupable; blocked: boolean };
+
+const inProjectView = <R extends ProjectRow>(rows: readonly R[], segment: Segment, filters: ProjectFilters): R[] =>
+  rows.filter(
     ({ task, blocked }) =>
       inSegment(task.status, segment) &&
       (filters.kind === undefined || (task.kind ?? "none") === filters.kind) &&
       matchesBlockers(filters.blockers, task.status, blocked),
   );
+
+/** The rows of a 프로젝트's page: in the order given, but a 하위 태스크 under its 상위. */
+export function projectRows<R extends ProjectRow>(
+  rows: readonly R[],
+  segment: Segment,
+  filters: ProjectFilters,
+): { open: Nested<R>[]; closed: Nested<R>[] } {
+  const inView = inProjectView(rows, segment, filters);
   return {
     open: nest(inView.filter(({ task }) => !isClosed(task.status))),
     closed: nest(inView.filter(({ task }) => isClosed(task.status))),
   };
+}
+
+export interface BoardColumn<R> {
+  status: Status;
+  rows: R[];
+}
+
+/**
+ * The same rows as the columns of the 보드 (DESIGN.md 「프로젝트 보드」): one
+ * for each status in view, empty or not, the latest changed first and the
+ * latest closed first. 안 하기로 함 has one only when the segment asks for it.
+ */
+export function boardColumns<R extends ProjectRow & { task: Pick<Doc<"tasks">, "updatedAt" | "closedAt"> }>(
+  rows: readonly R[],
+  segment: Segment,
+  filters: ProjectFilters,
+): BoardColumn<R>[] {
+  const inView = inProjectView(rows, segment, filters);
+  // One closed before `closedAt` was kept, or here and not on the server yet, has none.
+  const at = ({ task }: R) => (isClosed(task.status) ? (task.closedAt ?? task.updatedAt) : task.updatedAt);
+  return STATUSES.filter((status) => (segment === "all" ? status !== "canceled" : status === segment)).map((status) => ({
+    status,
+    rows: inView.filter(({ task }) => task.status === status).sort((a, b) => at(b) - at(a)),
+  }));
 }
 
 /** How many of a 태스크's 하위 태스크 are closed, of how many. */
