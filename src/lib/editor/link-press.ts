@@ -89,6 +89,12 @@ export function watchLinks(editor: Editor, show: (link: HTMLElement | null, by: 
     event.preventDefault();
     if (held) openHeld(link);
   });
+  on("mousedown", (event) => {
+    // Comes as the finger that opened it lets go, and would take the focus out of what it opened.
+    if (!hasOpened) return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
   on("click", (event) => {
     // Of the press that opened it, which may bring none (iOS). One made by the app is another.
     if (!hasOpened || !event.isTrusted) return;
