@@ -3,7 +3,7 @@
  * focus, on Enter, when the page may go (`leaving.ts`) or as it goes from the
  * screen, and put back on Escape or when left empty.
  */
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 import { onWriteTyped } from "~/lib/leaving";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
@@ -52,7 +52,8 @@ export function useTextInPlace<F extends Field>({
   };
 
   const write = useEffectEvent(() => save(typed()));
-  useEffect(() => onWriteTyped(() => write()), []);
+  // In a layout effect, which is over before the field can be typed in: the app may be quit right after.
+  useLayoutEffect(() => onWriteTyped(() => write()), []);
   // React tells of no blur as it removes a field. Its text can still be read in a layout effect.
   useLayoutEffect(() => () => write(), []);
 
