@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as agentEdits from "../agentEdits.js";
 import type * as agentTools from "../agentTools.js";
 import type * as apiTokens from "../apiTokens.js";
 import type * as appliedEdits from "../appliedEdits.js";
@@ -34,6 +35,8 @@ import type * as limits from "../limits.js";
 import type * as mcp from "../mcp.js";
 import type * as migrateCriteria from "../migrateCriteria.js";
 import type * as noteDoc from "../noteDoc.js";
+import type * as noteLines from "../noteLines.js";
+import type * as noteTools from "../noteTools.js";
 import type * as notes from "../notes.js";
 import type * as owner from "../owner.js";
 import type * as projects from "../projects.js";
@@ -53,6 +56,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  agentEdits: typeof agentEdits;
   agentTools: typeof agentTools;
   apiTokens: typeof apiTokens;
   appliedEdits: typeof appliedEdits;
@@ -79,6 +83,8 @@ declare const fullApi: ApiFromModules<{
   mcp: typeof mcp;
   migrateCriteria: typeof migrateCriteria;
   noteDoc: typeof noteDoc;
+  noteLines: typeof noteLines;
+  noteTools: typeof noteTools;
   notes: typeof notes;
   owner: typeof owner;
   projects: typeof projects;

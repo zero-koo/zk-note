@@ -6,13 +6,14 @@
 // — the 폴더 a note belongs to, and the 노트 it links to.
 //
 // A 노트's body lives in `noteBodies`, one ProseMirror JSON document per
-// 노트, written only through `saveBody`, `applyBody` and `saveConflictCopy` (ADR-0014). Everything else here
+// 노트, written only through `saveOver` and `saveConflictCopy` (ADR-0014). Everything else here
 // works on the metadata in `notes` and never reads a body.
 //
 // A 노트 in the 휴지통 (ADR-0029) is left out by every reader but `get`,
 // `getBody` and `trashed`. Its derived rows stay, so it comes back whole.
 
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import type { OwnerMutationCtx, OwnerQueryCtx, Reader } from "./owner";
@@ -148,11 +149,18 @@ export const update = ownerMutation({
   },
 });
 
-async function bodyOf(ctx: { db: OwnerQueryCtx["db"] }, noteId: Id<"notes">) {
+async function findBody(ctx: { db: OwnerQueryCtx["db"] }, noteId: Id<"notes">) {
   return await ctx.db
     .query("noteBodies")
     .withIndex("by_note", (q) => q.eq("noteId", noteId))
     .unique();
+}
+
+/** The body of a 노트 that is there. */
+export async function bodyOf(ctx: { db: OwnerQueryCtx["db"] }, noteId: Id<"notes">): Promise<Doc<"noteBodies">> {
+  const body = await findBody(ctx, noteId);
+  if (body === null) throw new Error("Note has no body");
+  return body;
 }
 
 /**
@@ -164,7 +172,6 @@ export const getBody = ownerQuery({
   handler: async (ctx, args): Promise<{ doc: string; version: number }> => {
     const note = await getOwned(ctx, "notes", args.noteId);
     const body = await bodyOf(ctx, note._id);
-    if (body === null) throw new Error("Note has no body");
     return { doc: body.doc, version: body.version };
   },
 });
@@ -203,7 +210,8 @@ export const saveBody = ownerMutation({
   handler: async (ctx, { noteId, ...save }) => await saveOver(ctx, await getOwned(ctx, "notes", noteId), save),
 });
 
-async function saveOver(
+/** `saveBody` on a 노트 already read. An agent's changes are saved by it too (ADR-0030). */
+export async function saveOver(
   ctx: OwnerMutationCtx,
   note: Doc<"notes">,
   { baseVersion, doc, saveKey }: { baseVersion: number; doc: string; saveKey: string },
@@ -211,7 +219,6 @@ async function saveOver(
   { status: "saved"; version: number } | { status: "conflict"; version: number; copyId: Id<"notes"> }
 > {
   const body = await bodyOf(ctx, note._id);
-  if (body === null) throw new Error("Note has no body");
   const current = body.version;
   if (baseVersion === current && note.deletedAt === undefined) {
     return { status: "saved", version: await writeBody(ctx, note._id, body, doc, saveKey) };
@@ -289,7 +296,7 @@ export async function saveConflictCopy(
     .withIndex("by_save_key", (q) => q.eq("userId", ctx.owner._id).eq("saveKey", saveKey))
     .order("desc")
     .first();
-  const lastBody = last !== null && last.deletedAt === undefined ? await bodyOf(ctx, last._id) : null;
+  const lastBody = last !== null && last.deletedAt === undefined ? await findBody(ctx, last._id) : null;
   const body = lastBody?.saveKey === saveKey ? lastBody : null;
   const copyId =
     body?.noteId ??
@@ -460,7 +467,7 @@ export async function restoreNote(ctx: OwnerMutationCtx, note: Doc<"notes">): Pr
 
 async function setDeletedAt(ctx: OwnerMutationCtx, noteId: Id<"notes">, deletedAt: number | undefined): Promise<void> {
   await ctx.db.patch(noteId, { deletedAt });
-  const body = await bodyOf(ctx, noteId);
+  const body = await findBody(ctx, noteId);
   if (body !== null) await ctx.db.patch(body._id, { deletedAt });
 }
 
@@ -506,7 +513,7 @@ export const remove = ownerMutation({
  * the 노트 is left for another call.
  */
 export async function deleteNote(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   noteId: Id<"notes">,
   taskLimit: number,
 ): Promise<boolean> {
@@ -524,7 +531,8 @@ export async function deleteNote(
     await ctx.db.delete(ref._id);
   }
   await dropAttachmentRefs(ctx, noteId);
-  const body = await bodyOf(ctx, noteId);
+  await ctx.scheduler.runAfter(0, internal.crons.dropAgentEdits, { noteId });
+  const body = await findBody(ctx, noteId);
   if (body !== null) await ctx.db.delete(body._id);
   await ctx.db.delete(noteId);
   return true;

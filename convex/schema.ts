@@ -73,7 +73,7 @@ export default defineSchema({
     linkedNoteIds: v.array(v.id("notes")),
     isDailyNote: v.boolean(),
     dailyNoteDate: v.optional(v.string()), // YYYY-MM-DD (Daily Notes only)
-    // Set on a 충돌 사본: the `saveKey` of the refused save it was made for.
+    // Set on a 충돌 사본: the `saveKey` of the save, or an agent's undo, it was made for.
     // That save retried updates this 노트 rather than making another (ADR-0014).
     saveKey: v.optional(v.string()),
     updatedAt: v.number(),
@@ -128,6 +128,24 @@ export default defineSchema({
     key: v.string(),
     result: editResult,
   }).index("by_key", ["userId", "key"]),
+
+  // One per change an agent made to a 노트's body, with the body it replaced
+  // (agentEdits.ts, ADR-0030). Purged a while after by `_creationTime`.
+  agentEdits: defineTable({
+    userId: v.id("users"),
+    noteId: v.id("notes"),
+    // The version the change made.
+    version: v.number(),
+    // The version the first of the agents' changes in a row was made on: every
+    // version after it up to this one is an agent's.
+    runBaseVersion: v.number(),
+    doc: v.string(),
+    author: v.string(), // the API 토큰's name, as in `taskEvents`
+    // SHA-256 of what was asked, to tell a request sent again.
+    requestHash: v.string(),
+    // Set on an undo: the version made by the change it took back.
+    undoes: v.optional(v.number()),
+  }).index("by_note_and_version", ["noteId", "version"]),
 
   // One per pair of 노트 where the source's body links to the target,
   // matched to the body on every save. The target's backlinks read it by

@@ -9,6 +9,18 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { localStack, setVariables } from "./local-stack";
 
+/** Calls an MCP tool as the agent that holds `token`. */
+export async function callTool<T>(token: string, name: string, args: Record<string, unknown>): Promise<T> {
+  const response = await fetch(`${localStack().siteUrl}/mcp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+  });
+  const { result, error } = await response.json();
+  if (error || result.isError) throw new Error(error?.message ?? result.content[0].text);
+  return result.structuredContent as T;
+}
+
 export class FakeBot {
   #server: Server;
   #secret = randomBytes(24);
@@ -46,15 +58,8 @@ export class FakeBot {
     await new Promise((closed) => this.#server.close(closed));
   }
 
-  async tool<T>(name: string, args: Record<string, unknown>): Promise<T> {
-    const response = await fetch(`${localStack().siteUrl}/mcp`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.token}` },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-    });
-    const { result, error } = await response.json();
-    if (error || result.isError) throw new Error(error?.message ?? result.content[0].text);
-    return result.structuredContent as T;
+  tool<T>(name: string, args: Record<string, unknown>): Promise<T> {
+    return callTool(this.token, name, args);
   }
 
   async #take(request: IncomingMessage): Promise<boolean> {

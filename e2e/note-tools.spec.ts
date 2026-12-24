@@ -1,0 +1,103 @@
+/** 노트 an agent reads and changes through MCP while the app has them open (ADR-0030). */
+
+import type { Page } from "@playwright/test";
+import { callTool } from "./bot";
+import { expect, test } from "./fixtures";
+import { body, openNewNote, write } from "./notes";
+import { signIn } from "./sign-in";
+
+interface Read {
+  version: number;
+  lines: { line: number; kind: string; text: string }[];
+}
+
+const status = (page: Page, text: string) => page.getByRole("status").and(page.getByText(text, { exact: true }));
+const noteId = (page: Page) => page.url().split("/").at(-1)!;
+
+/** Issues a token in the settings screen, with or without the 노트 permission. */
+async function issueToken(page: Page, name: string, withNotes: boolean): Promise<string> {
+  await page.goto("/settings");
+  await page.getByLabel("토큰 이름").fill(name);
+  if (withNotes) await page.getByLabel("내 노트를 읽고 고치게 하기").check();
+  await page.getByRole("button", { name: "발급", exact: true }).click();
+  const token = await page.getByRole("status").locator("code").first().innerText();
+  await page.getByRole("button", { name: "다 복사했습니다" }).click();
+  await page.goto("/");
+  return token;
+}
+
+// `network` first: it must be there before the browser opens the app.
+test.beforeEach(({ network: _, page, user }) => signIn(page, user));
+
+test("노트 권한은 발급할 때 고른 토큰에만 있다", async ({ page }) => {
+  const without = await issueToken(page, "워커", false);
+  const withNotes = await issueToken(page, "제로", true);
+
+  await expect(callTool(without, "find_notes", { query: "회의" })).rejects.toThrow(/lacks the "notes" permission/);
+  expect(await callTool(withNotes, "find_notes", { query: "없는말" })).toEqual({ notes: [] });
+
+  await page.goto("/settings");
+  const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
+  await expect(row("제로").getByText("노트", { exact: true })).toBeVisible();
+  await expect(row("워커").getByText("노트", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("내 노트를 읽고 고치게 하기")).not.toBeChecked();
+});
+
+test("봇이 불릿을 있던 태스크의 체크박스로 바꾸면 열어 둔 노트에 바로 보이고, 되돌릴 수 있다", async ({ page }) => {
+  const token = await issueToken(page, "제로", true);
+  const names = ["장보기", "빨래"];
+  const tasks: string[] = [];
+  for (const title of names) tasks.push((await callTool<{ id: string }>(token, "create_task", { title })).id);
+  await openNewNote(page);
+  await write(page, "- 장보기");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("빨래");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("#zk-note");
+  await expect(status(page, "저장됨")).toBeVisible();
+  const note = noteId(page);
+  await expect
+    .poll(async () => (await callTool<Read>(token, "read_note", { note })).lines.map(({ kind, text }) => `${kind} ${text}`))
+    .toEqual(["bullet 장보기", "bullet 빨래", "paragraph #zk-note", "paragraph "]);
+
+  const { version, lines } = await callTool<Read>(token, "read_note", { note });
+  const edits = tasks.map((task, i) => ({ line: lines[i].line, text: lines[i].text, to: { task } }));
+  const made = await callTool<Read>(token, "edit_note", { note, version, edits });
+
+  const boxes = body(page).getByRole("checkbox");
+  await expect(boxes).toHaveCount(2);
+  await expect(body(page).locator("li[data-task-id] p")).toHaveText(names);
+  await expect(body(page).locator("p", { hasText: "#zk-note" })).toBeVisible();
+  const { tasks: all } = await callTool<{ tasks: { id: string }[] }>(token, "find_tasks", {});
+  expect(all.map(({ id }) => id).sort()).toEqual([...tasks].sort());
+
+  // A checkbox the agent put in is the 태스크 itself.
+  await boxes.first().check();
+  await expect.poll(async () => (await callTool<{ status: string }>(token, "get_task", { task: tasks[0] })).status).toBe("done");
+
+  await callTool(token, "undo_note_edit", { note, version: made.version, edit: made.version });
+  await expect(boxes).toHaveCount(0);
+  await expect(body(page).locator("ul > li")).toHaveText(names);
+});
+
+test("오프라인에서 쓰는 사이에 봇이 고쳐도 쓴 글이 사본으로 남는다", async ({ page, network }) => {
+  const token = await issueToken(page, "제로", true);
+  await openNewNote(page);
+  await write(page, "저장한 글");
+  await expect(status(page, "저장됨")).toBeVisible();
+  const note = noteId(page);
+  await expect.poll(async () => (await callTool<Read>(token, "read_note", { note })).lines[0].text).toBe("저장한 글");
+
+  await network.cutBackend();
+  await write(page, ", 끊긴 동안 쓴 글");
+  const { version } = await callTool<Read>(token, "read_note", { note });
+  await callTool(token, "append_note", { note, version, lines: [{ text: "봇이 덧붙인 줄" }] });
+  await network.restoreBackend();
+
+  await expect(page.getByText("이 기기에서 고친 내용은 충돌 사본으로 저장했습니다.")).toBeVisible();
+  await expect(body(page).locator("p", { hasText: "봇이 덧붙인 줄" })).toBeVisible();
+  await expect(body(page)).not.toContainText("끊긴 동안 쓴 글");
+  await page.getByRole("button", { name: "충돌 사본 열기" }).click();
+  await expect(body(page)).toHaveText("저장한 글, 끊긴 동안 쓴 글");
+});
