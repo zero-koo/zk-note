@@ -32,8 +32,10 @@ export async function write(page: Page, text: string): Promise<void> {
 
 /** Makes a 노트 and waits until the editor takes what is typed, with the server there or not. */
 export async function makeNote(page: Page): Promise<void> {
+  // The 노트 open before stays, and may itself be called 제목 없음, until the server has made this one.
+  const before = await body(page).elementHandles();
   await page.getByRole("button", { name: "새 노트", exact: true }).click();
-  // The 데일리 노트 stays on screen, with a body of its own, until this one has loaded.
+  for (const old of before) await old.waitForElementState("hidden");
   await expect(page.getByLabel("노트 제목")).toHaveValue("제목 없음");
   await untilWritable(page);
 }
