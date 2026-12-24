@@ -344,6 +344,12 @@ describe("<TaskPage />", () => {
     expect(within(status).getByText("2시간 전 닫음")).toBeTruthy();
   });
 
+  it("names no 원본 of one opened again, though the kept answer still has it", () => {
+    page = { ...page, task: taskDoc({ status: "todo" }), duplicateOf: summary("t4", "문서 쓰기", "todo", 4) };
+    render(<TaskPage taskId="t1" />);
+    expect(within(property("상태")).queryByText("원본")).toBeNull();
+  });
+
   it("moves the 태스크 to another 프로젝트, to a new one, or out of any", async () => {
     render(<TaskPage taskId="t1" />);
     await pick(screen.getByRole("button", { name: "프로젝트 바꾸기" }), "bl", /blog/);

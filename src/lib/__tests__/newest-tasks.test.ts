@@ -35,7 +35,7 @@ describe("a kept answer", () => {
     expect(read(month)).toEqual({ tasks: [task("새 제목")], dailyNotes: [] });
   });
 
-  it("is the same object where its titles are the newest", () => {
+  it("is the same object where it is the newest", () => {
     const newest = [task("새 제목")];
     expect(keeping([page, { task: task("옛 제목") }], [list, newest])(list)).toBe(newest);
   });
