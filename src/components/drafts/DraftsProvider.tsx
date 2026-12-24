@@ -35,6 +35,7 @@ import { useConnection } from "~/lib/connection";
 import { OverlayContext, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
 import { keepStorage } from "~/lib/keep-storage";
 import { writeTyped } from "~/lib/leaving";
+import { hasUnsubmitted } from "~/lib/reload";
 import { uploadFile } from "~/lib/upload-file";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { BootLoading } from "../layout/loading";
@@ -213,7 +214,8 @@ function UnsentNotice(): ReactElement {
   const hasFailedToKeep = useOutbox((outbox) => outbox.hasFailedToKeep());
 
   // Edits on this device go out the next time the app opens here. Closing is
-  // held up where they can go out now, and where they are not on the device.
+  // held up where they can go out now, and where they are not on the device,
+  // as is text only submitting would save.
   useEffect(() => {
     const leave = () => {
       writeTyped();
@@ -222,7 +224,7 @@ function UnsentNotice(): ReactElement {
     };
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       leave();
-      if (outbox.isAtRisk() || (outbox.isSending() && !isOffline)) event.preventDefault();
+      if (outbox.isAtRisk() || (outbox.isSending() && !isOffline) || hasUnsubmitted()) event.preventDefault();
     };
     // A phone may end a page out of sight without another word.
     const onVisibilityChange = () => {

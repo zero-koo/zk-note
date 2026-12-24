@@ -68,7 +68,7 @@ for (const [name, open] of NOTE_MENUS) {
     await expect(page.getByRole("menu")).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
     await expect(page.getByRole("menu")).toHaveCount(0);
-    const search = page.getByPlaceholder("노트·태스크 검색");
+    const search = page.getByRole("combobox", { name: "검색어" });
     await expect(search).toBeFocused();
     await page.keyboard.type("찾기");
     await expect(search).toHaveValue("찾기");
@@ -82,5 +82,5 @@ test("태스크 화면의 고르는 창을 연 채 ⌘K 를 눌러도 창이 닫
   await expect(page.getByRole("combobox", { name: "선행 작업 추가" })).toBeFocused();
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.locator("[data-slot=popover-content]")).toHaveCount(0);
-  await expect(page.getByPlaceholder("노트·태스크 검색")).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "검색어" })).toBeFocused();
 });

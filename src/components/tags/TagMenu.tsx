@@ -8,7 +8,7 @@ import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { isTag, isWithin, retaggedName, TAG_MAX_LENGTH, withAbove } from "../../../convex/tagText";
 import { useConnection, useEditLock } from "~/lib/connection";
-import { LOST_ON_RELOAD } from "~/lib/reload";
+import { lostOnReload } from "~/lib/reload";
 import { useOutbox } from "../drafts/DraftsProvider";
 import { Icon } from "../layout/icons";
 import { Bar, Loading } from "../layout/loading";
@@ -139,7 +139,7 @@ function RenameForm({ tag, onDone }: { tag: string; onDone: (to: string) => void
       <input
         aria-label="태그 이름"
         autoFocus
-        {...LOST_ON_RELOAD}
+        {...lostOnReload(tag)}
         onFocus={(e) => e.currentTarget.select()}
         value={name}
         aria-invalid={problem !== null}

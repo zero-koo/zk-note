@@ -40,6 +40,14 @@ export function joined(before: TaskChange, next: TaskChange): TaskChange {
   return before.kind === "criterionMove" ? next : ({ ...next, from: before.from } as TaskChange);
 }
 
+/** Whether `next` types on in the text `before` made, in a field that has kept it whatever the server said. */
+export function typesOn(before: TaskChange, next: TaskChange): boolean {
+  if (before.kind === "title" && next.kind === "title") return next.from === before.to;
+  if (before.kind !== "criterion" || next.kind !== "criterion") return false;
+  const wasTyped = before.from?.text !== before.to?.text;
+  return wasTyped && next.from !== null && next.to !== null && next.from.text === before.to?.text;
+}
+
 type CriterionChange = Extract<TaskChange, { kind: "criterion" }>;
 
 /**

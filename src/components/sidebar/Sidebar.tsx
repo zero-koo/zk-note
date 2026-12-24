@@ -34,6 +34,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { useTextInPlace } from "~/components/ui/use-text-in-place";
 import { SidebarRowsShape } from "./SidebarRowsShape";
 import { SectionHeader } from "./SectionHeader";
 
@@ -61,12 +62,6 @@ export function Sidebar(): ReactElement {
   const onNewNote = async () => {
     const noteId = await idToOpen(outbox.makeNote(NEW_NOTE_TITLE, null));
     await navigate({ to: "/notes/$noteId", params: { noteId }, state: { isNewNote: true } });
-  };
-
-  const onRename = (note: TreeNote, value: string) => {
-    setEditing(null);
-    const title = value.trim();
-    if (title !== "") outbox.changeTitle(note._id, note.title, title);
   };
 
   if (notes === undefined) {
@@ -107,8 +102,8 @@ export function Sidebar(): ReactElement {
                 isEditing={editing === key}
                 isExporting={noteExport.state.kind === "exporting"}
                 onEdit={() => setEditing(key)}
-                onRename={(value) => onRename(note, value)}
-                onCancel={() => setEditing(null)}
+                onRename={({ from, to }) => outbox.changeTitle(note._id, from, to)}
+                onEditDone={() => setEditing(null)}
                 onExport={() => void noteExport.run((source) => source.note(note._id))}
                 onTrash={() => trash({ ...note, isDailyNote: false })}
               />
@@ -137,7 +132,7 @@ function NoteRow({
   isExporting,
   onEdit,
   onRename,
-  onCancel,
+  onEditDone,
   onExport,
   onTrash,
 }: {
@@ -146,8 +141,8 @@ function NoteRow({
   isEditing: boolean;
   isExporting: boolean;
   onEdit: () => void;
-  onRename: (value: string) => void;
-  onCancel: () => void;
+  onRename: (change: { from: string; to: string }) => void;
+  onEditDone: () => void;
   onExport: () => void;
   onTrash: () => void;
 }): ReactElement {
@@ -162,7 +157,7 @@ function NoteRow({
     >
       <Icon name="file" className="text-subtle" />
       {isEditing ? (
-        <RenameInput initial={note.title} onDone={onRename} onCancel={onCancel} />
+        <RenameInput initial={note.title} onSave={onRename} onDone={onEditDone} />
       ) : (
         <Link
           to="/notes/$noteId"
@@ -196,35 +191,25 @@ function NoteRow({
 
 function RenameInput({
   initial,
+  onSave,
   onDone,
-  onCancel,
 }: {
   initial: string;
-  onDone: (value: string) => void;
-  onCancel: () => void;
+  /** As in `useTextInPlace`. */
+  onSave: (change: { from: string; to: string }) => void;
+  onDone: () => void;
 }): ReactElement {
-  const [value, setValue] = useState(initial);
-  // Enter and blur both commit; the flag stops blur firing a second commit
-  // after Enter / Escape already settled it.
-  const [settled, setSettled] = useState(false);
-  const settle = (fn: () => void) => {
-    if (settled) return;
-    setSettled(true);
-    fn();
-  };
-
+  const field = useTextInPlace<HTMLInputElement>({ text: initial, onSave });
   return (
     <input
+      {...field}
       aria-label="새 이름"
       autoFocus
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
       onFocus={(e) => e.currentTarget.select()}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") settle(() => onDone(value));
-        if (e.key === "Escape") settle(onCancel);
+      onBlur={() => {
+        field.onBlur();
+        onDone();
       }}
-      onBlur={() => settle(() => onDone(value))}
       className="h-[24px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-surface px-[6px] outline-none focus:border-accent"
     />
   );
