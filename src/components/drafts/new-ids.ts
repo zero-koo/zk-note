@@ -5,7 +5,7 @@
  */
 
 import { useContext, useEffect, useMemo } from "react";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { isLocalId, keyOf, nameOf } from "~/lib/drafts/names";
 import type { Outbox } from "~/lib/drafts/outbox";
 import { OverlayContext } from "~/lib/query-cache";
@@ -45,8 +45,10 @@ export function FollowNames(): null {
   const { noteId, taskId } = useParams({ strict: false }) as { noteId?: string; taskId?: string };
   const id = noteId ?? taskId;
   const realId = id && idOf(id);
+  // On the way to another screen the address is that one's already, and this one still shows.
+  const isLeaving = useLocation({ select: ({ pathname }) => pathname.split("/").at(-1) !== id });
   useEffect(() => {
-    if (!realId || realId === id) return;
+    if (!realId || realId === id || isLeaving) return;
     const stay = {
       search: true,
       hash: true,
@@ -57,6 +59,6 @@ export function FollowNames(): null {
     } as const;
     if (noteId) void navigate({ to: "/notes/$noteId", params: { noteId: realId }, ...stay });
     else void navigate({ to: "/tasks/$taskId", params: { taskId: realId }, ...stay });
-  }, [navigate, id, realId, noteId]);
+  }, [navigate, id, realId, noteId, isLeaving]);
   return null;
 }
