@@ -407,6 +407,37 @@ test("세션이 저절로 끝난 뒤 다른 사용자가 로그인하면 앞 사
   await expect(chatInput(page)).toHaveValue("쓰다 만 말");
 });
 
+test("새 대화의 첫 말에 답이 오기 전에 세션이 끝나면 그 대화의 자리가 기기에 남지 않는다", async ({
+  context,
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await page.goto("/notes/trash");
+  await chatButton(page).click();
+  await chatInput(page).fill("배포해 줘");
+  const other = await context.newPage();
+  await other.goto("/notes/trash");
+  await expect(chatButton(other)).toBeVisible();
+
+  network.holdAnswers();
+  await page.bringToFront();
+  await chatInput(page).press("Enter");
+  await expect.poll(() => network.mutations).toContain("chats:send");
+  // Another tab finds the session over, and this one hears of it with no reload.
+  await other.evaluate(() => {
+    for (const key of Object.keys(localStorage)) if (key.startsWith("__convexAuth")) localStorage.removeItem(key);
+  });
+  await expect(loginButton(page)).toBeVisible();
+  await expect.poll(() => keptPlace(page)).toEqual([null, null, null]);
+
+  network.releaseAnswers();
+  await page.waitForTimeout(2_000);
+  expect(await keptPlace(page)).toEqual([null, null, null]);
+});
+
 test("로그아웃을 마무리하는 사이에 다른 탭이 대화를 열어도 기기에 남지 않는다", async ({ context, page, user }) => {
   await signIn(page, user);
   await allowChat(page);

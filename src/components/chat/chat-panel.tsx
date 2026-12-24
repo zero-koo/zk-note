@@ -113,7 +113,16 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
   const focusAsked = useRef(false);
   const focusWas = useRef<HTMLElement | null>(null);
 
+  // An answer can come after the session ended and its place was forgotten.
+  const isGone = useRef(false);
+  useEffect(() => {
+    isGone.current = false;
+    return () => {
+      isGone.current = true;
+    };
+  }, []);
   const goTo = useCallback((chatId: string | null) => {
+    if (isGone.current) return;
     focusAsked.current = true;
     setAt(chatId);
     writeStored(CHAT_AT_KEY, chatId ?? "");
