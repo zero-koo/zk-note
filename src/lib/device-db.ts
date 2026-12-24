@@ -1,4 +1,4 @@
-/** IndexedDB databases this device may lose: what is in them can be had from the server again (ADR-0026). */
+/** IndexedDB databases keyed by whose each row is (ADR-0026). */
 
 type Act<T> = (tx: IDBTransaction) => IDBRequest<T> | void;
 
@@ -22,13 +22,17 @@ export function deviceDatabase(
 ): <T>(act: Act<T>, mode?: IDBTransactionMode) => Promise<T | undefined> {
   let opening: Promise<IDBDatabase> | undefined;
   const database = () =>
-    (opening ??= new Promise((resolve, reject) => {
+    (opening ??= new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => {
         for (const [store, keyPath] of Object.entries(stores)) request.result.createObjectStore(store, { keyPath });
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
+    }).catch((error: unknown) => {
+      // Tried again the next time.
+      opening = undefined;
+      throw error;
     }));
 
   return async <T>(act: Act<T>, mode: IDBTransactionMode = "readwrite") => {

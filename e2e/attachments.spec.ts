@@ -7,40 +7,20 @@ import { readFile } from "node:fs/promises";
 import type { Page, Request } from "@playwright/test";
 import { untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
-import { body, openNewNote, untilWritable } from "./notes";
+import { attachElsewhere, card, drawnWidth, pasteFile, shown } from "./files";
+import { openNewNote, untilWritable } from "./notes";
 import { logOut, loginButton, signIn } from "./sign-in";
 
 const UNAVAILABLE = "연결되면 볼 수 있습니다";
 const MB = 1024 * 1024;
+const PHOTO = { name: "사진.png", type: "image/png" };
 
 /** Pastes a file into the 노트 and waits until the 노트 that holds it is saved. */
 async function paste(page: Page, name: string, type: string, content?: string): Promise<void> {
-  await body(page).locator("p").last().click();
-  await body(page).evaluate(
-    async (root, { name, type, content }) => {
-      const canvas = Object.assign(document.createElement("canvas"), { width: 40, height: 30 });
-      canvas.getContext("2d")!.fillRect(0, 0, 20, 30);
-      const blob = content === undefined ? await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!))) : content;
-      const clipboardData = new DataTransfer();
-      clipboardData.items.add(new File([blob], name, { type }));
-      root.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
-    },
-    { name, type, content },
-  );
+  await pasteFile(page, { name, type, content });
   await expect(shown(page, name)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
 }
-const shown = (page: Page, name: string) => page.getByAltText(name).or(card(page, name));
-const card = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
-
-/** The width the image really has, 0 when it could not be drawn. */
-const drawnWidth = (page: Page, name: string) =>
-  page.getByAltText(name).evaluate((img: HTMLImageElement) =>
-    img.decode().then(
-      () => img.naturalWidth,
-      () => 0,
-    ),
-  );
 
 interface Entry {
   owner: string;
@@ -89,9 +69,11 @@ test.beforeEach(async ({ page, user }) => {
 });
 
 test("본 이미지와 연 파일은 서버 없이 보이고, 열지 않은 파일은 연결되면 볼 수 있다고 알린다", async ({ page, network }) => {
-  await paste(page, "사진.png", "image/png");
-  await paste(page, "연 글.txt", "text/plain", "회의록 내용");
-  await paste(page, "안 연 글.txt", "text/plain", "못 본 내용");
+  await attachElsewhere(page, [
+    PHOTO,
+    { name: "연 글.txt", type: "text/plain", content: "회의록 내용" },
+    { name: "안 연 글.txt", type: "text/plain", content: "못 본 내용" },
+  ]);
   await untilFiles(page, 1);
   const tab = page.waitForEvent("popup");
   await card(page, /^연 글/).click();
@@ -118,7 +100,7 @@ test("본 이미지와 연 파일은 서버 없이 보이고, 열지 않은 파�
 
 test("같은 이미지를 두 번 받지 않는다", async ({ page }) => {
   const downloads = countDownloads(page);
-  await paste(page, "사진.png", "image/png");
+  await attachElsewhere(page, [PHOTO]);
   await untilFiles(page, 1);
   expect(downloads()).toBe(1);
   await page.reload();
@@ -180,7 +162,7 @@ test.describe("남기지 못해도 이미지는 보인다", () => {
     await page.route("**/api/storage/*", (route) =>
       route.request().resourceType() === "fetch" && route.request().method() === "GET" ? route.abort() : route.continue(),
     );
-    await paste(page, "사진.png", "image/png");
+    await attachElsewhere(page, [PHOTO]);
     expect(await drawnWidth(page, "사진.png")).toBe(40);
     await untilFiles(page, 0);
   });

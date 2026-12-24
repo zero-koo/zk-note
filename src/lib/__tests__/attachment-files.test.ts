@@ -1,7 +1,7 @@
 /** The files of 첨부 kept on this device (ADR-0026), over a storage in memory. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { memoryFileStorage } from "~/test-cache-storage";
-import { createAttachmentFiles, READ_MS, STALL_MS } from "../attachment-files";
+import { createAttachmentFiles, NO_URL, READ_MS, STALL_MS, withUnsentFiles } from "../attachment-files";
 
 const MB = 1024 * 1024;
 const fetchMock = vi.fn();
@@ -44,6 +44,33 @@ describe("the files of 첨부", () => {
     expect(await next.has("a")).toBe(true);
     expect(await (await next.fetch(remote("a")))!.text()).toBe("https://files.example/a 의 내용");
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("give way to those not uploaded yet, at once and from then on", async () => {
+    serveFilesOf(50 * MB);
+    const files = open();
+    for (let i = 0; i < 4; i++) await files.fetch(remote(`f${i}`));
+    files.leaveRoom(350 * MB);
+    await vi.waitFor(() => expect(keptIds()).toEqual(["f1", "f2", "f3"]));
+    await files.fetch(remote("new"));
+    expect(keptIds()).toEqual(["f2", "f3", "new"]);
+  });
+
+  it("not uploaded yet are read where they wait, and by either id once they are", async () => {
+    const LOCAL = "local-00000000-0000-4000-8000-000000000000";
+    const names = new Map<string, string>();
+    const waiting = new Map([[LOCAL, new Blob(["그림"])]]);
+    const seen = open();
+    const files = withUnsentFiles(seen, { idOf: (id) => names.get(id) ?? id, file: async (id) => waiting.get(id) });
+    expect(await (await files.fetch({ _id: LOCAL, url: NO_URL, size: 6 }))!.text()).toBe("그림");
+    expect(await files.has(LOCAL)).toBe(true);
+
+    seen.keep("a", waiting.get(LOCAL)!);
+    names.set(LOCAL, "a");
+    waiting.clear();
+    expect(await (await files.read(LOCAL))!.text()).toBe("그림");
+    expect(await (await files.read("a"))!.text()).toBe("그림");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("take 500MB together, the longest unseen going first", async () => {

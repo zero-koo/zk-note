@@ -9,7 +9,7 @@
 // Upload flow:
 //   1. Client calls generateUploadUrl() to get a short-lived upload URL.
 //   2. Client POSTs the file to that URL (returns a storageId).
-//   3. Client calls create() with the storageId + metadata.
+//   3. Client calls applyCreate(), or create(), with the storageId + metadata.
 //
 // A 첨부 lives while a body shows it (ADR-0019). Bodies hold only its id
 // (ADR-0014): a 노트's body or a 태스크's detail, any number of them. Each
@@ -22,6 +22,7 @@ import { findOwned, getOwned, ownerMutation, ownerQuery, type OwnerMutationCtx }
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type DocNode, docAttachmentIds } from "./noteDoc";
+import { applyOnce, type AttachmentMade } from "./appliedEdits";
 
 /**
  * How long a 첨부 no body shows is kept before it is purged. ⌘Z, a draft
@@ -63,6 +64,34 @@ export const generateUploadUrl = ownerMutation({
   },
 });
 
+/** Makes an 첨부 of the 소유자 out of an uploaded file. */
+async function createAttachment(
+  ctx: OwnerMutationCtx,
+  { storageId, ...about }: Pick<Doc<"attachments">, "noteId" | "storageId" | "fileName" | "mimeType" | "size">,
+): Promise<Id<"attachments">> {
+  // The stored file is a reference argument too. Files have no 소유자 field,
+  // so the attachment record pointing at one is what establishes who it
+  // belongs to: refuse a file already claimed. Otherwise a 소유자 could hang
+  // someone else's file off their own 노트 and leave it to be purged with
+  // their own 첨부 — and two records of one 소유자 sharing a file would lose
+  // it to the first purge.
+  //
+  // Residual gap: a file uploaded but not yet attached is claimed by nobody,
+  // so this cannot catch it. Closing that needs an owner recorded at upload
+  // time, which is a schema change beyond ADR-0002 — storage ids are
+  // unguessable, so the exposure is a caller re-using an id they already saw.
+  const claimed = await ctx.db
+    .query("attachments")
+    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
+    .first();
+  if (claimed !== null) {
+    throw new Error("Not found or not owned: _storage");
+  }
+
+  // No body shows it until the one it was put into is saved.
+  return await ctx.db.insert("attachments", { userId: ctx.owner._id, storageId, ...about, orphanedAt: Date.now() });
+}
+
 /** Save 첨부 metadata after a successful file upload. */
 export const create = ownerMutation({
   args: {
@@ -74,37 +103,28 @@ export const create = ownerMutation({
   },
   handler: async (ctx, args) => {
     const note = await getOwned(ctx, "notes", args.noteId);
-
-    // The stored file is a reference argument too. Files have no 소유자 field,
-    // so the attachment record pointing at one is what establishes who it
-    // belongs to: refuse a file already claimed. Otherwise a 소유자 could hang
-    // someone else's file off their own 노트 and leave it to be purged with
-    // their own 첨부 — and two records of one 소유자 sharing a file would lose
-    // it to the first purge.
-    //
-    // Residual gap: a file uploaded but not yet attached is claimed by nobody,
-    // so this cannot catch it. Closing that needs an owner recorded at upload
-    // time, which is a schema change beyond ADR-0002 — storage ids are
-    // unguessable, so the exposure is a caller re-using an id they already saw.
-    const claimed = await ctx.db
-      .query("attachments")
-      .withIndex("by_storage", (q) => q.eq("storageId", args.storageId))
-      .first();
-    if (claimed !== null) {
-      throw new Error("Not found or not owned: _storage");
-    }
-
-    return await ctx.db.insert("attachments", {
-      userId: ctx.owner._id,
-      noteId: note._id,
-      storageId: args.storageId,
-      fileName: args.fileName,
-      mimeType: args.mimeType,
-      size: args.size,
-      // No body shows it until the one it was uploaded into is saved.
-      orphanedAt: Date.now(),
-    });
+    return await createAttachment(ctx, { ...args, noteId: note._id });
   },
+});
+
+/**
+ * `create`, once for each `key` (ADR-0026). The 노트 may have been deleted for
+ * good since: what was written in it goes into a 충돌 사본, which shows the 첨부.
+ */
+export const applyCreate = ownerMutation({
+  args: {
+    key: v.string(),
+    noteId: v.union(v.id("notes"), v.null()),
+    storageId: v.id("_storage"),
+    fileName: v.string(),
+    mimeType: v.string(),
+    size: v.number(),
+  },
+  handler: async (ctx, { key, noteId, ...file }): Promise<AttachmentMade> =>
+    await applyOnce(ctx, key, async (): Promise<AttachmentMade> => {
+      const note = noteId && (await findOwned(ctx, "notes", noteId));
+      return { status: "made", attachmentId: await createAttachment(ctx, { ...file, noteId: note?._id }) };
+    }),
 });
 
 /**

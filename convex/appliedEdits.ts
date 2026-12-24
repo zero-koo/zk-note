@@ -55,6 +55,9 @@ export const taskMade = v.object({
 });
 export type TaskMade = Infer<typeof taskMade>;
 
+export const attachmentMade = v.object({ status: v.literal("made"), attachmentId: v.id("attachments") });
+export type AttachmentMade = Infer<typeof attachmentMade>;
+
 export const moveResult = v.union(
   v.object({ status: v.literal("moved") }),
   /** The 노트 was moved elsewhere first and stays there: `null` is root. */
@@ -78,6 +81,7 @@ export const editResult = v.union(
   detailResult,
   noteMade,
   taskMade,
+  attachmentMade,
   moveResult,
   trashResult,
 );

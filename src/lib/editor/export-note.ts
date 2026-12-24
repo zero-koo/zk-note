@@ -16,6 +16,7 @@ import type { Outbox } from "../drafts/outbox";
 import { isLocalId, NotMadeError } from "../drafts/names";
 import { NEW_NOTE_TITLE } from "../note-title";
 import { type KeptResults, newestById } from "../query-cache";
+import { NO_URL } from "../attachment-files";
 import { MISSING_ATTACHMENT } from "./attachment";
 import { toMarkdown } from "./markdown";
 import { fillTasks, unfilledTaskIds, type TaskContent } from "./task-refs";
@@ -55,7 +56,10 @@ export function serverSource(client: Pick<ConvexReactClient, "query">): ExportSo
       needMade(ids);
       return inChunks(ids, (noteIds) => client.query(api.notes.linkTargets, { noteIds }));
     },
-    attachment: (attachmentId) => client.query(api.attachments.get, { attachmentId }),
+    async attachment(attachmentId) {
+      needMade([attachmentId]);
+      return await client.query(api.attachments.get, { attachmentId });
+    },
   };
 }
 
@@ -157,10 +161,11 @@ async function inChunks<T>(ids: string[], ask: (ids: string[]) => Promise<T[]>):
   return (await Promise.all(chunks.map(ask))).flat();
 }
 
-/** An 첨부 as a line of its own: the image, or a link to the file (ADR-0024). */
+/** An 첨부 as a line of its own: the image, or a link to the file (ADR-0024). One not uploaded yet has no address, and is named. */
 function attachmentLine(file: { fileName: string; mimeType: string; url: string } | null | undefined): DocNode {
   let shown: DocNode;
   if (!file) shown = { type: "text", text: MISSING_ATTACHMENT };
+  else if (file.url === NO_URL) shown = { type: "text", text: `${file.fileName} (아직 올리지 않은 첨부)` };
   else if (file.mimeType.startsWith("image/")) shown = { type: "image", attrs: { src: file.url, alt: file.fileName } };
   else shown = { type: "text", text: file.fileName || file.url, marks: [{ type: "link", attrs: { href: file.url } }] };
   return { type: "paragraph", content: [shown] };

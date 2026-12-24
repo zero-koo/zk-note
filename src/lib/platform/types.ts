@@ -79,7 +79,7 @@ export class PressExpiredError extends Error {
 
 export interface PlatformAdapter {
   /**
-   * Where unsaved edits are kept on this device (issue #31, ADR-0015).
+   * Where unsaved edits, and files not uploaded yet, are kept on this device (issue #31, ADR-0015, ADR-0026).
    * - Desktop: one file per draft under the app data directory, through
    *   the app's own commands.
    * - Web: IndexedDB.
