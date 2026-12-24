@@ -24,7 +24,7 @@ async function pickBack(page: Page, count: number): Promise<void> {
 
 /** The bar for fingers is whole on every screen, and so is what there is to press in it. */
 async function expectRoomToPress(page: Page): Promise<void> {
-  const bar = page.locator('[data-slot="selection-bar"]');
+  const bar = page.locator('[data-slot="touch-bar"]');
   for (const [width, height] of SCREEN_SIZES) {
     await page.setViewportSize({ width, height });
     await expect(bar).toBeInViewport({ ratio: 1 });
@@ -321,7 +321,7 @@ test.describe("휴대폰", () => {
     await page.keyboard.type("오늘 회의");
     await pickBack(page, 2);
     await expect(menu(page)).toBeVisible();
-    const bar = (await page.locator('[data-slot="selection-bar"]').boundingBox())!;
+    const bar = (await page.locator('[data-slot="touch-bar"]').boundingBox())!;
     const tabs = (await page.getByLabel("하단 탭").boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(tabs.y);
     expect(bar.y).toBeGreaterThan(600);
@@ -345,7 +345,9 @@ test.describe("휴대폰", () => {
       visualViewport!.dispatchEvent(new Event("resize"));
     }, KEYBOARD_TOP);
     await pickBack(page, 1);
-    const bar = page.locator('[data-slot="selection-bar"]');
+    // It takes the place of the bar for blocks.
+    await expect(menu(page)).toBeVisible();
+    const bar = page.locator('[data-slot="touch-bar"]');
     const gaps = async () => {
       const { y, height } = (await bar.boundingBox())!;
       const text = (await body(page).getByText("고를 글").boundingBox())!;
