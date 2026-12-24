@@ -285,6 +285,15 @@ export function useWarmed(queries: readonly [query: Query, args: Query["_args"]]
   }, [caches, keys, isConfirmed]);
 }
 
+/** Has this device keep `value` as what the server says to `query`, until it says so itself. */
+export function useKeep(): <Q extends Query>(query: Q, args: Q["_args"], value: FunctionReturnType<Q>) => void {
+  const device = useContext(QueryCacheContext)?.device;
+  return (query, args, value) => {
+    const key = cacheKey(query, args);
+    if (device?.get(key) === undefined) device?.put(key, value);
+  };
+}
+
 /** Has what this device keeps of the results leave room for `bytes` of something else. */
 export function useLeaveRoom(bytes: number): void {
   const device = useContext(QueryCacheContext)?.device;

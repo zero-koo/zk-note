@@ -28,12 +28,12 @@ import { openDrafts, type Drafts } from "~/lib/drafts/drafts";
 import type { DetailEdit } from "~/lib/drafts/edits";
 import type { MadeTable } from "~/lib/drafts/names";
 import type { CopyReason, Outbox, SendEdit } from "~/lib/drafts/outbox";
-import { overlayOf } from "~/lib/drafts/overlay";
+import { lookedUp, overlayOf } from "~/lib/drafts/overlay";
 import { refusingDraftStorage } from "~/lib/drafts/storage";
 import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files";
 import { forgetLost, isAttaching, untilAttached, watchLostFiles, type LostFile } from "~/lib/attaching";
 import { useConnection } from "~/lib/connection";
-import { OverlayContext, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
+import { OverlayContext, useKeep, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
 import { keepStorage } from "~/lib/keep-storage";
 import { untilOnDisk } from "~/lib/kept-at-once";
 import { writeTyped } from "~/lib/leaving";
@@ -87,6 +87,7 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const generateUploadUrl = useKeptMutation(api.attachments.generateUploadUrl);
   const createAttachment = useKeptMutation(api.attachments.applyCreate);
   const files = useAttachmentFiles();
+  const keep = useKeep();
   return {
     body: ({ key, noteId, title, base, doc }) =>
       applyBody({ key, noteId, title, baseVersion: base.version, saveKey: base.saveKey, doc }),
@@ -96,8 +97,14 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
       applyDetail({ key, taskId, title: seen.title, baseVersion: base.version, saveKey: base.saveKey, detail: doc }),
     newNote: ({ key, title, folderId }) => createNote({ key, title, folderId: folderId ?? undefined }),
     newDay: ({ date }) => openDay({ date, leaveInTrash: true }),
-    newTask: ({ key, task: { linkedDate: _, project, parent, ...task } }) =>
-      createTask({ key, ...task, projectId: project?.id, parentId: parent?.id }),
+    newTask: async ({ key, ...edit }) => {
+      const { linkedDate: _, project, parent, ...task } = edit.task;
+      const made = await createTask({ key, ...task, projectId: project?.id, parentId: parent?.id });
+      // Its checkbox goes by the real id now. Opened again out of the server's reach, it would not know its title.
+      const { taskId } = made;
+      keep(api.tasks.lookup, { taskIds: [taskId] }, [lookedUp({ ...edit, taskId })]);
+      return made;
+    },
     upload: async (file) => uploadFile(await generateUploadUrl(), file),
     newAttachment: ({ key, noteId, storageId, fileName, mimeType, size, imageSize }) =>
       createAttachment({ key, noteId, storageId, fileName, mimeType, size, imageSize }),
@@ -183,7 +190,10 @@ const LANDED: Record<MadeTable, (id: string) => [FunctionReference<"query">, obj
     [api.notes.get, { noteId: id, withTrashed: true }],
     [api.notes.getBody, { noteId: id }],
   ],
-  tasks: (id) => [[api.tasks.get, { taskId: id }]],
+  tasks: (id) => [
+    [api.tasks.get, { taskId: id }],
+    [api.tasks.lookup, { taskIds: [id] }],
+  ],
   attachments: (id) => [[api.attachments.get, { attachmentId: id }]],
 };
 

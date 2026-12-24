@@ -8,7 +8,7 @@ import type { Page } from "@playwright/test";
 import { drafts, finishWriting, holdNextWrite, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
-import { ask, body, noteId, openNewNote, write } from "./notes";
+import { ask, body, noteId, openNewNote, untilWritable, write } from "./notes";
 import { show } from "./screen";
 import { signIn } from "./sign-in";
 
@@ -52,6 +52,7 @@ test("체크박스에 친 글이 남는다", async ({ page, user, network }) => 
   await write(page, "[ ] 장보기");
   await expect.poll(() => savedNote(page)).toContain("taskId");
   await expect(saved(page)).toBeVisible();
+  await untilKept(page, "tasks:lookup", "장보기");
 
   await network.cutBackend();
   await leaveOnceTyped(page, "우유", () => page.keyboard.type(", 우유"));
@@ -64,6 +65,7 @@ test("체크박스에 조합하던 한글이 남는다", async ({ context, page,
   await write(page, "[ ] 장보기 ");
   await expect.poll(() => savedNote(page)).toContain("taskId");
   await expect(saved(page)).toBeVisible();
+  await untilKept(page, "tasks:lookup", "장보기");
 
   await network.cutBackend();
   const ime = await context.newCDPSession(page);
@@ -71,6 +73,28 @@ test("체크박스에 조합하던 한글이 남는다", async ({ context, page,
     for (const text of ["ㅃ", "빠", "빵"]) await compose(ime, text);
   });
   await expect(body(page)).toHaveText("장보기 빵");
+});
+
+test("새 태스크를 조회한 답이 오기 전에 끊겨도, 다시 열면 제목이 보이고 이어 쓸 수 있다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  network.holdAnswersOnceAsked("tasks:lookup");
+  await write(page, "[ ] 장보기");
+  await expect.poll(() => network.isHoldingAnswers).toBe(true);
+  await untilKept(page, "tasks:lookup", "장보기");
+
+  await network.cutBackend();
+  await page.reload();
+  await expect(body(page)).toHaveText("장보기");
+  await untilWritable(page);
+  await body(page).getByText("장보기").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" 목록");
+  network.releaseAnswers();
+  await network.restoreBackend();
+  await expect
+    .poll(async () => ((await ask(page, "query", "tasks:forNote")) as { title: string }[]).map(({ title }) => title))
+    .toEqual(["장보기 목록"]);
 });
 
 test("다른 앱으로 바꿔도 조합하던 새 체크박스가 기기에 남고, 돌아와 이어 쓸 수 있다", async ({

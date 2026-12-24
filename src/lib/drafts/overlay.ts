@@ -82,6 +82,11 @@ export function taskOf({ taskId: _id, at, task: { project, parent, status = "tod
     ...(isClosed(status) && { closedAt: at }),
   };
 }
+/** The same, as a checkbox looks it up. */
+export function lookedUp(edit: NewTask) {
+  const { _id, title, status, detail, detailVersion } = taskOf(edit);
+  return { taskId: edit.taskId, task: { _id, title, status, detail, detailVersion, detailFolded: false, deleted: false } };
+}
 const madeTasks = ({ made }: Unsent): NewTask[] =>
   [...made.values()].filter((edit): edit is NewTask => edit.kind === "newTask");
 
@@ -295,14 +300,9 @@ const OVERLAYS = new Map([
   lay(
     api.tasks.lookup,
     (found, unsent, { taskIds }) => {
-      const mine = new Map(madeTasks(unsent).map((edit) => [edit.taskId as string, taskOf(edit)]));
+      const mine = new Map(madeTasks(unsent).map((edit) => [edit.taskId as string, lookedUp(edit)]));
       const { trashes } = unsent;
-      const own = (taskId: string) => {
-        const task = mine.get(taskId);
-        if (!task) return { taskId, task: null };
-        const { _id, title, status, detail, detailVersion } = task;
-        return { taskId, task: { _id, title, status, detail, detailVersion, detailFolded: false, deleted: false } };
-      };
+      const own = (taskId: string) => mine.get(taskId) ?? { taskId, task: null };
       const answers = new Map(found.map((item) => [item.taskId, item]));
       const asked = localsOf(taskIds ?? [...mine.keys()], unsent, own, (id, taskId) => {
         const item = answers.get(id);

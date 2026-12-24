@@ -19,6 +19,9 @@ import { GrowingText } from "../../tasks/page-parts";
 import { ToCheckRow } from "../ToCheck";
 import { useTaskEdits } from "../use-task-edits";
 
+/** What the server answers to a query subscribed to in the background, by the query's name. */
+const answers = vi.hoisted(() => new Map<string, unknown>());
+
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
@@ -26,7 +29,10 @@ vi.mock("convex/react", async (importOriginal) => ({
   useConvex: () => ({
     connectionState: () => ({ isWebSocketConnected: false }),
     subscribeToConnectionState: () => () => {},
-    watchQuery: () => ({ onUpdate: () => () => {}, localQueryResult: () => undefined }),
+    watchQuery: (query: never) => ({
+      onUpdate: () => () => {},
+      localQueryResult: () => answers.get(getFunctionName(query)),
+    }),
   }),
 }));
 
@@ -63,6 +69,7 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "storage");
   vi.restoreAllMocks();
   applyDetail.mockReset();
+  answers.clear();
 });
 
 function Editing(): ReactElement {
@@ -180,6 +187,34 @@ describe("<DraftsProvider />", () => {
     expect(calls).toHaveBeenNthCalledWith(1, "dailyNotes:open", { date: "2026-12-24", leaveInTrash: true });
     const task = { title: "짐 싸기", projectId: "p1", parentId: "t1", linkedNoteId: "n9" };
     expect(calls).toHaveBeenNthCalledWith(2, "taskEdits:applyCreate", { key: expect.any(String), ...task });
+  });
+
+  it("keeps how a new 태스크 was made only until the server says how it is, though no 노트 with it is open", async () => {
+    vi.mocked(useMutation).mockImplementation((() => async () => ({ status: "made", taskId: "t9", without: [] })) as never);
+    const device = createDeviceCache("u1", memoryCacheStorage());
+    const lookup = cacheKey(api.tasks.lookup, { taskIds: ["t9"] });
+    const put = vi.spyOn(device, "put");
+    const titles = () =>
+      put.mock.calls.flatMap(([key, value]) =>
+        key === lookup ? (value as { task: { title: string } }[]).map(({ task }) => task.title) : [],
+      );
+    answers.set("tasks:lookup", [{ taskId: "t9", task: { title: "장보기 목록" } }]);
+    function Making(): ReactElement {
+      const { outbox } = useDrafts();
+      return <button onClick={() => outbox.makeTask({ title: "장보기" })}>만들기</button>;
+    }
+    render(
+      <PlatformProvider>
+        <QueryCacheProvider device={device}>
+          <DraftsProvider>
+            <Making />
+          </DraftsProvider>
+        </QueryCacheProvider>
+      </PlatformProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "만들기" }));
+
+    await waitFor(() => expect(titles()).toEqual(["장보기", "장보기 목록"]));
   });
 
   it("opens before the session is confirmed, says what is unsent, has it spared, and sends it only after", async () => {
