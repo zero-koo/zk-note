@@ -37,21 +37,24 @@ test("고른 색이 프로젝트가 보이는 곳마다 나오고, 서버에 닿
       await expect(place(page).locator(`svg:has(path[d^="M4 9h16"])`), path).toHaveCSS("stroke", color);
     }
   };
-  const choose = async (color: string) => {
+  const choose = async (color: string, saved?: string) => {
     await main.getByRole("button", { name: "이사 메뉴" }).click();
     await page.getByRole("menuitem", { name: "색" }).click();
     await page.getByRole("menuitemradio", { name: color }).click();
     await expect(page.getByRole("menu")).toHaveCount(0);
+    // It shows before the server has it, and opening another page would drop it on its way.
+    const colorOnServer = async () => ((await ask(page, "query", "projects:list", {})) as { color?: string }[])[0].color;
+    await expect.poll(colorOnServer).toBe(saved);
   };
 
   await expectEverywhere(GRAY);
 
   await page.goto("/projects");
-  await choose("초록");
+  await choose("초록", "green");
   await expectEverywhere(GREEN);
 
   await page.goto(`/projects/${projectId}`);
-  await choose("분홍");
+  await choose("분홍", "pink");
   await expectEverywhere(PINK);
   // Results are written a moment after they are shown, and the walk above does not wait for that.
   for (const [path, query, text] of [
