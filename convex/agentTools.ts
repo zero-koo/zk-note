@@ -3,7 +3,7 @@
 // The tools an agent calls through the MCP route (`mcp.ts`, ADR-0020). Each
 // is an `agentQuery`/`agentMutation`, so it runs as the API 토큰's 소유자 with
 // the token's name as `author`, and each composes the same helpers the app's
-// functions call (`tasks.ts`, `taskEvents.ts`): an agent follows the app's
+// functions call (`tasks.ts`, `projects.ts`, `taskEvents.ts`): an agent follows the app's
 // rules because it runs the app's code.
 //
 // What changes is the vocabulary at the edge. An agent names a 태스크 by id
@@ -19,6 +19,7 @@ import { LIST_LIMIT } from "./limits";
 import { docAttachmentIds, docText, parseDetail, type DocNode } from "./noteDoc";
 import { appendCriteria, changeCriteria } from "./criteria";
 import { dropCriterion, editCriterion } from "./criterion";
+import { createProject, renameProject, setProjectArchived } from "./projects";
 import { comment, timeline } from "./taskEvents";
 import {
   blockOn,
@@ -281,13 +282,44 @@ export const comment_task = agentMutation({
   handler: async (ctx, args) => ({ id: await comment(ctx, await taskAt(ctx, args.task), args.body) }),
 });
 
-export const listProjectsArgs = {};
+export const listProjectsArgs = { includeArchived: v.optional(v.boolean()) };
 
 export const list_projects = agentQuery({
   args: listProjectsArgs,
-  handler: async (ctx) => ({
-    projects: (await projectsOnOffer(ctx)).map((project) => ({ name: project.name, nextNumber: project.nextNumber })),
+  handler: async (ctx, args) => ({
+    projects: args.includeArchived
+      ? (await allProjects(ctx)).map(projectView)
+      : (await projectsOnOffer(ctx)).map(({ name, nextNumber }) => ({ name, nextNumber })),
   }),
+});
+
+export const createProjectArgs = { name: v.string() };
+
+export const create_project = agentMutation({
+  args: createProjectArgs,
+  handler: async (ctx, args) => projectView(await getOwned(ctx, "projects", await createProject(ctx, args.name))),
+});
+
+export const updateProjectArgs = {
+  project: v.string(),
+  name: v.optional(v.string()),
+  archived: v.optional(v.boolean()),
+};
+
+export const update_project = agentMutation({
+  args: updateProjectArgs,
+  handler: async (ctx, args) => {
+    const project = await projectNamed(ctx, args.project);
+    if (args.name !== undefined) await renameProject(ctx, project, args.name);
+    if (args.archived !== undefined) await setProjectArchived(ctx, project, args.archived);
+    return projectView(await getOwned(ctx, "projects", project._id));
+  },
+});
+
+const projectView = ({ name, nextNumber, archivedAt }: Doc<"projects">) => ({
+  name,
+  nextNumber,
+  archived: archivedAt !== undefined,
 });
 
 /**
@@ -323,21 +355,24 @@ async function projectByName(ctx: Reader, name: string): Promise<Doc<"projects">
     .first();
 }
 
-/** An unknown name is refused with the names on offer, so the agent can correct itself. */
+/** An unknown name is refused with the names there are, so the agent can correct itself. */
 async function projectNamed(ctx: Reader, name: string): Promise<Doc<"projects">> {
   const project = await projectByName(ctx, name);
   if (project !== null) return project;
-  const names = (await projectsOnOffer(ctx)).map((p) => p.name);
+  const names = (await allProjects(ctx)).map((p) => (p.archivedAt === undefined ? p.name : `${p.name} (archived)`));
   throw new Error(`Unknown project: ${name}. Projects: ${names.length > 0 ? names.join(", ") : "(none)"}`);
 }
 
 /** A 보관 프로젝트 is left out, though its 태스크 are still found by its name (ADR-0022). */
 async function projectsOnOffer(ctx: Reader): Promise<Doc<"projects">[]> {
-  const projects = await ctx.db
+  return (await allProjects(ctx)).filter((project) => project.archivedAt === undefined);
+}
+
+async function allProjects(ctx: Reader): Promise<Doc<"projects">[]> {
+  return await ctx.db
     .query("projects")
     .withIndex("by_name", (q) => q.eq("userId", ctx.owner._id))
     .take(LIST_LIMIT);
-  return projects.filter((project) => project.archivedAt === undefined);
 }
 
 /** How a 태스크 reads to an agent, each 프로젝트 name looked up once per call. */
