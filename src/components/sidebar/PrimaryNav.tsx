@@ -1,13 +1,11 @@
 /**
- * The sidebar's 주요 화면: 오늘 · 태스크 (남은 개수) · 프로젝트 · 캘린더 (issue #43),
- * and 대화 for who may have any (ADR-0027).
+ * The sidebar's 주요 화면: 오늘 · 태스크 (남은 개수) · 프로젝트 · 캘린더 (issue #43).
  */
 import type { ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { Icon } from "~/components/layout/icons";
 import { ROW, ROW_SELECTED } from "~/components/layout/ui";
-import { useConnection } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { useOnToday } from "./use-on-today";
 import { countTasks, cutShort } from "../tasks/task-groups";
@@ -36,22 +34,6 @@ export function PrimaryNav(): ReactElement {
         <Icon name="calendar" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">캘린더</span>
       </Link>
-      <ChatLink />
     </nav>
-  );
-}
-
-/** Nothing for who may not have any 대화. */
-export function ChatLink(): ReactElement | null {
-  const mayChat = useQuery(api.chats.isAllowed, {});
-  const { isOffline } = useConnection();
-  // Its place is kept until the answer, or what is below would jump down for who may chat.
-  if (mayChat === undefined && !isOffline) return <div className="h-[28px] pointer-coarse:h-[44px]" />;
-  if (mayChat !== true) return null;
-  return (
-    <Link to="/chat" className={ROW} activeProps={{ className: ROW_SELECTED }}>
-      <Icon name="messageCircle" className="text-subtle" />
-      <span className="min-w-0 flex-1 truncate">대화</span>
-    </Link>
   );
 }

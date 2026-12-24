@@ -247,7 +247,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./calendar.ts",
       "./chatJobs.ts",
       // chatStatus.ts declares no functions — it says why a call to the 봇
-      // failed, for the backend and the app.
+      // failed and what the 봇 is doing, for the backend and the app.
       "./chatStatus.ts",
       // The tools the 봇 answers a 대화 with, through the MCP route (ADR-0028).
       "./chatTools.ts",
