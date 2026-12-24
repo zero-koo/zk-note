@@ -54,8 +54,8 @@ export const DUE_GROUPS: readonly { key: DueGroup; label: string }[] = [
 ];
 
 /**
- * Narrowing by 선행 작업: 막힘 is what a row marked so is, and 시작 가능 is
- * 할 일 with none open. Any other status is neither when nothing blocks it.
+ * Narrowing by 선행 작업. 막힘: the row has the 막힘 mark. 시작 가능: 할 일
+ * with no open 선행 작업. 태스크 of other statuses that are not 막힘 match neither.
  */
 export type BlockerFilter = "blocked" | "ready";
 
@@ -160,8 +160,8 @@ function nest<R extends { task: Groupable }>(rows: readonly R[]): Nested<R>[] {
 /**
  * The rows of the list by due group. A 하위 태스크 with no 기한 goes in the
  * group of its open 상위, to sit under it, and the due filter goes by that
- * group too. `tasks` is the whole list: a 선행 작업 blocks from outside the
- * segment and filters too.
+ * group too. Pass the whole list: a 선행 작업 that the segment or filters hide
+ * still blocks.
  */
 export function groupTasks<T extends Groupable>(
   tasks: readonly T[],
@@ -286,7 +286,7 @@ export function newTask(segment: Segment, filters: Filters, today: string): { ta
   if (filters.project !== undefined && filters.project !== "none") task.projectId = filters.project;
   if (filters.kind !== undefined) kept.kind = filters.kind;
   if (filters.kind !== undefined && filters.kind !== "none") task.kind = filters.kind;
-  // It waits on nothing.
+  // A new 태스크 has no 선행 작업, so it is never 막힘.
   if (matchesBlockers(filters.blockers, task.status, false)) kept.blockers = filters.blockers;
   return { task, filters: kept };
 }

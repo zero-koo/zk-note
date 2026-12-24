@@ -273,7 +273,7 @@ describe("relationsOf", () => {
     parentId: more.parentId === undefined ? undefined : id(more.parentId),
   });
 
-  it("is 막힘 while open with an open 선행 작업, not once either is closed or that one is out of the list", () => {
+  it("is 막힘 while a 선행 작업 is open, not once that is closed or out of the list, nor when closed itself", () => {
     const { blocked } = relationsOf([
       r(1, "in_review"),
       r(2, "canceled"),

@@ -2,6 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { onAnotherDevice } from "./notes";
 import { signIn } from "./sign-in";
 
 const chip = (page: Page) => page.getByRole("button", { name: /^선행 작업/ });
@@ -60,9 +61,7 @@ for (const screen of ["프로젝트", "태스크"] as const) {
     await add(page, "또 할 일");
     await expect(chip(page)).toHaveAccessibleName("선행 작업: 시작 가능");
 
-    const other = await (await browser.newContext()).newPage();
-    await signIn(other, user);
-    await other.goto("/tasks");
+    const other = await onAnotherDevice(browser, user, page);
     await box(other, "가구 빼기").click();
     await expectShown(page, ["벽 칠하기", "새 할 일", "또 할 일"]);
   });
