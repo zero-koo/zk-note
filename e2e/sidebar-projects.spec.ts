@@ -45,6 +45,8 @@ test("프로젝트를 이름 순으로 남은 태스크 수와 함께 보이고,
   await expect(sidebar(page).locator("[aria-current=page]")).toHaveText("프로젝트");
   await all(page).click();
   await expect(title(page, "프로젝트")).toBeVisible();
+  const row = page.getByRole("main").getByRole("listitem").filter({ hasText: "이사" });
+  await expect(row).toContainText("2개 열림");
 
   await page.goto(`/projects/${old}`);
   await fold(page).click();

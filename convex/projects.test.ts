@@ -8,6 +8,7 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { twoOwners } from "./fixtures.test";
 import { PROJECT_TASK_LIMIT } from "./limits";
+import { isClosed, type Status } from "./taskStatus";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 
@@ -38,7 +39,7 @@ async function withTickets() {
 }
 
 describe("projects.overview", () => {
-  it("counts open 티켓 by status, leaving out closed ones, the 휴지통 and 하위 태스크 that follow", async () => {
+  it("counts open 티켓 by status, leaving out closed ones and the 휴지통", async () => {
     const { asMe, zk, first } = await withTickets();
     await asMe.mutation(api.tasks.updateStatus, { taskId: first, status: "in_review" });
     await asMe.mutation(api.tasks.create, { title: "끝남", projectId: zk, status: "done" });
@@ -49,10 +50,32 @@ describe("projects.overview", () => {
     expect(project).toMatchObject({ name: "zk-note", archived: false });
     expect(project.open).toEqual([
       { status: "draft", count: 0 },
-      { status: "todo", count: 1 },
+      { status: "todo", count: 3 },
       { status: "in_progress", count: 0 },
       { status: "in_review", count: 1 },
     ]);
+  });
+
+  it("counts the 하위 태스크 that follow, as the 태스크 list and the 프로젝트's page do", async () => {
+    const { asMe, zk, first, child } = await withTickets();
+    const counts = async () => {
+      const isOpen = (task: { status: Status }) => !isClosed(task.status);
+      const [project] = await asMe.query(api.projects.overview, {});
+      const listed = await asMe.query(api.tasks.list, {});
+      const page = await asMe.query(api.projects.get, { projectId: zk });
+      return {
+        overview: project.open.reduce((sum, { count }) => sum + count, 0),
+        list: listed.filter((task) => isOpen(task) && (task.projectId ?? task.followedProjectId) === zk).length,
+        page: page?.rows.filter(({ task }) => isOpen(task)).length,
+      };
+    };
+    expect(await counts()).toEqual({ overview: 4, list: 4, page: 4 });
+
+    await asMe.mutation(api.tasks.updateStatus, { taskId: child, status: "done" });
+    expect(await counts()).toEqual({ overview: 3, list: 3, page: 3 });
+
+    await asMe.mutation(api.tasks.trash, { taskId: first });
+    expect(await counts()).toEqual({ overview: 2, list: 2, page: 2 });
   });
 
   it("puts the most recently active first, a comment counting as activity", async () => {

@@ -3,7 +3,7 @@ import { drafts } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
 import type { Network } from "./network";
-import { body, onAnotherDevice, openNewNote, untilWritable } from "./notes";
+import { body, onAnotherDevice, openNewNote, untilWritable, withTask } from "./notes";
 import { signIn } from "./sign-in";
 
 /** Writes 「새 」 on a new checkbox and goes on to compose 「안」 while the answer that makes its 태스크 is on its way. */
@@ -48,9 +48,6 @@ async function watchBeforeLine(editor: Locator): Promise<() => Promise<boolean>>
   });
   return () => watch.evaluate(({ disturbed }) => disturbed);
 }
-
-/** The checkboxes whose 태스크 the server has made. */
-const withTask = (editor: Locator) => editor.locator('li[data-task-id]:not([data-task-id^="local-"])');
 
 /** This device has heard that the 태스크 is made. Its checkbox gets the id once nothing is being composed. */
 const untilMade = (page: Page) =>

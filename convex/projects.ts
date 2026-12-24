@@ -10,7 +10,7 @@ import { findOwned, getOwned, ownerMutation, ownerQuery, type Actor, type Reader
 import { LIST_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
 import { projectColorValidator, type ProjectColor } from "./projectColors";
 import { isClosed, OPEN_STATUSES } from "./taskStatus";
-import { takeNumber, takeOpen, trashTask } from "./tasks";
+import { openTasks, projectFollower, takeNumber, takeOpen, trashTask } from "./tasks";
 
 /** The 소유자's 프로젝트, by name, 보관 ones among them. */
 export const list = ownerQuery({
@@ -23,9 +23,10 @@ export const list = ownerQuery({
 });
 
 /**
- * Every 프로젝트 with its open 태스크 counted by status and when it was last
- * active, most recent first. Active is the latest change or comment on a
- * 태스크 it holds, or its own making when it holds none.
+ * Every 프로젝트 with its open 태스크, those that only follow it too
+ * (ADR-0018), counted by status, and when it was last active, most recent
+ * first. Active is the latest change or comment on a 태스크 it holds, or its
+ * own making when it holds none.
  */
 export const overview = ownerQuery({
   args: {},
@@ -34,19 +35,14 @@ export const overview = ownerQuery({
       .query("projects")
       .withIndex("by_name", (q) => q.eq("userId", ctx.owner._id))
       .take(LIST_LIMIT);
+    const tasks = await openTasks(ctx);
+    const followed = projectFollower(ctx, tasks);
+    const held = await Promise.all(
+      tasks.map(async (task) => ({ status: task.status, projectId: task.projectId ?? (await followed(task)) })),
+    );
     const rows = await Promise.all(
       projects.map(async (project) => {
-        const open = await Promise.all(
-          OPEN_STATUSES.map(async (status) => {
-            const tasks = await ctx.db
-              .query("tasks")
-              .withIndex("by_project_and_status", (q) =>
-                q.eq("projectId", project._id).eq("deletedAt", undefined).eq("status", status),
-              )
-              .take(PROJECT_TASK_LIMIT);
-            return { status, count: tasks.length };
-          }),
-        );
+        const mine = held.filter(({ projectId }) => projectId === project._id);
         const latest = await ctx.db
           .query("tasks")
           .withIndex("by_project_and_updated", (q) => q.eq("projectId", project._id).eq("deletedAt", undefined))
@@ -56,7 +52,7 @@ export const overview = ownerQuery({
           _id: project._id,
           name: project.name,
           archived: project.archivedAt !== undefined,
-          open,
+          open: OPEN_STATUSES.map((status) => ({ status, count: mine.filter((task) => task.status === status).length })),
           activeAt: latest?.updatedAt ?? project._creationTime,
         };
       }),
