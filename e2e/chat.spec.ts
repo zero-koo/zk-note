@@ -531,3 +531,61 @@ for (const [name, open] of NOTE_MENUS) {
     await expect(body(page)).toHaveText("장보기");
   });
 }
+
+test("노트 고르기 창을 연 채 ⌘J 를 누르면 창이 닫히고 대화 칸에 써진다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await openNewNote(page);
+  await write(page, "[[회의");
+  const list = page.getByRole("listbox", { name: "링크할 노트" });
+  await expect(list).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(list).toHaveCount(0);
+  await expect(chatInput(page)).toBeFocused();
+  await page.keyboard.type("봇에게");
+  await expect(chatInput(page)).toHaveValue("봇에게");
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.keyboard.type("록");
+  await expect(body(page)).toHaveText("[[회의록");
+});
+
+test("메뉴를 연 채 ⌘J 로 연 대화를 닫으면 메뉴를 열기 전에 있던 곳으로 돌아간다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await openNewNote(page);
+  await write(page, "[ ] 장보기");
+  await expect(withTask(body(page))).toHaveCount(1);
+  const more = page.getByRole("button", { name: "노트 메뉴" });
+  const throughChat = async () => {
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+j");
+    await expect(chatInput(page)).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+j");
+    await expect(chat(page)).toHaveCount(0);
+  };
+
+  await more.click();
+  await throughChat();
+  await expect(body(page)).toBeFocused();
+  await page.keyboard.type(" 목록");
+  await expect(body(page)).toHaveText("장보기 목록");
+
+  const title = page.getByLabel("노트 제목");
+  await title.click();
+  await body(page).getByRole("checkbox").click({ button: "right" });
+  await throughChat();
+  await expect(title).toBeFocused();
+
+  // Reached with the keyboard, the button is where the 사용자 was.
+  await page.keyboard.press("Tab");
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
+  await throughChat();
+  await expect(more).toBeFocused();
+
+  await chatButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(chatInput(page)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(chatButton(page)).toBeFocused();
+});

@@ -84,3 +84,16 @@ test("태스크 화면의 고르는 창을 연 채 ⌘K 를 눌러도 창이 닫
   await expect(page.locator("[data-slot=popover-content]")).toHaveCount(0);
   await expect(page.getByPlaceholder("노트·태스크 검색")).toBeFocused();
 });
+
+test("노트 고르기 창을 연 채 ⌘K 를 눌러도 창이 닫히고, 친 글은 남는다", async ({ page }) => {
+  await write(page, "[[회의");
+  const list = page.getByRole("listbox", { name: "링크할 노트" });
+  await expect(list).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(list).toHaveCount(0);
+  await expect(page.getByPlaceholder("노트·태스크 검색")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(body(page)).toBeFocused();
+  await expect(body(page)).toHaveText("[[회의");
+  await expect(list).toHaveCount(0);
+});

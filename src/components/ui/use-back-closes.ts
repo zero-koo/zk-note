@@ -33,6 +33,15 @@ export function closePopups(): void {
   for (const close of openPopups) close();
 }
 
+/** Has `closePopups` close what is open. */
+export function useShortcutCloses(isOpen: boolean, close: () => void): void {
+  useEffect(() => {
+    if (!isOpen) return;
+    openPopups.add(close);
+    return () => void openPopups.delete(close);
+  }, [isOpen, close]);
+}
+
 /**
  * For a menu or a popover, which mostly keeps its own open state: spread over
  * its root, it has `useBackCloses` and `closePopups` close it.
@@ -50,11 +59,7 @@ export function useBackClosesPopup<Details>({
   const canClose = open === undefined ? isOpen : open && onOpenChange !== undefined;
   const close = useCallback(() => actionsRef.current?.close(), []);
   useBackCloses(canClose, close);
-  useEffect(() => {
-    if (!canClose) return;
-    openPopups.add(close);
-    return () => void openPopups.delete(close);
-  }, [canClose, close]);
+  useShortcutCloses(canClose, close);
   return {
     actionsRef,
     onOpenChange: (next: boolean, details: Details) => {
