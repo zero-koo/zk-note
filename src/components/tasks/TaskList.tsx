@@ -55,6 +55,7 @@ export function TaskList(): ReactElement {
 
   const { total, remaining } = countTasks(tasks ?? []);
   const cut = cutShort(tasks ?? []);
+  const openLimit = OPEN_TASK_LIMIT.toLocaleString("ko-KR");
   // A row names its 프로젝트 before its other marks, which it would push aside.
   const isWaiting = tasks === undefined || (projects === undefined && !isOffline);
   const header = (
@@ -71,11 +72,9 @@ export function TaskList(): ReactElement {
         </Link>
       </div>
       {/* While waiting, the placeholder below keeps the place of this line. */}
-      {!isWaiting && <p className="mt-[6px] text-[13px] text-muted">{remaining}개 남음 · 노트의 태스크가 모두 여기 모인다</p>}
-      {!isWaiting && cut.open && (
-        <p role="status" className="mt-[6px] text-[13px] text-muted">
-          열린 태스크는 {OPEN_TASK_LIMIT.toLocaleString("ko-KR")}개까지만 보입니다. 남은 개수와 막힘, 시작 가능도 보이는
-          것만으로 정합니다.
+      {!isWaiting && (
+        <p className="mt-[6px] text-[13px] text-muted">
+          {remaining}개 남음 · {cut.open ? `열린 태스크는 ${openLimit}개까지만 보입니다` : "노트의 태스크가 모두 여기 모인다"}
         </p>
       )}
     </header>
@@ -132,7 +131,7 @@ export function TaskList(): ReactElement {
     <EditLock on={isFromDevice}>
       {header}
       {tasks.length > 0 && (
-        <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
+        <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:flex-nowrap mobile:items-stretch">
           <Segments tasks={tasks} total={total} chosen={segment} onChoose={setSegment} />
           <div className="flex flex-wrap gap-[8px]">
             <FilterChip
@@ -197,6 +196,13 @@ export function TaskList(): ReactElement {
           </ul>
         </Group>
       ))}
+
+      {cut.open && groups.length > 0 && (
+        <p className="mb-[28px] text-[12px] text-subtle">
+          열린 태스크가 {openLimit}개를 넘으면 나머지는 보이지 않습니다. 남은 개수와 막힘, 시작 가능도 보이는 것만으로
+          정합니다.
+        </p>
+      )}
 
       {closed !== null &&
         closed.length > 0 &&

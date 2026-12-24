@@ -1,5 +1,6 @@
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { cn } from "cn";
+import { FIRST_CONTROL, useFocusOnOpen } from "./focus-on-open";
 import { useBackCloses } from "./use-back-closes";
 
 function AlertDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; children: React.ReactNode }) {
@@ -8,11 +9,13 @@ function AlertDialog(props: { open: boolean; onOpenChange: (open: boolean) => vo
 }
 
 function AlertDialogContent({ className, children, ...props }: AlertDialogPrimitive.Popup.Props) {
+  const focusOnOpen = useFocusOnOpen(FIRST_CONTROL);
   return (
     <AlertDialogPrimitive.Portal>
       <AlertDialogPrimitive.Backdrop data-slot="alert-dialog-overlay" className="fixed inset-0 isolate z-50" />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
+        {...focusOnOpen}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 w-full max-w-[min(400px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border-strong bg-surface p-[20px] text-[14px] text-foreground shadow-popover outline-none",
           className,

@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as agentDetail from "../agentDetail.js";
 import type * as agentEdits from "../agentEdits.js";
 import type * as agentTools from "../agentTools.js";
 import type * as apiTokens from "../apiTokens.js";
@@ -32,7 +33,11 @@ import type * as crons from "../crons.js";
 import type * as dailyNotes from "../dailyNotes.js";
 import type * as folders from "../folders.js";
 import type * as http from "../http.js";
+import type * as imageSize from "../imageSize.js";
 import type * as limits from "../limits.js";
+import type * as markdownLinks from "../markdownLinks.js";
+import type * as markdownRead from "../markdownRead.js";
+import type * as markdownWrite from "../markdownWrite.js";
 import type * as mcp from "../mcp.js";
 import type * as migrateCriteria from "../migrateCriteria.js";
 import type * as noteDoc from "../noteDoc.js";
@@ -62,6 +67,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  agentDetail: typeof agentDetail;
   agentEdits: typeof agentEdits;
   agentTools: typeof agentTools;
   apiTokens: typeof apiTokens;
@@ -86,7 +92,11 @@ declare const fullApi: ApiFromModules<{
   dailyNotes: typeof dailyNotes;
   folders: typeof folders;
   http: typeof http;
+  imageSize: typeof imageSize;
   limits: typeof limits;
+  markdownLinks: typeof markdownLinks;
+  markdownRead: typeof markdownRead;
+  markdownWrite: typeof markdownWrite;
   mcp: typeof mcp;
   migrateCriteria: typeof migrateCriteria;
   noteDoc: typeof noteDoc;

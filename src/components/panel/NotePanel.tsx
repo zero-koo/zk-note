@@ -171,10 +171,11 @@ const BarPart = ({ count, className }: { count: number; className: string }) =>
 
 function Outline(): ReactElement {
   const { headings, current } = useEditorOutline();
+  const largest = Math.min(...headings.map(({ level }) => level));
   return (
     <Section title="아웃라인">
       {headings.length === 0 ? (
-        <Empty>소제목(h2·h3)이 없습니다</Empty>
+        <Empty>본문에 제목이 없습니다</Empty>
       ) : (
         <ol aria-label="아웃라인">
           {headings.map((heading, index) => {
@@ -185,9 +186,8 @@ function Outline(): ReactElement {
                   type="button"
                   aria-current={isCurrent ? "location" : undefined}
                   onClick={() => scrollToHeading(index)}
-                  className={`block w-full truncate rounded-sm py-[3px] pointer-coarse:min-h-[44px] pr-[8px] text-left hover:bg-hover ${
-                    heading.level === 3 ? "pl-[22px]" : "pl-[8px]"
-                  } ${isCurrent ? "bg-selected font-semibold text-foreground" : "text-muted"} ${FOCUS_RING}`}
+                  className={`block w-full truncate rounded-sm py-[3px] pointer-coarse:min-h-[44px] pr-[8px] text-left hover:bg-hover ${isCurrent ? "bg-selected font-semibold text-foreground" : "text-muted"} ${FOCUS_RING}`}
+                  style={{ paddingLeft: `${(heading.level - largest) * 14 + 8}px` }}
                 >
                   {heading.text || <span className="text-subtle">제목 없음</span>}
                 </button>

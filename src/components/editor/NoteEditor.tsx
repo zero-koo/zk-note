@@ -45,7 +45,8 @@ import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
 import { parseDoc, withDropped, type DocNode } from "../../../convex/noteDoc";
 import { fromStored } from "~/lib/editor/tones";
-import { NoteLinksContext, WikiLinkView, type NoteLinks } from "./note-links";
+import { LinkPreview } from "./LinkPreview";
+import { NoteLinksContext, useNoteLinks, WikiLinkView, type LinkRefs } from "./note-links";
 import { AttachmentView } from "./AttachmentView";
 import { EditorBody, useIsFilled, useUnlockOnce } from "./EditorBody";
 import { LinkPicker, createLinkPicker } from "./LinkPicker";
@@ -84,10 +85,6 @@ import { TitleQuestion, useNoteTitle } from "./NoteTitle";
 import { NoteExportNotice } from "./NoteExportNotice";
 import { useNoteExport } from "./use-note-export";
 
-interface LinkRefs {
-  ids: string[];
-  names: string[];
-}
 const NO_LINKS = JSON.stringify({ ids: [], names: [] } satisfies LinkRefs);
 type EditorDoc = Parameters<typeof linkedNoteIds>[0];
 
@@ -375,16 +372,7 @@ function LoadedNoteEditor({
     arrival,
   });
 
-  const targets = useQuery(api.notes.linkTargets, refs.ids.length > 0 ? { noteIds: refs.ids } : "skip");
-  const matches = useQuery(api.notes.resolveTitles, refs.names.length > 0 ? { titles: refs.names } : "skip");
-  const links = useMemo<NoteLinks>(
-    () => ({
-      titles: new Map((targets ?? []).map((t) => [t.noteId, t.title])),
-      matches: new Map((matches ?? []).map((m) => [m.title, m.noteId])),
-      open: (id) => onOpenNote(id as Id<"notes">),
-    }),
-    [targets, matches, onOpenNote],
-  );
+  const links = useNoteLinks(refs, onOpenNote);
 
   // A renamed target renames the link in the editor (ADR-0011). That alone
   // is not saved; the next edit's save carries the new name (ADR-0014).
@@ -483,13 +471,14 @@ function LoadedNoteEditor({
             )}
             {/* There but unseen, asking for the 태스크 that fill it. */}
             <div inert={!isFilled} className={isFilled ? undefined : "opacity-0"}>
-              <EditorBody editor={editor} isLocked={isLocked} />
+              <EditorBody editor={editor} isLocked={isLocked} shows={{ noteId: note._id }} />
             </div>
           </div>
+          <LinkPreview editor={editor} />
         </NoteLinksContext.Provider>
         <LinkPicker bridge={picker} />
         <SlashMenu bridge={slash} />
-        <CheckboxStatusMenu editor={editor} />
+        <CheckboxStatusMenu editor={editor} shows={{ noteId: note._id }} />
         <SelectionMenu editor={editor} />
       </article>
       {isFilled && below}

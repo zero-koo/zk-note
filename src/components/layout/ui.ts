@@ -12,6 +12,9 @@ export const FOCUS_WITHIN_RING =
 
 export const ROW = `flex h-[28px] pointer-coarse:h-[44px] items-center gap-[8px] rounded-md px-[8px] whitespace-nowrap text-foreground hover:bg-hover ${FOCUS_RING}`;
 
+/** The left padding of a ROW: 깊이마다 14px (DESIGN.md 「사이드바 · 폴더 트리」). */
+export const indent = (depth: number): string => `${depth * 14 + 8}px`;
+
 export const ROW_SELECTED = "bg-selected font-semibold";
 
 export const ICON_BUTTON = `touch-target inline-flex size-[28px] shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-foreground ${FOCUS_RING}`;
@@ -28,7 +31,7 @@ export const DANGER_BUTTON = `h-[30px] pointer-coarse:h-[44px] shrink-0 rounded-
 export const SEGMENTS = "flex rounded-lg bg-sidebar p-[3px] mobile:overflow-x-auto";
 
 export const segmentLook = (isChosen: boolean) =>
-  `flex h-[28px] pointer-coarse:h-[44px] pointer-coarse:min-w-[44px] items-center justify-center gap-[6px] whitespace-nowrap rounded-md px-[12px] text-[13px] mobile:flex-auto mobile:px-[8px] ${FOCUS_RING} ${
+  `flex h-[28px] pointer-coarse:h-[44px] pointer-coarse:min-w-[44px] items-center justify-center gap-[6px] whitespace-nowrap rounded-md px-[12px] text-[13px] mobile:grow mobile:shrink-0 mobile:px-[8px] ${FOCUS_RING} ${
     isChosen
       ? "bg-surface font-semibold text-foreground shadow-[var(--shadow-segment),0_0_0_1px_var(--color-border)]"
       : "text-muted hover:text-foreground"

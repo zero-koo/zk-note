@@ -87,6 +87,7 @@ zk-note/
 │   │   ├── main.rs                # 엔트리포인트
 │   │   ├── lib.rs                 # 플러그인 등록 + OAuth 리스너 커맨드
 │   │   ├── oauth_loopback.rs      # 데스크탑 OAuth 루프백 리스너 (ADR-0009)
+│   │   ├── theme.rs               # 창 틀의 테마 (ADR-0037)
 │   │   ├── navigation_guard.rs    # 메인 WebView 가 앱 밖으로 나가지 못하게 (ADR-0009)
 │   │   ├── menu.rs                # 앱 메뉴 정의
 │   │   ├── shortcuts.rs           # 전역 단축키 (Phase 2)
@@ -425,7 +426,7 @@ await platform.saveFile("note.md", new Blob([markdown]));
 ```
 ┌──────────┬──────────────────────────────┬───────────────┐
 │  Sidebar │  브레드크럼 줄: 상위 / 현재    │  Right Panel  │
-│          │  검색(⌘K) · 저장 상태 · 패널토글│               │
+│          │  저장 상태 · 검색(⌘K) · 패널토글│               │
 │  - 오늘  ├──────────────────────────────┤  - 이 노트의  │
 │  - 태스크│                              │    태스크     │
 │  - 캘린더│        Editor / View         │    (진행 막대)│
@@ -439,8 +440,8 @@ await platform.saveFile("note.md", new Blob([markdown]));
 └──────────┴──────────────────────────────┴───────────────┘
 ```
 
-- 전체 폭 상단 바(GNB)는 두지 않는다. 검색(⌘K)·저장 상태·우측 패널 토글은 에디터 위 브레드크럼 줄에, 사용자 메뉴는 사이드바 맨 아래 계정 줄에 있다.
-- 테마 토글은 없다. 다크/라이트는 OS 설정(`color-scheme: light dark`)을 따른다.
+- 전체 폭 상단 바(GNB)는 두지 않는다. 저장 상태·검색(⌘K)·우측 패널 토글은 에디터 위 브레드크럼 줄에, 사용자 메뉴는 사이드바 맨 아래 계정 줄에 있다.
+- 테마는 설정에서 고른다: 라이트, 다크, 기기 설정(처음 값). `<html>` 의 `color-scheme` 하나로 바뀐다(ADR-0037).
 
 **모바일 반응형** (760px 이하): 사이드바/우측 패널 숨김, 하단 탭 네비게이션(오늘·노트·태스크·캘린더·프로젝트). 검색과 계정 메뉴는 위의 브레드크럼 줄에 있다. 백링크는 노트 끝으로 내려온다.
 
@@ -577,8 +578,9 @@ Google OAuth 클라이언트는 바꾸지 않는다. Google 이 되돌리는 곳
   Production 배포까지 막힌다. Preview 에서는 로그인도 되지 않는다.
 - **배포할 브랜치는 `vercel.json` 의 `git.deploymentEnabled` 가 정한다.** `*` 는 `feat/x` 처럼 `/` 가 든 이름에 맞지
   않아 `**` 로 끈다. `**` 는 `main` 에도 맞으므로 `"main": true` 를 지우면 Production 배포도 멈춘다.
-- **`convex/_generated` 는 커밋한다.** Vercel, `ci.yml`, `release.yml` 은 배포 키가 없어 생성하지 못한다. `convex/` 에
-  파일을 더하거나 지우면 `npx convex dev` 가 고친 `api.d.ts` 를 함께 커밋한다.
+- **`convex/_generated` 는 커밋한다.** Vercel, `ci.yml` 의 타입 검사, `release.yml` 은 배포가 없어 생성하지 못한다.
+  `convex/` 에 파일을 더하거나 지우면 바뀐 `api.d.ts` 를 함께 커밋한다. `npx convex dev` 뿐 아니라 `pnpm e2e` 도 이
+  컴퓨터의 백엔드에 올리며 다시 만든다. 뒤처지면 CI 의 「브라우저 테스트」가 실패한다.
 - **설치가 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` 로 멈추면 pnpm 이 오래된 것이다.** 9.15.9 와 10.4.1 은
   `pnpm-workspace.yaml` 의 `overrides` 를 읽지 않아 실패하고, 10.34.10 은 된다. Vercel 은 새 프로젝트에
   10 을 쓴다.
@@ -648,7 +650,7 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 
 | 무엇 | 어디에 | 상한 |
 |---|---|---|
-| 못 보낸 편집 (`src/lib/drafts/`) | 데스크탑: 앱 데이터 디렉터리의 파일. 웹: IndexedDB `zk-note` (ADR-0015) | 지우지 않는다. 쿼리 결과의 50MB 에 함께 센다 |
+| 못 보낸 편집 (`src/lib/drafts/`) | 데스크탑: 앱 데이터 디렉터리의 파일. 웹: IndexedDB `zk-note` (ADR-0015). 떠나는 순간 못 적은 것은 `localStorage` | 지우지 않는다. 쿼리 결과의 50MB 에 함께 센다 |
 | 올리지 못한 첨부 파일 (`DraftStorage.files`) | 데스크탑: 같은 디렉터리의 `.bin` 파일. 웹: IndexedDB `zk-note-uploads` | 하나 20MB. 지우지 않는다. 첨부의 500MB 에 함께 센다 |
 | 쿼리 결과 (`src/lib/device-cache.ts`) | IndexedDB `zk-note-cache` | 50MB, 오래 안 본 것부터 지운다 |
 | 본 이미지, 연 파일, 여기서 올린 파일 (`src/lib/attachment-files.ts`) | IndexedDB `zk-note-files` | 500MB |

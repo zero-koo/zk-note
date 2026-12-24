@@ -23,7 +23,7 @@ import { NoteMeta } from "./NoteMeta";
 import { useTaskSync } from "./use-task-sync";
 
 let schema: Schema | undefined;
-const noteSchema = () => (schema ??= getSchema(noteExtensions()));
+export const noteSchema = () => (schema ??= getSchema(noteExtensions()));
 
 /** The first of `docs` this app cannot open for editing without losing some of it. */
 export const firstUnknown = (docs: DocNode[]): DocNode | undefined => docs.find((doc) => !isKnown(noteSchema(), doc));
