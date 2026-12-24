@@ -3,7 +3,7 @@
  *
  * One subscription (`tree.get`) feeds the list; every change goes through a
  * mutation and comes back through that subscription, so there is no local
- * copy of it to keep in step. A 폴더 is no longer shown (ADR-0036): a 노트 that
+ * copy of it to keep in step. A 폴더 is no longer shown (ADR-0038): a 노트 that
  * is in one stands here among the others.
  *
  * 노트 body, editor and saving are the 노트 화면's business (issue #6); the

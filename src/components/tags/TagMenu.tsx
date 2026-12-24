@@ -1,5 +1,5 @@
 /**
- * What can be done to a 태그 (ADR-0036): rename and delete. Both change the
+ * What can be done to a 태그 (ADR-0038): rename and delete. Both change the
  * text of every 노트 with it, so each says first how many that is. Only the
  * server knows, and neither can be done without it.
  */

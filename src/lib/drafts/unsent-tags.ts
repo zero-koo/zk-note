@@ -1,5 +1,5 @@
 /**
- * The 태그 of 노트 whose body the server does not have yet (ADR-0036). They are
+ * The 태그 of 노트 whose body the server does not have yet (ADR-0038). They are
  * read from the body itself, by the same rules as the server's, and laid over
  * `tags.list` by `useTaggedNotes`. They are kept apart from the overlay
  * (overlay.ts), which draws every list again when it changes: these change

@@ -1,5 +1,5 @@
 /**
- * 태그 in the 노트 editor (ADR-0036). A 태그 is plain text: this paints what
+ * 태그 in the 노트 editor (ADR-0038). A 태그 is plain text: this paints what
  * reads as one, and opens a list to finish one from as it is typed. Nothing
  * of it is in the document, so an app that knows no 태그 shows the same text.
  *

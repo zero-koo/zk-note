@@ -1,6 +1,6 @@
 /**
  * The list that opens as a 태그 is typed in a 노트, to finish it from those
- * there are (ADR-0036). It keeps focus in the editor, which hands it the
+ * there are (ADR-0038). It keeps focus in the editor, which hands it the
  * keys. There is none for a 태그 that is new, which is made by going on
  * typing. Nothing is chosen beforehand when what is typed is a 태그 already, or
  * begins none, so Enter still ends the line.

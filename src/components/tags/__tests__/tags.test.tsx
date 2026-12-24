@@ -1,4 +1,4 @@
-/** 태그 on screen (ADR-0036): the list that leads to one, its 노트, and what a rename says before it is done. */
+/** 태그 on screen (ADR-0038): the list that leads to one, its 노트, and what a rename says before it is done. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render as renderBare, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";

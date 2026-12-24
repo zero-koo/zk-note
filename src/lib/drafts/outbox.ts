@@ -162,7 +162,7 @@ export interface Outbox {
   makeAttachment(noteId: Id<"notes">, file: File, imageSize?: ImageSize): Promise<Id<"attachments">>;
   /** The file of an 첨부 made here, by its local id, until the server has it. */
   file(attachmentId: string): Promise<Blob | undefined>;
-  /** No screen moves a 노트 any more (ADR-0036). It stays with the moves devices still hold, which it lets the tests make. */
+  /** No screen moves a 노트 any more (ADR-0038). It stays with the moves devices still hold, which it lets the tests make. */
   moveNote(noteId: Id<"notes">, title: string, from: Place, to: Place): void;
   /** To the 휴지통, or (`to` is false) back from it. */
   trashNote(note: TrashedNote, to: boolean): void;

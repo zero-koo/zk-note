@@ -406,7 +406,7 @@ await platform.saveFile("note.md", new Blob([markdown]));
 /                   → /daily (redirect)
 /daily              → 오늘의 Daily Note (자동 생성)
 /notes              → 노트 목록 (휴대폰에서는 데일리 노트와 태그도)
-/tags?tag=여행       → 태그와 그 하위 태그가 있는 노트 (ADR-0036)
+/tags?tag=여행       → 태그와 그 하위 태그가 있는 노트 (ADR-0038)
 /notes/:noteId      → 노트 에디터
 /tasks              → 태스크 뷰
   ?view=list        → 리스트 뷰 (기본)
@@ -658,7 +658,7 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
 
 - **메모리 캐시**: `~/lib/query-cache` 의 `useQuery` 가 화면을 떠난 뒤에도 구독을 5분(최대 200개) 남긴다. 캐시하지 않는 쿼리는 `useUncachedQuery` 로 읽고 이유를 억제 주석에 적는다. 로그아웃하면 모두 끊는다(ADR-0025).
-- **outbox 에 담는 것**: 노트의 본문과 제목(`notes.applyBody`·`applyTitle`), 태스크의 제목·상태·기한·완료 조건(`taskEdits.apply`)과 상세(`applyDetail`), 새 노트·데일리 노트·태스크(`notes.applyCreate`, `dailyNotes.open`, `taskEdits.applyCreate`), 새 첨부(`attachments.applyCreate`), 폴더 이동(`notes.applyMove`, 화면에서는 없앴고 옛 앱이 남긴 편집만 보낸다. ADR-0036), 휴지통과 복원(`notes.applyTrash`, `taskEdits.applyTrash`). 연결돼 있을 때도 이 길로 간다.
+- **outbox 에 담는 것**: 노트의 본문과 제목(`notes.applyBody`·`applyTitle`), 태스크의 제목·상태·기한·완료 조건(`taskEdits.apply`)과 상세(`applyDetail`), 새 노트·데일리 노트·태스크(`notes.applyCreate`, `dailyNotes.open`, `taskEdits.applyCreate`), 새 첨부(`attachments.applyCreate`), 폴더 이동(`notes.applyMove`, 화면에서는 없앴고 옛 앱이 남긴 편집만 보낸다. ADR-0038), 휴지통과 복원(`notes.applyTrash`, `taskEdits.applyTrash`). 연결돼 있을 때도 이 길로 간다.
 - **기기 id**: 새로 만든 것은 서버가 id 를 줄 때까지 `local-<uuid>` 를 쓴다(`src/lib/drafts/names.ts`). 그 id 를 가리키는 편집은 만드는 편집 뒤에 진짜 id 로 바꾸어 보낸다. 쿼리는 두 id 를 모두 받고, 화면은 다시 그려지지 않는다.
 - **첨부**: 파일은 다른 편집과 나란히 하나씩 올라가고, 그 첨부를 보이는 글만 기다린다. 그동안 화면은 기기의 파일을 보인다(`withUnsentFiles`).
 - **담지 않는 것**: 20MB 를 넘는 첨부, 태그의 이름 바꾸기와 지우기, 프로젝트 관리, 태스크의 프로젝트·종류·상위·선행 작업·링크·댓글. 연결 없이 켠 화면에서는 막고 이유를 보인다.

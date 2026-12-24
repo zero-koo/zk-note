@@ -1,4 +1,4 @@
-/** What the lists of 태그 show, worked out from the 노트 that have them (ADR-0036). Pure functions only. */
+/** What the lists of 태그 show, worked out from the 노트 that have them (ADR-0038). Pure functions only. */
 import { isTag, withAbove } from "../../../convex/tagText";
 import { keystrokes } from "~/lib/hangul";
 
