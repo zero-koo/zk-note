@@ -1,7 +1,7 @@
 /** 노트 an agent reads and changes through MCP while the app has them open (ADR-0030). */
 
 import type { Page } from "@playwright/test";
-import { callTool } from "./bot";
+import { callTool, issueToken } from "./bot";
 import { expect, test } from "./fixtures";
 import { body, openNewNote, untilWritable, write } from "./notes";
 import { signIn } from "./sign-in";
@@ -13,18 +13,6 @@ interface Read {
 
 const status = (page: Page, text: string) => page.getByRole("status").and(page.getByText(text, { exact: true }));
 const noteId = (page: Page) => page.url().split("/").at(-1)!;
-
-/** Issues a token in the settings screen, with or without the 노트 permission. */
-async function issueToken(page: Page, name: string, withNotes: boolean): Promise<string> {
-  await page.goto("/settings");
-  await page.getByLabel("토큰 이름").fill(name);
-  if (withNotes) await page.getByLabel("내 노트를 읽고, 만들고, 고치게 하기").check();
-  await page.getByRole("button", { name: "발급", exact: true }).click();
-  const token = await page.getByRole("status").locator("code").first().innerText();
-  await page.getByRole("button", { name: "다 복사했습니다" }).click();
-  await page.goto("/");
-  return token;
-}
 
 // `network` first: it must be there before the browser opens the app.
 test.beforeEach(({ network: _, page, user }) => signIn(page, user));

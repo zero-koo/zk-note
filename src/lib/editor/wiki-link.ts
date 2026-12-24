@@ -11,6 +11,7 @@ import { Node, mergeAttributes, nodeInputRule, type Editor } from "@tiptap/core"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { NodeViewRenderer } from "@tiptap/core";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
+import { linkName } from "../../../convex/noteDoc";
 import type { MarkdownSerializerState } from "./markdown-types";
 
 /** What a link node holds. `noteId` is null for a link not tied to a 노트. */
@@ -23,15 +24,6 @@ export interface WikiLinkAttrs {
 export interface LinkCandidate {
   _id: string;
   title: string;
-}
-
-/**
- * A title as it can stand between `[[` and `]]`. Brackets and line breaks
- * would end the link early, so they are dropped; the id, not the name, says
- * where the link goes.
- */
-export function linkName(title: string): string {
-  return title.replace(/[[\]\r\n]/g, "");
 }
 
 /** A link as text, as the editor shows it and export writes it. */

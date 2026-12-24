@@ -66,7 +66,11 @@ type Tool<Args extends PropertyValidators = PropertyValidators> = {
 const tool = <Args extends PropertyValidators>(spec: Tool<Args>): Tool => spec as Tool;
 
 const TASK_REF = "A task: its id, or `project#number` such as `zk-note#12`.";
-const DETAIL = "Plain text, one paragraph a line.";
+const MARKDOWN =
+  "Markdown, shown formatted as in the app: headings, nested lists, **bold**, *italic*, ~~strike~~, <u>underline</u>, `code`, " +
+  "fenced code, | tables |, [links](https://…), quotes, ---. A line break stays one. `- [ ]` and `- [x]` are plain " +
+  "checkboxes and make no task. A mark to be shown as typed takes a backslash before it (`\\# `, `\\*`, `1\\.`) or goes in `code`, " +
+  "as should paths with * in them. Items under `1.` are indented three spaces. A bar in a table cell is `\\|`.";
 const CRITERIA =
   "Acceptance criteria: a checklist of its own, apart from the detail and not subtasks. One line of text each.";
 
@@ -76,14 +80,17 @@ const NOTE = "The note's id, from find_notes or create_note.";
 const NOTE_VERSION =
   "The `version` read_note, or your own last change to it, gave. If the note has changed since, nothing is changed: read it again.";
 const NEW_LINE =
-  "`{ text }` is plain text, a line break in it staying in the line. `{ task }` is a checkbox of an existing task, " +
+  `\`{ text }\` is ${MARKDOWN} \`{ task }\` is a checkbox of an existing task, ` +
   "its id or `project#number`: it shows that task and makes no new one.";
 const AS_READ = "by its number and its whole current `text`, both as read_note gave them";
 const ROWS =
-  `At most ${TABLE_ROWS_MAX} rows at a time. Every row has as many cells as the table has columns, "" for an empty one. A cell is plain ` +
-  `text of at most ${CELL_TEXT_MAX} characters: Markdown is shown as typed.`;
+  `At most ${TABLE_ROWS_MAX} rows at a time. Every row has as many cells as the table has columns, "" for an empty one. A cell is one ` +
+  `paragraph of at most ${CELL_TEXT_MAX} characters: bold, links and the like in Markdown, no lists or headings.`;
 const NEW_TABLE = `\`header\` is the texts of its first row, at most ${TABLE_COLUMNS_MAX} columns; \`rows\` are the rows under it. ${ROWS}`;
 const NEW_BLOCK = `${NEW_LINE} \`{ table: { header, rows } }\` is a table. ${NEW_TABLE} rows may be [], to be added to later.`;
+const TEXTS =
+  "Texts one after the other are read as one Markdown text with a blank line between them, so a table or a code block goes in one text. " +
+  "An empty text is an empty line.";
 
 const TOOLS: Tool[] = [
   tool({
@@ -96,7 +103,7 @@ const TOOLS: Tool[] = [
       "The task records this token's name as its creator. Returns the task with its criteria.",
     describe: {
       status: "Defaults to todo.",
-      detail: DETAIL,
+      detail: MARKDOWN,
       dueDate: "YYYY-MM-DD.",
       project: "A project name from list_projects.",
       parent: `The parent task. ${TASK_REF}`,
@@ -129,9 +136,10 @@ const TOOLS: Tool[] = [
     ref: internal.agentTools.get_task,
     args: getTaskArgs,
     description:
-      "Everything about a task: fields, detail as plain text, acceptance criteria, project, parent, children, blockers, links, and its " +
-      "timeline of comments and status changes, oldest first. `attachments` are the files the detail shows, which its " +
-      "text leaves out, as it does images embedded by URL, link URLs, subtask checkboxes and whether a plain checkbox is ticked. `createdBy` and each " +
+      "Everything about a task: fields, detail as Markdown, acceptance criteria, project, parent, children, blockers, links, and its " +
+      "timeline of comments and status changes, oldest first. The detail written back as it was read keeps its look; `<br>` alone is an " +
+      "empty line. `notInDetail` names what the detail holds that its Markdown does not show, such as attachments and subtask checkboxes: " +
+      "update_task then refuses to replace it, but for text colors, which it drops. `attachments` are the files it shows. `createdBy` and each " +
       "timeline entry's `author` are the API token's name when an agent did it, and null when the owner did it in the app. Times are ISO 8601.",
     describe: { task: TASK_REF },
   }),
@@ -148,9 +156,10 @@ const TOOLS: Tool[] = [
       closedReason: "Only with status canceled. Defaults to not_planned.",
       duplicateOf: `Only with closedReason duplicate: the original. ${TASK_REF}`,
       detail:
-        `Replaces the whole detail, formatting included. ${DETAIL} Refused when the old detail holds attachments, ` +
-        "images embedded by URL, links whose text is not their URL, subtask checkboxes or plain checkboxes: use appendDetail.",
-      appendDetail: `Added below the detail, which stays as it is. ${DETAIL} Not together with detail.`,
+        `Replaces the whole detail: start from what get_task gives and keep what is not to change. ${MARKDOWN} Refused when the old ` +
+        "detail holds what Markdown cannot carry, `notInDetail` in get_task: use appendDetail.",
+      appendDetail:
+        "Added below the detail, which stays as it is; a list goes on with the list the detail ends in. Markdown, as detail. Not together with detail.",
       dueDate: "YYYY-MM-DD, or null to clear.",
       tags: "Replaces all tags.",
       project: "A project name from list_projects, or null to take the task out. Moving takes the new project's next number.",
@@ -278,10 +287,11 @@ const TOOLS: Tool[] = [
       "list item, a block of code, an attachment and so on; `depth` is how deep in lists it stands. A checkbox line shows a task: " +
       "`text` is its title and `task` says which, null for one that is no task yet or whose task is gone. The task's detail is " +
       "in get_task. A plainCheckbox line is no task and never becomes one by itself: `checked` says whether it is ticked, and giving " +
-      "it new `{ text }` keeps the box and the tick. Each paragraph in a table's cell is a line, so an empty cell is one too, which edit_note can fill: `cell` says which `table` of " +
+      "it new `{ text }` keeps the box and the tick, and `- [x] text` ticks it. Each paragraph in a table's cell is a line, so an empty cell is one too, which edit_note can fill: `cell` says which `table` of " +
       "the note it is in, its `row` and `column`, all counted from 1 with the header row as row 1, and `header: true` for a header cell. " +
       "In a table with merged cells `column` is the cell's place among those of its row, not the column it stands under. " +
-      "`formatted` marks text with bold, a color and the like, which the text does not show and a line given new text loses. " +
+      "`text` is Markdown, without the `# ` or `- ` that `kind` stands for; code is as it is. Given back in edit_note it leaves the line " +
+      "as it was. `colored` marks a line with a text color or highlight, which `text` does not show and a line given new text loses. " +
       `At most ${READ_LINE_LIMIT} lines come at once; \`nextLine\` is where to go on, or null. \`agentEdits\` are the latest changes ` +
       "agents made, by the version each made, for undo_note_edit; one that itself was an undo says what it `undoes`. The last of them, " +
       "if the owner has not edited the note since, undoes all that agents did.",
@@ -295,15 +305,13 @@ const TOOLS: Tool[] = [
     scope: "notes",
     description:
       `Make a new note, outside any folder, when the owner asks for a new one. ${NOTE_RULES} Returns its id as \`note\` and its \`version\`, which append_note and ` +
-      "edit_note take as they are: its lines are numbered from 1 in the order you gave them, a table taking one for each cell, row by row. " +
+      "edit_note take as they are: its lines are numbered from 1 in the order you gave them, a list item taking one each and a table one for each cell, row by row. " +
       "Refused when a note has the title " +
       "already, naming that note. The same request sent again makes no second note and answers with alreadyApplied: true, the " +
       "note's `title` now and the `version` it was made at: call read_note before you write to it then. No tool deletes a note, and undo_note_edit does not take back its making: the owner moves it to the trash in the app.",
     describe: {
       title: "One line. Not a date alone (YYYY-MM-DD): that is a daily note's, which only the app makes.",
-      lines:
-        `What it starts with, one paragraph, checkbox or table each. Empty when left out. ${NEW_BLOCK} ` +
-        "Markdown in `text` stays as typed, a table in it too: give `{ table }` instead.",
+      lines: `What it starts with. Empty when left out. ${NEW_BLOCK} ${TEXTS}`,
     },
   }),
   tool({
@@ -315,7 +323,11 @@ const TOOLS: Tool[] = [
     description:
       `Add lines or a table at the end of a note, leaving the rest as it is. ${NOTE_RULES} Returns the new version. The same request sent again ` +
       "adds nothing and answers with alreadyApplied: true. To add rows to an existing table, use add_note_table_rows.",
-    describe: { note: NOTE, version: NOTE_VERSION, lines: `One paragraph, checkbox or table each. ${NEW_BLOCK}` },
+    describe: {
+      note: NOTE,
+      version: NOTE_VERSION,
+      lines: `${NEW_BLOCK} ${TEXTS} A list goes on with the list the note ends in.`,
+    },
   }),
   tool({
     name: "edit_note",
@@ -325,9 +337,12 @@ const TOOLS: Tool[] = [
     scope: "notes",
     description:
       `Replace chosen lines of a note. Every other line stays exactly as it is, formatting, links and attachments included. ${NOTE_RULES} ` +
-      "All the edits apply or none does. A line replaced with text stays the kind it was (a heading, a list item) and loses its own " +
-      "formatting and links. Consecutive lines replaced with tasks become one checklist. Lines keep their numbers. Not replaceable: " +
-      "a line that already shows a task (use update_task), attachments, dividers, a line holding an image, and, with a task, a " +
+      "All the edits apply or none does. A line replaced with text stays the kind it was (a heading, a list item), unless the text is " +
+      "one line of another: a paragraph becomes `## a heading`, `- an item`, `> a quote`, `---` or a code block, a heading changes its " +
+      "level, and `- [x] text` or `- text` gives a list item its tick or takes its box; a numbered item stays numbered. Text that makes several lines, " +
+      "such as a list, is refused; paragraphs in it stay one line, with breaks. The line keeps " +
+      "only the formatting and links the new text has. Text for a line of code is taken as typed. Consecutive lines replaced with tasks become one checklist. Lines keep their numbers. Not replaceable: " +
+      "a line that already shows a task (use update_task), attachments, dividers, and, with a task, a line holding an image or a " +
       "list item with others nested under it. Returns the new version. The same request sent again changes nothing and answers " +
       "with alreadyApplied: true.",
     describe: {

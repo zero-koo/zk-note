@@ -15,6 +15,7 @@ import { baseAt, type Base } from "~/lib/drafts/edits";
 import { withIds } from "~/lib/drafts/names";
 import { noteExtensions } from "~/lib/editor/extensions";
 import { detailCodec, unsentOver } from "~/lib/editor/task-detail";
+import { SlashMenuExtension, type SlashBlock } from "~/lib/editor/slash-menu";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
 import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
@@ -26,10 +27,14 @@ import { AttachmentView } from "../editor/AttachmentView";
 import { EditorBody, useIsFilled, useUnlockOnce } from "../editor/EditorBody";
 import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
 import { SelectionMenu } from "../editor/SelectionMenu";
+import { SlashMenu, createSlashMenu } from "../editor/SlashMenu";
 import { UnknownBody, firstUnknown } from "../editor/UnknownBody";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
+
+/** What the slash menu offers in a detail: no links or files, which only a 노트 takes in, and no 태스크, which could be the detail's own. */
+const SLASH_BLOCKS: SlashBlock[] = ["plainCheckbox", "codeBlock", "table"];
 
 interface TaskDetailEditorProps {
   task: Doc<"tasks">;
@@ -58,8 +63,10 @@ function KnownDetailEditor({ task, isAwaited = false, onFilled }: TaskDetailEdit
   // As in a 노트, a checkbox stored with no 태스크 waits until the detail it is in is saved.
   const isUnsent = useOutbox((outbox) => outbox.details().has(outbox.idOf(task._id)));
   const [canCreate, setCanCreate] = useState(!isOld && !isUnsent);
+  const [slash] = useState(createSlashMenu);
   const [extensions] = useState(() => [
     ...noteExtensions({ attachments: { nodeView: ReactNodeViewRenderer(AttachmentView) } }),
+    SlashMenuExtension.configure({ render: slash.render, blocks: SLASH_BLOCKS }),
     TaskFold,
     TaskStatus,
   ]);
@@ -99,6 +106,7 @@ function KnownDetailEditor({ task, isAwaited = false, onFilled }: TaskDetailEdit
   return (
     <>
       <EditorBody editor={editor} isLocked={isLocked} />
+      <SlashMenu bridge={slash} />
       <CheckboxStatusMenu editor={editor} detailOf={task._id} />
       <SelectionMenu editor={editor} />
     </>

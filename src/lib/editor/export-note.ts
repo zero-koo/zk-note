@@ -10,7 +10,15 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { LIST_LIMIT } from "../../../convex/limits";
-import { type DocNode, docAttachmentIds, docLinkIds, docTaskIds, parseDetail, parseDoc } from "../../../convex/noteDoc";
+import {
+  type DocNode,
+  docAttachmentIds,
+  docLinkIds,
+  docTaskIds,
+  linkName,
+  parseDetail,
+  parseDoc,
+} from "../../../convex/noteDoc";
 import { isClosed } from "../../../convex/taskStatus";
 import type { Outbox } from "../drafts/outbox";
 import { isLocalId, NotMadeError } from "../drafts/names";
@@ -20,7 +28,6 @@ import { NO_URL } from "../attachment-files";
 import { MISSING_ATTACHMENT } from "./attachment";
 import { toMarkdown } from "./markdown";
 import { fillTasks, unfilledTaskIds, type TaskContent } from "./task-refs";
-import { linkName } from "./wiki-link";
 
 type FoundTask = FunctionReturnType<typeof api.tasks.lookup>[number];
 type FoundTitle = FunctionReturnType<typeof api.notes.linkTargets>[number];

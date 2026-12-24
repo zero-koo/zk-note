@@ -189,7 +189,7 @@ export default defineSchema({
     detail: v.optional(v.string()), // JSON of the detail blocks, checkboxes as references (ADR-0014)
     // Raised by every change of `detail`, whoever makes it. Absent is 0 (zk-note#15).
     detailVersion: v.optional(v.number()),
-    // The run of edits `detail` came from, if `saveDetail` wrote it.
+    // The run of edits `detail` came from, or who else wrote it (convex/agentDetail.ts). Agents before zk-note#64 left none.
     detailSaveKey: v.optional(v.string()),
     detailFolded: v.optional(v.boolean()), // detail hidden under its line (ADR-0013)
     dueDate: v.optional(v.string()), // YYYY-MM-DD
