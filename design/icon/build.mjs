@@ -18,31 +18,31 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
 
-  /** `square`: 모서리까지 채운다. 기기가 스스로 모서리를 깎는 곳에 쓴다. */
-  const draw = async (size, { square = false, margin = 0 } = {}) => {
+  /** 페이지에 그림을 띄우고 그 SVG 를 준다. `square`: 모서리까지 채운다. 기기가 스스로 모서리를 깎는 곳에 쓴다. */
+  const showIcon = async (size, { mark = size <= 32 ? "mark-small" : "mark", square = false, margin = 0 } = {}) => {
     await page.setViewportSize({ width: size, height: size });
     await page.setContent(`<style>body{margin:0}svg{display:block}</style>${source}`);
     return page.evaluate(
-      ({ size, square, margin }) => {
+      ({ size, mark, square, margin }) => {
         const svg = document.querySelector("svg");
         const unit = 100 / (size - 2 * margin);
         svg.setAttribute("viewBox", `${-margin * unit} ${-margin * unit} ${size * unit} ${size * unit}`);
         if (square) svg.querySelector("#tile").removeAttribute("rx");
-        svg.querySelector(size <= 32 ? "#mark" : "#mark-small").remove();
+        for (const group of svg.querySelectorAll("g")) if (group.id !== mark) group.remove();
         svg.querySelector("g").removeAttribute("display");
         for (const node of svg.childNodes) if (node.nodeType === Node.COMMENT_NODE) node.remove();
         return new XMLSerializer().serializeToString(svg).replace(/\n\s*/g, "");
       },
-      { size, square, margin },
+      { size, mark, square, margin },
     );
   };
   const png = async (path, size, shape) => {
-    await draw(size, shape);
+    await showIcon(size, shape);
     await page.screenshot({ path, omitBackground: true });
   };
 
-  // 탭은 아이콘을 16px 로 그리니 SVG 도 작은 크기용이다.
-  writeFileSync(join(web, "favicon.svg"), `${await draw(32)}\n`);
+  // 탭은 아이콘을 16px 로 그린다.
+  writeFileSync(join(web, "favicon.svg"), `${await showIcon(100, { mark: "mark-small" })}\n`);
   await png(join(web, "favicon-32.png"), 32);
   await png(join(web, "icon-192.png"), 192);
   await png(join(web, "icon-512.png"), 512);
