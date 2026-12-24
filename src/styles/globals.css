@@ -623,6 +623,8 @@
     white-space: pre;
     font-size: calc(13px * var(--note-scale, 1));
     line-height: calc(var(--line) - 0.05);
+    /* Chrome on Linux rounds each letter's width to a pixel otherwise: 6.5px to 7px, and 한글 is no longer two wide. */
+    text-rendering: geometricPrecision;
   }
   .note-body pre[data-language]::after {
     content: attr(data-language);
