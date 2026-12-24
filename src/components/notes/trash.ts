@@ -38,7 +38,7 @@ export function useRestoreNote(): (noteId: Id<"notes">) => Promise<void> {
 }
 
 /** The lock comes a while after the connection is lost. Convex would hold a mutation made before it until then. */
-function useAssertReachable(): () => void {
+export function useAssertReachable(): () => void {
   const { isReachable } = useConnection();
   return () => {
     if (!isReachable) throw new Error("The server is out of reach");

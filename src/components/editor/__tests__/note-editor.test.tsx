@@ -247,6 +247,7 @@ let renameTask: Mock<(args: Record<string, any>) => Promise<any>>;
 let saveDetail: Mock<(args: Record<string, any>) => Promise<any>>;
 let setTaskStatus: Mock<(args: Record<string, any>) => Promise<any>>;
 let removeTask: ReturnType<typeof vi.fn>;
+let trashTask: Mock;
 let trashNote: Mock;
 let restoreNote: Mock;
 let openDaily: ReturnType<typeof vi.fn>;
@@ -387,6 +388,7 @@ beforeEach(async () => {
   saveDetail = vi.fn().mockResolvedValue({ status: "saved" });
   setTaskStatus = vi.fn().mockResolvedValue(null);
   removeTask = vi.fn().mockResolvedValue(null);
+  trashTask = vi.fn().mockResolvedValue(null);
   trashNote = vi.fn().mockResolvedValue(null);
   restoreNote = vi.fn().mockResolvedValue(null);
   openDaily = vi.fn().mockResolvedValue("daily1");
@@ -397,6 +399,7 @@ beforeEach(async () => {
     "tasks:create": createTask,
     "tasks:update": renameTask,
     "tasks:remove": removeTask,
+    "tasks:trash": trashTask,
     "notes:trash": trashNote,
     "notes:restore": restoreNote,
     "dailyNotes:open": openDaily,
@@ -1340,7 +1343,15 @@ describe("슬래시 메뉴", () => {
   it("opens on / at the start of an empty line, listing the blocks in order", async () => {
     serve(note(""));
     const { menu } = await slash();
-    expect(optionNames(menu)).toEqual(["태스크[ ]", "데일리 노트 링크", "노트 링크[[", "코드블록```", "표", "이미지·파일"]);
+    expect(optionNames(menu)).toEqual([
+      "태스크[ ]",
+      "단순 체크박스( )",
+      "데일리 노트 링크",
+      "노트 링크[[",
+      "코드블록```",
+      "표",
+      "이미지·파일",
+    ]);
     expect(menu.querySelector('[aria-selected="true"]')?.textContent).toBe("태스크[ ]");
   });
 
@@ -2452,6 +2463,175 @@ describe("태스크 상태 (issue #69)", () => {
 
     expect(event).toBe(true);
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("단순 체크박스 (ADR-0032)", () => {
+  const packing = (...items: [string, boolean][]): Served => {
+    const listItem = ([text, checked]: [string, boolean]) => ({
+      type: "listItem",
+      attrs: { checked },
+      content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+    });
+    const doc = { type: "doc", content: [{ type: "bulletList", content: items.map(listItem) }, { type: "paragraph" }] };
+    return { note: metadata("여행"), body: { doc: JSON.stringify(doc), version: 1 } };
+  };
+  const box = (name: string) => screen.findByRole<HTMLInputElement>("checkbox", { name });
+  const label = (input: HTMLElement) => input.closest("label")!;
+
+  /** Serves `served`, whose 태스크 abc123 has `extra` besides what a checkbox shows. */
+  function serveTask(
+    extra: { task?: object; comments?: number; children?: number; notes?: number; parentDetail?: object[] } = {},
+  ) {
+    serve(note(BODY));
+    const answer = vi.mocked(useQuery).getMockImplementation()!;
+    const query = async (ref: never, args: never) => {
+      switch (getFunctionName(ref)) {
+        case "tasks:get":
+          if ((args as { taskId: string }).taskId === "parent")
+            return { task: { detail: JSON.stringify(extra.parentDetail) } };
+          return {
+            task: { tags: [], ...extra.task },
+            parent: extra.parentDetail ? { _id: "parent" } : null,
+            blockers: [],
+            children: Array.from({ length: extra.children ?? 0 }),
+          };
+        case "taskEvents:list":
+          return [{ kind: "status" }, ...Array.from({ length: extra.comments ?? 0 }, () => ({ kind: "comment" }))];
+        case "tasks:references":
+          return extra.notes ?? 1;
+        default:
+          return answer(ref, args);
+      }
+    };
+    vi.mocked(useConvex).mockReturnValue({ query } as never);
+  }
+
+  async function chooseToPlain() {
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    const root = await screen.findByLabelText("노트 본문");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.contextMenu(root.querySelector('li[data-task-id="abc123"] > label')!);
+    fireEvent.click(await screen.findByRole("menuitem", { name: /단순 체크박스로 바꾸기/ }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+  }
+
+  it("keeps a tick in the 노트 and makes no 태스크", async () => {
+    serve(packing(["여권", true], ["충전기", false]));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    expect((await box("단순 체크박스 여권")).checked).toBe(true);
+    fireEvent.click(await box("단순 체크박스 충전기"));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect(savedContent()?.trimEnd()).toBe("- [x] 여권\n- [x] 충전기");
+    expect(createTask).not.toHaveBeenCalled();
+    expect(setTaskStatus).not.toHaveBeenCalled();
+  });
+
+  it("does not tick while the 노트 takes no edit", async () => {
+    const served = packing(["여권", false]);
+    serve({ ...served, note: { ...served.note, deletedAt: Date.now() } });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    fireEvent.click(await box("단순 체크박스 여권"));
+
+    expect((await box("단순 체크박스 여권")).checked).toBe(false);
+  });
+
+  it("becomes a 태스크 from its menu", async () => {
+    serve(packing(["여권", false], ["환전", true]));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    fireEvent.contextMenu(label(await box("단순 체크박스 환전")));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "태스크로 바꾸기" }));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect(createTask).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "환전", status: "done" }));
+    expect(savedTasks()).toEqual([ref("newtask")]);
+  });
+
+  it("takes the place of a 태스크 with nothing else to lose at once, and the 태스크 goes to the 휴지통", async () => {
+    serveTask();
+    await chooseToPlain();
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(trashTask).toHaveBeenCalledExactlyOnceWith({ taskId: "abc123" });
+    expect(removeTask).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(savedContent()).toContain("- [ ] 장보기");
+    expect(savedTasks()).toEqual([]);
+    expect(createTask).not.toHaveBeenCalled();
+  });
+
+  it("says first what stays and what goes with a 태스크 that has more, and changes nothing when canceled", async () => {
+    serveTask({ task: { number: 12, dueDate: "2026-12-30", criteria: [{}, {}] }, comments: 3, children: 2, notes: 3 });
+    await chooseToPlain();
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("이 줄에 남는 것: 제목, 체크");
+    expect(dialog.textContent).toContain("하위 태스크 2개는 태스크로 남습니다.");
+    expect(dialog.textContent).toContain("휴지통으로 가는 것: 번호 #12, 기한, 댓글 3개, 완료 조건 2개");
+    expect(dialog.textContent).toContain("체크박스는 삭제된 태스크로");
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(trashTask).not.toHaveBeenCalled();
+    expect(saveBody).not.toHaveBeenCalled();
+  });
+
+  it("says so when the 상위 태스크 shows it in its detail too", async () => {
+    const parentDetail = [{ type: "taskList", content: [{ type: "taskItem", attrs: { taskId: "abc123" }, content: [] }] }];
+    serveTask({ parentDetail });
+    await chooseToPlain();
+
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("체크박스는 삭제된 태스크로");
+    expect(trashTask).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing and says so when the server does not tell what the 태스크 has", async () => {
+    serveTask();
+    vi.mocked(useConvex).mockReturnValue({ query: () => new Promise(() => {}) } as never);
+    await chooseToPlain();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("바뀐 것은 없습니다");
+    expect(trashTask).not.toHaveBeenCalled();
+    expect(saveBody).not.toHaveBeenCalled();
+  });
+
+  it("keeps its box when an edit an app from before it left unsent is opened and gone on with", async () => {
+    const served = packing(["여권", true]);
+    serve(served);
+    const old = JSON.parse(served.body!.doc);
+    delete old.content[0].content[0].attrs;
+    old.content[1].content = [{ type: "text", text: "옛 앱에서 쓴 글" }];
+    drafts.outbox.changeBody(NOTE_ID, "여행", JSON.stringify(old), { version: 1, saveKey: "old" });
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+
+    expect((await box("단순 체크박스 여권")).checked).toBe(true);
+    const editor = await editorInstance();
+    act(() => void editor.commands.insertContentAt(editor.state.doc.content.size - 1, "!"));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(savedContent()).toContain("- [x] 여권");
+    expect(savedContent()).toContain("옛 앱에서 쓴 글!");
+  });
+
+  it("changes once it is told to", async () => {
+    serveTask({ comments: 1 });
+    await chooseToPlain();
+    fireEvent.click(await screen.findByRole("button", { name: "바꾸기" }));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect(trashTask).toHaveBeenCalledExactlyOnceWith({ taskId: "abc123" });
+    expect(savedTasks()).toEqual([]);
+  });
+
+  it("says so when the 태스크 could not be moved to the 휴지통", async () => {
+    serveTask();
+    trashTask.mockRejectedValue(new Error("no"));
+    await chooseToPlain();
+
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("태스크 목록에 남아 있습니다");
   });
 });
 

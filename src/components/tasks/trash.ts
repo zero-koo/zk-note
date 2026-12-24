@@ -9,7 +9,8 @@ import type { OptimisticLocalStore } from "convex/browser";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 
-export function useTrashTask(): (taskId: Id<"tasks">) => void {
+/** Tells whether the 태스크 was moved. */
+export function useTrashTask(): (taskId: Id<"tasks">) => Promise<boolean> {
   const mutation = useMutation(api.tasks.trash);
   const trash = useMemo(
     () =>
@@ -25,7 +26,14 @@ export function useTrashTask(): (taskId: Id<"tasks">) => void {
       }),
     [mutation],
   );
-  return useCallback((taskId) => void trash({ taskId }).catch(() => {}), [trash]);
+  return useCallback(
+    (taskId) =>
+      trash({ taskId }).then(
+        () => true,
+        () => false,
+      ),
+    [trash],
+  );
 }
 
 export function useRestoreTask(): (taskId: Id<"tasks">) => void {

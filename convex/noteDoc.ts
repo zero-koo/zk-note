@@ -80,6 +80,55 @@ export function parseDetail(detail: string): DocNode {
   return { type: "doc", content: content as DocNode[] };
 }
 
+/**
+ * Whether a list item is a 단순 체크박스 (ADR-0032), and ticked: its `checked`.
+ * `null` for a plain bullet or number.
+ */
+export function plainCheck(node: DocNode): boolean | null {
+  const checked = node.type === "listItem" ? node.attrs?.checked : undefined;
+  return typeof checked === "boolean" ? checked : null;
+}
+
+/**
+ * `next`, with the 단순 체크박스 of `last` an app from before them dropped put
+ * back (ADR-0032). Such an app writes a list item without `checked` at all,
+ * where one that knows them writes null for a bullet. So does this, for a
+ * bullet beside them: a body holding any says of each item which it is.
+ * Items are told apart by their line, those with the same line by their
+ * order: one whose line that app changed stays a bullet.
+ */
+export function withPlainChecks(next: DocNode, last: DocNode): DocNode {
+  const checksOf = new Map<string, (boolean | null)[]>();
+  let hasPlain = false;
+  const collect = (node: DocNode) => {
+    if (node.type === "listItem") {
+      const line = lineKey(node.content?.[0]);
+      const checked = plainCheck(node);
+      hasPlain ||= checked !== null;
+      checksOf.set(line, [...(checksOf.get(line) ?? []), checked]);
+    }
+    node.content?.forEach(collect);
+  };
+  collect(last);
+  if (!hasPlain) return next;
+  const put = (node: DocNode): DocNode => {
+    const inner = node.content && { content: node.content.map(put) };
+    if (node.type !== "listItem") return { ...node, ...inner };
+    const checked = checksOf.get(lineKey(node.content?.[0]))?.shift() ?? null;
+    return { ...node, attrs: { checked, ...node.attrs }, ...inner };
+  };
+  return put(next);
+}
+
+/** What a line says, the same after a 노트 it links to is renamed. */
+function lineKey(node: DocNode | undefined): string {
+  if (node === undefined) return "";
+  const { type, text, attrs, content } = node;
+  if (type === "text") return text ?? "";
+  const shows = attrs?.noteId ?? attrs?.target ?? attrs?.src ?? "";
+  return `<${type} ${String(shows)}>${(content ?? []).map(lineKey).join("")}`;
+}
+
 function attrIds(doc: DocNode, type: string, attr: string): string[] {
   const ids = new Set<string>();
   const walk = (node: DocNode) => {

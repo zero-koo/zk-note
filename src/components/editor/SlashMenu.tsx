@@ -41,6 +41,7 @@ export type SlashMenuBridge = ReturnType<typeof createSlashMenu>;
 
 const ICON: Record<SlashBlock, IconName> = {
   task: "square",
+  plainCheckbox: "circle",
   dailyLink: "calendar",
   noteLink: "link",
   codeBlock: "code",

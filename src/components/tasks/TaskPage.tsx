@@ -721,7 +721,7 @@ function Children({ page }: { page: Page }): ReactElement {
   return (
     <Section title="하위 태스크" count={children.length > 0 ? `${closedCount}/${children.length}` : undefined}>
       {children.length === 0 ? (
-        <p className="text-[13px] text-subtle">상세에 체크박스를 적으면 하위 태스크가 됩니다.</p>
+        <p className="text-[13px] text-subtle">상세에 [ ] 로 태스크를 적으면 하위 태스크가 됩니다.</p>
       ) : (
         <>
           <ProgressBar

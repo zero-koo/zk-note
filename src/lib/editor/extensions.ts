@@ -12,6 +12,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { TaskList } from "@tiptap/extension-list";
 import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
+import { PlainCheckbox } from "./plain-checkbox";
 import { TaskNode } from "./task-node";
 import { WikiLink, type WikiLinkOptions } from "./wiki-link";
 import { Attachment, type AttachmentOptions } from "./attachment";
@@ -33,8 +34,9 @@ export function noteExtensions({
   attachments?: Partial<AttachmentOptions>;
 } = {}): Extensions {
   return [
-    StarterKit.configure({ codeBlock: false }),
+    StarterKit.configure({ codeBlock: false, listItem: false }),
     CodeBlock,
+    PlainCheckbox,
     TaskList,
     // A 태스크 may hold 태스크 under it.
     TaskNode.configure({

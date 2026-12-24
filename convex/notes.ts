@@ -38,6 +38,7 @@ import {
   docTaskIds,
   parseDoc,
   searchText,
+  withPlainChecks,
 } from "./noteDoc";
 
 /** `findOwned` for a 노트, answering `null` for one in the 휴지통 too. */
@@ -215,9 +216,10 @@ export const saveBody = ownerMutation({
 export async function saveOver(
   ctx: OwnerMutationCtx,
   note: Doc<"notes">,
-  { baseVersion, doc, saveKey }: { baseVersion: number; doc: string; saveKey: string },
+  { baseVersion, doc: sent, saveKey }: { baseVersion: number; doc: string; saveKey: string },
 ): Promise<{ status: "saved"; version: number } | { status: "conflict"; version: number; copyId: Id<"notes"> }> {
   const body = await bodyOf(ctx, note._id);
+  const doc = JSON.stringify(withPlainChecks(parseDoc(sent), parseDoc(body.doc)));
   const current = body.version;
   if (baseVersion === current && note.deletedAt === undefined) {
     return { status: "saved", version: await writeBody(ctx, note._id, body, doc, saveKey) };

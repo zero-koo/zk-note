@@ -17,6 +17,7 @@
  * click or long press on the box asks for the status menu. Both go through
  * `setCheckboxStatus`, which tells the screen (`storage.taskStatus`) to
  * change the 태스크; the look follows from the 태스크 like any other change.
+ * A 단순 체크박스 has no status, but its menu is asked for in the same way.
  */
 
 import { Extension, type Editor } from "@tiptap/core";
@@ -25,18 +26,18 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/p
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { isClosed, type ClosedStatus, type Status } from "../../../convex/taskStatus";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { isPlainCheckbox } from "./plain-checkbox";
 
-/** A checkbox the status menu was asked for, and where to show the menu. */
-export interface StatusMenuTarget {
-  taskId: Id<"tasks">;
-  status: Status;
-  anchor: HTMLElement;
-}
+/** A checkbox whose menu was asked for. The menu shows at `anchor`, its label, which also finds it again (`checkboxAt`). */
+export type CheckboxMenuTarget = { anchor: HTMLElement } & (
+  | { kind: "task"; taskId: Id<"tasks">; status: Status }
+  | { kind: "plain" }
+);
 
 export interface TaskStatusStorage {
   /** `task` is as the checkbox showed it. */
   onStatus: (task: { _id: Id<"tasks">; title: string; status: Status }, status: Status) => void;
-  onMenu: (target: StatusMenuTarget) => void;
+  onMenu: (target: CheckboxMenuTarget) => void;
   /** The 사용자 pressed a locked checkbox. */
   onLocked: () => void;
 }
@@ -109,12 +110,13 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
 
   addProseMirrorPlugins() {
     const storage = this.storage;
-    const openMenu = (view: EditorView, label: HTMLElement, item: ProseMirrorNode) =>
-      storage.onMenu({
-        taskId: taskIdOf(item),
-        status: checkboxStatus(item, statesOf(view.state).statuses),
-        anchor: label,
-      });
+    const openMenu = (view: EditorView, { label: anchor, item }: PressedCheckbox) => {
+      if (isPlainCheckbox(item)) storage.onMenu({ kind: "plain", anchor });
+      else {
+        const status = checkboxStatus(item, statesOf(view.state).statuses);
+        storage.onMenu({ kind: "task", taskId: taskIdOf(item), status, anchor });
+      }
+    };
 
     let press: Press = { kind: "idle" };
     const cancelPress = () => {
@@ -151,7 +153,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
                 clearTimeout(press.timer);
                 press = { kind: "opened" };
               }
-              openMenu(view, box.label, box.item);
+              openMenu(view, box);
               return true;
             },
             pointerdown(view, event) {
@@ -169,7 +171,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
                   const again = checkboxAt(view, box.label);
                   if (!again || isFrozen(statesOf(view.state), again.item)) return;
                   press = { kind: "opened" };
-                  openMenu(view, again.label, again.item);
+                  openMenu(view, again);
                 }, LONG_PRESS_MS),
               };
               return false;
@@ -294,15 +296,23 @@ function changesFrozenItem(tr: Transaction, state: EditorState): boolean {
   return changed;
 }
 
-/** The checkbox (TaskItem's `li > label`) an event landed on, and its item. */
-function checkboxAt(view: EditorView, target: EventTarget | null): { label: HTMLElement; item: ProseMirrorNode } | null {
+interface PressedCheckbox {
+  label: HTMLElement;
+  item: ProseMirrorNode;
+  pos: number;
+}
+
+/** The checkbox (the `li > label` of a 태스크 or a 단순 체크박스) an event landed on, and its item. */
+export function checkboxAt(view: EditorView, target: EventTarget | null): PressedCheckbox | null {
   if (!(target instanceof Element)) return null;
   const label = target.closest("label");
   const li = label?.parentElement;
   const content = li?.lastElementChild;
   if (!label || !li || li.tagName !== "LI" || !content || !view.dom.contains(li)) return null;
-  const item = view.state.doc.resolve(view.posAtDOM(content, 0)).parent;
-  return item.type.name === "taskItem" && showsTask(item) ? { label, item } : null;
+  const $content = view.state.doc.resolve(view.posAtDOM(content, 0));
+  const item = $content.parent;
+  const hasMenu = isPlainCheckbox(item) || (item.type.name === "taskItem" && showsTask(item));
+  return hasMenu ? { label, item, pos: $content.before() } : null;
 }
 
 /** Draw the checkboxes of this editor by these 태스크 statuses, and these 태스크 as in the 휴지통. */
