@@ -18,6 +18,7 @@ declare module "@tanstack/react-router" {
 }
 
 let wentBackOrForward = false;
+let hasTabbed = false;
 
 /** Must be called before the first navigation: a history entry does not say how it was come to. */
 export function watchArrivals(history: RouterHistory): void {
@@ -26,9 +27,22 @@ export function watchArrivals(history: RouterHistory): void {
   wentBackOrForward = load?.type === "back_forward";
   history.subscribe(({ action }) => {
     // A replaced address, as when a new 노트 gets its real id, is no new arrival.
-    if (action.type !== "REPLACE") wentBackOrForward = action.type !== "PUSH";
+    if (action.type === "REPLACE") return;
+    wentBackOrForward = action.type !== "PUSH";
+    hasTabbed = false;
   });
+  const onKeyDown = ({ key }: KeyboardEvent) => {
+    if (key === "Tab") hasTabbed = true;
+  };
+  window.addEventListener("keydown", onKeyDown, { capture: true });
 }
+
+/**
+ * Whether the 사용자 has moved the focus by keyboard since they came. Where the
+ * focus is does not tell: the link that opened the 노트 has it too, and so does
+ * the button a closing menu gives it back to.
+ */
+export const hasTabbedSinceArrival = (): boolean => hasTabbed;
 
 export function useNoteArrival(): NoteArrival {
   const { hash, isNewNote } = useRouterState({

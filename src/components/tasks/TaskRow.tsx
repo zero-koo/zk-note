@@ -43,6 +43,9 @@ import { useTaskTrash } from "./trash";
 
 type Task = Doc<"tasks">;
 
+/** A 44px title in a row of 44px takes the 6px above and below it too. */
+const TITLE_ROOM = "pointer-coarse:-my-[6px] pointer-coarse:narrow:my-0";
+
 /** Deeper rows stop moving in, so a phone keeps room for the title. */
 const MAX_INDENT = 3;
 
@@ -165,7 +168,7 @@ export function TaskRow({
       className="@container/row border-t first:border-t-0"
     >
       <ContextMenu>
-        <ContextMenuTrigger className="group grid h-[40px] grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_64px_var(--end)_var(--end)] items-center gap-x-[var(--gap)] gap-y-[2px] pr-[var(--edge)] pl-[calc(var(--edge)+var(--indent))] [--box:18px] [--edge:10px] [--end:22px] [--fold:20px] [--gap:10px] hover:bg-hover/40 pointer-coarse:h-[44px] pointer-coarse:[--box:36px] pointer-coarse:[--edge:4px] pointer-coarse:[--end:36px] pointer-coarse:[--fold:36px] narrow:h-auto narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_var(--end)_var(--end)] narrow:py-[8px] narrow:[--gap:8px] narrow:not-pointer-coarse:[--edge:12px] pointer-coarse:[--gap:8px] pointer-coarse:narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_var(--end)_var(--end)] pointer-coarse:narrow:py-[6px]">
+        <ContextMenuTrigger className="group grid min-h-[40px] grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_64px_var(--end)_var(--end)] items-center gap-x-[var(--gap)] gap-y-[2px] py-[6px] pr-[var(--edge)] pl-[calc(var(--edge)+var(--indent))] [--box:18px] [--edge:10px] [--end:22px] [--fold:20px] [--gap:10px] hover:bg-hover/40 pointer-coarse:min-h-[44px] pointer-coarse:[--box:36px] pointer-coarse:[--edge:4px] pointer-coarse:[--end:36px] pointer-coarse:[--fold:36px] narrow:min-h-0 narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_var(--end)_var(--end)] narrow:py-[8px] narrow:[--gap:8px] narrow:not-pointer-coarse:[--edge:12px] pointer-coarse:[--gap:8px] pointer-coarse:narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_var(--end)_var(--end)] pointer-coarse:narrow:py-[6px]">
           <button
             type="button"
             aria-label={`${task.title} 상세`}
@@ -190,7 +193,7 @@ export function TaskRow({
           >
             <StatusBox status={task.status} />
           </button>
-          <div className="flex min-w-0 items-center gap-[8px] narrow:row-start-1 narrow:flex-wrap narrow:gap-y-[2px]">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[2px] pointer-coarse:gap-y-[6px] narrow:row-start-1 pointer-coarse:narrow:gap-y-[2px]">
             {depth > 0 && <span className="sr-only">하위 태스크</span>}
             {(task.number !== undefined || task.projectId !== undefined) && (
               <Link
@@ -214,21 +217,21 @@ export function TaskRow({
                 title={lock.title ?? "눌러서 제목 고치기"}
                 onClick={() => setEditing(true)}
                 disabled={lock.disabled}
-                className={`min-w-0 shrink cursor-text truncate pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] rounded-sm text-left text-[14px] narrow:whitespace-normal ${FOCUS_RING} ${
+                className={`min-w-0 max-w-max grow basis-[44px] ${TITLE_ROOM} cursor-text truncate narrow:grow-0 narrow:basis-auto pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] rounded-sm text-left text-[14px] narrow:whitespace-normal ${FOCUS_RING} ${
                   done ? "text-subtle line-through" : "text-foreground"
                 }`}
               >
                 {task.title}
               </button>
             )}
-            {project && <ProjectName project={project} className="max-w-[120px] shrink-0" />}
+            {project && <ProjectName project={project} className="max-w-[120px] min-w-0" />}
             <RowMarkers task={task} blocked={blocked} progress={progress} />
           </div>
           {source ? (
             <Link
               to="/notes/$noteId"
               params={{ noteId: source.noteId }}
-              className={`touch-target flex h-[22px] max-w-[200px] pointer-coarse:max-w-[120px] pointer-coarse:narrow:max-w-[200px] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:justify-self-start pointer-coarse:narrow:col-end-4 pointer-coarse:narrow:my-[11px] ${FOCUS_RING}`}
+              className={`touch-target flex h-[22px] max-w-[200px] pointer-coarse:max-w-[120px] narrow:max-w-[min(200px,100%)] pointer-coarse:narrow:max-w-[min(200px,100%)] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:justify-self-start pointer-coarse:narrow:col-end-4 pointer-coarse:narrow:my-[11px] ${FOCUS_RING}`}
             >
               <Icon name={source.daily ? "calendar" : "file"} size={14} className="text-subtle" />
               <span className="truncate">{source.title}</span>
@@ -333,7 +336,7 @@ function TitleInput({
         field.onBlur();
         onDone();
       }}
-      className="-mx-[6px] h-[28px] pointer-coarse:h-[44px] min-w-0 pointer-coarse:min-w-[44px] flex-1 rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent"
+      className={`-mx-[6px] h-[28px] pointer-coarse:h-[44px] min-w-0 pointer-coarse:min-w-[44px] flex-1 ${TITLE_ROOM} rounded-md border border-border-strong bg-canvas px-[6px] text-[14px] outline-hidden focus:border-accent`}
     />
   );
 }

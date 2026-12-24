@@ -195,6 +195,18 @@ test("노트가 풀리기 전에 키보드로 고른 버튼은 포커스를 잃�
 }) => {
   await signIn(page, user);
   await leaveNote(page, "보던 노트", "보던 글");
+  // Closing, the search gives the focus back to the control it was opened from.
+  await today(page).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByPlaceholder("노트·태스크·태그 검색").fill("보던 노트");
+  await expect(page.getByRole("option", { name: "보던 노트" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(title(page)).toHaveValue("보던 노트");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(body(page)).toBeFocused();
+  await today(page).click();
+  await expect(title(page)).not.toHaveValue("보던 노트");
   await inTree(page, "보던 노트").focus();
   await page.keyboard.press("Enter");
   await expect(title(page)).toHaveValue("보던 노트");

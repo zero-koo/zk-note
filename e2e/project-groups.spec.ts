@@ -5,7 +5,7 @@ import { callTool, issueToken } from "./bot";
 import { untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { expectNoFaults } from "./layout";
-import { ask } from "./notes";
+import { ask, body } from "./notes";
 import { loginButton, signIn } from "./sign-in";
 import { tabs } from "./tabs";
 
@@ -49,6 +49,8 @@ test("사이드바에서 묶음 아래에 끝 이름으로 보이고, 접은 것
 
   await page.reload();
   await expect(sidebar(page).getByRole("listitem")).toHaveCount(2);
+  // The 노트 takes the cursor as it opens, and a button focused by script does not keep it out.
+  await expect(body(page)).toBeFocused();
   await group(sidebar(page), "zk").press("Space");
   await project(sidebar(page), "zk/note").click();
   await expect(heading(page, "zk/note")).toBeVisible();

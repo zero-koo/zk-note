@@ -2,13 +2,13 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { SCREEN_SIZES } from "./layout";
+import { expectNoFaults, SCREEN_SIZES } from "./layout";
 import { untilLoaded } from "./layout-shift";
 import { ask } from "./notes";
 import { signIn } from "./sign-in";
 
-/** Every pair of things in a row that are drawn over one another, one line each. */
-const overlaps = (page: Page): Promise<string[]> =>
+/** What in a row is drawn over another thing in it or past its end, one line each. */
+const rowFaults = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
     const found: string[] = [];
     for (const row of document.querySelectorAll("li[data-task-id]")) {
@@ -16,6 +16,11 @@ const overlaps = (page: Page): Promise<string[]> =>
       const drawn = [...row.querySelectorAll(".group > *, .group > div > *")]
         .filter((el) => !el.matches("div, .sr-only") && el.getBoundingClientRect().width > 0)
         .map((el) => ({ name: el.textContent || el.getAttribute("aria-label"), box: el.getBoundingClientRect() }));
+      const chip = row.querySelector("a[href^='/notes/']")?.getBoundingClientRect().width ?? 0;
+      if (chip > 200.5) found.push(`${title}: the 노트 takes ${Math.round(chip)}`);
+      const end = row.getBoundingClientRect().right;
+      for (const { name, box } of drawn)
+        if (box.right > end + 0.5) found.push(`${title}: "${name}" is ${Math.round(box.right - end)} past the end`);
       for (const [i, a] of drawn.entries())
         for (const b of drawn.slice(i + 1)) {
           const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
@@ -50,7 +55,8 @@ for (const device of ["터치", "마우스"]) {
         await untilLoaded(page);
         for (const [width, height] of SCREEN_SIZES) {
           await page.setViewportSize({ width, height });
-          await expect.poll(() => overlaps(page), `${path} ${width}x${height}`).toEqual([]);
+          await expect.poll(() => rowFaults(page), `${path} ${width}x${height}`).toEqual([]);
+          if (device === "터치") await expectNoFaults(page, path, [[width, height]]);
         }
       }
     });
