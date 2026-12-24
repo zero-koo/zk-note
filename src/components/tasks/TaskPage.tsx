@@ -271,7 +271,7 @@ function StatusProperty({
 function DueDateProperty({ task }: { task: Task }): ReactElement {
   const lock = useTaskEditLock();
   const taskEdits = useTaskEdits();
-  /** What is being typed, which is no date for a while, or one of the year 2. */
+  /** What is being typed while it is no date yet, or one of the year 2. */
   const [typed, setTyped] = useState<string | null>(null);
   return (
     <Property label="기한">
@@ -283,8 +283,9 @@ function DueDateProperty({ task }: { task: Task }): ReactElement {
         value={typed ?? task.dueDate ?? ""}
         onChange={(e) => {
           const { value } = e.currentTarget;
-          setTyped(value);
-          if (value >= FIRST_DUE_DATE) taskEdits.setDueDate(task, value);
+          const isDate = value >= FIRST_DUE_DATE;
+          setTyped(isDate ? null : value);
+          if (isDate) taskEdits.setDueDate(task, value);
         }}
         onBlur={() => setTyped(null)}
         {...lock}

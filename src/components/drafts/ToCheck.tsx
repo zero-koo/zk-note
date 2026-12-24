@@ -13,6 +13,7 @@ import { docText, parseDetail, parseDoc, type DocNode } from "../../../convex/no
 import type { TaskChange } from "../../../convex/taskChange";
 import type { Status } from "../../../convex/taskStatus";
 import { useConnection, useEditLock } from "~/lib/connection";
+import { useQuery } from "~/lib/query-cache";
 import type { Edit, Issue, Trouble } from "~/lib/drafts/outbox";
 import type { KeptValue } from "~/lib/drafts/task-change";
 import { NoticeLine } from "../layout/ConnectionNotice";
@@ -68,25 +69,35 @@ function ToCheck({ children }: { children: (count: number, open: () => void) => 
           onClick={(event) => (event.target as Element).closest("a") !== null && setIsOpen(false)}
         >
           <DialogTitle className="border-b px-[20px] py-[16px]">확인할 것</DialogTitle>
-          <ul aria-label="확인할 것" className="overflow-y-auto px-[20px]">
-            {issues.map((issue) => (
-              <IssueItem key={issue.key} issue={issue} />
-            ))}
-          </ul>
+          <Issues issues={issues} />
         </DialogContent>
       </Dialog>
     </>
   );
 }
 
-function IssueItem({ issue: { key, edit, trouble } }: { issue: Issue }): ReactElement {
+function Issues({ issues }: { issues: readonly Issue[] }): ReactElement {
+  const taskIds = [...new Set(issues.flatMap(({ edit }) => ("taskId" in edit ? edit.taskId : [])))];
+  const found = useQuery(api.tasks.lookup, { taskIds });
+  /** What each 태스크 is called now. An edit only knows what it was called then. */
+  const taskTitles = new Map(found?.flatMap(({ taskId, task }) => (task ? [[taskId, task.title] as const] : [])));
+  return (
+    <ul aria-label="확인할 것" className="overflow-y-auto px-[20px]">
+      {issues.map((issue) => (
+        <IssueItem key={issue.key} issue={issue} title={targetTitle(issue, taskTitles)} />
+      ))}
+    </ul>
+  );
+}
+
+function IssueItem({ issue: { key, edit, trouble }, title }: { issue: Issue; title: string }): ReactElement {
   const { outbox } = useDrafts();
   const { subject, mine } = describe(edit);
   const drop = () => outbox.drop(key);
   return (
     <li className="flex flex-col gap-[8px] border-t py-[16px] first:border-t-0">
       <p className="font-semibold">
-        <TargetLink edit={edit}>{targetTitle(edit, trouble)}</TargetLink>
+        <TargetLink edit={edit}>{title}</TargetLink>
         <span className="ml-[8px] text-[13px] font-normal text-muted">{subject}</span>
       </p>
       <p className="text-[13px] leading-[1.6] text-muted">{REASON[trouble.kind]}</p>
@@ -151,10 +162,10 @@ function TargetLink({ edit, children }: { edit: Edit; children: ReactNode }): Re
   );
 }
 
-function targetTitle(edit: Edit, trouble: Trouble): string {
+function targetTitle({ edit, trouble }: Issue, taskTitles: ReadonlyMap<string, string>): string {
   if (edit.kind === "body") return edit.title;
   if (edit.kind === "title") return trouble.kind === "titleKept" ? trouble.title : (edit.from ?? edit.to);
-  return edit.seen.title;
+  return taskTitles.get(edit.taskId) ?? edit.seen.title;
 }
 
 /** What `edit` is of, and what the 사용자 made it, in words. */

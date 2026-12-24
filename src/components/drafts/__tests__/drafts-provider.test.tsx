@@ -213,13 +213,18 @@ describe("<DraftsProvider />", () => {
       restore.mockReset();
     });
 
-    it("shows both values, and puts the 사용자's when told to", async () => {
+    it("shows both values under the 태스크's title of now, and puts the 사용자's when told to", async () => {
+      const answered = vi.mocked(useQuery).getMockImplementation()!;
+      vi.mocked(useQuery).mockImplementation(((ref: never, args: never) =>
+        getFunctionName(ref) === "tasks:lookup"
+          ? [{ taskId: "t1", task: { _id: "t1", title: "장보기 목록", status: "in_review" } }]
+          : answered(ref, args)) as never);
       apply.mockResolvedValueOnce({ status: "kept", value: "in_review" });
       await leave({ kind: "status", from: "todo", to: "done" });
       open();
       await openToCheck();
       const item = within(await screen.findByRole("listitem"));
-      expect(item.getByRole("link", { name: "장보기" })).toBeTruthy();
+      expect(item.getByRole("link", { name: "장보기 목록" })).toBeTruthy();
       expect(item.getAllByRole("definition").map((value) => value.textContent)).toEqual(["완료", "리뷰 중"]);
 
       apply.mockResolvedValueOnce({ status: "applied", isInTrash: false });

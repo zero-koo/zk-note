@@ -197,7 +197,7 @@ function CopyNotice({
   return (
     <div
       role="alert"
-      className="fixed inset-x-0 bottom-0 flex flex-col gap-2 border-t border-border-strong bg-sidebar px-4 py-3 text-sm"
+      className="flex shrink-0 flex-col gap-2 border-t border-border-strong bg-sidebar px-4 py-3 text-sm"
     >
       {[...new Set(copies.map(({ reason }) => reason))].map((reason) => (
         <p key={reason}>{COPY_NOTICE[reason]}</p>
