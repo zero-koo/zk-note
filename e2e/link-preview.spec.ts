@@ -135,7 +135,7 @@ test("직접 쓴 이름의 링크도 미리 보고, 거기서 열면 이어지�
   network: _,
   user,
 }) => {
-  await openLinks(page, user);
+  const plan = await openLinks(page, user);
   const from = noteId(page);
   await page.getByLabel("노트 제목").fill("쓰던 노트");
   await body(page)
@@ -146,13 +146,18 @@ test("직접 쓴 이름의 링크도 미리 보고, 거기서 열면 이어지�
   const typed = wikiLink(page, "여행 계획").first();
   await expect(typed).toHaveAttribute("data-link-state", "matched");
   await page.keyboard.press("Alt+Enter");
+  await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
   await page.goBack();
   await expect(typed).toHaveAttribute("data-link-state", "linked");
+  // Saved with its id, as the other link to it was, or the next save here would be over the one from elsewhere.
+  await expect
+    .poll(async () => ((await ask(page, "query", "notes:getBody")) as { doc: string }).doc.split(plan).length - 1)
+    .toBe(2);
 
   await saveElsewhere(page, from, { type: "doc", content: [line(link("쓰던 노트", from))] });
-  await expect(wikiLink(page, "쓰던 노트")).toBeVisible();
+  await expect(wikiLink(page, "쓰던 노트")).toHaveAttribute("data-link-state", "linked");
   await body(page)
     .locator("p")
     .first()
@@ -213,6 +218,7 @@ test.describe("휴대폰", () => {
     await page.waitForTimeout(500);
     await expect(preview(page)).toBeVisible();
     expect(page.url()).toBe(url);
+    // The title was picked as the 노트 opened, and stays so.
     expect(await page.evaluate(() => getSelection()?.toString())).not.toContain("여행 계획");
     await preview(page).getByRole("button", { name: "노트 열기" }).tap();
     await expect(page.getByLabel("노트 제목")).toHaveValue("여행 계획");
@@ -247,6 +253,7 @@ test.describe("휴대폰", () => {
     await expect(preview(page)).toHaveCount(0);
     await expect(bar).toBeVisible();
     await expect(body(page)).toBeFocused();
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
 
     // A sheet leaves the rest of the screen in use, so the editor may have the cursor under it.
     await press(page, 800);

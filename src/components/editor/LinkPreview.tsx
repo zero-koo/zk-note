@@ -79,7 +79,9 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
   };
   /** As pressing the link does, which may give it an id too. */
   const open = () => {
-    close();
+    // Back in the editor, a phone would bring its keyboard up on the way out.
+    if (by === "touch") setShown(null);
+    else close();
     link.click();
   };
   const content = (
