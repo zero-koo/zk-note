@@ -7,7 +7,7 @@ const SCREENS = [
   [834, 1210],
 ];
 /** `--color-canvas` (globals.css). */
-const CANVAS = { light: "#FFFFFF", dark: "#17181C" };
+export const CANVAS = { light: "#FFFFFF", dark: "#17181C" };
 
 export const STARTUP_IMAGES = SCREENS.flatMap(([width, height]) =>
   (["portrait", "landscape"] as const).flatMap((orientation) =>

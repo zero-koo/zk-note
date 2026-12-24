@@ -195,6 +195,12 @@ export function createTauriAdapter(): PlatformAdapter {
       await writeFile(filePath, new Uint8Array(buffer));
     },
 
+    /** An app command, so no capability is needed (src-tauri/src/theme.rs). */
+    async setFrameTheme(theme): Promise<void> {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("set_theme", { theme: theme === "system" ? null : theme });
+    },
+
     /**
      * Ask the update channel once whether a newer version exists (ADR-0006).
      * CAPABILITIES: `updater:default` (check/download) + `process:default`

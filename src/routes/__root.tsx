@@ -3,7 +3,7 @@ import { createRootRoute, Outlet, HeadContent, Scripts } from "@tanstack/react-r
 import { APPLY_APPEARANCE } from "~/lib/appearance";
 import { ConvexClientProvider } from "~/lib/convex";
 import { PlatformProvider } from "~/lib/platform";
-import { STARTUP_IMAGES } from "~/lib/startup-images";
+import { CANVAS, STARTUP_IMAGES } from "~/lib/startup-images";
 import { AuthGate } from "~/components/auth/AuthGate";
 import { AppShell } from "~/components/layout/AppShell";
 import { FollowNames } from "~/components/drafts/new-ids";
@@ -86,9 +86,9 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
-        {/* Not in `head`, which keeps one meta of a name. The colors are `--color-canvas`. */}
-        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF" />
-        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181C" />
+        {/* Not in `head`, which keeps one meta of a name. A chosen theme puts its own before these (ADR-0037). */}
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content={CANVAS.light} />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content={CANVAS.dark} />
       </head>
       <body>
         <div id="app-root">{children}</div>

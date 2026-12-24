@@ -4,6 +4,7 @@
  */
 
 import { isIos } from "../ios";
+import { CANVAS } from "../startup-images";
 import { watchServiceWorker } from "./service-worker";
 import { PressExpiredError, type OAuthFlow, type PlatformAdapter } from "./types";
 import { createWebDraftStorage } from "./web-drafts";
@@ -69,6 +70,16 @@ export function createWebAdapter(): PlatformAdapter {
         // Revoke async to give the browser time to start the download.
         setTimeout(() => URL.revokeObjectURL(url), 100);
       }
+    },
+
+    /** The first `theme-color` that fits counts. Those of the device (routes/__root.tsx) stay, as React knows them. */
+    async setFrameTheme(theme): Promise<void> {
+      document.querySelector('meta[name="theme-color"]:not([media])')?.remove();
+      if (theme === "system") return;
+      const meta = document.createElement("meta");
+      meta.name = "theme-color";
+      meta.content = CANVAS[theme];
+      document.head.prepend(meta);
     },
 
     // The dev server has no /sw.js, and its files must not be kept.

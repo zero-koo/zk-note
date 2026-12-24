@@ -1,6 +1,6 @@
 /**
- * How the app looks on this device: its fonts, and the size and line height of what is written in 노트 (ADR-0033). Kept in
- * localStorage, for the page to have it before its first paint, and past a logout. `src/styles/fonts.css` has the fonts'
+ * How the app looks on this device: its theme (ADR-0037), its fonts, and the size and line height of what is written in
+ * 노트 (ADR-0033). Kept in localStorage, for the page to have it before its first paint, and past a logout. `src/styles/fonts.css` has the fonts'
  * files.
  */
 
@@ -13,6 +13,7 @@ import notoRest from "../fonts/noto-serif-kr-rest.woff2?url";
 import penCommon from "../fonts/pen-common.woff2?url";
 import penRest from "../fonts/pen-rest.woff2?url";
 import { getPlatform } from "./platform";
+import { CANVAS } from "./startup-images";
 
 /** What a font is for. One is chosen for each. */
 export type FontUse = "text" | "code";
@@ -67,6 +68,13 @@ export const FONTS = {
   },
 } satisfies Record<string, Font>;
 
+/** `css` is the `color-scheme` of the page, by which every color picks its side of `light-dark()`. */
+export const THEMES = {
+  light: { label: "라이트", css: "light" },
+  dark: { label: "다크", css: "dark" },
+  system: { label: "기기 설정", css: "light dark" },
+};
+
 /** `css` multiplies the sizes of `.note-body`, whose 15px it makes 17px and 19px. */
 export const TEXT_SIZES = {
   normal: { label: "보통", css: "1" },
@@ -81,6 +89,7 @@ export const LINE_HEIGHTS = {
   wide: { label: "넓게", css: "1.9" },
 };
 
+export type Theme = keyof typeof THEMES;
 export type FontId = keyof typeof FONTS;
 export type TextSize = keyof typeof TEXT_SIZES;
 export type LineHeight = keyof typeof LINE_HEIGHTS;
@@ -110,6 +119,12 @@ const FONT: Record<FontUse, Setting<FontId>> = {
   text: fontSetting("zk-note.font", "--font-sans", "text", "pretendard"),
   code: fontSetting("zk-note.code-font", "--font-mono", "code", "jetbrains-mono"),
 };
+const THEME: Setting<Theme> = {
+  key: "zk-note.theme",
+  property: "color-scheme",
+  values: THEMES,
+  standard: "system",
+};
 const TEXT_SIZE: Setting<TextSize> = {
   key: "zk-note.text-size",
   property: "--note-scale",
@@ -127,19 +142,27 @@ const LINE_HEIGHT: Setting<LineHeight> = {
 const FONT_WAIT_MS = 1_000;
 
 /**
- * Runs in <head>, after the styles and before anything is painted. A chosen font that is still being read would have the
+ * Runs in <head>, after the styles and before anything is painted. The desktop app allows it by its hash, which Tauri
+ * takes as it builds. A chosen font that is still being read would have the
  * text appear in another and then move, so the page shows once it is there.
  */
 export const APPLY_APPEARANCE = `(() => {
   const root = document.documentElement;
   const families = [];
-  for (const { key, property, values } of ${JSON.stringify([FONT.text, FONT.code, TEXT_SIZE, LINE_HEIGHT])}) {
+  for (const { key, property, values } of ${JSON.stringify([THEME, FONT.text, FONT.code, TEXT_SIZE, LINE_HEIGHT])}) {
     try {
       const value = localStorage.getItem(key);
       if (!Object.hasOwn(values, value)) continue;
       root.style.setProperty(property, values[value].css);
       if (values[value].family) families.push(values[value].family);
     } catch {}
+  }
+  const canvas = ${JSON.stringify(CANVAS)}[root.style.colorScheme];
+  if (canvas) {
+    const meta = document.createElement("meta");
+    meta.name = "theme-color";
+    meta.content = canvas;
+    document.head.prepend(meta);
   }
   if (families.length === 0) return;
   root.dataset.fontPending = "";
@@ -152,6 +175,7 @@ export const APPLY_APPEARANCE = `(() => {
 type Download = { font: FontId; hasFailed: boolean } | null;
 
 interface Appearance {
+  theme: Theme;
   fonts: Record<FontUse, FontId>;
   downloads: Record<FontUse, Download>;
   textSize: TextSize;
@@ -172,6 +196,7 @@ function stored<T extends string>({ key, values, standard }: Setting<T>): T {
 
 function appearance(): Appearance {
   return (current ??= {
+    theme: stored(THEME),
     fonts: { text: stored(FONT.text), code: stored(FONT.code) },
     downloads: { text: null, code: null },
     textSize: stored(TEXT_SIZE),
@@ -191,12 +216,43 @@ export function useAppearance(): Appearance {
   }, appearance);
 }
 
-function apply<T extends string>({ key, property, values }: Setting<T>, choice: T): void {
+function show<T extends string>({ property, values }: Setting<T>, choice: T): void {
   document.documentElement.style.setProperty(property, values[choice].css);
+}
+
+function apply<T extends string>(setting: Setting<T>, choice: T): void {
+  show(setting, choice);
   try {
-    localStorage.setItem(key, choice);
+    localStorage.setItem(setting.key, choice);
   } catch (error) {
     console.warn("화면 설정을 이 기기에 남기지 못했습니다:", error);
+  }
+}
+
+export function chooseTheme(theme: Theme): void {
+  apply(THEME, theme);
+  update({ theme });
+  void themeFrame(theme);
+}
+
+/** Has the window, or the browser's bar, in the theme too, and follows what another tab chooses. */
+export function watchTheme(): void {
+  void themeFrame(stored(THEME));
+  window.addEventListener("storage", ({ key }) => {
+    // Null when all is cleared.
+    if (key !== THEME.key && key !== null) return;
+    const theme = stored(THEME);
+    show(THEME, theme);
+    update({ theme });
+    void themeFrame(theme);
+  });
+}
+
+async function themeFrame(theme: Theme): Promise<void> {
+  try {
+    await (await getPlatform()).setFrameTheme(theme);
+  } catch (error) {
+    console.warn("창에 테마를 입히지 못했습니다:", error);
   }
 }
 

@@ -202,6 +202,14 @@ describe("createTauriAdapter", () => {
     });
   });
 
+  it("has the window in the chosen theme, and in the device's when that is chosen", async () => {
+    const adapter = createTauriAdapter();
+    await adapter.setFrameTheme("dark");
+    expect(invoke).toHaveBeenLastCalledWith("set_theme", { theme: "dark" });
+    await adapter.setFrameTheme("system");
+    expect(invoke).toHaveBeenLastCalledWith("set_theme", { theme: null });
+  });
+
   describe("watchForUpdate", () => {
     it("tells of a newer version, and registers no service worker", async () => {
       const register = vi.fn();
