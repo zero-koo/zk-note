@@ -15,7 +15,7 @@ import { makePlainCheckbox } from "./plain-checkbox";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
 
 export type SlashBlock =
-  "task" | "plainCheckbox" | "dailyLink" | "noteLink" | "newNote" | "codeBlock" | "table" | "attachment";
+  "task" | "plainCheckbox" | "dailyLink" | "noteLink" | "newNote" | "codeBlock" | "table" | "attachment" | "emoji";
 
 export interface SlashItem {
   block: SlashBlock;
@@ -41,6 +41,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   { block: "codeBlock", name: KIND_NAME.codeBlock, hint: "```", aliases: ["code", "codeblock"] },
   { block: "table", name: "표", hint: null, aliases: ["테이블", "table"] },
   { block: "attachment", name: "이미지·파일", hint: null, aliases: ["파일", "첨부", "사진", "image", "file", "attachment"] },
+  { block: "emoji", name: "이모지", hint: ":", aliases: ["이모티콘", "스마일", "emoji", "smile"] },
 ];
 
 const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, "");
@@ -117,7 +118,7 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
 export function insertSimpleBlock(
   editor: Editor,
   range: Range,
-  block: Exclude<SlashBlock, "task" | "dailyLink" | "newNote" | "attachment">,
+  block: Exclude<SlashBlock, "task" | "dailyLink" | "newNote" | "attachment" | "emoji">,
 ): void {
   const chain = editor.chain().focus().deleteRange(range);
   switch (block) {

@@ -1,6 +1,7 @@
 /** What the sections of the 태스크 page share (DESIGN.md 「태스크 화면」). */
 import { useLayoutEffect, type ReactElement, type ReactNode } from "react";
 import { useOutboxLock } from "~/lib/connection";
+import { FINDS_EMOJI } from "../emoji/FieldEmojis";
 import { useTextInPlace } from "../ui/use-text-in-place";
 
 export function Section({ title, count, children }: { title: string; count?: ReactNode; children: ReactNode }): ReactElement {
@@ -66,6 +67,7 @@ export function GrowingText({
   return (
     <textarea
       {...field}
+      {...FINDS_EMOJI}
       aria-label={label}
       rows={1}
       readOnly={lock.disabled}

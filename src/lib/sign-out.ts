@@ -23,6 +23,7 @@ import { useConvex } from "convex/react";
 import { dropTokens } from "./auth-tokens";
 import { forgetChatPlace } from "./chat-place";
 import { wipeDevice } from "./device";
+import { forgetRecentEmojis } from "./emoji/recent";
 import { reload } from "./reload";
 
 const SIGNING_OUT_KEY = "zk-note.signing-out";
@@ -42,6 +43,7 @@ export function useSignOut(
   const { url } = useConvex();
   return async ({ tellServer } = { tellServer: true }) => {
     localStorage.setItem(SIGNING_OUT_KEY, "1");
+    forgetRecentEmojis();
     await atMost(wipeDevice());
     if (tellServer) await atMost(signOut());
     await beforeReload();
