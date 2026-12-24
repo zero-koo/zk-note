@@ -7,16 +7,15 @@
  */
 import { useEffect, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
-import type { BlockKind } from "~/lib/editor/blocks";
+import type { BlockKind } from "~/lib/editor/kinds";
 import { checkboxAt, setCheckboxStatus, type CheckboxMenuTarget } from "~/lib/editor/task-status";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../ui/dropdown-menu";
-import { IS_APPLE } from "~/lib/keyboard";
+import { ariaShortcut } from "~/lib/shortcuts";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { StatusRadioItems } from "../tasks/StatusMenu";
+import { ShortcutHint } from "../ui/shortcut-hint";
 import { useConvert, useLoseLock, type EditorSubject } from "./use-convert";
-
-const SHORTCUT = IS_APPLE ? "⌘⇧↵" : "Ctrl+Shift+Enter";
 
 export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; shows: EditorSubject }): ReactElement | null {
   const { setStatus } = useTaskEdits();
@@ -50,22 +49,31 @@ export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; s
       >
         <DropdownMenuContent anchor={target.anchor} finalFocus={false}>
           {target.kind === "plain" ? (
-            <DropdownMenuItem onClick={() => turnInto("task")}>
+            <DropdownMenuItem aria-keyshortcuts={ariaShortcut("task")} onClick={() => turnInto("task")}>
               <Icon name="square" className="text-muted" />
               태스크로 바꾸기
+              <ShortcutHint id="task" />
             </DropdownMenuItem>
           ) : (
             <>
               <StatusRadioItems
                 status={target.status}
                 onChange={(status) => setCheckboxStatus(editor, target.taskId, status)}
-                shortcut={SHORTCUT}
+                shortcut="inProgress"
               />
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => turnInto("plainCheckbox")} {...toPlainLock}>
+              <DropdownMenuItem
+                aria-keyshortcuts={ariaShortcut("plainCheckbox")}
+                onClick={() => turnInto("plainCheckbox")}
+                {...toPlainLock}
+              >
                 <Icon name="circle" className="text-muted" />
                 체크박스로 바꾸기
-                {toPlainLock["data-locked"] === "offline" && <span className="ml-auto text-[12px]">연결되면</span>}
+                {toPlainLock["data-locked"] === "offline" ? (
+                  <span className="ml-auto text-[12px]">연결되면</span>
+                ) : (
+                  <ShortcutHint id="plainCheckbox" />
+                )}
               </DropdownMenuItem>
             </>
           )}

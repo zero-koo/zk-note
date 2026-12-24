@@ -14,10 +14,10 @@ import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { Toolbar } from "@base-ui/react/toolbar";
 import { PROJECT_COLORS, type ProjectColor } from "../../../convex/projectColors";
-import { IS_APPLE } from "~/lib/keyboard";
 import { linkAddress, setLink, setTone, toggleFormat, type Format, type Formats } from "~/lib/editor/format";
 import type { Tone } from "~/lib/editor/tones";
 import { lostOnReload } from "~/lib/reload";
+import { SHORTCUTS, shortcutLabel } from "~/lib/shortcuts";
 import { Icon, type IconName } from "../layout/icons";
 import { scrollerOf } from "../layout/scroller";
 import { FOCUS_RING } from "../layout/ui";
@@ -29,12 +29,12 @@ import { BlockButtons } from "./BlockBar";
 import { TouchBar } from "./TouchBar";
 import { usePicked } from "./use-picked";
 
-const FORMATS: readonly { format: Format; name: string; icon: IconName; apple: string; other: string }[] = [
-  { format: "bold", name: "굵게", icon: "bold", apple: "⌘B", other: "Ctrl+B" },
-  { format: "italic", name: "기울임", icon: "italic", apple: "⌘I", other: "Ctrl+I" },
-  { format: "underline", name: "밑줄", icon: "underline", apple: "⌘U", other: "Ctrl+U" },
-  { format: "strike", name: "취소선", icon: "strikethrough", apple: "⌘⇧S", other: "Ctrl+Shift+S" },
-  { format: "code", name: "인라인 코드", icon: "code", apple: "⌘E", other: "Ctrl+E" },
+const FORMATS: readonly { format: Format; icon: IconName }[] = [
+  { format: "bold", icon: "bold" },
+  { format: "italic", icon: "italic" },
+  { format: "underline", icon: "underline" },
+  { format: "strike", icon: "strikethrough" },
+  { format: "code", icon: "code" },
 ];
 
 const TONES: readonly { tone: Tone; name: string; none: string; icon: IconName }[] = [
@@ -117,11 +117,11 @@ function Buttons({
       onMouseDown={(event) => event.target instanceof HTMLInputElement || event.preventDefault()}
     >
       <Toolbar.Root aria-label="글 모양" className={ROW}>
-        {FORMATS.map(({ format, name, icon, apple, other }) => (
+        {FORMATS.map(({ format, icon }) => (
           <MenuButton
             key={format}
-            name={name}
-            shortcut={IS_APPLE ? apple : other}
+            name={SHORTCUTS[format].name}
+            shortcut={shortcutLabel(format)}
             isOn={picked.on.has(format)}
             disabled={picked.isCode && format !== "code"}
             onClick={() => toggleFormat(editor, format)}

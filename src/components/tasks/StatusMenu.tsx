@@ -10,6 +10,8 @@ import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../ui/dropdown-me
 import type { Status } from "../../../convex/taskStatus";
 import { STATUS_OPTIONS } from "./labels";
 import { useOutboxLock } from "~/lib/connection";
+import { ariaShortcut, type ShortcutId } from "~/lib/shortcuts";
+import { ShortcutHint } from "../ui/shortcut-hint";
 import { Icon } from "../layout/icons";
 
 /** How each status's box is drawn (DESIGN.md 「태스크의 체크박스」): the box itself, then what sits in it. */
@@ -79,18 +81,21 @@ export function StatusRadioItems({
 }: {
   status: Status;
   onChange: (status: Status) => void;
-  shortcut?: string;
+  shortcut?: ShortcutId;
 }): ReactElement {
   const lock = useOutboxLock();
   return (
     <DropdownMenuRadioGroup value={status} onValueChange={(s: Status) => onChange(s)}>
       {STATUS_OPTIONS.map(({ key, label }) => (
-        <DropdownMenuRadioItem key={key} value={key} {...lock}>
+        <DropdownMenuRadioItem
+          key={key}
+          value={key}
+          aria-keyshortcuts={shortcut && key === "in_progress" ? ariaShortcut(shortcut) : undefined}
+          {...lock}
+        >
           <StatusBox status={key} />
           {label}
-          {shortcut && key === "in_progress" && (
-            <kbd className="ml-auto pl-[16px] font-mono text-[11px] text-subtle">{shortcut}</kbd>
-          )}
+          {shortcut && key === "in_progress" && <ShortcutHint id={shortcut} />}
         </DropdownMenuRadioItem>
       ))}
     </DropdownMenuRadioGroup>

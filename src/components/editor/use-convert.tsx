@@ -14,10 +14,11 @@ import { docTaskIds, parseDetail } from "../../../convex/noteDoc";
 import { SLOW_MS, useConnection, useEditLock } from "~/lib/connection";
 import { isLocalId } from "~/lib/drafts/names";
 import { convertBlocks, follow, tasksLost } from "~/lib/editor/block-menu";
-import { isTask, type BlockKind, type Row } from "~/lib/editor/blocks";
+import { isTask, type Row } from "~/lib/editor/blocks";
+import type { BlockKind } from "~/lib/editor/kinds";
 import { BUTTON } from "../layout/ui";
 import { useDrafts } from "../drafts/DraftsProvider";
-import { useNewIds } from "../drafts/new-ids";
+import { useNewIds, whenNamed } from "../drafts/new-ids";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -74,9 +75,11 @@ export function useConvert(
   const isTaskOf = ({ attrs }: ProseMirrorNode, taskId: Id<"tasks">) =>
     attrs.taskId !== null && outbox.idOf(attrs.taskId as Id<"tasks">) === taskId;
 
-  const look = async (taskId: Id<"tasks">): Promise<Found> => {
+  const look = async (id: Id<"tasks">): Promise<Found> => {
     // Convex would hold the questions until there is a connection.
     if (!isReachable) throw new Error("The server is out of reach");
+    // One made a moment ago is still on its way to the server.
+    const taskId = await whenNamed(outbox, id, SLOW_MS);
     const ownNote = "noteId" in shows ? outbox.idOf(shows.noteId) : null;
     // Read before the server is asked: it may take them in meanwhile.
     const isUnsavedElsewhere = outbox.notesShowing(taskId).some((noteId) => noteId !== ownNote);
@@ -104,14 +107,14 @@ export function useConvert(
     // The editor may have closed or locked since, or the blocks may be others.
     const now = () => {
       const rows = editor.isEditable ? followed.rows() : null;
-      return rows && idsIn(rows).join() === ids.join() ? rows : null;
+      return rows && idsIn(rows).join() === ids.map(outbox.idOf).join() ? rows : null;
     };
     try {
       const found = await inTime(Promise.all(taskIds.map(look))).catch(() => null);
       if (!found) return setState({ kind: "failed", into });
       const shown = now();
       if (!shown) return;
-      const outcome = together(found.map((one) => outcomeOf(one, shown, ids)));
+      const outcome = together(found.map((one) => outcomeOf(one, shown, idsIn(shown))));
       if (!losesNothing(outcome)) {
         const isSure = await new Promise<boolean>((answer) =>
           setState({ kind: "asking", into, count: taskIds.length, outcome, answer }),

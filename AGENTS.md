@@ -18,6 +18,10 @@ ZK-Note 레포에서 에이전트가 참고하는 규약 파일.
 
 새로 만든 것은 서버가 id 를 줄 때까지 `local-` id 를 쓴다. 쿼리와 outbox 는 둘 다 받지만, mutation 에 직접 넘기지 않는다. React key 는 `useNewIds().keyOf`, 비교는 `idOf` 로 한다.
 
+### 단축키는 한곳에 적는다
+
+키는 `src/lib/shortcuts.ts` 에 더하고, 듣는 곳에서는 `isPressed` 나 `keymapFor` 로, 보이는 곳에서는 `shortcutLabel` 이나 `<ShortcutHint>` 로 읽는다. 화면에 "⌘K" 같은 글을 직접 쓰지 않는다.
+
 ### 로그인과 연결은 브라우저로 확인한다
 
 로그인, 연결 끊김, 오프라인 동작을 바꾸면 `pnpm e2e` 를 돌리고, 새 동작은 `e2e/` 에 테스트로 더한다. 로컬 백엔드만 쓴다. 돌리는 법과 도우미는 `docs/agents/e2e.md`.

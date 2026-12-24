@@ -1404,17 +1404,17 @@ describe("슬래시 메뉴", () => {
     serve(note(""));
     const { menu } = await slash();
     expect(optionNames(menu)).toEqual([
-      "태스크[ ]",
-      "체크박스( )",
+      "태스크[ ]Ctrl+Shift+9",
+      "체크박스( )Ctrl+Shift+0",
       "데일리 노트 링크",
       "노트 링크[[",
       "새 노트",
-      "코드블록```",
+      "코드블록```Ctrl+Alt+C",
       "표",
       "이미지·파일",
       "이모지:",
     ]);
-    expect(menu.querySelector('[aria-selected="true"]')?.textContent).toBe("태스크[ ]");
+    expect(menu.querySelector('[aria-selected="true"]')?.textContent).toBe("태스크[ ]Ctrl+Shift+9");
   });
 
   it("does not open for / in the middle of a line", async () => {

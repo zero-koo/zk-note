@@ -13,6 +13,7 @@ import { dayTitle } from "~/components/sidebar/day-label";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useNewIds } from "../drafts/new-ids";
 import { useQuery } from "~/lib/query-cache";
+import { ariaShortcut, shortcutLabel } from "~/lib/shortcuts";
 import { ChatButton } from "~/components/chat/ChatPanel";
 import { AccountMenu } from "./AccountMenu";
 import { Icon } from "./icons";
@@ -102,12 +103,14 @@ export function BreadcrumbBar({
         type="button"
         onClick={onSearch}
         aria-label="검색 열기"
-        aria-keyshortcuts="Meta+K Control+K"
+        aria-keyshortcuts={ariaShortcut("search")}
         className={`touch-target flex h-[30px] w-[240px] shrink-0 items-center gap-[8px] rounded-lg border border-border-strong bg-sidebar pr-[8px] pl-[10px] text-[14px] text-muted ${FOCUS_RING}`}
       >
         <Icon name="search" />
         <span className="flex-1 text-left">검색</span>
-        <kbd className="rounded border border-border-strong bg-canvas px-[5px] font-sans text-[11px] text-subtle">⌘K</kbd>
+        <kbd className="rounded border border-border-strong bg-canvas px-[5px] font-sans text-[11px] text-subtle">
+          {shortcutLabel("search")}
+        </kbd>
       </button>
       <span className="flex size-[28px] shrink-0">
         {panel !== undefined && (
