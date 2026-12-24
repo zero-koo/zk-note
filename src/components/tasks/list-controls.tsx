@@ -24,6 +24,9 @@ export const CONTROLS =
  */
 export const SEGMENTS_PLACE = "flex basis-[440px] mobile:block mobile:basis-auto";
 
+/** The box of the new 태스크 line, for what stands in its place: the placeholder, and what an archived 프로젝트 says. */
+export const NEW_TASK_PLACE = "mb-[28px] h-[40px] shrink-0 rounded-lg border pointer-coarse:h-[44px]";
+
 export function Segments({
   tasks,
   total,

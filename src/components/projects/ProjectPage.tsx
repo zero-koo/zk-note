@@ -17,7 +17,7 @@ import { Icon } from "../layout/icons";
 import { Bar, Loading, TitleBar } from "../layout/loading";
 import { BACK_LINK, FOCUS_RING, ICON_BUTTON } from "../layout/ui";
 import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
-import { BlockerChip, CONTROLS, FilterChip, FoldedGroup, RowGroup, Segments } from "../tasks/list-controls";
+import { BlockerChip, CONTROLS, FilterChip, FoldedGroup, NEW_TASK_PLACE, RowGroup, Segments } from "../tasks/list-controls";
 import { NewTaskInput } from "../tasks/NewTaskInput";
 import { ListControlsShape, TaskListShape } from "../tasks/shapes";
 import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
@@ -131,19 +131,6 @@ function ProjectBody({
   return (
     <>
       <header className="mb-[24px]">
-        {archived && (
-          <div className="mb-[16px] flex items-center gap-[12px] rounded-lg border bg-sidebar px-[14px] py-[10px] text-[13px] text-muted">
-            <span className="flex-1">보관한 프로젝트입니다. 새 태스크를 받지 않고, 고르는 목록에 나오지 않습니다.</span>
-            <button
-              type="button"
-              onClick={() => void setArchived({ projectId: project._id, archived: false }).catch(() => {})}
-              {...lock}
-              className={`touch-target h-[28px] shrink-0 rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
-            >
-              보관 해제
-            </button>
-          </div>
-        )}
         <div className="flex items-start justify-between gap-[12px]">
           <h1 className="flex min-w-0 gap-[10px] text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">
             <span className="flex h-[1.25em] shrink-0 items-center">
@@ -160,7 +147,7 @@ function ProjectBody({
         {/* In one line, as the placeholder keeps room for. */}
         <div className="mt-[6px] flex items-center justify-between gap-[12px]">
           <p className="text-[13px] text-muted">
-            열린 태스크 {remaining}개{cut && " · 많아서 일부가 보이지 않을 수 있습니다"}
+            {archived && "보관 중 · "}열린 태스크 {remaining}개{cut && " · 많아서 일부가 보이지 않을 수 있습니다"}
           </p>
           <ViewSwitch view={view} onChoose={onChooseView} />
         </div>
@@ -183,12 +170,28 @@ function ProjectBody({
         </div>
       </div>
       {/* One made here has no tie, so the 그래프, which is only looked at, leaves the room to them. */}
-      {!archived && view !== "graph" && (
-        <NewTaskInput
-          onCreate={create}
-          className="mb-[28px] h-[40px] gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px]"
-        />
-      )}
+      {view !== "graph" &&
+        (archived ? (
+          // In the place of the new 태스크 line: the placeholder does not know yet which of the two comes.
+          <div
+            className={`flex items-center gap-[12px] bg-sidebar pr-[6px] pl-[14px] text-[13px] text-muted ${NEW_TASK_PLACE}`}
+          >
+            <span className="min-w-0 flex-1 truncate">보관 중이라 새 태스크를 받지 않습니다</span>
+            <button
+              type="button"
+              onClick={() => void setArchived({ projectId: project._id, archived: false }).catch(() => {})}
+              {...lock}
+              className={`touch-target h-[28px] shrink-0 rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
+            >
+              보관 해제
+            </button>
+          </div>
+        ) : (
+          <NewTaskInput
+            onCreate={create}
+            className="mb-[28px] h-[40px] gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px]"
+          />
+        ))}
 
       {tasks.length === 0 ? (
         <p className="text-[14px] text-muted">아직 태스크가 없습니다.</p>
