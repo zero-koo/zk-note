@@ -54,6 +54,15 @@ export const announced = (page: Page) => page.evaluate(() => (window as unknown 
 export const opacities = (page: Page) =>
   page.locator("[data-loading]").evaluateAll((all) => all.map((el) => Number(getComputedStyle(el).opacity)));
 
+/** Waits until the screen has placeholders and they can be seen. `what` names the screen if they never can. */
+export const untilWaitShows = (page: Page, what?: string) =>
+  expect
+    .poll(async () => {
+      const all = await opacities(page);
+      return all.length > 0 && all.every((opacity) => opacity > 0.4);
+    }, what)
+    .toBe(true);
+
 /** Waits until the content has come and is drawn, which is when the browser counts what moved. */
 export async function untilLoaded(page: Page): Promise<void> {
   await expect(page.locator("[data-loading]")).toHaveCount(0);

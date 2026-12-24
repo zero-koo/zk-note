@@ -205,6 +205,21 @@ async function openDetail(title: string): Promise<Editor> {
 }
 
 describe("<TaskList />", () => {
+  it("adds nothing above the placeholder when the 태스크 come before the 프로젝트, so it stays in place", () => {
+    const answer = vi.mocked(useQuery).getMockImplementation()! as (ref: never, args: unknown) => unknown;
+    let areProjectsHere = false;
+    vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) =>
+      getFunctionName(ref) === "projects:list" && !areProjectsHere ? undefined : answer(ref, args)) as never);
+    const { container, rerender } = render(<TaskList />);
+    expect(container.querySelector("[data-loading]")).toBeTruthy();
+    expect(screen.queryByText(/개 남음/)).toBeNull();
+
+    areProjectsHere = true;
+    rerender(<TaskList />);
+    expect(container.querySelector("[data-loading]")).toBeNull();
+    expect(screen.getByText(/개 남음/)).toBeTruthy();
+  });
+
   it("puts each 태스크 in its due group, overdue first, with done ones folded away", () => {
     others = [
       task("t2", "보고서 쓰기", "done", 2),
