@@ -23,6 +23,9 @@ import { OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "./typ
 /** Must match `LOOPBACK_EVENT` in src-tauri/src/lib.rs. */
 export const LOOPBACK_EVENT = "oauth-loopback";
 
+/** Must match `QUIT_EVENT` in src-tauri/src/quit.rs. */
+export const QUIT_EVENT = "quit-asked";
+
 /**
  * Payload of {@link LOOPBACK_EVENT} — the serde shape of `LoopbackEvent` in
  * src-tauri/src/lib.rs.
@@ -207,6 +210,25 @@ export function createTauriAdapter(): PlatformAdapter {
     async setFrameTheme(theme): Promise<void> {
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("set_theme", { theme: theme === "system" ? null : theme });
+    },
+
+    onQuit(save) {
+      const listening = (async () => {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const { listen } = await import("@tauri-apps/api/event");
+        const unlisten = await listen(QUIT_EVENT, () => {
+          void save()
+            .catch((error: unknown) => console.error("끄기 전에 저장하지 못했습니다:", error))
+            .then(() => invoke("quit_now"));
+        });
+        await invoke("listen_for_quit", { isListening: true });
+        return async () => {
+          await invoke("listen_for_quit", { isListening: false });
+          unlisten();
+        };
+      })();
+      listening.catch((error: unknown) => console.error("앱이 꺼지는 것을 들을 수 없습니다:", error));
+      return () => void listening.then((stop) => stop()).catch(() => {});
     },
 
     /**

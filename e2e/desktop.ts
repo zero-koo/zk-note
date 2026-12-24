@@ -5,6 +5,7 @@
  */
 
 import type { BrowserContext, Page } from "@playwright/test";
+import { QUIT_EVENT } from "../src/lib/platform/tauri";
 
 type Args = Record<string, string>;
 
@@ -17,6 +18,8 @@ export class Desktop {
   readonly #drafts = new Map<string, string>();
   readonly #files = new Map<string, number[]>();
   #download = Promise.resolve();
+  /** What the page listens for a quit with. */
+  #quitHandler: number | null = null;
 
   /** Must be called before the browser opens the app. */
   static async of(context: BrowserContext): Promise<Desktop> {
@@ -32,10 +35,11 @@ export class Desktop {
           body?: number[],
         ): Promise<{ bytes: number[] } | { value: unknown } | { error: string }>;
       };
-      let callbacks = 0;
+      const callbacks: (() => void)[] = [];
       Object.assign(window, {
         __TAURI_INTERNALS__: {
-          transformCallback: () => ++callbacks,
+          transformCallback: (callback: () => void) => callbacks.push(callback) - 1,
+          runCallback: (id: number) => callbacks[id](),
           unregisterCallback: () => {},
           async invoke(command: string, args: object = {}, options?: { headers: object }) {
             const answer =
@@ -49,6 +53,19 @@ export class Desktop {
       });
     });
     return desktop;
+  }
+
+  /** Presses the window's close button. The app goes once the page has answered. */
+  async quit(page: Page): Promise<void> {
+    if (this.#quitHandler === null) throw new Error("The page does not listen for a quit.");
+    const closed = page.waitForEvent("close");
+    await page.evaluate((id) => {
+      const { __TAURI_INTERNALS__: tauri } = window as unknown as {
+        __TAURI_INTERNALS__: { runCallback(id: number): void };
+      };
+      tauri.runCallback(id);
+    }, this.#quitHandler);
+    await closed;
   }
 
   /** The version takes until the returned function is called to arrive. */
@@ -91,6 +108,14 @@ export class Desktop {
       }
       case "draft_file_remove":
         this.#files.delete(`${userId}/${args.id}`);
+        return { value: null };
+      case "plugin:event|listen":
+        if (args.event === QUIT_EVENT) this.#quitHandler = Number(args.handler);
+        return { value: 1 };
+      case "listen_for_quit":
+        return { value: null };
+      case "quit_now":
+        await page.close();
         return { value: null };
       case "plugin:updater|check":
         return { value: this.released && { rid: 1, currentVersion: "0.1.2", version: this.released, rawJson: {} } };
