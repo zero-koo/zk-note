@@ -344,7 +344,8 @@ function NoticeDialog({ notice, onClose }: { notice: Notice | null; onClose: () 
 /** The blocks the open menu is for, as they are after each change. Tells when they are gone. */
 function useTargetRows(editor: Editor, isOpen: boolean, onGone: () => void): Row[] | null {
   const [, redraw] = useState(0);
-  useEffect(() => {
+  // Done listening before anything that opens in its place takes focus: the editor's blur is a transaction too.
+  useLayoutEffect(() => {
     if (!isOpen) return;
     const look = () => (targetRows(editor.state) && editor.isEditable ? redraw((count) => count + 1) : onGone());
     editor.on("transaction", look);
