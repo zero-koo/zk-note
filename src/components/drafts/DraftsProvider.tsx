@@ -145,11 +145,11 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
     };
   }, [platform, userId]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies(sendEdit): Once: a session once confirmed stays so, and the mutations' identities do not matter.
   useEffect(() => {
     if (drafts === null || !isConfirmed) return;
     return drafts.outbox.connect({ ...sendEdit, onCopied: announceCopy });
-    // Once: a session once confirmed stays so, and the mutations' identities do not matter.
-  }, [drafts, isConfirmed]);
+  }, [drafts, isConfirmed, announceCopy]);
 
   if (drafts === null) {
     return (

@@ -1,7 +1,7 @@
 /**
  * How the app reads queries: every one is cached for the session unless it
  * says why not (ADR-0025). `convex/react`'s own query hooks are off limits
- * elsewhere; `__tests__/query-imports.test.ts` fails on them.
+ * elsewhere; `pnpm lint` fails on them (biome/no-uncached-query.grit).
  *
  * Convex's `useQuery` drops its subscription on unmount, so reopening a screen
  * reloads it from scratch and shows "불러오는 중…". Holding
@@ -22,6 +22,7 @@
  */
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+// biome-ignore lint/plugin/no-uncached-query: This file is the cache.
 import { useConvex, useQuery as useConvexQuery, type ConvexReactClient, type OptionalRestArgsOrSkip } from "convex/react";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { convexToJson } from "convex/values";
@@ -120,6 +121,7 @@ export function createQueryCache(
         wake(key);
         entry.holders += 1;
       } else {
+        // biome-ignore lint/plugin/no-uncached-query: This is how the cache holds a query.
         const watch = client.watchQuery(query, args);
         const keep = device === null ? () => {} : keepOn(device, client, key, watch);
         entry = { holders: 1, unsubscribe: watch.onUpdate(keep) };
@@ -224,10 +226,11 @@ export function useQueryResult<Q extends Query>(
   const held = given && askable(given, overlay.names);
   const isLocal = given !== null && held === null;
   const key = held === null ? null : cacheKey(query, held);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(query): `key` stands for it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(held): `key` stands for it, a fresh object each render.
   useEffect(() => {
     if (caches === null || held === null || !isConfirmed) return;
     return caches.cache.hold(query, held);
-    // `key` stands for `query` and `held`, which are fresh objects each render.
   }, [caches, key, isConfirmed]);
 
   const live: FunctionReturnType<Q> | undefined = useConvexQuery(
@@ -241,24 +244,30 @@ export function useQueryResult<Q extends Query>(
   }, [caches, key, isFromDevice]);
   const value = live === undefined ? kept : live;
   const givenKey = given === null ? null : cacheKey(query, given);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(query): `givenKey` stands for it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(given): `givenKey` stands for it, a fresh object each render.
   const shown = useMemo(
     () => (given === null ? undefined : overlay.shown(getFunctionName(query), value, given, isLocal)),
     [overlay, givenKey, value, isLocal],
   );
 
   const last = useRef<{ given: Query["_args"]; value: NonNullable<unknown> | null } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(given): `givenKey` stands for it, a fresh object each render.
   useEffect(() => {
     if (given !== null && shown !== undefined) last.current = { given, value: shown };
   }, [givenKey, shown]);
   // What was made here has just got its real id, and the server has yet to
   // answer for that one: until then it is what it was.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(query): `givenKey` stands for it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(given): `givenKey` stands for it, a fresh object each render.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(held): `key` stands for it, a fresh object each render.
   const before = useMemo(() => {
     if (shown !== undefined || held === null || last.current === null) return undefined;
     const asked = askable(last.current.given, overlay.names);
     if (asked === null || cacheKey(query, asked) !== key || cacheKey(query, last.current.given) === key) return undefined;
     const value = JSON.parse(withIds(JSON.stringify(last.current.value), (id) => nameOf(overlay.names, id)));
     return overlay.shown(getFunctionName(query), value as FunctionReturnType<Q>, given!, false);
-  }, [overlay, givenKey, shown]);
+  }, [overlay, givenKey, key, shown]);
   return { value: shown === undefined ? before : shown, isFromDevice, isAwaited: before !== undefined };
 }
 
@@ -267,10 +276,10 @@ export function useWarmed(queries: readonly [query: Query, args: Query["_args"]]
   const caches = useContext(QueryCacheContext);
   const { isConfirmed } = useConnection();
   const keys = queries.map(([query, args]) => cacheKey(query, args)).join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies(queries): `keys` stands for it, a fresh list each render.
   useEffect(() => {
     if (caches === null || !isConfirmed) return;
     for (const [query, args] of queries) caches.cache.hold(query, args)();
-    // `keys` stands for `queries`, which is a fresh list each render.
   }, [caches, keys, isConfirmed]);
 }
 
@@ -280,26 +289,54 @@ export function useLeaveRoom(bytes: number): void {
   useEffect(() => device?.leaveRoom(bytes), [device, bytes]);
 }
 
+/** What this device kept, or made, read when asked rather than on render. With the unsent edits `overlay.ts` lays over results: not a 노트's own title or body, nor a 태스크's detail. */
+export interface KeptResults {
+  get<Q extends Query>(query: Q, args: Q["_args"]): FunctionReturnType<Q> | undefined;
+  /** Whatever `query` was asked with, newest first. */
+  all<Q extends Query>(query: Q): FunctionReturnType<Q>[];
+}
+
+export function useKept(): KeptResults {
+  const device = useContext(QueryCacheContext)?.device;
+  const overlay = useContext(OverlayContext);
+  return useMemo(
+    () => ({
+      get<Q extends Query>(query: Q, args: Q["_args"]) {
+        const held = askable(args, overlay.names);
+        const value = held === null ? undefined : device?.get(cacheKey(query, held));
+        return overlay.shown(getFunctionName(query), value as FunctionReturnType<Q> | undefined, args, held === null);
+      },
+      all<Q extends Query>(query: Q) {
+        const name = getFunctionName(query);
+        const made = overlay.shown<FunctionReturnType<Q> | undefined>(name, undefined, {}, true);
+        const known = ((device?.all(cacheKeyStart(query)) ?? []) as FunctionReturnType<Q>[]).map((value) =>
+          overlay.shown(name, value, {}, false),
+        );
+        return made === undefined ? known : [made, ...known];
+      },
+    }),
+    [device, overlay],
+  );
+}
+
 /** Everything this device kept of `query`, or made, whatever it was asked with, newest first. Empty unless `on`. */
 export function useKeptResults<Q extends Query>(query: Q, on: boolean): FunctionReturnType<Q>[] {
-  const device = useContext(QueryCacheContext)?.device;
+  const kept = useKept();
   const start = cacheKeyStart(query);
-  const overlay = useContext(OverlayContext);
-  const kept = useMemo(() => (on && device ? (device.all(start) as FunctionReturnType<Q>[]) : []), [device, start, on]);
-  return useMemo(() => {
-    const name = getFunctionName(query);
-    const made = on ? overlay.shown<FunctionReturnType<Q> | undefined>(name, undefined, {}, true) : undefined;
-    const known = kept.map((value) => overlay.shown(name, value, {}, false));
-    return made === undefined ? known : [made, ...known];
-  }, [kept, start, on, overlay]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(query): `start` stands for it.
+  return useMemo(() => (on ? kept.all(query) : []), [kept, start, on]);
+}
+
+/** Each item by its id, from the newest answer that has it. `answers` are the newest first. */
+export function newestById<T>(answers: T[][], idOf: (item: T) => string): Map<string, T> {
+  return new Map([...answers].reverse().flatMap((items) => items.map((item) => [idOf(item), item] as const)));
 }
 
 /**
  * The exception to the cache: the subscription closes with the component, and
- * nothing is kept on the device. `_reason` is for the reader of the call, which has to say why.
+ * nothing is kept on the device. `pnpm lint` has each call say why.
  */
 export function useUncachedQuery<Q extends Query>(
-  _reason: string,
   query: Q,
   ...args: OptionalRestArgsOrSkip<Q>
 ): FunctionReturnType<Q> | undefined {
@@ -316,10 +353,7 @@ export function useSearchQuery<R>(
   text: string | null,
 ): R | undefined {
   const opening = useQuery(query, text === "" ? { query: text } : "skip");
-  const typed = useUncachedQuery(
-    "Every key asks a new query that is rarely asked again; held, they would push whole screens out of the cache.",
-    query,
-    text ? { query: text } : "skip",
-  );
+  // biome-ignore lint/plugin/no-uncached-query: Every key asks a new query that is rarely asked again; held, they would push whole screens out of the cache.
+  const typed = useUncachedQuery(query, text ? { query: text } : "skip");
   return text ? typed : opening;
 }

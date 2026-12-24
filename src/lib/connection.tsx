@@ -122,6 +122,7 @@ function useLockProps(isLocked: boolean): EditLockProps {
  * trashed and renamed, and a 태스크's 상태, 기한, 상세 and 완료 조건. They are
  * locked only while the server may be about to say what is there now: an edit
  * of an old value would be asked about for nothing.
+ * Also for exporting a 노트, which then goes by what this device kept.
  */
 export function useOutboxLock(isOld = false): EditLockProps {
   const { isOffline } = useConnection();

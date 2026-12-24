@@ -32,7 +32,7 @@ import { showFolded } from "~/lib/editor/task-fold";
 import { lockUnfilled, showTaskStates } from "~/lib/editor/task-status";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { isLocalId, nameOf, withIds, type Names } from "~/lib/drafts/names";
-import { OverlayContext, useKeptResults, useQueryResult } from "~/lib/query-cache";
+import { newestById, OverlayContext, useKeptResults, useQueryResult } from "~/lib/query-cache";
 import {
   checkboxes,
   nextRun,
@@ -354,7 +354,7 @@ type Lookup = FunctionReturnType<typeof api.tasks.lookup>;
 
 /** What was last kept of each of `ids`, leaving out those never seen. */
 function pickKept(ids: string[], kept: Lookup[]): Lookup {
-  const last = new Map([...kept].reverse().flatMap((lookup) => lookup.map((found) => [found.taskId as string, found])));
+  const last = newestById(kept, ({ taskId }) => taskId);
   return ids.flatMap((id) => last.get(id) ?? []);
 }
 

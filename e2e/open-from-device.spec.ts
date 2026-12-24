@@ -48,8 +48,6 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await expect(body(page)).toHaveAttribute("contenteditable", "true");
     await expect(page.getByLabel("새 노트", { exact: true })).toBeEnabled();
     await expect(page.getByTitle(LOCKED).and(page.getByLabel("새 폴더", { exact: true }))).toBeDisabled();
-    await page.getByLabel("노트 메뉴").click();
-    await expect(page.getByRole("menuitem", { name: "마크다운으로 내보내기" })).toBeDisabled();
 
     await page.goto(project);
     await expect(page.getByRole("checkbox", { name: "짐 싸기" })).toBeEnabled();

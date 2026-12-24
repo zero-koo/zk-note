@@ -13,7 +13,6 @@
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
-import React from "react";
 import { useConvexAuth } from "convex/react";
 import { PlatformProvider } from "~/lib/platform";
 import { AuthGate } from "../AuthGate";

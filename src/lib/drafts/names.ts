@@ -18,6 +18,9 @@ export const newLocalId = <Table extends "notes" | "tasks">(): Id<Table> => `${P
 
 export const isLocalId = (id: string): boolean => id.startsWith(PREFIX);
 
+/** The server was to be asked for what it has not made yet. */
+export class NotMadeError extends Error {}
+
 /** The local ids anywhere in `text`, without repeats. */
 export const localIdsIn = (text: string): string[] => (text.includes(PREFIX) ? [...new Set(text.match(LOCAL_ID) ?? [])] : []);
 

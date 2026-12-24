@@ -55,6 +55,9 @@ jobs:
       - name: 의존성 설치
         run: pnpm install --frozen-lockfile
 
+      - name: 린트
+        run: pnpm lint
+
       - name: 타입 검사
         run: pnpm typecheck
 

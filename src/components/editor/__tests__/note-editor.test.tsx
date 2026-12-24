@@ -19,13 +19,13 @@ import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
 import { memoryDraftStorage } from "~/lib/drafts/storage";
 import type { Drafts } from "~/lib/drafts/drafts";
 import { RETRY_MS } from "~/lib/drafts/outbox";
-import React from "react";
 import type { Editor } from "@tiptap/core";
 import { Selection } from "@tiptap/pm/state";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { NoteEditor } from "../NoteEditor";
+import { EXPORT_WAIT_MS } from "../use-note-export";
 import type { NoteArrival } from "../../notes/note-arrival";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { setCheckboxStatus } from "~/lib/editor/task-status";
@@ -35,7 +35,7 @@ import * as h from "~/lib/editor/__tests__/html";
 import { detailCodec } from "~/lib/editor/task-detail";
 import { docTaskIds, type DocNode } from "../../../../convex/noteDoc";
 import { Editor as HeadlessEditor } from "@tiptap/core";
-import { PlatformProvider, getPlatform, type PlatformAdapter } from "~/lib/platform";
+import { PlatformProvider, PressExpiredError, getPlatform, type PlatformAdapter } from "~/lib/platform";
 import { mutationOf } from "~/test-mutation";
 import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { memoryCacheStorage } from "~/test-cache-storage";
@@ -2890,6 +2890,91 @@ describe("마크다운으로 내보내기", () => {
     await act(() => vi.advanceTimersByTimeAsync(100));
 
     expect(saveFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for another press when the browser wants one, and saves the same file", async () => {
+    saveFile.mockRejectedValueOnce(new PressExpiredError());
+    serve(note("첫 줄"));
+    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    await editorInstance();
+
+    await chooseExport();
+    fireEvent.click(await screen.findByRole("button", { name: "저장하기" }));
+
+    await vi.waitFor(() => expect(saveFile).toHaveBeenCalledTimes(2));
+    expect(await saveFile.mock.calls[1][1].text()).toBe("첫 줄\n");
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "저장하기" })).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  describe("while the server does not answer", () => {
+    /** Answers what was asked so far, too late. */
+    let answer: () => void;
+    let setSocket: (isOpen: boolean) => void;
+
+    async function openWithSilentServer({ isSocketOpen }: { isSocketOpen: boolean }) {
+      let isWebSocketConnected = isSocketOpen;
+      const listeners = new Set<() => void>();
+      const asked: (() => void)[] = [];
+      answer = () => asked.forEach((resolve) => resolve());
+      setSocket = (isOpen) => {
+        isWebSocketConnected = isOpen;
+        listeners.forEach((listener) => listener());
+      };
+      serve(note('<div data-attachment-id="file1"></div>'));
+      vi.mocked(useConvex).mockReturnValue({
+        connectionState: () => ({ isWebSocketConnected }),
+        subscribeToConnectionState: (listener: () => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        query: () =>
+          new Promise((resolve) => asked.push(() => resolve({ fileName: "a.pdf", mimeType: "", url: "https://a" }))),
+      } as never);
+      render(
+        <ConnectionProvider isConfirmed>
+          <NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />
+        </ConnectionProvider>,
+      );
+      await editorInstance();
+    }
+    const alertText = () => screen.queryByRole("alert")?.textContent;
+
+    async function expectNothingLater() {
+      await act(async () => {
+        setSocket(true);
+        answer();
+        await vi.advanceTimersByTimeAsync(EXPORT_WAIT_MS);
+      });
+      expect(saveFile).not.toHaveBeenCalled();
+    }
+
+    it("says at once that it cannot be done when it is known to be offline", async () => {
+      await openWithSilentServer({ isSocketOpen: false });
+      await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+      await chooseExport();
+      await vi.waitFor(() => expect(alertText()).toContain("연결이 없어 이 노트를 내보내지 못했습니다"));
+      await expectNothingLater();
+    });
+
+    it("stops waiting once the connection is lost", async () => {
+      await openWithSilentServer({ isSocketOpen: true });
+      await chooseExport();
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(alertText()).toBeUndefined();
+      act(() => setSocket(false));
+      await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+      await vi.waitFor(() => expect(alertText()).toContain("연결이 없어"));
+      await expectNothingLater();
+    });
+
+    it("stops waiting on a connection that only seems open", async () => {
+      await openWithSilentServer({ isSocketOpen: true });
+      await chooseExport();
+      await act(() => vi.advanceTimersByTimeAsync(EXPORT_WAIT_MS + 100));
+      await vi.waitFor(() => expect(alertText()).toContain("연결이 없어"));
+      await expectNothingLater();
+    });
   });
 });
 

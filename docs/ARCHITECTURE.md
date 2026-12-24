@@ -496,6 +496,8 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
 - 네트워크 오류로는 로그인 화면으로 가지 않는다. `SessionClient`(`src/lib/session-client.ts`)가 1초에서 30초까지
   간격을 늘리며 다시 시도한다. 열려 있던 화면은 그대로 둔다. 연결이 3초 넘게 없으면 화면 위에 한 줄로 알린다
   (`ConnectionNotice`).
+- 화면에 돌아오면 기다리던 간격을 끊고 바로 다시 연결한다(`src/lib/return-to-screen.ts`). Android 는 숨은 앱의 네트워크를 막으므로
+  숨어 있는 동안에는 소켓을 열지 않는다.
 - 로그아웃은 먼저 기기에 남긴 쿼리 결과를 지운다. 그다음 서버 답을 3초까지 기다리고, 답이 없어도 이 기기의 토큰을 지운 뒤 앱을 다시 연다
   (`src/lib/sign-out.ts`). 도중에 앱이 꺼지면 다음에 켤 때 마저 끝낸다.
 - 못 보낸 편집(ADR-0015)이 있으면 연결된 동안 3초까지 보내기를 기다리고, 그래도 남으면 취소·남겨 두기·버리기를
@@ -647,7 +649,7 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 본 이미지와 연 파일 (`src/lib/attachment-files.ts`) | IndexedDB `zk-note-files` | 500MB |
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
 
-- **메모리 캐시**: `~/lib/query-cache` 의 `useQuery` 가 화면을 떠난 뒤에도 구독을 5분(최대 200개) 남긴다. 캐시하지 않는 쿼리는 `useUncachedQuery` 에 이유를 적는다. 로그아웃하면 모두 끊는다(ADR-0025).
+- **메모리 캐시**: `~/lib/query-cache` 의 `useQuery` 가 화면을 떠난 뒤에도 구독을 5분(최대 200개) 남긴다. 캐시하지 않는 쿼리는 `useUncachedQuery` 로 읽고 이유를 억제 주석에 적는다. 로그아웃하면 모두 끊는다(ADR-0025).
 - **outbox 에 담는 것**: 노트의 본문과 제목(`notes.applyBody`·`applyTitle`), 태스크의 제목·상태·기한·완료 조건(`taskEdits.apply`)과 상세(`applyDetail`), 새 노트·데일리 노트·태스크(`notes.applyCreate`, `dailyNotes.open`, `taskEdits.applyCreate`), 폴더 이동(`notes.applyMove`), 휴지통과 복원(`notes.applyTrash`, `taskEdits.applyTrash`). 연결돼 있을 때도 이 길로 간다.
 - **기기 id**: 새로 만든 것은 서버가 id 를 줄 때까지 `local-<uuid>` 를 쓴다(`src/lib/drafts/names.ts`). 그 id 를 가리키는 편집은 만드는 편집 뒤에 진짜 id 로 바꾸어 보낸다. 쿼리는 두 id 를 모두 받고, 화면은 다시 그려지지 않는다.
 - **담지 않는 것**: 첨부 올리기(zk-note#20 에서 만든다), 폴더와 프로젝트 관리, 태스크의 프로젝트·종류·상위·선행 작업·링크·댓글. 연결 없이 켠 화면에서는 막고 이유를 보인다.

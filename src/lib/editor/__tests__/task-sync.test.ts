@@ -42,8 +42,6 @@ const d = (html: string) => {
   return detailCodec(editor).write(editor.state.doc.content);
 };
 
-const kinds = (steps: { kind: string }[]) => steps.map((s) => s.kind);
-
 /** This 노트 last saw and showed 장보기, not done. */
 const settled = (title = "장보기", done = false, detail = ""): Record<string, Agreed> => ({
   a: { server: { title, done, detail }, doc: { title, done, detail }, status: done ? "done" : "todo" },

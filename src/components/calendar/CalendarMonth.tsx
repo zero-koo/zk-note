@@ -4,7 +4,7 @@
  * it, which the right panel shows, or a sheet while the panel is not on
  * screen; double-click and Enter open its 데일리 노트.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
 import { Icon } from "~/components/layout/icons";
 import { FOCUS_RING, ICON_BUTTON } from "~/components/layout/ui";
 import { useRightPanelShown } from "~/components/layout/right-panel";
@@ -45,16 +45,19 @@ export function CalendarMonth(): ReactElement {
   const [year, monthNumber] = month.split("-").map(Number);
 
   const gridRef = useRef<HTMLDivElement>(null);
-  const selectedCell = () => gridRef.current?.querySelector<HTMLElement>(`[data-date="${selected}"]`) ?? null;
+  const selectedCell = useCallback(
+    () => gridRef.current?.querySelector<HTMLElement>(`[data-date="${selected}"]`) ?? null,
+    [selected],
+  );
   const focusSelected = useRef(false);
   useEffect(() => {
     if (!focusSelected.current) return;
     focusSelected.current = false;
     selectedCell()?.focus();
-  }, [selected]);
+  }, [selectedCell]);
   useEffect(() => {
     if (sheetOpen) selectedCell()?.scrollIntoView({ block: "nearest" });
-  }, [selected, sheetOpen]);
+  }, [selectedCell, sheetOpen]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter") {

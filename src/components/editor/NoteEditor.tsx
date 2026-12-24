@@ -35,9 +35,9 @@ import type { FunctionReturnType } from "convex/server";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { useConnection, useEditLock } from "~/lib/connection";
+import { useConnection, useOutboxLock } from "~/lib/connection";
 import { baseAt, type Base } from "~/lib/drafts/edits";
-import { isLocalId, withIds } from "~/lib/drafts/names";
+import { withIds } from "~/lib/drafts/names";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { holdReload } from "~/lib/reload";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
@@ -77,6 +77,7 @@ import { TrashNoteItem } from "../notes/TrashNoteItem";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { NoteMeta } from "./NoteMeta";
 import { TitleQuestion, useNoteTitle } from "./NoteTitle";
+import { NoteExportNotice } from "./NoteExportNotice";
 import { useNoteExport } from "./use-note-export";
 
 interface LinkRefs {
@@ -168,10 +169,9 @@ function LoadedNoteEditor({
   const canCreate = waiting === "none";
   const { isOffline } = useConnection();
   const [hasPressedLocked, setHasPressedLocked] = useState(false);
-  const lock = useEditLock(!canCreate || isLocalId(note._id));
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const noteExport = useNoteExport();
-  const [exportFailed, setExportFailed] = useState(false);
+  const exportLock = useOutboxLock(!canCreate);
   const { trash } = useNoteTrash();
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -295,6 +295,7 @@ function LoadedNoteEditor({
   // 충돌 사본, and the body is taken in after that. Those of a tab that closed
   // are taken in as well, being the 노트's newest.
   const unsentRun = useOutbox((outbox) => outbox.body(note._id)?.base.saveKey);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(unsentBody): What it reads stays the same while this editor is mounted (see its key).
   useEffect(() => {
     if (!editor) return;
     // Checkboxes this editor already shows stay shown rather than drawn
@@ -327,7 +328,7 @@ function LoadedNoteEditor({
       clearTimeout(timer);
       dom.removeEventListener("compositionend", afterComposing);
     };
-  }, [editor, body, unsentRun]);
+  }, [editor, outbox, body, unsentRun]);
 
   const isAllLive = () => isLive && hasLiveTasks();
   useUnlockOnce(
@@ -366,17 +367,9 @@ function LoadedNoteEditor({
   useEffect(() => () => outbox.flush(note._id), [outbox, note._id]);
 
   /** The 노트 as it stands on screen, edits not saved yet included. */
-  const onExport = async () => {
+  const onExport = () => {
     if (!editor) return;
-    setExportFailed(false);
-    try {
-      await noteExport.run(() => ({
-        title: title.current,
-        doc: editor.getJSON() as DocNode,
-      }));
-    } catch {
-      setExportFailed(true);
-    }
+    void noteExport.run(() => ({ title: title.current, doc: editor.getJSON() as DocNode }));
   };
 
   return (
@@ -409,10 +402,10 @@ function LoadedNoteEditor({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
-                  disabled={!editor || noteExport.exporting}
-                  onClick={() => void onExport()}
-                  // It asks the server for what the ids in the body stand for.
-                  {...lock}
+                  disabled={!editor || noteExport.state.kind === "exporting"}
+                  onClick={onExport}
+                  // Out of the server's reach, it is made from what this device kept.
+                  {...exportLock}
                 >
                   <Icon name="download" size={14} className="text-muted" />
                   마크다운으로 내보내기
@@ -445,11 +438,7 @@ function LoadedNoteEditor({
           {uploadFailed} 을(를) 올리지 못했습니다. 연결을 확인한 뒤 다시 넣어 주세요.
         </p>
       )}
-      {exportFailed && (
-        <p role="alert" className="text-sm text-danger">
-          노트를 내보내지 못했습니다. 연결을 확인한 뒤 다시 해 주세요.
-        </p>
-      )}
+      <NoteExportNotice state={noteExport.state} className="text-sm" />
       <NoteLinksContext.Provider value={links}>
         <EditorBody editor={editor} isLocked={isLocked} />
       </NoteLinksContext.Provider>

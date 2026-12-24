@@ -192,7 +192,7 @@ describe("QueryCacheProvider + useQuery", () => {
   it("holds nothing for an uncached query", () => {
     const fake = fakeClient();
     function Typed() {
-      useUncachedQuery("test", getNote, { noteId: "a" });
+      useUncachedQuery(getNote, { noteId: "a" });
       return null;
     }
     render(

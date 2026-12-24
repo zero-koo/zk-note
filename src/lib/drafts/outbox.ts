@@ -61,7 +61,6 @@ import {
   type NewTaskValues,
   type Place,
   type SeenTask,
-  type TaskEdit,
   type TitleEdit,
   type TrashedNote,
   type TrashedTask,

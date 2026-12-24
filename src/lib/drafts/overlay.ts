@@ -6,6 +6,7 @@
  *
  * `notes:get` keeps the title the server has: only the 노트's own editor reads
  * it, and compares the two. So is a 태스크's detail, which its editors do too.
+ * An export from this device adds both itself (`deviceSource`).
  */
 
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
@@ -199,7 +200,7 @@ const OVERLAYS = new Map([
       const back = new Map(notesOf(unsent, false).map(({ noteId, note }) => [noteId as string, note.title]));
       const own = (noteId: string) => ({ noteId, title: mine.get(noteId) ?? null });
       const found = new Map(targets.map((target) => [target.noteId, target]));
-      const asked = localsOf(noteIds, unsent, own, (id, noteId) => {
+      const asked = localsOf(noteIds ?? [...mine.keys()], unsent, own, (id, noteId) => {
         const target = found.get(id);
         return target && { ...target, noteId };
       });

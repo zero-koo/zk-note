@@ -6,17 +6,92 @@
  */
 
 import type { ConvexReactClient } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { LIST_LIMIT } from "../../../convex/limits";
-import { type DocNode, docAttachmentIds, docLinkIds, docTaskIds, parseDetail } from "../../../convex/noteDoc";
+import { type DocNode, docAttachmentIds, docLinkIds, docTaskIds, parseDetail, parseDoc } from "../../../convex/noteDoc";
 import { isClosed } from "../../../convex/taskStatus";
+import type { Outbox } from "../drafts/outbox";
+import { isLocalId, NotMadeError } from "../drafts/names";
 import { NEW_NOTE_TITLE } from "../note-title";
+import { type KeptResults, newestById } from "../query-cache";
 import { MISSING_ATTACHMENT } from "./attachment";
 import { toMarkdown } from "./markdown";
 import { fillTasks, unfilledTaskIds, type TaskContent } from "./task-refs";
 import { linkName } from "./wiki-link";
 
-type Client = Pick<ConvexReactClient, "query">;
+type FoundTask = FunctionReturnType<typeof api.tasks.lookup>[number];
+type FoundTitle = FunctionReturnType<typeof api.notes.linkTargets>[number];
+
+/** Where an export gets what the ids in a body stand for. Each rejects when it cannot say. */
+export interface ExportSource {
+  note(noteId: Id<"notes">): Promise<NoteToExport>;
+  tasks(taskIds: string[]): Promise<FoundTask[]>;
+  /** May leave out a 노트 whose title it does not know. */
+  titles(noteIds: string[]): Promise<FoundTitle[]>;
+  attachment(attachmentId: string): Promise<FunctionReturnType<typeof api.attachments.get>>;
+}
+
+/** Rejects with a `NotMadeError` when asked for what only this device has yet. */
+export function serverSource(client: Pick<ConvexReactClient, "query">): ExportSource {
+  const needMade = (ids: string[]) => {
+    if (ids.some(isLocalId)) throw new NotMadeError();
+  };
+  return {
+    async note(noteId) {
+      needMade([noteId]);
+      const [note, body] = await Promise.all([
+        client.query(api.notes.get, { noteId }),
+        client.query(api.notes.getBody, { noteId }),
+      ]);
+      return { title: note.title, doc: parseDoc(body.doc) };
+    },
+    async tasks(ids) {
+      needMade(ids);
+      return inChunks(ids, (taskIds) => client.query(api.tasks.lookup, { taskIds }));
+    },
+    async titles(ids) {
+      needMade(ids);
+      return inChunks(ids, (noteIds) => client.query(api.notes.linkTargets, { noteIds }));
+    },
+    attachment: (attachmentId) => client.query(api.attachments.get, { attachmentId }),
+  };
+}
+
+/**
+ * What this device kept, with the edits not sent yet in it, as the screens
+ * show it (ADR-0026). It rejects rather than leave a hole in the file.
+ */
+export function deviceSource(kept: KeptResults, outbox: Pick<Outbox, "body" | "unsent" | "details">): ExportSource {
+  const need = <T>(value: T | undefined, what: string): T => {
+    if (value === undefined) throw new Error(`This device has not kept the ${what}.`);
+    return value;
+  };
+  // As the 노트's own screen has it first: another answer may be older, and only seen again since.
+  const taskAnswers = (taskIds: string[]) => [kept.get(api.tasks.lookup, { taskIds }) ?? [], ...kept.all(api.tasks.lookup)];
+  return {
+    async note(noteId) {
+      const note = need(kept.get(api.notes.get, { noteId, withTrashed: true }), "노트's title");
+      const doc = outbox.body(noteId)?.doc ?? need(kept.get(api.notes.getBody, { noteId }), "노트's body").doc;
+      return { title: outbox.unsent().titles.get(noteId) ?? note.title, doc: parseDoc(doc) };
+    },
+    async tasks(ids) {
+      const known = newestById(taskAnswers(ids), ({ taskId }) => taskId);
+      return ids.map((id) => {
+        const found = need(known.get(id), "태스크");
+        const unsent = outbox.details().get(id);
+        return found.task && unsent ? { ...found, task: { ...found.task, detail: unsent.doc } } : found;
+      });
+    },
+    // One not known is written by the name in the body, as the screen shows it.
+    async titles(ids) {
+      const known = newestById(kept.all(api.notes.linkTargets), ({ noteId }) => noteId);
+      return ids.flatMap((id) => known.get(id) ?? []);
+    },
+    attachment: async (attachmentId) => need(kept.get(api.attachments.get, { attachmentId }), "첨부"),
+  };
+}
 
 /** A 노트 to export: its title, and its body as stored or as an open editor has it. */
 export interface NoteToExport {
@@ -25,11 +100,11 @@ export interface NoteToExport {
 }
 
 export async function exportNote(
-  client: Client,
+  source: ExportSource,
   { title, doc }: NoteToExport,
 ): Promise<{ fileName: string; markdown: string }> {
-  const filled = fillTasks(doc, await lookUpTasks(client, doc));
-  const [titles, attachments] = await Promise.all([lookUpTitles(client, filled), lookUpAttachments(client, filled)]);
+  const filled = fillTasks(doc, await lookUpTasks(source, doc));
+  const [titles, attachments] = await Promise.all([lookUpTitles(source, filled), lookUpAttachments(source, filled)]);
 
   const resolve = (node: DocNode): DocNode => {
     if (node.type === "attachment") return attachmentLine(attachments.get(String(node.attrs?.attachmentId)));
@@ -44,13 +119,13 @@ export async function exportNote(
 }
 
 /** Every 태스크 `doc` has yet to show, and those inside their details, however deep. */
-async function lookUpTasks(client: Client, doc: DocNode): Promise<Map<string, TaskContent>> {
+async function lookUpTasks(source: ExportSource, doc: DocNode): Promise<Map<string, TaskContent>> {
   const tasks = new Map<string, TaskContent>();
   const asked = new Set<string>();
   let ids = unfilledTaskIds(doc);
   while (ids.length > 0) {
     ids.forEach((id) => asked.add(id));
-    const answers = await inChunks(ids, (taskIds) => client.query(api.tasks.lookup, { taskIds }));
+    const answers = await source.tasks(ids);
     const inside = new Set<string>();
     for (const { taskId, task } of answers) {
       if (!task) continue;
@@ -62,17 +137,15 @@ async function lookUpTasks(client: Client, doc: DocNode): Promise<Map<string, Ta
   return tasks;
 }
 
-async function lookUpTitles(client: Client, doc: DocNode) {
-  const answers = await inChunks(docLinkIds(doc), (noteIds) => client.query(api.notes.linkTargets, { noteIds }));
+async function lookUpTitles(source: ExportSource, doc: DocNode) {
+  const answers = await source.titles(docLinkIds(doc));
   return new Map<string, string | null>(answers.map(({ noteId, title }) => [noteId, title]));
 }
 
-async function lookUpAttachments(client: Client, doc: DocNode) {
+async function lookUpAttachments(source: ExportSource, doc: DocNode) {
   return new Map(
     await Promise.all(
-      docAttachmentIds(doc).map(
-        async (attachmentId) => [attachmentId, await client.query(api.attachments.get, { attachmentId })] as const,
-      ),
+      docAttachmentIds(doc).map(async (attachmentId) => [attachmentId, await source.attachment(attachmentId)] as const),
     ),
   );
 }
