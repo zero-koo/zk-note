@@ -1,5 +1,6 @@
 /** Writing 노트, and looking at what the backend has of them. */
 
+import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { localStack } from "./local-stack";
 import { signIn, type User } from "./sign-in";
@@ -55,4 +56,15 @@ export async function ask(
   const answer = (await response.json()) as { status: string; value: unknown };
   expect(answer.status).toBe("success");
   return answer.value;
+}
+
+/** Saves `doc` as the 노트's body, as another device would. */
+export async function saveElsewhere(page: Page, noteId: string, doc: object): Promise<void> {
+  const { version } = (await ask(page, "query", "notes:getBody", { noteId })) as { version: number };
+  await ask(page, "mutation", "notes:saveBody", {
+    noteId,
+    baseVersion: version,
+    doc: JSON.stringify(doc),
+    saveKey: randomUUID(),
+  });
 }

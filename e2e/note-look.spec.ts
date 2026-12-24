@@ -1,10 +1,9 @@
 /** How a 노트 is drawn, where it takes a real browser to tell (DESIGN.md 「에디터 본문」). */
 
-import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
-import { ask, body, noteId, openNewNote } from "./notes";
+import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
 import { signIn } from "./sign-in";
 
 const saveState = (page: Page) => page.getByRole("banner").getByRole("status");
@@ -99,13 +98,7 @@ test("표의 숫자 열은 오른쪽에 맞고, 코드블록 구석에 언어가
       { type: "taskList", content: [{ type: "taskItem", attrs: { taskId }, content: [{ type: "paragraph" }] }] },
     ],
   };
-  const { version } = (await ask(page, "query", "notes:getBody")) as { version: number };
-  await ask(page, "mutation", "notes:saveBody", {
-    noteId: noteId(page),
-    baseVersion: version,
-    doc: JSON.stringify(doc),
-    saveKey: randomUUID(),
-  });
+  await saveElsewhere(page, noteId(page), doc);
 
   const cells = body(page).locator("table").first().locator("th, td");
   for (const [name, align] of [["단계", "left"], ["진행", "right"], ["1,284", "right"], ["30", "center"]]) {
