@@ -227,7 +227,8 @@ export type ProjectFilters = Pick<Filters, "kind" | "blockers">;
 
 type ProjectRow = { task: Groupable; blocked: boolean };
 
-const inProjectView = <R extends ProjectRow>(rows: readonly R[], segment: Segment, filters: ProjectFilters): R[] =>
+/** Those the segment and the filters of a 프로젝트's page leave. */
+export const inProjectView = <R extends ProjectRow>(rows: readonly R[], segment: Segment, filters: ProjectFilters): R[] =>
   rows.filter(
     ({ task, blocked }) =>
       inSegment(task.status, segment) &&

@@ -2,8 +2,8 @@
 import type { ReactElement } from "react";
 import { Bar, barWidth, RowsShape, TitleBar } from "../layout/loading";
 
-/** The status segments and filters of a 태스크 list, and the new 태스크 line. */
-export function ListControlsShape({ chips }: { chips: number }): ReactElement {
+/** The status segments and filters of a 태스크 list, and the new 태스크 line where there is one. */
+export function ListControlsShape({ chips, makes = true }: { chips: number; makes?: boolean }): ReactElement {
   return (
     <>
       <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[8px] mobile:flex-col mobile:items-stretch">
@@ -17,7 +17,7 @@ export function ListControlsShape({ chips }: { chips: number }): ReactElement {
           ))}
         </div>
       </div>
-      <div className="mb-[28px] h-[40px] shrink-0 rounded-lg border pointer-coarse:h-[44px]" />
+      {makes && <div className="mb-[28px] h-[40px] shrink-0 rounded-lg border pointer-coarse:h-[44px]" />}
     </>
   );
 }

@@ -1,0 +1,181 @@
+/**
+ * Moving about the 그래프 and zooming it: a drag, a wheel, a pinch of two
+ * fingers or of a trackpad. d3-zoom reads the gestures; here is what the app
+ * decides of them (ADR-0037). What moves is a style on `layer`, not React's.
+ */
+import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { select } from "d3-selection";
+import { zoom as d3Zoom, zoomIdentity, type D3ZoomEvent, type ZoomTransform } from "d3-zoom";
+import type { Point } from "./layout";
+
+const MAX_SCALE = 2;
+const MIN_SCALE = 0.1;
+/** Below this a title cannot be read, so the first look goes no smaller. */
+const READABLE_SCALE = 0.8;
+const STEP = 1.4;
+/** What stays free around what is brought into view, and around the whole. */
+const MARGIN = 24;
+/** What a wheel that counts in lines moves by for each. */
+const LINE = 16;
+/** How long after the last move the 그래프 is drawn sharp again. */
+const REST_MS = 150;
+
+interface Box extends Point {
+  width: number;
+  height: number;
+}
+
+/** Where each 그래프 was left, until the app closes: going to a 태스크 and back finds the place again. */
+const left = new Map<string, ZoomTransform>();
+
+interface View {
+  zoomBy(steps: 1 | -1): void;
+  /** All of it, however small. */
+  fit(): void;
+  /** Moves as little as brings it in. */
+  reveal(box: Box): void;
+  /** Moves with what it shows, when that has gone from one place to another. */
+  follow(from: Point, to: Point): void;
+  /** What of the 그래프 is in the middle. */
+  middle(): Point;
+}
+
+/** `first` is what to look at when all of it does not fit. */
+export function useViewport(
+  key: string,
+  frame: RefObject<HTMLElement | null>,
+  layer: RefObject<HTMLElement | null>,
+  size: { width: number; height: number },
+  first: Point,
+): View {
+  const isMoved = useRef(left.has(key));
+  const latest = useRef({ size, first });
+  latest.current = { size, first };
+  const behavior = useMemo(
+    () =>
+      d3Zoom<HTMLElement, unknown>()
+        .scaleExtent([MIN_SCALE, MAX_SCALE])
+        // A wheel moves; with ⌘ or Ctrl, which is also how a browser tells of a trackpad's pinch, it zooms.
+        .filter((event) => (event.type === "wheel" ? event.ctrlKey || event.metaKey : !event.ctrlKey && !event.button)),
+    [],
+  );
+  const selected = useCallback(() => select(frame.current!), [frame]);
+  const current = useCallback(() => (frame.current as HTMLElement & { __zoom: ZoomTransform }).__zoom, [frame]);
+
+  const fit = useCallback(
+    (least: number) => {
+      const { clientWidth: w, clientHeight: h } = frame.current!;
+      const { size, first } = latest.current;
+      if (w === 0 || size.width === 0) return;
+      const whole = Math.min((w - 2 * MARGIN) / size.width, (h - 2 * MARGIN) / size.height, 1);
+      const k = Math.max(whole, least);
+      const place = (room: number, length: number, look: number) =>
+        length * k <= room - 2 * MARGIN
+          ? (room - length * k) / 2
+          : Math.min(MARGIN, Math.max(room - MARGIN - length * k, room / 3 - look * k));
+      const to = zoomIdentity.translate(place(w, size.width, first.x), place(h, size.height, first.y)).scale(k);
+      behavior.transform(selected(), to);
+    },
+    [behavior, frame, selected],
+  );
+
+  useLayoutEffect(() => {
+    const { width, height } = size;
+    behavior.translateExtent([
+      [-MARGIN / MIN_SCALE, -MARGIN / MIN_SCALE],
+      [width + MARGIN / MIN_SCALE, height + MARGIN / MIN_SCALE],
+    ]);
+  }, [behavior, size]);
+
+  useLayoutEffect(() => {
+    const element = frame.current!;
+    const selection = select(element);
+    // A layer of its own moves without being drawn again, but keeps the size its letters were drawn at.
+    let rest: ReturnType<typeof setTimeout>;
+    behavior.on("zoom", ({ transform, sourceEvent }: D3ZoomEvent<HTMLElement, unknown>) => {
+      if (sourceEvent) isMoved.current = true;
+      const { style } = layer.current!;
+      style.transform = `translate(${transform.x}px,${transform.y}px) scale(${transform.k})`;
+      style.willChange = "transform";
+      clearTimeout(rest);
+      rest = setTimeout(() => {
+        style.willChange = "";
+      }, REST_MS);
+      if (isMoved.current) left.set(key, transform);
+    });
+    selection.call(behavior).on("dblclick.zoom", null);
+
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      const unit = (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE : 1) / current().k;
+      isMoved.current = true;
+      behavior.translateBy(selection, -event.deltaX * unit, -event.deltaY * unit);
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+
+    // Safari and the desktop app on a Mac tell of a trackpad's pinch in events of their own. An iPhone sends these
+    // besides its touches, which d3 has read already.
+    let scale = 1;
+    const onGesture = (event: Event) => {
+      const gesture = event as Event & { scale: number; clientX: number; clientY: number };
+      event.preventDefault();
+      if (navigator.maxTouchPoints > 0) return;
+      if (event.type === "gesturestart") scale = current().k;
+      const { left: x, top: y } = element.getBoundingClientRect();
+      isMoved.current = true;
+      behavior.scaleTo(selection, scale * gesture.scale, [gesture.clientX - x, gesture.clientY - y]);
+    };
+    const gestures = ["gesturestart", "gesturechange"];
+    for (const type of gestures) element.addEventListener(type, onGesture, { passive: false });
+
+    const before = left.get(key);
+    if (before) behavior.transform(selection, before);
+    // Until it is moved by hand it is placed anew for each size, the first among them.
+    const resized = new ResizeObserver(() => {
+      if (!isMoved.current) fit(READABLE_SCALE);
+    });
+    resized.observe(element);
+    return () => {
+      resized.disconnect();
+      clearTimeout(rest);
+      element.removeEventListener("wheel", onWheel);
+      for (const type of gestures) element.removeEventListener(type, onGesture);
+      selection.on(".zoom", null);
+    };
+  }, [behavior, current, fit, frame, key, layer]);
+
+  return useMemo(
+    () => ({
+      zoomBy(steps) {
+        isMoved.current = true;
+        behavior.scaleBy(selected(), STEP ** steps);
+      },
+      fit() {
+        isMoved.current = true;
+        fit(MIN_SCALE);
+      },
+      reveal({ x, y, width, height }) {
+        const { clientWidth, clientHeight } = frame.current!;
+        const t = current();
+        const short = (from: number, to: number, room: number) =>
+          from < MARGIN ? MARGIN - from : to > room - MARGIN ? Math.max(room - MARGIN - to, MARGIN - from) : 0;
+        const dx = short(t.applyX(x), t.applyX(x + width), clientWidth);
+        const dy = short(t.applyY(y), t.applyY(y + height), clientHeight);
+        if (dx === 0 && dy === 0) return;
+        isMoved.current = true;
+        behavior.translateBy(selected(), dx / t.k, dy / t.k);
+      },
+      follow(from, to) {
+        if (!isMoved.current) fit(READABLE_SCALE);
+        else behavior.translateBy(selected(), from.x - to.x, from.y - to.y);
+      },
+      middle() {
+        const { clientWidth, clientHeight } = frame.current!;
+        const [x, y] = current().invert([clientWidth / 2, clientHeight / 2]);
+        return { x, y };
+      },
+    }),
+    [behavior, current, fit, frame, selected],
+  );
+}

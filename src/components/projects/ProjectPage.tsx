@@ -1,8 +1,8 @@
 /**
- * One 프로젝트 (DESIGN.md 「프로젝트」): its 태스크 in 번호 order or on a
- * 보드, narrowed by status, 종류 and 선행 작업, and a line that makes a new one in it.
+ * One 프로젝트 (DESIGN.md 「프로젝트」): its 태스크 in 번호 order, on a 보드 or
+ * as a 그래프, narrowed by status, 종류 and 선행 작업, and a line that makes a new one in it.
  */
-import { useState, type ReactElement } from "react";
+import { lazy, Suspense, useState, type ReactElement } from "react";
 import { useMutation } from "convex/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
@@ -23,6 +23,7 @@ import { ListControlsShape, TaskListShape } from "../tasks/shapes";
 import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
 import { boardColumns, newTask, projectRows, type Nested, type ProjectFilters, type Segment } from "../tasks/task-groups";
 import { ProjectBoard, ProjectBoardShape } from "./ProjectBoard";
+import { ProjectGraphShape } from "./graph/shape";
 import { ProjectIcon } from "./ProjectIcon";
 import { ProjectMenu } from "./ProjectMenu";
 import { useProjectView, ViewSwitch, type ProjectView } from "./project-view";
@@ -30,11 +31,16 @@ import { useProjectOf } from "./use-project-of";
 
 type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 
+/** Apart from the app's first load: it brings what lays out and moves a 그래프 (ADR-0037). */
+const ProjectGraph = lazy(() => import("./graph/ProjectGraph").catch(() => ({ default: GraphMissing })));
+
+// As wide and as tall as the screen: what is in it scrolls, not the page. What stands there while it loads is too.
+const WHOLE =
+  "flex h-full flex-col px-[32px] *:data-loading:flex *:data-loading:min-h-0 *:data-loading:flex-1 *:data-loading:flex-col";
 const MAIN: Record<ProjectView, string> = {
   list: "mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pb-[120px] mobile:pb-[40px]",
-  // As wide and as tall as the screen: its columns scroll, not the page. What stands there while it loads is too.
-  board:
-    "flex h-full flex-col px-[32px] *:data-loading:flex *:data-loading:min-h-0 *:data-loading:flex-1 *:data-loading:flex-col",
+  board: WHOLE,
+  graph: WHOLE,
 };
 
 export function ProjectPage({ projectId }: { projectId: string }): ReactElement {
@@ -54,13 +60,18 @@ export function ProjectPage({ projectId }: { projectId: string }): ReactElement 
             </div>
             <div className="mt-[6px] flex h-[34px] items-center justify-between pointer-coarse:h-[50px]">
               <Bar className="w-[92px]" />
-              <div className="h-full w-[106px] rounded-lg bg-sidebar" />
+              <div className="h-full w-[166px] rounded-lg bg-sidebar" />
             </div>
           </div>
           {view === "board" ? (
             <>
               <ListControlsShape chips={2} />
               <ProjectBoardShape />
+            </>
+          ) : view === "graph" ? (
+            <>
+              <ListControlsShape chips={2} makes={false} />
+              <ProjectGraphShape />
             </>
           ) : (
             <TaskListShape chips={2} />
@@ -160,7 +171,8 @@ function ProjectBody({
           </div>
         </div>
       )}
-      {!archived && (
+      {/* One made here has no tie, so the 그래프, which is only looked at, leaves the room to them. */}
+      {!archived && view !== "graph" && (
         <NewTaskInput
           onCreate={create}
           className="mb-[28px] h-[40px] gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px]"
@@ -171,12 +183,27 @@ function ProjectBody({
         <p className="text-[14px] text-muted">아직 태스크가 없습니다.</p>
       ) : view === "board" ? (
         <ProjectBoard projectId={project._id} allRows={rows} columns={boardColumns(rows, segment, filters)} today={today} />
+      ) : view === "graph" ? (
+        <Suspense
+          fallback={
+            <Loading>
+              <ProjectGraphShape />
+            </Loading>
+          }
+        >
+          <ProjectGraph projectId={project._id} rows={rows} segment={segment} filters={filters} />
+        </Suspense>
       ) : (
         <ProjectRows rows={rows} segment={segment} filters={filters} today={today} />
       )}
     </>
   );
 }
+
+/** The file of the 그래프 did not come: there is no network, or a new version took it away. */
+const GraphMissing = (): ReactElement => (
+  <p className="text-[14px] text-muted">그래프를 불러오지 못했습니다. 앱을 새로 고치면 다시 불러옵니다.</p>
+);
 
 function ProjectRows({
   rows,
