@@ -37,6 +37,18 @@ test("캘린더에서 데일리 노트를 만들고 바로 다른 화면으로 �
   await expect(page.getByRole("button", { name: /^데일리 노트(?! 만들기)/ })).toBeVisible();
 });
 
+test("캘린더에서 데일리 노트를 만들고 바로 다른 날짜를 고르면 캘린더에 머문다", async ({ network, page, user }) => {
+  await signIn(page, user);
+  await selectDay(page);
+  network.holdAnswers();
+  await make(page).click();
+  await page.locator('[data-date$="-20"]').first().click();
+  await expect(page).toHaveURL(/\/calendar\?d=.*-20/);
+  // Nothing is to happen, and the 노트 opens after a second without an answer.
+  await page.waitForTimeout(1_500);
+  await expect(page).toHaveURL(/\/calendar\?d=.*-20/);
+});
+
 test("/daily 가 노트를 기다리는 동안 다른 화면으로 가면 그 화면에 머물고, 돌아오면 노트가 열린다", async ({
   network,
   page,
@@ -55,6 +67,7 @@ test("/daily 가 노트를 기다리는 동안 다른 화면으로 가면 그 �
   await expect(toCalendar).toBeVisible();
   // The address changes at once, and /daily stays on screen until the files are there.
   const letFilesThrough = await holdFiles(page);
+  expect(page.url()).toMatch(/\/daily$/);
   await toCalendar.click();
   await expect(page).toHaveURL(/\/calendar$/);
   network.releaseAnswers();
