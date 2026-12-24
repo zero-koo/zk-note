@@ -21,12 +21,10 @@ import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { useQuery } from "~/lib/query-cache";
+import { CHAT_AT_KEY, CHAT_OPEN_KEY } from "~/lib/chat-place";
 import { guardReload } from "~/lib/reload";
 import { readStored, writeStored } from "../layout/use-stored-open";
 import { useIsMobile } from "../layout/use-mobile";
-
-export const CHAT_OPEN_KEY = "zk-note.shell.chat";
-export const CHAT_AT_KEY = "zk-note.chat.at";
 
 /** What is written to one 대화, or to the one it would start. */
 export interface Unsent {
@@ -35,6 +33,9 @@ export interface Unsent {
 }
 const NOTHING: Unsent = { text: "", state: "writing" };
 const NEW = "new";
+
+/** Focus in these is on its way somewhere, not where the 사용자 was. */
+const PASSED_THROUGH = "[data-chat-panel], [data-chat-button], [role=dialog], [role=alertdialog]";
 
 interface ChatPanel {
   /** Whether this 사용자 may have any 대화. Undefined until known. */
@@ -48,16 +49,25 @@ interface ChatPanel {
   open: (chatId?: string) => void;
   close: () => void;
   toggle: () => void;
-  /** Whether the field to write in is to have the keyboard, asked as it appears. */
+  /** Whether the 사용자 asked for the panel, or for another 대화 in it, and no field has had the keyboard since. */
+  isFocusAsked: () => boolean;
+  /** Whether the field to write in is to have the keyboard now. Once for each time it is asked. */
   takesFocus: () => boolean;
-  /** Puts the keyboard back where it was as the panel opened, at the same place in the text. */
+  /** Puts the keyboard back where it was outside the panel, at the same place in the text, unless it is elsewhere by now. */
   giveFocusBack: () => void;
+}
+
+/** Apart from the panel, so that a letter typed renders the field alone. */
+interface UnsentTexts {
   unsentTo: (chatId: string | undefined) => Unsent;
   write: (chatId: string | undefined, text: string) => void;
   send: (chatId: Id<"chats"> | undefined) => Promise<void>;
+  /** A 대화 is deleted, and what was written to it with it. */
+  drop: (chatId: string) => void;
 }
 
 const ChatPanelContext = createContext<ChatPanel | null>(null);
+const UnsentContext = createContext<UnsentTexts | null>(null);
 
 export function useChatPanel(): ChatPanel {
   const panel = useContext(ChatPanelContext);
@@ -65,9 +75,18 @@ export function useChatPanel(): ChatPanel {
   return panel;
 }
 
+export function useUnsentTexts(): UnsentTexts {
+  const texts = useContext(UnsentContext);
+  if (texts === null) throw new Error("useUnsentTexts needs a <ChatPanelProvider> above it");
+  return texts;
+}
+
 export const isUnread = (chat: Doc<"chats">): boolean => (chat.answeredAt ?? 0) > (chat.readAt ?? 0);
 
 const chatButton = () => document.querySelector<HTMLElement>("[data-chat-button]");
+const isInPanel = (element: Element | null) => element?.closest("[data-chat-panel]") != null;
+/** Focus is in the panel, or was in what is no longer on the page. */
+const isFocusFree = () => document.activeElement === document.body || isInPanel(document.activeElement);
 
 export function ChatPanelProvider({ children }: { children: ReactNode }): ReactElement {
   const mayChat = useQuery(api.chats.isAllowed, {});
@@ -78,11 +97,11 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
   const [isOpen, setIsOpen] = useState(() => !mobile && readStored(CHAT_OPEN_KEY) === "open");
   const [at, setAt] = useState<string | null>(() => readStored(CHAT_AT_KEY) || null);
   const [unsent, setUnsent] = useState<Readonly<Record<string, Unsent>>>({});
+  const focusAsked = useRef(false);
   const focusWas = useRef<HTMLElement | null>(null);
-  const wantsFocus = useRef(false);
 
   const goTo = useCallback((chatId: string | null) => {
-    wantsFocus.current = true;
+    focusAsked.current = true;
     setAt(chatId);
     writeStored(CHAT_AT_KEY, chatId ?? "");
   }, []);
@@ -91,8 +110,9 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
   const isAtUnread = chats?.some((chat) => chat._id === at && isUnread(chat)) === true;
   const open = useCallback(
     (chatId?: string) => {
-      focusWas.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      wantsFocus.current = true;
+      const active = document.activeElement;
+      if (!isInPanel(active)) focusWas.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      focusAsked.current = true;
       if (!mobile) writeStored(CHAT_OPEN_KEY, "open");
       setIsOpen(true);
       // The mark on the button is why it was pressed.
@@ -102,9 +122,19 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
     [mobile, isAtUnread, unread?._id, goTo],
   );
 
+  // The panel stays open while the 사용자 goes from one 노트 to the next.
+  useEffect(() => {
+    const onFocus = ({ target }: FocusEvent) => {
+      if (target instanceof HTMLElement && target.closest(PASSED_THROUGH) === null) focusWas.current = target;
+    };
+    document.addEventListener("focusin", onFocus);
+    return () => document.removeEventListener("focusin", onFocus);
+  }, []);
+
   const giveFocusBack = useCallback(() => {
+    if (!isFocusFree()) return;
     const was: TiptapEditorHTMLElement | null = focusWas.current;
-    if (was === null || !was.isConnected || was === document.body) chatButton()?.focus({ preventScroll: true });
+    if (!was?.isConnected) chatButton()?.focus({ preventScroll: true });
     // Focused as a mere element, an editor starts at its first letter.
     else if (was.editor) was.editor.view.focus();
     else was.focus({ preventScroll: true });
@@ -112,15 +142,16 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
   const close = useCallback(() => {
     if (!mobile) writeStored(CHAT_OPEN_KEY, "closed");
     // The sheet gives the keyboard back itself, once it is gone.
-    if (!mobile && document.activeElement?.closest("[data-chat-panel]")) giveFocusBack();
+    if (!mobile && isInPanel(document.activeElement)) giveFocusBack();
     setIsOpen(false);
   }, [mobile, giveFocusBack]);
 
+  const isFocusAsked = useCallback(() => focusAsked.current, []);
   const takesFocus = useCallback(() => {
-    const wanted = wantsFocus.current;
-    wantsFocus.current = false;
+    const isAsked = focusAsked.current;
+    focusAsked.current = false;
     // On a touch device the keyboard would cover what is to be read.
-    return wanted && !window.matchMedia("(pointer: coarse)").matches;
+    return isAsked && isFocusFree() && !window.matchMedia("(pointer: coarse)").matches;
   }, []);
 
   const latest = useRef({ unsent, at });
@@ -131,25 +162,29 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
     (key: string, value: Partial<Unsent>) => setUnsent((all) => ({ ...all, [key]: { ...(all[key] ?? NOTHING), ...value } })),
     [],
   );
-  const write = useCallback(
-    (chatId: string | undefined, text: string) => put(chatId ?? NEW, { text, state: "writing" }),
-    [put],
-  );
-  const send = useCallback(
-    async (chatId: Id<"chats"> | undefined) => {
-      const key = chatId ?? NEW;
-      const { text, state } = latest.current.unsent[key] ?? NOTHING;
-      if (text.trim() === "" || state === "sending") return;
-      put(key, { state: "sending" });
-      try {
-        const sentTo = await sendTo({ chatId, text });
-        put(key, NOTHING);
-        if (chatId === undefined && latest.current.at === null) goTo(sentTo);
-      } catch {
-        put(key, { state: "failed" });
-      }
-    },
-    [sendTo, put, goTo],
+  const texts = useMemo(
+    (): UnsentTexts => ({
+      unsentTo: (chatId) => unsent[chatId ?? NEW] ?? NOTHING,
+      write: (chatId, text) => put(chatId ?? NEW, { text, state: "writing" }),
+      send: async (chatId) => {
+        const key = chatId ?? NEW;
+        const { text, state } = latest.current.unsent[key] ?? NOTHING;
+        if (text.trim() === "" || state === "sending") return;
+        put(key, { state: "sending" });
+        try {
+          const sentTo = await sendTo({ chatId, text });
+          put(key, NOTHING);
+          if (chatId === undefined && latest.current.at === null) goTo(sentTo);
+        } catch {
+          put(key, { state: "failed" });
+        }
+      },
+      drop: (chatId) => {
+        put(chatId, NOTHING);
+        if (latest.current.at === chatId) goTo(null);
+      },
+    }),
+    [unsent, put, sendTo, goTo],
   );
   // The field may not be on the page, so `data-lost-on-reload` would miss it.
   useEffect(() => guardReload(async () => Object.values(latest.current.unsent).every(({ text }) => text.trim() === "")), []);
@@ -166,13 +201,15 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
       open,
       close,
       toggle: () => (isOpen ? close() : open()),
+      isFocusAsked,
       takesFocus,
       giveFocusBack,
-      unsentTo: (chatId) => unsent[chatId ?? NEW] ?? NOTHING,
-      write,
-      send,
     }),
-    [mayChat, isOpen, at, hasUnread, goTo, open, close, takesFocus, giveFocusBack, unsent, write, send],
+    [mayChat, isOpen, at, hasUnread, goTo, open, close, isFocusAsked, takesFocus, giveFocusBack],
   );
-  return <ChatPanelContext.Provider value={panel}>{children}</ChatPanelContext.Provider>;
+  return (
+    <ChatPanelContext.Provider value={panel}>
+      <UnsentContext.Provider value={texts}>{children}</UnsentContext.Provider>
+    </ChatPanelContext.Provider>
+  );
 }

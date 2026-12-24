@@ -100,7 +100,14 @@ export const record_activity = agentMutation({
     const now = Date.now();
     const chat = id === undefined ? await chatAtWork(ctx, now) : await findOwned(ctx, "chats", id);
     if (chat === null) return;
-    if (id !== undefined && (await unanswered(ctx, chat._id)).length === 0) return;
+    if (id !== undefined) {
+      const asked = await unanswered(ctx, chat._id);
+      if (asked.length === 0) return;
+      // It read them, so the call that seemed to fail reached it.
+      for (const { _id, status } of asked) {
+        if (status === "failed") await ctx.db.patch(_id, { status: "waiting", failure: undefined });
+      }
+    }
     const last = chat.activity;
     if (last?.kind === kind && last.author === ctx.author && now - last.at < ACTIVITY_REPEAT_MS) return;
     await ctx.db.patch(chat._id, { activity: { kind, author: ctx.author, at: now } });

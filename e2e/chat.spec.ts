@@ -8,8 +8,8 @@ import { expect, test } from "./fixtures";
 import { expectNoFaults } from "./layout";
 import { opacities, shifts, untilLoaded, watchLoading } from "./layout-shift";
 import { localStack, setVariables } from "./local-stack";
-import { ask, body, openNewNote, write } from "./notes";
-import { signIn } from "./sign-in";
+import { ask, body, openNewNote, untilWritable, write } from "./notes";
+import { logOut, signIn } from "./sign-in";
 
 async function issueChatToken(page: Page): Promise<string> {
   await page.goto("/settings");
@@ -139,6 +139,8 @@ test.describe("터치 기기", () => {
   test("대화는 어느 폭에서도 넘치지 않고, 키보드가 올라와도 쓰는 칸이 보인다", async ({ page, user }) => {
     await signIn(page, user);
     await allowChat(page);
+    await page.goto("/calendar");
+    await expectNoFaults(page, "대화 버튼");
     await page.goto("/chat");
     await expect(chat(page)).toBeVisible();
     await chatInput(page).fill("배포해 줘. 끝나면 알려 줘. ".repeat(30));
@@ -273,6 +275,46 @@ test("대화를 열고 닫아도 노트에 쓰던 글과 커서가 그대로다"
   await page.keyboard.press("ControlOrMeta+j");
   await page.keyboard.type("!");
   await expect(body(page)).toHaveText("앞가운데!뒤");
+
+  // A 대화 of this device is locked until the server answers, and takes the keyboard once it can.
+  await chatButton(page).click();
+  await chatInput(page).fill("");
+  await say(page, "배포해 줘");
+  await untilKept(page, "chats:get", "배포해 줘");
+  await chatButton(page).click();
+  await page.reload();
+  await untilWritable(page);
+  await body(page).click();
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(chatInput(page)).toBeFocused();
+});
+
+test("열어 둔 채 노트를 옮겨 쓰면, 대화는 커서를 가져가지 않고 닫을 때 그 노트로 돌려준다", async ({
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await chatButton(page).click();
+  await openNewNote(page);
+  await write(page, "쓰던 글");
+
+  // The new 대화 opens after the 사용자 has gone back to the 노트.
+  await chatInput(page).fill("배포해 줘");
+  network.holdAnswers();
+  await page.keyboard.press("Enter");
+  await body(page).click();
+  network.releaseAnswers();
+  await expect(chat(page).getByRole("listitem", { name: "나" })).toBeVisible();
+  await expect(chatInput(page)).toBeEnabled();
+  await page.keyboard.type("가운데");
+  await expect(body(page)).toHaveText("쓰던 글가운데");
+
+  await chatInput(page).click();
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.keyboard.type("!");
+  await expect(body(page)).toHaveText("쓰던 글가운데!");
 });
 
 test("대화는 어떻게 열어도 마지막 말이 보인다", async ({ page, user }) => {
@@ -349,6 +391,10 @@ test("전에 쓰던 대화의 주소는 그 대화를 옆에 연다", async ({ p
   await page.goto(`/chat/${id}`);
   await expect(page).toHaveURL(/\/notes\//);
   await expect(chat(page).getByRole("listitem", { name: "나" })).toContainText("배포해 줘");
+
+  // The next 사용자 on this device starts without it.
+  await logOut(page);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("chat")))).toEqual([]);
 });
 
 test("대화의 폭을 끌거나 키보드로 바꾸면 다음에도 그 폭이다", async ({ page, user }) => {
@@ -371,7 +417,8 @@ test("대화의 폭을 끌거나 키보드로 바꾸면 다음에도 그 폭이�
   await expect.poll(width).toBe(444);
 
   // The screen beside it keeps its room in a narrower window.
-  await page.setViewportSize({ width: 800, height: 700 });
-  await expect.poll(async () => (await page.getByRole("main").boundingBox())!.width).toBeGreaterThanOrEqual(300);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 761, height: 700 });
+  await expect.poll(async () => (await page.getByRole("main").boundingBox())!.width).toBeGreaterThanOrEqual(270);
+  const { x: left, width: wide } = (await chat(page).boundingBox())!;
+  expect(left + wide).toBeLessThanOrEqual(761);
 });

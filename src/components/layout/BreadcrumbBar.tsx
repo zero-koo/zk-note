@@ -143,7 +143,7 @@ export function MobileBreadcrumbBar({
       <button type="button" aria-label="검색 열기" onClick={onSearch} className={cn(ICON_BUTTON, "size-[36px]")}>
         <Icon name="search" size={20} />
       </button>
-      <ChatButton className="size-[36px]" />
+      <ChatButton className="size-[36px] pointer-coarse:mr-0" />
       <AccountMenu />
     </header>
   );

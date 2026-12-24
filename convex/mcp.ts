@@ -31,7 +31,7 @@ import {
   updateProjectArgs,
   updateTaskArgs,
 } from "./agentTools";
-import { ACTIVITY_OF } from "./chatStatus";
+import type { BotActivity } from "./chatStatus";
 import { READ_LIMIT, readChatArgs, replyChatArgs } from "./chatTools";
 import { CHAT_TEXT_MAX, LIST_LIMIT, SEARCH_LIMIT } from "./limits";
 import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines";
@@ -59,6 +59,8 @@ type Tool<Args extends PropertyValidators = PropertyValidators> = {
   describe?: { [K in keyof Args]?: string };
   /** Listed only to a token that has it. The function itself refuses the others. */
   scope?: TokenScope;
+  /** What calling it says the 봇 is doing (ADR-0028). Null for the one that says it itself. */
+  activity: BotActivity | null;
 } & (
   | { kind: "query"; ref: FunctionReference<"query", "internal"> }
   | { kind: "mutation"; ref: FunctionReference<"mutation", "internal"> }
@@ -89,6 +91,7 @@ const NEW_BLOCK = `${NEW_LINE} \`{ table: { header, rows } }\` is a table. ${NEW
 const TOOLS: Tool[] = [
   tool({
     name: "create_task",
+    activity: "writing_task",
     kind: "mutation",
     ref: internal.agentTools.create_task,
     args: createTaskArgs,
@@ -108,6 +111,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "find_tasks",
+    activity: "finding_tasks",
     kind: "query",
     ref: internal.agentTools.find_tasks,
     args: findTasksArgs,
@@ -126,6 +130,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "get_task",
+    activity: "reading_task",
     kind: "query",
     ref: internal.agentTools.get_task,
     args: getTaskArgs,
@@ -138,6 +143,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "update_task",
+    activity: "writing_task",
     kind: "mutation",
     ref: internal.agentTools.update_task,
     args: updateTaskArgs,
@@ -168,6 +174,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "delete_task",
+    activity: "writing_task",
     kind: "mutation",
     ref: internal.agentTools.delete_task,
     args: deleteTaskArgs,
@@ -177,6 +184,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "comment_task",
+    activity: "writing_task",
     kind: "mutation",
     ref: internal.agentTools.comment_task,
     args: commentTaskArgs,
@@ -185,6 +193,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "list_projects",
+    activity: "finding_tasks",
     kind: "query",
     ref: internal.agentTools.list_projects,
     args: listProjectsArgs,
@@ -197,6 +206,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "create_project",
+    activity: "writing_task",
     kind: "mutation",
     ref: internal.agentTools.create_project,
     args: createProjectArgs,
@@ -210,6 +220,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "update_project",
+    activity: "writing_task",
     kind: "mutation",
     ref: internal.agentTools.update_project,
     args: updateProjectArgs,
@@ -227,6 +238,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "read_chat",
+    activity: "thinking",
     kind: "query",
     ref: internal.chatTools.read_chat,
     args: readChatArgs,
@@ -240,6 +252,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "reply_chat",
+    activity: null,
     kind: "mutation",
     ref: internal.chatTools.reply_chat,
     args: replyChatArgs,
@@ -256,6 +269,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "find_notes",
+    activity: "finding_notes",
     kind: "query",
     ref: internal.noteTools.find_notes,
     args: findNotesArgs,
@@ -270,6 +284,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "read_note",
+    activity: "reading_note",
     kind: "query",
     ref: internal.noteTools.read_note,
     args: readNoteArgs,
@@ -290,6 +305,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "create_note",
+    activity: "writing_note",
     kind: "mutation",
     ref: internal.noteTools.create_note,
     args: createNoteArgs,
@@ -309,6 +325,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "append_note",
+    activity: "writing_note",
     kind: "mutation",
     ref: internal.noteTools.append_note,
     args: appendNoteArgs,
@@ -320,6 +337,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "edit_note",
+    activity: "writing_note",
     kind: "mutation",
     ref: internal.noteTools.edit_note,
     args: editNoteArgs,
@@ -339,6 +357,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "turn_note_lines_into_table",
+    activity: "writing_note",
     kind: "mutation",
     ref: internal.noteTools.turn_note_lines_into_table,
     args: turnNoteLinesIntoTableArgs,
@@ -358,6 +377,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "add_note_table_rows",
+    activity: "writing_note",
     kind: "mutation",
     ref: internal.noteTools.add_note_table_rows,
     args: addNoteTableRowsArgs,
@@ -377,6 +397,7 @@ const TOOLS: Tool[] = [
   }),
   tool({
     name: "undo_note_edit",
+    activity: "writing_note",
     kind: "mutation",
     ref: internal.noteTools.undo_note_edit,
     args: undoNoteEditArgs,
@@ -429,8 +450,8 @@ const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => 
     const problem = objectProblem(tool.args, args, "");
     if (problem !== null) return toolError(problem);
     const call = { ...(args as Params), tokenHash };
-    // Beside the call, which neither waits for it nor fails with it.
-    const recorded = scopes.includes("chat") ? recordActivity(ctx, tool.name, call) : undefined;
+    // Beside the call. Only the answer waits for both, and this failing fails nothing.
+    const recorded = scopes.includes("chat") ? recordActivity(ctx, tool, call) : undefined;
     try {
       const result = tool.kind === "query" ? await ctx.runQuery(tool.ref, call) : await ctx.runMutation(tool.ref, call);
       return {
@@ -447,14 +468,13 @@ const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => 
 };
 
 /** Shows the 소유자 who waits in a 대화 what the 봇 is doing (ADR-0028). */
-async function recordActivity(ctx: ActionCtx, tool: string, call: Params & { tokenHash: string }): Promise<void> {
-  const kind = ACTIVITY_OF[tool];
-  if (kind === undefined) return;
-  const chat = tool === "read_chat" ? (call.chat as string) : undefined;
+async function recordActivity(ctx: ActionCtx, { name, activity }: Tool, call: Params & { tokenHash: string }): Promise<void> {
+  if (activity === null) return;
+  const chat = name === "read_chat" ? (call.chat as string) : undefined;
   try {
-    await ctx.runMutation(internal.chatTools.record_activity, { kind, chat, tokenHash: call.tokenHash });
+    await ctx.runMutation(internal.chatTools.record_activity, { kind: activity, chat, tokenHash: call.tokenHash });
   } catch (error) {
-    console.error(`MCP ${tool}: what the bot is doing was not recorded`, error);
+    console.error(`MCP ${name}: what the bot is doing was not recorded`, error);
   }
 }
 

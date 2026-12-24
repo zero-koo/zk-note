@@ -38,7 +38,7 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
           <Icon name="chevronLeft" />
         </button>
         <h2 className="min-w-0 flex-1 truncate font-semibold">{page?.chat.title}</h2>
-        {page && <DeleteChat chat={page.chat} className={ICON_BUTTON} onDeleted={() => goTo(null)} />}
+        {page && <DeleteChat chat={page.chat} className={ICON_BUTTON} />}
       </ChatHeader>
       <div
         ref={scroller}
@@ -155,16 +155,13 @@ function CallState({
   const isSilent = useHasPassed(heardAt + BOT_SILENT_MS) && !isOld;
   if (asked === undefined || asked.status === "done") return null;
 
-  const state = isOffline
-    ? "연결되면 답이 왔는지 확인합니다."
-    : isSilent
-      ? "3분 넘게 소식이 없습니다. 맥이 꺼져 있을 수 있습니다."
-      : // A sign of it from before the latest call is what a run that stopped left behind.
-        activity !== undefined && activity.at > Math.max(calledAt, wroteAt)
-        ? ACTIVITY_TEXT[activity.kind]
-        : draft !== undefined && wroteAt >= calledAt
-          ? "쓰는 중…"
-          : "답을 기다리는 중…";
+  const state = () => {
+    if (isOffline) return "연결되면 답이 왔는지 확인합니다.";
+    if (isSilent) return "3분 넘게 소식이 없습니다. 맥이 꺼져 있을 수 있습니다.";
+    // A sign of it from before the latest call is what a run that stopped left behind.
+    if (activity !== undefined && activity.at > Math.max(calledAt, wroteAt)) return ACTIVITY_TEXT[activity.kind];
+    return draft !== undefined && wroteAt >= calledAt ? "쓰는 중…" : "답을 기다리는 중…";
+  };
   return (
     <div role="status" className="mt-[20px] flex flex-wrap items-center gap-x-[12px] gap-y-[8px] text-[13px]">
       {asked.status === "failed" ? (
@@ -172,7 +169,7 @@ function CallState({
       ) : (
         <span className="flex items-center gap-[8px] text-muted">
           {!isOffline && !isSilent && <Spinner size={14} />}
-          {state}
+          {state()}
         </span>
       )}
       {(asked.status === "failed" || (isSilent && !isOffline)) && (

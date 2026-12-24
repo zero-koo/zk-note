@@ -111,7 +111,7 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
         <div className="flex min-h-0 flex-1">
           <div
             data-scroll-restoration-id={SCREEN_SCROLL_ID}
-            className={`flex-1 overflow-auto ${chatShown ? "min-w-[300px]" : "min-w-0"}`}
+            className={`flex-1 overflow-auto ${chatShown ? "min-w-[270px]" : "min-w-0"}`}
           >
             <RightPanelShownContext value={panelShown}>
               <SaveStateSlotContext value={saveStateSlot}>{children}</SaveStateSlotContext>

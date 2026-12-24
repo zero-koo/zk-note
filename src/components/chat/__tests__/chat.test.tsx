@@ -5,7 +5,9 @@ import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { mutationOf } from "~/test-mutation";
 import { ChatAside, ChatButton } from "../ChatPanel";
-import { CHAT_AT_KEY, CHAT_OPEN_KEY, ChatPanelProvider, useChatPanel } from "../chat-panel";
+import { CHAT_AT_KEY, CHAT_OPEN_KEY } from "~/lib/chat-place";
+import { isSafeToReload } from "~/lib/reload";
+import { ChatPanelProvider, useChatPanel } from "../chat-panel";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -118,6 +120,21 @@ describe("the 대화 button", () => {
     expect(input().value).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "배포해 줘" }));
     expect(input().value).toBe("쓰던 말");
+  });
+
+  it("holds a reload for what is written though the panel is closed, but not for a 대화 that is deleted", async () => {
+    setPage(mine("하나", "done"));
+    showList(chat);
+    expect(await isSafeToReload()).toBe(true);
+    fireEvent.change(input(), { target: { value: "쓰던 말" } });
+    fireEvent.click(button());
+    expect(await isSafeToReload()).toBe(false);
+
+    fireEvent.click(button());
+    fireEvent.click(screen.getByLabelText("배포해 줘 대화 지우기"));
+    fireEvent.click(await screen.findByRole("button", { name: "지우기" }));
+    await screen.findByRole("list", { name: "지난 대화" });
+    expect(await isSafeToReload()).toBe(true);
   });
 
   it("marks an answer that came while closed, and opens at it", () => {

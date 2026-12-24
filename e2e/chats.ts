@@ -19,7 +19,7 @@ export const toChats = (page: Page) => chat(page).getByRole("button", { name: "�
 /** Opens the 대화 of that name from the list. */
 export const openChat = (page: Page, title: string) =>
   chat(page).getByRole("list", { name: "지난 대화" }).getByRole("button", { name: title, exact: true }).click();
-/** The 대화 on screen, by what the page asked the backend for. */
+/** The 대화 the panel is at. */
 export const chatId = async (page: Page) => (await page.evaluate(() => localStorage.getItem("zk-note.chat.at")))!;
 export const chatInput = (page: Page) => page.getByLabel("봇에게 할 말");
 

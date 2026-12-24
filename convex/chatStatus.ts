@@ -29,25 +29,3 @@ export const botActivityValidator = v.union(
   v.literal("writing_task"),
 );
 export type BotActivity = Infer<typeof botActivityValidator>;
-
-/** What calling each MCP tool says the 봇 is doing. `reply_chat` says it itself. */
-export const ACTIVITY_OF: Partial<Record<string, BotActivity>> = {
-  read_chat: "thinking",
-  find_notes: "finding_notes",
-  read_note: "reading_note",
-  create_note: "writing_note",
-  append_note: "writing_note",
-  edit_note: "writing_note",
-  turn_note_lines_into_table: "writing_note",
-  add_note_table_rows: "writing_note",
-  undo_note_edit: "writing_note",
-  find_tasks: "finding_tasks",
-  list_projects: "finding_tasks",
-  get_task: "reading_task",
-  create_task: "writing_task",
-  update_task: "writing_task",
-  delete_task: "writing_task",
-  comment_task: "writing_task",
-  create_project: "writing_task",
-  update_project: "writing_task",
-};

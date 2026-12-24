@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { decodeSecret, sign } from "./botWebhook";
-import { ACTIVITY_OF } from "./chatStatus";
 import { identityOf, twoOwners } from "./fixtures.test";
 import { hashToken, newToken, type TokenScope } from "./tokenHash";
 
@@ -350,12 +349,6 @@ describe("what the 봇 is doing", () => {
     expect(chats.map(({ activity }) => activity)).toEqual([undefined]);
   });
 
-  it("is known for every tool but the one that answers", async () => {
-    const { rpc } = await chatting(["chat", "notes"]);
-    const names = (await rpc("tools/list")).tools.map((tool: { name: string }) => tool.name);
-    expect(names.filter((name: string) => ACTIVITY_OF[name] === undefined)).toEqual(["reply_chat"]);
-  });
-
   it("proves a call that seemed to fail reached it", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { calls, messages, chatId, read } = await reading();
@@ -364,6 +357,16 @@ describe("what the 봇 is doing", () => {
       throw new Error("timed out");
     });
     await calls();
+    expect((await messages(chatId)).map(({ status }) => status)).toEqual(["waiting"]);
+  });
+
+  it("takes back a failure that was written before the bot read the chat", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { calls, messages, chatId, read } = await reading();
+    webhook.mockRejectedValue(new Error("timed out"));
+    await calls();
+    expect((await messages(chatId)).map(({ status }) => status)).toEqual(["failed"]);
+    await read();
     expect((await messages(chatId)).map(({ status }) => status)).toEqual(["waiting"]);
   });
 });

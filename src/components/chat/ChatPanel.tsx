@@ -3,7 +3,15 @@
  * room, in the right panel's place, and over it in a sheet where there is not.
  */
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactElement, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { cn } from "cn";
 import { useConnection } from "~/lib/connection";
 import { Icon } from "../layout/icons";
@@ -32,15 +40,12 @@ export function ChatButton({ className }: { className?: string }): ReactElement 
       // A press leaves the keyboard where it is, for closing to give it back there.
       onMouseDown={(e) => e.preventDefault()}
       onClick={toggle}
-      className={cn(ICON_BUTTON, isOpen && "bg-selected text-foreground", className)}
+      className={cn(ICON_BUTTON, "pointer-coarse:mr-[4px]", isOpen && "bg-selected text-foreground", className)}
     >
       <span className="relative">
         <Icon name="messageCircle" size={className === undefined ? 16 : 20} />
         {hasUnread && (
-          <span
-            data-testid="chat-unread"
-            className="absolute -top-[4px] -right-[4px] size-[10px] rounded-full border-2 border-canvas bg-accent"
-          />
+          <span className="absolute -top-[4px] -right-[4px] size-[10px] rounded-full border-2 border-canvas bg-accent" />
         )}
       </span>
     </button>
@@ -58,6 +63,11 @@ export function ChatAside(): ReactElement {
   const aside = useRef<HTMLElement>(null);
   /** How far from the window's left the pointer would be at no width. */
   const grabbedFrom = useRef(0);
+  const { isFocusAsked } = useChatPanel();
+  // Away from the 노트 at once: what is typed before the field is ready would go into it.
+  useLayoutEffect(() => {
+    if (isFocusAsked()) aside.current!.focus({ preventScroll: true });
+  }, [isFocusAsked]);
   const keep = (next: number) => {
     setWidth(withinWidth(next));
     writeStored(WIDTH_KEY, String(withinWidth(next)));
@@ -78,8 +88,9 @@ export function ChatAside(): ReactElement {
       ref={aside}
       aria-label="대화"
       data-chat-panel=""
+      tabIndex={-1}
       // Shrinks for the screen beside it to keep its least width, whatever was chosen in a wider window.
-      className="relative flex min-w-[240px] shrink flex-col border-l bg-canvas"
+      className="relative flex min-w-[240px] shrink flex-col border-l bg-canvas outline-hidden"
       style={{ width }}
     >
       <div
@@ -105,16 +116,15 @@ export function ChatAside(): ReactElement {
 }
 
 export function ChatSheet(): ReactElement {
-  const { isOpen, open, close, giveFocusBack } = useChatPanel();
+  const { isOpen, close, giveFocusBack } = useChatPanel();
   const popup = useRef<HTMLDivElement>(null);
   return (
     <Drawer
       open={isOpen}
-      onOpenChange={(next, { event }) => {
+      onOpenChange={(_, { event }) => {
         // The button closes it by itself.
         const isOnButton = event.target instanceof Element && event.target.closest("[data-chat-button]") !== null;
-        if (next) open();
-        else if (!isOnButton) close();
+        if (!isOnButton) close();
       }}
     >
       <DrawerContent

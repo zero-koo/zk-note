@@ -6,23 +6,26 @@ import { useConnection } from "~/lib/connection";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING } from "../layout/ui";
 import { useMediaQuery } from "../layout/use-media-query";
-import { useChatPanel } from "./chat-panel";
+import { useChatPanel, useUnsentTexts } from "./chat-panel";
 import { useChatLock } from "./use-chat-lock";
 
 /** @param chatId  Absent to open a new 대화. */
 export function Composer({ chatId }: { chatId?: Id<"chats"> }): ReactElement {
-  const { unsentTo, write, send, takesFocus } = useChatPanel();
+  const { takesFocus } = useChatPanel();
+  const { unsentTo, write, send } = useUnsentTexts();
   const { text, state } = unsentTo(chatId);
   const lock = useChatLock();
+  const isLocked = lock.disabled === true;
   const { isOffline } = useConnection();
   // A touch keyboard has no Shift+Enter, so there Enter breaks the line.
   const enterSends = !useMediaQuery("(pointer: coarse)");
   const isSending = state === "sending";
-  const isBlocked = text.trim() === "" || isSending || lock.disabled === true;
+  const isBlocked = text.trim() === "" || isSending || isLocked;
   const field = useRef<HTMLTextAreaElement>(null);
+  // A 대화 from this device is locked until the server answers, and a locked field takes no focus.
   useEffect(() => {
-    if (takesFocus()) field.current?.focus();
-  }, [takesFocus]);
+    if (!isLocked && takesFocus()) field.current?.focus();
+  }, [takesFocus, isLocked]);
 
   const submit = () => {
     if (!isBlocked) void send(chatId);
