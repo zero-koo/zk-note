@@ -30,7 +30,7 @@ export async function say(page: Page, text: string): Promise<void> {
 }
 
 /** The access token names the 사용자 as `<userId>|<sessionId>`. */
-async function userIdOf(page: Page): Promise<string> {
+export async function userIdOf(page: Page): Promise<string> {
   const token = await page.evaluate(() => {
     const key = Object.keys(localStorage).find((name) => name.startsWith("__convexAuthJWT_"));
     return localStorage.getItem(key!)!;

@@ -2,7 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { FakeBot } from "./bot";
-import { allowChat, chat, chatButton, chatId, chatInput, openChat, say, toChats } from "./chats";
+import { allowChat, chat, chatButton, chatId, chatInput, openChat, say, toChats, userIdOf } from "./chats";
 import { forgetKept, kept, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { expectNoFaults } from "./layout";
@@ -397,6 +397,22 @@ test("전에 쓰던 대화의 주소는 그 대화를 옆에 연다", async ({ p
   // The next 사용자 on this device starts without it.
   await logOut(page);
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("chat")))).toEqual([]);
+});
+
+test("막 허용된 사용자가 대화의 주소로 열면, 기기에 남은 옛 답 대신 서버의 답을 기다려 연다", async ({
+  page,
+  user,
+  network,
+}) => {
+  await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: "" });
+  await signIn(page, user);
+  await untilKept(page, "chats:isAllowed", "false");
+  await network.cutBackend();
+  await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: await userIdOf(page) });
+  await page.goto("/chat");
+  await expect(page.getByRole("link", { name: "태스크", exact: true })).toBeVisible();
+  await network.restoreBackend();
+  await expect(chatInput(page)).toBeVisible();
 });
 
 test("대화의 폭을 끌거나 키보드로 바꾸면 다음에도 그 폭이다", async ({ page, user }) => {
