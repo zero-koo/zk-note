@@ -53,12 +53,14 @@ test("고른 글을 복사하면 노트 링크, 태스크, 체크박스, 첨부�
   await expect(body(page).locator("[data-attachment-id]")).toHaveCount(2);
 });
 
-const copyBlock = async (page: Page, block: Locator) => {
+const choose = async (page: Page, block: Locator, item: string) => {
   await block.hover();
   await page.getByRole("button", { name: "블록 메뉴" }).click();
-  await page.getByRole("menuitem", { name: "복사" }).click();
+  await page.getByRole("menuitem", { name: item }).click();
   await expect(page.getByRole("menu")).toHaveCount(0);
 };
+const copyBlock = (page: Page, block: Locator) => choose(page, block, "복사");
+const pasteBelow = (page: Page, block: Locator) => choose(page, block, "아래에 붙여넣기");
 
 test("블록 메뉴로 복사해도 그 블록의 이름이 남는다", async ({ page }) => {
   // Text picked elsewhere is not what is copied.
@@ -84,14 +86,12 @@ test("글이 없는 블록을 블록 메뉴로 복사하면 골라 둔 글이 �
   await expect.poll(() => copiedText(page)).not.toBe("전에 복사한 글");
   expect(await copiedText(page)).toBe("");
 
-  await body(page).getByText("끝", { exact: true }).hover();
-  await page.getByRole("button", { name: "블록 메뉴" }).click();
-  await page.getByRole("menuitem", { name: "아래에 붙여넣기" }).click();
+  await pasteBelow(page, body(page).getByText("끝", { exact: true }));
   await expect(body(page).locator("hr")).toHaveCount(2);
   await expect(body(page).getByText("골라 둔 글")).toHaveCount(1);
 });
 
-test("아직 불러오지 못한 첨부를 블록 메뉴로 복사해도 골라 둔 글이 복사되지 않는다", async ({ network, page }) => {
+test("아직 불러오지 못한 첨부를 블록 메뉴로 복사해도 골라 둔 글이 아니라 그 첨부가 복사된다", async ({ network, page }) => {
   const file = await store(page, { name: "계약서.txt", type: "text/plain", body: Buffer.from("계약") });
   network.holdAnswersOnceAsked("attachments:get");
   await saveElsewhere(page, noteId(page), {
@@ -106,5 +106,8 @@ test("아직 불러오지 못한 첨부를 블록 메뉴로 복사해도 골라 
   expect(network.isHoldingAnswers).toBe(true);
   await expect(body(page).getByText("계약서.txt")).toHaveCount(0);
   expect(await copiedText(page)).toBe("");
+
+  await pasteBelow(page, body(page).getByText("끝", { exact: true }));
   network.releaseAnswers();
+  await expect(body(page).getByText("계약서.txt")).toHaveCount(2);
 });
