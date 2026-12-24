@@ -14,6 +14,14 @@
 /** Newest-N cap for 노트 · 태스크 · 폴더 lists. */
 export const LIST_LIMIT = 200;
 
+/**
+ * How many open 태스크 `tasks.list` answers. A 태스크 missing from it reads as
+ * closed or gone, so it is far past real use, and the 태스크 screen says when
+ * it is reached. `LIST_LIMIT` caps each closed status beside it. Together
+ * they stay under what one query may read (16 MiB) at 10 KB a 태스크.
+ */
+export const OPEN_TASK_LIMIT = 1000;
+
 /** Search returns fewer: past this, relevance beats completeness. */
 export const SEARCH_LIMIT = 50;
 
