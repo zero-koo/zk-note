@@ -573,7 +573,11 @@ function RenameInput({
       onFocus={(e) => e.currentTarget.select()}
       onKeyDown={(e) => {
         if (e.key === "Enter") settle(() => onDone(value));
-        if (e.key === "Escape") settle(onCancel);
+        if (e.key === "Escape") {
+          // The drawer the list is in on a narrow screen would close too.
+          e.stopPropagation();
+          settle(onCancel);
+        }
       }}
       onBlur={() => settle(() => onDone(value))}
       className="h-[24px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-surface px-[6px] outline-none focus:border-accent"
