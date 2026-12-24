@@ -1,7 +1,7 @@
 /**
  * A field that is itself the text it changes, such as a title: saved when it loses
- * focus, on Enter, or when the page may go (`leaving.ts`), and put back on Escape
- * or when left empty.
+ * focus, on Enter, when the page may go (`leaving.ts`) or as it goes from the
+ * screen, and put back on Escape or when left empty.
  */
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 import { onWriteTyped } from "~/lib/leaving";
@@ -57,6 +57,8 @@ export function useTextInPlace<F extends Field>({
 
   const write = useEffectEvent(() => save(typed()));
   useEffect(() => (isKept ? onWriteTyped(() => write()) : undefined), [isKept]);
+  // React tells of no blur as it removes a field. Its text can still be read in a layout effect.
+  useLayoutEffect(() => () => write(), []);
 
   return {
     ref,

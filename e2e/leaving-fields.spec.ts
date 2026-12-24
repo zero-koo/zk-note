@@ -247,3 +247,14 @@ test("이름을 바꾸던 노트를 다른 곳에서 휴지통에 넣어도 친 
   const trashed = async () => (await ask(page, "query", "notes:trashed", {})) as { title: string }[];
   await expect.poll(async () => (await trashed()).map(({ title }) => title)).toEqual(["여행 계획"]);
 });
+
+test("이름을 고치던 폴더를 다른 곳에서 지우면 저장하지 못했다고 말한다", async ({ page }) => {
+  await allSent(page);
+  const id = await ask(page, "mutation", "folders:create", { name: "업무" });
+  await tree(page).getByRole("listitem").filter({ hasText: "업무" }).hover();
+  await page.getByRole("button", { name: "업무 이름 변경" }).click();
+  await typeAtEnd(newName(page), " 기록");
+  await ask(page, "mutation", "folders:remove", { folderId: id });
+  await expect(newName(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveText("작업을 완료하지 못했습니다.");
+});
