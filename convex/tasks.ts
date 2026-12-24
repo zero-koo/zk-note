@@ -109,12 +109,7 @@ async function listed(
  */
 async function openAndRecentlyClosed(ctx: Reader): Promise<Doc<"tasks">[]> {
   const ownerId = ctx.owner._id;
-  const open = await takeOpen(OPEN_TASK_LIMIT, (status) =>
-    ctx.db
-      .query("tasks")
-      .withIndex("by_status", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status))
-      .order("desc"),
-  );
+  const open = await openTasks(ctx);
   const closed = await Promise.all(
     CLOSED_STATUSES.map((status) =>
       ctx.db
@@ -125,6 +120,16 @@ async function openAndRecentlyClosed(ctx: Reader): Promise<Doc<"tasks">[]> {
     ),
   );
   return [...open, ...closed.flat()].sort((a, b) => b._creationTime - a._creationTime);
+}
+
+/** The 소유자's open 태스크, `OPEN_TASK_LIMIT` at most. Every count of them reads this, so the counts agree. */
+export async function openTasks(ctx: Reader): Promise<Doc<"tasks">[]> {
+  return await takeOpen(OPEN_TASK_LIMIT, (status) =>
+    ctx.db
+      .query("tasks")
+      .withIndex("by_status", (q) => q.eq("userId", ctx.owner._id).eq("deletedAt", undefined).eq("status", status))
+      .order("desc"),
+  );
 }
 
 /** Up to `limit` open 태스크 from what `read` finds of each status, those furthest along first and 초안 last. */
