@@ -3,9 +3,9 @@
  *
  * The app opens on what this device kept, before the server has accepted the
  * session. Until then it subscribes to nothing (ADR-0002) and takes no edit
- * but those of a 노트's text and title, which the outbox holds.
- * Once accepted, a lost connection takes edits as before: Convex and the
- * drafts hold them until it is back.
+ * but those the outbox holds: a 노트's text and title, and a 태스크's values.
+ * Once accepted, a lost connection takes the others too: Convex holds them
+ * until it is back.
  *
  * The default is a connected session, for components mounted without the gate.
  */
@@ -102,4 +102,15 @@ export function useEditLock(isOld = false): EditLockProps {
   const { isOffline } = useConnection();
   if (!useIsEditLocked(isOld)) return {};
   return { disabled: true, title: LOCKED_HINT, "data-locked": isOffline ? "offline" : "waiting" };
+}
+
+/**
+ * `useEditLock` for a 태스크's 제목, 상태, 기한, 상세 and 완료 조건. The outbox holds
+ * their edits, so they are locked only while the server may be about to say
+ * what the 태스크 is now: an edit of an old value would be asked about for nothing.
+ */
+export function useTaskEditLock(isOld = false): EditLockProps {
+  const { isOffline } = useConnection();
+  const lock = useEditLock(isOld);
+  return isOffline ? {} : lock;
 }

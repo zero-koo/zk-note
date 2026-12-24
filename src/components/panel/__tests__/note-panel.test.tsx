@@ -9,7 +9,8 @@ import { render, screen, cleanup, fireEvent, within, act } from "@testing-librar
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { draftsWrapper } from "../../drafts/testing";
+import { draftsWrapper, testDrafts } from "../../drafts/testing";
+import type { Drafts } from "~/lib/drafts/drafts";
 import { NotePanel } from "../NotePanel";
 import { mutationOf } from "~/test-mutation";
 
@@ -29,7 +30,8 @@ let answer: unknown;
 let backlinks: unknown;
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {};
 
-beforeEach(() => {
+beforeEach(async () => {
+  drafts = await testDrafts();
   answer = [
     { _id: "t-review", title: "PR 리뷰 반영", status: "in_progress" },
     { _id: "t-done", title: "회의록 정리", status: "done" },
@@ -53,14 +55,18 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  drafts.outbox.close();
   cleanup();
   vi.clearAllMocks();
   for (const name of Object.keys(mutations)) delete mutations[name];
   document.body.innerHTML = "";
 });
 
+let drafts: Drafts;
 const panel = () =>
-  render(<NotePanel noteId={"n-plan" as Id<"notes">} />, { wrapper: draftsWrapper() });
+  render(<NotePanel noteId={"n-plan" as Id<"notes">} />, { wrapper: draftsWrapper(drafts) });
+/** The status each 태스크 was given. */
+const changes = () => drafts.outbox.taskChanges().map(({ taskId, change }) => [taskId, change.kind === "status" && change.to]);
 
 const section = (name: string) => screen.getByRole("region", { name });
 
@@ -85,7 +91,7 @@ describe("NotePanel", () => {
 
     fireEvent.click(screen.getByRole("checkbox", { name: "서명 키 교체" }));
 
-    expect(mutations["tasks:updateStatus"]).toHaveBeenCalledWith({ taskId: "t-key", status: "done" });
+    expect(changes()).toEqual([["t-key", "done"]]);
   });
 
   it("sets a 태스크's status from its row's menu (issue #69)", async () => {
@@ -96,7 +102,7 @@ describe("NotePanel", () => {
     expect(items.map((item) => item.textContent)).toEqual(["초안", "할 일", "진행 중", "리뷰 중", "완료", "안 하기로 함"]);
     fireEvent.click(items[2]);
 
-    expect(mutations["tasks:updateStatus"]).toHaveBeenCalledWith({ taskId: "t-key", status: "in_progress" });
+    expect(changes()).toEqual([["t-key", "in_progress"]]);
   });
 
   it("opens the same menu on a right click on the row", async () => {
@@ -105,7 +111,7 @@ describe("NotePanel", () => {
     fireEvent.contextMenu(screen.getByText("PR 리뷰 반영"));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "할 일" }));
 
-    expect(mutations["tasks:updateStatus"]).toHaveBeenCalledWith({ taskId: "t-review", status: "todo" });
+    expect(changes()).toEqual([["t-review", "todo"]]);
   });
 
   it("says so when the 노트 has no 태스크", () => {

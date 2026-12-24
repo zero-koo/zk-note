@@ -8,7 +8,8 @@ import { useEffect, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
 import { setCheckboxStatus, type StatusMenuTarget } from "~/lib/editor/task-status";
 import { DropdownMenu, DropdownMenuContent } from "../ui/dropdown-menu";
-import { StatusRadioItems, useSetTaskStatus } from "../tasks/StatusMenu";
+import { useTaskEdits } from "../drafts/use-task-edits";
+import { StatusRadioItems } from "../tasks/StatusMenu";
 
 const SHORTCUT =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
@@ -16,17 +17,17 @@ const SHORTCUT =
     : "Ctrl+Shift+Enter";
 
 export function CheckboxStatusMenu({ editor }: { editor: Editor | null }): ReactElement | null {
-  const setTaskStatus = useSetTaskStatus();
+  const { setStatus } = useTaskEdits();
   // `refocus`: the editor had focus when the menu opened, so it gets it back.
   const [target, setTarget] = useState<(StatusMenuTarget & { refocus: boolean }) | null>(null);
 
   useEffect(() => {
     if (!editor) return;
-    editor.storage.taskStatus.onStatus = setTaskStatus;
+    editor.storage.taskStatus.onStatus = setStatus;
     editor.storage.taskStatus.onMenu = (next) => {
       if (editor.isEditable) setTarget({ ...next, refocus: editor.isFocused });
     };
-  }, [editor, setTaskStatus]);
+  }, [editor, setStatus]);
 
   if (!editor || !target) return null;
   return (

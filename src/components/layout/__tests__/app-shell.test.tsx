@@ -13,8 +13,8 @@ import React from "react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { AppShell, PANEL_KEY, SIDEBAR_KEY } from "../AppShell";
-import { draftsWrapper, testDrafts } from "../../drafts/testing";
-import { memoryDraftStorage } from "~/lib/drafts/book";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
+import { memoryDraftStorage } from "~/lib/drafts/storage";
 import type { Drafts as UnsentEdits } from "~/lib/drafts/drafts";
 import { mutationOf } from "~/test-mutation";
 import { PlatformProvider, getPlatform } from "~/lib/platform";
@@ -330,11 +330,11 @@ describe("AppShell", () => {
       fireEvent.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
     };
     const dialog = () => screen.findByRole("alertdialog", { name: "아직 서버에 저장하지 못한 편집이 있습니다" });
-    const edit = () => drafts.notes.changeBody("n1" as Id<"notes">, "회의", "쓰던 글", { version: 1, saveKey: "k1" });
+    const edit = () => drafts.outbox.changeBody("n1" as Id<"notes">, "회의", "쓰던 글", { version: 1, saveKey: "k1" });
     /** As the app has it on opening again. */
     const kept = async () => {
-      drafts.notes.close();
-      return (await testDrafts(storage)).notes.body("n1" as Id<"notes">)?.doc;
+      drafts.outbox.close();
+      return (await testDrafts(storage)).outbox.body("n1" as Id<"notes">)?.doc;
     };
 
     it("asks offline, and stays signed in with the edit when cancelled, the choice Enter takes", async () => {
@@ -405,11 +405,7 @@ describe("AppShell", () => {
       await logOut();
       expect(signOut).not.toHaveBeenCalled();
 
-      drafts.notes.connect({
-        body: async () => ({ status: "saved", version: 2 }),
-        title: async () => ({ status: "renamed" }),
-        onCopied: () => {},
-      });
+      drafts.outbox.connect(takingAll());
       await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });

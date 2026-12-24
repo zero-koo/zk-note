@@ -9,6 +9,7 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { DayDetail } from "~/components/calendar/DayDetail";
+import { ToCheckNotice, ToCheckRow } from "~/components/drafts/ToCheck";
 import { NotePanel } from "~/components/panel/NotePanel";
 import { AccountRow } from "~/components/sidebar/AccountRow";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
@@ -102,6 +103,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
             saveStateRef={setSaveStateSlot}
           />
         )}
+        {(mobile || !sidebarOpen) && <ToCheckNotice />}
         <div className="flex min-h-0 flex-1">
           <div data-scroll-restoration-id={SCREEN_SCROLL_ID} className="min-w-0 flex-1 overflow-auto">
             <RightPanelShownContext value={panelShown}>
@@ -158,6 +160,7 @@ function SidebarContents({ action }: { action?: ReactNode }): ReactElement {
       <div className="min-h-0 flex-1">
         <Sidebar />
       </div>
+      <ToCheckRow />
       <AccountRow />
     </>
   );

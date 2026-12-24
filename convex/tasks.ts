@@ -27,6 +27,7 @@ import {
   ownerQuery,
   type Actor,
   type Owner,
+  type OwnerMutationCtx,
   type Reader,
 } from "./owner";
 import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT, TRASH_RETENTION_MS } from "./limits";
@@ -394,25 +395,30 @@ export async function updateTask(
  */
 export const saveDetail = ownerMutation({
   args: { taskId: v.id("tasks"), baseVersion: v.number(), detail: v.string(), saveKey: v.string() },
-  handler: async (
-    ctx,
-    { taskId, baseVersion, detail, saveKey },
-  ): Promise<{ status: "saved" } | { status: "conflict"; copyId: Id<"notes"> }> => {
-    const task = await getOwned(ctx, "tasks", taskId);
-    if (baseVersion === (task.detailVersion ?? 0) || saveKey === task.detailSaveKey) {
-      await updateTask(ctx, task, { detail }, saveKey);
-      return { status: "saved" };
-    }
-    if (detail === (task.detail ?? "")) return { status: "saved" };
-    const copyId = await saveConflictCopy(ctx, {
-      title: `${task.title} 상세`,
-      tags: task.tags,
-      doc: JSON.stringify(parseDetail(detail)),
-      saveKey,
-    });
-    return { status: "conflict", copyId };
-  },
+  handler: async (ctx, { taskId, ...save }) => await saveDetailOver(ctx, await getOwned(ctx, "tasks", taskId), save),
 });
+
+/** `saveDetail` on a 태스크 already read. */
+export async function saveDetailOver(
+  ctx: OwnerMutationCtx,
+  task: Doc<"tasks">,
+  { baseVersion, detail, saveKey }: { baseVersion: number; detail: string; saveKey: string },
+): Promise<{ status: "saved" } | { status: "conflict"; copyId: Id<"notes"> }> {
+  if (baseVersion === (task.detailVersion ?? 0) || saveKey === task.detailSaveKey) {
+    await updateTask(ctx, task, { detail }, saveKey);
+    return { status: "saved" };
+  }
+  if (detail === (task.detail ?? "")) return { status: "saved" };
+  return { status: "conflict", copyId: await saveConflictCopy(ctx, detailCopy(task, { detail, saveKey })) };
+}
+
+/** The 충돌 사본 a detail refused by `task` goes into. */
+export function detailCopy(
+  { title, tags }: { title: string; tags: string[] },
+  { detail, saveKey }: { detail: string; saveKey: string },
+) {
+  return { title: `${title} 상세`, tags, doc: JSON.stringify(parseDetail(detail)), saveKey };
+}
 
 export const setProject = ownerMutation({
   args: { taskId: v.id("tasks"), projectId: v.union(v.id("projects"), v.null()) },

@@ -1,6 +1,6 @@
 /** What the sections of the 태스크 page share (DESIGN.md 「태스크 화면」). */
 import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
-import { useEditLock } from "~/lib/connection";
+import { useTaskEditLock } from "~/lib/connection";
 
 export function Section({ title, count, children }: { title: string; count?: ReactNode; children: ReactNode }): ReactElement {
   return (
@@ -24,7 +24,7 @@ export function ProgressBar({ label, done, total }: { label: string; done: numbe
 }
 
 /**
- * A line of text edited in place, as tall as it wraps to: saved when it loses
+ * A line of a 태스크's text edited in place, as tall as it wraps to: saved when it loses
  * focus or on Enter, put back on Escape or when left empty.
  */
 export function GrowingText({
@@ -39,7 +39,7 @@ export function GrowingText({
   onSave: (text: string) => void;
   className: string;
 }): ReactElement {
-  const lock = useEditLock();
+  const lock = useTaskEditLock();
   const ref = useRef<HTMLTextAreaElement>(null);
   const fit = () => {
     const el = ref.current;

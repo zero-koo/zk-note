@@ -10,15 +10,17 @@ import { detailCodec } from "../task-detail";
 import { noteExtensions } from "../extensions";
 import { openEditor } from "./editor";
 import * as h from "./html";
+import type { Status } from "../../../../convex/taskStatus";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
-type Answer = { title: string; done: boolean; detail?: string | null; deleted?: boolean } | null;
+type Answer = { title: string; done: boolean; status?: Status; detail?: string | null; deleted?: boolean } | null;
 const known = (entries: Record<string, Answer>) =>
   new Map<string, KnownTask>(
-    Object.entries(entries).map(([id, t]) => [
-      id,
-      t && { id: id as Id<"tasks">, detail: "", deleted: false, ...t },
-    ]),
+    Object.entries(entries).map(([id, answer]) => {
+      if (answer === null) return [id, null];
+      const { done, ...task } = answer;
+      return [id, { id: id as Id<"tasks">, status: done ? "done" : "todo", detail: "", deleted: false, ...task }];
+    }),
   );
 const load = (html: string) => openEditor({ extensions: noteExtensions(), content: html });
 /** A 노트 of one checkbox for the 태스크 `id`, and the blocks under it. */
@@ -53,7 +55,7 @@ const kinds = (steps: { kind: string }[]) => steps.map((s) => s.kind);
 
 /** This 노트 last saw and showed 장보기, not done. */
 const settled = (title = "장보기", done = false, detail = ""): Record<string, Agreed> => ({
-  a: { server: { title, done, detail }, doc: { title, done, detail } },
+  a: { server: { title, done, detail }, doc: { title, done, detail }, status: done ? "done" : "todo" },
 });
 const task = (title: string, done = false, detail: string | null = "") => ({ a: { title, done, detail } });
 /** Two checkboxes for the 태스크 a, each as [title, done]. */
@@ -85,7 +87,7 @@ describe("planTaskSync", () => {
   it("sends an edit made here and shows it in every copy", () => {
     const { steps } = plan(two(["장보기", false], ["장보기 목록", false]), task("장보기"), settled());
     expect(steps).toEqual([
-      { kind: "rename", taskId: "a", title: "장보기 목록" },
+      { kind: "rename", taskId: "a", from: "장보기", title: "장보기 목록" },
       { kind: "retitle", pos: expect.any(Number), title: "장보기 목록" },
     ]);
   });
@@ -97,7 +99,7 @@ describe("planTaskSync", () => {
 
   it("keeps the edit being typed here over a rename made elsewhere at the same time", () => {
     const { steps } = plan(one("장보기 목록", "a"), task("우유"), settled());
-    expect(steps).toEqual([{ kind: "rename", taskId: "a", title: "장보기 목록" }]);
+    expect(steps).toEqual([{ kind: "rename", taskId: "a", from: "장보기", title: "장보기 목록" }]);
   });
 
   it("does not undo its own edit while the 태스크 has not caught up", () => {
@@ -106,6 +108,7 @@ describe("planTaskSync", () => {
       a: {
         server: { title: "장보기", done: false, detail: "" },
         doc: { title: "장보기 목록", done: true, detail: "" },
+        status: "done" as const,
       },
     };
     const { steps } = plan(one("장보기 목록", "a", true), task("장보기"), sent);
@@ -115,7 +118,7 @@ describe("planTaskSync", () => {
   it("ticks every copy and the 태스크 when one copy is ticked", () => {
     const { steps } = plan(two(["장보기", false], ["장보기", true]), task("장보기"), settled());
     expect(steps).toEqual([
-      { kind: "setDone", taskId: "a", done: true },
+      { kind: "setDone", taskId: "a", from: "todo", done: true },
       { kind: "check", pos: expect.any(Number), checked: true },
     ]);
   });
@@ -244,7 +247,7 @@ describe("planTaskSync, a 태스크 in the 휴지통 (ADR-0017)", () => {
     expect(restored.steps).toEqual([{ kind: "retitle", pos: expect.any(Number), title: "장보기" }]);
 
     const edited = planTaskSync(boxes(one("우유", "a"), true), known(task("장보기")), restored.agreed);
-    expect(edited.steps).toEqual([{ kind: "rename", taskId: "a", title: "우유" }]);
+    expect(edited.steps).toEqual([{ kind: "rename", taskId: "a", from: "장보기", title: "우유" }]);
   });
 });
 

@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BodyResult, TitleResult } from "../../../../convex/appliedEdits";
 import { BODY_MAX_BYTES } from "../../../../convex/noteDoc";
-import { memoryDraftStorage } from "../book";
+import { memoryDraftStorage } from "../storage";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { baseAt, FORGET_MS, openOutbox, RETRY_MS, SEND_DELAY_MS, type Outbox, type SendEdit } from "../outbox";
 
@@ -56,18 +56,22 @@ async function open(from = storage): Promise<Outbox> {
   opened.push(outbox);
   return outbox;
 }
+/** What happens to edits of 태스크 is in task-outbox.test.ts. */
+const NO_TASKS = { task: () => new Promise<never>(() => {}), detail: () => new Promise<never>(() => {}) };
 const answering = (): SendEdit => ({
+  ...NO_TASKS,
   body: async (edit) => server.body(edit),
   title: async (edit) => server.title(edit),
   onCopied,
 });
 /** The server gets the edits, and its answers never come. */
 const answersLost = (): SendEdit => ({
+  ...NO_TASKS,
   body: (edit) => (server.body(edit), new Promise(() => {})),
   title: (edit) => (server.title(edit), new Promise(() => {})),
   onCopied,
 });
-const unreachable = (): SendEdit => ({ body: () => new Promise(() => {}), title: () => new Promise(() => {}), onCopied });
+const unreachable = (): SendEdit => ({ ...NO_TASKS, body: () => new Promise(() => {}), title: () => new Promise(() => {}), onCopied });
 const passes = (ms = SEND_DELAY_MS) => vi.advanceTimersByTimeAsync(ms);
 /** The app closes as it is, and opens again on what is on disk. */
 async function restart(outbox: Outbox): Promise<Outbox> {
@@ -176,7 +180,7 @@ describe("a 노트 edited offline", () => {
     await passes();
     expect(server.note?.doc).toBe("다른 기기");
     expect([...server.copies.values()]).toEqual(["하나 둘"]);
-    expect(onCopied).toHaveBeenCalledWith(`copy-${base.saveKey}`, false);
+    expect(onCopied).toHaveBeenCalledWith(`copy-${base.saveKey}`, "savedElsewhere");
   });
 
   it("and deleted elsewhere goes into a copy, and says so", async () => {
@@ -187,7 +191,7 @@ describe("a 노트 edited offline", () => {
     outbox.connect(answering());
     await passes();
     expect([...server.copies.values()]).toEqual(["하나"]);
-    expect(onCopied).toHaveBeenCalledWith(expect.any(String), true);
+    expect(onCopied).toHaveBeenCalledWith(expect.any(String), "noteGone");
     expect(outbox.issues()).toMatchObject([{ trouble: { kind: "noteGone" } }]);
   });
 });
@@ -216,10 +220,10 @@ describe("a title changed on two devices", () => {
   it("takes the other when the 사용자 says so, unless it changed again", async () => {
     const outbox = await clash();
     server.note!.title = "또 바뀐 제목";
-    outbox.insistTitle(outbox.issues()[0].key);
+    outbox.insist(outbox.issues()[0].key);
     await passes();
     expect(server.note?.title).toBe("또 바뀐 제목");
-    outbox.insistTitle(outbox.issues()[0].key);
+    outbox.insist(outbox.issues()[0].key);
     await passes();
     expect(server.note?.title).toBe("내 제목");
     expect(outbox.hasUnsent()).toBe(false);
@@ -232,10 +236,10 @@ describe("a title changed on two devices", () => {
     await passes();
     expect(server.note?.title).toBe("먼저 저장된 제목");
     expect(outbox.issues()).toMatchObject([{ edit: { to: "내 제목!" } }]);
-    outbox.insistTitle((await restart(outbox)).issues()[0].key);
+    outbox.insist((await restart(outbox)).issues()[0].key);
     const again = opened.at(-1)!;
     again.connect(answering());
-    again.insistTitle(again.issues()[0].key);
+    again.insist(again.issues()[0].key);
     await passes();
     expect(server.note?.title).toBe("내 제목!");
   });
@@ -343,7 +347,7 @@ describe("an edit found on opening that the server may have", () => {
     let left = times;
     const flaky = <T,>(answer: () => Promise<T>) => (left-- > 0 ? Promise.reject(new Error("busy")) : answer());
     const { body, title, onCopied } = answering();
-    again.connect({ body: (e) => flaky(() => body(e)), title: (e) => flaky(() => title(e)), onCopied });
+    again.connect({ ...NO_TASKS, body: (e) => flaky(() => body(e)), title: (e) => flaky(() => title(e)), onCopied });
     await passes(0);
     return again;
   }

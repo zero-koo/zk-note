@@ -157,8 +157,8 @@ export function QueryCacheProvider({
   return <QueryCacheContext.Provider value={caches}>{children}</QueryCacheContext.Provider>;
 }
 
-/** What an unsent edit changes in the results shown: `queryName`'s answer with the edit in it. */
-export type Overlay = <T>(queryName: string, value: T) => T;
+/** What unsent edits change in the results shown: `queryName`'s answer to `args` with the edits in it. */
+export type Overlay = <T>(queryName: string, value: T, args: Record<string, unknown>) => T;
 
 /** Laid over every result read, so a screen shows an edit before the server has it (ADR-0026). */
 export const OverlayContext = createContext<Overlay>((_name, value) => value);
@@ -204,7 +204,7 @@ export function useQueryResult<Q extends Query>(
   }, [caches, key, isFromDevice]);
   const value = live === undefined ? kept : live;
   const overlay = useContext(OverlayContext);
-  const shown = useMemo(() => overlay(getFunctionName(query), value), [overlay, key, value]);
+  const shown = useMemo(() => overlay(getFunctionName(query), value, held ?? {}), [overlay, key, value]);
   return { value: shown, isFromDevice };
 }
 
@@ -212,7 +212,9 @@ export function useQueryResult<Q extends Query>(
 export function useKeptResults<Q extends Query>(query: Q, on: boolean): FunctionReturnType<Q>[] {
   const device = useContext(QueryCacheContext)?.device;
   const start = cacheKeyStart(query);
-  return useMemo(() => (on && device ? (device.all(start) as FunctionReturnType<Q>[]) : []), [device, start, on]);
+  const overlay = useContext(OverlayContext);
+  const kept = useMemo(() => (on && device ? (device.all(start) as FunctionReturnType<Q>[]) : []), [device, start, on]);
+  return useMemo(() => kept.map((value) => overlay(getFunctionName(query), value, {})), [kept, start, overlay]);
 }
 
 /**

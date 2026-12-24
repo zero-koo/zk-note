@@ -8,9 +8,9 @@
  * A checkbox whose 태스크 is in the 휴지통 takes no change: its box does not
  * tick, its status menu and ⌘⇧↵ do nothing, and no edit of the 사용자's may
  * change it, however it comes (typing, Backspace joining the next line in,
- * paste, drop). It can still be deleted as a whole. So is every checkbox with
- * a 태스크 while the editor is told its 태스크 are locked (`lockTasks`), as in
- * a 노트 edited offline, whose 태스크 cannot be (ADR-0026).
+ * paste, drop). It can still be deleted as a whole. So is a checkbox not
+ * filled in while the editor is told no answer is coming (`lockUnfilled`), as
+ * offline (ADR-0026): what is written there would give way to its 태스크.
  *
  * The status of a checkbox's 태스크 is set from the checkbox too (issue
  * #69): ⌘⇧↵ / Ctrl+Shift+Enter on its line toggles 진행 중, and a right
@@ -34,7 +34,8 @@ export interface StatusMenuTarget {
 }
 
 export interface TaskStatusStorage {
-  onStatus: (taskId: Id<"tasks">, status: Status) => void;
+  /** `task` is as the checkbox showed it. */
+  onStatus: (task: { _id: Id<"tasks">; title: string; status: Status }, status: Status) => void;
   onMenu: (target: StatusMenuTarget) => void;
   /** The 사용자 pressed a locked checkbox. */
   onLocked: () => void;
@@ -50,7 +51,7 @@ declare module "@tiptap/core" {
 export interface TaskStates {
   statuses: ReadonlyMap<string, Status>;
   deleted: ReadonlySet<string>;
-  /** No 태스크 here may be changed for now. */
+  /** A checkbox not filled in takes no change for now. */
   isLocked: boolean;
 }
 
@@ -64,7 +65,7 @@ const NO_STATES: TaskStates = { statuses: new Map(), deleted: new Set(), isLocke
 const DELETED_HINT = "삭제된 태스크 · 휴지통에서 복원할 수 있습니다";
 
 /** What a locked checkbox says when pointed at. */
-const LOCKED_HINT = "태스크는 연결되면 고칠 수 있습니다";
+const LOCKED_HINT = "연결되면 보이고 고칠 수 있습니다";
 
 const statusKey = new PluginKey<StatusState>("taskStatus");
 
@@ -248,13 +249,17 @@ export function setCheckboxStatus(editor: Editor, taskId: Id<"tasks">, status: S
   if (editor.isDestroyed) return;
   const checked = isClosed(status);
   const { tr } = editor.state;
+  // A tick not sent yet gives way too, so the edit is of what was before it.
+  const known = statesOf(editor.state).statuses.get(taskId);
+  let task: { _id: Id<"tasks">; title: string; status: Status } | undefined;
   editor.state.doc.descendants((node, pos) => {
-    if (node.type.name === "taskItem" && node.attrs.taskId === taskId && node.attrs.checked !== checked) {
-      tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked });
-    }
+    if (node.type.name !== "taskItem" || node.attrs.taskId !== taskId) return;
+    task ??= { _id: taskId, title: node.firstChild?.textContent ?? "", status: known ?? checkboxStatus(node, new Map()) };
+    if (node.attrs.checked !== checked) tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked });
   });
+  if (!task) return;
   if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false));
-  editor.storage.taskStatus.onStatus(taskId, status);
+  editor.storage.taskStatus.onStatus(task, status);
 }
 
 /** A checkbox's 태스크 id, as the node holds it untyped. */
@@ -265,9 +270,9 @@ const showsTask = (item: ProseMirrorNode) => Boolean(item.attrs.taskId) && item.
 
 const statesOf = (state: EditorState): TaskStates => statusKey.getState(state) ?? NO_STATES;
 
-/** Whether a checkbox takes no change: its 태스크 is in the 휴지통, or all of them are locked. */
+/** Whether a checkbox takes no change: its 태스크 is in the 휴지통, or not shown and locked. */
 const isFrozen = ({ deleted, isLocked }: TaskStates, item: ProseMirrorNode) =>
-  Boolean(item.attrs.taskId) && (isLocked || deleted.has(taskIdOf(item)));
+  Boolean(item.attrs.taskId) && ((isLocked && !item.attrs.filled) || deleted.has(taskIdOf(item)));
 
 /**
  * Whether an edit of the 사용자's changes a frozen checkbox that it leaves
@@ -313,8 +318,8 @@ export function showTaskStates(
   feed(editor, { statuses: new Map(states.statuses), deleted: new Set(states.deleted) });
 }
 
-/** Whether the checkboxes with a 태스크 take no change for now. New ones, with none yet, always do. */
-export function lockTasks(editor: Editor, isLocked: boolean): void {
+/** Whether the checkboxes that do not show their 태스크 yet take no change for now. New ones, with none, always do. */
+export function lockUnfilled(editor: Editor, isLocked: boolean): void {
   feed(editor, { isLocked });
 }
 
@@ -351,7 +356,7 @@ function draw(doc: ProseMirrorNode, { statuses, deleted, isLocked }: TaskStates)
       // The whole item, detail too: the 태스크 wins every value (task-sync.ts),
       // so anything written under it would only be taken back.
       Object.assign(attrs, { "data-task-deleted": "", contenteditable: "false", title: DELETED_HINT });
-    } else if (isLocked) {
+    } else if (isLocked && !node.attrs.filled) {
       Object.assign(attrs, { "data-task-locked": "", contenteditable: "false", title: LOCKED_HINT });
     }
     if (Object.keys(attrs).length > 0) decorations.push(Decoration.node(pos, pos + node.nodeSize, attrs));

@@ -17,12 +17,12 @@ export function useTrashLock(isOld = false): ReturnType<typeof useEditLock> {
 
 /** Rejects when the 노트 was not moved. */
 export function useTrashNote(): (noteId: Id<"notes">) => Promise<void> {
-  const { notes } = useDrafts();
+  const { outbox } = useDrafts();
   const assertReachable = useAssertReachable();
   const trash = useMutation(api.notes.trash);
   return async (noteId) => {
     assertReachable();
-    await untilSent(notes, noteId);
+    await untilSent(outbox, noteId);
     await trash({ noteId });
   };
 }

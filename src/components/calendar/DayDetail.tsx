@@ -11,7 +11,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { docTaskIds, docText, parseDoc } from "../../../convex/noteDoc";
 import { isClosed } from "../../../convex/taskStatus";
-import { useSendTask } from "~/components/drafts/DraftsProvider";
+import { useTaskEdits } from "~/components/drafts/use-task-edits";
 import { Icon } from "~/components/layout/icons";
 import { FOCUS_RING } from "~/components/layout/ui";
 import { dayLabel } from "~/components/sidebar/day-label";
@@ -19,7 +19,7 @@ import { NewTaskInput } from "~/components/tasks/NewTaskInput";
 import { StatusBox } from "~/components/tasks/StatusMenu";
 import { fillTasks } from "~/lib/editor/task-refs";
 import { localDate } from "~/lib/local-date";
-import { EditLock, useEditLock } from "~/lib/connection";
+import { EditLock, useEditLock, useTaskEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar";
 
@@ -44,8 +44,8 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
     useQuery(api.tasks.list, { dueDate: selected })?.map((task) => [task._id, task.number]),
   );
   const createTask = useMutation(api.tasks.create);
-  const sendTask = useSendTask();
-  const lock = useEditLock();
+  const taskEdits = useTaskEdits();
+  const lock = useTaskEditLock();
 
   return (
     <section
@@ -83,7 +83,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
                     role="checkbox"
                     aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
                     aria-label={task.title}
-                    onClick={() => void sendTask(task._id, { done: !done }).catch(() => {})}
+                    onClick={() => taskEdits.toggle(task)}
                     {...lock}
                     className={`group/box mt-[1px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                   >

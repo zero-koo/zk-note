@@ -15,9 +15,10 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, type Mock, 
 import { render as renderBare, screen, cleanup, act, fireEvent } from "@testing-library/react";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { SaveStateSlotContext } from "../../layout/save-state";
-import { draftsWrapper, testDrafts } from "../../drafts/testing";
-import { memoryDraftStorage } from "~/lib/drafts/book";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
+import { memoryDraftStorage } from "~/lib/drafts/storage";
 import type { Drafts } from "~/lib/drafts/drafts";
+import { RETRY_MS } from "~/lib/drafts/outbox";
 import React from "react";
 import type { Editor } from "@tiptap/core";
 import { Selection } from "@tiptap/pm/state";
@@ -27,6 +28,7 @@ import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { NoteEditor } from "../NoteEditor";
 import type { NoteArrival } from "../../notes/note-arrival";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
+import { setCheckboxStatus } from "~/lib/editor/task-status";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { toMarkdown } from "~/lib/editor/markdown";
 import * as h from "~/lib/editor/__tests__/html";
@@ -42,6 +44,8 @@ import { cacheKey, QueryCacheProvider } from "~/lib/query-cache";
 import { api } from "../../../../convex/_generated/api";
 
 let drafts: Drafts;
+/** Has the edits stay on the device. */
+let disconnect: () => void;
 const render = (ui: ReactElement) => {
   const Drafts = draftsWrapper(drafts);
   return renderBare(ui, {
@@ -186,7 +190,7 @@ function snapshotNote(content: string, title = "회의"): Served {
 }
 
 async function closeDrafts() {
-  drafts.notes.close();
+  drafts.outbox.close();
   // The lock on its edits is let go of a moment later.
   await vi.advanceTimersByTimeAsync(1);
 }
@@ -195,7 +199,7 @@ async function closeDrafts() {
 async function openDrafts(storage = memoryDraftStorage()) {
   if (drafts) await closeDrafts();
   drafts = await testDrafts(storage);
-  drafts.notes.connect({
+  disconnect = drafts.outbox.connect({
     body: async ({ noteId, doc, base }) => {
       const result = await saveBody({ noteId, doc, baseVersion: base.version, saveKey: base.saveKey });
       return result.status === "conflict"
@@ -206,16 +210,39 @@ async function openDrafts(storage = memoryDraftStorage()) {
       await update({ noteId, title: to });
       return { status: "renamed" };
     },
+    task: async ({ taskId, change }) => {
+      if (change.kind === "title") {
+        await renameTask({ taskId, title: change.to });
+        changeServed(taskId, { title: change.to });
+      } else if (change.kind === "status") {
+        await setTaskStatus({ taskId, status: change.to });
+        changeServed(taskId, { status: change.to as "todo" });
+      }
+      return { status: "applied", isInTrash: false };
+    },
+    detail: async ({ taskId, doc, base }) => {
+      const result = await saveDetail({ taskId, detail: doc, baseVersion: base.version, saveKey: base.saveKey });
+      return result.status === "conflict"
+        ? { status: "copied", copyId: result.copyId, isTaskGone: false }
+        : { status: "saved", isInTrash: false };
+    },
     onCopied: vi.fn(),
   });
+}
+
+/** The 태스크 last served, which an edit the server took changes. */
+let servedTasks: Backend["tasks"];
+function changeServed(taskId: string, change: Partial<NonNullable<Backend["tasks"]>[string]>) {
+  const task = servedTasks?.[taskId];
+  if (task) servedTasks = { ...servedTasks, [taskId]: { ...task, ...change } };
 }
 
 let update: Mock<(args: { noteId: string; title: string }) => Promise<unknown>>;
 let saveBody: Mock;
 let createTask: ReturnType<typeof vi.fn>;
-let renameTask: ReturnType<typeof vi.fn>;
-let saveDetail: ReturnType<typeof vi.fn>;
-let setTaskStatus: ReturnType<typeof vi.fn>;
+let renameTask: Mock<(args: Record<string, any>) => Promise<any>>;
+let saveDetail: Mock<(args: Record<string, any>) => Promise<any>>;
+let setTaskStatus: Mock<(args: Record<string, any>) => Promise<any>>;
 let removeTask: ReturnType<typeof vi.fn>;
 let trashNote: Mock;
 let restoreNote: Mock;
@@ -268,6 +295,7 @@ function createdTask(taskId: string) {
 /** Answer each query the screen makes, by function name. */
 function serve(served: Served | undefined, backend: Backend = {}) {
   const lookups = new Map<string, unknown>();
+  servedTasks = backend.tasks ?? BODY_TASKS;
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
     if (args === "skip") return undefined;
     switch (getFunctionName(ref)) {
@@ -304,7 +332,7 @@ function serve(served: Served | undefined, backend: Backend = {}) {
         const key = JSON.stringify(args);
         const answer = (args as { taskIds: string[] }).taskIds.map((taskId) => ({
           taskId,
-          task: withId(taskId, (backend.tasks ?? BODY_TASKS)?.[taskId] ?? createdTask(taskId)),
+          task: withId(taskId, servedTasks?.[taskId] ?? createdTask(taskId)),
         }));
         const last = lookups.get(key);
         if (last && JSON.stringify(last) === JSON.stringify(answer)) return last;
@@ -320,6 +348,15 @@ function serve(served: Served | undefined, backend: Backend = {}) {
   vi.mocked(useConvex).mockReturnValue({
     query: async (ref: never, args: never) => answer(ref, args),
   } as never);
+}
+
+/** Where the text `text` ends in the document. */
+function endOf(editor: Editor, text: string, nth = 0): number {
+  const ends: number[] = [];
+  editor.state.doc.descendants((node, pos) => {
+    if (node.isText && node.text === text) ends.push(pos + node.nodeSize);
+  });
+  return ends[nth];
 }
 
 /** TipTap hangs the editor instance on its root element. */
@@ -358,8 +395,6 @@ beforeEach(async () => {
   const mutations: Record<string, unknown> = {
     "tasks:create": createTask,
     "tasks:update": renameTask,
-    "tasks:saveDetail": saveDetail,
-    "tasks:updateStatus": setTaskStatus,
     "tasks:remove": removeTask,
     "notes:trash": trashNote,
     "notes:restore": restoreNote,
@@ -745,11 +780,10 @@ describe("다른 곳에서 먼저 바꾼 제목 (ADR-0026)", () => {
   const clash = async () => {
     serve(note("글", "회의"));
     const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
-    drafts.notes.connect({
+    drafts.outbox.connect(takingAll({
       body: () => new Promise(() => {}),
       title: async ({ from, to }) => (from === "먼저 저장된 제목" ? (update({ noteId: NOTE_ID, title: to }), { status: "renamed" }) : { status: "kept", title: "먼저 저장된 제목" }),
-      onCopied: () => {},
-    });
+    }));
     field().focus();
     fireEvent.change(field(), { target: { value: "내 제목" } });
     await act(() => vi.advanceTimersByTimeAsync(500));
@@ -785,7 +819,7 @@ describe("다른 곳에서 먼저 바꾼 제목 (ADR-0026)", () => {
     fireEvent.click(screen.getByRole("button", { name: "그대로 두기" }));
     expect(field().value).toBe("먼저 저장된 제목");
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(drafts.notes.hasUnsent()).toBe(false);
+    expect(drafts.outbox.hasUnsent()).toBe(false);
     expect(update).not.toHaveBeenCalled();
   });
 
@@ -797,7 +831,7 @@ describe("다른 곳에서 먼저 바꾼 제목 (ADR-0026)", () => {
     view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     expect(field().value).toBe("회의");
     const title = vi.fn().mockResolvedValue({ status: "renamed" });
-    drafts.notes.connect({ body: vi.fn(), title, onCopied: () => {} });
+    drafts.outbox.connect(takingAll({ title }));
     fireEvent.change(field(), { target: { value: "회의록" } });
     await act(() => vi.advanceTimersByTimeAsync(500));
     expect(title).toHaveBeenCalledWith(expect.objectContaining({ from: "회의", to: "회의록" }));
@@ -819,7 +853,7 @@ describe("보내지 못한 편집 (ADR-0026)", () => {
     serve(note("첫 줄"));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     typeAtEnd(await editorInstance(), "못 보낸 글");
-    await drafts.idle();
+    await drafts.outbox.idle();
     expect(saveBody).not.toHaveBeenCalled();
     cleanup();
 
@@ -860,7 +894,7 @@ describe("보내지 못한 편집 (ADR-0026)", () => {
     const pending = () => new Promise((resolve) => (answer = resolve));
     if (state === "failed once") saveBody.mockRejectedValueOnce(new Error("busy"));
     saveBody.mockImplementation(pending);
-    drafts.notes.changeBody(NOTE_ID, "회의", docOf(h.tasks(h.task("새 일"))), { version: 1, saveKey: "k" });
+    drafts.outbox.changeBody(NOTE_ID, "회의", docOf(h.tasks(h.task("새 일"))), { version: 1, saveKey: "k" });
     await act(() => vi.advanceTimersByTimeAsync(600));
     serve(note("첫 줄"));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
@@ -880,7 +914,7 @@ describe("보내지 못한 편집 (ADR-0026)", () => {
     const editor = await editorInstance();
     typeAtEnd(editor, "버릴 글");
     await act(() => vi.advanceTimersByTimeAsync(40_000));
-    act(() => drafts.notes.drop(drafts.notes.issues()[0].key));
+    act(() => drafts.outbox.drop(drafts.outbox.issues()[0].key));
     expect(editor.getText()).toBe("첫 줄");
     expect(status()).toBe("저장됨");
   });
@@ -912,7 +946,7 @@ describe("보내지 못한 편집 (ADR-0026)", () => {
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
     saveBody.mockReturnValue(new Promise(() => {}));
-    act(() => drafts.notes.changeBody(NOTE_ID, "회의", docOf("다른 탭의 글"), { version: 1, saveKey: "other" }));
+    act(() => drafts.outbox.changeBody(NOTE_ID, "회의", docOf("다른 탭의 글"), { version: 1, saveKey: "other" }));
     expect(editor.getText()).toBe("다른 탭의 글");
     typeAtEnd(editor, "이어 쓴 글");
     await act(() => vi.advanceTimersByTimeAsync(500));
@@ -1699,6 +1733,7 @@ describe("태스크", () => {
         });
       });
       view.unmount();
+      await act(() => vi.advanceTimersByTimeAsync(0));
 
       expect(setTaskStatus.mock.calls).toEqual([[{ taskId: "newtask", status: "done" }]]);
       expect(saveDetail.mock.calls).toEqual([
@@ -1720,6 +1755,7 @@ describe("태스크", () => {
       writeAfter(editor, "장보기", " 목록");
       writeAfter(editor, "우유", " 둘");
       view.unmount();
+      await act(() => vi.advanceTimersByTimeAsync(0));
 
       expect(renameTask.mock.calls).toEqual([[{ taskId: "abc123", title: "장보기 목록" }]]);
       expect(saveDetail.mock.calls).toEqual([
@@ -1769,7 +1805,8 @@ describe("태스크", () => {
   });
 
   it("sends a title typed back to what it was while the change is still on its way", async () => {
-    renameTask.mockReturnValue(new Promise(() => {}));
+    let land = () => {};
+    renameTask.mockReturnValueOnce(new Promise((resolve) => (land = () => resolve(null))));
     serve(note(h.tasks(h.task("장보기", { id: "abc123" }))));
     const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
@@ -1778,6 +1815,7 @@ describe("태스크", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
     act(() => void editor.commands.deleteRange({ from: end, to: end + 3 }));
     view.unmount();
+    await act(async () => land());
 
     expect(renameTask.mock.calls.map(([{ title }]) => title)).toEqual(["장보기 목록", "장보기"]);
   });
@@ -1795,14 +1833,6 @@ describe("태스크", () => {
 
   const lineTexts = (root: HTMLElement) =>
     [...root.querySelectorAll('li[data-task-id="abc123"] p')].map((p) => p.textContent);
-  const endOf = (editor: Editor, text: string, nth = 0) => {
-    const ends: number[] = [];
-    editor.state.doc.descendants((node, pos) => {
-      if (node.isText && node.text === text) ends.push(pos + node.nodeSize);
-    });
-    return ends[nth];
-  };
-
   it("shows a rename made elsewhere in the open 노트, without saving the 노트", async () => {
     serve(note(BODY));
     const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
@@ -1847,8 +1877,9 @@ describe("태스크", () => {
     expect(lineTexts(root)).toEqual(["장보기 목록", "장보기 목록"]);
   });
 
-  it("shows the 태스크's title again when a rename could not be sent", async () => {
-    renameTask.mockRejectedValue(new Error("offline"));
+  it("keeps a title the server does not take, and shows the 태스크's again once it is given up", async () => {
+    renameTask.mockRejectedValue(new Error("bug"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
     serve(note(h.tasks(h.task("장보기", { id: "abc123" }))));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
@@ -1858,8 +1889,10 @@ describe("태스크", () => {
     act(() => {
       editor.chain().setTextSelection(endOf(editor, "장보기")).insertContent(" 목록").run();
     });
-    await act(() => vi.advanceTimersByTimeAsync(500));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(lineTexts(root)).toEqual(["장보기 목록"]);
 
+    act(() => drafts.outbox.drop(drafts.outbox.issues()[0].key));
     expect(lineTexts(root)).toEqual(["장보기"]);
   });
 
@@ -1975,7 +2008,8 @@ describe("태스크", () => {
     const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
     await act(() => vi.advanceTimersByTimeAsync(0));
-    saveDetail.mockReturnValue(new Promise(() => {}));
+    let land = () => {};
+    saveDetail.mockReturnValueOnce(new Promise((resolve) => (land = () => resolve({ status: "saved" }))));
     const type = async (after: string, text: string) => {
       act(() => {
         editor.chain().setTextSelection(endOf(editor, after)).insertContent(text).run();
@@ -1986,6 +2020,7 @@ describe("태스크", () => {
     serve(body, holding("빵", 5));
     view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await type("우유 두 통", "과 치즈");
+    await act(async () => land());
 
     const [first, second] = saveDetail.mock.calls.map(([args]) => args);
     expect(second).toEqual({ ...first, detail: detailOf("우유 두 통과 치즈") });
@@ -1998,9 +2033,9 @@ describe("태스크", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
-    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
 
-    expect(saveDetail).toHaveBeenCalledTimes(1);
+    expect(saveDetail).toHaveBeenCalledTimes(1 + RETRY_MS.length);
     expect(toMarkdown(editor.getJSON())).toContain("예전 메모");
   });
 
@@ -2855,6 +2890,7 @@ describe("a 노트 opened from what this device kept", () => {
     const TASKS: NonNullable<Backend["tasks"]> = { abc123: { title: "장보기", status: "todo", detail: detailOf("우유") } };
 
     async function openOffline(kept: Served, tasks: NonNullable<Backend["tasks"]> = {}) {
+      disconnect();
       const device = createDeviceCache("alice", memoryCacheStorage());
       device.put(cacheKey(api.notes.get, { noteId: NOTE_ID, withTrashed: true }), kept.note as never);
       device.put(cacheKey(api.notes.getBody, { noteId: NOTE_ID }), kept.body);
@@ -2881,21 +2917,51 @@ describe("a 노트 opened from what this device kept", () => {
       await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
       return editor;
     }
-    const doc = () => JSON.parse(drafts.notes.body(NOTE_ID)!.doc) as DocNode;
+    const doc = () => JSON.parse(drafts.outbox.body(NOTE_ID)!.doc) as DocNode;
 
     it("takes edits of the text and the title, from the version kept", async () => {
       const editor = await openOffline(OLD);
       expect(editor.isEditable).toBe(true);
       act(() => void editor.commands.insertContentAt(editor.state.doc.content.size, "<p>오프라인 글</p>"));
       fireEvent.change(title(), { target: { value: "오프라인 제목" } });
-      expect(markdownOf(drafts.notes.body(NOTE_ID)!.doc)).toContain("오프라인 글");
-      expect(drafts.notes.body(NOTE_ID)!.base.version).toBe(1);
-      expect(drafts.notes.titles().get(NOTE_ID)).toBe("오프라인 제목");
+      expect(markdownOf(drafts.outbox.body(NOTE_ID)!.doc)).toContain("오프라인 글");
+      expect(drafts.outbox.body(NOTE_ID)!.base.version).toBe(1);
+      expect(drafts.outbox.titles().get(NOTE_ID)).toBe("오프라인 제목");
       expect(screen.getByRole("status").textContent).toBe("이 기기에 저장됨 — 연결되면 보냅니다");
     });
 
-    it("leaves the text and the tick of a 태스크 as they are, and says why when pressed", async () => {
+    it("takes edits of a 태스크's text, tick, status and detail, over what this device kept", async () => {
       const editor = await openOffline({ note: metadata("회의"), body: note(LINE).body }, TASKS);
+      act(() => {
+        editor.commands.insertContentAt(endOf(editor, "장보기"), " 목록");
+        editor.commands.insertContentAt(endOf(editor, "우유"), " 둘");
+      });
+      fireEvent.click(editor.view.dom.querySelector("li[data-task-id] > label > input")!);
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(drafts.outbox.taskChanges().map(({ taskId, change }) => ({ taskId, ...change }))).toEqual([
+        { taskId: "abc123", kind: "title", from: "장보기", to: "장보기 목록" },
+        { taskId: "abc123", kind: "status", from: "todo", to: "done" },
+      ]);
+      expect(drafts.outbox.details().get("abc123")).toMatchObject({ doc: detailOf("우유 둘"), base: { version: 0 } });
+
+      act(() => setCheckboxStatus(editor, "abc123" as Id<"tasks">, "in_progress"));
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(drafts.outbox.taskChanges().at(-1)?.change).toEqual({ kind: "status", from: "todo", to: "in_progress" });
+      // The 노트 holds only the 태스크's id.
+      expect(drafts.outbox.body(NOTE_ID)).toBeUndefined();
+      expect(createTask).not.toHaveBeenCalled();
+    });
+
+    it("shows such edits again when opened again", async () => {
+      const kept = { note: metadata("회의"), body: note(LINE).body };
+      const editor = await openOffline(kept, TASKS);
+      act(() => void editor.commands.insertContentAt(endOf(editor, "장보기"), " 목록"));
+      cleanup();
+      expect((await openOffline(kept, TASKS)).getText()).toContain("장보기 목록");
+    });
+
+    it("leaves a 태스크 this device never saw as it is, and says why when pressed", async () => {
+      const editor = await openOffline({ note: metadata("회의"), body: note(LINE).body });
       const before = editor.getJSON();
       const at = editor.state.doc.resolve(4).pos;
       act(() => void editor.commands.insertContentAt(at, "몰래"));
@@ -2903,8 +2969,8 @@ describe("a 노트 opened from what this device kept", () => {
       fireEvent.click(box);
       expect(box.checked).toBe(false);
       expect(editor.getJSON()).toEqual(before);
-      expect(screen.getByRole("alert").textContent).toContain("태스크의 글과 체크는 연결되면 고칠 수 있습니다");
-      expect(drafts.notes.hasUnsent()).toBe(false);
+      expect(screen.getByRole("alert").textContent).toContain("연결되면 보이고 고칠 수 있습니다");
+      expect(drafts.outbox.hasUnsent()).toBe(false);
     });
 
     it("lets a 태스크's line be deleted, still showing the others", async () => {
@@ -2917,7 +2983,7 @@ describe("a 노트 opened from what this device kept", () => {
       const first = editor.state.doc.firstChild!.firstChild!;
       act(() => void editor.view.dispatch(editor.state.tr.delete(1, 1 + first.nodeSize)));
       expect(docTaskIds(doc())).toEqual(["def456"]);
-      const kept = drafts.notes.body(NOTE_ID)!.doc;
+      const kept = drafts.outbox.body(NOTE_ID)!.doc;
       cleanup();
 
       const again = await openOffline({ note: metadata("회의"), body: { doc: kept, version: 1 } }, {

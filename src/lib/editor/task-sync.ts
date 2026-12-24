@@ -18,8 +18,9 @@
  *   - Each of title, done-ness and detail goes the way it changed: a copy edited here
  *     since the last plan is sent to the 태스크 and shown in every copy; a
  *     태스크 changed elsewhere is shown in every copy. When both changed, the
- *     edit here wins — it is the line being typed in — though the backend puts
- *     a detail edited on an older version in a 충돌 사본 instead (ADR-0026).
+ *     edit here wins — it is the line being typed in — though the backend keeps
+ *     what was saved first: a detail then goes into a 충돌 사본, and a title or
+ *     status waits in 「확인할 것」 (ADR-0026).
  *     A copy not filled yet has nothing of its own to send: it shows the 태스크.
  *   - A 태스크 in the 휴지통 (ADR-0017) always wins and is sent nothing, so
  *     what is typed into its checkbox goes back and never makes a 태스크.
@@ -27,7 +28,8 @@
 
 import type { Fragment, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { newRun, type DetailRun } from "../drafts/book";
+import { isClosed, type Status } from "../../../convex/taskStatus";
+import { baseAt, type Base } from "../drafts/outbox";
 
 /** A 태스크 checkbox as the 노트 holds it. */
 export interface Checkbox {
@@ -52,7 +54,7 @@ export interface Checkbox {
 export type KnownTask = {
   id: Id<"tasks">;
   title: string;
-  done: boolean;
+  status: Status;
   /** In the form a checkbox's `detail` takes; null when never set. */
   detail: string | null;
   /** Which save of the detail this is; absent before the first since zk-note#15. */
@@ -75,15 +77,18 @@ export interface TaskFace {
 export interface Agreed {
   server: TaskFace;
   doc: TaskFace;
+  /** What `doc.done` stands for: the status an edit of it is made over. */
+  status: Status;
 }
 
 export type TaskSyncStep =
   /** One 태스크 for every checkbox at `positions`: a checkbox and its copies. */
   | { kind: "create"; positions: number[]; title: string; done: boolean; detail: string }
-  | { kind: "rename"; taskId: Id<"tasks">; title: string }
+  /** `from` is what the 노트 showed before the edit, here and in `setDone`. */
+  | { kind: "rename"; taskId: Id<"tasks">; from: string; title: string }
   | { kind: "setDetail"; taskId: Id<"tasks">; detail: string }
   /** The checkbox was toggled: carry it to the 태스크. */
-  | { kind: "setDone"; taskId: Id<"tasks">; done: boolean }
+  | { kind: "setDone"; taskId: Id<"tasks">; from: Status; done: boolean }
   /** Show the 태스크's done-ness in the checkbox. */
   | { kind: "check"; pos: number; checked: boolean }
   /** Show the 태스크's title as the checkbox's text, replacing what is there. */
@@ -206,8 +211,9 @@ export function planTaskSync(
     // A 태스크 in the 휴지통 is always seen as for the first time, so the
     // first plan after it is restored has no edit from before to send.
     const last = task.deleted ? undefined : agreed.get(task.id);
-    const server: TaskFace = { title: task.title, done: task.done, detail: task.detail ?? last?.doc.detail ?? "" };
+    const server: TaskFace = { title: task.title, done: isClosed(task.status), detail: task.detail ?? last?.doc.detail ?? "" };
     const shown: TaskFace = { ...server };
+    let { status } = task;
     if (last === undefined) {
       // A 태스크 whose detail was never set takes the 노트's: what is under
       // the line was written before details were the 태스크's, and is kept.
@@ -225,7 +231,7 @@ export function planTaskSync(
         side(last, "title"),
       );
       shown.title = title.shown;
-      if (title.send) steps.push({ kind: "rename", taskId: task.id, title: title.shown });
+      if (title.send) steps.push({ kind: "rename", taskId: task.id, from: last.doc.title, title: title.shown });
 
       const done = settle(
         edited.find((c) => c.checked !== last.doc.done)?.checked,
@@ -233,7 +239,8 @@ export function planTaskSync(
         side(last, "done"),
       );
       shown.done = done.shown;
-      if (done.send) steps.push({ kind: "setDone", taskId: task.id, done: done.shown });
+      if (done.shown !== server.done) status = done.send ? (done.shown ? "done" : "todo") : last.status;
+      if (done.send) steps.push({ kind: "setDone", taskId: task.id, from: last.status, done: done.shown });
 
       const detail = settle(
         edited.find((c) => c.detail !== last.doc.detail)?.detail,
@@ -256,7 +263,7 @@ export function planTaskSync(
       if (!c.filled) steps.push({ kind: "fill", pos: c.pos });
     }
     if (task.deleted) nextAgreed.delete(task.id);
-    else nextAgreed.set(task.id, { server, doc: shown });
+    else nextAgreed.set(task.id, { server, doc: shown, status });
   }
   return { steps, agreed: nextAgreed };
 }
@@ -292,15 +299,15 @@ export function settle<T>(edit: T | undefined, server: T, last: Side<T>): { show
  * another view on this device carried it on: the edit then goes on its own.
  */
 export function nextRun(
-  last: (Side<string> & { run: DetailRun }) | null,
+  last: (Side<string> & { run: Base }) | null,
   server: string,
   shown: string,
-  held: DetailRun,
-): DetailRun {
+  held: Base,
+): Base {
   if (!last || shown === server || server === last.server) {
-    return { baseVersion: held.baseVersion, saveKey: held.saveKey };
+    return { version: held.version, saveKey: held.saveKey };
   }
-  return held.saveKey === last.run.saveKey ? newRun(last.run.baseVersion) : last.run;
+  return held.saveKey === last.run.saveKey ? baseAt(last.run.version) : last.run;
 }
 
 /** The ids the 노트's checkboxes carry, without repeats, in document order. */

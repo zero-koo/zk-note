@@ -3,7 +3,7 @@
  * are coalesced: while one is in flight, only the newest value waits behind it.
  */
 
-import type { DraftStorage } from "./book";
+import type { DraftStorage } from "./storage";
 
 export interface DraftWriter {
   /** `null` deletes. */

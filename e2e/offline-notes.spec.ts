@@ -5,7 +5,7 @@
  */
 
 import type { Browser, Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
+import { drafts, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
 import type { Network } from "./network";
@@ -27,29 +27,6 @@ async function begin(page: Page, text: string): Promise<void> {
   // An edit stays on disk a moment after it is answered.
   await expect.poll(async () => (await drafts(page)).filter(({ value }) => value.includes(noteId(page)))).toEqual([]);
 }
-
-/** What this browser keeps of unsent edits, read past the app. */
-const drafts = (page: Page, more: { key: string; value: object }[] = []) =>
-  page.evaluate(
-    (more) =>
-      new Promise<{ userId: string; key: string; value: string }[]>((resolve, reject) => {
-        const request = indexedDB.open("zk-note");
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const tx = request.result.transaction("drafts", "readwrite");
-          const store = tx.objectStore("drafts");
-          const rows = store.getAll();
-          const claims = Object.entries(localStorage).find(([key]) => key.startsWith("__convexAuthJWT_"))![1];
-          const [userId] = JSON.parse(atob(claims.split(".")[1])).sub.split("|");
-          for (const { key, value } of more) store.put({ userId, key, value: JSON.stringify(value) });
-          tx.oncomplete = () => {
-            request.result.close();
-            resolve(rows.result);
-          };
-        };
-      }),
-    more,
-  );
 
 // `network` first: it must be there before the browser opens the app.
 test.beforeEach(({ network: _, page, user }) => signIn(page, user));
@@ -184,7 +161,7 @@ test.describe("네트워크 없이 노트를 고친다", () => {
 });
 
 test.describe("네트워크 없이 태스크가 있는 노트를 고친다", () => {
-  test("있던 태스크는 그대로 두고 이유를 알리며, 새 체크박스는 연결되면 태스크가 된다", async ({ page, network }) => {
+  test("있던 태스크는 글과 체크를 고치고, 새 체크박스는 연결되면 태스크가 된다", async ({ page, network }) => {
     await begin(page, "글");
     await page.keyboard.press("Enter");
     await page.keyboard.type("[ ] 장보기");
@@ -200,11 +177,11 @@ test.describe("네트워크 없이 태스크가 있는 노트를 고친다", () 
     const old = body(page).locator("li").first();
     await expect(old).toContainText("장보기");
     await old.getByRole("checkbox").click({ force: true });
-    await expect(old.getByRole("checkbox")).not.toBeChecked();
-    await expect(page.getByText("태스크의 글과 체크는 연결되면 고칠 수 있습니다")).toBeVisible();
-    await old.getByText("장보기").click({ force: true });
-    await page.keyboard.type("몰래");
-    await expect(old).not.toContainText("몰래");
+    await expect(old.getByRole("checkbox")).toBeChecked();
+    await old.getByText("장보기").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" 목록");
+    await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("장보기 목록");
 
     await body(page).locator(":scope > p").first().click();
     await page.keyboard.press("End");
@@ -220,10 +197,9 @@ test.describe("네트워크 없이 태스크가 있는 노트를 고친다", () 
     await network.restoreBackend();
     await expect(body(page).locator("li[data-task-id]")).toHaveCount(2);
     await saved(page);
-    await page.goto("/tasks");
-    for (const name of ["장보기", "새 일"]) {
-      await expect(page.getByRole("checkbox", { name, exact: true })).toHaveCount(1);
-    }
+    await expect.poll(() => drafts(page)).toEqual([]);
+    const tasks = (await ask(page, "query", "tasks:list", {})) as { title: string; status: string }[];
+    expect(tasks.map(({ title, status }) => `${title} ${status}`).sort()).toEqual(["새 일 todo", "장보기 목록 done"]);
   });
 });
 

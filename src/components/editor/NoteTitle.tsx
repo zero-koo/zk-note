@@ -23,12 +23,12 @@ interface TitleQuestion {
 
 /** @param inputRef  The field the title is typed in, whose value this keeps up with the server's. */
 export function useNoteTitle(note: Doc<"notes">, inputRef: RefObject<HTMLInputElement | null>): NoteTitle {
-  const { notes } = useDrafts();
+  const { outbox } = useDrafts();
   const unsent = useOutbox((outbox) => outbox.titles().get(note._id));
   const issues = useOutbox((outbox) => outbox.issues());
   const question = useMemo(() => {
-    for (const { key, noteId, edit, trouble } of issues) {
-      if (noteId === note._id && edit.kind === "title" && trouble.kind === "titleKept") {
+    for (const { key, edit, trouble } of issues) {
+      if (edit.kind === "title" && edit.noteId === note._id && trouble.kind === "titleKept") {
         return { key, mine: edit.to, theirs: trouble.title };
       }
     }
@@ -54,20 +54,20 @@ export function useNoteTitle(note: Doc<"notes">, inputRef: RefObject<HTMLInputEl
 
   return {
     current: mine ?? note.title,
-    change: (title) => notes.changeTitle(note._id, seen.current, title),
+    change: (title) => outbox.changeTitle(note._id, seen.current, title),
     question,
   };
 }
 
 export function TitleQuestion({ question: { key, mine, theirs } }: { question: TitleQuestion }): ReactElement {
-  const { notes } = useDrafts();
+  const { outbox } = useDrafts();
   return (
     <p role="alert" className="text-sm">
       다른 곳에서 제목을 「{theirs}」(으)로 먼저 바꿨습니다. 내가 쓴 「{mine}」(으)로 바꿀까요?{" "}
-      <button type="button" className="underline" onClick={() => notes.insistTitle(key)}>
+      <button type="button" className="underline" onClick={() => outbox.insist(key)}>
         내 제목으로 바꾸기
       </button>{" "}
-      <button type="button" className="underline" onClick={() => notes.drop(key)}>
+      <button type="button" className="underline" onClick={() => outbox.drop(key)}>
         그대로 두기
       </button>
     </p>

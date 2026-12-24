@@ -2,10 +2,9 @@
 //
 // 완료 조건 (ADR-0023): the checklist that says when a 태스크 is done. An
 // item is text and a check, not a 태스크. The list sits in the 태스크's own
-// document, and every change is one of the functions below, naming its item by
-// `id`: run on the list as stored, a change leaves the other items as they
-// are. `src/` runs the same functions to show a change before the backend
-// answers.
+// document, and every change names its item by `id`: run on the list as
+// stored, it leaves the other items as they are. A change made on a device,
+// which may arrive late, is in taskChange.ts.
 
 import { v, type Infer } from "convex/values";
 

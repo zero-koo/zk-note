@@ -3,7 +3,7 @@
  * draft key, so two tabs writing different drafts do not overwrite each other.
  */
 
-import type { DraftStorage } from "../drafts/book";
+import type { DraftStorage } from "../drafts/storage";
 
 const DB_NAME = "zk-note";
 const STORE = "drafts";

@@ -12,12 +12,12 @@ import type { ReactElement, ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { EditLock, useEditLock } from "~/lib/connection";
+import { EditLock, useTaskEditLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
-import { useSendTask } from "../drafts/DraftsProvider";
+import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
-import { StatusBox, StatusRadioItems, useSetTaskStatus } from "../tasks/StatusMenu";
+import { StatusBox, StatusRadioItems } from "../tasks/StatusMenu";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { BacklinkList, useBacklinks } from "./Backlinks";
@@ -68,9 +68,8 @@ function Section({
 const Empty = ({ children }: { children: ReactNode }) => <p className="text-subtle">{children}</p>;
 
 function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement {
-  const sendTask = useSendTask();
-  const setTaskStatus = useSetTaskStatus();
-  const lock = useEditLock();
+  const taskEdits = useTaskEdits();
+  const lock = useTaskEditLock();
   if (tasks === undefined) return <Section title="이 노트의 태스크">{null}</Section>;
   if (tasks.length === 0) {
     return (
@@ -108,7 +107,7 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
         <ul aria-label="남은 태스크">
           {left.map((task) => {
             const statusItems = (
-              <StatusRadioItems status={task.status} onChange={(status) => setTaskStatus(task._id, status)} />
+              <StatusRadioItems status={task.status} onChange={(status) => taskEdits.setStatus(task, status)} />
             );
             return (
               <li key={task._id}>
@@ -120,7 +119,7 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
                       aria-checked={false}
                       aria-label={task.title}
                       title="완료로 표시"
-                      onClick={() => void sendTask(task._id, { done: true }).catch(() => {})}
+                      onClick={() => taskEdits.toggle(task)}
                       {...lock}
                       className={`group/box grid size-[20px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
                     >

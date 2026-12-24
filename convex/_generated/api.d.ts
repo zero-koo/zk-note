@@ -42,6 +42,8 @@ import type * as owner from "../owner.js";
 import type * as projects from "../projects.js";
 import type * as search from "../search.js";
 import type * as searchTerms from "../searchTerms.js";
+import type * as taskChange from "../taskChange.js";
+import type * as taskEdits from "../taskEdits.js";
 import type * as taskEvents from "../taskEvents.js";
 import type * as taskLinks from "../taskLinks.js";
 import type * as taskStatus from "../taskStatus.js";
@@ -90,6 +92,8 @@ declare const fullApi: ApiFromModules<{
   projects: typeof projects;
   search: typeof search;
   searchTerms: typeof searchTerms;
+  taskChange: typeof taskChange;
+  taskEdits: typeof taskEdits;
   taskEvents: typeof taskEvents;
   taskLinks: typeof taskLinks;
   taskStatus: typeof taskStatus;
