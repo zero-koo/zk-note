@@ -505,6 +505,27 @@ describe("<TaskPage />", () => {
     expect(called("taskEvents:removeComment")).toHaveBeenCalledWith({ eventId: "e2" });
   });
 
+  it("posts a comment once however often it is pressed, and again when it could not be", async () => {
+    render(<TaskPage taskId="t1" />);
+    let refuse = (_: Error) => {};
+    called("taskEvents:addComment").mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    const box = screen.getByRole("textbox", { name: "댓글" }) as HTMLTextAreaElement;
+    const button = screen.getByRole("button", { name: "댓글 달기" }) as HTMLButtonElement;
+    fireEvent.change(box, { target: { value: "리뷰 반영함" } });
+    fireEvent.click(button);
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    expect(button.disabled).toBe(true);
+    expect(called("taskEvents:addComment")).toHaveBeenCalledTimes(1);
+
+    refuse(new Error("500"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(box.value).toBe("리뷰 반영함");
+    fireEvent.click(button);
+    expect(called("taskEvents:addComment")).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(box.value).toBe("");
+  });
+
   it("renames the 태스크 when the title loses focus", () => {
     render(<TaskPage taskId="t1" />);
     const title = screen.getByRole("textbox", { name: "태스크 제목" });
