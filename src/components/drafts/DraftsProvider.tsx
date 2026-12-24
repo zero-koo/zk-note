@@ -18,7 +18,6 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { useMutation } from "convex/react";
 import type { FunctionReference } from "convex/server";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
@@ -31,11 +30,13 @@ import type { CopyReason, Outbox, SendEdit } from "~/lib/drafts/outbox";
 import { overlayOf } from "~/lib/drafts/overlay";
 import { refusingDraftStorage } from "~/lib/drafts/storage";
 import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files";
+import { untilUnsentOnDisk } from "~/lib/chat-place";
 import { useConnection } from "~/lib/connection";
 import { OverlayContext, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
 import { keepStorage } from "~/lib/keep-storage";
 import { writeTyped } from "~/lib/leaving";
 import { hasUnsubmitted } from "~/lib/reload";
+import { useKeptMutation } from "~/lib/session-client";
 import { uploadFile } from "~/lib/upload-file";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { BootLoading } from "../layout/loading";
@@ -69,18 +70,18 @@ export function useUnsentDetails(): [ReadonlyMap<string, DetailEdit>, (taskId: s
 }
 
 function useSendEdit(): Omit<SendEdit, "onCopied"> {
-  const applyBody = useMutation(api.notes.applyBody);
-  const applyTitle = useMutation(api.notes.applyTitle);
-  const applyTask = useMutation(api.taskEdits.apply);
-  const applyDetail = useMutation(api.taskEdits.applyDetail);
-  const createNote = useMutation(api.notes.applyCreate);
-  const openDay = useMutation(api.dailyNotes.open);
-  const createTask = useMutation(api.taskEdits.applyCreate);
-  const moveNote = useMutation(api.notes.applyMove);
-  const trashNote = useMutation(api.notes.applyTrash);
-  const trashTask = useMutation(api.taskEdits.applyTrash);
-  const generateUploadUrl = useMutation(api.attachments.generateUploadUrl);
-  const createAttachment = useMutation(api.attachments.applyCreate);
+  const applyBody = useKeptMutation(api.notes.applyBody);
+  const applyTitle = useKeptMutation(api.notes.applyTitle);
+  const applyTask = useKeptMutation(api.taskEdits.apply);
+  const applyDetail = useKeptMutation(api.taskEdits.applyDetail);
+  const createNote = useKeptMutation(api.notes.applyCreate);
+  const openDay = useKeptMutation(api.dailyNotes.open);
+  const createTask = useKeptMutation(api.taskEdits.applyCreate);
+  const moveNote = useKeptMutation(api.notes.applyMove);
+  const trashNote = useKeptMutation(api.notes.applyTrash);
+  const trashTask = useKeptMutation(api.taskEdits.applyTrash);
+  const generateUploadUrl = useKeptMutation(api.attachments.generateUploadUrl);
+  const createAttachment = useKeptMutation(api.attachments.applyCreate);
   const files = useAttachmentFiles();
   return {
     body: ({ key, noteId, title, base, doc }) =>
@@ -245,7 +246,7 @@ function UnsentNotice(): ReactElement {
     () =>
       platform.onQuit(async () => {
         writeTyped();
-        await outbox.untilKept();
+        await Promise.all([outbox.untilKept(), untilUnsentOnDisk()]);
       }),
     [platform, outbox],
   );

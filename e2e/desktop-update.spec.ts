@@ -90,8 +90,6 @@ test("연결이 끊겨 보내지 못한 글과 첨부도 다시 시작한 뒤에
   await expect(page.getByAltText(PHOTO.name)).toBeVisible();
   const url = page.url();
   await install(page).click();
-  // It asks here though both are on this device already: the client cannot tell them from an edit only it holds.
-  await prompt(page).getByRole("button", { name: "버리고 다시 시작" }).click();
 
   const reopened = await relaunched(page, desktop);
   expect(desktop.files).toHaveLength(1);
@@ -108,6 +106,24 @@ test("연결이 끊겨 보내지 못한 글과 첨부도 다시 시작한 뒤에
   const { doc } = (await ask(reopened, "query", "notes:getBody")) as { doc: string };
   expect(doc).toContain("끊긴 동안 쓴 글");
   expect(doc).toMatch(/"attachmentId":"(?!local-)/);
+});
+
+test("이 기기에 두지 않는 편집에 서버가 아직 답하지 않았으면 먼저 묻는다", async ({ desktop, network, page }) => {
+  const projectId = await ask(page, "mutation", "projects:create", { name: "이사" });
+  await page.goto(`/projects/${projectId as string}`);
+  await release(page, desktop);
+  await page.getByRole("main").getByRole("button", { name: "이사 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "색" }).click();
+  network.holdAnswers();
+  await page.getByRole("menuitemradio", { name: "초록" }).click();
+  await expect.poll(() => network.mutations).toContain("projects:setColor");
+  await install(page).click();
+  await expect(prompt(page)).toContainText("지금 다시 시작하면 사라집니다");
+  expect(desktop.steps).toEqual(["downloaded"]);
+
+  network.releaseAnswers();
+  await prompt(page).getByRole("button", { name: "나중에" }).click();
+  await expect(prompt(page)).toHaveCount(0);
 });
 
 /** Uploads from `page` wait until the returned function is called. */
