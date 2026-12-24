@@ -42,7 +42,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `ask` | 화면을 거치지 않고 백엔드의 쿼리나 mutation 을 부른다. 인자를 주지 않으면 열린 노트에 부른다 |
 | `withoutFrames(page, act)` | 화면이 다음 프레임을 받지 못하는 동안 `act` 를 한다. 바쁜 기계에서 열리자마자 누른 키가 어디로 가는지 볼 때 쓴다 |
 | `compose(ime, text)` | CDP 로 한글을 조합하는 중인 상태를 만든다 |
-| `allowChat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 말을 보낸다. 허용 목록은 백엔드에 하나라서 `chat.spec.ts` 에서만 쓴다 |
+| `allowChat(page)`, `chatButton(page)`, `chat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 여는 버튼과 열린 패널(휴대폰은 시트)을 찾고, 말을 보낸다. 목록으로는 `toChats`, 목록에서 열기는 `openChat`, 열린 대화의 id 는 `chatId`. 허용 목록은 백엔드에 하나라서 `chat.spec.ts` 에서만 쓴다 |
 | `FakeBot.start()` | 서명을 검사하는 가짜 웹훅 수신 서버를 띄워 백엔드에 연결한다. `bot.calls` 에 부름이 쌓이고 `bot.tool(...)` 이 MCP 로 답한다. 이것도 `chat.spec.ts` 에서만 쓴다 |
 | `callTool(token, name, args)` | 토큰을 든 에이전트처럼 MCP 도구를 부른다 |
 | `untilKept(page, query, text)` | 쿼리의 결과가 이 기기에 남기를 기다린다. 끊고 다시 열어 볼 것은 「저장됨」이 아니라 이것으로 기다린다 |

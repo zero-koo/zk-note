@@ -9,6 +9,7 @@ import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useConnection } from "~/lib/connection";
+import { measureImage } from "~/lib/image-size";
 import { holdReload } from "~/lib/reload";
 import { mimeTypeOf, uploadFile } from "~/lib/upload-file";
 import { useDrafts } from "../drafts/DraftsProvider";
@@ -44,16 +45,17 @@ export function useAttach(noteId: Id<"notes">): (file: File) => Promise<Id<"atta
   isServerThere.current = isReachable;
 
   const attach = async (file: File) => {
+    const imageSize = await measureImage(file);
     if (file.size <= UNSENT_FILE_MAX_BYTES) {
       try {
-        return await outbox.makeAttachment(noteId, file);
+        return await outbox.makeAttachment(noteId, file, imageSize);
       } catch (error) {
         console.error("첨부를 이 기기에 저장하지 못했습니다:", error);
         if (!isServerThere.current) throw new NeedsServerError("notKept");
       }
     } else if (!isServerThere.current) throw new NeedsServerError("tooLarge");
     const storageId = await uploadFile(await generateUploadUrl(), file);
-    const about = { fileName: file.name, mimeType: mimeTypeOf(file), size: file.size };
+    const about = { fileName: file.name, mimeType: mimeTypeOf(file), size: file.size, imageSize };
     // One made just now is a moment ahead of the server.
     return await createAttachment({ noteId: await whenNamed(outbox, noteId), storageId, ...about });
   };

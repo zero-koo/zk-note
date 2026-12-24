@@ -1,14 +1,23 @@
 /** 대화 with the 봇 (ADR-0027). */
 
+import type { Page } from "@playwright/test";
 import { FakeBot } from "./bot";
-import { allowChat, chatInput, chatLink, say } from "./chats";
+import { allowChat, chat, chatButton, chatId, chatInput, openChat, say, toChats, userIdOf } from "./chats";
 import { forgetKept, kept, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { expectNoFaults } from "./layout";
 import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
 import { localStack, setVariables } from "./local-stack";
-import { ask } from "./notes";
-import { signIn } from "./sign-in";
+import { ask, body, openNewNote, untilWritable, write } from "./notes";
+import { logOut, signIn } from "./sign-in";
+
+async function issueChatToken(page: Page): Promise<string> {
+  await page.goto("/settings");
+  await page.getByLabel("토큰 이름").fill("제로");
+  await page.getByLabel("내 대화를 읽고 답하게 하기").check();
+  await page.getByRole("button", { name: "발급", exact: true }).click();
+  return page.getByRole("status").locator("code").first().innerText();
+}
 
 // One at a time: who may chat is one list for the whole backend.
 test.describe.configure({ mode: "default" });
@@ -17,26 +26,27 @@ test("허용하지 않은 사용자는 대화를 보지도 쓰지도 못한다",
   await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: "" });
   await signIn(page, user);
   await expect(page.getByRole("link", { name: "프로젝트", exact: true })).toBeVisible();
-  await expect(chatLink(page)).toHaveCount(0);
+  await expect(chatButton(page)).toHaveCount(0);
   await page.goto("/chat");
-  await expect(page.getByText("이 계정은 대화를 쓸 수 없습니다.")).toBeVisible();
-  await expect(chatInput(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/notes\//);
+  await expect(page.getByLabel("노트 본문")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(chat(page)).toHaveCount(0);
 });
 
 test("지난 대화는 연결이 없어도 바로 보이고, 읽기만 된다", async ({ page, user, network }) => {
   await signIn(page, user);
   await allowChat(page);
-  await chatLink(page).click();
+  await chatButton(page).click();
   await say(page, "배포해 줘");
   await expect(page.getByText("봇이 연결되지 않았습니다")).toBeVisible();
   await untilKept(page, "chats:get", "배포해 줘");
-  await page.getByRole("main").getByRole("link", { name: "대화" }).click();
-  await expect(page.getByRole("link", { name: "배포해 줘" })).toBeVisible();
+  await toChats(page);
   await untilKept(page, "chats:list", "배포해 줘");
 
   await network.cutBackend();
   await page.reload();
-  await page.getByRole("link", { name: "배포해 줘" }).click();
+  await openChat(page, "배포해 줘");
   await expect(page.getByRole("listitem", { name: "나" })).toContainText("배포해 줘");
   await expect(chatInput(page)).toBeDisabled();
   await expect(page.getByLabel("배포해 줘 대화 지우기")).toBeDisabled();
@@ -53,7 +63,7 @@ test("지난 대화는 연결이 없어도 바로 보이고, 읽기만 된다", 
 test("지운 대화는 목록에서도 기기에서도 사라진다", async ({ page, user }) => {
   await signIn(page, user);
   await allowChat(page);
-  await chatLink(page).click();
+  await chatButton(page).click();
   await say(page, "지울 말");
   await untilKept(page, "chats:get", "지울 말");
 
@@ -69,17 +79,13 @@ test("봇을 부르고, 진행을 보다가, 답을 받는다", async ({ page, u
   await allowChat(page);
   const bot = await FakeBot.start();
   try {
-    await page.goto("/settings");
-    await page.getByLabel("토큰 이름").fill("제로");
-    await page.getByLabel("내 대화를 읽고 답하게 하기").check();
-    await page.getByRole("button", { name: "발급", exact: true }).click();
-    bot.token = await page.getByRole("status").locator("code").first().innerText();
+    bot.token = await issueChatToken(page);
 
-    await chatLink(page).click();
+    await chatButton(page).click();
     await say(page, "배포해 줘");
     await expect(page.getByText("답을 기다리는 중…")).toBeVisible();
-    const chatId = new URL(page.url()).pathname.split("/").at(-1)!;
-    await expect.poll(() => bot.calls).toEqual([{ chatId }]);
+    const id = await chatId(page);
+    await expect.poll(() => bot.calls).toEqual([{ chatId: id }]);
 
     // Out of reach, the answer may be there already: it does not claim to be waiting.
     await network.cutBackend();
@@ -87,16 +93,18 @@ test("봇을 부르고, 진행을 보다가, 답을 받는다", async ({ page, u
     await network.restoreBackend();
     await expect(page.getByText("답을 기다리는 중…")).toBeVisible();
 
-    const { unanswered } = await bot.tool<{ unanswered: string[] }>("read_chat", { chat: chatId });
-    const reply = (text: string, done: boolean) => bot.tool("reply_chat", { chat: chatId, upTo: unanswered[0], text, done });
+    const { unanswered } = await bot.tool<{ unanswered: string[] }>("read_chat", { chat: id });
+    const reply = (text: string, done: boolean) => bot.tool("reply_chat", { chat: id, upTo: unanswered[0], text, done });
     const answer = page.getByRole("listitem", { name: "제로" });
     await reply("빌드하는 중", false);
     await expect(answer).toContainText("빌드하는 중");
     await expect(page.getByText("쓰는 중…")).toBeVisible();
+    await bot.tool("find_tasks", {});
+    await expect(page.getByText("태스크를 찾는 중…")).toBeVisible();
     await reply("배포했습니다", true);
     await expect(answer).toContainText("배포했습니다");
     await expect(answer).toHaveCount(1);
-    await expect(page.getByText("쓰는 중…")).toBeHidden();
+    await expect(page.getByText("태스크를 찾는 중…")).toBeHidden();
   } finally {
     await bot.stop();
   }
@@ -105,7 +113,7 @@ test("봇을 부르고, 진행을 보다가, 답을 받는다", async ({ page, u
 test("부르지 못하면 까닭을 알리고, 다시 부를 수 있다", async ({ page, user }) => {
   await signIn(page, user);
   await allowChat(page);
-  await chatLink(page).click();
+  await chatButton(page).click();
   await say(page, "안녕");
   await expect(page.getByText("봇이 연결되지 않았습니다")).toBeVisible();
 
@@ -131,7 +139,10 @@ test.describe("터치 기기", () => {
   test("대화는 어느 폭에서도 넘치지 않고, 키보드가 올라와도 쓰는 칸이 보인다", async ({ page, user }) => {
     await signIn(page, user);
     await allowChat(page);
+    await page.goto("/calendar");
+    await expectNoFaults(page, "대화 버튼");
     await page.goto("/chat");
+    await expect(chat(page)).toBeVisible();
     await chatInput(page).fill("배포해 줘. 끝나면 알려 줘. ".repeat(30));
     await page.getByRole("button", { name: "보내기" }).tap();
     await expect(page.getByText("봇이 연결되지 않았습니다")).toBeVisible();
@@ -147,9 +158,41 @@ test.describe("터치 기기", () => {
     await expect(chatInput(page)).toHaveValue("그리고");
     await expect(chatInput(page)).toBeInViewport({ ratio: 1 });
 
-    await page.goto("/chat");
+    await toChats(page);
     await expect(page.getByRole("list", { name: "지난 대화" })).toBeVisible();
     await expectNoFaults(page, "지난 대화");
+  });
+
+  test("휴대폰에서는 아래에서 올라오고, 닫으면 있던 자리로 돌아간다", async ({ page, user }) => {
+    await signIn(page, user);
+    await allowChat(page);
+    await openNewNote(page);
+    await write(page, "쓰던 글");
+    await page.setViewportSize({ width: 360, height: 740 });
+    const url = page.url();
+    const sheet = page.getByRole("dialog", { name: "대화" });
+
+    await chatButton(page).tap();
+    await expect(sheet).toBeVisible();
+    await expect(chatInput(page)).not.toBeFocused();
+    await chatInput(page).fill("안녕");
+    await page.getByRole("button", { name: "보내기" }).tap();
+    await expect(page.getByText("봇이 연결되지 않았습니다")).toBeVisible();
+
+    // A dialog over the sheet leaves it open.
+    await sheet.getByLabel("안녕 대화 지우기").tap();
+    await page.getByRole("button", { name: "취소" }).tap();
+    await expect(sheet).toBeVisible();
+
+    await sheet.getByRole("button", { name: "대화 닫기" }).tap();
+    await expect(sheet).toHaveCount(0);
+    await expect(page).toHaveURL(url);
+    await expect(body(page)).toHaveText("쓰던 글");
+
+    await chatButton(page).tap();
+    await expect(sheet.getByRole("listitem", { name: "나" })).toBeInViewport();
+    await chatButton(page).tap();
+    await expect(sheet).toHaveCount(0);
   });
 });
 
@@ -159,22 +202,241 @@ test("처음 여는 사이드바와 대화는 자리를 보이다가 튀지 않�
   for (let day = 1; day <= 6; day++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
   // As many as the sidebar keeps room for.
   for (const name of ["이사", "여행", "결제 이전"]) await ask(page, "mutation", "projects:create", { name });
-  await chatLink(page).click();
+  await chatButton(page).click();
   await say(page, "배포해 줘");
-  const chat = new URL(page.url()).pathname;
+  const id = await chatId(page);
   await watchLoading(page);
-  for (const [path, query] of [
-    ["/chat", "chats:list"],
-    [chat, "chats:get"],
+  for (const [at, query] of [
+    ["", "chats:list"],
+    [id, "chats:get"],
   ]) {
+    await page.evaluate((chat) => localStorage.setItem("zk-note.chat.at", chat), at);
     await forgetKept(page);
     network.holdAnswersOnceAsked(query);
-    await page.goto(path);
+    await page.goto("/notes/trash");
     await expect.poll(() => network.isHoldingAnswers).toBe(true);
-    await untilWaitShows(page, path);
+    await untilWaitShows(page, query);
     network.releaseAnswers();
-    await expect(page.getByRole("main").getByText("배포해 줘").first()).toBeVisible();
+    await expect(chat(page).getByText("배포해 줘").first()).toBeVisible();
     await untilLoaded(page);
-    expect.soft(await shifts(page), path).toEqual([]);
+    expect.soft(await shifts(page), query).toEqual([]);
   }
+});
+
+test("화면을 옮기고 닫았다 열어도 대화와 쓰던 말이 남는다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await chatButton(page).click();
+  await expect(chatInput(page)).toBeFocused();
+  await say(page, "배포해 줘");
+  await chatInput(page).fill("쓰던 말");
+
+  for (const screen of ["태스크", "캘린더", "프로젝트"]) {
+    await page.getByRole("link", { name: screen, exact: true }).first().click();
+    await expect(page.getByRole("banner")).toContainText(screen);
+    await expect(chatInput(page)).toHaveValue("쓰던 말");
+  }
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(chat(page)).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(chatInput(page)).toHaveValue("쓰던 말");
+
+  // Narrowed to a phone it is the sheet, with the same 대화 in it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("dialog", { name: "대화" })).toBeVisible();
+  await expect(chatInput(page)).toHaveValue("쓰던 말");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByRole("complementary", { name: "대화" })).toBeVisible();
+  await expect(chatInput(page)).toHaveValue("쓰던 말");
+
+  // The panel, and where it was, outlive the page.
+  await chatInput(page).fill("");
+  await page.reload();
+  await expect(chat(page).getByRole("listitem", { name: "나" })).toContainText("배포해 줘");
+});
+
+test("대화를 열고 닫아도 노트에 쓰던 글과 커서가 그대로다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await openNewNote(page);
+  await write(page, "앞뒤");
+  await page.keyboard.press("ArrowLeft");
+
+  await chatButton(page).click();
+  await expect(chatInput(page)).toBeFocused();
+  await page.keyboard.type("봇에게");
+  await expect(body(page)).toHaveText("앞뒤");
+  await chatButton(page).click();
+  await expect(chat(page)).toHaveCount(0);
+  await expect(body(page)).toBeFocused();
+  await page.keyboard.type("가운데");
+  await expect(body(page)).toHaveText("앞가운데뒤");
+
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(chatInput(page)).toHaveValue("봇에게");
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.keyboard.type("!");
+  await expect(body(page)).toHaveText("앞가운데!뒤");
+
+  // A 대화 of this device is locked until the server answers, and takes the keyboard once it can.
+  await chatButton(page).click();
+  await chatInput(page).fill("");
+  await say(page, "배포해 줘");
+  await untilKept(page, "chats:get", "배포해 줘");
+  await chatButton(page).click();
+  await page.reload();
+  await untilWritable(page);
+  await body(page).click();
+  await page.keyboard.press("ControlOrMeta+j");
+  await expect(chatInput(page)).toBeFocused();
+});
+
+test("열어 둔 채 노트를 옮겨 쓰면, 대화는 커서를 가져가지 않고 닫을 때 그 노트로 돌려준다", async ({
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await chatButton(page).click();
+  await openNewNote(page);
+  await write(page, "쓰던 글");
+
+  // The new 대화 opens after the 사용자 has gone back to the 노트.
+  await chatInput(page).fill("배포해 줘");
+  network.holdAnswers();
+  await page.keyboard.press("Enter");
+  await body(page).click();
+  network.releaseAnswers();
+  await expect(chat(page).getByRole("listitem", { name: "나" })).toBeVisible();
+  await expect(chatInput(page)).toBeEnabled();
+  await page.keyboard.type("가운데");
+  await expect(body(page)).toHaveText("쓰던 글가운데");
+
+  await chatInput(page).click();
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.keyboard.type("!");
+  await expect(body(page)).toHaveText("쓰던 글가운데!");
+});
+
+test("대화는 어떻게 열어도 마지막 말이 보인다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await chatButton(page).click();
+  for (const word of ["하나", "둘", "셋"]) await say(page, `${word} ${"긴 말입니다. ".repeat(120)}`);
+  const last = chat(page).getByRole("listitem", { name: "나" }).last();
+  const isAtEnd = async (how: string) => {
+    await expect(page.getByText("봇이 연결되지 않았습니다"), how).toBeInViewport({ ratio: 1 });
+    await expect(last, how).toBeInViewport();
+  };
+  await isAtEnd("말을 보낸 뒤");
+
+  await toChats(page);
+  await chat(page).getByRole("list", { name: "지난 대화" }).getByRole("button").first().click();
+  await isAtEnd("목록에서 연 뒤");
+  await page.getByRole("link", { name: "태스크", exact: true }).first().click();
+  await isAtEnd("화면을 옮긴 뒤");
+  await page.goBack();
+  await isAtEnd("뒤로 간 뒤");
+  await page.goForward();
+  await isAtEnd("앞으로 간 뒤");
+  await chatButton(page).click();
+  await chatButton(page).click();
+  await isAtEnd("닫았다 연 뒤");
+  await page.reload();
+  await isAtEnd("새로 연 뒤");
+
+  // Scrolled back, it stays there as the screen beside it changes.
+  await chat(page).getByRole("listitem", { name: "나" }).first().scrollIntoViewIfNeeded();
+  await page.getByRole("link", { name: "캘린더", exact: true }).first().click();
+  await expect(page.getByRole("banner")).toContainText("캘린더");
+  await expect(last).not.toBeInViewport();
+});
+
+test("닫혀 있을 때 온 답은 버튼에 표시되고, 열면 그 대화가 보이며 표시가 사라진다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  const bot = await FakeBot.start();
+  try {
+    bot.token = await issueChatToken(page);
+    await chatButton(page).click();
+    await say(page, "배포해 줘");
+    const id = await chatId(page);
+    await toChats(page);
+    await chatButton(page).click();
+
+    const { unanswered } = await bot.tool<{ unanswered: string[] }>("read_chat", { chat: id });
+    await bot.tool("reply_chat", { chat: id, upTo: unanswered[0], text: "빌드하는 중", done: false });
+    await bot.tool("reply_chat", { chat: id, upTo: unanswered[0], text: "배포했습니다", done: true });
+    await expect(page.getByRole("button", { name: "대화, 새 답 있음" })).toBeVisible();
+    await page.reload();
+    await page.getByRole("button", { name: "대화, 새 답 있음" }).click();
+    await expect(chat(page).getByText("배포했습니다")).toBeVisible();
+    await expect(page.getByRole("button", { name: "대화", exact: true })).toBeVisible();
+    await page.reload();
+    await expect(chat(page).getByText("배포했습니다")).toBeVisible();
+    await expect(page.getByRole("button", { name: "대화, 새 답 있음" })).toHaveCount(0);
+  } finally {
+    await bot.stop();
+  }
+});
+
+test("전에 쓰던 대화의 주소는 그 대화를 옆에 연다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await chatButton(page).click();
+  await say(page, "배포해 줘");
+  const id = await chatId(page);
+  await toChats(page);
+  await chatButton(page).click();
+
+  await page.goto(`/chat/${id}`);
+  await expect(page).toHaveURL(/\/notes\//);
+  await expect(chat(page).getByRole("listitem", { name: "나" })).toContainText("배포해 줘");
+
+  // The next 사용자 on this device starts without it.
+  await logOut(page);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("chat")))).toEqual([]);
+});
+
+test("막 허용된 사용자가 대화의 주소로 열면, 기기에 남은 옛 답 대신 서버의 답을 기다려 연다", async ({
+  page,
+  user,
+  network,
+}) => {
+  await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: "" });
+  await signIn(page, user);
+  await untilKept(page, "chats:isAllowed", "false");
+  await network.cutBackend();
+  await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: await userIdOf(page) });
+  await page.goto("/chat");
+  await expect(page.getByRole("link", { name: "태스크", exact: true })).toBeVisible();
+  await network.restoreBackend();
+  await expect(chatInput(page)).toBeVisible();
+});
+
+test("대화의 폭을 끌거나 키보드로 바꾸면 다음에도 그 폭이다", async ({ page, user }) => {
+  await signIn(page, user);
+  await allowChat(page);
+  await chatButton(page).click();
+  const width = async () => (await chat(page).boundingBox())!.width;
+  const edge = page.getByRole("separator", { name: "대화 폭" });
+  expect(await width()).toBe(360);
+  const { x, y } = (await edge.boundingBox())!;
+  await page.mouse.move(x + 4, y + 300);
+  await page.mouse.down();
+  await page.mouse.move(x - 96, y + 300, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(width).toBe(460);
+  await edge.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(width).toBe(444);
+  await page.reload();
+  await expect.poll(width).toBe(444);
+
+  // The screen beside it keeps its room in a narrower window.
+  await page.setViewportSize({ width: 761, height: 700 });
+  await expect.poll(async () => (await page.getByRole("main").boundingBox())!.width).toBeGreaterThanOrEqual(270);
+  const { x: left, width: wide } = (await chat(page).boundingBox())!;
+  expect(left + wide).toBeLessThanOrEqual(761);
 });

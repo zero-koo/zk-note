@@ -71,6 +71,9 @@ function Shell({ children }: { children: ReactNode }) {
 // Resolved up front, so the provider shows its children on the first render.
 beforeAll(async () => void (await getPlatform()));
 
+/** jsdom loads no images. */
+const MEASURED = { width: 800, height: 600 };
+vi.mock("~/lib/image-size", () => ({ measureImage: async () => MEASURED, sizeOf: () => undefined }));
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
@@ -3000,6 +3003,7 @@ describe("첨부 (issue #10)", () => {
           fileName: "image.png",
           mimeType: "image/png",
           size: 3,
+          imageSize: MEASURED,
         }),
       ),
     );
@@ -3036,6 +3040,7 @@ describe("첨부 (issue #10)", () => {
       fileName: "image.png",
       mimeType: "image/png",
       size: 3,
+      imageSize: MEASURED,
     });
     await vi.waitFor(() => expect(savedAttachmentIds()).toEqual(["att-new"]));
     vi.unstubAllGlobals();

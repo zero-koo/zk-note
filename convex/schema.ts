@@ -7,8 +7,9 @@ import { defineSchema, defineTable } from "convex/server";
 import { authTables } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { editResult } from "./appliedEdits";
-import { callFailureValidator } from "./chatStatus";
+import { botActivityValidator, callFailureValidator } from "./chatStatus";
 import { criterionValidator } from "./criterion";
+import { imageSizeValidator } from "./imageSize";
 import { projectColorValidator } from "./projectColors";
 import { tokenScopeValidator } from "./tokenHash";
 import { closedReasonValidator, statusValidator, taskKindValidator } from "./taskStatus";
@@ -293,6 +294,17 @@ export default defineSchema({
     userId: v.id("users"),
     title: v.string(),
     updatedAt: v.number(),
+    // When the 봇 last finished an answer, and the last of those the 소유자 has seen.
+    answeredAt: v.optional(v.number()),
+    readAt: v.optional(v.number()),
+    // What the 봇 was last seen doing, from when it reads the 대화 until it has answered (ADR-0028).
+    activity: v.optional(
+      v.object({
+        kind: botActivityValidator,
+        author: v.string(), // the API 토큰's name
+        at: v.number(),
+      }),
+    ),
   }).index("by_user_and_updated", ["userId", "updatedAt"]),
 
   // What was said in a 대화, in `_creationTime` order. The 소유자's 말 is
@@ -331,6 +343,8 @@ export default defineSchema({
     fileName: v.string(),
     mimeType: v.string(),
     size: v.number(),
+    // Of an image. Absent until a client has drawn it (zk-note#55).
+    imageSize: v.optional(imageSizeValidator),
     // Set while no body refers to the 첨부, from when the last one stopped.
     // Purged a while after (ADR-0019).
     orphanedAt: v.optional(v.number()),

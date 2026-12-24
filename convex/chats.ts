@@ -86,6 +86,18 @@ export const send = ownerMutation({
   },
 });
 
+/** The 소유자 has seen the answer finished at `answeredAt`, on any device. */
+export const markRead = ownerMutation({
+  args: { chatId: v.id("chats"), answeredAt: v.number() },
+  handler: async (ctx, args) => {
+    requireChat(ctx.owner);
+    const chat = await findOwned(ctx, "chats", args.chatId);
+    if (chat === null) return;
+    const readAt = Math.min(args.answeredAt, chat.answeredAt ?? 0);
+    if (readAt > (chat.readAt ?? 0)) await ctx.db.patch(chat._id, { readAt });
+  },
+});
+
 /** Call the 봇 once more for what it has not answered. */
 export const callAgain = ownerMutation({
   args: { chatId: v.id("chats") },

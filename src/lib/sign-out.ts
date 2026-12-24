@@ -21,6 +21,7 @@
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvex } from "convex/react";
 import { dropTokens } from "./auth-tokens";
+import { forgetChatPlace } from "./chat-place";
 import { wipeDevice } from "./device";
 import { reload } from "./reload";
 
@@ -45,6 +46,7 @@ export function useSignOut(
     if (tellServer) await atMost(signOut());
     await beforeReload();
     dropTokens(url);
+    forgetChatPlace();
     // The auth library, too, asks whether to leave the page while it refreshes. This does not.
     reload();
   };
