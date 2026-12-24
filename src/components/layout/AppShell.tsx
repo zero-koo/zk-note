@@ -2,7 +2,7 @@
  * The signed-in app's frame (issue #43, DESIGN.md 「Layout」):
  * 사이드바 248px | 에디터 | 우측 패널 272px, with no full-width top bar.
  * Sidebar and right panel each collapse, remembered per device. At 760px and
- * below both give way to a sidebar drawer and bottom tabs (issue #47). Mounted inside
+ * below both give way to the bottom tabs (zk-note#30). Mounted inside
  * `<AuthGate>`, so the sidebar's subscriptions never open for a signed-out
  * 사용자 (ADR-0002).
  */
@@ -17,7 +17,6 @@ import { AccountRow } from "~/components/sidebar/AccountRow";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
 import { PrimaryNav } from "~/components/sidebar/PrimaryNav";
 import { Sidebar } from "~/components/sidebar/Sidebar";
-import { Sheet, SheetContent } from "~/components/ui/sheet";
 import { BreadcrumbBar, MobileBreadcrumbBar } from "./BreadcrumbBar";
 import { Icon } from "./icons";
 import { hasRightPanel, SCREEN_SCROLL_ID, screenOf } from "./screen";
@@ -43,8 +42,6 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const mobile = useIsMobile();
   const [sidebarOpen, toggleSidebar] = useStoredOpen(SIDEBAR_KEY, true);
   const [panelOpen, togglePanel] = useStoredOpen(PANEL_KEY, useMediaQuery(PANEL_AUTO_OPEN_QUERY));
-  // The drawer belongs to the screen it was opened on, so following a link in it closes it.
-  const [drawerOn, setDrawerOn] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [saveStateSlot, setSaveStateSlot] = useState<HTMLElement | null>(null);
   useRevealTask();
@@ -73,29 +70,12 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
           className="flex shrink-0 flex-col overflow-clip border-r bg-sidebar pb-[env(safe-area-inset-bottom)] text-[14px] leading-normal"
           style={{ width: "var(--sidebar-width)" }}
         >
-          <SidebarContents
-            action={
-              <button
-                type="button"
-                aria-label="사이드바 접기"
-                title="사이드바 접기"
-                onClick={toggleSidebar}
-                className={ICON_BUTTON}
-              >
-                <Icon name="panelLeft" />
-              </button>
-            }
-          />
+          <SidebarContents onCollapse={toggleSidebar} />
         </aside>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         {mobile ? (
-          <MobileBreadcrumbBar
-            screen={screen}
-            onOpenMenu={() => setDrawerOn(pathname)}
-            onSearch={search}
-            saveStateRef={setSaveStateSlot}
-          />
+          <MobileBreadcrumbBar screen={screen} onSearch={search} saveStateRef={setSaveStateSlot} />
         ) : (
           <BreadcrumbBar
             screen={screen}
@@ -106,7 +86,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
             saveStateRef={setSaveStateSlot}
           />
         )}
-        {(mobile || !sidebarOpen) && <ToCheckNotice />}
+        {!mobile && !sidebarOpen && <ToCheckNotice />}
         <div className="flex min-h-0 flex-1">
           <div data-scroll-restoration-id={SCREEN_SCROLL_ID} className="min-w-0 flex-1 overflow-auto">
             <RightPanelShownContext value={panelShown}>
@@ -124,28 +104,14 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
             </aside>
           )}
         </div>
-        {mobile && <TabBar screen={screen} onSearch={search} />}
+        {mobile && <TabBar screen={screen} />}
       </div>
-      {mobile && (
-        <Sheet open={drawerOn === pathname} onOpenChange={(open) => setDrawerOn(open ? pathname : null)}>
-          <SheetContent
-            aria-label="사이드바"
-            className="text-[14px] leading-normal"
-            style={{ width: "calc(var(--sidebar-width) + env(safe-area-inset-left))" }}
-            // A link to the screen already open changes no path, and still means "take me there".
-            onClick={(e) => (e.target as Element).closest("a") !== null && setDrawerOn(null)}
-          >
-            <SidebarContents />
-          </SheetContent>
-        </Sheet>
-      )}
       <SearchPalette open={searching} onOpenChange={setSearching} />
     </div>
   );
 }
 
-/** What the sidebar holds, docked on a wide screen or in the drawer on a narrow one. */
-function SidebarContents({ action }: { action?: ReactNode }): ReactElement {
+function SidebarContents({ onCollapse }: { onCollapse: () => void }): ReactElement {
   return (
     <>
       <div className="flex h-[48px] shrink-0 items-center gap-[8px] pr-[10px] pl-[16px]">
@@ -156,7 +122,9 @@ function SidebarContents({ action }: { action?: ReactNode }): ReactElement {
           Z
         </span>
         <span className="flex-1 font-bold">ZK-Note</span>
-        {action}
+        <button type="button" aria-label="사이드바 접기" title="사이드바 접기" onClick={onCollapse} className={ICON_BUTTON}>
+          <Icon name="panelLeft" />
+        </button>
       </div>
       {/* Rows a finger can press are too tall for a tablet on its side to leave the tree any room, so there all of it scrolls. */}
       <div className="flex min-h-0 flex-1 flex-col pointer-coarse:block pointer-coarse:overflow-y-auto">
@@ -166,7 +134,7 @@ function SidebarContents({ action }: { action?: ReactNode }): ReactElement {
           <Sidebar />
         </div>
       </div>
-      <ToCheckRow />
+      <ToCheckRow className="px-[8px] pb-[8px]" />
       <InstallButton className={`${ROW} mx-[8px] mb-[4px] shrink-0 pointer-coarse:h-[44px]`} />
       <AccountRow />
     </>
