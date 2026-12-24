@@ -247,8 +247,8 @@ const OVERLAYS = new Map([
     ({ attachmentId }, { made }) => {
       const edit = made.get(attachmentId);
       if (edit?.kind !== "newAttachment") return null;
-      const { attachmentId: _id, fileName, mimeType, size } = edit;
-      return { _id, fileName, mimeType, size, url: NO_URL };
+      const { attachmentId: _id, fileName, mimeType, size, imageSize } = edit;
+      return { _id, fileName, mimeType, size, url: NO_URL, imageSize };
     },
   ),
 

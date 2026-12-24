@@ -11,19 +11,13 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
+import { useUnsentTexts } from "./chat-panel";
 import { useChatLock } from "./use-chat-lock";
 
 /** The button that deletes a 대화, asking first: there is no way back. */
-export function DeleteChat({
-  chat,
-  className,
-  onDeleted,
-}: {
-  chat: Doc<"chats">;
-  className: string;
-  onDeleted?: () => void;
-}): ReactElement {
+export function DeleteChat({ chat, className }: { chat: Doc<"chats">; className: string }): ReactElement {
   const remove = useMutation(api.chats.remove);
+  const { drop } = useUnsentTexts();
   const lock = useChatLock();
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -62,7 +56,7 @@ export function DeleteChat({
                 void remove({ chatId: chat._id }).then(
                   () => {
                     setAsking(false);
-                    onDeleted?.();
+                    drop(chat._id);
                   },
                   () => setFailed(true),
                 )

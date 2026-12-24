@@ -5,6 +5,7 @@
 
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import type { MoveResult, NoteMade, TaskMade } from "../../../convex/appliedEdits";
+import type { ImageSize } from "../../../convex/imageSize";
 import { isNoChange, type TaskChange } from "../../../convex/taskChange";
 import type { Status, TaskKind } from "../../../convex/taskStatus";
 import { localIdsIn, withIds, type MadeTable } from "./names";
@@ -59,6 +60,8 @@ export interface NewAttachment {
   fileName: string;
   mimeType: string;
   size: number;
+  /** Of an image this browser could draw. */
+  imageSize?: ImageSize;
   /** The uploaded file, which the server has yet to make an 첨부 of. */
   storageId: Id<"_storage"> | null;
   at: number;

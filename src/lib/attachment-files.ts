@@ -14,6 +14,7 @@
 
 import { createContext, useContext } from "react";
 import type { FileEntry, FileStorage } from "./attachment-files-storage";
+import type { ImageSize } from "../../convex/imageSize";
 import { isLocalId } from "./drafts/names";
 
 const FILES_MAX_BYTES = 500 * 1024 * 1024;
@@ -33,6 +34,8 @@ export interface RemoteFile {
   /** `NO_URL` until the server has the file. */
   url: string;
   size: number;
+  /** Of an image, once a browser has drawn it. */
+  imageSize?: ImageSize;
 }
 
 export interface AttachmentFiles {

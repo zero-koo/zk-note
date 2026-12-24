@@ -60,12 +60,6 @@ async function fill(page: Page) {
 /** A row with a chip on its second line is this much taller than one with words there. */
 const ROW_SLACK = 4;
 
-/** Whether all that moved is the sidebar's sections, up by one row. */
-function isChatRowGone(shift: string): boolean {
-  const [, x, y, toX, toY] = /^sidebar .* from ([\d.]+),([\d.]+) \S+ to ([\d.]+),([\d.]+) \S+$/.exec(shift) ?? [];
-  return x !== undefined && x === toX && Number(y) - Number(toY) === 28;
-}
-
 for (const [name, viewport] of [
   ["넓은 화면", { width: 1440, height: 1600 }],
   ["휴대폰", { width: 390, height: 844 }],
@@ -109,9 +103,7 @@ for (const [name, viewport] of [
         expect.soft(Math.abs(row.y - place.y), `${path} 첫 줄의 자리`).toBeLessThan(2);
         expect.soft(Math.abs(row.height - place.height), `${path} 첫 줄의 높이`).toBeLessThan(ROW_SLACK);
       }
-      // Who may not chat sees the row kept for 대화 go, once. chat.spec.ts watches the sidebar of who may.
-      const moved = (await shifts(page)).filter((shift) => !isChatRowGone(shift));
-      expect.soft(moved, path).toEqual([]);
+      expect.soft(await shifts(page), path).toEqual([]);
       const heard = (await announced(page)).filter((text) => text.includes("불러오는"));
       expect.soft(heard, path).toEqual(["불러오는 중"]);
     }

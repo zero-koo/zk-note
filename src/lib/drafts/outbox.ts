@@ -39,6 +39,7 @@ import type {
   TitleResult,
   TrashResult,
 } from "../../../convex/appliedEdits";
+import type { ImageSize } from "../../../convex/imageSize";
 import { BODY_MAX_BYTES, docBytes, docTaskIds, parseDoc } from "../../../convex/noteDoc";
 import { isNoChange, type TaskChange } from "../../../convex/taskChange";
 import {
@@ -156,7 +157,7 @@ export interface Outbox {
   makeDay(date: string): Id<"notes">;
   makeTask(task: NewTaskValues): Id<"tasks">;
   /** Rejects when this device cannot keep the file. */
-  makeAttachment(noteId: Id<"notes">, file: File): Promise<Id<"attachments">>;
+  makeAttachment(noteId: Id<"notes">, file: File, imageSize?: ImageSize): Promise<Id<"attachments">>;
   /** The file of an 첨부 made here, by its local id, until the server has it. */
   file(attachmentId: string): Promise<Blob | undefined>;
   moveNote(noteId: Id<"notes">, title: string, from: Place, to: Place): void;
@@ -805,7 +806,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       return noteId;
     },
     makeTask: (task) => make({ kind: "newTask", taskId: newLocalId(), task, at: Date.now() }) as Id<"tasks">,
-    async makeAttachment(noteId, file) {
+    async makeAttachment(noteId, file, imageSize) {
       const attachmentId = newLocalId<"attachments">();
       await navigator.locks.request(fileLock(userId), { mode: "shared" }, async () => {
         await storage.files.put(userId, attachmentId, file);
@@ -814,8 +815,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
           await storage.files.remove(userId, attachmentId);
           throw new Error("edits are discarded");
         }
-        const about = { fileName: file.name, mimeType: mimeTypeOf(file), size: file.size, storageId: null, at: Date.now() };
-        make({ kind: "newAttachment", attachmentId, noteId, ...about });
+        const about = { fileName: file.name, mimeType: mimeTypeOf(file), size: file.size, imageSize };
+        make({ kind: "newAttachment", attachmentId, noteId, ...about, storageId: null, at: Date.now() });
         await writer.idle();
         const entry = entries.find(({ edit }) => subjectOf(edit) === attachmentId);
         if (entry && !entry.isSent && !writer.isKept(EDIT_PREFIX + entry.key)) {

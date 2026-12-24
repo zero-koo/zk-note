@@ -92,8 +92,8 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
     newTask: ({ key, task: { linkedDate: _, project, parent, ...task } }) =>
       createTask({ key, ...task, projectId: project?.id, parentId: parent?.id }),
     upload: async (file) => uploadFile(await generateUploadUrl(), file),
-    newAttachment: ({ key, noteId, storageId, fileName, mimeType, size }) =>
-      createAttachment({ key, noteId, storageId, fileName, mimeType, size }),
+    newAttachment: ({ key, noteId, storageId, fileName, mimeType, size, imageSize }) =>
+      createAttachment({ key, noteId, storageId, fileName, mimeType, size, imageSize }),
     onUploaded: files.keep,
     move: ({ key, noteId, from, to }) => moveNote({ key, noteId, from: from?.id ?? null, to: to?.id ?? null }),
     trash: (edit) =>

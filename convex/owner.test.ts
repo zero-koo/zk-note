@@ -247,7 +247,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./calendar.ts",
       "./chatJobs.ts",
       // chatStatus.ts declares no functions — it says why a call to the 봇
-      // failed, for the backend and the app.
+      // failed and what the 봇 is doing, for the backend and the app.
       "./chatStatus.ts",
       // The tools the 봇 answers a 대화 with, through the MCP route (ADR-0028).
       "./chatTools.ts",
@@ -264,6 +264,9 @@ describe("the wrapper is structural, not a convention", () => {
       "./folders.ts",
       // http.ts mounts Convex Auth's routes and the MCP route.
       "./http.ts",
+      // imageSize.ts declares no functions — it says how large an image can be,
+      // for the backend and the app (zk-note#55).
+      "./imageSize.ts",
       // limits.ts declares no functions — it holds the read caps the list
       // queries take(). It is in the audit's scope so that adding functions
       // to it later cannot slip past the wrapper check.

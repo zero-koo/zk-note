@@ -14,7 +14,15 @@ function DrawerTrigger(props: DrawerPrimitive.Trigger.Props) {
   return <DrawerPrimitive.Trigger data-slot="drawer-trigger" {...props} />;
 }
 
-function DrawerContent({ className, children, ...props }: DrawerPrimitive.Popup.Props) {
+function DrawerContent({
+  className,
+  contentClassName,
+  children,
+  ...props
+}: DrawerPrimitive.Popup.Props & {
+  /** For what lays itself out and scrolls within, rather than all of it. */
+  contentClassName?: string;
+}) {
   return (
     <DrawerPrimitive.Portal data-slot="drawer-portal">
       <DrawerPrimitive.Viewport
@@ -33,7 +41,12 @@ function DrawerContent({ className, children, ...props }: DrawerPrimitive.Popup.
           <div className="flex shrink-0 justify-center pt-[8px] pb-[16px]">
             <span aria-hidden="true" className="h-[4px] w-[36px] rounded-full bg-border-strong" />
           </div>
-          <DrawerPrimitive.Content className="min-h-0 overflow-y-auto overscroll-contain pr-[max(16px,env(safe-area-inset-right))] pb-[max(16px,env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))] mobile:pb-[16px]">
+          <DrawerPrimitive.Content
+            className={cn(
+              "min-h-0 overflow-y-auto overscroll-contain pr-[max(16px,env(safe-area-inset-right))] pb-[max(16px,env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))] mobile:pb-[16px]",
+              contentClassName,
+            )}
+          >
             {children}
           </DrawerPrimitive.Content>
         </DrawerPrimitive.Popup>

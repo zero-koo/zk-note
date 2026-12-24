@@ -39,6 +39,7 @@ describe("who may chat", () => {
     await expect(asMe.mutation(api.chats.send, { chatId, text: "안녕" })).rejects.toThrow(/may not chat/);
     await expect(asMe.mutation(api.chats.callAgain, { chatId })).rejects.toThrow(/may not chat/);
     await expect(asMe.mutation(api.chats.remove, { chatId })).rejects.toThrow(/may not chat/);
+    await expect(asMe.mutation(api.chats.markRead, { chatId, answeredAt: 1 })).rejects.toThrow(/may not chat/);
   });
 
   it("a 사용자 on the list, and not one left off it", async () => {

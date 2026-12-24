@@ -6,28 +6,30 @@
  */
 import { useCallback, useState } from "react";
 
-function read(key: string): boolean | null {
+export function readStored(key: string): string | null {
   try {
-    const value = window.localStorage.getItem(key);
-    return value === null ? null : value === "open";
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function write(key: string, open: boolean): void {
+export function writeStored(key: string, value: string): void {
   try {
-    window.localStorage.setItem(key, open ? "open" : "closed");
+    window.localStorage.setItem(key, value);
   } catch {
     // Not remembered on this device; the current session still has it.
   }
 }
 
 export function useStoredOpen(key: string, fallback: boolean): [open: boolean, toggle: () => void] {
-  const [chosen, setChosen] = useState(() => read(key));
+  const [chosen, setChosen] = useState(() => {
+    const value = readStored(key);
+    return value === null ? null : value === "open";
+  });
   const open = chosen ?? fallback;
   const toggle = useCallback(() => {
-    write(key, !open);
+    writeStored(key, open ? "closed" : "open");
     setChosen(!open);
   }, [key, open]);
   return [open, toggle];

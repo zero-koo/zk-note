@@ -22,12 +22,13 @@ export const callBot = internalAction({
   },
 });
 
-/** Mark what waited on the call made at `calledAt`, unless it was answered or called for again since. A 봇 that has written since was reached after all. */
+/** Mark what waited on the call made at `calledAt`, unless it was answered or called for again since. A 봇 seen since was reached after all. */
 export const callFailed = internalMutation({
   args: { chatId: v.id("chats"), calledAt: v.number(), failure: callFailureValidator },
   handler: async (ctx, { chatId, calledAt, failure }) => {
     const draft = await unfinished(ctx, chatId);
-    if (draft !== undefined && draft.updatedAt >= calledAt) return;
+    const activity = (await ctx.db.get(chatId))?.activity;
+    if (Math.max(draft?.updatedAt ?? 0, activity?.at ?? 0) >= calledAt) return;
     for (const message of await unanswered(ctx, chatId)) {
       if (message.calledAt === calledAt) await ctx.db.patch(message._id, { status: "failed", failure });
     }
