@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Value } from "convex/values";
 import { memoryCacheStorage } from "~/test-cache-storage";
 import { createDeviceCache } from "../device-cache";
-import { withNewestTitles } from "../newest-titles";
+import { withNewestTasks } from "../newest-tasks";
 import { cacheKey } from "../query-cache";
 
 const task = (title: string) => ({ _id: "t1", title, status: "todo" });
@@ -17,7 +17,7 @@ const month = cacheKey(api.calendar.range, { from: "2026-12-01", to: "2026-12-31
 function keeping(...rows: [key: string, value: Value][]) {
   const device = createDeviceCache("alice", memoryCacheStorage());
   for (const [key, value] of rows) device.put(key, value);
-  return (key: string) => withNewestTitles(device, JSON.parse(key)[0], device.get(key)!);
+  return (key: string) => withNewestTasks(device, JSON.parse(key)[0], device.get(key)!);
 }
 
 describe("a kept answer", () => {
