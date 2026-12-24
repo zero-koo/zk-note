@@ -76,8 +76,6 @@ export const WikiLink = Node.create<WikiLinkOptions>({
     ];
   },
 
-  renderText: ({ node }) => wikiLinkText(node.attrs.target),
-
   addNodeView() {
     return this.options.nodeView;
   },

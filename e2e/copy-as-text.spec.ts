@@ -11,7 +11,6 @@ const line = (...content: object[]) => ({ type: "paragraph", content });
 const attachment = (attachmentId: string) => ({ type: "attachment", attrs: { attachmentId } });
 
 const copiedText = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
-const copiedLines = async (page: Page) => (await copiedText(page)).split(/\n+/).filter(Boolean);
 
 test.beforeEach(async ({ context, network: _, page, user }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -41,7 +40,9 @@ test("고른 글을 복사하면 노트 링크, 태스크, 체크박스, 첨부�
   await body(page).getByText("끝", { exact: true }).click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("ControlOrMeta+c");
-  expect(await copiedLines(page)).toEqual(["앞[[여행 계획]]뒤", "표 예매", "여권", "바다.png", "예약 확인서.txt", "끝"]);
+  expect(await copiedText(page)).toBe(
+    ["앞[[여행 계획]]뒤", "표 예매", "여권", "바다.png", "예약 확인서.txt", "끝"].join("\n\n"),
+  );
 
   await openNewNote(page);
   await body(page).click();
@@ -63,6 +64,8 @@ test("블록 메뉴로 복사해도 그 블록의 이름이 남는다", async ({
   };
   await copy(body(page).locator("p").first());
   await expect.poll(() => copiedText(page)).toBe("앞[[여행 계획]]뒤");
+  await copy(body(page).getByText("여권"));
+  await expect.poll(() => copiedText(page)).toBe("여권");
   await copy(body(page).getByText("예약 확인서.txt"));
   await expect.poll(() => copiedText(page)).toBe("예약 확인서.txt");
 });
