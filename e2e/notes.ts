@@ -7,6 +7,9 @@ import { signIn, type User } from "./sign-in";
 
 export const body = (page: Page) => page.getByLabel("노트 본문");
 
+/** The checkboxes whose 태스크 the server has made. Until then they bear a `local-` id, which it does not know. */
+export const withTask = (editor: Locator) => editor.locator('li[data-task-id]:not([data-task-id^="local-"])');
+
 /** An editor that opens on what this device kept drops what is typed until it unlocks (ADR-0026). */
 export async function untilWritable(page: Page, editor: Locator = body(page)): Promise<void> {
   await expect(editor).toHaveAttribute("contenteditable", "true");

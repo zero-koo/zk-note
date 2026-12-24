@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
-import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
+import { ask, body, noteId, openNewNote, saveElsewhere, withTask } from "./notes";
 import { signIn } from "./sign-in";
 
 const saveState = (page: Page) => page.getByRole("banner").getByRole("status");
@@ -27,7 +27,7 @@ test("진행 중으로 바꾼 태스크는 노트에서도 진행 중 모양이�
   await openNewNote(page);
   await body(page).click();
   await page.keyboard.type("[ ] 장보기");
-  const line = body(page).locator("li[data-task-id]");
+  const line = withTask(body(page));
   await expect(line).toHaveCount(1);
   const look = () =>
     line.locator("input").evaluate((box) => {
@@ -69,8 +69,7 @@ test("제목 아래 줄은 연결 없이 켜도 보인다", async ({ page, user,
   await untilKept(
     page,
     "notes:getBody",
-    await body(page)
-      .locator("li")
+    await withTask(body(page))
       .getAttribute("data-task-id")
       .then((id) => id!),
   );
