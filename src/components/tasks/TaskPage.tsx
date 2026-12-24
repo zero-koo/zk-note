@@ -240,7 +240,7 @@ function StatusProperty({ page, tasks }: { page: Page; tasks: readonly PickableT
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {page.duplicateOf && (
+      {task.closedReason === "duplicate" && page.duplicateOf && (
         <span className="flex min-w-0 items-center gap-[4px] text-[13px] text-muted">
           원본
           <TaskChip task={page.duplicateOf} />
