@@ -62,7 +62,10 @@ const fillLocalStorage = (page: Page) =>
   });
 
 const savedNote = async (page: Page) => ((await ask(page, "query", "notes:getBody")) as { doc: string }).doc;
-const saved = (page: Page) => page.getByRole("status").filter({ hasText: "저장됨" });
+const saveState = (page: Page, text: string) => page.getByRole("status").and(page.getByText(text, { exact: true }));
+const saved = (page: Page) => saveState(page, "저장됨");
+const taskTitles = async (page: Page) =>
+  ((await ask(page, "query", "tasks:forNote")) as { title: string }[]).map(({ title }) => title);
 
 test("체크박스에 친 글이 남는다", async ({ page, user, network }) => {
   await signIn(page, user);
@@ -119,8 +122,40 @@ test("다른 앱으로 바꿔도 조합하던 새 체크박스가 기기에 남�
 
   await network.restoreBackend();
   await expect(saved(page)).toBeVisible();
-  const tasks = (await ask(page, "query", "tasks:forNote")) as { title: string }[];
-  expect(tasks.map(({ title }) => title)).toEqual(["장보기 빵 사기"]);
+  expect(await taskTitles(page)).toEqual(["장보기 빵 사기"]);
+});
+
+test("체크박스의 제목이 서버에 저장되기 전에는 「저장됨」이라고 하지 않는다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await write(page, "[ ] 장보기");
+  await expect.poll(() => savedNote(page)).toContain("taskId");
+  await expect(saved(page)).toBeVisible();
+  await untilKept(page, "tasks:lookup", "장보기");
+
+  network.holdAnswers();
+  await page.keyboard.type(" 목록");
+  await expect.poll(() => network.mutations).toContain("taskEdits:apply");
+  await expect(saveState(page, "저장 중…")).toBeVisible();
+  network.releaseAnswers();
+  await expect(saved(page)).toBeVisible();
+  expect(await taskTitles(page)).toEqual(["장보기 목록"]);
+});
+
+test("새 태스크를 조회한 답이 오기 전에 이어 쓰고 떠나도 제목의 끝이 남는다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  network.holdAnswersOnceAsked("tasks:lookup");
+  await write(page, "[ ] 장보기");
+  await expect.poll(() => network.isHoldingAnswers).toBe(true);
+  await page.keyboard.type(" 목록");
+  // Longer than a pause in typing.
+  await page.waitForTimeout(600);
+
+  await page.reload();
+  network.releaseAnswers();
+  await expect(body(page)).toHaveText("장보기 목록");
+  await expect.poll(() => taskTitles(page)).toEqual(["장보기 목록"]);
 });
 
 test("기기가 글을 적는 중에 떠나도 마지막에 친 글이 남는다", async ({ page, user, network }) => {
