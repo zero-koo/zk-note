@@ -25,11 +25,11 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 // biome-ignore lint/plugin/no-uncached-query: This file is the cache.
 import { useConvex, useQuery as useConvexQuery, type ConvexReactClient, type OptionalRestArgsOrSkip } from "convex/react";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
-import { convexToJson } from "convex/values";
+import { cacheKey, cacheKeyStart } from "./cache-key";
 import { useConnection } from "./connection";
 import type { DeviceCache } from "./device-cache";
 import { isLocalId, nameOf, withIds, type Names } from "./drafts/names";
-import { withNewestTasks } from "./newest-tasks";
+import { newestAnswers } from "./newest-tasks";
 
 export const QUERY_CACHE_IDLE_MS = 5 * 60 * 1000;
 // A 노트 holds about 7 queries and a 태스크 2, so this keeps ~28 노트 or ~100 태스크 (ADR-0025).
@@ -49,12 +49,6 @@ export interface QueryCache {
   hold(query: Query, args: Query["_args"]): () => void;
   clear(): void;
 }
-
-export function cacheKey(query: Query, args: Query["_args"]): string {
-  return JSON.stringify([getFunctionName(query), convexToJson(args)]);
-}
-/** How the keys of all results of `query` start. */
-const cacheKeyStart = (query: Query): string => `${JSON.stringify([getFunctionName(query)]).slice(0, -1)},`;
 
 /**
  * Returns what writes the live result of `watch` to the device. A result an
@@ -245,10 +239,9 @@ export function useQueryResult<Q extends Query>(
   useEffect(() => {
     if (isFromDevice) caches!.device!.touch(key!);
   }, [caches, key, isFromDevice]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies(query): `kept` is an answer to it.
   const newest = useMemo(
-    () => (kept === undefined ? undefined : withNewestTasks(caches!.device!, getFunctionName(query), kept)),
-    [caches, kept],
+    () => (kept === undefined ? undefined : (newestAnswers(caches!.device!)(key!) as FunctionReturnType<Q>)),
+    [caches, key, kept],
   );
   const value = live === undefined ? newest : live;
   const givenKey = given === null ? null : cacheKey(query, given);
@@ -318,14 +311,14 @@ export function useKept(): KeptResults {
       get<Q extends Query>(query: Q, args: Q["_args"]) {
         const held = askable(args, overlay.names);
         const name = getFunctionName(query);
-        const value = held === null ? undefined : device?.get(cacheKey(query, held));
-        const newest = value === undefined ? undefined : withNewestTasks(device!, name, value);
+        const newest = held && device ? newestAnswers(device)(cacheKey(query, held)) : undefined;
         return overlay.shown(name, newest as FunctionReturnType<Q> | undefined, args, held === null);
       },
       all<Q extends Query>(query: Q) {
         const name = getFunctionName(query);
         const made = overlay.shown<FunctionReturnType<Q> | undefined>(name, undefined, {}, true);
-        const answers = device ? withNewestTasks(device, name, device.all(cacheKeyStart(query))) : [];
+        const keys = device?.all(cacheKeyStart(query)).map(({ key }) => key) ?? [];
+        const answers = device ? keys.map(newestAnswers(device)) : [];
         const known = (answers as FunctionReturnType<Q>[]).map((value) => overlay.shown(name, value, {}, false));
         return made === undefined ? known : [made, ...known];
       },

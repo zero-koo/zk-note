@@ -93,3 +93,24 @@ test("끊긴 채 가장 새 상태에서 바꾼 상태가 그대로 보이고, �
   await expect.poll(async () => (await served(page, taskId)).status).toBe("in_progress");
   await expect(page.getByRole("button", { name: /^확인할 것/ })).toHaveCount(0);
 });
+
+test("끊긴 채 캘린더를 열면 다른 달로 옮긴 기한이 가장 새 날짜에 보인다", async ({ page, network }) => {
+  const day = (date: string) => page.locator(`[data-date="${date}"]`);
+  const taskId = await ask(page, "mutation", "tasks:create", { title: "장보기", dueDate: "2031-03-12" });
+  await page.goto("/calendar?d=2031-05-14");
+  await untilKept(page, "calendar:range", '"from":"2031-04-');
+  await page.goto("/calendar?d=2031-03-12");
+  await untilKept(page, "calendar:range", "장보기");
+  await page.goto("/tasks");
+  await expect(page.getByRole("main").getByText("장보기")).toBeVisible();
+  await ask(page, "mutation", "tasks:update", { taskId, dueDate: "2031-05-14" });
+  await untilKept(page, 'tasks:list",{}', "2031-05-14");
+  await network.cutBackend();
+
+  await page.goto("/calendar?d=2031-03-12");
+  await expect(day("2031-03-12")).toHaveAccessibleName(/12일/);
+  await expect(day("2031-03-12")).not.toHaveAccessibleName(/태스크/);
+  await page.goto("/calendar?d=2031-05-14");
+  await expect(day("2031-05-14")).toHaveAccessibleName(/태스크 1개 중 1개 남음/);
+  await expect(page.getByRole("region", { name: "이날이 기한인 태스크" })).toContainText("장보기");
+});
