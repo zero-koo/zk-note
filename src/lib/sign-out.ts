@@ -13,7 +13,7 @@
  * The app then reloads, which also drops what the last 사용자 left in memory:
  * a refresh still under way would store their tokens again, and edits still
  * queued would be sent as the next 사용자. A mark in localStorage has the
- * next start drop the tokens and the place in the 대화 again: that catches a
+ * next start drop the tokens and what `dropSession` names again: that catches a
  * refresh answered in between, and an app that closed midway. They are
  * dropped here all the same, because offline on the web the page does not
  * load again until later.
@@ -22,7 +22,7 @@
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvex } from "convex/react";
 import { dropTokens } from "./auth-tokens";
-import { forgetChatPlace } from "./chat-place";
+import { forgetChatPlace, forgetUnsent } from "./chat-place";
 import { wipeDevice } from "./device";
 import { forgetRecentEmojis } from "./emoji/recent";
 import { reload } from "./reload";
@@ -31,6 +31,18 @@ const SIGNING_OUT_KEY = "zk-note.signing-out";
 const WAIT_MS = 3_000;
 
 const atMost = (work: Promise<unknown>) => Promise.race([work, new Promise((resolve) => setTimeout(resolve, WAIT_MS))]);
+
+/** What the next 사용자 would find of the last one's. */
+export function forgetLastUser(): void {
+  forgetChatPlace();
+  forgetRecentEmojis();
+}
+
+function dropSession(url: string): void {
+  dropTokens(url);
+  forgetLastUser();
+  forgetUnsent();
+}
 
 /**
  * @param beforeReload  What must be done before memory is dropped.
@@ -44,12 +56,10 @@ export function useSignOut(
   const { url } = useConvex();
   return async ({ tellServer } = { tellServer: true }) => {
     localStorage.setItem(SIGNING_OUT_KEY, "1");
-    forgetRecentEmojis();
     await atMost(wipeDevice());
     if (tellServer) await atMost(signOut());
     await beforeReload();
-    dropTokens(url);
-    forgetChatPlace();
+    dropSession(url);
     // The auth library, too, asks whether to leave the page while it refreshes. This does not.
     reload();
   };
@@ -58,8 +68,7 @@ export function useSignOut(
 /** Finish a logout an earlier run began. Must run before anything reads the tokens. */
 export function finishSignOut(url: string): void {
   if (localStorage.getItem(SIGNING_OUT_KEY) === null) return;
-  dropTokens(url);
-  forgetChatPlace();
+  dropSession(url);
   localStorage.removeItem(SIGNING_OUT_KEY);
 }
 
