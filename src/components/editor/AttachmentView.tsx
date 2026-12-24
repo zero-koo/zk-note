@@ -17,7 +17,7 @@ import { api } from "../../../convex/_generated/api";
 import { NO_URL, useAttachmentFiles, type RemoteFile } from "~/lib/attachment-files";
 import { useConnection, useOutboxLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
-import { MISSING_ATTACHMENT, type AttachmentAttrs } from "~/lib/editor/attachment";
+import { markAnswered, MISSING_ATTACHMENT, type AttachmentAttrs } from "~/lib/editor/attachment";
 import { usePlatform } from "~/lib/platform";
 import { useNewIds } from "../drafts/new-ids";
 import { Icon } from "../layout/icons";
@@ -42,6 +42,11 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
   useEffect(() => {
     if (isGone && attachmentId) files.remove(attachmentId);
   }, [files, isGone, attachmentId]);
+
+  const isAnswered = attachment !== undefined;
+  useEffect(() => {
+    if (isAnswered && attachmentId) markAnswered(editor, attachmentId);
+  }, [editor, isAnswered, attachmentId]);
 
   const menu = (
     <DropdownMenu>

@@ -9,6 +9,7 @@ import { v } from "convex/values";
 import { editResult } from "./appliedEdits";
 import { botActivityValidator, callFailureValidator } from "./chatStatus";
 import { criterionValidator } from "./criterion";
+import { imageSizeValidator } from "./imageSize";
 import { projectColorValidator } from "./projectColors";
 import { tokenScopeValidator } from "./tokenHash";
 import { closedReasonValidator, statusValidator, taskKindValidator } from "./taskStatus";
@@ -342,6 +343,8 @@ export default defineSchema({
     fileName: v.string(),
     mimeType: v.string(),
     size: v.number(),
+    // Of an image. Absent until a client has drawn it (zk-note#55).
+    imageSize: v.optional(imageSizeValidator),
     // Set while no body refers to the 첨부, from when the last one stopped.
     // Purged a while after (ADR-0019).
     orphanedAt: v.optional(v.number()),
