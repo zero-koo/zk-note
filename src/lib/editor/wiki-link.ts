@@ -27,7 +27,7 @@ export interface LinkCandidate {
   title: string;
 }
 
-/** A link as text, as the editor shows it and export writes it. */
+/** A link as text, as a copy and an export write it. */
 export const wikiLinkText = (target: string): string => `[[${linkName(target)}]]`;
 
 export interface WikiLinkOptions {
