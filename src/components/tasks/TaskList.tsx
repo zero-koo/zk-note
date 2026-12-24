@@ -20,7 +20,17 @@ import { Bar, Loading } from "../layout/loading";
 import { FOCUS_RING } from "../layout/ui";
 import { ProjectIcon } from "../projects/ProjectIcon";
 import { useProjectOf } from "../projects/use-project-of";
-import { BlockerChip, CONTROLS, Count, FilterChip, FoldedGroup, Group, RowGroup, Segments } from "./list-controls";
+import {
+  BlockerChip,
+  CONTROLS,
+  Count,
+  FilterChip,
+  FoldedGroup,
+  Group,
+  NEW_TASK_PLACE,
+  RowGroup,
+  Segments,
+} from "./list-controls";
 import { NewTaskInput } from "./NewTaskInput";
 import { TaskListShape } from "./shapes";
 import { TaskRow, useOpenRows, useTaskSources } from "./TaskRow";
@@ -169,7 +179,7 @@ export function TaskList(): ReactElement {
       </div>
       <NewTaskInput
         onCreate={create}
-        className="mb-[28px] h-[40px] gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px]"
+        className={`gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px] ${NEW_TASK_PLACE}`}
       />
 
       {tasks.length === 0 ? (

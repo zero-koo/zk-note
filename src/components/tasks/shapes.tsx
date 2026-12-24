@@ -1,7 +1,7 @@
 /** The 태스크 screens before their 태스크 arrive (DESIGN.md 「불러오는 자리」). */
 import type { ReactElement } from "react";
 import { Bar, barWidth, RowsShape, TitleBar } from "../layout/loading";
-import { CONTROLS, SEGMENTS_PLACE } from "./list-controls";
+import { CONTROLS, NEW_TASK_PLACE, SEGMENTS_PLACE } from "./list-controls";
 
 /** How wide each filter is with nothing chosen: 기한, 노트, 프로젝트, 종류, 선행 작업. A 프로젝트's page has the last two. */
 const CHIP_WIDTHS = [64, 64, 87, 64, 90];
@@ -24,7 +24,7 @@ export function ListControlsShape({ chips, makes = true }: { chips: number; make
           ))}
         </div>
       </div>
-      {makes && <div className="mb-[28px] h-[40px] shrink-0 rounded-lg border pointer-coarse:h-[44px]" />}
+      {makes && <div className={NEW_TASK_PLACE} />}
     </>
   );
 }

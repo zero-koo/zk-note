@@ -284,3 +284,43 @@ test("첨부와 앱을 켜는 화면은 회전 표시를 보이고, 그 자리�
   network.releaseAnswers();
   await expect(card).toContainText("계약서.txt");
 });
+
+for (const [view, below] of [
+  ["list", "[class*='@container/row']"],
+  ["board", "[class~='snap-start']"],
+  ["graph", "[class~='@container/graph']"],
+] as const) {
+  test(`보관한 프로젝트도 불러온 뒤 내용이 움직이지 않는다: ${view}`, async ({ page, user, network }) => {
+    await signIn(page, user);
+    const create = async (path: string, args: object) => (await ask(page, "mutation", `${path}:create`, args)) as string;
+    const projectId = await create("projects", { name: "이사" });
+    // As much as the sidebar keeps room for. It does not name the archived 프로젝트.
+    for (let day = 1; day <= 6; day++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
+    for (const name of ["결제 이전", "여행", "공부"]) await create("projects", { name });
+    const pack = await create("tasks", { title: "책 싸기", projectId });
+    await ask(page, "mutation", "tasks:addBlocker", {
+      taskId: pack,
+      blockerId: await create("tasks", { title: "상자 사기", projectId }),
+    });
+    await ask(page, "mutation", "projects:setArchived", { projectId, archived: true });
+    await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [`zk-note.project.view.${projectId}`, view]);
+    await watchLoading(page);
+    const content = page.locator(below).first();
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await forgetKept(page);
+      network.holdAnswersOnceAsked("projects:get");
+      await page.goto(`/projects/${projectId}`);
+      await expect.poll(() => network.isHoldingAnswers).toBe(true);
+      await untilWaitShows(page);
+      const place = (await content.boundingBox())!;
+      network.releaseAnswers();
+      await expect(page.getByText("열린 태스크 2개")).toBeVisible();
+      await untilLoaded(page);
+      const { y, height } = (await content.boundingBox())!;
+      expect.soft(Math.abs(y - place.y), `${width}px 자리`).toBeLessThan(2);
+      expect.soft(Math.abs(height - place.height), `${width}px 높이`).toBeLessThan(ROW_SLACK);
+      expect.soft(await shifts(page), `${width}px`).toEqual([]);
+    }
+  });
+}
