@@ -22,6 +22,8 @@ const cut = async (page: Page, network: Network) => {
   await network.cutBackend();
   await expect(page.getByText("서버와 연결이 끊겼습니다.")).toBeVisible();
 };
+/** After a long cut the app's next try to connect can be 16 seconds away or more. The browser hearing it is online brings it at once. */
+const tryNow = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("online")));
 const LOCAL_URL = /\/(notes|tasks)\/local-/;
 const REAL_URL = /\/(notes|tasks)\/(?!local-|trash)./;
 
@@ -202,9 +204,11 @@ test("두 기기가 각각 만든 오늘의 데일리 노트는 하나가 되고
   }
 
   await network.restoreBackend();
+  await tryNow(page);
   await expect(page).toHaveURL(REAL_URL);
   await expect.poll(() => drafts(page)).toEqual([]);
   await otherNetwork.restoreBackend();
+  await tryNow(other);
   await expect(other).toHaveURL(page.url());
   await expect(body(other)).toHaveText("집에서 쓴 글");
   await other

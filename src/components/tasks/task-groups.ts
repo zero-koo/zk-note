@@ -144,6 +144,18 @@ export function countTasks(tasks: readonly Groupable[]): { total: number; remain
   return { total: rows.length, remaining: rows.filter((t) => !isClosed(t.status)).length };
 }
 
+/** How many open 태스크 each 프로젝트 has, those that only follow it too, as its own page counts them. */
+export function openByProject(
+  tasks: readonly Pick<Groupable, "status" | "projectId" | "followedProjectId">[],
+): ReadonlyMap<Id<"projects">, number> {
+  const counts = new Map<Id<"projects">, number>();
+  for (const { status, projectId, followedProjectId } of tasks) {
+    const id = projectId ?? followedProjectId;
+    if (id !== undefined && !isClosed(status)) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+}
+
 /** Whether `tasks.list` reached what it reads of the open 태스크, or of a closed status: there may be more. */
 export function cutShort(tasks: readonly Pick<Doc<"tasks">, "status">[]): { open: boolean; closed: boolean } {
   const count = (has: (status: Status) => boolean) => tasks.filter((t) => has(t.status)).length;

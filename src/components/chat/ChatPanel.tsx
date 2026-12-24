@@ -13,7 +13,6 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "cn";
-import { useConnection } from "~/lib/connection";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING, ICON_BUTTON } from "../layout/ui";
 import { readStored, writeStored } from "../layout/use-stored-open";
@@ -25,9 +24,6 @@ import { useChatPanel } from "./chat-panel";
 /** Beside the search on every screen. Nothing for who may not have any 대화. */
 export function ChatButton({ className }: { className?: string }): ReactElement | null {
   const { mayChat, isOpen, hasUnread, toggle } = useChatPanel();
-  const { isOffline } = useConnection();
-  // Its place is kept until the answer, or the search would jump aside for who may chat.
-  if (mayChat === undefined && !isOffline) return <span className={cn("size-[28px] shrink-0", className)} />;
   if (mayChat !== true) return null;
   return (
     <button
@@ -40,7 +36,7 @@ export function ChatButton({ className }: { className?: string }): ReactElement 
       // A press leaves the keyboard where it is, for closing to give it back there.
       onMouseDown={(e) => e.preventDefault()}
       onClick={toggle}
-      className={cn(ICON_BUTTON, "pointer-coarse:mr-[4px]", isOpen && "bg-selected text-foreground", className)}
+      className={cn(ICON_BUTTON, isOpen && "bg-selected text-foreground", className)}
     >
       <span className="relative">
         <Icon name="messageCircle" size={className === undefined ? 16 : 20} />

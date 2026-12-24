@@ -25,7 +25,7 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await page.goto("/projects");
     await page.getByLabel("새 프로젝트 이름").fill("이사");
     await page.getByRole("button", { name: "만들기", exact: true }).click();
-    await page.getByRole("link", { name: "이사" }).click();
+    await page.getByRole("main").getByRole("link", { name: "이사" }).click();
     await page.getByLabel("새 태스크").fill("짐 싸기");
     await page.keyboard.press("Enter");
     await untilKept(page, "projects:get", "짐 싸기");

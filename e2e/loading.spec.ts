@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { forgetKept } from "./device-cache";
 import { expect, test } from "./fixtures";
-import { announced, opacities, shifts, untilLoaded, watchLoading } from "./layout-shift";
+import { announced, opacities, shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
 import { ask, body, openNewNote, saveElsewhere } from "./notes";
 import { signIn } from "./sign-in";
 
@@ -31,6 +31,8 @@ async function fill(page: Page) {
   for (let day = 1; day <= 6; day++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
   const today = await page.evaluate(() => new Date().toLocaleDateString("sv"));
   const projectId = await create("projects", { name: "결제 이전" });
+  // With that one, as many as the sidebar keeps room for.
+  for (const name of ["이사", "여행"]) await create("projects", { name });
   const note = await create("notes", { title: "회의록" });
   const taskId = await create("tasks", {
     title: "계약서 검토",
@@ -57,12 +59,6 @@ async function fill(page: Page) {
 
 /** A row with a chip on its second line is this much taller than one with words there. */
 const ROW_SLACK = 4;
-
-/** Whether all that moved is the sidebar's sections, up by one row. */
-function isChatRowGone(shift: string): boolean {
-  const [, x, y, toX, toY] = /^sidebar .* from ([\d.]+),([\d.]+) \S+ to ([\d.]+),([\d.]+) \S+$/.exec(shift) ?? [];
-  return x !== undefined && x === toX && Number(y) - Number(toY) === 28;
-}
 
 for (const [name, viewport] of [
   ["넓은 화면", { width: 1440, height: 1600 }],
@@ -93,7 +89,8 @@ for (const [name, viewport] of [
       network.holdAnswersOnceAsked(query);
       await page.goto(path);
       await expect.poll(() => network.isHoldingAnswers).toBe(true);
-      await expect.poll(async () => Math.min(...(await opacities(page))), path).toBeGreaterThan(0.4);
+      await untilWaitShows(page, path);
+      await expect.poll(() => announced(page), path).toContain("불러오는 중");
       const place = withRows.includes(path) ? await firstRow.boundingBox() : null;
       network.releaseAnswers();
       await expect(content).toBeVisible();
@@ -106,9 +103,7 @@ for (const [name, viewport] of [
         expect.soft(Math.abs(row.y - place.y), `${path} 첫 줄의 자리`).toBeLessThan(2);
         expect.soft(Math.abs(row.height - place.height), `${path} 첫 줄의 높이`).toBeLessThan(ROW_SLACK);
       }
-      // Who may not chat sees the row kept for 대화 go, once. chat.spec.ts watches the sidebar of who may.
-      const moved = (await shifts(page)).filter((shift) => !isChatRowGone(shift));
-      expect.soft(moved, path).toEqual([]);
+      expect.soft(await shifts(page), path).toEqual([]);
       const heard = (await announced(page)).filter((text) => text.includes("불러오는"));
       expect.soft(heard, path).toEqual(["불러오는 중"]);
     }
@@ -151,26 +146,26 @@ test("오래 기다리던 화면에서 옮기면, 새 화면의 기다림은 처
   await forgetKept(page);
   network.holdAnswersOnceAsked("projects:overview");
   await page.goto("/projects");
-  await expect.poll(async () => Math.min(...(await opacities(page)))).toBeGreaterThan(0.4);
+  // Until the screen asks, what shows is the spinner of the app opening.
+  await expect.poll(() => network.isHoldingAnswers).toBe(true);
+  await untilWaitShows(page);
 
-  const firstSeen = page.evaluate(
+  const shownAfterClick = page.evaluate(
     () =>
       new Promise<number>((resolve) => {
         const before = document.querySelector("main [data-loading]");
-        let since: number | undefined;
+        let clickedAt = Infinity;
+        addEventListener("click", () => (clickedAt = performance.now()), { capture: true, once: true });
         const look = (now: number) => {
           const place = document.querySelector("main [data-loading]");
-          if (place && place !== before) {
-            since ??= now;
-            if (Number(getComputedStyle(place).opacity) > 0) return resolve(now - since);
-          }
+          if (place && place !== before && Number(getComputedStyle(place).opacity) > 0) return resolve(now - clickedAt);
           requestAnimationFrame(look);
         };
         requestAnimationFrame(look);
       }),
   );
   await page.getByRole("link", { name: "태스크", exact: true }).click();
-  expect(await firstSeen).toBeGreaterThan(100);
+  expect(await shownAfterClick).toBeGreaterThan(150);
   network.releaseAnswers();
 });
 
@@ -188,7 +183,7 @@ test("움직임 줄이기를 켜면 기다리는 표시가 움직이지 않는�
     network.holdAnswersOnceAsked("projects:overview");
     await page.goto("/projects");
     await expect.poll(() => network.isHoldingAnswers).toBe(true);
-    await expect.poll(async () => Math.min(...(await opacities(page)))).toBeGreaterThan(0.4);
+    await untilWaitShows(page);
   };
   await open();
   expect(await moving()).toContain("loading-breathe");

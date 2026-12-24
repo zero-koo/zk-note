@@ -29,7 +29,7 @@ async function makeProject(page: Page): Promise<void> {
   await page.goto("/projects");
   await page.getByLabel("새 프로젝트 이름").fill("이사");
   await page.getByRole("button", { name: "만들기", exact: true }).click();
-  await page.getByRole("link", { name: "이사" }).click();
+  await page.getByRole("main").getByRole("link", { name: "이사" }).click();
   await add(page, "가구 빼기");
   await add(page, "벽 칠하기");
   const project = page.url();

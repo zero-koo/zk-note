@@ -1,6 +1,6 @@
 /**
  * The 48px line above the editor (DESIGN.md 「Components › 브레드크럼 줄」):
- * "상위 / 현재", the ⌘K trigger, the 대화 button, a slot for the save state, and the right
+ * "상위 / 현재", the 대화 button, the ⌘K trigger, a slot for the save state, and the right
  * panel toggle. There is no full-width top bar; this line is the only one.
  */
 import type { ReactElement, Ref } from "react";
@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
 import { noteName } from "~/components/notes/note-name";
+import { ProjectIcon } from "~/components/projects/ProjectIcon";
 import { dayTitle } from "~/components/sidebar/day-label";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useNewIds } from "../drafts/new-ids";
@@ -20,8 +21,8 @@ import { FOCUS_RING, ICON_BUTTON } from "./ui";
 
 /** `to` is the 태스크 or 프로젝트 list or the 휴지통 the screen belongs to. The 폴더 of a 노트 is only named. */
 type Parent = { name: string; to?: "/tasks" | "/projects" | "/notes/trash" };
-/** `current` is "" only until it is known. */
-type Crumbs = { parent?: Parent; current: string };
+/** `icon` is the dot of a 프로젝트. `current` is "" only until it is known. */
+type Crumbs = { parent?: Parent; icon?: ReactElement; current: string };
 
 const TASKS: Parent = { name: "태스크", to: "/tasks" };
 const PROJECTS: Parent = { name: "프로젝트", to: "/projects" };
@@ -76,22 +77,26 @@ export function BreadcrumbBar({
             <span aria-hidden="true">/</span>
           </>
         )}
+        {crumbs.icon && <span className="-mr-[2px] self-center">{crumbs.icon}</span>}
         <b aria-current="page" className="truncate font-semibold text-foreground">
           {crumbs.current}
         </b>
       </nav>
+      {/* Before the search, which stays where it is as this comes or for who may not chat. */}
+      <span className="ml-auto flex shrink-0">
+        <ChatButton />
+      </span>
       <button
         type="button"
         onClick={onSearch}
         aria-label="검색 열기"
         aria-keyshortcuts="Meta+K Control+K"
-        className={`touch-target ml-auto flex h-[30px] w-[240px] shrink-0 items-center gap-[8px] rounded-lg border border-border-strong bg-sidebar pr-[8px] pl-[10px] text-[14px] text-muted ${FOCUS_RING}`}
+        className={`touch-target flex h-[30px] w-[240px] shrink-0 items-center gap-[8px] rounded-lg border border-border-strong bg-sidebar pr-[8px] pl-[10px] text-[14px] text-muted ${FOCUS_RING}`}
       >
         <Icon name="search" />
         <span className="flex-1 text-left">검색</span>
         <kbd className="rounded border border-border-strong bg-canvas px-[5px] font-sans text-[11px] text-subtle">⌘K</kbd>
       </button>
-      <ChatButton />
       {/* As wide as 「저장 대기」 at least, so the search does not move as the 노트 loads or the 사용자 types. */}
       <span
         ref={saveStateRef}
@@ -115,7 +120,7 @@ export function BreadcrumbBar({
 
 /**
  * The same line on a narrow screen: the screen's own name with the save state
- * under it, the search, the 대화 and the account. The bottom tabs lead to the other
+ * under it, the 대화, the search and the account. The bottom tabs lead to the other
  * screens.
  */
 export function MobileBreadcrumbBar({
@@ -132,18 +137,21 @@ export function MobileBreadcrumbBar({
   return (
     <header className="flex min-h-[48px] shrink-0 items-center gap-[8px] border-b py-[4px] pr-[8px] pl-[20px]">
       <div className="flex min-w-0 flex-1 flex-col leading-[1.4]">
-        <b aria-current="page" className="min-h-[1.4em] truncate text-[13px] font-semibold">
-          {crumbs.current}
-        </b>
+        <div className="flex min-w-0 items-center gap-[4px]">
+          {crumbs.icon}
+          <b aria-current="page" className="min-h-[1.4em] truncate text-[13px] font-semibold">
+            {crumbs.current}
+          </b>
+        </div>
         <span
           ref={saveStateRef}
           className={cn("min-h-[1.4em] text-[12px] break-keep text-subtle", !showsNote(screen) && "empty:hidden")}
         />
       </div>
+      <ChatButton className="size-[36px]" />
       <button type="button" aria-label="검색 열기" onClick={onSearch} className={cn(ICON_BUTTON, "size-[36px]")}>
         <Icon name="search" size={20} />
       </button>
-      <ChatButton className="size-[36px] pointer-coarse:mr-0" />
       <AccountMenu />
     </header>
   );
@@ -196,9 +204,15 @@ function useCrumbs(screen: Screen): Crumbs {
     }
     case "projects":
       return { current: "프로젝트" };
-    case "project":
+    case "project": {
       if (projects === undefined) return { parent: PROJECTS, current: "" };
-      return { parent: PROJECTS, current: projects.find((p) => p._id === screen.projectId)?.name ?? MISSING };
+      const project = projects.find((p) => p._id === screen.projectId);
+      return {
+        parent: PROJECTS,
+        icon: project && <ProjectIcon color={project.color} size={12} />,
+        current: project?.name ?? MISSING,
+      };
+    }
     case "calendar":
       return { current: "캘린더" };
     // On its way elsewhere, the 대화 opening beside it.
