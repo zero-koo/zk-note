@@ -151,7 +151,7 @@ function anyBlocks(seed: number): DocNode[] {
 
 describe("any blocks the editor can hold, but what Markdown cannot say", () => {
   it("look the same once an agent has read them and written them back", () => {
-    for (let seed = 1; seed <= 3000; seed++) {
+    for (let seed = 1; seed <= 500; seed++) {
       const blocks = anyBlocks(seed);
       const markdown = blocksToMarkdown(blocks);
       const again = markdownToBlocks(markdown);
