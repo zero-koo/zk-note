@@ -352,6 +352,26 @@ export function appendBlocks(doc: DocNode, added: NewBlock[]): DocNode {
   return { ...doc, content: [...content, ...tail] };
 }
 
+/** Why a block cannot go after a line, or `null` when it can. */
+export const insertProblem = (line: Line): string | null =>
+  line.kind === "checkbox" ? "is a task's checkbox, which holds nothing else: name another line" : null;
+
+/** `doc` with `block` after a line, ahead of what is nested under it. An empty paragraph gives it its place, as in the app. */
+export function insertAfter(doc: DocNode, line: Line, block: DocNode): DocNode {
+  const isEmpty = line.kind === "paragraph" && !line.textNode.content?.length;
+  const rebuild = (node: DocNode): DocNode =>
+    node.content === undefined
+      ? node
+      : {
+          ...node,
+          content: node.content.flatMap((child) => {
+            if (child !== line.textNode) return [rebuild(child)];
+            return isEmpty ? [block] : [child, block];
+          }),
+        };
+  return rebuild(doc);
+}
+
 /** `below` under `above`. A list goes on with a list of its kind, as one Markdown text of both would. */
 export function joinBlocks(above: DocNode[], below: DocNode[]): DocNode[] {
   const last = above[above.length - 1];

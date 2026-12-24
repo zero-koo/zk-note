@@ -19,11 +19,14 @@ const TOKEN_PREFIX = "zkn_";
 /** Long enough for "워커 2", short enough to sit beside a comment's time. */
 export const TOKEN_NAME_MAX = 40;
 
-/** A new token: a prefix that says what it is, then 32 random bytes in base64url. */
-export function newToken(): string {
+/** A new token: a prefix that says what it is, then a secret. */
+export const newToken = (): string => TOKEN_PREFIX + newSecret();
+
+/** 32 random bytes in base64url. */
+export function newSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const base64 = btoa(String.fromCharCode(...bytes));
-  return TOKEN_PREFIX + base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 /** The hex SHA-256 of a token, which is all `apiTokens` keeps of it. */

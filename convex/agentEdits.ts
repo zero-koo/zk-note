@@ -59,6 +59,7 @@ type Request =
   | { intoTable: unknown }
   | { addRows: unknown }
   | { tags: unknown }
+  | { file: unknown }
   | { undo: number };
 
 /** A change an agent asks for, and the version it is made on. */

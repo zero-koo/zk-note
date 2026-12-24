@@ -197,6 +197,7 @@ zk-note/
 | `noteTags` | 노트와 그 본문에 적힌 태그의 쌍. 저장할 때마다 본문에 맞춘다 (ADR-0038) | `userId` |
 | `agentEdits` | 에이전트가 노트 본문을 고칠 때마다 고치기 전 본문. 30일 뒤 지운다 (ADR-0030) | `userId` |
 | `agentNoteChanges` | 에이전트가 노트의 제목, 태그 이름, 휴지통을 바꾼 기록과 전의 값. 30일 뒤 지운다 (ADR-0040) | `userId` |
+| `fileTickets` | 에이전트가 첨부를 주고받는 주소 하나를 쓸 권리. 표의 해시만 두고, 만료되면 지운다 (ADR-0041) | `userId` |
 | `tasks` | 노트와 별개로 존재하는 할 일. `linkedNoteId` 로 노트를 가리킬 수 있다 | `userId` |
 | `chats` | 봇과의 대화 하나. 제목, 마지막으로 말한 시각, 끝난 답과 그것을 본 시각, 봇이 지금 하는 일 (ADR-0027, 0028) | `userId` |
 | `chatMessages` | 대화에서 오간 말. 쓴 이와 답을 받았는지 (ADR-0027) | `userId` |

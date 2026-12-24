@@ -2,6 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { callTool, issueToken } from "./bot";
+import { drawnWidth, picture, shown } from "./files";
 import { expect, test } from "./fixtures";
 import { body, openNewNote, untilWritable, write } from "./notes";
 import { signIn } from "./sign-in";
@@ -161,4 +162,34 @@ test("봇이 열어 둔 노트의 제목과 태그를 바꾸면 바로 보이고
     .toHaveLength(1);
   await untilWritable(page);
   await expect(body(page)).toContainText("항공권 예매");
+});
+
+test("봇이 노트의 파일을 받고, 넣은 이미지는 열어 둔 노트에 보이고 되돌릴 수 있다", async ({ page }) => {
+  const token = await issueToken(page, "제로", true);
+  await openNewNote(page);
+  await write(page, "숙소 사진");
+  const note = noteId(page);
+  await expect(status(page, "저장됨")).toBeVisible();
+  const photo = await picture(page);
+
+  const { url } = await callTool<{ url: string }>(token, "upload_note_file", { fileName: "숙소.png", mimeType: "image/png" });
+  const sent = await fetch(url, { method: "POST", body: photo });
+  const { file } = (await sent.json()) as { file: string };
+  const { version } = await callTool<Read>(token, "read_note", { note });
+  const after = { line: 1, text: "숙소 사진" };
+  const inserted = await callTool<Read>(token, "insert_note_file", { note, version, file, after });
+
+  await expect(shown(page, "숙소.png")).toBeVisible();
+  await expect.poll(() => drawnWidth(page, "숙소.png")).toBe(40);
+
+  const { files } = await callTool<{ files: { url: string; mimeType: string }[] }>(token, "get_note_files", { note });
+  expect(files).toHaveLength(1);
+  const got = await fetch(files[0].url);
+  expect(Buffer.from(await got.arrayBuffer()).equals(photo)).toBe(true);
+  expect(got.headers.get("content-disposition")).toContain("attachment");
+
+  await callTool(token, "undo_note_edit", { note, version: inserted.version, edit: inserted.version });
+  await expect(shown(page, "숙소.png")).toHaveCount(0);
+  await expect(body(page)).toContainText("숙소 사진");
+  expect((await fetch(files[0].url)).status).toBe(404);
 });
