@@ -139,7 +139,7 @@ function TaskBody({ page, isAwaited }: { page: Page; isAwaited: boolean }): Reac
             label="태스크 제목"
             text={task.title}
             className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] text-foreground pointer-coarse:-my-[6px] pointer-coarse:py-[6px] mobile:text-[26px]"
-            onSave={(title) => taskEdits.rename(task, title)}
+            onSave={(to, from) => taskEdits.rename({ ...task, title: from }, to)}
           />
         </div>
         <p className="mt-[6px] flex flex-wrap items-center gap-x-[8px] pl-[30px] text-[13px] text-muted">

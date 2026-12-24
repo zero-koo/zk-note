@@ -45,6 +45,7 @@ import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { EditLock, useEditLock, useOutboxLock } from "~/lib/connection";
 import type { Place } from "~/lib/drafts/edits";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
+import { lostOnReload } from "~/lib/reload";
 import { Loading } from "~/components/layout/loading";
 import { useNoteTrash } from "~/components/notes/trash";
 import { TrashNoteItem } from "~/components/notes/TrashNoteItem";
@@ -55,6 +56,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { useTextInPlace } from "~/components/ui/use-text-in-place";
 import { SidebarRowsShape } from "./SidebarRowsShape";
 import { SectionHeader } from "./SectionHeader";
 
@@ -152,13 +154,10 @@ export function Sidebar(): ReactElement {
     setEditing({ kind: "folder", id });
   };
 
-  const onRename = async (item: Item, value: string) => {
-    setEditing(null);
-    const name = value.trim();
-    if (name === "") return;
-    if (item.kind === "folder") return void (await run(renameFolder({ folderId: item.id, name })));
+  const onRename = (item: Item, to: string, from: string) => {
+    if (item.kind === "folder") return void run(renameFolder({ folderId: item.id, name: to }));
     const note = noteOf(item.id);
-    if (note) outbox.changeTitle(note._id, note.title, name);
+    if (note) outbox.changeTitle(note._id, from, to);
   };
 
   const onMove = async (item: Item, target: Id<"folders"> | undefined) => {
@@ -287,7 +286,7 @@ type RowContext = {
   toggle: (id: Id<"folders">) => void;
   onNewNote: (folderId?: Id<"folders">) => Promise<void>;
   onNewFolder: (parentId?: Id<"folders">) => Promise<void>;
-  onRename: (item: Item, value: string) => Promise<void>;
+  onRename: (item: Item, to: string, from: string) => void;
   onMove: (item: Item, target: Id<"folders"> | undefined) => Promise<void>;
   /** Moves what the picker was open for, which leaves the focus on it. */
   onPick: (item: Item, target: Id<"folders"> | undefined) => Promise<void>;
@@ -349,8 +348,9 @@ function FolderRow({ ctx, node, depth }: { ctx: RowContext; node: FolderNode; de
               <Icon name={open ? "chevronDown" : "chevronRight"} size={14} className="text-subtle" />
               <RenameInput
                 initial={folder.name}
-                onDone={(value) => void ctx.onRename(item, value)}
-                onCancel={() => ctx.setEditing(null)}
+                isKept={false}
+                onSave={(to, from) => ctx.onRename(item, to, from)}
+                onDone={() => ctx.setEditing(null)}
               />
             </>
           ) : (
@@ -436,8 +436,9 @@ function NoteRow({ ctx, note, depth }: { ctx: RowContext; note: TreeNote; depth:
         {sameItem(ctx.editing, item) ? (
           <RenameInput
             initial={note.title}
-            onDone={(value) => void ctx.onRename(item, value)}
-            onCancel={() => ctx.setEditing(null)}
+            isKept
+            onSave={(to, from) => ctx.onRename(item, to, from)}
+            onDone={() => ctx.setEditing(null)}
           />
         ) : (
           <Link
@@ -544,35 +545,28 @@ function IconButton({
 
 function RenameInput({
   initial,
+  isKept,
+  onSave,
   onDone,
-  onCancel,
 }: {
   initial: string;
-  onDone: (value: string) => void;
-  onCancel: () => void;
+  /** As in `useTextInPlace`. */
+  isKept: boolean;
+  onSave: (to: string, from: string) => void;
+  onDone: () => void;
 }): ReactElement {
-  const [value, setValue] = useState(initial);
-  // Enter and blur both commit; the flag stops blur firing a second commit
-  // after Enter / Escape already settled it.
-  const [settled, setSettled] = useState(false);
-  const settle = (fn: () => void) => {
-    if (settled) return;
-    setSettled(true);
-    fn();
-  };
-
+  const field = useTextInPlace<HTMLInputElement>({ text: initial, onSave, isKept });
   return (
     <input
+      {...field}
       aria-label="새 이름"
       autoFocus
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
+      {...(!isKept && lostOnReload(initial))}
       onFocus={(e) => e.currentTarget.select()}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") settle(() => onDone(value));
-        if (e.key === "Escape") settle(onCancel);
+      onBlur={() => {
+        field.onBlur();
+        onDone();
       }}
-      onBlur={() => settle(() => onDone(value))}
       className="h-[24px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-surface px-[6px] outline-none focus:border-accent"
     />
   );
