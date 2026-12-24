@@ -94,3 +94,24 @@ test("오른쪽 클릭으로 연 상태 메뉴는 어디를 눌러 닫아도 커
   }
   await expectCursorBack(page);
 });
+
+test("상태 메뉴가 열려 있을 때 다른 체크박스를 오른쪽 클릭하면 그 체크박스의 메뉴가 열린다", async ({ page, user }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await body(page).click();
+  await page.keyboard.type("[ ] 장보기");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("우유");
+  await expect(withTask(body(page))).toHaveCount(2);
+  // Into a 체크박스, whose menu is unlike that of a 태스크.
+  await checkbox(page).last().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "체크박스로 바꾸기" }).click();
+  await expect(withTask(body(page))).toHaveCount(1);
+
+  // The lower one first: its menu opens below it, clear of the other.
+  await checkbox(page).last().click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "태스크로 바꾸기" })).toBeVisible();
+  const other = (await checkbox(page).first().boundingBox())!;
+  await page.mouse.click(other.x + other.width / 2, other.y + other.height / 2, { button: "right" });
+  await expect(page.getByRole("menuitemradio", { name: "진행 중" })).toBeVisible();
+});

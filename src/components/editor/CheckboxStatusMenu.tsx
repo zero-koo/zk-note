@@ -41,14 +41,16 @@ export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; s
     <>
       <DropdownMenu
         open
-        onOpenChange={(open, { reason }) => {
+        onOpenChange={(open, { reason, event }) => {
           if (open) return;
           const close = () => {
             setTarget(null);
             if (target.refocus && !editor.isDestroyed) editor.view.focus();
           };
-          // Told as the press begins. Gone by then, the rest of it would land under the menu and move the cursor there.
-          if (reason === "outside-press") setTimeout(close);
+          // Told as the press begins. Were it gone by now, the press would go on to what is under it and move the cursor.
+          // A right click is let through, to open the menu of another checkbox.
+          const isRightClick = event instanceof MouseEvent && (event.button === 2 || event.ctrlKey);
+          if (reason === "outside-press" && !isRightClick) setTimeout(close);
           else close();
         }}
       >
