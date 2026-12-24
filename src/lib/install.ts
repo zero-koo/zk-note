@@ -1,7 +1,8 @@
 /** Whether and how this browser can install the app on the device (ADR-0031). */
 
 import { useSyncExternalStore } from "react";
-import { isAndroid } from "./platform/android";
+import { isAndroid } from "./android";
+import { isIos } from "./ios";
 
 /** Chromium's, not in the DOM types. */
 export interface InstallPromptEvent extends Event {
@@ -33,9 +34,7 @@ function findWay(): InstallWay | null {
     };
     return { kind: "prompt", show };
   }
-  const { userAgent, maxTouchPoints } = navigator;
-  // An iPad says it is a Mac.
-  if (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) return { kind: "ios" };
+  if (isIos()) return { kind: "ios" };
   if (isAndroid()) return { kind: "android" };
   return null;
 }

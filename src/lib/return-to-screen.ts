@@ -19,7 +19,7 @@
  * listens to the event or uses its socket in another way.
  */
 
-import { isAndroid } from "./platform/android";
+import { isAndroid } from "./android";
 import type { SessionClient } from "./session-client";
 
 /** The tries right after coming back, when the network is about to be there. */

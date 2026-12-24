@@ -468,7 +468,7 @@ describe("내보내기", () => {
 
     await exportPlan();
 
-    expect((await screen.findByRole("alert")).textContent).toBe("작업을 완료하지 못했습니다.");
+    expect((await screen.findByRole("alert")).textContent).toContain("노트를 내보내지 못했습니다.");
     expect(saveFile).not.toHaveBeenCalled();
   });
 });

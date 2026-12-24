@@ -15,18 +15,18 @@
  * it to the 휴지통, and navigates to it.
  */
 import { useState, type DragEvent, type ReactElement, type ReactNode } from "react";
-import { useConvex, useMutation } from "convex/react";
+import { useMutation } from "convex/react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { cn } from "cn";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { parseDoc } from "../../../convex/noteDoc";
 import { buildTree, canMoveFolder, moveTargets, type FolderNode, type Tree, type TreeFolder, type TreeNote } from "./tree";
 import { Icon, type IconName } from "~/components/layout/icons";
 import { COUNT, FOCUS_RING, ICON_BUTTON_SM, ROW, ROW_MENU_TRIGGER, ROW_SELECTED } from "~/components/layout/ui";
+import { NoteExportNotice } from "~/components/editor/NoteExportNotice";
 import { useNoteExport } from "~/components/editor/use-note-export";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
-import { EditLock, useEditLock, useIsEditLocked } from "~/lib/connection";
+import { EditLock, useEditLock, useIsEditLocked, useTaskEditLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { LoadingText } from "~/components/layout/LoadingText";
 import { useTrashNote } from "~/components/notes/trash";
@@ -60,7 +60,6 @@ export function Sidebar(): ReactElement {
   const moveNote = useMutation(api.notes.move);
   const trashNote = useTrashNote();
   const trashed = useQuery(api.notes.trashed, {});
-  const convex = useConvex();
   const noteExport = useNoteExport();
   const navigate = useNavigate();
   const { noteId: activeNoteId } = useParams({ strict: false }) as {
@@ -138,17 +137,7 @@ export function Sidebar(): ReactElement {
     await run(removeFolder({ folderId: id }));
   };
 
-  const onExport = async (noteId: Id<"notes">) => {
-    await run(
-      noteExport.run(async () => {
-        const [note, body] = await Promise.all([
-          convex.query(api.notes.get, { noteId }),
-          convex.query(api.notes.getBody, { noteId }),
-        ]);
-        return { title: note.title, doc: parseDoc(body.doc) };
-      }),
-    );
-  };
+  const onExport = (noteId: Id<"notes">) => void noteExport.run((source) => source.note(noteId));
 
   const onTrash = async (noteId: Id<"notes">) => {
     await run(trashNote(noteId));
@@ -172,7 +161,7 @@ export function Sidebar(): ReactElement {
     moving,
     deleting,
     collapsed,
-    exporting: noteExport.exporting,
+    exporting: noteExport.state.kind === "exporting",
     setEditing,
     setMoving,
     setDeleting,
@@ -198,6 +187,7 @@ export function Sidebar(): ReactElement {
             {error}
           </p>
         )}
+        <NoteExportNotice state={noteExport.state} className="px-[8px] pb-[8px] text-[13px]" />
         <DropZone
           target={undefined}
           folders={data.folders}
@@ -243,7 +233,7 @@ type RowContext = {
   onRename: (item: Item, value: string) => Promise<void>;
   onMove: (item: Item, target: Id<"folders"> | undefined) => Promise<void>;
   onRemove: (id: Id<"folders">) => Promise<void>;
-  onExport: (id: Id<"notes">) => Promise<void>;
+  onExport: (id: Id<"notes">) => void;
   onTrash: (id: Id<"notes">) => Promise<void>;
 };
 
@@ -369,6 +359,7 @@ function NoteRow({ ctx, note, depth }: { ctx: RowContext; note: TreeNote; depth:
   const title = note.title || NEW_NOTE_TITLE;
   const active = ctx.activeNoteId === note._id;
   const lock = useEditLock();
+  const exportLock = useTaskEditLock();
 
   return (
     <li role="treeitem" aria-label={title} aria-selected={active}>
@@ -402,7 +393,7 @@ function NoteRow({ ctx, note, depth }: { ctx: RowContext; note: TreeNote; depth:
               <Icon name="move" size={14} className="text-muted" />
               이동
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={ctx.exporting} onClick={() => void ctx.onExport(note._id)} {...lock}>
+            <DropdownMenuItem disabled={ctx.exporting} onClick={() => ctx.onExport(note._id)} {...exportLock}>
               <Icon name="download" size={14} className="text-muted" />
               마크다운으로 내보내기
             </DropdownMenuItem>

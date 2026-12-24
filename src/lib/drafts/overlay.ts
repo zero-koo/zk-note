@@ -4,6 +4,7 @@
  *
  * `notes:get` is left as the server has it: only the 노트's own editor reads
  * it, and compares the two. So is a 태스크's detail, which its editors do too.
+ * An export from this device adds both itself (`deviceSource`).
  */
 
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";

@@ -102,6 +102,7 @@ export function useEditLock(isOld = false): EditLockProps {
  * `useEditLock` for a 태스크's 제목, 상태, 기한, 상세 and 완료 조건. The outbox holds
  * their edits, so they are locked only while the server may be about to say
  * what the 태스크 is now: an edit of an old value would be asked about for nothing.
+ * Also for exporting a 노트, which then goes by what this device kept.
  */
 export function useTaskEditLock(isOld = false): EditLockProps {
   const { isOffline } = useConnection();

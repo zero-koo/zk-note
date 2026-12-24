@@ -213,14 +213,36 @@ export function useQueryResult<Q extends Query>(
   return { value: shown, isFromDevice };
 }
 
+/** What this device kept, read when asked rather than on render. With the unsent edits `overlay.ts` lays over results: not a 노트's own title or body, nor a 태스크's detail. */
+export interface KeptResults {
+  get<Q extends Query>(query: Q, args: Q["_args"]): FunctionReturnType<Q> | undefined;
+  /** Whatever `query` was asked with, newest first. */
+  all<Q extends Query>(query: Q): FunctionReturnType<Q>[];
+}
+
+export function useKept(): KeptResults {
+  const device = useContext(QueryCacheContext)?.device;
+  const overlay = useContext(OverlayContext);
+  return useMemo(
+    () => ({
+      get: (query, args) => overlay(getFunctionName(query), device?.get(cacheKey(query, args)), args),
+      all: (query) => (device?.all(cacheKeyStart(query)) ?? []).map((value) => overlay(getFunctionName(query), value, {})),
+    }),
+    [device, overlay],
+  );
+}
+
 /** Everything this device kept of `query`, whatever it was asked with, newest first. Empty unless `on`. */
 export function useKeptResults<Q extends Query>(query: Q, on: boolean): FunctionReturnType<Q>[] {
-  const device = useContext(QueryCacheContext)?.device;
+  const kept = useKept();
   const start = cacheKeyStart(query);
-  const overlay = useContext(OverlayContext);
-  const kept = useMemo(() => (on && device ? (device.all(start) as FunctionReturnType<Q>[]) : []), [device, start, on]);
   // biome-ignore lint/correctness/useExhaustiveDependencies(query): `start` stands for it.
-  return useMemo(() => kept.map((value) => overlay(getFunctionName(query), value, {})), [kept, start, overlay]);
+  return useMemo(() => (on ? kept.all(query) : []), [kept, start, on]);
+}
+
+/** Each item by its id, from the newest answer that has it. `answers` are the newest first. */
+export function newestById<T>(answers: T[][], idOf: (item: T) => string): Map<string, T> {
+  return new Map([...answers].reverse().flatMap((items) => items.map((item) => [idOf(item), item] as const)));
 }
 
 /**
