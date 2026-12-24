@@ -72,7 +72,8 @@ function madeNotes({ made }: Unsent): Note[] {
   });
 }
 
-function taskOf({ taskId: _id, at, task: { project, parent, status = "todo", ...values } }: NewTask): Task {
+/** A 태스크 made here, as the lists show it. */
+export function taskOf({ taskId: _id, at, task: { project, parent, status = "todo", ...values } }: NewTask): Task {
   return {
     ...{ _id, _creationTime: at, userId: NOBODY, tags: [], sortOrder: at, updatedAt: at, status },
     ...values,
