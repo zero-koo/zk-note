@@ -68,10 +68,10 @@ export const FONTS = {
   },
 } satisfies Record<string, Font>;
 
-/** `css` is the `color-scheme` of the page, by which every color picks its side of `light-dark()`. */
+/** `css` is the `color-scheme` of the page, by which every color picks its side of `light-dark()`. `canvas` is for the bar around it. */
 export const THEMES = {
-  light: { label: "라이트", css: "light" },
-  dark: { label: "다크", css: "dark" },
+  light: { label: "라이트", css: "light", canvas: CANVAS.light },
+  dark: { label: "다크", css: "dark", canvas: CANVAS.dark },
   system: { label: "기기 설정", css: "light dark" },
 };
 
@@ -101,8 +101,8 @@ interface Setting<T extends string> {
   key: string;
   /** The CSS it sets. */
   property: string;
-  /** `family` is a font to wait for before the page shows. */
-  values: Record<T, { css: string; family?: string }>;
+  /** `family` is a font to wait for before the page shows, `canvas` the `theme-color`. */
+  values: Record<T, { css: string; family?: string; canvas?: string }>;
   standard: T;
 }
 
@@ -142,9 +142,9 @@ const LINE_HEIGHT: Setting<LineHeight> = {
 const FONT_WAIT_MS = 1_000;
 
 /**
- * Runs in <head>, after the styles and before anything is painted. The desktop app allows it by its hash, which Tauri
- * takes as it builds. A chosen font that is still being read would have the
+ * Runs in <head>, after the styles and before anything is painted. A chosen font that is still being read would have the
  * text appear in another and then move, so the page shows once it is there.
+ * The desktop app allows this by its hash, which Tauri takes as it builds.
  */
 export const APPLY_APPEARANCE = `(() => {
   const root = document.documentElement;
@@ -155,14 +155,13 @@ export const APPLY_APPEARANCE = `(() => {
       if (!Object.hasOwn(values, value)) continue;
       root.style.setProperty(property, values[value].css);
       if (values[value].family) families.push(values[value].family);
+      if (!values[value].canvas) continue;
+      const meta = document.createElement("meta");
+      meta.name = "theme-color";
+      meta.content = values[value].canvas;
+      meta.dataset.chosenTheme = "";
+      document.head.prepend(meta);
     } catch {}
-  }
-  const canvas = ${JSON.stringify(CANVAS)}[root.style.colorScheme];
-  if (canvas) {
-    const meta = document.createElement("meta");
-    meta.name = "theme-color";
-    meta.content = canvas;
-    document.head.prepend(meta);
   }
   if (families.length === 0) return;
   root.dataset.fontPending = "";
@@ -220,32 +219,37 @@ function show<T extends string>({ property, values }: Setting<T>, choice: T): vo
   document.documentElement.style.setProperty(property, values[choice].css);
 }
 
-function apply<T extends string>(setting: Setting<T>, choice: T): void {
-  show(setting, choice);
+function store<T extends string>({ key }: Setting<T>, choice: T): void {
   try {
-    localStorage.setItem(setting.key, choice);
+    localStorage.setItem(key, choice);
   } catch (error) {
     console.warn("화면 설정을 이 기기에 남기지 못했습니다:", error);
   }
 }
 
+function apply<T extends string>(setting: Setting<T>, choice: T): void {
+  show(setting, choice);
+  store(setting, choice);
+}
+
 export function chooseTheme(theme: Theme): void {
-  apply(THEME, theme);
-  update({ theme });
-  void themeFrame(theme);
+  store(THEME, theme);
+  wear(theme);
 }
 
 /** Has the window, or the browser's bar, in the theme too, and follows what another tab chooses. */
 export function watchTheme(): void {
-  void themeFrame(stored(THEME));
+  wear(stored(THEME));
   window.addEventListener("storage", ({ key }) => {
     // Null when all is cleared.
-    if (key !== THEME.key && key !== null) return;
-    const theme = stored(THEME);
-    show(THEME, theme);
-    update({ theme });
-    void themeFrame(theme);
+    if (key === THEME.key || key === null) wear(stored(THEME));
   });
+}
+
+function wear(theme: Theme): void {
+  show(THEME, theme);
+  update({ theme });
+  void themeFrame(theme);
 }
 
 async function themeFrame(theme: Theme): Promise<void> {

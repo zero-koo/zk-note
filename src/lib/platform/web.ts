@@ -72,14 +72,20 @@ export function createWebAdapter(): PlatformAdapter {
       }
     },
 
-    /** The first `theme-color` that fits counts. Those of the device (routes/__root.tsx) stay, as React knows them. */
+    /**
+     * The first `theme-color` that fits counts, so the chosen one stands before those of the device (routes/__root.tsx).
+     * It is turned off but never taken out: React may have taken the one of the script in <head> for its own.
+     */
     async setFrameTheme(theme): Promise<void> {
-      document.querySelector('meta[name="theme-color"]:not([media])')?.remove();
-      if (theme === "system") return;
-      const meta = document.createElement("meta");
-      meta.name = "theme-color";
-      meta.content = CANVAS[theme];
-      document.head.prepend(meta);
+      let meta = document.querySelector<HTMLMetaElement>("meta[data-chosen-theme]");
+      if (meta === null) {
+        meta = document.createElement("meta");
+        meta.name = "theme-color";
+        meta.dataset.chosenTheme = "";
+        document.head.prepend(meta);
+      }
+      meta.media = theme === "system" ? "not all" : "all";
+      if (theme !== "system") meta.content = CANVAS[theme];
     },
 
     // The dev server has no /sw.js, and its files must not be kept.
