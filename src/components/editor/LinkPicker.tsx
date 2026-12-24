@@ -9,18 +9,20 @@ import { api } from "../../../convex/_generated/api";
 import type { LinkCandidate } from "~/lib/editor/wiki-link";
 import { useConnection } from "~/lib/connection";
 import { useSearchQuery } from "~/lib/query-cache";
+import { Popover, PopoverContent } from "../ui/popover";
 import { createSuggestionBridge } from "./suggestion-bridge";
 
 interface PickerSession {
   query: string;
-  rect: DOMRect | null;
+  /** Where the typed text is, wherever its line has moved to. Null while it is not drawn. */
+  rect: () => DOMRect | null;
   choose: (note: LinkCandidate) => void;
 }
 
 export const createLinkPicker = () =>
   createSuggestionBridge<LinkCandidate, PickerSession>((props) => ({
     query: props.query,
-    rect: props.clientRect?.() ?? null,
+    rect: () => props.clientRect?.() ?? null,
     choose: (note) => props.command(note),
   }));
 
@@ -58,41 +60,43 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
     return () => bridge.handleKeys(null);
   }, [bridge]);
 
-  if (!session) return null;
-
-  const style = session.rect
-    ? { left: session.rect.left, top: session.rect.bottom + 4 }
-    : undefined;
+  const rect = session?.rect();
+  if (!session || !rect) return null;
 
   return (
-    <div
-      role="listbox"
-      aria-label="링크할 노트"
-      className="fixed z-50 min-w-64 max-w-96 overflow-hidden rounded-md border border-border bg-surface text-sm shadow-popover"
-      style={style}
-    >
-      {results === undefined ? (
-        <p className="px-3 py-2 text-muted">{isOffline ? "연결되면 찾습니다" : "찾는 중…"}</p>
-      ) : results.length === 0 ? (
-        <p className="px-3 py-2 text-muted">일치하는 노트가 없습니다</p>
-      ) : (
-        results.map((note, i) => (
-          <button
-            key={note._id}
-            type="button"
-            role="option"
-            aria-selected={i === active}
-            className={`block w-full truncate px-3 py-1.5 text-left ${
-              i === active ? "bg-accent-subtle" : "hover:bg-hover"
-            }`}
-            // Keep focus in the editor so the command lands at the caret.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => session.choose(note)}
-          >
-            {note.title || "제목 없음"}
-          </button>
-        ))
-      )}
-    </div>
+    <Popover open>
+      <PopoverContent
+        anchor={{ getBoundingClientRect: () => session.rect() ?? rect }}
+        align="start"
+        initialFocus={false}
+        finalFocus={false}
+        className="w-auto max-w-96 min-w-64 rounded-md border-border text-sm"
+      >
+        <div role="listbox" aria-label="링크할 노트" className="overflow-y-auto">
+          {results === undefined ? (
+            <p className="px-3 py-2 text-muted">{isOffline ? "연결되면 찾습니다" : "찾는 중…"}</p>
+          ) : results.length === 0 ? (
+            <p className="px-3 py-2 text-muted">일치하는 노트가 없습니다</p>
+          ) : (
+            results.map((note, i) => (
+              <button
+                key={note._id}
+                type="button"
+                role="option"
+                aria-selected={i === active}
+                className={`block w-full truncate px-3 py-1.5 pointer-coarse:min-h-[44px] text-left ${
+                  i === active ? "bg-accent-subtle" : "hover:bg-hover"
+                }`}
+                // Keep focus in the editor so the command lands at the caret.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => session.choose(note)}
+              >
+                {note.title || "제목 없음"}
+              </button>
+            ))
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
