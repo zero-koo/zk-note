@@ -7,6 +7,7 @@
  * there, or a copy of a 태스크 that exists (ADR-0012).
  */
 
+import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import type { Editor, Range } from "@tiptap/core";
 import { exitSuggestion } from "@tiptap/suggestion";
@@ -218,6 +219,7 @@ const NEW_TASK = "new";
 const taskKey = (task: PickableTask) => `task:${task._id}`;
 
 function TaskPicker({ editor, onDone }: { editor: Editor; onDone: () => void }): ReactElement {
+  const { keyOf } = useNewIds();
   const [query, setQuery] = useState("");
   const title = query.trim();
   const found = useSearchQuery(api.search.palette, title || null);
@@ -275,7 +277,7 @@ function TaskPicker({ editor, onDone }: { editor: Editor; onDone: () => void }):
             {tasks.length > 0 && (
               <CommandGroup heading={title ? "태스크" : "최근 태스크"}>
                 {tasks.map((task) => (
-                  <CommandItem key={task._id} value={taskKey(task)} onSelect={() => put({ taskId: task._id })}>
+                  <CommandItem key={keyOf(task._id)} value={taskKey(task)} onSelect={() => put({ taskId: task._id })}>
                     <Icon name="square" className="text-muted" />
                     <span className={`min-w-0 flex-1 truncate ${task.status === "done" ? "text-subtle line-through" : ""}`}>
                       {task.title}

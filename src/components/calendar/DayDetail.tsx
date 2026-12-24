@@ -4,6 +4,7 @@
  * and on mobile the sheet does. Checking a 태스크 here changes the 태스크, as
  * in the 태스크 목록 (ADR-0012).
  */
+import { useNewIds } from "../drafts/new-ids";
 import type { ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
@@ -36,6 +37,7 @@ export function DayDetail(): ReactElement {
 }
 
 function SelectedDay({ selected }: { selected: string }): ReactElement {
+  const { keyOf } = useNewIds();
   const { days } = useMonthData(selected);
   const day = days?.get(selected);
   const tasks = days && [...(day?.open ?? []), ...(day?.closed ?? [])];
@@ -71,7 +73,7 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
               const number = numbers.get(task._id);
               return (
                 <li
-                  key={task._id}
+                  key={keyOf(task._id)}
                   className="flex items-start gap-[8px] py-[4px] mobile:py-[7px] pointer-coarse:py-[12px] pointer-coarse:mobile:py-[12px] mobile:text-[14px]"
                 >
                   <button

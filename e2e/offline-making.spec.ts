@@ -8,7 +8,7 @@ import type { Page } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import type { Network } from "./network";
-import { ask, body, makeNote, noteId, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
+import { ask, body, makeNote, noteId, onAnotherDevice, openNewNote, saveElsewhere, untilWritable, write } from "./notes";
 import { chooseLogout, signIn, unsentDialog } from "./sign-in";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
@@ -130,6 +130,8 @@ test("진짜 id 를 받을 때 화면이 깜박이지 않고 커서와 스크롤
   await page.keyboard.press("ArrowLeft");
   await expect(checkboxes(page)).toHaveCount(1);
   const local = page.url();
+  // Off the very end, which moves by itself when the line that says the server is gone goes away.
+  await page.locator("[data-scroll-restoration-id]").evaluate((screen) => screen.scrollBy(0, -80));
   const seen = await watchFrames(page);
 
   await network.restoreBackend();
@@ -213,6 +215,32 @@ test("두 기기가 각각 만든 오늘의 데일리 노트는 하나가 되고
   expect(await ask(page, "query", "dailyNotes:list", {})).toHaveLength(2);
 });
 
+test("다른 기기가 먼저 만든 데일리 노트는 서버의 답이 올 때까지 잠겨 있어 충돌 사본이 생기지 않는다", async ({
+  page,
+  network,
+}) => {
+  await page.goto("/tasks");
+  await expect(page.getByRole("textbox", { name: "새 태스크" })).toBeVisible();
+  const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
+  await page.clock.setSystemTime(tomorrow);
+  network.holdAnswers();
+  const date = new Date(tomorrow).toLocaleDateString("sv-SE");
+  const day = (await ask(page, "mutation", "dailyNotes:open", { date })) as string;
+  await saveElsewhere(page, day, {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "다른 기기의 글" }] }],
+  });
+
+  await page.getByRole("link", { name: "오늘의 데일리 노트 열기" }).click();
+  await expect(page).toHaveURL(LOCAL_URL);
+  await expect(body(page)).toHaveAttribute("contenteditable", "false");
+  network.releaseAnswers();
+  await expect(body(page)).toHaveText("다른 기기의 글");
+  await write(page, "이어서 ");
+  await expect.poll(() => drafts(page)).toEqual([]);
+  expect((await servedNotes(page)).filter(({ title }) => title.includes("충돌 사본"))).toEqual([]);
+});
+
 test("폴더로 옮기고 휴지통에 넣고 복원하는 것이 껐다 켜도 남고 연결되면 올라간다", async ({ page, network }) => {
   const folderId = await ask(page, "mutation", "folders:create", { name: "업무" });
   const ids: Record<string, string> = {};
@@ -238,6 +266,8 @@ test("폴더로 옮기고 휴지통에 넣고 복원하는 것이 껐다 켜도 
     await expect(page.getByRole("list", { name: "휴지통" }).getByRole("link")).toHaveText(["버릴 것"]);
   };
   await check();
+  // On disk a moment after it shows. Until then the app asks before it closes, and Playwright says yes.
+  await expect.poll(async () => (await drafts(page)).length).toBe(3);
   await page.reload();
   await check();
 

@@ -12,7 +12,7 @@ import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { createDeviceCache } from "~/lib/device-cache";
 import { cacheKey, QueryCacheProvider } from "~/lib/query-cache";
 import { api } from "../../../../convex/_generated/api";
-import { DraftsProvider } from "../DraftsProvider";
+import { DraftsProvider, useDrafts } from "../DraftsProvider";
 import { ToCheckRow } from "../ToCheck";
 import { useTaskEdits } from "../use-task-edits";
 
@@ -95,6 +95,40 @@ describe("<DraftsProvider />", () => {
     expect(await link()).toBeTruthy();
     expect(applyDetail).toHaveBeenCalledWith({ key: expect.any(String), taskId: "t1", title: expect.any(String), ...DETAIL });
     await waitFor(async () => expect(await storage.list("u1")).toEqual([]), { timeout: 2_000 });
+  });
+
+  it("asks the server for what is made, by its own names, leaving a 데일리 노트 in the 휴지통 there", async () => {
+    const calls = vi.fn();
+    vi.mocked(useMutation).mockImplementation(((ref: never) => async (args: object) => {
+      const name = getFunctionName(ref);
+      calls(name, args);
+      return name === "dailyNotes:open" ? "n9" : { status: "made", taskId: "t9", without: [] };
+    }) as never);
+    function Making(): ReactElement {
+      const { outbox } = useDrafts();
+      const make = () => {
+        const linkedNoteId = outbox.makeDay("2026-12-24");
+        const [project, parent] = [
+          { id: "p1" as Id<"projects">, name: "일" },
+          { id: "t1" as Id<"tasks">, title: "여행", status: "todo" as const },
+        ];
+        outbox.makeTask({ title: "짐 싸기", project, parent, linkedNoteId, linkedDate: "2026-12-24" });
+      };
+      return <button onClick={make}>만들기</button>;
+    }
+    render(
+      <PlatformProvider>
+        <DraftsProvider>
+          <Making />
+        </DraftsProvider>
+      </PlatformProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "만들기" }));
+
+    await waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
+    expect(calls).toHaveBeenNthCalledWith(1, "dailyNotes:open", { date: "2026-12-24", leaveInTrash: true });
+    const task = { title: "짐 싸기", projectId: "p1", parentId: "t1", linkedNoteId: "n9" };
+    expect(calls).toHaveBeenNthCalledWith(2, "taskEdits:applyCreate", { key: expect.any(String), ...task });
   });
 
   it("opens before the session is confirmed, says what is unsent, and sends it only after", async () => {

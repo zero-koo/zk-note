@@ -38,7 +38,11 @@ function fakeServer() {
   const send: SendEdit = {
     ...UNANSWERING,
     newNote: async (e) =>
-      once(e, () => ({ status: "made", noteId: make("note") as Id<"notes">, isFolderGone: server.isFolderGone })),
+      once(e, () => ({
+        status: "made",
+        noteId: make("note") as Id<"notes">,
+        without: server.isFolderGone ? ["folder" as const] : [],
+      })),
     newDay: async (e) =>
       once(e, () => {
         if (!server.days.has(e.date)) server.days.set(e.date, make("day") as Id<"notes">);
@@ -252,6 +256,45 @@ describe("태스크 made offline", () => {
     expect(fake.server.received.map(({ task }) => task)).toEqual([{ title: "짐 싸기" }]);
     expect(outbox.idOf(childId)).toBe("task1");
     expect(outbox.hasUnsent()).toBe(false);
+  });
+
+  it("that is refused is tried again with the next edit of what it is, or of what points at it", async () => {
+    const outbox = await open();
+    const noteId = outbox.makeNote("여행", null);
+    let isBroken = true;
+    outbox.connect({
+      ...fake.send,
+      newNote: async (edit) => (isBroken ? Promise.reject(new Error("no")) : fake.send.newNote(edit)),
+    });
+    for (const wait of [...RETRY_MS, 0]) await passes(wait);
+    expect(outbox.issues()).toHaveLength(1);
+
+    isBroken = false;
+    outbox.changeBody(noteId, "여행", "글", baseAt(1));
+    await passes();
+    expect(fake.server.log).toEqual(["newNote", "body"]);
+    expect(outbox.issues()).toEqual([]);
+  });
+
+  it("waits for another tab to make what an edit here points at", async () => {
+    const taskId = "local-00000000-0000-4000-8000-000000000001";
+    const edit = { kind: "newTask", taskId, task: { title: "우유" }, at: 1 };
+    const theirs = { kind: "localEdit", key: "k1", seq: 1, list: "another tab", edit, trouble: null };
+    const outbox = await open();
+    await storage.put("u1", "edit-k1", JSON.stringify(theirs));
+    outbox.changeBody(NOTE._id, "회의", bodyWith(taskId), baseAt(1));
+    outbox.connect(fake.send);
+    await passes(5_000);
+    expect(fake.server.log).toEqual([]);
+
+    await storage.put(
+      "u1",
+      `made-${taskId}`,
+      JSON.stringify({ kind: "made", localId: taskId, realId: "t9", at: Date.now() }),
+    );
+    await storage.remove("u1", "edit-k1");
+    await passes(1_000);
+    expect(fake.server.received.map(({ doc }) => doc)).toEqual([bodyWith("t9")]);
   });
 
   it("is left on disk by an app from before there were local ids", async () => {

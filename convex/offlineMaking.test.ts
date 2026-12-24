@@ -25,7 +25,7 @@ describe("making a 노트 or a 태스크 by key", () => {
     const makeNote = () => asMe.mutation(api.notes.applyCreate, { key: "n", title: "회의", folderId });
     const made = await makeNote();
     expect(await makeNote()).toEqual(made);
-    expect(made).toMatchObject({ status: "made", isFolderGone: false });
+    expect(made).toMatchObject({ status: "made", without: [] });
     expect(await note(made.noteId)).toMatchObject({ title: "회의", folderId });
     expect(await asMe.query(api.notes.getBody, { noteId: made.noteId })).toMatchObject({ version: 1 });
     expect(await asMe.query(api.notes.list, {})).toHaveLength(1);
@@ -46,7 +46,7 @@ describe("making a 노트 or a 태스크 by key", () => {
     const folderId = await folder("일");
     await asMe.mutation(api.folders.remove, { folderId });
     const made = await asMe.mutation(api.notes.applyCreate, { key: "n", title: "회의", folderId });
-    expect(made.isFolderGone).toBe(true);
+    expect(made.without).toEqual(["folder"]);
     expect((await note(made.noteId))?.folderId).toBeUndefined();
 
     const archived = await asMe.mutation(api.projects.create, { name: "보관" });

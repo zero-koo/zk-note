@@ -4,7 +4,7 @@
  */
 
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import type { MoveResult, TaskMade } from "../../../convex/appliedEdits";
+import type { MoveResult, NoteMade, TaskMade } from "../../../convex/appliedEdits";
 import { isNoChange, type TaskChange } from "../../../convex/taskChange";
 import type { Status, TaskKind } from "../../../convex/taskStatus";
 import { localIdsIn, withIds } from "./names";
@@ -32,7 +32,7 @@ export interface SeenTask {
 export type ValueEdit = { kind: "task"; taskId: Id<"tasks">; seen: SeenTask; change: TaskChange };
 export type DetailEdit = { kind: "detail"; taskId: Id<"tasks">; seen: SeenTask; base: Base; doc: string };
 
-/** These three make what their id, a local one, stands for. `at` is when the 사용자 did. */
+/** These three make what their id, a local one, stands for. One that was made without something has the real one. `at` is when the 사용자 did. */
 export type NewNote = { kind: "newNote"; noteId: Id<"notes">; title: string; folderId: Id<"folders"> | null; at: number };
 /** The 데일리 노트 of `date`. The server may have one already, and then gives that. */
 export type NewDay = { kind: "newDay"; noteId: Id<"notes">; date: string; at: number };
@@ -89,7 +89,7 @@ export type Trouble =
   | { kind: "inTrash" }
   /** It was made, without what is no longer there to make it in or under. */
   | { kind: "madeWithout"; without: Without[] };
-export type Without = "folder" | TaskMade["without"][number];
+export type Without = (NoteMade | TaskMade)["without"][number];
 /** The server's word on an edit, which lasts across restarts. The other troubles are tried again. */
 export type Answered = Exclude<Trouble, { kind: "tooLarge" | "failed" }>;
 

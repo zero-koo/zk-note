@@ -9,7 +9,7 @@ import { getFunctionName } from "convex/server";
 import { TrashList } from "../TrashList";
 import { daysLeft } from "../../trash/days-left";
 import type { Drafts } from "~/lib/drafts/drafts";
-import { draftsWrapper, testDrafts } from "../../drafts/testing";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -48,14 +48,18 @@ describe("<TrashList />", () => {
     expect(rows.map((row) => row.textContent)).toEqual(["어제 지운29일 뒤 완전 삭제복원", "곧 사라질곧 완전 삭제복원"]);
   });
 
-  it("brings a 태스크 back with 복원 at once, and sends that", () => {
+  it("brings a 태스크 back with 복원 at once, and sends that", async () => {
+    const trash = vi.fn(takingAll().trash);
+    drafts.outbox.connect(takingAll({ trash }));
     trashed = [{ _id: "t1", title: "어제 지운", status: "todo", deletedAt: NOW - DAY, purgeAt: NOW + 29 * DAY }];
     show();
 
     fireEvent.click(screen.getByRole("button", { name: "어제 지운 복원" }));
 
     expect(screen.getByText("휴지통이 비어 있습니다.")).toBeTruthy();
-    expect(drafts.outbox.unsent().trashes.get("t1")).toMatchObject({ kind: "taskTrash", to: false });
+    await vi.waitFor(() =>
+      expect(trash).toHaveBeenCalledWith(expect.objectContaining({ kind: "taskTrash", taskId: "t1", to: false })),
+    );
   });
 
   it("says when the 휴지통 is empty", () => {

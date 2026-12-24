@@ -4,6 +4,7 @@
  * it, which the right panel shows, or a sheet while the panel is not on
  * screen; double-click and Enter open its 데일리 노트.
  */
+import { useNewIds } from "../drafts/new-ids";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
 import { Icon } from "~/components/layout/icons";
 import { FOCUS_RING, ICON_BUTTON } from "~/components/layout/ui";
@@ -184,6 +185,7 @@ function DayCell({
   selected: boolean;
   onPress: (e: MouseEvent<HTMLElement>) => void;
 }): ReactElement {
+  const { keyOf } = useNewIds();
   const isToday = date === today;
   const overdue = isOverdue(date, day, today);
   const tasks = [...day.open, ...day.closed];
@@ -224,12 +226,12 @@ function DayCell({
         </span>
         <span className="flex flex-wrap justify-center gap-[3px] mobile:gap-[2px] titles:hidden">
           {tasks.slice(0, MARKS).map((task) => (
-            <StatusBox key={task._id} status={task.status} size="mark" />
+            <StatusBox key={keyOf(task._id)} status={task.status} size="mark" />
           ))}
         </span>
         <span className="hidden flex-col gap-[2px] titles:flex">
           {shown.map((task) => (
-            <Tooltip key={task._id}>
+            <Tooltip key={keyOf(task._id)}>
               <TooltipTrigger
                 render={<span />}
                 className={`flex items-center gap-[5px] text-[12px] leading-[18px] ${inMonth ? "text-foreground" : "text-subtle"}`}

@@ -230,7 +230,7 @@ async function openDrafts(storage = memoryDraftStorage()) {
         ? { status: "copied", copyId: result.copyId, isTaskGone: false }
         : { status: "saved", isInTrash: false };
     },
-    newDay: async ({ date }) => openDaily({ date, leaveInTrash: true }),
+    newDay: async ({ date }) => openDaily({ date }),
     newTask: async ({ task: { linkedDate: _, ...task } }) => ({
       status: "made",
       taskId: await createTask(task),
@@ -259,7 +259,7 @@ let saveDetail: Mock<(args: Record<string, any>) => Promise<any>>;
 let setTaskStatus: Mock<(args: Record<string, any>) => Promise<any>>;
 let trashNote: Mock;
 let restoreNote: Mock;
-let openDaily: Mock<(args: { date: string; leaveInTrash: true }) => Promise<any>>;
+let openDaily: Mock<(args: { date: string }) => Promise<any>>;
 let openNote: Mock<(noteId: Id<"notes">) => void>;
 let generateUploadUrl: ReturnType<typeof vi.fn>;
 let createAttachment: ReturnType<typeof vi.fn>;
@@ -1396,7 +1396,7 @@ describe("슬래시 메뉴", () => {
     fireEvent.keyDown(body, { key: "Enter" });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(openDaily).toHaveBeenCalledWith({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), leaveInTrash: true });
+    expect(openDaily).toHaveBeenCalledWith({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
     const date = openDaily.mock.calls[0][0].date;
     expect(savedContent()?.trimEnd()).toBe(`[[${date}]]`);
     expect(savedLinks()).toEqual([{ target: date, noteId: "daily1" }]);

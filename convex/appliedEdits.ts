@@ -39,8 +39,12 @@ export const detailResult = v.union(
 );
 export type DetailResult = Infer<typeof detailResult>;
 
-/** `isFolderGone`: the 폴더 it was made in is, so it is at root. */
-export const noteMade = v.object({ status: v.literal("made"), noteId: v.id("notes"), isFolderGone: v.boolean() });
+export const noteMade = v.object({
+  status: v.literal("made"),
+  noteId: v.id("notes"),
+  /** What it was made in, and is without: the 폴더 is gone, so it is at root. */
+  without: v.array(v.literal("folder")),
+});
 export type NoteMade = Infer<typeof noteMade>;
 
 export const taskMade = v.object({

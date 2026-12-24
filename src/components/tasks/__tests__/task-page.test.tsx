@@ -427,6 +427,16 @@ describe("<TaskPage />", () => {
     expect(called("tasks:removeBlocker")).toHaveBeenCalledWith({ taskId: "t1", blockerId: "t3" });
   });
 
+  it("does not offer a 태스크 the server has not made yet", async () => {
+    drafts.outbox.connect(takingAll({ newTask: () => new Promise(() => {}) }));
+    drafts.outbox.makeTask({ title: "문서 고치기" });
+    render(<TaskPage taskId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "선행 작업 추가" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "문서" } });
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["#4문서 쓰기zk-note"]);
+  });
+
   it("adds a link with a title, removes one, and opens one outside the app", () => {
     render(<TaskPage taskId="t1" />);
     fireEvent.click(screen.getByRole("button", { name: "링크 추가" }));

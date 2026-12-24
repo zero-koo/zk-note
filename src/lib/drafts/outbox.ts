@@ -199,6 +199,8 @@ export const RETRY_MS = [1_000, 5_000, 30_000];
  * screens show has been written too, and must not open on the body from before.
  */
 export const FORGET_MS = 1_000;
+/** The wait before looking again whether another tab has made what an edit points at. */
+const ELSEWHERE_MS = 1_000;
 /** A local id is remembered this long. The server forgets the keys of edits as late. */
 const NAME_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 
@@ -351,9 +353,19 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     const delay = entry.edit.kind === "body" || entry.edit.kind === "title" ? SEND_DELAY_MS : 0;
     Object.assign(entry, { trouble: null, failures: 0, due: Date.now() + delay });
     keep(entry);
+    retryMaking(pointsAt(entry.edit));
     pump();
     tell();
   };
+
+  /** Try again to make those of `ids` that the server failed on: what is of them waits for that. */
+  function retryMaking(ids: string[]): void {
+    for (const entry of entries) {
+      if (entry.trouble?.kind !== "failed" || !isMaking(entry.edit) || !ids.includes(subjectOf(entry.edit))) continue;
+      Object.assign(entry, { trouble: null, failures: 0, due: 0 });
+      retryMaking(pointsAt(entry.edit));
+    }
+  }
 
   function pump(): void {
     clearTimeout(timer);
@@ -372,8 +384,20 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   }
 
   async function sendOne(send: SendEdit, entry: Entry): Promise<void> {
-    // What still has a local id by now stands for something given up, or known to another tab only.
-    if (pointsAt(entry.edit).length > 0) entry.edit = renamed(entry.edit, (id) => names.get(id) ?? null);
+    if (pointsAt(entry.edit).length > 0) {
+      sending = entry;
+      const isElsewhere = await isMadeElsewhere(entry).catch(() => true);
+      sending = null;
+      if (isStopped) return;
+      if (!entries.includes(entry)) return pump();
+      if (isElsewhere) {
+        entry.due = Date.now() + ELSEWHERE_MS;
+        return pump();
+      }
+      // What still has a local id by now stands for something given up.
+      renameAll(nameOrSelf);
+      entry.edit = renamed(entry.edit, () => null);
+    }
     const { edit } = entry;
     if ((edit.kind === "body" || edit.kind === "detail") && docBytes(edit.doc) > BODY_MAX_BYTES) {
       refuse(entry, { kind: "tooLarge" });
@@ -399,6 +423,17 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     pump();
   }
 
+  /** Whether another tab has yet to make what `entry` points at. What one has made since is known by its real id after this. */
+  async function isMadeElsewhere(entry: Entry): Promise<boolean> {
+    const rows = await storage.list(userId);
+    learnNames(rows);
+    const ids = pointsAt(entry.edit).filter((id) => !names.has(id));
+    return rows.some(([, value]) => {
+      const edit = parseEdit(value)?.edit;
+      return edit !== undefined && isMaking(edit) && ids.includes(subjectOf(edit));
+    });
+  }
+
   /** Send `edit`, and return what to do with the answer. */
   async function ask(send: SendEdit, entry: Entry, edit: Edit): Promise<() => void> {
     const { key } = entry;
@@ -420,8 +455,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         return () => detailAnswered(entry, edit, result, send);
       }
       case "newNote": {
-        const { noteId, isFolderGone } = await send.newNote({ key, ...edit });
-        return () => madeAnswered(entry, edit, noteId, isFolderGone ? ["folder"] : []);
+        const { noteId, without } = await send.newNote({ key, ...edit });
+        return () => madeAnswered(entry, edit, noteId, without);
       }
       case "newDay": {
         const noteId = await send.newDay(edit);
@@ -563,10 +598,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     tell();
   }
 
-  /** Take over the edits of `lists`, which no living tab holds. */
-  const adopt = async (lists: ReadonlySet<string>) => {
-    const rows = await storage.list(userId);
-    if (closing.signal.aborted) return;
+  const learnNames = (rows: [key: string, value: string][]) => {
     const known = new Map(names);
     for (const [storedKey, value] of rows) {
       const made = parseMade(value);
@@ -575,13 +607,20 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       else known.set(made.localId, made.realId);
     }
     if (known.size > names.size) names = known;
+  };
+
+  /** Take over the edits of `lists`, which no living tab holds. */
+  const adopt = async (lists: ReadonlySet<string>) => {
+    const rows = await storage.list(userId);
+    if (closing.signal.aborted) return;
+    learnNames(rows);
     for (const [storedKey, value] of rows) {
       const stored = parseEdit(value);
       if (stored) {
         if (!lists.has(stored.list) || entries.some(({ key }) => key === stored.key) || forgetting.has(stored.key)) continue;
         const { key, seq, list, edit, trouble } = stored;
         // Made, and the app closed before this was let go of.
-        if (isMaking(edit) && known.has(subjectOf(edit))) {
+        if (isMaking(edit) && names.has(subjectOf(edit))) {
           writer.write(storedKey, null);
           continue;
         }
@@ -671,9 +710,12 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       make({ kind: "newNote", noteId: newLocalId(), title, folderId, at: Date.now() }) as Id<"notes">,
     makeDay(date) {
       const known = entries.find(({ edit }) => edit.kind === "newDay" && edit.date === date);
-      return (
-        known ? subjectOf(known.edit) : make({ kind: "newDay", noteId: newLocalId(), date, at: Date.now() })
-      ) as Id<"notes">;
+      if (!known) return make({ kind: "newDay", noteId: newLocalId(), date, at: Date.now() }) as Id<"notes">;
+      const noteId = subjectOf(known.edit) as Id<"notes">;
+      retryMaking([noteId]);
+      pump();
+      tell();
+      return noteId;
     },
     makeTask: (task) => make({ kind: "newTask", taskId: newLocalId(), task, at: Date.now() }) as Id<"tasks">,
     moveNote(noteId, title, from, to) {

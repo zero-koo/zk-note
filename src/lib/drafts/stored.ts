@@ -105,15 +105,17 @@ function isEdit(edit: Raw): boolean {
     case "move":
       return isText(edit.noteId) && isText(edit.title) && isPlace(edit.from) && isPlace(edit.to);
     case "noteTrash":
-      return isText(edit.noteId) && isText(asObject(edit.note).title) && isTrashing(edit);
+      return isText(edit.noteId) && isText(asObject(edit.note)._id) && isText(asObject(edit.note).title) && isTrashing(edit);
     case "taskTrash":
-      return isText(edit.taskId) && isText(asObject(edit.task).title) && isTrashing(edit);
+      return isText(edit.taskId) && isTask(asObject(edit.task)) && isTrashing(edit);
     default:
       return false;
   }
 }
 
 const isTrashing = ({ to, at }: Raw) => typeof to === "boolean" && typeof at === "number";
+
+const isTask = ({ _id, title, status }: Raw) => isText(_id) && isText(title) && status !== null && isStatusOrNull(status);
 
 const isPlace = (value: unknown) => value === null || (isText(asObject(value).id) && isText(asObject(value).name));
 

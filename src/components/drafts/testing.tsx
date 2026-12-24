@@ -17,7 +17,7 @@ export const takingAll = (answers: Partial<SendEdit> = {}): SendEdit => ({
   title: async () => ({ status: "renamed" }),
   task: async () => ({ status: "applied", isInTrash: false }),
   detail: async () => ({ status: "saved", isInTrash: false }),
-  newNote: async ({ noteId }) => ({ status: "made", noteId: madeId(noteId), isFolderGone: false }),
+  newNote: async ({ noteId }) => ({ status: "made", noteId: madeId(noteId), without: [] }),
   newDay: async ({ noteId }) => madeId(noteId),
   newTask: async ({ taskId }) => ({ status: "made", taskId: madeId(taskId), without: [] }),
   move: async () => ({ status: "moved" }),

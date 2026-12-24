@@ -743,6 +743,7 @@ function TaskChip({ task }: { task: Summary }): ReactElement {
 }
 
 function Children({ page }: { page: Page }): ReactElement {
+  const { keyOf } = useNewIds();
   const lock = useOutboxLock();
   const taskEdits = useTaskEdits();
   const { children } = page;
@@ -763,7 +764,7 @@ function Children({ page }: { page: Page }): ReactElement {
               const done = isClosed(child.status);
               return (
                 <li
-                  key={child._id}
+                  key={keyOf(child._id)}
                   className="flex h-[40px] items-center gap-[10px] border-t px-[10px] pointer-coarse:h-[44px] pointer-coarse:px-[13px] first:border-t-0"
                 >
                   <button

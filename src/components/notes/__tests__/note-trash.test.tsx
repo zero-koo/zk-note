@@ -5,7 +5,7 @@ import { useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { ReactNode } from "react";
 import type { Drafts } from "~/lib/drafts/drafts";
-import { draftsWrapper, testDrafts } from "../../drafts/testing";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
 import { NoteTrash } from "../NoteTrash";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -51,12 +51,16 @@ describe("<NoteTrash />", () => {
     expect(screen.getByRole("link", { name: "제목 없음" }).getAttribute("href")).toBe("/notes/n2");
   });
 
-  it("brings one back at once, and sends that", () => {
+  it("brings one back at once, and sends that", async () => {
+    const trash = vi.fn(takingAll().trash);
+    drafts.outbox.connect(takingAll({ trash }));
     show();
     fireEvent.click(screen.getByRole("button", { name: "제목 없음 복원" }));
 
     expect(screen.queryByRole("link", { name: "제목 없음" })).toBeNull();
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
-    expect(drafts.outbox.unsent().trashes.get("n2")).toMatchObject({ kind: "noteTrash", to: false });
+    await vi.waitFor(() =>
+      expect(trash).toHaveBeenCalledWith(expect.objectContaining({ kind: "noteTrash", noteId: "n2", to: false })),
+    );
   });
 });

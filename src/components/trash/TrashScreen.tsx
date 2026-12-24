@@ -3,6 +3,7 @@
  * most recently deleted first, each with the days left before it is purged and
  * a way back.
  */
+import { useNewIds } from "../drafts/new-ids";
 import type { ReactElement, ReactNode } from "react";
 import { useOutboxLock } from "~/lib/connection";
 import { LoadingText } from "../layout/LoadingText";
@@ -31,6 +32,7 @@ export function TrashScreen<Id extends string>({
   /** The list is what the device kept. */
   isOld: boolean;
 }): ReactElement {
+  const { keyOf } = useNewIds();
   const now = Date.now();
   const lock = useOutboxLock(isOld);
 
@@ -52,7 +54,7 @@ export function TrashScreen<Id extends string>({
             const days = daysLeft(purgeAt, now);
             return (
               <li
-                key={id}
+                key={keyOf(id)}
                 className="grid min-h-[40px] pointer-coarse:min-h-[44px] grid-cols-[18px_minmax(0,1fr)_auto_auto] items-center gap-[10px] border-t px-[10px] first:border-t-0 mobile:grid-cols-[18px_minmax(0,1fr)_auto] mobile:gap-y-[2px] mobile:px-[12px] mobile:py-[8px] pointer-coarse:mobile:pt-0"
               >
                 {icon}

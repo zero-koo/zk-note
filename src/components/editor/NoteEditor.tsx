@@ -37,7 +37,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { useConnection, useOutboxLock } from "~/lib/connection";
 import { baseAt, type Base } from "~/lib/drafts/edits";
-import { withIds } from "~/lib/drafts/names";
+import { isLocalId, withIds } from "~/lib/drafts/names";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { holdReload } from "~/lib/reload";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
@@ -99,7 +99,7 @@ type Body = FunctionReturnType<typeof api.notes.getBody>;
 
 export function NoteEditor({ noteId, arrival = "opened", onOpenNote }: NoteEditorProps): ReactElement {
   const { value: note, isFromDevice: isOldNote, isAwaited } = useQueryResult(api.notes.get, { noteId, withTrashed: true });
-  const { value: body, isFromDevice: isOldBody } = useQueryResult(api.notes.getBody, { noteId });
+  const { value: body, isFromDevice: isOldBody, isAwaited: isBodyAwaited } = useQueryResult(api.notes.getBody, { noteId });
 
   const { keyOf } = useNewIds();
 
@@ -121,6 +121,7 @@ export function NoteEditor({ noteId, arrival = "opened", onOpenNote }: NoteEdito
       body={body}
       isLive={!isOldNote && !isOldBody}
       isAwaited={isAwaited}
+      isDayUnknown={note.isDailyNote && (isLocalId(note._id) || isAwaited || isBodyAwaited)}
       arrival={arrival}
       onOpenNote={onOpenNote}
     />
@@ -141,6 +142,7 @@ function LoadedNoteEditor({
   body,
   isLive,
   isAwaited,
+  isDayUnknown,
   arrival,
   onOpenNote,
 }: {
@@ -150,6 +152,8 @@ function LoadedNoteEditor({
   isLive: boolean;
   /** As `useQueryResult` says of `note`. */
   isAwaited: boolean;
+  /** It is a 데일리 노트 made here, and the server may have one of that day with something in it. */
+  isDayUnknown: boolean;
   arrival: NoteArrival;
   onOpenNote: NoteEditorProps["onOpenNote"];
 }): ReactElement {
@@ -161,13 +165,13 @@ function LoadedNoteEditor({
   // What is on its way may have a checkbox with no 태스크. Made one before that
   // is saved, it would be made another from the 충돌 사본, should there be one.
   const isBodyOnItsWay = useOutbox((outbox) => outbox.isBodyOnItsWay(note._id));
+  const { isOffline } = useConnection();
   // What has to wait. It only ever goes on to the next.
   const [waiting, setWaiting] = useState<"edits" | "newTasks" | "none">(() =>
-    !isLive || isTrashed ? "edits" : isBodyOnItsWay ? "newTasks" : "none",
+    !isLive || isTrashed || (isDayUnknown && !isOffline) ? "edits" : isBodyOnItsWay ? "newTasks" : "none",
   );
   const isLocked = waiting === "edits";
   const canCreate = waiting === "none";
-  const { isOffline } = useConnection();
   const [hasPressedLocked, setHasPressedLocked] = useState(false);
   const [uploadFailed, setUploadFailed] = useState<string | null>(null);
   const noteExport = useNoteExport();
@@ -334,7 +338,7 @@ function LoadedNoteEditor({
   useUnlockOnce(
     editor,
     isLocked,
-    () => !isTrashed && (isOffline || isAllLive()),
+    () => !isTrashed && (isOffline || (isAllLive() && !isDayUnknown)),
     () => setWaiting("newTasks"),
   );
   useEffect(() => {

@@ -110,7 +110,7 @@ export const applyCreate = ownerMutation({
     await applyOnce(ctx, key, async (): Promise<NoteMade> => {
       const folder = folderId && (await findOwned(ctx, "folders", folderId));
       const noteId = await createNote(ctx, { title, folderId: folder?._id });
-      return { status: "made", noteId, isFolderGone: folder === null };
+      return { status: "made", noteId, without: folder === null ? ["folder"] : [] };
     }),
 });
 

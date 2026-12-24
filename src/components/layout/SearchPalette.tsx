@@ -4,6 +4,7 @@
  * opens the 노트 its checkbox is in at its line (`useRevealTask`), or its own
  * page when no 노트 has it: the 태스크 목록 may fold it under its 상위.
  */
+import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useState, type ReactElement } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
@@ -46,6 +47,7 @@ const noteKey = (n: PaletteNote) => `note:${n._id}`;
 const taskKey = (t: PaletteTask) => `task:${t._id}`;
 
 function Palette({ onDone }: { onDone: () => void }): ReactElement {
+  const { keyOf } = useNewIds();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const live = useSearchQuery(api.search.palette, query);
@@ -99,7 +101,7 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
         {found && found.notes.length > 0 && (
           <CommandGroup heading={recent ? "최근 노트" : "노트"}>
             {found.notes.map((note) => (
-              <CommandItem key={note._id} value={noteKey(note)} onSelect={() => openNote(note)}>
+              <CommandItem key={keyOf(note._id)} value={noteKey(note)} onSelect={() => openNote(note)}>
                 <Icon name="file" className="shrink-0 text-muted" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">
@@ -120,7 +122,7 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
         {found && found.tasks.length > 0 && (
           <CommandGroup heading="태스크">
             {found.tasks.map((task) => (
-              <CommandItem key={task._id} value={taskKey(task)} onSelect={() => openTask(task)}>
+              <CommandItem key={keyOf(task._id)} value={taskKey(task)} onSelect={() => openTask(task)}>
                 <Icon name="checks" className="shrink-0 text-muted" />
                 <span className={`min-w-0 flex-1 truncate ${isClosed(task.status) ? "text-muted line-through" : ""}`}>
                   <Marked text={task.title} terms={terms} />

@@ -4,6 +4,7 @@
  * typed and where; this component owns the list and the keys that move in it.
  */
 
+import { useNewIds } from "../drafts/new-ids";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { LinkCandidate } from "~/lib/editor/wiki-link";
@@ -29,6 +30,7 @@ export const createLinkPicker = () =>
 export type LinkPickerBridge = ReturnType<typeof createLinkPicker>;
 
 export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactElement | null {
+  const { keyOf } = useNewIds();
   const session = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot, bridge.getSnapshot);
   const results = useSearchQuery(api.notes.searchTitles, session?.query ?? null);
   const [active, setActive] = useState(0);
@@ -80,7 +82,7 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
           ) : (
             results.map((note, i) => (
               <button
-                key={note._id}
+                key={keyOf(note._id)}
                 type="button"
                 role="option"
                 aria-selected={i === active}
