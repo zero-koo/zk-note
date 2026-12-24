@@ -6,11 +6,16 @@
 
 import { useEffect, useMemo, useRef, type ReactElement, type RefObject } from "react";
 import type { Doc } from "../../../convex/_generated/dataModel";
+import { dayTitle } from "../sidebar/day-label";
 import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
 
 interface NoteTitle {
   /** The title as the 사용자 last left it, sent or not. */
   current: string;
+  /** What the field shows: the day, for a 데일리 노트 still titled by its date. */
+  shown: string;
+  /** `shown` is not the title itself, so it cannot be typed over. */
+  isFixed: boolean;
   change(title: string): void;
   /** A title of theirs that came second to one given elsewhere. */
   question: TitleQuestion | undefined;
@@ -34,6 +39,8 @@ export function useNoteTitle(note: Doc<"notes">, inputRef: RefObject<HTMLInputEl
     }
   }, [issues, note._id]);
   const mine = unsent ?? question?.mine;
+  const isFixed = mine === undefined && note.title === note.dailyNoteDate;
+  const name = isFixed ? dayTitle(note.title) : note.title;
   // The title of the server's that what is in the field was typed over.
   const seen = useRef(note.title);
 
@@ -42,18 +49,20 @@ export function useNoteTitle(note: Doc<"notes">, inputRef: RefObject<HTMLInputEl
     const input = inputRef.current;
     if (input === null || mine !== undefined) return;
     const take = () => {
-      input.value = note.title;
+      input.value = name;
       seen.current = note.title;
     };
     // While it is being typed in, a title from elsewhere waits; an edit then
     // names the one it was made over, and is asked about.
-    if (input.value === note.title || input.readOnly || document.activeElement !== input) take();
+    if (input.value === name || input.readOnly || document.activeElement !== input) take();
     input.addEventListener("blur", take);
     return () => input.removeEventListener("blur", take);
-  }, [inputRef, mine, note.title]);
+  }, [inputRef, mine, note.title, name]);
 
   return {
     current: mine ?? note.title,
+    shown: mine ?? name,
+    isFixed,
     change: (title) => outbox.changeTitle(note._id, seen.current, title),
     question,
   };

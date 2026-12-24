@@ -76,8 +76,14 @@ const DATA: Record<string, unknown> = {
     folders: [{ _id: "f-proj", name: "프로젝트", sortOrder: 1 }],
     notes: [{ _id: "n-plan", title: "계획", folderId: "f-proj" }],
   },
-  "dailyNotes:list": [{ _id: "n-1214", date: "2026-12-14" }],
-  "notes:trashed": [{ _id: "n-gone", title: "지운 노트" }],
+  "dailyNotes:list": [
+    { _id: "n-1214", date: "2026-12-14" },
+    { _id: "n-2025", date: "2025-12-14" },
+  ],
+  "notes:trashed": [
+    { _id: "n-gone", title: "지운 노트", isDailyNote: false },
+    { _id: "n-1213", title: "2026-12-13", isDailyNote: true },
+  ],
   "auth:currentUser": { name: "zero-koo" },
   "tasks:list": [],
   "search:palette": { notes: [{ _id: "n-plan", title: "계획", place: "프로젝트", excerpt: null }], tasks: [] },
@@ -147,13 +153,19 @@ describe("AppShell", () => {
     expect(within(nav).getByLabelText("남은 태스크 3개")).toBeTruthy();
   });
 
-  it("names a 데일리 노트 by its date in the breadcrumb", () => {
-    pathname = "/notes/n-1214";
-    shell();
-
-    expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe(
-      "데일리 노트/12월 14일 월요일",
-    );
+  it.each([
+    ["n-1214", "데일리 노트/12월 14일 월요일"],
+    ["n-2025", "데일리 노트/2025년 12월 14일 일요일"],
+    ["n-1213", "휴지통/12월 13일 일요일"],
+  ])("names a 데일리 노트 by its day in the breadcrumb: %s", (id, crumbs) => {
+    vi.setSystemTime(new Date(2026, 11, 26));
+    try {
+      pathname = `/notes/${id}`;
+      shell();
+      expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe(crumbs);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("names the 휴지통 under 태스크 in the breadcrumb, with no right panel", () => {

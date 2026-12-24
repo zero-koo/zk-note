@@ -170,7 +170,7 @@ beforeEach(async () => {
       ];
     }
     if (getFunctionName(ref) === "tasks:list") {
-      return empty ? [] : [...others, task("t1", "장보기", "todo", 1, { linkedNoteId: "n1", detail: shoppingDetail, detailVersion: shoppingVersion })];
+      return empty ? [] : [...others, task("t1", "장보기", "todo", 1, { linkedNoteId: "n1", linkedDate: "2026-12-13", detail: shoppingDetail, detailVersion: shoppingVersion })];
     }
     if (getFunctionName(ref) === "tasks:lookup") {
       return (args as { taskIds: string[] }).taskIds.map((taskId) => {
@@ -251,7 +251,7 @@ describe("<TaskList />", () => {
     others = [task("t3", "회고 쓰기", "todo", 3)];
     render(<TaskList />);
 
-    expect(screen.getByRole("link", { name: "2026-12-13" }).getAttribute("href")).toBe("/notes/n1");
+    expect(screen.getByRole("link", { name: "12월 13일 일요일" }).getAttribute("href")).toBe("/notes/n1");
     expect(screen.getByText("노트 없음")).toBeTruthy();
   });
 
@@ -678,7 +678,7 @@ describe("<TaskList />", () => {
   it("lets go of a filter the new 태스크 cannot meet, so it shows", async () => {
     render(<TaskList />);
     fireEvent.click(screen.getByRole("button", { name: "노트" }));
-    fireEvent.click(await screen.findByRole("menuitemradio", { name: "2026-12-13" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "12월 13일 일요일" }));
 
     const input = screen.getByRole("textbox", { name: "새 태스크" });
     fireEvent.change(input, { target: { value: "회의 준비" } });

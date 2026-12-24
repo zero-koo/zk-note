@@ -23,6 +23,7 @@ import { useSearchQuery } from "~/lib/query-cache";
 import { Icon } from "./icons";
 import { LoadingText } from "./LoadingText";
 import { revealHash } from "./use-reveal-task";
+import { noteName } from "../notes/note-name";
 import { isClosed } from "../../../convex/taskStatus";
 
 export function SearchPalette({
@@ -111,7 +112,7 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
                 <Icon name="file" className="shrink-0 text-muted" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">
-                    <Marked text={note.title || "제목 없음"} terms={terms} />
+                    <Marked text={noteName(note.title, note.place === note.title)} terms={terms} />
                   </span>
                   {note.excerpt && (
                     <span className="block truncate text-[12px] text-muted">
@@ -119,6 +120,7 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
                     </span>
                   )}
                 </span>
+                {/* A 데일리 노트's is its date, as it is searched for. */}
                 {note.place && <Place>{note.place}</Place>}
               </CommandItem>
             ))}

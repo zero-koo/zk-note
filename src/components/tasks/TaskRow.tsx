@@ -13,7 +13,7 @@ import { useQuery } from "~/lib/query-cache";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
-import { NEW_NOTE_TITLE } from "../sidebar/Sidebar";
+import { noteName } from "../notes/note-name";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -61,11 +61,13 @@ export function useTaskSources(tasks: readonly Task[]) {
     const title = noteTitles.get(task.linkedNoteId);
     if (title == null) return null;
     // `linkedDate` is the date of the 데일리 노트 a 태스크 was made in.
-    return { noteId: task.linkedNoteId, title: title || NEW_NOTE_TITLE, daily: task.linkedDate !== undefined };
+    const daily = task.linkedDate !== undefined;
+    return { noteId: task.linkedNoteId, title: noteName(title, daily), daily };
   };
   const noteOptions = noteIds.flatMap((noteId) => {
     const title = noteTitles.get(noteId);
-    return title == null ? [] : [{ value: noteId, label: title || NEW_NOTE_TITLE }];
+    const daily = tasks.some((t) => t.linkedNoteId === noteId && t.linkedDate !== undefined);
+    return title == null ? [] : [{ value: noteId, label: noteName(title, daily) }];
   });
   return { source, noteOptions };
 }

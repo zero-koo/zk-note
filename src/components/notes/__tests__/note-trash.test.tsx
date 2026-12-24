@@ -21,6 +21,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const restore = vi.fn();
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 26) });
   restore.mockResolvedValue(null);
   vi.mocked(useMutation).mockImplementation(((ref: never) =>
     getFunctionName(ref) === "notes:restore" ? restore : undefined) as never);
@@ -34,6 +35,7 @@ beforeEach(() => {
       : undefined) as never);
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.clearAllMocks();
 });
@@ -42,7 +44,7 @@ describe("<NoteTrash />", () => {
   it("lists each deleted 노트, linked to what it says", () => {
     render(<NoteTrash />);
     const rows = within(screen.getByRole("list", { name: "휴지통" })).getAllByRole("listitem");
-    expect(rows.map((row) => row.textContent)).toEqual(["2026-12-2429일 뒤 완전 삭제복원", "제목 없음29일 뒤 완전 삭제복원"]);
+    expect(rows.map((row) => row.textContent)).toEqual(["12월 24일 목요일29일 뒤 완전 삭제복원", "제목 없음29일 뒤 완전 삭제복원"]);
     expect(screen.getByRole("link", { name: "제목 없음" }).getAttribute("href")).toBe("/notes/n2");
   });
 

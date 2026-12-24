@@ -3015,6 +3015,53 @@ describe("a 노트 opened from what this device kept", () => {
   });
 });
 
+describe("데일리 노트의 제목", () => {
+  const field = () => screen.getByLabelText<HTMLInputElement>("노트 제목");
+  const daily = (date: string, title = date): Served => {
+    const served = note("글", title);
+    return { ...served, note: { ...served.note, isDailyNote: true, dailyNoteDate: date } };
+  };
+  async function open(served: Served) {
+    vi.setSystemTime(new Date(2026, 11, 26, 15, 0));
+    serve(served);
+    const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    return { view, editor: await editorInstance() };
+  }
+
+  it.each([
+    ["2026-12-24", "12월 24일 목요일"],
+    ["2025-12-24", "2025년 12월 24일 수요일"],
+  ])("reads %s as %s, and cannot be typed over", async (date, shown) => {
+    await open(daily(date));
+    expect(field().value).toBe(shown);
+    expect(field().readOnly).toBe(true);
+  });
+
+  it("is still the date where the 노트 is saved and exported, and is never sent itself", async () => {
+    const saveFile = vi.spyOn(await getPlatform(), "saveFile").mockResolvedValue();
+    const { editor } = await open(daily("2026-12-24"));
+    act(() => void editor.commands.insertContentAt(0, "<p>더 쓴 글</p>"));
+    fireEvent.blur(field());
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(saveBody).toHaveBeenCalledOnce();
+    expect(update).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "노트 메뉴" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "마크다운으로 내보내기" }));
+    await vi.waitFor(() => expect(saveFile).toHaveBeenCalledOnce());
+    expect(saveFile.mock.calls[0][0]).toBe("2026-12-24.md");
+    saveFile.mockRestore();
+  });
+
+  it("of one renamed before is the name it was given, and can still be changed", async () => {
+    await open(daily("2026-12-24", "이사하는 날"));
+    expect(field().value).toBe("이사하는 날");
+    fireEvent.change(field(), { target: { value: "이사한 날" } });
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(update).toHaveBeenCalledOnce();
+  });
+});
+
 describe("제목 아래 메타 줄", () => {
   const meta = () => screen.getByText(/^수정/).parentElement!.textContent;
   const at = (...time: [number, number, number, number, number]) => new Date(...time).getTime();

@@ -32,6 +32,7 @@ const mutations: Record<string, ReturnType<typeof vi.fn>> = {};
 
 beforeEach(async () => {
   drafts = await testDrafts();
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 26) });
   answer = [
     { _id: "t-review", title: "PR 리뷰 반영", status: "in_progress" },
     { _id: "t-done", title: "회의록 정리", status: "done" },
@@ -56,6 +57,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   drafts.outbox.close();
+  vi.useRealTimers();
   cleanup();
   vi.clearAllMocks();
   for (const name of Object.keys(mutations)) delete mutations[name];
@@ -131,7 +133,14 @@ describe("NotePanel", () => {
     expect(within(items[0]).getByRole("link").getAttribute("href")).toBe("/notes/n-meeting");
     expect(items[0].querySelector("p")?.textContent).toBe("…다음 주까지 계획 대로 진행");
     expect(items[0].querySelector("mark")?.textContent).toBe("계획");
-    expect(within(items[1]).getByRole("link").textContent).toBe("2026-12-14");
+    expect(within(items[1]).getByRole("link").textContent).toBe("12월 14일 월요일");
+  });
+
+  it("marks a link to a 데일리 노트 by its date, as the body says it", () => {
+    backlinks = { title: "2026-12-14", links: [{ noteId: "n-meeting", title: "주간 회의", isDailyNote: false, before: "", after: " 참고" }] };
+    panel();
+
+    expect(section("백링크").querySelector("mark")?.textContent).toBe("2026-12-14");
   });
 
   it("says so when no 노트 links here", () => {
