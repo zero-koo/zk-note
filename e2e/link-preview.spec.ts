@@ -1,6 +1,6 @@
 /** A look at the 노트 a link points at, without going there (zk-note#42). */
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { withoutFrames } from "./frames";
 import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
@@ -49,6 +49,12 @@ const hover = async (page: Page, name: string) => {
   await expect(preview(page)).toHaveCount(0);
   await wikiLink(page, name).hover();
 };
+
+/** Puts the cursor at the end of a line. The editor hears of the move a moment after the browser made it, later than the next key here. */
+async function putCursorAfter(page: Page, line: Locator): Promise<void> {
+  await line.click({ position: { x: 200, y: 8 } });
+  await page.evaluate(() => new Promise((heard) => requestAnimationFrame(() => setTimeout(heard))));
+}
 
 test("링크에 마우스를 올리면 그 자리에서 앞부분이 보이고, 고칠 수 없으며, 벗어나면 닫힌다", async ({
   page,
@@ -134,8 +140,7 @@ test("커서가 링크 옆에 있으면 ⌥↵ 로 열고, Esc 로 쓰던 자리
 test("⌥↵ 로 열자마자 누른 키는 노트에 써지지 않고 미리보기가 받는다", async ({ page, network: _, user }) => {
   await openLinks(page, user);
   const written = await body(page).innerText();
-  await body(page).locator("p").last().click();
-  await page.keyboard.press("End");
+  await putCursorAfter(page, body(page).locator("p").last());
   await withoutFrames(page, async () => {
     await page.keyboard.press("Alt+Enter");
     await expect(preview(page)).toContainText("지워진 노트입니다");
@@ -145,11 +150,7 @@ test("⌥↵ 로 열자마자 누른 키는 노트에 써지지 않고 미리보
   expect(await body(page).innerText()).toBe(written);
   await page.keyboard.press("Escape");
 
-  await body(page)
-    .locator("p")
-    .first()
-    .click({ position: { x: 2, y: 8 } });
-  await page.keyboard.press("End");
+  await putCursorAfter(page, body(page).locator("p").first());
   await withoutFrames(page, async () => {
     await page.keyboard.press("Alt+Enter");
     await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeVisible();
@@ -188,10 +189,7 @@ test("직접 쓴 이름의 링크도 미리 보고, 거기서 열면 이어지�
 
   await saveElsewhere(page, from, { type: "doc", content: [line(link("쓰던 노트", from))] });
   await expect(wikiLink(page, "쓰던 노트")).toHaveAttribute("data-link-state", "linked");
-  await body(page)
-    .locator("p")
-    .first()
-    .click({ position: { x: 100, y: 8 } });
+  await putCursorAfter(page, body(page).locator("p").first());
   await page.keyboard.press("Alt+Enter");
   await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
   await page.keyboard.press("Enter");
