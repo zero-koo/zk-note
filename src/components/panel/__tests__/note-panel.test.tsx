@@ -157,11 +157,11 @@ describe("NotePanel", () => {
       "beforeend",
       `<div class="note-body">
         <h2>배경</h2>
-        <ul><li data-task-id="t-key"><h3>상세 속 제목</h3></li></ul>
+        <ul><li data-task-id="t-key"><h1>상세 속 제목</h1></li></ul>
         <h3>세부</h3>
       </div>`,
     );
-    const [background, , detail] = [...document.querySelectorAll("h2, h3")] as HTMLElement[];
+    const [background, , detail] = [...document.querySelectorAll("h1, h2, h3")] as HTMLElement[];
     for (const h of [background, detail]) h.scrollIntoView = vi.fn();
     panel();
 
@@ -174,6 +174,29 @@ describe("NotePanel", () => {
     ).toEqual(["배경", "세부"]);
     expect(detail.scrollIntoView).toHaveBeenCalled();
     expect(background.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("lists every heading of the body, the largest in use at the left edge", () => {
+    const insets = () =>
+      within(section("아웃라인"))
+        .getAllByRole("button")
+        .map((b) => [b.textContent, b.style.paddingLeft]);
+    document.body.insertAdjacentHTML("beforeend", `<div class="note-body"><h2>배경</h2><h3>세부</h3></div>`);
+    const { unmount } = panel();
+    expect(insets()).toEqual([
+      ["배경", "8px"],
+      ["세부", "22px"],
+    ]);
+
+    unmount();
+    document.querySelector(".note-body")!.innerHTML = "<h2>배경</h2><h1>계획</h1><h3>세부</h3><h4>더 세부</h4>";
+    panel();
+    expect(insets()).toEqual([
+      ["배경", "22px"],
+      ["계획", "8px"],
+      ["세부", "36px"],
+      ["더 세부", "50px"],
+    ]);
   });
 
   it("follows a heading typed into the editor before it is saved", async () => {
