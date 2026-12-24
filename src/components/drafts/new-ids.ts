@@ -4,13 +4,11 @@
  * both. These are for where the two must be told to be the same.
  */
 
-import { useCallback, useContext, useEffect, useMemo } from "react";
+import { useContext, useEffect, useMemo } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { isLocalId, keyOf, nameOf } from "~/lib/drafts/names";
 import type { Outbox } from "~/lib/drafts/outbox";
-import { useConnection } from "~/lib/connection";
 import { OverlayContext } from "~/lib/query-cache";
-import { useDrafts } from "./DraftsProvider";
 
 export function useNewIds() {
   const { names } = useContext(OverlayContext);
@@ -38,19 +36,6 @@ export function whenNamed<T extends string>(outbox: Outbox, id: T, ms?: number):
     if (!isLocalId(outbox.idOf(id))) done();
     else if (ms !== undefined) timer = setTimeout(done, ms);
   });
-}
-
-/** A server that is there answers sooner. */
-const ANSWER_MS = 1_000;
-
-/** The id to open what was just made by. With the server there it is the real one, so that the address does not change. */
-export function useIdToOpen(): <T extends string>(id: T) => Promise<T> {
-  const { outbox } = useDrafts();
-  const { isReachable } = useConnection();
-  return useCallback(
-    (id) => (isReachable ? whenNamed(outbox, id, ANSWER_MS) : Promise.resolve(outbox.idOf(id))),
-    [outbox, isReachable],
-  );
 }
 
 /** Puts the real id in the address once what is on screen has one. The screen itself stays as it is. */

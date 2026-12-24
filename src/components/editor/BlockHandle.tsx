@@ -32,7 +32,6 @@ import { blocksOf, gapNext, rangeOf, type Row } from "~/lib/editor/blocks";
 import { readBlocks, writeBlocks } from "~/lib/editor/clipboard";
 import { BLOCK_KINDS, KIND_NAME, type BlockKind } from "~/lib/editor/kinds";
 import { ariaShortcut, keysLabel, shortcutLabel } from "~/lib/shortcuts";
-import { useIdToOpen } from "../drafts/new-ids";
 import { Icon } from "../layout/icons";
 import { scrollerOf } from "../layout/scroller";
 import { BUTTON, FOCUS_RING } from "../layout/ui";
@@ -180,7 +179,6 @@ function Items({
   onNotice: (notice: Notice) => void;
 }): ReactElement {
   const navigate = useNavigate();
-  const idToOpen = useIdToOpen();
   const { state } = editor;
   const { kind, kinds, canEdit, canDuplicate } = actionsFor(state, rows);
   const tasks = taskRows(rows);
@@ -209,9 +207,7 @@ function Items({
     <>
       {taskId && (
         <>
-          <DropdownMenuItem
-            onClick={() => void idToOpen(taskId).then((taskId) => navigate({ to: "/tasks/$taskId", params: { taskId } }))}
-          >
+          <DropdownMenuItem onClick={() => void navigate({ to: "/tasks/$taskId", params: { taskId } })}>
             <Icon name="arrowUpRight" className="text-muted" />
             태스크 열기
           </DropdownMenuItem>

@@ -19,7 +19,7 @@ import { SaidAs } from "~/components/layout/SaidAs";
 import { COUNT, FOCUS_RING, ICON_BUTTON_SM, ROW, ROW_MENU_TRIGGER, ROW_SELECTED } from "~/components/layout/ui";
 import { NoteExportNotice } from "~/components/editor/NoteExportNotice";
 import { useDrafts } from "~/components/drafts/DraftsProvider";
-import { useIdToOpen, useNewIds } from "~/components/drafts/new-ids";
+import { useNewIds } from "~/components/drafts/new-ids";
 import { useNoteExport } from "~/components/editor/use-note-export";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useOutboxLock } from "~/lib/connection";
@@ -48,7 +48,6 @@ export function Sidebar(): ReactElement {
   const { outbox } = useDrafts();
   const { trash } = useNoteTrash();
   const { idOf, keyOf } = useNewIds();
-  const idToOpen = useIdToOpen();
   const trashed = useQuery(api.notes.trashed, {});
   const noteExport = useNoteExport();
   const navigate = useNavigate();
@@ -59,9 +58,10 @@ export function Sidebar(): ReactElement {
   /** The `keyOf` of the 노트 being renamed, which is the same before and after the server has made it. */
   const [editing, setEditing] = useState<string | null>(null);
 
-  const onNewNote = async () => {
-    const noteId = await idToOpen(outbox.makeNote(NEW_NOTE_TITLE, null));
-    await navigate({ to: "/notes/$noteId", params: { noteId }, state: { isNewNote: true } });
+  const onNewNote = () => {
+    const noteId = outbox.makeNote(NEW_NOTE_TITLE, null);
+    // Opened by its local id: waiting for the real one would leave what is typed next in the 노트 open now.
+    void navigate({ to: "/notes/$noteId", params: { noteId }, state: { isNewNote: true } });
   };
 
   if (notes === undefined) {
@@ -78,14 +78,7 @@ export function Sidebar(): ReactElement {
   return (
     <nav aria-label="노트" className="flex h-full flex-col px-[8px] pt-[8px] pointer-coarse:h-auto">
       <SectionHeader title="노트">
-        <button
-          type="button"
-          aria-label="새 노트"
-          title="새 노트"
-          onClick={() => void onNewNote()}
-          {...lock}
-          className={ICON_BUTTON_SM}
-        >
+        <button type="button" aria-label="새 노트" title="새 노트" onClick={onNewNote} {...lock} className={ICON_BUTTON_SM}>
           <Icon name="plus" size={14} />
         </button>
       </SectionHeader>
