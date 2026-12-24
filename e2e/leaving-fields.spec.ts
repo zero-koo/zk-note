@@ -9,14 +9,14 @@ import type { Locator, Page } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import { compose } from "./ime";
-import { ask, untilWritable } from "./notes";
+import { ask, saveElsewhere, untilWritable } from "./notes";
 import { show } from "./screen";
 import { signIn } from "./sign-in";
 
 const taskTitle = (page: Page) => page.getByLabel("태스크 제목");
 const milk = (page: Page) => page.getByRole("list", { name: "완료 조건" }).getByRole("textbox").first();
 const newName = (page: Page) => page.getByLabel("새 이름");
-const tree = (page: Page) => page.getByRole("list", { name: "노트와 폴더" });
+const tree = (page: Page) => page.getByRole("list", { name: "노트 목록" });
 const toCheck = (page: Page) => page.getByRole("button", { name: /^확인할 것/ });
 const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 
@@ -192,16 +192,20 @@ test("눌러야 남는 글은 떠나기 전에 브라우저가 묻는다", async
   expect(await asksToLeave(page)).toBe(false);
 });
 
-test("폴더 이름을 고치는 중이면 묻고, 고친 것이 없으면 묻지 않는다", async ({ page }) => {
+test("태그 이름을 고치는 중이면 묻고, 고친 것이 없으면 묻지 않는다", async ({ page }) => {
   await allSent(page);
-  await ask(page, "mutation", "folders:create", { name: "업무" });
-  await tree(page).getByRole("listitem").filter({ hasText: "업무" }).hover();
-  await page.getByRole("button", { name: "업무 이름 변경" }).click();
-  await typeAtEnd(newName(page), " 기록");
+  const id = (await ask(page, "mutation", "notes:create", { title: "여행" })) as string;
+  await saveElsewhere(page, id, {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "#업무" }] }],
+  });
+  await page.getByRole("list", { name: "태그 바로가기" }).getByRole("link").click();
+  await page.getByRole("button", { name: "#업무 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "이름 바꾸기" }).click();
+  const name = page.getByRole("textbox", { name: "태그 이름" });
+  await typeAtEnd(name, "기록");
   expect(await asksToLeave(page)).toBe(true);
-  await newName(page).press("Escape");
-  await page.getByRole("button", { name: "업무 이름 변경" }).click();
-  await expect(newName(page)).toHaveValue("업무");
+  await name.fill("업무");
   expect(await asksToLeave(page)).toBe(false);
 });
 
@@ -247,27 +251,4 @@ test("이름을 바꾸던 노트를 다른 곳에서 휴지통에 넣어도 친 
   await expect(newName(page)).toHaveCount(0);
   const trashed = async () => (await ask(page, "query", "notes:trashed", {})) as { title: string }[];
   await expect.poll(async () => (await trashed()).map(({ title }) => title)).toEqual(["여행 계획"]);
-});
-
-test("이름을 고치던 폴더를 다른 곳에서 지우면 저장하지 못했다고 말한다", async ({ page }) => {
-  await allSent(page);
-  const id = await ask(page, "mutation", "folders:create", { name: "업무" });
-  await tree(page).getByRole("listitem").filter({ hasText: "업무" }).hover();
-  await page.getByRole("button", { name: "업무 이름 변경" }).click();
-  await typeAtEnd(newName(page), " 기록");
-  await ask(page, "mutation", "folders:remove", { folderId: id });
-  await expect(newName(page)).toHaveCount(0);
-  await expect(page.getByRole("alert")).toHaveText("작업을 완료하지 못했습니다.");
-});
-
-test("이름을 바꾸던 노트를 다른 곳에서 옮기면 친 이름을 저장하고 칸을 닫는다", async ({ page }) => {
-  await allSent(page);
-  const folderId = await ask(page, "mutation", "folders:create", { name: "업무" });
-  const noteId = await ask(page, "mutation", "notes:create", { title: "여행" });
-  await renameTrip(page);
-  await typeAtEnd(newName(page), " 계획");
-  await ask(page, "mutation", "notes:move", { noteId, folderId });
-  const inFolder = tree(page).getByRole("listitem").filter({ hasText: "업무" });
-  await expect(inFolder.getByRole("link", { name: "여행 계획", exact: true })).toBeVisible();
-  await expect(newName(page)).toHaveCount(0);
 });

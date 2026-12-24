@@ -108,16 +108,19 @@ test("데스크톱 앱은 넣던 파일을 다 적고 꺼진다", async ({ conte
   await expect(lost(reopened)).toHaveCount(0);
 });
 
-test("큰 파일을 올리던 중에 로그아웃하면 먼저 묻는다", async ({ context, network: _, page, user }) => {
+test("큰 파일을 올리던 중에 로그아웃하면 먼저 묻고, 취소하면 마저 올라간다", async ({ context, network: _, page, user }) => {
   await signIn(page, user);
   await openNewNote(page);
   await write(page, "글");
   await expect.poll(() => drafts(page)).toEqual([]);
-  await holdUploads(context);
+  const release = await holdUploads(context);
   await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
   await expect(body(page).getByText("올리는 중…")).toBeVisible();
   await chooseLogout(page);
-  await expect(unsentDialog(page)).toBeVisible();
+  await expect(unsentDialog(page)).toContainText("이 기기에 두지 못하고 올리는 중인 첨부는 남지 않습니다");
+  await unsentDialog(page).getByRole("button", { name: "취소" }).click();
+  release();
+  await expect(card(page, /^보고서/)).toBeVisible();
 });
 
 test("넣지 못한 까닭을 말하자마자 새로 고치면 다시 말한다", async ({ context, network: _, page, user }) => {

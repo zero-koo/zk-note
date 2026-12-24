@@ -19,7 +19,7 @@ import { useQuery, useSearchQuery, useUncachedQuery } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
 import { Spinner } from "../layout/loading";
 import { Popover, PopoverContent } from "../ui/popover";
-import { useBackCloses } from "../ui/use-back-closes";
+import { useBackCloses, useShortcutCloses } from "../ui/use-back-closes";
 import { createSuggestionBridge } from "./suggestion-bridge";
 
 interface PickerSession {
@@ -136,8 +136,11 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
   }, [bridge]);
 
   const rect = session?.rect();
+  const isShown = Boolean(session && rect);
+  const close = () => session?.close();
   // Not by the Popover's `onOpenChange`: that also comes of a touch on the 노트, which may only scroll it.
-  useBackCloses(Boolean(session && rect), () => session?.close());
+  useBackCloses(isShown, close);
+  useShortcutCloses(isShown, close);
   if (!session || !rect) return null;
 
   const option = (choice: Choice, index: number) => ({

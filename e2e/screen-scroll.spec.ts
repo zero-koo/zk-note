@@ -8,7 +8,7 @@ import { signIn } from "./sign-in";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const inTree = (page: Page, name: string) =>
-  page.getByRole("list", { name: "노트와 폴더" }).getByRole("link", { name, exact: true });
+  page.getByRole("list", { name: "노트 목록" }).getByRole("link", { name, exact: true });
 const scroller = (page: Page) => page.locator('[data-scroll-restoration-id="screen"]');
 const scrolled = (page: Page) => scroller(page).evaluate((el) => el.scrollTop);
 
@@ -51,7 +51,7 @@ test("태스크의 줄로 노트를 열면 그 줄이 보인다", async ({ page,
   await expect(title(page)).not.toHaveValue("긴 노트");
 
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByPlaceholder("노트·태스크 검색").fill("두부");
+  await page.getByPlaceholder("노트·태스크·태그 검색").fill("두부");
   await page.getByRole("option", { name: "두부" }).last().click();
   await expect(page).toHaveURL(/#task-/);
   await expect(body(page).locator("li[data-task-id]")).toBeInViewport();

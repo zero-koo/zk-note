@@ -10,7 +10,6 @@ import { expect, test } from "./fixtures";
 import { ask, body, onAnotherDevice, openNewNote, write } from "./notes";
 import { accountRow, chooseLogout, logOut, loginButton, signIn, unsentDialog } from "./sign-in";
 
-const LOCKED = "연결되면 할 수 있습니다";
 const notice = (page: Page) => page.getByText("서버에 연결되지 않아 마지막으로 본 내용을 보여 줍니다");
 const shown = (page: Page) => page.getByRole("main").or(page.locator("article")).first();
 
@@ -47,7 +46,6 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     // Locked only while the server may still answer (offline-notes.spec.ts).
     await expect(body(page)).toHaveAttribute("contenteditable", "true");
     await expect(page.getByLabel("새 노트", { exact: true })).toBeEnabled();
-    await expect(page.getByTitle(LOCKED).and(page.getByLabel("새 폴더", { exact: true }))).toBeDisabled();
 
     await page.goto(project);
     await expect(page.getByRole("checkbox", { name: "짐 싸기" })).toBeEnabled();

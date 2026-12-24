@@ -9,6 +9,7 @@
 
 import type { Editor, Extensions } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import { Heading } from "@tiptap/extension-heading";
 import { TaskList } from "@tiptap/extension-list";
 import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
@@ -22,7 +23,23 @@ import { NumberColumns } from "./number-columns";
 import { stripTasks } from "./task-refs";
 import { Highlight, TextColor, toStored } from "./tones";
 import { KeptSelection } from "./format";
+import { keymapFor } from "../shortcuts";
 import type { DocNode } from "../../../convex/noteDoc";
+
+/**
+ * With the keys of the kinds the menus name alone. The editor's own for a
+ * fourth to a sixth heading would leave the 태스크 of a line behind.
+ */
+const NoteHeading = Heading.extend({
+  addKeyboardShortcuts() {
+    const toggle = (level: 1 | 2 | 3) => () => this.editor.commands.toggleHeading({ level });
+    return {
+      ...keymapFor("heading1", toggle(1)),
+      ...keymapFor("heading2", toggle(2)),
+      ...keymapFor("heading3", toggle(3)),
+    };
+  },
+});
 
 /**
  * `links` and `attachments` plug in the parts that need the running app —
@@ -37,7 +54,8 @@ export function noteExtensions({
   attachments?: Partial<AttachmentOptions>;
 } = {}): Extensions {
   return [
-    StarterKit.configure({ codeBlock: false, listItem: false }),
+    StarterKit.configure({ codeBlock: false, heading: false, listItem: false }),
+    NoteHeading,
     TextColor,
     Highlight,
     KeptSelection,
