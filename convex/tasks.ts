@@ -242,7 +242,11 @@ export const create = ownerMutation({ args: createArgs, handler: createTask });
  * Create a new 태스크. One made from a 데일리 노트's checkbox takes that
  * 노트's date as its `linkedDate`.
  */
-export async function createTask(ctx: Actor, args: ObjectType<typeof createArgs>): Promise<Id<"tasks">> {
+export async function createTask(
+  ctx: Actor,
+  args: ObjectType<typeof createArgs>,
+  detailSaveKey?: string,
+): Promise<Id<"tasks">> {
   const note = await getOwnedIfPresent(ctx, "notes", args.linkedNoteId);
   const parent = await getOwnedIfPresent(ctx, "tasks", args.parentId);
   const numbered = args.projectId === undefined ? {} : await takeNumber(ctx, args.projectId);
@@ -255,6 +259,7 @@ export async function createTask(ctx: Actor, args: ObjectType<typeof createArgs>
     title: args.title,
     status,
     detail: args.detail,
+    detailSaveKey,
     dueDate: args.dueDate,
     tags: args.tags ?? [],
     linkedNoteId: args.linkedNoteId,
@@ -334,8 +339,12 @@ const updateFields = {
 
 export const update = ownerMutation({
   args: { taskId: v.id("tasks"), ...updateFields },
-  handler: async (ctx, { taskId, ...args }) => await updateTask(ctx, await getOwned(ctx, "tasks", taskId), args),
+  handler: async (ctx, { taskId, ...args }) =>
+    await updateTask(ctx, await getOwned(ctx, "tasks", taskId), args, OLD_APP_SAVE_KEY),
 });
+
+/** `detailSaveKey` of a detail from an app that does not send one, to tell it from an agent's. */
+const OLD_APP_SAVE_KEY = "app";
 
 /**
  * Update 태스크 detail fields. `null` clears `dueDate`, `kind` and

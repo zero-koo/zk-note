@@ -5,7 +5,18 @@
 import { describe, expect, it } from "vitest";
 import type { Editor } from "@tiptap/core";
 import type { DocNode } from "../../../../convex/noteDoc";
-import { addRows, appendLines, docLines, replaceLines, replaceProblem, type NewLine } from "../../../../convex/noteLines";
+import {
+  addRows,
+  appendBlocks,
+  docLines,
+  readLine,
+  replaceLines,
+  replaceProblem,
+  rowsFor,
+  tableNode,
+  type Line,
+  type NewLine,
+} from "../../../../convex/noteLines";
 import { noteExtensions, storedDoc } from "../extensions";
 import { openEditor } from "./editor";
 
@@ -25,21 +36,22 @@ function reopened(editor: Editor, doc: DocNode): DocNode {
 }
 
 describe("a body with replaced lines", () => {
-  it.each<[string, NewLine, string]>([
-    ["text", { text: "새 글\n이어서" }, "새 글"],
-    ["no text", { text: "" }, ""],
-    ["a 태스크", { taskId: "task1" }, "task1"],
+  const written = (markdown: string) => (line: Line) => readLine(line, markdown) as NewLine;
+  it.each<[string, (line: Line) => NewLine, string]>([
+    ["text", written("새 글\n이어서"), "새 글"],
+    ["no text", written(""), ""],
+    ["a 태스크", () => ({ taskId: "task1" }), "task1"],
   ])("opens with any line replaced by %s", (_label, to, expected) => {
     const editor = open(HTML);
     const stored = JSON.parse(storedDoc(editor)) as DocNode;
     const lines = docLines(stored);
     expect(lines).toHaveLength(12);
 
-    const replaceable = lines.filter((line) => replaceProblem(line, to) === null);
+    const replaceable = lines.filter((line) => replaceProblem(line, to(line)) === null);
     // "하나" has a line nested under it, which a 태스크's checkbox cannot take.
-    expect(replaceable).toHaveLength("taskId" in to ? 11 : 12);
+    expect(replaceable).toHaveLength(expected === "task1" ? 11 : 12);
     for (const line of replaceable) {
-      const changed = replaceLines(stored, new Map([[line.node, to]]));
+      const changed = replaceLines(stored, new Map([[line.node, to(line)]]));
       expect(docLines(changed)).toHaveLength(lines.length);
       // The editor keeps an empty line after a checklist that ends the body.
       const opened = docLines(reopened(editor, changed)).slice(0, lines.length);
@@ -54,7 +66,10 @@ describe("a body with replaced lines", () => {
   it("opens with lines added to an empty body", () => {
     const editor = open("");
     const stored = JSON.parse(storedDoc(editor)) as DocNode;
-    const added = appendLines(stored, [{ text: "글" }, { taskId: "task1" }]);
+    const added = appendBlocks(stored, [
+      { blocks: [{ type: "paragraph", content: [{ type: "text", text: "글" }] }] },
+      { taskId: "task1" },
+    ]);
     expect(docLines(reopened(editor, added)).map(({ kind }) => kind)).toEqual(["paragraph", "checkbox", "paragraph"]);
   });
 });
@@ -71,7 +86,7 @@ describe("a table an agent makes", () => {
     const editor = open("");
     editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: true });
     const [table] = stored(editor).content!;
-    expect(appendLines({ type: "doc" }, [{ table: blank }]).content).toEqual([table]);
+    expect(tableNode(blank)).toEqual(table);
 
     editor
       .chain()
@@ -80,12 +95,12 @@ describe("a table an agent makes", () => {
       .run();
     const [grown] = stored(editor).content!;
     expect(grown.content).toHaveLength(3);
-    expect(addRows({ type: "doc", content: [table] }, table, [["", ""]]).content).toEqual([grown]);
+    expect(addRows({ type: "doc", content: [table] }, table, rowsFor(table, [["", ""]])).content).toEqual([grown]);
   });
 
   it("opens unchanged but for the empty line after it, and is edited as any other", () => {
     const editor = open("");
-    const made = appendLines({ type: "doc" }, [{ table: { header: ["지표", "값"], rows: [["머지", "3\n건"]] } }]);
+    const made = { type: "doc", content: [tableNode({ header: ["지표", "값"], rows: [["머지", "3\n건"]] })] };
     reopened(editor, made);
     expect(stored(editor).content).toEqual([...made.content!, { type: "paragraph" }]);
 

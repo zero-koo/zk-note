@@ -21,6 +21,8 @@ export interface DocNode {
   highlight?: string;
   /** On a body's first block: the app that wrote it knows of colors, so one that is not there was taken off. */
   knowsTones?: true;
+  /** On a detail's paragraph: a line an agent wrote before its Markdown was read (`agentDetail.ts`). An app drops it. */
+  asTyped?: true;
 }
 
 /** What a new 노트 starts with: the document TipTap makes for an empty editor. */
@@ -70,6 +72,15 @@ export function docText(doc: DocNode): string {
   };
   walk(doc);
   return parts.join("").replace(/\n+/g, "\n").trim();
+}
+
+/**
+ * A title as it can stand between `[[` and `]]`. Brackets and line breaks
+ * would end the link early, so they are dropped; the id, not the name, says
+ * where the link goes.
+ */
+export function linkName(title: string): string {
+  return title.replace(/[[\]\r\n]/g, "");
 }
 
 /** The 노트 ids the body's links carry, without repeats, in document order. */
@@ -161,6 +172,10 @@ export function withTones(next: DocNode, last: DocNode): DocNode {
   };
   return put(next);
 }
+
+/** Whether any text in `node` has a color or 음영. */
+export const hasColor = ({ color, highlight, content }: DocNode): boolean =>
+  color !== undefined || highlight !== undefined || content?.some(hasColor) === true;
 
 /** What an app from before 단순 체크박스 or colors dropped of `last` when it wrote `next`, put back. */
 export const withDropped = (next: DocNode, last: DocNode): DocNode => withTones(withPlainChecks(next, last), last);

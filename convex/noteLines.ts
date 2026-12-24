@@ -8,6 +8,8 @@
 // Pure functions only. An edit swaps the blocks of the lines it names and
 // hands every other block on as it was parsed, attributes and marks included.
 
+import { cellAttrs, markdownToBlocks, markdownToInline, withInline } from "./markdownRead";
+import { looksSame, paragraphToMarkdown } from "./markdownWrite";
 import { plainCheck, type DocNode } from "./noteDoc";
 
 export type LineKind =
@@ -35,15 +37,20 @@ export interface Line {
   inTable?: { node: DocNode; cell: { table: number; row: number; column: number; header?: true } };
 }
 
-/** What takes a line's place. */
-export type NewLine = { text: string } | { taskId: string };
+/**
+ * What takes a line's place: a 태스크's checkbox, another line of the same
+ * kind with the attributes it changes, or a block of its own.
+ */
+export type NewLine =
+  { taskId: string } | { inline: DocNode[]; attrs?: { checked: boolean | null } | { level: unknown } } | { block: DocNode };
 
 export interface NewTable {
   header: string[];
   rows: string[][];
 }
 
-export type NewBlock = NewLine | { table: NewTable };
+/** What goes in at the end: a checkbox, or blocks. */
+export type NewBlock = { taskId: string } | { blocks: DocNode[] };
 
 /** Past this a table is not read side by side on any screen. */
 export const TABLE_COLUMNS_MAX = 20;
@@ -108,8 +115,49 @@ export function docLines(doc: DocNode): Line[] {
   return lines;
 }
 
-const HOLDS_IMAGE = "holds an image, which replacing it would drop";
-const holdsImage = (line: Line) => line.textNode.content?.some((inline) => inline.type === "image") === true;
+const isItem = (line: Line) => line.node !== line.textNode;
+
+/** A line's text in Markdown. Given back to `readLine`, it leaves the line as it is. Code is as it is stored. */
+export function lineText(line: Line): string {
+  const { kind, textNode } = line;
+  if (kind === "code") return (textNode.content ?? []).map(({ text }) => text ?? "").join("");
+  if ((textNode.content ?? []).length === 0) return "";
+  return paragraphToMarkdown({ type: "paragraph", content: textNode.content }, (markdown) => {
+    const read = readLine(line, markdown);
+    return "inline" in read && read.attrs === undefined ? [withInline({ type: "paragraph" }, read.inline)] : [];
+  });
+}
+
+/**
+ * What an agent's Markdown makes of a line. A line stays the kind it is
+ * unless the Markdown is a block of another: a paragraph becomes any block
+ * of one line, a heading changes its level, a list item takes or loses a
+ * tick. More lines than one are refused, so that numbers stay.
+ */
+export function readLine(line: Line, markdown: string): NewLine | { problem: string } {
+  const { kind, inTable } = line;
+  if (kind === "code") return { inline: markdown === "" ? [] : [{ type: "text", text: markdown }] };
+  if (inTable !== undefined) return { inline: markdownToInline(markdown) };
+
+  const blocks = markdownToBlocks(markdown);
+  if (blocks.every(({ type }) => type === "paragraph")) {
+    const breaks = [{ type: "hardBreak" }, { type: "hardBreak" }];
+    return { inline: blocks.flatMap(({ content = [] }, i) => (i === 0 ? content : [...breaks, ...content])) };
+  }
+  const [block] = blocks;
+  const isOne = blocks.length === 1 && docLines({ type: "doc", content: blocks }).length === 1;
+  if (!isOne) return { problem: "would become several lines: give each its own edit, or add them with append_note" };
+  if (kind === "heading") {
+    if (block.type === "heading") return { inline: block.content ?? [], attrs: { level: block.attrs?.level } };
+    return { inline: markdownToInline(markdown) };
+  }
+  if (!isItem(line)) return { block };
+  const item = block.type === "bulletList" || block.type === "orderedList" ? block.content![0] : undefined;
+  if (item === undefined || kind === "checkbox") {
+    return { problem: "is a list item, which holds only text: put a \\ before a mark that is to be shown" };
+  }
+  return { inline: item.content?.[0].content ?? [], attrs: { checked: plainCheck(item) } };
+}
 
 /** Why a line cannot be replaced so, or `null` when it can. */
 export function replaceProblem(line: Line, to: NewLine): string | null {
@@ -118,12 +166,23 @@ export function replaceProblem(line: Line, to: NewLine): string | null {
   }
   if (taskIdOf(line.node) !== null)
     return "is a task's checkbox: change the task itself with update_task, or the line in the app";
-  if (holdsImage(line)) return HOLDS_IMAGE;
-  const isItem = line.node !== line.textNode;
-  if ("taskId" in to && isItem && nested(line.node).length > 0) {
+  if ("taskId" in to && holdsImage(line)) return HOLDS_IMAGE;
+  if (!("taskId" in to) && !isWhole(line))
+    return "holds what Markdown cannot write, which replacing it would drop: only the app can change it";
+  if ("taskId" in to && isItem(line) && nested(line.node).length > 0) {
     return "has lines nested under it, which a task's checkbox cannot hold";
   }
   return null;
+}
+
+const HOLDS_IMAGE = "holds an image, which replacing it would drop";
+const holdsImage = (line: Line) => line.textNode.content?.some((inline) => inline.type === "image") === true;
+
+/** Whether a line's text shows all it holds, so an agent that changes it knows what it changes. */
+function isWhole(line: Line): boolean {
+  const read = readLine(line, lineText(line));
+  const paragraph = (inline: DocNode[] = []) => [withInline({ type: "paragraph" }, inline)];
+  return "inline" in read && looksSame(paragraph(read.inline), paragraph(line.textNode.content));
 }
 
 /** `doc` with each line in `edits` replaced, keyed by its `node`. Consecutive new checkboxes share one list. */
@@ -131,21 +190,24 @@ export function replaceLines(doc: DocNode, edits: ReadonlyMap<DocNode, NewLine>)
   const rebuild = (blocks: DocNode[]): DocNode[] => {
     const out: DocNode[] = [];
     const made = new Set<DocNode>();
-    const addCheckbox = (taskId: string) => {
+    /** Puts in a block made here, a list going on with one made just before it. */
+    const add = (block: DocNode) => {
       const last = out[out.length - 1];
-      if (last !== undefined && made.has(last)) last.content!.push(checkbox(taskId));
+      if (made.has(last) && isSameList(last, block)) last.content!.push(...block.content!);
       else {
-        const list: DocNode = { type: "taskList", content: [checkbox(taskId)] };
-        made.add(list);
-        out.push(list);
+        made.add(block);
+        out.push(block);
       }
     };
+    const addCheckbox = (taskId: string) => add({ type: "taskList", content: [checkbox(taskId)] });
     const rebuildItem = (item: DocNode): DocNode => {
       const edit = edits.get(item);
       const [line, ...under] = item.content ?? [];
       if (edit !== undefined && "taskId" in edit) return checkbox(edit.taskId);
       if (taskIdOf(item) !== null || line === undefined) return item;
-      return { ...item, content: [edit === undefined ? line : withText(line, edit.text), ...rebuild(under)] };
+      if (edit === undefined || !("inline" in edit)) return { ...item, content: [line, ...rebuild(under)] };
+      const attrs = edit.attrs && { attrs: { ...item.attrs, ...edit.attrs } };
+      return { ...item, ...attrs, content: [withInline(line, edit.inline), ...rebuild(under)] };
     };
     /** A list whose items become checkboxes is split around them, its numbers going on where they stood. */
     const addList = (list: DocNode) => {
@@ -177,12 +239,16 @@ export function replaceLines(doc: DocNode, edits: ReadonlyMap<DocNode, NewLine>)
       else if (CONTAINERS.has(block.type)) out.push({ ...block, content: rebuild(block.content ?? []) });
       else if (edit === undefined) out.push(block);
       else if ("taskId" in edit) addCheckbox(edit.taskId);
-      else out.push(withText(block, edit.text));
+      else if ("block" in edit) add(edit.block);
+      else out.push(withInline(edit.attrs ? { ...block, attrs: { ...block.attrs, ...edit.attrs } } : block, edit.inline));
     }
     return out;
   };
   return { ...doc, content: rebuild(doc.content ?? []) };
 }
+
+const isSameList = (a: DocNode | undefined, b: DocNode | undefined) =>
+  a !== undefined && a.type === b?.type && a.type in LIST_ITEMS;
 
 /** Why a line cannot be one of those a table takes the place of, or `null` when it can. */
 export function intoTableProblem(doc: DocNode, line: Line): string | null {
@@ -193,11 +259,11 @@ export function intoTableProblem(doc: DocNode, line: Line): string | null {
 }
 
 /** `doc` with a table where the paragraphs in `replaced` stood, one after the other. */
-export function replaceWithTable(doc: DocNode, replaced: DocNode[], table: NewTable): DocNode {
+export function replaceWithTable(doc: DocNode, replaced: DocNode[], table: DocNode): DocNode {
   const [first, ...rest] = replaced;
   const gone = new Set(rest);
   const blocks = (doc.content ?? []).filter((block) => !gone.has(block));
-  return { ...doc, content: blocks.map((block) => (block === first ? tableNode(table) : block)) };
+  return { ...doc, content: blocks.map((block) => (block === first ? table : block)) };
 }
 
 /** Why `table` cannot be made, or `null` when it can. */
@@ -231,12 +297,16 @@ function rowsProblem(rows: string[][], columns: number): string | null {
   return null;
 }
 
-/** `doc` with rows at the end of `table`, which is one of its nodes. */
-export function addRows(doc: DocNode, table: DocNode, rows: string[][]): DocNode {
+/** `rows` as they go at the end of `table`: a column of headers goes on, a row of them does not, as when the app adds one. */
+export function rowsFor(table: DocNode, rows: string[][]): DocNode[] {
   const last = table.content?.at(-1)?.content ?? [];
-  // As the app adds a row: a column of headers goes on, a row of them does not.
   const types = last.every(({ type }) => type === "tableHeader") ? last.map(() => "tableCell") : last.map(({ type }) => type);
-  const longer = { ...table, content: [...(table.content ?? []), ...rows.map((row) => rowNode(row, types))] };
+  return rows.map((row) => rowNode(row, types));
+}
+
+/** `doc` with rows at the end of `table`, which is one of its nodes. */
+export function addRows(doc: DocNode, table: DocNode, rows: DocNode[]): DocNode {
+  const longer = { ...table, content: [...(table.content ?? []), ...rows] };
   const rebuild = (node: DocNode): DocNode => {
     if (node === table) return longer;
     return node.content === undefined ? node : { ...node, content: node.content.map(rebuild) };
@@ -245,7 +315,7 @@ export function addRows(doc: DocNode, table: DocNode, rows: string[][]): DocNode
 }
 
 /** A table as the app makes one with 「표」 (`insertTable`): a row of headers, no width or alignment of its own. */
-const tableNode = ({ header, rows }: NewTable): DocNode => ({
+export const tableNode = ({ header, rows }: NewTable): DocNode => ({
   type: "table",
   content: [
     rowNode(
@@ -265,38 +335,30 @@ const rowNode = (cells: string[], types: string[]): DocNode => ({
   type: "tableRow",
   content: cells.map((cell, i) => ({
     type: types[i],
-    attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
-    content: [withText({ type: "paragraph" }, cell)],
+    attrs: cellAttrs(null),
+    content: [withInline({ type: "paragraph" }, markdownToInline(cell))],
   })),
 });
 
-/** `doc` with lines and tables added at its end, before the empty line the editor keeps there. */
-export function appendLines(doc: DocNode, lines: NewBlock[]): DocNode {
+/** `doc` with blocks added at its end, before the empty line the editor keeps there. */
+export function appendBlocks(doc: DocNode, added: NewBlock[]): DocNode {
   const blocks = [...(doc.content ?? [])];
   const last = blocks[blocks.length - 1];
   const isEmptyLine = last?.type === "paragraph" && (last.content ?? []).length === 0;
   const tail = isEmptyLine ? [blocks.pop()!] : [];
-  const edits = new Map<DocNode, NewLine>();
-  const drafts = lines.map((line): DocNode => {
-    if ("table" in line) return tableNode(line.table);
-    const draft: DocNode = { type: "paragraph" };
-    edits.set(draft, line);
-    return draft;
-  });
-  const added = replaceLines({ type: "doc", content: drafts }, edits);
-  return { ...doc, content: [...blocks, ...added.content!, ...tail] };
+  const content = added
+    .map((block) => ("blocks" in block ? block.blocks : [{ type: "taskList", content: [checkbox(block.taskId)] }]))
+    .reduce(joinBlocks, blocks);
+  return { ...doc, content: [...content, ...tail] };
+}
+
+/** `below` under `above`. A list goes on with a list of its kind, as one Markdown text of both would. */
+export function joinBlocks(above: DocNode[], below: DocNode[]): DocNode[] {
+  const last = above[above.length - 1];
+  const [first, ...rest] = below;
+  if (!isSameList(last, first)) return [...above, ...below];
+  return [...above.slice(0, -1), { ...last, content: [...last.content!, ...first.content!] }, ...rest];
 }
 
 /** A 태스크's checkbox as the app stores one: its id and its place (`stripTasks`, ADR-0014). */
 const checkbox = (taskId: string): DocNode => ({ type: "taskItem", attrs: { taskId }, content: [{ type: "paragraph" }] });
-
-/** `block` holding plain `text`. Only code keeps its line breaks as characters. */
-function withText(block: DocNode, text: string): DocNode {
-  const parts = block.type === "codeBlock" ? [text] : text.split(/\r?\n/);
-  const content = parts.flatMap((part, i): DocNode[] => [
-    ...(i > 0 ? [{ type: "hardBreak" }] : []),
-    ...(part === "" ? [] : [{ type: "text", text: part }]),
-  ]);
-  const { content: _old, ...rest } = block;
-  return content.length > 0 ? { ...rest, content } : rest;
-}

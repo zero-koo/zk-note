@@ -7,16 +7,17 @@
 // rules because it runs the app's code.
 //
 // What changes is the vocabulary at the edge. An agent names a 태스크 by id
-// or as `프로젝트#번호`, a 프로젝트 by name, and reads and writes a detail as
-// plain text; what plain text cannot carry it can add to but not overwrite
-// (ADR-0021). The args objects are exported so `mcp.ts` can describe each
+// or as `프로젝트#번호`, a 프로젝트 by name, and reads and writes a detail in
+// Markdown (`agentDetail.ts`, ADR-0035); what Markdown cannot carry it can add
+// to but not overwrite (ADR-0021). The args objects are exported so `mcp.ts` can describe each
 // tool from the validators that check it.
 
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
 import { LIST_LIMIT } from "./limits";
-import { docAttachmentIds, docText, parseDetail, plainCheck, type DocNode } from "./noteDoc";
+import { MARKDOWN_SAVE_KEY, newDetail, readForAgent } from "./agentDetail";
+import { docAttachmentIds } from "./noteDoc";
 import { appendCriteria, changeCriteria } from "./criteria";
 import { dropCriterion, editCriterion } from "./criterion";
 import { projectColorValidator } from "./projectColors";
@@ -61,16 +62,20 @@ export const createTaskArgs = {
 export const create_task = agentMutation({
   args: createTaskArgs,
   handler: async (ctx, args) => {
-    const taskId = await createTask(ctx, {
-      title: args.title,
-      status: args.status,
-      detail: args.detail === undefined ? undefined : textToDetail(args.detail),
-      dueDate: args.dueDate === undefined ? undefined : checkDate(args.dueDate),
-      tags: args.tags,
-      projectId: args.project === undefined ? undefined : (await projectNamed(ctx, args.project))._id,
-      kind: args.kind,
-      parentId: args.parent === undefined ? undefined : (await taskAt(ctx, args.parent))._id,
-    });
+    const taskId = await createTask(
+      ctx,
+      {
+        title: args.title,
+        status: args.status,
+        detail: args.detail === undefined ? undefined : newDetail({}, { detail: args.detail }),
+        dueDate: args.dueDate === undefined ? undefined : checkDate(args.dueDate),
+        tags: args.tags,
+        projectId: args.project === undefined ? undefined : (await projectNamed(ctx, args.project))._id,
+        kind: args.kind,
+        parentId: args.parent === undefined ? undefined : (await taskAt(ctx, args.parent))._id,
+      },
+      MARKDOWN_SAVE_KEY,
+    );
     for (const ref of args.blockedBy ?? []) {
       await blockOn(ctx, await getOwned(ctx, "tasks", taskId), (await taskAt(ctx, ref))._id);
     }
@@ -157,7 +162,7 @@ export const get_task = agentQuery({
     const blockers = await Promise.all(view.blockers.map(describe.link));
     return {
       ...(await describe.withCriteria(task)),
-      detail: task.detail === undefined ? null : detailToText(task.detail),
+      ...readForAgent(task),
       attachments: await shownAttachments(ctx, task.detail ?? ""),
       closedReason: task.closedReason ?? null,
       duplicateOf: view.duplicateOf && (await describe.link(view.duplicateOf)),
@@ -220,14 +225,16 @@ export const update_task = agentMutation({
 
     const fields = {
       title: args.title,
-      detail: newDetail(before.detail ?? "", args),
+      detail: newDetail(before, args),
       dueDate: typeof args.dueDate === "string" ? checkDate(args.dueDate) : args.dueDate,
       tags: args.tags,
       kind: args.kind,
       parentId: typeof args.parent === "string" ? (await taskAt(ctx, args.parent))._id : args.parent,
       links: args.links,
     };
-    if (Object.values(fields).some((value) => value !== undefined)) await updateTask(ctx, await current(), fields);
+    if (Object.values(fields).some((value) => value !== undefined)) {
+      await updateTask(ctx, await current(), fields, MARKDOWN_SAVE_KEY);
+    }
 
     if (args.project !== undefined) {
       const projectId = args.project === null ? null : (await projectNamed(ctx, args.project))._id;
@@ -417,89 +424,7 @@ export function describer(ctx: Reader) {
   };
 }
 
-/** Plain text as a stored detail (ADR-0014): one paragraph a line. */
-export function textToDetail(text: string): string {
-  return text === "" ? "" : JSON.stringify(textBlocks(text));
-}
-
-function textBlocks(text: string): DocNode[] {
-  return text
-    .split(/\r?\n/)
-    .map((line) => (line === "" ? { type: "paragraph" } : { type: "paragraph", content: [{ type: "text", text: line }] }));
-}
-
-/**
- * A stored detail as plain text, a line a block so empty lines survive the
- * round trip. One still in markdown (ADR-0012) is already text.
- */
-export function detailToText(detail: string): string {
-  const blocks = detailBlocks(detail);
-  if (blocks === null) return detail;
-  return blocks.map((block) => docText({ type: "doc", content: [block] })).join("\n");
-}
-
-/** A stored detail's blocks, or `null` for one still in markdown (ADR-0012). */
-function detailBlocks(detail: string): DocNode[] | null {
-  try {
-    return parseDetail(detail).content ?? [];
-  } catch {
-    return null;
-  }
-}
-
-/** Node types that point at something the text an agent reads does not show. */
-const NOT_TEXT: Record<string, string> = {
-  attachment: "attachments",
-  image: "images embedded by URL",
-  taskItem: "subtask checkboxes",
-};
-
-/**
- * What a detail holds that an agent reading it cannot see, so could not know
- * it overwrites. An 첨부 no body shows any longer is purged with its file
- * (ADR-0019). Formatting is not counted: the words are there to read.
- */
-function hiddenFromText(detail: DocNode): string[] {
-  const found = new Set<string>();
-  const walk = (node: DocNode) => {
-    if (node.type in NOT_TEXT) found.add(NOT_TEXT[node.type]);
-    if (plainCheck(node) !== null) found.add("plain checkboxes");
-    if (node.marks?.some((mark) => mark.type === "link" && mark.attrs?.href !== node.text)) {
-      found.add("links whose text is not their URL");
-    }
-    for (const child of node.content ?? []) walk(child);
-  };
-  walk(detail);
-  return [...found];
-}
-
-/** The detail an update leaves, or `undefined` for no change (ADR-0021). */
-function newDetail(old: string, args: { detail?: string; appendDetail?: string }): string | undefined {
-  if (args.detail !== undefined && args.appendDetail !== undefined) {
-    throw new Error("Give detail or appendDetail, not both");
-  }
-  if (args.detail !== undefined) {
-    // One still in markdown reads as empty here: its text is all it holds.
-    const hidden = hiddenFromText(readDetail(old));
-    if (hidden.length > 0) {
-      throw new Error(
-        `This task's detail holds ${hidden.join(", ")}, which overwriting it would drop. ` +
-          "Nothing was changed. Use appendDetail to add to it, or ask the owner to edit it in the app.",
-      );
-    }
-    return textToDetail(args.detail);
-  }
-  return args.appendDetail ? appendText(old, args.appendDetail) : undefined;
-}
-
-/** A stored detail with plain text added below it, every block it holds kept as it is. */
-function appendText(detail: string, text: string): string {
-  const blocks = detailBlocks(detail);
-  if (blocks === null) return `${detail}\n\n${text}`;
-  return JSON.stringify([...blocks, ...textBlocks(text)]);
-}
-
-/** The 첨부 a detail shows, which its plain text leaves out. */
+/** The 첨부 a detail shows, which its Markdown leaves out. */
 async function shownAttachments(ctx: Reader, detail: string) {
   const ids = docAttachmentIds(readDetail(detail));
   const attachments = await Promise.all(ids.map((id) => findOwned(ctx, "attachments", id)));
