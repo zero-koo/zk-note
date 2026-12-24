@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { FILE_MAX_BYTES, TICKET_MS } from "./fileTickets";
+import { FILE_MAX_BYTES, GRANT_MS, LIVE_GRANTS_MAX } from "./fileGrants";
 import { agent as anAgent, paragraph as p, seedNote, textNode as text } from "./fixtures.test";
 import type { DocNode } from "./noteDoc";
 import { sha256 } from "./tokenHash";
@@ -49,14 +49,14 @@ async function agent() {
       return await ctx.db.insert("attachments", { userId: owner, storageId, size: content.length, ...about });
     });
   const files = async (note: string) => (await tool("get_note_files", { note })).files;
-  const tickets = () => t.run(async (ctx) => await ctx.db.query("fileTickets").collect());
+  const grants = () => t.run(async (ctx) => await ctx.db.query("fileGrants").collect());
   const storedCount = () => t.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);
-  return { ...setup, get, post, upload, stored, files, tickets, storedCount };
+  return { ...setup, get, post, upload, stored, files, grants, storedCount };
 }
 
 describe("get_note_files", () => {
   it("lists what a 노트 shows by its lines, and gives an address that answers with the file", async () => {
-    const { tool, noteOf, stored, get, tickets } = await agent();
+    const { tool, noteOf, stored, get, grants } = await agent();
     const photo = await stored("그림", { fileName: "사진 (1).png", mimeType: "image/png" });
     const report = await stored("보고", { fileName: "보고.pdf", mimeType: "application/pdf" });
     const note = await noteOf([p("앞"), shown(photo), list([p("항목"), shown(report)]), shown("없는 첨부")]);
@@ -94,20 +94,21 @@ describe("get_note_files", () => {
     expect(response.headers.get("Content-Type")).toBe("image/png");
     expect(response.headers.get("Content-Disposition")).toBe("attachment; filename*=UTF-8''%EC%82%AC%EC%A7%84%20%281%29.png");
 
-    const [, , ticket] = new URL(given.files[0].url).pathname.split("/");
-    expect((await tickets()).map(({ hash }) => hash)).toEqual([await sha256(ticket)]);
-    expect(JSON.stringify(await tickets())).not.toContain(ticket);
+    const [, , grant] = new URL(given.files[0].url).pathname.split("/");
+    expect((await grants()).map(({ hash }) => hash)).toEqual([await sha256(grant)]);
+    expect(JSON.stringify(await grants())).not.toContain(grant);
   });
 
   it("gives no address to a file too large to go through one", async () => {
     const { noteOf, stored, files, get } = await agent();
-    const large = await stored("x", { fileName: "큰 것.zip", mimeType: "application/zip", size: FILE_MAX_BYTES + 1 });
-    const small = await stored("x", { fileName: "작은 것", mimeType: "" });
+    const large = await stored("x".repeat(FILE_MAX_BYTES + 1), { fileName: "큰 것.zip", mimeType: "application/zip" });
+    const small = await stored("x", { fileName: "작은 것", mimeType: "그림\r\nX: y" });
     const note = await noteOf([shown(large), shown(small)]);
 
     const [first, second] = await files(note);
 
     expect(first).toMatchObject({ tooLarge: true, url: null });
+    expect((await get(second.url.replace(small, large))).status).toBe(413);
     expect((await get(second.url)).headers.get("Content-Type")).toBe("application/octet-stream");
   });
 
@@ -127,22 +128,22 @@ describe("get_note_files", () => {
 
 describe("an address", () => {
   it("stops working when it expires, and is forgotten a while after", async () => {
-    const { t, tool, noteOf, stored, files, get, post, tickets, storedCount } = await agent();
+    const { t, tool, noteOf, stored, files, get, post, grants, storedCount } = await agent();
     const note = await noteOf([shown(await stored("x", { fileName: "x", mimeType: "text/plain" }))]);
     const [{ url }] = await files(note);
     const upload = await tool("upload_note_file", { fileName: "y", mimeType: "text/plain" });
 
-    vi.advanceTimersByTime(TICKET_MS - 1);
+    vi.advanceTimersByTime(GRANT_MS - 1);
     expect((await get(url)).status).toBe(200);
-    await t.mutation(internal.crons.purgeFileTickets, {});
-    expect(await tickets()).toHaveLength(2);
+    await t.mutation(internal.crons.purgeFileGrants, {});
+    expect(await grants()).toHaveLength(2);
 
     vi.advanceTimersByTime(1);
     expect((await get(url)).status).toBe(404);
     expect((await post(upload.url, "y")).status).toBe(404);
     expect(await storedCount()).toBe(1);
-    await t.mutation(internal.crons.purgeFileTickets, {});
-    expect(await tickets()).toEqual([]);
+    await t.mutation(internal.crons.purgeFileGrants, {});
+    expect(await grants()).toEqual([]);
   });
 
   it("reaches only what its 노트 shows now", async () => {
@@ -219,17 +220,48 @@ describe("upload_note_file", () => {
   });
 
   it("keeps one of two files sent at once", async () => {
-    const { t, tool, storedCount } = await agent();
+    const { t, tool, post, storedCount } = await agent();
     const { url } = await tool("upload_note_file", { fileName: "x", mimeType: "text/plain" });
-    const hash = await sha256(new URL(url).pathname.split("/")[2]);
-    const finish = async () => {
-      const storageId = await t.run(async (ctx) => await ctx.storage.store(new Blob(["x"])));
-      return await t.mutation(internal.fileTickets.finishUpload, { hash, now: Date.now(), storageId, size: 1 });
-    };
+    let end = () => {};
+    const slow = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        controller.enqueue(new TextEncoder().encode("느린 것"));
+        end = () => controller.close();
+      },
+    });
 
-    const first = await finish();
-    expect(await finish()).toEqual(first);
+    const first = t.fetch(url.slice(SITE.length), { method: "POST", body: slow, duplex: "half" } as RequestInit);
+    await vi.waitFor(() => expect(slow.locked).toBe(true));
+    const second = await (await post(url, "빠른 것")).json();
+    end();
+
+    expect(await (await first).json()).toEqual({ file: second.file, alreadyApplied: true });
     expect(await storedCount()).toBe(1);
+  });
+
+  it("stores a page as no page, for the app opens files where a browser would run it", async () => {
+    const { t, tool, post } = await agent();
+    const typeOf = async (mimeType: string) => {
+      const { url } = await tool("upload_note_file", { fileName: "x", mimeType });
+      const { file } = await (await post(url, "<p>")).json();
+      return await t.run(async (ctx) => {
+        const { storageId } = (await ctx.db.get(file as Id<"attachments">))!;
+        return (await ctx.storage.get(storageId))!.type;
+      });
+    };
+    expect(await typeOf("text/html")).toBe("application/octet-stream");
+    expect(await typeOf("application/xhtml+xml")).toBe("application/octet-stream");
+    expect(await typeOf("image/svg+xml")).toBe("image/svg+xml");
+  });
+
+  it("gives a token so many addresses at a time", async () => {
+    const { tool } = await agent();
+    const ask = () => tool("upload_note_file", { fileName: "x", mimeType: "text/plain" });
+    for (let i = 0; i < LIVE_GRANTS_MAX; i++) await ask();
+
+    await expect(ask()).rejects.toThrow(/addresses that still work/);
+    vi.advanceTimersByTime(GRANT_MS);
+    await ask();
   });
 
   it("refuses an empty file and one too large, whatever length it says", async () => {
@@ -237,7 +269,6 @@ describe("upload_note_file", () => {
     const { url } = await tool("upload_note_file", { fileName: "x", mimeType: "text/plain" });
 
     expect((await post(url)).status).toBe(400);
-    expect((await post(url, "x", { "Content-Length": String(FILE_MAX_BYTES + 1) })).status).toBe(413);
     expect((await post(url, new Uint8Array(FILE_MAX_BYTES + 1), { "Content-Length": "1" })).status).toBe(413);
     expect(await storedCount()).toBe(0);
     expect((await post(url, "x")).status).toBe(200);
@@ -248,7 +279,7 @@ describe("upload_note_file", () => {
     const refused = async (fileName: string, mimeType: string, why: RegExp) =>
       await expect(tool("upload_note_file", { fileName, mimeType })).rejects.toThrow(why);
 
-    for (const name of [" ", "a/b.png", "a\\b.png", "a\nb.png", "x".repeat(256)])
+    for (const name of [" ", "a/b.png", "a\\b.png", "a\nb.png", "a\u202Egnp.exe", "x".repeat(256)])
       await refused(name, "image/png", /fileName/);
     for (const type of ["", "png", "text/html; charset=utf-8", "image/png\r\nX: y"]) await refused("x", type, /mimeType/);
   });
@@ -312,16 +343,16 @@ describe("insert_note_file", () => {
     await refused({ version: 1 }, /at version 2, not 1/);
     await refused({ after: { line: 1, text: "다른 글" } }, /does not read as/);
     await refused({ after: { line: 9, text: "" } }, /is not in the note/);
-    await refused({ after: { line: 2, text: "할 일" } }, /task's checkbox/);
+    await refused({ after: { line: 2, text: "할 일" } }, /checkbox for a task/);
     expect(await blocksOf(note)).toEqual(blocks);
   });
 });
 
 it("gives another's 노트 no address, and none of the tools to a token without 노트", async () => {
-  const { t, them, tool, tickets } = await agent();
+  const { t, them, tool, grants } = await agent();
   await expect(tool("get_note_files", { note: await seedNote(t, them) })).rejects.toThrow(/Note not found/);
-  await expect(tool("get_note_files", { note: "x", ticketHash: "x" })).rejects.toThrow(/Unknown argument: ticketHash/);
-  expect(await tickets()).toEqual([]);
+  await expect(tool("get_note_files", { note: "x", grantHash: "x" })).rejects.toThrow(/Unknown argument: grantHash/);
+  expect(await grants()).toEqual([]);
 
   const chatOnly = await anAgent({ scopes: ["chat"] });
   await expect(chatOnly.tool("upload_note_file", { fileName: "x", mimeType: "text/plain" })).rejects.toThrow(

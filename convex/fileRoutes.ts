@@ -1,7 +1,7 @@
 // convex/fileRoutes.ts
 //
-// `/files/<ticket>`: where the bytes of an 첨부 go to and from an agent
-// (ADR-0041). The ticket says who and what (`fileTickets.ts`).
+// `/files/<secret>`: where the bytes of an 첨부 go to and from an agent
+// (ADR-0041). The grant kept for the secret says who and what (`fileGrants.ts`).
 //
 // Every address that does not work answers 404 alike, whether it never was,
 // has expired, or names a file of another's. What is served was uploaded by
@@ -10,10 +10,15 @@
 
 import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
-import { FILE_MAX_BYTES } from "./fileTickets";
+import { FILE_MAX_BYTES, isMimeType } from "./fileGrants";
 import { sha256 } from "./tokenHash";
 
 export const FILES_PATH = "/files/";
+
+const UNKNOWN_TYPE = "application/octet-stream";
+
+/** A type a browser runs as a page. The app opens a file at its storage address, where nothing else says to save it. */
+const isPage = (type: string) => /html|xml$/.test(type) && !type.startsWith("image/");
 
 const answer = (status: number, body: Record<string, unknown>): Response =>
   new Response(JSON.stringify(body), {
@@ -28,15 +33,16 @@ const tooLarge = () => answer(413, { error: `The file is larger than ${FILE_MAX_
 const partsOf = (request: Request): string[] => new URL(request.url).pathname.slice(FILES_PATH.length).split("/");
 
 export const readFile = httpAction(async (ctx, request) => {
-  const [ticket, file, ...rest] = partsOf(request);
-  if (!ticket || !file || rest.length > 0) return notFound();
-  const found = await ctx.runQuery(internal.fileTickets.fileToRead, { hash: await sha256(ticket), now: Date.now(), file });
-  const blob = found && (await ctx.storage.get(found.storageId));
-  if (!found || !blob) return notFound();
-  if (blob.size > FILE_MAX_BYTES) return tooLarge();
+  const [secret, file, ...rest] = partsOf(request);
+  if (!secret || !file || rest.length > 0) return notFound();
+  const found = await ctx.runQuery(internal.fileGrants.fileToRead, { hash: await sha256(secret), now: Date.now(), file });
+  if (found === null) return notFound();
+  if (found.size > FILE_MAX_BYTES) return tooLarge();
+  const blob = await ctx.storage.get(found.storageId);
+  if (blob === null) return notFound();
   return new Response(blob, {
     headers: {
-      "Content-Type": found.mimeType || "application/octet-stream",
+      "Content-Type": isMimeType(found.mimeType) ? found.mimeType : UNKNOWN_TYPE,
       "Content-Disposition": `attachment; filename*=UTF-8''${encoded(found.fileName)}`,
       "Content-Security-Policy": "default-src 'none'; sandbox",
       "X-Content-Type-Options": "nosniff",
@@ -54,25 +60,24 @@ const encoded = (name: string) =>
   );
 
 export const takeFile = httpAction(async (ctx, request) => {
-  const [ticket, ...rest] = partsOf(request);
-  if (!ticket || rest.length > 0) return notFound();
-  const hash = await sha256(ticket);
-  const upload = await ctx.runQuery(internal.fileTickets.uploadOf, { hash, now: Date.now() });
+  const [secret, ...rest] = partsOf(request);
+  if (!secret || rest.length > 0) return notFound();
+  const hash = await sha256(secret);
+  const upload = await ctx.runQuery(internal.fileGrants.uploadOf, { hash, now: Date.now() });
   if (upload === null) return notFound();
   // The answer to the first may have been lost.
   if (upload.attachmentId !== null) return answer(200, { file: upload.attachmentId, alreadyApplied: true });
-  if (Number(request.headers.get("Content-Length") ?? 0) > FILE_MAX_BYTES) return tooLarge();
-  const bytes = await bodyUpTo(request, FILE_MAX_BYTES, upload.mimeType);
+  const bytes = await bodyUpTo(request, FILE_MAX_BYTES, isPage(upload.mimeType) ? UNKNOWN_TYPE : upload.mimeType);
   if (bytes === null) return tooLarge();
   if (bytes.size === 0) return answer(400, { error: "The request has no body: send the file's bytes as they are." });
   const storageId = await ctx.storage.store(bytes);
-  const made = await ctx.runMutation(internal.fileTickets.finishUpload, {
+  const made = await ctx.runMutation(internal.fileGrants.finishUpload, {
     hash,
     now: Date.now(),
     storageId,
     size: bytes.size,
   });
-  return made === null ? notFound() : answer(200, { file: made.attachmentId, alreadyApplied: false });
+  return made === null ? notFound() : answer(200, { file: made.attachmentId, alreadyApplied: made.alreadyApplied });
 });
 
 /** The body of `request`, as a file of `type`, or `null` once it is more than `max` bytes: its length is only what the sender says. */

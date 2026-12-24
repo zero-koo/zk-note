@@ -158,7 +158,7 @@ describe("the wrapper is structural, not a convention", () => {
     // itself, and every read and write it makes goes through an
     // agentQuery/agentMutation that resolves one from the API 토큰.
     // fileRoutes.ts serves the addresses agents move files through, and
-    // fileTickets.ts resolves the 소유자 of one from the ticket in it, which
+    // fileGrants.ts resolves the 소유자 of one from the secret in it, which
     // stands in for the API 토큰 it was given to (ADR-0041).
     // chatJobs.ts holds what a 대화 change leaves for the scheduler (ADR-0027).
     expect(bypassing.sort()).toEqual([
@@ -170,8 +170,8 @@ describe("the wrapper is structural, not a convention", () => {
       "./backfillTaskParents.ts",
       "./chatJobs.ts",
       "./crons.ts",
+      "./fileGrants.ts",
       "./fileRoutes.ts",
-      "./fileTickets.ts",
       "./mcp.ts",
       "./migrateCriteria.ts",
       "./owner.ts",
@@ -271,10 +271,10 @@ describe("the wrapper is structural, not a convention", () => {
       // The scheduled 휴지통 purge (ADR-0017).
       "./crons.ts",
       "./dailyNotes.ts",
-      // Where the bytes of an 첨부 go to and from an agent, and the tickets
+      // Where the bytes of an 첨부 go to and from an agent, and the grants
       // that say whose they are (ADR-0041).
+      "./fileGrants.ts",
       "./fileRoutes.ts",
-      "./fileTickets.ts",
       "./folders.ts",
       // http.ts mounts Convex Auth's routes and the MCP route.
       "./http.ts",

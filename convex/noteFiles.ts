@@ -3,28 +3,28 @@
 // How an agent reads and puts in the 첨부 of 노트, through the MCP route
 // (ADR-0041). Each tool takes a token with the 노트 permission. No file is in
 // what they say: they give an address that `fileRoutes.ts` answers, good for
-// ten minutes. The route makes its ticket and gives these only the hash.
+// ten minutes. The route makes the secret in it and gives these only the hash.
 //
 // Errors never quote a 노트 or a file's name, as in `noteTools.ts`.
 
 import { v } from "convex/values";
 import { editAsAgent } from "./agentEdits";
 import { iso } from "./agentTools";
-import { FILE_MAX_BYTES, giveTicket } from "./fileTickets";
+import { FILE_MAX_BYTES, grantFile, isMimeType } from "./fileGrants";
 import { parseDoc, type DocNode } from "./noteDoc";
 import { appendBlocks, docLines, insertAfter, insertProblem } from "./noteLines";
 import { bodyOf } from "./notes";
 import { givenLine, linesOf, noteAt, refusedLine } from "./noteTools";
 import { agentMutation, findOwned } from "./owner";
 
-const ticketHash = v.string();
+const grantHash = v.string();
 
 export const getNoteFilesArgs = { note: v.string() };
 
 /** The 첨부 a 노트 shows, by the lines `read_note` numbers. */
 export const get_note_files = agentMutation({
   scope: "notes",
-  args: { ...getNoteFilesArgs, ticketHash },
+  args: { ...getNoteFilesArgs, grantHash },
   handler: async (ctx, args) => {
     const note = await noteAt(ctx, args.note);
     const { doc, version } = await bodyOf(ctx, note._id);
@@ -35,7 +35,7 @@ export const get_note_files = agentMutation({
       const { _id, fileName, mimeType, size } = file;
       files.push({ line: i + 1, file: _id, fileName, mimeType, size, tooLarge: size > FILE_MAX_BYTES });
     }
-    const { expiresAt } = await giveTicket(ctx, args.ticketHash, { kind: "read", noteId: note._id });
+    const { expiresAt } = await grantFile(ctx, args.grantHash, { kind: "read", noteId: note._id });
     return { note: note._id, version, files, expiresAt: iso(expiresAt) };
   },
 });
@@ -43,19 +43,20 @@ export const get_note_files = agentMutation({
 export const uploadNoteFileArgs = { fileName: v.string(), mimeType: v.string() };
 
 const FILE_NAME_MAX = 255;
-const MIME_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,99}$/;
+/** Characters that turn the way text runs, which make `gpj.exe` read as another name. */
+const TURNS_TEXT = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
 
 export const upload_note_file = agentMutation({
   scope: "notes",
-  args: { ...uploadNoteFileArgs, ticketHash },
+  args: { ...uploadNoteFileArgs, grantHash },
   handler: async (ctx, args) => {
     const fileName = args.fileName.trim();
-    if (fileName === "" || fileName.length > FILE_NAME_MAX || /[\p{Cc}/\\]/u.test(fileName)) {
+    if (fileName === "" || fileName.length > FILE_NAME_MAX || /[\p{Cc}/\\]/u.test(fileName) || TURNS_TEXT.test(fileName)) {
       throw new Error(`fileName must be a name of at most ${FILE_NAME_MAX} characters, with no / or \\ in it`);
     }
     const mimeType = args.mimeType.trim().toLowerCase();
-    if (!MIME_TYPE.test(mimeType)) throw new Error("mimeType must be a type like image/png, with nothing after it");
-    const { expiresAt } = await giveTicket(ctx, args.ticketHash, { kind: "upload", fileName, mimeType });
+    if (!isMimeType(mimeType)) throw new Error("mimeType must be a type like image/png, with nothing after it");
+    const { expiresAt } = await grantFile(ctx, args.grantHash, { kind: "upload", fileName, mimeType });
     return { maxBytes: FILE_MAX_BYTES, expiresAt: iso(expiresAt) };
   },
 });
@@ -73,11 +74,12 @@ export const insert_note_file = agentMutation({
   args: insertNoteFileArgs,
   handler: async (ctx, { note: id, version, file: fileId, after }) => {
     const note = await noteAt(ctx, id);
-    const file = await findOwned(ctx, "attachments", fileId);
-    if (file === null) throw new Error("File not found. Give the `file` that sending it answered with. Nothing was changed.");
-    const block: DocNode = { type: "attachment", attrs: { attachmentId: file._id } };
-    const request = { file: { file: file._id, after } };
+    const request = { file: { file: fileId, after } };
     return await editAsAgent(ctx, note, { version, request }, async (doc) => {
+      const file = await findOwned(ctx, "attachments", fileId);
+      if (file === null)
+        throw new Error("File not found. Give the `file` that sending it answered with. Nothing was changed.");
+      const block: DocNode = { type: "attachment", attrs: { attachmentId: file._id } };
       if (after === undefined) return appendBlocks(doc, [{ blocks: [block] }]);
       const { named } = await linesOf(ctx, doc);
       const line = await named(after);

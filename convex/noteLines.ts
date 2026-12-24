@@ -354,7 +354,7 @@ export function appendBlocks(doc: DocNode, added: NewBlock[]): DocNode {
 
 /** Why a block cannot go after a line, or `null` when it can. */
 export const insertProblem = (line: Line): string | null =>
-  line.kind === "checkbox" ? "is a task's checkbox, which holds nothing else: name another line" : null;
+  line.kind === "checkbox" ? "is a checkbox for a task, which holds no file: name another line" : null;
 
 /** `doc` with `block` after a line, ahead of what is nested under it. An empty paragraph gives it its place, as in the app. */
 export function insertAfter(doc: DocNode, line: Line, block: DocNode): DocNode {

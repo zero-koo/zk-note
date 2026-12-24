@@ -132,16 +132,16 @@ export const purgeAgentNoteChanges = internalMutation({
 });
 
 /** Forget the addresses that no longer work (ADR-0041). */
-export const purgeFileTickets = internalMutation({
+export const purgeFileGrants = internalMutation({
   args: {},
   handler: async (ctx) => {
     const expired = await ctx.db
-      .query("fileTickets")
+      .query("fileGrants")
       .withIndex("by_expires_at", (q) => q.lte("expiresAt", Date.now()))
       .take(PURGE_BATCH);
-    for (const ticket of expired) await ctx.db.delete(ticket._id);
+    for (const grant of expired) await ctx.db.delete(grant._id);
     if (expired.length === PURGE_BATCH) {
-      await ctx.scheduler.runAfter(0, internal.crons.purgeFileTickets, {});
+      await ctx.scheduler.runAfter(0, internal.crons.purgeFileGrants, {});
     }
     return { purged: expired.length };
   },
@@ -178,6 +178,6 @@ crons.interval("purge orphaned attachments", { hours: 24 }, internal.crons.purge
 crons.interval("purge applied edits", { hours: 24 }, internal.crons.purgeAppliedEdits, {});
 crons.interval("purge agent edits", { hours: 24 }, internal.crons.purgeAgentEdits, {});
 crons.interval("purge agent note changes", { hours: 24 }, internal.crons.purgeAgentNoteChanges, {});
-crons.interval("purge file tickets", { hours: 24 }, internal.crons.purgeFileTickets, {});
+crons.interval("purge file grants", { hours: 24 }, internal.crons.purgeFileGrants, {});
 
 export default crons;

@@ -9,7 +9,7 @@
 //   platform. They run before any 사용자 exists — sign-in is what creates the
 //   record owner resolution reads — and touch only the auth tables.
 // - `/files/`, where an agent reads and sends the bytes of an 첨부 (ADR-0041).
-//   The address says whose they are: its ticket, given out by a tool (see
+//   The address says whose they are, by a secret in it given out by a tool (see
 //   `fileRoutes.ts`).
 // - `/mcp`, the route agents reach 태스크 through with an API 토큰 (ADR-0020).
 //   It resolves no 소유자 itself: every read and write goes through an

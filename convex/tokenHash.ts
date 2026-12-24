@@ -2,7 +2,8 @@
 //
 // API 토큰 (ADR-0020). The app makes a token in the browser and sends only its
 // hash; the MCP route hashes what an agent presents and looks that up. Both
-// sides import these, so they cannot disagree on the format.
+// sides import these, so they cannot disagree on the format. The secrets in
+// the addresses of files are made and hashed here too (ADR-0041).
 
 import { v, type Infer } from "convex/values";
 

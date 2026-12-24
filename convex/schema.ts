@@ -327,7 +327,7 @@ export default defineSchema({
 
   // A right to use one address an 첨부 is read or sent through (ADR-0041).
   // Whoever has the address has it, until it expires, so only its hash is kept.
-  fileTickets: defineTable({
+  fileGrants: defineTable({
     userId: v.id("users"),
     tokenId: v.id("apiTokens"), // the API 토큰 it was given to; it goes with that
     hash: v.string(),
@@ -343,6 +343,7 @@ export default defineSchema({
     ),
   })
     .index("by_hash", ["hash"])
+    .index("by_token", ["tokenId", "expiresAt"])
     .index("by_expires_at", ["expiresAt"]),
 
   // A 대화 with the 봇 (ADR-0027). `updatedAt` is when its latest 말 was written.
