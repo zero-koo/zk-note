@@ -409,6 +409,26 @@ describe("MCP tools", () => {
     await expect(tool("get_task", { task: "옛 이름#1" })).rejects.toThrow(/Task not found/);
   });
 
+  it("takes a 프로젝트 name with slashes everywhere it takes a name", async () => {
+    const { tool } = await agent();
+
+    for (const name of ["zk", "zk/note", "/zk/"]) {
+      expect(await tool("create_project", { name })).toMatchObject({ name });
+      const made = await tool("create_task", { title: `${name} 일`, project: name });
+      expect(made.ref).toBe(`${name}#1`);
+      expect(await tool("get_task", { task: made.ref })).toMatchObject({ id: made.id, project: name });
+      expect((await tool("find_tasks", { project: name })).tasks).toMatchObject([{ id: made.id }]);
+    }
+
+    await tool("update_project", { project: "zk/note", name: "zk/a/note" });
+    expect(await tool("get_task", { task: "zk/a/note#1" })).toMatchObject({ title: "zk/note 일" });
+    expect((await tool("list_projects")).projects.map(({ name }: { name: string }) => name).sort()).toEqual([
+      "/zk/",
+      "zk",
+      "zk/a/note",
+    ]);
+  });
+
   it("puts a 프로젝트 in 보관, finds it there and brings it back", async () => {
     const { asMe, tool } = await agent();
     await tool("create_project", { name: "zk-note" });
