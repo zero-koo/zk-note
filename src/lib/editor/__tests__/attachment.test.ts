@@ -7,27 +7,31 @@ import type { Editor } from "@tiptap/core";
 import { noteExtensions, storedDoc } from "../extensions";
 import { openEditor } from "./editor";
 import type { DocNode } from "../../../../convex/noteDoc";
+import type { AttachingFile } from "../../attaching";
+import { placeAfter, placeOf, positionOf, withAttachmentAt, type LeftFile, type Place } from "../left-file";
 
 /** An upload the test settles by hand. */
 function pendingUpload() {
   let settle!: { resolve: (id: string) => void; reject: (error: Error) => void };
-  const upload = vi.fn(
-    () =>
-      new Promise<string>((resolve, reject) => {
-        settle = { resolve, reject };
-      }),
-  );
-  return { upload, settle: () => settle };
+  const end = vi.fn();
+  const upload = vi.fn((file: File): AttachingFile => {
+    const id = new Promise<string>((resolve, reject) => {
+      settle = { resolve, reject };
+    });
+    return { file, id, end };
+  });
+  return { upload, settle: () => settle, end };
 }
 
-function editorWith(content: string, upload: (file: File) => Promise<string>) {
+function editorWith(content: string, upload: (file: File) => AttachingFile) {
   const onUploadError = vi.fn();
+  const left: LeftFile[] = [];
   const editor = openEditor({
     element: document.createElement("div"),
-    extensions: noteExtensions({ attachments: { upload, onUploadError } }),
+    extensions: noteExtensions({ attachments: { upload, onUploadError, onLeft: (file) => left.push(file) } }),
     content,
   });
-  return { editor, onUploadError };
+  return { editor, onUploadError, left };
 }
 
 const file = (name = "스크린샷.png") => new File(["png"], name, { type: "image/png" });
@@ -112,16 +116,49 @@ describe("uploading a file into a 노트", () => {
     expect(uploading(editor)).toBeUndefined();
   });
 
-  it("lands quietly when the editor closed meanwhile", async () => {
-    const { upload, settle } = pendingUpload();
-    const { editor, onUploadError } = editorWith("<p>본문</p>", upload);
+  it.each(["resolved", "failed"])("is left to others when the editor closes first, and then %s", async (how) => {
+    const { upload, settle, end } = pendingUpload();
+    const { editor, onUploadError, left } = editorWith("<p>본문</p>", upload);
 
     editor.commands.uploadFiles([file()]);
     editor.destroy();
-    settle().resolve("att1");
+    if (how === "resolved") settle().resolve("att1");
+    else settle().reject(new Error("offline"));
     await landed();
 
+    expect(left).toMatchObject([{ place: { index: 0, isEmptyLine: false } }]);
+    expect(left[0].attaching).toBe(upload.mock.results[0].value);
     expect(onUploadError).not.toHaveBeenCalled();
+    expect(end).not.toHaveBeenCalled();
+  });
+
+  it("goes on in the next editor to open the 노트", async () => {
+    const { upload, settle, end } = pendingUpload();
+    const first = editorWith("<p>위</p><p></p><p>아래</p>", upload);
+    first.editor.commands.setTextSelection(4);
+    first.editor.commands.uploadFiles([file()]);
+    first.editor.destroy();
+
+    const { editor } = editorWith("<p>위</p><p></p><p>아래</p>", upload);
+    editor.commands.takeLeftFiles(first.left);
+    expect(uploading(editor)).toBe("스크린샷.png 올리는 중…");
+    settle().resolve("att1");
+    await landed();
+    expect(blocks(editor).map((b) => b.type)).toEqual(["paragraph", "attachment", "paragraph"]);
+    expect(end).toHaveBeenCalledOnce();
+  });
+
+  it("is over, and left to nobody, when the text it was going next to was deleted before the editor closed", async () => {
+    const { upload, settle, end } = pendingUpload();
+    const { editor, left } = editorWith("<p>지울 줄</p><p>남는 줄</p>", upload);
+    editor.commands.setTextSelection(3);
+    editor.commands.uploadFiles([file()]);
+    editor.commands.deleteRange({ from: 0, to: 7 });
+    editor.destroy();
+    settle().resolve("att1");
+    await landed();
+    expect(left).toEqual([]);
+    expect(end).toHaveBeenCalledOnce();
   });
 
   it("does nothing where nothing can be attached", () => {
@@ -140,5 +177,45 @@ describe("a stored 첨부", () => {
 
     const reopened = openEditor({ extensions: noteExtensions(), content: JSON.parse(stored) });
     expect(storedDoc(reopened)).toBe(stored);
+  });
+});
+
+describe("the place of a file whose editor closed", () => {
+  const LINES = "<p>가나</p><p></p><ul><li><p>다</p></li></ul>";
+  it.each<[string, number, Place]>([
+    ["at the start of a line", 1, { index: 0, isEmptyLine: false }],
+    ["in the middle of a line", 2, { index: 1, isEmptyLine: false }],
+    ["on an empty line", 5, { index: 1, isEmptyLine: true }],
+    ["between two blocks", 4, { index: 1, isEmptyLine: false }],
+    ["in a list", 9, { index: 3, isEmptyLine: false }],
+  ])("%s", (_where, pos, place) => {
+    const { editor } = editorWith(LINES, vi.fn());
+    expect(placeOf(editor.state.doc, pos)).toEqual(place);
+  });
+
+  const body = (...texts: string[]): DocNode => ({
+    type: "doc",
+    content: texts.map((text) => (text ? { type: "paragraph", content: [{ type: "text", text }] } : { type: "paragraph" })),
+  });
+  const outline = (doc: DocNode) => doc.content?.map((b) => b.attrs?.attachmentId ?? b.content?.[0].text ?? "");
+
+  it("takes the empty line, but not one that was written in since", () => {
+    const place = { index: 1, isEmptyLine: true };
+    expect(outline(withAttachmentAt(body("가", "", "나"), place, "a"))).toEqual(["가", "a", "나"]);
+    expect(outline(withAttachmentAt(body("가", "새 글", "나"), place, "a"))).toEqual(["가", "a", "새 글", "나"]);
+  });
+
+  it("is the end in a body that is shorter by now", () => {
+    const place = { index: 5, isEmptyLine: false };
+    expect(outline(withAttachmentAt(body("가"), place, "a"))).toEqual(["가", "a"]);
+    const { editor } = editorWith("<p>가</p>", vi.fn());
+    expect(positionOf(editor.state.doc, place)).toBe(editor.state.doc.content.size);
+  });
+
+  it.each([true, false])("keeps files in the order they go in (on an empty line: %s)", (isEmptyLine) => {
+    const place = { index: 1, isEmptyLine };
+    const one = withAttachmentAt(body("가", "", "나"), place, "a");
+    const both = withAttachmentAt(one, placeAfter(place, place), "b");
+    expect(outline(both)).toEqual(isEmptyLine ? ["가", "a", "b", "나"] : ["가", "a", "b", "", "나"]);
   });
 });

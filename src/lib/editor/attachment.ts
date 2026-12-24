@@ -8,6 +8,7 @@
  * placeholder stands where it will go; it is a decoration, not part of the
  * document, so a body saved meanwhile holds nothing of it.
  * Edits made meanwhile move the placeholder along with the text around it.
+ * An editor that closes first hands the file on, with where it was to go.
  * An 첨부 that comes back with nowhere to go is left alone: no body shows it,
  * so it is purged like any 첨부 no body shows (ADR-0019).
  */
@@ -15,6 +16,8 @@
 import { Node, type Editor, type NodeViewRenderer } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import type { AttachingFile } from "../attaching";
+import { placeOf, positionOf, type LeftFile } from "./left-file";
 
 /** What stands where a purged 첨부 was, on screen, in a copy and in an export (ADR-0024). */
 export const MISSING_ATTACHMENT = "첨부를 찾을 수 없습니다";
@@ -26,10 +29,12 @@ export interface AttachmentAttrs {
 export interface AttachmentOptions {
   /** How the block is drawn in the editor. Absent in headless use (tests). */
   nodeView: NodeViewRenderer | null;
-  /** Make a file an 첨부 of this 노트, answering its id, which may be a local one (ADR-0026). Absent where nothing can be attached. */
-  upload: ((file: File) => Promise<string>) | null;
+  /** Make a file an 첨부 of this 노트, whose id may be a local one (ADR-0026). Absent where nothing can be attached. */
+  upload: ((file: File) => AttachingFile) | null;
   /** A file that could not be made one. Its placeholder is already gone. */
   onUploadError: (file: File, error: unknown) => void;
+  /** The editor closes with this file still on its way. It is no longer this editor's to put in. */
+  onLeft: (left: LeftFile) => void;
 }
 
 type Uploader = Pick<AttachmentOptions, "onUploadError"> & {
@@ -52,6 +57,8 @@ declare module "@tiptap/core" {
     attachment: {
       /** Put each of `files` in at the cursor, once it has an id. */
       uploadFiles: (files: readonly File[]) => ReturnType;
+      /** Go on with files an editor that closed had left. */
+      takeLeftFiles: (left: readonly LeftFile[]) => ReturnType;
     };
   }
 }
@@ -63,7 +70,7 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
   draggable: true,
 
   addOptions() {
-    return { nodeView: null, upload: null, onUploadError: () => {} };
+    return { nodeView: null, upload: null, onUploadError: () => {}, onLeft: () => {} };
   },
 
   addStorage() {
@@ -104,7 +111,23 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
           for (const file of files) startUpload(view, file, state.selection.from, uploader);
           return true;
         },
+      takeLeftFiles:
+        (left) =>
+        ({ view, state, dispatch }) => {
+          if (!dispatch) return true;
+          for (const { attaching, place } of left) {
+            follow(view, attaching, positionOf(state.doc, place), this.options.onUploadError);
+          }
+          return true;
+        },
     };
+  },
+
+  onDestroy() {
+    const { state } = this.editor;
+    for (const { from, spec } of UPLOADS.getState(state)?.find() ?? []) {
+      this.options.onLeft({ attaching: spec.attaching as AttachingFile, place: placeOf(state.doc, from) });
+    }
   },
 
   addProseMirrorPlugins() {
@@ -120,9 +143,11 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
             const meta = tr.getMeta(UPLOADS) as UploadMeta | undefined;
             switch (meta?.kind) {
               case "add":
-                return mapped.add(tr.doc, [Decoration.widget(meta.at, () => placeholder(meta.name), { id: meta.id })]);
+                return mapped.add(tr.doc, [
+                  Decoration.widget(meta.at, () => placeholder(meta.attaching.file.name), { attaching: meta.attaching }),
+                ]);
               case "remove":
-                return mapped.remove(mapped.find(undefined, undefined, (spec) => spec.id === meta.id));
+                return mapped.remove(mapped.find(undefined, undefined, (spec) => spec.attaching === meta.attaching));
               default:
                 return mapped;
             }
@@ -171,7 +196,7 @@ export function areAttachmentsAnswered(editor: Editor): boolean {
 
 const UPLOADS = new PluginKey<DecorationSet>("attachmentUploads");
 
-type UploadMeta = { kind: "add"; id: object; at: number; name: string } | { kind: "remove"; id: object };
+type UploadMeta = { kind: "add"; attaching: AttachingFile; at: number } | { kind: "remove"; attaching: AttachingFile };
 
 const uploaderOf = ({ upload, onUploadError }: AttachmentOptions): Uploader | null => upload && { upload, onUploadError };
 
@@ -183,23 +208,25 @@ function placeholder(name: string): HTMLElement {
   return el;
 }
 
-/** Where the upload `id`'s placeholder is now, or null when the text around it was deleted. */
-function placeholderAt(state: EditorState, id: object): number | null {
-  const found = UPLOADS.getState(state)?.find(undefined, undefined, (spec) => spec.id === id) ?? [];
+/** Where the placeholder of `attaching` is now, or null when the text around it was deleted. */
+function placeholderAt(state: EditorState, attaching: AttachingFile): number | null {
+  const found = UPLOADS.getState(state)?.find(undefined, undefined, (spec) => spec.attaching === attaching) ?? [];
   return found.length > 0 ? found[0].from : null;
 }
 
 function startUpload(view: EditorView, file: File, at: number, { upload, onUploadError }: Uploader): void {
-  const id = {};
-  const remove: UploadMeta = { kind: "remove", id };
-  view.dispatch(view.state.tr.setMeta(UPLOADS, { kind: "add", id, at, name: file.name } satisfies UploadMeta));
-  upload(file).then(
+  follow(view, upload(file), at, onUploadError);
+}
+
+/** Show `attaching` at `at` until it is an 첨부, then put that there. */
+function follow(view: EditorView, attaching: AttachingFile, at: number, onUploadError: Uploader["onUploadError"]): void {
+  const remove: UploadMeta = { kind: "remove", attaching };
+  view.dispatch(view.state.tr.setMeta(UPLOADS, { kind: "add", attaching, at } satisfies UploadMeta));
+  attaching.id.then(
     (attachmentId) => {
-      const pos = view.isDestroyed ? null : placeholderAt(view.state, id);
-      if (pos === null) {
-        if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(UPLOADS, remove));
-        return;
-      }
+      const pos = placeholderAt(view.state, attaching);
+      if (pos === null) return attaching.end();
+      if (view.isDestroyed) return;
       const tr = view.state.tr.setMeta(UPLOADS, remove);
       const block = view.state.schema.nodes.attachment.create({ attachmentId } satisfies AttachmentAttrs);
       const $pos = tr.doc.resolve(pos);
@@ -212,10 +239,13 @@ function startUpload(view: EditorView, file: File, at: number, { upload, onUploa
       else if (line && pos === $pos.start()) tr.insert($pos.before(), block);
       else tr.insert(pos, block);
       view.dispatch(tr);
+      attaching.end();
     },
     (error: unknown) => {
+      if (view.isDestroyed && placeholderAt(view.state, attaching) !== null) return;
       if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(UPLOADS, remove));
-      onUploadError(file, error);
+      onUploadError(attaching.file, error);
+      attaching.end();
     },
   );
 }
