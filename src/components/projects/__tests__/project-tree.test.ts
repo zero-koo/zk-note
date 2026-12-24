@@ -3,10 +3,12 @@ import { projectTree, type ProjectNode } from "../project-tree";
 
 type Named = { name: string };
 
+const bare = (name: string) => name.replace(/ *\/ */g, "/");
+
 /** One line per row, a step in for each it is under; a 묶음 without a 프로젝트 in brackets. */
 const lines = (nodes: ProjectNode<Named>[], depth = 0): string[] =>
   nodes.flatMap(({ name, path, project, children }) => [
-    `${"  ".repeat(depth)}${project ? name : `[${name}]`}${project && project.name !== path ? " (misplaced)" : ""}`,
+    `${"  ".repeat(depth)}${project ? name : `[${name}]`}${project && bare(project.name) !== bare(path) ? " (misplaced)" : ""}`,
     ...lines(children, depth + 1),
   ]);
 const tree = (...names: string[]) => lines(projectTree(names.map((name) => ({ name }))));
@@ -29,6 +31,20 @@ describe("projectTree", () => {
   it("keeps a name whole that has nothing before, after or between its slashes", () => {
     const odd = ["/a", "a/", "a//b", "a/ /b", "/", "//"];
     expect(tree("a", "a/b", ...odd)).toEqual(["a", "  b", ...odd]);
+  });
+
+  it("takes no notice of blanks around a slash", () => {
+    expect(tree("zk / note", "zk/community", "zk")).toEqual(["zk", "  note", "  community"]);
+  });
+
+  it("keeps two names that differ only in blanks apart, the odd one whole, whichever came first", () => {
+    expect(tree("zk/note", "zk / note")).toEqual(["[zk]", "  note", "  zk / note"]);
+    expect(tree("zk / note", "zk/note", "zk /note")).toEqual(["[zk]", "  zk / note", "  note", "  zk /note"]);
+  });
+
+  it("gives the place to the same one of two whichever came first", () => {
+    expect(tree("zk /note", "zk/ note")).toEqual(["[zk]", "  note", "  zk/ note"]);
+    expect(tree("zk/ note", "zk /note")).toEqual(["[zk]", "  zk/ note", "  note"]);
   });
 
   it("does not take a name that only begins alike for one of the 묶음", () => {

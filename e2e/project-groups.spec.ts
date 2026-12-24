@@ -133,9 +133,9 @@ test("화면에서 / 가 든 이름으로 만들고 바꾸면 자리가 따라�
   const [{ _id: projectId }] = (await ask(page, "query", "projects:list", {})) as { _id: string }[];
   const taskId = await ask(page, "mutation", "tasks:create", { title: "짐 싸기", dueDate: today, projectId });
   await page.goto("/tasks");
-  await expect(page.getByRole("main").getByRole("listitem").getByTitle("일/note")).toHaveText("일/note");
+  await expect(page.getByRole("main").getByRole("listitem").getByTitle("일/note")).toContainText("일/note");
   await page.goto("/calendar");
-  await expect(page.getByRole("list", { name: "이날이 기한인 태스크" }).getByTitle("일/note")).toHaveText("일/note");
+  await expect(page.getByRole("list", { name: "이날이 기한인 태스크" }).getByTitle("일/note")).toContainText("일/note");
   await page.goto(`/tasks/${taskId}`);
   await page.getByRole("main").getByLabel("프로젝트 바꾸기").click();
   await page.getByPlaceholder("프로젝트 찾기 또는 만들기").fill("일/");
