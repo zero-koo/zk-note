@@ -5,9 +5,10 @@
  * reach. An edit started on an old body while the
  * new one is on its way would be a false conflict.
  */
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useReducer, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
+import { areAttachmentsAnswered } from "~/lib/editor/attachment";
 import { EditLock, useConnection } from "~/lib/connection";
 
 /**
@@ -27,15 +28,21 @@ export function useUnlockOnce(editor: Editor | null, isLocked: boolean, isReady:
 
 /**
  * Whether the editor holds all it opens with, or never will for want of the
- * server. A body has only the ids of its 태스크, and their details can bring
- * more; each answer makes it taller. Once true it stays so. Call it after the
+ * server. A body has only the ids of its 태스크 and 첨부, and the details can
+ * bring more; each answer makes it taller. Once true it stays so. Call it after the
  * effects that put the content in.
  */
 export function useIsFilled(editor: Editor | null, isAllShown: () => boolean): boolean {
   const { isOffline } = useConnection();
   const [isFilled, setIsFilled] = useState(false);
+  const [, lookAgain] = useReducer((times: number) => times + 1, 0);
   useEffect(() => {
-    if (!isFilled && editor && (isOffline || isAllShown())) setIsFilled(true);
+    if (!editor || isFilled) return;
+    editor.on("attachmentAnswered", lookAgain);
+    return () => void editor.off("attachmentAnswered", lookAgain);
+  }, [editor, isFilled]);
+  useEffect(() => {
+    if (!isFilled && editor && (isOffline || (isAllShown() && areAttachmentsAnswered(editor)))) setIsFilled(true);
   });
   return isFilled;
 }

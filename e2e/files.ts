@@ -8,13 +8,14 @@ interface FileToPut {
   type: string;
   content?: string;
   bytes?: number;
+  body?: Buffer<ArrayBuffer>;
 }
 
 /** Puts files into the open 노트 as another device would: this browser has never had them. */
 export async function attachElsewhere(page: Page, files: FileToPut[]): Promise<void> {
   const blocks: object[] = [];
-  for (const { name, type, content } of files) {
-    const bytes = content === undefined ? await picture(page) : Buffer.from(content);
+  for (const { name, type, content, body } of files) {
+    const bytes = body ?? (content === undefined ? await picture(page) : Buffer.from(content));
     blocks.push({ type: "attachment", attrs: { attachmentId: await store(page, { name, type, body: bytes }) } });
   }
   await saveElsewhere(page, noteId(page), { type: "doc", content: [...blocks, { type: "paragraph" }] });
@@ -34,28 +35,36 @@ export async function store(
   return (await ask(page, "mutation", "attachments:create", { noteId: into, storageId, ...about })) as string;
 }
 
-/** A PNG 40 wide. */
-const picture = async (page: Page) =>
+export const picture = async (page: Page, { width, height } = { width: 40, height: 30 }, type = "image/png") =>
   Buffer.from(
     await page.evaluate(
-      () => Object.assign(document.createElement("canvas"), { width: 40, height: 30 }).toDataURL("image/png").split(",")[1],
+      ({ width, height, type }) => {
+        const canvas = Object.assign(document.createElement("canvas"), { width, height });
+        const paint = canvas.getContext("2d")!;
+        paint.fillStyle = "#7aa2d6";
+        paint.fillRect(0, 0, width, height);
+        return canvas.toDataURL(type).split(",")[1];
+      },
+      { width, height, type },
     ),
     "base64",
   );
 
-/** Pastes a file at the end of the 노트. Without `content` or `bytes` it is a picture 40 wide. */
-export async function pasteFile(page: Page, file: FileToPut): Promise<void> {
+/** Pastes a file at the end of the 노트. Without `content`, `bytes` or `body` it is a picture 40 wide. */
+export async function pasteFile(page: Page, { body: given, ...file }: FileToPut): Promise<void> {
   await untilWritable(page);
   await body(page).locator("p").last().click();
-  await body(page).evaluate(async (root, { name, type, content, bytes }) => {
+  const put = { ...file, base64: given?.toString("base64") };
+  await body(page).evaluate(async (root, { name, type, content, bytes, base64 }) => {
     const canvas = Object.assign(document.createElement("canvas"), { width: 40, height: 30 });
     canvas.getContext("2d")!.fillRect(0, 0, 20, 30);
     const picture = () => new Promise<Blob>((done) => canvas.toBlob((b) => done(b!)));
-    const blob = content ?? (bytes === undefined ? await picture() : new Uint8Array(bytes));
+    const given = base64 === undefined ? undefined : Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
+    const blob = given ?? content ?? (bytes === undefined ? await picture() : new Uint8Array(bytes));
     const clipboardData = new DataTransfer();
     clipboardData.items.add(new File([blob], name, { type }));
     root.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
-  }, file);
+  }, put);
 }
 
 export const card = (page: Page, name: string | RegExp) => page.getByRole("button", { name });

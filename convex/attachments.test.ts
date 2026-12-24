@@ -111,6 +111,62 @@ describe("attachments", () => {
     await expect(asMe.mutation(api.attachments.create, meta)).rejects.toThrow(/not found or not owned/i);
   });
 
+  describe("the size of an image", () => {
+    const SIZE = { width: 800, height: 600 };
+    const BAD = [
+      { width: 0, height: 600 },
+      { width: -1, height: 600 },
+      { width: 800.5, height: 600 },
+      { width: 65_536, height: 600 },
+      { width: 800, height: Number.NaN },
+      { width: 800, height: Number.POSITIVE_INFINITY },
+    ];
+    async function mine() {
+      const { t, me, asMe, them } = await twoOwners();
+      const sizeOf = async (attachmentId: Id<"attachments">) =>
+        (await asMe.query(api.attachments.get, { attachmentId }))?.imageSize;
+      const note = await seedNote(t, me);
+      return { t, asMe, note, sizeOf, them, ...(await seedAttachment(t, me, note)) };
+    }
+
+    it("is kept from the upload, and dropped where no image is that large", async () => {
+      const { t, asMe, note, sizeOf } = await mine();
+      const about = { noteId: note, fileName: "그림.png", mimeType: "image/png", size: 6 };
+      const store = () => t.run((ctx) => ctx.storage.store(new Blob(["그림"])));
+      const made = async (imageSize?: typeof SIZE) => {
+        const id = await asMe.mutation(api.attachments.create, { ...about, storageId: await store(), imageSize });
+        const sent = { ...about, key: crypto.randomUUID(), storageId: await store(), imageSize };
+        const { attachmentId } = await asMe.mutation(api.attachments.applyCreate, sent);
+        return [await sizeOf(id), await sizeOf(attachmentId)];
+      };
+      expect(await made(SIZE)).toEqual([SIZE, SIZE]);
+      for (const bad of [undefined, ...BAD]) expect(await made(bad)).toEqual([undefined, undefined]);
+    });
+
+    it("is recorded later for an image that has none, by the first to say", async () => {
+      const { asMe, attachment, sizeOf } = await mine();
+      const record = (imageSize: typeof SIZE) =>
+        asMe.mutation(api.attachments.recordImageSize, { attachmentId: attachment, imageSize });
+      for (const bad of BAD) await record(bad);
+      expect(await sizeOf(attachment)).toBeUndefined();
+      await record(SIZE);
+      await record({ width: 1, height: 1 });
+      expect(await sizeOf(attachment)).toEqual(SIZE);
+    });
+
+    it("is not recorded for another 소유자's, a gone one, or without an identity", async () => {
+      const { t, asMe, them, attachment } = await mine();
+      const theirs = (await seedAttachment(t, them, await seedNote(t, them))).attachment;
+      await asMe.mutation(api.attachments.recordImageSize, { attachmentId: theirs, imageSize: SIZE });
+      expect((await t.run((ctx) => ctx.db.get(theirs)))?.imageSize).toBeUndefined();
+      await expect(
+        t.mutation(api.attachments.recordImageSize, { attachmentId: attachment, imageSize: SIZE }),
+      ).rejects.toThrow(/not authenticated/i);
+      await t.run((ctx) => ctx.db.delete(attachment));
+      await asMe.mutation(api.attachments.recordImageSize, { attachmentId: attachment, imageSize: SIZE });
+    });
+  });
+
   describe("applyCreate", () => {
     const FILE = { fileName: "그림.png", mimeType: "image/png", size: 6 };
     async function uploaded() {

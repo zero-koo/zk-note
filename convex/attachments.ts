@@ -9,7 +9,9 @@
 // Upload flow:
 //   1. Client calls generateUploadUrl() to get a short-lived upload URL.
 //   2. Client POSTs the file to that URL (returns a storageId).
-//   3. Client calls applyCreate(), or create(), with the storageId + metadata.
+//   3. Client calls applyCreate(), or create(), with the storageId + metadata,
+//      an image's size among them. One without it is given it by
+//      recordImageSize() when it is first drawn.
 //
 // A 첨부 lives while a body shows it (ADR-0019). Bodies hold only its id
 // (ADR-0014): a 노트's body or a 태스크's detail, any number of them. Each
@@ -23,6 +25,7 @@ import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type DocNode, docAttachmentIds } from "./noteDoc";
 import { applyOnce, type AttachmentMade } from "./appliedEdits";
+import { imageSizeValidator, plausibleSize } from "./imageSize";
 
 /**
  * How long a 첨부 no body shows is kept before it is purged. ⌘Z, a draft
@@ -47,8 +50,8 @@ export const get = ownerQuery({
     if (attachment === null) return null;
     const url = await ctx.storage.getUrl(attachment.storageId);
     if (url === null) return null;
-    const { _id, fileName, mimeType, size } = attachment;
-    return { _id, fileName, mimeType, size, url };
+    const { _id, fileName, mimeType, size, imageSize } = attachment;
+    return { _id, fileName, mimeType, size, url, imageSize };
   },
 });
 
@@ -67,7 +70,11 @@ export const generateUploadUrl = ownerMutation({
 /** Makes an 첨부 of the 소유자 out of an uploaded file. */
 async function createAttachment(
   ctx: OwnerMutationCtx,
-  { storageId, ...about }: Pick<Doc<"attachments">, "noteId" | "storageId" | "fileName" | "mimeType" | "size">,
+  {
+    storageId,
+    imageSize,
+    ...about
+  }: Pick<Doc<"attachments">, "noteId" | "storageId" | "fileName" | "mimeType" | "size" | "imageSize">,
 ): Promise<Id<"attachments">> {
   // The stored file is a reference argument too. Files have no 소유자 field,
   // so the attachment record pointing at one is what establishes who it
@@ -89,7 +96,13 @@ async function createAttachment(
   }
 
   // No body shows it until the one it was put into is saved.
-  return await ctx.db.insert("attachments", { userId: ctx.owner._id, storageId, ...about, orphanedAt: Date.now() });
+  return await ctx.db.insert("attachments", {
+    userId: ctx.owner._id,
+    storageId,
+    ...about,
+    imageSize: plausibleSize(imageSize),
+    orphanedAt: Date.now(),
+  });
 }
 
 /** Save 첨부 metadata after a successful file upload. */
@@ -100,6 +113,7 @@ export const create = ownerMutation({
     fileName: v.string(),
     mimeType: v.string(),
     size: v.number(),
+    imageSize: v.optional(imageSizeValidator),
   },
   handler: async (ctx, args) => {
     const note = await getOwned(ctx, "notes", args.noteId);
@@ -119,12 +133,28 @@ export const applyCreate = ownerMutation({
     fileName: v.string(),
     mimeType: v.string(),
     size: v.number(),
+    imageSize: v.optional(imageSizeValidator),
   },
   handler: async (ctx, { key, noteId, ...file }): Promise<AttachmentMade> =>
     await applyOnce(ctx, key, async (): Promise<AttachmentMade> => {
       const note = noteId && (await findOwned(ctx, "notes", noteId));
       return { status: "made", attachmentId: await createAttachment(ctx, { ...file, noteId: note?._id }) };
     }),
+});
+
+/**
+ * Notes how large an image is that was uploaded without its size, by the
+ * client that just drew it. The first to say so is taken at its word: what an
+ * 첨부 holds never changes, so there is one write for each image ever.
+ */
+export const recordImageSize = ownerMutation({
+  args: { attachmentId: v.id("attachments"), imageSize: imageSizeValidator },
+  handler: async (ctx, { attachmentId, imageSize }) => {
+    const attachment = await findOwned(ctx, "attachments", attachmentId);
+    const size = plausibleSize(imageSize);
+    if (attachment === null || attachment.imageSize !== undefined || size === undefined) return;
+    await ctx.db.patch(attachmentId, { imageSize: size });
+  },
 });
 
 /**
