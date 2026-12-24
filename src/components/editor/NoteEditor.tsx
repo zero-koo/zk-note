@@ -59,6 +59,7 @@ import { useOpeningCursor } from "./use-opening-cursor";
 import { NEW_IDS, useTaskSync } from "./use-task-sync";
 import { TaskFold } from "~/lib/editor/task-fold";
 import { TaskStatus } from "~/lib/editor/task-status";
+import { BlockMenu } from "~/lib/editor/block-menu";
 import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
 import { useNewIds } from "../drafts/new-ids";
 import { Icon } from "../layout/icons";
@@ -237,6 +238,7 @@ function LoadedNoteEditor({
     SlashMenuExtension.configure({ render: slash.render }),
     TaskFold,
     TaskStatus,
+    BlockMenu,
   ]);
   // Which 노트 the body links to and which id-less names it holds, kept as
   // a serialized key so an edit that leaves both alone does not restart the
