@@ -6,7 +6,8 @@ import { describe, it, expect } from "vitest";
 import type { JSONContent } from "@tiptap/core";
 import { toMarkdown } from "../markdown";
 import { noteExtensions } from "../extensions";
-import { linkName, syncLinkNames } from "../wiki-link";
+import { linkName } from "../../../../convex/noteDoc";
+import { syncLinkNames } from "../wiki-link";
 import { openEditor } from "./editor";
 import { IMAGE, TABLE, link, task, tasks } from "./html";
 

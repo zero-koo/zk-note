@@ -4,10 +4,23 @@
  * own MCP route.
  */
 
+import type { Page } from "@playwright/test";
 import { createHmac, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { localStack, setVariables } from "./local-stack";
+
+/** Issues a token in the settings screen, with or without the 노트 permission. */
+export async function issueToken(page: Page, name: string, withNotes: boolean): Promise<string> {
+  await page.goto("/settings");
+  await page.getByLabel("토큰 이름").fill(name);
+  if (withNotes) await page.getByLabel("내 노트를 읽고, 만들고, 고치게 하기").check();
+  await page.getByRole("button", { name: "발급", exact: true }).click();
+  const token = await page.getByRole("status").locator("code").first().innerText();
+  await page.getByRole("button", { name: "다 복사했습니다" }).click();
+  await page.goto("/");
+  return token;
+}
 
 /** Calls an MCP tool as the agent that holds `token`. */
 export async function callTool<T>(token: string, name: string, args: Record<string, unknown>): Promise<T> {

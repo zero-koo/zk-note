@@ -244,6 +244,12 @@
   .note-body li > div > ul[data-type="taskList"] {
     --line-pad: 1px;
   }
+  /* The box around a 태스크 상세 has the color a table's head has, and all but that of code. */
+  .note-body.task-detail-body,
+  .note-body li > div > .task-fold + p ~ * {
+    --color-code-bg: var(--color-hover);
+    --table-head: var(--color-hover);
+  }
   /*
    * What a finger presses on a checkbox's line: 44px from the text leftward for
    * the box, and the next 44px for the fold button. Lines stand that far apart.
@@ -301,6 +307,9 @@
   .note-body.task-detail-body > * + * {
     margin-top: 8px;
   }
+  .note-body.task-detail-body > * + :is(h1, h2, h3) {
+    margin-top: 20px;
+  }
   .note-body h1 {
     font-size: calc(26px * var(--note-scale, 1));
     font-weight: 700;
@@ -317,6 +326,9 @@
     font-size: calc(16px * var(--note-scale, 1));
     font-weight: 600;
     line-height: 1.5;
+  }
+  .note-body :is(h4, h5, h6) {
+    font-weight: 600;
   }
   /* The right panel's outline scrolls a heading to the top; leave it room. */
   .note-body :is(h2, h3) {
@@ -378,6 +390,9 @@
   }
   .note-body li > div > .task-fold + p ~ * {
     margin: 8px var(--detail-x) 0;
+  }
+  .note-body li > div > .task-fold + p ~ :is(h1, h2, h3) {
+    margin-top: 20px;
   }
   .note-body li > div > .task-fold + p + * {
     margin-top: calc(8px + var(--detail-y));
@@ -767,7 +782,7 @@
     text-align: left;
   }
   .note-body th {
-    background: var(--color-sidebar);
+    background: var(--table-head, var(--color-sidebar));
     color: var(--color-muted);
     font-size: calc(12px * var(--note-scale, 1));
     font-weight: 600;
