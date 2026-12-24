@@ -49,7 +49,15 @@ export function startAttaching(userId: string, file: File, attach: (file: File) 
   return { file, id, end };
 }
 
+/** Whether this page has files on their way. */
 export const isAttaching = (): boolean => running.size > 0;
+
+/** Whether any tab has, which logging out takes along with this one. */
+export async function isAnyTabAttaching(userId: string): Promise<boolean> {
+  if (isAttaching()) return true;
+  const { held = [] } = await navigator.locks.query();
+  return held.some(({ name }) => name?.startsWith(prefixOf(userId)));
+}
 
 /** Resolves once the files on their way are in their 노트, or could not be put there. */
 export async function untilAttached(): Promise<void> {
