@@ -12,6 +12,7 @@ import { Icon } from "../layout/icons";
 import { Bar, Loading, Spinner } from "../layout/loading";
 import { BUTTON, ICON_BUTTON } from "../layout/ui";
 import { absoluteTime, relativeTime } from "../tasks/timeline";
+import { BotWords } from "./BotWords";
 import { ChatHeader } from "./ChatPanel";
 import { Composer } from "./Composer";
 import { isUnread, useChatPanel } from "./chat-panel";
@@ -97,11 +98,12 @@ function Message({ message }: { message: ChatMessage }): ReactElement {
       {relativeTime(message._creationTime, Date.now())}
     </time>
   );
-  const text = <p className="text-[14px] leading-[1.7] break-words whitespace-pre-wrap">{message.text}</p>;
   if (message.from === "owner") {
     return (
       <li aria-label="나" className="ml-auto flex max-w-[85%] flex-col items-end gap-[4px]">
-        <div className="max-w-full rounded-lg border bg-sidebar px-[14px] py-[8px]">{text}</div>
+        <div className="max-w-full rounded-lg border bg-sidebar px-[14px] py-[8px]">
+          <p className="text-[14px] leading-[1.7] break-words whitespace-pre-wrap">{message.text}</p>
+        </div>
         {time}
       </li>
     );
@@ -112,7 +114,7 @@ function Message({ message }: { message: ChatMessage }): ReactElement {
         <span className="font-semibold">{message.author}</span>
         {time}
       </div>
-      {text}
+      <BotWords text={message.text} />
     </li>
   );
 }

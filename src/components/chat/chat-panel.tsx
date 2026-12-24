@@ -23,6 +23,7 @@ import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { useQuery } from "~/lib/query-cache";
 import { CHAT_AT_KEY, CHAT_OPEN_KEY } from "~/lib/chat-place";
 import { guardReload } from "~/lib/reload";
+import { preloadBotText } from "./BotWords";
 import { readStored, writeStored } from "../layout/use-stored-open";
 import { useIsMobile } from "../layout/use-mobile";
 
@@ -105,6 +106,10 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
     setAt(chatId);
     writeStored(CHAT_AT_KEY, chatId ?? "");
   }, []);
+
+  useEffect(() => {
+    if (mayChat === true) preloadBotText();
+  }, [mayChat]);
 
   const unread = chats?.find(isUnread);
   const isAtUnread = chats?.some((chat) => chat._id === at && isUnread(chat)) === true;

@@ -101,8 +101,10 @@ test("봇을 부르고, 진행을 보다가, 답을 받는다", async ({ page, u
     await expect(page.getByText("쓰는 중…")).toBeVisible();
     await bot.tool("find_tasks", {});
     await expect(page.getByText("태스크를 찾는 중…")).toBeVisible();
-    await reply("배포했습니다", true);
-    await expect(answer).toContainText("배포했습니다");
+    await reply("**배포했습니다**\n\n| 이름 | 결과 |\n|---|---|\n| 웹 | 성공 |\n\n![x](https://example.com/x.png)", true);
+    await expect(answer.locator("strong")).toHaveText("배포했습니다");
+    await expect(answer.getByRole("cell", { name: "성공" })).toBeVisible();
+    await expect(answer.getByRole("img")).toHaveCount(0);
     await expect(answer).toHaveCount(1);
     await expect(page.getByText("태스크를 찾는 중…")).toBeHidden();
   } finally {
