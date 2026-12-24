@@ -7,9 +7,9 @@
  * contract with it: which commands it calls, which event it trusts, and that
  * the authorization URL goes to the *system* browser — never to this WebView.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { createTauriAdapter, LOOPBACK_EVENT, loopbackRedirect, type LoopbackEvent } from "../tauri";
-import { OAuthCancelledError } from "../types";
+import { OAuthCancelledError, type PendingUpdate } from "../types";
 
 const invoke = vi.fn();
 const openUrl = vi.fn();
@@ -38,7 +38,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ save: (...args: unknown[]) => save
 vi.mock("@tauri-apps/plugin-fs", () => ({ writeFile: (...args: unknown[]) => writeFile(...args) }));
 
 const check = vi.fn();
-vi.mock("@tauri-apps/plugin-updater", () => ({ check: () => check() }));
+vi.mock("@tauri-apps/plugin-updater", () => ({ check: (...args: unknown[]) => check(...args) }));
 
 const PORT = 51004;
 const AUTH_URL = new URL("https://elated-chipmunk-307.convex.site/api/auth/signin/google?code=v");
@@ -211,25 +211,65 @@ describe("createTauriAdapter", () => {
   });
 
   describe("watchForUpdate", () => {
+    let stop = () => {};
+    const watch = (onFound: (update: PendingUpdate) => void) => (stop = createTauriAdapter().watchForUpdate(onFound));
+    const HOUR = 60 * 60 * 1_000;
+
+    beforeEach(() => void check.mockReset().mockResolvedValue(null));
+    afterEach(() => {
+      stop();
+      vi.useRealTimers();
+    });
+
     it("tells of a newer version, and registers no service worker", async () => {
       const register = vi.fn();
       vi.stubGlobal("navigator", { serviceWorker: { register } });
       check.mockResolvedValue({ version: "9.9.9" });
       const onFound = vi.fn();
-      createTauriAdapter().watchForUpdate(onFound);
+      watch(onFound);
       await vi.waitFor(() => expect(onFound).toHaveBeenCalledWith(expect.objectContaining({ version: "9.9.9" })));
       expect(register).not.toHaveBeenCalled();
       vi.unstubAllGlobals();
     });
 
-    it("carries on when the update channel is out of reach", async () => {
+    it("finds a version that comes out while the app runs, and one after a look that failed", async () => {
+      vi.useFakeTimers();
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      check.mockRejectedValue(new Error("offline"));
+      check.mockRejectedValueOnce(new Error("offline"));
       const onFound = vi.fn();
-      createTauriAdapter().watchForUpdate(onFound);
-      await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+      watch(onFound);
+      await vi.advanceTimersByTimeAsync(HOUR / 2);
+      expect(warn).toHaveBeenCalled();
       expect(onFound).not.toHaveBeenCalled();
+      check.mockResolvedValue({ version: "9.9.9" });
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(onFound).toHaveBeenCalledWith(expect.objectContaining({ version: "9.9.9" }));
       warn.mockRestore();
+    });
+
+    it("looks as the 사용자 comes back, but not each time they switch windows", async () => {
+      vi.useFakeTimers();
+      watch(() => {});
+      await vi.advanceTimersByTimeAsync(1_000);
+      window.dispatchEvent(new Event("focus"));
+      expect(check).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(HOUR / 3);
+      window.dispatchEvent(new Event("focus"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(check).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(HOUR / 3);
+      const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(check).toHaveBeenCalledTimes(2);
+      visibility.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(check).toHaveBeenCalledTimes(3);
+      visibility.mockRestore();
+      stop();
+      await vi.advanceTimersByTimeAsync(3 * HOUR);
+      window.dispatchEvent(new Event("focus"));
+      expect(check).toHaveBeenCalledTimes(3);
     });
   });
 });

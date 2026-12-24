@@ -11,6 +11,7 @@ import { BootLoading, LoadingStatus } from "~/components/layout/loading";
 import { DraftsProvider } from "~/components/drafts/DraftsProvider";
 import { ReloadGuard } from "~/components/drafts/ReloadGuard";
 import { UpdatePrompt } from "~/components/UpdatePrompt";
+import { UpdatesProvider } from "~/components/updates";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
 import "../styles/fonts.css";
@@ -57,24 +58,26 @@ function RootLayout() {
           usePlatform) but outside Convex — the update channel shares no data
           or auth with the backend (ADR-0006). */}
       <PlatformProvider fallback={<BootLoading />}>
-        <ConvexClientProvider>
-          {/* AuthGate innermost of the three: it needs the Convex auth context
-              to know whether anyone is signed in, and SignInScreen needs the
-              platform adapter to hand the OAuth flow off. Every route lives
-              behind it, so no page can open a subscription while signed out
-              (ADR-0002). The gates stay three separate things on purpose —
-              ADR-0008. */}
-          <AuthGate>
-            <DraftsProvider>
-              <FollowNames />
-              <ReloadGuard />
-              <AppShell>
-                <Outlet />
-              </AppShell>
-            </DraftsProvider>
-          </AuthGate>
-        </ConvexClientProvider>
-        <UpdatePrompt />
+        <UpdatesProvider>
+          <ConvexClientProvider>
+            {/* AuthGate innermost of the three: it needs the Convex auth context
+                to know whether anyone is signed in, and SignInScreen needs the
+                platform adapter to hand the OAuth flow off. Every route lives
+                behind it, so no page can open a subscription while signed out
+                (ADR-0002). The gates stay three separate things on purpose —
+                ADR-0008. */}
+            <AuthGate>
+              <DraftsProvider>
+                <FollowNames />
+                <ReloadGuard />
+                <AppShell>
+                  <Outlet />
+                </AppShell>
+              </DraftsProvider>
+            </AuthGate>
+          </ConvexClientProvider>
+          <UpdatePrompt />
+        </UpdatesProvider>
       </PlatformProvider>
     </RootDocument>
   );
