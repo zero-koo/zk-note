@@ -1,10 +1,9 @@
-/** What a screen reader is told, from Chromium's accessibility tree, and moving in the sidebar by keyboard alone (zk-note#54). */
+/** What a screen reader is told, from Chromium's accessibility tree (zk-note#54). */
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { ask } from "./notes";
 import { signIn } from "./sign-in";
-import { toNotes } from "./tabs";
 
 type Said = { role: string; name: string };
 
@@ -18,22 +17,6 @@ async function said(page: Page, selector: string): Promise<Said[]> {
   return nodes
     .filter(({ ignored, name }) => !ignored && name?.value)
     .map(({ role, name }) => ({ role: String(role?.value), name: String(name?.value) }));
-}
-
-const list = (page: Page) => page.getByRole("list", { name: "노트와 폴더" });
-const folder = (page: Page, name: string) => list(page).getByRole("button", { name, exact: true });
-const picker = (page: Page) => page.getByRole("combobox", { name: "이동할 위치" });
-const makeFolder = (page: Page, name: string, parentId?: string) =>
-  ask(page, "mutation", "folders:create", { name, parentId }) as Promise<string>;
-
-/** Presses Tab until the focus is on the button called `name`. */
-async function tabTo(page: Page, name: string): Promise<void> {
-  const button = page.getByRole("button", { name, exact: true });
-  for (let i = 0; i < 6; i++) {
-    await page.keyboard.press("Tab");
-    if ((await button.count()) > 0 && (await button.evaluate((el) => el === document.activeElement))) return;
-  }
-  throw new Error(`Tab does not reach ${name}`);
 }
 
 test.beforeEach(({ network: _, page, user }) => signIn(page, user));
@@ -73,76 +56,4 @@ test("캘린더는 고른 날의 버튼이 포커스를 받고 화살표로 옮�
       .join(""),
   ).toBe("일월화수목금토");
   expect(grid).toContainEqual({ role: "gridcell", name: "1월 15일 금요일" });
-});
-
-test("휴대폰의 노트 탭에서 옮기기를 취소하거나 옮기면 그 줄에 포커스가 간다", async ({ page }) => {
-  await makeFolder(page, "work");
-  await ask(page, "mutation", "notes:create", { title: "plan" });
-  await page.setViewportSize({ width: 390, height: 800 });
-  await toNotes(page);
-  const move = async () => {
-    await list(page).getByRole("button", { name: "plan 메뉴" }).press("Enter");
-    await page.getByRole("menuitem", { name: "이동", exact: true }).press("Enter");
-    await expect(picker(page)).toBeFocused();
-  };
-
-  await move();
-  await page.keyboard.press("Escape");
-  await expect(picker(page)).toHaveCount(0);
-  await expect(list(page).getByRole("link", { name: "plan" })).toBeFocused();
-
-  await move();
-  await page.keyboard.press("w");
-  await page.keyboard.press("Enter");
-  await expect(folder(page, "work").locator("xpath=ancestor::li[1]").getByRole("link", { name: "plan" })).toBeFocused();
-});
-
-test("노트와 폴더를 키보드만으로 옮기고, 포커스는 옮긴 것을 따라간다", async ({ page }) => {
-  const work = await makeFolder(page, "work");
-  await makeFolder(page, "inner", work);
-  await makeFolder(page, "mine");
-  await ask(page, "mutation", "notes:create", { title: "plan" });
-  const note = list(page).getByRole("link", { name: "plan" });
-  await expect(note).toBeVisible();
-  await folder(page, "work").press("Enter");
-  await expect(folder(page, "work, 노트 0개")).toHaveAttribute("aria-expanded", "false");
-
-  await note.focus();
-  await tabTo(page, "plan 메뉴");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "이름 변경" })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  await expect(picker(page)).toBeFocused();
-  // Typing on a closed select changes it at every letter. What it passes on the way is not where to move.
-  await page.keyboard.press("m");
-  await expect(picker(page).locator("option:checked")).toHaveText(/mine/);
-  await expect(page.getByRole("button", { name: "옮기기", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(picker(page)).toHaveCount(0);
-  await expect(note).toBeFocused();
-
-  await tabTo(page, "plan 메뉴");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "이름 변경" })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  await expect(picker(page)).toBeFocused();
-  await page.keyboard.type("in");
-  await page.keyboard.press("Enter");
-  await expect(note).toBeFocused();
-  await expect(folder(page, "inner").locator("xpath=ancestor::li[1]").getByRole("link", { name: "plan" })).toBeVisible();
-
-  await folder(page, "mine").focus();
-  await tabTo(page, "mine 이동");
-  await page.keyboard.press("Enter");
-  await expect(picker(page)).toBeFocused();
-  await page.keyboard.press("w");
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "옮기기", exact: true })).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(folder(page, "mine")).toBeFocused();
-  await expect(
-    folder(page, "work").locator("xpath=ancestor::li[1]").getByRole("button", { name: "mine", exact: true }),
-  ).toBeVisible();
 });

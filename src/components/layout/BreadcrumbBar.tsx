@@ -12,6 +12,7 @@ import { ProjectIcon } from "~/components/projects/ProjectIcon";
 import { dayTitle } from "~/components/sidebar/day-label";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useNewIds } from "../drafts/new-ids";
+import { useOpenTag } from "../tags/use-tags";
 import { useQuery } from "~/lib/query-cache";
 import { ChatButton } from "~/components/chat/ChatPanel";
 import { AccountMenu } from "./AccountMenu";
@@ -19,7 +20,7 @@ import { Icon } from "./icons";
 import { showsNote, type Screen } from "./screen";
 import { FOCUS_RING, ICON_BUTTON } from "./ui";
 
-/** `to` is the 태스크 or 프로젝트 list or the 휴지통 the screen belongs to. The 폴더 of a 노트 is only named. */
+/** `to` is the 태스크 or 프로젝트 list or the 휴지통 the screen belongs to. */
 type Parent = { name: string; to?: "/tasks" | "/projects" | "/notes/trash" };
 /** `icon` is the dot of a 프로젝트. `current` is "" only until it is known. */
 type Crumbs = { parent?: Parent; icon?: ReactElement; current: string };
@@ -166,6 +167,7 @@ function useCrumbs(screen: Screen): Crumbs {
   // The 태스크 page asks the same, so this shares its subscription.
   const task = useQuery(api.tasks.get, screen.kind === "task" ? { taskId: screen.taskId } : "skip");
   const projects = useQuery(api.projects.list, screen.kind === "project" ? {} : "skip");
+  const tag = useOpenTag();
 
   switch (screen.kind) {
     case "note": {
@@ -184,8 +186,7 @@ function useCrumbs(screen: Screen): Crumbs {
         // Deleted for good, or older than the lists go.
         return { current: isKnown ? "노트" : "" };
       }
-      const folder = tree?.folders.find((f) => f._id === note.folderId);
-      return { parent: { name: folder?.name ?? "노트" }, current: note.title || NEW_NOTE_TITLE };
+      return { parent: { name: "노트" }, current: note.title || NEW_NOTE_TITLE };
     }
     case "daily":
       return { parent: { name: "데일리 노트" }, current: "오늘" };
@@ -193,6 +194,8 @@ function useCrumbs(screen: Screen): Crumbs {
       return { current: "노트" };
     case "noteTrash":
       return { parent: { name: "노트" }, current: "휴지통" };
+    case "tag":
+      return { parent: { name: "노트" }, current: `#${tag ?? ""}` };
     case "tasks":
       return { parent: { name: "태스크" }, current: "전체 목록" };
     case "trash":

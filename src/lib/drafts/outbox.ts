@@ -81,6 +81,7 @@ import {
 import { mimeTypeOf, UnreachedError } from "../upload-file";
 import { claimLists, LEGACY } from "./lists";
 import { nameOf, newLocalId, type MadeTable, type Names } from "./names";
+import { unsentTags, type UnsentTags } from "./unsent-tags";
 import { digest, MADE_PREFIX, parseEdit, parseLegacyDraft, parseMade, storedEdit, storedMade } from "./stored";
 import type { Unsent } from "./overlay";
 import type { DraftStorage } from "./storage";
@@ -160,6 +161,7 @@ export interface Outbox {
   makeAttachment(noteId: Id<"notes">, file: File, imageSize?: ImageSize): Promise<Id<"attachments">>;
   /** The file of an 첨부 made here, by its local id, until the server has it. */
   file(attachmentId: string): Promise<Blob | undefined>;
+  /** No screen moves a 노트 any more (ADR-0036). It stays with the moves devices still hold, which it lets the tests make. */
   moveNote(noteId: Id<"notes">, title: string, from: Place, to: Place): void;
   /** To the 휴지통, or (`to` is false) back from it. */
   trashNote(note: TrashedNote, to: boolean): void;
@@ -179,6 +181,8 @@ export interface Outbox {
   isBodyOnItsWay(noteId: Id<"notes">): boolean;
   /** The newest detail not yet answered for, by 태스크. The same map until one changes. */
   details(): ReadonlyMap<string, DetailEdit>;
+  /** The 태그 of the bodies not yet answered for, by 노트. The same map until one changes. */
+  tags(): ReadonlyMap<string, UnsentTags>;
   /** Oldest first. The same array until one comes or goes. */
   issues(): readonly Issue[];
   /** Give the 노트 or 태스크 the 사용자's value after all. */
@@ -245,6 +249,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastSeq = 0;
   let details: ReadonlyMap<string, DetailEdit> = new Map();
+  let tags: ReadonlyMap<string, UnsentTags> = new Map();
   let issues: readonly Issue[] = [];
   let names: Names = new Map();
   let landed: ReadonlyMap<string, MadeTable> = new Map();
@@ -267,18 +272,23 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     const moves = new Map<string, MoveEdit>();
     const trashes = new Map<string, TrashEdit>();
     const written = new Set<string>();
+    const bodies: BodyEdit[] = [];
     for (const { key, edit, trouble } of entries) {
       if (trouble) nextIssues.push({ key, trouble, edit });
       if (isAnswered(trouble)) continue;
       if (edit.kind === "title") titles.set(edit.noteId, edit.to);
       if (edit.kind === "detail") nextDetails.set(edit.taskId, edit);
       if (edit.kind === "task") taskChanges.push(edit);
-      if (edit.kind === "body") written.add(edit.noteId);
+      if (edit.kind === "body") {
+        written.add(edit.noteId);
+        bodies.push(edit);
+      }
       if (edit.kind === "move") moves.set(edit.noteId, edit);
       if (isMaking(edit)) made.set(subjectOf(edit), edit);
       if (edit.kind === "noteTrash" || edit.kind === "taskTrash") trashes.set(subjectOf(edit), edit);
     }
     if (!isSameMap(nextDetails, details)) details = nextDetails;
+    tags = unsentTags(bodies, { titles, trashes }, tags);
     const arriving = landedTasks.filter(({ task }) => written.has(task.linkedNoteId ?? ""));
     const next: Unsent = {
       names,
@@ -915,6 +925,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     isBodyOnItsWay: (noteId) =>
       entries.some(({ edit, trouble }) => edit.kind === "body" && edit.noteId === idOf(noteId) && trouble === null),
     details: () => details,
+    tags: () => tags,
     issues: () => issues,
     insist(key) {
       const entry = entries.find((other) => other.key === key);

@@ -28,6 +28,7 @@ describe("an unsent title of a 노트", () => {
     expect(show("search:palette", { tasks: [], notes })).toEqual({ tasks: [], notes: shown });
     expect(show("notes:searchTitles", notes)).toEqual(shown);
     expect(show("notes:trashed", notes)).toEqual(shown);
+    expect(show("tags:list", { notes, cut: false })).toEqual({ notes: shown, cut: false });
     expect(show("notes:linkTargets", [{ noteId: "n1", title: "옛 제목" }])).toEqual([{ noteId: "n1", title: "새 제목" }]);
     expect(show("notes:backlinks", { links: [{ noteId: "n1", title: "옛 제목" }] })).toEqual({
       links: [{ noteId: "n1", title: "새 제목" }],

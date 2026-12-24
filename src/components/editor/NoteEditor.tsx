@@ -54,6 +54,8 @@ import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
 import { SelectionMenu } from "./SelectionMenu";
 import { UnknownNote, firstUnknown } from "./UnknownBody";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
+import { NoteTags } from "~/lib/editor/note-tags";
+import { TagPicker, createTagPicker } from "../tags/TagPicker";
 import { attachFailure, useAttach } from "./use-attach";
 import { useOpeningCursor } from "./use-opening-cursor";
 import { NEW_IDS, useTaskSync } from "./use-task-sync";
@@ -223,6 +225,7 @@ function LoadedNoteEditor({
 
   const [picker] = useState(createLinkPicker);
   const [slash] = useState(createSlashMenu);
+  const [tags] = useState(createTagPicker);
   const [extensions] = useState(() => [
     ...noteExtensions({
       links: { nodeView: ReactNodeViewRenderer(WikiLinkView), picker: picker.render },
@@ -236,6 +239,7 @@ function LoadedNoteEditor({
       },
     }),
     SlashMenuExtension.configure({ render: slash.render }),
+    NoteTags.configure({ picker: tags.picker }),
     TaskFold,
     TaskStatus,
     BlockMenu,
@@ -259,7 +263,7 @@ function LoadedNoteEditor({
       attributes: { class: "note-body", "aria-label": "노트 본문" },
       // Asked before the menus' own key handlers, so an open menu is left its arrows here.
       handleKeyDown: (view, event) => {
-        const menuOpen = picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length);
+        const menuOpen = picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length) || tags.isOpen();
         const title = titleRef.current;
         if (!title || menuOpen || !isPlainKey(event, "ArrowUp") || !isOnFirstLine(view)) return false;
         title.focus();
@@ -489,6 +493,7 @@ function LoadedNoteEditor({
         </NoteLinksContext.Provider>
         <LinkPicker bridge={picker} />
         <SlashMenu bridge={slash} />
+        <TagPicker bridge={tags} noteId={note._id} />
         <CheckboxStatusMenu editor={editor} />
         <SelectionMenu editor={editor} />
       </article>

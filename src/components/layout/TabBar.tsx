@@ -12,7 +12,7 @@ import { FOCUS_RING } from "./ui";
 
 const TABS = [
   { to: "/daily", icon: "home", label: "오늘" },
-  { to: "/notes", icon: "folder", label: "노트" },
+  { to: "/notes", icon: "file", label: "노트" },
   { to: "/tasks", icon: "checks", label: "태스크" },
   { to: "/calendar", icon: "calendar", label: "캘린더" },
   { to: "/projects", icon: "layers", label: "프로젝트" },
@@ -26,6 +26,7 @@ const TAB_OF: Partial<Record<Screen["kind"], TabPath>> = {
   note: "/notes",
   notes: "/notes",
   noteTrash: "/notes",
+  tag: "/notes",
   tasks: "/tasks",
   trash: "/tasks",
   task: "/tasks",

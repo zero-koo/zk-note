@@ -67,18 +67,12 @@ test("휴대폰에는 사이드바와 메뉴 버튼이 없고, 하단 메뉴로 
   await expect(loginButton(page)).toBeVisible();
 });
 
-test("노트 탭에서 폴더와 노트를 만들고 이름을 바꾸고 옮기고 지우며, 지난 데일리 노트를 연다", async ({ page, user }) => {
+test("노트 탭에서 노트를 만들고 이름을 바꾸고 지우며, 지난 데일리 노트를 연다", async ({ page, user }) => {
   await signIn(page, user);
   await ask(page, "mutation", "dailyNotes:open", { date: "2026-01-05" });
   await page.setViewportSize(PHONE);
   await toNotes(page);
   const main = page.getByRole("main");
-
-  await page.getByRole("button", { name: "새 폴더", exact: true }).tap();
-  await expect(page.getByLabel("새 이름")).toBeFocused();
-  await page.keyboard.type("업무");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "업무 메뉴" })).toBeVisible();
 
   await openNewNote(page);
   await expect(page.getByLabel("노트 제목")).toBeFocused();
@@ -88,14 +82,6 @@ test("노트 탭에서 폴더와 노트를 만들고 이름을 바꾸고 옮기�
   await expect(page.getByLabel("새 이름")).toBeFocused();
   await page.keyboard.type("장보기");
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "장보기 메뉴" }).tap();
-  await page.getByRole("menuitem", { name: "이동" }).tap();
-  await page.getByLabel("이동할 위치").selectOption({ label: "  업무" });
-  // Folding the 폴더 it is in hides it.
-  await expect(page.getByLabel("이동할 위치")).toHaveCount(0);
-  await page.getByRole("button", { name: "업무", exact: true, expanded: true }).tap();
-  await expect(main.getByRole("link", { name: "장보기" })).toHaveCount(0);
-  await page.getByRole("button", { name: /^업무, 노트/, expanded: false }).tap();
   await page.getByRole("button", { name: "장보기 메뉴" }).tap();
   await page.getByRole("menuitem", { name: /휴지통으로 옮기기/ }).tap();
   await expect(main.getByRole("link", { name: "장보기" })).toHaveCount(0);

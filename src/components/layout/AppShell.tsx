@@ -20,6 +20,7 @@ import { AccountRow } from "~/components/sidebar/AccountRow";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
 import { PrimaryNav } from "~/components/sidebar/PrimaryNav";
 import { Sidebar } from "~/components/sidebar/Sidebar";
+import { SidebarTags } from "~/components/tags/SidebarTags";
 import { BreadcrumbBar, MobileBreadcrumbBar } from "./BreadcrumbBar";
 import { Icon } from "./icons";
 import logo from "./logo.svg?inline";
@@ -151,6 +152,7 @@ function SidebarContents({ onCollapse }: { onCollapse: () => void }): ReactEleme
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pointer-coarse:block">
         <PrimaryNav />
         <DailyNotes />
+        <SidebarTags />
         <div className="min-h-[180px] flex-1">
           <Sidebar />
         </div>

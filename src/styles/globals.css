@@ -804,6 +804,12 @@
       padding: 6px 8px;
     }
   }
+  /* Its text is written in like any other, so it is no blue thing to press. The shadow widens it without moving the text. */
+  .note-body .tag {
+    border-radius: var(--radius-xs);
+    background: var(--color-selected);
+    box-shadow: 0 0 0 2px var(--color-selected);
+  }
   .note-body .wiki-link {
     color: var(--color-accent-fg);
     text-underline-offset: 3px;

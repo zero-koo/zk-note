@@ -1,6 +1,6 @@
 /**
  * Class strings shared by the shell's rows and buttons, so hover · selected ·
- * focus look the same everywhere (DESIGN.md 「Components › 사이드바 · 폴더 트리」).
+ * focus look the same everywhere (DESIGN.md 「Components › 사이드바」).
  */
 
 export const FOCUS_RING =

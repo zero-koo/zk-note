@@ -1,7 +1,7 @@
 /**
  * The 데일리 노트 section of the sidebar (issues #8, #43): the most recent
  * days with how many of their 태스크 are done, and the rest one click away.
- * 데일리 노트 stay out of the 폴더 tree (convex/tree.ts), so this list is
+ * 데일리 노트 stay out of the list of 노트 (convex/tree.ts), so this list is
  * where a past day is found again.
  */
 import { useState, type ReactElement } from "react";

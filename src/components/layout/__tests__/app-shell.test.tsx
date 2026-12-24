@@ -60,6 +60,7 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useNavigate: () => navigate,
+  useSearch: () => ({}),
   useParams: () => {
     const [, first, second] = pathname.split("/");
     return first === "notes" ? { noteId: second } : {};
@@ -73,6 +74,7 @@ const DATA: Record<string, unknown> = {
     folders: [{ _id: "f-proj", name: "프로젝트", sortOrder: 1 }],
     notes: [{ _id: "n-plan", title: "계획", folderId: "f-proj" }],
   },
+  "tags:list": { notes: [], cut: false },
   "dailyNotes:list": [
     { _id: "n-1214", date: "2026-12-14" },
     { _id: "n-2025", date: "2025-12-14" },
@@ -136,11 +138,11 @@ describe("AppShell", () => {
 
     const side = sidebar();
     expect(side).not.toBeNull();
-    for (const name of ["주요 화면", "데일리 노트", "폴더 트리"]) {
+    for (const name of ["주요 화면", "데일리 노트", "태그", "노트"]) {
       expect(within(side!).getByRole("navigation", { name })).toBeTruthy();
     }
     expect(within(side!).getByText("zero-koo")).toBeTruthy();
-    expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe("프로젝트/계획");
+    expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe("노트/계획");
     expect(screen.getByText("에디터")).toBeTruthy();
     expect(panel()).not.toBeNull();
   });

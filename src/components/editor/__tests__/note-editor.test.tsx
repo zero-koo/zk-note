@@ -74,6 +74,10 @@ beforeAll(async () => void (await getPlatform()));
 /** jsdom loads no images. */
 const MEASURED = { width: 800, height: 600 };
 vi.mock("~/lib/image-size", () => ({ measureImage: async () => MEASURED, sizeOf: () => undefined }));
+
+/** Convex hands back the same result until it changes. */
+const NO_TAGS = { notes: [], cut: false };
+
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
@@ -344,6 +348,8 @@ function serve(served: Served | undefined, backend: Backend = {}) {
         const found = backend.attachments?.[attachmentId];
         return found ? { _id: attachmentId, ...found } : null;
       }
+      case "tags:list":
+        return NO_TAGS;
       case "search:palette":
         return { notes: [], tasks: backend.pickable ?? [] };
       case "tasks:list":

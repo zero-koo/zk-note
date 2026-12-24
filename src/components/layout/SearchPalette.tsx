@@ -1,6 +1,8 @@
 /**
- * The ⌘K palette (issue #48): 노트 by title or body and 태스크 by title, in one
- * list grouped 노트 / 태스크. Opened empty it offers the recent 노트. A 태스크
+ * The ⌘K palette (issue #48): 노트 by title or body, 태스크 by title and 태그 by
+ * name, in one list grouped 노트 / 태스크 / 태그. A `#` at the start asks for a
+ * 태그, so those come first then. They are on this
+ * device and need no server. Opened empty it offers the recent 노트. A 태스크
  * opens the 노트 its checkbox is in at its line (`useRevealTask`), or its own
  * page when no 노트 has it: the 태스크 목록 may fold it under its 상위.
  */
@@ -10,6 +12,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import type { PaletteNote, PaletteTask } from "../../../convex/search";
 import { matchRuns, searchTerms } from "../../../convex/searchTerms";
+import { withAbove } from "../../../convex/tagText";
 import {
   Command,
   CommandDialog,
@@ -21,6 +24,9 @@ import {
 } from "~/components/ui/command";
 import { useConnection } from "~/lib/connection";
 import { useSearchQuery } from "~/lib/query-cache";
+import { isDate } from "../calendar/month";
+import { tagSuggestions } from "../tags/tag-rows";
+import { useTaggedNotes } from "../tags/use-tags";
 import { Icon } from "./icons";
 import { Spinner, WHEN_CONNECTED } from "./loading";
 import { revealHash } from "./use-reveal-task";
@@ -45,6 +51,7 @@ type Results = { query: string; notes: PaletteNote[]; tasks: PaletteTask[] };
 
 const noteKey = (n: PaletteNote) => `note:${n._id}`;
 const taskKey = (t: PaletteTask) => `task:${t._id}`;
+const tagKey = (tag: string) => `tag:${tag}`;
 
 function Palette({ onDone }: { onDone: () => void }): ReactElement {
   const { keyOf } = useNewIds();
@@ -59,13 +66,19 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
   const { isOffline } = useConnection();
   // What is typed is searched on the server: the last answer would pass for one to it.
   const cannotSearch = isOffline && live === undefined && query.trim() !== "";
+  const { notes: tagged = [] } = useTaggedNotes();
+  const asksForTag = query.startsWith("#");
+  const wanted = query.trim().replace(/^#/, "").normalize("NFC");
+  const tags = asksForTag || wanted !== "" ? tagsNamed(wanted, tagged) : [];
+  const firstTag = tags[0];
 
   useEffect(() => {
-    if (live === undefined) return;
-    setResults({ query, ...live });
-    const first = live.notes[0] ? noteKey(live.notes[0]) : live.tasks[0] && taskKey(live.tasks[0]);
-    setSelected(first ?? "");
-  }, [live, query]);
+    if (live !== undefined) setResults({ query, ...live });
+    else if (!cannotSearch && !(asksForTag && firstTag)) return;
+    const first = live?.notes[0] ? noteKey(live.notes[0]) : live?.tasks[0] && taskKey(live.tasks[0]);
+    const tag = firstTag && tagKey(firstTag);
+    setSelected((asksForTag ? (tag ?? first) : (first ?? tag)) ?? "");
+  }, [live, query, cannotSearch, asksForTag, firstTag]);
 
   const found = cannotSearch ? undefined : results;
   const shownFor = found?.query ?? query;
@@ -82,16 +95,33 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
       ? navigate({ to: "/notes/$noteId", params: { noteId: task.noteId }, hash: revealHash(task._id) })
       : navigate({ to: "/tasks/$taskId", params: { taskId: task._id } }));
   };
+  const openTag = (tag: string) => {
+    onDone();
+    void navigate({ to: "/tags", search: { tag } });
+  };
+  const tagGroup = tags.length > 0 && (
+    <CommandGroup heading="태그">
+      {tags.map((tag) => (
+        <CommandItem key={tag} value={tagKey(tag)} onSelect={() => openTag(tag)}>
+          <Icon name="tag" className="shrink-0 text-muted" />
+          <span className="min-w-0 flex-1 truncate">
+            <Marked text={`#${tag}`} terms={searchTerms(wanted)} />
+          </span>
+        </CommandItem>
+      ))}
+    </CommandGroup>
+  );
 
   return (
     <Command label="검색어" shouldFilter={false} loop value={selected} onValueChange={setSelected}>
       <CommandInput
-        placeholder="노트·태스크 검색"
+        placeholder="노트·태스크·태그 검색"
         value={query}
         onValueChange={setQuery}
         trailing={<kbd className="rounded-sm border border-border-strong px-[6px] text-[11px] text-subtle">Esc</kbd>}
       />
       <CommandList>
+        {asksForTag && tagGroup}
         {found === undefined ? (
           <div className="flex h-[69px] items-center justify-center text-[13px] text-subtle">
             {cannotSearch ? "검색은 연결되면 됩니다" : isOffline ? WHEN_CONNECTED : <Spinner />}
@@ -115,7 +145,7 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
                   )}
                 </span>
                 {/* A 데일리 노트's is its date, as it is searched for. */}
-                {note.place && <Place>{note.place}</Place>}
+                {isDate(note.place) && <Place>{note.place}</Place>}
               </CommandItem>
             ))}
           </CommandGroup>
@@ -133,9 +163,16 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
             ))}
           </CommandGroup>
         )}
+        {!asksForTag && tagGroup}
       </CommandList>
     </Command>
   );
+}
+
+/** The 태그 `name` finds, itself among them. */
+function tagsNamed(name: string, notes: readonly { tags: readonly string[] }[]): string[] {
+  const all = notes.flatMap(({ tags }) => tags);
+  return [...(withAbove(all).has(name) ? [name] : []), ...tagSuggestions(all, name)];
 }
 
 function Marked({ text, terms }: { text: string; terms: string[] }): ReactElement {
