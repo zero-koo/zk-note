@@ -125,7 +125,9 @@ const CELL_EDITS: Record<BlockKind, (commands: Commands, state: EditorState) => 
   heading3: (commands) => commands.toggleHeading({ level: 3 }),
   bulletList: (commands) => commands.toggleBulletList(),
   orderedList: (commands) => commands.toggleOrderedList(),
-  task: (commands) => commands.toggleTaskList(),
+  // A 태스크 under another would come out from under it.
+  task: (commands, { selection: { $from } }) =>
+    !(isTaskTitle($from) && $from.node(-1).attrs.taskId !== null) && commands.toggleTaskList(),
   plainCheckbox: (commands, { selection: { $from } }) => {
     if (isTaskTitle($from)) return false;
     if (isPlainCheckbox($from.node(-1))) return commands.liftListItem("listItem");

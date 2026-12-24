@@ -490,22 +490,28 @@ describe("a shortcut in a table's cell", () => {
     );
   }
   const openCell = (content: string) => open(`<table><tr><td>${content}</td></tr></table>`);
-  const titles = ({ state: { doc } }: Editor): string[] => {
+  /** The titles of the 태스크, each after those of what it is under. */
+  const titles = (editor: Editor): string[] => {
     const found: string[] = [];
-    doc.descendants(({ type, attrs, firstChild }) => {
-      if (type.name === "taskItem" && attrs.taskId !== null) found.push(`${attrs.taskId} ${firstChild!.textContent}`);
-    });
+    const look = (node: ProseMirrorNode, path: string) =>
+      node.forEach((child) => {
+        const isTask = child.type.name === "taskItem" && child.attrs.taskId !== null;
+        const here = isTask ? `${path}/${child.attrs.taskId} ${child.firstChild!.textContent}` : path;
+        if (isTask) found.push(here);
+        look(child, here);
+      });
+    look(editor.state.doc, "");
     return found;
   };
 
   const CELL = p("앞") + tasks(task("장보기", { id: "t1" }, p("상세"), tasks(task("두부", { id: "t2" }))));
   it.each(BLOCK_KINDS.flatMap((kind) => ["장보기", "상세", "두부"].map((line) => [kind, line] as const)))(
-    "%s pressed at %s keeps the 태스크 and their titles",
+    "%s pressed at %s keeps the 태스크, their titles and their places",
     (kind, line) => {
       const editor = openCell(CELL);
       editor.commands.setTextSelection(endOf(editor, line));
       press(editor, kind);
-      expect(titles(editor)).toEqual(["t1 장보기", "t2 두부"]);
+      expect(titles(editor)).toEqual(["/t1 장보기", "/t1 장보기/t2 두부"]);
     },
   );
 
@@ -513,7 +519,7 @@ describe("a shortcut in a table's cell", () => {
     const editor = openCell(p("앞") + tasks(task("장보기", { id: "t1" })));
     editor.commands.setTextSelection({ from: endOf(editor, "앞") - 1, to: endOf(editor, "장보기") });
     press(editor, kind);
-    expect(titles(editor)).toEqual(["t1 장보기"]);
+    expect(titles(editor)).toEqual(["/t1 장보기"]);
   });
 
   it.each<[BlockKind, string]>([
