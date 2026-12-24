@@ -6,7 +6,7 @@ import type { Doc } from "../../../convex/_generated/dataModel";
 import { EditLock } from "~/lib/connection";
 import { useQueryResult } from "~/lib/query-cache";
 import { Icon } from "../layout/icons";
-import { LoadingText } from "../layout/LoadingText";
+import { Loading, RowsShape } from "../layout/loading";
 import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
 import { absoluteTime, relativeTime } from "../tasks/timeline";
 import { Composer } from "./Composer";
@@ -24,9 +24,10 @@ export function ChatList(): ReactElement {
         <p className="mt-[6px] text-[13px] text-muted">내 컴퓨터에서 도는 봇에게 말을 걸고 답을 받습니다.</p>
       </header>
       {chats === undefined ? (
-        <p className="text-muted">
-          <LoadingText />
-        </p>
+        <Loading>
+          <div className="mb-[28px] h-[46px] rounded-lg border" />
+          <RowsShape />
+        </Loading>
       ) : chats === null ? (
         <p className="text-[14px] text-muted">이 계정은 대화를 쓸 수 없습니다.</p>
       ) : (

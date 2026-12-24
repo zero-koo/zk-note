@@ -12,14 +12,14 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { isClosed, type Status } from "../../../convex/taskStatus";
 import { usePlatform } from "~/lib/platform";
-import { EditLock, useEditLock, useOutboxLock } from "~/lib/connection";
+import { EditLock, useConnection, useEditLock, useOutboxLock } from "~/lib/connection";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { isLocalId } from "~/lib/drafts/names";
 import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { LOST_ON_RELOAD } from "~/lib/reload";
 import { Icon, type IconName } from "../layout/icons";
-import { LoadingText } from "../layout/LoadingText";
+import { Loading, WHEN_CONNECTED } from "../layout/loading";
 import { BACK_LINK, FOCUS_RING, ICON_BUTTON_SM, ROW_MENU_TRIGGER } from "../layout/ui";
 import { Command, CommandInput, CommandItem, CommandList } from "../ui/command";
 import {
@@ -38,6 +38,7 @@ import { useProjectOf } from "../projects/use-project-of";
 import { Criteria } from "./Criteria";
 import { KIND_LABEL, KIND_OPTIONS, taskNumber } from "./labels";
 import { GrowingText, ProgressBar, Section } from "./page-parts";
+import { TaskPageShape, TimelineShape } from "./shapes";
 import { StatusBox, StatusRadioItems } from "./StatusMenu";
 import { TaskDetailEditor } from "./TaskDetailEditor";
 import { TaskPicker, type PickableTask } from "./TaskPicker";
@@ -66,9 +67,9 @@ export function TaskPage({ taskId }: { taskId: string }): ReactElement {
     return (
       <>
         {back}
-        <p className="text-muted">
-          <LoadingText />
-        </p>
+        <Loading>
+          <TaskPageShape />
+        </Loading>
       </>
     );
   }
@@ -102,6 +103,7 @@ function TaskBody({ page, isAwaited }: { page: Page; isAwaited: boolean }): Reac
   const taskLock = useOutboxLock();
   const closed = isClosed(task.status);
   const project = page.project ?? page.followedProject;
+  const [isDetailFilled, setIsDetailFilled] = useState(false);
 
   return (
     <article className="flex flex-col gap-[28px]">
@@ -181,11 +183,11 @@ function TaskBody({ page, isAwaited }: { page: Page; isAwaited: boolean }): Reac
 
       <Section title="상세">
         <div className="rounded-lg border bg-sidebar px-[14px] py-[12px]">
-          <TaskDetailEditor task={task} isAwaited={isAwaited} />
+          <TaskDetailEditor task={task} isAwaited={isAwaited} onFilled={() => setIsDetailFilled(true)} />
         </div>
       </Section>
 
-      <Timeline taskId={task._id} />
+      <Timeline taskId={task._id} isPlaced={isDetailFilled} />
     </article>
   );
 }
@@ -779,8 +781,10 @@ function Children({ page }: { page: Page }): ReactElement {
 const SUBMIT_HINT =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘↵" : "Ctrl+Enter";
 
-function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
+/** @param isPlaced  What stands above has its height, so this will not be pushed down. */
+function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean }): ReactElement {
   const { value: events, isFromDevice } = useQueryResult(api.taskEvents.list, { taskId });
+  const { isOffline } = useConnection();
   const lock = useEditLock(isFromDevice);
   const addComment = useMutation(api.taskEvents.addComment);
   const removeComment = useMutation(api.taskEvents.removeComment);
@@ -794,12 +798,12 @@ function Timeline({ taskId }: { taskId: Id<"tasks"> }): ReactElement {
       .catch(() => {});
   };
 
+  // Whole, the form under the events too: they would push it down as they come.
+  if (!isOffline && (!isPlaced || events === undefined)) return <Loading>{isPlaced && <TimelineShape />}</Loading>;
   return (
     <Section title="타임라인">
       {events === undefined ? (
-        <p className="text-[13px] text-subtle">
-          <LoadingText />
-        </p>
+        <p className="mb-[12px] text-[13px] text-subtle">{WHEN_CONNECTED}</p>
       ) : events.length === 0 ? (
         <p className="mb-[12px] text-[13px] text-subtle">아직 댓글도 상태 변경도 없습니다.</p>
       ) : (

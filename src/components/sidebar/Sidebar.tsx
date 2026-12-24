@@ -31,7 +31,7 @@ import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { EditLock, useEditLock, useOutboxLock } from "~/lib/connection";
 import type { Place } from "~/lib/drafts/edits";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { LoadingText } from "~/components/layout/LoadingText";
+import { Loading } from "~/components/layout/loading";
 import { useNoteTrash } from "~/components/notes/trash";
 import { TrashNoteItem } from "~/components/notes/TrashNoteItem";
 import {
@@ -41,6 +41,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { SidebarRowsShape } from "./SidebarRowsShape";
 import { SectionHeader } from "./SectionHeader";
 
 export { NEW_NOTE_TITLE };
@@ -156,8 +157,11 @@ export function Sidebar(): ReactElement {
 
   if (data === undefined) {
     return (
-      <nav aria-label="폴더 트리" className="px-[16px] py-[8px] text-subtle">
-        <LoadingText />
+      <nav aria-label="폴더 트리" className="h-full overflow-hidden px-[8px] pt-[8px] pointer-coarse:h-auto">
+        <SectionHeader title="노트" />
+        <Loading className="px-[8px] py-[4px] text-subtle">
+          <SidebarRowsShape count={8} />
+        </Loading>
       </nav>
     );
   }

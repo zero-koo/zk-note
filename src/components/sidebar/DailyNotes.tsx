@@ -13,7 +13,8 @@ import { Icon } from "~/components/layout/icons";
 import { COUNT, ICON_BUTTON_SM, ROW, ROW_SELECTED } from "~/components/layout/ui";
 import { useQuery, useUncachedQuery } from "~/lib/query-cache";
 import { dayLabel } from "./day-label";
-import { LoadingText } from "../layout/LoadingText";
+import { Loading } from "../layout/loading";
+import { SidebarRowsShape } from "./SidebarRowsShape";
 import { SectionHeader } from "./SectionHeader";
 import { isClosed } from "../../../convex/taskStatus";
 
@@ -37,9 +38,10 @@ export function DailyNotes(): ReactElement {
         </Link>
       </SectionHeader>
       {shown === undefined ? (
-        <p className="px-[8px] py-[4px] text-subtle">
-          <LoadingText />
-        </p>
+        <Loading className="px-[8px] py-[4px] text-subtle">
+          {/* The days, and 「지난 날 모두 보기」 under them. */}
+          <SidebarRowsShape count={RECENT_DAYS + 1} />
+        </Loading>
       ) : (
         <ul aria-label="날짜별 데일리 노트">
           {shown.map((day, i) => (

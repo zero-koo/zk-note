@@ -122,7 +122,8 @@ describe("Sidebar", () => {
   it("shows a loading state until the tree arrives", () => {
     vi.mocked(useQuery).mockReturnValue(undefined);
     show();
-    expect(screen.getByText("불러오는 중…")).toBeTruthy();
+    expect(document.querySelector("[data-loading]")).toBeTruthy();
+    expect(screen.queryByText("아직 노트가 없습니다.")).toBeNull();
   });
 
   it("draws 폴더 and 노트 as a hierarchy", () => {

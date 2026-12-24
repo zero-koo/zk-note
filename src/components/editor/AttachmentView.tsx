@@ -19,6 +19,7 @@ import { useQueryResult } from "~/lib/query-cache";
 import { MISSING_ATTACHMENT, type AttachmentAttrs } from "~/lib/editor/attachment";
 import { usePlatform } from "~/lib/platform";
 import { Icon } from "../layout/icons";
+import { Spinner } from "../layout/loading";
 import { ICON_BUTTON_SM } from "../layout/ui";
 import { AttachmentImage } from "./AttachmentImage";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
@@ -71,7 +72,7 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
 
   let shown: ReactNode;
   if (attachment === undefined && attachmentId) {
-    shown = <div className="attachment-card text-subtle">{isOffline ? UNAVAILABLE : "첨부 불러오는 중…"}</div>;
+    shown = <div className="attachment-card text-subtle">{isOffline ? UNAVAILABLE : <Spinner size={20} />}</div>;
   } else if (!attachment) {
     shown = <div className="attachment-card attachment-missing">{MISSING_ATTACHMENT}</div>;
   } else {

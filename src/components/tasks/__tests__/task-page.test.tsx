@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render as renderBare, screen, within } from "@testing-library/react";
-import type { ReactElement, ReactNode } from "react";
+import { useEffect, type ReactElement, type ReactNode } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
@@ -31,7 +31,12 @@ const openExternal = vi.fn();
 vi.mock("~/lib/platform", () => ({ usePlatform: () => ({ openExternal }) }));
 
 // The detail editor is the 태스크 목록's and tested there.
-vi.mock("../TaskDetailEditor", () => ({ TaskDetailEditor: () => <div>상세 편집기</div> }));
+vi.mock("../TaskDetailEditor", () => ({
+  TaskDetailEditor: ({ onFilled }: { onFilled: () => void }) => {
+    useEffect(onFilled);
+    return <div>상세 편집기</div>;
+  },
+}));
 
 let drafts: Drafts;
 /** Each change of a 태스크 the server was sent. */

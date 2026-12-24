@@ -67,7 +67,7 @@ describe("watchServiceWorker", () => {
     expect(container.registration.waiting!.postMessage).not.toHaveBeenCalled();
 
     void onFound.mock.calls[0][0].installAndRelaunch();
-    expect(container.registration.waiting!.postMessage).toHaveBeenCalledWith("take-over");
+    await vi.waitFor(() => expect(container.registration.waiting!.postMessage).toHaveBeenCalledWith("take-over"));
     expect(reload).not.toHaveBeenCalled();
     container.dispatchEvent(new Event("controllerchange"));
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());

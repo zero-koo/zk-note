@@ -6,7 +6,7 @@
 import { useNewIds } from "../drafts/new-ids";
 import type { ReactElement, ReactNode } from "react";
 import { useOutboxLock } from "~/lib/connection";
-import { LoadingText } from "../layout/LoadingText";
+import { Loading, RowsShape } from "../layout/loading";
 import { FOCUS_RING } from "../layout/ui";
 import { daysLeft } from "./days-left";
 
@@ -43,9 +43,9 @@ export function TrashScreen<Id extends string>({
         <p className="mt-[6px] text-[13px] text-muted">지운 {what}는 30일 동안 여기 있다가 완전히 지워집니다.</p>
       </header>
       {items === undefined ? (
-        <p className="text-muted">
-          <LoadingText />
-        </p>
+        <Loading>
+          <RowsShape rowClassName="mobile:h-[67px]" />
+        </Loading>
       ) : items.length === 0 ? (
         <p className="text-[14px] text-muted">휴지통이 비어 있습니다.</p>
       ) : (

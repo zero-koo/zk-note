@@ -63,7 +63,7 @@ async function watchFrames(page: Page): Promise<() => Promise<string[]>> {
         focused: document.activeElement?.getAttribute("aria-label"),
         caret: caret && [Math.round(caret.x), Math.round(caret.y - top)],
         scroller,
-        waits: document.body.textContent?.includes("불러오는 중"),
+        waits: document.querySelector("[data-loading]") !== null,
       });
       if (seen.at(-1) !== now) seen.push(now);
       requestAnimationFrame(look);

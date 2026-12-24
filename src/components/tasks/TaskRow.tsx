@@ -242,7 +242,12 @@ export function TaskRow({
               <span className="truncate">{source.title}</span>
             </Link>
           ) : (
-            <span className="px-[6px] text-[12px] text-subtle narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:px-0 pointer-coarse:narrow:col-end-4">
+            <span
+              className={`px-[6px] text-[12px] text-subtle narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:px-0 pointer-coarse:narrow:col-end-4 ${
+                // As tall as the chip on its way.
+                source === undefined ? "h-[22px] pointer-coarse:narrow:my-[11px]" : ""
+              }`}
+            >
               {source === null && "노트 없음"}
             </span>
           )}

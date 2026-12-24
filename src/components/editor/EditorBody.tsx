@@ -5,7 +5,7 @@
  * reach. An edit started on an old body while the
  * new one is on its way would be a false conflict.
  */
-import { useEffect, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import { EditLock, useConnection } from "~/lib/connection";
@@ -23,6 +23,21 @@ export function useUnlockOnce(editor: Editor | null, isLocked: boolean, isReady:
     editor.setEditable(true, false);
     unlock();
   });
+}
+
+/**
+ * Whether the editor holds all it opens with, or never will for want of the
+ * server. A body has only the ids of its 태스크, and their details can bring
+ * more; each answer makes it taller. Once true it stays so. Call it after the
+ * effects that put the content in.
+ */
+export function useIsFilled(editor: Editor | null, isAllShown: () => boolean): boolean {
+  const { isOffline } = useConnection();
+  const [isFilled, setIsFilled] = useState(false);
+  useEffect(() => {
+    if (!isFilled && editor && (isOffline || isAllShown())) setIsFilled(true);
+  });
+  return isFilled;
 }
 
 export function EditorBody({ editor, isLocked }: { editor: Editor | null; isLocked: boolean }): ReactElement {

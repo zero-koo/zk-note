@@ -22,7 +22,7 @@ import {
 import { useConnection } from "~/lib/connection";
 import { useSearchQuery } from "~/lib/query-cache";
 import { Icon } from "./icons";
-import { LoadingText } from "./LoadingText";
+import { Spinner, WHEN_CONNECTED } from "./loading";
 import { revealHash } from "./use-reveal-task";
 import { noteName } from "../notes/note-name";
 import { isClosed } from "../../../convex/taskStatus";
@@ -56,8 +56,9 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
   // headings and highlights follow the query that answer is for.
   const [results, setResults] = useState<Results | undefined>(live && { query, ...live });
   const [selected, setSelected] = useState("");
+  const { isOffline } = useConnection();
   // What is typed is searched on the server: the last answer would pass for one to it.
-  const cannotSearch = useConnection().isOffline && live === undefined && query.trim() !== "";
+  const cannotSearch = isOffline && live === undefined && query.trim() !== "";
 
   useEffect(() => {
     if (live === undefined) return;
@@ -92,9 +93,9 @@ function Palette({ onDone }: { onDone: () => void }): ReactElement {
       />
       <CommandList>
         {found === undefined ? (
-          <p className="py-[24px] text-center text-[13px] text-subtle">
-            {cannotSearch ? "검색은 연결되면 됩니다" : <LoadingText />}
-          </p>
+          <div className="flex h-[69px] items-center justify-center text-[13px] text-subtle">
+            {cannotSearch ? "검색은 연결되면 됩니다" : isOffline ? WHEN_CONNECTED : <Spinner />}
+          </div>
         ) : (
           <CommandEmpty>{recent ? "아직 노트가 없습니다" : "찾은 것이 없습니다"}</CommandEmpty>
         )}

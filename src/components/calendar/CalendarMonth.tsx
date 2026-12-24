@@ -7,6 +7,7 @@
 import { useNewIds } from "../drafts/new-ids";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
 import { Icon } from "~/components/layout/icons";
+import { Spinner } from "~/components/layout/loading";
 import { FOCUS_RING, ICON_BUTTON } from "~/components/layout/ui";
 import { useRightPanelShown } from "~/components/layout/right-panel";
 import { useIsMobile } from "~/components/layout/use-mobile";
@@ -15,6 +16,7 @@ import { useProjectOf } from "~/components/projects/use-project-of";
 import { dayLabel } from "~/components/sidebar/day-label";
 import { StatusBox } from "~/components/tasks/StatusMenu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
+import { useConnection } from "~/lib/connection";
 import { localDate } from "~/lib/local-date";
 import { DaySheet } from "./DaySheet";
 import { addDays, addMonths, cellLines, isOverdue, monthOf, WEEKDAYS } from "./month";
@@ -38,6 +40,7 @@ export function CalendarMonth(): ReactElement {
   const [selected, select] = useSelectedDay();
   const { grid, days } = useMonthData(selected);
   const projectOf = useProjectOf();
+  const { isOffline } = useConnection();
   const open = useOpenDay();
   const openDay = (date: string) => open(date, days?.get(date)?.note?._id);
   const mobile = useIsMobile();
@@ -105,6 +108,7 @@ export function CalendarMonth(): ReactElement {
         <h1 className="flex-1 text-[20px] leading-[1.4] whitespace-nowrap font-bold tracking-[-0.015em] tabular-nums">
           {year}년 {monthNumber}월
         </h1>
+        {days === undefined && !isOffline && <Spinner />}
         <button
           type="button"
           onClick={() => select(today)}
@@ -226,9 +230,14 @@ function DayCell({
           selected ? "bg-selected" : "hover:bg-hover"
         } outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
       >
-        <span className="flex items-center gap-[3px]">
+        <span className="relative flex items-center gap-[3px]">
           <span className={`text-[13px] leading-[20px] tabular-nums ${numberLook}`}>{Number(date.slice(8))}</span>
-          {day.note && <Icon name="file" className="size-[13px] text-subtle mobile:size-[11px] titles:ml-auto" />}
+          {day.note && (
+            <Icon
+              name="file"
+              className="absolute left-full ml-[1px] size-[11px] text-subtle titles:static titles:ml-auto titles:size-[13px]"
+            />
+          )}
         </span>
         <span className="flex flex-wrap justify-center gap-[3px] mobile:gap-[2px] titles:hidden">
           {tasks.slice(0, MARKS).map((task) => (
@@ -245,9 +254,10 @@ function DayCell({
                   className={`flex items-center gap-[5px] text-[12px] leading-[18px] ${inMonth ? "text-foreground" : "text-subtle"}`}
                 >
                   <StatusBox status={task.status} size="sm" />
-                  {project && (
-                    <span className="-mr-[2px] hidden @min-[840px]/month:block">
-                      <ProjectIcon color={project.color} size={12} />
+                  {/* Its place is kept until the 프로젝트 is known, or the title would move. */}
+                  {task.projectId && (
+                    <span className="-mr-[2px] hidden w-[12px] shrink-0 @min-[840px]/month:block">
+                      {project && <ProjectIcon color={project.color} size={12} />}
                     </span>
                   )}
                   <span className="min-w-0 truncate">{task.title}</span>

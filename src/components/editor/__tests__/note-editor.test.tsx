@@ -425,11 +425,12 @@ afterEach(() => {
 });
 
 describe("<NoteEditor />", () => {
-  it("shows a loading line until the 노트 arrives", () => {
+  it("shows a placeholder until the 노트 arrives", () => {
     serve(undefined);
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
 
-    expect(screen.getByText("불러오는 중…")).toBeTruthy();
+    expect(document.querySelector("[data-loading]")).toBeTruthy();
+    expect(screen.queryByLabelText("노트 제목")).toBeNull();
   });
 
   it("opens the 노트 with 태스크, 위키링크, 이미지 and 표 intact", async () => {

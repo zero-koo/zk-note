@@ -59,8 +59,20 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
 async function takeOver(container: ServiceWorkerContainer, registration: ServiceWorkerRegistration): Promise<void> {
   if (registration.waiting !== null) {
     const inCharge = new Promise((resolve) => container.addEventListener("controllerchange", resolve, { once: true }));
+    await fontsLoaded();
     registration.waiting.postMessage("take-over");
     await Promise.race([inCharge, new Promise((resolve) => setTimeout(resolve, TAKE_OVER_MS))]);
   }
   reload();
+}
+
+/**
+ * The old version answers for what the screen still asks for. Asked just as it is replaced, Chrome can leave the new one
+ * waiting for it for good, and the prompt's own words, new on the screen, may need a font file not loaded yet.
+ */
+async function fontsLoaded(): Promise<void> {
+  // Laying the text out is what asks for its fonts.
+  document.body.getBoundingClientRect();
+  // Not in jsdom.
+  await (document.fonts as FontFaceSet | undefined)?.ready;
 }

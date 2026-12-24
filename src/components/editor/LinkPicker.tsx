@@ -10,6 +10,7 @@ import { api } from "../../../convex/_generated/api";
 import type { LinkCandidate } from "~/lib/editor/wiki-link";
 import { useConnection } from "~/lib/connection";
 import { useSearchQuery } from "~/lib/query-cache";
+import { Spinner } from "../layout/loading";
 import { Popover, PopoverContent } from "../ui/popover";
 import { createSuggestionBridge } from "./suggestion-bridge";
 
@@ -76,7 +77,11 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
       >
         <div role="listbox" aria-label="링크할 노트" className="overflow-y-auto">
           {results === undefined ? (
-            <p className="px-3 py-2 text-muted">{isOffline ? "연결되면 찾습니다" : "찾는 중…"}</p>
+            isOffline ? (
+              <p className="px-3 py-2 text-muted">연결되면 찾습니다</p>
+            ) : (
+              <Spinner className="h-[36px]" />
+            )
           ) : results.length === 0 ? (
             <p className="px-3 py-2 text-muted">일치하는 노트가 없습니다</p>
           ) : (

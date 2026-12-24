@@ -75,13 +75,14 @@ interface MadeIn {
 /**
  * @param isLocked  Whether the editor takes no edit yet.
  * @param canCreate  Whether a checkbox stored with no 태스크 may be made one yet. One typed here always may.
- * @returns a function that tells whether the server has said what each 태스크 in the editor is now.
+ * @returns `isAllLive` tells whether the server has said what each 태스크 in the editor is now, and `isAllShown` whether
+ *   it or this device has.
  */
 export function useTaskSync(
   editor: Editor | null,
   madeIn: MadeIn,
   { isLocked, canCreate }: { isLocked: boolean; canCreate: boolean },
-): () => boolean {
+): { isAllLive: () => boolean; isAllShown: () => boolean } {
   const updateTask = useMutation(api.tasks.update);
   const taskEdits = useTaskEdits();
   const [unsentDetails, unsentDetail] = useUnsentDetails();
@@ -347,7 +348,9 @@ export function useTaskSync(
   }, [editor, answer, known, updateTask, isLocked, isConfirmed]);
 
   // The editor is asked, since it may show other 태스크 than when this rendered.
-  return () => editor !== null && JSON.stringify(taskIds(editor.state.doc)) === idKey && (ids.length === 0 || isLive);
+  const knowsAll = (hasAnswer: boolean) =>
+    editor !== null && JSON.stringify(taskIds(editor.state.doc)) === idKey && (ids.length === 0 || hasAnswer);
+  return { isAllLive: () => knowsAll(isLive), isAllShown: () => knowsAll(ids.every((id) => known.has(id))) };
 }
 
 type Lookup = FunctionReturnType<typeof api.tasks.lookup>;

@@ -6,6 +6,7 @@ import { STARTUP_IMAGES } from "~/lib/startup-images";
 import { AuthGate } from "~/components/auth/AuthGate";
 import { AppShell } from "~/components/layout/AppShell";
 import { FollowNames } from "~/components/drafts/new-ids";
+import { BootLoading, LoadingStatus } from "~/components/layout/loading";
 import { DraftsProvider } from "~/components/drafts/DraftsProvider";
 import { ReloadGuard } from "~/components/drafts/ReloadGuard";
 import { UpdatePrompt } from "~/components/UpdatePrompt";
@@ -46,12 +47,13 @@ export const Route = createRootRoute({
 function RootLayout() {
   return (
     <RootDocument>
+      <LoadingStatus />
       {/* PlatformProvider outermost: the platform adapter must resolve even
           when the Convex URL is missing/invalid (AC #2 holds independently
           of AC #5's error screen). UpdatePrompt sits inside it (it needs
           usePlatform) but outside Convex — the update channel shares no data
           or auth with the backend (ADR-0006). */}
-      <PlatformProvider>
+      <PlatformProvider fallback={<BootLoading />}>
         <ConvexClientProvider>
           {/* AuthGate innermost of the three: it needs the Convex auth context
               to know whether anyone is signed in, and SignInScreen needs the
