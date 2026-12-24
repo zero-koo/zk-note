@@ -190,7 +190,10 @@ const LANDED: Record<MadeTable, (id: string) => [FunctionReference<"query">, obj
     [api.notes.get, { noteId: id, withTrashed: true }],
     [api.notes.getBody, { noteId: id }],
   ],
-  tasks: (id) => [[api.tasks.get, { taskId: id }]],
+  tasks: (id) => [
+    [api.tasks.get, { taskId: id }],
+    [api.tasks.lookup, { taskIds: [id] }],
+  ],
   attachments: (id) => [[api.attachments.get, { attachmentId: id }]],
 };
 
