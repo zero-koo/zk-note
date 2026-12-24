@@ -1,6 +1,7 @@
 /** Whether and how this browser can install the app on the device (ADR-0031). */
 
 import { useSyncExternalStore } from "react";
+import { isAndroid } from "./android";
 import { isIos } from "./ios";
 
 /** Chromium's, not in the DOM types. */
@@ -33,10 +34,8 @@ function findWay(): InstallWay | null {
     };
     return { kind: "prompt", show };
   }
-  const { userAgent, maxTouchPoints } = navigator;
   if (isIos()) return { kind: "ios" };
-  // On a tablet or an unfolded phone Chrome asks for desktop pages, and says it is a Linux computer.
-  if (/Android/.test(userAgent) || (/Linux/.test(userAgent) && maxTouchPoints > 1)) return { kind: "android" };
+  if (isAndroid()) return { kind: "android" };
   return null;
 }
 
