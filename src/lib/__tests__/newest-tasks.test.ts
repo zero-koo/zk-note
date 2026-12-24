@@ -153,8 +153,17 @@ describe("a tie of a 태스크", () => {
       (keeping(kept, ...since)(boardOf(P1)) as { rows: Row[] }).rows.map(({ task }) => task._id);
     expect(rows([pageOf(T1), page({ ...top, projectId: P2 })])).toEqual([]);
     expect(rows([pageOf(T2), page(task(T2, { parentId: T3 }))])).toEqual([T1]);
-    const read = keeping(kept, [boardOf(P2), board(WORK)], [pageOf(T1), page({ ...top, projectId: P2 })]);
-    expect((read(boardOf(P2)) as { rows: Row[] }).rows).toHaveLength(3);
+    // The one between has moved by itself, and says so nowhere but here.
+    const since = page(low, { parent: summary(middle), followedProject: { _id: P2, name: "일" } });
+    expect(rows([pageOf(T3), since], [pageOf(T1), page(top)])).toEqual([T1, T2]);
+  });
+
+  it("does not bring what follows it to a 보드 that came without that", () => {
+    const [top, child] = [task(T1, { projectId: P2, number: 3 }), task(T2, { parentId: T1, status: "done", closedAt: 1 })];
+    const full = Array.from({ length: LIST_LIMIT }, (_, i) => task(`c${i}` as typeof T1, { status: "done", closedAt: 9 }));
+    const own = page(child, { followedProject: { _id: P2, name: "일" } });
+    const read = keeping([pageOf(T2), own], [boardOf(P2), board(WORK, row(top))], [LIST, [top, ...full]]);
+    expect(read(boardOf(P2))).toEqual(board(WORK, row(top)));
   });
 
   it("brings one to a day's list by its 기한, and to a 보드 in the order of its 번호", () => {

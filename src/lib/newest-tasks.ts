@@ -160,9 +160,7 @@ const READINGS = new Map([
       const below = new Map<TaskId | undefined, number>();
       for (const { parentId } of tasks) below.set(parentId, (below.get(parentId) ?? 0) + 1);
       const now = newest
-        .members(tasks, at, (known) => newest.projectOf(known) === project._id, {
-          toldAt: (known) => (known.wholeAt === undefined ? undefined : newest.homeOf(known)?.at),
-        })
+        .members(tasks, at, (known) => newest.projectOf(known) === project._id)
         .map((known) => {
           const { _id } = known.values;
           const row = old.get(_id);
@@ -237,14 +235,16 @@ function newestOf(device: DeviceCache) {
   function homeOf({ values: { projectId, parentId }, home }: Known, depth = 0): Known["home"] {
     const parent = projectId === undefined && parentId !== undefined ? get(parentId) : undefined;
     // Told at different times, two may each be above the other.
-    const above = parent && depth < TASK_DEPTH_LIMIT ? homeOf(parent, depth + 1) : undefined;
-    return above && home && above.at < home.at ? above : home;
+    if (!home || !parent?.home || depth === TASK_DEPTH_LIMIT) return home;
+    // An older one that says otherwise had moved by the time this was told.
+    if (parent.home.at >= home.at && parent.home.projectId !== home.projectId) return home;
+    const above = homeOf(parent, depth + 1);
+    return above && above.at < home.at ? above : home;
   }
   /** The 프로젝트 it is in or follows. */
   const projectOf = (known: Known) => homeOf(known)?.projectId;
   return {
     get,
-    homeOf,
     projectOf,
     projects: (device.get(cacheKey(api.projects.list, {})) ?? []) as Doc<"projects">[],
     placeOf: (key: string) => answers.findIndex((answer) => answer.key === key),
