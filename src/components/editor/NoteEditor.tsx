@@ -58,6 +58,8 @@ import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
 import { SelectionMenu } from "./SelectionMenu";
 import { UnknownNote, firstUnknown } from "./UnknownBody";
 import { SlashMenuExtension } from "~/lib/editor/slash-menu";
+import { NoteTags } from "~/lib/editor/note-tags";
+import { TagPicker, createTagPicker } from "../tags/TagPicker";
 import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion";
 import { attachFailure, useAttach } from "./use-attach";
 import { useOpeningCursor } from "./use-opening-cursor";
@@ -224,6 +226,7 @@ function LoadedNoteEditor({
 
   const [picker] = useState(createLinkPicker);
   const [slash] = useState(createSlashMenu);
+  const [tags] = useState(createTagPicker);
   const [emoji] = useState(createEmojiBridge);
   const [extensions] = useState(() => [
     ...noteExtensions({
@@ -238,6 +241,7 @@ function LoadedNoteEditor({
       },
     }),
     SlashMenuExtension.configure({ render: slash.render }),
+    NoteTags.configure({ picker: tags.picker }),
     EmojiSuggestion.configure({ render: emoji.render }),
     TaskFold,
     TaskStatus,
@@ -262,7 +266,8 @@ function LoadedNoteEditor({
       attributes: { class: "note-body", "aria-label": "노트 본문" },
       // Asked before the menus' own key handlers, so an open menu is left its arrows here.
       handleKeyDown: (view, event) => {
-        const menuOpen = picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length) || emoji.takesKeys();
+        const menuOpen =
+          picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length) || tags.isOpen() || emoji.takesKeys();
         const title = titleRef.current;
         if (!title || menuOpen || !isPlainKey(event, "ArrowUp") || !isOnFirstLine(view)) return false;
         title.focus();
@@ -485,6 +490,7 @@ function LoadedNoteEditor({
         </NoteLinksContext.Provider>
         <LinkPicker bridge={picker} />
         <SlashMenu bridge={slash} />
+        <TagPicker bridge={tags} noteId={note._id} />
         <EmojiList source={emoji} />
         <CheckboxStatusMenu editor={editor} shows={{ noteId: note._id }} />
         <SelectionMenu editor={editor} />

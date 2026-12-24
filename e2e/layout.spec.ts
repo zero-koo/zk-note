@@ -31,10 +31,8 @@ const plainCheckbox = (text: string, checked: boolean, ...rest: object[]) => ({
 async function fill(page: Page) {
   const create = async (path: string, args: object) => (await ask(page, "mutation", `${path}:create`, args)) as string;
   const today = await page.evaluate(() => new Date().toLocaleDateString("sv"));
-  const folderId = await create("folders", { name: "업무" });
-  const inner = await create("folders", { name: "결제 시스템 이전", parentId: folderId });
   const projectId = await create("projects", { name: "결제 이전" });
-  const note = await create("notes", { title: LONG, folderId: inner });
+  const note = await create("notes", { title: LONG });
   const child = await create("tasks", { title: `하위 ${LONG}`, linkedNoteId: note });
   const next = await create("tasks", { title: "바로 아랫줄", linkedNoteId: note });
   const list = { type: "taskList", content: [checkbox(child), checkbox(next)] };
@@ -69,6 +67,7 @@ async function fill(page: Page) {
     content: ["단계", "담당", "시작", "끝", "비용", "비고"].map((text) => ({ type, content: [paragraph(text)] })),
   });
   const content = [
+    paragraph(`#여행/제주 #${"긴태그".repeat(20)}`),
     paragraph(`주소 https://example.com/${"path/".repeat(20)}`),
     {
       type: "taskList",
@@ -104,6 +103,7 @@ test("화면이 어느 폭에서도 옆으로 넘치지 않고, 손가락으로 
     [project, page.getByRole("checkbox", { name: LONG, exact: true })],
     ["/projects", page.getByRole("main").getByRole("link", { name: /결제 이전/ })],
     ["/calendar", page.locator("[data-date]").first()],
+    ["/tags?tag=여행", page.getByRole("main").getByRole("link", { name: LONG })],
     ["/settings", page.getByLabel("토큰 이름")],
     ["/notes/trash", page.getByRole("link", { name: "지운 노트" })],
   ] as const;
@@ -138,9 +138,9 @@ test("시트와 메뉴도 어느 폭에서나 화면 안에 있고 44px 이상�
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await toNotes(page);
-    await page.getByRole("button", { name: "업무 메뉴" }).tap();
+    await page.getByRole("button", { name: `${LONG} 메뉴` }).tap();
     await expect(page.getByRole("menuitem", { name: "이름 변경" })).toBeVisible();
-    await expectNoFaults(page, "폴더 메뉴", [[width, height]]);
+    await expectNoFaults(page, "노트 메뉴", [[width, height]]);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
   }
@@ -226,9 +226,8 @@ test("붙어 있는 체크박스는 그림의 끝을 눌러도 옆 줄이 체크
   }
 });
 
-test("체크박스는 그림 둘레를 눌러도 체크되고, 폴더는 메뉴로 이름을 바꾼다", async ({ page, user }) => {
+test("체크박스는 그림 둘레를 눌러도 체크되고, 노트는 목록의 메뉴로 이름을 바꾼다", async ({ page, user }) => {
   await signIn(page, user);
-  await ask(page, "mutation", "folders:create", { name: "업무" });
   await openNewNote(page);
   await body(page).tap();
   await page.keyboard.type("[ ] 장보기");
@@ -242,12 +241,12 @@ test("체크박스는 그림 둘레를 눌러도 체크되고, 폴더는 메뉴�
   await page.touchscreen.tap(text.x + 3, text.y + text.height / 2);
   await expect(line.locator("input")).toBeChecked();
 
-  await page.getByRole("button", { name: "업무 메뉴" }).tap();
+  await page.getByRole("button", { name: "제목 없음 메뉴" }).tap();
   await page.getByRole("menuitem", { name: "이름 변경" }).tap();
   await expect(page.getByLabel("새 이름")).toBeFocused();
   await page.keyboard.type("개인");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "개인", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "개인", exact: true })).toBeVisible();
 });
 
 /** Whether the caret is on the part of the screen the 노트 scrolls in. */

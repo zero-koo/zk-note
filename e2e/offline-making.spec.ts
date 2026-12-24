@@ -8,15 +8,13 @@ import type { Page } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache";
 import { expect, test } from "./fixtures";
 import type { Network } from "./network";
-import { ask, body, makeNote, noteId, onAnotherDevice, openNewNote, saveElsewhere, untilWritable, write } from "./notes";
+import { ask, body, makeNote, noteId, onAnotherDevice, saveElsewhere, untilWritable, write } from "./notes";
 import { chooseLogout, signIn, unsentDialog } from "./sign-in";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
-const tree = (page: Page) => page.getByRole("list", { name: "노트와 폴더" });
+const tree = (page: Page) => page.getByRole("list", { name: "노트 목록" });
 const row = (page: Page, name: string) => tree(page).getByRole("listitem").filter({ hasText: name });
 const checkboxes = (page: Page) => body(page).locator("li[data-task-id]");
-const toCheck = (page: Page) => page.getByRole("list", { name: "확인할 것" });
-const openToCheck = (page: Page) => page.getByRole("button", { name: /^확인할 것/ }).click();
 const count = (network: Network, name: string) => network.mutations.filter((sent) => sent === name).length;
 const cut = async (page: Page, network: Network) => {
   await network.cutBackend();
@@ -28,7 +26,7 @@ const LOCAL_URL = /\/(notes|tasks)\/local-/;
 const REAL_URL = /\/(notes|tasks)\/(?!local-|trash)./;
 
 interface Tree {
-  notes: { _id: string; title: string; folderId?: string }[];
+  notes: { _id: string; title: string }[];
 }
 interface Task {
   _id: string;
@@ -245,10 +243,9 @@ test("다른 기기가 먼저 만든 데일리 노트는 서버의 답이 올 �
   expect((await servedNotes(page)).filter(({ title }) => title.includes("충돌 사본"))).toEqual([]);
 });
 
-test("폴더로 옮기고 휴지통에 넣고 복원하는 것이 껐다 켜도 남고 연결되면 올라간다", async ({ page, network }) => {
-  const folderId = await ask(page, "mutation", "folders:create", { name: "업무" });
+test("휴지통에 넣고 복원하는 것이 껐다 켜도 남고 연결되면 올라간다", async ({ page, network }) => {
   const ids: Record<string, string> = {};
-  for (const name of ["옮길 것", "버릴 것", "되살릴 것"]) {
+  for (const name of ["버릴 것", "되살릴 것"]) {
     ids[name] = (await ask(page, "mutation", "notes:create", { title: name })) as string;
   }
   await ask(page, "mutation", "notes:trash", { noteId: ids["되살릴 것"] });
@@ -257,21 +254,18 @@ test("폴더로 옮기고 휴지통에 넣고 복원하는 것이 껐다 켜도 
   await untilKept(page, "notes:trashed", "되살릴 것");
   await cut(page, network);
 
-  await choose(page, "옮길 것", "이동");
-  await page.getByRole("combobox", { name: "이동할 위치" }).selectOption({ label: "업무" });
   await choose(page, "버릴 것", "휴지통으로 옮기기");
   await page.getByRole("link", { name: /^휴지통/ }).click();
   await page.getByRole("button", { name: "되살릴 것 복원" }).click();
 
   const check = async () => {
-    await expect(row(page, "업무").getByRole("link", { name: "옮길 것" })).toBeVisible();
     await expect(row(page, "버릴 것")).toHaveCount(0);
     await expect(row(page, "되살릴 것")).toBeVisible();
     await expect(page.getByRole("list", { name: "휴지통" }).getByRole("link")).toHaveText(["버릴 것"]);
   };
   await check();
   // On disk a moment after it shows. Until then the app asks before it closes, and Playwright says yes.
-  await expect.poll(async () => (await drafts(page)).length).toBe(3);
+  await expect.poll(async () => (await drafts(page)).length).toBe(2);
   await page.reload();
   await check();
 
@@ -279,47 +273,27 @@ test("폴더로 옮기고 휴지통에 넣고 복원하는 것이 껐다 켜도 
   await expect.poll(() => drafts(page)).toEqual([]);
   await check();
   const notes = await servedNotes(page);
-  expect(notes.find(({ _id }) => _id === ids["옮길 것"])).toMatchObject({ folderId });
   expect(notes.map(({ _id }) => _id)).toContain(ids["되살릴 것"]);
   expect(notes.map(({ _id }) => _id)).not.toContain(ids["버릴 것"]);
 });
 
-test("만든 것을 올리기 전에 버릴 수 있고, 그사이 사라진 폴더로 옮긴 것은 묻는다", async ({ page, network }) => {
-  const folderId = await ask(page, "mutation", "folders:create", { name: "곧 사라질 폴더" });
-  await openNewNote(page);
-  await title(page).fill("옮길 것");
-  await write(page, "글");
-  await expect(row(page, "옮길 것")).toBeVisible();
-  await expect.poll(() => drafts(page)).toEqual([]);
-  const moved = noteId(page);
+test("만든 것을 올리기 전에 버릴 수 있다", async ({ page, network }) => {
   await cut(page, network);
-  await choose(page, "옮길 것", "이동");
-  await page.getByRole("combobox", { name: "이동할 위치" }).selectOption({ label: "곧 사라질 폴더" });
-  await tree(page).getByText("곧 사라질 폴더", { exact: true }).hover();
-  await page.getByRole("button", { name: "곧 사라질 폴더에 새 노트" }).click();
+  await makeNote(page);
   await expect(page).toHaveURL(LOCAL_URL);
-  await title(page).fill("폴더에서 만든 것");
+  await title(page).fill("남길 것");
   await makeNote(page);
   await title(page).fill("바로 버린 것");
   await page.getByRole("button", { name: "노트 메뉴" }).click();
   await page.getByRole("menuitem", { name: "휴지통으로 옮기기" }).click();
   await expect(page.getByText(/휴지통에 있는 노트입니다/)).toBeVisible();
-  await ask(page, "mutation", "folders:remove", { folderId });
 
   await network.restoreBackend();
   await expect(page).toHaveURL(REAL_URL);
-  await expect(page.getByRole("button", { name: /^확인할 것/ })).toBeVisible();
-  const notes = await expect
-    .poll(async () => (await servedNotes(page)).map(({ title }) => title).sort())
-    .toEqual(["옮길 것", "폴더에서 만든 것"])
-    .then(() => servedNotes(page));
-  expect(notes.map(({ folderId }) => folderId)).toEqual([undefined, undefined]);
-  const trashed = (await ask(page, "query", "notes:trashed", {})) as { title: string }[];
-  expect(trashed.map(({ title }) => title)).toEqual(["바로 버린 것"]);
-
-  await openToCheck(page);
-  await expect(toCheck(page).getByRole("listitem")).toHaveCount(2);
-  await expect(toCheck(page).locator(`a[href="/notes/${moved}"]`)).toBeVisible();
+  await expect.poll(async () => (await servedNotes(page)).map(({ title }) => title)).toEqual(["남길 것"]);
+  await expect
+    .poll(async () => ((await ask(page, "query", "notes:trashed", {})) as Tree["notes"]).map(({ title }) => title))
+    .toEqual(["바로 버린 것"]);
 });
 
 test("태스크를 만들고 상세를 쓰면 그 주소로 다시 열리고, 못 보낸 것으로 센다", async ({ page, network }) => {

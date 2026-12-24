@@ -7,7 +7,7 @@ import { signIn } from "./sign-in";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
-const tree = (page: Page) => page.getByRole("list", { name: "노트와 폴더" });
+const tree = (page: Page) => page.getByRole("list", { name: "노트 목록" });
 const notice = (page: Page, kind = "노트") => page.getByText(`휴지통에 있는 ${kind}입니다. 30일 뒤 완전히 지워집니다.`);
 const trashList = (page: Page) => page.getByRole("list", { name: "휴지통" });
 

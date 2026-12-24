@@ -8,6 +8,7 @@ import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { SearchPalette } from "../SearchPalette";
+import { draftsWrapper } from "../../drafts/testing";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -18,6 +19,14 @@ const navigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
 }));
+
+const TAGGED = {
+  notes: [
+    { _id: "n-1", title: "제주", isDailyNote: false, updatedAt: 2, tags: ["여행/제주"] },
+    { _id: "n-2", title: "짐", isDailyNote: false, updatedAt: 1, tags: ["여행", "목록"] },
+  ],
+  cut: false,
+};
 
 const RESULTS: Record<string, unknown> = {
   "": {
@@ -44,6 +53,8 @@ const RESULTS: Record<string, unknown> = {
   },
   단축: { notes: [], tasks: [] },
   없는말: { notes: [], tasks: [] },
+  여행: { notes: [{ _id: "n-1", title: "여행 계획", place: null, excerpt: null }], tasks: [] },
+  "#여행": { notes: [{ _id: "n-1", title: "여행 계획", place: null, excerpt: null }], tasks: [] },
 };
 
 const onOpenChange = vi.fn();
@@ -52,7 +63,7 @@ const onListShortcuts = vi.fn();
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 26) });
   vi.mocked(useQuery).mockImplementation(((ref: never, args: { query: string }) =>
-    getFunctionName(ref) === "search:palette" ? RESULTS[args.query] : undefined) as never);
+    getFunctionName(ref) === "search:palette" ? RESULTS[args.query] : TAGGED) as never);
 });
 
 afterEach(() => {
@@ -61,7 +72,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const open = () => render(<SearchPalette open onOpenChange={onOpenChange} onListShortcuts={onListShortcuts} />);
+const open = () =>
+  render(<SearchPalette open onOpenChange={onOpenChange} onListShortcuts={onListShortcuts} />, { wrapper: draftsWrapper() });
 const input = () => screen.getByRole("combobox", { name: "검색어" });
 const type = (text: string) => fireEvent.change(input(), { target: { value: text } });
 const key = (k: string) => fireEvent.keyDown(input(), { key: k });
@@ -81,7 +93,7 @@ describe("SearchPalette", () => {
     expect(screen.getByText("노트")).toBeTruthy();
     expect(screen.getByText("태스크")).toBeTruthy();
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "주간 보고업무",
+      "주간 보고",
       "잡동사니…다음 보고 때 낼 것",
       "보고서 쓰기2026-12-20",
       "보고 일정 잡기",
@@ -150,5 +162,17 @@ describe("SearchPalette", () => {
 
     expect(screen.getByText("찾은 것이 없습니다")).toBeTruthy();
     expect(screen.queryAllByRole("option")).toEqual([]);
+  });
+
+  it("finds a 태그 after the 노트, or before them when a # is typed", () => {
+    open();
+    type("여행");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["여행 계획", "#여행", "#여행/제주"]);
+
+    type("#여행");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["#여행", "#여행/제주", "여행 계획"]);
+    key("ArrowDown");
+    key("Enter");
+    expect(navigate).toHaveBeenCalledWith({ to: "/tags", search: { tag: "여행/제주" } });
   });
 });
