@@ -112,7 +112,8 @@ describe("the editor's own", () => {
     const keys = bound();
     const ofEditor = SHORTCUT_GROUPS.filter(({ needs }) => !needs).flatMap(({ ids }) => ids);
     const missing = ofEditor.filter((id) => !keysOf(id).every((one) => keys.has(inOrder(one))));
-    // Heard elsewhere: AppShell.tsx, each popup, block-menu.ts, use-picked.ts and link-press.ts.
-    expect(missing).toEqual(["search", "close", "plainCheckbox", "selectionMenu", "previewLink"]);
+    // Heard elsewhere: AppShell.tsx, each popup, block-menu.ts, use-picked.ts, link-press.ts and TaskRow.tsx.
+    const elsewhere = ["search", "close", "plainCheckbox", "selectionMenu", "previewLink", "pick", "pickUp", "pickDown"];
+    expect(missing).toEqual(elsewhere);
   });
 });

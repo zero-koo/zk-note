@@ -51,6 +51,10 @@ const layoutFaults = (page: Page): Promise<string[]> =>
       if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
         continue;
       }
+      // Not to be pressed now, such as those of a row while 태스크 are picked.
+      if (el.closest("[inert]")) {
+        continue;
+      }
       // A link within a sentence is as tall as its line (WCAG 2.5.8 leaves those out).
       if (el.matches("p a, .note-body a, .note-body .wiki-link")) {
         continue;

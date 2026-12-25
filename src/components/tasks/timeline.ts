@@ -69,7 +69,7 @@ const FINALS = 28;
 const RIEUL = 8;
 
 /** The word with 로 or 으로, as its last syllable takes. */
-function withRo(word: string): string {
+export function withRo(word: string): string {
   const code = word.charCodeAt(word.length - 1) - HANGUL_FIRST;
   if (code < 0 || code >= HANGUL_COUNT) {
     return `${word}(으)로`;

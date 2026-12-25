@@ -21,6 +21,7 @@ import { Bar, Loading } from "../layout/loading.tsx";
 import { FOCUS_RING } from "../layout/ui.ts";
 import { ProjectIcon } from "../projects/ProjectIcon.tsx";
 import { useProjectOf } from "../projects/use-project-of.ts";
+import { ListFoot } from "./ListFoot.tsx";
 import { KIND_OPTIONS, STATUS_LABEL } from "./labels.ts";
 import {
   BlockerChip,
@@ -48,8 +49,8 @@ import {
   relationsOf,
   type Segment,
 } from "./task-groups.ts";
-import { UndoNotice } from "./UndoNotice.tsx";
-import { useDueMoves } from "./use-due-moves.ts";
+import { usePicks } from "./use-picks.ts";
+import { useTogether } from "./use-together.ts";
 
 type Task = Doc<"tasks"> & { followedProjectId?: Id<"projects"> };
 
@@ -66,8 +67,18 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
   const [segment, setSegment] = useState<Segment>("all");
   const [filters, setFilters] = useState<Filters>({ due: startsWith });
   const openRows = useOpenRows();
-  const moves = useDueMoves(tasks ?? []);
   const [closedOpen, setClosedOpen] = useState(false);
+  const together = useTogether(tasks ?? []);
+
+  const today = localDate(new Date());
+  // A 태스크 whose 노트 is in the 휴지통 says 「노트 없음」, and is found by it.
+  const listed =
+    filters.note === "none"
+      ? (tasks ?? []).map((t) => (source(t) === null ? { ...t, linkedNoteId: undefined } : t))
+      : (tasks ?? []);
+  const { open: groups, closed } = groupTasks(listed, segment, filters, today);
+  const closedShown = segment === "all" && !closedOpen ? [] : (closed ?? []);
+  const picks = usePicks([...groups.flatMap(({ rows }) => rows), ...closedShown].map(({ task }) => task));
 
   const { total, remaining } = countTasks(tasks ?? []);
   const cut = cutShort(tasks ?? []);
@@ -110,7 +121,6 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
     );
   }
 
-  const today = localDate(new Date());
   const create = (title: string, dueDate?: string) => {
     const made = newTask(segment, filters, today, dueDate);
     const { projectId, ...values } = made.task;
@@ -118,10 +128,6 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
     taskEdits.make({ title, ...values, project: project && { id: project._id, name: project.name } });
     setFilters(made.filters);
   };
-  // A 태스크 whose 노트 is in the 휴지통 says 「노트 없음」, and is found by it.
-  const listed =
-    filters.note === "none" ? tasks.map((t) => (source(t) === null ? { ...t, linkedNoteId: undefined } : t)) : tasks;
-  const { open: groups, closed } = groupTasks(listed, segment, filters, today);
   const relations = relationsOf(tasks);
   /** What 「지난 기한」 shows, but for a 하위 태스크 that is there only to sit under its 상위. */
   const overdue = groups
@@ -138,6 +144,7 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
       today={today}
       blocked={relations.blocked.has(task._id)}
       progress={relations.progress.get(task._id)}
+      picks={picks}
       isOpen={openRows.isOpen(keyOf(task._id))}
       onToggleOpen={() => openRows.toggle(keyOf(task._id))}
     />
@@ -214,7 +221,15 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
               <Count n={group.rows.length} />
             </>
           }
-          actions={group.key === "overdue" && <MoveOverdue count={overdue.length} onMove={(to) => moves.move(overdue, to)} />}
+          actions={
+            group.key === "overdue" && (
+              <MoveOverdue
+                count={overdue.length}
+                isSaving={together.isSaving}
+                onMove={(to) => together.setDueDate(overdue, to)}
+              />
+            )
+          }
         >
           <ul aria-label={group.label} className="overflow-hidden rounded-xl border">
             {group.rows.map(row)}
@@ -246,7 +261,7 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
           검색에서 제목으로 찾습니다.
         </p>
       )}
-      <UndoNotice notice={moves.notice} onDismiss={moves.dismiss} />
+      <ListFoot picks={picks} together={together} tasks={tasks} />
     </EditLock>
   );
 }
