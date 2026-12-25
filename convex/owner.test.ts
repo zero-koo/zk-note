@@ -180,6 +180,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./backfillNoteTags.ts",
       "./backfillNoteTaskRefs.ts",
       "./backfillTaskParents.ts",
+      "./backfillTaskTexts.ts",
       "./chatJobs.ts",
       "./crons.ts",
       "./fileGrants.ts",
@@ -264,6 +265,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./backfillNoteTags.ts",
       "./backfillNoteTaskRefs.ts",
       "./backfillTaskParents.ts",
+      "./backfillTaskTexts.ts",
       // botWebhook.ts declares no functions — it signs and makes the call that
       // wakes the 봇, for chatJobs.ts (ADR-0028).
       "./botWebhook.ts",
@@ -390,6 +392,9 @@ describe("the wrapper is structural, not a convention", () => {
       // taskStatus.ts declares no functions — it holds the 태스크 status,
       // closed reason and kind vocabulary, for the backend and the app.
       "./taskStatus.ts",
+      // taskTexts.ts declares no functions — it keeps what the ⌘K palette finds
+      // a 태스크 by besides its title, for whatever changes one (zk-note#169).
+      "./taskTexts.ts",
       // taskTree.ts declares no functions — it takes a 태스크 with those under it.
       "./taskTree.ts",
       "./tasks.ts",

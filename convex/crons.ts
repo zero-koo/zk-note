@@ -15,6 +15,7 @@ import { NOTE_VERSION_RETENTION_MS, TRASH_RETENTION_MS } from "./limits.ts";
 import { deleteNote } from "./notes.ts";
 import { continueRename } from "./tags.ts";
 import { deleteTask } from "./tasks.ts";
+import { indexTaskText } from "./taskTexts.ts";
 
 const PURGE_BATCH = 100;
 
@@ -227,6 +228,19 @@ export const renameTag = internalMutation({
     const owner = rename && (await ctx.db.get(rename.userId));
     if (owner !== null) {
       await continueRename({ ...ctx, owner }, renameId);
+    }
+  },
+});
+
+/** Match the search text of 태스크 to them where the change to them left no room for it (`trashTasks`). */
+export const indexTaskTexts = internalMutation({
+  args: { taskIds: v.array(v.id("tasks")) },
+  handler: async (ctx, { taskIds }) => {
+    for (const taskId of taskIds.slice(0, PURGE_BATCH)) {
+      await indexTaskText(ctx, taskId);
+    }
+    if (taskIds.length > PURGE_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.crons.indexTaskTexts, { taskIds: taskIds.slice(PURGE_BATCH) });
     }
   },
 });

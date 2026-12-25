@@ -48,6 +48,7 @@ import {
   statusValidator,
   taskKindValidator,
 } from "./taskStatus.ts";
+import { dropTaskText, indexTaskText, setTextDeletedAt } from "./taskTexts.ts";
 import { asMade, liveChildren, trashTask } from "./taskTree.ts";
 
 export const linkValidator = v.object({ url: v.string(), title: v.optional(v.string()) });
@@ -288,6 +289,7 @@ export async function createTask(
   });
   if (args.detail !== undefined) {
     await indexAttachmentRefs(ctx, taskId, readDetail(args.detail));
+    await indexTaskText(ctx, taskId);
   }
   return taskId;
 }
@@ -418,6 +420,7 @@ export async function updateTask(
   if (args.detail !== undefined) {
     await adoptDetailChildren(ctx, task, args.detail);
     await indexAttachmentRefs(ctx, task._id, readDetail(args.detail));
+    await indexTaskText(ctx, task._id);
   }
 }
 
@@ -715,8 +718,8 @@ export const remove = ownerMutation({
 });
 
 /**
- * Delete a 태스크, the rows saying which 노트 bodies refer to it, and its
- * timeline. Its 하위 태스크 stay, with no parent. Bodies are left as they
+ * Delete a 태스크, the rows saying which 노트 bodies refer to it, its
+ * timeline and its search text. Its 하위 태스크 stay, with no parent. Bodies are left as they
  * are (ADR-0017), and so are other 태스크's `blockedBy` and `duplicateOf`:
  * readers skip an id that is gone. The 첨부 its detail showed are
  * forgotten (ADR-0019).
@@ -732,6 +735,7 @@ export async function deleteTask(ctx: Pick<MutationCtx, "db">, taskId: Id<"tasks
     await ctx.db.patch(child._id, { parentId: undefined });
   }
   await dropAttachmentRefs(ctx, taskId);
+  await dropTaskText(ctx, taskId);
   await ctx.db.delete(taskId);
 }
 
@@ -748,6 +752,7 @@ export const restore = ownerMutation({
 
 export async function restoreTask(ctx: Actor, task: Doc<"tasks">): Promise<void> {
   await ctx.db.patch(task._id, { deletedAt: undefined });
+  await setTextDeletedAt(ctx, task._id, undefined);
 }
 
 /**
@@ -924,6 +929,7 @@ async function copyAnew(
     const anew = detailAnew(detail, copies);
     await ctx.db.patch(taskId, { detail: anew, detailVersion: 1 });
     await indexAttachmentRefs(ctx, taskId, readDetail(anew));
+    await indexTaskText(ctx, taskId);
   }
   await ctx.db.patch(taskId, { updatedAt: copying.madeAt });
   return taskId;

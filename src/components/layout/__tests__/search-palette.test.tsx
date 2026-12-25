@@ -42,6 +42,10 @@ const RESULTS: Record<string, unknown> = {
     tasks: [
       { _id: "t-in-note", title: "보고서 쓰기", status: "todo", noteId: "n-report", dueDate: "2026-12-20" },
       { _id: "t-alone", title: "보고 일정 잡기", status: "done", noteId: null, dueDate: null },
+      {
+        ...{ _id: "t-detail", title: "회의 준비", status: "todo", noteId: null, dueDate: null },
+        excerpt: "…지난 보고 를 읽는다",
+      },
     ],
   },
   "2026-12": {
@@ -100,9 +104,10 @@ describe("SearchPalette", () => {
       "잡동사니…다음 보고 때 낼 것",
       "보고서 쓰기2026-12-20",
       "보고 일정 잡기",
+      "회의 준비…지난 보고 를 읽는다",
     ]);
     const marks = [...document.querySelectorAll("mark")].map((m) => m.textContent);
-    expect(marks).toEqual(["보고", "보고", "보고", "보고"]);
+    expect(marks).toEqual(["보고", "보고", "보고", "보고", "보고"]);
   });
 
   it("names a 데일리 노트 by its day beside the date it is found by, and only while it is titled by it", () => {
@@ -156,7 +161,7 @@ describe("SearchPalette", () => {
     key("ArrowUp");
     key("Enter");
 
-    expect(navigate).toHaveBeenCalledWith({ to: "/tasks/$taskId", params: { taskId: "t-alone" } });
+    expect(navigate).toHaveBeenCalledWith({ to: "/tasks/$taskId", params: { taskId: "t-detail" } });
   });
 
   it("says so when nothing matches", () => {

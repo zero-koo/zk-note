@@ -230,7 +230,7 @@ const OVERLAYS = new Map([
           ...mineToDo
             .filter(({ title }) => matches(title, text))
             .map(({ _id, title, status, linkedNoteId, dueDate }) => ({
-              ...{ _id, title, status, noteId: linkedNoteId ?? null, dueDate },
+              ...{ _id, title, status, noteId: linkedNoteId ?? null, dueDate, excerpt: null },
             })),
           ...changedAll(
             tasks.map((task) => ({ ...task, dueDate: task.dueDate ?? undefined })),
