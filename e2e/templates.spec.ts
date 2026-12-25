@@ -208,7 +208,8 @@ test("두 기기에서 함께 처음 열어도 템플릿과 태스크가 한 번
 
 test("끊긴 채 빈 노트에 넣은 템플릿의 태스크가 연결되면 한 번씩 올라간다", async ({ page, network }) => {
   await makeTemplate(page, "하루");
-  await untilKept(page, "noteTemplates:list", "하루");
+  // Its name is kept before its body is: the 템플릿 is made empty, and then saved.
+  await untilKept(page, "noteTemplates:list", "물 마시기");
   await cut(page, network);
   await makeNote(page);
   await choose(page, "하루");
