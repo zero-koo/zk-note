@@ -96,10 +96,18 @@ describe("push", () => {
     [429, "later"],
     [503, "later"],
     [403, "refused"],
+    [307, "refused"],
   ])("takes %i as %s", async (status, result) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     answer(status);
     expect(await push(vapidKey()!, phone.target, TEXT, until())).toBe(result);
+  });
+
+  it("does not follow a push service to another address", async () => {
+    const asked = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 201 }));
+    vi.stubGlobal("fetch", asked);
+    await push(vapidKey()!, phone.target, TEXT, until());
+    expect(asked.mock.calls[0]![1].redirect).toBe("manual");
   });
 
   it("does not try again what may have been taken: a push service that did not answer in time", async () => {
@@ -132,5 +140,27 @@ describe("checkTarget", () => {
     expect(() => checkTarget({ ...phone.target, endpoint: "push" })).toThrow();
     expect(() => checkTarget({ ...phone.target, auth: "abc" })).toThrow();
     expect(() => checkTarget({ ...phone.target, p256dh: phone.target.auth })).toThrow();
+  });
+
+  it.each([
+    "http://push.example/phone",
+    "http://127.0.0.1:3210/phone",
+    "http://localhost/phone",
+    "ftp://push.example/phone",
+    "https://me@push.example/phone",
+    "https://me:secret@push.example/phone",
+    "https://:secret@push.example/phone",
+  ])("refuses an address that is not a push service's: %s", (endpoint) => {
+    vi.stubEnv("CONVEX_CLOUD_URL", "https://some-animal-1.convex.cloud");
+    expect(() => checkTarget({ ...phone.target, endpoint })).toThrow("Not the address");
+  });
+
+  it("on this machine takes the push service of the tests, and no other without https", () => {
+    vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+    const check = (endpoint: string) => () => checkTarget({ ...phone.target, endpoint });
+    expect(check("http://127.0.0.1:4000/phone")).not.toThrow();
+    expect(check("http://push.example/phone")).toThrow("Not the address");
+    expect(check("http://127.0.0.1@push.example/phone")).toThrow("Not the address");
+    expect(check("http://me@127.0.0.1:4000/phone")).toThrow("Not the address");
   });
 });

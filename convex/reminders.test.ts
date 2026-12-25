@@ -326,8 +326,10 @@ describe("turnOn", () => {
     const phone = await device(me, "https://push.example/phone");
     await expect(phone.turnOn({ time: "25:00" })).rejects.toThrow();
     await expect(phone.turnOn({ timeZone: "Mars/Olympus" })).rejects.toThrow();
-    const asked = { ...phone.target, ...DEFAULTS, endpoint: "nowhere" };
-    await expect(phone.as.mutation(api.reminders.turnOn, asked)).rejects.toThrow();
+    for (const endpoint of ["nowhere", "http://push.example/phone", "https://me:secret@push.example/phone"]) {
+      const asked = { ...phone.target, ...DEFAULTS, endpoint };
+      await expect(phone.as.mutation(api.reminders.turnOn, asked)).rejects.toThrow("Not the address of a push service");
+    }
   });
 
   it("keeps the last devices turned on", async () => {

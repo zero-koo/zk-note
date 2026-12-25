@@ -74,9 +74,27 @@ export function vapidKey(): VapidKey | null {
   return null;
 }
 
-/** Throws for a target no message could be made for. */
+function isOnThisMachine(address = ""): boolean {
+  if (!URL.canParse(address)) return false;
+  const { protocol, hostname } = new URL(address);
+  return protocol === "http:" && hostname === "127.0.0.1";
+}
+
+/**
+ * Whether the backend may send to `endpoint`, which anyone logged in can
+ * name. Plain HTTP is for the tests alone: to this machine, from a backend
+ * that runs on it too.
+ */
+function isPushAddress(endpoint: string): boolean {
+  if (endpoint.length > 2000 || !URL.canParse(endpoint)) return false;
+  const { protocol, username, password } = new URL(endpoint);
+  if (username !== "" || password !== "") return false;
+  return protocol === "https:" || (isOnThisMachine(endpoint) && isOnThisMachine(process.env.CONVEX_CLOUD_URL));
+}
+
+/** Throws for a target no message could be made for, or should be sent to. */
 export function checkTarget({ endpoint, p256dh, auth }: PushTarget): void {
-  if (!URL.canParse(endpoint) || endpoint.length > 2000) throw new Error("Not the address of a push service");
+  if (!isPushAddress(endpoint)) throw new Error("Not the address of a push service");
   if (fromBase64Url(p256dh).length !== P256_POINT_LENGTH || fromBase64Url(auth).length !== AUTH_LENGTH) {
     throw new Error("Not the keys of a push subscription");
   }
@@ -150,6 +168,8 @@ export async function push(key: VapidKey, target: PushTarget, text: string, unti
         Urgency: "high",
       },
       body,
+      // Not on to an address nobody checked.
+      redirect: "manual",
       signal: giveUp.signal,
     });
     if (response.ok) return "sent";
