@@ -30,6 +30,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
@@ -210,6 +211,7 @@ function LoadedNoteEditor({
   const [notAttached, setNotAttached] = useState<string[]>([]);
   const noteExport = useNoteExport();
   const exportLock = useOutboxLock(!canCreate);
+  const navigate = useNavigate();
   const { trash } = useNoteTrash();
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -485,6 +487,10 @@ function LoadedNoteEditor({
                   >
                     <Icon name="download" size={14} className="text-muted" />
                     마크다운으로 내보내기
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void navigate({ to: "/notes/graph", search: { note: note._id } })}>
+                    <Icon name="graph" size={14} className="text-muted" />
+                    이어진 노트를 그래프로 보기
                   </DropdownMenuItem>
                   <FavoriteItem
                     target={{ kind: "note", id: note._id, title: title.current, isDailyNote: note.isDailyNote }}

@@ -268,6 +268,10 @@ describe("what the server has not made yet", () => {
       tasks: [{ _id: parentId, title: "짐 싸기", status: "todo", dueDate: "2026-12-25", projectId: "p1" }],
     });
     expect(show("notes:searchTitles", [], { query: "준비" })).toEqual([{ _id: noteId, title: "여행 준비" }]);
+    expect(show("noteGraph:get", { notes: [], cut: false }).notes).toMatchObject([
+      { _id: noteId, title: "여행 준비", isDailyNote: false, links: [] },
+      { _id: dayId, isDailyNote: true, links: [] },
+    ]);
     expect(show("search:palette", { notes: [], tasks: [] }, { query: "짐" }).tasks).toMatchObject([{ _id: parentId }]);
   });
 
@@ -335,6 +339,7 @@ describe("what was moved offline", () => {
     const show = (query: string, value: unknown, args = {}) => laid(trashes(true), query, value, args) as any;
     expect(show("tree:get", { folders: [], notes: [note] }).notes).toEqual([]);
     expect(show("dailyNotes:list", [{ _id: "n2", date: "2026-12-24" }])).toEqual([]);
+    expect(show("noteGraph:get", { notes: [note, day], cut: false }).notes).toEqual([]);
     expect(show("tasks:list", [task])).toEqual([]);
     expect(show("calendar:range", { dailyNotes: [{ _id: "n2", date: "2026-12-24" }], tasks: [task] }, range)).toEqual({
       dailyNotes: [],
@@ -358,6 +363,7 @@ describe("what was moved offline", () => {
     expect(show("tasks:trashed", [{ ...task, deletedAt: 1 }])).toEqual([]);
     expect(show("tree:get", { folders: [], notes: [] }).notes.map(byId)).toEqual(["n1"]);
     expect(show("dailyNotes:list", [])).toEqual([{ _id: "n2", date: "2026-12-24" }]);
+    expect(show("noteGraph:get", { notes: [], cut: false }).notes.map(byId)).toEqual(["n1", "n2"]);
     expect(show("tasks:list", [])).toMatchObject([task]);
     expect(show("calendar:range", { dailyNotes: [], tasks: [] }, range).tasks).toMatchObject([task]);
     expect(show("notes:get", { ...note, deletedAt: 1 }).deletedAt).toBeUndefined();

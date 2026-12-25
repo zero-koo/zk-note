@@ -48,6 +48,13 @@ export const ROW_MENU_TRIGGER = `${ICON_BUTTON_SM} opacity-0 group-hover:opacity
 
 export const COUNT = "text-[11px] tabular-nums text-subtle";
 
+/**
+ * A screen as wide and as tall as there is room for: what is in it scrolls, not the page. What stands there while it
+ * loads is too.
+ */
+export const WHOLE_SCREEN =
+  "flex h-full flex-col px-[32px] *:data-loading:flex *:data-loading:min-h-0 *:data-loading:flex-1 *:data-loading:flex-col";
+
 /** A 노트's screen: 700px of text between the margins (DESIGN.md 「Layout」). */
 export const PAGE =
   "mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pt-[48px] pb-[120px] mobile:px-[20px] mobile:pt-[24px] mobile:pb-[40px]";

@@ -16,7 +16,7 @@ import { useNewIds } from "../drafts/new-ids";
 import { useTaskEdits } from "../drafts/use-task-edits";
 import { Icon } from "../layout/icons";
 import { Bar, Loading, TitleBar } from "../layout/loading";
-import { BACK_LINK, FOCUS_RING, ICON_BUTTON } from "../layout/ui";
+import { BACK_LINK, FOCUS_RING, ICON_BUTTON, WHOLE_SCREEN } from "../layout/ui";
 import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
 import { BlockerChip, CONTROLS, FilterChip, FoldedGroup, NEW_TASK_PLACE, RowGroup, Segments } from "../tasks/list-controls";
 import { NewTaskInput } from "../tasks/NewTaskInput";
@@ -46,14 +46,11 @@ type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 /** Apart from the app's first load: it brings what lays out and moves a 그래프 (ADR-0039). */
 const ProjectGraph = lazy(() => import("./graph/ProjectGraph").catch(() => ({ default: GraphMissing })));
 
-// As wide and as tall as the screen: what is in it scrolls, not the page. What stands there while it loads is too.
-const WHOLE =
-  "flex h-full flex-col px-[32px] *:data-loading:flex *:data-loading:min-h-0 *:data-loading:flex-1 *:data-loading:flex-col";
 const PAGE_OF_ROWS = "mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pb-[120px] mobile:pb-[40px]";
 const MAIN: Record<ProjectView, string> = {
   list: PAGE_OF_ROWS,
-  board: WHOLE,
-  graph: WHOLE,
+  board: WHOLE_SCREEN,
+  graph: WHOLE_SCREEN,
   notes: PAGE_OF_ROWS,
 };
 

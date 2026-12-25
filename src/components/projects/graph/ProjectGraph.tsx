@@ -8,7 +8,6 @@ import {
   memo,
   useCallback,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -37,7 +36,7 @@ import { layoutGraph, type GraphLayout, type Point } from "./layout";
 import { GRAPH_ROOM, NODE_HEIGHT, NODE_WIDTH, ProjectGraphShape } from "./shape";
 import { lineOf, neighborsOf, taskGraph, type GraphEdge, type GraphNode, type Neighbors } from "./task-graph";
 import { useOutsiders } from "../use-outsiders";
-import { useViewport } from "./use-viewport";
+import { useStaying, useViewport } from "./use-viewport";
 
 type TaskId = Id<"tasks">;
 type Row = NonNullable<FunctionReturnType<typeof api.projects.get>>["rows"][number];
@@ -114,6 +113,10 @@ export default function ProjectGraph({
   );
 }
 
+const NODE = { width: NODE_WIDTH, height: NODE_HEIGHT };
+/** Below this a title cannot be read. */
+const READABLE_SCALE = 0.8;
+
 /** The one chosen with a key or a finger. */
 interface Picked {
   id: TaskId;
@@ -148,8 +151,12 @@ function Canvas({
   const ordered = layout.columns.flat().map((id) => byId.get(id)!);
 
   const start = firstLook(ordered, neighbors);
-  const view = useViewport(projectId, frame, layer, layout, layout.places.get(start.id)!);
-  useStaying(layout, view);
+  const view = useViewport(projectId, frame, layer, layout, {
+    first: layout.places.get(start.id)!,
+    node: NODE,
+    least: READABLE_SCALE,
+  });
+  useStaying(layout, NODE, view);
 
   const [hovered, setHovered] = useState<TaskId | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -282,22 +289,6 @@ function firstLook(nodes: readonly Node[], neighbors: Neighbors): Node {
   const going = nodes.filter(({ status, blocked }) => !isClosed(status) && status !== "draft" && !blocked);
   const ties = new Map(going.map(({ id }) => [id, lineOf(id, neighbors).size]));
   return going.reduce((most, node) => (ties.get(node.id)! > ties.get(most.id)! ? node : most), going[0] ?? nodes[0]);
-}
-
-/** Keeps what is in the middle where it is when the ties change and all is laid out anew. */
-function useStaying(layout: GraphLayout, view: ReturnType<typeof useViewport>): void {
-  const last = useRef(layout);
-  useLayoutEffect(() => {
-    const before = last.current;
-    if (before === layout) return;
-    last.current = layout;
-    const middle = view.middle();
-    const far = ({ x, y }: Point) => Math.hypot(x + NODE_WIDTH / 2 - middle.x, y + NODE_HEIGHT / 2 - middle.y);
-    const kept = [...before.places].filter(([id]) => layout.places.has(id));
-    if (kept.length === 0) return view.fit();
-    const [id, from] = kept.reduce((nearest, one) => (far(one[1]) < far(nearest[1]) ? one : nearest));
-    view.follow(from, layout.places.get(id)!);
-  }, [layout, view]);
 }
 
 /** The 태스크 an arrow key goes to: along a line, or up and down a column. */

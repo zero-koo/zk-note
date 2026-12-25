@@ -189,6 +189,14 @@ const OVERLAYS = new Map([
     ...tagged,
     notes: withTitles(live(tagged.notes, unsent, byId), unsent, byId),
   })),
+  // The links of a body not sent yet are not there, as they are not among the 백링크. Its 태그 are laid over by the screen.
+  lay(api.noteGraph.get, (graph, unsent) => {
+    const mine = [...madeNotes(unsent), ...notesOf(unsent, false).map(({ note }) => note)].map(
+      ({ _id, title, isDailyNote, projectId }) => ({ _id, title, isDailyNote, projectId, tags: [], links: [] }),
+    );
+    const notes = withTitles(live(joinedBy(graph.notes, mine, byId), unsent, byId), unsent, byId);
+    return { ...graph, notes: inProjects(notes, unsent) };
+  }),
   lay(api.dailyNotes.list, withDays),
   lay(api.favorites.list, (favorites, unsent) =>
     favorites.map((favorite) => {
