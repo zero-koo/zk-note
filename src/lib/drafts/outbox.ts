@@ -224,6 +224,8 @@ export interface Outbox {
   hasFailedToKeep(): boolean;
   /** Resolves once every edit made so far is on this device, or could not be. */
   untilKept(): Promise<void>;
+  /** Resolves once every edit made so far is on this device, however long it had no room. Never if they are given up by `stop`. */
+  untilSafe(): Promise<void>;
   /** As `untilKept`, and lets go of what the server has answered. */
   idle(): Promise<void>;
   /** Edits are neither written nor sent from here on. `resume` takes it back. */
@@ -1059,6 +1061,21 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     keepNow: writer.keepNow,
     hasFailedToKeep: writer.hasFailed,
     untilKept: () => writer.idle(),
+    async untilSafe() {
+      const isSafe = () => !isStopped && !writer.hasFailed();
+      await writer.idle();
+      while (!isSafe()) {
+        await new Promise<void>((resolve) => {
+          const listener = () => {
+            if (!isSafe()) return;
+            listeners.delete(listener);
+            resolve();
+          };
+          listeners.add(listener);
+        });
+        await writer.idle();
+      }
+    },
     async idle() {
       for (const [key, timer] of [...forgetting]) {
         clearTimeout(timer);

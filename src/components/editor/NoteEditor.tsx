@@ -40,6 +40,7 @@ import { isLocalId, withIds } from "~/lib/drafts/names";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { withShownTasks, withWaiting } from "~/lib/editor/task-refs";
+import { putAtEnd } from "~/lib/captured";
 import { focusStart, isOnFirstLine } from "~/lib/editor/first-line";
 import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
@@ -190,7 +191,7 @@ function LoadedNoteEditor({
   onOpenNote: NoteEditorProps["onOpenNote"];
   below: ReactNode;
 }): ReactElement {
-  const { outbox, leftFiles } = useDrafts();
+  const { outbox, leftFiles, arriving } = useDrafts();
   const { deletedAt } = note;
   const isTrashed = deletedAt !== undefined;
   const attach = useAttach(note._id);
@@ -371,19 +372,7 @@ function LoadedNoteEditor({
       }
     };
     adopt();
-    // ProseMirror takes in the composed text up to 20ms after the composition
-    // ends; that edit, if any, holds the body back like any other.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const afterComposing = () => {
-      clearTimeout(timer);
-      timer = setTimeout(adopt, 50);
-    };
-    const dom = editor.view.dom;
-    dom.addEventListener("compositionend", afterComposing);
-    return () => {
-      clearTimeout(timer);
-      dom.removeEventListener("compositionend", afterComposing);
-    };
+    return afterComposing(editor.view.dom, adopt);
   }, [editor, outbox, body, unsentRun]);
 
   const isFilled = useIsFilled(editor, isAllShown);
@@ -424,6 +413,20 @@ function LoadedNoteEditor({
     take();
     return leftFiles.subscribe(take);
   }, [editor, leftFiles, isLocked, note._id]);
+  useEffect(() => {
+    if (!editor || isLocked) return;
+    const take = () => {
+      if (editor.isDestroyed || editor.view.composing) return;
+      arriving.take(note._id, (blocks) => putAtEnd(editor, blocks));
+    };
+    take();
+    const stopListening = arriving.subscribe(take);
+    const stopWaiting = afterComposing(editor.view.dom, take);
+    return () => {
+      stopListening();
+      stopWaiting();
+    };
+  }, [editor, arriving, isLocked, note._id]);
 
   const links = useNoteLinks(refs, onOpenNote);
 
@@ -543,6 +546,24 @@ function LoadedNoteEditor({
       {isFilled && below}
     </>
   );
+}
+
+/**
+ * Calls `act` after each composition in `dom`, until the returned function is
+ * called. ProseMirror takes in the composed text up to 20ms after it ends;
+ * that edit, if any, is made first.
+ */
+function afterComposing(dom: HTMLElement, act: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(act, 50);
+  };
+  dom.addEventListener("compositionend", wait);
+  return () => {
+    clearTimeout(timer);
+    dom.removeEventListener("compositionend", wait);
+  };
 }
 
 /** An unsent body, with what an app from before left out of it, as the server will put it back (ADR-0032, ADR-0034). */

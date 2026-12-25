@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { createRootRoute, Outlet, HeadContent, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Outlet, Scripts, useLocation } from "@tanstack/react-router";
 import { APPLY_APPEARANCE } from "~/lib/appearance";
 import { ConvexClientProvider } from "~/lib/convex";
-import { PlatformProvider } from "~/lib/platform";
+import { CAPTURE_PATH, PlatformProvider, usePlatform } from "~/lib/platform";
 import { CANVAS, STARTUP_IMAGES } from "~/lib/startup-images";
 import { AuthGate } from "~/components/auth/AuthGate";
 import { AppShell } from "~/components/layout/AppShell";
@@ -58,28 +58,38 @@ function RootLayout() {
           usePlatform) but outside Convex — the update channel shares no data
           or auth with the backend (ADR-0006). */}
       <PlatformProvider fallback={<BootLoading />}>
-        <UpdatesProvider>
-          <ConvexClientProvider>
-            {/* AuthGate innermost of the three: it needs the Convex auth context
-                to know whether anyone is signed in, and SignInScreen needs the
-                platform adapter to hand the OAuth flow off. Every route lives
-                behind it, so no page can open a subscription while signed out
-                (ADR-0002). The gates stay three separate things on purpose —
-                ADR-0008. */}
-            <AuthGate>
-              <DraftsProvider>
-                <FollowNames />
-                <ReloadGuard />
-                <AppShell>
-                  <Outlet />
-                </AppShell>
-              </DraftsProvider>
-            </AuthGate>
-          </ConvexClientProvider>
-          <UpdatePrompt />
-        </UpdatesProvider>
+        <Page />
       </PlatformProvider>
     </RootDocument>
+  );
+}
+
+function Page() {
+  const { capture } = usePlatform();
+  const isCapture = useLocation({ select: ({ pathname }) => pathname === CAPTURE_PATH });
+  // It must open at once, logged in or not, and reads nothing of the 사용자's.
+  if (capture && isCapture) return <Outlet />;
+  return (
+    <UpdatesProvider>
+      <ConvexClientProvider>
+        {/* AuthGate innermost of the three: it needs the Convex auth context
+            to know whether anyone is signed in, and SignInScreen needs the
+            platform adapter to hand the OAuth flow off. Every other route lives
+            behind it, so no page can open a subscription while signed out
+            (ADR-0002). The gates stay three separate things on purpose —
+            ADR-0008. */}
+        <AuthGate>
+          <DraftsProvider>
+            <FollowNames />
+            <ReloadGuard />
+            <AppShell>
+              <Outlet />
+            </AppShell>
+          </DraftsProvider>
+        </AuthGate>
+      </ConvexClientProvider>
+      <UpdatePrompt />
+    </UpdatesProvider>
   );
 }
 

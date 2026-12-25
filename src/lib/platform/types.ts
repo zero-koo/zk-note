@@ -4,9 +4,9 @@
  * platform-specific APIs directly; they go through this interface via
  * `usePlatform()`.
  *
- * The interface carries only what BOTH adapters actually implement today.
- * Future capabilities (window title, menus, global shortcuts,
- * embedded terminal — see ARCHITECTURE §8 and Phase 2/3) are added by the
+ * The interface carries only what BOTH adapters actually implement today. One
+ * that is of no use on the other, as `capture`, is null there.
+ * Future capabilities (window title, menus, embedded terminal — see ARCHITECTURE §8 and Phase 2/3) are added by the
  * ticket that first consumes them, together with their real implementations.
  */
 
@@ -80,7 +80,60 @@ export class PressExpiredError extends Error {
   }
 }
 
+/** Where the page of the 빠른 캡처 window is. Must match `PATH` in src-tauri/src/capture/panel.rs. */
+export const CAPTURE_PATH = "/capture";
+
+/** Why a shortcut for every app cannot be had: macOS has it, another app does, or it is none. */
+export type ShortcutProblem = "system" | "otherApp" | "unsupported";
+
+export type CaptureTarget = "daily" | "task";
+
+export interface UnsavedCapture {
+  text: string;
+  to: CaptureTarget;
+}
+
+export interface Capture extends UnsavedCapture {
+  id: string;
+  /** The 사용자's day it was written on, whose 데일리 노트 it is for. */
+  date: string;
+  at: number;
+}
+
+/**
+ * 빠른 캡처 (ADR-0045): a small window over any app, opened by a shortcut. It
+ * only keeps what is written on this device. The main window puts that into
+ * the 노트 and 태스크, so that one page alone writes them.
+ */
+export interface QuickCapture {
+  /** As `src/lib/global-shortcut.ts` writes keys. Null when it is off. */
+  shortcut(): Promise<{ keys: string | null; problem: ShortcutProblem | null }>;
+  /** Null turns it off. With a problem, the one before stays. */
+  setShortcut(keys: string | null): Promise<ShortcutProblem | null>;
+  /** Pressing it does nothing until it is resumed. */
+  pauseShortcut(): Promise<void>;
+  resumeShortcut(): Promise<void>;
+
+  /** Oldest first. From here on what is written while logged out is this 사용자's. */
+  waiting(userId: string): Promise<Capture[]>;
+  remove(userId: string, id: string): Promise<void>;
+  onSaved(listener: () => void): () => void;
+
+  /** For the window itself. What this 사용자 wrote there and has not saved, with where the last one went. */
+  unsaved(): Promise<UnsavedCapture | null>;
+  keepUnsaved(unsaved: UnsavedCapture): Promise<void>;
+  /** Closes the window once `capture` is on this device, and leaves no text in `unsaved`. */
+  save(capture: Capture): Promise<void>;
+  close(): Promise<void>;
+  onOpened(listener: () => void): () => void;
+  /** Another 사용자 logged in, whose `unsaved` is another. */
+  onOwnerChanged(listener: () => void): () => void;
+}
+
 export interface PlatformAdapter {
+  /** Null but in the desktop app on a Mac. */
+  capture: QuickCapture | null;
+
   /**
    * Where unsaved edits, and files not uploaded yet, are kept on this device (issue #31, ADR-0015, ADR-0026).
    * - Desktop: one file per draft under the app data directory, through
@@ -141,7 +194,7 @@ export interface PlatformAdapter {
 
   /**
    * Has the app wait for `save` before it quits, though not for long, until the returned function is called.
-   * - Desktop: the window's close button and the app menu, which end the app without a word to the page.
+   * - Desktop: the app menu, and but on a Mac the window's close button, which end the app without a word to the page.
    * - Web: nothing. The page hears of it itself (`beforeunload`).
    */
   onQuit(save: () => Promise<void>): () => void;

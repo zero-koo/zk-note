@@ -90,7 +90,7 @@ zk-note/
 │   │   ├── theme.rs               # 창 틀의 테마 (ADR-0037)
 │   │   ├── navigation_guard.rs    # 메인 WebView 가 앱 밖으로 나가지 못하게 (ADR-0009)
 │   │   ├── menu.rs                # 앱 메뉴 정의
-│   │   ├── shortcuts.rs           # 전역 단축키 (Phase 2)
+│   │   ├── capture/               # 빠른 캡처: 전역 단축키와 작은 창 (ADR-0045)
 │   │   └── commands.rs            # IPC 커맨드 (향후 터미널/FS 등)
 │   ├── icons/                     # 앱 아이콘 (모든 플랫폼)
 │   ├── tauri.conf.json            # Tauri 설정 (윈도우, 권한, 업데이터)
@@ -362,9 +362,9 @@ Mark.create({
 사본은 코드보다 먼저 낡는다. 지켜야 할 성질만 남긴다:
 
 - 모든 멤버는 **필수**이며 `tauri`·`web` 양쪽에 실제 구현이 있다. 호출부는
-  `platform.method?.()` 로 방어하지 않는다.
+  `platform.method?.()` 로 방어하지 않는다. 한쪽에만 있는 기능은 다른 쪽에서 `null` 이다(`capture`, ADR-0045).
 - 이 경계를 사이에 두고 **실제로 달라지는 것만** 멤버가 된다. 구현이나 호출부가 없던
-  시그니처(메뉴 핸들러·전역 단축키·내장 터미널, 그리고 양쪽 다 throw 하던
+  시그니처(메뉴 핸들러·내장 터미널, 그리고 양쪽 다 throw 하던
   `startOAuthFlow`, 웹 구현이 없던 `setWindowTitle`)는 모두 제거했다. 두 번째 어댑터가
   생기는 시점에 다시 넣는다.
 - **OAuth 는 돌아왔다 (#4, 2026-08-16).** ADR-0004 가 "웹과 갈라지는 곳은 브라우저가 어디로
@@ -659,6 +659,7 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 본 이미지, 연 파일, 여기서 올린 파일 (`src/lib/attachment-files.ts`) | IndexedDB `zk-note-files` | 500MB |
 | 쓰다 만 말 (`src/lib/chat-place.ts`) | `localStorage`, 대화마다 하나 (ADR-0027) | 하나 20,000자. 보내거나 로그아웃하면 지운다 |
 | 눌러야 남는 칸에 쓰다 만 글 (`src/lib/unsent-text.ts`) | `localStorage`, 칸마다 하나 (ADR-0026) | 보내거나 로그아웃하면 지운다 |
+| 빠른 캡처로 적고 아직 넣지 않은 글 (ADR-0045) | 데스크탑: 앱 데이터 디렉터리의 `captures/<사용자>/<id>.json`, 쓰다 만 글과 단축키는 `capture.json` | 노트나 태스크에 넣으면 지운다 |
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
 
 - **메모리 캐시**: `~/lib/query-cache` 의 `useQuery` 가 화면을 떠난 뒤에도 구독을 5분(최대 200개) 남긴다. 캐시하지 않는 쿼리는 `useUncachedQuery` 로 읽고 이유를 억제 주석에 적는다. 로그아웃하면 모두 끊는다(ADR-0025).

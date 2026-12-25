@@ -23,6 +23,7 @@ export interface LeftFiles {
   take(noteId: Id<"notes">): LeftFile[];
   /** An editor has the 노트 open. Returns what says it closed. */
   attend(noteId: Id<"notes">): () => void;
+  isAttended(noteId: Id<"notes">): boolean;
   /** Those of the 노트 no editor has open. The same array until something in it changes. */
   unattended(): readonly WaitingFile[];
   /** `file` went into the body, at `place`. */
@@ -42,9 +43,10 @@ export function createLeftFiles(idOf: (noteId: Id<"notes">) => Id<"notes">): Lef
   const open = new Set<{ noteId: Id<"notes"> }>();
   const listeners = new Set<() => void>();
   const isSame = (a: Id<"notes">, b: Id<"notes">) => idOf(a) === idOf(b);
+  const isAttended = (noteId: Id<"notes">) => [...open].some((editor) => isSame(editor.noteId, noteId));
   const change = (next: readonly WaitingFile[]) => {
     files = next;
-    unattended = files.filter(({ noteId }) => ![...open].some((editor) => isSame(editor.noteId, noteId)));
+    unattended = files.filter(({ noteId }) => !isAttended(noteId));
     for (const listener of listeners) listener();
   };
 
@@ -73,6 +75,7 @@ export function createLeftFiles(idOf: (noteId: Id<"notes">) => Id<"notes">): Lef
         change(files);
       };
     },
+    isAttended,
     unattended: () => unattended,
     putIn(file, place) {
       const others = files.filter(({ key }) => key !== file.key);

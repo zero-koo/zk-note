@@ -27,6 +27,9 @@ export const BUTTON = `h-[30px] pointer-coarse:h-[44px] shrink-0 rounded-md bord
 /** BUTTON for what deletes. */
 export const DANGER_BUTTON = `h-[30px] pointer-coarse:h-[44px] shrink-0 rounded-md border border-danger px-[12px] text-[13px] font-semibold text-danger hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`;
 
+/** The keys of a shortcut, in a `<kbd>`. */
+export const KEYS = "rounded border border-border-strong bg-canvas px-[6px] font-sans text-[12px] leading-[20px] text-muted";
+
 /** The box around a row of segments, one of which is chosen. */
 export const SEGMENTS = "flex rounded-lg bg-sidebar p-[3px] mobile:overflow-x-auto";
 
