@@ -39,7 +39,7 @@ export class Network {
   /** Must be called before the browser opens the app. */
   static async of(context: BrowserContext): Promise<Network> {
     const network = new Network(context);
-    await context.routeWebSocket(/\/api\/[^/]+\/sync$/, (socket) => network.#connect(socket));
+    await context.routeWebSocket(/\/api\/[^/]+\/sync$/u, (socket) => network.#connect(socket));
     return network;
   }
 
@@ -169,10 +169,10 @@ export class Network {
         if (sentExpiredToken) {
           return;
         }
-        const expired = await this.#expireOnItsWay(message);
+        const expiredMessage = await this.#expireOnItsWay(message);
         const isRefused = parsed.type === "Mutation" && this.#refusedMutations.has(parsed.udfPath);
-        server.send(expired ?? (isRefused ? JSON.stringify({ ...parsed, args: [{}] }) : message));
-        sentExpiredToken = expired !== null;
+        server.send(expiredMessage ?? (isRefused ? JSON.stringify({ ...parsed, args: [{}] }) : message));
+        sentExpiredToken = expiredMessage !== null;
       });
     });
     server.onMessage((message) => {

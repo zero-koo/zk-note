@@ -189,6 +189,7 @@ async function asAgent<Ctx extends QueryCtx | MutationCtx, Args, Output>(
     if (error instanceof ConvexError) {
       throw error;
     }
+    // biome-ignore lint/style/useErrorCause: `ConvexError` takes what it tells and no cause.
     throw new ConvexError(error instanceof Error ? error.message : String(error));
   }
 }

@@ -16,6 +16,7 @@ import { createContext, useContext } from "react";
 import type { ImageSize } from "../../convex/imageSize.ts";
 import type { FileEntry, FileStorage } from "./attachment-files-storage.ts";
 import { isLocalId } from "./drafts/names.ts";
+import { noop } from "./noop.ts";
 
 const FILES_MAX_BYTES = 500 * 1024 * 1024;
 const FILE_MAX_BYTES = 50 * 1024 * 1024;
@@ -167,10 +168,10 @@ export const KEEPS_NOTHING: AttachmentFiles = {
   read: async () => undefined,
   has: async () => false,
   fetch: async () => undefined,
-  keep() {},
-  remove() {},
-  leaveRoom() {},
-  close() {},
+  keep: noop,
+  remove: noop,
+  leaveRoom: noop,
+  close: noop,
 };
 
 /** `files`, and those not uploaded yet, which `unsent` finds by the local id of the 첨부. */

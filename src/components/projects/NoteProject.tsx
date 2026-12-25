@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ReactElement, useRef, useState } from "react";
 import { useOutboxLock } from "~/lib/connection.tsx";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { Icon } from "../layout/icons.tsx";
 import { FOCUS_RING } from "../layout/ui.ts";
 import { Command, CommandInput, CommandItem, CommandList } from "../ui/command.tsx";

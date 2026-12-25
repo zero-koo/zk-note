@@ -81,24 +81,24 @@ export function TagPicker({ bridge, noteId }: { bridge: TagPickerBridge; noteId:
 
   useEffect(() => {
     bridge.handleKeys((event) => {
-      const { session, active } = latest.current;
-      if (!session || session.items.length === 0) {
+      const now = latest.current;
+      if (!now.session || now.session.items.length === 0) {
         return false;
       }
       if (event.isComposing || event.keyCode === 229) {
         return false;
       }
-      const count = session.items.length;
+      const count = now.session.items.length;
       if (event.key === "ArrowDown") {
-        setActive((active + 1) % count);
+        setActive((now.active + 1) % count);
         return true;
       }
       if (event.key === "ArrowUp") {
-        setActive(active <= 0 ? count - 1 : active - 1);
+        setActive(now.active <= 0 ? count - 1 : now.active - 1);
         return true;
       }
-      if ((event.key === "Enter" || event.key === "Tab") && active >= 0) {
-        session.choose(session.items[active]);
+      if ((event.key === "Enter" || event.key === "Tab") && now.active >= 0) {
+        now.session.choose(now.session.items[now.active]);
         return true;
       }
       return false;

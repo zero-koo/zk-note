@@ -42,7 +42,7 @@ const sources = import.meta.glob("./**/*.ts", {
  * smearing across a statement boundary into an unrelated import.
  */
 function declaresRawFunctions(src: string): boolean {
-  const importRe = /import\s+(type\s+)?([^;]*?)\s+from\s+['"][^'"]*_generated\/server(?:\.js)?['"]/g;
+  const importRe = /import\s+(?<type>type\s+)?(?<clause>[^;]*?)\s+from\s+['"][^'"]*_generated\/server(?:\.js)?['"]/gu;
 
   for (const match of src.matchAll(importRe)) {
     if (match[1]) {
@@ -50,7 +50,7 @@ function declaresRawFunctions(src: string): boolean {
     }
 
     // `import { type A, type B } from ...` also generates no code.
-    const named = match[2].match(/^\{([\s\S]*)\}$/);
+    const named = match[2].match(/^\{(?<bindings>[\s\S]*)\}$/u);
     if (named) {
       const bindings = named[1]
         .split(",")
@@ -80,14 +80,14 @@ function importsFromAuthLibrary(src: string, name: string): boolean {
   // it the lazy body happily swallows an earlier import's closing brace and
   // reports whatever binding list it lands on. Newlines are still allowed, so
   // a clause split over several lines matches.
-  const importRe = /import\s+(type\s+)?\{([^;{}]*)\}\s+from\s+['"]@convex-dev\/auth\/server['"]/g;
+  const importRe = /import\s+(?<type>type\s+)?\{(?<bindings>[^;{}]*)\}\s+from\s+['"]@convex-dev\/auth\/server['"]/gu;
 
   for (const match of src.matchAll(importRe)) {
     if (match[1]) {
       continue; // `import type { ... }` generates no code.
     }
     const bindings = match[2].split(",").map((binding) => binding.trim());
-    if (bindings.some((b) => new RegExp(`^${name}\\b`).test(b))) {
+    if (bindings.some((b) => new RegExp(`^${name}\\b`, "u").test(b))) {
       return true;
     }
   }
@@ -118,7 +118,7 @@ describe("owner resolution", () => {
     const { t, me } = await twoOwners();
     await t.run(async (ctx) => await ctx.db.delete(me));
 
-    await expect(t.withIdentity(identityOf(me)).query(api.folders.list, {})).rejects.toThrow(/no user record/i);
+    await expect(t.withIdentity(identityOf(me)).query(api.folders.list, {})).rejects.toThrow(/no user record/iu);
   });
 
   // getAuthUserId() slices the token's `sub` claim and hands the result back
@@ -129,7 +129,7 @@ describe("owner resolution", () => {
     const t = convexTest(schema, modules);
     const forged = t.withIdentity({ subject: "not-an-id|session" });
 
-    await expect(forged.query(api.folders.list, {})).rejects.toThrow(/no user record/i);
+    await expect(forged.query(api.folders.list, {})).rejects.toThrow(/no user record/iu);
   });
 
   it("runs the handler with the 소유자 resolved once a record exists", async () => {
@@ -277,6 +277,9 @@ describe("the wrapper is structural, not a convention", () => {
       "./chatTools.ts",
       // 대화 with the 봇 (ADR-0027).
       "./chats.ts",
+      // codeUnitOrder.ts declares no functions — it is the order ids and names
+      // are sorted in where the same list has to come out everywhere.
+      "./codeUnitOrder.ts",
       // A 태스크's 완료 조건 (ADR-0023).
       "./criteria.ts",
       // criterion.ts declares no functions — it holds the 완료 조건 shape and

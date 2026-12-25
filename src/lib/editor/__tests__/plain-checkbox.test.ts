@@ -49,26 +49,34 @@ function caretAfter(editor: Editor, text: string): void {
   editor.commands.setTextSelection(end);
 }
 
-function posOf(editor: Editor, type: string, text: string): number {
+function posOf(editor: Editor, typeName: string, text: string): number {
   let found = -1;
   editor.state.doc.descendants((node, pos) => {
-    if (node.type.name === type && node.firstChild?.textContent === text) {
+    if (node.type.name === typeName && node.firstChild?.textContent === text) {
       found = pos;
     }
   });
   return found;
 }
 
+function markOf({ type: name, attrs }: JSONContent): string {
+  const checked = attrs?.checked;
+  if (name === "taskItem") {
+    return checked ? "[x] " : "[ ] ";
+  }
+  if (typeof checked !== "boolean") {
+    return "- ";
+  }
+  return checked ? "(x) " : "( ) ";
+}
+
 /** The document in short: `( )` and `(x)` a 체크박스, `[ ]` a 태스크's, `-` a bullet, what is under one indented. */
 function outline(editor: Editor): string[] {
   const lines: string[] = [];
   const walk = (node: JSONContent, depth: number) => {
-    const { checked } = node.attrs ?? {};
-    const mark =
-      node.type === "taskItem" ? (checked ? "[x] " : "[ ] ") : checked === true ? "(x) " : checked === false ? "( ) " : "- ";
     if (node.type === "listItem" || node.type === "taskItem") {
       const [line, ...under] = node.content!;
-      lines.push(`${"  ".repeat(depth)}${mark}${textOf(line)}`);
+      lines.push(`${"  ".repeat(depth)}${markOf(node)}${textOf(line)}`);
       for (const block of under) {
         walk(block, depth + 1);
       }

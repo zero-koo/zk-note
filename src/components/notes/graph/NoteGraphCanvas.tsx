@@ -63,7 +63,8 @@ function useNoteLayout(place: string, graph: NoteGraph): NoteLayout | undefined 
     const gone = new AbortController();
     void layoutNotes(ids, pairs, { before: before?.layout, signal: gone.signal }).then((layout) => {
       if (layout !== null) {
-        setShown((last = { place, ties, layout }));
+        last = { place, ties, layout };
+        setShown(last);
       }
     });
     return () => gone.abort();
@@ -100,7 +101,7 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
   const lines = useMemo(() => linesOf(graph.ties, layout), [graph, layout]);
 
   const middle = { x: layout.width / 2, y: layout.height / 2 };
-  const view = useViewport(place, frame, layer, layout, {
+  const view = useViewport(place, { frame, layer }, layout, {
     first: (center && layout.places.get(center)) ?? middle,
     node: POINT,
     onRest: setScale,
@@ -115,12 +116,12 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
 
   const pointer = useRef("mouse");
   const nearest = (event: MouseEvent, reach: number): DrawnNote | undefined => {
-    const { x, y, scale } = view.at(event.clientX, event.clientY);
+    const at = view.at(event.clientX, event.clientY);
     let found: DrawnNote | undefined;
     let least = Number.POSITIVE_INFINITY;
     for (const dot of dots) {
-      const away = Math.hypot(dot.x - x, dot.y - y);
-      if (away < least && away <= Math.max(dot.radius, reach / scale)) {
+      const away = Math.hypot(dot.x - at.x, dot.y - at.y);
+      if (away < least && away <= Math.max(dot.radius, reach / at.scale)) {
         [found, least] = [dot, away];
       }
     }
@@ -149,6 +150,7 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: To who cannot point at it, it is an image, and the list does what it does. */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: The keyboard opens a 노트 from the list, which has every one of them. */}
       <div
         ref={frame}
@@ -169,6 +171,7 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
           className="absolute top-0 left-0 origin-top-left"
           style={{ width: layout.width, height: layout.height }}
         >
+          {/* biome-ignore lint/a11y/noSvgWithoutTitle: The `role="img"` around it says what it is. */}
           <svg width={layout.width} height={layout.height} className="absolute overflow-visible">
             <Everything
               dots={dots}
@@ -213,7 +216,7 @@ const linesOf = (ties: readonly (readonly [string, string])[], { places }: NoteL
     })
     .join("");
 
-const Everything = memo(function Everything({
+const Everything = memo(function WholeGraph({
   dots,
   lines,
   labels,
@@ -259,9 +262,9 @@ function Pointed({
   const { _id: id } = node.note;
   const near = neighborsOf(node);
   const shown = dots
-    .filter((dot) => dot.id === id || near.has(dot.id))
+    .filter((each) => each.id === id || near.has(each.id))
     .sort((a, b) => Number(b.id === id) - Number(a.id === id));
-  const dot = shown.find((dot) => dot.id === id);
+  const dot = shown.find((each) => each.id === id);
   return (
     <g data-pointed={id} className="pointer-events-none">
       <path
@@ -290,7 +293,7 @@ function Pointed({
   );
 }
 
-const Dots = memo(function Dots({
+const Dots = memo(function EveryDot({
   dots,
   scale,
   ring,

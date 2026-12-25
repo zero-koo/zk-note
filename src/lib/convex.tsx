@@ -40,7 +40,8 @@ let _client: ConvexReactClient | null = null;
 function getOrCreateClient(url: string): ConvexReactClient {
   if (_client === null) {
     if (typeof globalThis.window === "undefined") {
-      return (_client = new SessionClient(url));
+      _client = new SessionClient(url);
+      return _client;
     }
     finishSignOut(url);
     followSignOut();

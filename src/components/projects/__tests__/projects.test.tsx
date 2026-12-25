@@ -24,7 +24,7 @@ vi.mock("convex/react", async (importOriginal) => ({
 const navigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, params = {}, children }: { to: string; params?: Record<string, string>; children: ReactNode }) => (
-    <a href={to.replace(/\$(\w+)/gu, (_, key: string) => params[key])}>{children}</a>
+    <a href={to.replace(/\$(?<name>\w+)/gu, (_, key: string) => params[key])}>{children}</a>
   ),
   useNavigate: () => navigate,
 }));

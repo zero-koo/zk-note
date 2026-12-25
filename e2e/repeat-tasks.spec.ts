@@ -1,9 +1,10 @@
 /** A 태스크 that repeats (ADR-0042, zk-note#141): set on its page, told of in the lists, and followed by one next 태스크 wherever it is closed. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { callTool, issueToken } from "./bot.ts";
 import { drafts, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { ask, body, openNewNote } from "./notes.ts";
 import { signIn } from "./sign-in.ts";

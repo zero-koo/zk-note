@@ -8,8 +8,9 @@ const NOTHING: Unsent = {
   ...{ titles: new Map(), taskChanges: [], arriving: [], names: new Map() },
   ...{ made: new Map(), moves: new Map(), noteProjects: new Map(), trashes: new Map() },
 };
-const laid = (unsent: Partial<Unsent>, query: string, value: unknown, args = {}, isLocal = false) =>
-  overlayOf({ ...NOTHING, ...unsent }).shown(query, value, args, isLocal);
+/** With no `value`, what is asked for is made here, and the server was not asked. */
+const laid = (unsent: Partial<Unsent>, query: string, value: unknown, args = {}) =>
+  overlayOf({ ...NOTHING, ...unsent }).shown(query, value, args, value === undefined);
 
 describe("an unsent title of a 노트", () => {
   const show = (query: string, value: unknown, args = {}) =>
@@ -141,7 +142,7 @@ describe("an unsent change of a 태스크", () => {
     const shownWith = (...times: (number | undefined)[]) => {
       const taskChanges = times.map((at) => ({ kind: "task", taskId: "t1" as Id<"tasks">, seen, change: DONE, at }) as const);
       const { rows } = laid({ taskChanges }, "projects:get", page) as typeof page;
-      return rows.map(({ task }) => task.updatedAt);
+      return rows.map((row) => row.task.updatedAt);
     };
     expect(shownWith(9)).toEqual([9, 7]);
     // One waiting is replaced in its place, so the last in line need not be the latest.
@@ -159,7 +160,7 @@ describe("an unsent change of a 태스크", () => {
     } as const;
     const change = { kind: "task", taskId: id, seen, change: DONE, at: 8 } as const;
     const both = laid({ made: new Map([[id, made]]), taskChanges: [change] }, "projects:get", page) as typeof page;
-    expect(both.rows.map(({ task }) => task.updatedAt)).toEqual([5, 7, 8]);
+    expect(both.rows.map((row) => row.task.updatedAt)).toEqual([5, 7, 8]);
   });
 
   it("changes each value, in the order they were made", () => {
@@ -243,41 +244,49 @@ describe("what the server has not made yet", () => {
     [childId, child],
   ] as unknown as [string, never][]);
   const titles = new Map([[noteId as string, "여행 준비"]]);
-  const show = (query: string, value: unknown, args = {}) =>
-    laid({ made, titles }, query, value, args, value === undefined) as any;
+  const show = <Answer = unknown>(query: string, value: unknown, args = {}) =>
+    laid({ made, titles }, query, value, args) as Answer;
 
   it("is in every list it belongs in", () => {
-    expect(show("tree:get", { folders: [], notes: [] }).notes).toEqual([{ _id: noteId, title: "여행 준비", folderId: "f1" }]);
+    expect(show<{ notes: unknown[] }>("tree:get", { folders: [], notes: [] }).notes).toEqual([
+      { _id: noteId, title: "여행 준비", folderId: "f1" },
+    ]);
     const days = [
       { _id: "n9", date: "2026-12-25" },
       { _id: "n8", date: "2026-12-01" },
     ];
-    expect(show("dailyNotes:list", days).map(({ date }: any) => date)).toEqual(["2026-12-25", "2026-12-24", "2026-12-01"]);
-    expect(show("tasks:list", []).map((task: any) => [task._id, task.followedProjectId])).toEqual([
+    expect(show<{ date: string }[]>("dailyNotes:list", days).map(({ date }) => date)).toEqual([
+      "2026-12-25",
+      "2026-12-24",
+      "2026-12-01",
+    ]);
+    expect(
+      show<{ _id: string; followedProjectId?: string }[]>("tasks:list", []).map((task) => [task._id, task.followedProjectId]),
+    ).toEqual([
       [childId, "p1"],
       [parentId, undefined],
     ]);
     expect(show("tasks:list", [], { dueDate: "2026-12-25" })).toHaveLength(1);
-    expect(show("projects:get", { project: { _id: "p1" }, rows: [] }).rows.map(({ task }: any) => task._id)).toEqual([
-      parentId,
-      childId,
-    ]);
+    const board = show<{ rows: { task: { _id: string } }[] }>("projects:get", { project: { _id: "p1" }, rows: [] });
+    expect(board.rows.map(({ task }) => task._id)).toEqual([parentId, childId]);
     const month = show("calendar:range", { dailyNotes: [], tasks: [] }, { from: "2026-12-01", to: "2026-12-31" });
     expect(month).toEqual({
       dailyNotes: [{ _id: dayId, date: "2026-12-24" }],
       tasks: [{ _id: parentId, title: "짐 싸기", status: "todo", dueDate: "2026-12-25", projectId: "p1" }],
     });
     expect(show("notes:searchTitles", [], { query: "준비" })).toEqual([{ _id: noteId, title: "여행 준비" }]);
-    expect(show("noteGraph:get", { notes: [], cut: false }).notes).toMatchObject([
+    expect(show<{ notes: unknown[] }>("noteGraph:get", { notes: [], cut: false }).notes).toMatchObject([
       { _id: noteId, title: "여행 준비", isDailyNote: false, links: [] },
       { _id: dayId, isDailyNote: true, links: [] },
     ]);
-    expect(show("search:palette", { notes: [], tasks: [] }, { query: "짐" }).tasks).toMatchObject([{ _id: parentId }]);
+    expect(show<{ tasks: unknown[] }>("search:palette", { notes: [], tasks: [] }, { query: "짐" }).tasks).toMatchObject([
+      { _id: parentId },
+    ]);
   });
 
   it("opens, and what points at it finds it", () => {
     expect(show("notes:get", undefined, { noteId })).toMatchObject({ _id: noteId, title: "제목 없음", isDailyNote: false });
-    expect(show("notes:getBody", undefined, { noteId }).version).toBe(1);
+    expect(show<{ version: number }>("notes:getBody", undefined, { noteId }).version).toBe(1);
     expect(show("tasks:forNote", undefined, { noteId })).toEqual([{ _id: parentId, title: "짐 싸기", status: "todo" }]);
     expect(show("notes:linkTargets", undefined, { noteIds: [noteId] })).toEqual([{ noteId, title: "여행 준비" }]);
     expect(show("tasks:lookup", [{ taskId: "t1", task: null }], { taskIds: ["t1", childId] })).toMatchObject([
@@ -286,7 +295,10 @@ describe("what the server has not made yet", () => {
     ]);
     const page = show("tasks:get", undefined, { taskId: parentId });
     expect(page).toMatchObject({ project: { _id: "p1", name: "여행" }, children: [{ _id: childId }] });
-    expect(show("tasks:get", undefined, { taskId: childId }).parent).toMatchObject({ _id: parentId, title: "짐 싸기" });
+    expect(show<{ parent: unknown }>("tasks:get", undefined, { taskId: childId }).parent).toMatchObject({
+      _id: parentId,
+      title: "짐 싸기",
+    });
   });
 
   it("is no 노트 or 태스크 when it is not known here", () => {
@@ -336,24 +348,30 @@ describe("what was moved offline", () => {
   });
 
   it("to the 휴지통 is there and nowhere else", () => {
-    const show = (query: string, value: unknown, args = {}) => laid(trashes(true), query, value, args) as any;
-    expect(show("tree:get", { folders: [], notes: [note] }).notes).toEqual([]);
+    const show = <Answer = unknown>(query: string, value: unknown, args = {}) =>
+      laid(trashes(true), query, value, args) as Answer;
+    expect(show<{ notes: unknown[] }>("tree:get", { folders: [], notes: [note] }).notes).toEqual([]);
     expect(show("dailyNotes:list", [{ _id: "n2", date: "2026-12-24" }])).toEqual([]);
-    expect(show("noteGraph:get", { notes: [note, day], cut: false }).notes).toEqual([]);
+    expect(show<{ notes: unknown[] }>("noteGraph:get", { notes: [note, day], cut: false }).notes).toEqual([]);
     expect(show("tasks:list", [task])).toEqual([]);
     expect(show("calendar:range", { dailyNotes: [{ _id: "n2", date: "2026-12-24" }], tasks: [task] }, range)).toEqual({
       dailyNotes: [],
       tasks: [],
     });
-    expect(show("notes:linkTargets", [{ noteId: "n1", title: "회의" }], { noteIds: ["n1"] })[0].title).toBeNull();
-    expect(show("tasks:lookup", [{ taskId: "t1", task }], { taskIds: ["t1"] })[0].task.deleted).toBe(true);
-    expect(show("notes:get", note).deletedAt).toBe(AT);
-    expect(show("notes:trashed", []).map(byId)).toEqual(["n2", "n1"]);
+    expect(
+      show<{ title: string | null }[]>("notes:linkTargets", [{ noteId: "n1", title: "회의" }], { noteIds: ["n1"] })[0].title,
+    ).toBeNull();
+    expect(
+      show<{ task: { deleted: boolean } }[]>("tasks:lookup", [{ taskId: "t1", task }], { taskIds: ["t1"] })[0].task.deleted,
+    ).toBe(true);
+    expect(show<{ deletedAt?: number }>("notes:get", note).deletedAt).toBe(AT);
+    expect(show<{ _id: string }[]>("notes:trashed", []).map(byId)).toEqual(["n2", "n1"]);
     expect(show("tasks:trashed", [])).toMatchObject([{ _id: "t1", deletedAt: AT, purgeAt: AT + 30 * 86_400_000 }]);
   });
 
   it("back from the 휴지통 is where it was", () => {
-    const show = (query: string, value: unknown, args = {}) => laid(trashes(false), query, value, args) as any;
+    const show = <Answer = unknown>(query: string, value: unknown, args = {}) =>
+      laid(trashes(false), query, value, args) as Answer;
     expect(
       show(
         "notes:trashed",
@@ -361,13 +379,18 @@ describe("what was moved offline", () => {
       ),
     ).toEqual([]);
     expect(show("tasks:trashed", [{ ...task, deletedAt: 1 }])).toEqual([]);
-    expect(show("tree:get", { folders: [], notes: [] }).notes.map(byId)).toEqual(["n1"]);
+    expect(show<{ notes: { _id: string }[] }>("tree:get", { folders: [], notes: [] }).notes.map(byId)).toEqual(["n1"]);
     expect(show("dailyNotes:list", [])).toEqual([{ _id: "n2", date: "2026-12-24" }]);
-    expect(show("noteGraph:get", { notes: [], cut: false }).notes.map(byId)).toEqual(["n1", "n2"]);
+    expect(show<{ notes: { _id: string }[] }>("noteGraph:get", { notes: [], cut: false }).notes.map(byId)).toEqual([
+      "n1",
+      "n2",
+    ]);
     expect(show("tasks:list", [])).toMatchObject([task]);
-    expect(show("calendar:range", { dailyNotes: [], tasks: [] }, range).tasks).toMatchObject([task]);
-    expect(show("notes:get", { ...note, deletedAt: 1 }).deletedAt).toBeUndefined();
-    expect(show("notes:linkTargets", [{ noteId: "n1", title: null }], { noteIds: ["n1"] })[0].title).toBe("회의");
+    expect(show<{ tasks: unknown[] }>("calendar:range", { dailyNotes: [], tasks: [] }, range).tasks).toMatchObject([task]);
+    expect(show<{ deletedAt?: number }>("notes:get", { ...note, deletedAt: 1 }).deletedAt).toBeUndefined();
+    expect(
+      show<{ title: string | null }[]>("notes:linkTargets", [{ noteId: "n1", title: null }], { noteIds: ["n1"] })[0].title,
+    ).toBe("회의");
   });
 
   it("back from the 휴지통 is among the 선행 작업 it was added to, in their order", () => {

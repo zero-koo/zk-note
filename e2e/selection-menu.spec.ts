@@ -2,11 +2,13 @@
 
 import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { SCREEN_SIZES } from "./layout.ts";
 import { ask, body, noteId, onAnotherDevice, openNewNote, saveElsewhere, untilWritable } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { signIn } from "./sign-in.ts";
 
 const menu = (page: Page) => page.getByRole("toolbar", { name: "글 모양" });
@@ -32,8 +34,8 @@ async function expectRoomToPress(page: Page): Promise<void> {
     await expect(bar).toBeInViewport({ ratio: 1 });
     const sizes = await bar.locator("button:visible, input").evaluateAll((all) =>
       all.map((el) => {
-        const { width, height } = el.getBoundingClientRect();
-        return Math.min(width, height);
+        const area = el.getBoundingClientRect();
+        return Math.min(area.width, area.height);
       }),
     );
     expect(Math.min(...sizes), `${width}x${height}`).toBeGreaterThanOrEqual(44);
@@ -72,7 +74,7 @@ test("글을 고르면 뜨고, 켜진 것이 보이고, 다시 누르면 꺼진�
   await page.keyboard.press("ControlOrMeta+b");
   await expect(button(page, "굵게")).toHaveAttribute("aria-pressed", "true");
   await button(page, "굵게").hover();
-  await expect(page.getByText(/^굵게(⌘B|Ctrl\+B)$/u)).toBeVisible();
+  await expect(page.getByText(/^굵게(?:⌘B|Ctrl\+B)$/u)).toBeVisible();
 
   await page.keyboard.press("ArrowRight");
   await expect(menu(page)).toHaveCount(0);
@@ -246,7 +248,7 @@ test("다른 메뉴와 함께 뜨지 않고, 태스크 제목에는 뜨지 않�
   await body(page).getByText("환전하기").dblclick();
   await expect.poll(() => picked(page)).toContain("환전하기");
   // The menu shows a moment after a pick, and this one must not.
-  await page.waitForTimeout(300);
+  await letPass(page, 300);
   await expect(menu(page)).toHaveCount(0);
 });
 

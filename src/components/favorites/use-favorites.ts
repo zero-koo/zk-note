@@ -6,12 +6,12 @@
 
 import type { OptimisticLocalStore } from "convex/browser";
 import { useMutation } from "convex/react";
+import { noop } from "~/lib/noop.ts";
 import { useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Favorite } from "../../../convex/favorites.ts";
 import { reordered } from "../../../convex/reorder.ts";
 
-export type { Favorite };
 export type FavoriteId = Favorite["id"];
 /** What is on screen, and so not hidden. */
 export type FavoriteTarget = Favorite extends infer Kind ? (Kind extends Favorite ? Omit<Kind, "isHidden"> : never) : never;
@@ -33,11 +33,11 @@ export function useFavorites() {
         .withOptimisticUpdate((store) =>
           show(store, (all) => (all.some(({ id }) => id === target.id) ? all : [...all, { ...target, isHidden: false }])),
         )({ targetId: target.id })
-        .catch(() => {}),
+        .catch(noop),
     remove: (targetId: FavoriteId) =>
       void remove
         .withOptimisticUpdate((store) => show(store, (all) => all.filter(({ id }) => id !== targetId)))({ targetId })
-        .catch(() => {}),
+        .catch(noop),
     /** To before `beforeId`, or last. */
     move: (targetId: FavoriteId, beforeId: FavoriteId | null) =>
       void move
@@ -45,7 +45,7 @@ export function useFavorites() {
           targetId,
           beforeId,
         })
-        .catch(() => {}),
+        .catch(noop),
   };
 }
 

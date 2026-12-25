@@ -1,8 +1,9 @@
 /** Open 태스크 older than more closed ones than a list reads (zk-note#39), with a real backend. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { forgetKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { untilLoaded, untilWaitShows } from "./layout-shift.ts";
 import { ask } from "./notes.ts";
 import { signIn } from "./sign-in.ts";

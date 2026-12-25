@@ -1,12 +1,14 @@
 /** 빠른 캡처: what is written over another app is in today's 노트 or a 태스크, whatever the app is doing (ADR-0045, zk-note#143). */
 
 import type { BrowserContext, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { OPENED_EVENT } from "../src/lib/platform/tauri-capture.ts";
 import { Desktop } from "./desktop.ts";
 import { untilKept } from "./device-cache.ts";
-import { test as base, expect } from "./fixtures.ts";
+import { test as base } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { ask, body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { loginButton, logOut, signIn } from "./sign-in.ts";
 
 const test = base.extend<{ desktop: Desktop }>({
@@ -118,7 +120,7 @@ test.describe("로그인한 앱에서", () => {
     await compose(ime, "할");
     await capture(await captureWindow(context), "우유");
     // Nothing is to happen until the syllable is done.
-    await page.waitForTimeout(500);
+    await letPass(page, 500);
     await expect(body(page)).not.toContainText("우유");
     await ime.send("Input.insertText", { text: "할" });
     await expect(lines(page)).toHaveText(["오늘 할", "우유"]);
@@ -140,7 +142,7 @@ test.describe("로그인한 앱에서", () => {
     await expect(field(window)).toHaveValue("바나나 우유");
     expect(desktop.captureCloses).toBe(0);
 
-    await window.waitForTimeout(100);
+    await letPass(window, 100);
     await field(window).press("Enter");
     await expect(field(window)).toHaveValue("");
     await expect(body(page)).toContainText("바나나 우유");

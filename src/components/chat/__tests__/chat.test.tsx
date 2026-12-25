@@ -8,8 +8,8 @@ import { CHAT_AT_KEY, CHAT_OPEN_KEY, keepUnsent } from "~/lib/chat-place.ts";
 import { isSafeToReload } from "~/lib/reload.ts";
 import { mutationOf } from "~/test-mutation.ts";
 import { draftsWrapper } from "../../drafts/testing.tsx";
-import { ChatAside, ChatButton } from "../ChatPanel.tsx";
 import { ChatPanelProvider, useChatPanel } from "../chat-panel.tsx";
+import { ChatAside, ChatButton } from "../chat-places.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -82,7 +82,7 @@ const showPage = (...messages: unknown[]) => {
   setPage(...messages);
   return render(<Panel />);
 };
-const button = () => screen.getByRole("button", { name: /^대화(, 새 답 있음)?$/u });
+const button = () => screen.getByRole("button", { name: /^대화(?:, 새 답 있음)?$/u });
 const input = () => screen.getByLabelText<HTMLTextAreaElement>("봇에게 할 말");
 
 describe("the 대화 list", () => {

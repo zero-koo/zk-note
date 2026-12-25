@@ -8,23 +8,19 @@ import { describe, expect, it } from "vitest";
 import { api } from "./_generated/api.js";
 import type { Id } from "./_generated/dataModel.js";
 import { seedAttachment, seedNote, seedTask, twoOwners } from "./fixtures.test.ts";
+import type { DocNode } from "./noteDoc.ts";
 import { hashToken, newToken } from "./tokenHash.ts";
 
 const BOT = "오르카 봇";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
-interface ToolResult {
-  content: { type: string; text: string }[];
-  structuredContent?: any;
-  isError?: boolean;
-}
 
 /** Two 소유자, the caller holding a token named `BOT`, and an agent's view of the route. */
 async function agent() {
   const setup = await twoOwners();
   const token = newToken();
   const tokenId = await setup.asMe.mutation(api.apiTokens.create, { name: BOT, hash: await hashToken(token) });
-  let nextId = 1;
+  let lastId = 0;
 
   const post = (body: unknown, auth: string | null = token) =>
     setup.t.fetch("/mcp", {
@@ -36,9 +32,11 @@ async function agent() {
       },
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
-  const rpc = async (method: string, params?: unknown) =>
-    await (await post({ jsonrpc: "2.0", id: nextId++, method, params })).json();
-  const call = async (name: string, args: Record<string, unknown> = {}): Promise<ToolResult> =>
+  const rpc = async (method: string, params?: unknown) => {
+    lastId += 1;
+    return await (await post({ jsonrpc: "2.0", id: lastId, method, params })).json();
+  };
+  const call = async (name: string, args: Record<string, unknown> = {}) =>
     (await rpc("tools/call", { name, arguments: args })).result;
   /** A tool's result, or a throw carrying the error an agent would read. */
   const tool = async (name: string, args: Record<string, unknown> = {}) => {
@@ -442,7 +440,7 @@ describe("MCP tools", () => {
     expect(await tool("update_project", { project: "zk-note", archived: true })).toMatchObject({ archived: true });
     expect((await asMe.query(api.projects.overview, {}))[0].archived).toBe(true);
     expect(await tool("list_projects")).toEqual({ projects: [] });
-    await expect(tool("create_task", { title: "x", project: "zk-note" })).rejects.toThrow(/is archived.*Unarchive it first/);
+    await expect(tool("create_task", { title: "x", project: "zk-note" })).rejects.toThrow(/is archived.*Unarchive it first/u);
     await expect(tool("update_project", { project: "zk", archived: false })).rejects.toThrow("Projects: zk-note (archived)");
 
     const { projects } = await tool("list_projects", { includeArchived: true });
@@ -473,7 +471,7 @@ describe("MCP tools", () => {
 
     const unknownProject = await call("create_task", { title: "x", project: "없음" });
     expect(unknownProject.isError).toBe(true);
-    expect(unknownProject.content[0].text).toMatch(/Unknown project: 없음.*zk-note/);
+    expect(unknownProject.content[0].text).toMatch(/Unknown project: 없음.*zk-note/u);
 
     const badArgument = await call("create_task", { title: "x", status: "finished" });
     expect(badArgument.isError).toBe(true);
@@ -515,7 +513,7 @@ describe("a detail holding what Markdown cannot", () => {
     const result = await call("update_task", { task: taskId, title: "바뀐 제목", detail: "새 상세" });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toMatch(/attachments.*appendDetail/);
+    expect(result.content[0].text).toMatch(/attachments.*appendDetail/u);
     expect(await stored()).toEqual(blocks);
     expect(await orphanedAt()).toBeUndefined();
     expect((await call("get_task", { task: taskId })).structuredContent.title).toBe("화면 버그");
@@ -625,7 +623,7 @@ describe("a detail in Markdown", () => {
     expect(kinds(blocks)).toEqual([
       ...["heading", "paragraph", "bulletList", "codeBlock", "table", "blockquote", "horizontalRule", "paragraph"],
     ]);
-    expect(blocks[2].content.map((item: any) => item.attrs.checked)).toEqual([false, true]);
+    expect(blocks[2].content.map((item: DocNode) => item.attrs?.checked)).toEqual([false, true]);
     expect(await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).length)).toBe(1);
     expect(await tool("get_task", { task: id })).toMatchObject({ detail: MARKDOWN, notInDetail: [] });
 

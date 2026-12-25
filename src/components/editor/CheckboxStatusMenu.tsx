@@ -13,7 +13,7 @@ import { type CheckboxMenuTarget, checkboxAt, setCheckboxStatus } from "~/lib/ed
 import { ariaShortcut } from "~/lib/shortcuts.ts";
 import { useTaskEdits } from "../drafts/use-task-edits.ts";
 import { Icon } from "../layout/icons.tsx";
-import { StatusRadioItems } from "../tasks/StatusMenu.tsx";
+import { StatusRadioItems } from "../tasks/status-menu.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../ui/dropdown-menu.tsx";
 import { ShortcutHint } from "../ui/shortcut-hint.tsx";
 import { closeMenu } from "./close-menu.ts";

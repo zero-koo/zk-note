@@ -10,6 +10,7 @@
 
 import { Fragment, type Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import { type Mappable, type MapResult, Step, StepMap, StepResult } from "@tiptap/pm/transform";
+import { known } from "../known.ts";
 
 interface Span {
   from: number;
@@ -23,30 +24,43 @@ interface Kept {
   isLine: boolean;
 }
 
+interface Reshape extends Span {
+  blocks: Fragment;
+  kept: readonly Kept[];
+  /** Text that is not kept. It is written anew, so it must be as it was. */
+  fixed: readonly Span[];
+}
+
 export class ReshapeStep extends Step {
-  private constructor(
-    readonly from: number,
-    readonly to: number,
-    readonly blocks: Fragment,
-    readonly kept: readonly Kept[],
-    /** Text that is not kept. It is written anew, so it must be as it was. */
-    readonly fixed: readonly Span[],
-  ) {
+  readonly from: number;
+  readonly to: number;
+  readonly blocks: Fragment;
+  readonly kept: readonly Kept[];
+  readonly fixed: readonly Span[];
+
+  private constructor({ from, to, blocks, kept, fixed }: Reshape) {
     super();
+    this.from = from;
+    this.to = to;
+    this.blocks = blocks;
+    this.kept = kept;
+    this.fixed = fixed;
   }
 
   /** Puts `blocks` in place of the whole blocks between `from` and `to`. */
   static between(doc: ProseMirrorNode, from: number, to: number, blocks: Fragment): ReshapeStep {
     const old = doc.slice(from, to).content;
     const kept = common(old, blocks).map((one) => ({ ...one, at: moved(one.at, from) }));
-    return new ReshapeStep(from, to, blocks, kept, fixedIn(old, from, kept));
+    return new ReshapeStep({ from, to, blocks, kept, fixed: fixedIn(old, from, kept) });
   }
 
   apply(doc: ProseMirrorNode): StepResult {
     const contents = this.kept.map(({ at }) => doc.slice(at.from, at.to).content);
     const blocks = filled(this.blocks, 0, this.kept, contents);
     try {
-      blocks.forEach((block) => block.check());
+      for (const block of blocks.content) {
+        block.check();
+      }
     } catch {
       return StepResult.fail("What is kept no longer fits");
     }
@@ -76,8 +90,11 @@ export class ReshapeStep extends Step {
       grown += at.to - at.from - (into.to - into.from);
       return { at: { from: start, to: start + at.to - at.from }, into: moved(at, -from), isLine };
     });
-    const now = this.apply(doc).doc!.slice(from, from + this.blocks.size + grown).content;
-    return new ReshapeStep(from, from + now.size, old, kept, fixedIn(now, from, kept));
+    const now = known(this.apply(doc).doc, "the document the step makes").slice(
+      from,
+      from + this.blocks.size + grown,
+    ).content;
+    return new ReshapeStep({ from, to: from + now.size, blocks: old, kept, fixed: fixedIn(now, from, kept) });
   }
 
   map(mapping: Mappable): ReshapeStep | null {
@@ -88,9 +105,9 @@ export class ReshapeStep extends Step {
       ...rest,
       at: { from: Math.max(from, mapping.map(at.from, -1)), to: Math.min(to, mapping.map(at.to, 1)) },
     }));
-    const between = (step: Span, kept: readonly Kept[]) =>
-      [...kept.map(({ at }) => at), { from: step.to, to: step.to }].map(
-        (next, index) => next.from - (index === 0 ? step.from : kept[index - 1].at.to),
+    const between = (step: Span, within: readonly Kept[]) =>
+      [...within.map(({ at }) => at), { from: step.to, to: step.to }].map(
+        (next, index) => next.from - (index === 0 ? step.from : within[index - 1].at.to),
       );
     const sizes = between(this, this.kept);
     if (kept.some(({ at }) => at.from > at.to) || between({ from, to }, kept).some((size, index) => size !== sizes[index])) {
@@ -104,7 +121,7 @@ export class ReshapeStep extends Step {
       }
     }
     const fixed = this.fixed.map((span) => ({ from: mapping.map(span.from, 1), to: mapping.map(span.to, -1) }));
-    return new ReshapeStep(from, to, this.blocks, kept, fixed);
+    return new ReshapeStep({ from, to, blocks: this.blocks, kept, fixed });
   }
 
   toJSON(): object {
@@ -114,13 +131,17 @@ export class ReshapeStep extends Step {
 
 /** To a plain map, what is at either end of a line is deleted when what is around the line changes. */
 class ReshapeMap extends StepMap {
-  constructor(
-    private readonly tokens: readonly number[],
-    private readonly kept: readonly Kept[],
-    private readonly start: number,
-    private readonly isInverted = false,
-  ) {
+  private readonly tokens: readonly number[];
+  private readonly kept: readonly Kept[];
+  private readonly start: number;
+  private readonly isInverted: boolean;
+
+  constructor(tokens: readonly number[], kept: readonly Kept[], start: number, isInverted = false) {
     super(tokens, isInverted);
+    this.tokens = tokens;
+    this.kept = kept;
+    this.start = start;
+    this.isInverted = isInverted;
   }
 
   map(pos: number, assoc = 1): number {

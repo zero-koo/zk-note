@@ -8,7 +8,7 @@ import { Icon } from "../layout/icons.tsx";
 import { Loading, RowsShape } from "../layout/loading.tsx";
 import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
 import { absoluteTime, relativeTime } from "../tasks/timeline.ts";
-import { ChatHeader } from "./ChatPanel.tsx";
+import { ChatHeader } from "./ChatHeader.tsx";
 import { Composer } from "./Composer.tsx";
 import { isUnread, useChatPanel } from "./chat-panel.tsx";
 import { DeleteChat } from "./DeleteChat.tsx";

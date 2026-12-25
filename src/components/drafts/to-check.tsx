@@ -31,7 +31,7 @@ import { BUTTON, COUNT, FOCUS_RING, ROW } from "../layout/ui.ts";
 import { noteName } from "../notes/note-name.ts";
 import { STATUS_LABEL } from "../tasks/labels.ts";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog.tsx";
-import { useDrafts, useOutbox } from "./DraftsProvider.tsx";
+import { useDrafts, useOutbox } from "./drafts-context.ts";
 
 export function ToCheckRow({ className }: { className?: string }): ReactElement {
   return (

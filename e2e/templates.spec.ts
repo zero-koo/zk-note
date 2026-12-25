@@ -1,8 +1,9 @@
 /** 템플릿 (zk-note#140, ADR-0046): written apart from the 노트, put in an empty one, and what a new 데일리 노트 starts from. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import type { Network } from "./network.ts";
 import { ask, body, makeNote, onAnotherDevice, openNewNote, untilWritable, withTask, write } from "./notes.ts";

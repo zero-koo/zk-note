@@ -1,8 +1,9 @@
 /** How a 노트 is drawn, where it takes a real browser to tell (DESIGN.md 「에디터 본문」). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { ask, body, noteId, openNewNote, saveElsewhere, withTask } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
@@ -142,7 +143,7 @@ test("휴대폰 폭에서 코드블록의 언어는 오른쪽 위에 있고, 긴
       const text = document.createRange();
       text.selectNodeContents(code);
       const label = getComputedStyle(block, "::after");
-      const top = block.getBoundingClientRect().top;
+      const { top } = block.getBoundingClientRect();
       return {
         labelRight: Number.parseFloat(label.right),
         labelTop: Number.parseFloat(label.top),

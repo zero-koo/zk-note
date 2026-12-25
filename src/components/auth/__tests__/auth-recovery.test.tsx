@@ -20,7 +20,11 @@ vi.mock("~/lib/attachment-files-storage", () => ({ indexedDbFileStorage: () => k
 vi.mock("../SignInScreen", () => ({
   SignInScreen() {
     const { signIn } = useAuthActions();
-    return <button onClick={() => void signIn("test", { user: "bob" })}>bob 으로 로그인</button>;
+    return (
+      <button type="button" onClick={() => void signIn("test", { user: "bob" })}>
+        bob 으로 로그인
+      </button>
+    );
   },
 }));
 
@@ -47,8 +51,9 @@ function fakeDeployment() {
   };
   let issued = 0;
   const issue = (user: string) => {
+    issued += 1;
     const iat = Math.floor(Date.now() / 1000);
-    const claims = { sub: user, iat, exp: iat + TOKEN_LIFE_MS / 1000, jti: ++issued };
+    const claims = { sub: user, iat, exp: iat + TOKEN_LIFE_MS / 1000, jti: issued };
     return { token: `h.${btoa(JSON.stringify(claims))}.s`, refreshToken: `${user}|${issued}` };
   };
   const encodeTs = (n: number) => btoa(String.fromCharCode(n, 0, 0, 0, 0, 0, 0, 0));
@@ -143,12 +148,12 @@ function fakeDeployment() {
       throw new TypeError("Failed to fetch");
     }
     const [{ refreshToken }] = JSON.parse(init.body).args;
-    const user = refreshToken.split("|")[0];
+    const [user] = refreshToken.split("|");
     const tokens = server.ended.has(user) ? null : issue(user);
     if (server.holdHttp) {
       await new Promise<void>((release) => server.holdHttp!.push(release));
     }
-    return new Response(JSON.stringify({ status: "success", value: { tokens }, logLines: [] }));
+    return Response.json({ status: "success", value: { tokens }, logLines: [] });
   };
   return { server, issue, fetch, WebSocket: FakeSocket };
 }
@@ -175,7 +180,7 @@ async function openApp() {
   vi.clearAllTimers();
   vi.setSystemTime(now);
   // The auth library's lock on refreshing, which dies with the app.
-  delete (globalThis as { __convexAuthMutexes?: unknown }).__convexAuthMutexes;
+  Reflect.deleteProperty(globalThis, "__convexAuthMutexes");
   vi.resetModules();
   const { ConvexClientProvider } = await import("~/lib/convex.tsx");
   const { AuthGate } = await import("../AuthGate.tsx");
@@ -213,7 +218,7 @@ beforeEach(() => {
   localStorage.clear();
   void kept.clear();
   deployment = fakeDeployment();
-  server = deployment.server;
+  ({ server } = deployment);
   vi.stubEnv("VITE_CONVEX_URL", DEPLOYMENT_URL);
   vi.stubGlobal("WebSocket", deployment.WebSocket);
   vi.stubGlobal("fetch", deployment.fetch);
@@ -414,7 +419,11 @@ describe("opening on what this device kept", () => {
     const { ConvexClientProvider } = await import("~/lib/convex.tsx");
     function LogOut() {
       const signOut = useSignOut();
-      return <button onClick={() => void signOut()}>나가기</button>;
+      return (
+        <button type="button" onClick={() => void signOut()}>
+          나가기
+        </button>
+      );
     }
     render(<LogOut />, { wrapper: ConvexClientProvider });
     fireEvent.click(screen.getByRole("button", { name: "나가기" }));
@@ -529,7 +538,8 @@ describe("logging out while the session is being recovered", () => {
     await openApp();
     await pass(10_000);
     server.httpDown = false;
-    const held: (() => void)[] = (server.holdHttp = []);
+    const held: (() => void)[] = [];
+    server.holdHttp = held;
     await pass(30_000);
     expect(held.length).toBeGreaterThan(0);
 

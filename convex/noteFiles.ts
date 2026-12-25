@@ -8,6 +8,7 @@
 // Errors never quote a 노트 or a file's name, as in `noteTools.ts`.
 
 import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel.js";
 import { editAsAgent } from "./agentEdits.ts";
 import { iso } from "./agentTools.ts";
 import { FILE_MAX_BYTES, grantFile, isMimeType } from "./fileGrants.ts";
@@ -21,6 +22,12 @@ const grantHash = v.string();
 
 export const getNoteFilesArgs = { note: v.string() };
 
+interface NoteFile extends Pick<Doc<"attachments">, "fileName" | "mimeType" | "size"> {
+  line: number;
+  file: Id<"attachments">;
+  tooLarge: boolean;
+}
+
 /** The 첨부 a 노트 shows, by the lines `read_note` numbers. */
 export const get_note_files = agentMutation({
   scope: "notes",
@@ -28,7 +35,7 @@ export const get_note_files = agentMutation({
   handler: async (ctx, args) => {
     const note = await noteAt(ctx, args.note);
     const { doc, version } = await bodyOf(ctx, note._id);
-    const files = [];
+    const files: NoteFile[] = [];
     for (const [i, { kind, node }] of docLines(parseDoc(doc)).entries()) {
       const file = kind === "attachment" ? await findOwned(ctx, "attachments", String(node.attrs?.attachmentId ?? "")) : null;
       if (file === null) {
@@ -45,6 +52,7 @@ export const get_note_files = agentMutation({
 export const uploadNoteFileArgs = { fileName: v.string(), mimeType: v.string() };
 
 const FILE_NAME_MAX = 255;
+const NOT_IN_A_NAME = /[\p{Cc}/\\]/u;
 /** Characters that turn the way text runs, which make `gpj.exe` read as another name. */
 const TURNS_TEXT = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
 
@@ -53,7 +61,7 @@ export const upload_note_file = agentMutation({
   args: { ...uploadNoteFileArgs, grantHash },
   handler: async (ctx, args) => {
     const fileName = args.fileName.trim();
-    if (fileName === "" || fileName.length > FILE_NAME_MAX || /[\p{Cc}/\\]/u.test(fileName) || TURNS_TEXT.test(fileName)) {
+    if (fileName === "" || fileName.length > FILE_NAME_MAX || NOT_IN_A_NAME.test(fileName) || TURNS_TEXT.test(fileName)) {
       throw new Error(`fileName must be a name of at most ${FILE_NAME_MAX} characters, with no / or \\ in it`);
     }
     const mimeType = args.mimeType.trim().toLowerCase();

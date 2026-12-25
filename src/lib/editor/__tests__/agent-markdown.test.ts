@@ -71,15 +71,15 @@ describe("Markdown an agent writes", () => {
 function chooser(seed: number) {
   let state = seed;
   const next = (below: number) => {
-    state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0;
+    state = (Math.imul(state, 1_103_515_245) + 12_345 + 2 ** 32) % 2 ** 32;
     return Math.floor((state / 2 ** 32) * below);
   };
   return { next, pick: <T>(from: readonly T[]): T => from[next(from.length)] };
 }
 
 const SAYINGS = [
-  ..."*_`~[]()<>#+-=|!&\\.:1",
-  ..." \n가a는",
+  ..."*_`~[]()<>#+-=|!&\\.:1".split(""),
+  ..." \n가a는".split(""),
   ...["- ", "1. ", "2) ", "# ", "[ ] ", "[x] ", "---", "```", "~~", "**", "<br>", "<u>", "</u>", "&amp;", "&#32;", "  "],
   ...["https://a.b/c_d_e", "snake_case", "zk-note#12", "[[이름]]", "[a](https://b.c)", "(주)", "글자", "word", "12. 25. "],
 ];
@@ -172,9 +172,9 @@ describe("any blocks the editor can hold, but what Markdown cannot say", () => {
       const blocks = anyBlocks(seed);
       const markdown = blocksToMarkdown(blocks);
       const again = markdownToBlocks(markdown);
-      if (!looksSame(again, blocks)) {
-        expect({ seed, markdown, blocks: again }).toEqual({ seed, markdown, blocks });
-      }
+      // Two that look the same may be built otherwise. When they do not, this shows where they part.
+      const read = looksSame(again, blocks) ? blocks : again;
+      expect({ seed, markdown, blocks: read }).toEqual({ seed, markdown, blocks });
       expect(notInMarkdown(blocks)).toEqual([]);
     }
   });

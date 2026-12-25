@@ -4,7 +4,8 @@ import type { MadeTable } from "~/lib/drafts/names.ts";
 import type { SendEdit } from "~/lib/drafts/outbox.ts";
 import { type DraftStorage, memoryDraftStorage } from "~/lib/drafts/storage.ts";
 import type { Id } from "../../../convex/_generated/dataModel.js";
-import { DraftsContext, WithUnsentEdits } from "./DraftsProvider.tsx";
+import { WithUnsentEdits } from "./DraftsProvider.tsx";
+import { DraftsContext } from "./drafts-context.ts";
 
 /** One 사용자's unsent edits, over `storage`. */
 export const testDrafts = (storage: DraftStorage = memoryDraftStorage()): Promise<Drafts> => openDrafts(storage, "user");

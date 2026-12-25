@@ -28,6 +28,9 @@ import { isClosed } from "./taskStatus.ts";
 import { readDetail } from "./tasks.ts";
 import { liveChildren, trashTask } from "./taskTree.ts";
 
+type Criterion = NonNullable<Doc<"tasks">["criteria"]>[number];
+type Item = Criterion & { loses: string[] };
+
 export const run = internalMutation({
   args: {
     project: v.string(),
@@ -53,7 +56,7 @@ export const run = internalMutation({
       .collect();
     const pointedAt = new Set(live.flatMap((task) => [...(task.blockedBy ?? []), task.duplicateOf]));
 
-    const tickets = [];
+    const tickets: { ticket: Doc<"tasks">; moving: Doc<"tasks">[]; criteria: Criterion[]; items: Item[] }[] = [];
     for (const number of new Set(args.numbers)) {
       const ticket = await ctx.db
         .query("tasks")
@@ -66,7 +69,7 @@ export const run = internalMutation({
       const children = await liveChildren({ db: ctx.db, owner }, ticket._id);
       const moving = children.filter((child) => !args.keep?.includes(child._id));
       const criteria = [...(ticket.criteria ?? [])];
-      const items = [];
+      const items: Item[] = [];
       for (const child of moving) {
         const text = criterionText(child.title.trim() || "(제목 없음)");
         const item = { id: child._id as string, text, done: isClosed(child.status) };

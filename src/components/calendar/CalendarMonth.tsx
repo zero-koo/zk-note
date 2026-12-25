@@ -1,3 +1,4 @@
+// biome-ignore-all lint/a11y/useSemanticElements: a grid of days laid out with CSS, whose weeks share out the height, is no <table>.
 /**
  * The 캘린더 월간 뷰 (issues #51, #81, DESIGN.md 「Components › 캘린더」): a
  * six-week grid naming the open 태스크 due each day. Clicking a day selects
@@ -15,12 +16,13 @@ import { useIsMobile } from "~/components/layout/use-mobile.ts";
 import { ProjectIcon, ProjectName } from "~/components/projects/ProjectIcon.tsx";
 import { useProjectOf } from "~/components/projects/use-project-of.ts";
 import { dayLabel } from "~/components/sidebar/day-label.ts";
-import { StatusBox } from "~/components/tasks/StatusMenu.tsx";
+import { StatusBox } from "~/components/tasks/status-menu.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip.tsx";
 import { useConnection } from "~/lib/connection.tsx";
 import { localDate } from "~/lib/local-date.ts";
 import type { GoogleEvent } from "../../../convex/googleEvent.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
+import { eachPlace } from "../ui/each-place.tsx";
 import { DaySheet } from "./DaySheet.tsx";
 import { GoogleMark } from "./GoogleMark.tsx";
 import { startTime } from "./google-events.ts";
@@ -186,10 +188,9 @@ export function CalendarMonth(): ReactElement {
             </div>
           ))}
         </div>
-        {Array.from({ length: grid.length / 7 }, (_, week) => (
+        {eachPlace({ length: grid.length / 7 }, (_, week) => (
           // biome-ignore lint/a11y/useFocusableInteractive: a day's button takes the focus.
           <div
-            key={week}
             role="row"
             className="grid h-[52px] grid-cols-7 border-b last:border-b-0 titles:h-auto titles:min-h-[104px] titles:flex-1"
           >
@@ -251,13 +252,11 @@ function DayCell({
   ]
     .filter(Boolean)
     .join(", ");
+  const plainLook = inMonth ? "font-medium text-foreground" : "text-subtle";
+  const pastLook = overdue ? "font-bold text-warning" : plainLook;
   const numberLook = isToday
     ? "-my-[2px] grid size-[22px] place-items-center rounded-full bg-accent font-bold text-on-accent titles:-ml-[4px]"
-    : overdue
-      ? "font-bold text-warning"
-      : inMonth
-        ? "font-medium text-foreground"
-        : "text-subtle";
+    : pastLook;
 
   return (
     // biome-ignore lint/a11y/useFocusableInteractive: its button takes the focus.
@@ -286,8 +285,8 @@ function DayCell({
           {tasks.slice(0, marks.tasks).map((task) => (
             <StatusBox key={keyOf(task._id)} status={task.status} size="mark" />
           ))}
-          {events.slice(0, marks.events).map((_, i) => (
-            <GoogleMark key={i} size="mark" />
+          {eachPlace(events.slice(0, marks.events), () => (
+            <GoogleMark size="mark" />
           ))}
         </span>
         <span className="hidden flex-col gap-[2px] titles:flex">
@@ -315,10 +314,10 @@ function DayCell({
               </Tooltip>
             );
           })}
-          {lines.events.map((event, i) => {
+          {eachPlace(lines.events, (event) => {
             const time = startTime(event, date);
             return (
-              <Tooltip key={i}>
+              <Tooltip>
                 <TooltipTrigger
                   render={<span />}
                   className={`flex items-center gap-[5px] text-[12px] leading-[18px] ${inMonth ? "text-muted" : "text-subtle"}`}

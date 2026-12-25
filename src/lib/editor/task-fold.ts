@@ -14,6 +14,7 @@ import { type Editor, Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { noop } from "../noop.ts";
 
 export interface TaskFoldStorage {
   onFold: (taskId: string, folded: boolean) => void;
@@ -38,7 +39,7 @@ export const TaskFold = Extension.create<unknown, TaskFoldStorage>({
   priority: 1000,
 
   addStorage() {
-    return { onFold: () => {} };
+    return { onFold: noop };
   },
 
   addKeyboardShortcuts() {
@@ -76,7 +77,7 @@ export const TaskFold = Extension.create<unknown, TaskFoldStorage>({
   },
 
   addProseMirrorPlugins() {
-    const storage = this.storage;
+    const { storage } = this;
     return [
       new Plugin<FoldState>({
         key: foldKey,
@@ -217,9 +218,9 @@ function press(state: EditorState, view: EditorView, itemPos: number, storage: T
 
   if (shown === "empty") {
     const end = itemPos + item.nodeSize - 1;
-    const last = item.lastChild!;
+    const last = item.lastChild;
     // Reuse an empty line already under the checkbox rather than stacking another.
-    if (item.childCount > 1 && last.isTextblock && last.content.size === 0) {
+    if (item.childCount > 1 && last?.isTextblock && last.content.size === 0) {
       tr.setSelection(TextSelection.create(tr.doc, end - 1));
     } else {
       tr.insert(end, state.schema.nodes.paragraph.create());

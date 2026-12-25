@@ -13,6 +13,7 @@ import { noteName } from "../notes/note-name.ts";
 import { useNewNote } from "../notes/use-new-note.ts";
 import { NEW_TASK_PLACE } from "../tasks/list-controls.tsx";
 import { dayOf } from "../tasks/timeline.ts";
+import { eachPlace } from "../ui/each-place.tsx";
 
 const ROW = "flex min-h-[36px] items-center gap-[8px] px-[8px] pointer-coarse:min-h-[44px]";
 
@@ -77,8 +78,8 @@ export function ProjectNotesShape(): ReactElement {
 }
 
 export function ProjectNoteRowsShape(): ReactElement[] {
-  return Array.from({ length: 5 }, (_, i) => (
-    <div key={i} className={`-mx-[8px] ${ROW}`}>
+  return eachPlace({ length: 5 }, (_, i) => (
+    <div className={`-mx-[8px] ${ROW}`}>
       <Bar className="size-[16px]" />
       <Bar className={barWidth(i)} />
     </div>

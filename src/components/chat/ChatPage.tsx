@@ -3,6 +3,8 @@
 import { useMutation } from "convex/react";
 import { Fragment, type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditLock, useConnection } from "~/lib/connection.tsx";
+import { known } from "~/lib/known.ts";
+import { noop } from "~/lib/noop.ts";
 import { useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc } from "../../../convex/_generated/dataModel.js";
@@ -15,7 +17,7 @@ import { BUTTON, ICON_BUTTON } from "../layout/ui.ts";
 import { absoluteTime, relativeTime } from "../tasks/timeline.ts";
 import { AsWritten } from "./AsWritten.tsx";
 import { BotWords } from "./BotWords.tsx";
-import { ChatHeader } from "./ChatPanel.tsx";
+import { ChatHeader } from "./ChatHeader.tsx";
 import { Composer } from "./Composer.tsx";
 import { isUnread, useChatPanel } from "./chat-panel.tsx";
 import { DeleteChat } from "./DeleteChat.tsx";
@@ -27,6 +29,42 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
   const scroller = useRef<HTMLDivElement>(null);
   useFollowEnd(scroller, page?.messages);
   useMarkRead(isFromDevice ? undefined : page?.chat);
+
+  let said: ReactElement;
+  if (page === undefined) {
+    said = (
+      <Loading>
+        <div className="flex flex-col gap-[20px]">
+          {["w-[44%]", "w-[60%]"].map((width) => (
+            <Fragment key={width}>
+              <div className={`ml-auto h-[42px] rounded-lg border bg-sidebar ${width}`} />
+              <div className="flex flex-col gap-[14px]">
+                <Bar className="w-[96px]" />
+                <Bar className="w-[92%]" />
+                <Bar className="w-[68%]" />
+              </div>
+            </Fragment>
+          ))}
+        </div>
+      </Loading>
+    );
+  } else if (page === null) {
+    said = <p className="text-[14px] text-muted">이 대화를 찾을 수 없습니다.</p>;
+  } else {
+    said = (
+      <>
+        {page.hasEarlier ? (
+          <p className="mb-[20px] text-center text-[12px] text-subtle">최근 말 {CHAT_MESSAGE_LIMIT}개만 보입니다.</p>
+        ) : null}
+        <ol aria-label="주고받은 말" className="flex flex-col gap-[20px]">
+          {page.messages.map((message) => (
+            <Message key={message._id} message={message} />
+          ))}
+        </ol>
+        <CallState chat={page.chat} messages={page.messages} isOld={isFromDevice} />
+      </>
+    );
+  }
 
   return (
     <EditLock on={isFromDevice}>
@@ -48,38 +86,7 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
         data-scroll-restoration-id={UNRESTORED}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
-        <div className="p-[16px]">
-          {page === undefined ? (
-            <Loading>
-              <div className="flex flex-col gap-[20px]">
-                {["w-[44%]", "w-[60%]"].map((width) => (
-                  <Fragment key={width}>
-                    <div className={`ml-auto h-[42px] rounded-lg border bg-sidebar ${width}`} />
-                    <div className="flex flex-col gap-[14px]">
-                      <Bar className="w-[96px]" />
-                      <Bar className="w-[92%]" />
-                      <Bar className="w-[68%]" />
-                    </div>
-                  </Fragment>
-                ))}
-              </div>
-            </Loading>
-          ) : page === null ? (
-            <p className="text-[14px] text-muted">이 대화를 찾을 수 없습니다.</p>
-          ) : (
-            <>
-              {page.hasEarlier ? (
-                <p className="mb-[20px] text-center text-[12px] text-subtle">최근 말 {CHAT_MESSAGE_LIMIT}개만 보입니다.</p>
-              ) : null}
-              <ol aria-label="주고받은 말" className="flex flex-col gap-[20px]">
-                {page.messages.map((message) => (
-                  <Message key={message._id} message={message} />
-                ))}
-              </ol>
-              <CallState chat={page.chat} messages={page.messages} isOld={isFromDevice} />
-            </>
-          )}
-        </div>
+        <div className="p-[16px]">{said}</div>
       </div>
       {page ? (
         <div className="shrink-0 px-[16px] pb-[16px]">
@@ -185,12 +192,7 @@ function CallState({
         </span>
       )}
       {(asked.status === "failed" || (isSilent && !isOffline)) && (
-        <button
-          type="button"
-          onClick={() => void callAgain({ chatId: chat._id }).catch(() => {})}
-          {...lock}
-          className={BUTTON}
-        >
+        <button type="button" onClick={() => void callAgain({ chatId: chat._id }).catch(noop)} {...lock} className={BUTTON}>
           다시 부르기
         </button>
       )}
@@ -222,7 +224,7 @@ function useFollowEnd(ref: RefObject<HTMLElement | null>, messages: ChatMessage[
   const isAtEnd = useRef(true);
   const lastShown = useRef<string>(undefined);
   useLayoutEffect(() => {
-    const scroller = ref.current!;
+    const scroller = known(ref.current, "what the 대화 scrolls in");
     let last = scroller.scrollTop;
     const onScroll = () => {
       const top = scroller.scrollTop;
@@ -239,7 +241,7 @@ function useFollowEnd(ref: RefObject<HTMLElement | null>, messages: ChatMessage[
     // It is narrowed, a keyboard takes part of it, a font comes late.
     const sizes = new ResizeObserver(() => isAtEnd.current && toEnd(scroller));
     sizes.observe(scroller);
-    sizes.observe(scroller.firstElementChild!);
+    sizes.observe(known(scroller.firstElementChild, "what the 대화 is in"));
     return () => {
       scroller.removeEventListener("scroll", onScroll);
       sizes.disconnect();
@@ -250,7 +252,7 @@ function useFollowEnd(ref: RefObject<HTMLElement | null>, messages: ChatMessage[
     const isJustSent = last?.from === "owner" && last._id !== lastShown.current;
     lastShown.current = last?._id;
     if (isAtEnd.current || isJustSent) {
-      toEnd(ref.current!);
+      toEnd(known(ref.current, "what the 대화 scrolls in"));
     }
   }, [ref, messages]);
 }
@@ -268,7 +270,7 @@ function useMarkRead(chat: Doc<"chats"> | undefined): void {
     }
     const mark = () => {
       if (document.visibilityState === "visible") {
-        void markRead({ chatId, answeredAt }).catch(() => {});
+        void markRead({ chatId, answeredAt }).catch(noop);
       }
     };
     mark();

@@ -1,7 +1,8 @@
 /** Going up to a list from the breadcrumb line, with the real router. */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { signIn } from "./sign-in.ts";
 
 const crumbs = (page: Page) => page.getByRole("navigation", { name: "위치" });

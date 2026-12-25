@@ -371,8 +371,14 @@ describe("an edit found on opening that the server may have", () => {
     await passes(0);
     const again = await restart(first);
     let left = times;
-    const flaky = <T>(answer: () => Promise<T>) => (left-- > 0 ? Promise.reject(new Error("busy")) : answer());
-    const { body, title, onCopied } = answering();
+    const flaky = <T>(answer: () => Promise<T>) => {
+      if (left > 0) {
+        left -= 1;
+        return Promise.reject(new Error("busy"));
+      }
+      return answer();
+    };
+    const { body, title } = answering();
     again.connect({ ...UNANSWERING, body: (e) => flaky(() => body(e)), title: (e) => flaky(() => title(e)), onCopied });
     await passes(0);
     return again;
@@ -410,7 +416,7 @@ it("keeps the last copy on a full disk, though a newer one took its place", asyn
   outbox.connect({ ...answering(), body: () => Promise.reject(new Error("busy")) });
   outbox.changeBody(NOTE, "회의", "하나", base);
   await outbox.idle();
-  const put = storage.put;
+  const { put } = storage;
   storage.put = () => Promise.reject(new Error("full"));
   await passes();
   outbox.changeBody(NOTE, "회의", "하나 둘", base);
@@ -426,7 +432,7 @@ it("keeps the last copy on a full disk, though a newer one took its place", asyn
 
 it("is still sent when this device cannot keep it, and says so until then", async () => {
   const outbox = await open();
-  const put = storage.put;
+  const { put } = storage;
   storage.put = () => Promise.reject(new DOMException("full", "QuotaExceededError"));
   outbox.changeBody(NOTE, "회의", "하나", baseAt(3));
   await passes(0);
@@ -510,8 +516,13 @@ describe("a draft kept by an app from before the outbox (ADR-0015)", () => {
   it.each([0, 1, 2])("survives the app closing after %i of the writes that move it", async (writes) => {
     const { put, remove } = storage;
     let left = writes;
-    storage.put = (...args) => (left-- > 0 ? put(...args) : new Promise(() => {}));
-    storage.remove = (...args) => (left-- > 0 ? remove(...args) : new Promise(() => {}));
+    const mayPass = () => {
+      const isLeft = left > 0;
+      left -= 1;
+      return isLeft;
+    };
+    storage.put = (...args) => (mayPass() ? put(...args) : new Promise(() => {}));
+    storage.remove = (...args) => (mayPass() ? remove(...args) : new Promise(() => {}));
     (await open()).close();
     await passes(0);
     Object.assign(storage, { put, remove });

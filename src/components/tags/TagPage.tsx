@@ -9,6 +9,7 @@ import { Icon } from "../layout/icons.tsx";
 import { Bar, barWidth, Loading } from "../layout/loading.tsx";
 import { BACK_LINK, FOCUS_RING, ICON_BUTTON } from "../layout/ui.ts";
 import { noteName } from "../notes/note-name.ts";
+import { eachPlace } from "../ui/each-place.tsx";
 import { TagMenu } from "./TagMenu.tsx";
 import { type TaggedNote, useTaggedNotes } from "./use-tags.ts";
 
@@ -56,23 +57,25 @@ export function TagPage({ tag }: { tag: string }): ReactElement {
           </p>
         ) : null}
       </header>
-      {notes === undefined ? (
+      {notes === undefined && (
         <Loading>
           <div className="mt-[-18px] mb-[24px] flex h-[21px] items-center">
             <Bar className="w-[60px]" />
           </div>
-          {Array.from({ length: 5 }, (_, i) => (
-            <div key={i} className="flex h-[36px] items-center gap-[8px] pointer-coarse:h-[44px]">
+          {eachPlace({ length: 5 }, (_, i) => (
+            <div className="flex h-[36px] items-center gap-[8px] pointer-coarse:h-[44px]">
               <Bar className="size-[16px]" />
               <Bar className={barWidth(i)} />
             </div>
           ))}
         </Loading>
-      ) : notes.length === 0 ? (
+      )}
+      {notes?.length === 0 && (
         <p className="text-[14px] text-muted">
           이 태그가 있는 노트가 없습니다. 노트 본문에 #{tag} 태그를 적으면 여기에 모입니다.
         </p>
-      ) : (
+      )}
+      {notes !== undefined && notes.length > 0 && (
         <ul aria-label={`#${tag} 노트`} className="-mx-[8px]">
           {notes.map((note) => (
             <NoteLink key={keyOf(note._id)} note={note} tag={tag} />

@@ -77,12 +77,12 @@ describe("createTauriAdapter", () => {
     let finish = () => {};
     const adapter = await openTauriAdapter();
     expect(invoke).toHaveBeenCalledWith("listen_for_quit");
-    const save = vi.fn(() =>
+    const saveTyped = vi.fn(() =>
       new Promise<void>((resolve) => {
         finish = resolve;
       }).then(outcome),
     );
-    const stop = adapter.onQuit(save);
+    const stop = adapter.onQuit(saveTyped);
     askToQuit();
     await new Promise((resolve) => setTimeout(resolve));
     expect(invoke).not.toHaveBeenCalledWith("quit_now");
@@ -92,7 +92,7 @@ describe("createTauriAdapter", () => {
     invoke.mockClear();
     askToQuit();
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("quit_now"));
-    expect(save).toHaveBeenCalledTimes(1);
+    expect(saveTyped).toHaveBeenCalledTimes(1);
     error.mockRestore();
   });
 
@@ -264,7 +264,9 @@ describe("createTauriAdapter", () => {
 
   describe("watchForUpdate", () => {
     let stop = () => {};
-    const watch = (onFound: (update: PendingUpdate) => void) => (stop = createTauriAdapter().watchForUpdate(onFound));
+    const watch = (onFound: (update: PendingUpdate) => void) => {
+      stop = createTauriAdapter().watchForUpdate(onFound);
+    };
     const HOUR = 60 * 60 * 1000;
 
     beforeEach(() => void check.mockReset().mockResolvedValue(null));

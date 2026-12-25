@@ -1,8 +1,9 @@
 /** 노트 in a 프로젝트 (zk-note#147): put in and taken out, seen from both, and kept when the 프로젝트 goes. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import type { Network } from "./network.ts";
 import { ask, body, makeNote, noteId, openNewNote, write } from "./notes.ts";
@@ -12,7 +13,7 @@ import { toNotes } from "./tabs.ts";
 const title = (page: Page) => page.getByLabel("노트 제목");
 const tree = (page: Page) => page.getByRole("list", { name: "노트 목록" });
 const inside = (page: Page) => page.getByRole("list", { name: "프로젝트의 노트" });
-const picker = (page: Page) => page.getByRole("button", { name: /^프로젝트 (고르기|바꾸기)/u });
+const picker = (page: Page) => page.getByRole("button", { name: /^프로젝트 (?:고르기|바꾸기)/u });
 const views = (page: Page) => page.getByRole("group", { name: "보기" });
 const makeProject = (page: Page, name: string) => ask(page, "mutation", "projects:create", { name }) as Promise<string>;
 const cut = async (page: Page, network: Network) => {

@@ -8,7 +8,7 @@ import { useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { type DocNode, parseDoc } from "../../../convex/noteDoc.ts";
-import { useDrafts } from "./DraftsProvider.tsx";
+import { useDrafts } from "./drafts-context.ts";
 
 type UnopenedBody =
   /** Not on this device, or about to change: put into that, an edit would make a 충돌 사본 for nothing. */

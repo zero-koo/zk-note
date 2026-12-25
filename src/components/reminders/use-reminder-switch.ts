@@ -1,10 +1,11 @@
 import { useConvex } from "convex/react";
 import { useMemo } from "react";
 import { type DueReminder, forgetDueReminder, keepDueReminder, readDueReminder, timeZoneHere } from "~/lib/due-reminder.ts";
+import { noop } from "~/lib/noop.ts";
 import type { NoticePermission, Notices } from "~/lib/platform/types.ts";
 import { api } from "../../../convex/_generated/api.js";
 import { setAlarm } from "../../../convex/dueReminder.ts";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 
 /** `noKey`: the server has nothing to push with. */
 export type Refusal = Exclude<NoticePermission, "granted"> | "noKey";
@@ -24,7 +25,7 @@ let last: Promise<unknown> = Promise.resolve();
 /** One after another, so that what was chosen last is what holds. */
 function inTurn<T>(work: () => Promise<T>): Promise<T> {
   const done = last.then(work);
-  last = done.catch(() => {});
+  last = done.catch(noop);
   return done;
 }
 

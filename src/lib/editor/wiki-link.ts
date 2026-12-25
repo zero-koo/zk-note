@@ -37,6 +37,9 @@ export interface WikiLinkOptions {
   picker: SuggestionOptions<LinkCandidate>["render"] | null;
 }
 
+const TYPED = /\[\[[^[\]\n]+\]\]$/u;
+const QUERY = /\[\[(?<query>[^[\]\n]*)$/u;
+
 export const WikiLink = Node.create<WikiLinkOptions>({
   name: "wikiLink",
   group: "inline",
@@ -88,7 +91,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
       nodeInputRule({
         // No capture group: with one, nodeInputRule replaces only the group
         // and leaves the brackets around the new node.
-        find: /\[\[[^[\]\n]+\]\]$/,
+        find: TYPED,
         type: this.type,
         getAttributes: (match) => ({ target: match[0].slice(2, -2), noteId: null }),
       }),
@@ -117,7 +120,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
         serialize(state: MarkdownSerializerState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) {
           // Only what would be read as a tag, and vanish, is escaped: more
           // would change the name Obsidian looks for.
-          const link = wikiLinkText((node.attrs as WikiLinkAttrs).target).replace(/<(?=[a-z/!?])/gi, "&lt;");
+          const link = wikiLinkText((node.attrs as WikiLinkAttrs).target).replace(/<(?=[a-zA-Z/!?])/gu, "&lt;");
           state.text(link, false);
           // `[[회의록]](어제)` would read as a link to "어제".
           const next = parent.maybeChild(index + 1);
@@ -143,7 +146,7 @@ export function findLinkQuery($position: {
   nodeBefore: ProseMirrorNode | null;
 }): { range: { from: number; to: number }; query: string; text: string } | null {
   const text = $position.nodeBefore?.isText ? ($position.nodeBefore.text ?? "") : "";
-  const match = /\[\[([^[\]\n]*)$/.exec(text);
+  const match = QUERY.exec(text);
   if (!match) {
     return null;
   }

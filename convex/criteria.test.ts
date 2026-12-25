@@ -149,7 +149,7 @@ describe("migrateCriteria", () => {
     await asMe.mutation(api.taskEvents.addComment, { taskId: discussed, body: "확인함" });
 
     await expect(run({ numbers: [1], apply: true })).rejects.toThrow(
-      /하위 티켓" \(number\).*문구가 맞다" \(comments\).*나온 일" \(note of its own\)/,
+      /하위 티켓" \(number\).*문구가 맞다" \(comments\).*나온 일" \(note of its own\)/u,
     );
     expect((await read(t, ticket)).criteria).toBeUndefined();
 
@@ -163,8 +163,8 @@ describe("migrateCriteria", () => {
     await asMe.mutation(api.tasks.addBlocker, { taskId: other, blockerId: open });
     const kind = await below(ticket, "종류가\n있다", { kind: "bug" });
     const dated = await below(ticket, "날짜가 있다", { linkedDate: "2026-12-22" });
-    const [{ items }] = (await run({ numbers: [1] })).tickets;
-    expect(items.map(({ id, text, loses }) => [id, text, loses])).toEqual([
+    const [{ items: found }] = (await run({ numbers: [1] })).tickets;
+    expect(found.map(({ id, text, loses }) => [id, text, loses])).toEqual([
       [met, "재현된다", []],
       [open, "고쳐진다", ["a blocker or original of another task"]],
       [kind, "종류가 있다", ["kind"]],

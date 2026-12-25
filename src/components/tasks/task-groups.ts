@@ -13,8 +13,6 @@ import { CLOSED_STATUSES, isClosed, STATUSES, type Status, type TaskKind } from 
 import type { Outsiders } from "../projects/use-outsiders.ts";
 import { STATUS_LABEL } from "./labels.ts";
 
-export type { Status };
-
 /** Each status is a segment of its own; 전체 is every one. */
 export type Segment = "all" | Status;
 

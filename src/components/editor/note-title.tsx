@@ -6,7 +6,7 @@
 
 import { type ReactElement, type RefObject, useEffect, useMemo, useRef } from "react";
 import type { Doc } from "../../../convex/_generated/dataModel.js";
-import { useDrafts, useOutbox } from "../drafts/DraftsProvider.tsx";
+import { useDrafts, useOutbox } from "../drafts/drafts-context.ts";
 import { dayTitle } from "../sidebar/day-label.ts";
 
 interface NoteTitle {
@@ -36,8 +36,8 @@ export function useNoteTitle(
   isAwaited: boolean,
 ): NoteTitle {
   const { outbox } = useDrafts();
-  const unsent = useOutbox((outbox) => outbox.unsent().titles.get(outbox.idOf(note._id)));
-  const issues = useOutbox((outbox) => outbox.issues());
+  const unsent = useOutbox((current) => current.unsent().titles.get(current.idOf(note._id)));
+  const issues = useOutbox((current) => current.issues());
   const noteId = outbox.idOf(note._id);
   const question = useMemo(() => {
     for (const { key, edit, trouble } of issues) {

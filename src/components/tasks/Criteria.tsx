@@ -12,7 +12,7 @@ import { CRITERIA_LIMIT } from "../../../convex/limits.ts";
 import { useTaskEdits } from "../drafts/use-task-edits.ts";
 import { Icon } from "../layout/icons.tsx";
 import { SaidAs } from "../layout/SaidAs.tsx";
-import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
+import { ROW_MENU_TRIGGER } from "../layout/ui.ts";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,7 +22,7 @@ import {
 } from "../ui/dropdown-menu.tsx";
 import { NewTaskInput } from "./NewTaskInput.tsx";
 import { GrowingText, ProgressBar, Section } from "./page-parts.tsx";
-import { StatusBox } from "./StatusMenu.tsx";
+import { CheckButton, StatusBox } from "./status-menu.tsx";
 
 export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
   const lock = useOutboxLock();
@@ -52,17 +52,15 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                 key={item.id}
                 className="group flex items-start gap-[10px] border-t px-[10px] py-[9px] pointer-coarse:py-[11px] pointer-coarse:pr-[11px] pointer-coarse:pl-[13px] first:border-t-0"
               >
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={item.done}
-                  aria-label={item.text}
-                  onClick={() => edit(item, { done: !item.done })}
-                  {...lock}
-                  className={`group/box touch-target mt-[2px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
+                <CheckButton
+                  checked={item.done}
+                  label={item.text}
+                  onPress={() => edit(item, { done: !item.done })}
+                  lock={lock}
+                  className="mt-[2px] size-[18px] shrink-0"
                 >
                   <StatusBox status={item.done ? "done" : "todo"} />
-                </button>
+                </CheckButton>
                 <GrowingText
                   label={`완료 조건 고치기: ${item.text}`}
                   text={item.text}

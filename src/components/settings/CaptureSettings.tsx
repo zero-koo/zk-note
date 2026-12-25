@@ -1,6 +1,8 @@
 /** 빠른 캡처: the shortcut that opens its window from any app (ADR-0045). Only where the app can have one. */
-import { type KeyboardEvent, type ReactElement, useEffect, useRef, useState } from "react";
+
+import { type KeyboardEvent, type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { doneInApp, globalKeysLabel, isPlainCommand, pressedKeys } from "~/lib/global-shortcut.ts";
+import { known } from "~/lib/known.ts";
 import { usePlatform } from "~/lib/platform/index.tsx";
 import type { QuickCapture, ShortcutProblem } from "~/lib/platform/types.ts";
 import { isPressed, keysLabel } from "~/lib/shortcuts.ts";
@@ -53,7 +55,7 @@ function Settings({ capture }: { capture: QuickCapture }): ReactElement {
     }
     try {
       const refused = await capture.setShortcut(next);
-      setProblem(refused && `${globalKeysLabel(next!)}: ${PROBLEMS[refused]}`);
+      setProblem(refused && `${globalKeysLabel(known(next, "the shortcut that was refused"))}: ${PROBLEMS[refused]}`);
       if (refused === null) {
         setKeys(next);
       }
@@ -63,9 +65,10 @@ function Settings({ capture }: { capture: QuickCapture }): ReactElement {
     }
   };
 
+  const titleId = useId();
   return (
-    <section aria-labelledby="capture-title" className="mb-[48px]">
-      <h2 id="capture-title" className="text-[18px] font-semibold">
+    <section aria-labelledby={titleId} className="mb-[48px]">
+      <h2 id={titleId} className="text-[18px] font-semibold">
         빠른 캡처
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">

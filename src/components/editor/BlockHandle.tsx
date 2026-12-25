@@ -153,7 +153,7 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
         : null}
       {isTouch && <BlockBar editor={editor} />}
       {openRows && (
-        <DropdownMenu open={true} onOpenChange={(open, details) => open || closeMenu(editor, details, close)}>
+        <DropdownMenu open={true} onOpenChange={(opens, details) => opens || closeMenu(editor, details, close)}>
           <DropdownMenuContent
             anchor={{
               getBoundingClientRect: () => handleRect(editor.view, openRows[0]) ?? new DOMRect(),
@@ -405,7 +405,7 @@ function useHoveredRow(editor: Editor, isOn: boolean): Row | null {
     let mouse: { x: number; y: number } | null = null;
     const look = () => {
       const next = mouse && editor.isEditable ? rowAtPoint(editor.view, mouse) : null;
-      setRow((row) => (row?.pos === next?.pos && row?.node === next?.node ? row : next));
+      setRow((before) => (before?.pos === next?.pos && before?.node === next?.node ? before : next));
     };
     const onMouseMove = (event: MouseEvent) => {
       // Not while text is being picked, nor over a menu or a window.

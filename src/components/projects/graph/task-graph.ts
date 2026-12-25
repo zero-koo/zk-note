@@ -4,6 +4,7 @@
  * with no such tie, which are listed apart. The data may be in any state: a
  * 선행 작업 gone for good, or 태스크 that wait on each other.
  */
+import { known } from "~/lib/known.ts";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel.js";
 import { isClosed, type Status } from "../../../../convex/taskStatus.ts";
 
@@ -81,10 +82,11 @@ export function taskGraph<R extends Row>(rows: readonly R[], findOutsider: FindO
       }
     }
   }
-  const isOpen = (id: TaskId) => !isClosed(all.get(id)!.status);
+  const nodeOf = (id: TaskId) => known(all.get(id), "a 태스크 of the 그래프");
+  const isOpen = (id: TaskId) => !isClosed(nodeOf(id).status);
   for (const { from, to } of edges) {
     if (isOpen(from) && isOpen(to)) {
-      all.get(to)!.blocked = true;
+      nodeOf(to).blocked = true;
     }
   }
   // What one from elsewhere waits on need not be here itself.
@@ -116,7 +118,7 @@ export function taskGraph<R extends Row>(rows: readonly R[], findOutsider: FindO
     nodes: [...all.values()].filter(({ id }) => tied.has(id) && shown.has(id)),
     edges: edges.filter(({ from, to }) => shown.has(from) && shown.has(to)),
     apart: rows.flatMap((row) => {
-      const { blocked } = all.get(row.task._id)!;
+      const { blocked } = nodeOf(row.task._id);
       return tied.has(row.task._id) || !shown.has(row.task._id) ? [] : { ...row, blocked };
     }),
     hidden: all.size - shown.size,

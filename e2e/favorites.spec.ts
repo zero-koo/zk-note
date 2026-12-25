@@ -1,8 +1,9 @@
 /** The 노트 and 프로젝트 kept at the top of the sidebar (zk-note#139, DESIGN.md 「즐겨찾기」). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { ask, body } from "./notes.ts";
 import { signIn } from "./sign-in.ts";

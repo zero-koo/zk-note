@@ -80,10 +80,10 @@ export async function ask(
 }
 
 /** Saves `doc` as the 노트's body, as another device would. */
-export async function saveElsewhere(page: Page, noteId: string, doc: object): Promise<void> {
-  const { version } = (await ask(page, "query", "notes:getBody", { noteId })) as { version: number };
+export async function saveElsewhere(page: Page, id: string, doc: object): Promise<void> {
+  const { version } = (await ask(page, "query", "notes:getBody", { noteId: id })) as { version: number };
   const saved = await ask(page, "mutation", "notes:saveBody", {
-    noteId,
+    noteId: id,
     baseVersion: version,
     doc: JSON.stringify(doc),
     saveKey: randomUUID(),

@@ -11,6 +11,7 @@ import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef,
 import { follow, moveBlocksTo, setTarget, targetRows } from "~/lib/editor/block-menu.ts";
 import { type Drop, dropAt } from "~/lib/editor/block-place.ts";
 import { type Row, rangeOf } from "~/lib/editor/blocks.ts";
+import { noop } from "~/lib/noop.ts";
 import { scrollerOf } from "../layout/scroller.ts";
 
 /** Less than this is a press, which opens the menu. */
@@ -30,7 +31,7 @@ export interface BlockDrag {
 
 export function useBlockDrag(editor: Editor): BlockDrag {
   const [state, setState] = useState<Pick<BlockDrag, "isDragging" | "line">>(IDLE);
-  const cancel = useRef(() => {});
+  const cancel = useRef(noop);
   const wasDragged = useRef(false);
   useEffect(() => () => cancel.current(), []);
 
@@ -70,6 +71,7 @@ export function useBlockDrag(editor: Editor): BlockDrag {
       };
       const onMove = ({ clientX: x, clientY: y, buttons }: PointerEvent) => {
         // A menu of the system's took the release for itself.
+        // biome-ignore lint/suspicious/noBitwiseOperators: `buttons` has a bit for each button.
         if ((buttons & 1) === 0) {
           return end();
         }
@@ -104,16 +106,16 @@ export function useBlockDrag(editor: Editor): BlockDrag {
           editor.view.focus();
         }
       };
-      const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== "Escape") {
+      const onKeyDown = (press: KeyboardEvent) => {
+        if (press.key !== "Escape") {
           return;
         }
-        event.preventDefault();
-        event.stopPropagation();
+        press.preventDefault();
+        press.stopPropagation();
         end();
       };
       const end = () => {
-        cancel.current = () => {};
+        cancel.current = noop;
         listeners.abort();
         cancelAnimationFrame(frame);
         followed.stop();

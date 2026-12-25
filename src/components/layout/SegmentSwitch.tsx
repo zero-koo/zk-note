@@ -14,8 +14,8 @@ export function SegmentSwitch<K extends string>({
   onChoose: (key: K) => void;
 }): ReactElement {
   return (
-    <div role="group" aria-label={label} className={`shrink-0 ${SEGMENTS}`}>
-      {options.map(({ key, label }) => (
+    <fieldset aria-label={label} className={`min-w-auto shrink-0 ${SEGMENTS}`}>
+      {options.map(({ key, label: name }) => (
         <button
           key={key}
           type="button"
@@ -23,9 +23,9 @@ export function SegmentSwitch<K extends string>({
           onClick={() => onChoose(key)}
           className={segmentLook(chosen === key)}
         >
-          {label}
+          {name}
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }

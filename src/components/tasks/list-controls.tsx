@@ -41,7 +41,7 @@ export function Segments({
 }): ReactElement {
   return (
     <div className={SEGMENTS_PLACE}>
-      <div role="group" aria-label="상태" className={SEGMENTS}>
+      <fieldset aria-label="상태" className={`min-w-auto ${SEGMENTS}`}>
         {segmentsFor(tasks, chosen).map(({ key, label }) => (
           <button
             key={key}
@@ -54,7 +54,7 @@ export function Segments({
             {key === "all" && <span className="text-[12px] font-normal tabular-nums text-subtle">{total}</span>}
           </button>
         ))}
-      </div>
+      </fieldset>
     </div>
   );
 }
@@ -166,7 +166,7 @@ export function FilterChip<V extends string>({
         className={chipClass(chosen !== undefined)}
       >
         {chosen?.icon ?? <Icon name={icon} size={14} className="text-subtle" />}
-        <span className="truncate">{chosen ? chosen.label : name}</span>
+        <span className="truncate">{chosen === undefined ? name : chosen.label}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup value={value ?? null} onValueChange={(v: V) => onChange(v)}>

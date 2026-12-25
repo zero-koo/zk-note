@@ -26,6 +26,7 @@ import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/p
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { type ClosedStatus, isClosed, type Status } from "../../../convex/taskStatus.ts";
+import { noop } from "../noop.ts";
 import { keymapFor } from "../shortcuts.ts";
 import { isPlainCheckbox } from "./blocks.ts";
 import type { FrozenBy } from "./task-sync.ts";
@@ -92,7 +93,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
   name: "taskStatus",
 
   addStorage() {
-    return { onStatus: () => {}, onMenu: () => {}, onLocked: () => {} };
+    return { onStatus: noop, onMenu: noop, onLocked: noop };
   },
 
   addKeyboardShortcuts() {
@@ -121,7 +122,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
   },
 
   addProseMirrorPlugins() {
-    const storage = this.storage;
+    const { storage } = this;
     const openMenu = (view: EditorView, { label: anchor, item }: PressedCheckbox) => {
       if (isPlainCheckbox(item)) {
         storage.onMenu({ kind: "plain", anchor });

@@ -55,7 +55,7 @@ export const forgetKept = (page: Page) =>
  */
 export const drafts = (page: Page, more: { key: string; value: object }[] = []) =>
   page.evaluate(
-    (more) =>
+    (added) =>
       new Promise<{ userId: string; key: string; value: string }[]>((resolve, reject) => {
         const request = indexedDB.open("zk-note");
         request.onerror = () => reject(request.error);
@@ -63,9 +63,9 @@ export const drafts = (page: Page, more: { key: string; value: object }[] = []) 
           const tx = request.result.transaction("drafts", "readwrite");
           const store = tx.objectStore("drafts");
           const rows = store.getAll();
-          const claims = Object.entries(localStorage).find(([key]) => key.startsWith("__convexAuthJWT_"))![1];
+          const [, claims] = Object.entries(localStorage).find(([name]) => name.startsWith("__convexAuthJWT_"))!;
           const [userId] = JSON.parse(atob(claims.split(".")[1])).sub.split("|");
-          for (const { key, value } of more) {
+          for (const { key, value } of added) {
             store.put({ userId, key, value: JSON.stringify(value) });
           }
           tx.oncomplete = () => {
@@ -82,11 +82,11 @@ export const drafts = (page: Page, more: { key: string; value: object }[] = []) 
  * comes after waits behind it. The page closing ends that write undone.
  */
 export const holdNextWrite = (page: Page, store: "drafts" | "files" = "drafts") =>
-  page.evaluate((store) => {
+  page.evaluate((storeName) => {
     const { put } = IDBObjectStore.prototype;
     IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
       const request = put.apply(this, args);
-      if (this.name !== store) {
+      if (this.name !== storeName) {
         return request;
       }
       IDBObjectStore.prototype.put = put;

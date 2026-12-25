@@ -4,6 +4,7 @@
  */
 
 import { isIos } from "../ios.ts";
+import { noop } from "../noop.ts";
 import { CANVAS } from "../startup-images.ts";
 import { watchServiceWorker } from "./service-worker.ts";
 import { type OAuthFlow, type PlatformAdapter, PressExpiredError } from "./types.ts";
@@ -48,7 +49,7 @@ export function createWebAdapter(): PlatformAdapter {
         async finish(): Promise<null> {
           return null;
         },
-        cancel(): void {},
+        cancel: noop,
       };
     },
 
@@ -97,10 +98,10 @@ export function createWebAdapter(): PlatformAdapter {
       }
     },
 
-    onQuit: () => () => {},
+    onQuit: () => noop,
 
     // The dev server has no /sw.js, and its files must not be kept.
-    watchForUpdate: (onFound) => (import.meta.env.PROD ? watchServiceWorker(onFound) : () => {}),
+    watchForUpdate: (onFound) => (import.meta.env.PROD ? watchServiceWorker(onFound) : noop),
   };
 }
 

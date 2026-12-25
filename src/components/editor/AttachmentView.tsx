@@ -88,6 +88,7 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
   if (attachment === undefined && attachmentId) {
     shown = <div className="attachment-card text-subtle">{isOffline ? UNAVAILABLE : <Spinner size={20} />}</div>;
   } else if (attachment) {
+    const about = open ? fileSize(attachment.size) : UNAVAILABLE;
     const card = (
       <button
         type="button"
@@ -98,9 +99,7 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
       >
         <Icon name="file" size={20} className="text-muted" />
         <span className="min-w-0 flex-1 truncate">{attachment.fileName}</span>
-        <span className="shrink-0 text-[12px] text-subtle tabular-nums">
-          {open ? fileSize(attachment.size) : UNAVAILABLE}
-        </span>
+        <span className="shrink-0 text-[12px] text-subtle tabular-nums">{about}</span>
       </button>
     );
     shown = attachment.mimeType.startsWith("image/") ? (

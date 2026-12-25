@@ -14,6 +14,7 @@ import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TRASH_RETENTION_MS } fro
 import { CLOSED_STATUSES, isClosed } from "../../convex/taskStatus.ts";
 import { askedBy, cacheKey, cacheKeyStart } from "./cache-key.ts";
 import type { DeviceCache } from "./device-cache.ts";
+import { known as sure } from "./known.ts";
 
 type Task = Doc<"tasks">;
 type TaskId = Id<"tasks">;
@@ -57,8 +58,10 @@ const summed = ({ deleted, ...values }: Summary, parent: { parentId?: TaskId } =
 });
 
 interface Reading<Q extends FunctionReference<"query">> {
+  // biome-ignore lint/style/useConsistentMethodSignatures: `READINGS` holds the readings of many queries, which TypeScript allows of methods alone.
   tells(answer: NonNullable<FunctionReturnType<Q>>): Told[];
   /** `answer`, which came `at`, with what is known now. */
+  // biome-ignore lint/style/useConsistentMethodSignatures: as above.
   shown(
     answer: NonNullable<FunctionReturnType<Q>>,
     newest: Newest,
@@ -104,7 +107,7 @@ const READINGS = new Map([
         if (task === null) {
           return { taskId, task };
         }
-        const { values, isTrashed } = newest.get(task._id)!;
+        const { values, isTrashed } = newest.told(task._id);
         const { title, status, detail, detailVersion } = values;
         return { taskId, task: { ...task, title, status, detail, detailVersion, deleted: isTrashed } };
       }),
@@ -113,7 +116,7 @@ const READINGS = new Map([
     tells: (tasks) => tasks.map((values) => ({ values, isTrashed: false, isWhole: false })),
     shown: (tasks, newest) =>
       tasks.flatMap(({ _id }) => {
-        const { title, status, deleted } = newest.summary(_id)!;
+        const { title, status, deleted } = summaryOf(newest.told(_id));
         return deleted ? [] : { _id, title, status };
       }),
   }),
@@ -135,15 +138,15 @@ const READINGS = new Map([
       ...children.map((child) => summed(child, { parentId: task._id })),
     ],
     shown(page, newest, at) {
-      const known = newest.get(page.task._id)!;
+      const known = newest.told(page.task._id);
       const task = taskOf(known);
       const followed = task.projectId === undefined ? newest.projectOf(known) : undefined;
       const named = (id: ProjectId | undefined) => {
-        const project = [...newest.projects, page.project, page.followedProject].find((project) => project?._id === id);
+        const project = [...newest.projects, page.project, page.followedProject].find((each) => each?._id === id);
         return id !== undefined && project ? { _id: id, name: project.name } : null;
       };
       const { parentId, duplicateOf, blockedBy = [] } = page.task;
-      const found = new Set([page.parent, page.duplicateOf, ...page.blockers].map((above) => above?._id));
+      const found = new Set([page.parent, page.duplicateOf, ...page.blockers].map((each) => each?._id));
       // The server had none of these any more, whatever an older answer says of them.
       const purged = new Set([parentId, duplicateOf, ...blockedBy].filter((id) => !found.has(id)));
       const above = (id: TaskId | undefined) => (purged.has(id) ? null : newest.summary(id));
@@ -154,9 +157,7 @@ const READINGS = new Map([
         parent: above(task.parentId),
         duplicateOf: above(task.duplicateOf),
         blockers: (task.blockedBy ?? []).flatMap((id) => above(id) ?? []),
-        children: newest
-          .members(page.children, at, ({ values }) => values.parentId === task._id)
-          .map(({ values }) => newest.summary(values._id)!),
+        children: newest.members(page.children, at, ({ values }) => values.parentId === task._id).map(summaryOf),
       };
     },
   }),
@@ -247,6 +248,8 @@ function newestOf(device: DeviceCache) {
   }
 
   const get = (id: TaskId) => tasks.get(id);
+  /** One that an answer kept here is about. */
+  const told = (id: TaskId): Known => sure(get(id), "a 태스크 of an answer");
   /** Where it is. What is above one that follows may have moved since that was told. */
   function homeOf({ values: { projectId, parentId }, home }: Known, depth = 0): Known["home"] {
     const parent = projectId === undefined && parentId !== undefined ? get(parentId) : undefined;
@@ -264,18 +267,14 @@ function newestOf(device: DeviceCache) {
   /** The 프로젝트 it is in or follows. */
   const projectOf = (known: Known) => homeOf(known)?.projectId;
   return {
-    get,
+    told,
     projectOf,
     projects: (device.get(cacheKey(api.projects.list, {})) ?? []) as Doc<"projects">[],
     placeOf: (key: string) => answers.findIndex((answer) => answer.key === key),
     /** Null too for one this device knows nothing of. */
     summary(id: TaskId | undefined): Summary | null {
       const known = id && get(id);
-      if (!known) {
-        return null;
-      }
-      const { _id, title, number, status } = known.values;
-      return { _id, title, number, status, deleted: known.isTrashed };
+      return known ? summaryOf(known) : null;
     },
     /**
      * Those of an answer that came `at` that still belong in it, and those
@@ -289,7 +288,7 @@ function newestOf(device: DeviceCache) {
     ): Known[] {
       const here = new Set(own.map(({ _id }) => _id));
       const joined = [...tasks.values()].filter((known) => !here.has(known.values._id) && (toldAt(known) ?? at) < at);
-      return [...own.map(({ _id }) => get(_id)!), ...joined].filter(
+      return [...own.map(({ _id }) => told(_id)), ...joined].filter(
         (known) => known.isTrashed === isTrashed && belongs(known),
       );
     },
@@ -325,7 +324,7 @@ function mergedFrom(answers: Answer[]): Map<TaskId, Known> {
     if (value === null) {
       continue;
     }
-    for (const told of readingOf(key)!.tells(value)) {
+    for (const told of sure(readingOf(key), "the reading of an answer").tells(value)) {
       const id = told.values._id;
       const newer = tasks.get(id);
       if (newer?.wholeAt !== undefined) {
@@ -374,6 +373,10 @@ function capOf(list: Task[]): number {
     return times.length < LIST_LIMIT ? NO_CAP : Math.min(...times);
   });
   return Math.max(...caps);
+}
+
+function summaryOf({ values: { _id, title, number, status }, isTrashed }: Known): Summary {
+  return { _id, title, number, status, deleted: isTrashed };
 }
 
 /** All of a 태스크 told whole. When it went to the 휴지통 may not be known. */

@@ -6,6 +6,7 @@
 
 import type { OptimisticLocalStore } from "convex/browser";
 import { useMutation } from "convex/react";
+import { noop } from "~/lib/noop.ts";
 import { useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
@@ -41,7 +42,7 @@ export function useTemplates() {
             all.map((template) => ({ ...template, isForDaily: template._id === templateId || undefined })),
           ),
         )({ templateId })
-        .catch(() => {}),
+        .catch(noop),
   };
 }
 

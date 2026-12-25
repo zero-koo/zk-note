@@ -28,7 +28,7 @@ describe("tauri.conf.json CSP", () => {
 
   it("does not allow the page to reach a loopback listener", () => {
     for (const source of directive("connect-src")) {
-      expect(source).not.toMatch(/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/u);
+      expect(source).not.toMatch(/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])/u);
     }
   });
 });

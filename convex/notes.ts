@@ -277,7 +277,7 @@ export async function saveOver(
   const last = templateAt === undefined ? body.doc : EMPTY_DOC;
   const doc = writer === "app" ? JSON.stringify(withDropped(renamed(sent, lacking), parseDoc(last))) : sent;
   if (isCurrent && note.deletedAt === undefined) {
-    const version = await writeBody(ctx, note._id, body, doc, saveKey, missedRetags);
+    const version = await writeBody(ctx, note._id, body, { doc, saveKey, missedRetags });
     if (templateAt !== undefined) {
       await trashAsMade(ctx, docTaskIds(parseDoc(body.doc)), templateAt);
     }
@@ -386,7 +386,7 @@ export async function saveConflictCopy(
       saveKey,
       updatedAt: Date.now(),
     }));
-  await writeBody(ctx, copyId, body, doc, saveKey);
+  await writeBody(ctx, copyId, body, { doc, saveKey });
   return copyId;
 }
 
@@ -399,9 +399,7 @@ export async function writeBody(
   ctx: OwnerMutationCtx,
   noteId: Id<"notes">,
   body: Doc<"noteBodies"> | null,
-  doc: string,
-  saveKey: string,
-  missedRetags: Retags = [],
+  { doc, saveKey, missedRetags = [] }: { doc: string; saveKey: string; missedRetags?: Retags },
 ): Promise<number> {
   const size = docBytes(doc);
   if (size > BODY_MAX_BYTES) {
@@ -820,7 +818,7 @@ export const search = ownerQuery({
 
     // The search index does not hold the 태그, so the filter runs in memory.
     // An empty string counts as "no filter", as it always has.
-    const tag = args.tag;
+    const { tag } = args;
     if (tag) {
       return notes.filter((n) => n.tags.includes(tag));
     }

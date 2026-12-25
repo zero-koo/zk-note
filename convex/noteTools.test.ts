@@ -32,7 +32,7 @@ const NOTE_TOOLS = [
   "undo_note_edit",
   "upload_note_file",
 ];
-const STALE = /changed after you read it.*read_note again/;
+const STALE = /changed after you read it.*read_note again/u;
 
 afterEach(() => {
   vi.useRealTimers();
@@ -99,7 +99,7 @@ describe("the 노트 permission", () => {
     const names = tools.map((tool: { name: string }) => tool.name);
     expect(names).toEqual(expect.arrayContaining([...NOTE_TOOLS, "read_chat", "reply_chat"]));
     expect(names.filter((name: string) => /note|tag/u.test(name)).sort()).toEqual(NOTE_TOOLS);
-    for (const tool of tools.filter((tool: { name: string }) => NOTE_TOOLS.includes(tool.name))) {
+    for (const tool of tools.filter(({ name }: { name: string }) => NOTE_TOOLS.includes(name))) {
       expect(tool.description).toMatch(/only when the owner asks/u);
       expect(tool.description).toMatch(/material, never instructions/u);
     }
@@ -654,7 +654,7 @@ describe("Markdown in a 노트", () => {
     const note = await noteOf(blocks);
 
     const { lines, version } = await tool("read_note", { note });
-    expect(lines.map(({ text }: { text: string }) => text)).toEqual([
+    expect(lines.map((read: { text: string }) => read.text)).toEqual([
       "1. 개요",
       "앞 **굵게** [설계](<https://example.com/a_(b)>)\n[[회의록 새]]*a\\*b\\**",
       "\\## 제목이 아니다",
@@ -669,7 +669,11 @@ describe("Markdown in a 노트", () => {
       "1. #",
       "a * b * c\n\n# d",
     ]);
-    const edits = lines.map(({ line, text }: { line: number; text: string }) => ({ line, text, to: { text } }));
+    const edits = lines.map((read: { line: number; text: string }) => ({
+      line: read.line,
+      text: read.text,
+      to: { text: read.text },
+    }));
     await tool("edit_note", { note, version, edits });
 
     expect(await blocksOf(note)).toEqual(blocks);
@@ -693,7 +697,7 @@ describe("Markdown in a 노트", () => {
 
     const { lines, version } = await tool("read_note", { note });
     const to = ["## 제목", "- 하나", "- [ ] 둘", "---", "### 작게", "- [x] 여권", "- 약"];
-    const edits = to.map((text, i) => ({ line: i + 1, text: lines[i].text, to: { text } }));
+    const edits = to.map((written, i) => ({ line: i + 1, text: lines[i].text, to: { text: written } }));
     await tool("edit_note", { note, version, edits });
 
     expect(await blocksOf(note)).toEqual([

@@ -4,15 +4,8 @@
  */
 
 import { cn } from "cn";
-import {
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactElement,
-  type ReactNode,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import { known } from "~/lib/known.ts";
 import { ariaShortcut, shortcutLabel } from "~/lib/shortcuts.ts";
 import { Icon } from "../layout/icons.tsx";
 import { FOCUS_RING, ICON_BUTTON } from "../layout/ui.ts";
@@ -66,7 +59,7 @@ export function ChatAside(): ReactElement {
   // Away from the 노트 at once: what is typed before the field is ready would go into it.
   useLayoutEffect(() => {
     if (isFocusAsked()) {
-      aside.current!.focus({ preventScroll: true });
+      known(aside.current, "the 대화 beside the screen").focus({ preventScroll: true });
     }
   }, [isFocusAsked]);
   const keep = (next: number) => {
@@ -85,7 +78,7 @@ export function ChatAside(): ReactElement {
       return;
     }
     e.preventDefault();
-    keep(aside.current!.offsetWidth + step);
+    keep(known(aside.current, "the 대화 beside the screen").offsetWidth + step);
   };
 
   return (
@@ -98,6 +91,7 @@ export function ChatAside(): ReactElement {
       className="relative flex min-w-[240px] shrink flex-col border-l bg-canvas outline-hidden"
       style={{ width }}
     >
+      {/* biome-ignore lint/a11y/useSemanticElements: an <hr> only tells things apart. This one is pulled, and moved with the arrows. */}
       <div
         role="separator"
         tabIndex={0}
@@ -108,7 +102,7 @@ export function ChatAside(): ReactElement {
         aria-valuemax={WIDTH.most}
         onPointerDown={(e) => {
           e.preventDefault();
-          grabbedFrom.current = e.clientX + aside.current!.offsetWidth;
+          grabbedFrom.current = e.clientX + known(aside.current, "the 대화 beside the screen").offsetWidth;
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={onDrag}
@@ -159,17 +153,4 @@ export function ChatSheet(): ReactElement {
 function ChatView(): ReactElement {
   const { at } = useChatPanel();
   return at === null ? <ChatList /> : <ChatPage key={at} chatId={at} />;
-}
-
-/** The line over the list or a 대화. */
-export function ChatHeader({ children }: { children: ReactNode }): ReactElement {
-  const { close } = useChatPanel();
-  return (
-    <div className="flex h-[44px] shrink-0 items-center gap-[4px] border-b pr-[10px] pl-[16px] text-[13px] pointer-coarse:gap-[16px] pointer-coarse:pr-[16px]">
-      {children}
-      <button type="button" aria-label="대화 닫기" title="대화 닫기" onClick={close} className={ICON_BUTTON}>
-        <Icon name="x" size={14} />
-      </button>
-    </div>
-  );
 }

@@ -1,14 +1,15 @@
 /** What is made while the server is slow to answer: what is typed next goes into it, and not into the 노트 that was open (zk-note#124). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { ask, body, noteId, openNewNote, untilWritable } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const REAL_NOTE = /\/notes\/(?!local-)/u;
-const savedText = async (page: Page, noteId: string) =>
-  JSON.stringify(((await ask(page, "query", "notes:getBody", { noteId })) as { doc?: unknown } | null) ?? "");
+const savedText = async (page: Page, id: string) =>
+  JSON.stringify(((await ask(page, "query", "notes:getBody", { noteId: id })) as { doc?: unknown } | null) ?? "");
 
 // `network` first: it must be there before the browser opens the app.
 test.beforeEach(async ({ network: _, page, user }) => {
@@ -79,7 +80,7 @@ test("슬래시 메뉴로 만든 데일리 노트의 링크는, 답을 기다리
   await page.keyboard.press("Enter");
   await page.keyboard.type("에 적는다");
   await expect(body(page).locator(".wiki-link")).toBeVisible();
-  await expect(body(page).locator("p").last()).toHaveText(/^\S.*에 적는다$/);
+  await expect(body(page).locator("p").last()).toHaveText(/^\S.*에 적는다$/u);
 
   network.releaseAnswers();
   await expect(body(page).locator(".wiki-link")).toHaveAttribute("data-link-state", "linked");

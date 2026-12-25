@@ -1,8 +1,9 @@
 /** The 노트 그래프 (zk-note#144, DESIGN.md 「노트 그래프」): the links it draws and says, what it leaves out, and the ways to move about it. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { ask, body, saveElsewhere } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
@@ -318,7 +319,7 @@ test.describe("노트 그래프: 손가락", () => {
     const touch = (type: string, ...points: [number, number][]) =>
       cdp.send("Input.dispatchTouchEvent", {
         type: type as "touchStart",
-        touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+        touchPoints: points.map((at, id) => ({ x: at[0], y: at[1], id })),
       });
     const first = await middleOf(page, "이사");
     const frame = (await graph(page).boundingBox())!;

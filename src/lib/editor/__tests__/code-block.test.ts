@@ -26,7 +26,9 @@ function mount(content: JSONContent): Editor {
 }
 
 afterEach(() => {
-  editors.splice(0).forEach((e) => e.destroy());
+  for (const editor of editors.splice(0)) {
+    editor.destroy();
+  }
 });
 
 function classesIn(editor: Editor): string[] {

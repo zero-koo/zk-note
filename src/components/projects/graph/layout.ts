@@ -3,7 +3,9 @@
  * 선행 작업 before what waits on it, none over another (ADR-0039). Where 태스크
  * wait on each other, one of the lines runs back.
  */
+
 import { graphlib, layout } from "@dagrejs/dagre";
+import { known } from "~/lib/known.ts";
 import type { Id } from "../../../../convex/_generated/dataModel.js";
 import { NODE_HEIGHT, NODE_WIDTH } from "./shape.tsx";
 import type { GraphEdge } from "./task-graph.ts";
@@ -45,16 +47,15 @@ export function layoutGraph(ids: readonly TaskId[], edges: readonly GraphEdge[])
     const at = Math.round(x);
     columnAt.set(at, [...(columnAt.get(at) ?? []), id]);
   }
+  const placeOf = (id: TaskId) => known(places.get(id), "the place of a 태스크");
   const isColumn = (x: number) => columnAt.has(Math.round(x));
   const { width = 0, height = 0 } = graph.graph();
   return {
     width,
     height,
     places,
-    paths: edges.map(({ from, to }) => pathOf(places.get(from)!, places.get(to)!, graph.edge(from, to).points, isColumn)),
-    columns: [...columnAt]
-      .sort(([a], [b]) => a - b)
-      .map(([, column]) => column.sort((a, b) => places.get(a)!.y - places.get(b)!.y)),
+    paths: edges.map(({ from, to }) => pathOf(placeOf(from), placeOf(to), graph.edge(from, to).points, isColumn)),
+    columns: [...columnAt].sort(([a], [b]) => a - b).map(([, column]) => column.sort((a, b) => placeOf(a).y - placeOf(b).y)),
   };
 }
 

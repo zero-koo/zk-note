@@ -58,7 +58,7 @@ describe("ConvexClientProvider", () => {
 
     const alert = screen.getByRole("alert");
     // The diagnostic must expose the underlying cause, not swallow it.
-    expect(alert.textContent).toMatch(/not-an-absolute-url|absolute URL/i);
+    expect(alert.textContent).toMatch(/not-an-absolute-url|absolute URL/iu);
     expect(screen.queryByTestId("children")).toBeNull();
   });
 

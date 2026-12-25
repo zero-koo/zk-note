@@ -9,7 +9,7 @@ import type { Base, NewTaskValues, SeenTask } from "~/lib/drafts/edits.ts";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import type { CriterionValue, TaskChange } from "../../../convex/taskChange.ts";
 import { isClosed, type Status } from "../../../convex/taskStatus.ts";
-import { useDrafts } from "./DraftsProvider.tsx";
+import { useDrafts } from "./drafts-context.ts";
 
 export interface ShownTask {
   _id: Id<"tasks">;
@@ -43,7 +43,7 @@ export interface TaskEdits {
 export function useTaskEdits(): TaskEdits {
   const { outbox } = useDrafts();
   return useMemo(() => {
-    const change = (task: ShownTask, change: TaskChange) => outbox.changeTask(task._id, seenOf(task), change);
+    const change = (task: ShownTask, to: TaskChange) => outbox.changeTask(task._id, seenOf(task), to);
     const setStatus = (task: ShownTask, to: Status) => change(task, { kind: "status", from: task.status, to });
     return {
       make: (task) => outbox.makeTask(task),

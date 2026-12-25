@@ -89,7 +89,14 @@ describe("the list of 태그 to finish one from", () => {
       extensions: [
         ...noteExtensions(),
         NoteTags.configure({
-          picker: { items: () => ["여행/제주"], render: () => ({ onStart: ({ command }) => (choose = command) }) },
+          picker: {
+            items: () => ["여행/제주"],
+            render: () => ({
+              onStart: ({ command }) => {
+                choose = command;
+              },
+            }),
+          },
         }),
       ],
       content: html,

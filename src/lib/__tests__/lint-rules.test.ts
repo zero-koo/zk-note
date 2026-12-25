@@ -1,7 +1,8 @@
 /**
- * What `pnpm lint` refuses, asked of Biome itself with this repo's settings:
+ * What CI and the commit hook refuse, asked of Biome itself with this repo's settings:
  * a query past the cache whose call does not say why (ADR-0025,
- * biome/no-uncached-query.grit), and a hook that leaves out a dependency.
+ * biome/no-uncached-query.grit), a hook that leaves out a dependency, and
+ * imports out of order.
  */
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -52,10 +53,14 @@ const files: Record<string, string> = {
   "src/__tests__/a.test.tsx": PAST_CACHE[0],
   "src/missing.tsx": effect(""),
   "src/complete.tsx": effect("text"),
+  "src/unsorted.ts": 'import { b } from "~/lib/b.ts";\nimport { a } from "~/lib/a.ts";\n\nexport const all = [a, b];',
+  "src/sorted.ts": 'import { a } from "~/lib/a.ts";\nimport { b } from "~/lib/b.ts";\n\nexport const all = [a, b];',
+  "src/side-effects.ts": 'import "./b.css";\nimport "./a.css";',
 };
 
 const PLUGIN = "plugin";
 const HOOK = "lint/correctness/useExhaustiveDependencies";
+const ORDER = "assist/source/organizeImports";
 let dir: string;
 const found = new Map<string, string[]>();
 
@@ -69,7 +74,7 @@ beforeAll(() => {
     writeFileSync(join(dir, path), `${source}\n`);
   }
   const biome = join(process.cwd(), "node_modules/@biomejs/biome/bin/biome");
-  const args = [biome, "lint", "--reporter=json", "--max-diagnostics=none"];
+  const args = [biome, "check", "--reporter=json", "--max-diagnostics=none"];
   const { stdout, stderr } = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
   if (!stdout.startsWith("{")) {
     throw new Error(stderr);
@@ -111,4 +116,10 @@ describe("a query past the cache", () => {
 it("a hook that leaves out a dependency is refused", () => {
   expect(found.get("src/missing.tsx")).toContain(HOOK);
   expect(found.get("src/complete.tsx") ?? []).not.toContain(HOOK);
+});
+
+it("imports out of order are refused, but for those whose order means something", () => {
+  expect(found.get("src/unsorted.ts")).toContain(ORDER);
+  expect(found.get("src/sorted.ts") ?? []).not.toContain(ORDER);
+  expect(found.get("src/side-effects.ts") ?? []).not.toContain(ORDER);
 });

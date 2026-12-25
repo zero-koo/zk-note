@@ -3,7 +3,7 @@
  * `signOut`, nor to say whose they are, so this repeats how it names them.
  */
 
-const key = (kind: "JWT" | "RefreshToken", url: string) => `__convexAuth${kind}_${url.replace(/[^a-zA-Z0-9]/g, "")}`;
+const key = (kind: "JWT" | "RefreshToken", url: string) => `__convexAuth${kind}_${url.replace(/[^a-zA-Z0-9]/gu, "")}`;
 
 export function dropTokens(url: string): void {
   localStorage.removeItem(key("JWT", url));

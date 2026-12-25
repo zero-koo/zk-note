@@ -15,7 +15,8 @@ import { useAuthActions } from "@convex-dev/auth/react";
 import { type ReactElement, useRef, useState } from "react";
 import { InstallButton } from "~/components/install/InstallButton.tsx";
 import { FOCUS_RING } from "~/components/layout/ui.ts";
-import { OAuthCancelledError, type OAuthFlow, usePlatform } from "~/lib/platform/index.tsx";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import { OAuthCancelledError, type OAuthFlow } from "~/lib/platform/types.ts";
 
 export function SignInScreen(): ReactElement {
   const { signIn } = useAuthActions();

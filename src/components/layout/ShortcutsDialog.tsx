@@ -33,10 +33,11 @@ function Groups(): ReactElement {
   const { mayChat } = useChatPanel();
   const has = { chat: mayChat === true, capture: Boolean(usePlatform().capture) };
   return (
+    // biome-ignore lint/a11y/useSemanticElements: Chrome does not scroll a <fieldset> that its flexbox has shrunk.
     <div
+      role="group"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrows scroll it, which not every browser lets them without.
       tabIndex={0}
-      role="group"
       aria-label="단축키 목록"
       className="columns-2 gap-[32px] overflow-y-auto px-[20px] pb-[20px] outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent mobile:columns-1"
     >

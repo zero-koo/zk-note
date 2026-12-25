@@ -1,7 +1,8 @@
 /** What a screen reader is told, from Chromium's accessibility tree (zk-note#54). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { ask } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 

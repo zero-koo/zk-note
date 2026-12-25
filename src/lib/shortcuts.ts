@@ -7,6 +7,7 @@
 
 import { KIND_NAME } from "./editor/kinds.ts";
 import { IS_APPLE } from "./keyboard.ts";
+import { known } from "./known.ts";
 
 export interface Shortcut {
   name: string;
@@ -168,6 +169,11 @@ export const ariaShortcut = (id: ShortcutId): string =>
 export const keymapFor = <Run>(id: ShortcutId, run: Run): Record<string, Run> =>
   Object.fromEntries(keysOf(id).map((keys) => [keys, run]));
 
+const LETTER = /^[a-z]$/u;
+const TYPED_LETTER = /^[a-zA-Z]$/u;
+const DIGIT = /^\d$/u;
+const OTHER_CHARACTER = /[^a-zA-Z0-9ㄱ-ㅣ]/u;
+
 type Pressed = Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
 
 /**
@@ -179,7 +185,7 @@ type Pressed = Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "alt
 export function isPressed(event: Pressed, id: ShortcutId, isApple = IS_APPLE): boolean {
   return keysOf(id, isApple).some((keys) => {
     const parts = keys.split("-");
-    const key = parts.pop()!;
+    const key = known(parts.pop(), "the key of a shortcut");
     const has = (name: string) => parts.includes(name);
     return (
       event.metaKey === (isApple && has("Mod")) &&
@@ -193,13 +199,13 @@ export function isPressed(event: Pressed, id: ShortcutId, isApple = IS_APPLE): b
 }
 
 /** Whether it is a character neither the shortcuts nor a 한글 keyboard have. */
-const isWritten = (key: string): boolean => /^[^a-z0-9ㄱ-ㅣ]$/i.test(key);
+const isWritten = (key: string): boolean => key.length === 1 && OTHER_CHARACTER.test(key);
 
 function isKey({ key, code }: Pressed, wanted: string): boolean {
-  if (/^[a-z]$/u.test(wanted)) {
-    return /^[a-z]$/i.test(key) ? key.toLowerCase() === wanted : code === `Key${wanted.toUpperCase()}`;
+  if (LETTER.test(wanted)) {
+    return TYPED_LETTER.test(key) ? key.toLowerCase() === wanted : code === `Key${wanted.toUpperCase()}`;
   }
-  if (/^\d$/u.test(wanted)) {
+  if (DIGIT.test(wanted)) {
     return code === `Digit${wanted}` || key === wanted;
   }
   return key === wanted;

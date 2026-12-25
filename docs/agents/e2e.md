@@ -45,6 +45,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `Desktop.of(context)` | 데스크톱 앱을 흉내 낸다(`e2e/desktop.ts`). 앱이 진짜 데스크톱 어댑터를 쓰고 Rust 가 할 일은 여기서 답한다. 페이지를 열기 전에 부른다. `released` 에 번호를 적으면 새 버전이 나온 것이고, 어디까지 갔는지는 `steps`, 앱 디렉터리에 남은 편집과 파일은 `drafts` 와 `files` 다. `slowDownload()` 는 돌려준 함수를 부를 때까지 받는 중에 머문다. 첨부의 파일을 적는 것은 `slowFiles()` 다. `quit(page)` 는 앱을 끈다(⌘Q). 페이지가 아직 듣지 않으면 바로 꺼지고, `slowToListen(ms)` 가 그 틈을 늘린다. `Desktop.of(context, { isMac: true })` 면 빠른 캡처가 있다. `/capture` 를 연 페이지가 그 창이고, 아직 넣지 않은 글은 `captures`, 이미 쓰이는 단축키는 `takenShortcuts` 다. macOS 알림은 `notices` 에 쌓이고 `noticeAnswer` 가 권한을 묻는 데 답하며 `pressNotice()` 가 누른다. 시스템 브라우저로 연 주소는 `opened`, 브라우저가 루프백으로 돌아온 것은 `comeBack(code)` 다 |
 | `ask` | 화면을 거치지 않고 백엔드의 쿼리, mutation, action 을 부른다. 인자를 주지 않으면 열린 노트에 부른다 |
 | `withoutFrames(page, act)` | 화면이 다음 프레임을 받지 못하는 동안 `act` 를 한다. 바쁜 기계에서 열리자마자 누른 키가 어디로 가는지 볼 때 쓴다 |
+| `letPass(page, ms)` | 시간이 지나게 둔다. 그동안 아무 일도 없었음을 볼 때나, 길게 누르기처럼 시간 자체가 동작일 때만 쓴다 |
 | `compose(ime, text)` | CDP 로 한글을 조합하는 중인 상태를 만든다 |
 | `allowChat(page)`, `chatButton(page)`, `chat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 여는 버튼과 열린 패널(휴대폰은 시트)을 찾고, 말을 보낸다. 목록으로는 `toChats`, 목록에서 열기는 `openChat`, 열린 대화의 id 는 `chatId`. 허용 목록은 백엔드에 하나라서 `chat.spec.ts` 에서만 쓴다 |
 | `FakeBot.start()` | 서명을 검사하는 가짜 웹훅 수신 서버를 띄워 백엔드에 연결한다. `bot.calls` 에 부름이 쌓이고 `bot.tool(...)` 이 MCP 로 답한다. 이것도 `chat.spec.ts` 에서만 쓴다 |

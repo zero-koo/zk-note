@@ -14,7 +14,7 @@ type Fields = Partial<Omit<Doc<"tasks">, "_id" | "_creationTime">>;
 
 const add = async ({ t, me }: Setup, tasks: Fields[]): Promise<Id<"tasks">[]> =>
   await t.run(async (ctx) => {
-    const ids = [];
+    const ids: Id<"tasks">[] = [];
     for (const fields of tasks) {
       ids.push(
         await ctx.db.insert("tasks", {
@@ -119,7 +119,7 @@ describe("other reads past their old caps", () => {
   it("notes.linkTargets names the 노트 of every 태스크 listed", async () => {
     const { t, me, asMe } = await twoOwners();
     const noteIds = await t.run(async (ctx) => {
-      const ids = [];
+      const ids: Id<"notes">[] = [];
       for (let i = 0; i < LIST_LIMIT + 5; i++) {
         ids.push(
           await ctx.db.insert("notes", {

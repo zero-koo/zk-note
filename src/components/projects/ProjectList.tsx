@@ -21,7 +21,7 @@ import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
 import { useStoredOpen } from "../layout/use-stored-open.ts";
 import { STATUS_LABEL } from "../tasks/labels.ts";
 import { FoldedGroup } from "../tasks/list-controls.tsx";
-import { StatusBox } from "../tasks/StatusMenu.tsx";
+import { StatusBox } from "../tasks/status-menu.tsx";
 import { absoluteTime, relativeTime } from "../tasks/timeline.ts";
 import { FoldButton } from "./FoldButton.tsx";
 import { nameProblem } from "./names.ts";
@@ -46,15 +46,17 @@ export function ProjectList(): ReactElement {
         <p className="mt-[6px] text-[13px] text-muted">태스크를 묶고 번호를 매깁니다. 최근에 움직인 것부터 보입니다.</p>
       </header>
       <NewProject />
-      {projects === undefined ? (
+      {projects === undefined && (
         <Loading>
           <RowsShape rowClassName="narrow:h-[63px]" />
         </Loading>
-      ) : live.length === 0 ? (
+      )}
+      {projects !== undefined && live.length === 0 && (
         <p className="mb-[28px] text-[14px] text-muted">
           {archived.length === 0 ? "아직 프로젝트가 없습니다. 위에 이름을 적어 만드세요." : "모두 보관했습니다."}
         </p>
-      ) : (
+      )}
+      {live.length > 0 && (
         <ul aria-label="프로젝트" className="mb-[28px] overflow-hidden rounded-xl border">
           <ProjectRows nodes={projectTree(live)} depth={0} now={now} />
         </ul>

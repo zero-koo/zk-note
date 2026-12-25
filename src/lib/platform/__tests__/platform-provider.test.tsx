@@ -16,8 +16,7 @@ describe("PlatformProvider + usePlatform", () => {
   });
 
   afterEach(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (globalThis.window as any).__TAURI__;
+    Reflect.deleteProperty(globalThis.window, "__TAURI__");
     vi.restoreAllMocks();
   });
 
@@ -64,7 +63,7 @@ describe("PlatformProvider + usePlatform", () => {
 
     // After the rejection resolves, a role="alert" error message must appear.
     const alert = await waitFor(() => screen.getByRole("alert"));
-    expect(alert.textContent).toMatch(/failed to initialise platform adapter/i);
+    expect(alert.textContent).toMatch(/failed to initialise platform adapter/iu);
     // Children must NOT be rendered.
     expect(screen.queryByTestId("children")).toBeNull();
   });

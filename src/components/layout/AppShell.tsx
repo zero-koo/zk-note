@@ -11,9 +11,9 @@
 import { useRouterState } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { DayDetail } from "~/components/calendar/DayDetail.tsx";
-import { ChatAside, ChatSheet } from "~/components/chat/ChatPanel.tsx";
 import { ChatPanelProvider, useChatPanel } from "~/components/chat/chat-panel.tsx";
-import { ToCheckNotice, ToCheckRow } from "~/components/drafts/ToCheck.tsx";
+import { ChatAside, ChatSheet } from "~/components/chat/chat-places.tsx";
+import { ToCheckNotice, ToCheckRow } from "~/components/drafts/to-check.tsx";
 import { FieldEmojis } from "~/components/emoji/FieldEmojis.tsx";
 import { Favorites } from "~/components/favorites/Favorites.tsx";
 import { InstallButton } from "~/components/install/InstallButton.tsx";
@@ -73,11 +73,12 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
   const { mayChat, toggle: toggleChat } = chat;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const run = isPressed(e, "search")
-        ? () => setSearching(true)
-        : mayChat === true && isPressed(e, "chat")
-          ? toggleChat
-          : null;
+      let run: (() => void) | null = null;
+      if (isPressed(e, "search")) {
+        run = () => setSearching(true);
+      } else if (mayChat === true && isPressed(e, "chat")) {
+        run = toggleChat;
+      }
       if (!run) {
         return;
       }

@@ -9,10 +9,11 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { TableMap } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { known } from "../known.ts";
 
-const NUMBER = String.raw`[-+−]?[₩$€¥£]?\d[\d,]*(\.\d+)?\s*%?`;
+const NUMBER = String.raw`[-+−]?[₩$€¥£]?\d[\d,]*(?:\.\d+)?\s*%?`;
 /** "1,284", "-3.5%", "₩12,000" or "812 / 1,284". */
-const NUMBERS = new RegExp(String.raw`^${NUMBER}(\s*/\s*${NUMBER})?$`);
+const NUMBERS = new RegExp(String.raw`^${NUMBER}(?:\s*/\s*${NUMBER})?$`, "u");
 /** What stands for no number. */
 const BLANK = /^[-–—]?$/u;
 
@@ -33,6 +34,8 @@ export const NumberColumns = Extension.create({
   },
 });
 
+const cellAt = (table: ProseMirrorNode, at: number) => known(table.nodeAt(at), "a cell of the table");
+
 function draw(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
@@ -41,7 +44,7 @@ function draw(doc: ProseMirrorNode): DecorationSet {
     }
     for (const at of numberCells(node)) {
       const from = pos + 1 + at;
-      decorations.push(Decoration.node(from, from + node.nodeAt(at)!.nodeSize, { "data-number": "" }));
+      decorations.push(Decoration.node(from, from + cellAt(node, at).nodeSize, { "data-number": "" }));
     }
     return false;
   });
@@ -55,12 +58,14 @@ function numberCells(table: ProseMirrorNode): Set<number> {
   for (let column = 0; column < map.width; column++) {
     const cells = map.cellsInRect({ left: column, right: column + 1, top: 0, bottom: map.height });
     const said = cells
-      .map((at) => table.nodeAt(at)!)
+      .map((at) => cellAt(table, at))
       .filter((cell) => cell.type.name !== "tableHeader")
       .map((cell) => cell.textContent.trim())
       .filter((text) => !BLANK.test(text));
     if (said.length > 0 && said.every((text) => NUMBERS.test(text))) {
-      cells.forEach((at) => found.add(at));
+      for (const at of cells) {
+        found.add(at);
+      }
     }
   }
   return found;

@@ -7,8 +7,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type ReactElement, useState } from "react";
-import { useOutbox } from "~/components/drafts/DraftsProvider.tsx";
-import { ToCheckRow } from "~/components/drafts/ToCheck.tsx";
+import { useOutbox } from "~/components/drafts/drafts-context.ts";
+import { ToCheckRow } from "~/components/drafts/to-check.tsx";
 import { InstallButton } from "~/components/install/InstallButton.tsx";
 import { Avatar, useAccountName } from "~/components/sidebar/AccountRow.tsx";
 import { useLogOut } from "~/components/sidebar/use-log-out.tsx";

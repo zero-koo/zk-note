@@ -317,7 +317,7 @@ describe("선행 작업", () => {
       const blockerId = await asMe.mutation(api.tasks.create, { title: `${i}` });
       await asMe.mutation(api.tasks.addBlocker, { taskId, blockerId });
     }
-    await expect(asMe.mutation(api.tasks.addBlocker, { taskId, blockerId: first })).rejects.toThrow(/at most/i);
+    await expect(asMe.mutation(api.tasks.addBlocker, { taskId, blockerId: first })).rejects.toThrow(/at most/iu);
   });
 
   it("shows blockers on the 태스크's page, marking one in the 휴지통 and leaving out one purged", async () => {
@@ -457,7 +457,7 @@ describe("tasks.update", () => {
         taskId,
         links: Array.from({ length: TASK_REF_LIMIT + 1 }, (_, i) => ({ url: `https://example.com/${i}` })),
       }),
-    ).rejects.toThrow(/at most/i);
+    ).rejects.toThrow(/at most/iu);
   });
 });
 

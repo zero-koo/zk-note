@@ -5,7 +5,7 @@
 // only what can be taken back. Errors never quote a 노트, as in `noteTools.ts`.
 
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
 import { editAsAgent, hasMade } from "./agentEdits.ts";
 import { recordChange, wasTitled } from "./agentNoteChange.ts";
 import { docBytes, parseDoc } from "./noteDoc.ts";
@@ -75,6 +75,16 @@ export const tagNotesArgs = {
   remove: v.optional(v.array(v.string())),
 };
 
+interface TaggedNote {
+  note: Id<"notes">;
+  title: string;
+  was: string[];
+  tags: string[];
+  version: number;
+  undo: number | null;
+  alreadyApplied: boolean;
+}
+
 /** Each 노트 changed is an agent's edit of its own, so `undo_note_edit` takes back one or all of them. */
 export const tag_notes = agentMutation({
   scope: "notes",
@@ -90,7 +100,7 @@ export const tag_notes = agentMutation({
     }
     await assertNoRenameRunning(ctx);
     const request = { tags: { add: [...add], remove: [...remove] } };
-    const changed = [];
+    const changed: TaggedNote[] = [];
     for (const { note, body } of await notesAtOnce(ctx, ids, reachableNote)) {
       const { version } = body;
       const doc = parseDoc(body.doc);
@@ -223,13 +233,21 @@ export const rename_tag = agentMutation({
 
 export const putNotesInProjectArgs = { notes: v.array(v.string()), project: v.union(v.string(), v.null()) };
 
+interface PutNote {
+  note: Id<"notes">;
+  title: string;
+  was: string | null;
+  project: string | null;
+  alreadyApplied: boolean;
+}
+
 /** Put 노트 in a 프로젝트, or out of the one they are in. One already so stays as it is. None leaves a 프로젝트 in 보관, which would not take it back. */
 export const put_notes_in_project = agentMutation({
   scope: "notes",
   args: putNotesInProjectArgs,
   handler: async (ctx, { notes: ids, project: name }) => {
     const project = name === null ? null : await openProjectNamed(ctx, name, NOTHING_CHANGED);
-    const put = [];
+    const put: PutNote[] = [];
     for (const { note } of await notesAtOnce(ctx, ids, reachableNote)) {
       if (note.isDailyNote) {
         throw new Error(`Note ${note._id} is a daily note, which is in no project. ${NOTHING_CHANGED}`);
@@ -254,14 +272,22 @@ export const put_notes_in_project = agentMutation({
 
 export const trashNotesArgs = { notes: v.array(v.string()), restore: v.optional(v.boolean()) };
 
+type MovedNote = {
+  note: Id<"notes">;
+  title: string;
+  inTrash: boolean;
+  alreadyApplied: boolean;
+} & ReturnType<typeof trashTimes>;
+
 /** Move 노트 to the 휴지통, or bring them back. One already there, or already back, stays as it is. */
 export const trash_notes = agentMutation({
   scope: "notes",
   args: trashNotesArgs,
   handler: async (ctx, { notes: ids, restore = false }) => {
-    const moved = [];
+    const moved: MovedNote[] = [];
     for (const { note } of await notesAtOnce(ctx, ids, (_, id) => findOwned(ctx, "notes", id))) {
-      const alreadyApplied = (note.deletedAt === undefined) === restore;
+      const isLive = note.deletedAt === undefined;
+      const alreadyApplied = isLive === restore;
       if (!alreadyApplied) {
         await moveNote(ctx, note, restore);
       }

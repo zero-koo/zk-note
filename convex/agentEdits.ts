@@ -31,8 +31,9 @@ export async function recentEdits(ctx: Reader, note: Doc<"notes">, version: numb
     .withIndex("by_note_and_version", (q) => q.eq("noteId", note._id))
     .order("desc")
     .take(RECENT_EDITS);
-  const latest = recent[0];
-  if (latest?.version !== version || recent[recent.length - 1].version <= latest.runBaseVersion + 1) {
+  const [latest] = recent;
+  const oldest = recent.at(-1);
+  if (latest?.version !== version || oldest === undefined || oldest.version <= latest.runBaseVersion + 1) {
     return recent;
   }
   const first = await editMaking(ctx, note, latest.runBaseVersion + 1);

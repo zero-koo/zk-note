@@ -23,11 +23,13 @@ export const TOKEN_NAME_MAX = 40;
 /** A new token: a prefix that says what it is, then a secret. */
 export const newToken = (): string => TOKEN_PREFIX + newSecret();
 
+const PADDING = /[=]+$/u;
+
 /** 32 random bytes in base64url. */
 export function newSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const base64 = btoa(String.fromCharCode(...bytes));
-  return base64.replace(/\+/gu, "-").replace(/\//gu, "_").replace(/[=]+$/u, "");
+  return base64.replace(/\+/gu, "-").replace(/\//gu, "_").replace(PADDING, "");
 }
 
 /** The hex SHA-256 of a token, which is all `apiTokens` keeps of it. */
@@ -38,4 +40,6 @@ export async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export const isTokenHash = (value: string): boolean => /^[0-9a-f]{64}$/u.test(value);
+const TOKEN_HASH = /^[0-9a-f]{64}$/u;
+
+export const isTokenHash = (value: string): boolean => TOKEN_HASH.test(value);

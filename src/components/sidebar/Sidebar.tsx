@@ -13,7 +13,7 @@
 
 import { Link, useParams } from "@tanstack/react-router";
 import { type ReactElement, useEffectEvent, useLayoutEffect, useState } from "react";
-import { useDrafts } from "~/components/drafts/DraftsProvider.tsx";
+import { useDrafts } from "~/components/drafts/drafts-context.ts";
 import { useNewIds } from "~/components/drafts/new-ids.ts";
 import { NoteExportNotice } from "~/components/editor/NoteExportNotice.tsx";
 import { useNoteExport } from "~/components/editor/use-note-export.ts";
@@ -45,8 +45,6 @@ import { inOpenProject, useProjectOf } from "../projects/use-project-of.ts";
 import { NoteFilterLine, NoteFilterMenu, useNoteFilter } from "./note-filter.tsx";
 import { SectionHeader } from "./SectionHeader.tsx";
 import { SidebarRowsShape } from "./SidebarRowsShape.tsx";
-
-export { NEW_NOTE_TITLE };
 
 const byTitle = new Intl.Collator("ko", { numeric: true }).compare;
 
@@ -233,6 +231,7 @@ function RenameInput({
     <input
       {...field}
       aria-label="새 이름"
+      // biome-ignore lint/a11y/noAutofocus: The 사용자 has just asked to rename it.
       autoFocus={true}
       onFocus={(e) => e.currentTarget.select()}
       onBlur={() => {

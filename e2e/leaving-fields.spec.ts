@@ -6,8 +6,9 @@
  */
 
 import type { Locator, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { ask, saveElsewhere, untilWritable } from "./notes.ts";
 import { show } from "./screen.ts";

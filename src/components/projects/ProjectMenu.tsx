@@ -6,6 +6,7 @@
 import { useMutation } from "convex/react";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { useEditLock } from "~/lib/connection.tsx";
+import { noop } from "~/lib/noop.ts";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { lostOnReload } from "~/lib/reload.ts";
 import { api } from "../../../convex/_generated/api.js";
@@ -81,7 +82,7 @@ export function ProjectMenu({
               <DropdownMenuRadioGroup
                 value={color ?? null}
                 onValueChange={(next: ProjectColor | null) =>
-                  void setColor({ projectId: project._id, color: next }).catch(() => {})
+                  void setColor({ projectId: project._id, color: next }).catch(noop)
                 }
               >
                 <DropdownMenuRadioItem value={null}>
@@ -98,7 +99,7 @@ export function ProjectMenu({
           </DropdownMenuSub>
           {!project.archived && <FavoriteItem target={{ kind: "project", id: project._id, name: project.name }} />}
           <DropdownMenuItem
-            onClick={() => void setArchived({ projectId: project._id, archived: !project.archived }).catch(() => {})}
+            onClick={() => void setArchived({ projectId: project._id, archived: !project.archived }).catch(noop)}
           >
             <Icon name="archive" size={14} className="text-muted" />
             {project.archived ? "보관 해제" : "보관"}
@@ -152,6 +153,7 @@ function RenameForm({ project, onDone }: { project: MenuProject; onDone: () => v
       <AlertDialogTitle>프로젝트 이름 바꾸기</AlertDialogTitle>
       <input
         aria-label="프로젝트 이름"
+        // biome-ignore lint/a11y/noAutofocus: The 사용자 has just asked to rename it.
         autoFocus={true}
         {...lostOnReload(project.name)}
         onFocus={(e) => e.currentTarget.select()}
@@ -185,6 +187,23 @@ function RenameForm({ project, onDone }: { project: MenuProject; onDone: () => v
   );
 }
 
+/** Null while it is not all chosen. */
+function placementOf(to: Placement["to"] | null, projectId: Id<"projects"> | undefined): Placement | null {
+  if (to === "project") {
+    return projectId === undefined ? null : { to, projectId };
+  }
+  return to === null ? null : { to };
+}
+
+function whatIsLeft({ tooMany, tasks }: { tooMany: boolean; tasks: number }): string {
+  if (tooMany) {
+    return `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘거나 노트가 ${PROJECT_NOTE_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`;
+  }
+  return tasks > 0
+    ? `태스크 ${tasks}개가 남아 있습니다. 어떻게 할지 고르세요. 프로젝트를 지우는 것은 되돌릴 수 없습니다.`
+    : "남은 태스크가 없습니다. 프로젝트를 지우는 것은 되돌릴 수 없습니다.";
+}
+
 function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => void }): ReactElement {
   const contents = useQuery(api.projects.contents, { projectId: project._id });
   const projects = useQuery(api.projects.list, {});
@@ -195,35 +214,28 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
   const targets = (projects ?? []).filter((p) => p._id !== project._id && p.archivedAt === undefined);
   const target = targets.find((p) => p._id === targetId);
 
-  const placement: Placement | null =
-    to === "project" ? (target ? { to, projectId: target._id } : null) : to === null ? null : { to };
-  const holds = contents != null && contents.tasks > 0;
-  const ready = contents != null && !contents.tooMany && (!holds || placement !== null);
+  const placement = placementOf(to, target?._id);
+  const holds = contents !== undefined && contents !== null && contents.tasks > 0;
+  const ready = contents !== undefined && contents !== null && !contents.tooMany && (!holds || placement !== null);
 
   return (
     <>
       <AlertDialogTitle>「{project.name}」 프로젝트를 지울까요?</AlertDialogTitle>
       <AlertDialogDescription render={<div />}>
         {contents ? (
-          contents.tooMany ? (
-            `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘거나 노트가 ${PROJECT_NOTE_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`
-          ) : holds ? (
-            `태스크 ${contents.tasks}개가 남아 있습니다. 어떻게 할지 고르세요. 프로젝트를 지우는 것은 되돌릴 수 없습니다.`
-          ) : (
-            "남은 태스크가 없습니다. 프로젝트를 지우는 것은 되돌릴 수 없습니다."
-          )
+          whatIsLeft(contents)
         ) : (
           <Loading>
             <RemoveShape />
           </Loading>
         )}
       </AlertDialogDescription>
-      {!!contents && !contents.tooMany && contents.stranded > 0 && (
+      {contents?.tooMany === false && contents.stranded > 0 && (
         <p className="mt-[8px] text-[13px] text-muted">
           상위가 이미 휴지통에 있는 하위 태스크 {contents.stranded}개는 상위를 따라 휴지통으로 갑니다.
         </p>
       )}
-      {!!contents && !contents.tooMany && contents.notes > 0 && (
+      {contents?.tooMany === false && contents.notes > 0 && (
         <p className="mt-[8px] text-[13px] text-muted">
           노트 {contents.notes}개는 지워지지 않고{" "}
           {to === "project" ? "태스크와 함께 고른 프로젝트로 옮깁니다." : "프로젝트 없이 남습니다."}

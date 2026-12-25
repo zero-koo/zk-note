@@ -16,7 +16,7 @@ function fakeServer() {
   let ids = 0;
   const server = {
     log: [] as string[],
-    received: [] as Record<string, any>[],
+    received: [] as Record<string, unknown>[],
     made: 0,
     days: new Map<string, Id<"notes">>(),
     move: { status: "moved" } as Awaited<ReturnType<SendEdit["move"]>>,
@@ -40,7 +40,8 @@ function fakeServer() {
   };
   const make = (kind: string) => {
     server.made += 1;
-    return `${kind}${++ids}`;
+    ids += 1;
+    return `${kind}${ids}`;
   };
   const send: SendEdit = {
     ...UNANSWERING,
@@ -251,7 +252,7 @@ describe("태스크 made offline", () => {
     outbox.connect(fake.send);
     await passes();
     expect(fake.server.log).toEqual(["newTask", "newTask", "detail"]);
-    expect(fake.server.received[1].task.parent.id).toBe("task1");
+    expect(fake.server.received[1]).toHaveProperty("task.parent.id", "task1");
     expect(fake.server.received[2]).toMatchObject({ taskId: "task1", doc: bodyWith("task2") });
   });
 

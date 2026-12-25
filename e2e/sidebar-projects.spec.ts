@@ -1,8 +1,9 @@
 /** The 프로젝트 listed in the sidebar, folded and unfolded (zk-note#62). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { ask } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 

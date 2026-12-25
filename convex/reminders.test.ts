@@ -58,11 +58,10 @@ async function setUp() {
   const until = async (iso: string) => {
     while (true) {
       const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
-      const next = jobs
-        .filter(({ state }) => state.kind === "pending")
-        .map(({ scheduledTime }) => scheduledTime)
-        .sort((a, b) => a - b)[0];
-      if (next === undefined || next > at(iso)) {
+      const pending = jobs.filter(({ state }) => state.kind === "pending");
+      const next = Math.min(...pending.map(({ scheduledTime }) => scheduledTime));
+      // With none pending it is `Infinity`.
+      if (next > at(iso)) {
         break;
       }
       vi.advanceTimersByTime(Math.max(0, next - Date.now()));
@@ -202,7 +201,7 @@ describe("what stops it", () => {
     await until("2026-12-26T10:00:00+09:00");
     expect(sent.map(({ url }) => url)).toEqual([laptop.target.endpoint]);
     expect(await rows()).toHaveLength(1);
-    await expect(phone.turnOn()).rejects.toThrow(/session/i);
+    await expect(phone.turnOn()).rejects.toThrow(/session/iu);
   });
 
   it("is logging out while a push service is being tried again", async () => {

@@ -238,11 +238,11 @@ describe("a save made before a rename, from another device or offline", () => {
 
     const late = await save(trip, 2, body("#여행 이 기기"), "late");
 
-    expect(late.status).toBe("conflict");
-    expect((await bodyOf(trip)).doc).toBe(body("#휴가 다른 기기"));
-    if (late.status === "conflict") {
-      expect((await bodyOf(late.copyId)).doc).toBe(body("#휴가 이 기기"));
+    if (late.status !== "conflict") {
+      throw new Error("expected a conflict");
     }
+    expect((await bodyOf(trip)).doc).toBe(body("#휴가 다른 기기"));
+    expect((await bodyOf(late.copyId)).doc).toBe(body("#휴가 이 기기"));
   });
 
   it("goes into one under the new name when the edit came after the rename as well", async () => {

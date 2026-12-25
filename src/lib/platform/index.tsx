@@ -204,6 +204,3 @@ export function usePlatform(): PlatformAdapter {
   }
   return adapter;
 }
-
-export type { OAuthFlow, PlatformAdapter } from "./types.ts";
-export { CAPTURE_PATH, OAuthCancelledError, PressExpiredError } from "./types.ts";

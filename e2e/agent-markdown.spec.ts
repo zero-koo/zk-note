@@ -1,8 +1,9 @@
 /** Markdown an agent writes through MCP, as the app shows it (ADR-0035). */
 
 import type { Locator } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { callTool, issueToken } from "./bot.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { body } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 

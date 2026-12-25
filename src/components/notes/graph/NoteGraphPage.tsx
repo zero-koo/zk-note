@@ -10,7 +10,7 @@ import { api } from "../../../../convex/_generated/api.js";
 import type { Id } from "../../../../convex/_generated/dataModel.js";
 import { GRAPH_NOTE_LIMIT } from "../../../../convex/limits.ts";
 import type { GraphNote } from "../../../../convex/noteGraph.ts";
-import { useOutbox } from "../../drafts/DraftsProvider.tsx";
+import { useOutbox } from "../../drafts/drafts-context.ts";
 import { useNewIds } from "../../drafts/new-ids.ts";
 import { Icon } from "../../layout/icons.tsx";
 import { Bar, barWidth, Loading, Spinner } from "../../layout/loading.tsx";
@@ -21,6 +21,7 @@ import { ProjectIcon } from "../../projects/ProjectIcon.tsx";
 import { useProjectOf } from "../../projects/use-project-of.ts";
 import { tagRows } from "../../tags/tag-rows.ts";
 import { FilterChip } from "../../tasks/list-controls.tsx";
+import { eachPlace } from "../../ui/each-place.tsx";
 import { noteName } from "../note-name.ts";
 import { NoteGraphList } from "./NoteGraphList.tsx";
 import { graphAround, type NoteGraph, noteGraph } from "./note-graph.ts";
@@ -62,9 +63,46 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
   }, [notes, isAround, center, tag, project, daily, alone]);
   const centerNote = notes?.find(({ _id }) => _id === center);
   const isInDaysAlone =
-    graph?.nodes.length === 0 && !daily && noteGraph(notes!, { tag, project, daily: true }).nodes.length > 0;
+    notes !== undefined &&
+    graph?.nodes.length === 0 &&
+    !daily &&
+    noteGraph(notes, { tag, project, daily: true }).nodes.length > 0;
   // What was looked at stays where it was for each of these.
   const place = isAround ? keyOf(center) : JSON.stringify([tag, project, daily, alone]);
+
+  let whyEmpty = "조건에 맞는 노트 가운데 서로 이어진 것이 없습니다.";
+  if (isInDaysAlone) {
+    whyEmpty = "데일리 노트와 이어진 것만 있습니다. 위의 「데일리 노트」를 누르면 보입니다.";
+  } else if (tag === undefined && project === undefined) {
+    whyEmpty = "아직 링크로 이어진 노트가 없습니다. 노트 본문에 [[ 를 적어 다른 노트를 이으면 여기에 그려집니다.";
+  }
+  let shown: ReactElement;
+  if (graph === undefined) {
+    shown = <Loading>{view === "list" ? <ListShape /> : <GraphShape />}</Loading>;
+  } else if (graph === null) {
+    shown = (
+      <p className="text-[14px] text-muted">
+        이 노트는 노트 그래프에 없습니다.{" "}
+        {cut
+          ? `최근에 고친 ${count(GRAPH_NOTE_LIMIT)}개에 들지 않거나, 휴지통에 있거나 지워진 노트입니다.`
+          : "휴지통에 있거나 지워진 노트입니다."}
+      </p>
+    );
+  } else if (graph.nodes.length === 0) {
+    shown = <p className="text-[14px] break-keep text-muted">{whyEmpty}</p>;
+  } else if (view === "list") {
+    shown = <NoteGraphList graph={graph} />;
+  } else {
+    shown = (
+      <div className={GRAPH_ROOM}>
+        <div className={ROOM}>
+          <Suspense fallback={<Spinner size={20} className="flex-1" />}>
+            <NoteGraphCanvas key={place} place={place} graph={graph} center={center} />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <main className={`pt-[32px] mobile:px-[20px] mobile:pt-[16px] ${view === "list" ? PAGE_OF_ROWS : WHOLE_SCREEN}`}>
@@ -116,7 +154,7 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
         {!isAround && (
           <>
             <TagChip notes={notes ?? []} value={tag} onChange={(tagged) => change({ tagged })} />
-            <ProjectChip notes={notes ?? []} value={project} onChange={(project) => change({ project })} />
+            <ProjectChip notes={notes ?? []} value={project} onChange={(chosen) => change({ project: chosen })} />
             <Toggle isOn={daily} onToggle={() => change({ daily: daily ? undefined : true })}>
               데일리 노트
             </Toggle>
@@ -126,34 +164,7 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
           </>
         )}
       </div>
-      {graph === undefined ? (
-        <Loading>{view === "list" ? <ListShape /> : <GraphShape />}</Loading>
-      ) : graph === null ? (
-        <p className="text-[14px] text-muted">
-          이 노트는 노트 그래프에 없습니다.{" "}
-          {cut
-            ? `최근에 고친 ${count(GRAPH_NOTE_LIMIT)}개에 들지 않거나, 휴지통에 있거나 지워진 노트입니다.`
-            : "휴지통에 있거나 지워진 노트입니다."}
-        </p>
-      ) : graph.nodes.length === 0 ? (
-        <p className="text-[14px] break-keep text-muted">
-          {isInDaysAlone
-            ? "데일리 노트와 이어진 것만 있습니다. 위의 「데일리 노트」를 누르면 보입니다."
-            : tag === undefined && project === undefined
-              ? "아직 링크로 이어진 노트가 없습니다. 노트 본문에 [[ 를 적어 다른 노트를 이으면 여기에 그려집니다."
-              : "조건에 맞는 노트 가운데 서로 이어진 것이 없습니다."}
-        </p>
-      ) : view === "list" ? (
-        <NoteGraphList graph={graph} />
-      ) : (
-        <div className={GRAPH_ROOM}>
-          <div className={ROOM}>
-            <Suspense fallback={<Spinner size={20} className="flex-1" />}>
-              <NoteGraphCanvas key={place} place={place} graph={graph} center={center} />
-            </Suspense>
-          </div>
-        </div>
-      )}
+      {shown}
     </main>
   );
 }
@@ -239,8 +250,8 @@ function GraphShape(): ReactElement {
 function ListShape(): ReactElement {
   return (
     <div>
-      {Array.from({ length: 8 }, (_, i) => (
-        <div key={i} className="pb-[8px]">
+      {eachPlace({ length: 8 }, (_, i) => (
+        <div className="pb-[8px]">
           <div className="flex h-[32px] items-center gap-[8px] pointer-coarse:h-[44px]">
             <Bar className="size-[16px]" />
             <Bar className={barWidth(i)} />

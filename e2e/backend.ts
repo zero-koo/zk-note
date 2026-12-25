@@ -147,7 +147,9 @@ export async function freePorts(count: number): Promise<number[]> {
 /** Waits for `server` to answer at `url`. Fails with what it logged when it stops or stays silent. */
 async function untilAnswered(url: string, server: ChildProcess): Promise<void> {
   let log = "";
-  server.stderr!.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
+  server.stderr!.on("data", (chunk) => {
+    log = (log + chunk).slice(-4000);
+  });
   const giveUpAt = Date.now() + 30_000;
   while (true) {
     const ok = await fetch(url).then(
@@ -160,7 +162,7 @@ async function untilAnswered(url: string, server: ChildProcess): Promise<void> {
     if (server.exitCode !== null || Date.now() > giveUpAt) {
       throw new Error(`Nothing answers at ${url}:\n${log}`);
     }
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise((passed) => setTimeout(passed, 100));
   }
 }
 
@@ -168,7 +170,7 @@ async function stopChild(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) {
     return;
   }
-  const exited = new Promise((resolve) => child.once("exit", resolve));
+  const exited = new Promise((stopped) => child.once("exit", stopped));
   child.kill();
   await exited;
 }

@@ -1,7 +1,9 @@
 /** A 노트 left as the server gives it its real id does not pull the 사용자 back (zk-note#127). */
 
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { makeNote, openNewNote } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { holdFiles } from "./screen-files.ts";
 import { signIn } from "./sign-in.ts";
 
@@ -24,7 +26,7 @@ test("새 노트가 서버의 id 를 받는 순간에 다른 화면으로 가도
   network.releaseAnswers();
   await expect(page.locator('a[href^="/notes/local-"]')).toHaveCount(0);
   // Nothing is to happen.
-  await page.waitForTimeout(500);
+  await letPass(page, 500);
   await expect(page).toHaveURL(/\/calendar/u);
 
   letFilesThrough();
@@ -43,7 +45,7 @@ test("떠나려다 새 노트로 돌아오면 주소가 서버의 id 로 바뀐�
   network.releaseAnswers();
   await expect(page.locator('a[href^="/notes/local-"]')).toHaveCount(0);
   // Nothing is to happen.
-  await page.waitForTimeout(500);
+  await letPass(page, 500);
   await expect(page).toHaveURL(/\/calendar/u);
 
   await page.goBack();

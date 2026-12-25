@@ -51,7 +51,7 @@ export const count = internalAction({
       for (const tag of page.tags.flat()) {
         names.add(tag);
       }
-      next = page.next;
+      ({ next } = page);
     } while (next !== null);
     return { notes, notesWithTags, tags: names.size };
   },

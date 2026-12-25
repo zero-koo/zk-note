@@ -15,12 +15,12 @@ export function moveInGrid(sizes: readonly number[], at: number, key: ArrowKey):
   }
 
   const rows: { start: number; size: number }[] = [];
-  let start = 0;
+  let before = 0;
   for (const size of sizes) {
     for (let i = 0; i < size; i += COLUMNS) {
-      rows.push({ start: start + i, size: Math.min(COLUMNS, size - i) });
+      rows.push({ start: before + i, size: Math.min(COLUMNS, size - i) });
     }
-    start += size;
+    before += size;
   }
   const row = rows.findIndex(({ start, size }) => at < start + size);
   const next = rows[row + (key === "ArrowDown" ? 1 : -1)];

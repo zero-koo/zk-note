@@ -81,8 +81,8 @@ async function listed(
 ): Promise<Doc<"tasks">[]> {
   const ownerId = ctx.owner._id;
 
-  if (args.status !== undefined) {
-    const status = args.status;
+  const { status } = args;
+  if (status !== undefined) {
     return await ctx.db
       .query("tasks")
       .withIndex("by_status", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status))

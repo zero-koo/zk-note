@@ -141,11 +141,11 @@ export function checkboxes(doc: ProseMirrorNode, writeDetail: (blocks: Fragment)
 
 function isPlain(line: ProseMirrorNode): boolean {
   let plain = true;
-  line.forEach((child) => {
+  for (const child of line.children) {
     if (!child.isText || child.marks.length > 0) {
       plain = false;
     }
-  });
+  }
   return plain;
 }
 
@@ -195,7 +195,7 @@ export function planTaskSync(
     if (task === undefined) {
       continue;
     }
-    const first = group[0];
+    const [first] = group;
 
     if (task === null) {
       const titled = group.find((c) => c.title !== "");
@@ -252,7 +252,8 @@ export function planTaskSync(
       const done = settle(edited.find((c) => c.checked !== last.doc.done)?.checked, server.done, side(last, "done"));
       shown.done = done.shown;
       if (done.shown !== server.done) {
-        status = done.send ? (done.shown ? "done" : "todo") : last.status;
+        const sent = done.shown ? "done" : "todo";
+        status = done.send ? sent : last.status;
       }
       if (done.send) {
         steps.push({ kind: "setDone", taskId: task.id, from: last.status, done: done.shown });

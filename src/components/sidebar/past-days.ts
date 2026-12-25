@@ -17,11 +17,11 @@ export interface Year {
 
 /** Groups `days` in the order they come. */
 export function foldDays(days: readonly Day[], thisYear: number): { months: Month[]; years: Year[] } {
-  const months = groupBy(days, ({ date }) => monthOf(date)).map(([month, days]) => ({ month, days }));
-  const years = groupBy(months, ({ month }) => month.slice(0, 4)).map(([year, months]) => ({ year, months }));
+  const months = groupBy(days, ({ date }) => monthOf(date)).map(([month, itsDays]) => ({ month, days: itsDays }));
+  const years = groupBy(months, ({ month }) => month.slice(0, 4)).map(([year, itsMonths]) => ({ year, months: itsMonths }));
   const isThisYear = ({ year }: Year) => Number(year) === thisYear;
   return {
-    months: years.filter(isThisYear).flatMap(({ months }) => months),
+    months: years.filter(isThisYear).flatMap((year) => year.months),
     years: years.filter((year) => !isThisYear(year)),
   };
 }

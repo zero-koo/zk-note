@@ -1,12 +1,14 @@
 /** A file still on its way into a 노트 when the page or the app goes (ADR-0026, zk-note#101). */
 
 import type { BrowserContext, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { Desktop } from "./desktop.ts";
 import { drafts, holdNextWrite } from "./device-cache.ts";
 import { card, pasteFile } from "./files.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import type { Network } from "./network.ts";
 import { ask, body, makeNote, noteId, openNewNote, saveElsewhere, write } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { chooseLogout, logOut, signIn, unsentDialog } from "./sign-in.ts";
 
 const TOO_LARGE_TO_KEEP = 20 * 1024 * 1024 + 1;
@@ -100,7 +102,7 @@ test("데스크톱 앱은 넣던 파일을 다 적고 꺼진다", async ({ conte
   await pasteFile(page, { ...REPORT, bytes: 1000 });
   await expect(body(page).getByText("올리는 중…")).toBeVisible();
   const quitting = desktop.quit(page);
-  await page.waitForTimeout(500).catch(() => {});
+  await letPass(page, 500).catch(() => {});
   expect(page.isClosed()).toBe(false);
   arrive();
   await quitting;
@@ -217,7 +219,7 @@ test("나간 뒤에 올리지 못하면 어디서든 말한다", async ({ contex
   release("fail");
   await expect(notPutIn(page)).toContainText("보고서.pdf 을(를) 올리지 못했습니다");
   await notPutIn(page).getByRole("link", { name: "노트 열기" }).click();
-  await expect(page).toHaveURL(new RegExp(note));
+  await expect(page).toHaveURL(new RegExp(note, "u"));
   await notPutIn(page).getByRole("button", { name: "닫기" }).click();
   await expect(notPutIn(page)).toHaveCount(0);
 });
@@ -270,7 +272,7 @@ test("올리던 파일 둘을 두고 나가도 둘 다 들어간다", async ({ c
   release();
   await expect.poll(() => savedBlocks(page, note)).toEqual(["paragraph", "attachment", "attachment"]);
   await page.goBack();
-  await expect(card(page, /^(보고서|부록)/u)).toHaveCount(2);
+  await expect(card(page, /^(?:보고서|부록)/u)).toHaveCount(2);
 });
 
 test("다른 탭이 큰 파일을 올리는 중이면 로그아웃하기 전에 묻고, 그래도 나가면 다시 로그인했을 때 말한다", async ({

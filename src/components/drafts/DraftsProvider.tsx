@@ -4,30 +4,18 @@
  * so another 사용자 signing in on this device never sees them.
  *
  * The 충돌 사본 an edit went into is told of here when no 노트 screen is open
- * to tell it. What the 사용자 has to decide is in ToCheck.tsx.
+ * to tell it. What the 사용자 has to decide is in to-check.tsx.
  */
 
 import { Link } from "@tanstack/react-router";
 import type { FunctionReference } from "convex/server";
-import {
-  createContext,
-  type ReactElement,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { forgetLost, isAttaching, type LostFile, untilAttached, watchLostFiles } from "~/lib/attaching.ts";
 import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files.ts";
 import { useConnection } from "~/lib/connection.tsx";
 import { type Drafts, openDrafts } from "~/lib/drafts/drafts.ts";
-import type { DetailEdit } from "~/lib/drafts/edits.ts";
 import type { MadeTable } from "~/lib/drafts/names.ts";
-import type { CopyReason, Outbox, SendEdit } from "~/lib/drafts/outbox.ts";
+import type { CopyReason, SendEdit } from "~/lib/drafts/outbox.ts";
 import { lookedUp, overlayOf } from "~/lib/drafts/overlay.ts";
 import { refusingDraftStorage } from "~/lib/drafts/storage.ts";
 import { keepStorage } from "~/lib/keep-storage.ts";
@@ -42,39 +30,10 @@ import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { NoticeLine } from "../layout/ConnectionNotice.tsx";
 import { BootLoading } from "../layout/loading.tsx";
+import { DraftsContext, useDrafts, useOutbox } from "./drafts-context.ts";
 import { PutCapturesIn } from "./PutCapturesIn.tsx";
 import { PutLeftFilesIn } from "./PutLeftFilesIn.tsx";
 import { StayingNotice } from "./StayingNotice.tsx";
-
-export const DraftsContext = createContext<Drafts | null>(null);
-
-export function useDrafts(): Drafts {
-  const drafts = useContext(DraftsContext);
-  if (drafts === null) {
-    throw new Error("useDrafts() needs a <DraftsProvider>.");
-  }
-  return drafts;
-}
-
-/** What `select` reads of the unsent edits, kept up to date. It must return the same value until that changes. */
-export function useOutbox<T>(select: (outbox: Outbox) => T): T {
-  const { outbox } = useDrafts();
-  const read = () => select(outbox);
-  return useSyncExternalStore(outbox.subscribe, read, read);
-}
-
-/**
- * The details not yet answered for, as last rendered, and a function that
- * finds the one to show in place of the detail of a rendered 태스크. It asks
- * the outbox first, which may have been given one since the render. One the
- * outbox has let go of since, answered, still counts: the rendered 태스크 is
- * from before the answer and does not have it.
- */
-export function useUnsentDetails(): [ReadonlyMap<string, DetailEdit>, (taskId: string) => DetailEdit | undefined] {
-  const { outbox } = useDrafts();
-  const rendered = useOutbox((outbox) => outbox.details());
-  return [rendered, (taskId) => outbox.details().get(outbox.idOf(taskId)) ?? rendered.get(taskId)];
-}
 
 function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const applyBody = useKeptMutation(api.notes.applyBody);
@@ -160,12 +119,12 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
         console.error("임시 저장소를 열지 못했습니다:", error);
         return openDrafts(refusingDraftStorage, userId);
       })
-      .then((drafts) => {
+      .then((found) => {
         if (isOver) {
-          return drafts.outbox.close();
+          return found.outbox.close();
         }
-        opened = drafts;
-        setDrafts(drafts);
+        opened = found;
+        setDrafts(found);
       });
     return () => {
       isOver = true;
@@ -215,13 +174,13 @@ const LANDED: Record<MadeTable, (id: string) => [FunctionReference<"query">, obj
 /** Lays the unsent edits over every query read inside, and the files not uploaded yet over those kept. */
 export function WithUnsentEdits({ children }: { children: ReactNode }): ReactElement {
   const { outbox } = useDrafts();
-  const unsent = useOutbox((outbox) => outbox.unsent());
+  const unsent = useOutbox((current) => current.unsent());
   const seen = useAttachmentFiles();
   const files = useMemo(() => withUnsentFiles(seen, outbox), [seen, outbox]);
   const overlay = useMemo(() => overlayOf(unsent), [unsent]);
   // To open again without the server, like all that was once on screen.
   useWarmed(
-    [...useOutbox((outbox) => outbox.landed())].flatMap(([id, table]): [FunctionReference<"query">, object][] =>
+    [...useOutbox((current) => current.landed())].flatMap(([id, table]): [FunctionReference<"query">, object][] =>
       LANDED[table](id),
     ),
   );
@@ -236,10 +195,10 @@ export function WithUnsentEdits({ children }: { children: ReactNode }): ReactEle
 function UnsentNotice(): ReactElement {
   const { outbox } = useDrafts();
   const { isOffline } = useConnection();
-  const count = useOutbox((outbox) => outbox.count());
-  useLeaveRoom(useOutbox((outbox) => outbox.size()));
+  const count = useOutbox((current) => current.count());
+  useLeaveRoom(useOutbox((current) => current.size()));
   const files = useAttachmentFiles();
-  const filesSize = useOutbox((outbox) => outbox.filesSize());
+  const filesSize = useOutbox((current) => current.filesSize());
   useEffect(() => files.leaveRoom(filesSize), [files, filesSize]);
   // What was opened comes back from the server. This would not.
   const isOnlyHere = isOffline && count > 0;
@@ -248,7 +207,7 @@ function UnsentNotice(): ReactElement {
       keepStorage({ mayAsk: false });
     }
   }, [isOnlyHere]);
-  const hasFailedToKeep = useOutbox((outbox) => outbox.hasFailedToKeep());
+  const hasFailedToKeep = useOutbox((current) => current.hasFailedToKeep());
 
   // Edits on this device go out the next time the app opens here. Closing is
   // held up where they can go out now, and where they are not on the device,

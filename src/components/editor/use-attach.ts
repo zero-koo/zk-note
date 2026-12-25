@@ -12,7 +12,7 @@ import { measureImage } from "~/lib/image-size.ts";
 import { mimeTypeOf, uploadFile } from "~/lib/upload-file.ts";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { whenNamed } from "../drafts/new-ids.ts";
 import { NotAttachedError } from "./attach-failure.ts";
 
@@ -36,7 +36,7 @@ export function useAttach(noteId: Id<"notes">): (file: File) => AttachingFile {
       } catch (error) {
         console.error("첨부를 이 기기에 저장하지 못했습니다:", error);
         if (!isServerThere.current) {
-          throw new NotAttachedError("notKept");
+          throw new NotAttachedError("notKept", { cause: error });
         }
       }
     } else if (!isServerThere.current) {
@@ -53,5 +53,5 @@ export function useAttach(noteId: Id<"notes">): (file: File) => AttachingFile {
   };
   const latest = useRef(attach);
   latest.current = attach;
-  return useCallback((file) => startAttaching(userId, file, (file) => latest.current(file)), [userId]);
+  return useCallback((file) => startAttaching(userId, file, (kept) => latest.current(kept)), [userId]);
 }

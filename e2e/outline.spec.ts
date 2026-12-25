@@ -1,7 +1,8 @@
 /** The outline in the right panel, of the headings written in the body (zk-note#81). */
 
+import { expect } from "@playwright/test";
 import { SCREEN_SCROLLER } from "../src/components/layout/screen.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { body, openNewNote, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 

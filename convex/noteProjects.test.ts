@@ -15,7 +15,11 @@ async function setup() {
   const project = (name: string) => asMe.mutation(api.projects.create, { name });
   const archive = (projectId: Id<"projects">) => asMe.mutation(api.projects.setArchived, { projectId, archived: true });
   let keys = 0;
-  const put = (noteId: Id<"notes">, from: Id<"projects"> | null, to: Id<"projects"> | null, key = `k${++keys}`) =>
+  const newKey = () => {
+    keys += 1;
+    return `k${keys}`;
+  };
+  const put = (noteId: Id<"notes">, from: Id<"projects"> | null, to: Id<"projects"> | null, key = newKey()) =>
     asMe.mutation(api.noteProjects.apply, { key, noteId, from, to });
   const noteIn = async (projectId: Id<"projects"> | null, title = "회의") => {
     const noteId = await asMe.mutation(api.notes.create, { title });
@@ -196,9 +200,8 @@ describe("a 프로젝트 going away", () => {
     const taskId = hasTask && (await asMe.mutation(api.tasks.create, { title: "할 일", projectId: app }));
     await asMe.mutation(api.projects.remove, { projectId: app, placement: { to: "project", projectId: other } });
     expect([await projectOf(live), await projectOf(trashed)]).toEqual([other, other]);
-    if (taskId) {
-      expect(await asMe.query(api.tasks.get, { taskId })).toMatchObject({ task: { projectId: other } });
-    }
+    const left = taskId ? await asMe.query(api.tasks.get, { taskId }) : null;
+    expect(left?.task.projectId).toBe(hasTask ? other : undefined);
   });
 
   it("is refused with more 노트 than one transaction takes", async () => {
@@ -284,7 +287,7 @@ describe("an agent", () => {
     const { note } = await make();
     expect(await make()).toMatchObject({ note, alreadyApplied: true });
     expect(await tool("read_note", { note })).toMatchObject({ project: "앱" });
-    await expect(tool("create_note", { title: "또", project: "지난 일" })).rejects.toThrow(/archived.*Nothing was made/);
+    await expect(tool("create_note", { title: "또", project: "지난 일" })).rejects.toThrow(/archived.*Nothing was made/u);
     expect((await tool("find_notes", { query: "또" })).notes).toEqual([]);
   });
 });

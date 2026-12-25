@@ -5,9 +5,10 @@
 
 import { readFile } from "node:fs/promises";
 import type { Page, Request } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
 import { attachElsewhere, card, drawnWidth, pasteFile, shown } from "./files.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { openNewNote, untilWritable } from "./notes.ts";
 import { loginButton, logOut, signIn } from "./sign-in.ts";
 
@@ -32,7 +33,7 @@ interface Entry {
 /** What this browser keeps of files, read past the app, before `more` are put in. */
 const withEntries = (page: Page, more: Entry[]) =>
   page.evaluate(
-    (more) =>
+    (added) =>
       new Promise<Entry[]>((resolve, reject) => {
         const request = indexedDB.open("zk-note-files");
         request.onerror = () => reject(request.error);
@@ -40,7 +41,7 @@ const withEntries = (page: Page, more: Entry[]) =>
           const tx = request.result.transaction("entries", "readwrite");
           const store = tx.objectStore("entries");
           const all = store.getAll();
-          for (const entry of more) {
+          for (const entry of added) {
             store.put(entry);
           }
           tx.oncomplete = () => {

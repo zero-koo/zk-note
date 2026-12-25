@@ -6,11 +6,14 @@
  * no image is fetched, and a link leads only to an address that is safe to
  * open, which it says when pointed at.
  */
-import { Fragment, type ReactElement, type ReactNode, useMemo } from "react";
+
+import { type ReactElement, type ReactNode, useMemo } from "react";
+import { noop } from "~/lib/noop.ts";
 import { usePlatform } from "~/lib/platform/index.tsx";
 import { markdownToBlocks, overflowProblem } from "../../../convex/markdownRead.ts";
 import type { DocNode } from "../../../convex/noteDoc.ts";
 import { FOCUS_RING } from "../layout/ui.ts";
+import { eachPlace } from "../ui/each-place.tsx";
 import { AsWritten } from "./AsWritten.tsx";
 
 /** More than any answer to read has. A table of empty cells makes 65,000 of a text the 봇 may send, and stops the app. */
@@ -33,19 +36,28 @@ function readable(text: string): DocNode[] | null {
   const blocks = markdownToBlocks(text);
   let left = MOST_NODES;
   const fits = (nodes: DocNode[]): boolean =>
-    nodes.every(({ content }) => left-- > 0 && (content === undefined || fits(content)));
+    nodes.every(({ content }) => {
+      left -= 1;
+      return left >= 0 && (content === undefined || fits(content));
+    });
   return fits(blocks) && overflowProblem(text) === null ? blocks : null;
 }
 
 const keyed = (nodes: DocNode[] | undefined, show: (node: DocNode) => ReactNode): ReactNode =>
-  // The nodes have no name but their place, and keep no state.
-  nodes?.map((node, i) => <Fragment key={i}>{show(node)}</Fragment>);
+  nodes && eachPlace(nodes, show);
 
 function Blocks({ nodes }: { nodes: DocNode[] | undefined }): ReactNode {
   return keyed(nodes, (node) => <Block node={node} />);
 }
 
 const LIST = "flex flex-col gap-[4px] pl-[22px]";
+
+function headingFor(level: number): "h3" | "h4" | "h5" {
+  if (level <= 1) {
+    return "h3";
+  }
+  return level === 2 ? "h4" : "h5";
+}
 
 function Block({ node }: { node: DocNode }): ReactNode {
   const { type, attrs = {}, content } = node;
@@ -58,7 +70,7 @@ function Block({ node }: { node: DocNode }): ReactNode {
       );
     case "heading": {
       // Under the panel's own heading.
-      const Heading = Number(attrs.level) <= 1 ? "h3" : Number(attrs.level) === 2 ? "h4" : "h5";
+      const Heading = headingFor(Number(attrs.level));
       return (
         <Heading className="mt-[8px] text-[15px] font-semibold first:mt-0">
           <Inline nodes={content} />
@@ -207,7 +219,7 @@ function BotLink({ href, children }: { href: string; children: ReactNode }): Rea
       rel="noopener noreferrer nofollow"
       onClick={(e) => {
         e.preventDefault();
-        void platform.openExternal(address).catch(() => {});
+        void platform.openExternal(address).catch(noop);
       }}
       className={`rounded-sm break-all text-accent-fg underline ${FOCUS_RING}`}
     >

@@ -45,12 +45,14 @@ import {
   taskIds,
 } from "~/lib/editor/task-sync.ts";
 import { LINK_NAME_SYNC } from "~/lib/editor/wiki-link.ts";
+import { known } from "~/lib/known.ts";
 import { onWriteTyped } from "~/lib/leaving.ts";
+import { noop } from "~/lib/noop.ts";
 import { newestById, OverlayContext, useKeptResults, useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import type { Status } from "../../../convex/taskStatus.ts";
-import { useUnsentDetails } from "../drafts/DraftsProvider.tsx";
+import { useUnsentDetails } from "../drafts/drafts-context.ts";
 import { type ShownTask, useTaskEdits } from "../drafts/use-task-edits.ts";
 import { useTaskTrash } from "../tasks/trash.ts";
 
@@ -110,7 +112,7 @@ export function useTaskSync(
   const kept = useKeptResults(api.tasks.lookup, (isLocked || isOffline) && whole === undefined && ids.length > 0);
   const answer = useMemo(() => whole ?? (kept.length > 0 ? pickKept(ids, kept) : undefined), [whole, kept, ids]);
   const codec = useMemo(() => (editor ? detailCodec(editor) : null), [editor]);
-  const known = useMemo(
+  const knownTasks = useMemo(
     () =>
       new Map<string, KnownTask>(
         (answer ?? []).map(({ taskId, task }) => [
@@ -142,13 +144,13 @@ export function useTaskSync(
     textWaits.current = waits;
     setIsTextWaiting(waits);
   }, []);
-  const sync = useRef((_editor: Editor, _isLeaving = false) => {});
-  sync.current = (editor, isLeaving) => {
-    const codec = detailCodec(editor);
-    if (putNewIds(editor, names)) {
+  const sync = useRef<(shownIn: Editor, isLeaving?: boolean) => void>(noop);
+  sync.current = (shownIn, isLeaving) => {
+    const details = detailCodec(shownIn);
+    if (putNewIds(shownIn, names)) {
       const named = <T>(map: Map<string, T>, then: (value: T) => T = (value) => value) =>
         new Map([...map].map(([id, value]) => [nameOf(names, id), then(value)]));
-      const face = (face: TaskFace) => ({ ...face, detail: withIds(face.detail, (id) => nameOf(names, id)) });
+      const face = (old: TaskFace) => ({ ...old, detail: withIds(old.detail, (id) => nameOf(names, id)) });
       agreed.current = named(agreed.current, (last) => ({ ...last, server: face(last.server), doc: face(last.doc) }));
       runs.current = named(runs.current);
       folds.current = named(folds.current);
@@ -156,12 +158,12 @@ export function useTaskSync(
     }
     // A detail not sent yet, from this view or another, stands for the
     // 태스크's, which is still the old one.
-    const current = new Map(known);
-    for (const [id, task] of known) {
+    const current = new Map(knownTasks);
+    for (const [id, task] of knownTasks) {
       const unsent = task && unsentDetail(task.id);
       if (unsent) {
-        const detail = codec.write(codec.read(unsentOver(unsent.doc, task.detail ?? "")));
-        current.set(id, { ...task, detail, frozen: task.frozen ?? frozenBy(codec, { detail: unsent.doc }) });
+        const detail = details.write(details.read(unsentOver(unsent.doc, task.detail ?? "")));
+        current.set(id, { ...task, detail, frozen: task.frozen ?? frozenBy(details, { detail: unsent.doc }) });
       }
       if (task && isLive) {
         lent.current.delete(id);
@@ -171,44 +173,46 @@ export function useTaskSync(
     // have that answer, so each goes by what this 노트 last saw of it.
     if (isLeaving) {
       for (const [id, { server, status }] of agreed.current) {
-        if (!known.has(id)) {
+        if (!knownTasks.has(id)) {
           current.set(id, { id: id as Id<"tasks">, ...server, status, frozen: null });
         }
       }
     }
-    const plan = planTaskSync(checkboxes(editor.state.doc, codec.write), current, agreed.current);
+    const plan = planTaskSync(checkboxes(shownIn.state.doc, details.write), current, agreed.current);
     // First, so that what is sent below has the ids of the 태스크 made.
-    if (!isLocked && make(editor, plan.steps)) {
-      return sync.current(editor, isLeaving);
+    if (!isLocked && make(shownIn, plan.steps)) {
+      return sync.current(shownIn, isLeaving);
     }
     if (isLocked) {
       plan.agreed.clear();
     }
     for (const [id, { server, doc }] of plan.agreed) {
       // Unanswered, its detail is still from the run it was.
-      if (!known.has(id)) {
+      if (!knownTasks.has(id)) {
         continue;
       }
       const last = agreed.current.get(id);
       const run = runs.current.get(id);
-      const held = unsentDetail(id)?.base ?? baseAt(known.get(id)?.detailVersion ?? 0);
+      const held = unsentDetail(id)?.base ?? baseAt(knownTasks.get(id)?.detailVersion ?? 0);
       runs.current.set(id, nextRun(last && run ? { ...side(last, "detail"), run } : null, server.detail, doc.detail, held));
     }
     agreed.current = plan.agreed;
 
     const shownTask = (taskId: Id<"tasks">, before: Partial<ShownTask> = {}): ShownTask => {
-      const { title, status } = current.get(taskId)!;
+      const { title, status } = known(current.get(taskId), "the 태스크 of a step");
       return { _id: taskId, title, status, ...before };
     };
 
-    const { tr } = editor.state;
+    const { tr } = shownIn.state;
     // Positions come from the document as planned; earlier retitles shift them.
     // A checkbox inside detail an earlier step replaced is gone; the next
     // plan sees the one that took its place.
     const item = (pos: number) => {
       const mapped = tr.mapping.mapResult(pos);
       const node = mapped.deleted ? null : tr.doc.nodeAt(mapped.pos);
-      return node?.type.name === "taskItem" ? { pos: mapped.pos, node } : null;
+      return node?.type.name === "taskItem"
+        ? { pos: mapped.pos, node, line: known(node.firstChild, "the line of a checkbox") }
+        : null;
     };
     for (const step of plan.steps) {
       if (isLocked && !SHOWS_ONLY.has(step.kind)) {
@@ -227,13 +231,13 @@ export function useTaskSync(
           if (!it) {
             break;
           }
-          if (!isLive && it.node.firstChild!.content.size === 0) {
+          if (!isLive && it.line.content.size === 0) {
             lent.current.add(it.node.attrs.taskId);
           }
           // The line is the item's first child; its content starts two past the item.
           const from = it.pos + 2;
-          const text = step.title === "" ? [] : editor.schema.text(step.title);
-          tr.replaceWith(from, from + it.node.firstChild!.content.size, text);
+          const text = step.title === "" ? [] : shownIn.schema.text(step.title);
+          tr.replaceWith(from, from + it.line.content.size, text);
           break;
         }
         case "redetail": {
@@ -241,8 +245,8 @@ export function useTaskSync(
           if (!it) {
             break;
           }
-          const from = it.pos + 1 + it.node.firstChild!.nodeSize;
-          tr.replaceWith(from, it.pos + it.node.nodeSize - 1, codec.read(step.detail));
+          const from = it.pos + 1 + it.line.nodeSize;
+          tr.replaceWith(from, it.pos + it.node.nodeSize - 1, details.read(step.detail));
           break;
         }
         case "fill": {
@@ -258,7 +262,11 @@ export function useTaskSync(
           if (settled) {
             settled.server = { ...settled.server, detail: step.detail };
           }
-          taskEdits.saveDetail(shownTask(step.taskId), step.detail, runs.current.get(step.taskId)!);
+          taskEdits.saveDetail(
+            shownTask(step.taskId),
+            step.detail,
+            known(runs.current.get(step.taskId), "the run of a detail"),
+          );
           break;
         }
         case "create":
@@ -273,20 +281,20 @@ export function useTaskSync(
       }
     }
     // What is typed on a checkbox whose 태스크 is still being looked up waits for that.
-    if (isLeaving || taskIds(editor.state.doc).every((id) => known.has(id))) {
+    if (isLeaving || taskIds(shownIn.state.doc).every((id) => knownTasks.has(id))) {
       setTextWaits(false);
     }
-    if (!tr.docChanged || editor.isDestroyed) {
+    if (!tr.docChanged || shownIn.isDestroyed) {
       return;
     }
-    dispatchOwn(editor, tr);
+    dispatchOwn(shownIn, tr);
     // A detail shown here brings checkboxes of its own, unfilled. When their
     // 태스크 are known already, no new answer will come to fill them.
-    const unfilled = checkboxes(editor.state.doc, codec.write).some(
-      (c) => !c.filled && c.taskId !== null && known.has(c.taskId),
+    const unfilled = checkboxes(shownIn.state.doc, details.write).some(
+      (c) => !c.filled && c.taskId !== null && knownTasks.has(c.taskId),
     );
     if (unfilled) {
-      sync.current(editor, isLeaving);
+      sync.current(shownIn, isLeaving);
     }
   };
 
@@ -294,8 +302,8 @@ export function useTaskSync(
    * Makes each checkbox that is to be one a 태스크, and puts its id on it.
    * Returns whether anything changed. A checkbox and its copies are one 태스크.
    */
-  function make(editor: Editor, steps: readonly TaskSyncStep[]): boolean {
-    const { tr } = editor.state;
+  function make(shownIn: Editor, steps: readonly TaskSyncStep[]): boolean {
+    const { tr } = shownIn.state;
     for (const step of steps) {
       if (step.kind !== "create") {
         continue;
@@ -305,8 +313,8 @@ export function useTaskSync(
       // knew of it would be made into a new one.
       if (items.some(({ attrs }) => lent.current.has(attrs.taskId))) {
         for (const pos of [...step.positions].reverse()) {
-          const size = tr.doc.nodeAt(pos)!.nodeSize;
-          tr.replaceWith(pos + 1, pos + size - 1, editor.schema.nodes.paragraph.create());
+          const size = checkboxAt(tr.doc, pos).nodeSize;
+          tr.replaceWith(pos + 1, pos + size - 1, shownIn.schema.nodes.paragraph.create());
         }
         break;
       }
@@ -315,11 +323,11 @@ export function useTaskSync(
       }
       const { _id: taskId } = makeTask(tr.doc, step.positions[0], step);
       for (const pos of step.positions) {
-        tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)!.attrs, taskId, filled: true, waits: false });
+        tr.setNodeMarkup(pos, undefined, { ...checkboxAt(tr.doc, pos).attrs, taskId, filled: true, waits: false });
       }
     }
     if (tr.docChanged) {
-      dispatchOwn(editor, tr);
+      dispatchOwn(shownIn, tr);
     }
     return tr.docChanged;
   }
@@ -328,7 +336,7 @@ export function useTaskSync(
   function makeTask(doc: ProseMirrorNode, pos: number, { title, done, detail: shown }: TaskFace): TrashedTask {
     const status = done ? "done" : "todo";
     // The 태스크 of a checkbox under it is made after it, and the detail that shows that one is sent then.
-    const isWhole = !doc.nodeAt(pos)!.content.content.some((block) => hasNewCheckbox(block));
+    const isWhole = !checkboxAt(doc, pos).content.content.some((block) => hasNewCheckbox(block));
     const detail = isWhole ? shown : "";
     const parent = parentAt(doc, pos) ?? madeIn.parent;
     const { noteId: linkedNoteId, date: linkedDate } = madeIn;
@@ -353,7 +361,7 @@ export function useTaskSync(
     const { blockMenu } = editor.storage;
     blockMenu.onTrash = (task, to) => (to ? trash(task) : restore(task));
     blockMenu.makeTask = (doc, pos) => {
-      if (doc.nodeAt(pos)!.attrs.waits && !canCreate) {
+      if (checkboxAt(doc, pos).attrs.waits && !canCreate) {
         return null;
       }
       const box = checkboxes(doc, detailCodec(editor).write).find((checkbox) => checkbox.pos === pos);
@@ -393,7 +401,7 @@ export function useTaskSync(
     if (editor && !editor.view.composing) {
       sync.current(editor);
     }
-  }, [editor, known, unsentDetails, isLocked, canCreate, names]);
+  }, [editor, knownTasks, unsentDetails, isLocked, canCreate, names]);
 
   // While the server's answer is on its way, a checkbox is filled in before anyone could write in it.
   useEffect(() => {
@@ -408,11 +416,11 @@ export function useTaskSync(
     if (!(editor && answer)) {
       return;
     }
-    const codec = detailCodec(editor);
+    const details = detailCodec(editor);
     showTaskStates(editor, {
       statuses: answer.flatMap(({ taskId, task }) => (task ? [[taskId, task.status] as [string, Status]] : [])),
       frozen: answer.flatMap(({ taskId, task }) => {
-        const by = task && (frozenBy(codec, task) ?? frozenBy(codec, { detail: unsentDetails.get(taskId)?.doc }));
+        const by = task && (frozenBy(details, task) ?? frozenBy(details, { detail: unsentDetails.get(taskId)?.doc }));
         return by ? [[taskId, by] as [string, FrozenBy]] : [];
       }),
     });
@@ -421,13 +429,13 @@ export function useTaskSync(
   // Folding is the 태스크's too (ADR-0013), settled like its other values:
   // a fold made here is not undone by an answer that predates it.
   const folds = useRef(new Map<string, Side<boolean>>());
-  const showFolds = useRef(() => {});
+  const showFolds = useRef(noop);
   showFolds.current = () => {
     // Stays as it is until the answer comes, as the statuses do.
     if (!(editor && answer)) {
       return;
     }
-    const ids: string[] = [];
+    const folded: string[] = [];
     for (const { taskId, task } of answer) {
       if (!task) {
         continue;
@@ -436,17 +444,17 @@ export function useTaskSync(
       const shown = last ? settleValue(undefined, task.detailFolded, last).shown : task.detailFolded;
       folds.current.set(taskId, { server: task.detailFolded, doc: shown });
       if (shown) {
-        ids.push(taskId);
+        folded.push(taskId);
       }
     }
-    showFolded(editor, ids);
+    showFolded(editor, folded);
   };
   useEffect(() => {
     if (!editor) {
       return;
     }
     editor.storage.taskFold.onFold = (taskId, folded) => {
-      const task = known.get(taskId);
+      const task = knownTasks.get(taskId);
       // A frozen 태스크 is sent nothing (ADR-0017); the fold stays on this screen.
       // So does one made before the server accepted the session: a fold is not worth an edit kept for it.
       if (!task || task.frozen || isLocked || !isConfirmed) {
@@ -464,7 +472,7 @@ export function useTaskSync(
       });
     };
     showFolds.current();
-  }, [editor, answer, known, updateTask, isLocked, isConfirmed]);
+  }, [editor, answer, knownTasks, updateTask, isLocked, isConfirmed]);
 
   // The editor is asked, since it may show other 태스크 than when this rendered.
   const knowsAll = (hasAnswer: boolean) =>
@@ -473,7 +481,7 @@ export function useTaskSync(
     ids,
     isTextWaiting,
     isAllLive: () => knowsAll(isLive),
-    isAllShown: () => knowsAll(ids.every((id) => known.has(id))),
+    isAllShown: () => knowsAll(ids.every((id) => knownTasks.has(id))),
   };
 }
 
@@ -495,7 +503,7 @@ export function whenTypingPauses(
   editor: Editor,
   ownChange: string,
   sync: () => void,
-  onEveryUpdate: (transaction: Transaction) => void = () => {},
+  onEveryUpdate: (transaction: Transaction) => void = noop,
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const schedule = () => {
@@ -556,13 +564,16 @@ function frozenBy(codec: DetailCodec, { deleted, detail }: { deleted?: boolean; 
   return detail !== undefined && !codec.knows(detail) ? "unknown" : null;
 }
 
+const checkboxAt = (doc: ProseMirrorNode, pos: number): ProseMirrorNode =>
+  known(doc.nodeAt(pos), "the checkbox to be a 태스크");
+
 const hasNewCheckbox = (node: ProseMirrorNode): boolean =>
   (node.type.name === "taskItem" && node.attrs.taskId === null) || node.children.some(hasNewCheckbox);
 
 /** The 태스크 whose detail the checkbox at `pos` is in, as the editor shows it. */
 function parentAt(doc: ProseMirrorNode, pos: number): NewTaskValues["parent"] {
   const at = doc.resolve(pos);
-  for (let depth = at.depth; depth > 0; depth--) {
+  for (let { depth } = at; depth > 0; depth--) {
     const { type, attrs, firstChild } = at.node(depth);
     if (type.name !== "taskItem" || !attrs.taskId) {
       continue;

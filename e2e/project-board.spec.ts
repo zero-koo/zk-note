@@ -1,8 +1,9 @@
 /** A 프로젝트 as a 보드 (zk-note#79, DESIGN.md 「프로젝트 보드」): the cards, the ways to move one, and what stays when the server is out of reach. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts, forgetKept, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift.ts";
 import { ask } from "./notes.ts";
@@ -18,8 +19,8 @@ const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 async function newProject(page: Page): Promise<string> {
   return (await ask(page, "mutation", "projects:create", { name: "이사" })) as string;
 }
-async function create(page: Page, projectId: string, title: string, status = "todo", more: object = {}): Promise<string> {
-  return (await ask(page, "mutation", "tasks:create", { title, status, projectId, ...more })) as string;
+async function create(page: Page, projectId: string, title: string, more: object = {}): Promise<string> {
+  return (await ask(page, "mutation", "tasks:create", { title, status: "todo", projectId, ...more })) as string;
 }
 const statusOf = async (page: Page, taskId: string) =>
   ((await ask(page, "query", "tasks:get", { taskId })) as { task: { status: string } }).task.status;
@@ -47,12 +48,12 @@ test.describe("보드", () => {
     const projectId = await newProject(page);
     const other = (await ask(page, "mutation", "projects:create", { name: "여행" })) as string;
     await create(page, other, "비행기 예약");
-    const parentId = await create(page, projectId, "짐 싸기", "in_progress");
-    const childId = await create(page, projectId, "책 싸기", "todo", { parentId, kind: "bug", dueDate: "2020-01-02" });
+    const parentId = await create(page, projectId, "짐 싸기", { status: "in_progress" });
+    const childId = await create(page, projectId, "책 싸기", { parentId, kind: "bug", dueDate: "2020-01-02" });
     await ask(page, "mutation", "criteria:add", { taskId: childId, text: "상자 셋" });
-    const blockerId = await create(page, projectId, "상자 사기", "todo");
+    const blockerId = await create(page, projectId, "상자 사기");
     await ask(page, "mutation", "tasks:addBlocker", { taskId: childId, blockerId });
-    await create(page, projectId, "그만둔 일", "canceled");
+    await create(page, projectId, "그만둔 일", { status: "canceled" });
 
     await openBoard(page, projectId);
     await expect(board(page).getByRole("region")).toHaveCount(5);
@@ -85,7 +86,7 @@ test.describe("보드", () => {
   test("끌어 놓으면 상태가 바뀌고, Esc 와 제자리는 그대로 두고, 누르면 열린다", async ({ page }) => {
     const projectId = await newProject(page);
     const taskId = await create(page, projectId, "짐 싸기");
-    const blockerId = await create(page, projectId, "상자 사기", "in_progress");
+    const blockerId = await create(page, projectId, "상자 사기", { status: "in_progress" });
     await ask(page, "mutation", "tasks:addBlocker", { taskId, blockerId });
     await openBoard(page, projectId);
 
@@ -95,7 +96,7 @@ test.describe("보드", () => {
     await dragOver(page, "짐 싸기", "할 일");
     await page.mouse.up();
     await expect(cards(page, "할 일")).toHaveText(/짐 싸기/u);
-    await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`, "u"));
 
     // 막힘 is shown, and stops nothing.
     await dragOver(page, "짐 싸기", "진행 중");
@@ -108,7 +109,7 @@ test.describe("보드", () => {
     await expect(page.getByText("짐 싸기", { exact: true })).toHaveCount(1);
 
     await card(page, "짐 싸기").click();
-    await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`, "u"));
     await page.goBack();
     await expect(cards(page, "진행 중")).toHaveCount(2);
   });
@@ -153,7 +154,7 @@ test.describe("보드", () => {
   test("오른쪽 클릭 메뉴로도 바꾸고, 열린 메뉴 위에서 누르고 움직여도 카드가 끌리지 않는다", async ({ page }) => {
     const projectId = await newProject(page);
     const taskId = await create(page, projectId, "짐 싸기");
-    await create(page, projectId, "상자 사기", "in_progress");
+    await create(page, projectId, "상자 사기", { status: "in_progress" });
     await openBoard(page, projectId);
     await card(page, "짐 싸기").click({ button: "right" });
     await page.getByRole("menuitemradio", { name: "리뷰 중" }).click();
@@ -183,7 +184,7 @@ test.describe("보드", () => {
     const projectId = await newProject(page);
     const taskId = await create(page, projectId, "짐 싸기");
     for (const title of ["전기 신청", "수도 신청"]) {
-      await create(page, projectId, title, "in_progress");
+      await create(page, projectId, title, { status: "in_progress" });
     }
     await openBoard(page, projectId);
     await untilKept(page, "projects:get", "수도 신청");
@@ -280,14 +281,14 @@ test.describe("보드: 손가락", () => {
     await signIn(page, user);
     const projectId = await newProject(page);
     const long = "2027년 상반기 이사 계획과 남은 위험을 정리한 회의록 supercalifragilisticexpialidocious";
-    const taskId = await create(page, projectId, long, "todo", {
+    const taskId = await create(page, projectId, long, {
       kind: "bug",
       dueDate: "2020-01-02",
       tags: ["ready-for-agent"],
     });
-    await create(page, projectId, "짐 싸기", "in_review");
+    await create(page, projectId, "짐 싸기", { status: "in_review" });
     // Every status has its segment then, which together are wider than a phone. The first column with a card is still 할 일.
-    await create(page, projectId, "그만둔 일", "canceled");
+    await create(page, projectId, "그만둔 일", { status: "canceled" });
     await page.setViewportSize({ width: 390, height: 844 });
     await openBoard(page, projectId);
     await untilLoaded(page);

@@ -66,7 +66,7 @@ export function EmojiPanel({
 
   const goTo = (at: number) => {
     setActive(at);
-    document.getElementById(`${id}-${at}`)?.scrollIntoView({ block: "nearest" });
+    document.querySelector(`[id="${id}-${at}"]`)?.scrollIntoView({ block: "nearest" });
   };
   useEffect(() => {
     if (list.current) {
@@ -114,7 +114,7 @@ export function EmojiPanel({
           />
         </div>
         {!isSearching && all.length > 0 && (
-          <div role="group" aria-label="종류" className="flex shrink-0 justify-between overflow-x-auto border-b px-[4px]">
+          <fieldset aria-label="종류" className="flex min-w-auto shrink-0 justify-between overflow-x-auto border-b px-[4px]">
             {all.map(({ name }, i) => (
               <button
                 key={name}
@@ -133,7 +133,7 @@ export function EmojiPanel({
                 {name}
               </button>
             ))}
-          </div>
+          </fieldset>
         )}
         <div
           ref={list}
@@ -170,7 +170,7 @@ export function EmojiPanel({
 const HEADING_PX = 28;
 
 /** Memoized: an arrow key touches one or two of the sections, and there are some 1,900 emoji. */
-const EmojiSection = memo(function EmojiSection({
+const EmojiSection = memo(function Section({
   section: { name, emojis },
   idFrom,
   idPrefix,
@@ -186,9 +186,9 @@ const EmojiSection = memo(function EmojiSection({
 }): ReactElement {
   const rows = Math.ceil(emojis.length / COLUMNS);
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label={name}
+      className="min-w-auto"
       // Those out of sight are not drawn, but keep their height.
       style={{ contentVisibility: "auto", containIntrinsicBlockSize: `calc(${HEADING_PX}px + ${rows} * var(--cell))` }}
     >
@@ -218,6 +218,6 @@ const EmojiSection = memo(function EmojiSection({
           </button>
         ))}
       </div>
-    </div>
+    </fieldset>
   );
 });

@@ -1,7 +1,8 @@
 /** A picker takes what is typed from the moment it is on screen, however late the next frame comes (focus-on-open.ts). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { withoutFrames } from "./frames.ts";
 import { compose } from "./ime.ts";
 import { ask, body, openNewNote, withTask } from "./notes.ts";

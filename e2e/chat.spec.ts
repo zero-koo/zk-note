@@ -3,17 +3,19 @@
 import { randomUUID } from "node:crypto";
 import process from "node:process";
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { setVariables } from "./backend.ts";
 import { FakeBot } from "./bot.ts";
 import { allowChat, chat, chatButton, chatId, chatInput, openChat, say, toChats, userIdOf } from "./chats.ts";
 import { drafts, forgetKept, kept, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { expectNoFaults } from "./layout.ts";
 import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift.ts";
 import { localStack } from "./local-stack.ts";
 import type { Network } from "./network.ts";
 import { ask, body, NOTE_MENUS, openNewNote, untilWritable, withTask, write } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { chooseLogout, loginButton, logOut, signIn } from "./sign-in.ts";
 
 async function issueChatToken(page: Page): Promise<string> {
@@ -258,7 +260,7 @@ test("처음 여는 사이드바와 대화는 자리를 보이다가 튀지 않�
     ["", "chats:list"],
     [id, "chats:get"],
   ]) {
-    await page.evaluate((chat) => localStorage.setItem("zk-note.chat.at", chat), at);
+    await page.evaluate((place) => localStorage.setItem("zk-note.chat.at", place), at);
     await forgetKept(page);
     network.holdAnswersOnceAsked(query);
     await page.goto("/notes/trash");
@@ -348,9 +350,9 @@ test("연결 없이 로그아웃하다 꺼져도 다시 켜면 열어 둔 대화
   await say(page, "배포해 줘");
   await expect.poll(() => chatId(page)).toBeTruthy();
   await chatInput(page).fill("쓰다 만 말");
-  const place = (page: Page) =>
-    page.evaluate(() => ["zk-note.shell.chat", "zk-note.chat.at"].map((key) => localStorage.getItem(key)));
-  const allKept = (page: Page) => page.evaluate(() => JSON.stringify(localStorage));
+  const place = (opened: Page) =>
+    opened.evaluate(() => ["zk-note.shell.chat", "zk-note.chat.at"].map((key) => localStorage.getItem(key)));
+  const allKept = (opened: Page) => opened.evaluate(() => JSON.stringify(localStorage));
 
   await network.cutBackend();
   await chooseLogout(page);
@@ -444,7 +446,7 @@ test("새 대화의 첫 말에 답이 오기 전에 세션이 끝나면 그 대�
   await expect.poll(() => keptPlace(page)).toEqual([null, null, null]);
 
   network.releaseAnswers();
-  await page.waitForTimeout(2000);
+  await letPass(page, 2000);
   expect(await keptPlace(page)).toEqual([null, null, null]);
 });
 
@@ -754,7 +756,7 @@ test("한글을 조합하는 중에 ⌘J 를 한 번 누르면 대화가 열린 
   // Chrome on macOS sends the same press again once the syllable is in.
   await ime.send("Input.dispatchKeyEvent", { ...press, key: "ㅓ", windowsVirtualKeyCode: 74 });
   await expect(chatInput(page)).toBeFocused();
-  await page.waitForTimeout(300);
+  await letPass(page, 300);
   await expect(chatInput(page)).toBeFocused();
   await expect(body(page)).toHaveText("장보기");
   await ime.send("Input.dispatchKeyEvent", { ...press, timestamp: at + 1, key: "ㅓ", windowsVirtualKeyCode: 74 });

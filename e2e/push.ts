@@ -43,7 +43,8 @@ export class PushService {
       let permission = localStorage.getItem("test.permission") ?? "default";
       Object.defineProperty(Notification, "permission", { get: () => permission });
       Notification.requestPermission = async () => {
-        localStorage.setItem("test.permission", (permission = "granted"));
+        permission = "granted";
+        localStorage.setItem("test.permission", permission);
         return "granted";
       };
       const KEY = "test.subscribed-with";
@@ -78,24 +79,26 @@ export class PushService {
 }
 
 export class Subscriber {
-  constructor(
-    private readonly reader: Browser,
-    private readonly bodies: () => Buffer[],
-  ) {}
+  readonly #reader: Browser;
+  readonly #bodies: () => Buffer[];
+
+  constructor(reader: Browser, bodies: () => Buffer[]) {
+    this.#reader = reader;
+    this.#bodies = bodies;
+  }
 
   get count(): number {
-    return this.bodies().length;
+    return this.#bodies().length;
   }
 
   /** What was pushed to it so far, as its service worker gets it. */
   pushed(): Promise<string[]> {
-    return Promise.all(this.bodies().map((body) => this.reader.read(new Uint8Array(body))));
-  }
-
-  isSubscribed(page: Page): Promise<boolean> {
-    return page.evaluate(() => localStorage.getItem("test.subscribed-with") !== null);
+    return Promise.all(this.#bodies().map((body) => this.#reader.read(new Uint8Array(body))));
   }
 }
+
+export const isSubscribed = (page: Page): Promise<boolean> =>
+  page.evaluate(() => localStorage.getItem("test.subscribed-with") !== null);
 
 /** Of the types of a service worker, which clash with those of a page (service-worker/tsconfig.json). */
 interface WorkerScope extends EventTarget {
@@ -116,7 +119,8 @@ const workerOf = (page: Page): Worker =>
 export async function deliver(page: Page, text: string): Promise<void> {
   await workerOf(page).evaluate(() => {
     const worker = globalThis as unknown as WorkerScope;
-    const shown = (worker.shown ??= new Map());
+    worker.shown ??= new Map();
+    const { shown } = worker;
     worker.registration.showNotification = async (title, { tag = "", body }) => void shown.set(tag, { title, body });
   });
   const cdp = await page.context().newCDPSession(page);

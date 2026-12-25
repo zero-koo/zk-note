@@ -1,9 +1,11 @@
 /** A 데일리 노트 left while it is being made does not pull the 사용자 back (zk-note#133). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { ask } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { holdFiles } from "./screen-files.ts";
 import { signIn } from "./sign-in.ts";
 
@@ -28,7 +30,7 @@ test("캘린더에서 데일리 노트를 만들고 바로 다른 화면으로 �
   await page.getByRole("link", { name: "프로젝트", exact: true }).click();
   await expect(page).toHaveURL(/\/projects$/u);
   // Nothing is to happen, and the 노트 opens after a second without an answer.
-  await page.waitForTimeout(1500);
+  await letPass(page, 1500);
   await expect(page).toHaveURL(/\/projects$/u);
   network.releaseAnswers();
 
@@ -43,10 +45,10 @@ test("캘린더에서 데일리 노트를 만들고 바로 다른 날짜를 고�
   network.holdAnswers();
   await make(page).click();
   await page.locator('[data-date$="-20"]').first().click();
-  await expect(page).toHaveURL(/\/calendar\?d=.*-20/);
+  await expect(page).toHaveURL(/\/calendar\?d=.*-20/u);
   // Nothing is to happen, and the 노트 opens after a second without an answer.
-  await page.waitForTimeout(1500);
-  await expect(page).toHaveURL(/\/calendar\?d=.*-20/);
+  await letPass(page, 1500);
+  await expect(page).toHaveURL(/\/calendar\?d=.*-20/u);
 });
 
 test("/daily 가 노트를 기다리는 동안 다른 화면으로 가면 그 화면에 머물고, 돌아오면 노트가 열린다", async ({
@@ -73,7 +75,7 @@ test("/daily 가 노트를 기다리는 동안 다른 화면으로 가면 그 �
   network.releaseAnswers();
   await expect.poll(() => ask(page, "query", "dailyNotes:list", {})).toHaveLength(1);
   // Nothing is to happen.
-  await page.waitForTimeout(500);
+  await letPass(page, 500);
   await expect(page).toHaveURL(/\/calendar$/u);
 
   await page.goBack();

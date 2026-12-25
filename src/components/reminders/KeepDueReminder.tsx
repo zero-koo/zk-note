@@ -11,7 +11,7 @@ import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import { dayToTell, type Notice, noticeOf, setAlarm, wentOff } from "../../../convex/dueReminder.ts";
 import { isClosed } from "../../../convex/taskStatus.ts";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { useReminderSwitch } from "./use-reminder-switch.ts";
 
 /** Short enough for a computer just woken: timers wait while it sleeps. */
@@ -95,12 +95,12 @@ function TellHere({ notices }: { notices: OwnNotices }): null {
           return answer;
         }
       }
-      const { tasks } = known.current;
-      if (tasks === undefined || Date.now() - since < SERVER_MS) {
+      const { tasks: listed } = known.current;
+      if (listed === undefined || Date.now() - since < SERVER_MS) {
         return undefined;
       }
       return noticeOf(
-        tasks.filter(({ status }) => !isClosed(status)),
+        listed.filter(({ status }) => !isClosed(status)),
         day,
         showsTitles,
       );

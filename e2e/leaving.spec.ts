@@ -5,19 +5,21 @@
  */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts, finishWriting, holdNextWrite, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { ask, body, noteId, openNewNote, untilWritable, write } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { show } from "./screen.ts";
 import { signIn } from "./sign-in.ts";
 
 /** Leaves the moment the editor has taken `last` in, sooner than the test itself could. */
 async function leaveOnceTyped(page: Page, last: string, typing: () => Promise<void>): Promise<void> {
   const left = page.waitForEvent("domcontentloaded");
-  await page.evaluate((last) => {
+  await page.evaluate((text) => {
     addEventListener("input", () => {
-      if (document.querySelector(".note-body")?.textContent?.includes(last)) {
+      if (document.querySelector(".note-body")?.textContent?.includes(text)) {
         queueMicrotask(() => location.reload());
       }
     });
@@ -33,7 +35,7 @@ const keptInHaste = (page: Page) =>
 
 const fillLocalStorage = (page: Page) =>
   page.evaluate(() => {
-    for (let size = 1 << 22; size >= 1; size >>= 1) {
+    for (let size = 2 ** 22; size >= 1; size /= 2) {
       try {
         for (let i = 0; ; i++) {
           localStorage.setItem(`filler-${size}-${i}`, "x".repeat(size));
@@ -117,7 +119,7 @@ test("다른 앱으로 바꿔도 조합하던 새 체크박스가 기기에 남�
   const ime = await context.newCDPSession(page);
   await compose(ime, "빠");
   // Waiting for the syllable to end, however long that takes.
-  await page.waitForTimeout(600);
+  await letPass(page, 600);
   expect(JSON.stringify(await drafts(page))).not.toContain("newTask");
 
   await show(page, "hidden");
@@ -159,7 +161,7 @@ test("새 태스크를 조회한 답이 오기 전에 이어 쓰고 떠나도 �
   await expect.poll(() => network.isHoldingAnswers).toBe(true);
   await page.keyboard.type(" 목록");
   // Longer than a pause in typing.
-  await page.waitForTimeout(600);
+  await letPass(page, 600);
 
   await page.reload();
   network.releaseAnswers();

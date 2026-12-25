@@ -477,7 +477,7 @@ describe("boardColumns", () => {
     blocked: false,
   });
   const drawnOn = (...args: Parameters<typeof boardColumns>) =>
-    boardColumns(...args).map(({ status, rows }) => [status, ...rows.map(({ task }) => task._id)]);
+    boardColumns(...args).map(({ status, rows: cards }) => [status, ...cards.map(({ task }) => task._id)]);
   const rows = [
     row("a", "todo", 1),
     row("b", "todo", 3, { kind: "bug" }),

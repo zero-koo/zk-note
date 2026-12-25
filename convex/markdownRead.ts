@@ -8,14 +8,16 @@
 // Pure functions only. `markdownWrite.ts` is the way back.
 
 import MarkdownIt from "markdown-it";
-import type { DocNode } from "./noteDoc.ts";
+import type { DocNode, HolderNode } from "./noteDoc.ts";
 
 type Mark = NonNullable<DocNode["marks"]>[number];
 type Token = ReturnType<MarkdownIt["parse"]>[number];
 
 /** Tags read in a line, by the token they stand for. Any other is shown as typed. */
 const TAGS: Record<string, string> = { strong: "strong", b: "strong", em: "em", i: "em", s: "s", del: "s", u: "u" };
-const OPEN_TAG = new RegExp(`<(${Object.keys(TAGS).join("|")})>`, "iy");
+/** Each letter in both cases, not the `i` flag: with `u` that takes `ſ` for an `s`. */
+const TAG_NAMES = Object.keys(TAGS).map((tag) => tag.replace(/[a-z]/gu, (char) => `[${char}${char.toUpperCase()}]`));
+const OPEN_TAG = new RegExp(`<(?<tag>${TAG_NAMES.join("|")})>`, "uy");
 const MARKS: Record<string, string> = { strong: "bold", em: "italic", s: "strike", u: "underline" };
 /** The order the editor stores marks in. */
 const MARK_ORDER = ["link", "bold", "code", "italic", "strike", "underline"];
@@ -24,12 +26,23 @@ const CJK = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Kataka
 
 const NO_LIST = "\uFDD0";
 
+const LEADS_OUT = /^(?:https?:\/\/|mailto:|tel:)/u;
+const HAS_SPACE = /\s/u;
+const SPACES = /\s+/u;
+const CHECKBOX = /^\[(?<tick>[ xX])\](?:\s+|$)/u;
+const LAST_LINE_BREAK = /\n$/u;
+const LINE_BREAK = /\r\n?|\n/u;
+const ROW_START = /^[\s>]*\|?/u;
+const CELL_BORDER = /(?<!\\)\|/u;
+const TEXT_ALIGN = /text-align:(?<align>\w+)/u;
+const OPEN_OR_CLOSE = /^(?<name>\w+)_(?<side>open|close)$/u;
+
 const parser = makeParser();
 
 function makeParser(): MarkdownIt {
   const md = new MarkdownIt({ breaks: true, linkify: true });
   // A link out of the app, as it was typed. The rest, such as a path in a repo, stays text: it leads nowhere from here.
-  md.validateLink = (url) => /^(https?:\/\/|mailto:|tel:)/i.test(url);
+  md.validateLink = (url) => LEADS_OUT.test(url.toLowerCase());
   md.normalizeLink = (url) => url;
   md.normalizeLinkText = (url) => url;
   // Only what has http(s):// is a link by itself: `README.md` and `a@b.c` are not.
@@ -44,7 +57,7 @@ function makeParser(): MarkdownIt {
   // `12. 24. 회의` is a date, where CommonMark has a list in a list. No
   // marker is read in it with a character no text has between number and dot.
   md.core.ruler.after("normalize", "dates", (state) => {
-    state.src = state.src.replace(/^((?:[ \t>]|[-*+][ \t])*\d+)(?=\.[ \t]+\d+\.(?:\s|$))/gmu, `$1${NO_LIST}`);
+    state.src = state.src.replace(/^(?<day>(?:[ \t>]|[-*+][ \t])*\d+)(?=\.[ \t]+\d+\.(?:\s|$))/gmu, `$<day>${NO_LIST}`);
   });
   md.core.ruler.after("block", "dates_done", ({ tokens }) => {
     for (const token of tokens) {
@@ -64,14 +77,14 @@ function makeParser(): MarkdownIt {
       const after = this.src[start + found.length] ?? " ";
       return {
         ...found,
-        can_open: found.can_open || (CJK.test(before) && !/\s/u.test(after)),
-        can_close: found.can_close || (CJK.test(after) && !/\s/u.test(before)),
+        can_open: found.can_open || (CJK.test(before) && !HAS_SPACE.test(after)),
+        can_close: found.can_close || (CJK.test(after) && !HAS_SPACE.test(before)),
       };
     }
   };
 
   md.inline.ruler.before("link", "wiki_link", (state, silent) => {
-    const name = matchAt(/\[\[([^[\]\n]+)\]\]/y, state.src, state.pos, state.posMax);
+    const name = matchAt(/\[\[(?<title>[^[\]\n]+)\]\]/uy, state.src, state.pos, state.posMax);
     if (name === null) {
       return false;
     }
@@ -98,7 +111,7 @@ function makeParser(): MarkdownIt {
     const close = `</${open[1]}>`;
     const start = state.pos + open[0].length;
     const end = state.src.indexOf(close, start);
-    if (end < 0 || end + close.length > state.posMax) {
+    if (end === -1 || end + close.length > state.posMax) {
       return false;
     }
     if (!silent) {
@@ -121,7 +134,7 @@ function makeParser(): MarkdownIt {
       if (token.type !== "inline" || tokens[i - 1]?.type !== "paragraph_open" || tokens[i - 2]?.type !== "list_item_open") {
         return;
       }
-      const box = /^\[([ xX])\](?:\s+|$)/u.exec(token.content);
+      const box = CHECKBOX.exec(token.content);
       if (box === null) {
         return;
       }
@@ -140,10 +153,17 @@ function matchAt(pattern: RegExp, src: string, at: number, end: number): RegExpE
 
 /** Markdown as blocks: none for nothing. `- [ ]` is a plain checkbox and makes no 태스크 (ADR-0032). */
 export function markdownToBlocks(markdown: string): DocNode[] {
-  const root: DocNode = { type: "doc", content: [] };
+  const root: HolderNode = { type: "doc", content: [] };
   const open = [root];
-  const put = (node: DocNode) => open[open.length - 1].content!.push(node);
-  const enter = (node: DocNode) => {
+  const innermost = (): HolderNode => {
+    const node = open.at(-1);
+    if (node === undefined) {
+      throw new Error("Markdown closes a block it did not open");
+    }
+    return node;
+  };
+  const put = (node: DocNode) => innermost().content.push(node);
+  const enter = (node: HolderNode) => {
     put(node);
     open.push(node);
   };
@@ -152,26 +172,27 @@ export function markdownToBlocks(markdown: string): DocNode[] {
     if (type === "inline") {
       const content = inlineNodes(token);
       if (content.length > 0) {
-        open[open.length - 1].content = content;
+        innermost().content = content;
       }
     } else if (type === "fence" || type === "code_block") {
-      const text = token.content.replace(/\n$/u, "");
-      const language = token.info.trim().split(/\s+/u)[0] || null;
+      const text = token.content.replace(LAST_LINE_BREAK, "");
+      const language = token.info.trim().split(SPACES)[0] || null;
       put({ type: "codeBlock", attrs: { language }, ...(text === "" ? {} : { content: [{ type: "text", text }] }) });
     } else if (type === "hr") {
       put({ type: "horizontalRule" });
     } else if (type in OPENERS) {
       enter({ ...OPENERS[type](token), content: [] });
     } else if (type in CLOSERS) {
-      closed(open.pop()!);
+      closed(innermost());
+      open.pop();
     }
   }
-  return root.content!;
+  return root.content;
 }
 
 /** Why a table in `markdown` cannot be read whole, or `null`: cells past its header's would vanish. */
 export function overflowProblem(markdown: string): string | null {
-  const lines = markdown.split(/\r\n?|\n/u);
+  const lines = markdown.split(LINE_BREAK);
   let columns = 0;
   for (const { type, map } of parser.parse(markdown, {})) {
     if (type === "table_open") {
@@ -179,7 +200,10 @@ export function overflowProblem(markdown: string): string | null {
     } else if (type === "th_open") {
       columns += 1;
     } else if (type === "tr_open" && columns > 0) {
-      const cells = lines[map![0]].replace(/^[\s>]*\|?/u, "").split(/(?<!\\)\|/u);
+      if (map === null) {
+        throw new Error("A table's row has no line");
+      }
+      const cells = lines[map[0]].replace(ROW_START, "").split(CELL_BORDER);
       if (cells.slice(columns).some((cell) => cell.trim() !== "")) {
         return "A table has a row with more cells than its header. Nothing was changed. Write \\| for a bar inside a cell, in `code` too.";
       }
@@ -204,11 +228,11 @@ const CLOSERS = Object.fromEntries(Object.keys(OPENERS).map((type) => [type.repl
 
 /** A cell's attributes as the app stores them. */
 export const cellAttrs = (align: string | null) => ({ colspan: 1, rowspan: 1, colwidth: null, align });
-const alignOf = (token: Token) => /text-align:(\w+)/u.exec(token.attrGet("style") ?? "")?.[1] ?? null;
+const alignOf = (token: Token) => TEXT_ALIGN.exec(token.attrGet("style") ?? "")?.[1] ?? null;
 
 /** Gives a block just read what the editor's schema wants of it. */
 function closed(node: DocNode): void {
-  const content = node.content!;
+  const { content = [] } = node;
   if (node.type === "tableHeader" || node.type === "tableCell") {
     node.content = [withInline({ type: "paragraph" }, content)];
   } else if (node.type === "listItem" && content[0]?.type !== "paragraph") {
@@ -216,7 +240,7 @@ function closed(node: DocNode): void {
   } else if (node.type === "blockquote" && content.length === 0) {
     content.push({ type: "paragraph" });
   } else if (content.length === 0) {
-    delete node.content;
+    Reflect.deleteProperty(node, "content");
   }
 }
 
@@ -242,7 +266,7 @@ function inlineNodes({ children }: Token): DocNode[] {
     if (text === "") {
       return;
     }
-    const last = nodes[nodes.length - 1];
+    const last = nodes.at(-1);
     if (last?.type === "text" && JSON.stringify(last.marks) === JSON.stringify(styled.marks)) {
       last.text += text;
     } else {
@@ -270,7 +294,7 @@ function inlineNodes({ children }: Token): DocNode[] {
     } else if (type === "link_close") {
       active.delete("link");
     } else {
-      const [, name, side] = /^(\w+)_(open|close)$/u.exec(type) ?? [];
+      const [, name, side] = OPEN_OR_CLOSE.exec(type) ?? [];
       const mark = MARKS[name];
       if (mark === undefined) {
         continue;

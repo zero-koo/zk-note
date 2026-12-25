@@ -30,7 +30,7 @@ export type GoogleEvent = Infer<typeof googleEventValidator>;
 const TITLE_MAX = 150;
 const URL_MAX = 300;
 /** What cutting an emoji in two leaves, which the database does not take. */
-const HALF_LETTER = /[\uD800-\uDBFF]$/;
+const HALF_LETTER = /[\uD800-\uDBFF]$/u;
 const UNTITLED = "제목 없음";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/u;

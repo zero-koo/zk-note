@@ -1,8 +1,9 @@
 /** The app as installed (ADR-0031): it opens with no network at all, and moves to a new version when told to. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache.ts";
-import { test as base, expect } from "./fixtures.ts";
+import { test as base } from "./fixtures.ts";
 import { Host, untilInstalled } from "./host.ts";
 import { localStack } from "./local-stack.ts";
 import { ask, body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
@@ -20,7 +21,11 @@ const test = base.extend<{ host: Host }>({
 const prompt = (page: Page) => page.getByTestId("update-prompt");
 const saved = (page: Page) => expect(page.getByRole("status").and(page.getByText("저장됨", { exact: true }))).toBeVisible();
 const versionOf = (page: Page) =>
-  page.evaluate(() => /~(\w+)\.js$/u.exec(document.querySelector<HTMLLinkElement>("link[rel=modulepreload]")!.href)?.[1]);
+  page.evaluate(
+    () =>
+      /~(?<version>\w+)\.js$/u.exec(document.querySelector<HTMLLinkElement>("link[rel=modulepreload]")!.href)?.groups
+        ?.version,
+  );
 
 /** Coming back to the app is when it looks for a new version. */
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
@@ -84,7 +89,7 @@ test.describe("네트워크가 전혀 없을 때", () => {
   test("태스크도 앱을 새로 켜서 고치고, 다시 연결되면 저장된다", async ({ context, page, network }) => {
     const taskId = await ask(page, "mutation", "tasks:create", { title: "장보기" });
     await page.goto(`/tasks/${taskId as string}`);
-    const title = (page: Page) => page.getByLabel("태스크 제목");
+    const title = (opened: Page) => opened.getByLabel("태스크 제목");
     await expect(title(page)).toHaveValue("장보기");
     await untilKept(page, "tasks:get", "장보기");
     const url = page.url();

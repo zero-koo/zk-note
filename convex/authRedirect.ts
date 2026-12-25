@@ -23,7 +23,9 @@
 /** The one loopback path the desktop listener serves (src-tauri/src/oauth_loopback.rs). */
 export const LOOPBACK_CALLBACK_PATH = "/callback";
 
-const LOOPBACK = /^http:\/\/(127\.0\.0\.1|localhost):([0-9]{1,5})\/callback$/u;
+const LOOPBACK = /^http:\/\/(?<host>127\.0\.0\.1|localhost):(?<port>[0-9]{1,5})\/callback$/u;
+
+const LAST_SLASH = /\/$/u;
 
 /** Ports below this need root to bind; the OS never hands them out as ephemeral. */
 const MIN_PORT = 1024;
@@ -34,7 +36,7 @@ const MAX_PORT = 65_535;
  * to, or throw if it is not on the whitelist.
  */
 export function resolveRedirect(redirectTo: string, siteUrl: string): string {
-  const base = siteUrl.replace(/\/$/u, "");
+  const base = siteUrl.replace(LAST_SLASH, "");
 
   // 1. Library default (redirects.js in @convex-dev/auth 0.0.95), verbatim.
   if (redirectTo.startsWith("?") || redirectTo.startsWith("/")) {

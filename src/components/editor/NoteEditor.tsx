@@ -54,7 +54,7 @@ import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
 import { type DocNode, parseDoc, withDropped } from "../../../convex/noteDoc.ts";
-import { useDrafts, useOutbox } from "../drafts/DraftsProvider.tsx";
+import { useDrafts, useOutbox } from "../drafts/drafts-context.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { EmojiList } from "../emoji/EmojiList.tsx";
 import { FINDS_EMOJI } from "../emoji/FieldEmojis.tsx";
@@ -87,8 +87,8 @@ import { LinkPreview } from "./LinkPreview.tsx";
 import { NoteExportNotice } from "./NoteExportNotice.tsx";
 import { NoteMeta } from "./NoteMeta.tsx";
 import { NoteBodyShape, NoteShape } from "./NoteShape.tsx";
-import { TitleQuestion, useNoteTitle } from "./NoteTitle.tsx";
 import { type LinkRefs, NoteLinksContext, useNoteLinks, WikiLinkView } from "./note-links.tsx";
+import { TitleQuestion, useNoteTitle } from "./note-title.tsx";
 import { SelectionMenu } from "./SelectionMenu.tsx";
 import { createSlashMenu, SlashMenu } from "./SlashMenu.tsx";
 import { firstUnknown, UnknownNote } from "./UnknownBody.tsx";
@@ -122,7 +122,7 @@ export function NoteEditor({ noteId, arrival = "opened", onOpenNote, below }: No
 
   // Asked again when either is another's, not on every edit made here.
   const { outbox } = useDrafts();
-  const unsentRun = useOutbox((outbox) => outbox.body(noteId)?.base.saveKey);
+  const unsentRun = useOutbox((current) => current.body(noteId)?.base.saveKey);
   const unknown = useMemo(
     () => firstUnknown([outbox.body(noteId)?.doc, body?.doc].flatMap((doc) => (doc ? [parseDoc(doc)] : []))),
     [outbox, noteId, unsentRun, body?.doc],
@@ -199,12 +199,15 @@ function LoadedNoteEditor({
   const attach = useAttach(note._id);
   // What is on its way may have a checkbox with no 태스크. Made one before that
   // is saved, it would be made another from the 충돌 사본, should there be one.
-  const isBodyOnItsWay = useOutbox((outbox) => outbox.isBodyOnItsWay(note._id));
+  const isBodyOnItsWay = useOutbox((current) => current.isBodyOnItsWay(note._id));
   const { isOffline } = useConnection();
   // What has to wait. It only ever goes on to the next.
-  const [waiting, setWaiting] = useState<"edits" | "newTasks" | "none">(() =>
-    !isLive || isTrashed || (isDayUnknown && !isOffline) ? "edits" : isBodyOnItsWay ? "newTasks" : "none",
-  );
+  const [waiting, setWaiting] = useState<"edits" | "newTasks" | "none">(() => {
+    if (!isLive || isTrashed || (isDayUnknown && !isOffline)) {
+      return "edits";
+    }
+    return isBodyOnItsWay ? "newTasks" : "none";
+  });
   const isLocked = waiting === "edits";
   const canCreate = waiting === "none";
   const [hasPressedLocked, setHasPressedLocked] = useState(false);
@@ -219,7 +222,7 @@ function LoadedNoteEditor({
   const title = useNoteTitle(note, titleRef, isAwaited);
   // One moved to the 휴지통 elsewhere takes no edit: one still unsent goes into
   // a 충돌 사본. One moved there here has it before it goes.
-  const isGoing = useOutbox((outbox) => outbox.unsent().trashes.has(outbox.idOf(note._id)));
+  const isGoing = useOutbox((current) => current.unsent().trashes.has(current.idOf(note._id)));
   const unsentBody = () => (isTrashed && !isGoing ? undefined : outbox.body(note._id));
   const [unsent] = useState(unsentBody);
   // What this editor's content descends from. Edits on one base that end up
@@ -287,31 +290,31 @@ function LoadedNoteEditor({
       handleKeyDown: (view, event) => {
         const menuOpen =
           picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length) || tags.isOpen() || emoji.takesKeys();
-        const title = titleRef.current;
-        if (!title || menuOpen || !isPlainKey(event, "ArrowUp") || !isOnFirstLine(view)) {
+        const field = titleRef.current;
+        if (!field || menuOpen || !isPlainKey(event, "ArrowUp") || !isOnFirstLine(view)) {
           return false;
         }
-        title.focus();
-        title.setSelectionRange(title.value.length, title.value.length);
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
         return true;
       },
     },
-    onMount: ({ editor }) => {
+    onMount: ({ editor: mounted }) => {
       // Plugins that settle a fresh document (TrailingNode's empty last
       // line) do so on its first transaction. Run one now, so that is not
       // taken for an edit later.
-      editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
-      lastKey.current = bodyKey(editor);
+      mounted.view.dispatch(mounted.state.tr.setMeta("addToHistory", false));
+      lastKey.current = bodyKey(mounted);
     },
-    onCreate: ({ editor }) => {
-      trackLinks(editor.state.doc);
+    onCreate: ({ editor: created }) => {
+      trackLinks(created.state.doc);
     },
-    onUpdate: ({ editor, transaction }) => {
-      trackLinks(editor.state.doc);
+    onUpdate: ({ editor: updated, transaction }) => {
+      trackLinks(updated.state.doc);
       if (lastKey.current === null || transaction.getMeta(LINK_NAME_SYNC)) {
         return;
       }
-      const key = bodyKey(editor);
+      const key = bodyKey(updated);
       if (transaction.getMeta(ADOPTED_DOC) || transaction.getMeta(NEW_IDS)) {
         lastKey.current = key;
       }
@@ -320,7 +323,7 @@ function LoadedNoteEditor({
       }
       lastKey.current = key;
       if (!isLocked) {
-        outbox.changeBody(note._id, latestTitle.current, storedDoc(editor), base.current);
+        outbox.changeBody(note._id, latestTitle.current, storedDoc(updated), base.current);
       }
     },
   });
@@ -374,7 +377,7 @@ function LoadedNoteEditor({
   // Unsaved edits are never replaced: saving them either lands or makes a
   // 충돌 사본, and the body is taken in after that. Those of a tab that closed
   // are taken in as well, being the 노트's newest.
-  const unsentRun = useOutbox((outbox) => outbox.body(note._id)?.base.saveKey);
+  const unsentRun = useOutbox((current) => current.body(note._id)?.base.saveKey);
   // biome-ignore lint/correctness/useExhaustiveDependencies(unsentBody): What it reads stays the same while this editor is mounted (see its key).
   useEffect(() => {
     if (!editor) {
@@ -391,10 +394,10 @@ function LoadedNoteEditor({
       if (editor.isDestroyed || editor.view.composing) {
         return;
       }
-      const unsent = unsentBody();
-      if (unsent) {
-        if (unsent.base.saveKey !== base.current.saveKey) {
-          take(unsentDoc(unsent.doc, body.doc), unsent.base);
+      const newest = unsentBody();
+      if (newest) {
+        if (newest.base.saveKey !== base.current.saveKey) {
+          take(unsentDoc(newest.doc, body.doc), newest.base);
         }
       } else if (body.version > base.current.version) {
         take(parseDoc(body.doc), baseAt(body.version));
@@ -431,7 +434,9 @@ function LoadedNoteEditor({
 
   useEffect(() => {
     isOpen.current = true;
-    return () => void (isOpen.current = false);
+    return () => {
+      isOpen.current = false;
+    };
   }, []);
   // A 노트 in the 휴지통 takes no file.
   useEffect(() => (isTrashed ? undefined : leftFiles.attend(note._id)), [leftFiles, isTrashed, note._id]);
@@ -570,6 +575,7 @@ function LoadedNoteEditor({
         {notAttached.length > 0 && (
           <div role="alert" className="text-sm text-danger">
             {notAttached.map((failure, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: one is only ever added last, and two may say the same.
               <p key={i}>{failure}</p>
             ))}
           </div>

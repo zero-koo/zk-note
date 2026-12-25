@@ -55,7 +55,7 @@ const byId = (item: { _id: string }) => item._id;
 const byNote = (item: { noteId: string }) => item.noteId;
 
 const changed = <T extends TaskValues & { _id: string }>(task: T, { taskChanges }: Unsent): T =>
-  taskChanges.reduce((task, { taskId, change }) => (taskId === task._id ? withChange(task, change) : task), task);
+  taskChanges.reduce((sofar, { taskId, change }) => (taskId === sofar._id ? withChange(sofar, change) : sofar), task);
 
 const changedAll = <T extends TaskValues & { _id: string }>(tasks: T[], unsent: Unsent): T[] =>
   unsent.taskChanges.length === 0 ? tasks : tasks.map((task) => changed(task, unsent));
@@ -443,9 +443,9 @@ const OVERLAYS = new Map([
     for (const { taskId, at = 0 } of unsent.taskChanges) {
       changedAt.set(taskId, Math.max(at, changedAt.get(taskId) ?? 0));
     }
-    const latest = (shown: Task) => {
-      const at = changedAt.get(shown._id);
-      const task = changed(shown, unsent);
+    const latest = (served: Task) => {
+      const at = changedAt.get(served._id);
+      const task = changed(served, unsent);
       // Its 선행 작업, which no edit here is of, may have changed since.
       return at ? { ...task, updatedAt: Math.max(at, task.updatedAt) } : task;
     };
@@ -515,8 +515,8 @@ interface Laying {
   local?: (args: unknown, unsent: Unsent) => unknown;
 }
 
-function lay<Q extends FunctionReference<"query">>(query: Q, lay: Lay<Q>, local?: Local<Q>): [string, Laying] {
-  return [getFunctionName(query), { lay, local } as Laying];
+function lay<Q extends FunctionReference<"query">>(query: Q, how: Lay<Q>, local?: Local<Q>): [string, Laying] {
+  return [getFunctionName(query), { lay: how, local } as Laying];
 }
 
 export function overlayOf(unsent: Unsent): Overlay {

@@ -22,13 +22,15 @@ export function TemplateList(): ReactElement {
         </p>
       </header>
       <NewTemplate isFull={(templates?.length ?? 0) >= TEMPLATE_LIMIT} />
-      {templates === undefined ? (
+      {templates === undefined && (
         <Loading>
           <RowsShape />
         </Loading>
-      ) : templates.length === 0 ? (
+      )}
+      {templates?.length === 0 && (
         <p className="text-[14px] text-muted">아직 템플릿이 없습니다. 위에 이름을 적어 만드세요.</p>
-      ) : (
+      )}
+      {templates !== undefined && templates.length > 0 && (
         <ul aria-label="템플릿" className="overflow-hidden rounded-xl border">
           {templates.map((template) => (
             <li

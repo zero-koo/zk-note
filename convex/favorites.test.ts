@@ -19,7 +19,7 @@ async function withThree() {
     await asMe.mutation(api.favorites.move, { targetId, beforeId });
   const all = async () => await asMe.query(api.favorites.list, {});
   const shown = async () =>
-    (await all()).flatMap((it) => (it.isHidden ? [] : [it.kind === "note" ? it.title : it.name])).join("");
+    (await all()).flatMap((row) => (row.isHidden ? [] : [row.kind === "note" ? row.title : row.name])).join("");
   const rows = async () => await t.run(async (ctx) => await ctx.db.query("favorites").collect());
   for (const id of [a, b, c]) {
     await add(id);

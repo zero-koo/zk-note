@@ -1,7 +1,8 @@
 /** The right panel takes room only where it has something to show (zk-note#76). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { ask, body } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 

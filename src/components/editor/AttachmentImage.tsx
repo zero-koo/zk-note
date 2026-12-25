@@ -98,6 +98,7 @@ export function AttachmentImage({
   };
   return (
     <Place size={imageSize}>
+      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: it hears of itself being loaded, not of the 사용자. */}
       <img src={src} alt={alt} draggable={false} onError={onError} onLoad={(e) => recordSize(sizeOf(e.currentTarget))} />
     </Place>
   );
@@ -141,7 +142,7 @@ function useRecordSize(id: string, known: ImageSize | undefined): (drawn: ImageS
 }
 
 /** What a page of its own cannot run script from. An SVG can. */
-const PICTURE = /^image\/(png|jpeg|gif|webp|avif|bmp|heic|heif)$/u;
+const PICTURE = /^image\/(?:png|jpeg|gif|webp|avif|bmp|heic|heif)$/u;
 
 /**
  * A URL for `blob` while it is on screen. A `blob:` one is of the app's

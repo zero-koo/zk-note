@@ -31,7 +31,7 @@ export const storedEdit = (stored: Omit<StoredEdit, "kind">): string =>
   JSON.stringify({ kind: kindOf(stored.edit), ...stored } satisfies StoredEdit);
 
 /** Whether the text of an edit has the local id of an 첨부 in it, inside a document kept as text or not. */
-const HAS_NEW_ATTACHMENT = /attachmentId\W+local-/;
+const HAS_NEW_ATTACHMENT = /attachmentId\W+local-/u;
 function kindOf(edit: Edit): StoredEdit["kind"] {
   if (!isMaking(edit) && pointsAt(edit).length === 0) {
     return "edit";

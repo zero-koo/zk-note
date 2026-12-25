@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type Alarm, checkClock, dayToTell, nextAt, noticeOf, setAlarm, wentOff } from "./dueReminder.ts";
 import { addDays } from "./taskRepeat.ts";
 
-const at = (iso: string) => Date.parse(iso);
+const at = (moment: string) => Date.parse(moment);
 const iso = (time: number) => new Date(time).toISOString().replace(".000", "");
 const next = (timeZone: string, time: string, now: string, toldOn?: string) =>
   iso(nextAt({ time, timeZone, toldOn }, at(now)));
@@ -59,7 +59,7 @@ describe("nextAt", () => {
     const told: string[] = [];
     while (told.length < 365) {
       const now = alarm.nextAt;
-      const day = dayToTell(alarm, now)!.day;
+      const { day } = dayToTell(alarm, now)!;
       told.push(day);
       alarm = wentOff(alarm, now, day);
     }

@@ -3,7 +3,7 @@
  * are coalesced: while one is in flight, only the newest value waits behind it.
  */
 
-import type { DraftStorage } from "./storage.ts";
+import type { DraftHaste, DraftStorage } from "./storage.ts";
 
 export interface DraftWriter {
   /** `null` deletes. */
@@ -66,9 +66,9 @@ export function createDraftWriter(
     }
   };
   /** Returns whether there was room. */
-  const putNow = (key: string, value: string): boolean => {
+  const putNow = (haste: DraftHaste, key: string, value: string): boolean => {
     try {
-      storage.haste!.put(userId, key, value);
+      haste.put(userId, key, value);
       return true;
     } catch (error) {
       console.error("떠나기 전 임시 저장 실패:", error);
@@ -89,24 +89,24 @@ export function createDraftWriter(
       } else {
         written.add(key);
       }
-      if (slot.running) {
+      if (slot.running !== null) {
         return;
       }
       const drain = async () => {
         while (slot.isWaiting) {
-          const value = slot.newest;
+          const next = slot.newest;
           slot.isWaiting = false;
           try {
-            if (value === null) {
+            if (next === null) {
               await storage.remove(userId, key);
             } else {
-              await storage.put(userId, key, value);
+              await storage.put(userId, key, next);
             }
             mark(key, null);
           } catch (error) {
             console.error("임시 저장 실패:", error);
             // One that could not be deleted is sent again, and changes nothing.
-            mark(key, value);
+            mark(key, next);
           }
         }
         slots.delete(key);
@@ -115,17 +115,18 @@ export function createDraftWriter(
       slot.running = drain();
     },
     keepNow() {
-      if (stopped || !storage.haste) {
+      const { haste } = storage;
+      if (stopped || !haste) {
         return;
       }
       for (const [key, slot] of slots) {
         if (slot.newest !== null && !slot.isKeptNow) {
-          slot.isKeptNow = putNow(key, slot.newest);
+          slot.isKeptNow = putNow(haste, key, slot.newest);
         }
       }
       for (const [key, value] of [...failed]) {
         const slot = slots.get(key);
-        if (slot ? slot.isKeptNow : putNow(key, value)) {
+        if (slot ? slot.isKeptNow : putNow(haste, key, value)) {
           mark(key, null);
         }
       }

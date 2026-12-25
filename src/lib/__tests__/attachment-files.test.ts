@@ -18,7 +18,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const open = (owner = "alice") => createAttachmentFiles(owner, storage, { now: () => ++clock });
+const open = (owner = "alice") =>
+  createAttachmentFiles(owner, storage, {
+    now: () => {
+      clock += 1;
+      return clock;
+    },
+  });
 const remote = (id: string, size = 10) => ({ _id: id, url: `https://files.example/${id}`, size });
 const keptIds = () => storage.files.map(({ id }) => id);
 /** The server answers with files said to be this large. */

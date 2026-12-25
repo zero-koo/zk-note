@@ -1,9 +1,11 @@
 /** The block handle and its menu (zk-note#44): in the 노트 and the 태스크 상세, with undo, and without a connection. */
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { ask, body, noteId, openNewNote, saveElsewhere, untilWritable } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { signIn } from "./sign-in.ts";
 import { tabs } from "./tabs.ts";
 
@@ -55,11 +57,13 @@ test("손잡이가 가리킨 줄 왼쪽에 나오고, 접기 단추와 글을 �
     expect(at.x + at.width).toBeLessThanOrEqual(beside.x);
     expect(at.y).toBeLessThan(beside.y + beside.height);
     expect(at.y + at.height).toBeGreaterThan(beside.y);
+    let clearOf = Number.POSITIVE_INFINITY;
     if (text === "빵") {
       const fold = (await body(page).getByRole("button", { name: "상세 접기" }).boundingBox())!;
       // A narrow page has no room for both whole. The mark in the middle of the button stays clear.
-      expect(at.x + at.width).toBeLessThanOrEqual(fold.x + (width === 390 ? fold.width / 2 - 2 : 1));
+      clearOf = fold.x + (width === 390 ? fold.width / 2 - 2 : 1);
     }
+    expect(at.x + at.width).toBeLessThanOrEqual(clearOf);
     // Nothing else is there to be pressed instead of it.
     await handle(page).click({ trial: true });
   }
@@ -68,7 +72,7 @@ test("손잡이가 가리킨 줄 왼쪽에 나오고, 접기 단추와 글을 �
     await page.keyboard[key === "가" ? "type" : "press"](key);
     await expect(handle(page)).toHaveCount(0);
   }
-  await page.waitForTimeout(500);
+  await letPass(page, 500);
   await expect(handle(page)).toHaveCount(0);
 });
 

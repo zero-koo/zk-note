@@ -23,20 +23,20 @@ const WORKING_ATTRS = ["waits", "filled"];
  * takes the 노트's), and nothing has been sent to the 태스크 before it fills.
  */
 export function stripTasks(node: DocNode, { keepUnfilled = false } = {}): DocNode {
-  const strip = (node: DocNode): DocNode => {
-    const unfilled = node.attrs?.filled === false;
-    if (node.type === "taskItem" && node.attrs?.taskId && !(keepUnfilled && unfilled)) {
-      return { type: "taskItem", attrs: { taskId: node.attrs.taskId }, content: [{ type: "paragraph" }] };
+  const strip = (part: DocNode): DocNode => {
+    const unfilled = part.attrs?.filled === false;
+    if (part.type === "taskItem" && part.attrs?.taskId && !(keepUnfilled && unfilled)) {
+      return { type: "taskItem", attrs: { taskId: part.attrs.taskId }, content: [{ type: "paragraph" }] };
     }
-    const out: DocNode = { ...node };
-    if (node.attrs) {
-      out.attrs = { ...node.attrs };
+    const out: DocNode = { ...part };
+    if (part.attrs) {
+      out.attrs = { ...part.attrs };
       for (const key of WORKING_ATTRS) {
         delete out.attrs[key];
       }
     }
-    if (node.content) {
-      out.content = node.content.map(strip);
+    if (part.content) {
+      out.content = part.content.map(strip);
     }
     return out;
   };

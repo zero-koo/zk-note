@@ -36,7 +36,7 @@ const layoutFaults = (page: Page): Promise<string[]> =>
     }
     for (const el of document.querySelectorAll("*")) {
       // Code, wide tables and the status segments scroll in a box of their own.
-      const isMeantTo = el.matches("pre code, .tableWrapper, [role=group]");
+      const isMeantTo = el.matches("pre code, .tableWrapper, fieldset, [role=group]");
       if (!isMeantTo && scrollsSideways(el) && el.scrollWidth > el.clientWidth + 1 && el.checkVisibility()) {
         faults.push(`${nameOf(el)} scrolls sideways: ${el.scrollWidth} in ${el.clientWidth}`);
       }
@@ -110,9 +110,7 @@ export async function expectNoFaults(
   const isSignedOut = await page.getByRole("heading", { name: "ZK-Note" }).isVisible();
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
-    if (!isSignedOut) {
-      await expect(page.getByLabel("하단 탭")).toHaveCount(width <= 760 ? 1 : 0);
-    }
+    await expect(page.getByLabel("하단 탭")).toHaveCount(!isSignedOut && width <= 760 ? 1 : 0);
     await expect.poll(() => layoutFaults(page), `${what} ${width}x${height}`).toEqual([]);
   }
 }

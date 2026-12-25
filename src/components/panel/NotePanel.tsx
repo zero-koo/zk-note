@@ -22,9 +22,10 @@ import { Icon } from "../layout/icons.tsx";
 import { Bar, barWidth, Loading } from "../layout/loading.tsx";
 import { SaidAs } from "../layout/SaidAs.tsx";
 import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
-import { StatusBox, StatusRadioItems } from "../tasks/StatusMenu.tsx";
+import { CheckButton, StatusBox, StatusRadioItems } from "../tasks/status-menu.tsx";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu.tsx";
+import { eachPlace } from "../ui/each-place.tsx";
 import { BacklinkList, useBacklinks } from "./Backlinks.tsx";
 import { useEditorOutline } from "./editor-headings.ts";
 
@@ -61,13 +62,13 @@ export function NotePanel({ noteId }: { noteId: Id<"notes"> }): ReactElement | n
 function PanelShape(): ReactElement {
   return (
     <div className="flex flex-col gap-[28px]">
-      {[4, 2, 3].map((rows, section) => (
-        <div key={section}>
+      {eachPlace([4, 2, 3], (rows, section) => (
+        <div>
           <div className="mb-[10px] flex h-[18px] items-center">
             <Bar className="w-[72px]" />
           </div>
-          {Array.from({ length: rows }, (_, i) => (
-            <div key={i} className="flex h-[24px] items-center pointer-coarse:h-[44px]">
+          {eachPlace({ length: rows }, (_, i) => (
+            <div className="flex h-[24px] items-center pointer-coarse:h-[44px]">
               <Bar className={barWidth(section + i)} />
             </div>
           ))}
@@ -140,18 +141,16 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
               <li key={keyOf(task._id)}>
                 <ContextMenu>
                   <ContextMenuTrigger className="group flex items-center gap-[4px] py-[1px] pointer-coarse:h-[44px]">
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={false}
-                      aria-label={task.title}
+                    <CheckButton
+                      checked={false}
+                      label={task.title}
                       title="완료로 표시"
-                      onClick={() => taskEdits.toggle(task)}
-                      {...lock}
-                      className={`group/box touch-target grid size-[20px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
+                      onPress={() => taskEdits.toggle(task)}
+                      lock={lock}
+                      className="size-[20px] shrink-0"
                     >
                       <StatusBox status={task.status} size="sm" />
-                    </button>
+                    </CheckButton>
                     <span className="min-w-0 flex-1 truncate text-foreground">{task.title}</span>
                     <DropdownMenu>
                       <DropdownMenuTrigger aria-label={`${task.title} 메뉴`} className={ROW_MENU_TRIGGER}>
@@ -186,6 +185,7 @@ function Outline(): ReactElement {
           {headings.map((heading, index) => {
             const isCurrent = index === current;
             return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: A 제목 is known by its place alone: two may read the same.
               <li key={index}>
                 <button
                   type="button"

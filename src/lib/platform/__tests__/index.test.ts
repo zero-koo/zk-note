@@ -16,12 +16,9 @@ describe("getPlatform", () => {
 
   afterEach(() => {
     // Clean up any Tauri global stubs added in a test.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (globalThis as any).isTauri;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (globalThis.window as any).__TAURI__;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (globalThis.window as any).__TAURI_INTERNALS__;
+    Reflect.deleteProperty(globalThis, "isTauri");
+    Reflect.deleteProperty(globalThis.window, "__TAURI__");
+    Reflect.deleteProperty(globalThis.window, "__TAURI_INTERNALS__");
     vi.restoreAllMocks();
   });
 
@@ -41,8 +38,7 @@ describe("getPlatform", () => {
 
   it('returns a tauri adapter (kind === "tauri") when globalThis.isTauri is set', async () => {
     // This is the marker Tauri v2 injects into every WebView it owns.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).isTauri = true;
+    Object.assign(globalThis, { isTauri: true });
 
     vi.doMock("../web", () => ({
       createWebAdapter: () => ({ kind: "web" }),
@@ -64,8 +60,7 @@ describe("getPlatform", () => {
   it("returns a tauri adapter when only window.__TAURI_INTERNALS__ is present (packaged build without withGlobalTauri)", async () => {
     // Tauri 2 always injects __TAURI_INTERNALS__; __TAURI__ exists only when
     // app.withGlobalTauri is enabled in tauri.conf.json (it is not here).
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis.window as any).__TAURI_INTERNALS__ = {};
+    Object.assign(globalThis.window, { __TAURI_INTERNALS__: {} });
 
     vi.doMock("../web", () => ({
       createWebAdapter: () => ({ kind: "web" }),

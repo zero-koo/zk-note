@@ -54,7 +54,7 @@ export const add = ownerMutation({
 export const remove = ownerMutation({
   args: { targetId: targetValidator },
   handler: async (ctx, { targetId }) => {
-    const row = (await rowsOf(ctx)).find((row) => row.targetId === targetId);
+    const row = (await rowsOf(ctx)).find((favorite) => favorite.targetId === targetId);
     if (row !== undefined) {
       await ctx.db.delete(row._id);
     }

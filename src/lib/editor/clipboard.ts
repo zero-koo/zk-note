@@ -5,6 +5,8 @@ import { DOMParser as BodyParser, Fragment, type Node as ProseMirrorNode, Slice 
 import { Plugin } from "@tiptap/pm/state";
 import { wikiLinkText } from "./wiki-link.ts";
 
+const LINE_BREAKS = /\n+/u;
+
 /**
  * The text of what is copied, for where only text can be pasted (zk-note#92). Tiptap's own is of what is picked in the
  * editor, which copying whole blocks is not, and leaves out what is no text.
@@ -69,11 +71,11 @@ export async function readBlocks({ schema }: Editor): Promise<{ blocks: ProseMir
   }
   const text = await read("text/plain");
   if (text) {
-    const lines = text.replace(/\r\n?/gu, "\n").split(/\n+/u);
+    const lines = text.replace(/\r\n?/gu, "\n").split(LINE_BREAKS);
     return { blocks: lines.filter(Boolean).map((line) => schema.nodes.paragraph.create(null, schema.text(line))), files: [] };
   }
   const pictures = items.flatMap((item) => {
-    const type = item.types.find((type) => type.startsWith("image/"));
+    const type = item.types.find((each) => each.startsWith("image/"));
     return type ? [{ item, type }] : [];
   });
   const files = pictures.map(

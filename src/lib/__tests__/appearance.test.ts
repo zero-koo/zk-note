@@ -22,6 +22,7 @@ beforeEach(() => {
   Object.defineProperty(document, "fonts", { configurable: true, value: { load: async () => [] } });
 });
 afterEach(() => vi.unstubAllGlobals());
+afterEach(() => void Reflect.deleteProperty(navigator, "serviceWorker"));
 
 it("받는 중에 다른 글꼴을 고르면, 먼저 고른 것이 늦게 와도 나중 것으로 남는다", async () => {
   const { chooseFont } = await import("../appearance.ts");
@@ -57,9 +58,13 @@ function stubCaches(): { kept: () => string[]; deleteAll: () => void } {
     },
   });
   Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {} });
-  return { kept: () => [...files.keys()], deleteAll: () => (files = new Map()) };
+  return {
+    kept: () => [...files.keys()],
+    deleteAll: () => {
+      files = new Map();
+    },
+  };
 }
-afterEach(() => void Reflect.deleteProperty(navigator, "serviceWorker"));
 
 it("늦게 온 글꼴은 남기지 않고, 쓰는 글꼴만 남긴다", async () => {
   const { kept } = stubCaches();
@@ -88,7 +93,7 @@ it("글꼴과 코드 글꼴을 함께 받아도 둘 다 입혀지고 남는다",
   await text;
   expect(FONT_SANS()).toMatch(/^"ZK Pen"/u);
   expect(document.documentElement.style.getPropertyValue("--font-mono")).toMatch(/^"D2Coding"/u);
-  expect(kept().map((file) => /(pen|d2coding)-(common|rest|whole)/u.exec(file)?.[0])).toEqual(
+  expect(kept().map((file) => /(?:pen|d2coding)-(?:common|rest|whole)/u.exec(file)?.[0])).toEqual(
     expect.arrayContaining(["pen-common", "pen-rest", "d2coding-whole"]),
   );
 });
@@ -144,6 +149,7 @@ it("모르는 값이 남아 있으면 기본 글꼴과 크기로 켜진다", asy
   localStorage.setItem("zk-note.code-font", "pen");
   localStorage.setItem("zk-note.line-height", "2");
   const { APPLY_APPEARANCE, useAppearance } = await import("../appearance.ts");
+  // biome-ignore lint/nursery/noImpliedEval: The page has this script as text in its <head>, and it is run here as it is there.
   new Function(APPLY_APPEARANCE)();
   expect(document.documentElement.getAttribute("style")).toBeNull();
   expect(renderHook(useAppearance).result.current).toMatchObject({

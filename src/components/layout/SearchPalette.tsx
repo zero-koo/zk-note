@@ -8,7 +8,7 @@
  */
 
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command.tsx";
 import { useConnection } from "~/lib/connection.tsx";
 import { keystrokes, normalize } from "~/lib/hangul.ts";
@@ -50,6 +50,8 @@ interface Results {
   tasks: PaletteTask[];
 }
 
+const LEADING_HASH = /^#/u;
+
 /** Opens the list of shortcuts: last while nothing is typed, first once it is asked for. It is found here, so offline too. */
 const SHORTCUTS_KEY = "shortcuts";
 const SHORTCUTS_WORDS = ["단축키 보기", "키보드 단축키", "shortcuts", "keyboard shortcuts"];
@@ -79,9 +81,9 @@ function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortc
   const cannotSearch = isOffline && live === undefined && query.trim() !== "";
   const { notes: tagged = [] } = useTaggedNotes();
   const asksForTag = query.startsWith("#");
-  const wanted = query.trim().replace(/^#/u, "").normalize("NFC");
+  const wanted = query.trim().replace(LEADING_HASH, "").normalize("NFC");
   const tags = asksForTag || wanted !== "" ? tagsNamed(wanted, tagged) : [];
-  const firstTag = tags[0];
+  const [firstTag] = tags;
 
   useEffect(() => {
     if (live !== undefined) {
@@ -114,6 +116,12 @@ function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortc
     onDone();
     void navigate({ to: "/tags", search: { tag } });
   };
+  let instead: ReactNode = <Spinner />;
+  if (cannotSearch) {
+    instead = "검색은 연결되면 됩니다";
+  } else if (isOffline) {
+    instead = WHEN_CONNECTED;
+  }
   const tagGroup = tags.length > 0 && (
     <CommandGroup heading="태그">
       {tags.map((tag) => (
@@ -158,9 +166,7 @@ function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortc
         {asksForTag && tagGroup}
         {asksShortcuts && shortcuts}
         {found === undefined ? (
-          <div className="flex h-[69px] items-center justify-center text-[13px] text-subtle">
-            {cannotSearch ? "검색은 연결되면 됩니다" : isOffline ? WHEN_CONNECTED : <Spinner />}
-          </div>
+          <div className="flex h-[69px] items-center justify-center text-[13px] text-subtle">{instead}</div>
         ) : (
           found.notes.length + found.tasks.length + tags.length === 0 &&
           !asksShortcuts && (
@@ -221,6 +227,7 @@ function Marked({ text, terms }: { text: string; terms: string[] }): ReactElemen
     <>
       {matchRuns(text, terms).map((run, i) =>
         run.hit ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the runs have no name but their place, and keep no state.
           <mark key={i} className="rounded-xs bg-accent-subtle text-accent-fg">
             {run.text}
           </mark>

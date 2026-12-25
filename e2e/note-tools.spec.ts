@@ -1,9 +1,10 @@
 /** 노트 an agent reads and changes through MCP while the app has them open (ADR-0030). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { callTool, issueToken } from "./bot.ts";
 import { drawnWidth, picture, shown } from "./files.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { body, openNewNote, untilWritable, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 

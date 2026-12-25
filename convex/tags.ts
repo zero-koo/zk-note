@@ -176,11 +176,11 @@ const BATCH_TAGS = 4000;
 
 /** Rename in as many of the 노트 left as fit, and leave the rest to the next transaction. */
 export async function continueRename(ctx: OwnerMutationCtx, renameId: Id<"tagRenames">): Promise<void> {
-  const rename = await ctx.db.get(renameId);
-  if (rename === null || rename.userId !== ctx.owner._id) {
+  const unfinished = await ctx.db.get(renameId);
+  if (unfinished === null || unfinished.userId !== ctx.owner._id) {
     return;
   }
-  const { noteIds, retags } = rename;
+  const { noteIds, retags } = unfinished;
   let [done, bytes, tags] = [0, 0, 0];
   while (done < noteIds.length && done < BATCH_NOTES && bytes < BATCH_BYTES && tags < BATCH_TAGS) {
     const note = await ctx.db.get(noteIds[done]);

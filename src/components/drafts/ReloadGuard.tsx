@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { isAttaching } from "~/lib/attaching.ts";
 import { guardReload } from "~/lib/reload.ts";
 import { hasUnsentEdits, untilSent } from "~/lib/session-client.ts";
-import { useDrafts } from "./DraftsProvider.tsx";
+import { useDrafts } from "./drafts-context.ts";
 
 /** Before the app reloads into a new version, puts drafts on disk and waits for edits that only memory holds. */
 export function ReloadGuard(): null {

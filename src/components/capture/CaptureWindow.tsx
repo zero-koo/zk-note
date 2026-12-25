@@ -1,7 +1,8 @@
 /** 빠른 캡처: one field over any app (DESIGN.md 「빠른 캡처」). Enter saves and closes, and Esc closes on what is written so far. */
 
-import { type KeyboardEvent, type ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactElement, useCallback, useEffect, useId, useRef, useState } from "react";
 import { isComposing, newPresses } from "~/lib/keyboard.ts";
+import { known } from "~/lib/known.ts";
 import { localDate } from "~/lib/local-date.ts";
 import type { CaptureTarget, QuickCapture, UnsavedCapture } from "~/lib/platform/types.ts";
 import { isPressed, shortcutLabel } from "~/lib/shortcuts.ts";
@@ -41,7 +42,11 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     };
     load();
     const stops = [capture.onOwnerChanged(load), capture.onOpened(() => field.current?.focus())];
-    return () => stops.forEach((stop) => stop());
+    return () => {
+      for (const stop of stops) {
+        stop();
+      }
+    };
   }, [capture, show]);
 
   const write = (next: UnsavedCapture) => {
@@ -79,7 +84,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
   // refusing the syllable with it, so what is refused is the break.
   const isBreakMeant = useRef(false);
   useEffect(() => {
-    const element = field.current!;
+    const element = known(field.current, "the field of the 빠른 캡처");
     const onBeforeInput = (event: InputEvent) => {
       const isBreak = event.inputType === "insertLineBreak" || event.inputType === "insertParagraph";
       if (isBreak && !isBreakMeant.current) {
@@ -108,14 +113,16 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     event.preventDefault();
   };
 
+  const keysId = useId();
   return (
     <main className="flex h-dvh flex-col gap-[8px] rounded-xl border border-border-strong bg-surface p-[12px]">
       <h1 className="sr-only">빠른 캡처</h1>
       <textarea
         ref={field}
+        // biome-ignore lint/a11y/noAutofocus: the window is this field, and the 사용자 has opened it to type.
         autoFocus={true}
         aria-label="적을 글"
-        aria-describedby="capture-keys"
+        aria-describedby={keysId}
         placeholder={to === "daily" ? "오늘 노트에 적을 글" : "할 일"}
         value={text}
         readOnly={unsaved === null}
@@ -129,7 +136,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
         </p>
       ) : null}
       <footer className="flex shrink-0 items-center gap-[12px]">
-        <div role="group" aria-label="넣을 곳" className={SEGMENTS}>
+        <fieldset aria-label="넣을 곳" className={`min-w-auto ${SEGMENTS}`}>
           {(Object.keys(TARGETS) as CaptureTarget[]).map((target) => (
             <button
               key={target}
@@ -144,8 +151,8 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
               {TARGETS[target]}
             </button>
           ))}
-        </div>
-        <p id="capture-keys" className="ml-auto text-[12px] text-subtle">
+        </fieldset>
+        <p id={keysId} className="ml-auto text-[12px] text-subtle">
           {shortcutLabel("captureTarget")} 넣을 곳 · {shortcutLabel("captureLineBreak")} 줄 바꿈 · {shortcutLabel("close")}{" "}
           닫기
         </p>

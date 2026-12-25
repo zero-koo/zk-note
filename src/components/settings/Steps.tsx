@@ -19,7 +19,7 @@ export function Steps<T extends string>({
   return (
     <div className="flex min-h-[48px] items-center justify-between gap-[12px] border-t px-[12px] py-[6px]">
       <span className="shrink-0 text-[14px]">{title}</span>
-      <div role="group" aria-label={title} className={SEGMENTS}>
+      <fieldset aria-label={title} className={`min-w-auto ${SEGMENTS}`}>
         {(Object.keys(options) as T[]).map((id) => (
           <button
             key={id}
@@ -32,7 +32,7 @@ export function Steps<T extends string>({
             {options[id].label}
           </button>
         ))}
-      </div>
+      </fieldset>
     </div>
   );
 }

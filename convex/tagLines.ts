@@ -31,8 +31,8 @@ export function withTags(doc: DocNode, tags: readonly string[]): DocNode {
 
 /** `inline` with `text` at its end, in the last piece when that is plain: the editor keeps no two alike side by side. */
 function withText(inline: DocNode[], text: string): DocNode[] {
-  const last = inline[inline.length - 1];
-  const isPlain = last.type === "text" && !last.marks?.length && !hasColor(last);
+  const last = inline.at(-1);
+  const isPlain = last?.type === "text" && !last.marks?.length && !hasColor(last);
   if (!isPlain) {
     return [...inline, { type: "text", text }];
   }

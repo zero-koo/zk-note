@@ -90,9 +90,9 @@ describe("tasks.trash", () => {
       }
     });
 
-    const liveCount = (tasks: { _id: Id<"tasks"> }[]) =>
+    const liveCount = (listed: { _id: Id<"tasks"> }[]) =>
       t.run(async (ctx) => {
-        const docs = await Promise.all(tasks.map((task) => ctx.db.get(task._id)));
+        const docs = await Promise.all(listed.map((task) => ctx.db.get(task._id)));
         return docs.filter((doc) => doc !== null && doc.deletedAt === undefined).length;
       });
     for (const args of [{}, { status: "todo" as const }, { linkedDate: "2026-12-21" }, { dueDate: "2026-12-21" }]) {

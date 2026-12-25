@@ -4,6 +4,7 @@
  * the app is closed.
  */
 
+import { noop } from "../noop.ts";
 import { reload } from "../reload.ts";
 import type { PendingUpdate } from "./types.ts";
 
@@ -16,7 +17,7 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
   // Undefined where the browser allows none, as in some private windows.
   const container = navigator.serviceWorker as ServiceWorkerContainer | undefined;
   if (container === undefined) {
-    return () => {};
+    return noop;
   }
   const watching = new AbortController();
   const { signal } = watching;
@@ -51,9 +52,8 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
       tell();
 
       const look = () => {
-        // Fails offline, and the next look is as good.
         if (document.visibilityState === "visible") {
-          registration.update().catch(() => {});
+          lookForUpdate(registration);
         }
       };
       document.addEventListener("visibilitychange", look, { signal });
@@ -63,6 +63,11 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
     (error: unknown) => console.warn("서비스 워커를 등록하지 못했습니다:", error),
   );
   return () => watching.abort();
+}
+
+function lookForUpdate(registration: ServiceWorkerRegistration): void {
+  // Fails offline, and the next look is as good.
+  registration.update().catch(noop);
 }
 
 /** Lets the version that waits take over, and reloads into it. */

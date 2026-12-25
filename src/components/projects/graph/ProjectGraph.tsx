@@ -19,6 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { known } from "~/lib/known.ts";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel.js";
@@ -29,7 +30,7 @@ import { Loading } from "../../layout/loading.tsx";
 import { BUTTON, FOCUS_RING, ICON_BUTTON } from "../../layout/ui.ts";
 import { STATUS_LABEL, taskNumber } from "../../tasks/labels.ts";
 import { Count } from "../../tasks/list-controls.tsx";
-import { StatusBox } from "../../tasks/StatusMenu.tsx";
+import { StatusBox } from "../../tasks/status-menu.tsx";
 import { inProjectView, type ProjectFilters, projectRows, type Segment } from "../../tasks/task-groups.ts";
 import { ProjectIcon, WholeName } from "../ProjectIcon.tsx";
 import { useOutsiders } from "../use-outsiders.ts";
@@ -147,28 +148,28 @@ function Canvas({
   // Only the ties move anything. A new title or status leaves all where it is.
   const ties = JSON.stringify({ ids: nodes.map(({ id }) => id), edges });
   const { layout, neighbors } = useMemo(() => {
-    const { ids, edges }: { ids: TaskId[]; edges: GraphEdge[] } = JSON.parse(ties);
-    return { layout: layoutGraph(ids, edges), neighbors: neighborsOf(edges) };
+    const tied: { ids: TaskId[]; edges: GraphEdge[] } = JSON.parse(ties);
+    return { layout: layoutGraph(tied.ids, tied.edges), neighbors: neighborsOf(tied.edges) };
   }, [ties]);
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const ordered = layout.columns.flat().map((id) => byId.get(id)!);
+  const ordered = layout.columns.flat().map((id) => known(byId.get(id), "a 태스크 of the 그래프"));
 
   const start = firstLook(ordered, neighbors);
-  const view = useViewport(projectId, frame, layer, layout, {
-    first: layout.places.get(start.id)!,
+  const view = useViewport(projectId, { frame, layer }, layout, {
+    first: placeOf(start.id, layout),
     node: NODE,
     least: READABLE_SCALE,
   });
 
   const [hovered, setHovered] = useState<TaskId | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const active = [hovered, picked?.id].find((id) => id != null && byId.has(id));
+  const active = [hovered, picked?.id].find((id) => id !== undefined && id !== null && byId.has(id));
   const line = useMemo(() => (active ? lineOf(active, neighbors) : undefined), [active, neighbors]);
   const lit = line ?? matching;
   const byFinger = picked?.by === "finger" ? byId.get(picked.id) : undefined;
 
   const reveal = useCallback(
-    (id: TaskId) => view.reveal({ ...layout.places.get(id)!, width: NODE_WIDTH, height: NODE_HEIGHT }),
+    (id: TaskId) => view.reveal({ ...placeOf(id, layout), width: NODE_WIDTH, height: NODE_HEIGHT }),
     [layout, view],
   );
 
@@ -200,6 +201,8 @@ function Canvas({
           <Icon name="maximize" size={16} />
         </button>
       </div>
+      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: The links in it take the focus; the arrow keys and a press beside them come up to here. */}
+      {/* biome-ignore lint/a11y/useSemanticElements: A fieldset lays out what is in it by a box of its own, which this frame is dragged and zoomed in. */}
       <div
         ref={frame}
         role="group"
@@ -237,7 +240,9 @@ function Canvas({
             </defs>
             {edges.map(({ from, to }, i) => {
               const isLit = line?.has(from) && line.has(to);
-              const isOver = isClosed(byId.get(from)!.status);
+              const isOver = isClosed(known(byId.get(from), "a 선행 작업 of the 그래프").status);
+              const isFaded = lit && !(lit.has(from) && lit.has(to));
+              const idleLook = isOver && !isLit ? "opacity-45" : "";
               return (
                 <path
                   key={`${from} ${to}`}
@@ -245,9 +250,7 @@ function Canvas({
                   fill="none"
                   strokeWidth={isLit ? 2 : 1.25}
                   markerEnd={`url(#${arrow}-${isLit ? "lit" : "idle"})`}
-                  className={`${isLit ? "stroke-accent" : "stroke-subtle"} ${
-                    lit && !(lit.has(from) && lit.has(to)) ? "opacity-15" : isOver && !isLit ? "opacity-45" : ""
-                  }`}
+                  className={`${isLit ? "stroke-accent" : "stroke-subtle"} ${isFaded ? "opacity-15" : idleLook}`}
                 />
               );
             })}
@@ -258,7 +261,7 @@ function Canvas({
                 key={node.id}
                 id={node.id}
                 {...looks(node)}
-                place={layout.places.get(node.id)!}
+                place={placeOf(node.id, layout)}
                 before={titles(neighbors.before.get(node.id), byId)}
                 after={titles(neighbors.after.get(node.id), byId)}
                 isDim={lit !== undefined && !lit.has(node.id)}
@@ -290,18 +293,21 @@ function Canvas({
   );
 }
 
+const placeOf = (id: TaskId, { places }: GraphLayout): Point => known(places.get(id), "the place of a 태스크");
+
 /** Of those that can go on now, the one the most is tied to. */
 function firstLook(nodes: readonly Node[], neighbors: Neighbors): Node {
   const going = nodes.filter(({ status, blocked }) => !isClosed(status) && status !== "draft" && !blocked);
   const ties = new Map(going.map(({ id }) => [id, lineOf(id, neighbors).size]));
-  return going.reduce((most, node) => (ties.get(node.id)! > ties.get(most.id)! ? node : most), going[0] ?? nodes[0]);
+  const tiesOf = ({ id }: Node) => known(ties.get(id), "how much a 태스크 is tied to");
+  return going.reduce((most, node) => (tiesOf(node) > tiesOf(most) ? node : most), going[0] ?? nodes[0]);
 }
 
 /** The 태스크 an arrow key goes to: along a line, or up and down a column. */
-function stepFrom(id: TaskId, key: string, { places, columns }: GraphLayout, { before, after }: Neighbors): TaskId | null {
-  const { y } = places.get(id)!;
-  const nearest = (ids: readonly TaskId[] = []) =>
-    [...ids].sort((a, b) => Math.abs(places.get(a)!.y - y) - Math.abs(places.get(b)!.y - y))[0] ?? null;
+function stepFrom(id: TaskId, key: string, layout: GraphLayout, { before, after }: Neighbors): TaskId | null {
+  const { y } = placeOf(id, layout);
+  const far = (other: TaskId) => Math.abs(placeOf(other, layout).y - y);
+  const nearest = (ids: readonly TaskId[] = []) => [...ids].sort((a, b) => far(a) - far(b))[0] ?? null;
   if (key === "ArrowLeft") {
     return nearest(before.get(id));
   }
@@ -311,12 +317,15 @@ function stepFrom(id: TaskId, key: string, { places, columns }: GraphLayout, { b
   if (key !== "ArrowUp" && key !== "ArrowDown") {
     return null;
   }
-  const column = columns.find((ids) => ids.includes(id))!;
+  const column = known(
+    layout.columns.find((ids) => ids.includes(id)),
+    "the column of a 태스크",
+  );
   return column[column.indexOf(id) + (key === "ArrowUp" ? -1 : 1)] ?? null;
 }
 
 const titles = (ids: readonly TaskId[] | undefined, byId: ReadonlyMap<TaskId, Node>): string =>
-  (ids ?? []).map((id) => looks(byId.get(id)!).title).join(", ");
+  (ids ?? []).map((id) => looks(known(byId.get(id), "a 태스크 tied to another")).title).join(", ");
 
 interface Looks {
   title: string;
@@ -353,7 +362,7 @@ const faceOf = (status: Status, blocked: boolean): string => {
   return "border-border-strong bg-canvas";
 };
 
-const NodeCard = memo(function NodeCard({
+const NodeCard = memo(function GraphNodeCard({
   id,
   title,
   status,

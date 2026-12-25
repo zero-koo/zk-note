@@ -12,7 +12,7 @@ import type { Id } from "../../../convex/_generated/dataModel.js";
 
 const PREFIX = "local-";
 const LOCAL_ID = /local-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gu;
-const QUOTED = new RegExp(`"(${LOCAL_ID.source})"`, "g");
+const QUOTED = new RegExp(`"(${LOCAL_ID.source})"`, "gu");
 
 /** The tables of what can be made here. */
 export type MadeTable = "notes" | "tasks" | "attachments";

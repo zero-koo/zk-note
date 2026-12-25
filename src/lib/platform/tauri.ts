@@ -19,6 +19,7 @@
 
 import type { DraftFiles, DraftStorage } from "../drafts/storage.ts";
 import { IS_APPLE } from "../keyboard.ts";
+import { noop } from "../noop.ts";
 import { tauriCapture } from "./tauri-capture.ts";
 import { tauriNotices } from "./tauri-notices.ts";
 import { CAPTURE_PATH, OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "./types.ts";
@@ -72,7 +73,7 @@ function tauriDraftStorage(): DraftStorage {
     return invoke<T>(command, args);
   };
   return {
-    list: (userId) => call<Array<[string, string]>>("drafts_list", { userId }),
+    list: (userId) => call<[string, string][]>("drafts_list", { userId }),
     put: (userId, key, value) => call<void>("drafts_put", { userId, key, value }),
     remove: (userId, key) => call<void>("drafts_remove", { userId, key }),
     files: tauriDraftFiles(call),
@@ -188,7 +189,7 @@ export function createTauriAdapter(): PlatformAdapter {
       });
       // `cancel` can reject before anyone awaits `finish`; that must not
       // surface as an unhandled rejection.
-      outcome.catch(() => {});
+      outcome.catch(noop);
 
       let unlisten: (() => void) | null = await listen<LoopbackEvent>(LOOPBACK_EVENT, (event) => {
         const result = event.payload;
@@ -226,7 +227,7 @@ export function createTauriAdapter(): PlatformAdapter {
           }
           release();
           settle.reject(new OAuthCancelledError());
-          void invoke("cancel_oauth_listener", { port }).catch(() => {});
+          void invoke("cancel_oauth_listener", { port }).catch(noop);
         },
       };
     },

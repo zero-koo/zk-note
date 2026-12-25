@@ -20,6 +20,7 @@ import { useOutboxLock } from "~/lib/connection.tsx";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { byCodeUnit } from "../../../convex/codeUnitOrder.ts";
 import { isClosed, type Status } from "../../../convex/taskStatus.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { useTaskEdits } from "../drafts/use-task-edits.ts";
@@ -29,7 +30,7 @@ import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
 import { useIsMobile } from "../layout/use-mobile.ts";
 import { STATUS_LABEL, taskNumber } from "../tasks/labels.ts";
 import { Count } from "../tasks/list-controls.tsx";
-import { StatusBox, StatusRadioItems } from "../tasks/StatusMenu.tsx";
+import { StatusBox, StatusRadioItems } from "../tasks/status-menu.tsx";
 import { DueDate, RowMarkers } from "../tasks/TaskRow.tsx";
 import type { BoardColumn, Progress } from "../tasks/task-groups.ts";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu.tsx";
@@ -40,6 +41,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu.tsx";
+import { eachPlace } from "../ui/each-place.tsx";
 import { useCardDrag } from "./use-card-drag.ts";
 
 type Task = Doc<"tasks">;
@@ -90,7 +92,7 @@ export function ProjectBoard({
         return;
       }
       // A filter may leave no column for it to arrive in.
-      const isShown = board.current?.querySelector(`[data-column=${to}]`) != null;
+      const isShown = Boolean(board.current?.querySelector(`[data-column=${to}]`));
       arrival.current = isShown ? { key: keyOf(task._id), byMenu } : null;
       isFocusLeaving.current = byMenu && !isShown;
       taskEdits.setStatus(task, to);
@@ -121,6 +123,7 @@ export function ProjectBoard({
 
   return (
     <>
+      {/* biome-ignore lint/a11y/useSemanticElements: A fieldset scrolls by a box of its own inside, and the drag scrolls this one. */}
       <div
         ref={board}
         role="group"
@@ -169,7 +172,7 @@ function useParentTitles(rows: readonly Row[]): (task: Task) => string | undefin
   const elsewhere = [
     ...new Set(rows.flatMap(({ task: { parentId } }) => (parentId && !titles.has(parentId) ? parentId : []))),
   ];
-  const found = useQuery(api.tasks.lookup, elsewhere.length > 0 ? { taskIds: elsewhere.sort() } : "skip");
+  const found = useQuery(api.tasks.lookup, elsewhere.length > 0 ? { taskIds: elsewhere.sort(byCodeUnit) } : "skip");
   for (const { taskId, task } of found ?? []) {
     if (task) {
       titles.set(taskId, task.title);
@@ -226,7 +229,7 @@ function Column({
   );
 }
 
-const Card = memo(function Card({
+const Card = memo(function BoardCard({
   cardKey,
   task,
   parent,
@@ -342,14 +345,14 @@ const Card = memo(function Card({
 export function ProjectBoardShape(): ReactElement {
   return (
     <div className={BOARD}>
-      {[3, 4, 2, 2, 3].map((cards, i) => (
-        <div key={i} className={COLUMN}>
+      {eachPlace([3, 4, 2, 2, 3], (cards, i) => (
+        <div className={COLUMN}>
           <div className="flex h-[34px] items-center px-[12px]">
             <Bar className="w-[64px]" />
           </div>
           <div className="flex flex-col gap-[8px] px-[8px] pt-[4px]">
-            {Array.from({ length: cards }, (_, j) => (
-              <div key={j} className="flex h-[84px] flex-col justify-center gap-[12px] rounded-lg border bg-canvas px-[10px]">
+            {eachPlace({ length: cards }, (_, j) => (
+              <div className="flex h-[84px] flex-col justify-center gap-[12px] rounded-lg border bg-canvas px-[10px]">
                 <Bar className="w-[32px]" />
                 <Bar className={barWidth(i + j)} />
               </div>

@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { useConnection } from "~/lib/connection.tsx";
 import { NotMadeError, withIds } from "~/lib/drafts/names.ts";
 import type { ExportSource, NoteToExport } from "~/lib/editor/export-note.ts";
-import { PressExpiredError, usePlatform } from "~/lib/platform/index.tsx";
+import { noop } from "~/lib/noop.ts";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import { PressExpiredError } from "~/lib/platform/types.ts";
 import { useKept } from "~/lib/query-cache.tsx";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 
 /** The server is not waited for longer: a file that late would come as a surprise. */
 export const EXPORT_WAIT_MS = 10_000;
@@ -42,7 +44,7 @@ export function useNoteExport(): NoteExport {
   latest.current = { isOffline, kept };
   const [state, setState] = useState<NoteExportState>({ kind: "idle" });
   /** Ends the wait for the server, if there is one. */
-  const giveUp = useRef(() => {});
+  const giveUp = useRef(noop);
 
   useEffect(() => {
     if (isOffline) {

@@ -36,11 +36,13 @@ const PADDED_LENGTH = 2048;
 const P256_POINT_LENGTH = 65;
 const AUTH_LENGTH = 16;
 
+const PADDING = /[=]+$/u;
+
 export function toBase64Url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/gu, "-")
     .replace(/\//gu, "_")
-    .replace(/[=]+$/u, "");
+    .replace(PADDING, "");
 }
 
 export const fromBase64Url = (text: string): Bytes =>

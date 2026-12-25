@@ -1,8 +1,9 @@
 /** How far down a screen is when it opens: every screen shares the shell's one scroller. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
@@ -90,7 +91,7 @@ test("캘린더를 내린 채 날짜를 골라도 그 자리다", async ({ page,
   expect(before).toBeGreaterThan(0);
   const date = await day.getAttribute("data-date");
   await day.click();
-  await expect(page).toHaveURL(new RegExp(`d=${date}`));
+  await expect(page).toHaveURL(new RegExp(`d=${date}`, "u"));
   await expect(page.getByLabel("선택한 날")).toBeVisible();
   expect(await scrolled(page)).toBe(before);
 });

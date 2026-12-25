@@ -22,7 +22,8 @@ const PARTIAL = "partial.zip";
 const RETRY_AFTER_MS = [60_000, 300_000];
 
 const fileOf = (day: string) => `prod-${day}.zip`;
-const dayOf = (file: string) => /^prod-(\d{4}-\d{2}-\d{2})\.zip$/u.exec(file)?.[1];
+const BACKUP_FILE = /^prod-(?<day>\d{4}-\d{2}-\d{2})\.zip$/u;
+const dayOf = (file: string) => BACKUP_FILE.exec(file)?.[1];
 const daysIn = (files: string[]) => files.flatMap((file) => dayOf(file) ?? []).sort();
 
 /** The days to let go of: all but the last 14 there are, and the first of every month. */
@@ -56,7 +57,10 @@ export async function backUp({ folder, today, exportTo, retryAfterMs = RETRY_AFT
   };
   let made = attempt();
   for (const ms of retryAfterMs) {
-    made = made.catch(() => wait(ms).then(attempt));
+    made = made.catch(async () => {
+      await wait(ms);
+      return attempt();
+    });
   }
   const rows = await made.catch(async (error) => {
     await rm(partial, { force: true });

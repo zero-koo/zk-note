@@ -9,10 +9,19 @@
 // The `.md` export is another writer (src/lib/editor/markdown.ts): it is for
 // other apps to show and is never read back.
 
+import { byCodeUnit } from "./codeUnitOrder.ts";
 import { cellAttrs, linkAddresses, markdownToBlocks } from "./markdownRead.ts";
 import { type DocNode, docText, plainCheck } from "./noteDoc.ts";
 
 type Mark = NonNullable<DocNode["marks"]>[number];
+
+const ADDRESS = /(?<address>https?:\/\/\S+)/u;
+const CLOSING_HASHES = /(?<=^|\s)#+$/u;
+const LEADING_SPACES = /^\s+/u;
+const BLOCK_MARK = /^[#>+=-]/u;
+const LIST_NUMBER = /^(?<number>\d+)(?<mark>[.)])/u;
+const NEEDS_BRACKETS = /[\s<>()\\]|&#?\w+;/u;
+const NEEDS_PAD = /^`|`$|^ .+ $/u;
 
 /** `line` is what a list item says on its own line, when `blocks` are what is under it. */
 export function blocksToMarkdown(blocks: DocNode[], line?: DocNode): string {
@@ -54,7 +63,7 @@ function writeBlock(block: DocNode, isOtherMarker: boolean): string | null {
       return `${lead}${writeInline(block, (text) => markdownToBlocks(lead + text), "<br>")}`.trimEnd();
     }
     case "blockquote":
-      return blocksToMarkdown(content).replace(/^(?=(.?))/gm, (_, next) => (next ? "> " : ">"));
+      return blocksToMarkdown(content).replace(/^(?=(?<next>.?))/gmu, (_, next) => (next ? "> " : ">"));
     case "bulletList":
       return content.map((item) => writeItem(item, isOtherMarker ? "*" : "-", type)).join("\n");
     case "orderedList": {
@@ -88,8 +97,9 @@ export function paragraphToMarkdown(paragraph: DocNode, reads: (markdown: string
 
 function writeItem(item: DocNode, marker: string, type: string, start?: number): string {
   const checked = plainCheck(item);
-  const lead = `${marker} ${checked === null ? "" : checked ? "[x] " : "[ ] "}`;
-  const indented = (text: string) => lead + text.replace(/\n(?!\n|$)/gu, `\n${" ".repeat(marker.length + 1)}`);
+  const box = checked ? "[x] " : "[ ] ";
+  const lead = `${marker} ${checked === null ? "" : box}`;
+  const indented = (written: string) => lead + written.replace(/\n(?!\n|$)/gu, `\n${" ".repeat(marker.length + 1)}`);
   const [line = { type: "paragraph" }, ...under] = item.content ?? [];
   const alone: DocNode = { type, attrs: { start }, content: [{ ...item, content: [line] }] };
   const text = writeInline(line, (markdown) => markdownToBlocks(indented(markdown)), "\n", [alone]);
@@ -142,7 +152,7 @@ const WAYS = [
   {
     escape: (text: string) =>
       text
-        .split(/(https?:\/\/\S+)/)
+        .split(ADDRESS)
         .map((part, i) => (i % 2 === 1 ? part : escapeText(part)))
         .join(""),
   },
@@ -160,16 +170,16 @@ const escapeText = (text: string) =>
     .replace(/&(?=#?\w+;)/gu, "&amp;")
     .replace(/[\\`*~[\]|]|!$/gu, "\\$&")
     // At the end of a heading these close it, and do not show.
-    .replace(/(?<=^|\s)#+$/u, "\\$&")
+    .replace(CLOSING_HASHES, "\\$&")
     // Not `\<`: a tag around this looks for its end before escapes are read.
-    .replace(/<(?=[a-z/])/gi, "&lt;")
+    .replace(/<(?=[a-zA-Z/])/gu, "&lt;")
     .replace(/(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, "\\_");
 
 const escapeStart = (text: string) =>
   text
-    .replace(/^\s+/u, (spaces) => [...spaces].map(entity).join(""))
-    .replace(/^[#>+=-]/u, "\\$&")
-    .replace(/^(\d+)([.)])/u, "$1\\$2");
+    .replace(LEADING_SPACES, (spaces) => [...spaces].map(entity).join(""))
+    .replace(BLOCK_MARK, "\\$&")
+    .replace(LIST_NUMBER, "$<number>\\$<mark>");
 
 const entity = (char: string) => `&#${char.charCodeAt(0)};`;
 
@@ -199,11 +209,11 @@ const TAGS: Record<string, [string, string]> = {
 function inlineToMarkdown(nodes: DocNode[], way: Way, lineBreak: string): string {
   const isBreak = (i: number) => nodes[i]?.type === "hardBreak";
   const marks = nodes.map((node) => (node.marks ?? []).filter(({ type }) => type === "link" || type in TAGS));
-  nodes.forEach((_, i) => {
+  for (const i of nodes.keys()) {
     if (isBreak(i)) {
       marks[i] = (marks[i - 1] ?? []).filter((mark) => has(marks[nodes.findIndex((_, j) => j > i && !isBreak(j))], mark));
     }
-  });
+  }
   /** An address that is a link by itself. */
   const isAddress = ({ text }: DocNode, i: number) => {
     const link = marks[i].find(({ type }) => type === "link");
@@ -225,20 +235,23 @@ function inlineToMarkdown(nodes: DocNode[], way: Way, lineBreak: string): string
   let out = "";
   const open: Mark[] = [];
   const close = (kept: number) => {
-    while (open.length > kept) {
-      out += closing(open.pop()!, way);
+    for (const mark of open.splice(kept).reverse()) {
+      out += closing(mark, way);
     }
   };
   nodes.forEach((node, i) => {
     const own = marks[i];
     const ended = open.findIndex((mark) => !has(own, mark));
-    close(ended < 0 ? open.length : ended);
+    close(ended === -1 ? open.length : ended);
     // What goes on longest is opened first, to be closed last.
-    const reach = (mark: Mark) => marks.slice(i).findIndex((later) => !has(later, mark)) >>> 0;
-    const opening = own.filter((mark) => !has(open, mark)).sort((a, b) => reach(b) - reach(a));
+    const reach = (mark: Mark) => {
+      const end = marks.slice(i).findIndex((later) => !has(later, mark));
+      return end === -1 ? marks.length : end;
+    };
+    const begun = own.filter((mark) => !has(open, mark)).sort((a, b) => reach(b) - reach(a));
     const isStart = out === "" || out.endsWith("\n");
-    for (const mark of opening) {
-      out += mark.type === "link" ? "[" : way.isTagged ? `<${TAGS[mark.type][1]}>` : TAGS[mark.type][0];
+    for (const mark of begun) {
+      out += opening(mark, way);
       open.push(mark);
     }
     if (isBreak(i)) {
@@ -254,6 +267,13 @@ function inlineToMarkdown(nodes: DocNode[], way: Way, lineBreak: string): string
   return nodes.every((_, i) => isBreak(i)) ? `${out}<br>` : out;
 }
 
+function opening(mark: Mark, way: Way): string {
+  if (mark.type === "link") {
+    return "[";
+  }
+  return way.isTagged ? `<${TAGS[mark.type][1]}>` : TAGS[mark.type][0];
+}
+
 function closing(mark: Mark, way: Way): string {
   if (mark.type !== "link") {
     return way.isTagged || mark.type === "underline" ? `</${TAGS[mark.type][1]}>` : TAGS[mark.type][0];
@@ -266,7 +286,7 @@ const inBrackets = (text: string) => text.replace(/[\\<>"]/gu, "\\$&").replace(/
 function destination(attrs: DocNode["attrs"]): string {
   const url = String(attrs?.href ?? attrs?.src ?? "");
   const title = attrs?.title ? ` "${inBrackets(String(attrs.title))}"` : "";
-  return (/[\s<>()\\]|&#?\w+;/u.test(url) ? `<${inBrackets(url)}>` : url) + title;
+  return (NEEDS_BRACKETS.test(url) ? `<${inBrackets(url)}>` : url) + title;
 }
 
 function writePiece(node: DocNode, way: Way, isStart: boolean): string {
@@ -283,7 +303,7 @@ function writePiece(node: DocNode, way: Way, isStart: boolean): string {
     while (runs.includes(ticks)) {
       ticks += 1;
     }
-    const pad = /^`|`$|^ .+ $/.test(text) ? " " : "";
+    const pad = NEEDS_PAD.test(text) ? " " : "";
     return "`".repeat(ticks) + pad + text + pad + "`".repeat(ticks);
   }
   const escaped = way.escape(text);
@@ -314,7 +334,7 @@ function trimmed(inline: DocNode[]): DocNode[] {
 function joined(inline: DocNode[]): DocNode[] {
   const pieces: DocNode[] = [];
   for (const node of inline) {
-    const last = pieces[pieces.length - 1];
+    const last = pieces.at(-1);
     const isMore = node.type === "text" && last?.type === "text" && marksKey(last.marks) === marksKey(node.marks);
     if (isMore) {
       pieces[pieces.length - 1] = { ...last, text: `${last.text}${node.text}` };
@@ -351,12 +371,12 @@ const DEFAULTS: Record<string, unknown> = { start: 1, colspan: 1, rowspan: 1, la
 /** What a node says by itself, without what is in it. */
 function shellOf({ type, attrs = {}, marks, text }: DocNode): string {
   const said = Object.entries(attrs).filter(
-    ([name, value]) => value != null && name !== "noteId" && value !== DEFAULTS[name],
+    ([name, value]) => value !== null && value !== undefined && name !== "noteId" && value !== DEFAULTS[name],
   );
   return JSON.stringify([type, said.sort(([a], [b]) => (a < b ? -1 : 1)), type === "hardBreak" ? "" : marksKey(marks), text]);
 }
 
-const marksKey = (marks: Mark[] = []) => marks.map(markKey).sort().join();
+const marksKey = (marks: Mark[] = []) => marks.map(markKey).sort(byCodeUnit).join();
 const isPlainText = ({ type, marks }: DocNode) =>
   type === "text" && !marks?.some((mark) => mark.type === "link" || mark.type === "code");
 

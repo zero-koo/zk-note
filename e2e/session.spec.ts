@@ -1,5 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { localStack } from "./local-stack.ts";
 import { Network } from "./network.ts";
 import { body, onAnotherDevice, openNewNote, write } from "./notes.ts";
@@ -12,6 +13,7 @@ test.describe("앱을 껐다 켜도 로그인이 남는다", () => {
     await expect(body(page)).toHaveAttribute("contenteditable", "true");
   }
 
+  // biome-ignore lint/suspicious/useExpect: `expectSignedIn` does the expecting.
   test("새로고침해도 남는다", async ({ page, user }) => {
     await signIn(page, user);
     await page.reload();

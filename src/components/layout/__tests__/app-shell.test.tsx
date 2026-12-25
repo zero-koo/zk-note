@@ -416,7 +416,7 @@ describe("AppShell", () => {
 
     it("keeps the edit on the device when told to, and the page until it is on disk", async () => {
       online = false;
-      const put = storage.put;
+      const { put } = storage;
       let write!: () => void;
       storage.put = (...args) =>
         new Promise((resolve) => {

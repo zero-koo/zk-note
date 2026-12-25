@@ -5,8 +5,9 @@
  */
 
 import { useMutation } from "convex/react";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useId, useState } from "react";
 import { useEditLock } from "~/lib/connection.tsx";
+import { noop } from "~/lib/noop.ts";
 import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
 import { guardReload } from "~/lib/reload.ts";
 import { api } from "../../../convex/_generated/api.js";
@@ -53,7 +54,7 @@ export function ApiTokens(): ReactElement {
     if (trimmed === "") {
       return;
     }
-    if (tokens?.some((token) => token.name === trimmed)) {
+    if (tokens?.some((had) => had.name === trimmed)) {
       setError(`「${trimmed}」 토큰이 이미 있습니다. 다른 이름을 붙이세요.`);
       return;
     }
@@ -70,9 +71,10 @@ export function ApiTokens(): ReactElement {
     setIssued({ name: trimmed, token });
   };
 
+  const titleId = useId();
   return (
-    <section aria-labelledby="api-tokens-title">
-      <h2 id="api-tokens-title" className="text-[18px] font-semibold">
+    <section aria-labelledby={titleId}>
+      <h2 id={titleId} className="text-[18px] font-semibold">
         API 토큰
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">
@@ -146,15 +148,15 @@ export function ApiTokens(): ReactElement {
         </div>
       ) : null}
 
-      {tokens === undefined ? (
+      {tokens === undefined && (
         <div className="mt-[20px]">
           <Loading className="text-[13px]">
             <RowsShape count={3} />
           </Loading>
         </div>
-      ) : tokens.length === 0 ? (
-        <p className="mt-[20px] text-[14px] text-muted">발급한 토큰이 없습니다.</p>
-      ) : (
+      )}
+      {tokens?.length === 0 && <p className="mt-[20px] text-[14px] text-muted">발급한 토큰이 없습니다.</p>}
+      {tokens !== undefined && tokens.length > 0 && (
         <ul aria-label="발급한 토큰" className="mt-[20px] overflow-hidden rounded-xl border">
           {tokens.map((token) => (
             <li key={token._id} className="flex min-h-[40px] items-center gap-[10px] border-t px-[12px] first:border-t-0">
@@ -193,7 +195,7 @@ export function ApiTokens(): ReactElement {
               type="button"
               onClick={() => {
                 if (revoking) {
-                  void revoke({ tokenId: revoking._id }).catch(() => {});
+                  void revoke({ tokenId: revoking._id }).catch(noop);
                 }
                 setRevoking(null);
               }}

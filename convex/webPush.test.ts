@@ -77,7 +77,7 @@ describe("push", () => {
     expect(headers).toMatchObject({ "Content-Encoding": "aes128gcm", Topic: "due" });
     expect(Number(headers.TTL)).toBeGreaterThan(3590);
 
-    const [, token, publicKey] = /^vapid t=(.+), k=(.+)$/.exec(headers.Authorization)!;
+    const [, token, publicKey] = /^vapid t=(?<token>.+), k=(?<publicKey>.+)$/u.exec(headers.Authorization)!;
     expect(publicKey).toBe(vapidKey()!.publicKey);
     const [head, claims, signature] = token.split(".");
     const bytes = (text: string) => Uint8Array.from(Buffer.from(text, "base64url"));
@@ -118,8 +118,8 @@ describe("push", () => {
         return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
       });
     });
-    const phone = await browser("https://push.example/phone");
-    const result = push(vapidKey()!, phone.target, TEXT, until());
+    const silent = await browser("https://push.example/phone");
+    const result = push(vapidKey()!, silent.target, TEXT, until());
     await asked;
     await vi.runAllTimersAsync();
     expect(await result).toBe("refused");

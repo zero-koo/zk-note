@@ -62,8 +62,8 @@ import {
 } from "./noteTools.ts";
 import { hashToken, newSecret, sha256, type TokenScope } from "./tokenHash.ts";
 
-const PROTOCOL_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
-const LATEST_PROTOCOL_VERSION = PROTOCOL_VERSIONS[PROTOCOL_VERSIONS.length - 1];
+const LATEST_PROTOCOL_VERSION = "2025-11-25";
+const PROTOCOL_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", LATEST_PROTOCOL_VERSION];
 const SERVER_INFO = { name: "zk-note", version: "0.1.0" };
 
 type Tool<Args extends PropertyValidators = PropertyValidators> = {
@@ -626,11 +626,11 @@ const TOOLS: Tool[] = [
 
 /** A JSON-RPC error a method answers with, as opposed to a failure. */
 class RpcError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-  ) {
+  readonly code: number;
+
+  constructor(code: number, message: string) {
     super(message);
+    this.code = code;
   }
 }
 
@@ -651,27 +651,29 @@ const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => 
   }),
   ping: async () => ({}),
   "tools/list": async (_ctx, { scopes }) => ({
-    tools: TOOLS.filter(({ scope }) => scope === undefined || scopes.includes(scope)).map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      inputSchema: objectSchema(tool.args, tool.describe ?? {}),
-    })),
+    tools: TOOLS.filter(({ scope }) => scope === undefined || scopes.includes(scope)).map(
+      ({ name, description, args, describe }) => ({
+        name,
+        description,
+        inputSchema: objectSchema(args, describe ?? {}),
+      }),
+    ),
   }),
   "tools/call": async (ctx, { tokenHash, scopes }, params) => {
-    const tool = TOOLS.find((candidate) => candidate.name === params.name);
-    if (tool === undefined) {
+    const called = TOOLS.find((candidate) => candidate.name === params.name);
+    if (called === undefined) {
       throw new RpcError(-32_602, `Unknown tool: ${String(params.name)}`);
     }
     const args = params.arguments ?? {};
-    const problem = objectProblem(tool.args, args, "");
+    const problem = objectProblem(called.args, args, "");
     if (problem !== null) {
       return toolError(problem);
     }
     const call = { ...(args as Params), tokenHash };
     // Beside the call. Only the answer waits for both, and this failing fails nothing.
-    const recorded = scopes.includes("chat") ? recordActivity(ctx, tool, call) : undefined;
+    const recorded = scopes.includes("chat") ? recordActivity(ctx, called, call) : undefined;
     try {
-      const result = await answerOf(ctx, tool, call);
+      const result = await answerOf(ctx, called, call);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
         ...(isRecord(result) ? { structuredContent: result } : {}),
@@ -687,16 +689,16 @@ const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => 
   },
 };
 
-async function answerOf(ctx: ActionCtx, tool: Tool, call: Params): Promise<unknown> {
-  if (tool.kind === "query") {
-    return await ctx.runQuery(tool.ref, call);
+async function answerOf(ctx: ActionCtx, called: Tool, call: Params): Promise<unknown> {
+  if (called.kind === "query") {
+    return await ctx.runQuery(called.ref, call);
   }
-  if (tool.withAddress === undefined) {
-    return await ctx.runMutation(tool.ref, call);
+  if (called.withAddress === undefined) {
+    return await ctx.runMutation(called.ref, call);
   }
   const secret = newSecret();
-  const answer = await ctx.runMutation(tool.ref, { ...call, grantHash: await sha256(secret) });
-  return tool.withAddress(answer, `${process.env.CONVEX_SITE_URL}${FILES_PATH}${secret}`);
+  const answer = await ctx.runMutation(called.ref, { ...call, grantHash: await sha256(secret) });
+  return called.withAddress(answer, `${process.env.CONVEX_SITE_URL}${FILES_PATH}${secret}`);
 }
 
 /** Shows the 소유자 who waits in a 대화 what the 봇 is doing (ADR-0028). */
@@ -737,7 +739,7 @@ export const mcp = httpAction(async (ctx, request) => {
     return new Response(null, { status: 202 });
   }
 
-  const id = message.id;
+  const { id } = message;
   const method = METHODS[message.method];
   if (method === undefined) {
     return rpcResponse(200, rpcError(id, -32_601, `Method not found: ${message.method}`));
@@ -756,8 +758,10 @@ export const mcp = httpAction(async (ctx, request) => {
 
 export const mcpMethodNotAllowed = httpAction(async () => new Response(null, { status: 405, headers: { Allow: "POST" } }));
 
+const BEARER = /^Bearer\s+(?<token>\S+)\s*$/iu;
+
 async function bearerHash(request: Request): Promise<string | null> {
-  const match = /^Bearer\s+(\S+)\s*$/i.exec(request.headers.get("Authorization") ?? "");
+  const match = BEARER.exec(request.headers.get("Authorization") ?? "");
   return match === null ? null : await hashToken(match[1]);
 }
 

@@ -9,7 +9,7 @@ const note = (id: string, links: string[] = [], more: Partial<GraphNote> = {}): 
   ...{ _id: id as Id<"notes">, title: id, isDailyNote: false, tags: [], links: links as Id<"notes">[] },
   ...more,
 });
-const ids = ({ nodes }: NoteGraph) => nodes.map(({ note }) => note._id);
+const ids = ({ nodes }: NoteGraph) => nodes.map((node) => node.note._id);
 
 describe("noteGraph", () => {
   const notes = [
@@ -150,7 +150,7 @@ describe("labelsAt", () => {
   it("cuts a long name", () => {
     expect(labelOf("짧은 이름").text).toBe("짧은 이름");
     const { text, width } = labelOf("아주 길고 길어서 다 적으면 옆의 것을 덮는 이름");
-    expect(text).toMatch(/^아주 길고.*…$/);
+    expect(text).toMatch(/^아주 길고.*…$/u);
     expect(width).toBeLessThan(180);
   });
 });

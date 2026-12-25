@@ -25,7 +25,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({
     to,
     params = {},
-    search,
+    search: query,
     children,
     "aria-current": current,
   }: {
@@ -36,7 +36,7 @@ vi.mock("@tanstack/react-router", () => ({
     "aria-current"?: "page";
   }) => (
     <a
-      href={to.replace(/\$(\w+)/gu, (_, key: string) => params[key]) + (search ? `?tag=${search.tag}` : "")}
+      href={to.replace(/\$(?<name>\w+)/gu, (_, key: string) => params[key]) + (query ? `?tag=${query.tag}` : "")}
       aria-current={current}
     >
       {children}

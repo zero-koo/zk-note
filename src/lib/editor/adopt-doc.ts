@@ -8,6 +8,7 @@
 
 import type { Editor } from "@tiptap/core";
 import type { DocNode } from "../../../convex/noteDoc.ts";
+import { known } from "../known.ts";
 import { fromStored } from "./tones.ts";
 
 /** Marks the transaction, so the editor does not save back what it received. */
@@ -20,7 +21,7 @@ export function adoptDoc(editor: Editor, doc: DocNode): void {
   if (start === null) {
     return;
   }
-  let { a: end, b: nextEnd } = current.content.findDiffEnd(next.content)!;
+  let { a: end, b: nextEnd } = known(current.content.findDiffEnd(next.content), "the end of what differs");
   // Repeated content can make the shared tail overlap the shared head.
   const overlap = start - Math.min(end, nextEnd);
   if (overlap > 0) {

@@ -103,7 +103,7 @@ describe("a table an agent makes", () => {
     const editor = open("");
     const made = { type: "doc", content: [tableNode({ header: ["지표", "값"], rows: [["머지", "3\n건"]] })] };
     reopened(editor, made);
-    expect(stored(editor).content).toEqual([...made.content!, { type: "paragraph" }]);
+    expect(stored(editor).content).toEqual([...made.content, { type: "paragraph" }]);
 
     editor.commands.focus(4);
     editor.commands.insertContent("새 ");

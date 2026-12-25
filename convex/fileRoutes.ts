@@ -17,8 +17,10 @@ export const FILES_PATH = "/files/";
 
 const UNKNOWN_TYPE = "application/octet-stream";
 
+const PAGE_TYPE = /html|xml$/u;
+
 /** A type a browser runs as a page. The app opens a file at its storage address, where nothing else says to save it. */
-const isPage = (type: string) => /html|xml$/u.test(type) && !type.startsWith("image/");
+const isPage = (type: string) => PAGE_TYPE.test(type) && !type.startsWith("image/");
 
 const answer = (status: number, body: Record<string, unknown>): Response =>
   new Response(JSON.stringify(body), {

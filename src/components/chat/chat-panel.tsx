@@ -24,7 +24,7 @@ import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
 import { guardReload } from "~/lib/reload.ts";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { useIsMobile } from "../layout/use-mobile.ts";
 import { readStored, writeStored } from "../layout/use-stored-open.ts";
 import { preloadBotText } from "./BotWords.tsx";
@@ -96,7 +96,7 @@ export function useUnsentTexts(): UnsentTexts {
 export const isUnread = (chat: Doc<"chats">): boolean => (chat.answeredAt ?? 0) > (chat.readAt ?? 0);
 
 const chatButton = () => document.querySelector<HTMLElement>("[data-chat-button]");
-const isInPanel = (element: Element | null) => element?.closest("[data-chat-panel]") != null;
+const isInPanel = (element: Element | null) => Boolean(element?.closest("[data-chat-panel]"));
 /** Focus is in the panel, or was in what is no longer on the page. */
 const isFocusFree = () => document.activeElement === document.body || isInPanel(document.activeElement);
 
@@ -145,7 +145,7 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
   const open = useCallback(
     (chatId?: string) => {
       const active = document.activeElement;
-      if (active?.closest(PASSED_THROUGH) == null) {
+      if (!active?.closest(PASSED_THROUGH)) {
         focusWas.current = active instanceof HTMLElement && active !== document.body ? active : null;
       }
       focusAsked.current = true;

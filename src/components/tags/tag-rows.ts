@@ -26,7 +26,7 @@ export function tagRows(notes: readonly { tags: readonly string[] }[]): TagRow[]
   return [...counts]
     .map(([tag, count]) => ({ tag, path: tag.split("/"), notes: count }))
     .sort((a, b) => comparePaths(a.path, b.path))
-    .map(({ tag, path, notes }) => ({ tag, name: path[path.length - 1], depth: path.length - 1, notes }));
+    .map(({ path, ...row }) => ({ ...row, name: row.tag.slice(row.tag.lastIndexOf("/") + 1), depth: path.length - 1 }));
 }
 
 function comparePaths(a: string[], b: string[]): number {

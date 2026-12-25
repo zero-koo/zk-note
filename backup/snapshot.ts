@@ -10,6 +10,8 @@ export type RowCounts = Map<string, number>;
 /** What the app cannot have none of while anyone uses it. */
 const NEVER_EMPTY: TableNames[] = ["users", "notes", "noteBodies", "projects", "tasks"];
 
+const TABLE_ROWS = /^(?<table>\w+)\/documents\.jsonl$/u;
+
 /**
  * Reads the whole of the ZIP file `npx convex export` made, and throws unless it could bring everything back. The
  * errors name tables and never say what is in them.
@@ -22,7 +24,7 @@ export async function readSnapshot(zip: string): Promise<RowCounts> {
   const attachments: TableNames = "attachments";
 
   for (const entry of entries) {
-    const table = /^(\w+)\/documents\.jsonl$/u.exec(entry)?.[1];
+    const table = TABLE_ROWS.exec(entry)?.[1];
     if (table === undefined || table === "_tables") {
       continue;
     }
@@ -78,7 +80,7 @@ async function* linesOf(out: Readable): AsyncGenerator<string> {
   let rest = "";
   for await (const chunk of out.setEncoding("utf8")) {
     const lines = (rest + chunk).split("\n");
-    rest = lines.pop()!;
+    [rest] = lines.splice(-1);
     yield* lines;
   }
   if (rest !== "") {
@@ -91,6 +93,7 @@ function parse<T>(line: string, table: string): T {
   try {
     return JSON.parse(line) as T;
   } catch {
+    // biome-ignore lint/style/useErrorCause: the cause would quote the row in backup.log.
     throw new Error(`${table} 표에 읽을 수 없는 줄이 있다`);
   }
 }

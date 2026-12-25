@@ -46,8 +46,9 @@ beforeEach(() => {
     return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
   });
   logged = [];
+  const keep = (...args: unknown[]) => void logged.push(args);
   for (const level of ["log", "info", "warn", "error"] as const) {
-    vi.spyOn(console, level).mockImplementation((...args) => void logged.push(args));
+    vi.spyOn(console, level).mockImplementation(keep);
   }
 });
 

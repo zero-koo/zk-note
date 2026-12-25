@@ -45,19 +45,19 @@ function fakeServer() {
     copies: new Map<string, string>(),
     /** The changes that came, each time they did. */
     sent: [] as TaskChange[],
-    change: ({ key, change }: Parameters<SendEdit["task"]>[0]): TaskResult => {
-      server.sent.push(change);
+    change: ({ key, change: asked }: Parameters<SendEdit["task"]>[0]): TaskResult => {
+      server.sent.push(asked);
       return once(key, () => {
         const { task } = server;
         if (task === null) {
           return { status: "gone" };
         }
-        const clash = isNoChange(change) ? null : clashWith(task, change);
+        const clash = isNoChange(asked) ? null : clashWith(task, asked);
         if (clash) {
           return { status: "kept", value: clash.value };
         }
-        if (!isNoChange(change)) {
-          server.task = withChange(task, change);
+        if (!isNoChange(asked)) {
+          server.task = withChange(task, asked);
         }
         return { status: "applied", isInTrash: task.isInTrash };
       });
@@ -112,8 +112,8 @@ async function restart(outbox: Outbox): Promise<Outbox> {
   outbox.close();
   return await open();
 }
-const change = (outbox: Outbox, change: TaskChange) => outbox.changeTask(TASK, SEEN, change);
-const text = (text: string, done = false) => ({ text, done });
+const change = (outbox: Outbox, to: TaskChange) => outbox.changeTask(TASK, SEEN, to);
+const text = (written: string, done = false) => ({ text: written, done });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -192,7 +192,7 @@ describe("a 태스크 edited offline", () => {
     change(outbox, { kind: "status", from: "in_progress", to: "done" });
     change(outbox, { kind: "title", from: "장보기", to: "잘못" });
     change(outbox, { kind: "title", from: "잘못", to: "장보기" });
-    expect(outbox.unsent().taskChanges.map(({ change }) => change)).toEqual([{ kind: "status", from: "todo", to: "done" }]);
+    expect(outbox.unsent().taskChanges.map((edit) => edit.change)).toEqual([{ kind: "status", from: "todo", to: "done" }]);
   });
 
   it("changed back is gone at once, and does not return when the app closes", async () => {
@@ -565,8 +565,13 @@ describe("what another version of the app left (ADR-0015)", () => {
     await leave({ title: "옛 앱의 제목", done: true, detail: DETAIL });
     const { put, remove } = storage;
     let left = writes;
-    storage.put = (...args) => (left-- > 0 ? put(...args) : new Promise(() => {}));
-    storage.remove = (...args) => (left-- > 0 ? remove(...args) : new Promise(() => {}));
+    const mayPass = () => {
+      const isLeft = left > 0;
+      left -= 1;
+      return isLeft;
+    };
+    storage.put = (...args) => (mayPass() ? put(...args) : new Promise(() => {}));
+    storage.remove = (...args) => (mayPass() ? remove(...args) : new Promise(() => {}));
     (await open()).close();
     await passes();
     Object.assign(storage, { put, remove });

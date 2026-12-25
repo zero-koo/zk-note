@@ -16,7 +16,7 @@ import { ProjectName } from "~/components/projects/ProjectIcon.tsx";
 import { useProjectOf } from "~/components/projects/use-project-of.ts";
 import { dayLabel } from "~/components/sidebar/day-label.ts";
 import { NewTaskInput } from "~/components/tasks/NewTaskInput.tsx";
-import { StatusBox } from "~/components/tasks/StatusMenu.tsx";
+import { CheckButton, checkedOf, StatusBox } from "~/components/tasks/status-menu.tsx";
 import { EditLock, useConnection, useOutboxLock } from "~/lib/connection.tsx";
 import { fillTasks } from "~/lib/editor/task-refs.ts";
 import { localDate } from "~/lib/local-date.ts";
@@ -95,17 +95,15 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
                     key={keyOf(task._id)}
                     className="flex items-start gap-[8px] py-[4px] mobile:py-[7px] pointer-coarse:py-[12px] pointer-coarse:mobile:py-[12px] mobile:text-[14px]"
                   >
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
-                      aria-label={task.title}
-                      onClick={() => taskEdits.toggle(task)}
-                      {...lock}
-                      className={`group/box touch-target mt-[1px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
+                    <CheckButton
+                      checked={checkedOf(task.status)}
+                      label={task.title}
+                      onPress={() => taskEdits.toggle(task)}
+                      lock={lock}
+                      className="mt-[1px] size-[18px] shrink-0"
                     >
                       <StatusBox status={task.status} />
-                    </button>
+                    </CheckButton>
                     <span className="min-w-0 flex-1">
                       <span className={`block break-words ${done ? "text-subtle line-through" : "text-foreground"}`}>
                         {task.title}

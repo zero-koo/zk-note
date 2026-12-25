@@ -11,13 +11,15 @@ export const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as con
 /** Six weeks always fit a month and keep the grid from jumping in height between months. */
 const GRID_DAYS = 42;
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/u;
+
 const parse = (date: string): Date => {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(y, m - 1, d);
 };
 
 export function isDate(value: unknown): value is string {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value) && localDate(parse(value)) === value;
+  return typeof value === "string" && DATE.test(value) && localDate(parse(value)) === value;
 }
 
 export function addDays(date: string, days: number): string {

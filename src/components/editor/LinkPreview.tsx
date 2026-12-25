@@ -15,12 +15,13 @@ import { showTaskStates, TaskStatus } from "~/lib/editor/task-status.ts";
 import { fromStored } from "~/lib/editor/tones.ts";
 import { knownPart } from "~/lib/editor/unknown.ts";
 import { linkedNoteIds, unlinkedNames } from "~/lib/editor/wiki-link.ts";
+import { noop } from "~/lib/noop.ts";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { parseDoc } from "../../../convex/noteDoc.ts";
 import { isClosed } from "../../../convex/taskStatus.ts";
-import { useOutbox } from "../drafts/DraftsProvider.tsx";
+import { useOutbox } from "../drafts/drafts-context.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { Bar, Loading } from "../layout/loading.tsx";
 import { BUTTON } from "../layout/ui.ts";
@@ -53,15 +54,13 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
     if (!editor) {
       return;
     }
-    press.current = watchLinks(editor, (link, by) => {
-      const noteId = link?.dataset.preview as Id<"notes"> | undefined;
-      const isGone = link?.dataset.linkState === "broken";
-      const next =
-        link && noteId
-          ? { noteId, name: link.textContent ?? "", isGone, link, by, refocus: by !== "mouse" && editor.isFocused }
-          : null;
+    press.current = watchLinks(editor, (asked, how) => {
+      const noteId = asked?.dataset.preview as Id<"notes"> | undefined;
+      const isGone = asked?.dataset.linkState === "broken";
+      const refocus = how !== "mouse" && editor.isFocused;
+      const next = asked && noteId ? { noteId, name: asked.textContent ?? "", isGone, link: asked, by: how, refocus } : null;
       // The mouse passing by leaves alone what was opened by hand, which has the focus.
-      setShown((shown) => (by === "mouse" && shown && shown.by !== "mouse" ? shown : next));
+      setShown((before) => (how === "mouse" && before && before.by !== "mouse" ? before : next));
     });
     return () => press.current?.stop();
   }, [editor]);
@@ -108,7 +107,7 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
 
   if (by === "touch") {
     return (
-      <Drawer open={true} onOpenChange={(open) => !open && close()}>
+      <Drawer open={true} onOpenChange={(isOpen) => !isOpen && close()}>
         <DrawerContent aria-label="노트 미리보기" finalFocus={false}>
           {content}
         </DrawerContent>
@@ -117,7 +116,7 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
   }
   return (
     // Opened anew by ⌥↵ over the mouse's, for the focus to go in.
-    <Popover key={by} open={true} onOpenChange={(open) => !open && close()}>
+    <Popover key={by} open={true} onOpenChange={(isOpen) => !isOpen && close()}>
       <PopoverContent
         anchor={link}
         align="start"
@@ -158,15 +157,11 @@ function Gone({ noteId }: { noteId: Id<"notes"> }): ReactElement {
   // The only one that answers for a 노트 deleted for good too: `notes.get` fails for it.
   const trashed = useQuery(api.notes.trashed, {});
   const isInTrash = trashed?.some(({ _id }) => _id === idOf(noteId));
-  return (
-    <p className="mt-[6px] text-[13px] text-muted">
-      {trashed === undefined
-        ? "지워진 노트입니다."
-        : isInTrash
-          ? "휴지통에 있는 노트입니다. 복원하면 링크가 다시 이어집니다."
-          : "완전히 지워진 노트입니다."}
-    </p>
-  );
+  let said = "지워진 노트입니다.";
+  if (trashed !== undefined) {
+    said = isInTrash ? "휴지통에 있는 노트입니다. 복원하면 링크가 다시 이어집니다." : "완전히 지워진 노트입니다.";
+  }
+  return <p className="mt-[6px] text-[13px] text-muted">{said}</p>;
 }
 
 function Live({ noteId }: { noteId: Id<"notes"> }): ReactElement {
@@ -196,7 +191,6 @@ function Live({ noteId }: { noteId: Id<"notes"> }): ReactElement {
 }
 
 type NoteTask = NonNullable<ReturnType<typeof useQuery<typeof api.tasks.forNote>>>[number];
-const noop = () => {};
 
 function FirstLines({ stored, tasks }: { stored: string; tasks: NoteTask[] }): ReactElement {
   const content = useMemo(() => {

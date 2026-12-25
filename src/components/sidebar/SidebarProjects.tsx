@@ -108,6 +108,7 @@ function ProjectRow({ ctx, node, depth }: { ctx: RowContext; node: Node; depth: 
   const [isOpen, toggle] = useStoredOpen(sidebarGroupKey(path), true);
   const isActive = project !== undefined && project._id === ctx.activeId;
   const isMarked = !isOpen && below.some(({ _id }) => _id === ctx.activeId);
+  const marked = isMarked ? "true" : undefined;
   const row = useShownRow(isActive || isMarked);
   const look = `${ROW} ${isActive || isMarked ? ROW_SELECTED : ""}`;
   const style = { paddingLeft: indent(depth) };
@@ -124,7 +125,7 @@ function ProjectRow({ ctx, node, depth }: { ctx: RowContext; node: Node; depth: 
             <Link
               to="/projects/$projectId"
               params={{ projectId: project._id }}
-              aria-current={isActive ? "page" : isMarked ? "true" : undefined}
+              aria-current={isActive ? "page" : marked}
               className={`${look} ${isGroup ? FOLD_ROOM : ""}`}
               style={style}
             >

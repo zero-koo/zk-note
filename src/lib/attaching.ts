@@ -6,6 +6,7 @@
  */
 
 import { forgetAtOnce, keepAtOnce, keysUnder } from "./kept-at-once.ts";
+import { noop } from "./noop.ts";
 
 const prefixOf = (userId: string) => `zk-note.attaching.${userId}.`;
 const running = new Set<Promise<AttachingEnd>>();
@@ -35,7 +36,7 @@ export function startAttaching(userId: string, file: File, attach: (file: File) 
   } catch (error) {
     console.error("넣는 중인 파일의 이름을 적지 못했습니다:", error);
   }
-  let end: AttachingFile["end"] = () => {};
+  let end: AttachingFile["end"] = noop;
   const ended = new Promise<AttachingEnd>((resolve) => {
     end = resolve;
   });

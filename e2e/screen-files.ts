@@ -6,7 +6,7 @@ export async function holdFiles(page: Page): Promise<() => void> {
   const mayCome = new Promise<void>((resolve) => {
     letThrough = resolve;
   });
-  await page.route(/\/assets\/.*\.js/, async (route) => {
+  await page.route(/\/assets\/.*\.js/u, async (route) => {
     await mayCome;
     await route.continue();
   });

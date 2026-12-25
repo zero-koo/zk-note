@@ -26,7 +26,11 @@ const HOME = join(homedir(), "Library/Application Support/zk-note-backup");
 const JOB = join(HOME, "job");
 const LOG = join(HOME, "backup.log");
 const PLIST = join(homedir(), `Library/LaunchAgents/${LABEL}.plist`);
-const DOMAIN = `gui/${process.getuid!()}`;
+const uid = process.getuid?.();
+if (uid === undefined) {
+  throw new Error("launchd 가 있는 macOS 에서만 돈다.");
+}
+const DOMAIN = `gui/${uid}`;
 
 mkdirSync(HOME, { recursive: true });
 chmodSync(HOME, 0o700);

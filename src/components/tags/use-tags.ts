@@ -6,7 +6,7 @@ import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import type { TaggedNote as ServedNote } from "../../../convex/tags.ts";
 import { isDate } from "../calendar/month.ts";
-import { useOutbox } from "../drafts/DraftsProvider.tsx";
+import { useOutbox } from "../drafts/drafts-context.ts";
 
 /** A 노트 with 태그, as the lists show it. */
 export type TaggedNote = Omit<ServedNote, "updatedAt" | "tags"> & { tags: readonly string[] };

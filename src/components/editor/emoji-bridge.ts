@@ -10,7 +10,7 @@ import type { EmojiSession } from "../emoji/EmojiList.tsx";
 import { createSuggestionBridge } from "./suggestion-bridge.ts";
 
 export function createEmojiBridge() {
-  const bridge = createSuggestionBridge<never, EmojiSession, string>((props) => ({
+  const { handleKeys, ...bridge } = createSuggestionBridge<never, EmojiSession, string>((props) => ({
     query: props.query,
     rect: () => props.clientRect?.() ?? null,
     choose: (char) => props.command(char),
@@ -19,9 +19,9 @@ export function createEmojiBridge() {
   let takesKeys = false;
   return {
     ...bridge,
-    handleKeys(handler: Parameters<typeof bridge.handleKeys>[0]) {
+    handleKeys(handler: Parameters<typeof handleKeys>[0]) {
       takesKeys = handler !== null;
-      bridge.handleKeys(handler);
+      handleKeys(handler);
     },
     /** Whether the list shows. There is a session from the `:` on, before it does. */
     takesKeys: () => takesKeys,

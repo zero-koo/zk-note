@@ -1,7 +1,8 @@
 /** The desktop app has what was typed last on disk before it quits (ADR-0026, zk-note#88). */
 
+import { expect } from "@playwright/test";
 import { Desktop } from "./desktop.ts";
-import { test as base, expect } from "./fixtures.ts";
+import { test as base } from "./fixtures.ts";
 import { ask, body, openNewNote, untilWritable, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 

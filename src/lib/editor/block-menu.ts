@@ -19,6 +19,8 @@ import { Step, StepResult } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { TrashedTask } from "../drafts/edits.ts";
 import { COMPOSED_MS, isComposing, newPresses } from "../keyboard.ts";
+import { known } from "../known.ts";
+import { noop } from "../noop.ts";
 import { isPressed, keymapFor } from "../shortcuts.ts";
 import {
   type BlockRange,
@@ -33,6 +35,7 @@ import {
   isTask,
   isTrailingLine,
   kindsFor,
+  lastOf,
   moveRows,
   type Row,
   rangeOf,
@@ -63,12 +66,15 @@ declare module "@tiptap/core" {
 
 /** A 태스크 goes to the 휴지통, or back, with the rest of the transaction, and the other way when that is undone. */
 class TrashStep extends Step {
-  constructor(
-    readonly task: TrashedTask,
-    readonly to: boolean,
-  ) {
+  readonly task: TrashedTask;
+  readonly to: boolean;
+
+  constructor(task: TrashedTask, to: boolean) {
     super();
+    this.task = task;
+    this.to = to;
   }
+  // biome-ignore lint/style/useThisInClassMethods: ProseMirror calls it on the step, and this one leaves the text alone.
   apply(doc: ProseMirrorNode): StepResult {
     return StepResult.ok(doc);
   }
@@ -84,9 +90,9 @@ class TrashStep extends Step {
 }
 
 /** Runs an edit once the syllable being composed, if there is one, is in the document: up to 20ms after it ends. */
-export function whenComposed(editor: Editor, isComposed: boolean, edit: () => void): void {
+export function whenComposed(editor: Editor, isComposed: boolean, run: () => void): void {
   if (!isComposed) {
-    edit();
+    run();
     return;
   }
   if (editor.view.composing) {
@@ -94,7 +100,7 @@ export function whenComposed(editor: Editor, isComposed: boolean, edit: () => vo
     editor.view.dom.blur();
     editor.view.focus();
   }
-  setTimeout(() => editor.isDestroyed || edit(), COMPOSED_MS);
+  setTimeout(() => editor.isDestroyed || run(), COMPOSED_MS);
 }
 
 /**
@@ -117,7 +123,7 @@ function toggleKind(editor: Editor, kind: BlockKind): void {
     toggleInCell(editor, kind);
     return;
   }
-  const rows = picked.length > 1 && isTrailingLine(state.doc, picked[picked.length - 1]) ? picked.slice(0, -1) : picked;
+  const rows = picked.length > 1 && isTrailingLine(state.doc, lastOf(picked)) ? picked.slice(0, -1) : picked;
   if (rows.length === 0) {
     return;
   }
@@ -171,9 +177,10 @@ function toggleInCell(editor: Editor, kind: BlockKind): void {
 
 function hasSameTasks(before: ProseMirrorNode, after: ProseMirrorNode): boolean {
   const [had, has] = [before, after].map(tasksIn);
+  const lineOf = ({ firstChild }: ProseMirrorNode) => known(firstChild, "a checkbox's line");
   return (
     had.length === has.length &&
-    had.every(({ attrs, firstChild }, i) => attrs.taskId === has[i].attrs.taskId && firstChild!.eq(has[i].firstChild!))
+    had.every((one, i) => one.attrs.taskId === has[i].attrs.taskId && lineOf(one).eq(lineOf(has[i])))
   );
 }
 
@@ -194,7 +201,7 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
   name: "blockMenu",
 
   addStorage() {
-    return { onOpen: () => {}, onConvert: () => {}, makeTask: () => null, onTrash: () => {} };
+    return { onOpen: noop, onConvert: noop, makeTask: () => null, onTrash: noop };
   },
 
   addKeyboardShortcuts() {
@@ -246,7 +253,7 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
           handleDOMEvents: {
             // Not a keymap, which ProseMirror asks nothing of while a syllable is being composed.
             keydown: (view, event) => {
-              const kind = BLOCK_KINDS.find((kind) => isPressed(event, kind));
+              const kind = BLOCK_KINDS.find((each) => isPressed(event, each));
               if (!kind) {
                 return false;
               }
@@ -388,7 +395,7 @@ function writtenBefore(doc: ProseMirrorNode, from: number, pos: number): number 
       if (!node.isTextblock) {
         return true;
       }
-      const size = node.content.size;
+      const { size } = node.content;
       count += pos > at + 1 + size ? size + 1 : Math.max(0, pos - at - 1);
       return false;
     });
@@ -418,7 +425,7 @@ export const convertBlocks = (editor: Editor, rows: readonly Row[], kind: BlockK
   edit(editor, (tr, makeTasks) => {
     const { from, to, anchor, head } = tr.selection;
     const offset = head - lineStart(tr.doc, rows[0].pos);
-    const isPicked = from < rows[0].pos + rows[0].node.nodeSize && to > rows[rows.length - 1].pos;
+    const isPicked = from < rows[0].pos + rows[0].node.nodeSize && to > lastOf(rows).pos;
     const picked = [anchor, head].map((pos) => writtenBefore(tr.doc, rows[0].pos, pos));
     const range = convertRows(tr, rows, kind);
     // What was picked over several lines stays picked, for the next change to be to them all as well.
@@ -452,7 +459,7 @@ export const deleteBlocks = (editor: Editor, rows: readonly Row[]): boolean =>
 /** Puts blocks in right under the rows, the cursor at the end of the first one's line. */
 export const insertBelow = (editor: Editor, rows: readonly Row[], blocks: readonly ProseMirrorNode[]): boolean =>
   edit(editor, (tr) => {
-    putCursor(tr, insertAt(tr, gapAfter(tr.doc, rows[rows.length - 1]), blocks).from);
+    putCursor(tr, insertAt(tr, gapAfter(tr.doc, lastOf(rows)), blocks).from);
     return true;
   });
 
@@ -467,7 +474,10 @@ function edit(editor: Editor, change: (tr: Transaction, makeTasks: (range: Block
   const { state, view } = editor;
   const tr = closeHistory(state.tr);
   let made: BlockRange | null = null;
-  if (!change(tr, (range) => (made = range))) {
+  const isChanged = change(tr, (range) => {
+    made = range;
+  });
+  if (!isChanged) {
     return false;
   }
   if (state.applyTransaction(tr).transactions.length === 0) {

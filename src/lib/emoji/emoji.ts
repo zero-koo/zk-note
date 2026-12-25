@@ -32,8 +32,8 @@ export interface EmojiKind {
 const normalize = (text: string) => text.toLowerCase().replace(/[\s_]+/gu, "");
 
 export const readEmojis = (kinds: EmojiFile): EmojiKind[] =>
-  kinds.map(({ name, emojis }) => ({
-    name,
+  kinds.map(({ name: kind, emojis }) => ({
+    name: kind,
     emojis: emojis.map(([char, name, otherNames, words]) => {
       const names = [name, ...otherNames.split("|")];
       const keysOf = (texts: string[]) => texts.map((text) => keystrokes(normalize(text)));
@@ -42,7 +42,7 @@ export const readEmojis = (kinds: EmojiFile): EmojiKind[] =>
         name,
         keys: {
           names: keysOf(names),
-          nameParts: keysOf(names.flatMap((name) => name.split(" "))),
+          nameParts: keysOf(names.flatMap((each) => each.split(" "))),
           words: keysOf(words.split("|")),
         },
         initials: [...names, ...words.split("|")].map((text) => initials(normalize(text))),
@@ -69,7 +69,11 @@ export function loadEmojis(): Promise<EmojiKind[]> {
 }
 
 /** How well `typed` finds `emoji`, 0 best, or null for not at all. */
-function rank({ keys: { names, nameParts, words }, initials }: Emoji, query: string, typed: string): number | null {
+function rank(
+  { keys: { names, nameParts, words }, initials: byInitials }: Emoji,
+  query: string,
+  typed: string,
+): number | null {
   const begins = (key: string) => key.startsWith(typed);
   const holds = (key: string) => key.includes(typed);
   if (names.includes(typed)) {
@@ -90,7 +94,7 @@ function rank({ keys: { names, nameParts, words }, initials }: Emoji, query: str
   if (names.some(holds) || words.some(holds)) {
     return 5;
   }
-  return initials.some((word) => word.startsWith(query)) ? 6 : null;
+  return byInitials.some((word) => word.startsWith(query)) ? 6 : null;
 }
 
 /**
@@ -114,6 +118,9 @@ export function findEmojis(kinds: readonly EmojiKind[], query: string, recent: r
     .map(({ emoji }) => emoji);
 }
 
+const BEING_TYPED = /(?:^|\s):(?<query>(?:[\p{L}+-][\p{L}\p{N}_+-]*)?)$/u;
+const LONE_CAPITAL = /^\p{Lu}$/u;
+
 /**
  * The `:…` that `before`, the line up to the cursor, ends in, and where its
  * colon is. It stands at the start of the line or after a space, and goes on
@@ -121,8 +128,8 @@ export function findEmojis(kinds: readonly EmojiKind[], query: string, recent: r
  * face too: `:D`.
  */
 export function emojiBeingTyped(before: string): { from: number; query: string } | null {
-  const match = /(?:^|\s):((?:[\p{L}+-][\p{L}\p{N}_+-]*)?)$/u.exec(before);
-  if (match === null || /^\p{Lu}$/u.test(match[1])) {
+  const match = BEING_TYPED.exec(before);
+  if (match === null || LONE_CAPITAL.test(match[1])) {
     return null;
   }
   return { from: before.length - match[1].length - 1, query: match[1] };

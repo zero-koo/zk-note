@@ -3,6 +3,7 @@
 import { useMutation } from "convex/react";
 import { useEffect, useMemo } from "react";
 import { useConnection } from "~/lib/connection.tsx";
+import { noop } from "~/lib/noop.ts";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import { eventsByDay } from "./google-events.ts";
@@ -11,7 +12,7 @@ import { eventsByDay } from "./google-events.ts";
 const LOOK_EVERY_MS = 5 * 60 * 1000;
 
 export function useGoogleEvents(grid: string[]) {
-  const from = grid[0];
+  const [from] = grid;
   const status = useQuery(api.googleCalendar.status, {});
   const connection = status?.connection ?? null;
   const page = useQuery(api.googleCalendar.page, connection ? { from } : "skip");
@@ -27,7 +28,12 @@ export function useLookAtGoogle(from: string): void {
   const { isReachable } = useConnection();
   const look = useMutation(api.googleCalendar.look);
   const connection = status?.connection;
-  const canLook = isReachable && status?.isAvailable === true && connection != null && connection.trouble !== "lost";
+  const canLook =
+    isReachable &&
+    status?.isAvailable === true &&
+    connection !== undefined &&
+    connection !== null &&
+    connection.trouble !== "lost";
   // One more ticked has to be fetched.
   const shown = connection?.calendars.flatMap(({ _id, isShown }) => (isShown ? [_id] : [])).join();
   useEffect(() => {
@@ -36,7 +42,7 @@ export function useLookAtGoogle(from: string): void {
     }
     const lookAgain = () => {
       if (document.visibilityState === "visible") {
-        void look({ from }).catch(() => {});
+        void look({ from }).catch(noop);
       }
     };
     lookAgain();

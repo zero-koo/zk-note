@@ -16,8 +16,8 @@ const platform = {
 vi.mock("~/lib/platform", () => ({ usePlatform: () => platform }));
 
 const installAndRelaunch = vi.fn(async () => {});
-const version = (version: string, more: Partial<PendingUpdate> = {}) =>
-  act(() => find({ version, installAndRelaunch, installLabel: "지금 설치", ...more }));
+const version = (name: string, more: Partial<PendingUpdate> = {}) =>
+  act(() => find({ version: name, installAndRelaunch, installLabel: "지금 설치", ...more }));
 const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
 const told = () => screen.queryByRole("status")?.textContent;
 const open = (more = <></>) =>

@@ -12,5 +12,3 @@ export const test = base.extend<{ user: User; network: Network }>({
   /** The network of the test's own `page`. */
   network: async ({ context }, use) => use(await Network.of(context)),
 });
-
-export { expect } from "@playwright/test";

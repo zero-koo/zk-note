@@ -1,5 +1,7 @@
 /** 프로젝트 as their names put them (ADR-0022): `zk/note` under `zk`. Pure functions only. */
 
+import { known } from "~/lib/known.ts";
+
 export interface ProjectNode<P> {
   /** The name down to here, without the blanks around each `/`. No two nodes of a tree have the same one. */
   path: string;
@@ -29,9 +31,9 @@ export function projectTree<P extends { name: string }>(projects: readonly P[]):
     }
   }
   const nodeAt = (siblings: ProjectNode<P>[], path: string, name: string): ProjectNode<P> => {
-    const known = nodes.get(path);
-    if (known !== undefined) {
-      return known;
+    const made = nodes.get(path);
+    if (made !== undefined) {
+      return made;
     }
     const node = { path, name, children: [], below: [] };
     nodes.set(path, node);
@@ -41,7 +43,7 @@ export function projectTree<P extends { name: string }>(projects: readonly P[]):
   for (const project of projects) {
     const parts = partsOf(project.name);
     const path = parts.join("/");
-    const own = parts.pop()!;
+    const own = known(parts.pop(), "the last part of a name");
     let siblings = top;
     parts.forEach((part, i) => {
       const group = nodeAt(siblings, parts.slice(0, i + 1).join("/"), part);

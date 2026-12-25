@@ -345,7 +345,7 @@ const projectView = ({ name, nextNumber, color, archivedAt }: Doc<"projects">) =
  */
 export async function findTask(ctx: Reader, ref: string): Promise<Doc<"tasks"> | null> {
   const hash = ref.lastIndexOf("#");
-  return hash < 0 ? await findOwned(ctx, "tasks", ref) : await numbered(ctx, ref.slice(0, hash), ref.slice(hash + 1));
+  return hash === -1 ? await findOwned(ctx, "tasks", ref) : await numbered(ctx, ref.slice(0, hash), ref.slice(hash + 1));
 }
 
 async function taskAt(ctx: Reader, ref: string): Promise<Doc<"tasks">> {
@@ -356,8 +356,10 @@ async function taskAt(ctx: Reader, ref: string): Promise<Doc<"tasks">> {
   return task;
 }
 
+const DIGITS = /^\d+$/u;
+
 async function numbered(ctx: Reader, projectName: string, digits: string): Promise<Doc<"tasks"> | null> {
-  if (!/^\d+$/u.test(digits)) {
+  if (!DIGITS.test(digits)) {
     return null;
   }
   const project = await projectByName(ctx, projectName);
@@ -407,13 +409,13 @@ export function describer(ctx: Reader) {
     if (projectId === undefined) {
       return Promise.resolve(null);
     }
-    if (!names.has(projectId)) {
-      names.set(
-        projectId,
-        findOwned(ctx, "projects", projectId).then((project) => project?.name ?? null),
-      );
+    const found = names.get(projectId);
+    if (found !== undefined) {
+      return found;
     }
-    return names.get(projectId)!;
+    const name = findOwned(ctx, "projects", projectId).then((project) => project?.name ?? null);
+    names.set(projectId, name);
+    return name;
   };
   const ref = async (task: Doc<"tasks">): Promise<string> => {
     const name = await projectName(task.projectId);
@@ -458,8 +460,10 @@ async function shownAttachments(ctx: Reader, detail: string) {
   );
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/u;
+
 function checkDate(date: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/u.test(date)) {
+  if (!DATE.test(date)) {
     throw new Error(`Not a YYYY-MM-DD date: ${date}`);
   }
   return date;

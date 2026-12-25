@@ -153,7 +153,7 @@ export function watchLinks(editor: Editor, show: (link: HTMLElement | null, by: 
 /** The link the cursor is beside, or that is selected. */
 function linkAtCursor({ state, view }: Editor): HTMLElement | null {
   const { from, to, $from } = state.selection;
-  const isLink = (pos: number) => state.doc.nodeAt(pos)?.type.name === "wikiLink";
+  const isLink = (at: number) => state.doc.nodeAt(at)?.type.name === "wikiLink";
   const before = from === to && $from.nodeBefore ? from - $from.nodeBefore.nodeSize : from;
   const pos = [before, from].find(isLink);
   const dom = pos === undefined ? null : view.nodeDOM(pos);

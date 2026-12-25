@@ -4,11 +4,13 @@
 // body excerpt around a match) and its rows (which highlight the match), so
 // both point at the same words.
 
+const SPACES = /\s+/u;
+
 /** The words of a query, lowercased. */
 export function searchTerms(query: string): string[] {
   return query
     .toLowerCase()
-    .split(/\s+/u)
+    .split(SPACES)
     .filter((t) => t !== "");
 }
 
@@ -35,10 +37,12 @@ export function excerpt(text: string, terms: string[]): string {
 export function matchRuns(text: string, terms: string[]): { text: string; hit: boolean }[] {
   const lower = text.toLowerCase();
   const runs: { text: string; hit: boolean }[] = [];
+  const longestAt = (at: number) =>
+    terms.filter((t) => lower.startsWith(t, at)).reduce((a, b) => (b.length > a.length ? b : a), "");
   let from = 0;
   let plain = 0;
   while (from < text.length) {
-    const term = terms.filter((t) => lower.startsWith(t, from)).reduce((a, b) => (b.length > a.length ? b : a), "");
+    const term = longestAt(from);
     if (term === "") {
       from += 1;
       continue;

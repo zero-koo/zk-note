@@ -91,8 +91,10 @@ export const findNotesArgs = {
   limit: v.optional(v.number()),
 };
 
+const LEADING_HASH = /^#/u;
+
 /** A 태그 as an agent writes it: with its `#` or without. */
-export const tagName = (written: string) => written.trim().replace(/^#/u, "").normalize("NFC");
+export const tagName = (written: string) => written.trim().replace(LEADING_HASH, "").normalize("NFC");
 
 /** What `find_notes` was asked for, read. */
 interface Wanted {
@@ -128,7 +130,11 @@ export const find_notes = agentQuery({
     const found = all.filter(({ note }) => isWanted(note, wanted)).slice(skip, skip + limit);
     return {
       notes: await Promise.all(
-        found.map(async ({ note, excerpt }) => ({ ...(await summary(ctx, note)), excerpt, ...trashTimes(note) })),
+        found.map(async (match) => ({
+          ...(await summary(ctx, match.note)),
+          excerpt: match.excerpt,
+          ...trashTimes(match.note),
+        })),
       ),
     };
   },
@@ -162,12 +168,14 @@ async function wantedNotes(ctx: Reader, args: ObjectType<typeof findNotesArgs>):
   return wanted;
 }
 
+const TIME_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
+
 /** A moment, which only a time with its zone says: what day it is depends on where the 소유자 is. */
 function timeOf(name: string, given: string | undefined): number | undefined {
   if (given === undefined) {
     return undefined;
   }
-  const isTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/u.test(given);
+  const isTime = TIME_WITH_ZONE.test(given);
   const time = isTime ? Date.parse(given) : Number.NaN;
   if (Number.isNaN(time)) {
     throw new Error(`${name} must be a time with its zone, such as 2026-12-25T00:00:00+09:00`);
@@ -181,8 +189,8 @@ function dayOf(name: string, given: string | undefined): string | undefined {
   }
   try {
     assertCalendarDate(given);
-  } catch {
-    throw new Error(`${name} must be a date, YYYY-MM-DD`);
+  } catch (cause) {
+    throw new Error(`${name} must be a date, YYYY-MM-DD`, { cause });
   }
   return given;
 }
@@ -347,12 +355,15 @@ const newTableValidator = v.object({ header: v.array(v.string()), rows: tableRow
 const newBlockValidator = v.union(textLine, taskLine, v.object({ table: newTableValidator }));
 export const givenLine = v.object({ line: v.number(), text: v.string() });
 
+const LINE_BREAK = /[\r\n]/u;
+const DATE = /^\d{4}-\d{2}-\d{2}$/u;
+
 export function titleOf(given: string): string {
   const title = given.trim();
   if (title === "") {
     throw new Error("title is empty");
   }
-  if (/[\r\n]/u.test(title)) {
+  if (LINE_BREAK.test(title)) {
     throw new Error("title must be one line");
   }
   return title;
@@ -369,7 +380,7 @@ export async function assertTitleFree(ctx: Reader, title: string, nothing: strin
       `Note ${namesake._id} has this title already. ${nothing} Read that one and add to it, or give another title.`,
     );
   }
-  if (/^\d{4}-\d{2}-\d{2}$/u.test(title)) {
+  if (DATE.test(title)) {
     throw new Error(
       `A date alone is the title of a daily note, which only the app makes. ${nothing} Add words to the title.`,
     );
@@ -718,7 +729,7 @@ function lineDescriber(ctx: Reader) {
 }
 
 const listed = <K extends string, T>(name: K, items: T[]) =>
-  (items.length > 0 ? { [name]: items } : {}) as { [name in K]?: T[] };
+  (items.length > 0 ? { [name]: items } : {}) as Partial<Record<K, T[]>>;
 
 async function describeInline(
   ctx: Reader,

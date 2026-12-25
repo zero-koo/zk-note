@@ -1,9 +1,10 @@
 /** An image has its place before it comes, so what is below it stays put (zk-note#55). */
 
 import type { Browser, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts } from "./device-cache.ts";
 import { attachElsewhere, pasteFile, picture, untilUploaded } from "./files.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { shifts, untilLoaded, untilSeen, untilWaitShows, watchLoading } from "./layout-shift.ts";
 import { Network } from "./network.ts";
 import { ask, body, openNewNote, write } from "./notes.ts";

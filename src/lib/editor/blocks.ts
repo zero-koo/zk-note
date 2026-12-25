@@ -14,6 +14,7 @@
 import { type Attrs, Fragment, type NodeType, type Node as ProseMirrorNode, type Schema } from "@tiptap/pm/model";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { canJoin } from "@tiptap/pm/transform";
+import { known } from "../known.ts";
 import { BLOCK_KINDS, type BlockKind } from "./kinds.ts";
 import { MoveStep } from "./move-step.ts";
 import { ReshapeStep } from "./reshape-step.ts";
@@ -36,7 +37,8 @@ export const isPlainCheckbox = (node: ProseMirrorNode): boolean =>
   node.type.name === "listItem" && typeof node.attrs.checked === "boolean";
 export const isTask = (node: ProseMirrorNode): boolean => node.type.name === "taskItem";
 const endOf = ({ pos, node }: Row) => pos + node.nodeSize;
-export const rangeOf = (rows: readonly Row[]): BlockRange => ({ from: rows[0].pos, to: endOf(rows[rows.length - 1]) });
+export const lastOf = (rows: readonly Row[]): Row => known(rows.at(-1), "the last row");
+export const rangeOf = (rows: readonly Row[]): BlockRange => ({ from: rows[0].pos, to: endOf(lastOf(rows)) });
 
 /** The rows of a body (`pos` null), or those under the line of an item. */
 export function rowsIn(holder: ProseMirrorNode, pos: number | null): Row[] {
@@ -47,7 +49,9 @@ export function rowsIn(holder: ProseMirrorNode, pos: number | null): Row[] {
     }
     const at = (pos === null ? 0 : pos + 1) + offset;
     if (isList(child)) {
-      child.forEach((node, inner) => rows.push({ pos: at + 1 + inner, node }));
+      child.forEach((node, inner) => {
+        rows.push({ pos: at + 1 + inner, node });
+      });
     } else {
       rows.push({ pos: at, node: child });
     }
@@ -60,12 +64,16 @@ export function rowsBetween(doc: ProseMirrorNode, from: number, to: number): Row
   let rows = rowsIn(doc, null);
   while (true) {
     const first = rows.findIndex((row) => endOf(row) > from);
-    if (first < 0) {
+    if (first === -1) {
       return rows.slice(-1);
     }
-    const last = Math.max(first, rows.filter(({ pos }) => pos < to).length - 1);
+    const last = Math.max(first, rows.filter((row) => row.pos < to).length - 1);
     const { pos, node } = rows[first];
-    const isUnderLine = first === last && isItem(node) && from > pos + node.firstChild!.nodeSize && to < endOf(rows[first]);
+    const isUnderLine =
+      first === last &&
+      isItem(node) &&
+      from > pos + known(node.firstChild, "an item's line").nodeSize &&
+      to < endOf(rows[first]);
     if (!isUnderLine) {
       return rows.slice(first, last + 1);
     }
@@ -115,12 +123,12 @@ export function gapNext(doc: ProseMirrorNode, rows: readonly Row[], direction: "
 
 /** Whether moving the rows to `gap` changes anything, and leaves no 태스크 inside its own 상세. */
 export function canMove(doc: ProseMirrorNode, rows: readonly Row[], gap: number): boolean {
-  if (gap >= gapBefore(doc, rows[0]) && gap <= outerEnd(doc, rows[rows.length - 1])) {
+  if (gap >= gapBefore(doc, rows[0]) && gap <= outerEnd(doc, lastOf(rows))) {
     return false;
   }
   const ids = new Set(rows.flatMap(({ node }) => taskIdsIn(node)));
   const $gap = doc.resolve(gap);
-  for (let depth = $gap.depth; depth > 0; depth--) {
+  for (let { depth } = $gap; depth > 0; depth--) {
     if (isTask($gap.node(depth)) && ids.has($gap.node(depth).attrs.taskId)) {
       return false;
     }
@@ -169,12 +177,12 @@ function openAt(tr: Transaction, at: number, attrs?: Attrs): number {
 
 /** Joins the blocks just put from `from` to `to` with the lists around them, and says where their rows are. */
 function settle(tr: Transaction, from: number, to: number): BlockRange {
-  const first = tr.doc.resolve(from).nodeAfter!;
+  const first = known(tr.doc.resolve(from).nodeAfter, "the first block put");
   const { nodeBefore: last, nodeAfter: below } = tr.doc.resolve(to);
   const steps = tr.steps.length;
   // The list that was there keeps its numbers.
-  if (last?.type === below?.type && below?.type.name === "orderedList") {
-    tr.setNodeMarkup(to - last!.nodeSize, undefined, below.attrs);
+  if (last && last.type === below?.type && below.type.name === "orderedList") {
+    tr.setNodeMarkup(to - last.nodeSize, undefined, below.attrs);
   }
   joinLists(tr, [to, from]);
   const joined = tr.mapping.slice(steps);
@@ -186,7 +194,7 @@ export function moveRows(tr: Transaction, rows: readonly Row[], gap: number): Bl
   if (!canMove(tr.doc, rows, gap)) {
     return null;
   }
-  const [first, last] = [rows[0], rows[rows.length - 1]];
+  const [first, last] = [rows[0], lastOf(rows)];
   let from = gapBefore(tr.doc, first);
   let end = outerEnd(tr.doc, last);
   let to = gap;
@@ -239,12 +247,12 @@ export function insertAt(tr: Transaction, gap: number, blocks: readonly ProseMir
 export function deleteRows(tr: Transaction, rows: readonly Row[]): void {
   const { doc } = tr;
   const { from } = rangeOf(rows);
-  if (gapBefore(doc, rows[0]) === 0 && outerEnd(doc, rows[rows.length - 1]) === doc.content.size) {
+  if (gapBefore(doc, rows[0]) === 0 && outerEnd(doc, lastOf(rows)) === doc.content.size) {
     tr.replaceWith(0, doc.content.size, doc.type.schema.nodes.paragraph.create());
   } else {
     const steps = tr.steps.length;
-    for (const { from, to } of piecesOf(doc, rows).reverse()) {
-      tr.delete(from, to);
+    for (const piece of piecesOf(doc, rows).reverse()) {
+      tr.delete(piece.from, piece.to);
     }
     const hole = tr.mapping.slice(steps).map(gapBefore(doc, rows[0]));
     joinLists(tr, [hole + 1, hole]);
@@ -286,7 +294,7 @@ export const blocksOf = (doc: ProseMirrorNode, rows: readonly Row[]): ProseMirro
  * yet, is not ticked, and comes without the 하위 태스크 under it.
  */
 export const duplicateRows = (tr: Transaction, rows: readonly Row[]): BlockRange =>
-  insertAt(tr, gapAfter(tr.doc, rows[rows.length - 1]), blocksOf(tr.doc, rows).map(copyOf));
+  insertAt(tr, gapAfter(tr.doc, lastOf(rows)), blocksOf(tr.doc, rows).map(copyOf));
 
 function copyOf(node: ProseMirrorNode): ProseMirrorNode {
   if (!isTask(node)) {
@@ -308,8 +316,17 @@ function withoutTasks(node: ProseMirrorNode): ProseMirrorNode[] {
 
 // ─── Kinds ───────────────────────────────────────────────────────────────
 
+/** What a row would be called as a kind: a heading by its level, an item by its list. */
+function kindName(doc: ProseMirrorNode, { pos, node }: Row): string {
+  if (node.type.name === "heading") {
+    return `heading${node.attrs.level}`;
+  }
+  return node.type.name === "listItem" ? doc.resolve(pos).parent.type.name : node.type.name;
+}
+
 /** What a row is, or null for what is turned into nothing else. */
-function kindOf(doc: ProseMirrorNode, { pos, node }: Row): BlockKind | null {
+function kindOf(doc: ProseMirrorNode, row: Row): BlockKind | null {
+  const { node } = row;
   if (isTask(node)) {
     return "task";
   }
@@ -319,12 +336,7 @@ function kindOf(doc: ProseMirrorNode, { pos, node }: Row): BlockKind | null {
   if (node.type.name === "paragraph" && node.childCount > 0 && node.children.every(({ type }) => type.name === "image")) {
     return null;
   }
-  const name =
-    node.type.name === "heading"
-      ? `heading${node.attrs.level}`
-      : node.type.name === "listItem"
-        ? doc.resolve(pos).parent.type.name
-        : node.type.name;
+  const name = kindName(doc, row);
   return BLOCK_KINDS.find((kind) => kind === name) ?? null;
 }
 
@@ -343,7 +355,8 @@ function partsOf(doc: ProseMirrorNode, row: Row, kind: BlockKind): Part[] {
     return [{ kept: node }];
   }
   if (isItem(node)) {
-    return [{ line: node.firstChild!.content, checked: node.attrs.checked ?? null, under: node.children.slice(1) }];
+    const line = known(node.firstChild, "an item's line").content;
+    return [{ line, checked: node.attrs.checked ?? null, under: node.children.slice(1) }];
   }
   if (node.type.name === "blockquote") {
     return node.children.flatMap((child) =>
@@ -403,9 +416,12 @@ const hasHiddenAddress = ({ marks, text }: ProseMirrorNode) =>
   marks.some(({ type, attrs }) => type.name === "link" && attrs.href !== text);
 
 const textIn = (content: Fragment) =>
-  content.textBetween(0, content.size, "", ({ type, attrs }) =>
-    type.name === "hardBreak" ? "\n" : type.name === "wikiLink" ? `[[${attrs.target}]]` : "",
-  );
+  content.textBetween(0, content.size, "", ({ type, attrs }) => {
+    if (type.name === "hardBreak") {
+      return "\n";
+    }
+    return type.name === "wikiLink" ? `[[${attrs.target}]]` : "";
+  });
 
 /** Turns the rows into blocks of `kind`. The numbers of a list they were in the middle of go on after them. */
 export function convertRows(tr: Transaction, rows: readonly Row[], kind: BlockKind): BlockRange {
@@ -416,7 +432,7 @@ export function convertRows(tr: Transaction, rows: readonly Row[], kind: BlockKi
     doc.type.schema,
   );
   let from = gapBefore(doc, rows[0]);
-  let to = outerEnd(doc, rows[rows.length - 1]);
+  let to = outerEnd(doc, lastOf(rows));
   to = openAt(tr, to);
   if (isList(tr.doc.resolve(from).parent)) {
     from = openAt(tr, from);
@@ -471,8 +487,8 @@ function blocksFrom(parts: readonly Part[], kind: BlockKind, schema: Schema): Pr
 function asTask(line: Fragment, under: readonly ProseMirrorNode[], paragraph: NodeType): ProseMirrorNode[] {
   const isImage = (node: ProseMirrorNode) => node.type.name === "image";
   const end = line.content.findIndex(({ type }) => type.name === "hardBreak");
-  const first = end < 0 ? line.content : line.content.slice(0, end);
-  const moved = [first.filter(isImage), end < 0 ? [] : line.content.slice(end + 1)].filter(({ length }) => length > 0);
+  const first = end === -1 ? line.content : line.content.slice(0, end);
+  const moved = [first.filter(isImage), end === -1 ? [] : line.content.slice(end + 1)].filter(({ length }) => length > 0);
   const title = first.filter((node) => !isImage(node));
   return [paragraph.create(null, title), ...moved.map((content) => paragraph.create(null, content)), ...under];
 }

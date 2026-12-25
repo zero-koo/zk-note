@@ -42,17 +42,19 @@ export function SidebarTags(): ReactElement {
       </button>
       {isOpen ? (
         <ShortList id={LIST_ID}>
-          {rows === undefined ? (
+          {rows === undefined && (
             <Loading className="py-[4px] pl-[22px] text-subtle">
               <div className="pl-[14px]">
                 <SidebarRowsShape count={1} />
               </div>
             </Loading>
-          ) : rows.length === 0 ? (
+          )}
+          {rows?.length === 0 && (
             <p className="flex h-[28px] items-center pl-[22px] text-[13px] text-subtle pointer-coarse:h-[44px]">
               노트에 #태그를 적으면 모입니다.
             </p>
-          ) : (
+          )}
+          {rows !== undefined && rows.length > 0 && (
             <ul aria-label="태그 바로가기">
               {rows.map((row) => (
                 <Row key={row.tag} row={row} isActive={row.tag === active} />

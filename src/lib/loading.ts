@@ -25,14 +25,11 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
 if (typeof globalThis.window !== "undefined") {
+  const act = () => {
+    actedAt = performance.now();
+  };
   for (const type of ["pointerdown", "click", "keydown", "popstate"]) {
-    globalThis.addEventListener(
-      type,
-      () => {
-        actedAt = performance.now();
-      },
-      { capture: true, passive: true },
-    );
+    globalThis.addEventListener(type, act, { capture: true, passive: true });
   }
 }
 

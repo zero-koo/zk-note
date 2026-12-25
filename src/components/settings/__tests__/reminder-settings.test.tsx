@@ -22,7 +22,10 @@ const subscribe = vi.fn();
 const unsubscribe = vi.fn();
 const asked = {
   permission: async () => permission,
-  ask: async () => (permission = answer),
+  ask: async () => {
+    permission = answer;
+    return permission;
+  },
   onOpened: () => () => {},
 };
 

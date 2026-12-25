@@ -5,6 +5,7 @@
  */
 
 import { deviceDatabase, dropOthers, keysOf } from "./device-db.ts";
+import { noop } from "./noop.ts";
 
 export interface FileEntry {
   owner: string;
@@ -63,7 +64,7 @@ export function indexedDbFileStorage(): FileStorage {
           const entries = tx.objectStore(ENTRIES);
           const entry = entries.get([owner, id]) as IDBRequest<FileEntry | undefined>;
           entry.onsuccess = () => entry.result && entries.put({ ...entry.result, usedAt });
-        }).catch(() => {});
+        }).catch(noop);
       }
       return row?.blob;
     },

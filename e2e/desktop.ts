@@ -15,6 +15,17 @@ type Args = Record<string, string>;
 /** Nothing listens there: what comes back to it is told with `comeBack`. */
 export const LOOPBACK_PORT = 51_234;
 
+const runCallback = (page: Page, handler: number, payload?: object): Promise<void> =>
+  page.evaluate(
+    ([id, told]) => {
+      const { __TAURI_INTERNALS__: tauri } = globalThis.window as unknown as {
+        __TAURI_INTERNALS__: { runCallback: (id: number, event: object) => void };
+      };
+      tauri.runCallback(id, { payload: told });
+    },
+    [handler, payload] as const,
+  );
+
 export class Desktop {
   /** The version on the update channel, or null when the app has the newest. */
   released: string | null = null;
@@ -112,7 +123,7 @@ export class Desktop {
       return page.close();
     }
     const closed = page.waitForEvent("close");
-    await this.#run(page, this.#quitHandler);
+    await runCallback(page, this.#quitHandler);
     await closed;
   }
 
@@ -120,18 +131,6 @@ export class Desktop {
   async pressNotice(): Promise<void> {
     this.#isNoticeOpened = true;
     await this.emit(NOTICE_OPENED_EVENT);
-  }
-
-  #run(page: Page, handler: number, payload?: object): Promise<void> {
-    return page.evaluate(
-      ([id, payload]) => {
-        const { __TAURI_INTERNALS__: tauri } = globalThis.window as unknown as {
-          __TAURI_INTERNALS__: { runCallback: (id: number, event: object) => void };
-        };
-        tauri.runCallback(id, { payload });
-      },
-      [handler, payload] as const,
-    );
   }
 
   /** The system browser comes back to the listener with `code` (src-tauri/src/oauth_loopback.rs). */
@@ -144,7 +143,7 @@ export class Desktop {
     for (const [page, handlers] of this.#handlers) {
       const handler = handlers.get(event);
       if (handler !== undefined && !page.isClosed()) {
-        await this.#run(page, handler, payload);
+        await runCallback(page, handler, payload);
       }
     }
   }
@@ -254,7 +253,7 @@ export class Desktop {
         this.captureCloses += 1;
         return { value: null };
       case "captures_waiting":
-        for (const [path, value] of [...this.#captures].filter(([path]) => path.startsWith("nobody/"))) {
+        for (const [path, value] of [...this.#captures].filter(([kept]) => kept.startsWith("nobody/"))) {
           this.#captures.delete(path);
           this.#captures.set(path.replace("nobody", userId), value);
         }

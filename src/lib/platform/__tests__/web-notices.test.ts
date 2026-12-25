@@ -23,7 +23,8 @@ const subscribe = vi.fn(async ({ applicationServerKey }: { applicationServerKey:
   if (current) {
     throw new Error("InvalidStateError");
   }
-  return (current = subscriptionOf(btoa(String.fromCharCode(...applicationServerKey))));
+  current = subscriptionOf(btoa(String.fromCharCode(...applicationServerKey)));
+  return current;
 });
 let container: EventTarget;
 

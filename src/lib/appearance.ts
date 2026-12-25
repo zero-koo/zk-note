@@ -194,13 +194,14 @@ function stored<T extends string>({ key, values, standard }: Setting<T>): T {
 }
 
 function appearance(): Appearance {
-  return (current ??= {
+  current ??= {
     theme: stored(THEME),
     fonts: { text: stored(FONT.text), code: stored(FONT.code) },
     downloads: { text: null, code: null },
     textSize: stored(TEXT_SIZE),
     lineHeight: stored(LINE_HEIGHT),
-  });
+  };
+  return current;
 }
 
 function update(change: Partial<Appearance>): void {

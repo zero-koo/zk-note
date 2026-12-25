@@ -43,13 +43,13 @@ export function TrashScreen<Id extends string>({
         <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">휴지통</h1>
         <p className="mt-[6px] text-[13px] text-muted">지운 {what}는 30일 동안 여기 있다가 완전히 지워집니다.</p>
       </header>
-      {items === undefined ? (
+      {items === undefined && (
         <Loading>
           <RowsShape rowClassName="mobile:h-[67px]" />
         </Loading>
-      ) : items.length === 0 ? (
-        <p className="text-[14px] text-muted">휴지통이 비어 있습니다.</p>
-      ) : (
+      )}
+      {items?.length === 0 && <p className="text-[14px] text-muted">휴지통이 비어 있습니다.</p>}
+      {items !== undefined && items.length > 0 && (
         <ul aria-label="휴지통" className="overflow-hidden rounded-xl border">
           {items.map(({ id, icon, title, shown, purgeAt }) => {
             const days = daysLeft(purgeAt, now);

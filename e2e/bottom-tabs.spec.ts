@@ -1,9 +1,10 @@
 /** Getting everywhere on a phone, which has the bottom tabs and no sidebar (zk-note#30, DESIGN.md 「모바일 하단 탭」). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { ANDROID, pressBack, watchBack } from "./android.ts";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { ask, body, openNewNote, saveElsewhere, untilWritable, write } from "./notes.ts";
 import { loginButton, logOut, signIn } from "./sign-in.ts";
 import { accountButton, accountMenu, tabs, toNotes } from "./tabs.ts";
@@ -33,7 +34,7 @@ test("휴대폰에는 사이드바와 메뉴 버튼이 없고, 하단 메뉴로 
     ["태스크", "/tasks"],
     ["캘린더", /\/calendar/u],
     ["프로젝트", "/projects"],
-    ["오늘", /\/notes\/.+/],
+    ["오늘", /\/notes\/.+/u],
   ] as const) {
     await tabs(page).getByRole("link", { name }).tap();
     await expect(page).toHaveURL(path);
@@ -50,7 +51,7 @@ test("휴대폰에는 사이드바와 메뉴 버튼이 없고, 하단 메뉴로 
     await expect(page).toHaveURL(path);
     await expect(accountMenu(page)).toHaveCount(0);
     await expect(tabs(page).locator("[aria-current]")).toHaveText([...tab]);
-    await expect(page.getByRole("banner")).toContainText(name.replace(/^.* /, ""));
+    await expect(page.getByRole("banner")).toContainText(name.replace(/^.* /u, ""));
     await expectSearch(page);
   }
 

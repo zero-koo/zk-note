@@ -1,6 +1,6 @@
 import { useConvex } from "convex/react";
 import { type ReactElement, useState } from "react";
-import { useDrafts } from "~/components/drafts/DraftsProvider.tsx";
+import { useDrafts } from "~/components/drafts/drafts-context.ts";
 import { isAnyTabAttaching } from "~/lib/attaching.ts";
 import { hasUnsentEdits, untilSent } from "~/lib/session-client.ts";
 import { useSignOut } from "~/lib/sign-out.ts";

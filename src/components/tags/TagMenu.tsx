@@ -10,7 +10,7 @@ import { useConnection, useEditLock } from "~/lib/connection.tsx";
 import { lostOnReload } from "~/lib/reload.ts";
 import { api } from "../../../convex/_generated/api.js";
 import { isTag, isWithin, retaggedName, TAG_MAX_LENGTH, withAbove } from "../../../convex/tagText.ts";
-import { useOutbox } from "../drafts/DraftsProvider.tsx";
+import { useOutbox } from "../drafts/drafts-context.ts";
 import { Icon } from "../layout/icons.tsx";
 import { Bar, Loading } from "../layout/loading.tsx";
 import { BUTTON, DANGER_BUTTON, FOCUS_RING } from "../layout/ui.ts";
@@ -105,6 +105,7 @@ function useChange(tag: string) {
   return { usage, isUnsent, hint: lock.title, isReady: usage !== undefined && !lock.disabled && !isUnsent };
 }
 
+const LEADING_HASH = /^#/u;
 const NAME_RULE = `띄어쓰기 없이 글자, 숫자, _, -, / 로 ${TAG_MAX_LENGTH}자까지 쓰고, 글자가 하나는 있어야 합니다. fff 같은 색 이름은 쓸 수 없습니다.`;
 
 function RenameForm({ tag, onDone }: { tag: string; onDone: (to: string) => void }): ReactElement {
@@ -113,16 +114,12 @@ function RenameForm({ tag, onDone }: { tag: string; onDone: (to: string) => void
   const { usage, isUnsent, hint, isReady } = useChange(tag);
   const [name, setName] = useState(tag);
   const [state, setState] = useState<"asking" | "sending" | "failed">("asking");
-  const next = name.trim().replace(/^#/u, "").normalize("NFC");
+  const next = name.trim().replace(LEADING_HASH, "").normalize("NFC");
   const all = withAbove(notes.flatMap(({ tags }) => tags));
   const isTooLong = [...all].some((had) => (retaggedName(had, { from: tag, to: next }) ?? "").length > TAG_MAX_LENGTH);
   const isValid = isTag(next) && !isTooLong;
-  const problem =
-    next === "" || next === tag || isValid
-      ? null
-      : isTooLong && isTag(next)
-        ? "하위 태그의 이름이 너무 길어집니다."
-        : NAME_RULE;
+  const broken = isTooLong && isTag(next) ? "하위 태그의 이름이 너무 길어집니다." : NAME_RULE;
+  const problem = next === "" || next === tag || isValid ? null : broken;
 
   const canSend = isValid && next !== tag && isReady && state !== "sending";
 
@@ -143,6 +140,7 @@ function RenameForm({ tag, onDone }: { tag: string; onDone: (to: string) => void
       <AlertDialogTitle>태그 이름 바꾸기</AlertDialogTitle>
       <input
         aria-label="태그 이름"
+        // biome-ignore lint/a11y/noAutofocus: The 사용자 has just asked to rename it.
         autoFocus={true}
         {...lostOnReload(tag)}
         onFocus={(e) => e.currentTarget.select()}

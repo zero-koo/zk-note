@@ -15,12 +15,16 @@ async function setup() {
   const owners = await twoOwners();
   const { asMe, t } = owners;
   const taskId = (await asMe.mutation(api.tasks.create, { title: "장보기", dueDate: "2026-12-24" })) as Id<"tasks">;
-  let key = 0;
-  const apply = (change: TaskChange, as = `k${++key}`) => asMe.mutation(api.taskEdits.apply, { key: as, taskId, change });
+  let keys = 0;
+  const newKey = () => {
+    keys += 1;
+    return `k${keys}`;
+  };
+  const apply = (change: TaskChange, as = newKey()) => asMe.mutation(api.taskEdits.apply, { key: as, taskId, change });
   const task = async () => (await t.run(async (ctx) => ctx.db.get(taskId)))!;
   const applyDetail = (text: string, over: { key?: string; baseVersion?: number; saveKey?: string } = {}) =>
     asMe.mutation(api.taskEdits.applyDetail, {
-      ...{ key: `k${++key}`, taskId, title: "장보기", baseVersion: 0, detail: detail(text), saveKey: "a" },
+      ...{ key: newKey(), taskId, title: "장보기", baseVersion: 0, detail: detail(text), saveKey: "a" },
       ...over,
     });
   const notes = () => asMe.query(api.notes.list, {});

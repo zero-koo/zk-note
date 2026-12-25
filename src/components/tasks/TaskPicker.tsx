@@ -12,7 +12,7 @@ import { ProjectName } from "../projects/ProjectIcon.tsx";
 import { useProjectOf } from "../projects/use-project-of.ts";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../ui/command.tsx";
 import { Popover, PopoverContent } from "../ui/popover.tsx";
-import { StatusBox } from "./StatusMenu.tsx";
+import { StatusBox } from "./status-menu.tsx";
 import { cutShort } from "./task-groups.ts";
 
 export interface PickableTask {
@@ -24,10 +24,13 @@ export interface PickableTask {
   followedProjectId?: Id<"projects">;
 }
 
+/** A 번호 as it may be typed. */
+const NUMBER = /^#?(?<number>\d+)$/u;
+
 /** Open ones first, the rest as the list has them; those matching `query` by title or 번호. */
 export function pickable<T extends PickableTask>(tasks: readonly T[], query: string): T[] {
   const q = query.trim().toLowerCase();
-  const number = /^#?(\d+)$/u.exec(q)?.[1];
+  const number = NUMBER.exec(q)?.groups?.number;
   const matches = (task: T) =>
     q === "" || task.title.toLowerCase().includes(q) || (number !== undefined && String(task.number) === number);
   return [...tasks.filter((t) => !isClosed(t.status)), ...tasks.filter((t) => isClosed(t.status))].filter(matches);

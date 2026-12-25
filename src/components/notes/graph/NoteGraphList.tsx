@@ -2,6 +2,7 @@
 
 import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
+import { known } from "~/lib/known.ts";
 import type { Id } from "../../../../convex/_generated/dataModel.js";
 import { useNewIds } from "../../drafts/new-ids.ts";
 import { Icon } from "../../layout/icons.tsx";
@@ -16,13 +17,13 @@ const byName = new Intl.Collator("ko", { numeric: true }).compare;
 export function NoteGraphList({ graph }: { graph: NoteGraph }): ReactElement {
   const { keyOf } = useNewIds();
   const projectOf = useProjectOf();
-  const names = new Map(graph.nodes.map(({ note }) => [note._id, noteName(note.title, note.isDailyNote)]));
+  const rows = graph.nodes.map((node) => ({ ...node, name: noteName(node.note.title, node.note.isDailyNote) }));
+  const names = new Map(rows.map(({ note, name }) => [note._id, name]));
   const namesOf = (ids: readonly Id<"notes">[]) =>
     ids
-      .map((id) => names.get(id)!)
+      .map((id) => known(names.get(id), "the name of a 노트 tied to one shown"))
       .sort(byName)
       .join(", ");
-  const rows = graph.nodes.map((node) => ({ ...node, name: names.get(node.note._id)! }));
   return (
     <ul aria-label="이어진 노트" className="-mx-[8px]">
       {rows

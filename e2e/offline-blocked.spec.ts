@@ -1,9 +1,11 @@
 /** 막힘 follows the 선행 작업 on every screen that shows it, out of the server's reach too (zk-note#97). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { ask } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { signIn } from "./sign-in.ts";
 
 const box = (page: Page, title: string) => page.getByRole("main").getByRole("checkbox", { name: title, exact: true });
@@ -13,7 +15,7 @@ const mark = (page: Page) => page.getByTitle(MARK);
 const go = (page: Page, name: string) =>
   page
     .getByRole("complementary", { name: "사이드바" })
-    .getByRole("link", { name: new RegExp(`^${name}( 남은 태스크|$)`) })
+    .getByRole("link", { name: new RegExp(`^${name}( 남은 태스크|$)`, "u") })
     .click();
 
 /** 「벽 칠하기」 of 「이사」 waits on 「가구 빼기」 there and on two of 「장보기」, 「페인트」 which is done and 「붓」. */
@@ -103,7 +105,7 @@ for (const isReopened of [false, true]) {
     await expect.poll(() => drafts(page)).toEqual([]);
     await expect(page.getByText("오프라인")).toHaveCount(0);
     // Long enough for a mark that comes back to be seen.
-    await page.waitForTimeout(500);
+    await letPass(page, 500);
     expect(await marks()).toEqual([false]);
     await page.reload();
     await expect(box(page, "벽 칠하기")).toBeVisible();
@@ -156,7 +158,7 @@ for (const isKeptOnly of [false, true]) {
     await expect
       .poll(async () => ((await ask(page, "query", "tasks:get", { taskId: wall })) as { blockers: unknown[] }).blockers)
       .toMatchObject([{ title: "페인트" }, { title: "붓" }]);
-    await page.waitForTimeout(500);
+    await letPass(page, 500);
     expect(await marks()).toEqual([true]);
   });
 }
@@ -309,7 +311,7 @@ test("보드에서 연결 없이 선행 작업을 바꾼 카드는 바로 맨 �
   const before = await updatedAt(page, wall);
   await network.restoreBackend();
   await expect.poll(() => updatedAt(page, wall)).toBeGreaterThan(before);
-  await page.waitForTimeout(500);
+  await letPass(page, 500);
   await expect(titles).toHaveText(["벽 칠하기", "가구 빼기"]);
 });
 

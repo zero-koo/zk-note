@@ -15,9 +15,11 @@ import { insertEmptyBody, restoreNote } from "./notes.ts";
 import { startFromTemplate } from "./noteTemplates.ts";
 import { ownerMutation, ownerQuery } from "./owner.ts";
 
+const DATE = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u;
+
 /** Refuse anything that is not a real calendar day written `YYYY-MM-DD`. */
 export function assertCalendarDate(value: string): void {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value);
+  const match = DATE.exec(value);
   if (match === null) {
     throw new Error(`Not a YYYY-MM-DD date: ${value}`);
   }

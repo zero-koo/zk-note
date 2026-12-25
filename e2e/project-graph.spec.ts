@@ -1,8 +1,9 @@
 /** A 프로젝트 as a 그래프 (zk-note#80, DESIGN.md 「프로젝트 그래프」): the ties it draws and says, the ways to move about it, and what stays when the server is out of reach. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { untilLoaded } from "./layout-shift.ts";
 import { ask } from "./notes.ts";
@@ -109,7 +110,7 @@ test.describe("그래프", () => {
     const far = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) =>
       Math.hypot(x + width / 2 - middle.x - middle.width / 2, y + height / 2 - middle.y - middle.height / 2);
     const places = await Promise.all(
-      ["상자 사기", "책 싸기", "트럭 부르기", "방 재기"].map(async (title) => ({ title, box: await boxOf(page, title) })),
+      ["상자 사기", "책 싸기", "트럭 부르기", "방 재기"].map(async (name) => ({ title: name, box: await boxOf(page, name) })),
     );
     const { title, box } = places.reduce((near, one) => (far(one.box) < far(near.box) ? one : near));
     await page.getByRole("button", { name: "닫힌 태스크 1개 더 보기" }).click();
@@ -203,11 +204,11 @@ test.describe("그래프", () => {
     const frame = (await graph(page).boundingBox())!;
     const seen = () =>
       graph(page).evaluate((element) => {
-        const frame = element.getBoundingClientRect();
-        return [...element.querySelectorAll("[data-node]")].filter((node) => {
-          const { left, right, top, bottom } = node.getBoundingClientRect();
-          const width = Math.min(right, frame.right) - Math.max(left, frame.left);
-          const height = Math.min(bottom, frame.bottom) - Math.max(top, frame.top);
+        const view = element.getBoundingClientRect();
+        return [...element.querySelectorAll("[data-node]")].filter((item) => {
+          const { left, right, top, bottom } = item.getBoundingClientRect();
+          const width = Math.min(right, view.right) - Math.max(left, view.left);
+          const height = Math.min(bottom, view.bottom) - Math.max(top, view.top);
           return width > 40 && height > 40;
         }).length;
       });
@@ -271,15 +272,15 @@ test.describe("그래프: 손가락", () => {
     const touch = (type: string, ...points: [number, number][]) =>
       cdp.send("Input.dispatchTouchEvent", {
         type: type as "touchStart",
-        touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+        touchPoints: points.map((at, id) => ({ x: at[0], y: at[1], id })),
       });
     const first = await boxOf(page, "상자 사기");
     const frame = (await graph(page).boundingBox())!;
     const [x, y] = [frame.x + frame.width / 2, frame.y + frame.height / 2];
 
     await touch("touchStart", [x - 30, y], [x + 30, y]);
-    for (const apart of [40, 50, 60]) {
-      await touch("touchMove", [x - apart, y], [x + apart, y]);
+    for (const reach of [40, 50, 60]) {
+      await touch("touchMove", [x - reach, y], [x + reach, y]);
     }
     await touch("touchEnd");
     await expect.poll(async () => (await boxOf(page, "상자 사기")).width / first.width).toBeCloseTo(2, 0);

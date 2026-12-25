@@ -29,7 +29,7 @@ import { useQuery, useSearchQuery } from "~/lib/query-cache.tsx";
 import { ariaShortcut } from "~/lib/shortcuts.ts";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc } from "../../../convex/_generated/dataModel.js";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { EmojiPanel } from "../emoji/EmojiPanel.tsx";
 import { Icon, type IconName } from "../layout/icons.tsx";
@@ -136,24 +136,24 @@ export function SlashMenu({
 
   useEffect(() => {
     bridge.handleKeys((event) => {
-      const { session, active, choose } = latest.current;
-      if (!session || session.items.length === 0) {
+      const now = latest.current;
+      if (!now.session || now.session.items.length === 0) {
         return false;
       }
       if (event.isComposing || event.keyCode === 229) {
         return false;
       }
-      const count = session.items.length;
+      const count = now.session.items.length;
       switch (event.key) {
         case "ArrowDown":
-          setActive((active + 1) % count);
+          setActive((now.active + 1) % count);
           return true;
         case "ArrowUp":
-          setActive((active - 1 + count) % count);
+          setActive((now.active - 1 + count) % count);
           return true;
         case "Enter":
         case "Tab":
-          choose(session, session.items[active]);
+          now.choose(now.session, now.session.items[now.active]);
           return true;
         default:
           return false;

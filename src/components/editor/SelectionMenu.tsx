@@ -117,6 +117,7 @@ function Buttons({
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: nothing to press itself; it hears what comes up from the toolbar's buttons and fields.
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: The same.
     <div
       ref={menu}
       // Before the tooltip of the button the keyboard is on, which would take the Esc for itself.
@@ -299,6 +300,7 @@ function LinkForm({ href, onDone }: { href: string | null; onDone: (href: string
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
+          // biome-ignore lint/a11y/noAutofocus: the 사용자 has just opened the form to write in it.
           autoFocus={true}
           {...lostOnReload(href ?? "")}
           onFocus={(event) => event.currentTarget.select()}

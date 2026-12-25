@@ -1,6 +1,7 @@
 /** A menu takes the keys from the moment it is on screen, however late the next frame comes (focus-on-open.ts), and gives way to a shortcut (use-back-closes.ts). */
 
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { withoutFrames } from "./frames.ts";
 import { ask, body, NOTE_MENUS, openNewNote, withTask, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";

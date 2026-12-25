@@ -1,7 +1,8 @@
 /** A 노트 goes to the 휴지통 and comes back whole, and nothing written to it on the way is lost (ADR-0029). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { ask, body, noteId, onAnotherDevice, openNewNote, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
@@ -123,7 +124,7 @@ test("사이드바 메뉴의 이름 변경은 메뉴가 닫힌 뒤에도 입력�
 
 test("오늘의 데일리 노트를 보내도 그날의 노트는 하나다", async ({ page }) => {
   await page.goto("/daily");
-  await expect(page).toHaveURL(/\/notes\/./);
+  await expect(page).toHaveURL(/\/notes\/./u);
   const url = page.url();
   await write(page, "오늘 한 일");
   await saved(page);

@@ -5,7 +5,7 @@
 // indexes it and a rename all read it here. No Convex functions.
 
 import { type Infer, v } from "convex/values";
-import type { DocNode } from "./noteDoc.ts";
+import type { DocNode, HolderNode } from "./noteDoc.ts";
 
 /** A longer run of characters after a `#` is no 태그. */
 export const TAG_MAX_LENGTH = 100;
@@ -29,10 +29,12 @@ const WHOLE = new RegExp(`^[${TAG_CHARS}]+$`, "u");
 /** `#fff`, `#1a2b3c`, `#1a2b3c80`: a color, as people write one. */
 const HEX_COLOR = /^(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/iu;
 
+const HAS_LETTER = /\p{L}/u;
+
 /** Whether `name`, what follows the `#`, is a whole 태그: with a letter in it, and no color. */
 export const isTag = (name: string): boolean =>
   name.length <= TAG_MAX_LENGTH &&
-  /\p{L}/u.test(name) &&
+  HAS_LETTER.test(name) &&
   !HEX_COLOR.test(name) &&
   WHOLE.test(name) &&
   !name.split("/").includes("");
@@ -106,7 +108,7 @@ const lineText = (inline: DocNode[]): string =>
     })
     .join("");
 
-const isLine = (node: DocNode) => node.content?.some(({ type }) => type === "text") === true;
+const isLine = (node: DocNode): node is HolderNode => node.content?.some(({ type }) => type === "text") === true;
 
 /** The 태그 a body holds, without repeats, in document order. */
 export function docTags(doc: DocNode): string[] {
@@ -116,7 +118,7 @@ export function docTags(doc: DocNode): string[] {
       return;
     }
     if (isLine(node)) {
-      for (const { tag } of tagsIn(lineText(node.content!))) {
+      for (const { tag } of tagsIn(lineText(node.content))) {
         tags.add(tag);
       }
     } else {
@@ -133,8 +135,12 @@ const retagValidator = v.object(retagFields);
 export type Retag = Infer<typeof retagValidator>;
 
 /** What `tag` is after `retag`: null when it is no 태그 any more. */
-export const retaggedName = (tag: string, { from, to }: Retag): string | null =>
-  isWithin(tag, from) ? (to === null ? null : to + tag.slice(from.length)) : tag;
+export function retaggedName(tag: string, { from, to }: Retag): string | null {
+  if (!isWithin(tag, from)) {
+    return tag;
+  }
+  return to === null ? null : to + tag.slice(from.length);
+}
 
 /** `doc` after `retag`, or `doc` itself when it holds no such 태그. */
 export const retagged = (doc: DocNode, retag: Retag): DocNode => withLines(doc, (inline) => retaggedLine(inline, retag));
@@ -151,13 +157,12 @@ export const unhashed = (doc: DocNode, tags: ReadonlySet<string>): DocNode =>
 /** `doc` with `rewrite` done to each line that may hold 태그. What it hands back as it was stays the same object. */
 function withLines(doc: DocNode, rewrite: (inline: DocNode[]) => DocNode[]): DocNode {
   const walk = (node: DocNode): DocNode => {
-    if (HOLDS_NO_TAGS.has(node.type) || node.content === undefined) {
+    const { content: before } = node;
+    if (HOLDS_NO_TAGS.has(node.type) || before === undefined) {
       return node;
     }
-    const content = isLine(node) ? rewrite(node.content) : node.content.map(walk);
-    return content.every((child, i) => child === node.content![i]) && content.length === node.content.length
-      ? node
-      : { ...node, content };
+    const content = isLine(node) ? rewrite(before) : before.map(walk);
+    return content.every((child, i) => child === before[i]) && content.length === before.length ? node : { ...node, content };
   };
   return walk(doc);
 }
@@ -186,11 +191,11 @@ function retaggedLine(inline: DocNode[], { from, to }: Retag): DocNode[] {
 export const lineTags = (inline: DocNode[]): FoundTag[] => tagsIn(lineText(inline));
 
 /** Whether a block is a paragraph of 태그 and nothing else. */
-export function isTagLine(block: DocNode | undefined): block is DocNode & { content: DocNode[] } {
+export function isTagLine(block: DocNode | undefined): block is HolderNode {
   if (block?.type !== "paragraph" || !isLine(block)) {
     return false;
   }
-  const text = lineText(block.content!);
+  const text = lineText(block.content);
   const tags = tagsIn(text);
   const between = [0, ...tags.map(({ to }) => to)].map((start, i) => text.slice(start, tags[i]?.from));
   return tags.length > 0 && between.join("").trim() === "";

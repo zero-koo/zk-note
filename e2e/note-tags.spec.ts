@@ -1,8 +1,9 @@
 /** 태그 of 노트 (ADR-0038, zk-note#29): text in the body, renamed in every 노트 at once. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { ask, body, makeNote, onAnotherDevice, openNewNote, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
@@ -12,7 +13,7 @@ const status = (page: Page, text: string) => page.getByRole("status").and(page.g
 const saved = (page: Page) => expect(status(page, "저장됨")).toBeVisible();
 const rename = (page: Page, from: string, to: string) => ask(page, "mutation", "tags:rename", { from, to });
 const titles = async (page: Page) =>
-  ((await ask(page, "query", "notes:list", {})) as { title: string }[]).map(({ title }) => title);
+  ((await ask(page, "query", "notes:list", {})) as { title: string }[]).map((note) => note.title);
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const painted = (page: Page) => body(page).locator(".tag");
@@ -56,7 +57,7 @@ test("다른 기기가 태그의 이름을 바꿔도 끊긴 동안 쓴 글이 �
   await expect(body(other)).toHaveText("#휴가 가자, 끊긴 동안 쓴 글");
   await write(page, ", 이어서");
   await expect(body(other)).toHaveText("#휴가 가자, 끊긴 동안 쓴 글, 이어서");
-  expect((await titles(page)).filter((title) => title.includes("충돌 사본"))).toEqual([]);
+  expect((await titles(page)).filter((name) => name.includes("충돌 사본"))).toEqual([]);
 });
 
 test("쓰는 도중에 태그의 이름이 바뀌어도 쓰던 글이 남는다", async ({ page }) => {
@@ -68,7 +69,7 @@ test("쓰는 도중에 태그의 이름이 바뀌어도 쓰던 글이 남는다"
 
   await expect(body(page)).toHaveText("#휴가 하나 둘 셋 넷 다섯 여섯");
   await saved(page);
-  expect((await titles(page)).filter((title) => title.includes("충돌 사본"))).toEqual([]);
+  expect((await titles(page)).filter((name) => name.includes("충돌 사본"))).toEqual([]);
 });
 
 test("태그를 적으면 칠해지고, 있는 태그로 이어 쓰고, 사이드바에서 하위 태그까지 모아 본다", async ({ page }) => {
@@ -145,7 +146,7 @@ test("끊긴 채로 태그를 붙이고 보고, 껐다 켜도 남고, 연결되�
   await network.restoreBackend();
   await expect.poll(() => drafts(page)).toEqual([]);
   const { notes } = (await ask(page, "query", "tags:list", {})) as { notes: { title: string; tags: string[] }[] };
-  expect(notes.map(({ title, tags }) => [title, ...tags])).toEqual(
+  expect(notes.map((note) => [note.title, ...note.tags])).toEqual(
     expect.arrayContaining([
       ["짐", "여행/짐"],
       ["제주 일정", "여행"],

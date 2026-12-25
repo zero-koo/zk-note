@@ -12,7 +12,8 @@ class Registration extends EventTarget {
 
   /** A version arrives, and waits where another is in charge. */
   receive(): void {
-    const worker = (this.installing = new Worker());
+    const worker = new Worker();
+    this.installing = worker;
     this.dispatchEvent(new Event("updatefound"));
     this.installing = null;
     this.waiting = worker;
@@ -49,7 +50,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const running = () => (container.controller = container.registration.active = new Worker());
+const running = () => {
+  const worker = new Worker();
+  container.registration.active = worker;
+  container.controller = worker;
+};
 
 describe("watchServiceWorker", () => {
   it("says nothing of the first worker, waiting or taking over", async () => {

@@ -4,15 +4,16 @@
  */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { newVapidKey } from "../convex/push.fixtures.test.ts";
 import { setVariables } from "./backend.ts";
 import { Desktop } from "./desktop.ts";
-import { test as base, expect } from "./fixtures.ts";
+import { test as base } from "./fixtures.ts";
 import { untilInstalled } from "./host.ts";
 import { expectNoFaults } from "./layout.ts";
 import { localStack } from "./local-stack.ts";
 import { ask } from "./notes.ts";
-import { deliver, noticesOf, PushService, pressNotice } from "./push.ts";
+import { deliver, isSubscribed, noticesOf, PushService, pressNotice } from "./push.ts";
 import { loginButton, logOut, signIn, unsentDialog } from "./sign-in.ts";
 
 const test = base.extend<{ push: PushService }>({
@@ -91,9 +92,9 @@ test.describe("한국과 날짜가 다른 시간대의 기기에서", () => {
 
     await turnOn(otherPage, time);
     await turnOn(page, time);
-    expect(await others.isSubscribed(otherPage)).toBe(true);
+    expect(await isSubscribed(otherPage)).toBe(true);
     await logOut(otherPage);
-    expect(await others.isSubscribed(otherPage)).toBe(false);
+    expect(await isSubscribed(otherPage)).toBe(false);
 
     await expect.poll(() => mine.count, { timeout: 130_000 }).toBe(1);
     const [text] = await mine.pushed();
@@ -148,7 +149,7 @@ test("끄고 켜고 바꾼 것이 다시 열어도 남고, 끊긴 채 로그아�
   page,
   user,
 }) => {
-  const subscriber = await push.serve(context);
+  await push.serve(context);
   await signIn(page, user);
   await turnOn(page, "07:30");
   await choice(page, "개수만").click();
@@ -159,10 +160,10 @@ test("끄고 켜고 바꾼 것이 다시 열어도 남고, 끊긴 채 로그아�
   await expect(choice(page, "개수만")).toHaveAttribute("aria-pressed", "true");
   await choice(page, "끔").click();
   await expect(choice(page, "끔")).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(() => subscriber.isSubscribed(page)).toBe(false);
+  await expect.poll(() => isSubscribed(page)).toBe(false);
 
   await turnOn(page);
-  network.cutBackend();
+  await network.cutBackend();
   await logOut(page, async () => {
     await page.getByRole("button", { name: "계정 메뉴" }).click();
     await page.getByRole("menuitem", { name: "로그아웃" }).click();
@@ -170,7 +171,7 @@ test("끄고 켜고 바꾼 것이 다시 열어도 남고, 끊긴 채 로그아�
       await page.getByRole("button", { name: /로그아웃/u }).click();
     }
   });
-  expect(await subscriber.isSubscribed(page)).toBe(false);
+  expect(await isSubscribed(page)).toBe(false);
   expect(await page.evaluate(() => localStorage.getItem("zk-note.due-reminder"))).toBeNull();
 });
 
@@ -180,7 +181,7 @@ test("서버가 로그인을 거절해 로그인 화면이 뜨면 구독을 지�
   page,
   user,
 }) => {
-  const subscriber = await push.serve(context);
+  await push.serve(context);
   await signIn(page, user);
   await turnOn(page, "07:30");
   await page.evaluate(() => {
@@ -192,9 +193,9 @@ test("서버가 로그인을 거절해 로그인 화면이 뜨면 구독을 지�
   });
   await page.reload();
   await expect(loginButton(page)).toBeVisible();
-  await expect.poll(() => subscriber.isSubscribed(page)).toBe(false);
+  await expect.poll(() => isSubscribed(page)).toBe(false);
   await signIn(page, user);
-  await expect.poll(() => subscriber.isSubscribed(page)).toBe(true);
+  await expect.poll(() => isSubscribed(page)).toBe(true);
   await page.goto("/settings");
   await isOn(page);
   await expect(section(page).getByLabel("시각")).toHaveValue("07:30");
@@ -214,6 +215,7 @@ test("막은 브라우저와 지원하지 않는 브라우저에서는 까닭을
 test.describe("휴대폰과 폴드에서", () => {
   test.use({ hasTouch: true, isMobile: true });
 
+  // biome-ignore lint/suspicious/useExpect: `expectNoFaults` does the expecting.
   test("설정이 넘치지 않고 누를 만하다", async ({ push, context, page, user }) => {
     await push.serve(context);
     await signIn(page, user);

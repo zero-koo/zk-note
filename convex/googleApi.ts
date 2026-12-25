@@ -54,13 +54,15 @@ export function googleClient(): GoogleClient | null {
   };
 }
 
+const TEST_SERVER = /^http:\/\/127\.0\.0\.1:\d{1,5}$/u;
+
 /**
  * What the browser tests put in Google's place. Only an address on the
  * backend's own machine counts, so on a cloud deployment tokens can go nowhere else.
  */
 function testServer(): string | null {
   const given = process.env.GOOGLE_CALENDAR_TEST_SERVER ?? "";
-  return /^http:\/\/127\.0\.0\.1:\d{1,5}$/u.test(given) ? given : null;
+  return TEST_SERVER.test(given) ? given : null;
 }
 
 /**
@@ -73,11 +75,13 @@ export const troubleValidator = v.union(v.literal("lost"), v.literal("refused"),
 export type Trouble = Infer<typeof troubleValidator>;
 
 export class GoogleError extends Error {
-  constructor(
-    readonly trouble: Trouble,
-    readonly status?: number,
-  ) {
+  readonly trouble: Trouble;
+  readonly status?: number;
+
+  constructor(trouble: Trouble, status?: number) {
     super(`Google Calendar: ${trouble}`);
+    this.trouble = trouble;
+    this.status = status;
   }
 }
 
@@ -212,9 +216,11 @@ async function read(client: GoogleClient, access: string, path: string, params: 
   }
   // 403 is also Google's word for too many calls.
   const { errors } = (body.error ?? {}) as { errors?: { reason?: string }[] };
-  const isTooMany = errors?.some(({ reason }) => /(limit|quota)Exceeded$/iu.test(reason ?? "")) ?? false;
+  const isTooMany = errors?.some(({ reason }) => TOO_MANY.test(reason ?? "")) ?? false;
   throw new GoogleError(isPassing(status) || isTooMany ? "unreachable" : "refused", status);
 }
+
+const TOO_MANY = /(?:limit|quota)Exceeded$/iu;
 
 const isPassing = (status: number): boolean => status === 408 || status === 429 || status >= 500;
 
@@ -226,6 +232,7 @@ async function call(url: string, init: RequestInit): Promise<{ status: number; b
     const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
     return { status: response.status, body: body ?? {} };
   } catch {
+    // biome-ignore lint/style/useErrorCause: `trouble` is all there is to tell, and a cause could quote what was sent.
     throw new GoogleError("unreachable");
   } finally {
     clearTimeout(timer);
@@ -256,6 +263,7 @@ export async function openToken(client: GoogleClient, sealed: string): Promise<s
     const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, await sealingKey(client), bytes.slice(IV_BYTES));
     return new TextDecoder().decode(opened);
   } catch {
+    // biome-ignore lint/style/useErrorCause: `trouble` is all there is to tell, and a cause could quote what was sent.
     throw new GoogleError("lost");
   }
 }

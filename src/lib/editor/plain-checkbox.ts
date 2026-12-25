@@ -18,7 +18,7 @@ import { isPlainCheckbox, joinLists } from "./blocks.ts";
 import type { MarkdownSerializerState } from "./markdown-types.ts";
 
 /** What makes one when typed at the start of a line, round where a 태스크's is square. */
-const TYPED = /^\s*\(([ x])?\)\s$/u;
+const TYPED = /^\s*\((?<tick>[ x])?\)\s$/u;
 
 export const PlainCheckbox = ListItem.extend({
   addAttributes() {

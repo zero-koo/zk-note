@@ -6,9 +6,10 @@
 
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts } from "./device-cache.ts";
 import { card, drawnWidth, filesToUpload, pasteFile, shown, untilUploaded } from "./files.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import type { Network } from "./network.ts";
 import { ask, body, makeNote, noteId, onAnotherDevice, openNewNote, write } from "./notes.ts";
 import { chooseLogout, loginButton, logOut, signIn, unsentDialog } from "./sign-in.ts";
@@ -89,12 +90,12 @@ test("올라가는 동안 이미지가 깜박이지 않고 커서가 그대로�
   await page.keyboard.press("ArrowLeft");
   await page.evaluate(() => {
     const seen: string[] = [];
-    const shown = document.querySelector(".note-body img");
+    const first = document.querySelector(".note-body img");
     const look = () => {
       const img = document.querySelector<HTMLImageElement>(".note-body img");
       const caret = getSelection()?.getRangeAt(0);
       const now = JSON.stringify({
-        isSameImage: img === shown,
+        isSameImage: img === first,
         width: img?.naturalWidth,
         text: document.querySelector(".note-body")?.textContent,
         height: document.querySelector(".note-body")?.getBoundingClientRect().height,

@@ -25,9 +25,8 @@ export interface DetailCodec {
 export function detailCodec(editor: Editor): DetailCodec {
   return {
     write(blocks) {
-      const kept: ProseMirrorNode[] = [];
-      blocks.forEach((block) => kept.push(block));
-      while (kept.length > 0 && isEmptyLine(kept[kept.length - 1])) {
+      const kept = [...blocks.content];
+      for (let last = kept.at(-1); last && isEmptyLine(last); last = kept.at(-1)) {
         kept.pop();
       }
       if (kept.length === 0) {

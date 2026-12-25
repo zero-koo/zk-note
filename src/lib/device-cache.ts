@@ -15,6 +15,7 @@
 
 import { convexToJson, jsonToConvex, type Value } from "convex/values";
 import type { CacheRow, CacheStorage } from "./device-cache-storage.ts";
+import { known } from "./known.ts";
 
 export const DEVICE_CACHE_MAX_BYTES = 50 * 1024 * 1024;
 
@@ -64,7 +65,10 @@ export function createDeviceCache(
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   // Two results in one millisecond, or a clock set back, still keep their order.
-  const nextUse = () => (lastUse = Math.max(now(), lastUse + 1));
+  const nextUse = () => {
+    lastUse = Math.max(now(), lastUse + 1);
+    return lastUse;
+  };
 
   const schedule = () => {
     timer ??= setTimeout(flush, WRITE_DELAY_MS);
@@ -81,11 +85,11 @@ export function createDeviceCache(
     timer = undefined;
     const written: CacheRow[] = [];
     for (const key of changed) {
-      const entry = entries.get(key)!;
-      let { json } = entry;
-      if (json === null) {
+      const entry = known(entries.get(key), "a changed entry");
+      let json: string;
+      if (entry.json === null) {
         try {
-          json = JSON.stringify(convexToJson(entry.value!));
+          json = JSON.stringify(convexToJson(entry.value));
         } catch {
           // Such as an optimistic update's `undefined` in a list.
           drop(key);
@@ -94,6 +98,8 @@ export function createDeviceCache(
         const bytes = new TextEncoder().encode(json).length;
         total += bytes - entry.bytes;
         Object.assign(entry, { json, bytes });
+      } else {
+        ({ json } = entry);
       }
       written.push({ owner, key, json, bytes: entry.bytes, usedAt: entry.usedAt, receivedAt: entry.receivedAt });
     }
@@ -134,20 +140,25 @@ export function createDeviceCache(
     }
   }, logFailure);
 
-  const valueOf = (entry: Entry): Value =>
-    entry.json === null ? entry.value : (entry.value ??= jsonToConvex(JSON.parse(entry.json)));
+  const readValue = (entry: Entry): Value => {
+    if (entry.json === null) {
+      return entry.value;
+    }
+    entry.value ??= jsonToConvex(JSON.parse(entry.json));
+    return entry.value;
+  };
 
   return {
     ready,
     get(key) {
       const entry = entries.get(key);
-      return entry && valueOf(entry);
+      return entry && readValue(entry);
     },
     all(...starts) {
       return [...entries]
         .filter(([key]) => starts.some((start) => key.startsWith(start)))
         .sort(([, a], [, b]) => b.receivedAt - a.receivedAt)
-        .map(([key, entry]) => ({ key, value: valueOf(entry), isExpected: entry.receivedAt === 0 }));
+        .map(([key, entry]) => ({ key, value: readValue(entry), isExpected: entry.receivedAt === 0 }));
     },
     put(key, value) {
       if (isClosed) {

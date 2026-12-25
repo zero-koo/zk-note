@@ -9,7 +9,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "~/lib/platform/index.tsx";
+import { OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "~/lib/platform/types.ts";
 import { SignInScreen } from "../SignInScreen.tsx";
 
 const signIn = vi.fn();

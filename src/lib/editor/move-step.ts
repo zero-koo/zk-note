@@ -11,13 +11,16 @@ import { type Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import { type Mappable, type MapResult, Step, StepMap, StepResult } from "@tiptap/pm/transform";
 
 export class MoveStep extends Step {
+  readonly from: number;
+  readonly end: number;
+  readonly to: number;
+
   /** @param to  Outside `from`..`end`, all three counted before the move. */
-  constructor(
-    readonly from: number,
-    readonly end: number,
-    readonly to: number,
-  ) {
+  constructor(from: number, end: number, to: number) {
     super();
+    this.from = from;
+    this.end = end;
+    this.to = to;
   }
 
   private get size(): number {
@@ -76,10 +79,13 @@ export class MoveStep extends Step {
  * and the place of a file being uploaded.
  */
 class MoveMap extends StepMap {
-  constructor(private readonly step: MoveStep) {
+  private readonly step: MoveStep;
+
+  constructor(step: MoveStep) {
     const { from, end, to } = step;
     const size = end - from;
     super(to <= from ? [to, 0, size, from, size, 0] : [from, size, 0, to, 0, size]);
+    this.step = step;
   }
 
   map(pos: number, assoc = 1): number {

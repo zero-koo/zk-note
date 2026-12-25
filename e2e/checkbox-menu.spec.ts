@@ -1,8 +1,10 @@
 /** The menu of a checkbox under a finger, and where the cursor is once a menu closes (zk-note#109). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { body, openNewNote, withTask } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { signIn } from "./sign-in.ts";
 import { tabs } from "./tabs.ts";
 
@@ -43,7 +45,7 @@ test.describe("손가락으로", () => {
     await expect(menu(page)).toBeVisible();
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     // Nothing is to come of it.
-    await page.waitForTimeout(500);
+    await letPass(page, 500);
   }
 
   test.beforeEach(async ({ page, user }) => {

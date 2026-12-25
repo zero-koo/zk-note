@@ -1,7 +1,8 @@
 /** Telling 프로젝트 apart by name where there is little room for it (zk-note#122). */
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { ask } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
@@ -34,11 +35,11 @@ const seen = (name: Locator) =>
 
 const makeProject = (page: Page, name: string) => ask(page, "mutation", "projects:create", { name }) as Promise<string>;
 
-for (const [name, width] of [
+for (const [screen, width] of [
   ["넓은 화면", 1280],
   ["휴대폰", 390],
 ] as const) {
-  test(`${name}에서 앞이 같은 긴 이름의 두 프로젝트를 태스크 줄과 고르는 창에서 구별한다`, async ({ page, user }) => {
+  test(`${screen}에서 앞이 같은 긴 이름의 두 프로젝트를 태스크 줄과 고르는 창에서 구별한다`, async ({ page, user }) => {
     await signIn(page, user);
     await page.setViewportSize({ width, height: 844 });
     for (const name of NAMES) {

@@ -8,7 +8,7 @@ export default defineConfig({
   globalSetup: "./e2e/local-stack.ts",
   fullyParallel: true,
   workers: 2,
-  forbidOnly: !!process.env.CI,
+  forbidOnly: Boolean(process.env.CI),
   timeout: 60_000,
   // Coming back from a cut takes the app several waits of its own.
   expect: { timeout: 15_000 },

@@ -12,7 +12,7 @@ const css = readFileSync("src/styles/globals.css", "utf8");
 
 /** A token's light and dark value. */
 function token(name: string): string[] {
-  const found = new RegExp(`--color-${name}: light-dark\\((#\\w{6}), (#\\w{6})\\)`).exec(css);
+  const found = new RegExp(`--color-${name}: light-dark\\((#\\w{6}), (#\\w{6})\\)`, "u").exec(css);
   if (found === null) {
     throw new Error(`No token ${name}`);
   }

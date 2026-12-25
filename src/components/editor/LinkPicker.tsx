@@ -14,7 +14,7 @@ import { useQuery, useSearchQuery, useUncachedQuery } from "~/lib/query-cache.ts
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { LINK_PICKER_LIMIT } from "../../../convex/limits.ts";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { Icon } from "../layout/icons.tsx";
 import { Spinner } from "../layout/loading.tsx";
@@ -123,26 +123,26 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
 
   useEffect(() => {
     bridge.handleKeys((event) => {
-      const { isLooking, choices, active, choose, moveTo } = latest.current;
-      const count = choices.length;
+      const now = latest.current;
+      const count = now.choices.length;
       const isChoosing = event.key === "Enter" || event.key === "Tab";
       // Pressed before the list has come, it would break the line off in the middle of the name.
-      if (isLooking) {
+      if (now.isLooking) {
         return isChoosing;
       }
       if (count === 0) {
         return false;
       }
       if (event.key === "ArrowDown") {
-        moveTo((active + 1) % count);
+        now.moveTo((now.active + 1) % count);
         return true;
       }
       if (event.key === "ArrowUp") {
-        moveTo((active - 1 + count) % count);
+        now.moveTo((now.active - 1 + count) % count);
         return true;
       }
       if (isChoosing) {
-        choose(choices[active]);
+        now.choose(now.choices[now.active]);
       }
       return isChoosing;
     });
@@ -168,6 +168,15 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
     onClick: () => choose(choice),
   });
 
+  let instead: ReactElement | null = null;
+  if (isLooking) {
+    instead = <Spinner className="h-[36px]" />;
+  } else if (results === undefined) {
+    instead = <p className="px-3 py-2 text-muted">연결되면 찾습니다</p>;
+  } else if (results.length === 0) {
+    instead = <p className="px-3 py-2 text-muted">일치하는 노트가 없습니다</p>;
+  }
+
   return (
     <Popover open={true}>
       <PopoverContent
@@ -178,13 +187,7 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
         className="w-auto max-w-96 min-w-64 rounded-md border-border text-sm"
       >
         <div role="listbox" aria-label="링크할 노트" className="overflow-y-auto">
-          {isLooking ? (
-            <Spinner className="h-[36px]" />
-          ) : results === undefined ? (
-            <p className="px-3 py-2 text-muted">연결되면 찾습니다</p>
-          ) : (
-            results.length === 0 && <p className="px-3 py-2 text-muted">일치하는 노트가 없습니다</p>
-          )}
+          {instead}
           {choices.map((choice, i) =>
             choice.kind === "note" ? (
               <button key={keyOf(choice.note._id)} {...option(choice, i)} className={optionLook(i === active)}>

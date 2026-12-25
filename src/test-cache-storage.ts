@@ -31,7 +31,7 @@ export function memoryFileStorage(): FileStorage & { files: (FileEntry & { blob:
       storage.files = storage.files.filter((file) => file.owner === owner);
     },
     async read(owner: string, id: string, usedAt: number) {
-      const file = storage.files.find((file) => file.owner === owner && file.id === id);
+      const file = storage.files.find((each) => each.owner === owner && each.id === id);
       if (file) {
         file.usedAt = usedAt;
       }

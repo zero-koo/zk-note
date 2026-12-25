@@ -23,11 +23,11 @@ import { openEditor } from "./editor.ts";
 function pendingUpload() {
   let settle!: { resolve: (id: string) => void; reject: (error: Error) => void };
   const end = vi.fn();
-  const upload = vi.fn((file: File): AttachingFile => {
+  const upload = vi.fn((picked: File): AttachingFile => {
     const id = new Promise<string>((resolve, reject) => {
       settle = { resolve, reject };
     });
-    return { file, id, end };
+    return { file: picked, id, end };
   });
   return { upload, settle: () => settle, end };
 }
@@ -37,7 +37,7 @@ function editorWith(content: string, upload: (file: File) => AttachingFile) {
   const left: LeftFile[] = [];
   const editor = openEditor({
     element: document.createElement("div"),
-    extensions: noteExtensions({ attachments: { upload, onUploadError, onLeft: (file) => left.push(file) } }),
+    extensions: noteExtensions({ attachments: { upload, onUploadError, onLeft: (one) => left.push(one) } }),
     content,
   });
   return { editor, onUploadError, left };

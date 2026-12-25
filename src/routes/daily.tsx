@@ -38,7 +38,7 @@ export function DailyPage(): ReactElement {
     if (!mustMake) {
       return;
     }
-    openDaily(today).then(setMade);
+    void openDaily(today).then(setMade);
   }, [mustMake, openDaily, today]);
 
   // On the way to another screen the address is that one's already, and this one still shows.

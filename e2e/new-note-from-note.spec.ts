@@ -1,8 +1,9 @@
 /** A new 노트 made from the one being written, with a link to it left there (zk-note#41). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { ask, body, noteId, onAnotherDevice, openNewNote } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
@@ -85,7 +86,7 @@ test("슬래시 메뉴의 새 노트는 링크를 남기고 그 노트로 가고
   await page.goBack();
 
   await expect(title(page)).toHaveValue("쓰던 노트");
-  await expect(page).toHaveURL(new RegExp(`${from}$`));
+  await expect(page).toHaveURL(new RegExp(`${from}$`, "u"));
   await expect(links(page)).toHaveText("장소 후보");
   await expect(links(page)).toBeInViewport();
   await expect.poll(async () => Math.abs((await scroller.evaluate((el) => el.scrollTop)) - before)).toBeLessThan(60);

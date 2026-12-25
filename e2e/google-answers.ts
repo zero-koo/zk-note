@@ -109,9 +109,9 @@ export class GoogleAnswers {
       return error(403, "quotaExceeded");
     }
     if (pathname === "/calendar/v3/users/me/calendarList") {
-      return { status: 200, body: { items: this.calendars.map(({ events: _, isClosed: __, ...calendar }) => calendar) } };
+      return { status: 200, body: { items: this.calendars.map(({ events: _, isClosed: __, ...told }) => told) } };
     }
-    const id = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(pathname)?.[1];
+    const id = /^\/calendar\/v3\/calendars\/(?<id>[^/]+)\/events$/u.exec(pathname)?.[1];
     const calendar = this.calendars.find((one) => one.id === decodeURIComponent(id ?? ""));
     if (calendar === undefined || calendar.isClosed) {
       return error(404, "notFound");

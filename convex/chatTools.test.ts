@@ -152,7 +152,7 @@ describe("the 봇's answer", () => {
     const chatId = await say("배포해 줘");
     const read = await tool("read_chat", { chat: chatId });
     expect(read).toMatchObject({ title: "배포해 줘", messages: [{ from: "owner", text: "배포해 줘", done: false }] });
-    const upTo = read.unanswered[0];
+    const [upTo] = read.unanswered;
 
     await tool("reply_chat", { chat: chatId, upTo, text: "빌드하는 중", done: false });
     await tool("reply_chat", { chat: chatId, upTo, text: "올리는 중", done: false });
@@ -425,7 +425,7 @@ describe("which tokens reach 대화", () => {
     }
     const chatId = await say("비밀");
 
-    const names = (await rpc("tools/list")).tools.map((tool: { name: string }) => tool.name);
+    const names = (await rpc("tools/list")).tools.map(({ name }: { name: string }) => name);
     expect(names).toContain("find_tasks");
     expect(names).not.toContain("read_chat");
     expect(names).not.toContain("reply_chat");
@@ -437,7 +437,7 @@ describe("which tokens reach 대화", () => {
   it("not once the 소유자 may no longer chat", async () => {
     const { rpc, tool, say } = await chatting();
     const chatId = await say("안녕");
-    expect((await rpc("tools/list")).tools.map((tool: { name: string }) => tool.name)).toContain("read_chat");
+    expect((await rpc("tools/list")).tools.map(({ name }: { name: string }) => name)).toContain("read_chat");
     vi.stubEnv("CHAT_ALLOWED_USER_IDS", "");
 
     await expect(tool("read_chat", { chat: chatId })).rejects.toThrow(/may not chat/u);

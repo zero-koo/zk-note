@@ -110,13 +110,17 @@ export const setTone = (editor: Editor, tone: Tone, name: string | null): void =
 
 export const setLink = (editor: Editor, href: string | null): void => mark(editor, "link", href === null ? null : { href });
 
+const SPACE = /\s/u;
+// No `i`: along with `u` it takes "ſ" and the Kelvin sign for letters of a scheme.
+const SCHEME = /^(?<scheme>[a-zA-Z][a-zA-Z\d+.-]*):(?!\d)/u;
+
 /** What is typed as an address, as one to link to, or null when it is none. A bare `example.com` is on the web. */
 export function linkAddress(typed: string): string | null {
   const text = typed.trim();
-  if (text === "" || /\s/u.test(text)) {
+  if (text === "" || SPACE.test(text)) {
     return null;
   }
-  const scheme = /^([a-z][a-z\d+.-]*):(?!\d)/i.exec(text)?.[1].toLowerCase();
+  const scheme = SCHEME.exec(text)?.[1].toLowerCase();
   if (scheme === undefined) {
     return `https://${text}`;
   }

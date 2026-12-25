@@ -79,6 +79,10 @@ if (import.meta.main) {
   const result = plan();
   console.log(result);
   if ("sha" in result) {
-    appendFileSync(process.env.GITHUB_OUTPUT!, `sha=${result.sha}\nversion=${result.version}\n`);
+    const { GITHUB_OUTPUT: output } = process.env;
+    if (output === undefined) {
+      throw new Error("GITHUB_OUTPUT 이 없다. GitHub Actions 에서 돈다.");
+    }
+    appendFileSync(output, `sha=${result.sha}\nversion=${result.version}\n`);
   }
 }

@@ -20,9 +20,10 @@ import { Steps } from "./Steps.tsx";
 
 export function AppearanceSettings(): ReactElement {
   const { theme, textSize, lineHeight } = useAppearance();
+  const titleId = useId();
   return (
-    <section aria-labelledby="appearance-title" className="mb-[48px]">
-      <h2 id="appearance-title" className="text-[18px] font-semibold">
+    <section aria-labelledby={titleId} className="mb-[48px]">
+      <h2 id={titleId} className="text-[18px] font-semibold">
         화면
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">이 기기에만 적용됩니다. 로그아웃해도 남습니다.</p>
@@ -75,9 +76,7 @@ function FontPicker({ use, title }: { use: FontUse; title: string }): ReactEleme
         aria-expanded={isOpen}
         aria-controls={listId}
         onClick={() => setIsOpen(!isOpen)}
-        className={
-          "flex h-[48px] w-full items-center gap-[8px] px-[12px] text-[14px] outline-hidden hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-        }
+        className="flex h-[48px] w-full items-center gap-[8px] px-[12px] text-[14px] outline-hidden hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
         <span className="shrink-0">{title}</span>
         <span className="ml-auto min-w-0 truncate text-muted">{FONTS[chosen].label}</span>

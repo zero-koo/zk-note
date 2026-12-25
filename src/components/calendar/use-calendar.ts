@@ -3,9 +3,12 @@
  * the URL (`/calendar?d=YYYY-MM-DD`) so both read one value, and the shown
  * month's data. Both ask for the same range, so Convex serves them one subscription.
  */
+
 import { type HistoryState, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
+import { known } from "~/lib/known.ts";
 import { localDate } from "~/lib/local-date.ts";
+import { noop } from "~/lib/noop.ts";
 import { useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
@@ -24,7 +27,10 @@ export function useSelectedDay(): [string, (date: string) => void] {
 
 export function useMonthData(selected: string) {
   const grid = monthGrid(selected);
-  const { value: data, isFromDevice } = useQueryResult(api.calendar.range, { from: grid[0], to: grid[grid.length - 1] });
+  const { value: data, isFromDevice } = useQueryResult(api.calendar.range, {
+    from: grid[0],
+    to: known(grid.at(-1), "the last day of the grid"),
+  });
   return { grid, days: data && daysOf(data.dailyNotes, data.tasks), isFromDevice };
 }
 
@@ -43,13 +49,10 @@ export function useOpenDay(): (date: string, noteId: Id<"notes"> | null | undefi
     }
     const state = noteId === null ? { isNewNote: true as const } : undefined;
     const { href } = history.location;
-    void open(date).then(
-      (made) => {
-        if (history.location.href === href) {
-          void show(made, state);
-        }
-      },
-      () => {},
-    );
+    void open(date).then((made) => {
+      if (history.location.href === href) {
+        void show(made, state);
+      }
+    }, noop);
   };
 }

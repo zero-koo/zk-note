@@ -15,6 +15,7 @@ const PAGE = "/";
 /** In the cache of a version that has opened with the network there, when it first did. */
 const USED_SINCE = "/__used-since";
 const NETWORK_MS = 3000;
+const FILE_PATH = /\.[^/]+$/u;
 /** These must match those of the same names in src/lib/platform/web-notices.ts. */
 const ARE_YOU_THERE = "are-you-there";
 const OPEN_DUE = "open-due";
@@ -43,7 +44,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (request.mode === "navigate") {
-    const isFile = /\.[^/]+$/.test(pathname);
+    const isFile = FILE_PATH.test(pathname);
     if (!(isFile || pathname.startsWith("/auth/"))) {
       event.respondWith(openPage(request));
     }
@@ -96,7 +97,7 @@ async function keepShell(): Promise<void> {
   }
   try {
     const page = await download(PAGE);
-    const named = (await page.clone().text()).match(/\/assets\/[^"'\s)]+/g) ?? [];
+    const named = (await page.clone().text()).match(/\/assets\/[^"'\s)]+/gu) ?? [];
     if (!named.every((asset) => __SHELL__.assets.includes(asset))) {
       throw new Error("The page is of another version.");
     }
@@ -177,7 +178,9 @@ async function openDue(): Promise<void> {
     return void (await self.clients.openWindow(DUE_PAGE));
   }
   page.postMessage(OPEN_DUE);
-  await page.focus().catch(() => {});
+  await page.focus().catch(() => {
+    // The browser may keep it where it is. It has been told to open the page by then.
+  });
 }
 
 function isThere(page: WindowClient): Promise<boolean> {

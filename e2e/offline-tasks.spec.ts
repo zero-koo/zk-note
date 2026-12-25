@@ -6,8 +6,9 @@
  */
 
 import type { Browser, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import type { Network } from "./network.ts";
 import { ask, body, openNewNote, untilWritable, withTask } from "./notes.ts";
 import { signIn, type User } from "./sign-in.ts";

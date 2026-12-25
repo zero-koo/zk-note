@@ -17,7 +17,7 @@ import type { BlockKind } from "~/lib/editor/kinds.ts";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
 import { docTaskIds, parseDetail } from "../../../convex/noteDoc.ts";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { useNewIds, whenNamed } from "../drafts/new-ids.ts";
 import { BUTTON } from "../layout/ui.ts";
 import {
@@ -102,8 +102,8 @@ export function useConvert(
     if (!editor) {
       return;
     }
-    const idsIn = (rows: readonly Row[]) =>
-      tasksLost(rows, into).map(({ node }) => outbox.idOf(node.attrs.taskId as Id<"tasks">));
+    const idsIn = (those: readonly Row[]) =>
+      tasksLost(those, into).map(({ node }) => outbox.idOf(node.attrs.taskId as Id<"tasks">));
     const ids = idsIn(rows);
     if (ids.length === 0) {
       convertBlocks(editor, rows, into, []);
@@ -113,8 +113,8 @@ export function useConvert(
     const followed = follow(editor, rows);
     // The editor may have closed or locked since, or the blocks may be others.
     const now = () => {
-      const rows = editor.isEditable ? followed.rows() : null;
-      return rows && idsIn(rows).join() === ids.map(outbox.idOf).join() ? rows : null;
+      const current = editor.isEditable ? followed.rows() : null;
+      return current && idsIn(current).join() === ids.map(outbox.idOf).join() ? current : null;
     };
     try {
       const found = await inTime(Promise.all(taskIds.map(look))).catch(() => null);
@@ -125,7 +125,7 @@ export function useConvert(
       if (!shown) {
         return;
       }
-      const outcome = together(found.map((one) => outcomeOf(one, shown, idsIn(shown))));
+      const outcome = together(found.map((one) => outcomeOf(one, editor.state.doc, shown, idsIn(shown))));
       if (!losesNothing(outcome)) {
         const isSure = await new Promise<boolean>((answer) =>
           setState({ kind: "asking", into, count: taskIds.length, outcome, answer }),
@@ -154,16 +154,17 @@ export function useConvert(
   /** @param ids  Of the 태스크 among the blocks, one for each checkbox. */
   const outcomeOf = (
     { view, events, notes, isUnsavedElsewhere, parent }: Found,
+    doc: ProseMirrorNode,
     rows: readonly Row[],
     ids: readonly Id<"tasks">[],
   ): Outcome => {
     const taskId = view.task._id;
     // Where this editor shows it: under which 태스크, or null for the 노트 itself.
-    const shown = holdersOf(editor!.state.doc, (node) => isTaskOf(node, taskId), "detailOf" in shows ? shows.detailOf : null);
+    const shown = holdersOf(doc, (node) => isTaskOf(node, taskId), "detailOf" in shows ? shows.detailOf : null);
     const isInParent =
       parent !== undefined && !shown.includes(parent._id) && docTaskIds(parseDetail(parent.detail ?? "")).includes(taskId);
     return {
-      hasDetail: rows.some(({ node }) => isTaskOf(node, taskId) && hasDetail(node)),
+      hasDetail: rows.some(({ node }) => isTaskOf(node, taskId) && holdsDetail(node)),
       goes: goesOf(view, events.filter(({ kind }) => kind === "comment").length),
       children: view.children.length,
       isElsewhere:
@@ -242,7 +243,7 @@ function goesOf({ task, blockers }: Found["view"], comments: number): Outcome["g
 /** What becomes of all of them. */
 function together(outcomes: readonly Outcome[]): Outcome {
   const goes = new Map<string, number | null>();
-  for (const [name, count] of outcomes.flatMap(({ goes }) => [...goes])) {
+  for (const [name, count] of outcomes.flatMap((outcome) => [...outcome.goes])) {
     goes.set(name, count === null ? null : count + (goes.get(name) ?? 0));
   }
   return {
@@ -253,7 +254,7 @@ function together(outcomes: readonly Outcome[]): Outcome {
   };
 }
 
-const hasDetail = (item: ProseMirrorNode) =>
+const holdsDetail = (item: ProseMirrorNode) =>
   item.children.slice(1).some((block) => !block.isTextblock || block.content.size > 0);
 
 /** Of each checkbox in `node` that `is` one of the 태스크, the 태스크 whose 상세 it is in, or `holder` for one in none. */

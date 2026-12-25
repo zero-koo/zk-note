@@ -53,7 +53,9 @@ describe("rename_note", () => {
     const daily = await asMe.mutation(api.dailyNotes.open, { date: "2026-12-25" });
 
     await expect(tool("rename_note", { note: daily, title: "크리스마스" })).rejects.toThrow(/daily note keeps/u);
-    await expect(tool("rename_note", { note, title: "여행" })).rejects.toThrow(new RegExp(`Note ${taken} has this title`));
+    await expect(tool("rename_note", { note, title: "여행" })).rejects.toThrow(
+      new RegExp(`Note ${taken} has this title`, "u"),
+    );
     await expect(tool("rename_note", { note, title: "2026-12-26" })).rejects.toThrow(/date alone/u);
     await expect(tool("rename_note", { note, title: "  " })).rejects.toThrow(/title is empty/u);
     await expect(tool("rename_note", { note, title: "한\n줄" })).rejects.toThrow(/one line/u);
@@ -187,7 +189,7 @@ describe("tag_notes", () => {
 
   it("takes one long 노트 at a time, not several", async () => {
     const { tool, noteOf } = await agent();
-    const long = [];
+    const long: Id<"notes">[] = [];
     for (let i = 0; i < 3; i++) {
       long.push(await noteOf([p("x".repeat(900_000))], `긴 ${i}`));
     }
@@ -199,7 +201,7 @@ describe("tag_notes", () => {
 
   it("changes as much as it takes within what one transaction may read, time after time", async () => {
     const { tool, noteOf } = await agent({ scopes: ["notes"], transactionLimits: true });
-    const long = [];
+    const long: Id<"notes">[] = [];
     for (let i = 0; i < 9; i++) {
       long.push(await noteOf([p("가".repeat(36_000))], `긴 ${i}`));
     }
@@ -207,11 +209,11 @@ describe("tag_notes", () => {
       expect((await tool("tag_notes", { notes: long, add: [add] })).notes).toHaveLength(9);
     }
 
-    const targets = [];
+    const targets: Id<"notes">[] = [];
     for (let i = 0; i < 150; i++) {
       targets.push(await noteOf([p()], `대상 ${i}`));
     }
-    const linking = [];
+    const linking: Id<"notes">[] = [];
     for (let i = 0; i < 14; i++) {
       linking.push(await noteOf([p(...targets.map((id) => link(id, "대상")))], `링크 ${i}`));
     }
@@ -399,7 +401,7 @@ describe("find_notes by more than words", () => {
     }
     await tool("tag_notes", { notes: all, add: ["여행"] });
     const pages = async (args: Record<string, unknown>) => {
-      const found = [];
+      const found: { note: Id<"notes"> }[] = [];
       for (const skip of [0, 10, 20, 30]) {
         found.push(...(await tool("find_notes", { ...args, skip, limit: 10 })).notes);
       }

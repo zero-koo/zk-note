@@ -7,7 +7,7 @@ import type { NoticePermission, Notices } from "~/lib/platform/types.ts";
 import { useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import { DEFAULT_TIME, nextAt } from "../../../convex/dueReminder.ts";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { FOCUS_RING } from "../layout/ui.ts";
 import { type Choice, type Refusal, useReminderSwitch } from "../reminders/use-reminder-switch.ts";
 import { Steps } from "./Steps.tsx";
@@ -42,23 +42,20 @@ const WHEN = new Intl.DateTimeFormat("ko-KR", {
 
 export function ReminderSettings(): ReactElement {
   const { notices } = usePlatform();
+  const titleId = useId();
   return (
-    <section aria-labelledby="reminder-title" className="mb-[48px]">
-      <h2 id="reminder-title" className="text-[18px] font-semibold">
+    <section aria-labelledby={titleId} className="mb-[48px]">
+      <h2 id={titleId} className="text-[18px] font-semibold">
         마감 알림
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">
         정한 시각에 오늘 마감과 지난 기한의 태스크를 하루 한 번 알립니다. 이 기기에만 적용됩니다.
       </p>
-      {notices ? (
-        notices.by === "server" ? (
-          <Pushed notices={notices} />
-        ) : (
-          <Settings notices={notices}>
-            ZK-Note 가 켜져 있어야 옵니다. 창은 닫아도 되지만 앱을 종료하면 오지 않습니다.
-          </Settings>
-        )
-      ) : (
+      {notices?.by === "server" && <Pushed notices={notices} />}
+      {notices?.by === "app" && (
+        <Settings notices={notices}>ZK-Note 가 켜져 있어야 옵니다. 창은 닫아도 되지만 앱을 종료하면 오지 않습니다.</Settings>
+      )}
+      {!notices && (
         <Why>이 데스크톱 앱은 알림을 지원하지 않습니다. 브라우저에서 ZK-Note 를 열어 켜면 이 컴퓨터에 옵니다.</Why>
       )}
     </section>
@@ -115,7 +112,8 @@ function Settings({
   const why = (refusal: Refusal) => (refusal === "denied" ? DENIED[notices.by] : WHY_NOT[refusal]);
   const isOff = reminder === null;
   // Said without a press: it cannot be turned on, or is on and tells nothing.
-  const cannot = permission === "unsupported" || permission === "notInstalled" ? permission : hasNoKey ? "noKey" : null;
+  const withoutKey = hasNoKey ? "noKey" : null;
+  const cannot = permission === "unsupported" || permission === "notInstalled" ? permission : withoutKey;
   const isAmiss = permission === "denied" || (!isOff && permission === "notAsked");
   const standing = cannot ?? (isAmiss ? permission : null);
 
@@ -123,7 +121,7 @@ function Settings({
   const isUseless = isBusy || permission === undefined || (cannot !== null && isOff);
   const lock: EditLockProps = { ...serverLock, ...(isUseless && { disabled: true }) };
 
-  const change = async (work: () => Promise<Refusal | null | void>) => {
+  const change = async (work: () => Promise<Refusal | null>) => {
     setProblem(null);
     setIsBusy(true);
     try {
@@ -149,7 +147,7 @@ function Settings({
           title="알림"
           options={ON_OFF}
           chosen={isOff ? "off" : "on"}
-          onChoose={(chosen) => void (chosen === "on" ? choose({}) : change(turnOff))}
+          onChoose={(chosen) => void (chosen === "on" ? choose({}) : change(() => turnOff().then(() => null)))}
           lock={lock}
         />
         {reminder && cannot === null && (

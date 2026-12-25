@@ -30,7 +30,9 @@ export const untilInstalled = (page: Page) =>
   page.evaluate(async () => {
     await navigator.serviceWorker.ready;
     if (navigator.serviceWorker.controller === null) {
-      await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+      await new Promise((controlled) =>
+        navigator.serviceWorker.addEventListener("controllerchange", controlled, { once: true }),
+      );
     }
   });
 
@@ -87,8 +89,8 @@ export class Host {
   async deploy(version: string, { changesConvex = false } = {}): Promise<void> {
     const assets = join(this.#dir, "assets");
     const scripts = readdirSync(assets).filter((file) => file.endsWith(".js"));
-    const renamed = new Map(scripts.map((file) => [file, file.replace(/(~\w+)?\.js$/u, `~${version}.js`)]));
-    const names = new RegExp(scripts.map((file) => file.replace(/[.$]/gu, "\\$&")).join("|"), "g");
+    const renamed = new Map(scripts.map((file) => [file, file.replace(/(?:~\w+)?\.js$/u, `~${version}.js`)]));
+    const names = new RegExp(scripts.map((file) => file.replace(/[.$]/gu, "\\$&")).join("|"), "gu");
     const rename = (text: string) => {
       const next = text.replace(names, (file) => renamed.get(file)!);
       return changesConvex ? next.replace(CONVEX_VERSION, `"${version.padEnd(16, "0")}"`) : next;
@@ -112,7 +114,7 @@ export class Host {
   /** A file of the deployment does not arrive. */
   lose(file: RegExp): void {
     const assets = join(this.#dir, "assets");
-    for (const name of readdirSync(assets).filter((name) => file.test(name))) {
+    for (const name of readdirSync(assets).filter((asset) => file.test(asset))) {
       rmSync(join(assets, name));
     }
   }

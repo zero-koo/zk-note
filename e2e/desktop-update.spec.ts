@@ -1,9 +1,10 @@
 /** The desktop app moves to a new version (ADR-0006) and loses nothing: the login, the edits, the 첨부 on their way up. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { Desktop } from "./desktop.ts";
 import { card, drawnWidth, pasteFile } from "./files.ts";
-import { test as base, expect } from "./fixtures.ts";
+import { test as base } from "./fixtures.ts";
 import { ask, body, makeNote, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
 import { accountRow, signIn } from "./sign-in.ts";
 

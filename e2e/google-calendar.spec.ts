@@ -1,9 +1,9 @@
 /** The 구글 일정 beside the 태스크 (ADR-0049), with a Google of our own. */
 
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { Desktop, LOOPBACK_PORT } from "./desktop.ts";
 import { kept, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { connectGoogle, FakeGoogle, section } from "./google.ts";
 import { GOOGLE_CLIENT } from "./google-answers.ts";
 import { expectNoFaults } from "./layout.ts";
@@ -15,7 +15,7 @@ test.describe.configure({ mode: "default" });
 test.use({ timezoneId: "Asia/Seoul" });
 
 const MONTH = "/calendar?d=2031-05-14";
-const cell = (page: Page, day: string) => page.getByRole("button", { name: new RegExp(`^${day} `) });
+const cell = (page: Page, day: string) => page.getByRole("button", { name: new RegExp(`^${day} `, "u") });
 const details = (page: Page) => page.getByRole("list", { name: "구글 일정" });
 
 const CALENDARS = () => [

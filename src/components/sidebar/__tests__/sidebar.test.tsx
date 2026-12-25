@@ -21,7 +21,8 @@ import { NOTE_LIST_LIMIT } from "../../../../convex/limits.ts";
 import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing.tsx";
 // The first export loads this, with the whole editor. Loaded here it is not on the clock of the test that exports.
 import "~/lib/editor/export-note.ts";
-import { NEW_NOTE_TITLE, Sidebar } from "../Sidebar.tsx";
+import { NEW_NOTE_TITLE } from "../../../lib/note-title.ts";
+import { Sidebar } from "../Sidebar.tsx";
 
 // Few enough rows to draw in a test.
 vi.mock("../../../../convex/limits", async (importOriginal) => ({
@@ -119,10 +120,10 @@ const serve = (tree: object) =>
     return answers[getFunctionName(ref)] ?? tree;
   }) as never);
 const show = (sidebar = <Sidebar />) => {
-  const Drafts = draftsWrapper(drafts);
+  const Wrapper = draftsWrapper(drafts);
   return render(
     <PlatformProvider>
-      <Drafts>{sidebar}</Drafts>
+      <Wrapper>{sidebar}</Wrapper>
     </PlatformProvider>,
   );
 };
@@ -168,7 +169,7 @@ describe("Sidebar", () => {
 
     upTo(NOTE_LIST_LIMIT);
     show();
-    expect(screen.getByText(/최근에 만든 노트 3개까지만 보입니다. 더 오래된 것은 검색에서 찾습니다/)).toBeTruthy();
+    expect(screen.getByText(/최근에 만든 노트 3개까지만 보입니다. 더 오래된 것은 검색에서 찾습니다/u)).toBeTruthy();
     cleanup();
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -351,7 +352,7 @@ describe("내보내기", () => {
     }),
   };
 
-  function serve(answers: Record<string, unknown>) {
+  function answer(answers: Record<string, unknown>) {
     vi.mocked(useConvex).mockReturnValue({
       query: async (ref: never) => {
         const name = getFunctionName(ref);
@@ -366,7 +367,7 @@ describe("내보내기", () => {
 
   it("saves the stored 노트 as .md without opening it", async () => {
     const saveFile = vi.spyOn(await getPlatform(), "saveFile").mockResolvedValue();
-    serve({
+    answer({
       "notes:get": { title: "계획" },
       "notes:getBody": BODY,
       "tasks:lookup": [{ taskId: "t1", task: { title: "다른 곳에서 바꾼 제목", status: "done" } }],
@@ -385,7 +386,7 @@ describe("내보내기", () => {
 
   it("says so when the 노트 could not be read, and saves nothing", async () => {
     const saveFile = vi.spyOn(await getPlatform(), "saveFile").mockResolvedValue();
-    serve({ "notes:get": { title: "계획" } });
+    answer({ "notes:get": { title: "계획" } });
     show();
 
     await exportPlan();

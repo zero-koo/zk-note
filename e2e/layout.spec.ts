@@ -2,8 +2,9 @@
 
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { untilLoaded } from "./layout-shift.ts";
 import { ask, body, openNewNote, write } from "./notes.ts";
@@ -355,16 +356,16 @@ test("누를 것이 노치와 홈 표시줄 밑에 들어가지 않는다", asyn
   const hidden = async (selector: string) => {
     await expect(page.locator(selector).first()).toBeVisible();
     return page.locator(selector).evaluateAll(
-      (els, insets) =>
+      (els, covered) =>
         els
           .filter((el) => el.checkVisibility())
           .filter((el) => {
             const { left, right, top, bottom } = el.getBoundingClientRect();
             return (
-              left < insets.left ||
-              right > innerWidth - insets.right ||
-              top < insets.top ||
-              bottom > innerHeight - insets.bottom
+              left < covered.left ||
+              right > innerWidth - covered.right ||
+              top < covered.top ||
+              bottom > innerHeight - covered.bottom
             );
           })
           .map((el) => el.getAttribute("aria-label") ?? el.textContent),

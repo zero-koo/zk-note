@@ -1,8 +1,9 @@
 /** Where the cursor is when a 노트 opens, so that writing goes on without a click (zk-note#43). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { ask, body, makeNote, noteId, openNewNote, untilWritable, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
@@ -302,16 +303,15 @@ test.describe("터치 기기", () => {
   test("캘린더에서 만든 데일리 노트에도 두고, 다시 열 때는 두지 않는다", async ({ page, user }) => {
     await signIn(page, user);
     const day = new Date().getDate() === 15 ? "16" : "15";
-    for (const card of ["데일리 노트 만들기", "데일리 노트"]) {
+    for (const [card, expectCursor] of [
+      ["데일리 노트 만들기", (opened: Page) => expect(body(opened)).toBeFocused()],
+      ["데일리 노트", expectNoCursor],
+    ] as const) {
       await page.goto("/calendar");
       await page.locator(`[data-date$="-${day}"]`).first().tap();
       await page.getByRole("button", { name: card, exact: true }).tap();
       await expect(page).toHaveURL(/\/notes\//u);
-      if (card === "데일리 노트 만들기") {
-        await expect(body(page)).toBeFocused();
-      } else {
-        await expectNoCursor(page);
-      }
+      await expectCursor(page);
     }
   });
 });

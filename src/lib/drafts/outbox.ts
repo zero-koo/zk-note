@@ -251,7 +251,7 @@ const NAME_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const EDIT_PREFIX = "edit-";
 
 export async function openOutbox(storage: DraftStorage, userId: string): Promise<Outbox> {
-  const list = crypto.randomUUID();
+  const ownList = crypto.randomUUID();
   const entries: Entry[] = [];
   const forgetting = new Map<string, ReturnType<typeof setTimeout>>();
   /** What is on disk in place of an edit let go, by its key. */
@@ -262,7 +262,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   const listeners = new Set<() => void>();
   const watchers = new Map<string, Set<BodyWatcher>>();
   const closing = new AbortController();
-  let send: SendEdit | null = null;
+  let sender: SendEdit | null = null;
   /** At most one file and one other edit. */
   const sending = new Set<Entry>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -437,7 +437,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   const add = (edit: Edit): Entry => {
     lastSeq = Math.max(Date.now(), lastSeq + 1);
     const entry: Entry = {
-      ...{ key: crypto.randomUUID(), seq: lastSeq, list, edit },
+      ...{ key: crypto.randomUUID(), seq: lastSeq, list: ownList, edit },
       ...{ trouble: null, isSent: false, isFound: false, failures: 0, due: 0 },
     };
     entries.push(entry);
@@ -473,7 +473,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
 
   function pump(): void {
     clearTimeout(timer);
-    if (send === null || isStopped) {
+    if (sender === null || isStopped) {
       return;
     }
     const busy = new Set([...sending].map(lineOf));
@@ -487,7 +487,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     );
     const next = waiting.find((entry) => entry.due <= Date.now());
     if (next) {
-      void sendOne(send, next);
+      void sendOne(sender, next);
       pump();
     } else if (waiting.length > 0) {
       timer = setTimeout(pump, Math.min(...waiting.map((entry) => entry.due)) - Date.now());
@@ -540,7 +540,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       console.error("편집을 보내지 못했습니다:", error);
       // A connection lost midway is no answer, so it is tried for as long as it takes.
       const lastWait = error instanceof UnreachedError ? RETRY_MS.at(-1) : undefined;
-      const wait = RETRY_MS[entry.failures++] ?? lastWait;
+      const wait = RETRY_MS[entry.failures] ?? lastWait;
+      entry.failures += 1;
       entry.due = Date.now() + (wait ?? 0);
       if (wait === undefined) {
         refuse(entry, { kind: "failed" });
@@ -669,9 +670,9 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     settled(entry, { kind: "madeWithout", without });
   }
   const nameOrSelf = (localId: string) => names.get(localId) ?? localId;
-  const renameAll = (nameOf: (localId: string) => string | null) => {
+  const renameAll = (newNameOf: (localId: string) => string | null) => {
     for (const other of entries) {
-      const next = renamed(other.edit, nameOf);
+      const next = renamed(other.edit, newNameOf);
       if (next === other.edit) {
         continue;
       }
@@ -845,7 +846,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     for (const [storedKey, value] of rows) {
       const stored = parseEdit(value);
       if (stored) {
-        if (!lists.has(stored.list) || entries.some(({ key }) => key === stored.key) || forgetting.has(stored.key)) {
+        if (!lists.has(stored.list) || entries.some((entry) => entry.key === stored.key) || forgetting.has(stored.key)) {
           continue;
         }
         const { key, seq, list, edit, trouble } = stored;
@@ -886,12 +887,14 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       return;
     }
     const puts = edits.flatMap(([key, edit]) => {
-      if (entries.some((entry) => entry.key === key)) {
+      if (entries.some((other) => other.key === key)) {
         return [];
       }
       const entry = add(edit);
       Object.assign(entry, { key, isSent: true, isFound: true });
-      return [storage.put(userId, EDIT_PREFIX + key, storedEdit({ key, seq: entry.seq, list, edit, trouble: null }))];
+      return [
+        storage.put(userId, EDIT_PREFIX + key, storedEdit({ key, seq: entry.seq, list: ownList, edit, trouble: null })),
+      ];
     });
     Promise.all(puts)
       .then(() => writer.write(storedKey, null))
@@ -924,7 +927,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       found.add(stored.list);
     }
   }
-  await claimLists({ userId, own: list, found, signal: closing.signal }, adopt);
+  await claimLists({ userId, own: ownList, found, signal: closing.signal }, adopt);
   sweepFiles().catch((error: unknown) => console.error("남은 첨부 파일을 지우지 못했습니다:", error));
 
   function changeText(shown: BodyEdit | DetailEdit): void {
@@ -1239,10 +1242,10 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       return () => listeners.delete(listener);
     },
     connect(next) {
-      send = next;
+      sender = next;
       pump();
       return () => {
-        send = null;
+        sender = null;
         clearTimeout(timer);
       };
     },
@@ -1273,8 +1276,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       }
     },
     async idle() {
-      for (const [key, timer] of [...forgetting]) {
-        clearTimeout(timer);
+      for (const [key, forgetTimer] of [...forgetting]) {
+        clearTimeout(forgetTimer);
         forget(key);
       }
       await writer.idle();
@@ -1295,7 +1298,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     close() {
       closing.abort();
       listeners.clear();
-      send = null;
+      sender = null;
       clearTimeout(timer);
     },
   };

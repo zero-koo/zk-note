@@ -28,12 +28,13 @@ export function openDevice(session: string): Device {
     return current;
   }
   close();
-  return (current = {
+  current = {
     session,
     results: createDeviceCache(`${VERSION}|${session}`, resultStorage),
     // A file has no shape for another version to change.
     files: createAttachmentFiles(session, fileStorage),
-  });
+  };
+  return current;
 }
 
 /** Delete everything kept, whoever's it is, and keep nothing more from this page. Never rejects. */

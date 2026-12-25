@@ -5,8 +5,9 @@
  */
 
 import type { Browser, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import type { Network } from "./network.ts";
 import { ask, body, noteId, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
@@ -199,7 +200,7 @@ test.describe("네트워크 없이 태스크가 있는 노트를 고친다", () 
     await saved(page);
     await expect.poll(() => drafts(page)).toEqual([]);
     const tasks = (await ask(page, "query", "tasks:list", {})) as { title: string; status: string }[];
-    expect(tasks.map(({ title, status }) => `${title} ${status}`).sort()).toEqual(["새 일 todo", "장보기 목록 done"]);
+    expect(tasks.map((task) => `${task.title} ${task.status}`).sort()).toEqual(["새 일 todo", "장보기 목록 done"]);
   });
 });
 

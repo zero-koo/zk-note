@@ -1,7 +1,9 @@
 import type { Browser, Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import type { Network } from "./network.ts";
 import { body, onAnotherDevice, openNewNote, write } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { show } from "./screen.ts";
 import { signIn, type User } from "./sign-in.ts";
 
@@ -50,6 +52,7 @@ test("돌아와서 한 첫 시도가 실패해도 곧 다시 시도한다", asyn
   await expectSaved(browser, user, page);
 });
 
+// biome-ignore lint/suspicious/useExpect: `expectSaved` does the expecting.
 test("데스크톱에서는 숨어 있어도 다시 연결한다", async ({ browser, page, user, network }) => {
   await writeCutOff({ page, user, network });
   await show(page, "hidden");
@@ -72,7 +75,7 @@ test.describe("Android", () => {
     const triesBefore = network.tries;
     await network.cutBackend();
     // Long enough for the client's first two waits, of 1.5 and 3 seconds at most.
-    await page.waitForTimeout(5000);
+    await letPass(page, 5000);
     expect(network.tries).toBe(triesBefore);
 
     await write(page, "끊긴 동안 쓴 글");

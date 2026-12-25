@@ -3,6 +3,7 @@
 import { fromBase64Url, toBase64Url } from "../../../convex/webPush.ts";
 import { isStandalone } from "../install.ts";
 import { isIos } from "../ios.ts";
+import { noop } from "../noop.ts";
 import type { NoticePermission, PushedNotices } from "./types.ts";
 
 /** What the service worker says when a notice is pressed. These must match those in service-worker/worker.ts. */
@@ -55,7 +56,7 @@ export const webNotices: PushedNotices = {
     const { pushManager } = await worker();
     const before = await pushManager.getSubscription();
     const keyBefore = before?.options.applicationServerKey;
-    const isOfKey = keyBefore != null && toBase64Url(new Uint8Array(keyBefore)) === serverKey;
+    const isOfKey = keyBefore !== null && keyBefore !== undefined && toBase64Url(new Uint8Array(keyBefore)) === serverKey;
     // The browser refuses to subscribe with another key while it has one.
     if (before && !isOfKey) {
       await before.unsubscribe();
@@ -84,7 +85,7 @@ export const webNotices: PushedNotices = {
 
   onOpened(listener) {
     if (!isSupported()) {
-      return () => {};
+      return noop;
     }
     const hear = ({ data, ports }: MessageEvent) => {
       // Without an answer the worker opens a window of its own.

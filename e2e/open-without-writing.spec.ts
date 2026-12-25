@@ -1,9 +1,10 @@
 /** Opening a 노트 saves nothing: only what the 사용자 does in it may (ADR-0014). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { forgetKept, untilKept } from "./device-cache.ts";
 import { store } from "./files.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { ask, body, openNewNote, saveElsewhere } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 

@@ -7,6 +7,7 @@
 import { Link, useParams } from "@tanstack/react-router";
 import type { PointerEventHandler, ReactElement } from "react";
 import { useEditLock } from "~/lib/connection.tsx";
+import type { Favorite } from "../../../convex/favorites.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { Icon } from "../layout/icons.tsx";
 import { FOCUS_RING, ROW_MENU_TRIGGER, ROW_SELECTED } from "../layout/ui.ts";
@@ -24,7 +25,7 @@ import {
 } from "../ui/dropdown-menu.tsx";
 import { FavoriteItem } from "./FavoriteItem.tsx";
 import { useFavoriteDrag } from "./use-favorite-drag.ts";
-import { type Favorite, useFavorites } from "./use-favorites.ts";
+import { useFavorites } from "./use-favorites.ts";
 
 export function Favorites({ className }: { className: string }): ReactElement | null {
   const { favorites = [], isOld, move } = useFavorites();
@@ -53,13 +54,14 @@ export function Favorites({ className }: { className: string }): ReactElement | 
             const { id } = favorite;
             const isLast = i === shown.length - 1;
             const beforeId = dragged?.drop?.beforeId;
+            const lineBelow = beforeId === null && isLast ? "below" : null;
             return (
               <Row
                 key={keyOf(id)}
                 favorite={favorite}
                 isActive={id === activeId}
                 isDragged={id === dragged?.id}
-                dropLine={beforeId === id ? "above" : beforeId === null && isLast ? "below" : null}
+                dropLine={beforeId === id ? "above" : lineBelow}
                 lock={lock}
                 onPointerDown={lock.disabled ? undefined : (event) => onPointerDown(event, id)}
                 onUp={i === 0 ? null : () => move(id, shown[i - 1].id)}

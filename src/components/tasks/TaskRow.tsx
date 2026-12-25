@@ -11,8 +11,9 @@ import { isLocalId } from "~/lib/drafts/names.ts";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { byCodeUnit } from "../../../convex/codeUnitOrder.ts";
 import { isClosed } from "../../../convex/taskStatus.ts";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { useTaskEdits } from "../drafts/use-task-edits.ts";
 import { FINDS_EMOJI } from "../emoji/FieldEmojis.tsx";
 import { Icon } from "../layout/icons.tsx";
@@ -38,7 +39,7 @@ import {
 import { useTextInPlace } from "../ui/use-text-in-place.ts";
 import { CANCELED_REASON_LABEL, KIND_LABEL, taskNumber } from "./labels.ts";
 import { repeatLabel } from "./repeat-label.ts";
-import { StatusBox, StatusRadioItems } from "./StatusMenu.tsx";
+import { CheckButton, checkedOf, StatusBox, StatusRadioItems } from "./status-menu.tsx";
 import { TaskDetailEditor } from "./TaskDetailEditor.tsx";
 import { dueGroup, dueLabel, type Progress } from "./task-groups.ts";
 import { useTaskTrash } from "./trash.ts";
@@ -62,7 +63,7 @@ interface Source {
 export function useTaskSources(tasks: readonly Task[]) {
   const noteIds = [...new Set(tasks.flatMap((t) => t.linkedNoteId ?? []))];
   // Sorted, so that 태스크 changing places ask the same query and the cache answers.
-  const notes = useQuery(api.notes.linkTargets, noteIds.length > 0 ? { noteIds: [...noteIds].sort() } : "skip");
+  const notes = useQuery(api.notes.linkTargets, noteIds.length > 0 ? { noteIds: [...noteIds].sort(byCodeUnit) } : "skip");
   const noteTitles = new Map((notes ?? []).map((n) => [n.noteId, n.title]));
 
   /** Undefined while the 노트 titles are on their way. */
@@ -74,7 +75,7 @@ export function useTaskSources(tasks: readonly Task[]) {
       return undefined;
     }
     const title = noteTitles.get(task.linkedNoteId);
-    if (title == null) {
+    if (title === undefined || title === null) {
       return null;
     }
     // `linkedDate` is the date of the 데일리 노트 a 태스크 was made in.
@@ -84,7 +85,7 @@ export function useTaskSources(tasks: readonly Task[]) {
   const noteOptions = noteIds.flatMap((noteId) => {
     const title = noteTitles.get(noteId);
     const daily = tasks.some((t) => t.linkedNoteId === noteId && t.linkedDate !== undefined);
-    return title == null ? [] : [{ value: noteId, label: noteName(title, daily) }];
+    return title === undefined || title === null ? [] : [{ value: noteId, label: noteName(title, daily) }];
   });
   return { source, noteOptions };
 }
@@ -194,17 +195,15 @@ export function TaskRow({
           >
             <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
           </button>
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
-            aria-label={task.title}
-            onClick={() => taskEdits.toggle(task)}
-            {...lock}
-            className={`group/box touch-target grid size-[18px] place-items-center justify-self-center rounded-sm narrow:row-start-1 ${FOCUS_RING}`}
+          <CheckButton
+            checked={checkedOf(task.status)}
+            label={task.title}
+            onPress={() => taskEdits.toggle(task)}
+            lock={lock}
+            className="size-[18px] justify-self-center narrow:row-start-1"
           >
             <StatusBox status={task.status} />
-          </button>
+          </CheckButton>
           <div className="flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[2px] pointer-coarse:gap-y-[6px] narrow:row-start-1 pointer-coarse:narrow:gap-y-[2px]">
             {depth > 0 && <span className="sr-only">하위 태스크</span>}
             {(task.number !== undefined || task.projectId !== undefined) && (
@@ -344,6 +343,7 @@ function TitleInput({
       {...field}
       {...FINDS_EMOJI}
       aria-label="태스크 제목"
+      // biome-ignore lint/a11y/noAutofocus: The 사용자 has just asked to reword it.
       autoFocus={true}
       onFocus={(e) => e.currentTarget.select()}
       onBlur={() => {

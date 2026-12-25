@@ -17,7 +17,7 @@ import type { Capture, QuickCapture } from "~/lib/platform/types.ts";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { NoticeLine } from "../layout/ConnectionNotice.tsx";
 import { useOpenDaily } from "../notes/use-open-daily.ts";
-import { useDrafts } from "./DraftsProvider.tsx";
+import { useDrafts } from "./drafts-context.ts";
 import { IfReadable, useUnopenedBody } from "./unopened-body.tsx";
 
 export function PutCapturesIn({ capture }: { capture: QuickCapture }): ReactElement {

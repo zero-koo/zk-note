@@ -14,22 +14,23 @@ export async function measureImage(file: Blob): Promise<ImageSize | undefined> {
   if (!file.type.startsWith("image/")) {
     return undefined;
   }
-  let url: string | undefined;
+  let made: string | undefined;
   try {
-    url = URL.createObjectURL(file);
+    const url = URL.createObjectURL(file);
+    made = url;
     const img = new Image();
     await new Promise((resolve, reject) => {
       img.onload = resolve;
       img.onerror = reject;
       setTimeout(reject, MEASURE_MS);
-      img.src = url!;
+      img.src = url;
     });
     return sizeOf(img);
   } catch {
     return undefined;
   } finally {
-    if (url !== undefined) {
-      URL.revokeObjectURL(url);
+    if (made !== undefined) {
+      URL.revokeObjectURL(made);
     }
   }
 }

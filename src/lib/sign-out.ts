@@ -56,7 +56,7 @@ function dropSession(url: string): void {
  *   that nothing queued for it is sent while waiting.
  */
 export function useSignOut(
-  beforeReload: () => Promise<void> = async () => {},
+  beforeReload: () => Promise<void> = () => Promise.resolve(),
 ): (options?: { tellServer: boolean }) => Promise<void> {
   const { signOut } = useAuthActions();
   const { url } = useConvex();

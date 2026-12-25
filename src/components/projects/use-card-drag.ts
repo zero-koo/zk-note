@@ -34,7 +34,7 @@ export function useCardDrag<T extends ShownTask>(onDrop: (task: T, to: Status) =
         ghostClassName: "",
         onOver({ x, y }) {
           const column = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-column]");
-          const status = STATUSES.find((status) => status === column?.dataset.column) ?? null;
+          const status = STATUSES.find((each) => each === column?.dataset.column) ?? null;
           const next = status === task.status ? null : status;
           if (next !== over) {
             setDragged({ taskId: task._id, over: next });

@@ -1,9 +1,10 @@
 /** 프로젝트 under one another, as the `/` in their names says (zk-note#105). */
 
 import type { Locator, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { callTool, issueToken } from "./bot.ts";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { ask, body } from "./notes.ts";
 import { loginButton, signIn } from "./sign-in.ts";
@@ -13,9 +14,9 @@ const sidebar = (page: Page) => page.getByRole("list", { name: "프로젝트 바
 const all = (page: Page) => page.getByRole("main").getByRole("list", { name: "프로젝트", exact: true });
 /** A 묶음 with no 프로젝트 of its name: its whole row folds. */
 const group = (list: Locator, path: string) =>
-  list.getByRole("button", { name: new RegExp(`^${path}( 남은 태스크 \\d+개)?$`) });
+  list.getByRole("button", { name: new RegExp(`^${path}( 남은 태스크 \\d+개)?$`, "u") });
 const project = (list: Locator, name: string) =>
-  list.getByRole("link", { name: new RegExp(`^${name}( 남은 태스크 \\d+개)?$`) });
+  list.getByRole("link", { name: new RegExp(`^${name}( 남은 태스크 \\d+개)?$`, "u") });
 const heading = (page: Page, name: string) => page.getByRole("main").getByRole("heading", { name, level: 1, exact: true });
 const makeProject = (page: Page, name: string) => ask(page, "mutation", "projects:create", { name }) as Promise<string>;
 const makeTask = (page: Page, title: string, projectId: string) =>

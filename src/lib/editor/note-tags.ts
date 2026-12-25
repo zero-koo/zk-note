@@ -26,17 +26,15 @@ import { ADOPTED_DOC } from "./adopt-doc.ts";
 /** A line as `tagsIn` reads it, a character for each position in it. */
 const lineText = (line: ProseMirrorNode): string => {
   let text = "";
-  line.forEach((node) => {
+  for (const node of line.children) {
     if (node.type.name === "hardBreak") {
       text += "\n";
-    } else if (!node.isText) {
-      text += NO_TAG.repeat(node.nodeSize);
-    } else if (node.marks.some(({ type }) => MARKS_WITHOUT_TAGS.has(type.name))) {
+    } else if (!node.isText || node.marks.some(({ type }) => MARKS_WITHOUT_TAGS.has(type.name))) {
       text += NO_TAG.repeat(node.nodeSize);
     } else {
       text += node.text;
     }
-  });
+  }
   return text;
 };
 
@@ -124,7 +122,7 @@ function findTagQuery($position: ResolvedPos): { range: Range; query: string; te
   if (!parent.isTextblock) {
     return null;
   }
-  for (let depth = $position.depth; depth > 0; depth--) {
+  for (let { depth } = $position; depth > 0; depth--) {
     if (HOLDS_NO_TAGS.has($position.node(depth).type.name)) {
       return null;
     }

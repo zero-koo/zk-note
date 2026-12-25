@@ -41,7 +41,7 @@ export function StartFromTemplate({
     chosen.current = null;
   };
   const templates = useQuery(api.noteTemplates.list, {});
-  const isEmpty = useEditorState({ editor, selector: ({ editor }) => isBlank(editor.state.doc) });
+  const isEmpty = useEditorState({ editor, selector: ({ editor: shown }) => isBlank(shown.state.doc) });
   if (!(isEmpty && templates)) {
     return null;
   }

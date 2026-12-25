@@ -236,11 +236,11 @@ describe("another 소유자's 첨부", () => {
 describe("backfillAttachmentRefs", () => {
   async function savedBeforeCounting({ t, me }: Pick<Setup, "t" | "me">) {
     return await t.run(async (ctx) => {
-      const insert = async (noteId: Id<"notes">) => {
+      const insert = async (shownIn: Id<"notes">) => {
         const storageId = await ctx.storage.store(new Blob(["그림"]));
         return await ctx.db.insert("attachments", {
           userId: me,
-          noteId,
+          noteId: shownIn,
           storageId,
           fileName: "그림.png",
           mimeType: "image/png",

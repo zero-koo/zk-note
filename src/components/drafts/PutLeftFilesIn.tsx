@@ -9,7 +9,7 @@ import type { WaitingFile } from "~/lib/drafts/left-files.ts";
 import { placeIn, withAttachmentAt } from "~/lib/editor/attachment-place.ts";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { attachFailure, NotAttachedError } from "../editor/attach-failure.ts";
-import { useDrafts } from "./DraftsProvider.tsx";
+import { useDrafts } from "./drafts-context.ts";
 import { StayingNotice } from "./StayingNotice.tsx";
 import { IfReadable, useUnopenedBody } from "./unopened-body.tsx";
 
@@ -44,6 +44,7 @@ export function PutLeftFilesIn(): ReactElement {
           <p>다른 화면으로 간 뒤에 노트에 넣지 못한 파일이 있습니다.</p>
           <ul className="flex flex-col gap-1">
             {failures.map(({ noteId, text }, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: one is only ever added last, and two may say the same.
               <li key={i} className="wrap-anywhere">
                 {text}{" "}
                 <Link to="/notes/$noteId" params={{ noteId }} className="underline">
@@ -78,7 +79,7 @@ function PutIn({ file, onFail }: { file: WaitingFile; onFail: (error: unknown) =
     if (body.state === "inTrash") {
       return onFail(new NotAttachedError("inTrash"));
     }
-    let place = file.place;
+    let { place } = file;
     body.change((doc) => {
       place = placeIn(doc, file.place);
       return withAttachmentAt(doc, place, outcome.attachmentId);

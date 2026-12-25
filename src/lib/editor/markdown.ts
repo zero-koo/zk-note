@@ -55,6 +55,9 @@ const untrimmed =
     state.inlines = [];
   };
 
+const LEADING_SPACES = /^[ \t]+/u;
+const LIST_NUMBER = /^(?<number>\d+)\)(?=\s|$)/u;
+
 const WRITERS: Record<string, Writer> = {
   paragraph(state, node) {
     // Starts the block before its inline content is buffered. Otherwise the
@@ -65,10 +68,7 @@ const WRITERS: Record<string, Writer> = {
     state.renderInline(node);
     // Leading spaces would make a code block, and `1)` a list: only `1.` is
     // escaped by prosemirror-markdown.
-    const line = state.out
-      .slice(start)
-      .replace(/^[ \t]+/u, "")
-      .replace(/^(\d+)\)(?=\s|$)/u, "$1\\)");
+    const line = state.out.slice(start).replace(LEADING_SPACES, "").replace(LIST_NUMBER, "$<number>\\)");
     state.out = state.out.slice(0, start) + line;
     state.closeBlock(node);
   },

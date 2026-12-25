@@ -517,10 +517,10 @@ describe("단순 체크박스 saved by an app from before them (ADR-0032)", () =
       ...(checked === undefined ? {} : { attrs: { checked } }),
       content: [paragraph(node)],
     });
-    const link = (target: string) => ({ type: "wikiLink", attrs: { target, noteId: "n1" } });
+    const linkTo = (target: string) => ({ type: "wikiLink", attrs: { target, noteId: "n1" } });
     const image = (src: string) => ({ type: "image", attrs: { src } });
-    const last = { type: "doc", content: [item(link("회의"), true), item(image("a"), true), item(image("b"), false)] };
-    const next = { type: "doc", content: [item(link("회의록")), item(image("b"))] };
+    const last = { type: "doc", content: [item(linkTo("회의"), true), item(image("a"), true), item(image("b"), false)] };
+    const next = { type: "doc", content: [item(linkTo("회의록")), item(image("b"))] };
 
     const checks = withPlainChecks(next, last).content!.map((node) => node.attrs?.checked);
     expect(checks).toEqual([true, false]);

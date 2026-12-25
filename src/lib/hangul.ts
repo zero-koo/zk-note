@@ -1,6 +1,6 @@
 /** 한글 as it is typed, to search by while a syllable is still being composed. */
 
-const INITIALS = [..."ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"];
+const INITIALS = Array.from("ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ");
 // Compound vowels and final clusters as the keys that type them, so a
 // syllable still being composed ("탯" on the way to "태스") reads as the
 // start of the word it becomes.
@@ -12,7 +12,7 @@ const FINALS = [
 
 /** Each 한글 syllable as `pick` makes it from its parts; anything else as it is. */
 function bySyllable(text: string, pick: (initial: number, medial: number, final: number) => string): string {
-  return [...text]
+  return Array.from(text)
     .map((ch) => {
       const code = ch.charCodeAt(0) - 0xac_00;
       if (code < 0 || code >= 11_172) {

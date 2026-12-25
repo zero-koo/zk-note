@@ -46,7 +46,7 @@ try {
   const listOf = (words) => [...new Set(words.map((word) => word.replaceAll("_", " ").toLowerCase()))].join("|");
   const entryOf = ({ hexcode, emoji, label, tags = [] }) => {
     const { label: englishLabel, tags: englishTags = [] } = english.get(hexcode);
-    const codes = shortcodes.flatMap((codes) => codes[hexcode] ?? []);
+    const codes = shortcodes.flatMap((codesOf) => codesOf[hexcode] ?? []);
     return [emoji, label, listOf([...(ALSO_NAMED[emoji] ?? []), englishLabel, ...codes]), listOf([...tags, ...englishTags])];
   };
   const kinds = KINDS.map(([group, name]) => ({

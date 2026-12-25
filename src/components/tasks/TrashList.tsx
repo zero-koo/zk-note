@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import { TrashScreen } from "../trash/TrashScreen.tsx";
-import { StatusBox } from "./StatusMenu.tsx";
+import { StatusBox } from "./status-menu.tsx";
 import { useTaskTrash } from "./trash.ts";
 
 export function TrashList(): ReactElement {

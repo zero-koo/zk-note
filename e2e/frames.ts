@@ -8,7 +8,8 @@ export async function withoutFrames(page: Page, act: () => Promise<void>): Promi
     // Far from the browser's own, and never -1, which floating-ui cancels when it has no frame waiting.
     let lastId = 1e9;
     globalThis.requestAnimationFrame = (callback) => {
-      held.set(++lastId, callback);
+      lastId += 1;
+      held.set(lastId, callback);
       return lastId;
     };
     globalThis.cancelAnimationFrame = (id) => void (held.delete(id) || cancel(id));

@@ -24,7 +24,7 @@ export function NoteMeta({ note }: { note: Doc<"notes"> }): ReactElement {
     <div className="mt-[6px] flex flex-wrap items-center gap-x-[12px] gap-y-[4px] text-[13px] leading-normal text-muted tabular-nums">
       {note.isDailyNote ? <span className="rounded-sm bg-code-bg px-[8px] py-px text-[12px]">데일리 노트</span> : null}
       {!note.isDailyNote && note.deletedAt === undefined && projects && <NoteProject note={note} projects={projects} />}
-      {tasks != null && tasks.length > 0 && (
+      {tasks !== undefined && tasks !== null && tasks.length > 0 && (
         <SaidAs label={`태스크 ${tasks.length}개 중 ${closed}개 완료`}>
           태스크 {closed}/{tasks.length} 완료
         </SaidAs>

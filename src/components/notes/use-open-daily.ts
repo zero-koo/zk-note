@@ -3,7 +3,7 @@ import { useConnection } from "~/lib/connection.tsx";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { whenNamed } from "../drafts/new-ids.ts";
 
 /** A server that is there answers sooner. */

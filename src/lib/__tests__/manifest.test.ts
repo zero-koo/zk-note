@@ -35,7 +35,7 @@ it("draws the iPad's startup images in the size the page says", () => {
 
 it("answers a missing file of an old version with an error, not with the page", () => {
   const [{ source }] = vercel.rewrites;
-  const isPage = (path: string) => new RegExp(`^${source}$`).test(path);
+  const isPage = (path: string) => new RegExp(`^${source}$`, "u").test(path);
   expect(isPage("/assets/index-gone.js")).toBe(false);
   for (const path of ["/", "/tasks/abc", "/auth/callback"]) {
     expect(isPage(path)).toBe(true);

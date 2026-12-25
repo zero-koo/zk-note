@@ -1,7 +1,8 @@
 /** Finding an emoji by typing `:…` and in the 이모지 창 (zk-note#67). */
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { untilInstalled } from "./host.ts";
 import { compose } from "./ime.ts";
 import { expectNoFaults } from "./layout.ts";
@@ -16,8 +17,8 @@ const title = (page: Page) => page.getByRole("textbox", { name: "태스크 제�
 
 /** The key that ends a composition, as WebKit sends it: after the end, and marked only by its code. */
 const pressEndingComposition = (field: Locator, key: string) =>
-  field.evaluate((element, key) => {
-    const init = { key, bubbles: true, cancelable: true };
+  field.evaluate((element, pressed) => {
+    const init = { key: pressed, bubbles: true, cancelable: true };
     element.dispatchEvent(Object.defineProperty(new KeyboardEvent("keydown", init), "keyCode", { value: 229 }));
   }, key);
 

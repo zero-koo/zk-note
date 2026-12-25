@@ -74,7 +74,7 @@ const googleOf = (trouble: string | null): Record<string, unknown> => ({
       {
         calendarId: "c1",
         title: "주간 회의",
-        when: { kind: "times", from: +new Date(2026, 11, 14, 10), to: +new Date(2026, 11, 14, 11, 30) },
+        when: { kind: "times", from: new Date(2026, 11, 14, 10).getTime(), to: new Date(2026, 11, 14, 11, 30).getTime() },
         url: "https://www.google.com/calendar/event?eid=1",
       },
       { calendarId: "c1", title: "출장", when: { kind: "days", from: "2026-12-13", to: "2026-12-14" } },
@@ -183,7 +183,7 @@ describe("the 구글 일정", () => {
     expect(day(/^12월 14일/u).getAttribute("aria-label")).toBe(
       "12월 14일 월요일, 오늘, 태스크 2개 중 1개 남음, 구글 일정 2개",
     );
-    expect(day(/^12월 14일/u).textContent).toMatch(/남은 일.*출장.*\+1개 더 · 닫힘 1/);
+    expect(day(/^12월 14일/u).textContent).toMatch(/남은 일.*출장.*\+1개 더 · 닫힘 1/u);
     expect(day(/^12월 13일/u).textContent).toContain("출장");
     expect(day(/^12월 15일/u).getAttribute("aria-label")).toBe("12월 15일 화요일");
   });
@@ -316,14 +316,14 @@ describe("CalendarMonth beside the right panel", () => {
       </>,
     );
     fireEvent.click(day(/^12월 14일/u), { detail: 1 });
-    const search = screen.getByRole("textbox", { name: "검색어" });
+    const field = screen.getByRole("textbox", { name: "검색어" });
 
     fireEvent.keyDown(sheet()!, { key: "Escape" });
-    search.focus();
+    field.focus();
     await waitFor(() => expect(sheet()).toBeNull());
     await new Promise((r) => setTimeout(r, 50));
 
-    expect(document.activeElement).toBe(search);
+    expect(document.activeElement).toBe(field);
   });
 
   it("leaves the day to the panel while it is open", () => {

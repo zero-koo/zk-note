@@ -4,6 +4,7 @@ import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { known } from "~/lib/known.ts";
 import { scrollerOf } from "../layout/scroller.ts";
 
 export function TouchBar({
@@ -25,22 +26,23 @@ export function TouchBar({
   const [{ left, right }, setAcross] = useState({ left: 0, right: 0 });
   useLayoutEffect(() => {
     const scroller = scrollerOf(editor.view.dom) ?? document.documentElement;
+    const own = known(bar.current, "the bar");
     const measure = () => {
-      setHeight(bar.current!.offsetHeight);
+      setHeight(own.offsetHeight);
       const screen = scroller.getBoundingClientRect();
       const isRoomy = screen.width >= leastWidth;
       setAcross({ left: isRoomy ? screen.left : 0, right: isRoomy ? window.innerWidth - screen.right : 0 });
     };
     measure();
     const sizes = new ResizeObserver(measure);
-    sizes.observe(bar.current!);
+    sizes.observe(own);
     sizes.observe(scroller);
     return () => sizes.disconnect();
   }, [editor, leastWidth]);
 
   useLayoutEffect(() => {
     const scroller = scrollerOf(editor.view.dom) ?? document.documentElement;
-    const top = bar.current!.getBoundingClientRect().top - 8;
+    const top = known(bar.current, "the bar").getBoundingClientRect().top - 8;
     const covered = Math.max(0, scroller.getBoundingClientRect().bottom - top);
     const giveBack = makeRoom(scroller, covered);
     const reveal = () => {
@@ -89,7 +91,7 @@ function makeRoom(scroller: HTMLElement, px: number): () => void {
       return;
     }
     const own = Number.parseFloat(getComputedStyle(scroller).paddingBottom);
-    scroller.style.paddingBottom = `${own + Math.max(...[...taken].map(({ px }) => px))}px`;
+    scroller.style.paddingBottom = `${own + Math.max(...[...taken].map((each) => each.px))}px`;
   };
   taken.add(room);
   lay();

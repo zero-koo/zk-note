@@ -1,7 +1,8 @@
 /** Moving blocks by their handle, and by a finger with the bar at the foot of the screen (zk-note#44). */
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { SCREEN_SIZES } from "./layout.ts";
 import { ask, body, noteId, openNewNote, saveElsewhere, untilWritable } from "./notes.ts";
@@ -22,8 +23,15 @@ const nesting = (editor: Locator) =>
     }),
   );
 
+interface Place {
+  over: string;
+  half: "top" | "bottom";
+  editor?: Locator;
+  dx?: number;
+}
+
 /** Takes the block that says `text` by its handle and holds it over the block that says `over`. */
-async function drag(page: Page, text: string, over: string, half: "top" | "bottom", editor = body(page), dx = 4) {
+async function drag(page: Page, text: string, { over, half, editor = body(page), dx = 4 }: Place) {
   await editor.getByText(text, { exact: true }).hover();
   await handle(page).hover();
   await page.mouse.down();
@@ -41,7 +49,7 @@ test.describe("마우스로", () => {
 
   test("끌면 놓일 자리에 선이 보이고, 놓으면 옮겨지고, 되돌리기 한 번으로 돌아온다", async ({ page }) => {
     await page.keyboard.type("가\n나\n다");
-    await drag(page, "가", "다", "top");
+    await drag(page, "가", { over: "다", half: "top" });
     await expect(line(page)).toBeVisible();
     await page.mouse.up();
     await expect.poll(() => lines(body(page))).toEqual(["나", "가", "다"]);
@@ -61,7 +69,7 @@ test.describe("마우스로", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.press("Enter");
     await page.keyboard.type("나\n다");
-    await drag(page, "가", "다", "bottom");
+    await drag(page, "가", { over: "다", half: "bottom" });
     await page.mouse.up();
     await expect
       .poll(() => nesting(body(page)))
@@ -72,7 +80,7 @@ test.describe("마우스로", () => {
         ["가-1", "가"],
       ]);
     // In the lower half of a line with something under it: the first under it.
-    await drag(page, "나", "가", "bottom");
+    await drag(page, "나", { over: "가", half: "bottom" });
     await page.mouse.up();
     await expect
       .poll(() => nesting(body(page)))
@@ -83,7 +91,7 @@ test.describe("마우스로", () => {
         ["가-1", "가"],
       ]);
     // After the last under it, and far to the left: after the item itself.
-    await drag(page, "다", "가-1", "bottom", body(page), -80);
+    await drag(page, "다", { over: "가-1", half: "bottom", dx: -80 });
     await page.mouse.up();
     await expect
       .poll(() => nesting(body(page)))
@@ -97,7 +105,7 @@ test.describe("마우스로", () => {
 
   test("Esc 로 그만두면 그대로다", async ({ page }) => {
     await page.keyboard.type("가\n나");
-    await drag(page, "나", "가", "top");
+    await drag(page, "나", { over: "가", half: "top" });
     await expect(line(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(line(page)).toHaveCount(0);
@@ -109,7 +117,7 @@ test.describe("마우스로", () => {
   test("끄는 중에 다른 기기의 변경이 와도 글을 잃지 않고 그 블록을 옮긴다", async ({ page }) => {
     await page.keyboard.type("가\n나\n다");
     await saved(page);
-    await drag(page, "다", "가", "top");
+    await drag(page, "다", { over: "가", half: "top" });
     const block = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
     await saveElsewhere(page, noteId(page), { type: "doc", content: ["가", "나 고침", "다"].map(block) });
     await expect.poll(() => lines(body(page))).toEqual(["가", "나 고침", "다"]);
@@ -121,7 +129,7 @@ test.describe("마우스로", () => {
   test("끄는 중에 블록이 다른 곳에서 지워지면 그만둔다", async ({ page }) => {
     await page.keyboard.type("가\n나\n다");
     await saved(page);
-    await drag(page, "다", "가", "top");
+    await drag(page, "다", { over: "가", half: "top" });
     await expect(line(page)).toBeVisible();
     const block = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
     await saveElsewhere(page, noteId(page), { type: "doc", content: ["가", "나"].map(block) });
@@ -133,7 +141,7 @@ test.describe("마우스로", () => {
   test("한글을 조합하는 중에 끌어도 글자가 남는다", async ({ page }) => {
     await page.keyboard.type("가\n");
     await compose(await page.context().newCDPSession(page), "한");
-    await drag(page, "한", "가", "top");
+    await drag(page, "한", { over: "가", half: "top" });
     await page.mouse.up();
     await expect.poll(() => lines(body(page))).toEqual(["한", "가"]);
   });
@@ -159,7 +167,7 @@ test.describe("마우스로", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.type("우유");
     await saved(page);
-    await drag(page, "가", "우유", "bottom");
+    await drag(page, "가", { over: "우유", half: "bottom" });
     const last = (await body(page).getByText("우유", { exact: true }).boundingBox())!;
     await page.mouse.move(last.x + 4, last.y + last.height + 6);
     expect((await line(page).boundingBox())!.y).toBeGreaterThan(last.y + last.height - 1);
@@ -190,7 +198,7 @@ test.describe("마우스로", () => {
     await untilWritable(page, detail);
     await detail.click();
     await page.keyboard.type("가\n나");
-    await drag(page, "나", "가", "top", detail);
+    await drag(page, "나", { over: "가", half: "top", editor: detail });
     await page.mouse.up();
     await expect.poll(() => lines(detail)).toEqual(["나", "가"]);
   });

@@ -47,7 +47,7 @@ vi.mock("@tanstack/react-router", () => ({
     children: React.ReactNode;
     "aria-label"?: string;
   }) => (
-    <a href={to.replace(/\$(\w+)/gu, (_, key: string) => params[key])} aria-label={rest["aria-label"]}>
+    <a href={to.replace(/\$(?<name>\w+)/gu, (_, key: string) => params[key])} aria-label={rest["aria-label"]}>
       {children}
     </a>
   ),
@@ -84,8 +84,11 @@ function task(
   id: string,
   title: string,
   status: string,
-  sortOrder: number,
-  more: {
+  {
+    sortOrder,
+    ...more
+  }: {
+    sortOrder: number;
     linkedNoteId?: string;
     linkedDate?: string;
     detail?: string;
@@ -99,7 +102,7 @@ function task(
     blockedBy?: string[];
     closedReason?: string;
     criteria?: { id: string; text: string; done: boolean }[];
-  } = {},
+  },
 ) {
   return { _id: id, _creationTime: 0, title, status, sortOrder, tags: [], updatedAt: 0, ...more };
 }
@@ -140,8 +143,8 @@ beforeEach(async () => {
           ? { status: "copied", copyId: result.copyId, isTaskGone: false }
           : { status: "saved", isInTrash: false };
       },
-      newTask: async ({ taskId, task }) => {
-        createTask(task);
+      newTask: async ({ taskId, task: made }) => {
+        createTask(made);
         return { status: "made", taskId: madeId(taskId), without: [] };
       },
       trash: async (edit) => {
@@ -156,7 +159,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date(2026, 11, 14, 10));
   shoppingDetail = detailOf("우유");
   shoppingVersion = undefined;
-  others = [task("t2", "보고서 쓰기", "done", 2)];
+  others = [task("t2", "보고서 쓰기", "done", { sortOrder: 2 })];
   trashed = [];
   linkedTitle = "2026-12-13";
   empty = false;
@@ -186,7 +189,8 @@ beforeEach(async () => {
         ? []
         : [
             ...others,
-            task("t1", "장보기", "todo", 1, {
+            task("t1", "장보기", "todo", {
+              sortOrder: 1,
               linkedNoteId: "n1",
               linkedDate: "2026-12-13",
               detail: shoppingDetail,
@@ -235,11 +239,11 @@ describe("<TaskList />", () => {
 
   it("puts each 태스크 in its due group, overdue first, with done ones folded away", () => {
     others = [
-      task("t2", "보고서 쓰기", "done", 2),
-      task("t3", "회고 쓰기", "todo", 3, { dueDate: "2026-12-12" }),
-      task("t4", "리뷰 반영", "in_progress", 4, { dueDate: "2026-12-14" }),
-      task("t5", "설계 초안", "todo", 5, { dueDate: "2026-12-20" }),
-      task("t6", "여행 계획", "todo", 6, { dueDate: "2026-12-21" }),
+      task("t2", "보고서 쓰기", "done", { sortOrder: 2 }),
+      task("t3", "회고 쓰기", "todo", { sortOrder: 3, dueDate: "2026-12-12" }),
+      task("t4", "리뷰 반영", "in_progress", { sortOrder: 4, dueDate: "2026-12-14" }),
+      task("t5", "설계 초안", "todo", { sortOrder: 5, dueDate: "2026-12-20" }),
+      task("t6", "여행 계획", "todo", { sortOrder: 6, dueDate: "2026-12-21" }),
     ];
     render(<TaskList />);
 
@@ -269,9 +273,9 @@ describe("<TaskList />", () => {
 
   it("narrows the list to one status with the segment, 완료 and 안 하기로 함 apart", () => {
     others = [
-      task("t2", "보고서 쓰기", "done", 2),
-      task("t4", "리뷰 반영", "in_progress", 4),
-      task("t5", "안 할 일", "canceled", 5),
+      task("t2", "보고서 쓰기", "done", { sortOrder: 2 }),
+      task("t4", "리뷰 반영", "in_progress", { sortOrder: 4 }),
+      task("t5", "안 할 일", "canceled", { sortOrder: 5 }),
     ];
     render(<TaskList />);
     const shown = () => screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"));
@@ -289,7 +293,7 @@ describe("<TaskList />", () => {
   });
 
   it("links each 태스크 to the 노트 it came from, or says it has none", () => {
-    others = [task("t3", "회고 쓰기", "todo", 3)];
+    others = [task("t3", "회고 쓰기", "todo", { sortOrder: 3 })];
     render(<TaskList />);
 
     expect(screen.getByRole("link", { name: "12월 13일 일요일" }).getAttribute("href")).toBe("/notes/n1");
@@ -317,7 +321,7 @@ describe("<TaskList />", () => {
   });
 
   it("shows an in-progress 태스크's checkbox as neither done nor not", () => {
-    others = [task("t4", "리뷰 반영", "in_progress", 4)];
+    others = [task("t4", "리뷰 반영", "in_progress", { sortOrder: 4 })];
     render(<TaskList />);
 
     expect(screen.getByRole("checkbox", { name: "리뷰 반영" }).getAttribute("aria-checked")).toBe("mixed");
@@ -455,7 +459,7 @@ describe("<TaskList />", () => {
     const editor = await openDetail("장보기");
     await act(() => vi.advanceTimersByTimeAsync(0));
 
-    expect(editor.getHTML()).toMatch(/data-task-id="c"[^>]*>.*빵 사기/);
+    expect(editor.getHTML()).toMatch(/data-task-id="c"[^>]*>.*빵 사기/u);
     expect(editor.getHTML()).toContain('data-checked="true"');
 
     act(() => {
@@ -807,11 +811,17 @@ describe("<TaskList />", () => {
 
   it("says a row's 번호, 종류, 막힘 and 하위 progress, and folds its 하위 태스크 under it", () => {
     others = [
-      task("t2", "로그인 고치기", "todo", 2, { number: 12, projectId: "p1", kind: "bug", blockedBy: ["t3", "t4"] }),
-      task("t3", "세션 정리", "in_progress", 3),
-      task("t4", "버린 일", "canceled", 4, { closedReason: "duplicate" }),
-      task("t5", "재현 조건 적기", "done", 5, { parentId: "t2" }),
-      task("t6", "테스트 추가", "todo", 6, { parentId: "t2" }),
+      task("t2", "로그인 고치기", "todo", {
+        sortOrder: 2,
+        number: 12,
+        projectId: "p1",
+        kind: "bug",
+        blockedBy: ["t3", "t4"],
+      }),
+      task("t3", "세션 정리", "in_progress", { sortOrder: 3 }),
+      task("t4", "버린 일", "canceled", { sortOrder: 4, closedReason: "duplicate" }),
+      task("t5", "재현 조건 적기", "done", { sortOrder: 5, parentId: "t2" }),
+      task("t6", "테스트 추가", "todo", { sortOrder: 6, parentId: "t2" }),
     ];
     render(<TaskList />);
 
@@ -835,8 +845,8 @@ describe("<TaskList />", () => {
 
   it("names the 프로젝트 a row is in, its own or the one it follows", () => {
     others = [
-      task("t2", "로그인 고치기", "todo", 2, { number: 12, projectId: "p1" }),
-      task("t3", "테스트 추가", "todo", 3, { parentId: "t2", followedProjectId: "p1" }),
+      task("t2", "로그인 고치기", "todo", { sortOrder: 2, number: 12, projectId: "p1" }),
+      task("t3", "테스트 추가", "todo", { sortOrder: 3, parentId: "t2", followedProjectId: "p1" }),
     ];
     render(<TaskList />);
 
@@ -846,7 +856,7 @@ describe("<TaskList />", () => {
   });
 
   it("opens a 태스크's page from its 번호, its open link and its menu", async () => {
-    others = [task("t2", "로그인 고치기", "todo", 2, { number: 12 })];
+    others = [task("t2", "로그인 고치기", "todo", { sortOrder: 2, number: 12 })];
     render(<TaskList />);
 
     expect(screen.getByRole("link", { name: "#12" }).getAttribute("href")).toBe("/tasks/t2");
@@ -857,15 +867,18 @@ describe("<TaskList />", () => {
   });
 
   it("is not 막힘 once every 선행 작업 is closed", () => {
-    others = [task("t2", "로그인 고치기", "todo", 2, { blockedBy: ["t3"] }), task("t3", "세션 정리", "done", 3)];
+    others = [
+      task("t2", "로그인 고치기", "todo", { sortOrder: 2, blockedBy: ["t3"] }),
+      task("t3", "세션 정리", "done", { sortOrder: 3 }),
+    ];
     render(<TaskList />);
 
     expect(screen.queryByText("막힘")).toBeNull();
   });
 
   it("narrows by 선행 작업, showing a 태스크 as 시작 가능 once what blocks it is closed", async () => {
-    const waiting = task("t2", "로그인 고치기", "todo", 2, { blockedBy: ["t3"] });
-    others = [waiting, task("t3", "세션 정리", "in_progress", 3)];
+    const waiting = task("t2", "로그인 고치기", "todo", { sortOrder: 2, blockedBy: ["t3"] });
+    others = [waiting, task("t3", "세션 정리", "in_progress", { sortOrder: 3 })];
     const { rerender } = render(<TaskList />);
     const shown = () => screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"));
     const choose = async (role: string, name: string) => {
@@ -878,7 +891,7 @@ describe("<TaskList />", () => {
     await choose("menuitemradio", "시작 가능");
     expect(shown()).toEqual(["장보기"]);
 
-    others = [waiting, task("t3", "세션 정리", "done", 3)];
+    others = [waiting, task("t3", "세션 정리", "done", { sortOrder: 3 })];
     rerender(<TaskList />);
     expect(shown()).toEqual(["장보기", "로그인 고치기"]);
 
@@ -896,9 +909,9 @@ describe("<TaskList />", () => {
     cleanup();
 
     others = [
-      task("t2", "설계 메모", "draft", 2),
-      task("t3", "PR 보기", "in_review", 3),
-      task("t4", "안 할 일", "canceled", 4),
+      task("t2", "설계 메모", "draft", { sortOrder: 2 }),
+      task("t3", "PR 보기", "in_review", { sortOrder: 3 }),
+      task("t4", "안 할 일", "canceled", { sortOrder: 4 }),
     ];
     render(<TaskList />);
     expect(segments()).toEqual(["전체", "초안", "할 일", "진행 중", "리뷰 중", "완료", "안 하기로 함"]);
@@ -929,7 +942,8 @@ describe("<TaskList />", () => {
 
   it("shows how far a 태스크's 완료 조건 are on its row, and none of them as a row or in a count", () => {
     others = [
-      task("t2", "로그인 고치기", "todo", 2, {
+      task("t2", "로그인 고치기", "todo", {
+        sortOrder: 2,
         criteria: [
           { id: "c1", text: "재현된다", done: true },
           { id: "c2", text: "고쳐진다", done: false },
@@ -947,9 +961,9 @@ describe("<TaskList />", () => {
 
   it("draws the 하위 태스크 of a 티켓 right under it and counts them", () => {
     others = [
-      task("t2", "로그인 고치기", "todo", 2, { number: 12, projectId: "p1" }),
-      task("t3", "세션 정리", "todo", 3),
-      task("t4", "문구 고치기", "todo", 4, { parentId: "t2", followedProjectId: "p1" }),
+      task("t2", "로그인 고치기", "todo", { sortOrder: 2, number: 12, projectId: "p1" }),
+      task("t3", "세션 정리", "todo", { sortOrder: 3 }),
+      task("t4", "문구 고치기", "todo", { sortOrder: 4, parentId: "t2", followedProjectId: "p1" }),
     ];
     render(<TaskList />);
 
@@ -969,7 +983,8 @@ describe("<TaskList />", () => {
   });
 
   it("says that older closed 태스크 are left out once a closed status fills its share, whatever is filtered", async () => {
-    const closed = (count: number) => Array.from({ length: count }, (_, i) => task(`c${i}`, `끝남 ${i}`, "done", i));
+    const closed = (count: number) =>
+      Array.from({ length: count }, (_, i) => task(`c${i}`, `끝남 ${i}`, "done", { sortOrder: i }));
     const note = () => screen.queryByText(/최근에 닫은 200개까지만 보이고/u);
     others = closed(199);
     const { rerender } = render(<TaskList />);

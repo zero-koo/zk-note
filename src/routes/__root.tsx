@@ -12,7 +12,8 @@ import { UpdatePrompt } from "~/components/UpdatePrompt.tsx";
 import { UpdatesProvider } from "~/components/updates.tsx";
 import { APPLY_APPEARANCE } from "~/lib/appearance.ts";
 import { ConvexClientProvider } from "~/lib/convex.tsx";
-import { CAPTURE_PATH, PlatformProvider, usePlatform } from "~/lib/platform/index.tsx";
+import { PlatformProvider, usePlatform } from "~/lib/platform/index.tsx";
+import { CAPTURE_PATH } from "~/lib/platform/types.ts";
 import { CANVAS, STARTUP_IMAGES } from "~/lib/startup-images.ts";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
@@ -110,6 +111,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content={CANVAS.dark} />
       </head>
       <body>
+        {/* biome-ignore lint/correctness/useUniqueElementIds: There is one page, and globals.css finds it by this. */}
         <div id="app-root">{children}</div>
         <Scripts />
       </body>

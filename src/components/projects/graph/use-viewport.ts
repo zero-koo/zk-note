@@ -8,6 +8,7 @@
 import { select } from "d3-selection";
 import { type D3ZoomEvent, zoom as d3Zoom, type ZoomTransform, zoomIdentity } from "d3-zoom";
 import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { known } from "~/lib/known.ts";
 import type { Point } from "./layout.ts";
 
 const MAX_SCALE = 2;
@@ -95,8 +96,7 @@ function toNearest(t: ZoomTransform, { places }: Drawing, node: Size, frame: Siz
 
 export function useViewport(
   key: string,
-  frame: RefObject<HTMLElement | null>,
-  layer: RefObject<HTMLElement | null>,
+  { frame, layer }: { frame: RefObject<HTMLElement | null>; layer: RefObject<HTMLElement | null> },
   size: Drawing,
   { first, node, least = MIN_SCALE, onRest }: Looking,
 ): View {
@@ -128,30 +128,31 @@ export function useViewport(
         .filter((event) => (event.type === "wheel" ? event.ctrlKey || event.metaKey : !(event.ctrlKey || event.button))),
     [],
   );
-  const selected = useCallback(() => select(frame.current!), [frame]);
+  const inFrame = useCallback(() => known(frame.current, "the frame of the 그래프"), [frame]);
+  const selected = useCallback(() => select(inFrame()), [inFrame]);
   const current = useCallback(() => (frame.current as HTMLElement & { __zoom: ZoomTransform }).__zoom, [frame]);
 
   const fit = useCallback(
-    (least: number) => {
-      const { clientWidth: w, clientHeight: h } = frame.current!;
-      const { size, first } = latest.current;
+    (smallest: number) => {
+      const { clientWidth: w, clientHeight: h } = inFrame();
+      const { size: drawing, first: start } = latest.current;
       if (w === 0) {
         return;
       }
-      const whole = Math.min((w - 2 * MARGIN) / size.width, (h - 2 * MARGIN) / size.height, 1);
-      const k = Math.max(whole, least);
+      const wholeScale = Math.min((w - 2 * MARGIN) / drawing.width, (h - 2 * MARGIN) / drawing.height, 1);
+      const k = Math.max(wholeScale, smallest);
       const place = (room: number, length: number, look: number) =>
         length * k <= room - 2 * MARGIN
           ? (room - length * k) / 2
           : Math.min(MARGIN, Math.max(room - MARGIN - length * k, room / 3 - look * k));
-      const to = zoomIdentity.translate(place(w, size.width, first.x), place(h, size.height, first.y)).scale(k);
+      const to = zoomIdentity.translate(place(w, drawing.width, start.x), place(h, drawing.height, start.y)).scale(k);
       behavior.transform(selected(), to);
     },
-    [behavior, frame, selected],
+    [behavior, inFrame, selected],
   );
 
   useLayoutEffect(() => {
-    const element = frame.current!;
+    const element = inFrame();
     const selection = select(element);
     // A layer of its own moves without being drawn again, but keeps the size its letters were drawn at.
     let rest: ReturnType<typeof setTimeout>;
@@ -159,7 +160,7 @@ export function useViewport(
       if (sourceEvent) {
         isMoved.current = true;
       }
-      const { style } = layer.current!;
+      const { style } = known(layer.current, "what moves in the 그래프");
       style.transform = `translate(${transform.x}px,${transform.y}px) scale(${transform.k})`;
       style.willChange = "transform";
       clearTimeout(rest);
@@ -181,8 +182,7 @@ export function useViewport(
           return;
         }
         const { clientWidth: width, clientHeight: height } = element;
-        const { size, node } = latest.current;
-        const by = width > 0 && toNearest(current(), size, node, { width, height });
+        const by = width > 0 && toNearest(current(), latest.current.size, latest.current.node, { width, height });
         // In a frame too small to show any there is no end to bringing it in.
         if (by && Math.hypot(by.x, by.y) >= 1) {
           behavior.translateBy(selection, by.x / current().k, by.y / current().k);
@@ -258,7 +258,7 @@ export function useViewport(
       }
       selection.on(".zoom", null);
     };
-  }, [behavior, current, fit, frame, key, layer]);
+  }, [behavior, current, fit, inFrame, key, layer]);
 
   // When the ties change and all is laid out anew, what is in the middle stays there.
   const last = useRef(size);
@@ -268,22 +268,22 @@ export function useViewport(
       return;
     }
     last.current = size;
-    const { node, least } = latest.current;
-    const { clientWidth, clientHeight } = frame.current!;
+    const { node: nodeSize, least: smallest } = latest.current;
+    const { clientWidth, clientHeight } = inFrame();
     const [x, y] = current().invert([clientWidth / 2, clientHeight / 2]);
-    const far = (place: Point) => Math.hypot(place.x + node.width / 2 - x, place.y + node.height / 2 - y);
-    const kept = [...before.places].filter(([id]) => size.places.has(id));
+    const far = (place: Point) => Math.hypot(place.x + nodeSize.width / 2 - x, place.y + nodeSize.height / 2 - y);
+    const kept = [...before.places].filter(([one]) => size.places.has(one));
     if (kept.length === 0) {
       isMoved.current = true;
       return fit(MIN_SCALE);
     }
     if (!isMoved.current) {
-      return fit(least);
+      return fit(smallest);
     }
     const [id, from] = kept.reduce((nearest, one) => (far(one[1]) < far(nearest[1]) ? one : nearest));
-    const to = size.places.get(id)!;
+    const to = known(size.places.get(id), "the new place of a thing kept");
     behavior.translateBy(selected(), from.x - to.x, from.y - to.y);
-  }, [behavior, current, fit, frame, selected, size]);
+  }, [behavior, current, fit, inFrame, selected, size]);
 
   return useMemo(
     () => ({
@@ -296,10 +296,14 @@ export function useViewport(
         fit(MIN_SCALE);
       },
       reveal({ x, y, width, height }) {
-        const { clientWidth, clientHeight } = frame.current!;
+        const { clientWidth, clientHeight } = inFrame();
         const t = current();
-        const short = (from: number, to: number, room: number) =>
-          from < MARGIN ? MARGIN - from : to > room - MARGIN ? Math.max(room - MARGIN - to, MARGIN - from) : 0;
+        const short = (from: number, to: number, room: number) => {
+          if (from < MARGIN) {
+            return MARGIN - from;
+          }
+          return to > room - MARGIN ? Math.max(room - MARGIN - to, MARGIN - from) : 0;
+        };
         const dx = short(t.applyX(x), t.applyX(x + width), clientWidth);
         const dy = short(t.applyY(y), t.applyY(y + height), clientHeight);
         if (dx === 0 && dy === 0) {
@@ -309,12 +313,12 @@ export function useViewport(
         behavior.translateBy(selected(), dx / t.k, dy / t.k);
       },
       at(clientX, clientY) {
-        const { left, top } = frame.current!.getBoundingClientRect();
+        const box = inFrame().getBoundingClientRect();
         const t = current();
-        const [x, y] = t.invert([clientX - left, clientY - top]);
+        const [x, y] = t.invert([clientX - box.left, clientY - box.top]);
         return { x, y, scale: t.k };
       },
     }),
-    [behavior, current, fit, frame, selected],
+    [behavior, current, fit, inFrame, selected],
   );
 }

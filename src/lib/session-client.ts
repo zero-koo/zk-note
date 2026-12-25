@@ -34,6 +34,7 @@ import {
 } from "convex/server";
 import { useSyncExternalStore } from "react";
 import { api } from "../../convex/_generated/api.js";
+import { noop } from "./noop.ts";
 
 const FIRST_WAIT_MS = 1000;
 const LONGEST_WAIT_MS = 30_000;
@@ -93,7 +94,11 @@ export class SessionClient extends ConvexReactClient {
             return restarts > 0 ? null : fetchToken({ forceRefreshToken });
           }
           // The client gives up on the token after this one, with its socket open.
-          if (!refused || ++refreshesSinceRefused < 2) {
+          if (!refused) {
+            return refresh();
+          }
+          refreshesSinceRefused += 1;
+          if (refreshesSinceRefused < 2) {
             return refresh();
           }
           restart();
@@ -178,7 +183,8 @@ export class SessionClient extends ConvexReactClient {
   #replaceAuth(): AbortController {
     this.#auth.abort();
     this.#setRetrying(false);
-    return (this.#auth = new AbortController());
+    this.#auth = new AbortController();
+    return this.#auth;
   }
 
   #setRetrying(retrying: boolean): void {
@@ -211,7 +217,7 @@ function wait(nth: number, signal: AbortSignal): Promise<void> {
 }
 
 // Tests mount the gate over a plain client, which never retries.
-const never = () => () => {};
+const never = () => noop;
 const no = () => false;
 
 export function useIsRetryingAuth(): boolean {

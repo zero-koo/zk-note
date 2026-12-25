@@ -141,7 +141,9 @@ async function lookUpTasks(source: ExportSource, doc: DocNode): Promise<Map<stri
   const asked = new Set<string>();
   let ids = unfilledTaskIds(doc);
   while (ids.length > 0) {
-    ids.forEach((id) => asked.add(id));
+    for (const id of ids) {
+      asked.add(id);
+    }
     const answers = await source.tasks(ids);
     const inside = new Set<string>();
     for (const { taskId, task } of answers) {
@@ -201,7 +203,9 @@ function attachmentLine(file: { fileName: string; mimeType: string; url: string 
 const STEM_MAX_BYTES = 255 - ".md".length;
 
 /** Names Windows keeps for devices, whatever follows a dot. */
-const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?=\s*(\.|$))/iu;
+const RESERVED = /^(?<device>con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?=\s*(?:\.|$))/iu;
+const LEADING_DOTS = /^[. ]+/u;
+const TRAILING_DOTS = /[. ]+$/u;
 
 /**
  * A 노트's title as a file name without its extension. The same on every
@@ -214,8 +218,8 @@ export function fileStem(title: string): string {
     // Invisible, or turning the name around. Not all of \p{Cf}: emoji are joined by one of those.
     .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu, "")
     .replace(/\s+/gu, " ")
-    .replace(/^[. ]+/u, "")
-    .replace(RESERVED, "_$1");
+    .replace(LEADING_DOTS, "")
+    .replace(RESERVED, "_$<device>");
   let stem = "";
   let bytes = 0;
   // By grapheme, so an emoji made of several code points is not cut either.
@@ -226,5 +230,5 @@ export function fileStem(title: string): string {
     }
     stem += segment;
   }
-  return stem.replace(/[. ]+$/u, "") || NEW_NOTE_TITLE;
+  return stem.replace(TRAILING_DOTS, "") || NEW_NOTE_TITLE;
 }

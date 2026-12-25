@@ -4,7 +4,9 @@
  * is and a copy of it follows the mouse. A finger or a pen scrolls instead, and
  * has the item's menu. Esc, or the window losing the mouse, leaves the item.
  */
+
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { known } from "~/lib/known.ts";
 
 /** Less than this is a press on the item. */
 const SLOP_PX = 4;
@@ -50,7 +52,7 @@ export function startMouseDrag(
   const { signal } = listeners;
 
   const look = () => {
-    ghost!.style.translate = `${mouse.x - start.x}px ${mouse.y - start.y}px`;
+    known(ghost, "the copy that follows the mouse").style.translate = `${mouse.x - start.x}px ${mouse.y - start.y}px`;
     onOver(mouse);
   };
   const scrollAtEdges = () => {
@@ -65,6 +67,7 @@ export function startMouseDrag(
   };
   const onMove = ({ clientX: x, clientY: y, buttons }: PointerEvent) => {
     // A menu of the system's took the release for itself.
+    // biome-ignore lint/suspicious/noBitwiseOperators: `buttons` has a bit for each button that is down.
     if ((buttons & 1) === 0) {
       return end(false);
     }
@@ -79,12 +82,12 @@ export function startMouseDrag(
     }
     look();
   };
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !ghost) {
+  const onKeyDown = (press: KeyboardEvent) => {
+    if (press.key !== "Escape" || !ghost) {
       return;
     }
-    event.preventDefault();
-    event.stopPropagation();
+    press.preventDefault();
+    press.stopPropagation();
     end(false);
   };
   const end = (isDrop: boolean) => {

@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { ReactNodeViewProps } from "@tiptap/react";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { type AttachmentFiles, AttachmentFilesContext, createAttachmentFiles } from "~/lib/attachment-files.ts";
-import { getPlatform, type PlatformAdapter, PlatformProvider } from "~/lib/platform/index.tsx";
+import { getPlatform, PlatformProvider } from "~/lib/platform/index.tsx";
+import type { PlatformAdapter } from "~/lib/platform/types.ts";
 import { memoryFileStorage } from "~/test-cache-storage.ts";
 import { AttachmentView } from "../AttachmentView.tsx";
 
@@ -41,7 +42,8 @@ beforeEach(async () => {
   urls = new Set();
   let made = 0;
   vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
-    const url = `blob:${++made}`;
+    made += 1;
+    const url = `blob:${made}`;
     urls.add(url);
     return url;
   });
@@ -73,8 +75,8 @@ async function show(answer: unknown, state: Partial<typeof now> = {}) {
   await act(async () => {});
   return {
     ...view,
-    async become(state: Partial<typeof now>) {
-      Object.assign(now, state);
+    async become(next: Partial<typeof now>) {
+      Object.assign(now, next);
       view.rerender(ui());
       await act(async () => {});
     },

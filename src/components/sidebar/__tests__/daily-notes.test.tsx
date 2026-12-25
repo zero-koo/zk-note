@@ -93,13 +93,13 @@ describe("DailyPage", () => {
       subscribeToConnectionState: () => () => {},
     } as never);
     openDaily.mockReturnValue(new Promise(() => {}));
-    const Drafts = draftsWrapper(drafts);
+    const Wrapper = draftsWrapper(drafts);
 
     render(
       <ConnectionProvider isConfirmed={false}>
-        <Drafts>
+        <Wrapper>
           <DailyPage />
-        </Drafts>
+        </Wrapper>
       </ConnectionProvider>,
     );
     expect(navigate).not.toHaveBeenCalled();

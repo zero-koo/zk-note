@@ -108,7 +108,7 @@ it("lays 200 태스크 out from left to right with none over another", () => {
 
   // The straight part of a line is where it passes a column.
   const passes = paths.flatMap((path) =>
-    [...path.matchAll(/(\d+),(\d+)L(\d+),/gu)].map(([, from, y, to]) => ({
+    [...path.matchAll(/(?<from>\d+),(?<y>\d+)L(?<to>\d+),/gu)].map(([, from, y, to]) => ({
       x: (Number(from) + Number(to)) / 2,
       y: Number(y),
     })),

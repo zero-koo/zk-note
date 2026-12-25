@@ -29,9 +29,11 @@ const DAY_MS = 24 * HOUR_MS;
 /** One late in the evening may still come this much later, though the day is over. */
 const SHORTEST_MS = HOUR_MS;
 
+const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
+
 /** Throws for a time that is none, or a zone that is none. */
 export function checkClock({ time, timeZone }: Clock): void {
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/u.test(time)) {
+  if (!TIME.test(time)) {
     throw new Error("A time is HH:MM, 00:00 to 23:59");
   }
   dayIn(timeZone, 0);
@@ -77,18 +79,18 @@ const lastMoment = (timeZone: string, date: string, at: number) =>
  * asleep, is told late, unless its day is over.
  */
 export function dayToTell(
-  { time, timeZone, toldOn = "", nextAt }: Alarm,
+  { time, timeZone, toldOn = "", nextAt: goesOffAt }: Alarm,
   now: number,
 ): { day: string; until: number } | null {
   // Asked every few seconds by the desktop app, and working out a day is slow.
-  if (now < nextAt) {
+  if (now < goesOffAt) {
     return null;
   }
   const today = dayIn(timeZone, now);
   for (const day of [today, addDays(today, -1)]) {
     const at = momentOf(timeZone, day, time);
     const until = lastMoment(timeZone, day, at);
-    if (at >= nextAt && at <= now && now <= until && day > toldOn) {
+    if (at >= goesOffAt && at <= now && now <= until && day > toldOn) {
       return { day, until };
     }
   }
@@ -133,8 +135,8 @@ export function noticeOf(
 ): Notice | null {
   const today = due.filter(({ dueDate }) => dueDate === day);
   const overdue = due
-    .filter(({ dueDate }) => dueDate !== undefined && dueDate < day)
-    .sort((a, b) => b.dueDate!.localeCompare(a.dueDate!));
+    .filter((task): task is { title: string; dueDate: string } => task.dueDate !== undefined && task.dueDate < day)
+    .sort((a, b) => b.dueDate.localeCompare(a.dueDate));
   const all = [...today, ...overdue];
   if (all.length === 0) {
     return null;

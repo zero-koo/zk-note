@@ -19,9 +19,10 @@ import { detailCodec, unsentOver } from "~/lib/editor/task-detail.ts";
 import { TaskFold } from "~/lib/editor/task-fold.ts";
 import { TaskStatus } from "~/lib/editor/task-status.ts";
 import { nextRun, type Side, settle } from "~/lib/editor/task-sync.ts";
+import { noop } from "~/lib/noop.ts";
 import type { Doc } from "../../../convex/_generated/dataModel.js";
 import { parseDetail } from "../../../convex/noteDoc.ts";
-import { useOutbox, useUnsentDetails } from "../drafts/DraftsProvider.tsx";
+import { useOutbox, useUnsentDetails } from "../drafts/drafts-context.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { useTaskEdits } from "../drafts/use-task-edits.ts";
 import { AttachmentView } from "../editor/AttachmentView.tsx";
@@ -139,12 +140,12 @@ function useDetailSync(
   // next edit belongs to. Null until the first plan.
   const last = useRef<(Side<string> & { run: Base }) | null>(null);
 
-  const sync = useRef((_editor: Editor, _closing = false) => {});
-  sync.current = (editor, closing) => {
-    const codec = detailCodec(editor);
-    const doc = codec.write(editor.state.doc.content);
+  const sync = useRef<(source: Editor, closing?: boolean) => void>(noop);
+  sync.current = (source, closing = false) => {
+    const codec = detailCodec(source);
+    const doc = codec.write(source.state.doc.content);
     // `useTaskSync` has put their real ids on the checkboxes by now.
-    const named = (text: string) => withIds(text, idOf);
+    const named = (written: string) => withIds(written, idOf);
     const prev = last.current && {
       ...last.current,
       server: named(last.current.server),
@@ -152,8 +153,8 @@ function useDetailSync(
     };
     // A detail not sent yet, from this view or another, stands for the
     // 태스크's, which is still the old one.
-    const unsent = unsentDetail(task._id);
-    const { doc: text, base } = (unsent && { doc: unsentOver(unsent.doc, detail ?? ""), base: unsent.base }) ??
+    const waiting = unsentDetail(task._id);
+    const { doc: text, base } = (waiting && { doc: unsentOver(waiting.doc, detail ?? ""), base: waiting.base }) ??
       (isAwaited && prev ? { doc: prev.server, base: prev.run } : undefined) ?? {
         doc: detail ?? "",
         base: baseAt(detailVersion ?? 0),
@@ -170,10 +171,10 @@ function useDetailSync(
     if (send) {
       saveDetail(task, shown, run);
     }
-    if (shown !== doc && !closing && !editor.isDestroyed) {
-      const { tr } = editor.state;
+    if (shown !== doc && !closing && !source.isDestroyed) {
+      const { tr } = source.state;
       tr.replaceWith(0, tr.doc.content.size, codec.read(shown));
-      editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta(OWN_CHANGE, true));
+      source.view.dispatch(tr.setMeta("addToHistory", false).setMeta(OWN_CHANGE, true));
     }
   };
 

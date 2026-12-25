@@ -1,14 +1,16 @@
 /** A look at the 노트 a link points at, without going there (zk-note#42). */
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { withoutFrames } from "./frames.ts";
 import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { signIn, type User } from "./sign-in.ts";
 
-const text = (text: string, ...marks: string[]) => ({ type: "text", text, marks: marks.map((type) => ({ type })) });
+const text = (words: string, ...marks: string[]) => ({ type: "text", text: words, marks: marks.map((type) => ({ type })) });
 const line = (...content: object[]) => ({ type: "paragraph", content });
-const link = (target: string, noteId: string) => ({ type: "wikiLink", attrs: { target, noteId } });
+const link = (target: string, id: string) => ({ type: "wikiLink", attrs: { target, noteId: id } });
 
 const preview = (page: Page) => page.getByRole("dialog", { name: "노트 미리보기" });
 const wikiLink = (page: Page, name: string) => body(page).locator(".wiki-link", { hasText: name });
@@ -20,7 +22,7 @@ async function openLinks(page: Page, user: User): Promise<string> {
   await signIn(page, user);
   const [plan, trashed, gone] = [await make(page, "여행 계획"), await make(page, "버린 노트"), await make(page, "없앤 노트")];
   const day = (await ask(page, "mutation", "dailyNotes:open", { date: "2025-11-05" })) as string;
-  const tasks = [];
+  const tasks: unknown[] = [];
   for (const [title, status] of [
     ["숙소 예약", "done"],
     ["표 예매", "in_progress"],
@@ -40,7 +42,7 @@ async function openLinks(page: Page, user: User): Promise<string> {
   await ask(page, "mutation", "notes:remove", { noteId: gone });
   await openNewNote(page);
   const links = [link("여행 계획", plan), link("2025-11-05", day), link("버린 노트", trashed), link("없앤 노트", gone)];
-  await saveElsewhere(page, noteId(page), { type: "doc", content: links.map((link) => line(text("글 "), link)) });
+  await saveElsewhere(page, noteId(page), { type: "doc", content: links.map((each) => line(text("글 "), each)) });
   await expect(body(page).locator('[data-link-state="broken"]')).toHaveCount(2);
   return plan;
 }
@@ -52,8 +54,8 @@ const hover = async (page: Page, name: string) => {
 };
 
 /** Puts the cursor at the end of a line. The editor hears of the move a moment after the browser made it, later than the next key here. */
-async function putCursorAfter(page: Page, line: Locator): Promise<void> {
-  await line.click({ position: { x: 200, y: 8 } });
+async function putCursorAfter(page: Page, paragraph: Locator): Promise<void> {
+  await paragraph.click({ position: { x: 200, y: 8 } });
   await page.evaluate(() => new Promise((heard) => requestAnimationFrame(() => setTimeout(heard))));
 }
 
@@ -77,7 +79,7 @@ test("링크에 마우스를 올리면 그 자리에서 앞부분이 보이고, 
 
   const box = (await preview(page).getByRole("checkbox").nth(1).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
-  await page.waitForTimeout(500);
+  await letPass(page, 500);
   await expect(preview(page)).toBeVisible();
   await page.mouse.down();
   await page.mouse.up();
@@ -120,9 +122,9 @@ test("커서가 링크 옆에 있으면 ⌥↵ 로 열고, Esc 로 쓰던 자리
 
   // The mouse passing over another link leaves it as it is.
   await wikiLink(page, "없앤 노트").dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
-  await page.waitForTimeout(600);
+  await letPass(page, 600);
   await body(page).locator("p").last().dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
-  await page.waitForTimeout(400);
+  await letPass(page, 400);
   await expect(preview(page)).toContainText("바다를");
 
   await page.keyboard.press("Escape");
@@ -203,7 +205,7 @@ test("링크에 올릴 때만 묻고, 한 번 본 것은 연결 없이도 바로
   const plan = await openLinks(page, user);
   await page.reload();
   await expect(wikiLink(page, "여행 계획")).toHaveAttribute("data-link-state", "linked");
-  await page.waitForTimeout(1000);
+  await letPass(page, 1000);
   const bodiesAsked = () =>
     network.queries.filter(({ name, args }) => name === "notes:getBody" && (args as { noteId: string }).noteId === plan);
   expect(network.queries.map(({ name }) => name)).toContain("notes:linkTargets");
@@ -234,7 +236,7 @@ test.describe("휴대폰", () => {
     if (dy !== 0) {
       await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x, y: at.y + dy }] });
     }
-    await page.waitForTimeout(ms);
+    await letPass(page, ms);
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   }
 
@@ -247,7 +249,7 @@ test.describe("휴대폰", () => {
 
     await press(page, 800);
     await expect(preview(page)).toContainText("바다를");
-    await page.waitForTimeout(500);
+    await letPass(page, 500);
     await expect(preview(page)).toBeVisible();
     expect(page.url()).toBe(url);
     // The title was picked as the 노트 opened, and stays so.

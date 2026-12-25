@@ -1,8 +1,9 @@
 /** The theme (ADR-0037), fonts, text size and line height (ADR-0033) chosen in 설정, on the app as deployed: which files are asked for matters here. */
 
 import type { BrowserContext, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { test as base, expect } from "./fixtures.ts";
+import { test as base } from "./fixtures.ts";
 import { Host, untilInstalled } from "./host.ts";
 import { expectNoFaults } from "./layout.ts";
 import { untilSeen } from "./layout-shift.ts";
@@ -21,19 +22,19 @@ const test = base.extend<{ host: Host }>({
 /** 설정, with the fonts for text or for code laid out to choose from. */
 async function openFonts(page: Page, list: "글꼴" | "코드 글꼴" = "글꼴"): Promise<void> {
   await page.goto("/settings");
-  await page.getByRole("button", { name: new RegExp(`^${list}`) }).click();
+  await page.getByRole("button", { name: new RegExp(`^${list}`, "u") }).click();
 }
 const fontRadio = (page: Page, name: string) => page.getByRole("radio", { name });
 const fontFilesAsked = (host: Host) =>
-  host.requests.filter((path) => /(gowun-dodum|noto-serif-kr|pen|d2coding)-(common|rest|whole)/u.test(path));
+  host.requests.filter((path) => /(?:gowun-dodum|noto-serif-kr|pen|d2coding)-(?:common|rest|whole)/u.test(path));
 const keptFonts = (page: Page) =>
   page.evaluate(async () => {
     const files: string[] = [];
     for (const name of await caches.keys()) {
       for (const { url } of await (await caches.open(name)).keys()) {
-        const font = /\/((?:gowun-dodum|noto-serif-kr|pen|d2coding)-(?:common|rest|whole))/u.exec(url);
+        const font = /\/(?<name>(?:gowun-dodum|noto-serif-kr|pen|d2coding)-(?:common|rest|whole))/u.exec(url)?.groups;
         if (font) {
-          files.push(font[1]);
+          files.push(font.name);
         }
       }
     }
@@ -121,7 +122,9 @@ test("고른 글꼴만 받아 두고, 네트워크가 없어도 그 글꼴로 �
   const reopened = await context.newPage();
   await reopened.goto("/settings");
   await expect(reopened.getByRole("heading", { name: "설정" })).toBeVisible();
-  await reopened.locator("main h1").evaluate((title) => void (title.textContent = "설정 뷁"));
+  await reopened.locator("main h1").evaluate((title) => {
+    title.textContent = "설정 뷁";
+  });
   await expect.poll(() => drawnWith(reopened, "main h1")).toEqual(["ZK Pen"]);
   await expect.poll(() => drawnWith(reopened, "main p code")).toEqual(["D2Coding"]);
 });
@@ -206,7 +209,7 @@ test("글꼴을 바꿔도 화면의 줄이 밀리지 않는다", async ({ page, 
       { "고운 돋움": '"Gowun Dodum"', "Noto Serif KR": '"Noto Serif KR"', "손글씨 펜": '"ZK Pen"' }[name] ?? "system-ui";
     await expect
       .poll(() => page.locator("body").evaluate((el) => getComputedStyle(el).fontFamily))
-      .toMatch(new RegExp(`^${first}`));
+      .toMatch(new RegExp(`^${first}`, "u"));
     expect(await lines(), name).toEqual(before);
   }
 });
@@ -418,18 +421,18 @@ test("데스크톱 앱처럼 파일로 된 글꼴만 허용해도 모든 글꼴�
   });
   await page.goto("/");
   const { read, refused } = await page.evaluate(async () => {
-    const read: string[] = [];
-    const refused: string[] = [];
+    const loaded: string[] = [];
+    const failed: string[] = [];
     await Promise.all(
       [...document.fonts].map((face) => {
         const name = face.family.replaceAll('"', "");
         return face.load().then(
-          () => read.push(name),
-          () => refused.push(`${name} ${face.unicodeRange}`),
+          () => loaded.push(name),
+          () => failed.push(`${name} ${face.unicodeRange}`),
         );
       }),
     );
-    return { read, refused };
+    return { read: loaded, refused: failed };
   });
   expect(refused).toEqual([]);
   expect(read).toContain("JetBrains Mono Variable");

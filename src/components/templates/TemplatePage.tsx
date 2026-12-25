@@ -20,12 +20,13 @@ import { TaskStatus } from "~/lib/editor/task-status.ts";
 import { TemplatePaste } from "~/lib/editor/template.ts";
 import { fromStored } from "~/lib/editor/tones.ts";
 import { linkedNoteIds, unlinkedNames } from "~/lib/editor/wiki-link.ts";
+import { noop } from "~/lib/noop.ts";
 import { guardReload } from "~/lib/reload.ts";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { TEMPLATE_CHECKBOX_LIMIT } from "../../../convex/limits.ts";
 import { parseDoc } from "../../../convex/noteDoc.ts";
 import { DAY_TOKENS, templateProblem } from "../../../convex/templateDoc.ts";
-import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { EditorBody } from "../editor/EditorBody.tsx";
 import { createEmojiBridge } from "../editor/emoji-bridge.ts";
 import { createLinkPicker, LinkPicker } from "../editor/LinkPicker.tsx";
@@ -56,13 +57,15 @@ export function TemplatePage({ templateId }: { templateId: string }): ReactEleme
         <Icon name="chevronLeft" size={14} />
         템플릿
       </Link>
-      {templates === undefined ? (
+      {templates === undefined && (
         <Loading>
           <NoteShape />
         </Loading>
-      ) : template === undefined ? (
+      )}
+      {templates !== undefined && template === undefined && (
         <p className="text-[14px] text-muted">이 템플릿을 찾을 수 없습니다.</p>
-      ) : (
+      )}
+      {template !== undefined && (
         <EditLock on={isOld}>
           <Header template={template} />
           {firstUnknown([parseDoc(template.doc)]) ? (
@@ -141,9 +144,9 @@ function TemplateEditor({ template }: { template: Template }): ReactElement {
     TemplatePaste,
   ]);
   const [refs, setRefs] = useState<LinkRefs>({ ids: [], names: [] });
-  const trackLinks = (editor: Editor) => {
-    const next = { ids: linkedNoteIds(editor.state.doc), names: unlinkedNames(editor.state.doc) };
-    setRefs((refs) => (JSON.stringify(refs) === JSON.stringify(next) ? refs : next));
+  const trackLinks = ({ state }: Editor) => {
+    const next = { ids: linkedNoteIds(state.doc), names: unlinkedNames(state.doc) };
+    setRefs((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
   };
   // The editor is made a moment later, and a newer `doc` may come in between.
   const [firstDoc] = useState(template.doc);
@@ -153,8 +156,8 @@ function TemplateEditor({ template }: { template: Template }): ReactElement {
     editable: !isLocked,
     immediatelyRender: false,
     editorProps: { attributes: { class: "note-body", "aria-label": "템플릿 본문" } },
-    onCreate: ({ editor }) => trackLinks(editor),
-    onUpdate: ({ editor }) => trackLinks(editor),
+    onCreate: ({ editor: made }) => trackLinks(made),
+    onUpdate: ({ editor: changed }) => trackLinks(changed),
   });
   const status = useSaving(editor, template, firstDoc);
   useEffect(() => editor?.setEditable(!isLocked, false), [editor, isLocked]);
@@ -218,13 +221,13 @@ function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, fi
   /** The last save, until it is answered. */
   const inFlight = useRef<symbol | null>(null);
 
-  const send = useRef((_editor: Editor) => {});
-  send.current = (editor) => {
+  const send = useRef<(source: Editor) => void>(noop);
+  send.current = (source) => {
     const last = settled.current;
     if (last === null) {
       return;
     }
-    const written = storedDoc(editor);
+    const written = storedDoc(source);
     unsaved.delete(templateId);
     if (written === last.written) {
       return setStatus(inFlight.current ? "saving" : "saved");
@@ -235,7 +238,7 @@ function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, fi
       return setStatus(problem);
     }
     last.written = written;
-    const turn = Symbol();
+    const turn = Symbol("a save");
     inFlight.current = turn;
     setStatus("saving");
     save(templateId, sendable(written, outbox.idOf)).then(
@@ -245,7 +248,7 @@ function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, fi
         }
         inFlight.current = null;
         // What was typed since is told of when it is sent.
-        if (storedDoc(editor) === settled.current?.written) {
+        if (storedDoc(source) === settled.current?.written) {
           setStatus("saved");
         }
       },
@@ -277,7 +280,7 @@ function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, fi
     }
     const onUpdate = (transaction: Transaction) => {
       if (!transaction.getMeta(ADOPTED_DOC)) {
-        setStatus((status) => (status === "saved" ? "saving" : status));
+        setStatus((now) => (now === "saved" ? "saving" : now));
       }
     };
     const stop = whenTypingPauses(editor, ADOPTED_DOC, () => send.current(editor), onUpdate);

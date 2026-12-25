@@ -26,7 +26,9 @@ const offer = (prompt = vi.fn(async () => ({ outcome: "accepted" }))) => {
   return { event, prompt };
 };
 
-beforeEach(() => void (platform.isInstallable = true));
+beforeEach(() => {
+  platform.isInstallable = true;
+});
 afterEach(() => {
   cleanup();
   globalThis.dispatchEvent(new Event("appinstalled"));

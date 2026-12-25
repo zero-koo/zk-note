@@ -100,12 +100,15 @@ describe("with a deployment", () => {
     await on("2026-12-25");
     expect(await on("2026-12-25", refuse)).toBeUndefined();
     expect(readdirSync(folder)).toEqual(["prod-2026-12-24.zip", "prod-2026-12-25.zip"]);
-    expect(statSync(folder).mode & 0o777).toBe(0o700);
+    expect(statSync(folder).mode.toString(8).slice(-3)).toBe("700");
   });
 
   it("tries again when the first tries fail", async () => {
     let tries = 0;
-    await on("2026-12-25", async (zip) => (++tries < 3 ? refuse() : exportOf(TABLES)(zip)));
+    await on("2026-12-25", async (zip) => {
+      tries += 1;
+      return tries < 3 ? refuse() : exportOf(TABLES)(zip);
+    });
     expect(readdirSync(folder)).toEqual(["prod-2026-12-25.zip"]);
   });
 
@@ -130,7 +133,8 @@ describe("with a deployment", () => {
     const zip = join(dir, "a.zip");
     await exportOf({ ...TABLES, tasks: `${"x".repeat(50)}\n` })(zip);
     const bytes = readFileSync(zip);
-    bytes[bytes.indexOf("tasks/documents.jsonl") + "tasks/documents.jsonl".length + 30] ^= 0xff;
+    const at = bytes.indexOf("tasks/documents.jsonl") + "tasks/documents.jsonl".length + 30;
+    bytes[at] = 0xff - bytes[at];
     writeFileSync(zip, bytes);
     await expect(readSnapshot(zip)).rejects.toThrow("깨졌다");
   });

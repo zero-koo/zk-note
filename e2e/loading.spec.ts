@@ -1,8 +1,9 @@
 /** What a screen shows until its content comes, and that nothing jumps as it does (zk-note#33). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { forgetKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { announced, opacities, shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift.ts";
 import { ask, body, openNewNote, saveElsewhere } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
@@ -90,6 +91,10 @@ for (const [name, viewport] of [
       ["/notes/trash", "notes:trashed", main.getByRole("link", { name: "지운 노트" })],
       ["/tasks/trash", "tasks:trashed", page.getByText("휴지통이 비어 있습니다.")],
     ] as const;
+    const plainCheckCounts = new Map([
+      [note, 6],
+      [task, 3],
+    ]);
     const withRows: string[] = ["/tasks", project, "/projects"];
     const firstRow = main.locator("[class*='@container/row']").first();
     for (const [path, query, content] of screens) {
@@ -103,18 +108,17 @@ for (const [name, viewport] of [
       network.releaseAnswers();
       await expect(content).toBeVisible();
       await untilLoaded(page);
-      if (path === note || path === task) {
-        await expect(page.getByRole("checkbox", { name: /^체크박스/u })).toHaveCount(path === note ? 6 : 3);
-      }
+      await expect(page.getByRole("checkbox", { name: /^체크박스/u })).toHaveCount(plainCheckCounts.get(path) ?? 0);
       // A placeholder of the wrong size leaves no shift behind: it goes, and what comes was not there before.
+      const change = { y: 0, height: 0 };
       if (place) {
         const row = (await firstRow.boundingBox())!;
-        expect.soft(row.y - place.y, `${path} 첫 줄의 자리`).toBe(0);
+        change.y = row.y - place.y;
         // How tall the first of the 태스크 is depends on what it is of.
-        if (path !== "/tasks") {
-          expect.soft(Math.abs(row.height - place.height), `${path} 첫 줄의 높이`).toBeLessThan(ROW_SLACK);
-        }
+        change.height = path === "/tasks" ? 0 : Math.abs(row.height - place.height);
       }
+      expect.soft(change.y, `${path} 첫 줄의 자리`).toBe(0);
+      expect.soft(change.height, `${path} 첫 줄의 높이`).toBeLessThan(ROW_SLACK);
       expect.soft(await shifts(page), path).toEqual([]);
       const heard = (await announced(page)).filter((text) => text.includes("불러오는"));
       expect.soft(heard, path).toEqual(["불러오는 중"]);

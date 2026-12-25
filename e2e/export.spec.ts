@@ -2,8 +2,9 @@
 
 import { readFile } from "node:fs/promises";
 import type { Download, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { ask, body, makeNote, noteId, openNewNote, saveElsewhere, untilWritable, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
@@ -151,7 +152,7 @@ test.describe("iPad 에서 내보내기", () => {
 
   /** Stands in for the share sheet, which answers `outcomes` one by one. */
   const shareSheet = (page: Page, outcomes: ("saved" | "AbortError" | "NotAllowedError")[]) =>
-    page.addInitScript((outcomes) => {
+    page.addInitScript((answers) => {
       const shared: string[] = [];
       Object.assign(globalThis.window, { shared });
       // Chromium says 1 of any touch screen it stands in for.
@@ -160,7 +161,7 @@ test.describe("iPad 에서 내보내기", () => {
         canShare: () => true,
         share: async ({ files }: { files: File[] }) => {
           shared.push(`${files[0].name}: ${await files[0].text()}`);
-          const outcome = outcomes.shift();
+          const outcome = answers.shift();
           if (outcome !== "saved") {
             throw new DOMException("", outcome);
           }

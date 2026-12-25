@@ -25,6 +25,11 @@ export interface DocNode {
   asTyped?: true;
 }
 
+/** A node whose `content` is there, be it empty. */
+export interface HolderNode extends DocNode {
+  content: DocNode[];
+}
+
 /** What a new 노트 starts with: the document TipTap makes for an empty editor. */
 export const EMPTY_DOC = JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] });
 
@@ -41,12 +46,15 @@ export const BODY_MAX_BYTES = 1_000_000;
  */
 const RECORD_MAX_BYTES = 1_040_000;
 
+const CUT_CHARACTER = /\uFFFD$/u;
+
 /** Parse a stored or submitted body. Throws on anything that is not a document. */
 export function parseDoc(json: string): DocNode {
   let doc: unknown;
   try {
     doc = JSON.parse(json);
   } catch {
+    // biome-ignore lint/style/useErrorCause: `JSON.parse` quotes what it could not read, and a log must not have what a 노트 says.
     throw new Error("Note body is not JSON");
   }
   if (typeof doc !== "object" || doc === null || (doc as DocNode).type !== "doc") {
@@ -171,14 +179,14 @@ export function withTones(next: DocNode, last: DocNode): DocNode {
     return next;
   }
   // Not of the block, which that app may have made a heading.
-  const saysOf = (node: DocNode) => node.content!.map(lineKey).join("");
-  const linesOf = new Map<string, DocNode[]>();
+  const saysOf = (node: HolderNode) => node.content.map(lineKey).join("");
+  const linesOf = new Map<string, HolderNode[]>();
   let hasTones = false;
   const collect = (node: DocNode) => {
     if (!isLine(node)) {
       return node.content?.forEach(collect);
     }
-    hasTones ||= node.content!.some(({ color, highlight }) => color !== undefined || highlight !== undefined);
+    hasTones ||= node.content.some(({ color, highlight }) => color !== undefined || highlight !== undefined);
     linesOf.set(saysOf(node), [...(linesOf.get(saysOf(node)) ?? []), node]);
   };
   collect(last);
@@ -190,7 +198,7 @@ export function withTones(next: DocNode, last: DocNode): DocNode {
       return node.content ? { ...node, content: node.content.map(put) } : node;
     }
     const line = linesOf.get(saysOf(node))?.shift();
-    return line ? { ...node, content: toned(node.content!, line.content!) } : node;
+    return line ? { ...node, content: toned(node.content, line.content) } : node;
   };
   return put(next);
 }
@@ -203,7 +211,7 @@ export const hasColor = ({ color, highlight, content }: DocNode): boolean =>
 export const withDropped = (next: DocNode, last: DocNode): DocNode => withTones(withPlainChecks(next, last), last);
 
 /** A block of text that can have colors. */
-const isLine = (node: DocNode) => node.type !== "codeBlock" && node.content?.some(isInline) === true;
+const isLine = (node: DocNode): node is HolderNode => node.type !== "codeBlock" && node.content?.some(isInline) === true;
 
 /** `inline` in the colors of `like`, which says the same but may be cut into other pieces. */
 function toned(inline: DocNode[], like: DocNode[]): DocNode[] {
@@ -330,5 +338,5 @@ export function searchText(doc: DocNode, docSize: number): string {
     return text;
   }
   // A cut through a multi-byte character decodes to U+FFFD; drop it.
-  return new TextDecoder().decode(bytes.slice(0, room)).replace(/\uFFFD$/u, "");
+  return new TextDecoder().decode(bytes.slice(0, room)).replace(CUT_CHARACTER, "");
 }

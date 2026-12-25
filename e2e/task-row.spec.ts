@@ -1,7 +1,8 @@
 /** What a 태스크 row says, however little room its depth leaves (DESIGN.md 「태스크 목록 줄」). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { expectNoFaults, SCREEN_SIZES } from "./layout.ts";
 import { untilLoaded } from "./layout-shift.ts";
 import { ask } from "./notes.ts";

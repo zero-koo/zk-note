@@ -1,8 +1,9 @@
 /** More 노트 than the lists of them once read (zk-note#94), with a real backend. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { ask, body, untilWritable } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 

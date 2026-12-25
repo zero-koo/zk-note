@@ -1,8 +1,9 @@
 /** 체크박스 (ADR-0032): ticked in the 노트 alone, never a 태스크, offline as well, and turned into one and back. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { ask, body, onAnotherDevice, openNewNote, untilWritable } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 

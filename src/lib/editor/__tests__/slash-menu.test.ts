@@ -87,7 +87,9 @@ describe("insertSimpleBlock", () => {
     const table = editor.state.doc.firstChild!;
     expect(table.type.name).toBe("table");
     expect(table.childCount).toBe(3);
-    table.forEach((row) => expect(row.childCount).toBe(3));
+    for (const row of table.children) {
+      expect(row.childCount).toBe(3);
+    }
     expect(editor.state.doc.textContent).toBe("");
   });
 
@@ -137,15 +139,16 @@ describe("insertCheckbox", () => {
   /** The top-level blocks: a checkbox list as its items' lines, a paragraph as `p:` and its text. */
   const blocks = (editor: Editor) => {
     const out: string[] = [];
-    editor.state.doc.forEach((node) => {
+    for (const node of editor.state.doc.children) {
       if (node.type.name === "taskList") {
-        const items: string[] = [];
-        node.forEach((item) => items.push(item.attrs.taskId ? `#${item.attrs.taskId}` : item.firstChild!.textContent));
+        const items = node.children.map((item) =>
+          item.attrs.taskId ? `#${item.attrs.taskId}` : item.firstChild!.textContent,
+        );
         out.push(`tasks[${items.join(",")}]`);
       } else {
         out.push(`${node.type.name === "paragraph" ? "p" : node.type.name}:${node.textContent}`);
       }
-    });
+    }
     return out;
   };
   const both = [

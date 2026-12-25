@@ -1,5 +1,7 @@
 /** Dragging a 즐겨찾기 to another place in its list with a mouse. */
+
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { known } from "~/lib/known.ts";
 import { startMouseDrag } from "../ui/mouse-drag.ts";
 import type { FavoriteId } from "./use-favorites.ts";
 
@@ -20,13 +22,15 @@ export function useFavoriteDrag(ids: FavoriteId[], onDrop: (id: FavoriteId, befo
   useEffect(() => () => cancel.current?.(), []);
   // The list may change under a drag, by another device.
   const latest = useRef({ ids, onDrop });
-  useEffect(() => void (latest.current = { ids, onDrop }));
+  useEffect(() => {
+    latest.current = { ids, onDrop };
+  });
 
   const onPointerDown = (event: ReactPointerEvent<HTMLLIElement>, id: FavoriteId) => {
     cancel.current?.();
     const item = event.currentTarget;
-    const list = item.parentElement!;
-    const scroller = list.parentElement!;
+    const list = known(item.parentElement, "the list of the 즐겨찾기");
+    const scroller = known(list.parentElement, "what scrolls the 즐겨찾기");
     let drop: Drop | null = null;
     cancel.current = startMouseDrag(event, {
       item,

@@ -1,8 +1,9 @@
 /** The 데일리 노트 before the last five, folded by month in the sidebar (zk-note#78). */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { ask } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
@@ -13,7 +14,7 @@ test.use({ timezoneId: "Asia/Seoul" });
 
 const section = (page: Page) => page.getByRole("navigation", { name: "데일리 노트" });
 const days = (page: Page) => section(page).getByRole("list", { name: "날짜별 데일리 노트" }).getByRole("link");
-const fold = (page: Page, name: string) => section(page).getByRole("button", { name: new RegExp(`^${name}(,|$)`) });
+const fold = (page: Page, name: string) => section(page).getByRole("button", { name: new RegExp(`^${name}(,|$)`, "u") });
 const marked = (page: Page) => section(page).locator("[aria-current]");
 
 /** Today's is made by signing in; with four more of 12월 it fills the recent ones. */

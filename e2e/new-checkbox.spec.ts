@@ -1,6 +1,7 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { drafts } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import type { Network } from "./network.ts";
 import { body, onAnotherDevice, openNewNote, untilWritable, withTask } from "./notes.ts";
@@ -36,19 +37,20 @@ async function watchBeforeLine(editor: Locator): Promise<() => Promise<boolean>>
       const line = getSelection()!.focusNode!.parentElement!.closest("p")!;
       return [...root.querySelectorAll("*")].filter(
         (el) =>
+          // biome-ignore lint/suspicious/noBitwiseOperators: The answer is a set of bits.
           el.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING &&
           el.checkVisibility({ visibilityProperty: true }),
       );
     };
     const before = rendered();
-    const watch = { disturbed: false };
+    const state = { disturbed: false };
     new MutationObserver(() => {
       const now = rendered();
       if (now.length !== before.length || now.some((el, i) => el !== before[i])) {
-        watch.disturbed = true;
+        state.disturbed = true;
       }
     }).observe(root, { subtree: true, childList: true, attributes: true });
-    return watch;
+    return state;
   });
   return () => watch.evaluate(({ disturbed }) => disturbed);
 }

@@ -16,9 +16,10 @@ import { memoryCacheStorage } from "~/test-cache-storage.ts";
 import { api } from "../../../../convex/_generated/api.js";
 import type { Id } from "../../../../convex/_generated/dataModel.js";
 import { GrowingText } from "../../tasks/page-parts.tsx";
-import { DraftsProvider, useDrafts } from "../DraftsProvider.tsx";
+import { DraftsProvider } from "../DraftsProvider.tsx";
+import { useDrafts } from "../drafts-context.ts";
 import { ReloadGuard } from "../ReloadGuard.tsx";
-import { ToCheckRow } from "../ToCheck.tsx";
+import { ToCheckRow } from "../to-check.tsx";
 import { useTaskEdits } from "../use-task-edits.ts";
 
 /** What the server answers to a query subscribed to in the background, by the query's name. */
@@ -77,7 +78,11 @@ afterEach(() => {
 function Editing(): ReactElement {
   const { saveDetail } = useTaskEdits();
   const task = { _id: "t1" as Id<"tasks">, title: "장보기", status: "todo" } as const;
-  return <button onClick={() => saveDetail(task, "[]", { version: 2, saveKey: "d1" })}>저장</button>;
+  return (
+    <button type="button" onClick={() => saveDetail(task, "[]", { version: 2, saveKey: "d1" })}>
+      저장
+    </button>
+  );
 }
 
 const open = () =>
@@ -176,7 +181,11 @@ describe("<DraftsProvider />", () => {
         ];
         outbox.makeTask({ title: "짐 싸기", project, parent, linkedNoteId, linkedDate: "2026-12-24" });
       };
-      return <button onClick={make}>만들기</button>;
+      return (
+        <button type="button" onClick={make}>
+          만들기
+        </button>
+      );
     }
     render(
       <PlatformProvider>
@@ -210,7 +219,11 @@ describe("<DraftsProvider />", () => {
     answers.set("tasks:lookup", [{ taskId: "t9", task: { title: "장보기 목록" } }]);
     function Making(): ReactElement {
       const { outbox } = useDrafts();
-      return <button onClick={() => outbox.makeTask({ title: "장보기" })}>만들기</button>;
+      return (
+        <button type="button" onClick={() => outbox.makeTask({ title: "장보기" })}>
+          만들기
+        </button>
+      );
     }
     render(
       <PlatformProvider>
@@ -270,8 +283,7 @@ describe("<DraftsProvider />", () => {
     beforeEach(() => {
       vi.mocked(useMutation).mockImplementation(
         ((ref: never) =>
-          ({ "notes:applyBody": applyBody, "notes:applyTitle": applyTitle })[getFunctionName(ref) as string] ??
-          vi.fn()) as never,
+          ({ "notes:applyBody": applyBody, "notes:applyTitle": applyTitle })[getFunctionName(ref)] ?? vi.fn()) as never,
       );
     });
     afterEach(() => {
@@ -365,8 +377,7 @@ describe("<DraftsProvider />", () => {
     beforeEach(() => {
       vi.mocked(useMutation).mockImplementation(
         ((ref: never) =>
-          ({ "taskEdits:apply": apply, "taskEdits:applyTrash": restore })[getFunctionName(ref) as string] ??
-          vi.fn()) as never,
+          ({ "taskEdits:apply": apply, "taskEdits:applyTrash": restore })[getFunctionName(ref)] ?? vi.fn()) as never,
       );
     });
     afterEach(() => {

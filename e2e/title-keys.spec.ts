@@ -1,8 +1,9 @@
 /** Moving between a 노트's title and its body with the keyboard, where lines wrap and an IME composes for real. */
 
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
-import { expect, test } from "./fixtures.ts";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { body, openNewNote } from "./notes.ts";
 import { signIn } from "./sign-in.ts";

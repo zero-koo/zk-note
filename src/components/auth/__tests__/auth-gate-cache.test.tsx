@@ -16,6 +16,15 @@ vi.mock("../SignInScreen", () => ({ SignInScreen: () => <p>로그인</p> }));
 
 const SCREENS = ["projects:overview", "tasks:get", "calendar:range", "auth:currentUser"];
 
+/** What of the client's sync protocol the stand-in answers. */
+type ClientMessage =
+  | { type: "Authenticate"; tokenType: string; value: string; baseVersion: number }
+  | {
+      type: "ModifyQuerySet";
+      newVersion: number;
+      modifications: ({ type: "Add"; queryId: number; udfPath: string } | { type: "Remove"; queryId: number })[];
+    };
+
 /** Speaks the client's sync protocol; every query answers with who asked and the current revision. */
 function fakeDeployment() {
   const queries = new Map<number, string>();
@@ -35,9 +44,9 @@ function fakeDeployment() {
     journal: null,
   });
   const transition = (next: Partial<typeof version>, modifications: unknown[]) => {
-    const start = version;
+    const before = version;
     version = { ...version, ...next, ts: version.ts + 1 };
-    const message = { type: "Transition", startVersion: wire(start), endVersion: wire(version), modifications };
+    const message = { type: "Transition", startVersion: wire(before), endVersion: wire(version), modifications };
     const send = () => socket.onmessage?.({ data: JSON.stringify(message) });
     if (held) {
       held.push(send);
@@ -45,12 +54,12 @@ function fakeDeployment() {
       setTimeout(send);
     }
   };
-  const receive = (message: any) => {
+  const receive = (message: ClientMessage) => {
     if (message.type === "Authenticate") {
       user = message.tokenType === "User" ? JSON.parse(atob(message.value.split(".")[1])).sub : null;
       transition({ identity: message.baseVersion + 1 }, [...queries.keys()].map(answer));
     } else if (message.type === "ModifyQuerySet") {
-      const changes = message.modifications.map((m: any) => {
+      const changes = message.modifications.map((m) => {
         if (m.type === "Remove") {
           queries.delete(m.queryId);
           return { type: "QueryRemoved", queryId: m.queryId };
@@ -61,6 +70,8 @@ function fakeDeployment() {
       transition({ querySet: message.newVersion }, changes);
     }
   };
+
+  const receiveText = (data: string) => receive(JSON.parse(data));
 
   class FakeSocket {
     readyState = 0;
@@ -74,9 +85,7 @@ function fakeDeployment() {
         this.onopen?.();
       });
     }
-    send(data: string) {
-      receive(JSON.parse(data));
-    }
+    readonly send = receiveText;
     close() {
       this.readyState = 3;
       this.onclose?.({ code: 1000, reason: "" });
@@ -163,7 +172,7 @@ describe("the query cache across a session", () => {
   it("shows a reopened screen at once, with what changed while it was closed", async () => {
     signedIn = "alice";
     const app = start();
-    client = app.client;
+    ({ client } = app);
     app.show(SCREENS);
     for (const name of SCREENS) {
       await screen.findByText(`alice ${name} r1`);
@@ -183,7 +192,7 @@ describe("the query cache across a session", () => {
   it("logout drops every held query, and the next 사용자 never sees the last one's data", async () => {
     signedIn = "alice";
     const app = start();
-    client = app.client;
+    ({ client } = app);
     app.show(SCREENS);
     for (const name of SCREENS) {
       await screen.findByText(`alice ${name} r1`);

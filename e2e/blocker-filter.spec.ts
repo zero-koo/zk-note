@@ -1,7 +1,8 @@
 /** Narrowing 태스크 by 선행 작업 on both screens that list them, with a real backend. */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { ask, noteId, onAnotherDevice } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 

@@ -7,7 +7,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import type { ReactElement, Ref } from "react";
-import { ChatButton } from "~/components/chat/ChatPanel.tsx";
+import { ChatButton } from "~/components/chat/chat-places.tsx";
 import { noteName } from "~/components/notes/note-name.ts";
 import { ProjectIcon } from "~/components/projects/ProjectIcon.tsx";
 import { dayTitle } from "~/components/sidebar/day-label.ts";

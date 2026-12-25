@@ -1,13 +1,14 @@
 /** The icon before the name of a 노트 link, which is only looked at (zk-note#82). */
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
-const text = (text: string) => ({ type: "text", text });
-const link = (target: string, noteId: string | null) => ({ type: "wikiLink", attrs: { target, noteId } });
+const text = (words: string) => ({ type: "text", text: words });
+const link = (target: string, id: string | null) => ({ type: "wikiLink", attrs: { target, noteId: id } });
 const line = (...content: object[]) => ({ type: "paragraph", content });
 
 /** Opens a 노트 with `content(links)`, the links being one to each kind of 노트. */
@@ -29,7 +30,7 @@ const height = (block: Locator) => block.evaluate((el) => el.getBoundingClientRe
 test.beforeEach(async ({ network: _, page, user }) => await signIn(page, user));
 
 test("노트, 데일리 노트, 없는 노트, 깨진 링크의 아이콘이 다르고 화면 낭독기는 읽지 않는다", async ({ page }) => {
-  await openWith(page, (links) => links.map((link) => line(link)));
+  await openWith(page, (links) => links.map((each) => line(each)));
   const icons = wikiLinks(page).locator("svg");
   await expect(icons).toHaveCount(4);
   const drawing = (icon: Locator) => icon.evaluate((svg) => svg.innerHTML);
@@ -82,12 +83,12 @@ test("제목, 문단, 태스크 상세, 표의 줄 높이가 그대로고, 줄 �
 
   await page.setViewportSize({ width: 390, height: 844 });
   const gaps = await wikiLinks(page).evaluateAll((links) =>
-    links.map((link) => {
+    links.map((anchor) => {
       const name = document.createRange();
-      const letters = link.lastChild!;
+      const letters = anchor.lastChild!;
       name.setStart(letters, 0);
       name.setEnd(letters, 1);
-      const [icon, first] = [link.querySelector("svg")!.getBoundingClientRect(), name.getBoundingClientRect()];
+      const [icon, first] = [anchor.querySelector("svg")!.getBoundingClientRect(), name.getBoundingClientRect()];
       return { across: first.left - icon.right, down: Math.abs((first.top + first.bottom - icon.top - icon.bottom) / 2) };
     }),
   );
@@ -114,8 +115,8 @@ test("복사한 글에 아이콘이 없고, 링크 앞뒤에서 쓰고 지우는
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowLeft");
   const ime = await page.context().newCDPSession(page);
-  for (const text of ["ㅎ", "하", "한"]) {
-    await compose(ime, text);
+  for (const typed of ["ㅎ", "하", "한"]) {
+    await compose(ime, typed);
   }
   await ime.send("Input.insertText", { text: "한" });
   await expect(body(page)).toHaveText("앞여행 계획한뒤");
