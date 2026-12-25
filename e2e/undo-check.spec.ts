@@ -2,9 +2,9 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { drafts } from "./device-cache.ts";
+import { drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, openNewNote, withTask, write } from "./notes.ts";
+import { ask, body, openNewNote, untilWritable, withTask, write } from "./notes.ts";
 import { letPass } from "./pause.ts";
 import { signIn } from "./sign-in.ts";
 
@@ -116,4 +116,85 @@ test("끊긴 채 체크했다 되돌려도 연결되면 체크하기 전의 상�
   await expect(body(page).locator('li[data-status="in_progress"]')).toHaveCount(1);
   await network.restoreBackend();
   await expect.poll(statusOf).toBe("in_progress");
+});
+
+/** Closes the 태스크 in the 노트 as a 중복 of another. Returns what tells how the server holds it closed. */
+async function closeAsDuplicate(
+  page: Page,
+): Promise<{ taskId: string; originalId: string; closedAs: () => Promise<object> }> {
+  await makeTask(page, "todo");
+  const taskId = (await withTask(body(page)).getAttribute("data-task-id"))!;
+  const originalId = (await ask(page, "mutation", "tasks:create", { title: "원본" })) as string;
+  const closing = { taskId, status: "canceled", closedReason: "duplicate", duplicateOf: originalId };
+  await ask(page, "mutation", "tasks:updateStatus", closing);
+  await expect(body(page).locator('li[data-status="canceled"]')).toHaveCount(1);
+  const closedAs = async () => {
+    const { task } = (await ask(page, "query", "tasks:get", { taskId })) as { task: Record<string, string> };
+    return { status: task.status, closedReason: task.closedReason, duplicateOf: task.duplicateOf };
+  };
+  return { taskId, originalId, closedAs };
+}
+
+test("중복으로 닫은 태스크의 체크를 풀었다 되돌리면 무엇의 중복인지도 돌아온다", async ({ page }) => {
+  const { originalId, closedAs } = await closeAsDuplicate(page);
+  const duplicate = { status: "canceled", closedReason: "duplicate", duplicateOf: originalId };
+  await untilKept(page, "tasks:get", originalId);
+  await checkbox(page).click();
+  await expect.poll(closedAs).toMatchObject({ status: "todo" });
+  await undo(page);
+  await expect.poll(closedAs).toEqual(duplicate);
+
+  await redo(page);
+  await expect.poll(closedAs).toMatchObject({ status: "todo" });
+  await undo(page);
+  await expect.poll(closedAs).toEqual(duplicate);
+});
+
+const unsent = async (page: Page) => (await drafts(page)).map(({ value }) => String(value)).join("");
+/** Waits until this device holds an edit not sent yet that takes the 태스크 to `status`. */
+const untilUnsent = (page: Page, status: string) => expect.poll(() => unsent(page)).toContain(`"to":"${status}"`);
+
+test("끊긴 채 되돌리고 앱을 다시 열어 또 풀었다 되돌려도, 연결되면 무엇의 중복인지 돌아온다", async ({ page, network }) => {
+  const { originalId, closedAs } = await closeAsDuplicate(page);
+  await untilKept(page, "tasks:get", originalId);
+  await checkbox(page).click();
+  await expect.poll(closedAs).toMatchObject({ status: "todo" });
+  await network.cutBackend();
+  await undo(page);
+  await untilUnsent(page, "canceled");
+  await page.reload();
+  await expect(body(page).locator('li[data-status="canceled"]')).toHaveCount(1);
+  await untilWritable(page);
+  await checkbox(page).click();
+  await untilUnsent(page, "todo");
+  await undo(page);
+  await expect.poll(() => unsent(page)).not.toContain('"to":"todo"');
+  await network.restoreBackend();
+  await expect.poll(closedAs).toEqual({ status: "canceled", closedReason: "duplicate", duplicateOf: originalId });
+});
+
+test("끊긴 채 되돌린 사이 다른 기기가 다른 것의 중복으로 닫았으면 그것을 둔다", async ({ page, network }) => {
+  const { taskId, originalId, closedAs } = await closeAsDuplicate(page);
+  await untilKept(page, "tasks:get", originalId);
+  await checkbox(page).click();
+  await expect.poll(closedAs).toMatchObject({ status: "todo" });
+  await network.cutBackend();
+  await undo(page);
+  await untilUnsent(page, "canceled");
+  const duplicateOf = await ask(page, "mutation", "tasks:create", { title: "다른 원본" });
+  const closing = { status: "canceled", closedReason: "duplicate", duplicateOf };
+  await ask(page, "mutation", "tasks:updateStatus", { taskId, ...closing });
+  await network.restoreBackend();
+  await expect.poll(() => drafts(page)).toEqual([]);
+  expect(await closedAs()).toEqual(closing);
+});
+
+test("원본이 그사이 완전히 지워졌어도 되돌리면 중복으로 닫힌다", async ({ page }) => {
+  const { originalId, closedAs } = await closeAsDuplicate(page);
+  await untilKept(page, "tasks:get", originalId);
+  await checkbox(page).click();
+  await expect.poll(closedAs).toMatchObject({ status: "todo" });
+  await ask(page, "mutation", "tasks:remove", { taskId: originalId });
+  await undo(page);
+  await expect.poll(closedAs).toEqual({ status: "canceled", closedReason: "duplicate", duplicateOf: undefined });
 });
