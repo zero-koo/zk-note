@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-/** A browser is told once a day of what is due, from turning it on to logging out (ADR-0047, zk-note#142). */
+/** A browser is told once a day of what is due, from turning it on to logging out (ADR-0048, zk-note#142). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";

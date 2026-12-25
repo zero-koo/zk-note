@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { TaskList } from "~/components/tasks/TaskList";
 
 export const Route = createFileRoute("/tasks/")({
-  // What a 마감 알림 opens (ADR-0047). The service worker writes this address too.
+  // What a 마감 알림 opens (ADR-0048). The service worker writes this address too.
   validateSearch: ({ due }: Record<string, unknown>): { due?: "byToday" } => (due === "byToday" ? { due } : {}),
   component: TasksPage,
 });

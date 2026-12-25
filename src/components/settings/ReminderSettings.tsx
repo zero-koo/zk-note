@@ -1,4 +1,4 @@
-/** 마감 알림 (ADR-0047): whether this device tells of the 태스크 that are due, when, and how much it says. */
+/** 마감 알림 (ADR-0048): whether this device tells of the 태스크 that are due, when, and how much it says. */
 import { useCallback, useEffect, useEffectEvent, useId, useState, type ReactElement, type ReactNode } from "react";
 import { api } from "../../../convex/_generated/api";
 import { DEFAULT_TIME, nextAt } from "../../../convex/dueReminder";
@@ -48,8 +48,7 @@ export function ReminderSettings(): ReactElement {
         마감 알림
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">
-        정한 시각에 오늘 마감과 지난 기한의 태스크를 모아 하루에 한 번 알립니다. 없는 날은 알리지 않습니다. 이 기기에만
-        적용되니 받을 기기마다 켜세요.
+        정한 시각에 오늘 마감과 지난 기한의 태스크를 하루 한 번 알립니다. 이 기기에만 적용됩니다.
       </p>
       {!notices ? (
         <Why>이 데스크톱 앱은 알림을 지원하지 않습니다. 브라우저에서 ZK-Note 를 열어 켜면 이 컴퓨터에 옵니다.</Why>

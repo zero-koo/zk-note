@@ -1,4 +1,4 @@
-/** A push message is read by the browser it is for, and says nothing to the service that carries it (ADR-0047). */
+/** A push message is read by the browser it is for, and says nothing to the service that carries it (ADR-0048). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { browser, browserWith, newVapidKey, type Browser } from "./push.fixtures.test";
 import { checkTarget, encrypt, fromBase64Url, push, vapidKey } from "./webPush";

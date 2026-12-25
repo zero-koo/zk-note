@@ -166,7 +166,7 @@ export interface OwnNotices extends AnyNotices {
   show(notice: Notice): Promise<void>;
 }
 
-/** What the OS shows over other apps (ADR-0047). */
+/** What the OS shows over other apps (ADR-0048). */
 export type Notices = PushedNotices | OwnNotices;
 
 export interface PlatformAdapter {

@@ -1,4 +1,4 @@
-/** When a 마감 알림 comes and in what words (ADR-0047, zk-note#142). */
+/** When a 마감 알림 comes and in what words (ADR-0048, zk-note#142). */
 import { describe, expect, it } from "vitest";
 import { checkClock, dayToTell, nextAt, noticeOf, setAlarm, wentOff, type Alarm } from "./dueReminder";
 import { addDays } from "./taskRepeat";

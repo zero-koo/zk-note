@@ -1,4 +1,4 @@
-/** What the open app does for the 마감 알림: the desktop app tells by its own clock, and a browser keeps the server told of itself (ADR-0047). */
+/** What the open app does for the 마감 알림: the desktop app tells by its own clock, and a browser keeps the server told of itself (ADR-0048). */
 import { act, cleanup, render } from "@testing-library/react";
 import { useConvex } from "convex/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

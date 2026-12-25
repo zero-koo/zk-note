@@ -1,4 +1,4 @@
-/** Keeps the 마감 알림 of this device going while the app is open, and opens the 태스크 it told of (ADR-0047). */
+/** Keeps the 마감 알림 of this device going while the app is open, and opens the 태스크 it told of (ADR-0048). */
 import { useEffect, useRef, type ReactElement } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useConvex } from "convex/react";
