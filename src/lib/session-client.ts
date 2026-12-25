@@ -203,7 +203,8 @@ export class SessionClient extends ConvexReactClient {
 
   #countUnsent(change: 1 | -1): void {
     this.#unsentEdits += change;
-    this.#tell();
+    // Told at once, React would draw what the server answered before the caller of the mutation hears of it.
+    setTimeout(() => this.#tell());
   }
 
   #tell(): void {
