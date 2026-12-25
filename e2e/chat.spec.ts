@@ -411,6 +411,15 @@ test("세션이 저절로 끝난 뒤 다른 사용자가 로그인하면 앞 사
   await expect(chatInput(page)).toHaveValue("쓰다 만 말");
 });
 
+/** The app refreshes its tokens each time it `open`s, in any tab. The answer stores them, though they were dropped meanwhile. */
+async function untilRefreshed(page: Page, open: () => Promise<unknown>): Promise<void> {
+  const refreshToken = () =>
+    page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith("__convexAuthRefreshToken_"))?.[1]);
+  const last = await refreshToken();
+  await open();
+  await expect.poll(refreshToken).not.toBe(last);
+}
+
 test("새 대화의 첫 말에 답이 오기 전에 세션이 끝나면 그 대화의 자리가 기기에 남지 않는다", async ({
   context,
   page,
@@ -419,11 +428,11 @@ test("새 대화의 첫 말에 답이 오기 전에 세션이 끝나면 그 대�
 }) => {
   await signIn(page, user);
   await allowChat(page);
-  await page.goto("/notes/trash");
+  await untilRefreshed(page, () => page.goto("/notes/trash"));
   await chatButton(page).click();
   await chatInput(page).fill("배포해 줘");
   const other = await context.newPage();
-  await other.goto("/notes/trash");
+  await untilRefreshed(page, () => other.goto("/notes/trash"));
   await expect(chatButton(other)).toBeVisible();
 
   network.holdAnswers();
