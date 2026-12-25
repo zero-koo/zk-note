@@ -6,6 +6,7 @@
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { LIST_LIMIT } from "./limits.ts";
 import { type Actor, findOwned, getOwned, type Reader } from "./owner.ts";
+import { setTextDeletedAt } from "./taskTexts.ts";
 
 /** The 하위 태스크 directly under a 태스크, outside the 휴지통. */
 export async function liveChildren(ctx: Reader, taskId: Id<"tasks">): Promise<Doc<"tasks">[]> {
@@ -17,7 +18,9 @@ export async function liveChildren(ctx: Reader, taskId: Id<"tasks">): Promise<Do
 
 /** Move a 태스크 to the 휴지통 (ADR-0017). Every reader but `lookup` and `trashed` stops showing it. */
 export async function trashTask(ctx: Actor, task: Doc<"tasks">): Promise<void> {
-  await ctx.db.patch(task._id, { deletedAt: Date.now() });
+  const deletedAt = Date.now();
+  await ctx.db.patch(task._id, { deletedAt });
+  await setTextDeletedAt(ctx, task._id, deletedAt);
 }
 
 /** The 태스크 and those under it, if nobody has touched any since `madeAt`, nor shown one in a 노트. */

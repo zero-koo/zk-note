@@ -1,8 +1,9 @@
 // convex/search.ts
 //
 // The ⌘K palette's one read (issue #48): 노트 by title and by body, and 태스크
-// by title, scoped to the 소유자. 태스크 text is not part of any 노트 body
-// (ADR-0014), which is why 태스크 have their own search index.
+// by title and by 상세 and 완료 조건, scoped to the 소유자. 태스크 text is not
+// part of any 노트 body (ADR-0014), which is why 태스크 have their own search
+// indexes.
 
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
@@ -27,11 +28,14 @@ export interface PaletteTask {
   /** The 노트 its checkbox is in, if any outside the 휴지통. */
   noteId: Id<"notes"> | null;
   dueDate: string | null;
+  /** Set when the 상세 or a 완료 조건 matched and the title did not. */
+  excerpt: string | null;
 }
 
 /**
  * Empty query: the most recently edited 노트. Otherwise title matches come
- * first, then 노트 matched by body only, each group in relevance order.
+ * first, then 노트 matched by body only and 태스크 by their text only, each
+ * group in relevance order.
  */
 export const palette = ownerQuery({
   args: { query: v.string() },
@@ -48,7 +52,7 @@ export const palette = ownerQuery({
       return { notes: await Promise.all(recent.map((n) => paletteNote(ctx, n, null))), tasks: [] };
     }
 
-    const [byTitle, byBody, tasks] = await Promise.all([
+    const [byTitle, byBody, tasksByTitle, tasksByText] = await Promise.all([
       ctx.db
         .query("notes")
         .withSearchIndex("search_titles", (q) => q.search("title", query).eq("userId", userId).eq("deletedAt", undefined))
@@ -60,6 +64,10 @@ export const palette = ownerQuery({
       ctx.db
         .query("tasks")
         .withSearchIndex("search_title", (q) => q.search("title", query).eq("userId", userId).eq("deletedAt", undefined))
+        .take(PALETTE_LIMIT),
+      ctx.db
+        .query("taskTexts")
+        .withSearchIndex("search_text", (q) => q.search("text", query).eq("userId", userId).eq("deletedAt", undefined))
         .take(PALETTE_LIMIT),
     ]);
 
@@ -75,18 +83,18 @@ export const palette = ownerQuery({
       }),
     ].slice(0, PALETTE_LIMIT);
 
-    return {
-      notes: await Promise.all(notes),
-      tasks: await Promise.all(
-        tasks.map(async (t) => ({
-          _id: t._id,
-          title: t.title,
-          status: t.status,
-          noteId: (t.linkedNoteId && (await findLiveNote(ctx, t.linkedNoteId))?._id) ?? null,
-          dueDate: t.dueDate ?? null,
-        })),
-      ),
-    };
+    const titledTasks = new Set<Id<"tasks">>(tasksByTitle.map((t) => t._id));
+    const textOnly = tasksByText.filter((row) => !titledTasks.has(row.taskId));
+    const textTasks = await Promise.all(textOnly.map((row) => ctx.db.get(row.taskId)));
+    const tasks = [
+      ...tasksByTitle.map((t) => paletteTask(ctx, t, null)),
+      ...textOnly.flatMap((row, i) => {
+        const task = textTasks[i];
+        return task ? [paletteTask(ctx, task, excerpt(row.text, terms))] : [];
+      }),
+    ].slice(0, PALETTE_LIMIT);
+
+    return { notes: await Promise.all(notes), tasks: await Promise.all(tasks) };
   },
 });
 
@@ -97,5 +105,16 @@ async function paletteNote(ctx: OwnerQueryCtx, note: Doc<"notes">, bodyExcerpt: 
     title: note.title,
     place: folder?.name ?? note.dailyNoteDate ?? null,
     excerpt: bodyExcerpt,
+  };
+}
+
+async function paletteTask(ctx: OwnerQueryCtx, task: Doc<"tasks">, textExcerpt: string | null): Promise<PaletteTask> {
+  return {
+    _id: task._id,
+    title: task.title,
+    status: task.status,
+    noteId: (task.linkedNoteId && (await findLiveNote(ctx, task.linkedNoteId))?._id) ?? null,
+    dueDate: task.dueDate ?? null,
+    excerpt: textExcerpt,
   };
 }

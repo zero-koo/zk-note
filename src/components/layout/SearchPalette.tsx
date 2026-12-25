@@ -1,7 +1,7 @@
 /**
- * The ⌘K palette (issue #48): 노트 by title or body, 태스크 by title and 태그 by
- * name, in one list grouped 노트 / 태스크 / 태그. A `#` at the start asks for a
- * 태그, so those come first then. They are on this
+ * The ⌘K palette (issue #48): 노트 by title or body, 태스크 by title, 상세 or
+ * 완료 조건, and 태그 by name, in one list grouped 노트 / 태스크 / 태그. A `#`
+ * at the start asks for a 태그, so those come first then. They are on this
  * device and need no server. Opened empty it offers the recent 노트. A 태스크
  * opens the 노트 its checkbox is in at its line (`useRevealTask`), or its own
  * page when no 노트 has it: the 태스크 목록 may fold it under its 상위.
@@ -184,11 +184,7 @@ function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortc
                   <span className="block truncate">
                     <Marked text={noteName(note.title, note.place === note.title)} terms={terms} />
                   </span>
-                  {note.excerpt ? (
-                    <span className="block truncate text-[12px] text-muted">
-                      <Marked text={note.excerpt} terms={terms} />
-                    </span>
-                  ) : null}
+                  <Excerpt text={note.excerpt} terms={terms} />
                 </span>
                 {/* A 데일리 노트's is its date, as it is searched for. */}
                 {isDate(note.place) && <Place>{note.place}</Place>}
@@ -201,8 +197,11 @@ function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortc
             {found.tasks.map((task) => (
               <CommandItem key={keyOf(task._id)} value={taskKey(task)} onSelect={() => openTask(task)}>
                 <Icon name="checks" className="shrink-0 text-muted" />
-                <span className={`min-w-0 flex-1 truncate ${isClosed(task.status) ? "text-muted line-through" : ""}`}>
-                  <Marked text={task.title} terms={terms} />
+                <span className="min-w-0 flex-1">
+                  <span className={`block truncate ${isClosed(task.status) ? "text-muted line-through" : ""}`}>
+                    <Marked text={task.title} terms={terms} />
+                  </span>
+                  <Excerpt text={task.excerpt} terms={terms} />
                 </span>
                 {task.dueDate ? <Place>{task.dueDate}</Place> : null}
               </CommandItem>
@@ -220,6 +219,15 @@ function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortc
 function tagsNamed(name: string, notes: readonly { tags: readonly string[] }[]): string[] {
   const all = notes.flatMap(({ tags }) => tags);
   return [...(withAbove(all).has(name) ? [name] : []), ...tagSuggestions(all, name)];
+}
+
+/** The words around what was found under the title. A 태스크 from a backend before zk-note#169 has none. */
+function Excerpt({ text, terms }: { text: string | null | undefined; terms: string[] }): ReactElement | null {
+  return text ? (
+    <span className="block truncate text-[12px] text-muted">
+      <Marked text={text} terms={terms} />
+    </span>
+  ) : null;
 }
 
 function Marked({ text, terms }: { text: string; terms: string[] }): ReactElement {

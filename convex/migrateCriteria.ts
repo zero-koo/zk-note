@@ -26,6 +26,7 @@ import { CRITERIA_LIMIT } from "./limits.ts";
 import { docTaskIds } from "./noteDoc.ts";
 import { isClosed } from "./taskStatus.ts";
 import { readDetail } from "./tasks.ts";
+import { indexTaskText } from "./taskTexts.ts";
 import { liveChildren, trashTask } from "./taskTree.ts";
 
 type Criterion = NonNullable<Doc<"tasks">["criteria"]>[number];
@@ -101,6 +102,7 @@ export const run = internalMutation({
           continue;
         }
         await ctx.db.patch(ticket._id, { criteria });
+        await indexTaskText(ctx, ticket._id);
         for (const child of moving) {
           await trashTask({ db: ctx.db, owner }, child);
         }

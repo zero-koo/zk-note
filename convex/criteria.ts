@@ -9,6 +9,7 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import { type Criterion, criterionText, dropCriterion, editCriterion, moveCriterion } from "./criterion.ts";
 import { CRITERIA_LIMIT } from "./limits.ts";
 import { type Actor, getOwned, ownerMutation } from "./owner.ts";
+import { indexTaskText } from "./taskTexts.ts";
 
 export const add = ownerMutation({
   args: { taskId: v.id("tasks"), text: v.string() },
@@ -44,6 +45,7 @@ export async function changeCriteria(
     throw new Error(`At most ${CRITERIA_LIMIT} criteria`);
   }
   await ctx.db.patch(task._id, { criteria, updatedAt: Date.now() });
+  await indexTaskText(ctx, task._id);
 }
 
 export function appendCriteria(list: readonly Criterion[], texts: readonly string[]): Criterion[] {
