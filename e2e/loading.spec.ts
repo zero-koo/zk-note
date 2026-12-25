@@ -114,6 +114,32 @@ for (const [name, viewport] of [
   });
 }
 
+test("태스크 화면을 불러온 뒤 속성 아래의 내용이 움직이지 않는다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  const taskId = (await ask(page, "mutation", "tasks:create", { title: "계약서 검토" })) as string;
+  await watchLoading(page);
+  const emulation = await page.context().newCDPSession(page);
+  const top = async (selector: string) => (await page.locator(selector).first().boundingBox())!.y;
+  for (const isTouch of [false, true]) {
+    await emulation.send("Emulation.setTouchEmulationEnabled", { enabled: isTouch });
+    for (const width of [360, 390, 1280]) {
+      const what = `${isTouch ? "터치" : "마우스"} ${width}px`;
+      await page.setViewportSize({ width, height: 1200 });
+      await forgetKept(page);
+      network.holdAnswersOnceAsked("tasks:get");
+      await page.goto(`/tasks/${taskId}`);
+      await expect.poll(() => network.isHoldingAnswers).toBe(true);
+      await untilWaitShows(page, what);
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(isTouch);
+      const before = await top("main [data-loading] [class*='h-[19.2px]']");
+      network.releaseAnswers();
+      await expect(page.getByRole("heading", { name: "완료 조건" })).toBeVisible();
+      await untilLoaded(page);
+      expect.soft((await top("main article h2")) - before, what).toBe(0);
+    }
+  }
+});
+
 for (const statuses of [[], ["todo"], ["draft", "todo", "in_progress", "in_review", "done", "canceled"]]) {
   test(`상태가 ${statuses.length}가지여도 태스크를 불러온 뒤 새 태스크 줄이 움직이지 않는다`, async ({
     page,

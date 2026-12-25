@@ -42,7 +42,7 @@ import { useProjectOf } from "../projects/use-project-of";
 import { WEEKDAYS } from "../calendar/month";
 import { Criteria } from "./Criteria";
 import { KIND_LABEL, KIND_OPTIONS, taskNumber } from "./labels";
-import { GrowingText, ProgressBar, Section } from "./page-parts";
+import { GrowingText, ProgressBar, Property, PROPERTY_TEXT, Section } from "./page-parts";
 import { repeatLabel, repeatOptions } from "./repeat-label";
 import { TaskPageShape, TimelineShape } from "./shapes";
 import { StatusBox, StatusRadioItems } from "./StatusMenu";
@@ -176,7 +176,7 @@ function TaskBody({ page, isAwaited }: { page: Page; isAwaited: boolean }): Reac
         <BlockersProperty page={page} tasks={tasks ?? []} />
         <LinksProperty task={task} />
         <Property label="만든 이">
-          <span className="pt-[6px] text-[14px] mobile:pt-0 pointer-coarse:pt-[12px] pointer-coarse:mobile:pt-0">
+          <span className={PROPERTY_TEXT}>
             {task.createdBy ?? "나"}
             <time dateTime={new Date(task._creationTime).toISOString()} className="ml-[8px] text-[12px] text-subtle">
               {absoluteTime(task._creationTime)}
@@ -197,17 +197,6 @@ function TaskBody({ page, isAwaited }: { page: Page; isAwaited: boolean }): Reac
 
       <Timeline taskId={task._id} isPlaced={isDetailFilled} />
     </article>
-  );
-}
-
-function Property({ label, children }: { label: string; children: ReactNode }): ReactElement {
-  return (
-    <div className="grid min-h-[32px] grid-cols-[96px_minmax(0,1fr)] items-start gap-[12px] mobile:grid-cols-1 mobile:gap-[2px]">
-      <dt className="pt-[6px] text-[13px] text-muted mobile:pt-[4px] pointer-coarse:pt-[12px] pointer-coarse:mobile:pt-[4px] mobile:text-[12px] mobile:font-semibold">
-        {label}
-      </dt>
-      <dd className="flex min-w-0 flex-wrap items-center gap-[4px]">{children}</dd>
-    </div>
   );
 }
 
