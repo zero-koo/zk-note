@@ -48,6 +48,9 @@ test("태스크 화면에서 반복을 정하고, 바꾸고, 끝낸다", async (
   await page.getByRole("button", { name: "수요일" }).click();
   await page.getByRole("button", { name: "금요일" }).click();
   await expect(repeat(page)).toHaveText("매주 월·수·금");
+  // The page shows a choice before the server has it, and a reload drops one still on its way.
+  const kept = async () => ((await ask(page, "query", "tasks:get", { taskId })) as { task: { repeat?: object } }).task;
+  await expect.poll(kept).toMatchObject({ repeat: { rule: { every: "week", on: [1, 3, 5] } } });
   await page.reload();
   await expect(repeat(page)).toHaveText("매주 월·수·금");
 
