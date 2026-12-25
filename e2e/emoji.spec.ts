@@ -6,7 +6,6 @@ import { test } from "./fixtures.ts";
 import { untilInstalled } from "./host.ts";
 import { compose } from "./ime.ts";
 import { expectNoFaults } from "./layout.ts";
-import { untilLoaded } from "./layout-shift.ts";
 import { ask, body, openNewNote, untilWritable, withTask, write } from "./notes.ts";
 import { chooseLogout, loginButton, logOut, signIn } from "./sign-in.ts";
 
@@ -207,8 +206,9 @@ test("새 태스크 줄과 노트 제목에서도 넣는다", async ({ page }) =
   await expect(name).toBeFocused();
 
   await page.goto("/tasks");
-  await untilLoaded(page);
   const newTask = page.getByRole("textbox", { name: "새 태스크" });
+  // Locked until the server accepts the session, it takes no letter, and typing does not wait for that as a click does.
+  await expect(newTask).toBeEnabled();
   await newTask.pressSequentially(":불");
   await expect(list(page)).toBeVisible();
   await page.keyboard.press("Escape");

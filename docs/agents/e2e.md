@@ -71,6 +71,8 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
 
 - 시간으로 기다리지 않는다. 아무 일도 없었음을 볼 때만 예외다. 화면이나 `network` 의 기록(`tries`, `connections`, `refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
+- 페이지를 연 뒤 `pressSequentially` 나 `keyboard` 로 치거나 연결을 끊기 전에, 칸이 풀리기를 `toBeEnabled()` 로 기다린다(편집기는
+  `untilWritable`). 서버가 로그인을 받아들이기 전의 칸은 잠겨 있고(ADR-0026), 키는 `click` 이나 `fill` 과 달리 그것을 기다리지 않는다.
 - 재시도를 켜지 않는다. 가끔 실패하면 원인을 찾는다.
 - `goOffline()` 뒤에 페이지를 새로 열려면 서비스 워커가 앱 파일을 다 받아 두어야 한다(`host.ts` 의 `untilInstalled`). 워커를 보려는
   것이 아니면 `cutBackend()` 를 쓴다.
