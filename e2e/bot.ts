@@ -8,8 +8,8 @@ import { createHmac, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Page } from "@playwright/test";
-import { setVariables } from "./backend.ts";
 import { localStack } from "./local-stack.ts";
+import { setBackendVariables } from "./variables.ts";
 
 /** Issues a token in the settings screen, with or without the 노트 permission. */
 export async function issueToken(page: Page, name: string, withNotes: boolean): Promise<string> {
@@ -65,14 +65,14 @@ export class FakeBot {
 
   connect(): Promise<void> {
     const { port } = this.#server.address() as AddressInfo;
-    return setVariables(localStack(), {
+    return setBackendVariables({
       CHAT_BOT_WEBHOOK_URL: `http://127.0.0.1:${port}/hooks/wh_e2e`,
       CHAT_BOT_WEBHOOK_SECRET: `whsec_${this.#secret.toString("base64")}`,
     });
   }
 
   async stop(): Promise<void> {
-    await setVariables(localStack(), { CHAT_BOT_WEBHOOK_URL: "", CHAT_BOT_WEBHOOK_SECRET: "" });
+    await setBackendVariables({ CHAT_BOT_WEBHOOK_URL: "", CHAT_BOT_WEBHOOK_SECRET: "" });
     await new Promise((closed) => this.#server.close(closed));
   }
 

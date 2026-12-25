@@ -1,14 +1,10 @@
-/**
- * Lets the page's 사용자 chat. The list is the backend's, so only chat.spec.ts
- * calls this, one test at a time.
- */
+/** The 대화 panel, and letting the page's 사용자 use it. */
 
 import { expect, type Page } from "@playwright/test";
-import { setVariables } from "./backend.ts";
-import { localStack } from "./local-stack.ts";
+import { setBackendVariables } from "./variables.ts";
 
 export async function allowChat(page: Page): Promise<void> {
-  await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: await userIdOf(page) });
+  await setBackendVariables({ CHAT_ALLOWED_USER_IDS: await userIdOf(page) });
   await expect(chatButton(page)).toBeVisible();
 }
 

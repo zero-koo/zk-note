@@ -94,7 +94,7 @@ export async function convexCli({ convexUrl, adminKey }: Admin, args: string[]):
   });
 }
 
-/** Sets the backend's environment variables. Every test sees them: only one file may set each. */
+/** Sets the backend's environment variables. A test calls `setBackendVariables` instead. */
 export async function setVariables({ convexUrl, adminKey }: Admin, variables: Record<string, string>): Promise<void> {
   const response = await fetch(`${convexUrl}/api/update_environment_variables`, {
     method: "POST",

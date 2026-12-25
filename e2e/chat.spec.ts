@@ -4,7 +4,6 @@ import { randomUUID } from "node:crypto";
 import process from "node:process";
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { setVariables } from "./backend.ts";
 import { FakeBot } from "./bot.ts";
 import { allowChat, chat, chatButton, chatId, chatInput, openChat, say, toChats, userIdOf } from "./chats.ts";
 import { drafts, forgetKept, kept, untilKept } from "./device-cache.ts";
@@ -12,11 +11,11 @@ import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { expectNoFaults } from "./layout.ts";
 import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift.ts";
-import { localStack } from "./local-stack.ts";
 import type { Network } from "./network.ts";
 import { ask, body, NOTE_MENUS, openNewNote, untilWritable, withTask, write } from "./notes.ts";
 import { letPass } from "./pause.ts";
 import { chooseLogout, loginButton, logOut, signIn } from "./sign-in.ts";
+import { setBackendVariables } from "./variables.ts";
 
 async function issueChatToken(page: Page): Promise<string> {
   await page.goto("/settings");
@@ -26,11 +25,8 @@ async function issueChatToken(page: Page): Promise<string> {
   return page.getByRole("status").locator("code").first().innerText();
 }
 
-// One at a time: who may chat is one list for the whole backend.
-test.describe.configure({ mode: "default" });
-
 test("허용하지 않은 사용자는 대화를 보지도 쓰지도 못한다", async ({ page, user }) => {
-  await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: "" });
+  await setBackendVariables({ CHAT_ALLOWED_USER_IDS: "" });
   await signIn(page, user);
   await expect(page.getByRole("link", { name: "프로젝트", exact: true })).toBeVisible();
   await expect(chatButton(page)).toHaveCount(0);
@@ -143,7 +139,7 @@ test("부르지 못하면 까닭을 알리고, 다시 부를 수 있다", async 
 
   const bot = await FakeBot.start();
   try {
-    await setVariables(localStack(), { CHAT_BOT_WEBHOOK_SECRET: `whsec_${btoa("not the one it checks with")}` });
+    await setBackendVariables({ CHAT_BOT_WEBHOOK_SECRET: `whsec_${btoa("not the one it checks with")}` });
     await page.getByRole("button", { name: "다시 부르기" }).click();
     await expect(page.getByText("봇이 부름을 받지 않았습니다")).toBeVisible();
     expect(bot.calls).toEqual([]);
@@ -624,11 +620,11 @@ test("막 허용된 사용자가 대화의 주소로 열면, 기기에 남은 �
   user,
   network,
 }) => {
-  await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: "" });
+  await setBackendVariables({ CHAT_ALLOWED_USER_IDS: "" });
   await signIn(page, user);
   await untilKept(page, "chats:isAllowed", "false");
   await network.cutBackend();
-  await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: await userIdOf(page) });
+  await setBackendVariables({ CHAT_ALLOWED_USER_IDS: await userIdOf(page) });
   await page.goto("/chat");
   await expect(page.getByRole("link", { name: "태스크", exact: true })).toBeVisible();
   await network.restoreBackend();

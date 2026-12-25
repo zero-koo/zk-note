@@ -12,8 +12,6 @@ import { letPass } from "./pause.ts";
 import { asksToLeave } from "./screen.ts";
 import { accountRow, loginButton, logOut, signIn } from "./sign-in.ts";
 
-// One at a time: which Google the backend asks is one setting for all of it.
-test.describe.configure({ mode: "default" });
 test.use({ timezoneId: "Asia/Seoul" });
 
 const MONTH = "/calendar?d=2031-05-14";
