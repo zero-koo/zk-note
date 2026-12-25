@@ -216,6 +216,8 @@ test.describe("터치", () => {
 
   /** A finger held on it for as long as a phone takes to call it a long press. */
   const hold = async (page: Page, on: Locator) => {
+    // Taps nothing, but waits until it stays in one place, which it does not yet as the window's size changes.
+    await on.tap({ trial: true });
     const box = (await on.boundingBox())!;
     const client = await page.context().newCDPSession(page);
     const touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];

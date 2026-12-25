@@ -13,13 +13,17 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 
 실행할 때마다 `e2e/local-stack.ts`(백엔드는 `e2e/backend.ts`)가 빈 포트에 백엔드를 새로 띄우고, `convex/` 를 올리고, 앱을 빌드한다. 끝나면
 백엔드와 데이터는 지우고 빌드만 `.e2e/app` 에 남긴다. 올릴 때 `convex/_generated` 도 다시 만든다. 바뀌었으면 함께 커밋한다. `.env.local` 이 어느 배포를 가리키든 쓰지 않는다. 실패하면 `.e2e/results/` 에 trace 가 남고, CI 에서는
-`e2e-results-<조각>` 으로 올라온다. `pnpm exec playwright show-trace <trace.zip>` 으로 연다.
+`e2e-results-<조각>` 으로 올라온다. `pnpm exec playwright show-trace <trace.zip>` 으로 연다. 실패한 때의 화면은 옆의 `error-context.md` 에 글로도 있다. 동작마다의 DOM 은 CPU 를 많이 써 남기지 않으니, 보려면 `--trace on` 으로 다시 돌린다.
 
 CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌리고, 결과를 「브라우저 테스트」 하나로 모은다. 환경변수를 바꾸는
 파일(`e2e/variables.ts`)을 앞에 두고 나머지는 파일 이름의 순서대로 나누고, 조각마다 맡는 테스트 수의 비는 `.github/workflows/ci.yml` 의 `PWTEST_SHARD_WEIGHTS` 에 있다. Playwright 문서에는 없는
-설정이다. 가장 긴 조각이 5분을 넘으면 이 비를 먼저 고친다. 환경변수를 바꾸는
-파일은 워커 하나로 차례로 돌아 그 합보다 조각이 짧아지지 않으니, 그것이 길면 두 조각에 걸치게 앞의 비를 줄인다. 조각들의 시간이 고른데도 넘으면 `shard` 에 번호를 하나 더하고 비에도 하나
-더한다. 조각이 늘면 GitHub 이 동시에 돌리는 작업의 한도 때문에 다른 PR 이 더 기다린다. 테스트마다 걸린 시간은 조각의 로그에 있다.
+설정이다. 가장 긴 조각이 5분을 넘으면 이 비를 먼저 고친다. 테스트마다 걸린 시간은 조각의 로그에 있다. 러너의 빠르기가
+25% 쯤 다르니 한 번의 실행만 보고 고치지 않는다. 조각들의 시간이 고른데도 넘으면 CPU 를 많이 쓰는 준비를 먼저 줄이고, 그래도 넘으면 `shard` 에
+번호를 하나 더하고 비에도 하나 더한다. GitHub 은 이 레포의 작업을 한 번에 20개까지 돌리고 실행 하나가 조각의 수보다 하나 많은
+작업을 함께 돌리니, 조각이 늘면 다른 PR 이 더 기다린다.
+
+워커는 셋이다(`playwright.config.ts`). 테스트는 연결을 기다리며 쉬는 때가 많아 CPU 가 넷인 러너에서 셋이 나란히
+돌면 CPU 가 5분의 1쯤 남는다. 더 늘리면 테스트가 저마다 그만큼 느려진다. 환경변수를 바꾸는 파일은 저마다 워커 하나로 차례로 돌고, 파일끼리는 함께 돈다.
 
 ## 테스트 더하기
 
@@ -53,7 +57,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `allowChat(page)`, `chatButton(page)`, `chat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 여는 버튼과 열린 패널(휴대폰은 시트)을 찾고, 말을 보낸다. 목록으로는 `toChats`, 목록에서 열기는 `openChat`, 열린 대화의 id 는 `chatId`. 허용 목록은 백엔드의 환경변수다 |
 | `FakeBot.start()` | 서명을 검사하는 가짜 웹훅 수신 서버를 띄워 백엔드에 연결한다. `bot.calls` 에 부름이 쌓이고 `bot.tool(...)` 이 MCP 로 답한다. 이것도 백엔드의 환경변수를 바꾼다 |
 | `FakeGoogle.start()`, `connectGoogle(page)` | 가짜 구글을 띄워 백엔드가 그것을 구글로 보게 하고(`stop()` 이 되돌린다), 설정에서 연결한다. 캘린더와 일정은 `calendars` 에 적고, `health` 로 고장 내고, `forgetTokens()` 로 연결을 푼다. 구글의 답은 `e2e/google-answers.ts` 에 있고 `convex/googleCalendar.test.ts` 도 쓴다. 이것도 백엔드의 환경변수를 바꾼다 |
-| `setBackendVariables(variables)` | 백엔드의 환경변수를 바꾼다. 환경변수는 실행 전체에 한 벌이고, 둘이 동시에 바꾸면 이름이 달라도 백엔드가 하나를 거절한다. 그래서 바꾸는 파일은 `e2e/variables.ts` 의 `SETS_VARIABLES` 에 적어 워커 하나로 차례로 돌린다. 적지 않은 파일에서 부르면 실패한다 |
+| `setBackendVariables(variables)` | 백엔드의 환경변수를 바꾼다. 환경변수는 실행 전체에 한 벌이다. 그래서 변수마다 그것을 바꾸는 파일 하나를 `e2e/variables.ts` 의 `SET_BY` 에 적고, 그 파일은 워커 하나로 차례로 돌린다. 다른 파일에서 바꾸면 실패한다 |
 | `callTool(token, name, args)` | 토큰을 든 에이전트처럼 MCP 도구를 부른다 |
 | `PushService.start()` | 가짜 푸시 서비스를 띄운다. `serve(context)` 뒤에 여는 브라우저는 여기에 구독하고, 돌려준 것의 `pushed()` 가 백엔드가 보낸 것을 그 브라우저의 키로 풀어 준다. `deliver(page, text)` 는 그것을 서비스 워커에 건네고, `noticesOf(page)` 는 떠 있는 알림, `pressNotice(page)` 는 그것을 누른다. |
 | `watchBack(page)`, `pressBack(page)` | Android 의 뒤로 가기를 누른다. `userAgent: ANDROID` 를 켜고, 앱을 열기 전에 `watchBack` 을 부른다. `pressBack` 이 `false` 면 받는 것이 없어 화면이 넘어간다 |

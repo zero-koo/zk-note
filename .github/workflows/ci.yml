@@ -55,7 +55,7 @@ jobs:
       # 한 조각이 실패해도 나머지를 끝까지 돌려 실패를 한 번에 다 본다.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7]
 
     steps:
       - uses: actions/checkout@v4
@@ -85,8 +85,8 @@ jobs:
 
       - name: 브라우저 테스트
         env:
-          # 조각이 저마다 맡는 테스트 수의 비. 연결이 끊긴 동작을 보는 테스트가 4번에 몰려 있고 오래 걸린다(docs/agents/e2e.md).
-          PWTEST_SHARD_WEIGHTS: "132:118:91:45:106:106"
+          # 조각이 저마다 맡는 테스트 수의 비. 오래 걸리는 테스트가 몰린 조각은 적게 맡는다(docs/agents/e2e.md).
+          PWTEST_SHARD_WEIGHTS: "112:116:83:89:66:86:89"
         run: pnpm e2e --reporter=list --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       # 브라우저 테스트가 백엔드에 올리며 다시 만든다. 새로 만든 파일은 diff 에 나오지 않아 status 로 본다.
