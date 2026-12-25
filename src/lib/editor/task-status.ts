@@ -429,6 +429,10 @@ function feed(editor: Editor, change: Partial<TaskStates>): void {
   editor.view.dispatch(editor.state.tr.setMeta(statusKey, next).setMeta("addToHistory", false));
 }
 
+/** The status drawn over a checkbox by `decorations`, or none where the plain box already says it. */
+export const drawnStatus = (decorations: readonly Decoration[]): Status | undefined =>
+  decorations.map(({ spec }) => spec.status as Status | undefined).find(Boolean);
+
 const isSame = <T>(a: ReadonlyMap<string, T>, b: ReadonlyMap<string, T>) =>
   a.size === b.size && [...b].every(([id, value]) => a.get(id) === value);
 
@@ -456,7 +460,7 @@ function draw(doc: ProseMirrorNode, { statuses, frozen, isLocked }: TaskStates):
       Object.assign(attrs, { "data-task-locked": "", contenteditable: "false", title: LOCKED_HINT });
     }
     if (Object.keys(attrs).length > 0) {
-      decorations.push(Decoration.node(pos, pos + node.nodeSize, attrs));
+      decorations.push(Decoration.node(pos, pos + node.nodeSize, attrs, { status: overlay }));
     }
   });
   return DecorationSet.create(doc, decorations);

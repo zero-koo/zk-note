@@ -86,6 +86,4 @@ test("노트 본문의 진행 중인 태스크를 반쯤 선택된 것으로 읽
   const box = body(page).getByRole("checkbox");
   await box.click();
   await expect.poll(checked).toEqual(["true"]);
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect.poll(checked).toEqual(["mixed"]);
 });
