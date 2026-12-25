@@ -41,7 +41,7 @@ const sources = import.meta.glob("./**/*.ts", {
  * smearing across a statement boundary into an unrelated import.
  */
 function declaresRawFunctions(src: string): boolean {
-  const importRe = /import\s+(type\s+)?([^;]*?)\s+from\s+['"][^'"]*_generated\/server['"]/g;
+  const importRe = /import\s+(type\s+)?([^;]*?)\s+from\s+['"][^'"]*_generated\/server(?:\.js)?['"]/g;
 
   for (const match of src.matchAll(importRe)) {
     if (match[1]) continue; // `import type { ... } from ...`

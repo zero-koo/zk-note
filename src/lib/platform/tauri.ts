@@ -93,7 +93,7 @@ function tauriDraftFiles(call: <T>(command: string, args: Record<string, string>
     read: (userId, id) =>
       call<ArrayBuffer>("draft_file_read", { userId, id }).then(
         (bytes) => new Blob([bytes]),
-        (error: unknown) => {
+        (error: unknown): Blob | undefined => {
           if (error === MISSING_FILE) return undefined;
           throw error;
         },
