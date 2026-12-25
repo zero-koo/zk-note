@@ -4,10 +4,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { expect, type Page } from "@playwright/test";
 import type { GoogleStatus } from "../convex/googleCalendar.ts";
-import { setVariables } from "./backend.ts";
 import { GOOGLE_CLIENT, GoogleAnswers } from "./google-answers.ts";
-import { localStack } from "./local-stack.ts";
 import { ask } from "./notes.ts";
+import { setBackendVariables } from "./variables.ts";
 
 const NO_CLIENT = { GOOGLE_CALENDAR_CLIENT_ID: "", GOOGLE_CALENDAR_CLIENT_SECRET: "", GOOGLE_CALENDAR_TEST_SERVER: "" };
 
@@ -19,7 +18,7 @@ export class FakeGoogle extends GoogleAnswers {
     const google = new FakeGoogle();
     await new Promise<void>((listening) => google.#server.listen(0, "127.0.0.1", listening));
     const { port } = google.#server.address() as AddressInfo;
-    await setVariables(localStack(), {
+    await setBackendVariables({
       GOOGLE_CALENDAR_CLIENT_ID: GOOGLE_CLIENT.id,
       GOOGLE_CALENDAR_CLIENT_SECRET: GOOGLE_CLIENT.secret,
       GOOGLE_CALENDAR_TEST_SERVER: `http://127.0.0.1:${port}`,
@@ -28,7 +27,7 @@ export class FakeGoogle extends GoogleAnswers {
   }
 
   async stop(): Promise<void> {
-    await setVariables(localStack(), NO_CLIENT);
+    await setBackendVariables(NO_CLIENT);
     this.#server.closeAllConnections();
     await new Promise((closed) => this.#server.close(closed));
   }

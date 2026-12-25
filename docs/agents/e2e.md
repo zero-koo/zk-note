@@ -15,8 +15,8 @@ pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 백엔드와 데이터는 지우고 빌드만 `.e2e/app` 에 남긴다. 올릴 때 `convex/_generated` 도 다시 만든다. 바뀌었으면 함께 커밋한다. `.env.local` 이 어느 배포를 가리키든 쓰지 않는다. 실패하면 `.e2e/results/` 에 trace 가 남고, CI 에서는
 `e2e-results-<조각>` 으로 올라온다. `pnpm exec playwright show-trace <trace.zip>` 으로 연다.
 
-CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌리고, 결과를 「브라우저 테스트」 하나로 모은다. 파일 이름의 순서대로
-나누고, 조각마다 맡는 테스트 수의 비는 `.github/workflows/ci.yml` 의 `PWTEST_SHARD_WEIGHTS` 에 있다. Playwright 문서에는 없는
+CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌리고, 결과를 「브라우저 테스트」 하나로 모은다. 환경변수를 바꾸는
+파일(`e2e/variables.ts`)을 앞에 두고 나머지는 파일 이름의 순서대로 나누고, 조각마다 맡는 테스트 수의 비는 `.github/workflows/ci.yml` 의 `PWTEST_SHARD_WEIGHTS` 에 있다. Playwright 문서에는 없는
 설정이다. 가장 긴 조각이 5분을 넘으면 이 비를 먼저 고친다. 조각들의 시간이 고른데도 넘으면 `shard` 에 번호를 하나 더하고 비에도 하나
 더한다. 조각이 늘면 GitHub 이 동시에 돌리는 작업의 한도 때문에 다른 PR 이 더 기다린다. 테스트마다 걸린 시간은 조각의 로그에 있다.
 
@@ -49,11 +49,12 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `withoutFrames(page, act)` | 화면이 다음 프레임을 받지 못하는 동안 `act` 를 한다. 바쁜 기계에서 열리자마자 누른 키가 어디로 가는지 볼 때 쓴다 |
 | `letPass(page, ms)` | 시간이 지나게 둔다. 그동안 아무 일도 없었음을 볼 때나, 길게 누르기처럼 시간 자체가 동작일 때만 쓴다 |
 | `compose(ime, text)` | CDP 로 한글을 조합하는 중인 상태를 만든다 |
-| `allowChat(page)`, `chatButton(page)`, `chat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 여는 버튼과 열린 패널(휴대폰은 시트)을 찾고, 말을 보낸다. 목록으로는 `toChats`, 목록에서 열기는 `openChat`, 열린 대화의 id 는 `chatId`. 허용 목록은 백엔드에 하나라서 `chat.spec.ts` 에서만 쓴다 |
-| `FakeBot.start()` | 서명을 검사하는 가짜 웹훅 수신 서버를 띄워 백엔드에 연결한다. `bot.calls` 에 부름이 쌓이고 `bot.tool(...)` 이 MCP 로 답한다. 이것도 `chat.spec.ts` 에서만 쓴다 |
-| `FakeGoogle.start()`, `connectGoogle(page)` | 가짜 구글을 띄워 백엔드가 그것을 구글로 보게 하고(`stop()` 이 되돌린다), 설정에서 연결한다. 캘린더와 일정은 `calendars` 에 적고, `health` 로 고장 내고, `forgetTokens()` 로 연결을 푼다. 구글의 답은 `e2e/google-answers.ts` 에 있고 `convex/googleCalendar.test.ts` 도 쓴다. 백엔드에 하나라서 `google-calendar.spec.ts` 에서만 쓴다 |
+| `allowChat(page)`, `chatButton(page)`, `chat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 여는 버튼과 열린 패널(휴대폰은 시트)을 찾고, 말을 보낸다. 목록으로는 `toChats`, 목록에서 열기는 `openChat`, 열린 대화의 id 는 `chatId`. 허용 목록은 백엔드의 환경변수다 |
+| `FakeBot.start()` | 서명을 검사하는 가짜 웹훅 수신 서버를 띄워 백엔드에 연결한다. `bot.calls` 에 부름이 쌓이고 `bot.tool(...)` 이 MCP 로 답한다. 이것도 백엔드의 환경변수를 바꾼다 |
+| `FakeGoogle.start()`, `connectGoogle(page)` | 가짜 구글을 띄워 백엔드가 그것을 구글로 보게 하고(`stop()` 이 되돌린다), 설정에서 연결한다. 캘린더와 일정은 `calendars` 에 적고, `health` 로 고장 내고, `forgetTokens()` 로 연결을 푼다. 구글의 답은 `e2e/google-answers.ts` 에 있고 `convex/googleCalendar.test.ts` 도 쓴다. 이것도 백엔드의 환경변수를 바꾼다 |
+| `setBackendVariables(variables)` | 백엔드의 환경변수를 바꾼다. 환경변수는 실행 전체에 한 벌이고, 둘이 동시에 바꾸면 이름이 달라도 백엔드가 하나를 거절한다. 그래서 바꾸는 파일은 `e2e/variables.ts` 의 `SETS_VARIABLES` 에 적어 워커 하나로 차례로 돌린다. 적지 않은 파일에서 부르면 실패한다 |
 | `callTool(token, name, args)` | 토큰을 든 에이전트처럼 MCP 도구를 부른다 |
-| `PushService.start()` | 가짜 푸시 서비스를 띄운다. `serve(context)` 뒤에 여는 브라우저는 여기에 구독하고, 돌려준 것의 `pushed()` 가 백엔드가 보낸 것을 그 브라우저의 키로 풀어 준다. `deliver(page, text)` 는 그것을 서비스 워커에 건네고, `noticesOf(page)` 는 떠 있는 알림, `pressNotice(page)` 는 그것을 누른다. `PUSH_VAPID_KEY` 는 `due-reminder.spec.ts` 만 넣고 뺀다 |
+| `PushService.start()` | 가짜 푸시 서비스를 띄운다. `serve(context)` 뒤에 여는 브라우저는 여기에 구독하고, 돌려준 것의 `pushed()` 가 백엔드가 보낸 것을 그 브라우저의 키로 풀어 준다. `deliver(page, text)` 는 그것을 서비스 워커에 건네고, `noticesOf(page)` 는 떠 있는 알림, `pressNotice(page)` 는 그것을 누른다. |
 | `watchBack(page)`, `pressBack(page)` | Android 의 뒤로 가기를 누른다. `userAgent: ANDROID` 를 켜고, 앱을 열기 전에 `watchBack` 을 부른다. `pressBack` 이 `false` 면 받는 것이 없어 화면이 넘어간다 |
 | `show(page, "hidden")` | 다른 앱이나 탭으로 바꾼 것처럼 화면이 숨었다고 알린다. `"visible"` 로 돌아온다 |
 | `untilKept(page, query, text)` | 쿼리의 결과가 이 기기에 남기를 기다린다. 끊고 다시 열어 볼 것은 「저장됨」이 아니라 이것으로 기다린다 |

@@ -1,12 +1,11 @@
 /**
  * The 마감 알림 (ADR-0048, zk-note#142): each browser is told once by the server at its time, and the desktop app tells
- * itself. This file alone sets PUSH_VAPID_KEY, so its tests run one after another.
+ * itself.
  */
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { newVapidKey } from "../convex/push.fixtures.test.ts";
-import { setVariables } from "./backend.ts";
 import { Desktop } from "./desktop.ts";
 import { test as base } from "./fixtures.ts";
 import { untilInstalled } from "./host.ts";
@@ -15,18 +14,17 @@ import { localStack } from "./local-stack.ts";
 import { ask } from "./notes.ts";
 import { deliver, isSubscribed, noticesOf, PushService, pressNotice } from "./push.ts";
 import { loginButton, logOut, signIn, unsentDialog } from "./sign-in.ts";
+import { setBackendVariables } from "./variables.ts";
 
 const test = base.extend<{ push: PushService }>({
   push: async ({}, use) => {
     const push = await PushService.start();
-    await setVariables(localStack(), { PUSH_VAPID_KEY: await newVapidKey() });
+    await setBackendVariables({ PUSH_VAPID_KEY: await newVapidKey() });
     await use(push);
     await push.stop();
-    await setVariables(localStack(), { PUSH_VAPID_KEY: "" });
+    await setBackendVariables({ PUSH_VAPID_KEY: "" });
   },
 });
-
-test.describe.configure({ mode: "default" });
 
 const section = (page: Page) => page.getByRole("region", { name: "마감 알림" });
 const choice = (page: Page, name: string) => section(page).getByRole("button", { name, exact: true });
