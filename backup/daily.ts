@@ -1,5 +1,5 @@
 /**
- * Keeps a copy of the prod deployment, its stored files too, for each day this Mac is on (ADR-0042). launchd starts it
+ * Keeps a copy of the prod deployment, its stored files too, for each day this Mac is on (ADR-0044). launchd starts it
  * every hour from the folder `install.ts` made, so it uses nothing but Node and the Convex CLI that are there.
  */
 
