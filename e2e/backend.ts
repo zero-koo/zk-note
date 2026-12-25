@@ -94,15 +94,24 @@ export async function convexCli({ convexUrl, adminKey }: Admin, args: string[]):
   });
 }
 
-/** Sets the backend's environment variables. A test calls `setBackendVariables` instead. */
+/**
+ * Sets the backend's environment variables. A test calls `setBackendVariables` instead.
+ * The backend refuses all but one of the changes made at once, whichever variables they are, so those are sent again.
+ */
 export async function setVariables({ convexUrl, adminKey }: Admin, variables: Record<string, string>): Promise<void> {
-  const response = await fetch(`${convexUrl}/api/update_environment_variables`, {
-    method: "POST",
-    headers: { Authorization: `Convex ${adminKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ changes: Object.entries(variables).map(([name, value]) => ({ name, value })) }),
-  });
-  if (!response.ok) {
-    throw new Error(`Could not set the backend's variables: ${await response.text()}`);
+  while (true) {
+    const response = await fetch(`${convexUrl}/api/update_environment_variables`, {
+      method: "POST",
+      headers: { Authorization: `Convex ${adminKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ changes: Object.entries(variables).map(([name, value]) => ({ name, value })) }),
+    });
+    if (response.ok) {
+      return;
+    }
+    const answer = await response.text();
+    if (!answer.includes("OptimisticConcurrencyControlFailure")) {
+      throw new Error(`Could not set the backend's variables: ${answer}`);
+    }
   }
 }
 

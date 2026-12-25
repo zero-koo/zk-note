@@ -164,11 +164,10 @@ test.describe("글꼴을 읽는 데 시간이 걸려도", () => {
     for (let i = 0; i < 3; i++) {
       await page.reload();
       await expect(page.getByRole("heading", { name: "설정" })).toBeVisible();
-      const seen = await page.evaluate(
-        () => (globalThis.window as unknown as { seen: { frames: number; wrong: number } }).seen,
-      );
-      expect(seen.frames).toBeGreaterThan(0);
-      expect(seen.wrong).toBe(0);
+      const seen = () =>
+        page.evaluate(() => (globalThis.window as unknown as { seen: { frames: number; wrong: number } }).seen);
+      await expect.poll(async () => (await seen()).frames).toBeGreaterThan(0);
+      expect((await seen()).wrong).toBe(0);
     }
   });
 });
