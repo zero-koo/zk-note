@@ -85,7 +85,7 @@ import {
   type Without,
 } from "./edits.ts";
 import { claimLists, LEGACY } from "./lists.ts";
-import { type MadeTable, type Names, nameOf, newLocalId } from "./names.ts";
+import { isLocalId, type MadeTable, type Names, nameOf, newLocalId } from "./names.ts";
 import type { Unsent } from "./overlay.ts";
 import type { DraftStorage } from "./storage.ts";
 import { digest, MADE_PREFIX, parseEdit, parseLegacyDraft, parseMade, storedEdit, storedMade } from "./stored.ts";
@@ -1061,7 +1061,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
           entry.due = 0;
         }
       }
-      changeOnto({ kind: "noteTrash", noteId, note, to, at: Date.now() });
+      const isPlaceUnknown = note.isDailyNote && isLocalId(noteId);
+      changeOnto({ kind: "noteTrash", noteId, note, to, at: Date.now(), ...(isPlaceUnknown && { isPlaceUnknown }) });
     },
     trashTask: (task, to) => changeOnto({ kind: "taskTrash", taskId: idOf(task._id), task, to, at: Date.now() }),
     idOf,

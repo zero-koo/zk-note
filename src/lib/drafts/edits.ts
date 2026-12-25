@@ -146,6 +146,8 @@ export interface NoteTrash {
   note: TrashedNote;
   to: boolean;
   at: number;
+  /** Of a 데일리 노트 the server had not answered for: it may have had that day's in the 휴지통 all along. */
+  isPlaceUnknown?: boolean;
 }
 export interface TaskTrash {
   kind: "taskTrash";
@@ -262,6 +264,9 @@ export function mergedInto<E extends Edit>(next: E, edit: Edit): E | null {
   if (next.kind === "task" && edit.kind === "task") {
     const change = joined(edit.change, next.change);
     return isNoChange(change) ? null : { ...next, change };
+  }
+  if (edit.kind === "noteTrash" && edit.isPlaceUnknown) {
+    return { ...next, isPlaceUnknown: true };
   }
   // There and back again.
   if (isTrashing(next) && isTrashing(edit)) {
