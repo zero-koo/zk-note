@@ -24,6 +24,7 @@ import { useConvex } from "convex/react";
 import { dropTokens } from "./auth-tokens";
 import { forgetChatPlace, forgetUnsent } from "./chat-place";
 import { wipeDevice } from "./device";
+import { endDueReminder } from "./due-reminder";
 import { forgetRecentEmojis } from "./emoji/recent";
 import { forgetGroupsOpen } from "./group-open";
 import { reload } from "./reload";
@@ -46,6 +47,7 @@ function dropSession(url: string): void {
   forgetLastUser();
   forgetUnsent();
   forgetUnsentTexts();
+  void endDueReminder();
 }
 
 /**
@@ -61,6 +63,7 @@ export function useSignOut(
   return async ({ tellServer } = { tellServer: true }) => {
     localStorage.setItem(SIGNING_OUT_KEY, "1");
     await atMost(wipeDevice());
+    await atMost(endDueReminder());
     if (tellServer) await atMost(signOut());
     await beforeReload();
     dropSession(url);

@@ -4,6 +4,7 @@ import { ApiTokens } from "~/components/settings/ApiTokens";
 import { AppInfo } from "~/components/settings/AppInfo";
 import { AppearanceSettings } from "~/components/settings/AppearanceSettings";
 import { CaptureSettings } from "~/components/settings/CaptureSettings";
+import { ReminderSettings } from "~/components/settings/ReminderSettings";
 import { ShortcutSettings } from "~/components/settings/ShortcutSettings";
 import { TemplateSettings } from "~/components/settings/TemplateSettings";
 
@@ -19,6 +20,7 @@ function SettingsPage(): ReactElement {
       <TemplateSettings />
       <ShortcutSettings />
       <CaptureSettings />
+      <ReminderSettings />
       <AppInfo />
       <ApiTokens />
     </main>

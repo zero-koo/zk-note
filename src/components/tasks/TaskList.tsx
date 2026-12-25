@@ -49,7 +49,8 @@ import { KIND_OPTIONS, STATUS_LABEL } from "./labels";
 
 type Task = Doc<"tasks"> & { followedProjectId?: Id<"projects"> };
 
-export function TaskList(): ReactElement {
+/** @param startsWith  The 기한 filter it opens with. */
+export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): ReactElement {
   const { value: tasks, isFromDevice } = useQueryResult(api.tasks.list, {});
   const trashed = useQuery(api.tasks.trashed, {});
   const projects = useQuery(api.projects.list, {});
@@ -59,7 +60,7 @@ export function TaskList(): ReactElement {
   const { isOffline } = useConnection();
   const { source, noteOptions } = useTaskSources(tasks ?? []);
   const [segment, setSegment] = useState<Segment>("all");
-  const [filters, setFilters] = useState<Filters>({});
+  const [filters, setFilters] = useState<Filters>({ due: startsWith });
   const openRows = useOpenRows();
   const [closedOpen, setClosedOpen] = useState(false);
 
@@ -147,7 +148,10 @@ export function TaskList(): ReactElement {
             icon="calendar"
             name="기한"
             value={filters.due}
-            options={DUE_GROUPS.map(({ key, label }) => ({ value: key, label }))}
+            options={[
+              { value: "byToday" as const, label: "오늘까지" },
+              ...DUE_GROUPS.map(({ key, label }) => ({ value: key, label })),
+            ]}
             onChange={(due) => setFilters((f) => ({ ...f, due }))}
           />
           <FilterChip
