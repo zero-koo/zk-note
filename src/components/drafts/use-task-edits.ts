@@ -5,7 +5,7 @@
  */
 
 import { useMemo } from "react";
-import type { Base, NewTaskValues, SeenTask } from "~/lib/drafts/edits.ts";
+import type { Base, Duplicate, NewTaskValues, SeenTask } from "~/lib/drafts/edits.ts";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import type { CriterionValue, TaskChange } from "../../../convex/taskChange.ts";
 import { isClosed, type Status } from "../../../convex/taskStatus.ts";
@@ -28,7 +28,8 @@ export interface TaskEdits {
   /** Returns the id it goes by here, a local one at first. */
   make: (task: NewTaskValues) => Id<"tasks">;
   rename: (task: ShownTask, title: string) => void;
-  setStatus: (task: ShownTask, status: Status) => void;
+  /** @param duplicate  With `canceled`, to close it as that 중복. */
+  setStatus: (task: ShownTask, status: Status, duplicate?: Duplicate) => void;
   /** What pressing its checkbox does. */
   toggle: (task: ShownTask) => void;
   setDueDate: (task: ShownTask & { dueDate?: string }, dueDate: string | null) => void;
@@ -43,8 +44,10 @@ export interface TaskEdits {
 export function useTaskEdits(): TaskEdits {
   const { outbox } = useDrafts();
   return useMemo(() => {
-    const change = (task: ShownTask, to: TaskChange) => outbox.changeTask(task._id, seenOf(task), to);
-    const setStatus = (task: ShownTask, to: Status) => change(task, { kind: "status", from: task.status, to });
+    const change = (task: ShownTask, to: TaskChange, duplicate?: Duplicate) =>
+      outbox.changeTask(task._id, seenOf(task), to, duplicate);
+    const setStatus = (task: ShownTask, to: Status, duplicate?: Duplicate) =>
+      change(task, { kind: "status", from: task.status, to }, duplicate);
     return {
       make: (task) => outbox.makeTask(task),
       rename: (task, to) => change(task, { kind: "title", from: task.title, to }),

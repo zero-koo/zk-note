@@ -51,6 +51,7 @@ import {
   type BodyEdit,
   baseAt,
   type DetailEdit,
+  type Duplicate,
   type Edit,
   type InProject,
   isAnswered,
@@ -155,7 +156,7 @@ export interface Outbox {
   /** `from` is the title the 사용자 changed, as the server last had it. */
   changeTitle: (noteId: Id<"notes">, from: string, to: string) => void;
   /** `change.from` is the value the 사용자 changed, as it was shown. */
-  changeTask: (taskId: Id<"tasks">, seen: SeenTask, change: TaskChange) => void;
+  changeTask: (taskId: Id<"tasks">, seen: SeenTask, change: TaskChange, duplicate?: Duplicate) => void;
   changeDetail: (taskId: Id<"tasks">, seen: SeenTask, doc: string, base: Base) => void;
   /** These three answer with the local id of what they make. */
   makeNote: (title: string, folder: Id<"folders"> | null, project?: InProject) => Id<"notes">;
@@ -1069,8 +1070,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     landed: () => landed,
     changeBody: (noteId, title, doc, base) => changeText({ kind: "body", noteId: idOf(noteId), title, base, doc }),
     changeDetail: (taskId, seen, doc, base) => changeText({ kind: "detail", taskId: idOf(taskId), seen, base, doc }),
-    changeTask(taskId, seen, change) {
-      const edit: ValueEdit = { kind: "task", taskId: idOf(taskId), seen, change, at: Date.now() };
+    changeTask(taskId, seen, change, duplicate) {
+      const edit: ValueEdit = { kind: "task", taskId: idOf(taskId), seen, change, at: Date.now(), duplicate };
       const waiting = last(slotOf(edit));
       if (waiting?.trouble?.kind === "taskKept") {
         const kept = (waiting.edit as ValueEdit).change;

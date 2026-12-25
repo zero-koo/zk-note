@@ -41,6 +41,10 @@ export interface SeenTask {
   status: Status | null;
   isInTrash: boolean;
 }
+/** What a 태스크 closed as a 중복 is one of. Null where that was never said. */
+export interface Duplicate {
+  of: Id<"tasks"> | null;
+}
 /** `at` is when the 사용자 made it. An app from before did not keep that. */
 export interface ValueEdit {
   kind: "task";
@@ -48,6 +52,8 @@ export interface ValueEdit {
   seen: SeenTask;
   change: TaskChange;
   at?: number;
+  /** With a change to `canceled` that closes the 태스크 as the 중복 it was. */
+  duplicate?: Duplicate;
 }
 export interface DetailEdit {
   kind: "detail";

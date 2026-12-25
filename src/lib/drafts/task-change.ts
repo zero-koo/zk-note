@@ -15,6 +15,7 @@ import {
 } from "../../../convex/taskChange.ts";
 import type { Repeat } from "../../../convex/taskRepeat.ts";
 import { isClosed, type Status } from "../../../convex/taskStatus.ts";
+import type { Duplicate } from "./edits.ts";
 
 /** The value the server kept instead. */
 export type KeptValue = Extract<TaskResult, { status: "kept" }>["value"];
@@ -90,29 +91,31 @@ export interface TaskValues {
   title: string;
   status: Status;
   closedReason?: unknown;
+  duplicateOf?: unknown;
   closedAt?: number;
   dueDate?: string;
   repeat?: Repeat;
   criteria?: Criterion[];
 }
 
-/** `task` with `change` in it. */
-export function withChange<T extends TaskValues>(task: T, change: TaskChange): T {
+/** `task` with `change` in it, which closes it as a 중복 where there is a `duplicate`. */
+export function withChange<T extends TaskValues>(task: T, change: TaskChange, duplicate?: Duplicate): T {
   switch (change.kind) {
     case "title":
       return { ...task, title: change.to };
     case "status": {
       const { status } = task;
+      const reason = duplicate && { closedReason: "duplicate", duplicateOf: duplicate.of ?? undefined };
       if (status === change.to) {
-        return task;
+        return reason ? { ...task, ...reason } : task;
       }
       // An app from before knew no more than closed or not.
       if (change.from === null && isClosed(status) === isClosed(change.to)) {
         return task;
       }
-      // When and why it was closed is the server's to say.
-      const { closedAt: _at, closedReason: _reason, ...rest } = task;
-      return { ...(rest as T), status: change.to };
+      // When it was closed is the server's to say, and so is why where the change does not.
+      const { closedAt: _at, closedReason: _reason, duplicateOf: _of, ...rest } = task;
+      return { ...(rest as T), status: change.to, ...reason };
     }
     case "dueDate":
       // Without a 기한 it repeats no more.

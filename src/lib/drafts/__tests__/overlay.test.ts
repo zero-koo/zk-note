@@ -103,6 +103,15 @@ describe("an unsent change of a 태스크", () => {
   const other = { _id: "t2", title: "빨래", status: "todo" };
   const DONE: TaskChange = { kind: "status", from: "todo", to: "done" };
 
+  it("shows a 태스크 closed as a 중복 again as one, before and after the server has the status", () => {
+    const change: TaskChange = { kind: "status", from: "todo", to: "canceled" };
+    const edit = { kind: "task", taskId: "t1" as Id<"tasks">, seen, change, duplicate: { of: "t2" as Id<"tasks"> } } as const;
+    const duplicate = task({ status: "canceled", closedReason: "duplicate", duplicateOf: "t2" });
+    for (const served of [task(), task({ status: "canceled", closedReason: "not_planned" })]) {
+      expect(laid({ taskChanges: [edit] }, "tasks:list", [served], { query: "" })).toEqual([duplicate]);
+    }
+  });
+
   it("is shown wherever the 태스크 is", () => {
     const done = task({ status: "done" });
     expect(show("tasks:list", [task(), other], [DONE])).toEqual([done, other]);
