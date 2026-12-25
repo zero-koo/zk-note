@@ -2,9 +2,8 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask } from "./notes.ts";
+import { ask, deleteToday } from "./notes.ts";
 import { letPass } from "./pause.ts";
 import { holdFiles } from "./screen-files.ts";
 import { signIn } from "./sign-in.ts";
@@ -57,13 +56,9 @@ test("/daily 가 노트를 기다리는 동안 다른 화면으로 가면 그 �
   user,
 }) => {
   await signIn(page, user);
-  // Opened on a day without one, as every morning, with a server slow to answer. Signing in made today's.
+  // Opened on a day without one, as every morning, with a server slow to answer.
   await expect(page).toHaveURL(/\/notes\/(?!local-)/u);
-  const [{ _id: noteId }] = (await ask(page, "query", "dailyNotes:list", {})) as { _id: string }[];
-  await ask(page, "mutation", "notes:trash", { noteId });
-  await ask(page, "mutation", "notes:remove", { noteId });
-  await untilKept(page, "dailyNotes:list", "[]");
-  await untilKept(page, "notes:trashed", "[]");
+  await deleteToday(page);
   network.holdAnswers();
   await page.goto("/daily");
   const toCalendar = page.getByRole("link", { name: "캘린더", exact: true });
