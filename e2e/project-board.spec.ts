@@ -219,7 +219,7 @@ test.describe("보드", () => {
     await page.reload();
     await expect.poll(() => network.isHoldingAnswers).toBe(true);
     await untilWaitShows(page);
-    const first = page.getByRole("main").locator("[class*='@container']").first();
+    const first = page.getByRole("main").locator("[class~='@container']").first();
     const place = (await first.boundingBox())!;
     network.releaseAnswers();
     await expect(cards(page, "할 일")).toHaveCount(1);

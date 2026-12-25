@@ -76,7 +76,7 @@ export function DueChip({
         >
           <Icon name="calendar" size={12} className="shrink-0" />
           {/* Where the row is narrow the word is left to the title, which needs the room. */}
-          <span className="@max-[480px]:hidden min-w-0 truncate">{due.word}</span>
+          <span className="@max-[480px]/new-task:hidden min-w-0 truncate">{due.word}</span>
           <span className="shrink-0 font-semibold tabular-nums">
             {isThisYear ? null : `${due.dueDate.slice(0, 4)}.`}
             {dueLabel(due.dueDate, today)}
