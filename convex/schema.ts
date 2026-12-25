@@ -13,6 +13,7 @@ import { criterionValidator } from "./criterion.ts";
 import { googleEventValidator } from "./googleEvent.ts";
 import { googleAnswerValidator, googleStateValidator } from "./googleState.ts";
 import { imageSizeValidator } from "./imageSize.ts";
+import { bodyAuthorValidator } from "./keptVersions.ts";
 import { projectColorValidator } from "./projectColors.ts";
 import { retagFields } from "./tagText.ts";
 import { repeatValidator } from "./taskRepeat.ts";
@@ -121,6 +122,11 @@ export default defineSchema({
     // The `saveKey` of the save that wrote `doc`. A 충돌 사본 written by
     // any other key has been edited since, and is not written over.
     saveKey: v.optional(v.string()),
+    // When `doc` was saved, and by whom if not by the 소유자 in the app (ADR-0052). Absent from before.
+    savedAt: v.optional(v.number()),
+    by: v.optional(bodyAuthorValidator),
+    // The most characters `doc` had since one was last kept: how much was cut goes by it.
+    longest: v.optional(v.number()),
     // While `doc` is as a new 데일리 노트 started from the 템플릿 (ADR-0046): the `updatedAt` its 태스크 were made with.
     templateAt: v.optional(v.number()),
     // The latest renames of 태그 in it, oldest first (ADR-0038). Each is a
@@ -135,6 +141,22 @@ export default defineSchema({
       searchField: "text",
       filterFields: ["userId", "deletedAt"],
     }),
+
+  // The 지난 기록 (ADR-0052): one per body of a 노트 that was replaced and kept
+  // (keptVersions.ts), as `noteBodies` had it. Purged a while after by
+  // `_creationTime`, which is when it was replaced.
+  noteVersions: defineTable({
+    userId: v.id("users"),
+    noteId: v.id("notes"),
+    bodyId: v.id("noteVersionBodies"),
+    version: v.number(),
+    savedAt: v.number(),
+    length: v.number(), // characters of its `text`
+    by: v.optional(bodyAuthorValidator),
+  }).index("by_note", ["noteId"]),
+
+  // Apart from `noteVersions`, so the list of them reads no body bytes.
+  noteVersionBodies: defineTable({ doc: v.string() }),
 
   // One per edit sent by key, with its answer (appliedEdits.ts). Purged a
   // while after by `_creationTime`.

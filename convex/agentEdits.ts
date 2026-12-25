@@ -16,7 +16,7 @@ import { bodyOf, renamed, saveConflictCopy, saveOver } from "./notes.ts";
 import type { AgentMutationCtx, Reader } from "./owner.ts";
 import { sha256 } from "./tokenHash.ts";
 
-/** As long as the 첨부 a replaced body showed are kept (ADR-0019). */
+/** No longer than the 첨부 a replaced body showed are kept (ADR-0019). */
 export const AGENT_EDIT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const RECENT_EDITS = 5;
@@ -109,7 +109,7 @@ export async function editAsAgent(
     baseVersion: version,
     doc,
     saveKey: `agent-${note._id}-${version}`,
-    writer: "agent",
+    by: { kind: "agent", name: ctx.author },
   });
   if (saved.status !== "saved") {
     throw new Error("The note changed while it was being saved");

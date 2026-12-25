@@ -85,7 +85,7 @@ export async function startFromTemplate(ctx: OwnerMutationCtx, noteId: Id<"notes
   const madeAt = Date.now();
   const content = await withTasks(ctx, doc.content ?? [], { linkedNoteId: noteId, madeAt });
   const body = await bodyOf(ctx, noteId);
-  await writeBody(ctx, noteId, body, { doc: JSON.stringify({ ...doc, content }), saveKey: "template" });
+  await writeBody(ctx, noteId, body, { doc: JSON.stringify({ ...doc, content }), saveKey: "template", by: undefined });
   await ctx.db.patch(body._id, { templateAt: madeAt });
 }
 

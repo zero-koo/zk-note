@@ -63,12 +63,14 @@ import { Icon } from "../layout/icons.tsx";
 import { Loading } from "../layout/loading.tsx";
 import { SaveState } from "../layout/save-state.tsx";
 import { ICON_BUTTON } from "../layout/ui.ts";
+import { NoteHistory } from "../notes/NoteHistory.tsx";
 import type { NoteArrival } from "../notes/note-arrival.ts";
 import { TrashedNotice } from "../notes/TrashedNotice.tsx";
 import { TrashNoteItem } from "../notes/TrashNoteItem.tsx";
 import { useNoteTrash } from "../notes/trash.ts";
 import { inOpenProject } from "../projects/use-project-of.ts";
 import { createTagPicker, TagPicker } from "../tags/TagPicker.tsx";
+import { dayAndClock } from "../tasks/timeline.ts";
 import { StartFromTemplate } from "../templates/StartFromTemplate.tsx";
 import {
   DropdownMenu,
@@ -217,6 +219,9 @@ function LoadedNoteEditor({
   const exportLock = useOutboxLock(!canCreate);
   const navigate = useNavigate();
   const { trash } = useNoteTrash();
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  /** When the 지난 모습 put back here was saved. */
+  const [restoredFrom, setRestoredFrom] = useState<number | null>(null);
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const title = useNoteTitle(note, titleRef, isAwaited);
@@ -549,6 +554,11 @@ function LoadedNoteEditor({
                     <Icon name="graph" size={14} className="text-muted" />
                     이어진 노트를 그래프로 보기
                   </DropdownMenuItem>
+                  {/* The server has nothing yet of one it has not made. */}
+                  <DropdownMenuItem disabled={isLocalId(note._id)} onClick={() => setIsHistoryOpen(true)}>
+                    <Icon name="history" size={14} className="text-muted" />
+                    지난 기록
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <TrashNoteItem onClick={() => trash({ ...note, title: title.current })} />
                 </DropdownMenuContent>
@@ -571,6 +581,17 @@ function LoadedNoteEditor({
               충돌 사본 열기
             </button>
           </p>
+        )}
+        {restoredFrom !== null && (
+          <p role="status" className="text-sm">
+            {dayAndClock(restoredFrom, Date.now())} 모습으로 되돌렸습니다. 되돌리기 전 모습은 지난 기록에 있습니다.{" "}
+            <button type="button" className="underline" onClick={() => setIsHistoryOpen(true)}>
+              지난 기록 열기
+            </button>
+          </p>
+        )}
+        {isHistoryOpen && note.deletedAt === undefined && (
+          <NoteHistory noteId={note._id} onClose={() => setIsHistoryOpen(false)} onRestored={setRestoredFrom} />
         )}
         {notAttached.length > 0 && (
           <div role="alert" className="text-sm text-danger">

@@ -599,7 +599,7 @@ const TOOLS: Tool[] = [
       `Get a \`url\` to send one image or file to, to put it in a note. ${NOTE_RULES} POST the file's bytes to it as they are, not as a form: ` +
       "`curl --data-binary @photo.png <url>`. It needs no token, so give it to no one. It answers with the file's id, `file`, for insert_note_file. One url takes one file: " +
       `sending to it again answers with the first one's id. The url works for ${GRANT_MINUTES} minutes and takes at most ${FILE_MAX_MB} MB. ` +
-      "A file put in no note is deleted after 30 days.",
+      "A file put in no note is deleted after 32 days.",
     describe: {
       fileName: "As the note shows it, with its extension: photo.png.",
       mimeType: "Like image/png. An image/ type is shown as a picture, any other as a file to open.",

@@ -106,6 +106,12 @@ export const TASK_DEPTH_LIMIT = 100;
 /** How long a 태스크 (ADR-0017) or a 노트 (ADR-0029) stays in the 휴지통 before it is purged. */
 export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** How long the 지난 기록 keeps a body after it was replaced (ADR-0052). */
+export const NOTE_VERSION_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** How many of a 노트's 지난 기록 its list has. One every ten minutes, that is over 160 hours of writing in 30 days. */
+export const NOTE_VERSION_LIMIT = 1000;
+
 /**
  * How many pairs of 노트 and 태그 one query reads. The app gets all of them at
  * once, to show any 태그 offline, and says when it is reached. Each may read a
