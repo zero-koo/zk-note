@@ -3,9 +3,11 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, type Page } from "@playwright/test";
+import type { GoogleStatus } from "../convex/googleCalendar.ts";
 import { setVariables } from "./backend.ts";
 import { GOOGLE_CLIENT, GoogleAnswers } from "./google-answers.ts";
 import { localStack } from "./local-stack.ts";
+import { ask } from "./notes.ts";
 
 const NO_CLIENT = { GOOGLE_CALENDAR_CLIENT_ID: "", GOOGLE_CALENDAR_CLIENT_SECRET: "", GOOGLE_CALENDAR_TEST_SERVER: "" };
 
@@ -58,4 +60,16 @@ export async function connectGoogle(page: Page, label = "구글 캘린더 연결
   await section(page).getByRole("button", { name: label }).click();
   await page.getByRole("link", { name: "허용" }).click();
   await expect(section(page).getByRole("checkbox").first()).toBeVisible();
+}
+
+/** Whether the 캘린더 `name` is to show, as the server has it. */
+export async function isShown(page: Page, name: string): Promise<boolean | undefined> {
+  const { connection } = (await ask(page, "query", "googleCalendar:status", {})) as GoogleStatus;
+  return connection?.calendars.find((one) => one.name === name)?.isShown;
+}
+
+/** Ticks the 캘린더 `name` and waits until the server has it. A `goto` before that loses it: Playwright answers for the 사용자 when the browser asks whether to leave. */
+export async function showCalendar(page: Page, name: string): Promise<void> {
+  await section(page).getByRole("checkbox", { name }).check();
+  await expect.poll(() => isShown(page, name)).toBe(true);
 }

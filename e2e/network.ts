@@ -19,6 +19,8 @@ export class Network {
   #heldAnswers: (() => void)[] | null = null;
   #queryToHold: string | null = null;
   readonly #refusedMutations = new Set<string>();
+  /** Mutations waiting to be let through, or null while they pass. */
+  #heldMutations: (() => void)[] | null = null;
   /** The mutations sent so far, by name. */
   readonly mutations: string[] = [];
   /** The queries subscribed to so far. */
@@ -115,6 +117,19 @@ export class Network {
     }
   }
 
+  /** Mutations the browser sends wait on their way, until `releaseMutations`. A page that goes meanwhile takes them with it. */
+  holdMutations(): void {
+    this.#heldMutations = [];
+  }
+
+  releaseMutations(): void {
+    const held = this.#heldMutations ?? [];
+    this.#heldMutations = null;
+    for (const send of held) {
+      send();
+    }
+  }
+
   /** The backend refuses `mutation` until the returned function is called: it arrives without what it needs. */
   refuse(mutation: string): () => void {
     this.#refusedMutations.add(mutation);
@@ -171,7 +186,12 @@ export class Network {
         }
         const expiredMessage = await this.#expireOnItsWay(message);
         const isRefused = parsed.type === "Mutation" && this.#refusedMutations.has(parsed.udfPath);
-        server.send(expiredMessage ?? (isRefused ? JSON.stringify({ ...parsed, args: [{}] }) : message));
+        const send = () => server.send(expiredMessage ?? (isRefused ? JSON.stringify({ ...parsed, args: [{}] }) : message));
+        if (parsed.type === "Mutation" && this.#heldMutations) {
+          this.#heldMutations.push(() => this.#sockets.has(socket) && send());
+        } else {
+          send();
+        }
         sentExpiredToken = expiredMessage !== null;
       });
     });
