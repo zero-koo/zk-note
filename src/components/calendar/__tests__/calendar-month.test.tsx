@@ -389,5 +389,9 @@ describe("DayDetail", () => {
 
     expect(createTask).toHaveBeenCalledWith({ title: "회의 안건", dueDate: "2026-12-21" });
     expect(input.value).toBe("");
+
+    fireEvent.change(input, { target: { value: "12월 30일 회의" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(createTask).toHaveBeenLastCalledWith({ title: "회의", dueDate: "2026-12-30" });
   });
 });

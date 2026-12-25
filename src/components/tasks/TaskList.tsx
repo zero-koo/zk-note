@@ -111,8 +111,8 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
   }
 
   const today = localDate(new Date());
-  const create = (title: string) => {
-    const made = newTask(segment, filters, today);
+  const create = (title: string, dueDate?: string) => {
+    const made = newTask(segment, filters, today, dueDate);
     const { projectId, ...values } = made.task;
     const project = projects?.find(({ _id }) => _id === projectId);
     taskEdits.make({ title, ...values, project: project && { id: project._id, name: project.name } });
@@ -193,6 +193,7 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
       </div>
       <NewTaskInput
         field="task"
+        readsDue={true}
         onCreate={create}
         className={`gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px] ${NEW_TASK_PLACE}`}
       />

@@ -68,8 +68,8 @@ export function PutCapturesIn({ capture }: { capture: QuickCapture }): ReactElem
     if (tasks.length === 0) {
       return;
     }
-    for (const { text } of tasks) {
-      outbox.makeTask(taskOf(text));
+    for (const { text, dueDate } of tasks) {
+      outbox.makeTask({ ...taskOf(text), ...(dueDate !== undefined && { dueDate }) });
     }
     void done(tasks);
   }, [waiting, take, done, outbox]);

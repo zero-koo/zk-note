@@ -44,9 +44,13 @@ struct Kept {
 
 /// What was written last and not saved, and where it was to go, which is the page's to know.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Unsaved {
     text: String,
     to: String,
+    /// Words in it the page is not to read as a day. The files of older versions have none.
+    #[serde(default)]
+    as_typed: Vec<String>,
 }
 
 impl Default for Kept {
@@ -82,6 +86,7 @@ impl Kept {
         let writer = self.writer().to_owned();
         if let Some(unsaved) = self.unsaved.get_mut(&writer) {
             unsaved.text.clear();
+            unsaved.as_typed.clear();
         }
     }
 }
@@ -304,7 +309,16 @@ mod tests {
     }
 
     fn unsaved(text: &str) -> Unsaved {
-        Unsaved { text: text.into(), to: "task".into() }
+        Unsaved { text: text.into(), to: "task".into(), as_typed: vec![] }
+    }
+
+    #[test]
+    fn what_an_older_version_was_writing_is_read() {
+        let dir = temp("older");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("capture.json"), r#"{"owner":"u1","unsaved":{"u1":{"text":"우유","to":"task"}}}"#).unwrap();
+        assert_eq!(read(&dir).unsaved(), Some(&unsaved("우유")));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

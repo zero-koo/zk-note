@@ -93,13 +93,19 @@ export type CaptureTarget = "daily" | "task";
 export interface UnsavedCapture {
   text: string;
   to: CaptureTarget;
+  /** The words of its first line that are not to be read as a 기한. */
+  asTyped: readonly string[];
 }
 
-export interface Capture extends UnsavedCapture {
+export interface Capture {
   id: string;
+  text: string;
+  to: CaptureTarget;
   /** The 사용자's day it was written on, whose 데일리 노트 it is for. */
   date: string;
   at: number;
+  /** Of a 태스크 whose title said it. */
+  dueDate?: string;
 }
 
 /**
