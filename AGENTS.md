@@ -6,7 +6,13 @@ ZK-Note 레포에서 에이전트가 참고하는 규약 파일.
 
 ### 포맷과 린트는 Biome 이 본다
 
-커밋하기 전에 `pnpm format` 과 `pnpm lint` 를 돌린다. CI 가 둘 다 검사하고, 경고가 있어도 실패한다. 규칙을 어겨야 하면 바로 윗줄에 `// biome-ignore <규칙>: <이유>` 를 적는다. 훅의 의존성은 기계적으로 더하지 않는다. 더해서 동작이 바뀌면 `useExhaustiveDependencies(<이름>)` 으로 그 하나만 억제한다.
+안정된 규칙은 모두 켜져 있고, 끈 규칙과 이유는 ADR-0050 의 표에 있다. 규칙을 끄거나 옵션을 바꾸면 그 표에도 적는다. 「걸리는 곳이 많다」는 이유가 되지 않는다.
+
+커밋 훅이 담긴 파일을 포맷하고 import 를 정렬하고 린트한다. `pnpm install` 이 깔고, 이미 설치한 곳에서는 `pnpm run prepare` 로 깐다(ADR-0051). 막히면 고치고 다시 커밋한다. `--no-verify` 는 비밀 값 검사까지 건너뛰니 쓰지 않는다. 손으로는 `pnpm format`(포맷과 import 순서)과 `pnpm lint` 를 돌린다. CI 가 둘 다 검사하고, 경고가 있어도 실패한다.
+
+규칙을 어겨야 하면 바로 윗줄에 `// biome-ignore <규칙>: <이유>` 를 적는다. 파일의 모든 곳에서 이유가 같으면 맨 위에 `biome-ignore-all` 하나로 적는다. 훅의 의존성은 기계적으로 더하지 않는다. 더해서 동작이 바뀌면 `useExhaustiveDependencies(<이름>)` 으로 그 하나만 억제한다.
+
+상대 경로와 `~/` 의 import 에는 확장자를 적는다. `convex/_generated` 의 것은 `.js` 다(`_generated/api.js`). 있을 수밖에 없는 값은 `!` 대신 `known(value, "what")`(`~/lib/known.ts`)으로 읽는다. 아무 일도 하지 않는 함수는 `noop`(`~/lib/noop.ts`)이다.
 
 ### 쿼리는 기본으로 캐시한다
 
