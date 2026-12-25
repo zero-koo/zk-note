@@ -11,7 +11,8 @@ import { findOwned, getOwned, ownerMutation, ownerQuery, type Actor, type Reader
 import { LIST_LIMIT, PROJECT_NOTE_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
 import { projectColorValidator, type ProjectColor } from "./projectColors";
 import { isClosed, OPEN_STATUSES } from "./taskStatus";
-import { openTasks, projectFollower, takeNumber, takeOpen, trashTask } from "./tasks";
+import { openTasks, projectFollower, takeNumber, takeOpen } from "./tasks";
+import { trashTask } from "./taskTree";
 
 /** The 소유자's 프로젝트, by name, 보관 ones among them. */
 export const list = ownerQuery({

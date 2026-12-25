@@ -25,7 +25,8 @@ import { criterionText } from "./criterion";
 import { CRITERIA_LIMIT } from "./limits";
 import { docTaskIds } from "./noteDoc";
 import { isClosed } from "./taskStatus";
-import { liveChildren, readDetail, trashTask } from "./tasks";
+import { readDetail } from "./tasks";
+import { liveChildren, trashTask } from "./taskTree";
 
 export const run = internalMutation({
   args: {

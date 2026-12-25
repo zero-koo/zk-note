@@ -51,6 +51,7 @@ import {
   withDropped,
 } from "./noteDoc";
 import { docTags, retagged, type Retag } from "./tagText";
+import { trashAsMade } from "./taskTree";
 
 /** `findOwned` for a 노트, answering `null` for one in the 휴지통 too. */
 export async function findLiveNote(ctx: Reader, noteId: string): Promise<Doc<"notes"> | null> {
@@ -246,6 +247,10 @@ export const saveBody = ownerMutation({
  * `saveBody` on a 노트 already read. An agent's changes are saved by it too
  * (ADR-0030). An app may be from before something in the body and have dropped
  * it (`withDropped`). An agent's `doc` is made here, of the body itself.
+ *
+ * What was written on a new 데일리 노트 while it was blank takes the place of
+ * the 템플릿 another device started that day from meanwhile, 태스크 and all
+ * (ADR-0046): nobody has written in it, so nothing is lost.
  */
 export async function saveOver(
   ctx: OwnerMutationCtx,
@@ -256,13 +261,17 @@ export async function saveOver(
   const current = body.version;
   const retags = body.retags ?? [];
   const missedRetags = retags.filter(({ version }) => version > baseVersion);
+  const templateAt = baseVersion === FIRST_VERSION ? body.templateAt : undefined;
   // Nothing but the renames came after the version this was made on.
-  const isCurrent = current - baseVersion === missedRetags.length;
+  const isCurrent = templateAt !== undefined || current - baseVersion === missedRetags.length;
   // One moved up since may be in the text a refused save was made on.
   const lacking = isCurrent ? missedRetags : retags.filter(({ made }) => made > baseVersion);
-  const doc = writer === "app" ? JSON.stringify(withDropped(renamed(sent, lacking), parseDoc(body.doc))) : sent;
+  const last = templateAt === undefined ? body.doc : EMPTY_DOC;
+  const doc = writer === "app" ? JSON.stringify(withDropped(renamed(sent, lacking), parseDoc(last))) : sent;
   if (isCurrent && note.deletedAt === undefined) {
-    return { status: "saved", version: await writeBody(ctx, note._id, body, doc, saveKey, missedRetags) };
+    const version = await writeBody(ctx, note._id, body, doc, saveKey, missedRetags);
+    if (templateAt !== undefined) await trashAsMade(ctx, docTaskIds(parseDoc(body.doc)), templateAt);
+    return { status: "saved", version };
   }
   if (body.doc === doc) return { status: "saved", version: current - missedRetags.length };
   const { title, projectId } = note;
@@ -366,7 +375,7 @@ export async function saveConflictCopy(
  * what is derived from it. Returns that version. The renames of 태그 in
  * `missedRetags`, which `doc` has already been through, count as the versions after it.
  */
-async function writeBody(
+export async function writeBody(
   ctx: OwnerMutationCtx,
   noteId: Id<"notes">,
   body: Doc<"noteBodies"> | null,
@@ -389,7 +398,7 @@ async function writeBody(
     ...(body?.retags ?? []).filter((retag) => !missedRetags.includes(retag)),
     ...missedRetags.map((retag, i) => ({ ...retag, version: saved + 1 + i })),
   ];
-  const next = { doc, version: saved + missedRetags.length, text, saveKey, retags };
+  const next = { doc, version: saved + missedRetags.length, text, saveKey, retags, templateAt: undefined };
   if (body === null) await ctx.db.insert("noteBodies", { userId: ctx.owner._id, noteId, ...next });
   else await ctx.db.patch(body._id, next);
   await ctx.db.patch(noteId, { linkedNoteIds: linked, updatedAt: Date.now() });

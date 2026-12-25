@@ -39,6 +39,15 @@ export const CALENDAR_TASK_LIMIT = 1000;
 /** How many 노트 and 프로젝트 the 즐겨찾기 hold. */
 export const FAVORITE_LIMIT = 200;
 
+/** How many 템플릿 the 소유자 may have. All are read at once, bodies too, so this times `TEMPLATE_MAX_BYTES` is what one query reads. */
+export const TEMPLATE_LIMIT = 50;
+
+/** The largest 템플릿, in UTF-8 bytes of its document. */
+export const TEMPLATE_MAX_BYTES = 50_000;
+
+/** How many checkboxes a 템플릿 may have. Each is a 태스크 made in the transaction that opens a day. */
+export const TEMPLATE_CHECKBOX_LIMIT = 100;
+
 /** Search returns fewer: past this, relevance beats completeness. */
 export const SEARCH_LIMIT = 50;
 

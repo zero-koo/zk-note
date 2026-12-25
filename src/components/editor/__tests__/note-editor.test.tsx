@@ -377,6 +377,8 @@ function serve(served: Served | undefined, backend: Backend = {}) {
         return backend.projects === null ? undefined : (backend.projects ?? []);
       case "favorites:list":
         return [];
+      case "noteTemplates:list":
+        return [];
       default:
         throw new Error(`unexpected query ${getFunctionName(ref)}`);
     }

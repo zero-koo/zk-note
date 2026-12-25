@@ -21,13 +21,14 @@ import { Icon } from "./icons";
 import { showsNote, type Screen } from "./screen";
 import { FOCUS_RING, ICON_BUTTON } from "./ui";
 
-/** `to` is the 태스크 or 프로젝트 list or the 휴지통 the screen belongs to. */
-type Parent = { name: string; to?: "/tasks" | "/projects" | "/notes/trash" };
+/** `to` is the screen this one belongs to: a list, the 휴지통 or the 설정. */
+type Parent = { name: string; to?: "/tasks" | "/projects" | "/notes/trash" | "/settings" | "/templates" };
 /** `icon` is the dot of a 프로젝트. `current` is "" only until it is known. */
 type Crumbs = { parent?: Parent; icon?: ReactElement; current: string };
 
 const TASKS: Parent = { name: "태스크", to: "/tasks" };
 const PROJECTS: Parent = { name: "프로젝트", to: "/projects" };
+const TEMPLATES: Parent = { name: "템플릿", to: "/templates" };
 const MISSING = "찾을 수 없음";
 
 export function BreadcrumbBar({
@@ -179,6 +180,7 @@ function useCrumbs(screen: Screen): Crumbs {
   // The 태스크 page asks the same, so this shares its subscription.
   const task = useQuery(api.tasks.get, screen.kind === "task" ? { taskId: screen.taskId } : "skip");
   const projects = useQuery(api.projects.list, screen.kind === "project" ? {} : "skip");
+  const templates = useQuery(api.noteTemplates.list, screen.kind === "template" ? {} : "skip");
   const tag = useOpenTag();
 
   switch (screen.kind) {
@@ -237,6 +239,12 @@ function useCrumbs(screen: Screen): Crumbs {
       return { current: "대화" };
     case "settings":
       return { current: "설정" };
+    case "templates":
+      return { parent: { name: "설정", to: "/settings" }, current: "템플릿" };
+    case "template": {
+      const template = templates?.find(({ _id }) => _id === screen.templateId);
+      return { parent: TEMPLATES, current: template?.name ?? (templates === undefined ? "" : MISSING) };
+    }
     case "other":
       return { current: "ZK-Note" };
   }

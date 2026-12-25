@@ -89,6 +89,7 @@ import { useNoteTrash } from "../notes/trash";
 import { TrashedNotice } from "../notes/TrashedNotice";
 import { inOpenProject } from "../projects/use-project-of";
 import { TrashNoteItem } from "../notes/TrashNoteItem";
+import { StartFromTemplate } from "../templates/StartFromTemplate";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { NoteMeta } from "./NoteMeta";
 import { NoteBodyShape, NoteShape } from "./NoteShape";
@@ -538,6 +539,7 @@ function LoadedNoteEditor({
             {/* There but unseen, asking for the 태스크 that fill it. */}
             <div inert={!isFilled} className={isFilled ? undefined : "opacity-0"}>
               <EditorBody editor={editor} isLocked={isLocked} shows={{ noteId: note._id }} />
+              {editor && !isLocked && <StartFromTemplate editor={editor} date={note.dailyNoteDate} />}
             </div>
           </div>
           <LinkPreview editor={editor} />

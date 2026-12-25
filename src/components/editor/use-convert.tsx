@@ -59,8 +59,8 @@ type State =
   | { kind: "asking"; into: BlockKind; count: number; outcome: Outcome; answer: (isSure: boolean) => void }
   | { kind: "failed"; into: BlockKind };
 
-/** What an editor holds: the body of a 노트, or the 상세 of a 태스크. */
-export type EditorSubject = { noteId: Id<"notes"> } | { detailOf: Id<"tasks"> };
+/** What an editor holds: the body of a 노트, the 상세 of a 태스크, or a 템플릿, which has no 태스크. */
+export type EditorSubject = { noteId: Id<"notes"> } | { detailOf: Id<"tasks"> } | { templateId: Id<"noteTemplates"> };
 
 export function useConvert(
   editor: Editor | null,

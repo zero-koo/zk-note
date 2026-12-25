@@ -185,7 +185,11 @@ describe("<DraftsProvider />", () => {
     fireEvent.click(await screen.findByRole("button", { name: "만들기" }));
 
     await waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
-    expect(calls).toHaveBeenNthCalledWith(1, "dailyNotes:open", { date: "2026-12-24", leaveInTrash: true });
+    expect(calls).toHaveBeenNthCalledWith(1, "dailyNotes:open", {
+      date: "2026-12-24",
+      leaveInTrash: true,
+      withTemplate: true,
+    });
     const task = { title: "짐 싸기", projectId: "p1", parentId: "t1", linkedNoteId: "n9" };
     expect(calls).toHaveBeenNthCalledWith(2, "taskEdits:applyCreate", { key: expect.any(String), ...task });
   });

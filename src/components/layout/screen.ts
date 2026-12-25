@@ -20,6 +20,8 @@ export type Screen =
   | { kind: "calendar" }
   | { kind: "chat" }
   | { kind: "settings" }
+  | { kind: "templates" }
+  | { kind: "template"; templateId: string }
   | { kind: "other" };
 
 export function screenOf(pathname: string): Screen {
@@ -40,6 +42,8 @@ export function screenOf(pathname: string): Screen {
   if (first === "calendar") return { kind: "calendar" };
   if (first === "chat") return { kind: "chat" };
   if (first === "settings") return { kind: "settings" };
+  if (first === "templates" && second !== undefined) return { kind: "template", templateId: decodeURIComponent(second) };
+  if (first === "templates") return { kind: "templates" };
   return { kind: "other" };
 }
 

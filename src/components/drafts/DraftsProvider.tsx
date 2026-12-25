@@ -99,7 +99,7 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
     detail: ({ key, taskId, seen, base, doc }) =>
       applyDetail({ key, taskId, title: seen.title, baseVersion: base.version, saveKey: base.saveKey, detail: doc }),
     newNote: ({ key, title, folderId }) => createNote({ key, title, folderId: folderId ?? undefined }),
-    newDay: ({ date }) => openDay({ date, leaveInTrash: true }),
+    newDay: ({ date }) => openDay({ date, leaveInTrash: true, withTemplate: true }),
     newTask: async ({ key, ...edit }) => {
       const { linkedDate: _, project, parent, ...task } = edit.task;
       const made = await createTask({ key, ...task, projectId: project?.id, parentId: parent?.id });
