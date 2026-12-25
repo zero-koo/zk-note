@@ -183,8 +183,9 @@ export function useViewport(
     if (before) behavior.transform(selection, before);
     // Until it is moved by hand it is placed anew for each size, the first among them.
     const resized = new ResizeObserver(() => {
-      if (isMoved.current) behavior.translateBy(selection, 0, 0);
-      else fit(latest.current.least);
+      if (!isMoved.current) fit(latest.current.least);
+      // Moved by nothing it still keeps one in sight. While it is hidden there is no frame to keep it in.
+      else if (element.clientWidth > 0) behavior.translateBy(selection, 0, 0);
     });
     resized.observe(element);
     return () => {
