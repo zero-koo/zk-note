@@ -383,7 +383,8 @@ export async function updateTask(
   args: ObjectType<typeof updateFields>,
   detailSaveKey?: string,
 ): Promise<void> {
-  const patch: Partial<Doc<"tasks">> = { updatedAt: Date.now() };
+  const now = Date.now();
+  const patch: Partial<Doc<"tasks">> = { updatedAt: now };
   if (args.title !== undefined) {
     patch.title = args.title;
   }
@@ -399,10 +400,11 @@ export async function updateTask(
     patch.dueDate = args.dueDate ?? undefined;
   }
   if (args.dueDate !== undefined && patch.dueDate !== task.dueDate) {
-    const at = Date.now();
-    patch.dueChange = { at, from: task.dueDate };
+    const from = task.dueChange?.from ?? task.dueDate;
+    patch.dueChange = args.dueDate === null || args.dueDate === from ? undefined : { at: now, from };
     if (task.repeat !== undefined && task.dueDate !== undefined) {
-      patch.firstMove = task.firstMove ?? { at, from: task.dueDate };
+      const first = task.firstMove ?? { at: now, from: task.dueDate };
+      patch.firstMove = first.from === args.dueDate ? undefined : first;
     }
   }
   if (args.dueDate === null) {
@@ -419,6 +421,9 @@ export async function updateTask(
   }
   if (args.parentId !== undefined) {
     patch.parentId = args.parentId === null ? undefined : await checkParent(ctx, task._id, args.parentId);
+    if (patch.parentId !== task.parentId) {
+      patch.dueChange = { ...("dueChange" in patch ? patch : task).dueChange, at: now };
+    }
   }
   if (args.links !== undefined) {
     patch.links = checkLinks(args.links);
@@ -678,7 +683,7 @@ export async function adoptDetailChildren(
     ) {
       continue;
     }
-    await ctx.db.patch(child._id, { parentId: parent._id });
+    await ctx.db.patch(child._id, { parentId: parent._id, dueChange: { ...child.dueChange, at: Date.now() } });
     adopted += 1;
   }
   return adopted;
@@ -854,7 +859,7 @@ async function makeNext(ctx: Actor, task: Doc<"tasks">, at: number): Promise<voi
     dueOfCopy: ({ dueDate: childDue, dueChange, _creationTime }: Doc<"tasks">) =>
       childDue &&
       childDueNext(
-        { dueDate: childDue, setAt: dueChange?.at ?? _creationTime, from: dueChange?.from },
+        { dueDate: childDue, givenAt: dueChange?.at ?? _creationTime, wasMoved: dueChange?.from !== undefined },
         { due, firstMove, next: dueDate, today },
       ),
     room: LIST_LIMIT,

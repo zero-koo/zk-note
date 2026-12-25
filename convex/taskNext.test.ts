@@ -273,23 +273,53 @@ describe("the 기한 of the 하위 태스크 of the next", () => {
   });
 
   it.each([
-    ["the 태스크 first", false],
-    ["the 하위 태스크 first", true],
-  ])("keeps the days between them as they are when both were moved, %s", async (_, isChildFirst) => {
-    for (const [childDue, nextDue] of [
-      ["2027-01-08", "2027-01-10"],
-      ["2027-01-09", "2027-01-11"],
-    ]) {
-      const { taskId, childId, move, closeOn } = await withChild("2027-01-03");
-      if (isChildFirst) {
-        await move(childId, childDue);
+    ["2027-01-09", "2027-01-08", "2027-01-10"],
+    ["2027-01-09", "2027-01-09", "2027-01-11"],
+    ["2027-01-09", "2027-01-11", "2027-01-13"],
+    ["2027-01-06", "2027-01-05", "2027-01-10"],
+  ])(
+    "keeps the days between them as they are when both were moved, whichever first: to %s and %s",
+    async (due, childDue, nextDue) => {
+      for (const isChildFirst of [true, false]) {
+        const { taskId, childId, move, closeOn } = await withChild("2027-01-03");
+        const moves = [[taskId, due] as const, [childId, childDue] as const];
+        for (const [id, to] of isChildFirst ? moves.reverse() : moves) {
+          await move(id, to);
+        }
+        expect((await closeOn(due)).dues).toEqual(["2027-01-11", nextDue]);
       }
-      await move(taskId, "2027-01-09");
-      if (!isChildFirst) {
-        await move(childId, childDue);
-      }
-      expect((await closeOn("2027-01-09")).dues).toEqual(["2027-01-11", nextDue]);
-    }
+    },
+  );
+
+  it("goes by where the 태스크 was moved to for one put under it after", async () => {
+    const { asMe, taskId, childId, later, move, closeOn } = await withChild("2027-01-03");
+    await asMe.mutation(api.tasks.trash, { taskId: childId });
+    const other = await asMe.mutation(api.tasks.create, { title: "삽 찾기", dueDate: "2027-01-08" });
+    await move(taskId, "2027-01-09");
+    later();
+    await asMe.mutation(api.tasks.update, { taskId: other, parentId: taskId });
+    expect((await closeOn("2027-01-09")).dues).toEqual(["2027-01-11", "2027-01-10"]);
+  });
+
+  it("does so for one put in its 상세 after", async () => {
+    const { asMe, taskId, childId, later, move, closeOn } = await withChild("2027-01-03");
+    await asMe.mutation(api.tasks.trash, { taskId: childId });
+    const shown = await asMe.mutation(api.tasks.create, { title: "삽 찾기", dueDate: "2027-01-08" });
+    await move(taskId, "2027-01-09");
+    later();
+    const box = { type: "taskItem", attrs: { taskId: shown }, content: [{ type: "paragraph" }] };
+    await asMe.mutation(api.tasks.update, { taskId, detail: JSON.stringify([{ type: "taskList", content: [box] }]) });
+    expect((await closeOn("2027-01-09")).dues).toEqual(["2027-01-11", "2027-01-10"]);
+  });
+
+  it("takes one put back for one that was not moved", async () => {
+    const { taskId, childId, move, closeOn } = await withChild("2027-01-03");
+    await move(childId, "2027-01-05");
+    await move(taskId, "2027-01-06");
+    await move(childId, "2027-01-03");
+    await move(taskId, "2027-01-04");
+    await move(taskId, "2027-01-09");
+    expect((await closeOn("2027-01-09")).dues).toEqual(["2027-01-11", "2027-01-10"]);
   });
 
   it("is not gone by from the start when the 태스크 was moved, though the days between them are many", async () => {

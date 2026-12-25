@@ -260,7 +260,7 @@ export default defineSchema({
     detailSaveKey: v.optional(v.string()),
     detailFolded: v.optional(v.boolean()), // detail hidden under its line (ADR-0013)
     dueDate: v.optional(v.string()), // YYYY-MM-DD
-    // When `dueDate` was last changed, and from which day if it had one. Absent while it is as made.
+    // When it last got a `dueDate` or, having one, a 상위, and the first day it was moved from. Absent while as made (`childDueNext`).
     dueChange: v.optional(v.object({ at: v.number(), from: v.optional(v.string()) })),
     tags: v.array(v.string()),
     linkedNoteId: v.optional(v.id("notes")), // note reference
@@ -285,7 +285,7 @@ export default defineSchema({
     criteria: v.optional(v.array(criterionValidator)),
     // Closing it makes the next one (ADR-0042). Only with a `dueDate`.
     repeat: v.optional(repeatValidator),
-    // The first time its 기한 was moved since it repeats, and from which day. Only with `repeat`.
+    // While its 기한 is moved from where its 반복 had it: since when, and from which day. Only with `repeat`.
     firstMove: v.optional(v.object({ at: v.number(), from: v.string() })),
     // The one closing it made, and the `updatedAt` that has while nobody has touched it (`keepNext`).
     next: v.optional(v.object({ taskId: v.id("tasks"), madeAt: v.number() })),
