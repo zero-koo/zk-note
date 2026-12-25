@@ -1,6 +1,5 @@
 /** A menu takes the keys from the moment it is on screen, however late the next frame comes (focus-on-open.ts), and gives way to a shortcut (use-back-closes.ts). */
 
-import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { withoutFrames } from "./frames";
 import { NOTE_MENUS, ask, body, openNewNote, withTask, write } from "./notes";
@@ -11,20 +10,21 @@ test.beforeEach(async ({ page, user }) => {
   await openNewNote(page);
 });
 
-for (const [key, done] of [
-  ["End", (page: Page) => page.getByText("휴지통에 있는 노트입니다.")],
-  ["ArrowDown", (page: Page) => page.getByRole("navigation", { name: "즐겨찾기" })],
+for (const [key, place, index] of [
+  ["End", "마지막", -1],
+  ["ArrowDown", "다음", 1],
 ] as const) {
-  test(`키보드로 연 메뉴는 바로 누른 ${key} 를 놓치지 않는다`, async ({ page }) => {
+  test(`키보드로 연 메뉴는 바로 누른 ${key} 를 놓치지 않고 ${place} 항목으로 간다`, async ({ page }) => {
     await write(page, "글");
     await page.getByRole("button", { name: "노트 메뉴" }).focus();
     await withoutFrames(page, async () => {
       await page.keyboard.press("Enter");
-      await expect(page.getByRole("menuitem", { name: "휴지통으로 옮기기" })).toBeVisible();
+      const item = page.getByRole("menuitem").nth(index);
+      await expect(item).toBeVisible();
       await page.keyboard.press(key);
-      await page.keyboard.press("Enter");
+      // Read once: the next key would go to what has focus now.
+      expect(await item.evaluate((element) => element === document.activeElement)).toBe(true);
     });
-    await expect(done(page)).toBeVisible();
   });
 }
 
