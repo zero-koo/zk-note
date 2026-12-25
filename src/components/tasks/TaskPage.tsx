@@ -195,7 +195,7 @@ function TaskBody({ page, isAwaited }: { page: Page; isAwaited: boolean }): Reac
         </div>
       </Section>
 
-      <Timeline taskId={task._id} isPlaced={isDetailFilled} />
+      <Timeline taskId={task._id} isPlaced={isDetailFilled} isNew={isAwaited} />
     </article>
   );
 }
@@ -903,9 +903,15 @@ function Children({ page }: { page: Page }): ReactElement {
   );
 }
 
-/** @param isPlaced  What stands above has its height, so this will not be pushed down. */
-function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean }): ReactElement {
-  const { value: events, isFromDevice } = useQueryResult(api.taskEvents.list, { taskId });
+/**
+ * @param isPlaced  What stands above has its height, so this will not be pushed down.
+ * @param isNew  It opens on a 태스크 just made here, with nothing on it yet as far as this device knows.
+ */
+function Timeline({ taskId, isPlaced, isNew }: { taskId: Id<"tasks">; isPlaced: boolean; isNew: boolean }): ReactElement {
+  const { value, isFromDevice } = useQueryResult(api.taskEvents.list, { taskId });
+  // Not kept as the answer: before a 태스크 goes, its 댓글 are asked for, and would be none (`useConvert`).
+  const [atFirst] = useState(isNew ? [] : undefined);
+  const events = value ?? atFirst;
   const { isOffline } = useConnection();
   const lock = useEditLock(isFromDevice);
   const addComment = useMutation(api.taskEvents.addComment);

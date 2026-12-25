@@ -107,7 +107,6 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
         parent: without.includes("parent") ? undefined : parent,
       };
       standIn(api.tasks.get, { taskId }, taskPageOf({ ...edit, taskId, task: placed }));
-      standIn(api.taskEvents.list, { taskId }, []);
       return made;
     },
     upload: async (file) => uploadFile(await generateUploadUrl(), file),
