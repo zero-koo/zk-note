@@ -14,7 +14,6 @@ import { Link } from "@tanstack/react-router";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { paragraphsOf, taskOf, withAtEnd } from "~/lib/captured";
 import { useConnection } from "~/lib/connection";
-import type { Outbox } from "~/lib/drafts/outbox";
 import type { Capture, QuickCapture } from "~/lib/platform/types";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { useOpenDaily } from "../notes/use-open-daily";
@@ -52,7 +51,7 @@ export function PutCapturesIn({ capture }: { capture: QuickCapture }): ReactElem
     async (captures: Capture[]) => {
       setWaiting((others) => others.filter(({ id }) => !taken.current.has(id)));
       // Until the edit is on disk, the capture is all there is of it.
-      await untilSafe(outbox);
+      await outbox.untilSafe();
       for (const { id } of captures) {
         await capture
           .remove(userId, id)
@@ -79,20 +78,6 @@ export function PutCapturesIn({ capture }: { capture: QuickCapture }): ReactElem
   );
 }
 
-/** Resolves once this device has kept every edit so far, however long it had no room. */
-async function untilSafe(outbox: Outbox): Promise<void> {
-  await outbox.untilKept();
-  if (!outbox.hasFailedToKeep()) return;
-  await new Promise<void>((resolve) => {
-    const stop = outbox.subscribe(() => {
-      if (outbox.hasFailedToKeep()) return;
-      stop();
-      resolve();
-    });
-  });
-  await untilSafe(outbox);
-}
-
 interface PutProps {
   captures: Capture[];
   take: (captures: Capture[]) => Capture[];
@@ -101,10 +86,10 @@ interface PutProps {
 
 function PutInDay({ date, ...put }: PutProps & { date: string }): ReactElement | null {
   const openDaily = useOpenDaily();
-  const { isConfirmed, isOffline } = useConnection();
+  const { isReachable, isOffline } = useConnection();
   const [noteId, setNoteId] = useState<Id<"notes"> | null>(null);
   const [isUnreadable, setIsUnreadable] = useState(false);
-  const mayOpen = noteId === null && (isConfirmed || isOffline);
+  const mayOpen = noteId === null && (isReachable || isOffline);
   useEffect(() => {
     if (!mayOpen) return;
     openDaily(date).then(setNoteId, (error: unknown) => console.error("빠른 캡처를 넣을 노트를 열지 못했습니다:", error));
@@ -121,18 +106,21 @@ function PutInDay({ date, ...put }: PutProps & { date: string }): ReactElement |
 
 function PutIn({ noteId, captures, take, onPut }: PutProps & { noteId: Id<"notes"> }): ReactElement | null {
   const { leftFiles, arriving } = useDrafts();
-  const { isOffline } = useConnection();
+  const { isReachable, isOffline } = useConnection();
+  // Just cut off, or only now waking, it may be seconds from what another device wrote: put in before that, it is
+  // refused and becomes a 충돌 사본.
+  const mayPut = isReachable || isOffline;
   const isOpen = useSyncExternalStore(leftFiles.subscribe, () => leftFiles.isAttended(noteId));
   const body = useUnopenedBody(noteId);
   const blocks = () => take(captures).flatMap(({ text }) => paragraphsOf(text));
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !mayPut) return;
     return arriving.send({ noteId, blocks, onTaken: () => void onPut(captures) });
   });
   useLayoutEffect(() => {
     // An editor may have opened it since.
-    if (leftFiles.isAttended(noteId) || body.state !== "ready") return;
+    if (!mayPut || leftFiles.isAttended(noteId) || body.state !== "ready") return;
     const fresh = blocks();
     if (fresh.length === 0) return;
     body.change((doc) => withAtEnd(doc, fresh));

@@ -111,3 +111,42 @@ it("is kept when the page is about to close though it could not be before", asyn
   expect(outbox.hasFailedToKeep()).toBe(false);
   outbox.close();
 });
+
+it("is safe only where this device has it, and never once it is given up", async () => {
+  const { storage, finish } = slowStorage();
+  const outbox = await openOutbox(storage, "u1");
+  const safe = vi.fn();
+
+  write(outbox, "우유");
+  void outbox.untilSafe().then(safe);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(safe).not.toHaveBeenCalled();
+  await finish();
+  expect(safe).toHaveBeenCalledOnce();
+
+  outbox.stop();
+  write(outbox, "우유와 빵");
+  void outbox.untilSafe().then(safe);
+  await finish();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(safe).toHaveBeenCalledOnce();
+  outbox.close();
+});
+
+it("is safe once this device has room for it again", async () => {
+  const storage = memoryDraftStorage();
+  const { put } = storage;
+  storage.put = () => Promise.reject(new Error("disk"));
+  const outbox = await openOutbox(storage, "u1");
+  const safe = vi.fn();
+
+  write(outbox, "우유");
+  void outbox.untilSafe().then(safe);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(safe).not.toHaveBeenCalled();
+  storage.put = put;
+  write(outbox, "우유와 빵");
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(safe).toHaveBeenCalledOnce();
+  outbox.close();
+});

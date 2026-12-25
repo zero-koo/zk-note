@@ -3,24 +3,28 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } fr
 import { doneInApp, globalKeysLabel, isPlainCommand, pressedKeys } from "~/lib/global-shortcut";
 import { usePlatform } from "~/lib/platform";
 import type { QuickCapture, ShortcutProblem } from "~/lib/platform/types";
-import { isPressed } from "~/lib/shortcuts";
-import { BUTTON } from "../layout/ui";
+import { isPressed, keysLabel } from "~/lib/shortcuts";
+import { BUTTON, KEYS } from "../layout/ui";
 
 export function CaptureSettings(): ReactElement | null {
   const { capture } = usePlatform();
   return capture ? <Settings capture={capture} /> : null;
 }
 
+const [CTRL, ALT, CMD] = ["Ctrl", "Alt", "Mod"].map((key) => keysLabel(key, true));
+
 const PROBLEMS: Record<ShortcutProblem, string> = {
   system: "macOS 가 쓰는 단축키입니다.",
   otherApp: "다른 앱이 쓰는 단축키입니다.",
-  unsupported: "단축키로 쓸 수 없는 키입니다. ⌃ 나 ⌥ 와 글자를 함께 누르세요.",
+  unsupported: `단축키로 쓸 수 없는 키입니다. ${CTRL} 나 ${ALT} 와 글자를 함께 누르세요.`,
 };
 
 function problemOf(keys: string): string | null {
   const inApp = doneInApp(keys);
   if (inApp !== null) return `ZK-Note 안에서 「${inApp}」 에 쓰는 단축키입니다.`;
-  return isPlainCommand(keys) ? "⌘ 와 글자만으로는 다른 앱의 단축키를 막습니다. ⌃ 나 ⌥ 를 함께 누르세요." : null;
+  return isPlainCommand(keys)
+    ? `${CMD} 와 글자만으로는 다른 앱의 단축키를 막습니다. ${CTRL} 나 ${ALT} 를 함께 누르세요.`
+    : null;
 }
 
 function Settings({ capture }: { capture: QuickCapture }): ReactElement {
@@ -71,9 +75,7 @@ function Settings({ capture }: { capture: QuickCapture }): ReactElement {
               {keys === null ? (
                 <span className="text-[13px] text-muted">꺼짐</span>
               ) : (
-                <kbd className="rounded border border-border-strong bg-canvas px-[6px] font-sans text-[12px] leading-[20px] text-muted">
-                  {globalKeysLabel(keys)}
-                </kbd>
+                <kbd className={KEYS}>{globalKeysLabel(keys)}</kbd>
               )}
               <button
                 type="button"
@@ -118,10 +120,9 @@ function KeysField({
   const field = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     field.current?.focus();
-    const rest = (rests: boolean) =>
-      void capture.restShortcut(rests).catch((error: unknown) => console.error("단축키를 멈추지 못했습니다:", error));
-    rest(true);
-    return () => rest(false);
+    const failed = (error: unknown) => console.error("단축키를 멈추거나 다시 듣지 못했습니다:", error);
+    void capture.pauseShortcut().catch(failed);
+    return () => void capture.resumeShortcut().catch(failed);
   }, [capture]);
   const onKeyDown = (event: KeyboardEvent) => {
     const keys = pressedKeys(event.nativeEvent);

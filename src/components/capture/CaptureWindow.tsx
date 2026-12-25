@@ -1,6 +1,6 @@
 /** 빠른 캡처: one field over any app (DESIGN.md 「빠른 캡처」). Enter saves and closes, and Esc closes on what is written so far. */
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { isComposing, newPresses } from "~/lib/keyboard";
 import { localDate } from "~/lib/local-date";
 import type { CaptureTarget, QuickCapture, UnsavedCapture } from "~/lib/platform/types";
@@ -9,28 +9,43 @@ import { BUTTON, SEGMENTS, segmentLook } from "../layout/ui";
 
 const TARGETS: Record<CaptureTarget, string> = { daily: "오늘 노트", task: "태스크" };
 
+const NOTHING: UnsavedCapture = { text: "", to: "daily" };
+
 export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElement {
   const field = useRef<HTMLTextAreaElement>(null);
-  const [unsaved, setUnsaved] = useState<UnsavedCapture>({ text: "", to: "daily" });
+  /** Null until it is known. Nothing can be typed before that, which would take its place. */
+  const [unsaved, setUnsaved] = useState<UnsavedCapture | null>(null);
+  const latest = useRef(unsaved);
   const [hasFailed, setHasFailed] = useState(false);
-  const { text, to } = unsaved;
+  const { text, to } = unsaved ?? NOTHING;
   // The same one until it is saved: tried again, it is not there twice.
   const id = useRef(crypto.randomUUID());
   const isSaving = useRef(false);
   const [isNewPress] = useState(newPresses);
   const [inOrder] = useState(oneAtATime);
 
+  const show = useCallback((next: UnsavedCapture | null) => {
+    latest.current = next;
+    setUnsaved(next);
+  }, []);
   useEffect(() => {
-    void capture.unsaved().then(
-      // Typed in already, it is newer.
-      (kept) => kept && setUnsaved((now) => (now.text === "" ? kept : now)),
-      (error: unknown) => console.error("쓰다 만 빠른 캡처를 읽지 못했습니다:", error),
-    );
-    return capture.onOpened(() => field.current?.focus());
-  }, [capture]);
+    const load = () => {
+      show(null);
+      void capture.unsaved().then(
+        (kept) => show(kept ?? NOTHING),
+        (error: unknown) => {
+          console.error("쓰다 만 빠른 캡처를 읽지 못했습니다:", error);
+          show(NOTHING);
+        },
+      );
+    };
+    load();
+    const stops = [capture.onOwnerChanged(load), capture.onOpened(() => field.current?.focus())];
+    return () => stops.forEach((stop) => stop());
+  }, [capture, show]);
 
   const write = (next: UnsavedCapture) => {
-    setUnsaved(next);
+    show(next);
     inOrder(() => capture.keepUnsaved(next));
   };
   const close = () => void capture.close().catch((error: unknown) => console.error("빠른 캡처 창을 닫지 못했습니다:", error));
@@ -39,11 +54,13 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     if (isSaving.current) return;
     isSaving.current = true;
     try {
-      const now = new Date();
-      await capture.save({ id: id.current, text, to, date: localDate(now), at: now.getTime() });
+      const at = new Date();
+      await capture.save({ id: id.current, text, to, date: localDate(at), at: at.getTime() });
       id.current = crypto.randomUUID();
       setHasFailed(false);
-      write({ text: "", to });
+      // Null when another 사용자 logged in meanwhile. Typed meanwhile, it is for the next one.
+      const now = latest.current;
+      if (now) write({ ...now, text: now.text.startsWith(text) ? now.text.slice(text.length) : now.text });
     } catch (error) {
       console.error("빠른 캡처를 저장하지 못했습니다:", error);
       setHasFailed(true);
@@ -86,6 +103,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
         aria-describedby="capture-keys"
         placeholder={to === "daily" ? "오늘 노트에 적을 글" : "할 일"}
         value={text}
+        readOnly={unsaved === null}
         onChange={(event) => write({ text: event.target.value, to })}
         onKeyDown={onKeyDown}
         className="min-h-0 flex-1 resize-none bg-transparent px-[4px] text-[16px] leading-[1.5] outline-hidden placeholder:text-subtle"

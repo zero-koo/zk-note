@@ -1,6 +1,7 @@
 /** 빠른 캡처: what is written over another app is in today's 노트 or a 태스크, whatever the app is doing (ADR-0043, zk-note#143). */
 
 import type { BrowserContext, Page } from "@playwright/test";
+import { OPENED_EVENT } from "../src/lib/platform/tauri-capture";
 import { Desktop } from "./desktop";
 import { untilKept } from "./device-cache";
 import { expect, test as base } from "./fixtures";
@@ -184,10 +185,13 @@ test.describe("로그인한 앱에서", () => {
 
   test("다른 사용자가 로그인하면 앞 사용자가 적은 글이 보이지 않는다", async ({ context, desktop, page }) => {
     await logOut(page);
-    await capture(await captureWindow(context), "앨리스의 우유");
+    const window = await captureWindow(context);
+    await capture(window, "앨리스의 우유");
+    await field(window).fill("앨리스가 쓰다 만 글");
     await signIn(page, { id: crypto.randomUUID(), name: "밥" });
     await untilWritable(page);
     await expect(body(page)).not.toContainText("우유");
+    await expect(field(window)).toHaveValue("");
     expect(desktop.captures).toHaveLength(1);
   });
 
@@ -249,6 +253,9 @@ test("Esc 로 닫으면 쓰던 글이 남고, 저장하지 못하면 알리고 �
 
   window = await captureWindow(context);
   await expect(field(window)).toHaveValue("우유");
+  await window.getByRole("button", { name: "오늘 노트" }).focus();
+  await desktop.emit(OPENED_EVENT);
+  await expect(field(window)).toBeFocused();
   desktop.refusesCapture = true;
   await field(window).press("Enter");
   await expect(window.getByRole("alert")).toContainText("저장하지 못했습니다");

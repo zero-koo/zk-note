@@ -4,7 +4,8 @@
  * platform-specific APIs directly; they go through this interface via
  * `usePlatform()`.
  *
- * The interface carries only what BOTH adapters actually implement today.
+ * The interface carries only what BOTH adapters actually implement today. One
+ * that is of no use on the other, as `capture`, is null there.
  * Future capabilities (window title, menus, embedded terminal — see ARCHITECTURE §8 and Phase 2/3) are added by the
  * ticket that first consumes them, together with their real implementations.
  */
@@ -109,21 +110,24 @@ export interface QuickCapture {
   shortcut(): Promise<{ keys: string | null; problem: ShortcutProblem | null }>;
   /** Null turns it off. With a problem, the one before stays. */
   setShortcut(keys: string | null): Promise<ShortcutProblem | null>;
-  /** While it `rests`, pressing it does nothing. */
-  restShortcut(rests: boolean): Promise<void>;
+  /** Pressing it does nothing until it is resumed. */
+  pauseShortcut(): Promise<void>;
+  resumeShortcut(): Promise<void>;
 
   /** Oldest first. From here on what is written while logged out is this 사용자's. */
   waiting(userId: string): Promise<Capture[]>;
   remove(userId: string, id: string): Promise<void>;
   onSaved(listener: () => void): () => void;
 
-  /** For the window itself. What was written there and not saved, with where the last one went. */
+  /** For the window itself. What this 사용자 wrote there and has not saved, with where the last one went. */
   unsaved(): Promise<UnsavedCapture | null>;
   keepUnsaved(unsaved: UnsavedCapture): Promise<void>;
-  /** Closes the window once `capture` is on this device. */
+  /** Closes the window once `capture` is on this device, and leaves no text in `unsaved`. */
   save(capture: Capture): Promise<void>;
   close(): Promise<void>;
   onOpened(listener: () => void): () => void;
+  /** Another 사용자 logged in, whose `unsaved` is another. */
+  onOwnerChanged(listener: () => void): () => void;
 }
 
 export interface PlatformAdapter {
@@ -190,7 +194,7 @@ export interface PlatformAdapter {
 
   /**
    * Has the app wait for `save` before it quits, though not for long, until the returned function is called.
-   * - Desktop: the window's close button and the app menu, which end the app without a word to the page.
+   * - Desktop: the app menu, and but on a Mac the window's close button, which end the app without a word to the page.
    * - Web: nothing. The page hears of it itself (`beforeunload`).
    */
   onQuit(save: () => Promise<void>): () => void;

@@ -1,7 +1,7 @@
 //! The shortcut that works in every app, through Carbon's hot keys: the one way that needs no 손쉬운 사용 permission.
 //!
 //! macOS says little of who else has a shortcut. Its own (System Settings › Keyboard) can be listed. Another app's can
-//! be found only when that app asked to be the only one, which few do: the others hear the press along with us.
+//! be found only when that app asked to be the only one. One that did not hears the press along with us.
 
 use std::ffi::c_void;
 use std::ptr::null_mut;
@@ -49,7 +49,7 @@ pub struct Keys {
 }
 
 impl Keys {
-    /// Of "Ctrl-Alt-KeyN", as src/lib/shortcuts.ts writes them.
+    /// Of "Ctrl-Alt-KeyN", as src/lib/global-shortcut.ts writes them.
     pub fn parse(text: &str) -> Option<Self> {
         let mut parts: Vec<&str> = text.split('-').collect();
         let key = parts.pop()?;
@@ -113,6 +113,8 @@ extern "C" {
 
 const HOT_KEY_PRESSED: EventTypeSpec = EventTypeSpec { class: u32::from_be_bytes(*b"keyb"), kind: 5 };
 const EXCLUSIVE: u32 = 1;
+/// `eventHotKeyExistsErr`.
+const EXISTS: i32 = -9878;
 
 /// Has `on_press` called for as long as the app runs, on the main thread. There is one shortcut, so it says not which.
 pub fn listen(on_press: Box<dyn Fn()>) -> Result<(), i32> {
@@ -152,7 +154,7 @@ impl HotKey {
         if status == 0 {
             Ok(Self(hot_key))
         } else {
-            Err(Problem::Unsupported)
+            Err(if status == EXISTS { Problem::OtherApp } else { Problem::Unsupported })
         }
     }
 }
@@ -170,10 +172,7 @@ pub fn taken_by(keys: Keys) -> Option<Problem> {
         return Some(Problem::System);
     }
     // Asked for as the only one just to see: kept like that, it would silence an app that shares its own.
-    match HotKey::register(keys, EXCLUSIVE) {
-        Ok(_) => None,
-        Err(_) => Some(Problem::OtherApp),
-    }
+    HotKey::register(keys, EXCLUSIVE).err()
 }
 
 /// The code and modifiers of each shortcut of macOS that is on.

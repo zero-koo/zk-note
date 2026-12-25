@@ -6,7 +6,7 @@
 
 import type { BrowserContext, Page } from "@playwright/test";
 import { QUIT_EVENT } from "../src/lib/platform/tauri";
-import { SAVED_EVENT } from "../src/lib/platform/tauri-capture";
+import { OWNER_EVENT, SAVED_EVENT } from "../src/lib/platform/tauri-capture";
 
 type Args = Record<string, string>;
 
@@ -38,7 +38,8 @@ export class Desktop {
   /** What was written there and not put anywhere yet, by 사용자 and id. */
   readonly #captures = new Map<string, string>();
   #captureOwner = "nobody";
-  #unsavedCapture: unknown = null;
+  /** What is being written there, by 사용자. */
+  readonly #unsavedCaptures = new Map<string, { text: string; to: string }>();
 
   /**
    * Must be called before the browser opens the app.
@@ -189,16 +190,18 @@ export class Desktop {
         if (problem === null) this.captureShortcut = args.keys;
         return { value: problem };
       }
-      case "capture_rest_shortcut":
+      case "capture_pause_shortcut":
+      case "capture_resume_shortcut":
         return { value: null };
       case "capture_unsaved":
-        return { value: this.#unsavedCapture };
+        return { value: this.#unsavedCaptures.get(this.#captureOwner) ?? null };
       case "capture_keep_unsaved":
-        this.#unsavedCapture = args.unsaved;
+        this.#unsavedCaptures.set(this.#captureOwner, args.unsaved as unknown as { text: string; to: string });
         return { value: null };
       case "capture_save":
         if (this.refusesCapture) return { error: "No space left on device" };
         this.#captures.set(`${this.#captureOwner}/${args.id}`, args.value);
+        this.#unsavedCaptures.set(this.#captureOwner, { text: "", to: JSON.parse(args.value).to });
         this.captureCloses++;
         await this.emit(SAVED_EVENT);
         return { value: null };
@@ -210,7 +213,10 @@ export class Desktop {
           this.#captures.delete(path);
           this.#captures.set(path.replace("nobody", userId), value);
         }
-        this.#captureOwner = userId;
+        if (this.#captureOwner !== userId) {
+          this.#captureOwner = userId;
+          await this.emit(OWNER_EVENT);
+        }
         return { value: mine(this.#captures.keys()).map((path) => [nameOf(path), this.#captures.get(path)]) };
       case "captures_remove":
         this.#captures.delete(`${userId}/${args.id}`);

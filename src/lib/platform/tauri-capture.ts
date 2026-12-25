@@ -5,6 +5,7 @@ import type { Capture, QuickCapture, UnsavedCapture } from "./types";
 /** These must match those of the same names in src-tauri/src/capture/mod.rs. */
 export const OPENED_EVENT = "capture-opened";
 export const SAVED_EVENT = "capture-saved";
+export const OWNER_EVENT = "capture-owner";
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -40,7 +41,8 @@ function parseCapture(id: string, value: string): Capture | null {
 export const tauriCapture: QuickCapture = {
   shortcut: () => call("capture_shortcut"),
   setShortcut: (keys) => call("capture_set_shortcut", { keys }),
-  restShortcut: (rests) => call("capture_rest_shortcut", { rests }),
+  pauseShortcut: () => call("capture_pause_shortcut"),
+  resumeShortcut: () => call("capture_resume_shortcut"),
 
   async waiting(userId) {
     const rows = await call<[id: string, value: string][]>("captures_waiting", { userId });
@@ -57,4 +59,5 @@ export const tauriCapture: QuickCapture = {
   save: ({ id, ...capture }) => call("capture_save", { id, value: JSON.stringify(capture) }),
   close: () => call("capture_close"),
   onOpened: (listener) => on(OPENED_EVENT, listener),
+  onOwnerChanged: (listener) => on(OWNER_EVENT, listener),
 };

@@ -5,7 +5,7 @@ import { usePlatform } from "~/lib/platform";
 import { useChatPanel } from "../chat/chat-panel";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import { Icon } from "./icons";
-import { ICON_BUTTON } from "./ui";
+import { ICON_BUTTON, KEYS } from "./ui";
 
 export function ShortcutsDialog({
   open,
@@ -74,10 +74,7 @@ function Row({ name, keys }: { name: string; keys: readonly string[] }): ReactEl
       <dt>{name}</dt>
       <dd className="flex shrink-0 gap-[6px]">
         {keys.map((key) => (
-          <kbd
-            key={key}
-            className="rounded border border-border-strong bg-canvas px-[6px] font-sans text-[12px] leading-[20px] text-muted"
-          >
+          <kbd key={key} className={KEYS}>
             {key}
           </kbd>
         ))}
