@@ -64,7 +64,6 @@ function fakeDeployment() {
     onclose?: (event: { code: number; reason: string }) => void;
     version = { querySet: 0, identity: 0, ts: 0 };
     queries: number[] = [];
-    replies: string[] = [];
     user: string | null = null;
     closed = false;
     constructor() {
@@ -101,15 +100,12 @@ function fakeDeployment() {
         })),
       });
     }
-    /** In the order given, as over a real socket. The fake clock alone runs a timer set between its ticks before one set during the last. */
+    /**
+     * After 1ms, so that answers come in the order asked, as over a real socket. With no delay the fake clock runs a
+     * timer set between its ticks before one set in the last, and the client refuses the answer: "Invalid start version".
+     */
     reply(message: unknown) {
-      this.replies.push(JSON.stringify(message));
-      setTimeout(() => {
-        const data = this.replies.shift() as string;
-        if (!this.closed) {
-          this.onmessage?.({ data });
-        }
-      });
+      setTimeout(() => !this.closed && this.onmessage?.({ data: JSON.stringify(message) }), 1);
     }
     send(data: string) {
       const message = JSON.parse(data);
