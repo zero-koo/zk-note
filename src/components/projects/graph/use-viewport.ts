@@ -160,13 +160,16 @@ export function useViewport(
     });
     // Only once it has come to rest: before that it may be on its way across a gap to the next one.
     let settling: ReturnType<typeof setTimeout>;
-    behavior.on("start", () => clearTimeout(settling));
-    behavior.on("end", () => {
+    behavior.on("start.settle zoom.settle end.settle", () => {
+      clearTimeout(settling);
       settling = setTimeout(() => {
+        // Still held: letting go of it ends in here again.
+        if ("__zooming" in element) return;
         const { clientWidth: width, clientHeight: height } = element;
         const { size, node } = latest.current;
         const by = width > 0 && toNearest(current(), size, node, { width, height });
-        if (by) behavior.translateBy(selection, by.x / current().k, by.y / current().k);
+        // In a frame too small to show any there is no end to bringing it in.
+        if (by && Math.hypot(by.x, by.y) >= 1) behavior.translateBy(selection, by.x / current().k, by.y / current().k);
       }, REST_MS);
     });
     selection.call(behavior).on("dblclick.zoom", null);
