@@ -18,7 +18,7 @@ import { type Drafts, openDrafts } from "~/lib/drafts/drafts.ts";
 import type { Duplicate } from "~/lib/drafts/edits.ts";
 import type { MadeTable } from "~/lib/drafts/names.ts";
 import type { CopyReason, SendEdit } from "~/lib/drafts/outbox.ts";
-import { attachmentOf, lookedUp, NEW_BODY, noteOf, overlayOf } from "~/lib/drafts/overlay.ts";
+import { attachmentOf, lookedUp, NEW_BODY, noteOf, overlayOf, taskPageOf } from "~/lib/drafts/overlay.ts";
 import { refusingDraftStorage } from "~/lib/drafts/storage.ts";
 import { keepStorage } from "~/lib/keep-storage.ts";
 import { untilOnDisk } from "~/lib/kept-at-once.ts";
@@ -98,8 +98,15 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
       const { linkedDate: _, project, parent, ...task } = edit.task;
       const made = await createTask({ key, ...task, projectId: project?.id, parentId: parent?.id });
       // Its checkbox goes by the real id now. Opened again out of the server's reach, it would not know its title.
-      const { taskId } = made;
+      const { taskId, without } = made;
       keep(api.tasks.lookup, { taskIds: [taskId] }, [lookedUp({ ...edit, taskId })]);
+      // Nor would its page, left and opened again before the server has answered for that id (zk-note#180).
+      const placed = {
+        ...edit.task,
+        project: without.includes("project") ? undefined : project,
+        parent: without.includes("parent") ? undefined : parent,
+      };
+      standIn(api.tasks.get, { taskId }, taskPageOf({ ...edit, taskId, task: placed }));
       return made;
     },
     upload: async (file) => uploadFile(await generateUploadUrl(), file),
