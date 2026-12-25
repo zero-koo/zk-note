@@ -40,6 +40,7 @@ import { isLocalId, withIds } from "~/lib/drafts/names";
 import { useQuery, useQueryResult } from "~/lib/query-cache";
 import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
 import { withShownTasks, withWaiting } from "~/lib/editor/task-refs";
+import { putAtEnd } from "~/lib/captured";
 import { focusStart, isOnFirstLine } from "~/lib/editor/first-line";
 import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
 import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
@@ -85,6 +86,7 @@ import {
 import type { NoteArrival } from "../notes/note-arrival";
 import { useNoteTrash } from "../notes/trash";
 import { TrashedNotice } from "../notes/TrashedNotice";
+import { inOpenProject } from "../projects/use-project-of";
 import { TrashNoteItem } from "../notes/TrashNoteItem";
 import { StartFromTemplate } from "../templates/StartFromTemplate";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
@@ -190,7 +192,7 @@ function LoadedNoteEditor({
   onOpenNote: NoteEditorProps["onOpenNote"];
   below: ReactNode;
 }): ReactElement {
-  const { outbox, leftFiles } = useDrafts();
+  const { outbox, leftFiles, arriving } = useDrafts();
   const { deletedAt } = note;
   const isTrashed = deletedAt !== undefined;
   const attach = useAttach(note._id);
@@ -307,12 +309,26 @@ function LoadedNoteEditor({
     },
   });
 
+  const projects = useQuery(api.projects.list, {});
+  // Until they are known the server decides whether the 노트's takes the 태스크.
+  const project =
+    note.projectId !== undefined && projects === undefined
+      ? { id: note.projectId, name: "" }
+      : inOpenProject(projects?.find(({ _id }) => _id === note.projectId));
   const {
     ids: taskIds,
     isTextWaiting,
     isAllLive: hasLiveTasks,
     isAllShown,
-  } = useTaskSync(editor, { noteId: note._id, date: note.dailyNoteDate }, { isLocked, canCreate });
+  } = useTaskSync(
+    editor,
+    {
+      noteId: note._id,
+      date: note.dailyNoteDate,
+      project: project ?? undefined,
+    },
+    { isLocked, canCreate },
+  );
 
   useEffect(
     () =>
@@ -357,19 +373,7 @@ function LoadedNoteEditor({
       }
     };
     adopt();
-    // ProseMirror takes in the composed text up to 20ms after the composition
-    // ends; that edit, if any, holds the body back like any other.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const afterComposing = () => {
-      clearTimeout(timer);
-      timer = setTimeout(adopt, 50);
-    };
-    const dom = editor.view.dom;
-    dom.addEventListener("compositionend", afterComposing);
-    return () => {
-      clearTimeout(timer);
-      dom.removeEventListener("compositionend", afterComposing);
-    };
+    return afterComposing(editor.view.dom, adopt);
   }, [editor, outbox, body, unsentRun]);
 
   const isFilled = useIsFilled(editor, isAllShown);
@@ -410,6 +414,20 @@ function LoadedNoteEditor({
     take();
     return leftFiles.subscribe(take);
   }, [editor, leftFiles, isLocked, note._id]);
+  useEffect(() => {
+    if (!editor || isLocked) return;
+    const take = () => {
+      if (editor.isDestroyed || editor.view.composing) return;
+      arriving.take(note._id, (blocks) => putAtEnd(editor, blocks));
+    };
+    take();
+    const stopListening = arriving.subscribe(take);
+    const stopWaiting = afterComposing(editor.view.dom, take);
+    return () => {
+      stopListening();
+      stopWaiting();
+    };
+  }, [editor, arriving, isLocked, note._id]);
 
   const links = useNoteLinks(refs, onOpenNote);
 
@@ -530,6 +548,24 @@ function LoadedNoteEditor({
       {isFilled && below}
     </>
   );
+}
+
+/**
+ * Calls `act` after each composition in `dom`, until the returned function is
+ * called. ProseMirror takes in the composed text up to 20ms after it ends;
+ * that edit, if any, is made first.
+ */
+function afterComposing(dom: HTMLElement, act: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(act, 50);
+  };
+  dom.addEventListener("compositionend", wait);
+  return () => {
+    clearTimeout(timer);
+    dom.removeEventListener("compositionend", wait);
+  };
 }
 
 /** An unsent body, with what an app from before left out of it, as the server will put it back (ADR-0032, ADR-0034). */

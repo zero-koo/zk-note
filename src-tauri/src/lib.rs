@@ -2,6 +2,8 @@
 // App logic lives in the React frontend (src/).
 // This shell exposes only OS-level features via IPC commands.
 
+#[cfg(target_os = "macos")]
+mod capture;
 mod drafts;
 mod navigation_guard;
 mod oauth_loopback;
@@ -14,6 +16,9 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, State};
+
+/// The label Tauri gives the window of tauri.conf.json.
+const MAIN: &str = "main";
 
 /// Event the frontend listens on for the loopback result. Must match
 /// `LOOPBACK_EVENT` in `src/lib/platform/tauri.ts`.
@@ -69,10 +74,7 @@ fn start_oauth_listener(app: AppHandle, slot: State<'_, LoopbackSlot>) -> Result
         }
         // The user is in the browser; bring them back to where the session lands.
         if got_code {
-            if let Some(window) = handle.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            show_main(&handle);
         }
     })
     .map_err(|e| format!("could not open the loopback listener: {e}"))?;
@@ -117,11 +119,14 @@ pub fn run() {
         }
     });
 
+    #[cfg(target_os = "macos")]
+    let builder = builder.manage(capture::Capture::default());
+
     builder
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                quit::ask(window.app_handle());
+                close(window);
             }
         })
         .plugin(guard)
@@ -138,6 +143,25 @@ pub fn run() {
             cancel_oauth_listener,
             quit::listen_for_quit,
             quit::quit_now,
+            #[cfg(target_os = "macos")]
+            capture::capture_shortcut,
+            #[cfg(target_os = "macos")]
+            capture::capture_set_shortcut,
+            #[cfg(target_os = "macos")]
+            capture::capture_pause_shortcut,
+            capture::capture_resume_shortcut,
+            #[cfg(target_os = "macos")]
+            capture::capture_unsaved,
+            #[cfg(target_os = "macos")]
+            capture::capture_keep_unsaved,
+            #[cfg(target_os = "macos")]
+            capture::capture_save,
+            #[cfg(target_os = "macos")]
+            capture::capture_close,
+            #[cfg(target_os = "macos")]
+            capture::captures_waiting,
+            #[cfg(target_os = "macos")]
+            capture::captures_remove,
             drafts::drafts_list,
             drafts::drafts_put,
             drafts::drafts_remove,
@@ -149,14 +173,50 @@ pub fn run() {
         ])
         .on_page_load(|webview, page| {
             match page.event() {
-                PageLoadEvent::Started => quit::forget_page(webview.app_handle()),
+                PageLoadEvent::Started if webview.label() == MAIN => quit::forget_page(webview.app_handle()),
+                PageLoadEvent::Started => {}
                 PageLoadEvent::Finished => theme::set_page_background(webview, true),
             }
         })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            capture::start(app.handle());
             theme::restore(app.handle());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, _event| {
+            // The app in the Dock, clicked.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                show_main(_app);
+            }
+        });
+}
+
+/// On a Mac the app stays without its window, for the 빠른 캡처 shortcut to be heard (ADR-0045). The Dock opens it again.
+#[cfg(target_os = "macos")]
+fn close(window: &tauri::Window) {
+    // Hidden while it fills the screen, it would leave an empty one behind.
+    let closed = match window.is_fullscreen() {
+        Ok(true) => window.set_fullscreen(false),
+        _ => window.hide(),
+    };
+    if let Err(e) = closed {
+        eprintln!("the window stays open: {e}");
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn close(window: &tauri::Window) {
+    quit::ask(window.app_handle());
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
 }

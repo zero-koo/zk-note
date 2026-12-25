@@ -305,7 +305,9 @@ describe("the wrapper is structural, not a convention", () => {
       "./noteLines.ts",
       // The tools agents keep 노트 in order with (ADR-0040).
       "./noteOrganizing.ts",
-      // 템플릿 a 노트 can start in (ADR-0045).
+      // Which 프로젝트 a 노트 is in (zk-note#147).
+      "./noteProjects.ts",
+      // 템플릿 a 노트 can start in (ADR-0046).
       "./noteTemplates.ts",
       // The tools agents read and change 노트 with (ADR-0030).
       "./noteTools.ts",
@@ -350,7 +352,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./taskStatus.ts",
       "./tasks.ts",
       // templateDoc.ts declares no functions — it says what a 템플릿 may hold and
-      // what it becomes in a 노트, for the backend and the app (ADR-0045).
+      // what it becomes in a 노트, for the backend and the app (ADR-0046).
       "./templateDoc.ts",
       // tokenHash.ts declares no functions — it makes and hashes API 토큰,
       // for the app and the MCP route.

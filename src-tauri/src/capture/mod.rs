@@ -1,0 +1,340 @@
+//! 빠른 캡처: a shortcut opens a small window over any app, and what is written there is on disk before it closes
+//! (ADR-0045). This half knows no 노트. The main window's page puts what waits here into the 노트 and 태스크, as the one
+//! that writes them (src/components/drafts/PutCapturesIn.tsx).
+//!
+//! `<app data>/captures/<user id>/<id>.json` holds what waits, and `<app data>/capture.json` the rest.
+
+mod hotkey;
+mod panel;
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::drafts::{list, put, remove, replace, DRAFT};
+use hotkey::{HotKey, Keys, Problem};
+use panel::LABEL;
+
+/// These must match those of the same names in src/lib/platform/tauri-capture.ts.
+const OPENED_EVENT: &str = "capture-opened";
+const SAVED_EVENT: &str = "capture-saved";
+const OWNER_EVENT: &str = "capture-owner";
+
+/// Nothing of macOS is on it, nor the usual shortcuts of launchers (⌥Space, ⌃Space, ⌘⇧Space) and window managers.
+const DEFAULT_SHORTCUT: &str = "Ctrl-Alt-KeyN";
+
+/// Whose a capture is that was written before anyone ever logged in. No user id looks like it.
+const NOBODY: &str = "nobody";
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+struct Kept {
+    /// `None` when it is turned off.
+    shortcut: Option<String>,
+    /// Who logged in last. What is written while nobody is logged in is theirs.
+    owner: Option<String>,
+    /// By whose it is.
+    unsaved: BTreeMap<String, Unsaved>,
+}
+
+/// What was written last and not saved, and where it was to go, which is the page's to know.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Unsaved {
+    text: String,
+    to: String,
+}
+
+impl Default for Kept {
+    fn default() -> Self {
+        Self { shortcut: Some(DEFAULT_SHORTCUT.into()), owner: None, unsaved: BTreeMap::new() }
+    }
+}
+
+impl Kept {
+    /// Whose it is what is written now.
+    fn writer(&self) -> &str {
+        self.owner.as_deref().unwrap_or(NOBODY)
+    }
+
+    /// The first to log in has what nobody was writing.
+    fn log_in(&mut self, user_id: &str) {
+        self.owner = Some(user_id.into());
+        if let Some(unsaved) = self.unsaved.remove(NOBODY) {
+            self.unsaved.entry(user_id.into()).or_insert(unsaved);
+        }
+    }
+
+    fn keep_unsaved(&mut self, unsaved: Unsaved) {
+        self.unsaved.insert(self.writer().into(), unsaved);
+    }
+
+    fn unsaved(&self) -> Option<&Unsaved> {
+        self.unsaved.get(self.writer())
+    }
+
+    /// Where it went is kept for the next one.
+    fn clear_unsaved_text(&mut self) {
+        let writer = self.writer().to_owned();
+        if let Some(unsaved) = self.unsaved.get_mut(&writer) {
+            unsaved.text.clear();
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Capture(Mutex<Kept>);
+
+thread_local! {
+    /// The shortcut in force, on the main thread.
+    static HOT_KEY: RefCell<Option<HotKey>> = const { RefCell::new(None) };
+}
+
+#[derive(Serialize)]
+pub struct Shortcut {
+    keys: Option<String>,
+    problem: Option<Problem>,
+}
+
+impl Capture {
+    fn change(&self, app: &AppHandle, change: impl FnOnce(&mut Kept)) -> Result<(), String> {
+        let mut kept = self.0.lock().map_err(|e| e.to_string())?;
+        let mut next = kept.clone();
+        change(&mut next);
+        if next != *kept {
+            write(&data_dir(app)?, &next)?;
+            *kept = next;
+        }
+        Ok(())
+    }
+
+    fn get<T>(&self, read: impl FnOnce(&Kept) -> T) -> Result<T, String> {
+        Ok(read(&*self.0.lock().map_err(|e| e.to_string())?))
+    }
+}
+
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map_err(|e| e.to_string())
+}
+
+fn captures_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("captures"))
+}
+
+fn read(dir: &Path) -> Kept {
+    fs::read(dir.join("capture.json")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+}
+
+fn write(dir: &Path, kept: &Kept) -> Result<(), String> {
+    let bytes = serde_json::to_vec(kept).map_err(|e| e.to_string())?;
+    replace(dir, "capture.json", bytes)
+}
+
+/// As the app starts. Without it the rest of the app is still of use, so a failure is only told of.
+pub fn start(app: &AppHandle) {
+    match data_dir(app) {
+        Ok(dir) => {
+            if let Ok(mut kept) = app.state::<Capture>().0.lock() {
+                *kept = read(&dir);
+            }
+        }
+        Err(e) => eprintln!("capture: no place to keep anything: {e}"),
+    }
+    if let Err(e) = panel::make(app) {
+        return eprintln!("capture: no window: {e}");
+    }
+    let handle = app.clone();
+    if let Err(status) = hotkey::listen(Box::new(move || toggle(&handle))) {
+        return eprintln!("capture: the shortcut cannot be heard: {status}");
+    }
+    if let Err(e) = take_up_shortcut(app) {
+        eprintln!("capture: {e}");
+    }
+}
+
+/// Has the shortcut chosen in force, even one that others have: it may well work, and the settings say so.
+fn take_up_shortcut(app: &AppHandle) -> Result<(), String> {
+    let chosen = app.state::<Capture>().get(|kept| kept.shortcut.clone())?;
+    let hot_key = chosen.as_deref().and_then(Keys::parse).and_then(|keys| HotKey::new(keys).ok());
+    HOT_KEY.set(hot_key);
+    Ok(())
+}
+
+fn toggle(app: &AppHandle) {
+    if panel::has_keys() {
+        return panel::close();
+    }
+    panel::open();
+    if let Err(e) = app.emit_to(LABEL, OPENED_EVENT, ()) {
+        eprintln!("capture: the page does not know it is open: {e}");
+    }
+}
+
+/// Why `keys` cannot be had. Lets go of the shortcut in force not to find itself: `take_up_shortcut` has it back.
+fn problem_of(keys: Option<&str>) -> Option<Problem> {
+    HOT_KEY.set(None);
+    match Keys::parse(keys?) {
+        Some(keys) => hotkey::taken_by(keys),
+        None => Some(Problem::Unsupported),
+    }
+}
+
+/// The commands below are not async, so Tauri runs them on the main thread, as the panel and the hot key need.
+#[tauri::command]
+pub fn capture_shortcut(app: AppHandle, capture: State<'_, Capture>) -> Result<Shortcut, String> {
+    let keys = capture.get(|kept| kept.shortcut.clone())?;
+    let problem = problem_of(keys.as_deref());
+    take_up_shortcut(&app)?;
+    Ok(Shortcut { keys, problem })
+}
+
+/// `None` turns it off. One that cannot be had is not taken, and the one before stays.
+#[tauri::command]
+pub fn capture_set_shortcut(
+    app: AppHandle,
+    capture: State<'_, Capture>,
+    keys: Option<String>,
+) -> Result<Option<Problem>, String> {
+    let problem = problem_of(keys.as_deref());
+    let kept = if problem.is_none() { capture.change(&app, |kept| kept.shortcut = keys) } else { Ok(()) };
+    take_up_shortcut(&app)?;
+    kept.map(|()| problem)
+}
+
+/// Lets go of the shortcut while the settings wait for a new one: pressed then, it is a choice.
+#[tauri::command]
+pub fn capture_pause_shortcut() {
+    HOT_KEY.set(None);
+}
+
+#[tauri::command]
+pub fn capture_resume_shortcut(app: AppHandle) -> Result<(), String> {
+    take_up_shortcut(&app)
+}
+
+#[tauri::command]
+pub fn capture_unsaved(capture: State<'_, Capture>) -> Result<Option<Unsaved>, String> {
+    capture.get(|kept| kept.unsaved().cloned())
+}
+
+#[tauri::command]
+pub fn capture_keep_unsaved(app: AppHandle, capture: State<'_, Capture>, unsaved: Unsaved) -> Result<(), String> {
+    capture.change(&app, |kept| kept.keep_unsaved(unsaved))
+}
+
+/// Puts `value` on disk under `id`, and closes the window once it is there.
+#[tauri::command]
+pub fn capture_save(app: AppHandle, capture: State<'_, Capture>, id: String, value: String) -> Result<(), String> {
+    let writer = capture.get(|kept| kept.writer().to_owned())?;
+    put(&captures_dir(&app)?, &writer, &id, DRAFT, value)?;
+    if let Err(e) = capture.change(&app, Kept::clear_unsaved_text) {
+        eprintln!("capture: what was saved is kept as unsaved too: {e}");
+    }
+    panel::close();
+    // It is safe by now. A page that missed this finds it when it next opens.
+    if let Err(e) = app.emit_to(crate::MAIN, SAVED_EVENT, ()) {
+        eprintln!("capture: the main window does not know of a new one: {e}");
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn capture_close() {
+    panel::close();
+}
+
+/// What waits for the 사용자 who is logged in, which from here on is `user_id`.
+#[tauri::command]
+pub fn captures_waiting(
+    app: AppHandle,
+    capture: State<'_, Capture>,
+    user_id: String,
+) -> Result<Vec<(String, String)>, String> {
+    let dir = captures_dir(&app)?;
+    adopt(&dir, &user_id)?;
+    if capture.get(|kept| kept.owner.as_ref() != Some(&user_id))? {
+        capture.change(&app, |kept| kept.log_in(&user_id))?;
+        // Its page may show what the one before was writing.
+        if let Err(e) = app.emit_to(LABEL, OWNER_EVENT, ()) {
+            eprintln!("capture: the page does not know who logged in: {e}");
+        }
+    }
+    list(&dir, &user_id)
+}
+
+#[tauri::command]
+pub fn captures_remove(app: AppHandle, user_id: String, id: String) -> Result<(), String> {
+    remove(&captures_dir(&app)?, &user_id, &id, DRAFT)
+}
+
+/// Gives `user_id` what was written before anyone logged in. Ended midway, one is there twice under the same id, and
+/// the next time puts it in the same place.
+fn adopt(dir: &Path, user_id: &str) -> Result<(), String> {
+    for (id, value) in list(dir, NOBODY)? {
+        put(dir, user_id, &id, DRAFT, value)?;
+        remove(dir, NOBODY, &id, DRAFT)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("zk-capture-{name}-{}", std::process::id()))
+    }
+
+    #[test]
+    fn what_was_chosen_and_written_is_read_back() {
+        let dir = temp("kept");
+        assert_eq!(read(&dir), Kept::default());
+        let mut kept = Kept { shortcut: None, ..Kept::default() };
+        kept.log_in("u1");
+        kept.keep_unsaved(unsaved("우유"));
+        write(&dir, &kept).unwrap();
+        assert_eq!(read(&dir), kept);
+        fs::write(dir.join("capture.json"), "{\"shortcut\":").unwrap();
+        assert_eq!(read(&dir), Kept::default());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn unsaved(text: &str) -> Unsaved {
+        Unsaved { text: text.into(), to: "task".into() }
+    }
+
+    #[test]
+    fn what_is_being_written_is_seen_by_its_writer_alone() {
+        let mut kept = Kept::default();
+        kept.keep_unsaved(unsaved("아무도"));
+        kept.log_in("u1");
+        assert_eq!(kept.unsaved(), Some(&unsaved("아무도")));
+        kept.keep_unsaved(unsaved("우유"));
+        kept.log_in("u2");
+        assert_eq!((kept.writer(), kept.unsaved()), ("u2", None));
+        kept.log_in("u1");
+        assert_eq!(kept.unsaved(), Some(&unsaved("우유")));
+        kept.clear_unsaved_text();
+        assert_eq!(kept.unsaved(), Some(&unsaved("")));
+    }
+
+    #[test]
+    fn the_default_shortcut_is_one() {
+        assert!(Keys::parse(DEFAULT_SHORTCUT).is_some());
+    }
+
+    #[test]
+    fn what_nobody_wrote_goes_to_the_first_to_log_in() {
+        let dir = temp("adopt");
+        put(&dir, NOBODY, "c1", DRAFT, "우유").unwrap();
+        adopt(&dir, "u1").unwrap();
+        adopt(&dir, "u2").unwrap();
+        assert_eq!(list(&dir, "u1").unwrap(), [("c1".to_owned(), "우유".to_owned())]);
+        assert!(list(&dir, "u2").unwrap().is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

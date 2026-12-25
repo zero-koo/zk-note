@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "capture",
+  "description": "Permissions granted to the 빠른 캡처 window (src-tauri/src/capture). It hears when it opens, and all else it does is the app's own commands.",
+  "platforms": ["macOS"],
+  "windows": ["capture"],
+  "permissions": ["core:event:default"]
+}

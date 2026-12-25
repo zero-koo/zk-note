@@ -48,6 +48,7 @@ import type * as noteDoc from "../noteDoc.js";
 import type * as noteFiles from "../noteFiles.js";
 import type * as noteLines from "../noteLines.js";
 import type * as noteOrganizing from "../noteOrganizing.js";
+import type * as noteProjects from "../noteProjects.js";
 import type * as noteTemplates from "../noteTemplates.js";
 import type * as noteTools from "../noteTools.js";
 import type * as notes from "../notes.js";
@@ -118,6 +119,7 @@ declare const fullApi: ApiFromModules<{
   noteFiles: typeof noteFiles;
   noteLines: typeof noteLines;
   noteOrganizing: typeof noteOrganizing;
+  noteProjects: typeof noteProjects;
   noteTemplates: typeof noteTemplates;
   noteTools: typeof noteTools;
   notes: typeof notes;

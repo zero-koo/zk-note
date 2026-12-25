@@ -24,6 +24,10 @@ export const SHORTCUTS = {
   sendChat: { name: "보내기", keys: ["Enter", "Mod-Enter"] },
   chatLineBreak: { name: "줄 바꾸기", keys: ["Shift-Enter"] },
 
+  saveCapture: { name: "저장하고 닫기", keys: ["Enter"] },
+  captureLineBreak: { name: "줄 바꾸기", keys: ["Shift-Enter"] },
+  captureTarget: { name: "넣을 곳 바꾸기", keys: ["Tab"] },
+
   // Ctrl+T and Ctrl+C belong to the browser elsewhere. Windows may keep Ctrl+Shift+0 for its keyboard languages.
   task: { name: KIND_NAME.task, keys: ["Mod-Shift-9"], appleKeys: ["Ctrl-t", "Mod-Shift-9"] },
   plainCheckbox: { name: KIND_NAME.plainCheckbox, keys: ["Mod-Shift-0"], appleKeys: ["Ctrl-c", "Mod-Shift-0"] },
@@ -85,8 +89,8 @@ export const OPENS = {
 interface ShortcutGroup {
   title: string;
   ids: readonly ShortcutId[];
-  /** Only for who may chat. */
-  needsChat?: true;
+  /** Only for who may chat, or where there is a 빠른 캡처. */
+  needs?: "chat" | "capture";
 }
 
 /** The list of them all, in the order it is shown. */
@@ -113,7 +117,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   },
   { title: "글", ids: ["bold", "italic", "underline", "strike", "code", "selectionMenu", "previewLink", "undo", "redo"] },
   { title: "태스크", ids: ["inProgress", "comment"] },
-  { title: "대화", ids: ["chat", "sendChat", "chatLineBreak"], needsChat: true },
+  { title: "대화", ids: ["chat", "sendChat", "chatLineBreak"], needs: "chat" },
+  { title: "빠른 캡처", ids: ["saveCapture", "captureLineBreak", "captureTarget"], needs: "capture" },
 ];
 
 export function keysOf(id: ShortcutId, isApple = IS_APPLE): readonly [string, ...string[]] {

@@ -8,7 +8,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { dropFavorite } from "./favorites";
 import { findOwned, getOwned, ownerMutation, ownerQuery, type Actor, type Reader } from "./owner";
-import { LIST_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
+import { LIST_LIMIT, PROJECT_NOTE_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
 import { projectColorValidator, type ProjectColor } from "./projectColors";
 import { isClosed, OPEN_STATUSES } from "./taskStatus";
 import { openTasks, projectFollower, takeNumber, takeOpen, trashTask } from "./tasks";
@@ -165,15 +165,21 @@ export async function setProjectColor(ctx: Actor, project: Doc<"projects">, colo
 /**
  * What deleting a 프로젝트 has to settle: the 태스크 to place, the 하위
  * 태스크 that follow them (ADR-0018), and those left following one already
- * in the 휴지통. `tooMany` when it is past what `remove` takes on.
+ * in the 휴지통. Its 노트 only leave it. `tooMany` when either is past what `remove` takes on.
  */
 export const contents = ownerQuery({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
     const project = await findOwned(ctx, "projects", args.projectId);
     if (project === null) return null;
-    const { live, followers, stranded, tooMany } = await holdings(ctx, project._id);
-    return { tasks: live.length, followers: followers.length, stranded: stranded.length, tooMany };
+    const { live, followers, stranded, notes, tooMany } = await holdings(ctx, project._id);
+    return {
+      tasks: live.length,
+      followers: followers.length,
+      stranded: stranded.length,
+      notes: notes.filter(isLive).length,
+      tooMany,
+    };
   },
 });
 
@@ -191,13 +197,18 @@ export type Placement = Infer<typeof placementValidator>;
  * in their old order, in none, or in the 휴지통 with the 하위 태스크 that
  * follow them. Those already in the 휴지통 lose the 프로젝트 and their 번호,
  * and the 하위 태스크 still following them join them there.
+ *
+ * Its 노트 always stay (zk-note#147): they go along with 태스크 put in another
+ * 프로젝트, and are else in none.
  */
 export const remove = ownerMutation({
   args: { projectId: v.id("projects"), placement: v.optional(placementValidator) },
   handler: async (ctx, { projectId, placement }) => {
     const project = await getOwned(ctx, "projects", projectId);
-    const { live, trashed, followers, stranded, tooMany } = await holdings(ctx, project._id);
-    if (tooMany) throw new Error(`At most ${PROJECT_TASK_LIMIT} tasks can be placed at once`);
+    const { live, trashed, followers, stranded, notes, tooMany } = await holdings(ctx, project._id);
+    if (tooMany) {
+      throw new Error(`At most ${PROJECT_TASK_LIMIT} tasks and ${PROJECT_NOTE_LIMIT} notes can be placed at once`);
+    }
     if (live.length > 0 && placement === undefined) throw new Error("The project still has tasks");
     if (placement?.to === "project" && placement.projectId === project._id) {
       throw new Error("Tasks cannot move to the project being deleted");
@@ -205,11 +216,13 @@ export const remove = ownerMutation({
 
     const updatedAt = Date.now();
     const none = { projectId: undefined, number: undefined, updatedAt };
-    if (placement?.to === "project" && live.length > 0) {
+    if (placement?.to === "project") {
       const { number: first, ...target } = await takeNumber(ctx, placement.projectId, live.length);
       for (const [i, task] of live.entries()) await ctx.db.patch(task._id, { ...target, number: first + i, updatedAt });
+      for (const note of notes) await ctx.db.patch(note._id, target);
     } else {
       for (const task of live) await ctx.db.patch(task._id, none);
+      for (const note of notes) await ctx.db.patch(note._id, { projectId: undefined });
     }
     for (const task of trashed) await ctx.db.patch(task._id, none);
     const going = placement?.to === "trash" ? [...live, ...followers, ...stranded] : stranded;
@@ -220,8 +233,8 @@ export const remove = ownerMutation({
 });
 
 /**
- * Every 태스크 a 프로젝트 holds, in 번호 order, and the live 하위 태스크
- * following them. When `tooMany`, the lists are cut short.
+ * Every 태스크 a 프로젝트 holds, in 번호 order, the live 하위 태스크
+ * following them, and its 노트. When `tooMany`, the lists are cut short.
  */
 async function holdings(ctx: Reader, projectId: Id<"projects">) {
   const all = await ctx.db
@@ -232,16 +245,21 @@ async function holdings(ctx: Reader, projectId: Id<"projects">) {
   const trashed = all.filter((task) => !isLive(task));
   const below = await followersOf(ctx, live);
   const belowTrashed = await followersOf(ctx, trashed);
+  const notes = await ctx.db
+    .query("notes")
+    .withIndex("by_project_and_updated", (q) => q.eq("projectId", projectId))
+    .take(PROJECT_NOTE_LIMIT + 1);
   return {
     live,
     trashed,
     followers: below.filter(isLive),
     stranded: belowTrashed.filter(isLive),
-    tooMany: all.length + below.length + belowTrashed.length > PROJECT_TASK_LIMIT,
+    notes,
+    tooMany: all.length + below.length + belowTrashed.length > PROJECT_TASK_LIMIT || notes.length > PROJECT_NOTE_LIMIT,
   };
 }
 
-const isLive = (task: Doc<"tasks">) => task.deletedAt === undefined;
+const isLive = ({ deletedAt }: Doc<"tasks"> | Doc<"notes">) => deletedAt === undefined;
 
 /**
  * The 하위 태스크 that follow these into their 프로젝트, at any depth

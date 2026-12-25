@@ -73,6 +73,7 @@ const DATA = {
 
 /** What the 휴지통 holds. */
 let trashed: object[];
+let projects: object[];
 
 /** One mock per backend function, keyed by its "module:name". */
 let mutations: Record<string, ReturnType<typeof vi.fn>>;
@@ -82,7 +83,7 @@ beforeAll(async () => void (await getPlatform()));
 
 let drafts: Drafts;
 /** What the outbox has the server do, all of which it takes. */
-const sent = { newNote: vi.fn(), title: vi.fn(), move: vi.fn(), trash: vi.fn() };
+const sent = { newNote: vi.fn(), title: vi.fn(), move: vi.fn(), noteProject: vi.fn(), trash: vi.fn() };
 
 beforeEach(async () => {
   drafts = await testDrafts();
@@ -96,10 +97,8 @@ beforeEach(async () => {
   drafts.outbox.connect({ ...taking, ...sending });
   mutations = {};
   trashed = [];
-  vi.mocked(useQuery).mockImplementation(((ref: never) => {
-    const name = getFunctionName(ref);
-    return name === "notes:trashed" ? trashed : name === "favorites:list" ? [] : DATA;
-  }) as never);
+  projects = [];
+  serve(DATA);
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
     mutations[name] ??= vi.fn(async () => (name === "folders:create" ? "f-new" : null));
@@ -113,6 +112,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const serve = (tree: object) =>
+  vi.mocked(useQuery).mockImplementation(((ref: never) => {
+    const answers: Record<string, unknown> = { "notes:trashed": trashed, "favorites:list": [], "projects:list": projects };
+    return answers[getFunctionName(ref)] ?? tree;
+  }) as never);
 const show = (sidebar = <Sidebar />) => {
   const Drafts = draftsWrapper(drafts);
   return render(
@@ -154,8 +158,7 @@ describe("Sidebar", () => {
   it("says where to look for older 노트 once the list is as long as it gets, and that it takes a connection", async () => {
     const upTo = (count: number) => {
       const notes = Array.from({ length: count }, (_, i) => ({ _id: `n${i}`, title: `노트 ${i}` }));
-      vi.mocked(useQuery).mockImplementation(((ref: never) =>
-        getFunctionName(ref) === "notes:trashed" ? trashed : { folders: [], notes }) as never);
+      serve({ folders: [], notes });
     };
     upTo(NOTE_LIST_LIMIT - 1);
     show();
@@ -230,6 +233,68 @@ describe("Sidebar", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(sent.title).not.toHaveBeenCalled();
+  });
+});
+
+describe("프로젝트", () => {
+  const APP = { _id: "p-app", name: "앱", color: "red" };
+  const OLD = { _id: "p-old", name: "지난 일", archivedAt: 1 };
+  beforeEach(() => {
+    localStorage.clear();
+    projects = [APP, OLD];
+    const [root, plan] = DATA.notes;
+    serve({
+      folders: [],
+      notes: [root, { ...plan, projectId: "p-app" }, { _id: "n-old", title: "옛 노트", projectId: "p-old" }],
+    });
+  });
+  afterEach(() => localStorage.clear());
+  const titles = () => screen.getAllByRole("link", { name: /노트|계획/ }).map((link) => link.textContent);
+  const filter = async (option: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "프로젝트로 거르기" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: option }));
+  };
+
+  it("of a 노트 is a dot with its name on the row", () => {
+    show();
+    expect(within(row("계획")).getByTitle("앱").querySelector("svg")?.getAttribute("class")).toContain("text-project-red");
+    expect(within(row("루트 노트")).queryByText(/프로젝트/)).toBeNull();
+  });
+
+  it("narrows the list, and is remembered until all are asked for", async () => {
+    const { unmount } = show();
+    expect(titles()).toEqual(["계획", "루트 노트", "옛 노트"]);
+    await filter("앱");
+    expect(titles()).toEqual(["계획"]);
+    unmount();
+    show();
+    expect(titles()).toEqual(["계획"]);
+    await filter("프로젝트 없음");
+    expect(titles()).toEqual(["루트 노트"]);
+    fireEvent.click(screen.getByRole("button", { name: "모든 노트 보기" }));
+    expect(titles()).toEqual(["계획", "루트 노트", "옛 노트"]);
+  });
+
+  it("deleted since hides nothing", async () => {
+    const { unmount } = show();
+    await filter("앱");
+    unmount();
+    projects = [OLD];
+    show();
+    expect(titles()).toEqual(["계획", "루트 노트", "옛 노트"]);
+  });
+
+  it("the list is narrowed to takes the 노트 made then, but for one in 보관", async () => {
+    show();
+    await filter("앱");
+    fireEvent.click(screen.getByRole("button", { name: "새 노트" }));
+    await waitFor(() => expect(sent.noteProject).toHaveBeenCalled());
+    expect(sent.noteProject.mock.calls[0][0]).toMatchObject({ from: null, to: { id: "p-app", name: "앱" } });
+
+    await filter("지난 일");
+    fireEvent.click(screen.getByRole("button", { name: "새 노트" }));
+    await waitFor(() => expect(sent.newNote).toHaveBeenCalledTimes(2));
+    expect(sent.noteProject).toHaveBeenCalledTimes(1);
   });
 });
 

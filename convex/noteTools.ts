@@ -16,7 +16,7 @@ import { v, type Infer, type ObjectType } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { editAsAgent, recentEdits, undoEdit } from "./agentEdits";
 import { recentChanges } from "./agentNoteChange";
-import { describer, findTask, iso } from "./agentTools";
+import { describer, findTask, iso, projectNamed } from "./agentTools";
 import { assertCalendarDate } from "./dailyNotes";
 import { SEARCH_LIMIT, TRASH_RETENTION_MS } from "./limits";
 import { docLinkIds, EMPTY_DOC, FIRST_VERSION, hasColor, parseDoc, plainCheck, type DocNode } from "./noteDoc";
@@ -83,6 +83,7 @@ export const findNotesArgs = {
   dailyFrom: v.optional(v.string()),
   dailyTo: v.optional(v.string()),
   linksTo: v.optional(v.string()),
+  project: v.optional(v.string()),
   inTrash: v.optional(v.boolean()),
   skip: v.optional(v.number()),
   limit: v.optional(v.number()),
@@ -100,6 +101,7 @@ interface Wanted {
   /** Both days included. */
   daily: { from: string; to: string } | null;
   linksTo: Doc<"notes"> | null;
+  project: Doc<"projects"> | null;
   inTrash: boolean;
 }
 
@@ -131,7 +133,7 @@ export const find_notes = agentQuery({
 });
 
 async function wantedNotes(ctx: Reader, args: ObjectType<typeof findNotesArgs>): Promise<Wanted> {
-  const { updatedAfter, updatedBefore, dailyFrom, dailyTo, linksTo, inTrash = false } = args;
+  const { updatedAfter, updatedBefore, dailyFrom, dailyTo, linksTo, project, inTrash = false } = args;
   const wanted: Wanted = {
     query: args.query?.trim() ?? "",
     tag: tagName(args.tag ?? ""),
@@ -144,11 +146,13 @@ async function wantedNotes(ctx: Reader, args: ObjectType<typeof findNotesArgs>):
         ? null
         : { from: dayOf("dailyFrom", dailyFrom) ?? "", to: dayOf("dailyTo", dailyTo) ?? "9999-12-31" },
     linksTo: linksTo === undefined ? null : await noteAt(ctx, linksTo),
+    project: project === undefined ? null : await projectNamed(ctx, project),
     inTrash,
   };
-  const { query, tag, updated, daily } = wanted;
-  if (query === "" && tag === "" && updated === null && daily === null && wanted.linksTo === null && !inTrash) {
-    throw new Error("query is empty: give words of the note's title or text, or a tag, dates, linksTo or inTrash");
+  const { query, tag, ...rest } = wanted;
+  const isAny = [rest.updated, rest.daily, rest.linksTo, rest.project].every((asked) => asked === null);
+  if (query === "" && tag === "" && isAny && !inTrash) {
+    throw new Error("query is empty: give words of the note's title or text, or a tag, dates, linksTo, project or inTrash");
   }
   return wanted;
 }
@@ -177,7 +181,7 @@ function dayOf(name: string, given: string | undefined): string | undefined {
  * the fewest out. `words` is how many matches a search by words alone looks at.
  */
 async function foundNotes(ctx: Reader, wanted: Wanted, words: number): Promise<Found[]> {
-  const { query, tag, updated, daily, linksTo, inTrash } = wanted;
+  const { query, tag, updated, daily, linksTo, project, inTrash } = wanted;
   const userId = ctx.owner._id;
   const plain = (notes: Doc<"notes">[]): Found[] => notes.map((note) => ({ note, excerpt: null }));
   const latestEdited = (a: Found, b: Found) => b.note.updatedAt - a.note.updatedAt;
@@ -194,7 +198,7 @@ async function foundNotes(ctx: Reader, wanted: Wanted, words: number): Promise<F
   }
   if (query !== "") {
     // The search filters by nothing else, so what it finds is filtered after: look at as many as it may give.
-    const isAll = tag === "" && updated === null && daily === null && linksTo === null;
+    const isAll = tag === "" && updated === null && daily === null && linksTo === null && project === null;
     const take = isAll ? words : SEARCH_LIMIT;
     const [byTitle, byBody] = await Promise.all([
       ctx.db
@@ -232,6 +236,15 @@ async function foundNotes(ctx: Reader, wanted: Wanted, words: number): Promise<F
       );
     return plain(await days.order("desc").take(FIND_SCAN));
   }
+  if (project !== null) {
+    const { after, before } = updated ?? { after: 0, before: Infinity };
+    const inside = ctx.db
+      .query("notes")
+      .withIndex("by_project_and_updated", (q) =>
+        q.eq("projectId", project._id).eq("deletedAt", undefined).gte("updatedAt", after).lt("updatedAt", before),
+      );
+    return plain(await inside.order("desc").take(FIND_SCAN));
+  }
   if (tag !== "") return plain(await reachableNotes(ctx, await noteIdsWithin(ctx, tag))).sort(latestEdited);
   const { after, before } = updated ?? { after: 0, before: Infinity };
   const edited = ctx.db
@@ -242,13 +255,14 @@ async function foundNotes(ctx: Reader, wanted: Wanted, words: number): Promise<F
   return plain(await edited.order("desc").take(FIND_SCAN));
 }
 
-function isWanted(note: Doc<"notes">, { tag, updated, daily, linksTo }: Wanted): boolean {
+function isWanted(note: Doc<"notes">, { tag, updated, daily, linksTo, project }: Wanted): boolean {
   const day = note.dailyNoteDate;
   return (
     (tag === "" || note.tags.some((had) => isWithin(had, tag))) &&
     (updated === null || (note.updatedAt >= updated.after && note.updatedAt < updated.before)) &&
     (daily === null || (day !== undefined && day >= daily.from && day <= daily.to)) &&
-    (linksTo === null || (note._id !== linksTo._id && note.linkedNoteIds.includes(linksTo._id)))
+    (linksTo === null || (note._id !== linksTo._id && note.linkedNoteIds.includes(linksTo._id))) &&
+    (project === null || note.projectId === project._id)
   );
 }
 
@@ -343,7 +357,20 @@ export async function assertTitleFree(ctx: Reader, title: string, nothing: strin
   }
 }
 
-export const createNoteArgs = { title: v.string(), lines: v.optional(v.array(newBlockValidator)) };
+/** One that takes 노트. `nothing` says what was not done when it is in 보관. */
+export async function openProjectNamed(ctx: Reader, name: string, nothing: string): Promise<Doc<"projects">> {
+  const project = await projectNamed(ctx, name);
+  if (project.archivedAt !== undefined) {
+    throw new Error(`Project ${project.name} is archived and takes no notes. ${nothing}`);
+  }
+  return project;
+}
+
+export const createNoteArgs = {
+  title: v.string(),
+  lines: v.optional(v.array(newBlockValidator)),
+  project: v.optional(v.string()),
+};
 
 /**
  * Make a 노트 at root, where the app makes one, and save its lines as the app
@@ -353,10 +380,10 @@ export const createNoteArgs = { title: v.string(), lines: v.optional(v.array(new
 export const create_note = agentMutation({
   scope: "notes",
   args: createNoteArgs,
-  handler: async (ctx, { title: given, lines = [] }) => {
+  handler: async (ctx, { title: given, lines = [], project: projectName }) => {
     const title = titleOf(given);
     const version = lines.length === 0 ? FIRST_VERSION : FIRST_VERSION + 1;
-    const saveKey = `agent-create-${await sha256(JSON.stringify({ title, lines }))}`;
+    const saveKey = `agent-create-${await sha256(JSON.stringify({ title, lines, project: projectName }))}`;
     const made = await ctx.db
       .query("notes")
       .withIndex("by_save_key", (q) => q.eq("userId", ctx.owner._id).eq("saveKey", saveKey))
@@ -367,7 +394,8 @@ export const create_note = agentMutation({
     }
 
     await assertTitleFree(ctx, title, "Nothing was made.");
-    const noteId = await createNote(ctx, { title, saveKey });
+    const project = projectName === undefined ? undefined : await openProjectNamed(ctx, projectName, "Nothing was made.");
+    const noteId = await createNote(ctx, { title, projectId: project?._id, saveKey });
     if (lines.length > 0) {
       const doc = appendBlocks(parseDoc(EMPTY_DOC), await newBlocks(ctx, lines));
       const note = await getOwned(ctx, "notes", noteId);
@@ -564,10 +592,12 @@ async function taskNamed(ctx: Reader, ref: string, where: string): Promise<{ tas
 
 async function summary(ctx: Reader, note: Doc<"notes">) {
   const folder = note.folderId === undefined ? null : await findOwned(ctx, "folders", note.folderId);
+  const project = note.projectId === undefined ? null : await findOwned(ctx, "projects", note.projectId);
   return {
     note: note._id,
     title: note.title,
     folder: folder?.name ?? null,
+    project: project?.name ?? null,
     dailyNoteDate: note.dailyNoteDate ?? null,
     tags: note.tags,
     updatedAt: iso(note.updatedAt),

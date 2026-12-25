@@ -4,7 +4,7 @@
 // 노트 that sit in the tree, in one subscription, so the client can build the
 // hierarchy without one query per 폴더.
 //
-// 노트 come back as summaries — id, title, folder — because the tree never
+// 노트 come back as summaries — id, title, folder, 프로젝트 — because the tree never
 // shows a body, and shipping every 노트's body on each change would make
 // the sidebar's cost grow with how much the 소유자 writes.
 //
@@ -26,6 +26,7 @@ export type TreeNote = {
   _id: Id<"notes">;
   title: string;
   folderId?: Id<"folders">;
+  projectId?: Id<"projects">;
 };
 
 export const get = ownerQuery({
@@ -50,7 +51,7 @@ export const get = ownerQuery({
         parentId,
         sortOrder,
       })),
-      notes: notes.map(({ _id, title, folderId }) => ({ _id, title, folderId })),
+      notes: notes.map(({ _id, title, folderId, projectId }) => ({ _id, title, folderId, projectId })),
     };
   },
 });

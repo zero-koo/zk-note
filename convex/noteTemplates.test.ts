@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-/** 템플릿 (zk-note#140, ADR-0045): kept apart from 노트, and what a new 데일리 노트 starts from. */
+/** 템플릿 (zk-note#140, ADR-0046): kept apart from 노트, and what a new 데일리 노트 starts from. */
 import { describe, expect, it } from "vitest";
 import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";

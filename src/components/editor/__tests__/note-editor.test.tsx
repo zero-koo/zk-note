@@ -277,6 +277,8 @@ let generateUploadUrl: ReturnType<typeof vi.fn>;
 let createAttachment: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<any>>>;
 
 interface Backend {
+  /** projects.list's answer. Null is none yet. */
+  projects?: Array<{ _id: string; name: string; archivedAt?: number }> | null;
   /** The 태스크 `tasks.lookup` has yet to answer about: asked for any, it says nothing. */
   unanswered?: string[];
   /** linkTargets' answer: id → current title, null when deleted. */
@@ -371,6 +373,8 @@ function serve(served: Served | undefined, backend: Backend = {}) {
         lookups.set(key, answer);
         return answer;
       }
+      case "projects:list":
+        return backend.projects === null ? undefined : (backend.projects ?? []);
       case "favorites:list":
         return [];
       case "noteTemplates:list":
@@ -1584,6 +1588,26 @@ describe("태스크", () => {
       linkedNoteId: NOTE_ID,
     });
     expect(savedTasks()).toEqual([ref("newtask")]);
+  });
+
+  it("makes the 태스크 in the 노트's 프로젝트, but for one under another, and in none in 보관 (zk-note#147)", async () => {
+    const inApp = { ...note(""), note: { ...note("").note, projectId: "p1" as Id<"projects"> } };
+    const nested =
+      '<ul data-type="taskList"><li data-type="taskItem"><p>상위</p>' +
+      '<ul data-type="taskList"><li data-type="taskItem"><p>하위</p></li></ul></li></ul>';
+    const made = async (projects: Backend["projects"]) => {
+      createTask.mockClear();
+      serve(inApp, { projects });
+      const { unmount } = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const editor = await editorInstance();
+      act(() => void editor.commands.insertContent(nested));
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      unmount();
+      return Object.fromEntries(createTask.mock.calls.map(([{ title, project }]) => [title, project]));
+    };
+    expect(await made([{ _id: "p1", name: "앱" }])).toEqual({ 상위: { id: "p1", name: "앱" }, 하위: undefined });
+    expect(await made([{ _id: "p1", name: "앱", archivedAt: 1 }])).toEqual({ 상위: undefined, 하위: undefined });
+    expect(await made(null)).toMatchObject({ 상위: { id: "p1" }, 하위: undefined });
   });
 
   it("makes no 태스크 for a checkbox with nothing written on it yet", async () => {
@@ -3678,8 +3702,8 @@ describe("제목 아래 메타 줄", () => {
   });
 
   it.each([
-    ["this year", at(2026, 11, 8, 9, 5), "수정 12월 8일"],
-    ["before", at(2025, 11, 8, 9, 5), "수정 2025년 12월 8일"],
+    ["this year", at(2026, 11, 8, 9, 5), "프로젝트 없음수정 12월 8일"],
+    ["before", at(2025, 11, 8, 9, 5), "프로젝트 없음수정 2025년 12월 8일"],
   ])("says the day alone for a 노트 without 태스크 changed %s", async (_, updatedAt, shown) => {
     vi.setSystemTime(new Date(2026, 11, 24, 15, 0));
     const served = note("글");

@@ -38,6 +38,7 @@ import { CHAT_TEXT_MAX, LIST_LIMIT, SEARCH_LIMIT } from "./limits";
 import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines";
 import {
   NOTES_AT_ONCE,
+  putNotesInProjectArgs,
   RENAME_NOTE_LIMIT,
   renameNoteArgs,
   renameTagArgs,
@@ -310,10 +311,10 @@ const TOOLS: Tool[] = [
     args: findNotesArgs,
     scope: "notes",
     description:
-      `Find the owner's notes by the words, tag, dates and links you give; a note fits all of them. ${NOTE_RULES} \`excerpt\` is where ` +
+      `Find the owner's notes by the words, tag, dates, links and project you give; a note fits all of them. ${NOTE_RULES} \`excerpt\` is where ` +
       "the text matched, or the text around the link to `linksTo`, or null. With words, title matches come first, and the " +
       `${SEARCH_LIMIT} best matches of each kind are looked through for the rest. Without, daily notes asked for by date come latest date ` +
-      `first and others latest edit first; dates, links and the trash look through the first ${FIND_SCAN}. ` +
+      `first and others latest edit first; dates, links, a project and the trash look through the first ${FIND_SCAN}. ` +
       "The titles of tasks shown in a note are not part of its text: find_tasks finds those.",
     describe: {
       query: "Words of the title or the text. Leave out to get every note that fits the rest.",
@@ -323,6 +324,7 @@ const TOOLS: Tool[] = [
       dailyFrom: "Daily notes only, of this date or later: YYYY-MM-DD.",
       dailyTo: "Daily notes only, of this date or earlier: YYYY-MM-DD.",
       linksTo: "A note's id: only the notes that link to it, its backlinks.",
+      project: "A project's name, from list_projects: only the notes in it.",
       inTrash:
         "true gives the notes in the trash instead, latest thrown away first, with when each is deleted for good, `purgeAt`. Words are then looked for in titles only.",
       skip:
@@ -366,7 +368,7 @@ const TOOLS: Tool[] = [
       `At most ${READ_LINE_LIMIT} lines come at once; \`nextLine\` is where to go on, or null. \`agentEdits\` are the latest changes ` +
       "agents made, by the version each made, for undo_note_edit; one that itself was an undo says what it `undoes`. The last of them, " +
       "if the owner has not edited the note since, undoes all that agents did. `agentChanges`, when there are any, are the latest renames, " +
-      "tag renames and moves to and from the trash agents made, with what was there before in `from`.",
+      "tag renames, changes of project and moves to and from the trash agents made, with what was there before in `from`.",
     describe: { note: NOTE, fromLine: "The first line to return. Defaults to 1." },
   }),
   tool({
@@ -385,6 +387,7 @@ const TOOLS: Tool[] = [
     describe: {
       title: "One line. Not a date alone (YYYY-MM-DD): that is a daily note's, which only the app makes.",
       lines: `What it starts with. Empty when left out. ${NEW_BLOCK} ${TEXTS}`,
+      project: "The name of the project it goes in, from list_projects. In none when left out.",
     },
   }),
   tool({
@@ -530,6 +533,22 @@ const TOOLS: Tool[] = [
       tag: "The tag as it is, like 여행.",
       to: "Its new name. `/` puts it under another: 취미/여행.",
       notes: "How many notes the call without it said have the tag. If that has changed, nothing is.",
+    },
+  }),
+  tool({
+    name: "put_notes_in_project",
+    activity: "writing_note",
+    kind: "mutation",
+    ref: internal.noteOrganizing.put_notes_in_project,
+    args: putNotesInProjectArgs,
+    scope: "notes",
+    description:
+      `Put notes in a project, or take them out of theirs, at most ${NOTES_AT_ONCE} at a time: all of them change or none does. ${NOTE_RULES} ` +
+      "A note is in one project or none, and a daily note is in none. The tasks in a note keep the projects they have. Each note comes back with the " +
+      "project it `was` in: to take the change back, give that. A note in an archived project stays there.",
+    describe: {
+      notes: "The notes' ids, from find_notes or create_note.",
+      project: "The project's name, from list_projects. null takes the notes out of the one they are in.",
     },
   }),
   tool({

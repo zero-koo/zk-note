@@ -90,7 +90,7 @@ zk-note/
 │   │   ├── theme.rs               # 창 틀의 테마 (ADR-0037)
 │   │   ├── navigation_guard.rs    # 메인 WebView 가 앱 밖으로 나가지 못하게 (ADR-0009)
 │   │   ├── menu.rs                # 앱 메뉴 정의
-│   │   ├── shortcuts.rs           # 전역 단축키 (Phase 2)
+│   │   ├── capture/               # 빠른 캡처: 전역 단축키와 작은 창 (ADR-0045)
 │   │   └── commands.rs            # IPC 커맨드 (향후 터미널/FS 등)
 │   ├── icons/                     # 앱 아이콘 (모든 플랫폼)
 │   ├── tauri.conf.json            # Tauri 설정 (윈도우, 권한, 업데이터)
@@ -195,6 +195,7 @@ zk-note/
 | `notes` | 글 한 편의 메타데이터(제목·폴더·태그·링크). 본문은 `noteBodies` (ADR-0014) | `userId` |
 | `noteBodies` | 노트 하나의 본문. ProseMirror JSON 문자열, 저장 버전, 검색용 평문 (ADR-0014. #34 의 하위 티켓이 만든다) | `userId` |
 | `noteTags` | 노트와 그 본문에 적힌 태그의 쌍. 저장할 때마다 본문에 맞춘다 (ADR-0038) | `userId` |
+| `noteTemplates` | 템플릿. 이름, 본문(태스크와 첨부를 가리키지 않는다), 새 데일리 노트에 쓰는지 (ADR-0046) | `userId` |
 | `agentEdits` | 에이전트가 노트 본문을 고칠 때마다 고치기 전 본문. 30일 뒤 지운다 (ADR-0030) | `userId` |
 | `agentNoteChanges` | 에이전트가 노트의 제목, 태그 이름, 휴지통을 바꾼 기록과 전의 값. 30일 뒤 지운다 (ADR-0040) | `userId` |
 | `fileGrants` | 에이전트가 첨부를 주고받는 주소 하나의 허가. 주소에 든 비밀 값은 해시만 두고, 만료되면 지운다 (ADR-0041) | `userId` |
@@ -362,9 +363,9 @@ Mark.create({
 사본은 코드보다 먼저 낡는다. 지켜야 할 성질만 남긴다:
 
 - 모든 멤버는 **필수**이며 `tauri`·`web` 양쪽에 실제 구현이 있다. 호출부는
-  `platform.method?.()` 로 방어하지 않는다.
+  `platform.method?.()` 로 방어하지 않는다. 한쪽에만 있는 기능은 다른 쪽에서 `null` 이다(`capture`, ADR-0045).
 - 이 경계를 사이에 두고 **실제로 달라지는 것만** 멤버가 된다. 구현이나 호출부가 없던
-  시그니처(메뉴 핸들러·전역 단축키·내장 터미널, 그리고 양쪽 다 throw 하던
+  시그니처(메뉴 핸들러·내장 터미널, 그리고 양쪽 다 throw 하던
   `startOAuthFlow`, 웹 구현이 없던 `setWindowTitle`)는 모두 제거했다. 두 번째 어댑터가
   생기는 시점에 다시 넣는다.
 - **OAuth 는 돌아왔다 (#4, 2026-08-16).** ADR-0004 가 "웹과 갈라지는 곳은 브라우저가 어디로
@@ -659,13 +660,14 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 본 이미지, 연 파일, 여기서 올린 파일 (`src/lib/attachment-files.ts`) | IndexedDB `zk-note-files` | 500MB |
 | 쓰다 만 말 (`src/lib/chat-place.ts`) | `localStorage`, 대화마다 하나 (ADR-0027) | 하나 20,000자. 보내거나 로그아웃하면 지운다 |
 | 눌러야 남는 칸에 쓰다 만 글 (`src/lib/unsent-text.ts`) | `localStorage`, 칸마다 하나 (ADR-0026) | 보내거나 로그아웃하면 지운다 |
+| 빠른 캡처로 적고 아직 넣지 않은 글 (ADR-0045) | 데스크탑: 앱 데이터 디렉터리의 `captures/<사용자>/<id>.json`, 쓰다 만 글과 단축키는 `capture.json` | 노트나 태스크에 넣으면 지운다 |
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
 
 - **메모리 캐시**: `~/lib/query-cache` 의 `useQuery` 가 화면을 떠난 뒤에도 구독을 5분(최대 200개) 남긴다. 캐시하지 않는 쿼리는 `useUncachedQuery` 로 읽고 이유를 억제 주석에 적는다. 로그아웃하면 모두 끊는다(ADR-0025).
-- **outbox 에 담는 것**: 노트의 본문과 제목(`notes.applyBody`·`applyTitle`), 태스크의 제목·상태·기한·완료 조건(`taskEdits.apply`)과 상세(`applyDetail`), 새 노트·데일리 노트·태스크(`notes.applyCreate`, `dailyNotes.open`, `taskEdits.applyCreate`), 새 첨부(`attachments.applyCreate`), 폴더 이동(`notes.applyMove`, 화면에서는 없앴고 옛 앱이 남긴 편집만 보낸다. ADR-0038), 휴지통과 복원(`notes.applyTrash`, `taskEdits.applyTrash`). 연결돼 있을 때도 이 길로 간다.
+- **outbox 에 담는 것**: 노트의 본문과 제목(`notes.applyBody`·`applyTitle`), 태스크의 제목·상태·기한·완료 조건(`taskEdits.apply`)과 상세(`applyDetail`), 새 노트·데일리 노트·태스크(`notes.applyCreate`, `dailyNotes.open`, `taskEdits.applyCreate`), 새 첨부(`attachments.applyCreate`), 폴더 이동(`notes.applyMove`, 화면에서는 없앴고 옛 앱이 남긴 편집만 보낸다. ADR-0038), 노트의 프로젝트(`noteProjects.apply`, ADR-0043), 휴지통과 복원(`notes.applyTrash`, `taskEdits.applyTrash`). 연결돼 있을 때도 이 길로 간다.
 - **기기 id**: 새로 만든 것은 서버가 id 를 줄 때까지 `local-<uuid>` 를 쓴다(`src/lib/drafts/names.ts`). 그 id 를 가리키는 편집은 만드는 편집 뒤에 진짜 id 로 바꾸어 보낸다. 쿼리는 두 id 를 모두 받고, 화면은 다시 그려지지 않는다.
 - **첨부**: 파일은 다른 편집과 나란히 하나씩 올라가고, 그 첨부를 보이는 글만 기다린다. 그동안 화면은 기기의 파일을 보인다(`withUnsentFiles`).
-- **담지 않는 것**: 20MB 를 넘는 첨부, 태그의 이름 바꾸기와 지우기, 프로젝트 관리, 태스크의 프로젝트·종류·상위·선행 작업·링크·반복·댓글. 연결 없이 켠 화면에서는 막고 이유를 보인다.
+- **담지 않는 것**: 20MB 를 넘는 첨부, 태그의 이름 바꾸기와 지우기, 템플릿 고치기, 프로젝트 관리, 태스크의 프로젝트·종류·상위·선행 작업·링크·반복·댓글. 연결 없이 켠 화면에서는 막고 이유를 보인다.
 
 ### 9.2 데스크탑과 웹의 차이
 
@@ -745,7 +747,7 @@ TipTap (ProseMirror JSON)
 
 1. ~~**태스크 마크다운 직렬화**: `<!-- task:id -->` HTML 주석 방식이 모든 마크다운 뷰어에서 안전하게 무시되는지 검증 필요~~ → **해소됨 (2026-12-14, ADR-0014)**: 저장 형식이 JSON 이 됐고 내보내기는 id 주석을 쓰지 않는다
 2. ~~**양방향 링크 resolve**: `[[노트이름]]` → noteId 변환 시점 (저장 시 vs 렌더 시)~~ → **해결됨 (2026-12-13, ADR-0011)**: 이름으로 resolve 하지 않는다. 링크는 `[[` 목록에서 고를 때 id 를 얻어 `[[이름]]<!-- note:id -->` 로 저장되고, 이름은 렌더 시 대상의 현재 제목을 따라 저장 때 마크다운에도 반영된다. id 없는 `[[이름]]` 은 제목이 정확히 같은 노트가 하나뿐일 때만 따라가고, 누를 때 id 를 붙인다
-3. **Daily Note 템플릿**: 사용자 정의 템플릿 저장 위치 (users.settings vs 별도 템플릿 테이블)
+3. ~~**Daily Note 템플릿**: 사용자 정의 템플릿 저장 위치 (users.settings vs 별도 템플릿 테이블)~~ → **해결됨 (2026-12-25, ADR-0046)**: 별도 테이블 `noteTemplates`
 4. ~~**태스크 상세(detail) 에디터**: 별도 TipTap 인스턴스 vs 간단한 textarea~~ → **해결됨 (2026-12-13, ADR-0013)**: 노트와 같은 확장 세트의 별도 TipTap 인스턴스. 상세는 노트의 서식과 하위 체크박스(별도 태스크, `<!-- task:id -->`)를 담는 마크다운이라(ADR-0012) textarea 로는 원문과 id 주석이 노출된다. 접힘은 태스크의 값(`tasks.detailFolded`)이다
 5. **영구 오프라인(Phase 2)**: 직접 IndexedDB 캐시를 만들기보다 Convex 공식 sync 엔진(`curvilinear`) alpha 졸업 시점에 맞춰 채택. MVP는 미동기 버퍼 로컬 보존으로 한정(§9) — **전제가 무너짐 (2026-12-14)**: `curvilinear` 는 2026-09-24 아카이브됐고 Convex 는 공식 오프라인 sync 계획이 없다고 밝혔다(ADR-0014 출처 2·3). 미동기 버퍼(#31)가 오프라인의 전부다
 6. ~~**Tauri OAuth 콜백 패턴**~~ → **해결됨 (2026-08-14, ADR-0004)**: 임시 루프백 서버(`http://127.0.0.1:<port>`). Tauri 딥링크가 macOS 런타임 등록 불가라 현 개발 흐름으로 검증 불가능한 것이 결정적. Google·RFC 8252도 데스크탑에 루프백을 권장. 구현체는 자체 구현으로 확정 (2026-12-13, ADR-0009)

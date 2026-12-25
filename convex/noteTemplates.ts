@@ -1,6 +1,6 @@
 // convex/noteTemplates.ts
 //
-// 템플릿 (ADR-0045): shapes a 노트 can start in. One is no 노트, so no list,
+// 템플릿 (ADR-0046): shapes a 노트 can start in. One is no 노트, so no list,
 // search or 태스크 list has it. The app puts one in an empty 노트 itself. A
 // new 데일리 노트 is started here, in the transaction that makes it: two
 // devices opening a day at once would else each put it in, 태스크 and all.

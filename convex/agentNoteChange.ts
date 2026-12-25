@@ -1,7 +1,7 @@
 // convex/agentNoteChange.ts
 //
 // What agents did to a 노트 other than to its body, which `agentEdits` keeps:
-// its title, the 휴지통, and a 태그 renamed in every 노트 (ADR-0040). Each says
+// its title, its 프로젝트, the 휴지통, and a 태그 renamed in every 노트 (ADR-0040). Each says
 // what was there before, so it can be put back. Kept for
 // `AGENT_EDIT_RETENTION_MS`.
 
@@ -15,6 +15,12 @@ const fromTo = { from: v.string(), to: v.string() };
 export const agentNoteChangeValidator = v.union(
   v.object({ kind: v.literal("title"), ...fromTo }),
   v.object({ kind: v.literal("tag"), ...fromTo }),
+  /** By name. Null is none. */
+  v.object({
+    kind: v.literal("project"),
+    from: v.union(v.string(), v.null()),
+    to: v.union(v.string(), v.null()),
+  }),
   v.object({ kind: v.literal("trashed") }),
   v.object({ kind: v.literal("restored") }),
 );

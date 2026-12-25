@@ -6,7 +6,7 @@ import { overlayOf, type Unsent } from "../overlay";
 
 const NOTHING: Unsent = {
   ...{ titles: new Map(), taskChanges: [], arriving: [], names: new Map() },
-  ...{ made: new Map(), moves: new Map(), trashes: new Map() },
+  ...{ made: new Map(), moves: new Map(), noteProjects: new Map(), trashes: new Map() },
 };
 const laid = (unsent: Partial<Unsent>, query: string, value: unknown, args = {}, isLocal = false) =>
   overlayOf({ ...NOTHING, ...unsent }).shown(query, value, args, isLocal);
@@ -40,6 +40,39 @@ describe("an unsent title of a 노트", () => {
     expect(show("notes:linkTargets", gone)).toEqual(gone);
     const note = { _id: "n1", title: "옛 제목" };
     expect(show("notes:get", note)).toBe(note);
+  });
+});
+
+describe("an unsent 프로젝트 of a 노트", () => {
+  const put = (noteId: string, to: string | null, title = "계획") =>
+    [noteId, { noteId, title, from: null, to: to && { id: to, name: to }, updatedAt: 5 } as never] as const;
+  const unsent = { noteProjects: new Map([put("n1", "p1"), put("n2", null)]) };
+  const note = (_id: string, projectId?: string) => ({ _id, title: _id, projectId });
+
+  it("is shown wherever the 노트 is", () => {
+    const notes = [note("n1"), note("n2", "p1"), note("n3", "p1")];
+    const shown = [note("n1", "p1"), note("n2"), note("n3", "p1")];
+    expect(laid(unsent, "tree:get", { folders: [], notes })).toEqual({ folders: [], notes: shown });
+    expect(laid(unsent, "notes:trashed", notes)).toEqual(shown);
+    expect(laid(unsent, "notes:get", notes[0])).toEqual(shown[0]);
+  });
+
+  it("puts it in the list of its 프로젝트 and takes it out of the one before, by the latest edit", () => {
+    const listed = (_id: string, updatedAt: number) => ({ _id, title: _id, updatedAt });
+    const show = (more: Partial<Unsent>, projectId = "p1") =>
+      laid(
+        { ...unsent, ...more },
+        "noteProjects:list",
+        { notes: [listed("n3", 9), listed("n2", 3)], cut: false },
+        { projectId },
+      );
+    expect(show({})).toEqual({ notes: [listed("n3", 9), { _id: "n1", title: "계획", updatedAt: 5 }], cut: false });
+    const made = new Map([
+      ["local-1", { kind: "newNote", noteId: "local-1", title: "새 노트", folderId: null, at: 7 } as never],
+    ]);
+    const noteProjects = new Map([put("local-1", "p1")]);
+    expect(show({ made, noteProjects })).toMatchObject({ notes: [{ _id: "n3" }, { title: "새 노트" }, { _id: "n2" }] });
+    expect(show({ trashes: new Map([["n1", { to: true } as never]]) })).toEqual({ notes: [listed("n3", 9)], cut: false });
   });
 });
 

@@ -135,7 +135,7 @@ function useLockProps(isLocked: boolean): EditLockProps {
 
 /**
  * `useEditLock` for the edits the outbox holds: 노트 and 태스크 made, moved,
- * trashed and renamed, a 태스크's 상태, 기한, 상세 and 완료 조건, and 첨부 put
+ * trashed and renamed, a 노트's 프로젝트, a 태스크's 상태, 기한, 상세 and 완료 조건, and 첨부 put
  * in and taken out. They are locked only while the server may be about to say
  * what is there now: an edit of an old value would be asked about for nothing.
  * Also for exporting a 노트, which then goes by what this device kept.

@@ -1,4 +1,4 @@
-/** Putting a 템플릿 in an editor, and writing one (ADR-0045). */
+/** Putting a 템플릿 in an editor, and writing one (ADR-0046). */
 import { describe, expect, it } from "vitest";
 import type { DocNode } from "../../../../convex/noteDoc";
 import { noteExtensions } from "../extensions";

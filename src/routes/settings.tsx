@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ApiTokens } from "~/components/settings/ApiTokens";
 import { AppInfo } from "~/components/settings/AppInfo";
 import { AppearanceSettings } from "~/components/settings/AppearanceSettings";
+import { CaptureSettings } from "~/components/settings/CaptureSettings";
 import { ShortcutSettings } from "~/components/settings/ShortcutSettings";
 import { TemplateSettings } from "~/components/settings/TemplateSettings";
 
@@ -17,6 +18,7 @@ function SettingsPage(): ReactElement {
       <AppearanceSettings />
       <TemplateSettings />
       <ShortcutSettings />
+      <CaptureSettings />
       <AppInfo />
       <ApiTokens />
     </main>

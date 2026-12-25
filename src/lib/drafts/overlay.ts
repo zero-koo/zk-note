@@ -16,7 +16,7 @@ import { TRASH_RETENTION_MS } from "../../../convex/limits";
 import { EMPTY_DOC, FIRST_VERSION } from "../../../convex/noteDoc";
 import { isClosed } from "../../../convex/taskStatus";
 import type { Overlay } from "../query-cache";
-import type { MoveEdit, NewEdit, NewTask, NoteTrash, TaskTrash, TrashEdit, ValueEdit } from "./edits";
+import type { MoveEdit, NewEdit, NewTask, NoteProjectEdit, NoteTrash, TaskTrash, TrashEdit, ValueEdit } from "./edits";
 import { NO_URL } from "../attachment-files";
 import { isLocalId, nameOf, type Names } from "./names";
 import { withChange, type TaskValues } from "./task-change";
@@ -30,6 +30,8 @@ export interface Unsent {
   /** What was made, by local id, oldest first. */
   made: ReadonlyMap<string, NewEdit>;
   moves: ReadonlyMap<string, MoveEdit>;
+  /** The 프로젝트 노트 were put in, by 노트. */
+  noteProjects: ReadonlyMap<string, NoteProjectEdit>;
   /** By 노트 or 태스크. */
   trashes: ReadonlyMap<string, TrashEdit>;
   /** The 태스크 made since the app opened whose checkbox is in a 노트 body the server does not have yet. */
@@ -57,6 +59,15 @@ const changed = <T extends TaskValues & { _id: string }>(task: T, { taskChanges 
 
 const changedAll = <T extends TaskValues & { _id: string }>(tasks: T[], unsent: Unsent): T[] =>
   unsent.taskChanges.length === 0 ? tasks : tasks.map((task) => changed(task, unsent));
+
+/** Each in the 프로젝트 it was put in since. */
+const inProjects = <T extends { _id: string; projectId?: Id<"projects"> }>(notes: T[], { noteProjects }: Unsent): T[] =>
+  noteProjects.size === 0
+    ? notes
+    : notes.map((note) => {
+        const edit = noteProjects.get(note._id);
+        return edit === undefined ? note : { ...note, projectId: edit.to?.id };
+      });
 
 /** The server fills in whose it is. No screen reads it. */
 const NOBODY = "" as Id<"users">;
@@ -150,13 +161,28 @@ const OVERLAYS = new Map([
   lay(api.tree.get, (tree, unsent) => {
     const { moves } = unsent;
     const mine = [...madeNotes(unsent), ...notesOf(unsent, false).map(({ note }) => note)].flatMap(
-      ({ _id, title, folderId, isDailyNote }) => (isDailyNote ? [] : [{ _id, title, folderId }]),
+      ({ _id, title, folderId, projectId, isDailyNote }) => (isDailyNote ? [] : [{ _id, title, folderId, projectId }]),
     );
     const notes = withTitles(live(joinedBy(tree.notes, mine, byId), unsent, byId), unsent, byId).map((note) => {
       const move = moves.get(note._id);
       return move ? { ...note, folderId: move.to?.id } : note;
     });
-    return { ...tree, notes };
+    return { ...tree, notes: inProjects(notes, unsent) };
+  }),
+  lay(api.noteProjects.list, (list, unsent, { projectId }) => {
+    // Of a 노트 in more than one of these, the last tells the most.
+    const mine = [
+      ...[...unsent.noteProjects.values()].map(({ noteId: _id, title, updatedAt }) => ({ _id, title, updatedAt })),
+      ...notesOf(unsent, false).map(({ note, at }) => ({ ...note, updatedAt: at })),
+      ...madeNotes(unsent),
+    ];
+    const isHere = (note: { _id: string; projectId?: string }) =>
+      (unsent.noteProjects.has(note._id) ? unsent.noteProjects.get(note._id)?.to?.id : note.projectId) === projectId;
+    const joining = mine.filter(isHere).map(({ _id, title, updatedAt }) => ({ _id, title, updatedAt }));
+    const staying = list.notes.filter(({ _id }) => isHere({ _id, projectId }));
+    const all = joinedBy(staying, [...new Map(joining.map((note) => [note._id, note])).values()], byId);
+    const notes = withTitles(live(all, unsent, byId), unsent, byId);
+    return { ...list, notes: joining.length === 0 ? notes : notes.sort((a, b) => b.updatedAt - a.updatedAt) };
   }),
   // The 태그 of a body not sent yet are laid over it by `useTaggedNotes`.
   lay(api.tags.list, (tagged, unsent) => ({
@@ -207,10 +233,18 @@ const OVERLAYS = new Map([
     );
   }),
   lay(api.notes.trashed, (notes, unsent) => {
-    const gone = notesOf(unsent, true).map(({ note: { _id, title, isDailyNote, dailyNoteDate, folderId }, at }) => ({
-      ...{ item: { _id, title, isDailyNote, dailyNoteDate, folderId }, at },
+    const gone = notesOf(unsent, true).map(({ note: { _id, title, isDailyNote, ...note }, at }) => ({
+      item: {
+        _id,
+        title,
+        isDailyNote,
+        dailyNoteDate: note.dailyNoteDate,
+        folderId: note.folderId,
+        projectId: note.projectId,
+      },
+      at,
     }));
-    return withTitles(inTrash(notes, gone, unsent), unsent, byId);
+    return inProjects(withTitles(inTrash(notes, gone, unsent), unsent, byId), unsent);
   }),
   lay(
     api.notes.linkTargets,
@@ -242,8 +276,9 @@ const OVERLAYS = new Map([
   ),
   lay(
     api.notes.get,
-    (note, { trashes }) => {
-      const trash = trashes.get(note._id);
+    (served, unsent) => {
+      const [note] = inProjects([served], unsent);
+      const trash = unsent.trashes.get(note._id);
       if (trash === undefined || trash.to === (note.deletedAt !== undefined)) return note;
       return { ...note, deletedAt: trash.to ? trash.at : undefined };
     },

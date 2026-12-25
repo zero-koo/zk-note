@@ -6,19 +6,22 @@ import { isClosed } from "../../../convex/taskStatus";
 import { SaidAs } from "~/components/layout/SaidAs";
 import { useConnection } from "~/lib/connection";
 import { localDate } from "~/lib/local-date";
+import { NoteProject } from "../projects/NoteProject";
 import { useQuery } from "~/lib/query-cache";
 import { absoluteTime, clock, dayOf } from "../tasks/timeline";
 
 export function NoteMeta({ note }: { note: Doc<"notes"> }): ReactElement {
   // What the right panel counts too, and as this device kept it while offline.
   const tasks = useQuery(api.tasks.forNote, { noteId: note._id });
+  const projects = useQuery(api.projects.list, {});
   const { isOffline } = useConnection();
   // Its place alone until all of it is known: the count would push the time aside.
-  if (tasks === undefined && !isOffline) return <div className="mt-[6px] h-[20px]" />;
+  if ((tasks === undefined || projects === undefined) && !isOffline) return <div className="mt-[6px] h-[20px]" />;
   const closed = tasks?.filter((task) => isClosed(task.status)).length;
   return (
-    <p className="mt-[6px] flex flex-wrap items-center gap-x-[12px] gap-y-[4px] text-[13px] leading-normal text-muted tabular-nums">
+    <div className="mt-[6px] flex flex-wrap items-center gap-x-[12px] gap-y-[4px] text-[13px] leading-normal text-muted tabular-nums">
       {note.isDailyNote && <span className="rounded-sm bg-code-bg px-[8px] py-px text-[12px]">데일리 노트</span>}
+      {!note.isDailyNote && note.deletedAt === undefined && projects && <NoteProject note={note} projects={projects} />}
       {tasks != null && tasks.length > 0 && (
         <SaidAs label={`태스크 ${tasks.length}개 중 ${closed}개 완료`}>
           태스크 {closed}/{tasks.length} 완료
@@ -27,7 +30,7 @@ export function NoteMeta({ note }: { note: Doc<"notes"> }): ReactElement {
       <time dateTime={new Date(note.updatedAt).toISOString()} title={absoluteTime(note.updatedAt)}>
         수정 {editedLabel(note.updatedAt, Date.now())}
       </time>
-    </p>
+    </div>
   );
 }
 

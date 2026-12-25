@@ -1,6 +1,6 @@
 /**
  * The 템플릿 and what changes them, shown at once. As with the 즐겨찾기, the
- * outbox does not hold these (ADR-0045): with the connection lost Convex sends
+ * outbox does not hold these (ADR-0046): with the connection lost Convex sends
  * them once it is back, and in an app opened without it they are locked.
  */
 import { useMutation } from "convex/react";

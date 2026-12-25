@@ -1,5 +1,5 @@
 /**
- * The button that puts a 템플릿 in a 노트 nothing is written in (ADR-0045). It
+ * The button that puts a 템플릿 in a 노트 nothing is written in (ADR-0046). It
  * stands on the empty body, under its first line, and is gone with the first
  * letter. It goes by the 템플릿 this device kept, so it works offline.
  */

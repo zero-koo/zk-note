@@ -22,6 +22,7 @@ const NOTE_TOOLS = [
   "get_note_files",
   "insert_note_file",
   "list_tags",
+  "put_notes_in_project",
   "read_note",
   "rename_note",
   "rename_tag",
@@ -80,6 +81,7 @@ describe("the 노트 permission", () => {
       ["rename_note", { note, title: "x" }],
       ["tag_notes", { notes: [note], add: ["여행"] }],
       ["rename_tag", { tag: "여행", to: "휴가" }],
+      ["put_notes_in_project", { notes: [note], project: null }],
       ["trash_notes", { notes: [note] }],
       ["trash_notes", { notes: [note], restore: true }],
     ];
@@ -123,8 +125,11 @@ describe("the 노트 permission", () => {
     await expect(tool("undo_note_edit", { note: theirs, version: 1, edit: 1 })).rejects.toThrow(/Note not found/);
     await expect(tool("rename_note", { note: theirs, title: "x" })).rejects.toThrow(/Note not found/);
     await expect(tool("find_notes", { linksTo: theirs })).rejects.toThrow(/Note not found/);
-    for (const name of ["tag_notes", "trash_notes"]) {
-      const args = name === "tag_notes" ? { add: ["여행"] } : {};
+    for (const [name, args] of [
+      ["tag_notes", { add: ["여행"] }],
+      ["put_notes_in_project", { project: null }],
+      ["trash_notes", {}],
+    ] as const) {
       await expect(tool(name, { notes: [theirs], ...args })).rejects.toThrow(/notes\[0\] is not found/);
     }
   });

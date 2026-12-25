@@ -1,7 +1,7 @@
 /**
  * One 템플릿, open for editing (DESIGN.md 「템플릿」). It is written like a 노트
  * is, with two differences: its checkboxes are no 태스크, and it takes no 첨부
- * (ADR-0045). It is saved as typing pauses, and the last save stands.
+ * (ADR-0046). It is saved as typing pauses, and the last save stands.
  */
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";

@@ -119,15 +119,21 @@ export const applyCreate = ownerMutation({
     }),
 });
 
-/** `create` for the app and for an agent, which names its request in `saveKey` (ADR-0030). The caller has checked that `folderId` is the 소유자's. */
+/** `create` for the app and for an agent, which names its request in `saveKey` (ADR-0030). The caller has checked that `folderId` and `projectId` are the 소유자's. */
 export async function createNote(
   ctx: OwnerMutationCtx,
-  { title, folderId, saveKey }: { title: string; folderId?: Id<"folders">; saveKey?: string },
+  {
+    title,
+    folderId,
+    projectId,
+    saveKey,
+  }: { title: string; folderId?: Id<"folders">; projectId?: Id<"projects">; saveKey?: string },
 ): Promise<Id<"notes">> {
   const noteId = await ctx.db.insert("notes", {
     userId: ctx.owner._id,
     title,
     folderId,
+    projectId,
     tags: [],
     linkedNoteIds: [],
     isDailyNote: false,
@@ -206,7 +212,7 @@ const CONFLICT_COPY_SUFFIX = " (충돌 사본)";
  *
  * A stale base is not an error but an expected outcome (ADR-0014). The 노트
  * keeps what was saved first, and the refused document goes into a 충돌
- * 사본: a new 노트 in the same 폴더, whose id the answer carries. `saveKey`
+ * 사본: a new 노트 in the same 폴더 and 프로젝트, whose id the answer carries. `saveKey`
  * names the run of edits the document came from. The same key arriving
  * again — a retry, or later edits on the same stale base — updates that
  * 사본 rather than making another, unless the 사본 has been edited since.
@@ -259,9 +265,9 @@ export async function saveOver(
     return { status: "saved", version: await writeBody(ctx, note._id, body, doc, saveKey, missedRetags) };
   }
   if (body.doc === doc) return { status: "saved", version: current - missedRetags.length };
-  const { title } = note;
+  const { title, projectId } = note;
   const folderId = await folderStillThere(ctx, note);
-  const copyId = await saveConflictCopy(ctx, { title, folderId, doc, saveKey });
+  const copyId = await saveConflictCopy(ctx, { title, folderId, projectId, doc, saveKey });
   return { status: "conflict", version: current, copyId };
 }
 
@@ -328,9 +334,9 @@ export async function setTitle(ctx: OwnerMutationCtx, noteId: Id<"notes">, title
  */
 export async function saveConflictCopy(
   ctx: OwnerMutationCtx,
-  copyOf: { title: string; folderId?: Id<"folders">; doc: string; saveKey: string },
+  copyOf: { title: string; folderId?: Id<"folders">; projectId?: Id<"projects">; doc: string; saveKey: string },
 ): Promise<Id<"notes">> {
-  const { title, folderId, doc, saveKey } = copyOf;
+  const { title, folderId, projectId, doc, saveKey } = copyOf;
   const last = await ctx.db
     .query("notes")
     .withIndex("by_save_key", (q) => q.eq("userId", ctx.owner._id).eq("saveKey", saveKey))
@@ -344,6 +350,7 @@ export async function saveConflictCopy(
       userId: ctx.owner._id,
       title: title + CONFLICT_COPY_SUFFIX,
       folderId,
+      projectId,
       tags: [],
       linkedNoteIds: [],
       isDailyNote: false,
@@ -605,10 +612,15 @@ export const trashed = ownerQuery({
       .withIndex("by_updated", (q) => q.eq("userId", ctx.owner._id).gt("deletedAt", 0))
       .order("desc")
       .take(LIST_LIMIT);
-    return notes.flatMap(({ _id, title, isDailyNote, dailyNoteDate, folderId, deletedAt }) =>
+    return notes.flatMap(({ _id, title, isDailyNote, dailyNoteDate, folderId, projectId, deletedAt }) =>
       deletedAt === undefined
         ? []
-        : [{ _id, title, isDailyNote, dailyNoteDate, folderId, deletedAt, purgeAt: deletedAt + TRASH_RETENTION_MS }],
+        : [
+            {
+              ...{ _id, title, isDailyNote, dailyNoteDate, folderId, projectId, deletedAt },
+              purgeAt: deletedAt + TRASH_RETENTION_MS,
+            },
+          ],
     );
   },
 });

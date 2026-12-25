@@ -116,7 +116,7 @@ ProseMirror 가 다룬다. fractional index 를 쓰지 않는다.
 ### 데일리 노트, 폴더 트리
 
 - 데일리 노트를 만드는 mutation 이 노트와 빈 본문을 함께 만든다. 날짜가 정체라는 규칙은 그대로다.
-  데일리 노트 템플릿(미구현, `users.settings.dailyNoteTemplate`)은 만들 때 JSON 으로 저장한다.
+  데일리 노트 템플릿은 JSON 으로 저장한다(ADR-0046).
 - 폴더 트리와 노트 목록은 본문을 읽지 않게 되는 것 말고는 바뀌지 않는다.
 
 ### Convex 한도 (출처 1)

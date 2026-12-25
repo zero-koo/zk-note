@@ -1,4 +1,4 @@
-/** 템플릿 (zk-note#140, ADR-0045): written apart from the 노트, put in an empty one, and what a new 데일리 노트 starts from. */
+/** 템플릿 (zk-note#140, ADR-0046): written apart from the 노트, put in an empty one, and what a new 데일리 노트 starts from. */
 
 import type { Page } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache";

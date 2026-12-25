@@ -42,6 +42,7 @@ import { useKeptMutation } from "~/lib/session-client";
 import { uploadFile } from "~/lib/upload-file";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { BootLoading } from "../layout/loading";
+import { PutCapturesIn } from "./PutCapturesIn";
 import { PutLeftFilesIn } from "./PutLeftFilesIn";
 import { StayingNotice } from "./StayingNotice";
 
@@ -82,6 +83,7 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const openDay = useKeptMutation(api.dailyNotes.open);
   const createTask = useKeptMutation(api.taskEdits.applyCreate);
   const moveNote = useKeptMutation(api.notes.applyMove);
+  const putInProject = useKeptMutation(api.noteProjects.apply);
   const trashNote = useKeptMutation(api.notes.applyTrash);
   const trashTask = useKeptMutation(api.taskEdits.applyTrash);
   const generateUploadUrl = useKeptMutation(api.attachments.generateUploadUrl);
@@ -99,7 +101,7 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
       applyDetail({ key, taskId, title: seen.title, baseVersion: base.version, saveKey: base.saveKey, detail: doc }),
     newNote: ({ key, title, folderId }) => createNote({ key, title, folderId: folderId ?? undefined }),
     newDay: async ({ date, isWritten }) => {
-      // A day written in here first is not to start from the 템플릿 as well (ADR-0045). It may be, until the server hears of it.
+      // A day written in here first is not to start from the 템플릿 as well (ADR-0046). It may be, until the server hears of it.
       await untilReachable();
       return await openDay({ date, leaveInTrash: true, withTemplate: !isWritten() });
     },
@@ -116,6 +118,7 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
       createAttachment({ key, noteId, storageId, fileName, mimeType, size, imageSize }),
     onUploaded: files.keep,
     move: ({ key, noteId, from, to }) => moveNote({ key, noteId, from: from?.id ?? null, to: to?.id ?? null }),
+    noteProject: ({ key, noteId, from, to }) => putInProject({ key, noteId, from: from?.id ?? null, to: to?.id ?? null }),
     trash: (edit) =>
       edit.kind === "noteTrash"
         ? trashNote({ key: edit.key, noteId: edit.noteId, to: edit.to })
@@ -183,6 +186,7 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
       <WithUnsentEdits>
         {children}
         <PutLeftFilesIn />
+        {platform.capture && <PutCapturesIn capture={platform.capture} />}
       </WithUnsentEdits>
       <LostFilesNotice />
       {copies.length > 0 && <CopyNotice copies={copies} onDismiss={() => setCopies([])} />}

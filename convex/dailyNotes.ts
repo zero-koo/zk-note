@@ -34,7 +34,7 @@ export function assertCalendarDate(value: string): void {
  * says the app can show it as such and offer to restore it. For an app from
  * before the 휴지통 had 노트, which could only fail to open it, it is restored.
  *
- * `withTemplate` starts one made now from the 템플릿 for 데일리 노트 (ADR-0045).
+ * `withTemplate` starts one made now from the 템플릿 for 데일리 노트 (ADR-0046).
  * An app that has written in the day already does not say so, nor does one from
  * before there were 템플릿.
  */

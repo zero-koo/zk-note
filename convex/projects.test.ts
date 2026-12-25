@@ -189,6 +189,7 @@ describe("projects.remove", () => {
       tasks: 2,
       followers: 2,
       stranded: 0,
+      notes: 0,
       tooMany: false,
     });
     await expect(asMe.mutation(api.projects.remove, { projectId: zk })).rejects.toThrow(/still has tasks/);

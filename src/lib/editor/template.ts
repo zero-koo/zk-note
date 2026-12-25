@@ -1,4 +1,4 @@
-/** A 템플릿 in an editor: written in one, and put in an empty 노트 (ADR-0045). */
+/** A 템플릿 in an editor: written in one, and put in an empty 노트 (ADR-0046). */
 
 import { Extension, type Editor } from "@tiptap/core";
 import { Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";

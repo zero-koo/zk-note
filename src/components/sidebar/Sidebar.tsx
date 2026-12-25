@@ -11,9 +11,10 @@
  * 휴지통, and navigates to it.
  */
 import { useEffectEvent, useLayoutEffect, useState, type ReactElement } from "react";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { api } from "../../../convex/_generated/api";
 import { NOTE_LIST_LIMIT } from "../../../convex/limits";
+import type { Doc } from "../../../convex/_generated/dataModel";
 import type { TreeNote } from "../../../convex/tree";
 import { Icon } from "~/components/layout/icons";
 import { SaidAs } from "~/components/layout/SaidAs";
@@ -27,6 +28,7 @@ import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useConnection, useOutboxLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { Loading } from "~/components/layout/loading";
+import { useNewNote } from "~/components/notes/use-new-note";
 import { useNoteTrash } from "~/components/notes/trash";
 import { TrashNoteItem } from "~/components/notes/TrashNoteItem";
 import {
@@ -37,6 +39,9 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { useTextInPlace } from "~/components/ui/use-text-in-place";
+import { ProjectIcon } from "../projects/ProjectIcon";
+import { inOpenProject, useProjectOf } from "../projects/use-project-of";
+import { NoteFilterLine, NoteFilterMenu, useNoteFilter } from "./note-filter";
 import { SidebarRowsShape } from "./SidebarRowsShape";
 import { SectionHeader } from "./SectionHeader";
 
@@ -46,13 +51,14 @@ const byTitle = new Intl.Collator("ko", { numeric: true }).compare;
 
 export function Sidebar(): ReactElement {
   const tree = useQuery(api.tree.get);
-  const notes = tree && [...tree.notes].sort((a, b) => byTitle(a.title, b.title));
   const { outbox } = useDrafts();
   const { trash } = useNoteTrash();
   const { idOf, keyOf } = useNewIds();
+  const projectOf = useProjectOf();
   const trashed = useQuery(api.notes.trashed, {});
   const noteExport = useNoteExport();
-  const navigate = useNavigate();
+  const makeNote = useNewNote();
+  const filter = useNoteFilter();
   const lock = useOutboxLock();
   const { isOffline } = useConnection();
   const { noteId: activeNoteId } = useParams({ strict: false }) as {
@@ -61,13 +67,10 @@ export function Sidebar(): ReactElement {
   /** The `keyOf` of the 노트 being renamed, which is the same before and after the server has made it. */
   const [editing, setEditing] = useState<string | null>(null);
 
-  const onNewNote = () => {
-    const noteId = outbox.makeNote(NEW_NOTE_TITLE, null);
-    // Opened by its local id: waiting for the real one would leave what is typed next in the 노트 open now.
-    void navigate({ to: "/notes/$noteId", params: { noteId }, state: { isNewNote: true } });
-  };
+  // Made where it is seen: in the 프로젝트 whose 노트 are shown, if that takes any.
+  const onNewNote = () => makeNote(inOpenProject(filter.project));
 
-  if (notes === undefined) {
+  if (tree === undefined) {
     return (
       <nav aria-label="노트" className="h-full overflow-hidden px-[8px] pt-[8px] pointer-coarse:h-auto">
         <SectionHeader title="노트" />
@@ -78,13 +81,16 @@ export function Sidebar(): ReactElement {
     );
   }
 
+  const notes = tree.notes.filter(filter.shows).sort((a, b) => byTitle(a.title, b.title));
   return (
     <nav aria-label="노트" className="flex h-full flex-col px-[8px] pt-[8px] pointer-coarse:h-auto">
       <SectionHeader title="노트">
+        <NoteFilterMenu filter={filter} notes={tree.notes} />
         <button type="button" aria-label="새 노트" title="새 노트" onClick={onNewNote} {...lock} className={ICON_BUTTON_SM}>
           <Icon name="plus" size={14} />
         </button>
       </SectionHeader>
+      <NoteFilterLine filter={filter} />
       <NoteExportNotice state={noteExport.state} className="px-[8px] pb-[8px] text-[13px]" />
       <div className="min-h-0 flex-1 overflow-auto pb-[16px]">
         <ul aria-label="노트 목록">
@@ -94,6 +100,7 @@ export function Sidebar(): ReactElement {
               <NoteRow
                 key={key}
                 note={note}
+                project={projectOf(note.projectId)}
                 isActive={activeNoteId !== undefined && idOf(activeNoteId) === note._id}
                 isEditing={editing === key}
                 isExporting={noteExport.state.kind === "exporting"}
@@ -106,8 +113,12 @@ export function Sidebar(): ReactElement {
             );
           })}
         </ul>
-        {notes.length === 0 && <p className="px-[8px] py-[4px] text-subtle">아직 노트가 없습니다.</p>}
-        {notes.length >= NOTE_LIST_LIMIT && (
+        {notes.length === 0 && (
+          <p className="px-[8px] py-[4px] text-subtle">
+            {tree.notes.length === 0 ? "아직 노트가 없습니다." : "여기에 맞는 노트가 없습니다."}
+          </p>
+        )}
+        {tree.notes.length >= NOTE_LIST_LIMIT && (
           <p className="px-[8px] py-[4px] text-[12px] break-keep text-subtle">
             최근에 만든 노트 {NOTE_LIST_LIMIT.toLocaleString("ko")}개까지만 보입니다. 더 오래된 것은{" "}
             {isOffline && "연결되면 "}검색에서 찾습니다.
@@ -129,6 +140,7 @@ export function Sidebar(): ReactElement {
 
 function NoteRow({
   note,
+  project,
   isActive,
   isEditing,
   isExporting,
@@ -139,6 +151,7 @@ function NoteRow({
   onTrash,
 }: {
   note: TreeNote;
+  project: Doc<"projects"> | undefined;
   isActive: boolean;
   isEditing: boolean;
   isExporting: boolean;
@@ -169,6 +182,12 @@ function NoteRow({
         >
           {title}
         </Link>
+      )}
+      {project && (
+        <span title={project.name} className="relative flex shrink-0">
+          <ProjectIcon color={project.color} size={12} />
+          <span className="sr-only">프로젝트 {project.name}</span>
+        </span>
       )}
       <DropdownMenu>
         <DropdownMenuTrigger aria-label={`${title} 메뉴`} className={ROW_MENU_TRIGGER}>

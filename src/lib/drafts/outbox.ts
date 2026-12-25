@@ -28,13 +28,14 @@
  * line with them: only what shows the 첨부 waits for it.
  */
 
-import type { Id } from "../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import type {
   AttachmentMade,
   BodyResult,
   DetailResult,
   MoveResult,
   NoteMade,
+  NoteProjectResult,
   TaskMade,
   TaskResult,
   TitleResult,
@@ -62,6 +63,7 @@ import {
   type BodyEdit,
   type DetailEdit,
   type Edit,
+  type InProject,
   type MoveEdit,
   type NewAttachment,
   type NewDay,
@@ -69,6 +71,7 @@ import {
   type NewNote,
   type NewTask,
   type NewTaskValues,
+  type NoteProjectEdit,
   type Place,
   type SeenTask,
   type TitleEdit,
@@ -107,6 +110,7 @@ export interface SendEdit {
   /** Handed the file of an 첨부 just made, which is let go of here. */
   onUploaded(attachmentId: Id<"attachments">, file: Blob): void;
   move(edit: MoveEdit & { key: string }): Promise<MoveResult>;
+  noteProject(edit: NoteProjectEdit & { key: string }): Promise<NoteProjectResult>;
   trash(edit: TrashEdit & { key: string }): Promise<TrashResult>;
   /** Tell of a 충돌 사본 no open editor has told of. */
   onCopied(copyId: Id<"notes">, reason: CopyReason): void;
@@ -154,7 +158,7 @@ export interface Outbox {
   changeTask(taskId: Id<"tasks">, seen: SeenTask, change: TaskChange): void;
   changeDetail(taskId: Id<"tasks">, seen: SeenTask, doc: string, base: Base): void;
   /** These three answer with the local id of what they make. */
-  makeNote(title: string, folder: Id<"folders"> | null): Id<"notes">;
+  makeNote(title: string, folder: Id<"folders"> | null, project?: InProject): Id<"notes">;
   /** One made here for the same day and not yet answered for is given again. */
   makeDay(date: string): Id<"notes">;
   makeTask(task: NewTaskValues): Id<"tasks">;
@@ -164,6 +168,8 @@ export interface Outbox {
   file(attachmentId: string): Promise<Blob | undefined>;
   /** No screen moves a 노트 any more (ADR-0038). It stays with the moves devices still hold, which it lets the tests make. */
   moveNote(noteId: Id<"notes">, title: string, from: Place, to: Place): void;
+  /** `from` is the 프로젝트 the 노트 was shown in. */
+  putInProject(note: Pick<Doc<"notes">, "_id" | "title" | "updatedAt">, from: InProject, to: InProject): void;
   /** To the 휴지통, or (`to` is false) back from it. */
   trashNote(note: TrashedNote, to: boolean): void;
   trashTask(task: TrashedTask, to: boolean): void;
@@ -218,6 +224,8 @@ export interface Outbox {
   hasFailedToKeep(): boolean;
   /** Resolves once every edit made so far is on this device, or could not be. */
   untilKept(): Promise<void>;
+  /** Resolves once every edit made so far is on this device, however long it had no room. Never if they are given up by `stop`. */
+  untilSafe(): Promise<void>;
   /** As `untilKept`, and lets go of what the server has answered. */
   idle(): Promise<void>;
   /** Edits are neither written nor sent from here on. `resume` takes it back. */
@@ -268,7 +276,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   const landedTasks: NewTask[] = [];
   let unsent: Unsent = {
     ...{ titles: new Map(), taskChanges: [], names, arriving: [] },
-    ...{ made: new Map(), moves: new Map(), trashes: new Map() },
+    ...{ made: new Map(), moves: new Map(), noteProjects: new Map(), trashes: new Map() },
   };
   const givenUp = new Set<string>();
   let isStopped = false;
@@ -282,6 +290,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     const nextIssues: Issue[] = [];
     const made = new Map<string, NewEdit>();
     const moves = new Map<string, MoveEdit>();
+    const noteProjects = new Map<string, NoteProjectEdit>();
     const trashes = new Map<string, TrashEdit>();
     const written = new Set<string>();
     const bodies: BodyEdit[] = [];
@@ -296,6 +305,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         bodies.push(edit);
       }
       if (edit.kind === "move") moves.set(edit.noteId, edit);
+      if (edit.kind === "noteProject") noteProjects.set(edit.noteId, edit);
       if (isMaking(edit)) made.set(subjectOf(edit), edit);
       if (edit.kind === "noteTrash" || edit.kind === "taskTrash") trashes.set(subjectOf(edit), edit);
     }
@@ -308,6 +318,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       taskChanges: isSameList(taskChanges, unsent.taskChanges) ? unsent.taskChanges : taskChanges,
       made: isSameMap(made, unsent.made) ? unsent.made : made,
       moves: isSameMap(moves, unsent.moves) ? unsent.moves : moves,
+      noteProjects: isSameMap(noteProjects, unsent.noteProjects) ? unsent.noteProjects : noteProjects,
       trashes: isSameMap(trashes, unsent.trashes) ? unsent.trashes : trashes,
       arriving: isSameList(arriving, unsent.arriving) ? unsent.arriving : arriving,
     };
@@ -556,6 +567,10 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         const result = await send.move({ key, ...edit });
         return () => moveAnswered(entry, result);
       }
+      case "noteProject": {
+        const result = await send.noteProject({ key, ...edit });
+        return () => projectAnswered(entry, result);
+      }
       case "noteTrash":
       case "taskTrash": {
         const { status } = await send.trash({ key, ...edit });
@@ -602,6 +617,17 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     if (result.status === "moved" || follower(entry)) return remove(entry);
     if (result.status === "kept") return settled(entry, { kind: "moveKept", folder: placeOf(result.folder) });
     settled(entry, { kind: result.status === "gone" ? "noteGone" : "folderGone" });
+  }
+
+  function projectAnswered(entry: Entry, result: NoteProjectResult): void {
+    if (result.status === "put") return remove(entry);
+    // The one after it was made from where this would have put the 노트, which is not there.
+    if (yieldToFollower(entry)) return;
+    if (result.status === "kept") {
+      const { project } = result;
+      return settled(entry, { kind: "projectKept", project: project && { id: project._id, name: project.name } });
+    }
+    settled(entry, { kind: result.status === "gone" ? "noteGone" : "projectGone" });
   }
 
   function bodyAnswered(entry: Entry, { noteId, base }: BodyEdit, result: BodyResult, send: SendEdit): void {
@@ -789,7 +815,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
    * Put `edit` behind the last one of the same value, or in its place where
    * that one has not been sent. One the server has answered gives way to it.
    */
-  function changeOnto(edit: MoveEdit | TrashEdit): void {
+  function changeOnto(edit: MoveEdit | NoteProjectEdit | TrashEdit): void {
     const waiting = last(slotOf(edit));
     if (!waiting || (waiting.isSent && !waiting.trouble)) return changed(add(edit));
     const both = isAnswered(waiting.trouble) ? edit : mergedInto(edit, waiting.edit);
@@ -819,9 +845,18 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     renameAll((localId) => (localId === id ? null : localId));
   }
 
+  const putInProject: Outbox["putInProject"] = ({ _id, title, updatedAt }, from, to) => {
+    if (from?.id !== to?.id) changeOnto({ kind: "noteProject", noteId: idOf(_id), title, from, to, updatedAt });
+  };
+
   return {
-    makeNote: (title, folderId) =>
-      make({ kind: "newNote", noteId: newLocalId(), title, folderId, at: Date.now() }) as Id<"notes">,
+    makeNote(title, folderId, project = null) {
+      const at = Date.now();
+      const noteId = make({ kind: "newNote", noteId: newLocalId(), title, folderId, at }) as Id<"notes">;
+      // An edit of its own: one more value in the edit above would be dropped by an app from before there was one.
+      putInProject({ _id: noteId, title, updatedAt: at }, null, project);
+      return noteId;
+    },
     makeDay(date) {
       const known = entries.find(({ edit }) => edit.kind === "newDay" && edit.date === date);
       if (!known) return make({ kind: "newDay", noteId: newLocalId(), date, at: Date.now() }) as Id<"notes">;
@@ -860,6 +895,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     moveNote(noteId, title, from, to) {
       if (from?.id !== to?.id) changeOnto({ kind: "move", noteId: idOf(noteId), title, from, to });
     },
+    putInProject,
     trashNote(note, to) {
       const noteId = idOf(note._id);
       // What was just typed goes ahead of it.
@@ -979,6 +1015,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         addFor(entry, { ...edit, change: madeOver(trouble.value, edit.change) });
       } else if (edit.kind === "move" && trouble?.kind === "moveKept") {
         addFor(entry, { ...edit, from: trouble.folder });
+      } else if (edit.kind === "noteProject" && trouble?.kind === "projectKept") {
+        addFor(entry, { ...edit, from: trouble.project });
       }
     },
     drop(key) {
@@ -1024,6 +1062,21 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     keepNow: writer.keepNow,
     hasFailedToKeep: writer.hasFailed,
     untilKept: () => writer.idle(),
+    async untilSafe() {
+      const isSafe = () => !isStopped && !writer.hasFailed();
+      await writer.idle();
+      while (!isSafe()) {
+        await new Promise<void>((resolve) => {
+          const listener = () => {
+            if (!isSafe()) return;
+            listeners.delete(listener);
+            resolve();
+          };
+          listeners.add(listener);
+        });
+        await writer.idle();
+      }
+    },
     async idle() {
       for (const [key, timer] of [...forgetting]) {
         clearTimeout(timer);

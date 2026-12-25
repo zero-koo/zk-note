@@ -1,6 +1,6 @@
 // convex/templateDoc.ts
 //
-// What a 템플릿 may hold, and what it becomes in a 노트 (ADR-0045). Pure
+// What a 템플릿 may hold, and what it becomes in a 노트 (ADR-0046). Pure
 // functions only: the backend starts a 데일리 노트 with them, and the editor
 // puts a 템플릿 in an empty 노트.
 
