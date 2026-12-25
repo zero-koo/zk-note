@@ -63,20 +63,24 @@ export const Count = ({ n }: { n: number }) => <span className="font-normal tabu
 
 export function Group({
   title,
+  actions,
   muted = false,
   children,
 }: {
   title: ReactNode;
+  /** What can be done to all of it, at the end of its title. */
+  actions?: ReactNode;
   muted?: boolean;
   children: ReactNode;
 }): ReactElement {
   return (
     <section className="mb-[28px]">
-      <h2
-        className={`mb-[8px] flex items-center gap-[8px] text-[12px] font-semibold ${muted ? "text-subtle" : "text-muted"}`}
-      >
-        {title}
-      </h2>
+      <div className="mb-[8px] flex items-center justify-between">
+        <h2 className={`flex items-center gap-[8px] text-[12px] font-semibold ${muted ? "text-subtle" : "text-muted"}`}>
+          {title}
+        </h2>
+        {actions}
+      </div>
       {children}
     </section>
   );

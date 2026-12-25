@@ -103,6 +103,10 @@ export function dueGroup(dueDate: string | undefined, today: string): DueGroup {
   return dueDate <= weekEnd(today) ? "week" : "later";
 }
 
+/** The days a 기한 field takes. One being typed is of the year 2 for a while. */
+export const FIRST_DUE_DATE = "1900-01-01";
+export const LAST_DUE_DATE = "9999-12-31";
+
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** "오늘", or the day as the list shows it: "12.16 수". */

@@ -8,6 +8,10 @@ export const COMPOSED_MS = 50;
 /** Whether a press comes while a syllable is being composed. */
 export const isComposing = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
 
+/** Whether a press at `target` types there, where ⌘Z and letters are the field's own. */
+export const isTextField = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && (target.isContentEditable || target.matches("input, textarea, select"));
+
 /**
  * Tells a press from the same one sent again: by a key held down, or by Chrome
  * on macOS, which sends the press that ends a syllable a second time, as a
