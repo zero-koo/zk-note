@@ -21,15 +21,17 @@
  * the session that is all it reads: nothing is subscribed (ADR-0002).
  */
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 // biome-ignore lint/plugin/no-uncached-query: This file is the cache.
-import { useConvex, useQuery as useConvexQuery, type ConvexReactClient, type OptionalRestArgsOrSkip } from "convex/react";
-import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
-import { cacheKey, cacheKeyStart } from "./cache-key";
-import { useConnection } from "./connection";
-import type { DeviceCache } from "./device-cache";
-import { isLocalId, nameOf, withIds, type Names } from "./drafts/names";
-import { newestAnswers } from "./newest-tasks";
+import { type ConvexReactClient, type OptionalRestArgsOrSkip, useConvex, useQuery as useConvexQuery } from "convex/react";
+import { type FunctionReference, type FunctionReturnType, getFunctionName } from "convex/server";
+import { createContext, type ReactElement, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { cacheKey, cacheKeyStart } from "./cache-key.ts";
+import { useConnection } from "./connection.tsx";
+import type { DeviceCache } from "./device-cache.ts";
+import { isLocalId, type Names, nameOf, withIds } from "./drafts/names.ts";
+import { known } from "./known.ts";
+import { newestAnswers } from "./newest-tasks.ts";
+import { noop } from "./noop.ts";
 
 export const QUERY_CACHE_IDLE_MS = 5 * 60 * 1000;
 // A 노트 holds about 7 queries and a 태스크 2, so this keeps ~28 노트 or ~100 태스크 (ADR-0025).
@@ -46,8 +48,8 @@ interface Entry {
 
 export interface QueryCache {
   /** Keeps `query(args)` subscribed until the returned release is called. */
-  hold(query: Query, args: Query["_args"]): () => void;
-  clear(): void;
+  hold: (query: Query, args: Query["_args"]) => () => void;
+  clear: () => void;
 }
 
 /**
@@ -66,7 +68,9 @@ function keepOn(device: DeviceCache, client: Client, key: string, watch: Watch):
     stopWaiting = null;
     try {
       const value = watch.localQueryResult();
-      if (value !== undefined) device.put(key, value);
+      if (value !== undefined) {
+        device.put(key, value);
+      }
     } catch {
       // The server refuses this query now: what it once said must not open again.
       device.remove(key);
@@ -98,14 +102,23 @@ export function createQueryCache(
 
   function release(key: string) {
     const entry = entries.get(key);
-    if (!entry) return;
+    if (!entry) {
+      return;
+    }
     entry.holders -= 1;
-    if (entry.holders > 0) return;
+    if (entry.holders > 0) {
+      return;
+    }
     idle.set(
       key,
       setTimeout(() => drop(key), idleMs),
     );
-    while (idle.size > maxIdle) drop(idle.keys().next().value!);
+    for (const oldest of idle.keys()) {
+      if (idle.size <= maxIdle) {
+        break;
+      }
+      drop(oldest);
+    }
   }
 
   return {
@@ -118,7 +131,7 @@ export function createQueryCache(
       } else {
         // biome-ignore lint/plugin/no-uncached-query: This is how the cache holds a query.
         const watch = client.watchQuery(query, args);
-        const keep = device === null ? () => {} : keepOn(device, client, key, watch);
+        const keep = device === null ? noop : keepOn(device, client, key, watch);
         entry = { holders: 1, unsubscribe: watch.onUpdate(keep) };
         entries.set(key, entry);
         // Another subscriber's answer may be here already, and is not told again.
@@ -126,13 +139,17 @@ export function createQueryCache(
       }
       let released = false;
       return () => {
-        if (released) return;
+        if (released) {
+          return;
+        }
         released = true;
         release(key);
       };
     },
     clear() {
-      for (const key of [...entries.keys()]) drop(key);
+      for (const key of [...entries.keys()]) {
+        drop(key);
+      }
     },
   };
 }
@@ -167,7 +184,7 @@ export interface Overlay {
    *
    * @param isLocal  `args` name what the server has not made yet, so there is no `value` and never was.
    */
-  shown<T>(queryName: string, value: T, args: Record<string, unknown>, isLocal: boolean): T;
+  shown: <T>(queryName: string, value: T, args: Record<string, unknown>, isLocal: boolean) => T;
 }
 
 /** Laid over every result read, so a screen shows an edit before the server has it (ADR-0026). */
@@ -182,9 +199,11 @@ function askable(args: Query["_args"], names: Names): Query["_args"] | null {
   for (const [name, value] of Object.entries(args)) {
     const isList = Array.isArray(value);
     const named = (isList ? value : [value]).map((item) => (typeof item === "string" ? nameOf(names, item) : item));
-    const known = named.filter((item) => typeof item !== "string" || !isLocalId(item));
-    if (known.length === 0 && named.length > 0) return null;
-    asked[name] = isList ? known : known[0];
+    const made = named.filter((item) => typeof item !== "string" || !isLocalId(item));
+    if (made.length === 0 && named.length > 0) {
+      return null;
+    }
+    asked[name] = isList ? made : made[0];
   }
   return asked;
 }
@@ -226,7 +245,9 @@ export function useQueryResult<Q extends Query>(
   // biome-ignore lint/correctness/useExhaustiveDependencies(query): `key` stands for it.
   // biome-ignore lint/correctness/useExhaustiveDependencies(held): `key` stands for it, a fresh object each render.
   useEffect(() => {
-    if (caches === null || held === null || !isConfirmed) return;
+    if (caches === null || held === null || !isConfirmed) {
+      return;
+    }
     return caches.cache.hold(query, held);
   }, [caches, key, isConfirmed]);
 
@@ -237,10 +258,15 @@ export function useQueryResult<Q extends Query>(
   const kept = live === undefined && key !== null ? caches?.device?.get(key) : undefined;
   const isFromDevice = kept !== undefined;
   useEffect(() => {
-    if (isFromDevice) caches!.device!.touch(key!);
+    if (isFromDevice) {
+      known(caches?.device, "the cache of a kept value").touch(known(key, "the key of a kept value"));
+    }
   }, [caches, key, isFromDevice]);
   const newest = useMemo(
-    () => (kept === undefined ? undefined : (newestAnswers(caches!.device!)(key!) as FunctionReturnType<Q>)),
+    (): FunctionReturnType<Q> | undefined =>
+      kept === undefined
+        ? undefined
+        : newestAnswers(known(caches?.device, "the cache of a kept value"))(known(key, "the key of a kept value")),
     [caches, key, kept],
   );
   const value = live === undefined ? newest : live;
@@ -255,7 +281,9 @@ export function useQueryResult<Q extends Query>(
   const last = useRef<{ given: Query["_args"]; value: NonNullable<unknown> | null } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies(given): `givenKey` stands for it, a fresh object each render.
   useEffect(() => {
-    if (given !== null && shown !== undefined) last.current = { given, value: shown };
+    if (given !== null && shown !== undefined) {
+      last.current = { given, value: shown };
+    }
   }, [givenKey, shown]);
   // What was made here has just got its real id, and the server has yet to
   // answer for that one: until then it is what it was.
@@ -263,11 +291,15 @@ export function useQueryResult<Q extends Query>(
   // biome-ignore lint/correctness/useExhaustiveDependencies(given): `givenKey` stands for it, a fresh object each render.
   // biome-ignore lint/correctness/useExhaustiveDependencies(held): `key` stands for it, a fresh object each render.
   const before = useMemo(() => {
-    if (shown !== undefined || held === null || last.current === null) return undefined;
+    if (shown !== undefined || given === null || held === null || last.current === null) {
+      return;
+    }
     const asked = askable(last.current.given, overlay.names);
-    if (asked === null || cacheKey(query, asked) !== key || cacheKey(query, last.current.given) === key) return undefined;
-    const value = JSON.parse(withIds(JSON.stringify(last.current.value), (id) => nameOf(overlay.names, id)));
-    return overlay.shown(getFunctionName(query), value as FunctionReturnType<Q>, given!, false);
+    if (asked === null || cacheKey(query, asked) !== key || cacheKey(query, last.current.given) === key) {
+      return;
+    }
+    const renamed = JSON.parse(withIds(JSON.stringify(last.current.value), (id) => nameOf(overlay.names, id)));
+    return overlay.shown(getFunctionName(query), renamed as FunctionReturnType<Q>, given, false);
   }, [overlay, givenKey, key, shown]);
   return { value: shown === undefined ? before : shown, served: value, isFromDevice, isAwaited: before !== undefined };
 }
@@ -279,8 +311,12 @@ export function useWarmed(queries: readonly [query: Query, args: Query["_args"]]
   const keys = queries.map(([query, args]) => cacheKey(query, args)).join();
   // biome-ignore lint/correctness/useExhaustiveDependencies(queries): `keys` stands for it, a fresh list each render.
   useEffect(() => {
-    if (caches === null || !isConfirmed) return;
-    for (const [query, args] of queries) caches.cache.hold(query, args)();
+    if (caches === null || !isConfirmed) {
+      return;
+    }
+    for (const [query, args] of queries) {
+      caches.cache.hold(query, args)();
+    }
   }, [caches, keys, isConfirmed]);
 }
 
@@ -295,9 +331,13 @@ export function useForget(query: Query, isOver: boolean): void {
   const device = useContext(QueryCacheContext)?.device;
   // biome-ignore lint/correctness/useExhaustiveDependencies(query): the same one each render.
   useEffect(() => {
-    if (!isOver || !device) return;
+    if (!(isOver && device)) {
+      return;
+    }
     void device.ready.then(() => {
-      for (const { key } of device.all(cacheKeyStart(query))) device.remove(key);
+      for (const { key } of device.all(cacheKeyStart(query))) {
+        device.remove(key);
+      }
     });
   }, [device, isOver]);
 }
@@ -310,9 +350,9 @@ export function useLeaveRoom(bytes: number): void {
 
 /** What this device kept, or made, read when asked rather than on render. With the unsent edits `overlay.ts` lays over results: not a 노트's own title or body, nor a 태스크's detail. */
 export interface KeptResults {
-  get<Q extends Query>(query: Q, args: Q["_args"]): FunctionReturnType<Q> | undefined;
+  get: <Q extends Query>(query: Q, args: Q["_args"]) => FunctionReturnType<Q> | undefined;
   /** Whatever `query` was asked with, newest first. */
-  all<Q extends Query>(query: Q): FunctionReturnType<Q>[];
+  all: <Q extends Query>(query: Q) => FunctionReturnType<Q>[];
 }
 
 export function useKept(): KeptResults {
@@ -331,8 +371,8 @@ export function useKept(): KeptResults {
         const made = overlay.shown<FunctionReturnType<Q> | undefined>(name, undefined, {}, true);
         const keys = device?.all(cacheKeyStart(query)).map(({ key }) => key) ?? [];
         const answers = device ? keys.map(newestAnswers(device)) : [];
-        const known = (answers as FunctionReturnType<Q>[]).map((value) => overlay.shown(name, value, {}, false));
-        return made === undefined ? known : [made, ...known];
+        const kept = (answers as FunctionReturnType<Q>[]).map((value) => overlay.shown(name, value, {}, false));
+        return made === undefined ? kept : [made, ...kept];
       },
     }),
     [device, overlay],

@@ -4,15 +4,15 @@
  */
 
 import { expect, type Page } from "@playwright/test";
-import { setVariables } from "./backend";
-import { localStack } from "./local-stack";
+import { setVariables } from "./backend.ts";
+import { localStack } from "./local-stack.ts";
 
 export async function allowChat(page: Page): Promise<void> {
   await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: await userIdOf(page) });
   await expect(chatButton(page)).toBeVisible();
 }
 
-export const chatButton = (page: Page) => page.getByRole("banner").getByRole("button", { name: /^대화/ });
+export const chatButton = (page: Page) => page.getByRole("banner").getByRole("button", { name: /^대화/u });
 /** The panel beside the screen, or on a phone the sheet over it. */
 export const chat = (page: Page) => page.locator("[data-chat-panel]");
 /** Goes to the list of 대화 from one of them. */

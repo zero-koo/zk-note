@@ -8,8 +8,11 @@ const WHY = {
 };
 /** The file cannot go in, for a reason of this app's own. */
 export class NotAttachedError extends Error {
-  constructor(readonly why: keyof typeof WHY) {
-    super(why);
+  readonly why: keyof typeof WHY;
+
+  constructor(why: keyof typeof WHY, options?: ErrorOptions) {
+    super(why, options);
+    this.why = why;
   }
 }
 

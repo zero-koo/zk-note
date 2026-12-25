@@ -1,6 +1,6 @@
 /** Where `device-cache.ts` keeps its rows: IndexedDB, on the web and in the desktop app alike. */
 
-import { deviceDatabase, dropOthers, keysOf } from "./device-db";
+import { deviceDatabase, dropOthers, keysOf } from "./device-db.ts";
 
 export interface CacheRow {
   owner: string;
@@ -15,10 +15,10 @@ export interface CacheRow {
 
 export interface CacheStorage {
   /** The rows of `owner`. Deletes all others. */
-  open(owner: string): Promise<CacheRow[]>;
+  open: (owner: string) => Promise<CacheRow[]>;
   /** In call order: a later write or `clear` wins. */
-  write(rows: CacheRow[], removed: Pick<CacheRow, "owner" | "key">[]): Promise<void>;
-  clear(): Promise<void>;
+  write: (rows: CacheRow[], removed: Pick<CacheRow, "owner" | "key">[]) => Promise<void>;
+  clear: () => Promise<void>;
 }
 
 const STORE = "results";
@@ -38,8 +38,12 @@ export function indexedDbStorage(): CacheStorage {
     async write(rows, removed) {
       await change((tx) => {
         const store = tx.objectStore(STORE);
-        for (const row of rows) store.put(row);
-        for (const { owner, key } of removed) store.delete([owner, key]);
+        for (const row of rows) {
+          store.put(row);
+        }
+        for (const { owner, key } of removed) {
+          store.delete([owner, key]);
+        }
       });
     },
     async clear() {

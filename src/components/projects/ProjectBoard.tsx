@@ -3,43 +3,46 @@
  * 「프로젝트 보드」). A card changes its status by a drag or by its menu, both
  * through `useTaskEdits`, so it moves at once and out of the server's reach too.
  */
+
+import { Link, useNavigate } from "@tanstack/react-router";
+import type { FunctionReturnType } from "convex/server";
 import {
   memo,
+  type ReactElement,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
   useCallback,
   useLayoutEffect,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
-  type ReactElement,
-  type RefObject,
 } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { isClosed, type Status } from "../../../convex/taskStatus";
-import { useOutboxLock } from "~/lib/connection";
-import { useQuery } from "~/lib/query-cache";
-import { useNewIds } from "../drafts/new-ids";
-import { useTaskEdits } from "../drafts/use-task-edits";
-import { Icon } from "../layout/icons";
-import { Bar, barWidth } from "../layout/loading";
-import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
-import { useIsMobile } from "../layout/use-mobile";
-import { STATUS_LABEL, taskNumber } from "../tasks/labels";
-import { Count } from "../tasks/list-controls";
-import { StatusBox, StatusRadioItems } from "../tasks/StatusMenu";
-import type { BoardColumn, Progress } from "../tasks/task-groups";
-import { DueDate, RowMarkers } from "../tasks/TaskRow";
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { byCodeUnit } from "../../../convex/codeUnitOrder.ts";
+import { isClosed, type Status } from "../../../convex/taskStatus.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { useTaskEdits } from "../drafts/use-task-edits.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Bar, barWidth } from "../layout/loading.tsx";
+import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
+import { useIsMobile } from "../layout/use-mobile.ts";
+import { STATUS_LABEL, taskNumber } from "../tasks/labels.ts";
+import { Count } from "../tasks/list-controls.tsx";
+import { StatusBox, StatusRadioItems } from "../tasks/status-menu.tsx";
+import { DueDate, RowMarkers } from "../tasks/TaskRow.tsx";
+import type { BoardColumn, Progress } from "../tasks/task-groups.ts";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import { useCardDrag } from "./use-card-drag";
+} from "../ui/dropdown-menu.tsx";
+import { eachPlace } from "../ui/each-place.tsx";
+import { useCardDrag } from "./use-card-drag.ts";
 
 type Task = Doc<"tasks">;
 type Row = NonNullable<FunctionReturnType<typeof api.projects.get>>["rows"][number];
@@ -85,9 +88,11 @@ export function ProjectBoard({
 
   const move = useCallback(
     (task: Task, to: Status, byMenu: boolean) => {
-      if (task.status === to) return;
+      if (task.status === to) {
+        return;
+      }
       // A filter may leave no column for it to arrive in.
-      const isShown = board.current?.querySelector(`[data-column=${to}]`) != null;
+      const isShown = Boolean(board.current?.querySelector(`[data-column=${to}]`));
       arrival.current = isShown ? { key: keyOf(task._id), byMenu } : null;
       isFocusLeaving.current = byMenu && !isShown;
       taskEdits.setStatus(task, to);
@@ -100,7 +105,9 @@ export function ProjectBoard({
   const { dragged, onPointerDown } = useCardDrag(onDrop);
 
   useLayoutEffect(() => {
-    if (!isFocusLeaving.current || document.activeElement !== document.body) return;
+    if (!isFocusLeaving.current || document.activeElement !== document.body) {
+      return;
+    }
     isFocusLeaving.current = false;
     board.current?.focus({ preventScroll: true });
   });
@@ -109,17 +116,20 @@ export function ProjectBoard({
   const first = columns.findIndex(({ rows }) => rows.length > 0);
   // biome-ignore lint/correctness/useExhaustiveDependencies(first): it stays at the column it shows when cards move.
   useLayoutEffect(() => {
-    if (isMobile && first > 0) board.current?.children[first].scrollIntoView({ block: "nearest", inline: "start" });
+    if (isMobile && first > 0) {
+      board.current?.children[first].scrollIntoView({ block: "nearest", inline: "start" });
+    }
   }, [isMobile, columns.length]);
 
   return (
     <>
+      {/* biome-ignore lint/a11y/useSemanticElements: A fieldset scrolls by a box of its own inside, and the drag scrolls this one. */}
       <div
         ref={board}
         role="group"
         aria-label="보드"
         tabIndex={-1}
-        data-board
+        data-board={true}
         // The router carries the place of one over to another of the same name.
         data-scroll-restoration-id={`board-${projectId}`}
         className={`outline-hidden ${BOARD} ${dragged ? "**:cursor-grabbing" : ""}`}
@@ -162,8 +172,12 @@ function useParentTitles(rows: readonly Row[]): (task: Task) => string | undefin
   const elsewhere = [
     ...new Set(rows.flatMap(({ task: { parentId } }) => (parentId && !titles.has(parentId) ? parentId : []))),
   ];
-  const found = useQuery(api.tasks.lookup, elsewhere.length > 0 ? { taskIds: elsewhere.sort() } : "skip");
-  for (const { taskId, task } of found ?? []) if (task) titles.set(taskId, task.title);
+  const found = useQuery(api.tasks.lookup, elsewhere.length > 0 ? { taskIds: elsewhere.sort(byCodeUnit) } : "skip");
+  for (const { taskId, task } of found ?? []) {
+    if (task) {
+      titles.set(taskId, task.title);
+    }
+  }
   return ({ parentId }) => parentId && titles.get(parentId);
 }
 
@@ -215,7 +229,7 @@ function Column({
   );
 }
 
-const Card = memo(function Card({
+const Card = memo(function BoardCard({
   cardKey,
   task,
   parent,
@@ -244,12 +258,18 @@ const Card = memo(function Card({
   const card = useRef<HTMLLIElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    if (arrival.current?.key !== cardKey) return;
+    if (arrival.current?.key !== cardKey) {
+      return;
+    }
     const { byMenu } = arrival.current;
     arrival.current = null;
     // A phone stays at the column it shows.
-    if (!isMobile) card.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    if (byMenu) trigger.current?.focus({ preventScroll: true });
+    if (!isMobile) {
+      card.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    if (byMenu) {
+      trigger.current?.focus({ preventScroll: true });
+    }
   }, [arrival, cardKey, isMobile]);
 
   const menu = (
@@ -325,14 +345,14 @@ const Card = memo(function Card({
 export function ProjectBoardShape(): ReactElement {
   return (
     <div className={BOARD}>
-      {[3, 4, 2, 2, 3].map((cards, i) => (
-        <div key={i} className={COLUMN}>
+      {eachPlace([3, 4, 2, 2, 3], (cards, i) => (
+        <div className={COLUMN}>
           <div className="flex h-[34px] items-center px-[12px]">
             <Bar className="w-[64px]" />
           </div>
           <div className="flex flex-col gap-[8px] px-[8px] pt-[4px]">
-            {Array.from({ length: cards }, (_, j) => (
-              <div key={j} className="flex h-[84px] flex-col justify-center gap-[12px] rounded-lg border bg-canvas px-[10px]">
+            {eachPlace({ length: cards }, (_, j) => (
+              <div className="flex h-[84px] flex-col justify-center gap-[12px] rounded-lg border bg-canvas px-[10px]">
                 <Bar className="w-[32px]" />
                 <Bar className={barWidth(i + j)} />
               </div>

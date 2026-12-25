@@ -1,6 +1,6 @@
 /** What this device keeps the answer to a query under. */
 
-import { getFunctionName, type FunctionReference } from "convex/server";
+import { type FunctionReference, getFunctionName } from "convex/server";
 import { convexToJson, type Value } from "convex/values";
 
 type Query = FunctionReference<"query">;

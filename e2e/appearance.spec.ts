@@ -1,13 +1,14 @@
 /** The theme (ADR-0037), fonts, text size and line height (ADR-0033) chosen in 설정, on the app as deployed: which files are asked for matters here. */
 
 import type { BrowserContext, Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test as base } from "./fixtures";
-import { Host, untilInstalled } from "./host";
-import { expectNoFaults } from "./layout";
-import { untilSeen } from "./layout-shift";
-import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
-import { loginButton, logOut, signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { test as base } from "./fixtures.ts";
+import { Host, untilInstalled } from "./host.ts";
+import { expectNoFaults } from "./layout.ts";
+import { untilSeen } from "./layout-shift.ts";
+import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes.ts";
+import { loginButton, logOut, signIn } from "./sign-in.ts";
 
 const test = base.extend<{ host: Host }>({
   host: async ({}, use) => {
@@ -21,18 +22,20 @@ const test = base.extend<{ host: Host }>({
 /** 설정, with the fonts for text or for code laid out to choose from. */
 async function openFonts(page: Page, list: "글꼴" | "코드 글꼴" = "글꼴"): Promise<void> {
   await page.goto("/settings");
-  await page.getByRole("button", { name: new RegExp(`^${list}`) }).click();
+  await page.getByRole("button", { name: new RegExp(`^${list}`, "u") }).click();
 }
 const fontRadio = (page: Page, name: string) => page.getByRole("radio", { name });
 const fontFilesAsked = (host: Host) =>
-  host.requests.filter((path) => /(gowun-dodum|noto-serif-kr|pen|d2coding)-(common|rest|whole)/.test(path));
+  host.requests.filter((path) => /(?:gowun-dodum|noto-serif-kr|pen|d2coding)-(?:common|rest|whole)/u.test(path));
 const keptFonts = (page: Page) =>
   page.evaluate(async () => {
     const files: string[] = [];
     for (const name of await caches.keys()) {
       for (const { url } of await (await caches.open(name)).keys()) {
-        const font = /\/((?:gowun-dodum|noto-serif-kr|pen|d2coding)-(?:common|rest|whole))/.exec(url);
-        if (font) files.push(font[1]);
+        const font = /\/(?<name>(?:gowun-dodum|noto-serif-kr|pen|d2coding)-(?:common|rest|whole))/u.exec(url)?.groups;
+        if (font) {
+          files.push(font.name);
+        }
       }
     }
     return files.sort();
@@ -45,7 +48,9 @@ const drawnWith = async (page: Page, selector: string) => {
   const { root } = await cdp.send("DOM.getDocument");
   const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector });
   const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId }).catch((error: Error) => {
-    if (error.message.includes("Could not find node")) return { fonts: [] };
+    if (error.message.includes("Could not find node")) {
+      return { fonts: [] };
+    }
     throw error;
   });
   await cdp.detach();
@@ -89,14 +94,14 @@ test("고른 글꼴만 받아 두고, 네트워크가 없어도 그 글꼴로 �
   await openFonts(page);
   await expect(fontRadio(page, "Pretendard")).toBeChecked();
   for (const [name, font] of [
-    ["고운 돋움", /^Gowun Dodum/],
-    ["Noto Serif KR (명조)", /^Noto Serif KR/],
-    ["손글씨 펜", /^ZK Pen/],
+    ["고운 돋움", /^Gowun Dodum/u],
+    ["Noto Serif KR (명조)", /^Noto Serif KR/u],
+    ["손글씨 펜", /^ZK Pen/u],
   ] as const) {
     const sample = `label:has([aria-label="${name}"]) [style*=font-family]`;
     await expect.poll(() => drawnWith(page, sample)).toEqual([expect.stringMatching(font)]);
   }
-  await page.getByRole("button", { name: /^코드 글꼴/ }).click();
+  await page.getByRole("button", { name: /^코드 글꼴/u }).click();
   const codeSample = 'label:has([aria-label="D2Coding"]) [style*=font-family]';
   await expect.poll(() => drawnWith(page, codeSample)).toEqual(["ZK Code Preview"]);
   expect(fontFilesAsked(host)).toEqual([]);
@@ -117,7 +122,9 @@ test("고른 글꼴만 받아 두고, 네트워크가 없어도 그 글꼴로 �
   const reopened = await context.newPage();
   await reopened.goto("/settings");
   await expect(reopened.getByRole("heading", { name: "설정" })).toBeVisible();
-  await reopened.locator("main h1").evaluate((title) => void (title.textContent = "설정 뷁"));
+  await reopened.locator("main h1").evaluate((title) => {
+    title.textContent = "설정 뷁";
+  });
   await expect.poll(() => drawnWith(reopened, "main h1")).toEqual(["ZK Pen"]);
   await expect.poll(() => drawnWith(reopened, "main p code")).toEqual(["D2Coding"]);
 });
@@ -130,23 +137,25 @@ test.describe("글꼴을 읽는 데 시간이 걸려도", () => {
     await signIn(page, user);
     await openFonts(page);
     await fontRadio(page, "Noto Serif KR").check();
-    await expect.poll(() => drawnWith(page, "main h1")).toEqual([expect.stringMatching(/^Noto Serif KR/)]);
-    await page.route(/noto-serif-kr-common/, async (route) => {
+    await expect.poll(() => drawnWith(page, "main h1")).toEqual([expect.stringMatching(/^Noto Serif KR/u)]);
+    await page.route(/noto-serif-kr-common/u, async (route) => {
       await new Promise((passed) => setTimeout(passed, 400));
       await route.continue();
     });
 
     await page.addInitScript(() => {
       const seen = { frames: 0, wrong: 0 };
-      Object.assign(window, { seen });
+      Object.assign(globalThis.window, { seen });
       const look = () => {
         const app = document.querySelector("#app-root");
         if (app?.textContent && app.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
-          seen.frames++;
+          seen.frames += 1;
           const isThere = [...document.fonts].some(
             ({ family, status }) => family.replaceAll('"', "") === "Noto Serif KR" && status === "loaded",
           );
-          if (!isThere || !getComputedStyle(document.body).fontFamily.startsWith('"Noto Serif KR"')) seen.wrong++;
+          if (!(isThere && getComputedStyle(document.body).fontFamily.startsWith('"Noto Serif KR"'))) {
+            seen.wrong += 1;
+          }
         }
         requestAnimationFrame(look);
       };
@@ -155,7 +164,9 @@ test.describe("글꼴을 읽는 데 시간이 걸려도", () => {
     for (let i = 0; i < 3; i++) {
       await page.reload();
       await expect(page.getByRole("heading", { name: "설정" })).toBeVisible();
-      const seen = await page.evaluate(() => (window as unknown as { seen: { frames: number; wrong: number } }).seen);
+      const seen = await page.evaluate(
+        () => (globalThis.window as unknown as { seen: { frames: number; wrong: number } }).seen,
+      );
       expect(seen.frames).toBeGreaterThan(0);
       expect(seen.wrong).toBe(0);
     }
@@ -171,7 +182,7 @@ test("글꼴을 받지 못하면 알리고 쓰던 글꼴로 남는다", async ({
   await fontRadio(page, "고운 돋움").click();
   await expect(page.getByRole("alert")).toContainText("「고운 돋움」 글꼴을 받지 못했습니다");
   await expect(fontRadio(page, "Pretendard")).toBeChecked();
-  await expect(page.locator("body")).toHaveCSS("font-family", /^"Pretendard Variable"/);
+  await expect(page.locator("body")).toHaveCSS("font-family", /^"Pretendard Variable"/u);
 
   await network.goOnline();
   await fontRadio(page, "고운 돋움").check();
@@ -198,7 +209,7 @@ test("글꼴을 바꿔도 화면의 줄이 밀리지 않는다", async ({ page, 
       { "고운 돋움": '"Gowun Dodum"', "Noto Serif KR": '"Noto Serif KR"', "손글씨 펜": '"ZK Pen"' }[name] ?? "system-ui";
     await expect
       .poll(() => page.locator("body").evaluate((el) => getComputedStyle(el).fontFamily))
-      .toMatch(new RegExp(`^${first}`));
+      .toMatch(new RegExp(`^${first}`, "u"));
     expect(await lines(), name).toEqual(before);
   }
 });
@@ -253,8 +264,10 @@ const columnsOf = (page: Page) =>
           const range = document.createRange();
           range.setStart(node, i);
           range.setEnd(node, i + 1);
-          if (char === "|") lines.at(-1)!.set(at, range.getBoundingClientRect().left);
-          at += /[가-힣]/.test(char) ? 2 : 1;
+          if (char === "|") {
+            lines.at(-1)!.set(at, range.getBoundingClientRect().left);
+          }
+          at += /[가-힣]/u.test(char) ? 2 : 1;
         }
       }
       return lines.map((line) => [...line]);
@@ -291,7 +304,9 @@ test("D2Coding 은 인라인 코드와 코드블록에 입혀지고, 한글이 �
   expect(rows).toHaveLength(3);
   for (const row of rows) {
     expect(row.map(([at]) => at)).toEqual([0, 7, 14]);
-    for (const [i, [, left]] of row.entries()) expect(Math.abs(left - header[i][1])).toBeLessThan(0.05);
+    for (const [i, [, left]] of row.entries()) {
+      expect(Math.abs(left - header[i][1])).toBeLessThan(0.05);
+    }
   }
 });
 
@@ -314,7 +329,7 @@ test("글자 크기와 줄 간격은 노트 본문에만 적용되고, 체크박
         size: getComputedStyle(line).fontSize,
         line: line.getBoundingClientRect().height,
         cell: el.querySelector("td p")!.getBoundingClientRect().height,
-        code: parseFloat(getComputedStyle(code).lineHeight),
+        code: Number.parseFloat(getComputedStyle(code).lineHeight),
         off: [
           middle(task.querySelector("input")!) - middle(line),
           middle(task.querySelector(".task-fold")!) - middle(line),
@@ -327,7 +342,9 @@ test("글자 크기와 줄 간격은 노트 본문에만 적용되고, 체크박
   const normal = await measure();
   expect(normal).toMatchObject({ size: "15px", line: 25.5, code: 21.45 });
   // A little below the middle, where 한글 has its weight.
-  for (const off of normal.off) expect(Math.abs(off)).toBeLessThan(1.5);
+  for (const off of normal.off) {
+    expect(Math.abs(off)).toBeLessThan(1.5);
+  }
 
   for (const [size, px] of [
     ["보통", 15],
@@ -350,7 +367,9 @@ test("글자 크기와 줄 간격은 노트 본문에만 적용되고, 체크박
       expect(now.line, what).toBeCloseTo(px * times, 1);
       expect(now.cell, what).toBeCloseTo((14 / 15) * px * times, 1);
       expect(now.code, what).toBeCloseTo((13 / 15) * px * (times - 0.05), 1);
-      for (const [i, off] of now.off.entries()) expect(Math.abs(off - normal.off[i]), what).toBeLessThan(0.6);
+      for (const [i, off] of now.off.entries()) {
+        expect(Math.abs(off - normal.off[i]), what).toBeLessThan(0.6);
+      }
       expect(now.menu, what).toBe(normal.menu);
     }
   }
@@ -374,11 +393,13 @@ test.describe("손가락으로 누르는 화면에서", () => {
           const tops = all.map((box) => box.getBoundingClientRect().top);
           return [tops[1] - tops[0], tops[3] - tops[2]];
         });
-    for (const px of await apart()) expect(Math.abs(px - 34)).toBeLessThan(1);
+    for (const px of await apart()) {
+      expect(Math.abs(px - 34)).toBeLessThan(1);
+    }
     await expect(page.getByRole("banner").getByRole("status")).toHaveText("저장됨");
 
     await openFonts(page);
-    await page.getByRole("button", { name: /^코드 글꼴/ }).click();
+    await page.getByRole("button", { name: /^코드 글꼴/u }).click();
     await page.getByRole("group", { name: "줄 간격" }).getByRole("button", { name: "좁게" }).click();
     await expect(page.getByText("발급한 토큰이 없습니다.")).toBeVisible();
     await expectNoFaults(page, "펼친 설정");
@@ -386,7 +407,9 @@ test.describe("손가락으로 누르는 화면에서", () => {
     await page.goto(note);
     await expect(body(page).locator("li input")).toHaveCount(4);
     await untilSeen(body(page));
-    for (const px of await apart()) expect(Math.abs(px - 31)).toBeLessThan(1);
+    for (const px of await apart()) {
+      expect(Math.abs(px - 31)).toBeLessThan(1);
+    }
   });
 });
 
@@ -398,18 +421,18 @@ test("데스크톱 앱처럼 파일로 된 글꼴만 허용해도 모든 글꼴�
   });
   await page.goto("/");
   const { read, refused } = await page.evaluate(async () => {
-    const read: string[] = [];
-    const refused: string[] = [];
+    const loaded: string[] = [];
+    const failed: string[] = [];
     await Promise.all(
       [...document.fonts].map((face) => {
         const name = face.family.replaceAll('"', "");
         return face.load().then(
-          () => read.push(name),
-          () => refused.push(`${name} ${face.unicodeRange}`),
+          () => loaded.push(name),
+          () => failed.push(`${name} ${face.unicodeRange}`),
         );
       }),
     );
-    return { read, refused };
+    return { read: loaded, refused: failed };
   });
   expect(refused).toEqual([]);
   expect(read).toContain("JetBrains Mono Variable");
@@ -447,11 +470,13 @@ async function expectTheme(page: Page, side: Side): Promise<void> {
 async function watchFrames(context: BrowserContext, side: Side): Promise<void> {
   await context.addInitScript((canvas) => {
     const frames = { seen: 0, wrong: 0 };
-    Object.assign(window, { frames });
+    Object.assign(globalThis.window, { frames });
     const look = () => {
       if (document.body) {
-        frames.seen++;
-        if (getComputedStyle(document.body).backgroundColor !== canvas) frames.wrong++;
+        frames.seen += 1;
+        if (getComputedStyle(document.body).backgroundColor !== canvas) {
+          frames.wrong += 1;
+        }
       }
       requestAnimationFrame(look);
     };
@@ -459,7 +484,9 @@ async function watchFrames(context: BrowserContext, side: Side): Promise<void> {
   }, CANVAS[side]);
 }
 async function expectNoFlash(page: Page): Promise<void> {
-  const frames = await page.evaluate(() => (window as unknown as { frames: { seen: number; wrong: number } }).frames);
+  const frames = await page.evaluate(
+    () => (globalThis.window as unknown as { frames: { seen: number; wrong: number } }).frames,
+  );
   expect(frames.seen).toBeGreaterThan(0);
   expect(frames.wrong).toBe(0);
 }

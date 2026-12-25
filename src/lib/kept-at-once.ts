@@ -1,5 +1,7 @@
 /** Small texts in localStorage, which has them before the write returns: a page that goes needs to do nothing more. */
 
+import { known } from "./known.ts";
+
 /** WebKit puts them on disk up to half a second later, and drops them when the app quits before that. */
 const ON_DISK_MS = 700;
 let changedAt = -ON_DISK_MS;
@@ -20,4 +22,6 @@ export function forgetAtOnce(key: string): void {
 }
 
 export const keysUnder = (prefix: string): string[] =>
-  Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter((key) => key.startsWith(prefix));
+  Array.from({ length: localStorage.length }, (_, i) => known(localStorage.key(i), "a key of localStorage")).filter((key) =>
+    key.startsWith(prefix),
+  );

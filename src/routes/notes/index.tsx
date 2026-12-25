@@ -2,13 +2,14 @@
  * `/notes`, the 노트 tab's screen: what the sidebar has of 노트, for the narrow
  * layout, which has no sidebar (zk-note#30).
  */
-import type { ReactElement } from "react";
+
 import { createFileRoute } from "@tanstack/react-router";
-import { Favorites } from "~/components/favorites/Favorites";
-import { useIsMobile } from "~/components/layout/use-mobile";
-import { DailyNotes } from "~/components/sidebar/DailyNotes";
-import { Sidebar } from "~/components/sidebar/Sidebar";
-import { SidebarTags } from "~/components/tags/SidebarTags";
+import type { ReactElement } from "react";
+import { Favorites } from "~/components/favorites/Favorites.tsx";
+import { useIsMobile } from "~/components/layout/use-mobile.ts";
+import { DailyNotes } from "~/components/sidebar/DailyNotes.tsx";
+import { Sidebar } from "~/components/sidebar/Sidebar.tsx";
+import { SidebarTags } from "~/components/tags/SidebarTags.tsx";
 
 export const Route = createFileRoute("/notes/")({
   component: NotesIndexPage,

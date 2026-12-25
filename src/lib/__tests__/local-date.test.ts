@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { localDate } from "../local-date";
+import { describe, expect, it } from "vitest";
+import { localDate } from "../local-date.ts";
 
 describe("localDate", () => {
   it("formats the local calendar day with zero padding", () => {

@@ -6,7 +6,7 @@
  *  - `looking`: by going back or forward to it, or straight to one place in it.
  *    They are there for what it shows there, not to go on writing
  */
-import { useRouterState, type RouterHistory } from "@tanstack/react-router";
+import { type RouterHistory, useRouterState } from "@tanstack/react-router";
 
 export type NoteArrival = "made" | "opened" | "looking";
 
@@ -27,14 +27,18 @@ export function watchArrivals(history: RouterHistory): void {
   wentBackOrForward = load?.type === "back_forward";
   history.subscribe(({ action }) => {
     // A replaced address, as when a new 노트 gets its real id, is no new arrival.
-    if (action.type === "REPLACE") return;
+    if (action.type === "REPLACE") {
+      return;
+    }
     wentBackOrForward = action.type !== "PUSH";
     hasTabbed = false;
   });
   const onKeyDown = ({ key }: KeyboardEvent) => {
-    if (key === "Tab") hasTabbed = true;
+    if (key === "Tab") {
+      hasTabbed = true;
+    }
   };
-  window.addEventListener("keydown", onKeyDown, { capture: true });
+  globalThis.addEventListener("keydown", onKeyDown, { capture: true });
 }
 
 /**
@@ -48,6 +52,8 @@ export function useNoteArrival(): NoteArrival {
   const { hash, isNewNote } = useRouterState({
     select: ({ location }) => ({ hash: location.hash, isNewNote: location.state.isNewNote }),
   });
-  if (wentBackOrForward || hash !== "") return "looking";
+  if (wentBackOrForward || hash !== "") {
+    return "looking";
+  }
   return isNewNote ? "made" : "opened";
 }

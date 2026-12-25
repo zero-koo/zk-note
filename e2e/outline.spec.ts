@@ -1,9 +1,10 @@
 /** The outline in the right panel, of the headings written in the body (zk-note#81). */
 
-import { expect, test } from "./fixtures";
-import { body, openNewNote, write } from "./notes";
-import { SCREEN_SCROLLER } from "../src/components/layout/screen";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { SCREEN_SCROLLER } from "../src/components/layout/screen.ts";
+import { test } from "./fixtures.ts";
+import { body, openNewNote, write } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 test("본문에 쓴 큰 제목이 아웃라인에 나오고, 누르면 그 자리로 가 표시된다", async ({ page, user }) => {
   await page.setViewportSize({ width: 1440, height: 800 });
@@ -14,7 +15,9 @@ test("본문에 쓴 큰 제목이 아웃라인에 나오고, 누르면 그 자�
 
   await write(page, "# 여행");
   const lines = async (count: number) => {
-    for (let i = 0; i < count; i++) await page.keyboard.press("Enter");
+    for (let i = 0; i < count; i++) {
+      await page.keyboard.press("Enter");
+    }
   };
   await lines(20);
   await page.keyboard.type("## 짐");
@@ -40,7 +43,9 @@ test("끝까지 내려 화면 위로 못 올라오는 제목도 누르면 표시
   await signIn(page, user);
   await openNewNote(page);
   await write(page, "# 여행");
-  for (let i = 0; i < 30; i++) await page.keyboard.press("Enter");
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press("Enter");
+  }
   await page.keyboard.type("## 짐");
   await page.keyboard.press("Enter");
   await page.keyboard.type("## 표");

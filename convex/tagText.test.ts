@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { DocNode } from "./noteDoc";
-import { docTags, isTag, retagged, tagBeingTyped, tagsIn, withAbove } from "./tagText";
+import type { DocNode } from "./noteDoc.ts";
+import { docTags, isTag, retagged, tagBeingTyped, tagsIn, withAbove } from "./tagText.ts";
 
 const text = (value: string, ...marks: string[]): DocNode => ({
   type: "text",

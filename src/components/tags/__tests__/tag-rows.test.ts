@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { isBeginningOf, tagRows, tagSuggestions } from "../tag-rows";
-import { withUnsent, type TaggedNote } from "../use-tags";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { isBeginningOf, tagRows, tagSuggestions } from "../tag-rows.ts";
+import { type TaggedNote, withUnsent } from "../use-tags.ts";
 
 describe("tagRows", () => {
-  const rows = (...tags: string[][]) =>
-    tagRows(tags.map((tags) => ({ tags }))).map(({ tag, depth, notes }) => `${"  ".repeat(depth)}${tag} ${notes}`);
+  const rows = (...notesTags: string[][]) =>
+    tagRows(notesTags.map((tags) => ({ tags }))).map(({ tag, depth, notes }) => `${"  ".repeat(depth)}${tag} ${notes}`);
 
   it("puts what a 태그 is under in the list, and counts a 노트 once for it", () => {
     expect(rows(["여행/제주", "여행/부산"], ["여행/제주"])).toEqual(["여행 2", "  여행/부산 1", "  여행/제주 2"]);

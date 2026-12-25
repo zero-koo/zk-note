@@ -1,14 +1,15 @@
 /** What is made while the server is slow to answer: what is typed next goes into it, and not into the 노트 that was open (zk-note#124). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { ask, body, noteId, openNewNote, untilWritable } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
+import { ask, body, noteId, openNewNote, untilWritable } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
-const REAL_NOTE = /\/notes\/(?!local-)/;
-const savedText = async (page: Page, noteId: string) =>
-  JSON.stringify(((await ask(page, "query", "notes:getBody", { noteId })) as { doc?: unknown } | null) ?? "");
+const REAL_NOTE = /\/notes\/(?!local-)/u;
+const savedText = async (page: Page, id: string) =>
+  JSON.stringify(((await ask(page, "query", "notes:getBody", { noteId: id })) as { doc?: unknown } | null) ?? "");
 
 // `network` first: it must be there before the browser opens the app.
 test.beforeEach(async ({ network: _, page, user }) => {
@@ -30,7 +31,7 @@ test("「새 노트」를 누르고 바로 친 글은 새 노트에 남고, 쓰�
   await page.keyboard.type("우유");
   await expect(title(page)).toHaveValue("장보기");
   await expect(body(page)).toHaveText("우유");
-  await expect(page).toHaveURL(/\/notes\/local-/);
+  await expect(page).toHaveURL(/\/notes\/local-/u);
 
   network.releaseAnswers();
   await expect(page).toHaveURL(REAL_NOTE);
@@ -55,7 +56,7 @@ test("캘린더에서 만든 데일리 노트는 답이 오면 진짜 주소로 
   await expect(make).toBeEnabled();
   network.holdAnswers();
   await make.click();
-  await expect(page).toHaveURL(/\/notes\/local-/);
+  await expect(page).toHaveURL(/\/notes\/local-/u);
 
   network.releaseAnswers();
   await expect(page).toHaveURL(REAL_NOTE);
@@ -74,12 +75,12 @@ test("슬래시 메뉴로 만든 데일리 노트의 링크는, 답을 기다리
   await expect(page.locator(`a[href="/notes/${today}"]`)).toHaveCount(0);
   await page.keyboard.press("Enter");
   await page.keyboard.type("/데일리");
-  await expect(page.getByRole("option", { name: /데일리/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /데일리/u })).toBeVisible();
   network.holdAnswers();
   await page.keyboard.press("Enter");
   await page.keyboard.type("에 적는다");
   await expect(body(page).locator(".wiki-link")).toBeVisible();
-  await expect(body(page).locator("p").last()).toHaveText(/^\S.*에 적는다$/);
+  await expect(body(page).locator("p").last()).toHaveText(/^\S.*에 적는다$/u);
 
   network.releaseAnswers();
   await expect(body(page).locator(".wiki-link")).toHaveAttribute("data-link-state", "linked");
@@ -98,11 +99,11 @@ test("막 만든 태스크를 블록 메뉴로 열고 바로 친 글이 쓰던 �
   await page.getByRole("menuitem", { name: "태스크 열기" }).click();
   // Sooner than the second that waiting for an answer took.
   await expect(title(page)).toBeHidden({ timeout: 900 });
-  await expect(page).toHaveURL(/\/tasks\/local-/);
+  await expect(page).toHaveURL(/\/tasks\/local-/u);
   await page.keyboard.type("여권");
 
   network.releaseAnswers();
-  await expect(page).toHaveURL(/\/tasks\/(?!local-)/);
+  await expect(page).toHaveURL(/\/tasks\/(?!local-)/u);
   await page.goBack();
   await expect(body(page)).toContainText("짐 싸기");
   await expect(body(page)).not.toContainText("여권");

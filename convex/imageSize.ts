@@ -5,7 +5,7 @@
 // it for a claim: one out of bounds is dropped, never a reason to refuse the
 // file. A wrong one only gives the image a wrong place.
 
-import { v, type Infer } from "convex/values";
+import { type Infer, v } from "convex/values";
 
 export const imageSizeValidator = v.object({ width: v.number(), height: v.number() });
 export type ImageSize = Infer<typeof imageSizeValidator>;

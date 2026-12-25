@@ -10,10 +10,11 @@
  * line under it instead, which is how a detail is started.
  */
 
-import { Extension, type Editor } from "@tiptap/core";
+import { type Editor, Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { noop } from "../noop.ts";
 
 export interface TaskFoldStorage {
   onFold: (taskId: string, folded: boolean) => void;
@@ -38,7 +39,7 @@ export const TaskFold = Extension.create<unknown, TaskFoldStorage>({
   priority: 1000,
 
   addStorage() {
-    return { onFold: () => {} };
+    return { onFold: noop };
   },
 
   addKeyboardShortcuts() {
@@ -50,7 +51,9 @@ export const TaskFold = Extension.create<unknown, TaskFoldStorage>({
         const { state } = editor;
         const { $from, empty } = state.selection;
         const depth = $from.depth - 1;
-        if (!empty || depth < 1) return false;
+        if (!empty || depth < 1) {
+          return false;
+        }
         const item = $from.node(depth);
         if (
           item.type.name !== "taskItem" ||
@@ -74,7 +77,7 @@ export const TaskFold = Extension.create<unknown, TaskFoldStorage>({
   },
 
   addProseMirrorPlugins() {
-    const storage = this.storage;
+    const { storage } = this;
     return [
       new Plugin<FoldState>({
         key: foldKey,
@@ -85,7 +88,9 @@ export const TaskFold = Extension.create<unknown, TaskFoldStorage>({
           }),
           apply(tr, prev) {
             const folded: ReadonlySet<string> | undefined = tr.getMeta(foldKey);
-            if (!folded && !tr.docChanged) return prev;
+            if (!(folded || tr.docChanged)) {
+              return prev;
+            }
             const next = folded ?? prev.folded;
             return { folded: next, decorations: draw(tr.doc, next, storage) };
           },
@@ -105,9 +110,13 @@ export const TaskFold = Extension.create<unknown, TaskFoldStorage>({
 /** Fold the detail of exactly these 태스크 in this editor. */
 export function showFolded(editor: Editor, taskIds: Iterable<string>): void {
   const current = foldKey.getState(editor.state)?.folded;
-  if (editor.isDestroyed || !current) return;
+  if (editor.isDestroyed || !current) {
+    return;
+  }
   const folded = new Set(taskIds);
-  if (current.size === folded.size && [...folded].every((id) => current.has(id))) return;
+  if (current.size === folded.size && [...folded].every((id) => current.has(id))) {
+    return;
+  }
   editor.view.dispatch(editor.state.tr.setMeta(foldKey, folded).setMeta("addToHistory", false));
 }
 
@@ -117,9 +126,13 @@ type Look = "empty" | "folded" | "open";
 function look(item: ProseMirrorNode, folded: ReadonlySet<string> | undefined): Look {
   let hasDetail = false;
   item.forEach((child, _offset, index) => {
-    if (index > 0 && !(child.isTextblock && child.content.size === 0)) hasDetail = true;
+    if (index > 0 && !(child.isTextblock && child.content.size === 0)) {
+      hasDetail = true;
+    }
   });
-  if (!hasDetail) return "empty";
+  if (!hasDetail) {
+    return "empty";
+  }
   return folded?.has(String(item.attrs.taskId)) ? "folded" : "open";
 }
 
@@ -132,7 +145,9 @@ function look(item: ProseMirrorNode, folded: ReadonlySet<string> | undefined): L
 function draw(doc: ProseMirrorNode, folded: ReadonlySet<string>, storage: TaskFoldStorage): DecorationSet {
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
-    if (node.type.name !== "taskItem") return;
+    if (node.type.name !== "taskItem") {
+      return;
+    }
     const shown = look(node, folded);
     if (shown === "folded") {
       decorations.push(Decoration.node(pos, pos + node.nodeSize, { "data-folded": "" }));
@@ -169,13 +184,17 @@ function foldButton(view: EditorView, getPos: () => number | undefined, shown: L
   button.contentEditable = "false";
   button.dataset.look = shown;
   button.setAttribute("aria-label", LABEL[shown]);
-  if (shown !== "empty") button.setAttribute("aria-expanded", String(shown === "open"));
+  if (shown !== "empty") {
+    button.setAttribute("aria-expanded", String(shown === "open"));
+  }
   // Keep the editor's selection where it is; the press is handled on click.
   button.addEventListener("mousedown", (e) => e.preventDefault());
   button.addEventListener("click", () => {
     const at = getPos();
     // Reading takes folding too; only starting a detail writes.
-    if (at === undefined || (!view.editable && shown === "empty")) return;
+    if (at === undefined || (!view.editable && shown === "empty")) {
+      return;
+    }
     press(view.state, view, at - 1, storage);
   });
   return button;
@@ -183,20 +202,25 @@ function foldButton(view: EditorView, getPos: () => number | undefined, shown: L
 
 function press(state: EditorState, view: EditorView, itemPos: number, storage: TaskFoldStorage): void {
   const item = state.doc.nodeAt(itemPos);
-  if (!item?.attrs.taskId) return;
+  if (!item?.attrs.taskId) {
+    return;
+  }
   const taskId = String(item.attrs.taskId);
   const prev = foldKey.getState(state)?.folded ?? new Set<string>();
   const shown = look(item, prev);
   const folded = new Set(prev);
-  if (shown === "open") folded.add(taskId);
-  else folded.delete(taskId);
+  if (shown === "open") {
+    folded.add(taskId);
+  } else {
+    folded.delete(taskId);
+  }
   const tr = state.tr.setMeta(foldKey, folded);
 
   if (shown === "empty") {
     const end = itemPos + item.nodeSize - 1;
-    const last = item.lastChild!;
+    const last = item.lastChild;
     // Reuse an empty line already under the checkbox rather than stacking another.
-    if (item.childCount > 1 && last.isTextblock && last.content.size === 0) {
+    if (item.childCount > 1 && last?.isTextblock && last.content.size === 0) {
       tr.setSelection(TextSelection.create(tr.doc, end - 1));
     } else {
       tr.insert(end, state.schema.nodes.paragraph.create());
@@ -205,5 +229,7 @@ function press(state: EditorState, view: EditorView, itemPos: number, storage: T
   }
   view.dispatch(tr);
   view.focus();
-  if (folded.has(taskId) !== prev.has(taskId)) storage.onFold(taskId, folded.has(taskId));
+  if (folded.has(taskId) !== prev.has(taskId)) {
+    storage.onFold(taskId, folded.has(taskId));
+  }
 }

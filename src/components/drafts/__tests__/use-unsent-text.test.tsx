@@ -1,11 +1,11 @@
 /** What was typed in a field and not sent is there again, and goes once it is (zk-note#116). */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Drafts } from "~/lib/drafts/drafts";
-import { keysUnder } from "~/lib/kept-at-once";
-import { forgetUnsentTexts, hasUnkeptText } from "~/lib/unsent-text";
-import { draftsWrapper, madeId, takingAll, testDrafts } from "../testing";
-import { useUnsentText } from "../use-unsent-text";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import { keysUnder } from "~/lib/kept-at-once.ts";
+import { forgetUnsentTexts, hasUnkeptText } from "~/lib/unsent-text.ts";
+import { draftsWrapper, madeId, takingAll, testDrafts } from "../testing.tsx";
+import { useUnsentText } from "../use-unsent-text.ts";
 
 let drafts: Drafts;
 const open = (of?: string) => renderHook(() => useUnsentText("comment", of), { wrapper: draftsWrapper(drafts) });
@@ -21,7 +21,12 @@ afterEach(() => {
 
 it("goes once however often it is sent before the answer, by the field opened again too", async () => {
   let answer = () => {};
-  const post = vi.fn((_: string) => new Promise<void>((resolve) => (answer = resolve)));
+  const post = vi.fn(
+    (_: string) =>
+      new Promise<void>((resolve) => {
+        answer = resolve;
+      }),
+  );
   const first = open("t1");
   act(() => first.result.current.write(" 보낼 글 "));
   act(() => first.result.current.send(post));

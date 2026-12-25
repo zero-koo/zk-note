@@ -2,12 +2,13 @@
  * The slash menu's list and the blocks it puts in, on the real extension set.
  * The editor screen's tests cover opening and picking end to end.
  */
-import { describe, it, expect } from "vitest";
+
 import type { Editor } from "@tiptap/core";
-import { noteExtensions } from "../extensions";
-import { insertCheckbox, insertSimpleBlock, matchSlashItems, slashAllowed } from "../slash-menu";
-import { openEditor } from "./editor";
-import * as h from "./html";
+import { describe, expect, it } from "vitest";
+import { noteExtensions } from "../extensions.ts";
+import { insertCheckbox, insertSimpleBlock, matchSlashItems, slashAllowed } from "../slash-menu.ts";
+import { openEditor } from "./editor.ts";
+import * as h from "./html.ts";
 
 const names = (query: string) => matchSlashItems(query).map((item) => item.name);
 
@@ -16,7 +17,9 @@ function at(html: string, after: string): Editor {
   const editor = openEditor({ extensions: noteExtensions(), content: html });
   let pos = -1;
   editor.state.doc.descendants((node, p) => {
-    if (pos < 0 && node.isText && node.text?.includes(after)) pos = p + node.text.indexOf(after) + after.length;
+    if (pos < 0 && node.isText && node.text?.includes(after)) {
+      pos = p + node.text.indexOf(after) + after.length;
+    }
   });
   editor.commands.setTextSelection(pos);
   return editor;
@@ -84,7 +87,9 @@ describe("insertSimpleBlock", () => {
     const table = editor.state.doc.firstChild!;
     expect(table.type.name).toBe("table");
     expect(table.childCount).toBe(3);
-    table.forEach((row) => expect(row.childCount).toBe(3));
+    for (const row of table.children) {
+      expect(row.childCount).toBe(3);
+    }
     expect(editor.state.doc.textContent).toBe("");
   });
 
@@ -134,13 +139,16 @@ describe("insertCheckbox", () => {
   /** The top-level blocks: a checkbox list as its items' lines, a paragraph as `p:` and its text. */
   const blocks = (editor: Editor) => {
     const out: string[] = [];
-    editor.state.doc.forEach((node) => {
+    for (const node of editor.state.doc.children) {
       if (node.type.name === "taskList") {
-        const items: string[] = [];
-        node.forEach((item) => items.push(item.attrs.taskId ? `#${item.attrs.taskId}` : item.firstChild!.textContent));
+        const items = node.children.map((item) =>
+          item.attrs.taskId ? `#${item.attrs.taskId}` : item.firstChild!.textContent,
+        );
         out.push(`tasks[${items.join(",")}]`);
-      } else out.push(`${node.type.name === "paragraph" ? "p" : node.type.name}:${node.textContent}`);
-    });
+      } else {
+        out.push(`${node.type.name === "paragraph" ? "p" : node.type.name}:${node.textContent}`);
+      }
+    }
     return out;
   };
   const both = [

@@ -1,7 +1,7 @@
 /** What the device keeps of what the 사용자 saw (ADR-0026), over a storage in memory. */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { memoryCacheStorage } from "~/test-cache-storage";
-import { createDeviceCache, WRITE_DELAY_MS } from "../device-cache";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryCacheStorage } from "~/test-cache-storage.ts";
+import { createDeviceCache, WRITE_DELAY_MS } from "../device-cache.ts";
 
 const MB = 1024 * 1024;
 let storage: ReturnType<typeof memoryCacheStorage>;

@@ -5,33 +5,33 @@
  * collapsed, a line across the top does.
  */
 
-import { useState, type ReactElement, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { docText, parseDetail, parseDoc, type DocNode } from "../../../convex/noteDoc";
-import type { TaskChange } from "../../../convex/taskChange";
-import type { Status } from "../../../convex/taskStatus";
-import { useQuery } from "~/lib/query-cache";
+import { type ReactElement, type ReactNode, useState } from "react";
 import {
+  type Edit,
+  type InProject,
   isMaking,
   isOfNote,
   isOfTask,
-  type Edit,
-  type InProject,
   type Place,
   type Trouble,
   type Without,
-} from "~/lib/drafts/edits";
-import type { Issue } from "~/lib/drafts/outbox";
-import type { KeptValue } from "~/lib/drafts/task-change";
-import { NoticeLine } from "../layout/ConnectionNotice";
-import { Icon } from "../layout/icons";
-import { BUTTON, COUNT, FOCUS_RING, ROW } from "../layout/ui";
-import { noteName } from "../notes/note-name";
-import { STATUS_LABEL } from "../tasks/labels";
-import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
-import { useDrafts, useOutbox } from "./DraftsProvider";
+} from "~/lib/drafts/edits.ts";
+import type { Issue } from "~/lib/drafts/outbox.ts";
+import type { KeptValue } from "~/lib/drafts/task-change.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { type DocNode, docText, parseDetail, parseDoc } from "../../../convex/noteDoc.ts";
+import type { TaskChange } from "../../../convex/taskChange.ts";
+import type { Status } from "../../../convex/taskStatus.ts";
+import { NoticeLine } from "../layout/ConnectionNotice.tsx";
+import { Icon } from "../layout/icons.tsx";
+import { BUTTON, COUNT, FOCUS_RING, ROW } from "../layout/ui.ts";
+import { noteName } from "../notes/note-name.ts";
+import { STATUS_LABEL } from "../tasks/labels.ts";
+import { Dialog, DialogContent, DialogTitle } from "../ui/dialog.tsx";
+import { useDrafts, useOutbox } from "./drafts-context.ts";
 
 export function ToCheckRow({ className }: { className?: string }): ReactElement {
   return (
@@ -72,7 +72,9 @@ export function ToCheckNotice(): ReactElement {
 function ToCheck({ children }: { children: (count: number, open: () => void) => ReactNode }): ReactElement | null {
   const issues = useOutbox((outbox) => outbox.issues());
   const [isOpen, setIsOpen] = useState(false);
-  if (issues.length === 0) return null;
+  if (issues.length === 0) {
+    return null;
+  }
   return (
     <>
       {children(issues.length, () => setIsOpen(true))}
@@ -147,12 +149,12 @@ function IssueItem({ issue: { key, edit, trouble }, title }: { issue: Issue; tit
           </>
         ) : (
           <>
-            {kept !== null ? (
+            {kept === null ? (
+              isText(edit) && <Copy text={mine} />
+            ) : (
               <button type="button" className={`${BUTTON} font-semibold`} onClick={() => outbox.insist(key)}>
                 내 값으로 바꾸기
               </button>
-            ) : (
-              isText(edit) && <Copy text={mine} />
             )}
             <button type="button" className={BUTTON} onClick={drop}>
               버리기
@@ -204,7 +206,9 @@ function TargetLink({ edit, children }: { edit: Edit; children: ReactNode }): Re
     );
   }
   // Where an 첨부 was put into is given up.
-  if (edit.noteId === null) return <>{children}</>;
+  if (edit.noteId === null) {
+    return <>{children}</>;
+  }
   return (
     <Link to="/notes/$noteId" params={{ noteId: edit.noteId }} className={TARGET_LINK}>
       {children}
@@ -213,11 +217,21 @@ function TargetLink({ edit, children }: { edit: Edit; children: ReactNode }): Re
 }
 
 function targetTitle({ edit, trouble }: Issue, taskTitles: ReadonlyMap<string, string>): string {
-  if (edit.kind === "title") return trouble.kind === "titleKept" ? trouble.title : (edit.from ?? edit.to);
-  if (edit.kind === "newDay") return edit.date;
-  if (edit.kind === "noteTrash") return edit.note.title;
-  if (edit.kind === "newAttachment") return edit.fileName;
-  if (isOfNote(edit)) return edit.title;
+  if (edit.kind === "title") {
+    return trouble.kind === "titleKept" ? trouble.title : (edit.from ?? edit.to);
+  }
+  if (edit.kind === "newDay") {
+    return edit.date;
+  }
+  if (edit.kind === "noteTrash") {
+    return edit.note.title;
+  }
+  if (edit.kind === "newAttachment") {
+    return edit.fileName;
+  }
+  if (isOfNote(edit)) {
+    return edit.title;
+  }
   return taskTitles.get(edit.taskId) ?? ("seen" in edit ? edit.seen : edit.task).title;
 }
 
@@ -286,16 +300,28 @@ const changeText = (change: TaskChange) =>
 
 /** The value given elsewhere first, which the 사용자 may still put theirs over. Null where there is none. */
 function keptText(edit: Edit, trouble: Trouble): string | null {
-  if (trouble.kind === "titleKept") return trouble.title;
-  if (trouble.kind === "moveKept") return placeName(trouble.folder);
-  if (trouble.kind === "projectKept") return projectName(trouble.project);
-  if (trouble.kind === "taskKept") return valueText(edit.kind === "task" ? edit.change.kind : "title", trouble.value);
+  if (trouble.kind === "titleKept") {
+    return trouble.title;
+  }
+  if (trouble.kind === "moveKept") {
+    return placeName(trouble.folder);
+  }
+  if (trouble.kind === "projectKept") {
+    return projectName(trouble.project);
+  }
+  if (trouble.kind === "taskKept") {
+    return valueText(edit.kind === "task" ? edit.change.kind : "title", trouble.value);
+  }
   return null;
 }
 
 function valueText(kind: TaskChange["kind"], value: KeptValue): string {
-  if (typeof value === "object" && value !== null) return `${value.text} (${value.done ? "체크함" : "체크 안 함"})`;
-  if (value === null) return kind === "dueDate" ? "기한 없음" : "지움";
+  if (typeof value === "object" && value !== null) {
+    return `${value.text} (${value.done ? "체크함" : "체크 안 함"})`;
+  }
+  if (value === null) {
+    return kind === "dueDate" ? "기한 없음" : "지움";
+  }
   return kind === "status" ? STATUS_LABEL[value as Status] : value;
 }
 
@@ -317,7 +343,9 @@ function Copy({ text }: { text: string }): ReactElement {
 function Restore({ taskId, onRestored }: { taskId: Id<"tasks">; onRestored: () => void }): ReactElement | null {
   const { outbox } = useDrafts();
   const task = useQuery(api.tasks.trashed, {})?.find(({ _id }) => _id === taskId);
-  if (!task) return null;
+  if (!task) {
+    return null;
+  }
   const restore = () => {
     outbox.trashTask(task, false);
     onRestored();

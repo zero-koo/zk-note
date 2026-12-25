@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 /** The 노트 그래프 (zk-note#144): which 노트 there are and what each links to, as the bodies say now. */
 import { describe, expect, it } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { agent, paragraph, seedNote } from "./fixtures.test";
-import { GRAPH_NOTE_LIMIT } from "./limits";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { agent, paragraph, seedNote } from "./fixtures.test.ts";
+import { GRAPH_NOTE_LIMIT } from "./limits.ts";
 
 const link = (noteId: Id<"notes">) => ({ type: "wikiLink", attrs: { noteId, title: "" } });
 

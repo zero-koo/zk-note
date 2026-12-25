@@ -4,10 +4,10 @@
  * `GoogleAnswers` in the place of Google.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GOOGLE_CLIENT, GoogleAnswers, type FakeEvent } from "../e2e/google-answers";
-import { api } from "./_generated/api";
-import { FRESH_MS, REQUEST_MS } from "./googleCalendar";
-import { agent, identityOf } from "./fixtures.test";
+import { type FakeEvent, GOOGLE_CLIENT, GoogleAnswers } from "../e2e/google-answers.ts";
+import { api } from "./_generated/api.js";
+import { agent, identityOf } from "./fixtures.test.ts";
+import { FRESH_MS, REQUEST_MS } from "./googleCalendar.ts";
 
 const SITE = "https://app.example";
 const FROM = "2026-11-29";
@@ -33,7 +33,9 @@ beforeEach(() => {
   whileAnswering = null;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const act = url.includes("/events?") ? whileAnswering : null;
-    if (act !== null) whileAnswering = null;
+    if (act !== null) {
+      whileAnswering = null;
+    }
     await act?.();
     const { status, body } = google.answer({
       method: init.method ?? "GET",
@@ -44,8 +46,9 @@ beforeEach(() => {
     return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
   });
   logged = [];
+  const keep = (...args: unknown[]) => void logged.push(args);
   for (const level of ["log", "info", "warn", "error"] as const) {
-    vi.spyOn(console, level).mockImplementation((...args) => void logged.push(args));
+    vi.spyOn(console, level).mockImplementation(keep);
   }
 });
 
@@ -144,7 +147,7 @@ describe("connecting", () => {
   it("sends the browser nowhere but to the app", async () => {
     const { asMe } = await setup();
     await expect(asMe.mutation(api.googleCalendar.connect, { returnTo: "https://evil.example/callback" })).rejects.toThrow(
-      /redirectTo/,
+      /redirectTo/u,
     );
   });
 
@@ -323,7 +326,9 @@ describe("the 일정 of six weeks", () => {
     const isAsked = new Promise<void>((asked) => {
       whileAnswering = () => {
         asked();
-        return new Promise((resolve) => (answerFirst = resolve));
+        return new Promise((resolve) => {
+          answerFirst = resolve;
+        });
       };
     });
     await asMe.mutation(api.googleCalendar.look, { from: FROM });
@@ -465,7 +470,9 @@ describe("disconnecting", () => {
     google.calendars[0].events = [allDay("내 것", "2026-12-14", "2026-12-15")];
     const { asMe, connect, look, settle, rows, status, page } = await setup();
     await connect();
-    for (let month = 1; month <= 9; month++) await look(`2026-0${month}-01`);
+    for (let month = 1; month <= 9; month++) {
+      await look(`2026-0${month}-01`);
+    }
 
     await asMe.mutation(api.googleCalendar.disconnect, {});
     await settle();
@@ -556,7 +563,9 @@ describe("the token", () => {
 
     expect(logged).not.toEqual([]);
     const seen = JSON.stringify([answers, logged, scheduled, connection]);
-    for (const secret of [...google.secrets, GOOGLE_CLIENT.secret]) expect(seen).not.toContain(secret);
+    for (const secret of [...google.secrets, GOOGLE_CLIENT.secret]) {
+      expect(seen).not.toContain(secret);
+    }
     expect(JSON.stringify([answers, logged])).not.toContain(sealed);
   });
 

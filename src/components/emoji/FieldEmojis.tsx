@@ -5,9 +5,9 @@
  * field itself.
  */
 
-import { useEffect, useState, type ReactElement } from "react";
-import { emojiBeingTyped } from "~/lib/emoji/emoji";
-import { EmojiList, type EmojiSession, type EmojiSource } from "./EmojiList";
+import { type ReactElement, useEffect, useState } from "react";
+import { emojiBeingTyped } from "~/lib/emoji/emoji.ts";
+import { EmojiList, type EmojiSession, type EmojiSource } from "./EmojiList.tsx";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
@@ -34,9 +34,13 @@ function createFieldSource(): EmojiSource & { listen: () => () => void } {
   const listeners = new Set<() => void>();
 
   const set = (next: EmojiSession | null) => {
-    if (next === session) return;
+    if (next === session) {
+      return;
+    }
     session = next;
-    for (const listener of listeners) listener();
+    for (const listener of listeners) {
+      listener();
+    }
   };
 
   const look = (field: Field) => {
@@ -47,8 +51,12 @@ function createFieldSource(): EmojiSource & { listen: () => () => void } {
       return set(null);
     }
     const here = { field, from: found.from };
-    if (isSame(dismissed, here)) return;
-    if (session?.query === found.query && isSame(typed, here)) return;
+    if (isSame(dismissed, here)) {
+      return;
+    }
+    if (session?.query === found.query && isSame(typed, here)) {
+      return;
+    }
     typed = here;
     set({
       query: found.query,
@@ -69,19 +77,27 @@ function createFieldSource(): EmojiSource & { listen: () => () => void } {
     const field = fieldOf(event.target);
     // Undoing puts a `:…` back without its being typed.
     const isUndoing = event instanceof InputEvent && event.inputType.startsWith("history");
-    if (field && (session || !isUndoing)) look(field);
+    if (field && (session || !isUndoing)) {
+      look(field);
+    }
   };
   const onSelection = () => {
-    if (session && typed) look(typed.field);
+    if (session && typed) {
+      look(typed.field);
+    }
   };
   const onLeave = ({ target }: Event) => {
-    if (target !== typed?.field) return;
+    if (target !== typed?.field) {
+      return;
+    }
     dismissed = null;
     set(null);
   };
   // Before the field's own handler, for which Enter saves and Escape puts back.
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.target !== typed?.field) return;
+    if (event.target !== typed?.field) {
+      return;
+    }
     if (onKey?.(event)) {
       event.preventDefault();
       event.stopPropagation();

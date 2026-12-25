@@ -1,9 +1,9 @@
 /** The 프로젝트 to choose from, in the list a 태스크's and a 노트's button opens. */
 import type { ReactElement } from "react";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { Icon } from "../layout/icons";
-import { CommandItem } from "../ui/command";
-import { ProjectIcon, WholeName } from "./ProjectIcon";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { Icon } from "../layout/icons.tsx";
+import { CommandItem } from "../ui/command.tsx";
+import { ProjectIcon, WholeName } from "./ProjectIcon.tsx";
 
 /** Those with `sought` in their name, by name. One in 보관 takes nothing new. */
 export function openProjects(projects: readonly Doc<"projects">[], sought: string): Doc<"projects">[] {

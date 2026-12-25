@@ -1,7 +1,7 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { cn } from "cn";
-import { useFocusOnOpen } from "./focus-on-open";
-import { useBackClosesPopup } from "./use-back-closes";
+import { useFocusOnOpen } from "./focus-on-open.ts";
+import { useBackClosesPopup } from "./use-back-closes.ts";
 
 function Popover(props: PopoverPrimitive.Root.Props) {
   const back = useBackClosesPopup(props);

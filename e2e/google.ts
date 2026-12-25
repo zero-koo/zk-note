@@ -3,9 +3,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, type Page } from "@playwright/test";
-import { setVariables } from "./backend";
-import { GOOGLE_CLIENT, GoogleAnswers } from "./google-answers";
-import { localStack } from "./local-stack";
+import { setVariables } from "./backend.ts";
+import { GOOGLE_CLIENT, GoogleAnswers } from "./google-answers.ts";
+import { localStack } from "./local-stack.ts";
 
 const NO_CLIENT = { GOOGLE_CALENDAR_CLIENT_ID: "", GOOGLE_CALENDAR_CLIENT_SECRET: "", GOOGLE_CALENDAR_TEST_SERVER: "" };
 
@@ -41,7 +41,9 @@ export class FakeGoogle extends GoogleAnswers {
       return;
     }
     let body = "";
-    for await (const chunk of request) body += chunk;
+    for await (const chunk of request) {
+      body += chunk;
+    }
     const answer = this.answer({ method: request.method!, url, authorization: request.headers.authorization, body });
     response.writeHead(answer.status, { "Content-Type": "application/json" });
     response.end(typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body));

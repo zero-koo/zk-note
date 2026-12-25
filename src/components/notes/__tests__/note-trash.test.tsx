@@ -1,12 +1,13 @@
 /** The 휴지통 of 노트 (ADR-0029): each can be read, and brought back. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { ReactNode } from "react";
-import type { Drafts } from "~/lib/drafts/drafts";
-import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
-import { NoteTrash } from "../NoteTrash";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing.tsx";
+import { NoteTrash } from "../NoteTrash.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),

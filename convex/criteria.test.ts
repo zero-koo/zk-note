@@ -4,11 +4,11 @@
  * they are no 태스크, and `migrateCriteria` turns the 하위 태스크 of the 티켓
  * it is given, and only those, into them.
  */
-import { describe, it, expect } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedTask, twoOwners } from "./fixtures.test";
-import { CRITERIA_LIMIT } from "./limits";
+import { describe, expect, it } from "vitest";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedTask, twoOwners } from "./fixtures.test.ts";
+import { CRITERIA_LIMIT } from "./limits.ts";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 
@@ -19,7 +19,9 @@ const items = async (t: Setup["t"], taskId: Id<"tasks">) =>
 async function withCriteria(...texts: string[]) {
   const setup = await twoOwners();
   const taskId = await setup.asMe.mutation(api.tasks.create, { title: "로그인 고치기" });
-  for (const text of texts) await setup.asMe.mutation(api.criteria.add, { taskId, text });
+  for (const text of texts) {
+    await setup.asMe.mutation(api.criteria.add, { taskId, text });
+  }
   const ids = ((await read(setup.t, taskId)).criteria ?? []).map(({ id }) => id);
   return { ...setup, taskId, ids };
 }
@@ -57,9 +59,9 @@ describe("criteria", () => {
 
   it("refuses an empty item, one that is gone, one too many, and another 소유자's 태스크", async () => {
     const { t, asMe, them, taskId, ids } = await withCriteria("하나");
-    await expect(asMe.mutation(api.criteria.add, { taskId, text: " " })).rejects.toThrow(/needs text/);
-    await expect(asMe.mutation(api.criteria.update, { taskId, id: ids[0], text: "" })).rejects.toThrow(/needs text/);
-    await expect(asMe.mutation(api.criteria.remove, { taskId, id: "nope" })).rejects.toThrow(/not found/);
+    await expect(asMe.mutation(api.criteria.add, { taskId, text: " " })).rejects.toThrow(/needs text/u);
+    await expect(asMe.mutation(api.criteria.update, { taskId, id: ids[0], text: "" })).rejects.toThrow(/needs text/u);
+    await expect(asMe.mutation(api.criteria.remove, { taskId, id: "nope" })).rejects.toThrow(/not found/u);
     const theirs = await seedTask(t, them);
     for (const change of [
       asMe.mutation(api.criteria.add, { taskId: theirs, text: "하나" }),
@@ -67,14 +69,14 @@ describe("criteria", () => {
       asMe.mutation(api.criteria.remove, { taskId: theirs, id: "a" }),
       asMe.mutation(api.criteria.move, { taskId: theirs, id: "a", beforeId: null }),
     ]) {
-      await expect(change).rejects.toThrow(/not owned/);
+      await expect(change).rejects.toThrow(/not owned/u);
     }
 
     await t.run(async (ctx) => {
       const criteria = Array.from({ length: CRITERIA_LIMIT }, (_, i) => ({ id: `${i}`, text: `${i}`, done: false }));
       await ctx.db.patch(taskId, { criteria });
     });
-    await expect(asMe.mutation(api.criteria.add, { taskId, text: "하나 더" })).rejects.toThrow(/At most/);
+    await expect(asMe.mutation(api.criteria.add, { taskId, text: "하나 더" })).rejects.toThrow(/At most/u);
   });
 });
 
@@ -147,7 +149,7 @@ describe("migrateCriteria", () => {
     await asMe.mutation(api.taskEvents.addComment, { taskId: discussed, body: "확인함" });
 
     await expect(run({ numbers: [1], apply: true })).rejects.toThrow(
-      /하위 티켓" \(number\).*문구가 맞다" \(comments\).*나온 일" \(note of its own\)/,
+      /하위 티켓" \(number\).*문구가 맞다" \(comments\).*나온 일" \(note of its own\)/u,
     );
     expect((await read(t, ticket)).criteria).toBeUndefined();
 
@@ -161,8 +163,8 @@ describe("migrateCriteria", () => {
     await asMe.mutation(api.tasks.addBlocker, { taskId: other, blockerId: open });
     const kind = await below(ticket, "종류가\n있다", { kind: "bug" });
     const dated = await below(ticket, "날짜가 있다", { linkedDate: "2026-12-22" });
-    const [{ items }] = (await run({ numbers: [1] })).tickets;
-    expect(items.map(({ id, text, loses }) => [id, text, loses])).toEqual([
+    const [{ items: found }] = (await run({ numbers: [1] })).tickets;
+    expect(found.map(({ id, text, loses }) => [id, text, loses])).toEqual([
       [met, "재현된다", []],
       [open, "고쳐진다", ["a blocker or original of another task"]],
       [kind, "종류가 있다", ["kind"]],
@@ -172,9 +174,9 @@ describe("migrateCriteria", () => {
 
   it("refuses a 프로젝트 or 번호 that is not there", async () => {
     const { t, run } = await withOldCriteria();
-    await expect(run({ numbers: [1, 99], apply: true })).rejects.toThrow(/zk-note#99/);
+    await expect(run({ numbers: [1, 99], apply: true })).rejects.toThrow(/zk-note#99/u);
     await expect(t.mutation(internal.migrateCriteria.run, { project: "없음", numbers: [1] })).rejects.toThrow(
-      /Unknown project/,
+      /Unknown project/u,
     );
   });
 });

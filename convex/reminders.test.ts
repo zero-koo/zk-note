@@ -1,12 +1,12 @@
 /// <reference types="vite/client" />
 /** A browser is told once a day of what is due, from turning it on to logging out (ADR-0048, zk-note#142). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedTask, twoOwners } from "./fixtures.test";
-import { REMINDER_DEVICE_LIMIT } from "./limits";
-import { browser, newVapidKey, type Browser } from "./push.fixtures.test";
-import type { Status } from "./taskStatus";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedTask, twoOwners } from "./fixtures.test.ts";
+import { REMINDER_DEVICE_LIMIT } from "./limits.ts";
+import { type Browser, browser, newVapidKey } from "./push.fixtures.test.ts";
+import type { Status } from "./taskStatus.ts";
 
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const at = (iso: string) => Date.parse(iso);
@@ -56,13 +56,14 @@ async function setUp() {
   };
   /** Lets the scheduler run all it has until `iso`. */
   const until = async (iso: string) => {
-    for (;;) {
+    while (true) {
       const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
-      const next = jobs
-        .filter(({ state }) => state.kind === "pending")
-        .map(({ scheduledTime }) => scheduledTime)
-        .sort((a, b) => a - b)[0];
-      if (next === undefined || next > at(iso)) break;
+      const pending = jobs.filter(({ state }) => state.kind === "pending");
+      const next = Math.min(...pending.map(({ scheduledTime }) => scheduledTime));
+      // With none pending it is `Infinity`.
+      if (next > at(iso)) {
+        break;
+      }
       vi.advanceTimersByTime(Math.max(0, next - Date.now()));
       await t.finishInProgressScheduledFunctions();
     }
@@ -166,7 +167,9 @@ describe("telling", () => {
     const { me, device, task, until } = await setUp();
     const phone = await device(me, "https://push.example/phone");
     await task("오늘까지", "2026-12-26");
-    for (const time of ["09:00", "10:00", "11:00"]) await phone.turnOn({ time });
+    for (const time of ["09:00", "10:00", "11:00"]) {
+      await phone.turnOn({ time });
+    }
     await until("2026-12-26T10:59:00+09:00");
     expect(sent).toHaveLength(0);
     await until("2026-12-26T23:00:00+09:00");
@@ -198,7 +201,7 @@ describe("what stops it", () => {
     await until("2026-12-26T10:00:00+09:00");
     expect(sent.map(({ url }) => url)).toEqual([laptop.target.endpoint]);
     expect(await rows()).toHaveLength(1);
-    await expect(phone.turnOn()).rejects.toThrow(/session/i);
+    await expect(phone.turnOn()).rejects.toThrow(/session/iu);
   });
 
   it("is logging out while a push service is being tried again", async () => {
@@ -262,7 +265,7 @@ describe("when something is amiss", () => {
     answers = [503, 429];
     await until("2026-12-26T12:00:00+09:00");
     expect(sent).toHaveLength(3);
-    answers = Array(10).fill(503);
+    answers = new Array(10).fill(503);
     await until("2026-12-27T23:00:00+09:00");
     expect(sent).toHaveLength(3 + 4);
   });
@@ -276,7 +279,9 @@ describe("when something is amiss", () => {
       const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
       const pending = jobs.filter(({ state }) => state.kind === "pending");
       await t.run(async (ctx) => {
-        for (const { _id } of pending) await ctx.scheduler.cancel(_id);
+        for (const { _id } of pending) {
+          await ctx.scheduler.cancel(_id);
+        }
       });
     };
     await lose();
@@ -334,7 +339,9 @@ describe("turnOn", () => {
 
   it("keeps the last devices turned on", async () => {
     const { me, device, rows } = await setUp();
-    for (let n = 0; n <= REMINDER_DEVICE_LIMIT; n++) await (await device(me, `https://push.example/${n}`)).turnOn();
+    for (let n = 0; n <= REMINDER_DEVICE_LIMIT; n++) {
+      await (await device(me, `https://push.example/${n}`)).turnOn();
+    }
     const kept = (await rows()).map(({ endpoint }) => endpoint);
     expect(kept).toHaveLength(REMINDER_DEVICE_LIMIT);
     expect(kept).not.toContain("https://push.example/0");

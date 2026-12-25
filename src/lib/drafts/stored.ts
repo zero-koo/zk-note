@@ -3,12 +3,12 @@
  * writes, and the drafts of apps from before. One it cannot read stays there.
  */
 
-import type { Id } from "../../../convex/_generated/dataModel";
-import type { TaskChange } from "../../../convex/taskChange";
-import { STATUSES } from "../../../convex/taskStatus";
-import { NEW_NOTE_TITLE } from "../note-title";
-import { pointsAt, isMaking, type Answered, type Base, type Edit, type SeenTask } from "./edits";
-import { isLocalId } from "./names";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import type { TaskChange } from "../../../convex/taskChange.ts";
+import { STATUSES } from "../../../convex/taskStatus.ts";
+import { NEW_NOTE_TITLE } from "../note-title.ts";
+import { type Answered, type Base, type Edit, isMaking, pointsAt, type SeenTask } from "./edits.ts";
+import { isLocalId } from "./names.ts";
 
 const KINDS = ["edit", "localEdit", "attachmentEdit"] as const;
 
@@ -31,9 +31,11 @@ export const storedEdit = (stored: Omit<StoredEdit, "kind">): string =>
   JSON.stringify({ kind: kindOf(stored.edit), ...stored } satisfies StoredEdit);
 
 /** Whether the text of an edit has the local id of an 첨부 in it, inside a document kept as text or not. */
-const HAS_NEW_ATTACHMENT = /attachmentId\W+local-/;
+const HAS_NEW_ATTACHMENT = /attachmentId\W+local-/u;
 function kindOf(edit: Edit): StoredEdit["kind"] {
-  if (!isMaking(edit) && pointsAt(edit).length === 0) return "edit";
+  if (!isMaking(edit) && pointsAt(edit).length === 0) {
+    return "edit";
+  }
   return HAS_NEW_ATTACHMENT.test(JSON.stringify(edit)) ? "attachmentEdit" : "localEdit";
 }
 
@@ -48,7 +50,9 @@ export const storedMade = (made: StoredMade): string => JSON.stringify({ kind: "
 
 export function parseMade(value: string): StoredMade | null {
   const { kind, localId, realId, at } = parseObject(value);
-  if (kind !== "made" || !isText(localId) || !isLocalId(localId) || !isText(realId) || typeof at !== "number") return null;
+  if (kind !== "made" || !isText(localId) || !isLocalId(localId) || !isText(realId) || typeof at !== "number") {
+    return null;
+  }
   return { localId, realId, at };
 }
 
@@ -72,22 +76,34 @@ const isBase = ({ version, saveKey }: Raw) => typeof version === "number" && isT
 export function parseEdit(value: string): StoredEdit | null {
   const raw = parseObject(value);
   if (
-    !(KINDS as readonly unknown[]).includes(raw.kind) ||
-    !isText(raw.key) ||
+    !((KINDS as readonly unknown[]).includes(raw.kind) && isText(raw.key)) ||
     typeof raw.seq !== "number" ||
     !isText(raw.list)
-  )
+  ) {
     return null;
-  if (!isEdit(asObject(raw.edit)) || (raw.trouble !== null && !isStoredAnswer(asObject(raw.trouble)))) return null;
+  }
+  if (!isEdit(asObject(raw.edit)) || (raw.trouble !== null && !isStoredAnswer(asObject(raw.trouble)))) {
+    return null;
+  }
   return raw as unknown as StoredEdit;
 }
 
 function isStoredAnswer({ kind, title, value, folder, project, without }: Raw): boolean {
-  if (kind === "titleKept") return isText(title);
-  if (kind === "taskKept") return isTextOrNull(value) || isCriterion(value);
-  if (kind === "moveKept") return isPlace(folder);
-  if (kind === "projectKept") return isPlace(project);
-  if (kind === "madeWithout") return Array.isArray(without) && without.every(isText);
+  if (kind === "titleKept") {
+    return isText(title);
+  }
+  if (kind === "taskKept") {
+    return isTextOrNull(value) || isCriterion(value);
+  }
+  if (kind === "moveKept") {
+    return isPlace(folder);
+  }
+  if (kind === "projectKept") {
+    return isPlace(project);
+  }
+  if (kind === "madeWithout") {
+    return Array.isArray(without) && without.every(isText);
+  }
   return ["noteGone", "folderGone", "projectGone", "taskGone", "inTrash"].includes(String(kind));
 }
 
@@ -181,15 +197,23 @@ export async function digest(text: string): Promise<string> {
  */
 export function parseLegacyDraft(value: string, id: string): [key: string, edit: Edit][] | null {
   const raw = parseObject(value);
-  if (raw.kind === "note") return noteEdits(raw, id);
-  if (raw.kind === "task") return taskEdits(raw, id);
+  if (raw.kind === "note") {
+    return noteEdits(raw, id);
+  }
+  if (raw.kind === "task") {
+    return taskEdits(raw, id);
+  }
   return null;
 }
 
 /** A 노트's unsent edits as apps before zk-note#18 kept them: one run on one version. */
 function noteEdits({ noteId, baseVersion, saveKey, doc, title }: Raw, id: string): [string, Edit][] | null {
-  if (!isText(noteId) || typeof baseVersion !== "number" || !isText(saveKey)) return null;
-  if ((doc !== undefined && !isText(doc)) || (title !== undefined && !isText(title))) return null;
+  if (!isText(noteId) || typeof baseVersion !== "number" || !isText(saveKey)) {
+    return null;
+  }
+  if ((doc !== undefined && !isText(doc)) || (title !== undefined && !isText(title))) {
+    return null;
+  }
   const note = noteId as Id<"notes">;
   const base: Base = { version: baseVersion, saveKey };
   const key = `${saveKey}-${id}`;
@@ -204,10 +228,16 @@ const UNKNOWN_TASK = "제목을 모르는 태스크";
 
 /** The changed fields of a 태스크 as apps before zk-note#19 kept them. */
 function taskEdits({ taskId, title, done, detail }: Raw, id: string): [string, Edit][] | null {
-  if (!isText(taskId) || (title !== undefined && !isText(title))) return null;
-  if (done !== undefined && typeof done !== "boolean") return null;
+  if (!isText(taskId) || (title !== undefined && !isText(title))) {
+    return null;
+  }
+  if (done !== undefined && typeof done !== "boolean") {
+    return null;
+  }
   const text = detail === undefined ? undefined : legacyDetail(detail, id);
-  if (text === null) return null;
+  if (text === null) {
+    return null;
+  }
   const seen: SeenTask = { title: title ?? UNKNOWN_TASK, status: null, isInTrash: false };
   const task = { taskId: taskId as Id<"tasks">, seen };
   const value = (change: TaskChange): [string, Edit] => [`${id}-${change.kind}`, { kind: "task", ...task, change }];
@@ -220,8 +250,12 @@ function taskEdits({ taskId, title, done, detail }: Raw, id: string): [string, E
 
 /** A bare string was kept before details had versions. */
 function legacyDetail(raw: unknown, id: string): { doc: string; base: Base } | null {
-  if (isText(raw)) return { doc: raw, base: { version: 0, saveKey: id } };
+  if (isText(raw)) {
+    return { doc: raw, base: { version: 0, saveKey: id } };
+  }
   const { detail, baseVersion, saveKey } = asObject(raw);
-  if (!isText(detail) || typeof baseVersion !== "number" || !isText(saveKey)) return null;
+  if (!isText(detail) || typeof baseVersion !== "number" || !isText(saveKey)) {
+    return null;
+  }
   return { doc: detail, base: { version: baseVersion, saveKey } };
 }

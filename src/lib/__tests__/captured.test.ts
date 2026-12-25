@@ -1,8 +1,8 @@
 /** What a 빠른 캡처 becomes, in a stored body and in an open editor (ADR-0045). */
 import { describe, expect, it } from "vitest";
-import { paragraphsOf, putAtEnd, taskOf, withAtEnd } from "../captured";
-import { openEditor } from "../editor/__tests__/editor";
-import { noteExtensions } from "../editor/extensions";
+import { paragraphsOf, putAtEnd, taskOf, withAtEnd } from "../captured.ts";
+import { openEditor } from "../editor/__tests__/editor.ts";
+import { noteExtensions } from "../editor/extensions.ts";
 
 const p = (text?: string) => (text ? { type: "paragraph", content: [{ type: "text", text }] } : { type: "paragraph" });
 const doc = (...content: object[]) => ({ type: "doc", content }) as ReturnType<typeof withAtEnd>;

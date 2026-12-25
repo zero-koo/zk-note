@@ -1,10 +1,11 @@
 /** A 데일리 노트 reads as a day wherever it is named, and stays its date underneath (DESIGN.md 「에디터 본문」). */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask, body, noteId, openNewNote } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { ask, body, noteId, openNewNote } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();

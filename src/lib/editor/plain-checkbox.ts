@@ -14,11 +14,11 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { findWrapping } from "@tiptap/pm/transform";
 import type { NodeView } from "@tiptap/pm/view";
-import { isPlainCheckbox, joinLists } from "./blocks";
-import type { MarkdownSerializerState } from "./markdown-types";
+import { isPlainCheckbox, joinLists } from "./blocks.ts";
+import type { MarkdownSerializerState } from "./markdown-types.ts";
 
 /** What makes one when typed at the start of a line, round where a 태스크's is square. */
-const TYPED = /^\s*\(([ x])?\)\s$/;
+const TYPED = /^\s*\((?<tick>[ x])?\)\s$/u;
 
 export const PlainCheckbox = ListItem.extend({
   addAttributes() {
@@ -47,15 +47,23 @@ export const PlainCheckbox = ListItem.extend({
       // The next item is of the same kind, not ticked.
       Enter: ({ editor }) => {
         const { $from } = editor.state.selection;
-        if ($from.depth < 3) return false;
+        if ($from.depth < 3) {
+          return false;
+        }
         const item = $from.node(-1);
         // Enter on an empty last line leaves the inner list for a new item of the outer one.
         const isLeaving = $from.parent.content.size === 0 && $from.indexAfter(-1) === item.childCount;
-        if (!isLeaving) return editor.commands.splitListItem(this.name, isPlainCheckbox(item) ? { checked: false } : {});
+        if (!isLeaving) {
+          return editor.commands.splitListItem(this.name, isPlainCheckbox(item) ? { checked: false } : {});
+        }
         const outer = $from.node(-3);
         return editor.commands.command(({ tr, commands }) => {
-          if (!commands.splitListItem(this.name)) return false;
-          if (isPlainCheckbox(outer)) tr.setNodeAttribute(tr.selection.$from.before(-1), "checked", false);
+          if (!commands.splitListItem(this.name)) {
+            return false;
+          }
+          if (isPlainCheckbox(outer)) {
+            tr.setNodeAttribute(tr.selection.$from.before(-1), "checked", false);
+          }
           return true;
         });
       },
@@ -71,7 +79,9 @@ export const PlainCheckbox = ListItem.extend({
           const $line = tr.doc.resolve(range.from);
           const holder = $line.node(-1);
           // Those lines are a 태스크's title, or have a box already.
-          if ($line.index(-1) === 0 && (holder.type.name === "taskItem" || isPlainCheckbox(holder))) return null;
+          if ($line.index(-1) === 0 && (holder.type.name === "taskItem" || isPlainCheckbox(holder))) {
+            return null;
+          }
           tr.delete(range.from, range.to);
           return makePlainCheckbox(tr, match[1] === "x") ? undefined : null;
         },
@@ -83,7 +93,9 @@ export const PlainCheckbox = ListItem.extend({
     return {
       markdown: {
         serialize(state: MarkdownSerializerState, node: ProseMirrorNode) {
-          if (isPlainCheckbox(node)) state.write(node.attrs.checked ? "[x] " : "[ ] ");
+          if (isPlainCheckbox(node)) {
+            state.write(node.attrs.checked ? "[x] " : "[ ] ");
+          }
           state.renderContent(node);
         },
       },
@@ -123,7 +135,9 @@ function checkboxView({ node, view, getPos }: NodeViewRendererProps): NodeView {
     dom,
     contentDOM: content,
     update(next) {
-      if (!isPlainCheckbox(next)) return false;
+      if (!isPlainCheckbox(next)) {
+        return false;
+      }
       shown = next;
       show();
       return true;
@@ -139,7 +153,9 @@ export function makePlainCheckbox(tr: Transaction, checked = false): boolean {
   if ($from.node(-1).type !== listItem || $from.index(-1) !== 0) {
     const line = $from.blockRange();
     const wrapping = line && findWrapping(line, bulletList);
-    if (!wrapping) return false;
+    if (!wrapping) {
+      return false;
+    }
     tr.wrap(line, wrapping);
     joinLists(tr, [tr.selection.$from.before(-2)]);
   }

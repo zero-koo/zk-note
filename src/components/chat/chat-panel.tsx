@@ -6,28 +6,28 @@
  * one.
  */
 
+import type { TiptapEditorHTMLElement } from "@tiptap/core";
+import { useMutation } from "convex/react";
 import {
   createContext,
+  type ReactElement,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type ReactElement,
-  type ReactNode,
 } from "react";
-import type { TiptapEditorHTMLElement } from "@tiptap/core";
-import { useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { CHAT_AT_KEY, CHAT_OPEN_KEY, isUnsentKept, keepUnsent, keptUnsent } from "~/lib/chat-place";
-import { guardReload } from "~/lib/reload";
-import { useDrafts } from "../drafts/DraftsProvider";
-import { preloadBotText } from "./BotWords";
-import { readStored, writeStored } from "../layout/use-stored-open";
-import { useIsMobile } from "../layout/use-mobile";
+import { CHAT_AT_KEY, CHAT_OPEN_KEY, isUnsentKept, keepUnsent, keptUnsent } from "~/lib/chat-place.ts";
+import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
+import { guardReload } from "~/lib/reload.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { useDrafts } from "../drafts/drafts-context.ts";
+import { useIsMobile } from "../layout/use-mobile.ts";
+import { readStored, writeStored } from "../layout/use-stored-open.ts";
+import { preloadBotText } from "./BotWords.tsx";
 
 /** What is written to one 대화, or to the one it would start. */
 export interface Unsent {
@@ -79,20 +79,24 @@ const UnsentContext = createContext<UnsentTexts | null>(null);
 
 export function useChatPanel(): ChatPanel {
   const panel = useContext(ChatPanelContext);
-  if (panel === null) throw new Error("useChatPanel needs a <ChatPanelProvider> above it");
+  if (panel === null) {
+    throw new Error("useChatPanel needs a <ChatPanelProvider> above it");
+  }
   return panel;
 }
 
 export function useUnsentTexts(): UnsentTexts {
   const texts = useContext(UnsentContext);
-  if (texts === null) throw new Error("useUnsentTexts needs a <ChatPanelProvider> above it");
+  if (texts === null) {
+    throw new Error("useUnsentTexts needs a <ChatPanelProvider> above it");
+  }
   return texts;
 }
 
 export const isUnread = (chat: Doc<"chats">): boolean => (chat.answeredAt ?? 0) > (chat.readAt ?? 0);
 
 const chatButton = () => document.querySelector<HTMLElement>("[data-chat-button]");
-const isInPanel = (element: Element | null) => element?.closest("[data-chat-panel]") != null;
+const isInPanel = (element: Element | null) => Boolean(element?.closest("[data-chat-panel]"));
 /** Focus is in the panel, or was in what is no longer on the page. */
 const isFocusFree = () => document.activeElement === document.body || isInPanel(document.activeElement);
 
@@ -122,14 +126,18 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
     };
   }, []);
   const goTo = useCallback((chatId: string | null) => {
-    if (isGone.current) return;
+    if (isGone.current) {
+      return;
+    }
     focusAsked.current = true;
     setAt(chatId);
     writeStored(CHAT_AT_KEY, chatId ?? "");
   }, []);
 
   useEffect(() => {
-    if (mayChat === true) preloadBotText();
+    if (mayChat === true) {
+      preloadBotText();
+    }
   }, [mayChat]);
 
   const unread = chats?.find(isUnread);
@@ -137,14 +145,19 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
   const open = useCallback(
     (chatId?: string) => {
       const active = document.activeElement;
-      if (active?.closest(PASSED_THROUGH) == null)
+      if (!active?.closest(PASSED_THROUGH)) {
         focusWas.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      }
       focusAsked.current = true;
-      if (!mobile) writeStored(CHAT_OPEN_KEY, "open");
+      if (!mobile) {
+        writeStored(CHAT_OPEN_KEY, "open");
+      }
       setIsOpen(true);
       // The mark on the button is why it was pressed.
       const target = chatId ?? (isAtUnread ? undefined : unread?._id);
-      if (target !== undefined) goTo(target);
+      if (target !== undefined) {
+        goTo(target);
+      }
     },
     [mobile, isAtUnread, unread?._id, goTo],
   );
@@ -152,24 +165,37 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
   // The panel stays open while the 사용자 goes from one 노트 to the next.
   useEffect(() => {
     const onFocus = ({ target }: FocusEvent) => {
-      if (target instanceof HTMLElement && target.closest(PASSED_THROUGH) === null) focusWas.current = target;
+      if (target instanceof HTMLElement && target.closest(PASSED_THROUGH) === null) {
+        focusWas.current = target;
+      }
     };
     document.addEventListener("focusin", onFocus);
     return () => document.removeEventListener("focusin", onFocus);
   }, []);
 
   const giveFocusBack = useCallback(() => {
-    if (!isFocusFree()) return;
+    if (!isFocusFree()) {
+      return;
+    }
     const was: TiptapEditorHTMLElement | null = focusWas.current;
-    if (!was?.isConnected) chatButton()?.focus({ preventScroll: true });
+    if (!was?.isConnected) {
+      chatButton()?.focus({ preventScroll: true });
+    }
     // Focused as a mere element, an editor starts at its first letter.
-    else if (was.editor) was.editor.view.focus();
-    else was.focus({ preventScroll: true });
+    else if (was.editor) {
+      was.editor.view.focus();
+    } else {
+      was.focus({ preventScroll: true });
+    }
   }, []);
   const close = useCallback(() => {
-    if (!mobile) writeStored(CHAT_OPEN_KEY, "closed");
+    if (!mobile) {
+      writeStored(CHAT_OPEN_KEY, "closed");
+    }
     // The sheet gives the keyboard back itself, once it is gone.
-    if (!mobile && isInPanel(document.activeElement)) giveFocusBack();
+    if (!mobile && isInPanel(document.activeElement)) {
+      giveFocusBack();
+    }
     setIsOpen(false);
   }, [mobile, giveFocusBack]);
 
@@ -178,7 +204,7 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
     const isAsked = focusAsked.current;
     focusAsked.current = false;
     // On a touch device the keyboard would cover what is to be read.
-    return isAsked && isFocusFree() && !window.matchMedia("(pointer: coarse)").matches;
+    return isAsked && isFocusFree() && !globalThis.matchMedia("(pointer: coarse)").matches;
   }, []);
 
   const latest = useRef({ unsent, at });
@@ -203,21 +229,29 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
       send: async (chatId) => {
         const key = chatId ?? NEW;
         const { text, state } = latest.current.unsent[key] ?? NOTHING;
-        if (text.trim() === "" || state === "sending") return;
+        if (text.trim() === "" || state === "sending") {
+          return;
+        }
         put(key, { state: "sending" });
         try {
           const sentTo = await sendTo({ chatId, text });
           // Another tab may have written something else to the same 대화 since.
-          if (isUnsentKept(userId, key, text)) keepUnsent(userId, key, "");
+          if (isUnsentKept(userId, key, text)) {
+            keepUnsent(userId, key, "");
+          }
           put(key, NOTHING);
-          if (chatId === undefined && latest.current.at === null) goTo(sentTo);
+          if (chatId === undefined && latest.current.at === null) {
+            goTo(sentTo);
+          }
         } catch {
           put(key, { state: "failed" });
         }
       },
       drop: (chatId) => {
         setText(chatId, "");
-        if (latest.current.at === chatId) goTo(null);
+        if (latest.current.at === chatId) {
+          goTo(null);
+        }
       },
     }),
     [unsent, userId, put, setText, sendTo, goTo],
@@ -230,7 +264,9 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
         ([chat, { text, state }]) => state !== "sending" && (text.trim() === "" || isUnsentKept(userId, chat, text)),
       );
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!isSafeToGo()) event.preventDefault();
+      if (!isSafeToGo()) {
+        event.preventDefault();
+      }
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     const release = guardReload(async () => isSafeToGo());

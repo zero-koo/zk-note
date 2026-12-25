@@ -1,8 +1,8 @@
 /** What a 빠른 캡처 becomes: lines at the end of a 노트, or a 태스크 (ADR-0045). */
 
 import type { Editor } from "@tiptap/core";
-import type { DocNode } from "../../convex/noteDoc";
-import type { NewTaskValues } from "./drafts/edits";
+import type { DocNode } from "../../convex/noteDoc.ts";
+import type { NewTaskValues } from "./drafts/edits.ts";
 
 const linesOf = (text: string): string[] => text.trim().split("\n");
 
@@ -33,8 +33,9 @@ export function withAtEnd(doc: DocNode, blocks: DocNode[]): DocNode {
  */
 export function putAtEnd(editor: Editor, blocks: DocNode[]): void {
   const { doc, schema, tr } = editor.state;
-  const isBeforeLast = isEmptyLine(doc.lastChild?.toJSON() as DocNode | undefined);
-  const end = doc.content.size - (isBeforeLast ? doc.lastChild!.nodeSize : 0);
+  const { lastChild } = doc;
+  const isBeforeLast = lastChild !== null && isEmptyLine(lastChild.toJSON() as DocNode);
+  const end = doc.content.size - (isBeforeLast ? lastChild.nodeSize : 0);
   const nodes = blocks.map((block) => schema.nodeFromJSON(block));
   editor.view.dispatch(tr.insert(end, nodes).setMeta("addToHistory", false));
 }

@@ -1,7 +1,8 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { isSending, readText, sendOnce, sentText, unsentKey, watchText, writeText } from "~/lib/unsent-text";
-import { useDrafts } from "./DraftsProvider";
-import { useNewIds } from "./new-ids";
+import { noop } from "~/lib/noop.ts";
+import { isSending, readText, sendOnce, sentText, unsentKey, watchText, writeText } from "~/lib/unsent-text.ts";
+import { useDrafts } from "./drafts-context.ts";
+import { useNewIds } from "./new-ids.ts";
 
 /** Part of the key the text is kept under: a renamed one leaves what was typed behind. */
 export type UnsentField =
@@ -35,26 +36,40 @@ export function useUnsentText(field: UnsentField, of?: string): UnsentText {
   const texts = useMemo(() => {
     const keys = [...new Set([key, oldKey])];
     const read = () => keys.map(readText).find((text) => text !== "") ?? "";
-    const sent = (text: string) => keys.forEach((each) => sentText(each, text));
+    const sent = (text: string) => {
+      for (const each of keys) {
+        sentText(each, text);
+      }
+    };
     return {
       read,
       sent,
       watch: (watcher: () => void) => {
         const stops = keys.map((each) => watchText(each, watcher));
-        return () => stops.forEach((stop) => stop());
+        return () => {
+          for (const stop of stops) {
+            stop();
+          }
+        };
       },
       write: (text: string) => {
-        if (oldKey !== key) writeText(oldKey, "");
+        if (oldKey !== key) {
+          writeText(oldKey, "");
+        }
         writeText(key, text);
       },
       isSending: () => isSending(key, read()),
       send: (post: (text: string) => Promise<unknown>) => {
         const text = read();
-        void sendOnce(key, text, (trimmed) => post(trimmed).then(() => sent(text))).catch(() => {});
+        const sending = sendOnce(key, text, async (trimmed) => {
+          await post(trimmed);
+          sent(text);
+        });
+        void sending.catch(noop);
       },
     };
   }, [key, oldKey]);
-  const text = useSyncExternalStore(texts.watch, texts.read, texts.read);
+  const shown = useSyncExternalStore(texts.watch, texts.read, texts.read);
   const isOnItsWay = useSyncExternalStore(texts.watch, texts.isSending, texts.isSending);
-  return { text, write: texts.write, sent: texts.sent, send: texts.send, isSending: isOnItsWay };
+  return { text: shown, write: texts.write, sent: texts.sent, send: texts.send, isSending: isOnItsWay };
 }

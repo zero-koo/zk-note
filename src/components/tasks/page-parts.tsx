@@ -1,8 +1,8 @@
 /** What the sections of the 태스크 page share (DESIGN.md 「태스크 화면」). */
-import { useLayoutEffect, type ReactElement, type ReactNode } from "react";
-import { useOutboxLock } from "~/lib/connection";
-import { FINDS_EMOJI } from "../emoji/FieldEmojis";
-import { useTextInPlace } from "../ui/use-text-in-place";
+import { type ReactElement, type ReactNode, useLayoutEffect } from "react";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import { FINDS_EMOJI } from "../emoji/FieldEmojis.tsx";
+import { useTextInPlace } from "../ui/use-text-in-place.ts";
 
 /** One of the 속성. */
 export function Property({ label, children }: { label: ReactNode; children: ReactNode }): ReactElement {
@@ -44,7 +44,9 @@ export function ProgressBar({ label, done, total }: { label: string; done: numbe
 const GROWS_BY_ITSELF = typeof CSS !== "undefined" && CSS.supports?.("field-sizing", "content");
 
 function fitHeight(el: HTMLTextAreaElement): void {
-  if (GROWS_BY_ITSELF) return;
+  if (GROWS_BY_ITSELF) {
+    return;
+  }
   el.style.height = "auto";
   el.style.height = `${el.scrollHeight}px`;
 }
@@ -69,10 +71,14 @@ export function GrowingText({
   // biome-ignore lint/correctness/useExhaustiveDependencies(ref.current): a ref, which the rule cannot tell from another hook's answer
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || GROWS_BY_ITSELF) return;
+    if (!el || GROWS_BY_ITSELF) {
+      return;
+    }
     let width = 0;
     const observer = new ResizeObserver(() => {
-      if (el.clientWidth === width) return;
+      if (el.clientWidth === width) {
+        return;
+      }
       width = el.clientWidth;
       fitHeight(el);
     });

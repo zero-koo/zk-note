@@ -1,7 +1,7 @@
 /** Reloading the app without losing what the 사용자 wrote. */
 
-import { writeTyped } from "~/lib/leaving";
-import { hasUnkeptText } from "~/lib/unsent-text";
+import { writeTyped } from "~/lib/leaving.ts";
+import { hasUnkeptText } from "~/lib/unsent-text.ts";
 
 type Guard = () => Promise<boolean>;
 const guards = new Set<Guard>();
@@ -27,7 +27,9 @@ export function hasUnsubmitted(): boolean {
 /** Saves what can be saved. False when a reload would still lose something. */
 export async function isSafeToReload(): Promise<boolean> {
   // Titles and names are saved as their fields lose focus.
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
   writeTyped();
   const answers = await Promise.all([...guards].map((guard) => guard()));
   return answers.every(Boolean) && !hasUnsubmitted();
@@ -48,5 +50,5 @@ export async function withoutInput<T>(work: () => Promise<T>): Promise<T> {
 /** Reloads without the browser asking whether to leave. */
 export function reload(): void {
   window.addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true });
-  window.location.reload();
+  globalThis.location.reload();
 }

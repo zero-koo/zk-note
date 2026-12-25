@@ -1,6 +1,6 @@
 /** The days a 반복 falls on (ADR-0042). */
 import { describe, expect, it } from "vitest";
-import { dayIn, nextDue, MONDAY_TO_FRIDAY, type RepeatRule } from "./taskRepeat";
+import { dayIn, MONDAY_TO_FRIDAY, nextDue, type RepeatRule } from "./taskRepeat.ts";
 
 const month = (day: number): RepeatRule => ({ every: "month", day });
 const week = (...on: number[]): RepeatRule => ({ every: "week", on });

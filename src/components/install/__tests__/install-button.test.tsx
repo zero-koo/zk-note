@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { watchInstall } from "~/lib/install";
-import { InstallButton } from "../InstallButton";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { watchInstall } from "~/lib/install.ts";
+import { InstallButton } from "../InstallButton.tsx";
 
 const platform = { isInstallable: true };
 vi.mock("~/lib/platform", () => ({ usePlatform: () => platform }));
@@ -13,7 +13,7 @@ const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Ch
 function open(userAgent: string, maxTouchPoints = 0, isStandalone = false) {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
   vi.spyOn(navigator, "maxTouchPoints", "get").mockReturnValue(maxTouchPoints);
-  vi.spyOn(window, "matchMedia").mockImplementation(
+  vi.spyOn(globalThis.window, "matchMedia").mockImplementation(
     (query) => ({ matches: isStandalone && query.includes("standalone") }) as MediaQueryList,
   );
   watchInstall();
@@ -22,14 +22,16 @@ function open(userAgent: string, maxTouchPoints = 0, isStandalone = false) {
 const button = () => screen.queryByRole("button", { name: "앱 설치" });
 const offer = (prompt = vi.fn(async () => ({ outcome: "accepted" }))) => {
   const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt });
-  act(() => void window.dispatchEvent(event));
+  act(() => void globalThis.dispatchEvent(event));
   return { event, prompt };
 };
 
-beforeEach(() => void (platform.isInstallable = true));
+beforeEach(() => {
+  platform.isInstallable = true;
+});
 afterEach(() => {
   cleanup();
-  window.dispatchEvent(new Event("appinstalled"));
+  globalThis.dispatchEvent(new Event("appinstalled"));
   vi.restoreAllMocks();
 });
 
@@ -47,7 +49,7 @@ describe("InstallButton", () => {
   it("goes away once the app is installed from elsewhere", () => {
     open(WINDOWS);
     offer();
-    act(() => void window.dispatchEvent(new Event("appinstalled")));
+    act(() => void globalThis.dispatchEvent(new Event("appinstalled")));
     expect(button()).toBeNull();
   });
 
@@ -76,10 +78,18 @@ describe("InstallButton", () => {
   it.each([
     ["on a Mac", () => open(MAC)],
     ["in the installed app", () => open(FOLD, 5, true)],
-    ["in the desktop app", () => ((platform.isInstallable = false), open(MAC, 5))],
+    [
+      "in the desktop app",
+      () => {
+        platform.isInstallable = false;
+        return open(MAC, 5);
+      },
+    ],
   ])("is not there %s", (_, start) => {
     start();
-    if (!platform.isInstallable) offer();
+    if (!platform.isInstallable) {
+      offer();
+    }
     expect(button()).toBeNull();
   });
 
@@ -89,7 +99,7 @@ describe("InstallButton", () => {
   ])("asks to keep the storage only in the installed app (%s)", (isStandalone, times) => {
     const persist = vi.fn(async () => true);
     vi.stubGlobal("navigator", { userAgent: FOLD, maxTouchPoints: 5, storage: { persist } });
-    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: isStandalone } as MediaQueryList);
+    vi.spyOn(globalThis.window, "matchMedia").mockReturnValue({ matches: isStandalone } as MediaQueryList);
     watchInstall();
     expect(persist).toHaveBeenCalledTimes(times);
     vi.unstubAllGlobals();

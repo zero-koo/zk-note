@@ -1,7 +1,7 @@
 /** Notices of macOS, through the app's own commands (src-tauri/src/notices.rs). */
 
-import { call, on } from "./tauri-app";
-import type { NoticePermission, OwnNotices } from "./types";
+import { call, on } from "./tauri-app.ts";
+import type { NoticePermission, OwnNotices } from "./types.ts";
 
 /** Must match `OPENED_EVENT` in src-tauri/src/notices.rs. */
 export const NOTICE_OPENED_EVENT = "notice-opened";

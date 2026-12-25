@@ -6,8 +6,8 @@
  */
 
 import { Mark, mergeAttributes } from "@tiptap/core";
-import { PROJECT_COLORS } from "../../../convex/projectColors";
-import { knowingTones, type DocNode } from "../../../convex/noteDoc";
+import { type DocNode, knowingTones } from "../../../convex/noteDoc.ts";
+import { PROJECT_COLORS } from "../../../convex/projectColors.ts";
 
 export type Tone = "color" | "highlight";
 

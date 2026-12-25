@@ -6,7 +6,7 @@
  * A tab goes on with its own text while the field is on the page, whatever
  * another tab writes to the same one. The last typed is what is kept.
  */
-import { forgetAtOnce, keepAtOnce, keysUnder } from "./kept-at-once";
+import { forgetAtOnce, keepAtOnce, keysUnder } from "./kept-at-once.ts";
 
 const PREFIX = "zk-note.unsent.";
 
@@ -18,8 +18,11 @@ const keptText = (key: string): string => localStorage.getItem(key) ?? "";
 /** Keeps `text` under `key`, or lets go of what is there when it is `""`. False when there was no room. */
 export function keepText(key: string, text: string): boolean {
   try {
-    if (text === "") forgetAtOnce(key);
-    else keepAtOnce(key, text);
+    if (text === "") {
+      forgetAtOnce(key);
+    } else {
+      keepAtOnce(key, text);
+    }
     return true;
   } catch (error) {
     console.error("쓰다 만 글을 이 기기에 남기지 못했습니다:", error);
@@ -35,15 +38,20 @@ const shown = new Map<string, string>();
 const roomless = new Set<string>();
 const watchers = new Map<string, Set<() => void>>();
 const tell = (key: string) => {
-  for (const watcher of watchers.get(key) ?? []) watcher();
+  for (const watcher of watchers.get(key) ?? []) {
+    watcher();
+  }
 };
 
 export const readText = (key: string): string => shown.get(key) ?? keptText(key);
 
 export function writeText(key: string, text: string): void {
   shown.set(key, text);
-  if (keepText(key, text)) roomless.delete(key);
-  else roomless.add(key);
+  if (keepText(key, text)) {
+    roomless.delete(key);
+  } else {
+    roomless.add(key);
+  }
   tell(key);
 }
 
@@ -52,10 +60,15 @@ export function sentText(key: string, text: string): void {
   const isSame = (other?: string) => other?.trim() === text.trim();
   if (isSame(shown.get(key))) {
     roomless.delete(key);
-    if (watchers.has(key)) shown.set(key, "");
-    else shown.delete(key);
+    if (watchers.has(key)) {
+      shown.set(key, "");
+    } else {
+      shown.delete(key);
+    }
   }
-  if (isSame(keptText(key))) keepText(key, "");
+  if (isSame(keptText(key))) {
+    keepText(key, "");
+  }
   tell(key);
 }
 
@@ -67,7 +80,9 @@ export const isSending = (key: string, text: string): boolean => sending.get(key
 /** Has `post` send the `text` of a field, unless there is none or it is on its way already. */
 export async function sendOnce(key: string, text: string, post: (text: string) => Promise<unknown>): Promise<void> {
   const trimmed = text.trim();
-  if (trimmed === "" || isSending(key, text)) return;
+  if (trimmed === "" || isSending(key, text)) {
+    return;
+  }
   const own = sending.get(key) ?? new Set();
   sending.set(key, own.add(trimmed));
   tell(key);
@@ -83,13 +98,19 @@ export async function sendOnce(key: string, text: string, post: (text: string) =
 export function watchText(key: string, watcher: () => void): () => void {
   const own = watchers.get(key) ?? new Set();
   watchers.set(key, own.add(watcher));
-  if (!shown.has(key)) shown.set(key, keptText(key));
+  if (!shown.has(key)) {
+    shown.set(key, keptText(key));
+  }
   return () => {
     own.delete(watcher);
-    if (own.size > 0) return;
+    if (own.size > 0) {
+      return;
+    }
     watchers.delete(key);
     // What another tab wrote meanwhile is what is there next time.
-    if (!roomless.has(key)) shown.delete(key);
+    if (!roomless.has(key)) {
+      shown.delete(key);
+    }
   };
 }
 
@@ -97,5 +118,7 @@ export function watchText(key: string, watcher: () => void): () => void {
 export const hasUnkeptText = (): boolean => [...shown].some(([key, text]) => text.trim() !== "" && !isTextKept(key, text));
 
 export function forgetUnsentTexts(): void {
-  for (const key of keysUnder(PREFIX)) localStorage.removeItem(key);
+  for (const key of keysUnder(PREFIX)) {
+    localStorage.removeItem(key);
+  }
 }

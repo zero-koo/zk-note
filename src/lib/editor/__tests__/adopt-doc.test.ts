@@ -1,7 +1,7 @@
-import { describe, it, expect, afterAll } from "vitest";
 import { Editor } from "@tiptap/core";
-import { noteExtensions } from "../extensions";
-import { adoptDoc } from "../adopt-doc";
+import { afterAll, describe, expect, it } from "vitest";
+import { adoptDoc } from "../adopt-doc.ts";
+import { noteExtensions } from "../extensions.ts";
 
 const BODIES = {
   empty: "<p></p>",

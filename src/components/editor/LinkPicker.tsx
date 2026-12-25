@@ -5,22 +5,22 @@
  * list and the keys that move in it.
  */
 
-import { useDrafts } from "../drafts/DraftsProvider";
-import { useNewIds } from "../drafts/new-ids";
-import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactElement } from "react";
 import { exitSuggestion } from "@tiptap/suggestion";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { LINK_PICKER_LIMIT } from "../../../convex/limits";
-import { isTaskTitle } from "~/lib/editor/slash-menu";
-import type { LinkCandidate } from "~/lib/editor/wiki-link";
-import { useConnection } from "~/lib/connection";
-import { useQuery, useSearchQuery, useUncachedQuery } from "~/lib/query-cache";
-import { Icon } from "../layout/icons";
-import { Spinner } from "../layout/loading";
-import { Popover, PopoverContent } from "../ui/popover";
-import { useBackCloses, useShortcutCloses } from "../ui/use-back-closes";
-import { createSuggestionBridge } from "./suggestion-bridge";
+import { type MouseEvent, type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useConnection } from "~/lib/connection.tsx";
+import { isTaskTitle } from "~/lib/editor/slash-menu.ts";
+import type { LinkCandidate } from "~/lib/editor/wiki-link.ts";
+import { useQuery, useSearchQuery, useUncachedQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { LINK_PICKER_LIMIT } from "../../../convex/limits.ts";
+import { useDrafts } from "../drafts/drafts-context.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Spinner } from "../layout/loading.tsx";
+import { Popover, PopoverContent } from "../ui/popover.tsx";
+import { useBackCloses, useShortcutCloses } from "../ui/use-back-closes.ts";
+import { createSuggestionBridge } from "./suggestion-bridge.ts";
 
 interface PickerSession {
   query: string;
@@ -61,7 +61,9 @@ function useCandidates(query: string | null): LinkCandidate[] | undefined {
   const tree = useQuery(api.tree.get, args);
   const days = useQuery(api.dailyNotes.list, args);
   const answered = found && (title === "" || named) ? [...(named ?? []).flatMap(noteNamed), ...found] : undefined;
-  if (!answered && !(isOffline && tree)) return undefined;
+  if (!(answered || (isOffline && tree))) {
+    return undefined;
+  }
 
   const kept: LinkCandidate[] = [...(tree?.notes ?? []), ...(days ?? []).map(({ _id, date }) => ({ _id, title: date }))];
   const current = new Map(kept.map((note) => [note._id, note]));
@@ -93,7 +95,9 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
   const isLooking = results === undefined && !isOffline;
   const newTitle = isLooking || !session?.canMakeNote ? "" : session.query.trim();
   const choices: Choice[] = (results ?? []).map((note) => ({ kind: "note", note }));
-  if (newTitle) choices.push({ kind: "new", title: newTitle });
+  if (newTitle) {
+    choices.push({ kind: "new", title: newTitle });
+  }
 
   const keyOfChoice = (choice: Choice) => (choice.kind === "note" ? keyOf(choice.note._id) : "new");
   // By what it is, not by its place: the list may change under the same query.
@@ -104,8 +108,12 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
   useEffect(() => setWanted(null), [session?.query]);
 
   const choose = (choice: Choice | undefined) => {
-    if (choice?.kind === "note") session?.choose(choice.note);
-    if (choice?.kind === "new") session?.choose({ _id: outbox.makeNote(choice.title, null), title: choice.title });
+    if (choice?.kind === "note") {
+      session?.choose(choice.note);
+    }
+    if (choice?.kind === "new") {
+      session?.choose({ _id: outbox.makeNote(choice.title, null), title: choice.title });
+    }
   };
 
   const moveTo = (index: number) => setWanted(keyOfChoice(choices[index]));
@@ -115,21 +123,27 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
 
   useEffect(() => {
     bridge.handleKeys((event) => {
-      const { isLooking, choices, active, choose, moveTo } = latest.current;
-      const count = choices.length;
+      const now = latest.current;
+      const count = now.choices.length;
       const isChoosing = event.key === "Enter" || event.key === "Tab";
       // Pressed before the list has come, it would break the line off in the middle of the name.
-      if (isLooking) return isChoosing;
-      if (count === 0) return false;
+      if (now.isLooking) {
+        return isChoosing;
+      }
+      if (count === 0) {
+        return false;
+      }
       if (event.key === "ArrowDown") {
-        moveTo((active + 1) % count);
+        now.moveTo((now.active + 1) % count);
         return true;
       }
       if (event.key === "ArrowUp") {
-        moveTo((active - 1 + count) % count);
+        now.moveTo((now.active - 1 + count) % count);
         return true;
       }
-      if (isChoosing) choose(choices[active]);
+      if (isChoosing) {
+        now.choose(now.choices[now.active]);
+      }
       return isChoosing;
     });
     return () => bridge.handleKeys(null);
@@ -141,7 +155,9 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
   // Not by the Popover's `onOpenChange`: that also comes of a touch on the 노트, which may only scroll it.
   useBackCloses(isShown, close);
   useShortcutCloses(isShown, close);
-  if (!session || !rect) return null;
+  if (!(session && rect)) {
+    return null;
+  }
 
   const option = (choice: Choice, index: number) => ({
     type: "button" as const,
@@ -152,8 +168,17 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
     onClick: () => choose(choice),
   });
 
+  let instead: ReactElement | null = null;
+  if (isLooking) {
+    instead = <Spinner className="h-[36px]" />;
+  } else if (results === undefined) {
+    instead = <p className="px-3 py-2 text-muted">연결되면 찾습니다</p>;
+  } else if (results.length === 0) {
+    instead = <p className="px-3 py-2 text-muted">일치하는 노트가 없습니다</p>;
+  }
+
   return (
-    <Popover open>
+    <Popover open={true}>
       <PopoverContent
         anchor={{ getBoundingClientRect: () => session.rect() ?? rect }}
         align="start"
@@ -162,13 +187,7 @@ export function LinkPicker({ bridge }: { bridge: LinkPickerBridge }): ReactEleme
         className="w-auto max-w-96 min-w-64 rounded-md border-border text-sm"
       >
         <div role="listbox" aria-label="링크할 노트" className="overflow-y-auto">
-          {isLooking ? (
-            <Spinner className="h-[36px]" />
-          ) : results === undefined ? (
-            <p className="px-3 py-2 text-muted">연결되면 찾습니다</p>
-          ) : (
-            results.length === 0 && <p className="px-3 py-2 text-muted">일치하는 노트가 없습니다</p>
-          )}
+          {instead}
           {choices.map((choice, i) =>
             choice.kind === "note" ? (
               <button key={keyOf(choice.note._id)} {...option(choice, i)} className={optionLook(i === active)}>

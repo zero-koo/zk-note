@@ -15,11 +15,11 @@
  * table should break one fixture, not three.
  */
 import { convexTest } from "convex-test";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import type { DocNode } from "./noteDoc";
-import schema from "./schema";
-import { hashToken, newToken, type TokenScope } from "./tokenHash";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import type { DocNode } from "./noteDoc.ts";
+import schema from "./schema.ts";
+import { hashToken, newToken, type TokenScope } from "./tokenHash.ts";
 
 // Resolved relative to convex/, the same as in each test file.
 const modules = import.meta.glob("./**/*.*s");
@@ -156,7 +156,9 @@ export async function agent(
   /** A tool's result, or a throw carrying the error the agent would read. */
   const tool = async (name: string, args: Record<string, unknown>) => {
     const result = await rpc("tools/call", { name, arguments: args });
-    if (result.isError) throw new Error(result.content[0].text);
+    if (result.isError) {
+      throw new Error(result.content[0].text);
+    }
     return result.structuredContent;
   };
   const noteOf = async (blocks: DocNode[], title = "내 노트") => {

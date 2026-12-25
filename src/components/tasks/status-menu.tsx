@@ -5,14 +5,15 @@
  * not_planned; the 태스크 page alone also closes one as a 중복. Each checkbox is a view of its 태스크 (ADR-0012), so
  * a status set here shows in every 노트, the 태스크 목록 and the right panel.
  */
-import type { ReactElement } from "react";
-import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../ui/dropdown-menu";
-import type { Status } from "../../../convex/taskStatus";
-import { STATUS_OPTIONS } from "./labels";
-import { useOutboxLock } from "~/lib/connection";
-import { ariaShortcut, type ShortcutId } from "~/lib/shortcuts";
-import { ShortcutHint } from "../ui/shortcut-hint";
-import { Icon } from "../layout/icons";
+import type { ReactElement, ReactNode } from "react";
+import { type EditLockProps, useOutboxLock } from "~/lib/connection.tsx";
+import { ariaShortcut, type ShortcutId } from "~/lib/shortcuts.ts";
+import { isClosed, type Status } from "../../../convex/taskStatus.ts";
+import { Icon } from "../layout/icons.tsx";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../ui/dropdown-menu.tsx";
+import { ShortcutHint } from "../ui/shortcut-hint.tsx";
+import { STATUS_OPTIONS } from "./labels.ts";
 
 /** How each status's box is drawn (DESIGN.md 「태스크의 체크박스」): the box itself, then what sits in it. */
 const BOX: Record<Status, { box: string; mark?: "check" | "x" | "dot" | "hole" }> = {
@@ -67,6 +68,44 @@ export function StatusBox({ status, size = "md" }: { status: Status; size?: keyo
       {mark === "dot" && <span className={`bg-accent ${shape.dot}`} />}
       {mark === "hole" && <span className={`bg-canvas ${shape.hole}`} />}
     </span>
+  );
+}
+
+/** How a checkbox tells of a status: one under way is half checked. */
+export const checkedOf = (status: Status): boolean | "mixed" => isClosed(status) || (status === "in_progress" && "mixed");
+
+/** What is pressed to check something off, around its `<StatusBox>`. `className` gives its size and its place. */
+export function CheckButton({
+  checked,
+  label,
+  title,
+  onPress,
+  lock,
+  className,
+  children,
+}: {
+  checked: boolean | "mixed";
+  label: string;
+  title?: string;
+  onPress: () => void;
+  lock: EditLockProps;
+  className: string;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: An input holds no box of our own, and only a script can half check one.
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={label}
+      title={title}
+      onClick={onPress}
+      {...lock}
+      className={`group/box touch-target grid place-items-center rounded-sm ${className} ${FOCUS_RING}`}
+    >
+      {children}
+    </button>
   );
 }
 

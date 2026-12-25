@@ -1,10 +1,10 @@
-import { useState, type ReactElement } from "react";
 import { useConvex } from "convex/react";
-import { useDrafts } from "~/components/drafts/DraftsProvider";
-import { isAnyTabAttaching } from "~/lib/attaching";
-import { hasUnsentEdits, untilSent } from "~/lib/session-client";
-import { useSignOut } from "~/lib/sign-out";
-import { LogoutDialog } from "./LogoutDialog";
+import { type ReactElement, useState } from "react";
+import { useDrafts } from "~/components/drafts/drafts-context.ts";
+import { isAnyTabAttaching } from "~/lib/attaching.ts";
+import { hasUnsentEdits, untilSent } from "~/lib/session-client.ts";
+import { useSignOut } from "~/lib/sign-out.ts";
+import { LogoutDialog } from "./LogoutDialog.tsx";
 
 /** Logging out, which first asks about edits not sent yet, in `dialog`. */
 export function useLogOut(): { logOut: () => Promise<void>; dialog: ReactElement } {
@@ -20,8 +20,11 @@ export function useLogOut(): { logOut: () => Promise<void>; dialog: ReactElement
 
   const logOut = async () => {
     await untilSent(convex, hasUnsent);
-    if (await hasUnsent()) setAsking(true);
-    else await signOut();
+    if (await hasUnsent()) {
+      setAsking(true);
+    } else {
+      await signOut();
+    }
   };
 
   const discardAndSignOut = async () => {

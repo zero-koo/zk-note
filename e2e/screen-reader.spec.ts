@@ -1,11 +1,15 @@
 /** What a screen reader is told, from Chromium's accessibility tree (zk-note#54). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { ask } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
+import { ask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
-type Said = { role: string; name: string };
+interface Said {
+  role: string;
+  name: string;
+}
 
 /** Every named part of `selector`, in the order it is read. */
 async function said(page: Page, selector: string): Promise<Said[]> {
@@ -24,7 +28,9 @@ test.beforeEach(({ network: _, page, user }) => signIn(page, user));
 test("태스크 수와 완료 조건 수를 뜻이 통하게 읽고 짧은 표기는 읽지 않는다", async ({ page }) => {
   const parentId = await ask(page, "mutation", "tasks:create", { title: "출시", status: "in_progress" });
   await ask(page, "mutation", "tasks:create", { title: "문서", parentId });
-  for (const text of ["하나", "둘", "셋"]) await ask(page, "mutation", "criteria:add", { taskId: parentId, text });
+  for (const text of ["하나", "둘", "셋"]) {
+    await ask(page, "mutation", "criteria:add", { taskId: parentId, text });
+  }
   await page.goto("/tasks");
   await expect(page.getByText("완료 조건 0/3")).toBeVisible();
 

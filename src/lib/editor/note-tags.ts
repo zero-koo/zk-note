@@ -7,32 +7,34 @@
  * wrap or unwrap the characters under an IME would end its composition.
  */
 
-import { Extension, type Editor, type Range } from "@tiptap/core";
+import { type Editor, Extension, type Range } from "@tiptap/core";
 import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
 import {
+  type FoundTag,
   goesOnWithTag,
   HOLDS_NO_TAGS,
   MARKS_WITHOUT_TAGS,
   NO_TAG,
   tagBeingTyped,
   tagsIn,
-  type FoundTag,
-} from "../../../convex/tagText";
-import { ADOPTED_DOC } from "./adopt-doc";
+} from "../../../convex/tagText.ts";
+import { ADOPTED_DOC } from "./adopt-doc.ts";
 
 /** A line as `tagsIn` reads it, a character for each position in it. */
 const lineText = (line: ProseMirrorNode): string => {
   let text = "";
-  line.forEach((node) => {
-    if (node.type.name === "hardBreak") text += "\n";
-    else if (!node.isText) text += NO_TAG.repeat(node.nodeSize);
-    else if (node.marks.some(({ type }) => MARKS_WITHOUT_TAGS.has(type.name))) {
+  for (const node of line.children) {
+    if (node.type.name === "hardBreak") {
+      text += "\n";
+    } else if (!node.isText || node.marks.some(({ type }) => MARKS_WITHOUT_TAGS.has(type.name))) {
       text += NO_TAG.repeat(node.nodeSize);
-    } else text += node.text;
-  });
+    } else {
+      text += node.text;
+    }
+  }
   return text;
 };
 
@@ -51,9 +53,15 @@ function lineTags(line: ProseMirrorNode): FoundTag[] {
 export function tagsInDoc(doc: ProseMirrorNode): FoundTag[] {
   const found: FoundTag[] = [];
   doc.descendants((node, pos) => {
-    if (HOLDS_NO_TAGS.has(node.type.name)) return false;
-    if (!node.isTextblock) return true;
-    for (const { tag, from, to } of lineTags(node)) found.push({ tag, from: pos + 1 + from, to: pos + 1 + to });
+    if (HOLDS_NO_TAGS.has(node.type.name)) {
+      return false;
+    }
+    if (!node.isTextblock) {
+      return true;
+    }
+    for (const { tag, from, to } of lineTags(node)) {
+      found.push({ tag, from: pos + 1 + from, to: pos + 1 + to });
+    }
     return false;
   });
   return found;
@@ -75,8 +83,12 @@ const paintPlugin = () =>
     state: {
       init: (_, { doc }) => paint(doc),
       apply: (tr, painted) => {
-        if (tr.getMeta(COMPOSED)) return paint(tr.doc);
-        if (!tr.docChanged) return painted;
+        if (tr.getMeta(COMPOSED)) {
+          return paint(tr.doc);
+        }
+        if (!tr.docChanged) {
+          return painted;
+        }
         return tr.getMeta("composition") === undefined ? paint(tr.doc) : painted.map(tr.mapping, tr.doc);
       },
     },
@@ -89,7 +101,9 @@ const paintPlugin = () =>
       const afterComposing = () => {
         clearTimeout(timer);
         timer = setTimeout(() => {
-          if (!view.isDestroyed && !view.composing) view.dispatch(view.state.tr.setMeta(COMPOSED, true));
+          if (!(view.isDestroyed || view.composing)) {
+            view.dispatch(view.state.tr.setMeta(COMPOSED, true));
+          }
         }, 50);
       };
       view.dom.addEventListener("compositionend", afterComposing);
@@ -105,13 +119,19 @@ const paintPlugin = () =>
 /** The 태그 the cursor is at the end of, as far as it is typed. */
 function findTagQuery($position: ResolvedPos): { range: Range; query: string; text: string } | null {
   const { parent, parentOffset } = $position;
-  if (!parent.isTextblock) return null;
-  for (let depth = $position.depth; depth > 0; depth--) {
-    if (HOLDS_NO_TAGS.has($position.node(depth).type.name)) return null;
+  if (!parent.isTextblock) {
+    return null;
+  }
+  for (let { depth } = $position; depth > 0; depth--) {
+    if (HOLDS_NO_TAGS.has($position.node(depth).type.name)) {
+      return null;
+    }
   }
   const line = lineText(parent);
   const typed = tagBeingTyped(line.slice(0, parentOffset));
-  if (typed === null || goesOnWithTag(line.slice(parentOffset))) return null;
+  if (typed === null || goesOnWithTag(line.slice(parentOffset))) {
+    return null;
+  }
   const from = $position.start() + typed.from;
   return { range: { from, to: $position.pos }, query: typed.query, text: line.slice(typed.from, parentOffset) };
 }
@@ -139,7 +159,9 @@ export const NoteTags = Extension.create<NoteTagsOptions>({
 
   addProseMirrorPlugins() {
     const { picker } = this.options;
-    if (picker === null) return [paintPlugin()];
+    if (picker === null) {
+      return [paintPlugin()];
+    }
     return [
       paintPlugin(),
       Suggestion<string>({
@@ -164,7 +186,9 @@ export const NoteTags = Extension.create<NoteTagsOptions>({
             .command(({ tr }) => {
               // Keeps the marks of the text it finishes.
               tr.insertText(`#${tag}${range.to === lineEnd ? " " : ""}`, range.from, range.to);
-              if (isBeforeSpace) tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(range.to) + 1));
+              if (isBeforeSpace) {
+                tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(range.to) + 1));
+              }
               return true;
             })
             .run();

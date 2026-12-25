@@ -1,12 +1,13 @@
 /** 템플릿 (zk-note#140, ADR-0046): written apart from the 노트, put in an empty one, and what a new 데일리 노트 starts from. */
 
 import type { Page } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { expectNoFaults } from "./layout";
-import type { Network } from "./network";
-import { ask, body, makeNote, onAnotherDevice, openNewNote, untilWritable, withTask, write } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { drafts, untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { expectNoFaults } from "./layout.ts";
+import type { Network } from "./network.ts";
+import { ask, body, makeNote, onAnotherDevice, openNewNote, untilWritable, withTask, write } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const TODAY = new Date("2026-12-25T10:00:00+09:00");
 const TOMORROW = new Date("2026-12-26T10:00:00+09:00");
@@ -45,7 +46,9 @@ async function makeTemplate(page: Page, name: string, { isForDaily = false } = {
   const box = { type: "taskItem", attrs: { checked: false, taskId: null }, content: [line("물 마시기")] };
   const content = [line("{{날짜}} {{요일}}"), { type: "taskList", content: [box] }, line("끝")];
   await ask(page, "mutation", "noteTemplates:save", { templateId, doc: JSON.stringify({ type: "doc", content }) });
-  if (isForDaily) await ask(page, "mutation", "noteTemplates:setForDaily", { templateId });
+  if (isForDaily) {
+    await ask(page, "mutation", "noteTemplates:setForDaily", { templateId });
+  }
   return templateId;
 }
 
@@ -63,7 +66,7 @@ test("템플릿을 설정에서 만들고 고치고 지우며, 체크박스를 �
   await page.getByRole("button", { name: "날짜 넣기" }).click();
   await expect(templateBody(page)).toBeFocused();
   await page.keyboard.type(" 회의\n[ ] 안건 모으기\n\n/태스크");
-  await expect(page.getByRole("option", { name: /^태스크/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^태스크/u })).toBeVisible();
   await page.keyboard.press("Enter");
   await page.keyboard.type("회의실 잡기");
   await expect(templateBody(page).getByRole("checkbox")).toHaveCount(2);
@@ -115,7 +118,10 @@ test("저장하지 못한 템플릿은 이유를 보이고, 다른 화면에 다
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   const box = { type: "taskItem", attrs: { checked: false, taskId: null }, content: [line("칸")] };
-  const full = JSON.stringify({ type: "doc", content: [{ type: "taskList", content: Array(100).fill(box) }, line("끝")] });
+  const full = JSON.stringify({
+    type: "doc",
+    content: [{ type: "taskList", content: new Array(100).fill(box) }, line("끝")],
+  });
   await ask(page, "mutation", "noteTemplates:save", { templateId, doc: full });
   await expect(templateBody(page).getByRole("checkbox")).toHaveCount(100);
   await templateBody(page).getByText("끝", { exact: true }).click();
@@ -248,7 +254,9 @@ test("끊긴 채 쓴 날을 다른 기기가 먼저 열어 템플릿이 들어�
 
   await network.restoreBackend();
   await expect.poll(() => drafts(page), { timeout: 45_000 }).toEqual([]);
-  for (const device of [page, other]) await expect(body(device)).toHaveText("밖에서 쓴 글");
+  for (const device of [page, other]) {
+    await expect(body(device)).toHaveText("밖에서 쓴 글");
+  }
   expect(await tasks(page)).toEqual([]);
   expect(await copies(page)).toEqual([]);
   await other.context().close();

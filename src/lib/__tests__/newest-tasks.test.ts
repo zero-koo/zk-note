@@ -2,13 +2,13 @@
 import type { FunctionReturnType } from "convex/server";
 import type { Value } from "convex/values";
 import { describe, expect, it } from "vitest";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { LIST_LIMIT, TRASH_RETENTION_MS } from "../../../convex/limits";
-import { memoryCacheStorage } from "~/test-cache-storage";
-import { cacheKey } from "../cache-key";
-import { createDeviceCache } from "../device-cache";
-import { newestAnswers } from "../newest-tasks";
+import { memoryCacheStorage } from "~/test-cache-storage.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { LIST_LIMIT, TRASH_RETENTION_MS } from "../../../convex/limits.ts";
+import { cacheKey } from "../cache-key.ts";
+import { createDeviceCache } from "../device-cache.ts";
+import { newestAnswers } from "../newest-tasks.ts";
 
 type Task = Doc<"tasks">;
 type Page = NonNullable<FunctionReturnType<typeof api.tasks.get>>;
@@ -44,12 +44,13 @@ const APRIL = cacheKey(api.calendar.range, { from: "2027-04-01", to: "2027-04-30
 const pageOf = (taskId: string) => cacheKey(api.tasks.get, { taskId });
 const boardOf = (projectId: string) => cacheKey(api.projects.get, { projectId });
 
-const page = (task: Task, ties: Partial<Page> = {}): Page => ({
-  ...{ task, project: null, followedProject: null, parent: null, duplicateOf: null, blockers: [], children: [] },
+const page = (of: Task, ties: Partial<Page> = {}): Page => ({
+  ...{ task: of, project: null, followedProject: null, parent: null, duplicateOf: null, blockers: [], children: [] },
   ...ties,
 });
+// biome-ignore lint/style/useConsistentTypeDefinitions: a `Value` is never taken for an interface.
 type Row = { task: Task; blocked: boolean; progress: { closed: number; total: number } | null };
-const row = (task: Task, progress: Row["progress"] = null): Row => ({ task, blocked: false, progress });
+const row = (of: Task, progress: Row["progress"] = null): Row => ({ task: of, blocked: false, progress });
 const board = (project: Doc<"projects">, ...rows: Row[]) => ({ project, rows, cut: false });
 const range = (...tasks: object[]) => ({ dailyNotes: [], tasks });
 const due = ({ _id, title, status, dueDate }: Task, projectId?: Id<"projects">) => ({
@@ -59,7 +60,9 @@ const due = ({ _id, title, status, dueDate }: Task, projectId?: Id<"projects">) 
 /** Reads a device that got `rows` in that order. */
 function keeping(...rows: [key: string, answer: unknown][]) {
   const device = createDeviceCache("alice", memoryCacheStorage());
-  for (const [key, answer] of rows) device.put(key, answer as Value);
+  for (const [key, answer] of rows) {
+    device.put(key, answer as Value);
+  }
   return newestAnswers(device);
 }
 
@@ -149,8 +152,8 @@ describe("a tie of a 태스크", () => {
   it("is followed from however far above, and by none in a circle", () => {
     const [top, middle, low] = [task(T1, { projectId: P1 }), task(T2, { parentId: T1 }), task(T3, { parentId: T2 })];
     const kept: [string, unknown] = [boardOf(P1), board(HOME, row(top), row(middle), row(low))];
-    const rows = (...since: [string, unknown][]) =>
-      (keeping(kept, ...since)(boardOf(P1)) as { rows: Row[] }).rows.map(({ task }) => task._id);
+    const rows = (...later: [string, unknown][]) =>
+      (keeping(kept, ...later)(boardOf(P1)) as { rows: Row[] }).rows.map((each) => each.task._id);
     expect(rows([pageOf(T1), page({ ...top, projectId: P2 })])).toEqual([]);
     expect(rows([pageOf(T2), page(task(T2, { parentId: T3 }))])).toEqual([T1]);
     // The one between has moved by itself, and says so nowhere but here.
@@ -176,7 +179,7 @@ describe("a tie of a 태스크", () => {
       [LIST, [second, first, { ...third, followedProjectId: P1 }]],
     );
     expect(read(DAY)).toEqual([first]);
-    expect((read(boardOf(P1)) as { rows: Row[] }).rows.map(({ task }) => task._id)).toEqual([T1, T2, T3]);
+    expect((read(boardOf(P1)) as { rows: Row[] }).rows.map((each) => each.task._id)).toEqual([T1, T2, T3]);
   });
 
   it("is not brought back to an answer that came after it had gone", () => {
@@ -260,7 +263,7 @@ describe("a 태스크 the whole list has no more", () => {
 
 it("the 휴지통 has what has gone there since, and not what came back", () => {
   const [gone, back, old] = [task(T1, { deletedAt: 5 }), task(T2, { deletedAt: 3 }), task(T3, { deletedAt: 2 })];
-  const purging = (task: Task) => ({ ...task, purgeAt: task.deletedAt! + TRASH_RETENTION_MS });
+  const purging = (trashed: Task) => ({ ...trashed, purgeAt: trashed.deletedAt! + TRASH_RETENTION_MS });
   const read = keeping([TRASH, [purging(back), purging(old)]], [pageOf(T1), page(gone)], [LIST, [task(T2)]]);
   expect(read(TRASH)).toEqual([purging(gone), purging(old)]);
 });

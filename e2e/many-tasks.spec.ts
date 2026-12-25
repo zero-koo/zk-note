@@ -1,11 +1,12 @@
 /** Open 태스크 older than more closed ones than a list reads (zk-note#39), with a real backend. */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { forgetKept } from "./device-cache";
-import { untilLoaded, untilWaitShows } from "./layout-shift";
-import { ask } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { forgetKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { untilLoaded, untilWaitShows } from "./layout-shift.ts";
+import { ask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const box = (page: Page, title: string) => page.getByRole("main").getByRole("checkbox", { name: title, exact: true });
 
@@ -13,7 +14,7 @@ const create = async (page: Page, title: string, status = "todo") =>
   (await ask(page, "mutation", "tasks:create", { title, status })) as string;
 
 async function choose(page: Page, option: string): Promise<void> {
-  await page.getByRole("button", { name: /^선행 작업/ }).click();
+  await page.getByRole("button", { name: /^선행 작업/u }).click();
   await page.getByRole("menuitemradio", { name: option }).click();
 }
 
@@ -87,7 +88,9 @@ test("태스크가 한도에 이른 프로젝트도 불러온 뒤 아래가 움�
   await signIn(page, user);
   const projectId = (await ask(page, "mutation", "projects:create", { name: "이사" })) as string;
   // One at a time: they take their numbers from the 프로젝트.
-  for (let i = 0; i < 1000; i++) await ask(page, "mutation", "tasks:create", { title: `할 일 ${i}`, projectId });
+  for (let i = 0; i < 1000; i++) {
+    await ask(page, "mutation", "tasks:create", { title: `할 일 ${i}`, projectId });
+  }
   const emulation = await page.context().newCDPSession(page);
   const row = page.locator("main [class*='@container/row']").first();
   for (const archived of [false, true]) {

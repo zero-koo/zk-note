@@ -11,11 +11,11 @@
 // API 토큰 it was given to each time: revoked, its addresses are gone with it.
 
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { createAttachment } from "./attachments";
-import { reachableNote } from "./noteTools";
-import { findOwned, type AgentMutationCtx, type Owner } from "./owner";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import { createAttachment } from "./attachments.ts";
+import { reachableNote } from "./noteTools.ts";
+import { type AgentMutationCtx, findOwned, type Owner } from "./owner.ts";
 
 /** Long enough to send the largest file over a slow line, short enough to be worth little once it leaks. */
 export const GRANT_MS = 10 * 60 * 1000;
@@ -23,7 +23,7 @@ export const GRANT_MS = 10 * 60 * 1000;
 /** The largest file that goes through an address: what the app takes offline too (ADR-0026), and an HTTP action holds in memory. */
 export const FILE_MAX_BYTES = 20 * 1024 * 1024;
 
-const MIME_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,99}$/;
+const MIME_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,99}$/u;
 
 /** Whether `type` is one with nothing after it. The app stores what a device said, which may be anything. */
 export const isMimeType = (type: string): boolean => MIME_TYPE.test(type);
@@ -59,7 +59,9 @@ async function liveGrant(
     .query("fileGrants")
     .withIndex("by_hash", (q) => q.eq("hash", hash))
     .unique();
-  if (grant === null || grant.expiresAt <= now) return null;
+  if (grant === null || grant.expiresAt <= now) {
+    return null;
+  }
   const token = await ctx.db.get(grant.tokenId);
   const owner = await ctx.db.get(grant.userId);
   return owner === null || !token?.scopes?.includes("notes") ? null : { grant, owner };
@@ -75,17 +77,23 @@ export const fileToRead = internalQuery({
     { file, ...key },
   ): Promise<{ storageId: Id<"_storage">; fileName: string; mimeType: string; size: number } | null> => {
     const live = await liveGrant(ctx, key);
-    if (live === null || live.grant.use.kind !== "read") return null;
+    if (live === null || live.grant.use.kind !== "read") {
+      return null;
+    }
     const as = { ...ctx, owner: live.owner };
     const note = await reachableNote(as, live.grant.use.noteId);
     const attachment = await findOwned(as, "attachments", file);
-    if (note === null || attachment === null) return null;
+    if (note === null || attachment === null) {
+      return null;
+    }
     // Bounded by the 첨부 one body can hold.
     const shown = await ctx.db
       .query("attachmentRefs")
       .withIndex("by_holder", (q) => q.eq("holderId", note._id))
       .collect();
-    if (!shown.some(({ attachmentId }) => attachmentId === attachment._id)) return null;
+    if (!shown.some(({ attachmentId }) => attachmentId === attachment._id)) {
+      return null;
+    }
     const { storageId, fileName, mimeType } = attachment;
     const stored = await ctx.db.system.get(storageId);
     return stored && { storageId, fileName, mimeType, size: stored.size };
@@ -97,7 +105,9 @@ export const uploadOf = internalQuery({
   args: keyArgs,
   handler: async (ctx, args): Promise<{ mimeType: string; attachmentId: Id<"attachments"> | null } | null> => {
     const live = await liveGrant(ctx, args);
-    if (live?.grant.use.kind !== "upload") return null;
+    if (live?.grant.use.kind !== "upload") {
+      return null;
+    }
     const { mimeType, attachmentId = null } = live.grant.use;
     return { mimeType, attachmentId };
   },

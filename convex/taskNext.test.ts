@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 /** What closing and opening a 태스크 that repeats does to the next one, whoever does it (ADR-0042, zk-note#141). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { agent, seedAttachment, seedTask } from "./fixtures.test";
-import type { Repeat, RepeatRule } from "./taskRepeat";
-import type { Status } from "./taskStatus";
+import { api } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { agent, seedAttachment, seedTask } from "./fixtures.test.ts";
+import type { Repeat, RepeatRule } from "./taskRepeat.ts";
+import type { Status } from "./taskStatus.ts";
 
 const at = (local: string) => new Date(`${local}+09:00`).getTime();
 const daily: RepeatRule = { every: "day" };
@@ -24,10 +24,14 @@ async function setup(rule: RepeatRule = daily, dueDate = "2026-12-25") {
   await asMe.mutation(api.tasks.setRepeat, { taskId, repeat: seoul(rule) });
   const all = () => t.run(async (ctx) => await ctx.db.query("tasks").collect());
   const get = async (id: Id<"tasks">) => (await t.run(async (ctx) => await ctx.db.get(id)))!;
-  let key = 0;
+  let keys = 0;
+  const newKey = () => {
+    keys += 1;
+    return `k${keys}`;
+  };
   /** As a device does, `at` a time before now if it was offline. */
-  const press = (from: Status, to: Status, { id = taskId, at }: { id?: Id<"tasks">; at?: number } = {}) =>
-    asMe.mutation(api.taskEdits.apply, { key: `k${++key}`, taskId: id, change: { kind: "status", from, to }, at });
+  const press = (from: Status, to: Status, { id = taskId, at: pressedAt }: { id?: Id<"tasks">; at?: number } = {}) =>
+    asMe.mutation(api.taskEdits.apply, { key: newKey(), taskId: id, change: { kind: "status", from, to }, at: pressedAt });
   const others = async () => (await all()).filter(({ _id }) => _id !== taskId);
   const next = async (): Promise<Doc<"tasks">> => {
     const made = await others();
@@ -98,7 +102,9 @@ describe("closing a 태스크 that repeats", () => {
       ...{ projectId, number: 2, parentId, criteria: [{ text: "화분 셋", done: false }] },
     });
     expect(JSON.parse(made.detail!)[0].content[0].attrs).toEqual({ checked: false });
-    for (const own of ["blockedBy", "links", "closedAt", "next"] as const) expect(made[own]).toBeUndefined();
+    for (const own of ["blockedBy", "links", "closedAt", "next"] as const) {
+      expect(made[own]).toBeUndefined();
+    }
     expect(await get(taskId)).toMatchObject({ status: "done", dueDate: "2026-12-25" });
   });
 
@@ -168,7 +174,7 @@ describe("closing a 태스크 that repeats", () => {
     const edit = { key: "같은 키", taskId, change: { kind: "status", from: "todo", to: "done" } as const };
     await asMe.mutation(api.taskEdits.apply, edit);
     await asMe.mutation(api.taskEdits.apply, edit);
-    await next();
+    expect(await next()).toMatchObject({ status: "todo", dueDate: "2026-12-26" });
   });
 
   it("goes by the day it was pressed when that comes late, and by the 사용자's day", async () => {

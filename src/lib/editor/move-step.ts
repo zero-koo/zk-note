@@ -7,17 +7,20 @@
  * the text since.
  */
 
-import { Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { Step, StepMap, StepResult, type Mappable, type MapResult } from "@tiptap/pm/transform";
+import { type Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
+import { type Mappable, type MapResult, Step, StepMap, StepResult } from "@tiptap/pm/transform";
 
 export class MoveStep extends Step {
+  readonly from: number;
+  readonly end: number;
+  readonly to: number;
+
   /** @param to  Outside `from`..`end`, all three counted before the move. */
-  constructor(
-    readonly from: number,
-    readonly end: number,
-    readonly to: number,
-  ) {
+  constructor(from: number, end: number, to: number) {
     super();
+    this.from = from;
+    this.end = end;
+    this.to = to;
   }
 
   private get size(): number {
@@ -32,9 +35,13 @@ export class MoveStep extends Step {
   apply(doc: ProseMirrorNode): StepResult {
     const { from, end, to, size } = this;
     const slice = doc.slice(from, end);
-    if (slice.openStart || slice.openEnd) return StepResult.fail("Only whole blocks can be moved");
+    if (slice.openStart || slice.openEnd) {
+      return StepResult.fail("Only whole blocks can be moved");
+    }
     const put = StepResult.fromReplace(doc, to, to, slice);
-    if (!put.doc) return put;
+    if (!put.doc) {
+      return put;
+    }
     const shift = to <= from ? size : 0;
     return StepResult.fromReplace(put.doc, from + shift, end + shift, Slice.empty);
   }
@@ -52,8 +59,12 @@ export class MoveStep extends Step {
     const from = mapping.mapResult(this.from, 1);
     const end = mapping.mapResult(this.end, -1);
     const to = mapping.mapResult(this.to, -1);
-    if (from.deletedAcross || end.deletedAcross || to.deletedAcross || from.pos >= end.pos) return null;
-    if (to.pos > from.pos && to.pos < end.pos) return null;
+    if (from.deletedAcross || end.deletedAcross || to.deletedAcross || from.pos >= end.pos) {
+      return null;
+    }
+    if (to.pos > from.pos && to.pos < end.pos) {
+      return null;
+    }
     return new MoveStep(from.pos, end.pos, to.pos);
   }
 
@@ -68,10 +79,13 @@ export class MoveStep extends Step {
  * and the place of a file being uploaded.
  */
 class MoveMap extends StepMap {
-  constructor(private readonly step: MoveStep) {
+  private readonly step: MoveStep;
+
+  constructor(step: MoveStep) {
     const { from, end, to } = step;
     const size = end - from;
     super(to <= from ? [to, 0, size, from, size, 0] : [from, size, 0, to, 0, size]);
+    this.step = step;
   }
 
   map(pos: number, assoc = 1): number {

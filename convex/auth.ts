@@ -56,9 +56,9 @@
 
 import Google from "@auth/core/providers/google";
 import { convexAuth } from "@convex-dev/auth/server";
-import { query } from "./_generated/server";
-import { currentOwner } from "./owner";
-import { resolveRedirect } from "./authRedirect";
+import { query } from "./_generated/server.js";
+import { resolveRedirect } from "./authRedirect.ts";
+import { currentOwner } from "./owner.ts";
 
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   providers: [Google],

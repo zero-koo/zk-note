@@ -9,7 +9,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { extname, join, normalize, resolve } from "node:path";
 import type { Page } from "@playwright/test";
-import { writeServiceWorker } from "../service-worker/plugin";
+import { writeServiceWorker } from "../service-worker/plugin.ts";
 
 const BUILD = resolve(import.meta.dirname, "../.e2e/app/client");
 const TYPES: Record<string, string> = {
@@ -23,14 +23,16 @@ const TYPES: Record<string, string> = {
 };
 
 /** `__CONVEX_VERSION__` (vite.config.ts), as built. */
-const CONVEX_VERSION = /"[0-9a-f]{16}"/g;
+const CONVEX_VERSION = /"[0-9a-f]{16}"/gu;
 
 /** The whole app is on this device. */
 export const untilInstalled = (page: Page) =>
   page.evaluate(async () => {
     await navigator.serviceWorker.ready;
     if (navigator.serviceWorker.controller === null) {
-      await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+      await new Promise((controlled) =>
+        navigator.serviceWorker.addEventListener("controllerchange", controlled, { once: true }),
+      );
     }
   });
 
@@ -38,8 +40,8 @@ export class Host {
   readonly url: string;
   /** Paths asked for since the last deployment. */
   requests: string[] = [];
-  #server: Server;
-  #dir: string;
+  readonly #server: Server;
+  readonly #dir: string;
 
   private constructor(server: Server, dir: string) {
     this.#server = server;
@@ -73,7 +75,9 @@ export class Host {
     try {
       return { status: 200, type: TYPES[extname(file)] ?? "text/plain", body: readFileSync(join(this.#dir, file)) };
     } catch {
-      if (path.startsWith("/assets/")) return { status: 404, type: "text/plain", body: "NOT_FOUND" };
+      if (path.startsWith("/assets/")) {
+        return { status: 404, type: "text/plain", body: "NOT_FOUND" };
+      }
       return { status: 200, type: TYPES[".html"], body: readFileSync(join(this.#dir, "index.html")) };
     }
   }
@@ -85,8 +89,8 @@ export class Host {
   async deploy(version: string, { changesConvex = false } = {}): Promise<void> {
     const assets = join(this.#dir, "assets");
     const scripts = readdirSync(assets).filter((file) => file.endsWith(".js"));
-    const renamed = new Map(scripts.map((file) => [file, file.replace(/(~\w+)?\.js$/, `~${version}.js`)]));
-    const names = new RegExp(scripts.map((file) => file.replace(/[.$]/g, "\\$&")).join("|"), "g");
+    const renamed = new Map(scripts.map((file) => [file, file.replace(/(?:~\w+)?\.js$/u, `~${version}.js`)]));
+    const names = new RegExp(scripts.map((file) => file.replace(/[.$]/gu, "\\$&")).join("|"), "gu");
     const rename = (text: string) => {
       const next = text.replace(names, (file) => renamed.get(file)!);
       return changesConvex ? next.replace(CONVEX_VERSION, `"${version.padEnd(16, "0")}"`) : next;
@@ -110,7 +114,9 @@ export class Host {
   /** A file of the deployment does not arrive. */
   lose(file: RegExp): void {
     const assets = join(this.#dir, "assets");
-    for (const name of readdirSync(assets).filter((name) => file.test(name))) rmSync(join(assets, name));
+    for (const name of readdirSync(assets).filter((asset) => file.test(asset))) {
+      rmSync(join(assets, name));
+    }
   }
 
   async stop(): Promise<void> {

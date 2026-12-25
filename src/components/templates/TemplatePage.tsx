@@ -3,45 +3,47 @@
  * is, with two differences: its checkboxes are no 태스크, and it takes no 첨부
  * (ADR-0046). It is saved as typing pauses, and the last save stands.
  */
-import { useEffect, useRef, useState, type ReactElement } from "react";
+
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { TEMPLATE_CHECKBOX_LIMIT } from "../../../convex/limits";
-import { parseDoc } from "../../../convex/noteDoc";
-import { DAY_TOKENS, templateProblem } from "../../../convex/templateDoc";
-import { EditLock, useEditLock, useIsEditLocked } from "~/lib/connection";
-import { isLocalId, withIds } from "~/lib/drafts/names";
-import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
-import { BlockMenu } from "~/lib/editor/block-menu";
-import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion";
-import { noteExtensions, storedDoc } from "~/lib/editor/extensions";
-import { SlashMenuExtension, type SlashBlock } from "~/lib/editor/slash-menu";
-import { TaskStatus } from "~/lib/editor/task-status";
-import { TemplatePaste } from "~/lib/editor/template";
-import { fromStored } from "~/lib/editor/tones";
-import { linkedNoteIds, unlinkedNames } from "~/lib/editor/wiki-link";
-import { guardReload } from "~/lib/reload";
-import { useDrafts } from "../drafts/DraftsProvider";
-import { createEmojiBridge } from "../editor/emoji-bridge";
-import { EditorBody } from "../editor/EditorBody";
-import { LinkPicker, createLinkPicker } from "../editor/LinkPicker";
-import { NoteLinksContext, useNoteLinks, WikiLinkView, type LinkRefs } from "../editor/note-links";
-import { SelectionMenu } from "../editor/SelectionMenu";
-import { SlashMenu, createSlashMenu } from "../editor/SlashMenu";
-import { UnknownBody, firstUnknown } from "../editor/UnknownBody";
-import { whenTypingPauses } from "../editor/use-task-sync";
-import { EmojiList } from "../emoji/EmojiList";
-import { NoteShape } from "../editor/NoteShape";
-import { Icon } from "../layout/icons";
-import { Loading } from "../layout/loading";
-import { SaveStateText } from "../layout/save-state";
-import { BACK_LINK, BUTTON, FOCUS_RING, ICON_BUTTON, PAGE } from "../layout/ui";
-import { useTextInPlace } from "../ui/use-text-in-place";
-import { TemplateMenu } from "./TemplateMenu";
-import { useTemplates, type Template } from "./use-templates";
+import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
+import { EditLock, useEditLock, useIsEditLocked } from "~/lib/connection.tsx";
+import { isLocalId, withIds } from "~/lib/drafts/names.ts";
+import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc.ts";
+import { BlockMenu } from "~/lib/editor/block-menu.ts";
+import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion.ts";
+import { noteExtensions, storedDoc } from "~/lib/editor/extensions.ts";
+import { type SlashBlock, SlashMenuExtension } from "~/lib/editor/slash-menu.ts";
+import { TaskStatus } from "~/lib/editor/task-status.ts";
+import { TemplatePaste } from "~/lib/editor/template.ts";
+import { fromStored } from "~/lib/editor/tones.ts";
+import { linkedNoteIds, unlinkedNames } from "~/lib/editor/wiki-link.ts";
+import { noop } from "~/lib/noop.ts";
+import { guardReload } from "~/lib/reload.ts";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { TEMPLATE_CHECKBOX_LIMIT } from "../../../convex/limits.ts";
+import { parseDoc } from "../../../convex/noteDoc.ts";
+import { DAY_TOKENS, templateProblem } from "../../../convex/templateDoc.ts";
+import { useDrafts } from "../drafts/drafts-context.ts";
+import { EditorBody } from "../editor/EditorBody.tsx";
+import { createEmojiBridge } from "../editor/emoji-bridge.ts";
+import { createLinkPicker, LinkPicker } from "../editor/LinkPicker.tsx";
+import { NoteShape } from "../editor/NoteShape.tsx";
+import { type LinkRefs, NoteLinksContext, useNoteLinks, WikiLinkView } from "../editor/note-links.tsx";
+import { SelectionMenu } from "../editor/SelectionMenu.tsx";
+import { createSlashMenu, SlashMenu } from "../editor/SlashMenu.tsx";
+import { firstUnknown, UnknownBody } from "../editor/UnknownBody.tsx";
+import { whenTypingPauses } from "../editor/use-task-sync.ts";
+import { EmojiList } from "../emoji/EmojiList.tsx";
+import { Icon } from "../layout/icons.tsx";
+import { Loading } from "../layout/loading.tsx";
+import { SaveStateText } from "../layout/save-state.tsx";
+import { BACK_LINK, BUTTON, FOCUS_RING, ICON_BUTTON, PAGE } from "../layout/ui.ts";
+import { useTextInPlace } from "../ui/use-text-in-place.ts";
+import { TemplateMenu } from "./TemplateMenu.tsx";
+import { type Template, useTemplates } from "./use-templates.ts";
 
 /** Those of a 노트 that need no 노트 to be in. */
 const SLASH_BLOCKS: SlashBlock[] = ["task", "plainCheckbox", "noteLink", "codeBlock", "table", "emoji"];
@@ -55,13 +57,15 @@ export function TemplatePage({ templateId }: { templateId: string }): ReactEleme
         <Icon name="chevronLeft" size={14} />
         템플릿
       </Link>
-      {templates === undefined ? (
+      {templates === undefined && (
         <Loading>
           <NoteShape />
         </Loading>
-      ) : template === undefined ? (
+      )}
+      {templates !== undefined && template === undefined && (
         <p className="text-[14px] text-muted">이 템플릿을 찾을 수 없습니다.</p>
-      ) : (
+      )}
+      {template !== undefined && (
         <EditLock on={isOld}>
           <Header template={template} />
           {firstUnknown([parseDoc(template.doc)]) ? (
@@ -102,11 +106,11 @@ function Header({ template }: { template: Template }): ReactElement {
           onRemoved={() => void navigate({ to: "/templates" })}
         />
       </div>
-      {hasFailed && (
+      {hasFailed ? (
         <p role="alert" className="mt-[4px] text-[13px] text-danger">
           이름을 바꾸지 못했습니다. 다시 해 보세요.
         </p>
-      )}
+      ) : null}
       <label
         title={lock.title}
         className="mt-[8px] inline-flex pointer-coarse:min-h-[44px] items-center gap-[8px] text-[13px] text-muted"
@@ -140,9 +144,9 @@ function TemplateEditor({ template }: { template: Template }): ReactElement {
     TemplatePaste,
   ]);
   const [refs, setRefs] = useState<LinkRefs>({ ids: [], names: [] });
-  const trackLinks = (editor: Editor) => {
-    const next = { ids: linkedNoteIds(editor.state.doc), names: unlinkedNames(editor.state.doc) };
-    setRefs((refs) => (JSON.stringify(refs) === JSON.stringify(next) ? refs : next));
+  const trackLinks = ({ state }: Editor) => {
+    const next = { ids: linkedNoteIds(state.doc), names: unlinkedNames(state.doc) };
+    setRefs((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
   };
   // The editor is made a moment later, and a newer `doc` may come in between.
   const [firstDoc] = useState(template.doc);
@@ -152,8 +156,8 @@ function TemplateEditor({ template }: { template: Template }): ReactElement {
     editable: !isLocked,
     immediatelyRender: false,
     editorProps: { attributes: { class: "note-body", "aria-label": "템플릿 본문" } },
-    onCreate: ({ editor }) => trackLinks(editor),
-    onUpdate: ({ editor }) => trackLinks(editor),
+    onCreate: ({ editor: made }) => trackLinks(made),
+    onUpdate: ({ editor: changed }) => trackLinks(changed),
   });
   const status = useSaving(editor, template, firstDoc);
   useEffect(() => editor?.setEditable(!isLocked, false), [editor, isLocked]);
@@ -172,11 +176,11 @@ function TemplateEditor({ template }: { template: Template }): ReactElement {
         </button>
         <p className="text-[12px] text-subtle">노트에 넣을 때 그날의 날짜와 요일로 바뀝니다.</p>
       </div>
-      {PROBLEM[status] && (
+      {PROBLEM[status] ? (
         <p role="alert" className="mb-[12px] text-[13px] text-danger">
           {PROBLEM[status]}
         </p>
-      )}
+      ) : null}
       <NoteLinksContext.Provider value={links}>
         <EditorBody editor={editor} isLocked={isLocked} shows={{ templateId: template._id }} />
       </NoteLinksContext.Provider>
@@ -217,33 +221,45 @@ function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, fi
   /** The last save, until it is answered. */
   const inFlight = useRef<symbol | null>(null);
 
-  const send = useRef((_editor: Editor) => {});
-  send.current = (editor) => {
+  const send = useRef<(source: Editor) => void>(noop);
+  send.current = (source) => {
     const last = settled.current;
-    if (last === null) return;
-    const written = storedDoc(editor);
+    if (last === null) {
+      return;
+    }
+    const written = storedDoc(source);
     unsaved.delete(templateId);
-    if (written === last.written) return setStatus(inFlight.current ? "saving" : "saved");
+    if (written === last.written) {
+      return setStatus(inFlight.current ? "saving" : "saved");
+    }
     const problem = templateProblem(parseDoc(written));
     if (problem) {
       unsaved.set(templateId, written);
       return setStatus(problem);
     }
     last.written = written;
-    const turn = Symbol();
+    const turn = Symbol("a save");
     inFlight.current = turn;
     setStatus("saving");
     save(templateId, sendable(written, outbox.idOf)).then(
       () => {
-        if (turn !== inFlight.current) return;
+        if (turn !== inFlight.current) {
+          return;
+        }
         inFlight.current = null;
         // What was typed since is told of when it is sent.
-        if (storedDoc(editor) === settled.current?.written) setStatus("saved");
+        if (storedDoc(source) === settled.current?.written) {
+          setStatus("saved");
+        }
       },
       () => {
-        if (turn !== inFlight.current) return;
+        if (turn !== inFlight.current) {
+          return;
+        }
         inFlight.current = null;
-        if (settled.current) settled.current.written = null;
+        if (settled.current) {
+          settled.current.written = null;
+        }
         unsaved.set(templateId, written);
         setStatus("failed");
       },
@@ -251,7 +267,9 @@ function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, fi
   };
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
     // Plugins that settle a fresh document do so on its first transaction.
     editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
     settled.current = { written: storedDoc(editor), doc: firstDoc };
@@ -261,7 +279,9 @@ function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, fi
       send.current(editor);
     }
     const onUpdate = (transaction: Transaction) => {
-      if (!transaction.getMeta(ADOPTED_DOC)) setStatus((status) => (status === "saved" ? "saving" : status));
+      if (!transaction.getMeta(ADOPTED_DOC)) {
+        setStatus((now) => (now === "saved" ? "saving" : now));
+      }
     };
     const stop = whenTypingPauses(editor, ADOPTED_DOC, () => send.current(editor), onUpdate);
     return () => {
@@ -272,15 +292,23 @@ function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, fi
 
   useEffect(() => {
     const last = settled.current;
-    if (!editor || editor.isDestroyed || editor.view.composing || last === null || doc === last.doc) return;
-    if (last.written === null || storedDoc(editor) !== last.written) return;
-    if (doc !== sendable(last.written, outbox.idOf)) adoptDoc(editor, parseDoc(doc));
+    if (!editor || editor.isDestroyed || editor.view.composing || last === null || doc === last.doc) {
+      return;
+    }
+    if (last.written === null || storedDoc(editor) !== last.written) {
+      return;
+    }
+    if (doc !== sendable(last.written, outbox.idOf)) {
+      adoptDoc(editor, parseDoc(doc));
+    }
     settled.current = { written: storedDoc(editor), doc };
   }, [editor, doc, outbox]);
 
   const isRefused = PROBLEM[status] !== undefined;
   useEffect(() => {
-    if (!isRefused) return;
+    if (!isRefused) {
+      return;
+    }
     const ask = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", ask);
     const stopGuarding = guardReload(async () => false);

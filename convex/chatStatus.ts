@@ -3,7 +3,7 @@
 // How it goes with the 봇 (ADR-0028): why a call did not reach it, and what
 // it is doing while the 소유자 waits. The app words each one.
 
-import { v, type Infer } from "convex/values";
+import { type Infer, v } from "convex/values";
 
 export const callFailureValidator = v.union(
   // The deployment names no webhook, or one that cannot be signed for.

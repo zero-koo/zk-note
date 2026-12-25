@@ -25,6 +25,11 @@ export interface DocNode {
   asTyped?: true;
 }
 
+/** A node whose `content` is there, be it empty. */
+export interface HolderNode extends DocNode {
+  content: DocNode[];
+}
+
 /** What a new 노트 starts with: the document TipTap makes for an empty editor. */
 export const EMPTY_DOC = JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] });
 
@@ -41,12 +46,15 @@ export const BODY_MAX_BYTES = 1_000_000;
  */
 const RECORD_MAX_BYTES = 1_040_000;
 
+const CUT_CHARACTER = /\uFFFD$/u;
+
 /** Parse a stored or submitted body. Throws on anything that is not a document. */
 export function parseDoc(json: string): DocNode {
   let doc: unknown;
   try {
     doc = JSON.parse(json);
   } catch {
+    // biome-ignore lint/style/useErrorCause: `JSON.parse` quotes what it could not read, and a log must not have what a 노트 says.
     throw new Error("Note body is not JSON");
   }
   if (typeof doc !== "object" || doc === null || (doc as DocNode).type !== "doc") {
@@ -63,15 +71,23 @@ export function parseDoc(json: string): DocNode {
 export function docText(doc: DocNode): string {
   const parts: string[] = [];
   const walk = (node: DocNode) => {
-    if (node.type === "text") parts.push(node.text ?? "");
-    else if (node.type === "wikiLink") parts.push(` ${String(node.attrs?.target ?? "")} `);
-    else if (node.type === "hardBreak") parts.push("\n");
-    if (node.content === undefined) return;
-    for (const child of node.content) walk(child);
+    if (node.type === "text") {
+      parts.push(node.text ?? "");
+    } else if (node.type === "wikiLink") {
+      parts.push(` ${String(node.attrs?.target ?? "")} `);
+    } else if (node.type === "hardBreak") {
+      parts.push("\n");
+    }
+    if (node.content === undefined) {
+      return;
+    }
+    for (const child of node.content) {
+      walk(child);
+    }
     parts.push("\n");
   };
   walk(doc);
-  return parts.join("").replace(/\n+/g, "\n").trim();
+  return parts.join("").replace(/\n+/gu, "\n").trim();
 }
 
 /**
@@ -80,7 +96,7 @@ export function docText(doc: DocNode): string {
  * where the link goes.
  */
 export function linkName(title: string): string {
-  return title.replace(/[[\]\r\n]/g, "");
+  return title.replace(/[[\]\r\n]/gu, "");
 }
 
 /** The 노트 ids the body's links carry, without repeats, in document order. */
@@ -99,7 +115,9 @@ export const docAttachmentIds = (doc: DocNode): string[] => attrIds(doc, "attach
  */
 export function parseDetail(detail: string): DocNode {
   const content: unknown = detail === "" ? [] : JSON.parse(detail);
-  if (!Array.isArray(content)) throw new Error("Task detail is not a list of blocks");
+  if (!Array.isArray(content)) {
+    throw new Error("Task detail is not a list of blocks");
+  }
   return { type: "doc", content: content as DocNode[] };
 }
 
@@ -133,10 +151,14 @@ export function withPlainChecks(next: DocNode, last: DocNode): DocNode {
     node.content?.forEach(collect);
   };
   collect(last);
-  if (!hasPlain) return next;
+  if (!hasPlain) {
+    return next;
+  }
   const put = (node: DocNode): DocNode => {
     const inner = node.content && { content: node.content.map(put) };
-    if (node.type !== "listItem") return { ...node, ...inner };
+    if (node.type !== "listItem") {
+      return { ...node, ...inner };
+    }
     const checked = checksOf.get(lineKey(node.content?.[0]))?.shift() ?? null;
     return { ...node, attrs: { checked, ...node.attrs }, ...inner };
   };
@@ -153,22 +175,30 @@ export const knowingTones = (blocks: DocNode[]): DocNode[] =>
  * the same by their order: one whose text that app changed has none.
  */
 export function withTones(next: DocNode, last: DocNode): DocNode {
-  if (next.content?.[0]?.knowsTones) return next;
+  if (next.content?.[0]?.knowsTones) {
+    return next;
+  }
   // Not of the block, which that app may have made a heading.
-  const saysOf = (node: DocNode) => node.content!.map(lineKey).join("");
-  const linesOf = new Map<string, DocNode[]>();
+  const saysOf = (node: HolderNode) => node.content.map(lineKey).join("");
+  const linesOf = new Map<string, HolderNode[]>();
   let hasTones = false;
   const collect = (node: DocNode) => {
-    if (!isLine(node)) return node.content?.forEach(collect);
-    hasTones ||= node.content!.some(({ color, highlight }) => color !== undefined || highlight !== undefined);
+    if (!isLine(node)) {
+      return node.content?.forEach(collect);
+    }
+    hasTones ||= node.content.some(({ color, highlight }) => color !== undefined || highlight !== undefined);
     linesOf.set(saysOf(node), [...(linesOf.get(saysOf(node)) ?? []), node]);
   };
   collect(last);
-  if (!hasTones) return next;
+  if (!hasTones) {
+    return next;
+  }
   const put = (node: DocNode): DocNode => {
-    if (!isLine(node)) return node.content ? { ...node, content: node.content.map(put) } : node;
+    if (!isLine(node)) {
+      return node.content ? { ...node, content: node.content.map(put) } : node;
+    }
     const line = linesOf.get(saysOf(node))?.shift();
-    return line ? { ...node, content: toned(node.content!, line.content!) } : node;
+    return line ? { ...node, content: toned(node.content, line.content) } : node;
   };
   return put(next);
 }
@@ -181,11 +211,11 @@ export const hasColor = ({ color, highlight, content }: DocNode): boolean =>
 export const withDropped = (next: DocNode, last: DocNode): DocNode => withTones(withPlainChecks(next, last), last);
 
 /** A block of text that can have colors. */
-const isLine = (node: DocNode) => node.type !== "codeBlock" && node.content?.some(isInline) === true;
+const isLine = (node: DocNode): node is HolderNode => node.type !== "codeBlock" && node.content?.some(isInline) === true;
 
 /** `inline` in the colors of `like`, which says the same but may be cut into other pieces. */
 function toned(inline: DocNode[], like: DocNode[]): DocNode[] {
-  const pieces = like.flatMap((node) => Array<DocNode>(node.text?.length ?? 1).fill(node));
+  const pieces = like.flatMap((node) => new Array(node.text?.length ?? 1).fill(node));
   let at = 0;
   return inline.flatMap((node) => {
     const length = node.text?.length ?? 1;
@@ -193,7 +223,9 @@ function toned(inline: DocNode[], like: DocNode[]): DocNode[] {
     at += length;
     const parts: DocNode[] = [];
     for (let start = 0, stop = 0; start < length; start = stop) {
-      while (stop < length && under[stop] === under[start]) stop++;
+      while (stop < length && under[stop] === under[start]) {
+        stop += 1;
+      }
       const { color, highlight } = under[start];
       parts.push({
         ...node,
@@ -208,9 +240,13 @@ function toned(inline: DocNode[], like: DocNode[]): DocNode[] {
 
 /** What a line says, the same after a 노트 it links to is renamed. */
 function lineKey(node: DocNode | undefined): string {
-  if (node === undefined) return "";
+  if (node === undefined) {
+    return "";
+  }
   const { type, text, attrs, content } = node;
-  if (type === "text") return text ?? "";
+  if (type === "text") {
+    return text ?? "";
+  }
   const shows = attrs?.noteId ?? attrs?.target ?? attrs?.src ?? "";
   return `<${type} ${String(shows)}>${(content ?? []).map(lineKey).join("")}`;
 }
@@ -219,8 +255,12 @@ function attrIds(doc: DocNode, type: string, attr: string): string[] {
   const ids = new Set<string>();
   const walk = (node: DocNode) => {
     const id = node.type === type ? node.attrs?.[attr] : undefined;
-    if (typeof id === "string" && id !== "") ids.add(id);
-    for (const child of node.content ?? []) walk(child);
+    if (typeof id === "string" && id !== "") {
+      ids.add(id);
+    }
+    for (const child of node.content ?? []) {
+      walk(child);
+    }
   };
   walk(doc);
   return [...ids];
@@ -251,7 +291,9 @@ export function docLinkContexts(doc: DocNode): Map<string, LinkContext> {
     const parts = inline.map(inlinePart);
     inline.forEach((child, i) => {
       const id = child.type === "wikiLink" ? child.attrs?.noteId : undefined;
-      if (typeof id !== "string" || id === "" || contexts.has(id)) return;
+      if (typeof id !== "string" || id === "" || contexts.has(id)) {
+        return;
+      }
       const before = parts.slice(0, i).join("").trimStart();
       const after = parts
         .slice(i + 1)
@@ -270,8 +312,12 @@ export function docLinkContexts(doc: DocNode): Map<string, LinkContext> {
 const isInline = (node: DocNode) => node.type === "text" || node.type === "wikiLink" || node.type === "hardBreak";
 
 function inlinePart(node: DocNode): string {
-  if (node.type === "text") return node.text ?? "";
-  if (node.type === "wikiLink") return String(node.attrs?.target ?? "");
+  if (node.type === "text") {
+    return node.text ?? "";
+  }
+  if (node.type === "wikiLink") {
+    return String(node.attrs?.target ?? "");
+  }
   return " ";
 }
 
@@ -288,7 +334,9 @@ export function searchText(doc: DocNode, docSize: number): string {
   const text = docText(doc);
   const bytes = new TextEncoder().encode(text);
   const room = RECORD_MAX_BYTES - docSize;
-  if (bytes.length <= room) return text;
+  if (bytes.length <= room) {
+    return text;
+  }
   // A cut through a multi-byte character decodes to U+FFFD; drop it.
-  return new TextDecoder().decode(bytes.slice(0, room)).replace(/\uFFFD$/, "");
+  return new TextDecoder().decode(bytes.slice(0, room)).replace(CUT_CHARACTER, "");
 }

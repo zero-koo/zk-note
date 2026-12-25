@@ -1,19 +1,19 @@
 /** 마감 알림 (ADR-0048): whether this device tells of the 태스크 that are due, when, and how much it says. */
-import { useCallback, useEffect, useEffectEvent, useId, useState, type ReactElement, type ReactNode } from "react";
-import { api } from "../../../convex/_generated/api";
-import { DEFAULT_TIME, nextAt } from "../../../convex/dueReminder";
-import { useEditLock, type EditLockProps } from "~/lib/connection";
-import { useDueReminder } from "~/lib/due-reminder";
-import { usePlatform } from "~/lib/platform";
-import type { NoticePermission, Notices } from "~/lib/platform/types";
-import { useQueryResult } from "~/lib/query-cache";
-import { useDrafts } from "../drafts/DraftsProvider";
-import { FOCUS_RING } from "../layout/ui";
-import { useReminderSwitch, type Choice, type Refusal } from "../reminders/use-reminder-switch";
-import { Steps } from "./Steps";
+import { type ReactElement, type ReactNode, useCallback, useEffect, useEffectEvent, useId, useState } from "react";
+import { type EditLockProps, useEditLock } from "~/lib/connection.tsx";
+import { useDueReminder } from "~/lib/due-reminder.ts";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import type { NoticePermission, Notices } from "~/lib/platform/types.ts";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import { DEFAULT_TIME, nextAt } from "../../../convex/dueReminder.ts";
+import { useDrafts } from "../drafts/drafts-context.ts";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { type Choice, type Refusal, useReminderSwitch } from "../reminders/use-reminder-switch.ts";
+import { Steps } from "./Steps.tsx";
 
 /** Long enough to type both halves of a time. */
-const TYPING_MS = 1_000;
+const TYPING_MS = 1000;
 
 const ON_OFF = { off: { label: "끔" }, on: { label: "켬" } };
 const SHOWN = { counts: { label: "개수만" }, titles: { label: "제목까지" } };
@@ -42,20 +42,21 @@ const WHEN = new Intl.DateTimeFormat("ko-KR", {
 
 export function ReminderSettings(): ReactElement {
   const { notices } = usePlatform();
+  const titleId = useId();
   return (
-    <section aria-labelledby="reminder-title" className="mb-[48px]">
-      <h2 id="reminder-title" className="text-[18px] font-semibold">
+    <section aria-labelledby={titleId} className="mb-[48px]">
+      <h2 id={titleId} className="text-[18px] font-semibold">
         마감 알림
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">
         정한 시각에 오늘 마감과 지난 기한의 태스크를 하루 한 번 알립니다. 이 기기에만 적용됩니다.
       </p>
-      {!notices ? (
-        <Why>이 데스크톱 앱은 알림을 지원하지 않습니다. 브라우저에서 ZK-Note 를 열어 켜면 이 컴퓨터에 옵니다.</Why>
-      ) : notices.by === "server" ? (
-        <Pushed notices={notices} />
-      ) : (
+      {notices?.by === "server" && <Pushed notices={notices} />}
+      {notices?.by === "app" && (
         <Settings notices={notices}>ZK-Note 가 켜져 있어야 옵니다. 창은 닫아도 되지만 앱을 종료하면 오지 않습니다.</Settings>
+      )}
+      {!notices && (
+        <Why>이 데스크톱 앱은 알림을 지원하지 않습니다. 브라우저에서 ZK-Note 를 열어 켜면 이 컴퓨터에 옵니다.</Why>
       )}
     </section>
   );
@@ -111,7 +112,8 @@ function Settings({
   const why = (refusal: Refusal) => (refusal === "denied" ? DENIED[notices.by] : WHY_NOT[refusal]);
   const isOff = reminder === null;
   // Said without a press: it cannot be turned on, or is on and tells nothing.
-  const cannot = permission === "unsupported" || permission === "notInstalled" ? permission : hasNoKey ? "noKey" : null;
+  const withoutKey = hasNoKey ? "noKey" : null;
+  const cannot = permission === "unsupported" || permission === "notInstalled" ? permission : withoutKey;
   const isAmiss = permission === "denied" || (!isOff && permission === "notAsked");
   const standing = cannot ?? (isAmiss ? permission : null);
 
@@ -119,12 +121,14 @@ function Settings({
   const isUseless = isBusy || permission === undefined || (cannot !== null && isOff);
   const lock: EditLockProps = { ...serverLock, ...(isUseless && { disabled: true }) };
 
-  const change = async (work: () => Promise<Refusal | null | void>) => {
+  const change = async (work: () => Promise<Refusal | null>) => {
     setProblem(null);
     setIsBusy(true);
     try {
       const refusal = await work();
-      if (refusal) setProblem(why(refusal));
+      if (refusal) {
+        setProblem(why(refusal));
+      }
     } catch (error) {
       console.error("마감 알림을 바꾸지 못했습니다:", error);
       setProblem(FAILED[notices.by]);
@@ -143,7 +147,7 @@ function Settings({
           title="알림"
           options={ON_OFF}
           chosen={isOff ? "off" : "on"}
-          onChoose={(chosen) => void (chosen === "on" ? choose({}) : change(turnOff))}
+          onChoose={(chosen) => void (chosen === "on" ? choose({}) : change(() => turnOff().then(() => null)))}
           lock={lock}
         />
         {reminder && cannot === null && (
@@ -194,14 +198,18 @@ function TimeRow({
   const id = useId();
   const [typed, setTyped] = useState(time);
   const take = async () => {
-    if (typed !== "" && typed !== time) await onChoose(typed);
+    if (typed !== "" && typed !== time) {
+      await onChoose(typed);
+    }
     // Taken, there is another row by now, with the new time.
     setTyped(time);
   };
   const takeTyped = useEffectEvent(take);
   // Every key typed gives a whole time, so it is taken once the typing stops.
   useEffect(() => {
-    if (typed === time || typed === "" || lock.disabled) return;
+    if (typed === time || typed === "" || lock.disabled) {
+      return;
+    }
     const timer = setTimeout(() => void takeTyped(), TYPING_MS);
     return () => clearTimeout(timer);
   }, [typed, time, lock.disabled]);
@@ -211,7 +219,7 @@ function TimeRow({
       <input
         id={id}
         type="time"
-        required
+        required={true}
         value={typed}
         onChange={(event) => setTyped(event.target.value)}
         onBlur={() => void take()}

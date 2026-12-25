@@ -3,21 +3,21 @@
 // A 노트's body is one ProseMirror JSON document in `noteBodies`, apart from
 // the 노트's metadata in `notes` (ADR-0014).
 
-import { defineSchema, defineTable } from "convex/server";
 import { authTables } from "@convex-dev/auth/server";
+import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { agentNoteChangeValidator } from "./agentNoteChange";
-import { editResult } from "./appliedEdits";
-import { botActivityValidator, callFailureValidator } from "./chatStatus";
-import { criterionValidator } from "./criterion";
-import { googleEventValidator } from "./googleEvent";
-import { googleAnswerValidator, googleStateValidator } from "./googleState";
-import { imageSizeValidator } from "./imageSize";
-import { projectColorValidator } from "./projectColors";
-import { retagFields } from "./tagText";
-import { repeatValidator } from "./taskRepeat";
-import { tokenScopeValidator } from "./tokenHash";
-import { closedReasonValidator, statusValidator, taskKindValidator } from "./taskStatus";
+import { agentNoteChangeValidator } from "./agentNoteChange.ts";
+import { editResult } from "./appliedEdits.ts";
+import { botActivityValidator, callFailureValidator } from "./chatStatus.ts";
+import { criterionValidator } from "./criterion.ts";
+import { googleEventValidator } from "./googleEvent.ts";
+import { googleAnswerValidator, googleStateValidator } from "./googleState.ts";
+import { imageSizeValidator } from "./imageSize.ts";
+import { projectColorValidator } from "./projectColors.ts";
+import { retagFields } from "./tagText.ts";
+import { repeatValidator } from "./taskRepeat.ts";
+import { closedReasonValidator, statusValidator, taskKindValidator } from "./taskStatus.ts";
+import { tokenScopeValidator } from "./tokenHash.ts";
 
 export default defineSchema({
   // Convex Auth owns the session/account/refresh-token/verifier tables

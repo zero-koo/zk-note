@@ -1,10 +1,10 @@
 import { createRouter } from "@tanstack/react-router";
-import { SCREEN_SCROLLER } from "./components/layout/screen";
-import { ScreenError } from "./components/layout/ScreenError";
-import { watchArrivals } from "./components/notes/note-arrival";
-import { keepChosenFonts, watchTheme } from "./lib/appearance";
-import { watchInstall } from "./lib/install";
-import { routeTree } from "./routeTree.gen";
+import { ScreenError } from "./components/layout/ScreenError.tsx";
+import { SCREEN_SCROLLER } from "./components/layout/screen.ts";
+import { watchArrivals } from "./components/notes/note-arrival.ts";
+import { keepChosenFonts, watchTheme } from "./lib/appearance.ts";
+import { watchInstall } from "./lib/install.ts";
+import { routeTree } from "./routeTree.gen.ts";
 
 export function getRouter() {
   const router = createRouter({
@@ -14,14 +14,14 @@ export function getRouter() {
     defaultErrorComponent: ScreenError,
   });
   // The prerendered shell has no history (vite.config.ts).
-  if (typeof window !== "undefined") {
+  if (typeof globalThis.window !== "undefined") {
     watchArrivals(router.history);
     watchInstall();
     void keepChosenFonts();
     watchTheme();
     // A screen whose file a deployment took away. The router would reload the page by itself, unless the error is not
     // thrown (ADR-0031).
-    window.addEventListener("vite:preloadError", (event) => event.preventDefault());
+    globalThis.addEventListener("vite:preloadError", (event) => event.preventDefault());
   }
   return router;
 }

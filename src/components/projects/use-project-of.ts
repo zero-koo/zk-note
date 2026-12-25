@@ -1,8 +1,8 @@
 import { useMemo } from "react";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import type { InProject } from "~/lib/drafts/edits";
-import { useQuery } from "~/lib/query-cache";
+import type { InProject } from "~/lib/drafts/edits.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
 
 /**
  * Finds one of the 소유자's 프로젝트, 보관 ones among them. Undefined too while

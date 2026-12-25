@@ -3,30 +3,31 @@
  * the 휴지통 (ADR-0032): what it shows stays, and when there is more to it, or
  * another checkbox of it, the 사용자 is asked first.
  */
-import { useState, type ReactElement } from "react";
-import { useConvex } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
+
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { docTaskIds, parseDetail } from "../../../convex/noteDoc";
-import { SLOW_MS, useConnection, useEditLock } from "~/lib/connection";
-import { isLocalId } from "~/lib/drafts/names";
-import { convertBlocks, follow, tasksLost } from "~/lib/editor/block-menu";
-import { isTask, type Row } from "~/lib/editor/blocks";
-import type { BlockKind } from "~/lib/editor/kinds";
-import { BUTTON } from "../layout/ui";
-import { useDrafts } from "../drafts/DraftsProvider";
-import { useNewIds, whenNamed } from "../drafts/new-ids";
+import { useConvex } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { type ReactElement, useState } from "react";
+import { SLOW_MS, useConnection, useEditLock } from "~/lib/connection.tsx";
+import { isLocalId } from "~/lib/drafts/names.ts";
+import { convertBlocks, follow, tasksLost } from "~/lib/editor/block-menu.ts";
+import { isTask, type Row } from "~/lib/editor/blocks.ts";
+import type { BlockKind } from "~/lib/editor/kinds.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { docTaskIds, parseDetail } from "../../../convex/noteDoc.ts";
+import { useDrafts } from "../drafts/drafts-context.ts";
+import { useNewIds, whenNamed } from "../drafts/new-ids.ts";
+import { BUTTON } from "../layout/ui.ts";
 import {
   AlertDialog,
   AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-} from "../ui/alert-dialog";
-import { intoKind } from "./block-kinds";
+} from "../ui/alert-dialog.tsx";
+import { intoKind } from "./block-kinds.ts";
 
 /** What becomes of 태스크 whose checkboxes are changed, beyond what stays in their lines. */
 interface Outcome {
@@ -77,7 +78,9 @@ export function useConvert(
 
   const look = async (id: Id<"tasks">): Promise<Found> => {
     // Convex would hold the questions until there is a connection.
-    if (!isReachable) throw new Error("The server is out of reach");
+    if (!isReachable) {
+      throw new Error("The server is out of reach");
+    }
     // One made a moment ago is still on its way to the server.
     const taskId = await whenNamed(outbox, id, SLOW_MS);
     const ownNote = "noteId" in shows ? outbox.idOf(shows.noteId) : null;
@@ -88,15 +91,19 @@ export function useConvert(
       convex.query(api.taskEvents.list, { taskId }),
       convex.query(api.tasks.references, { taskId }),
     ]);
-    if (!view) throw new Error("There is no such task");
+    if (!view) {
+      throw new Error("There is no such task");
+    }
     const parent = view.parent ? await convex.query(api.tasks.get, { taskId: view.parent._id }) : null;
     return { view, events, notes, isUnsavedElsewhere, parent: parent?.task };
   };
 
   const convert = async (rows: readonly Row[], into: BlockKind) => {
-    if (!editor) return;
-    const idsIn = (rows: readonly Row[]) =>
-      tasksLost(rows, into).map(({ node }) => outbox.idOf(node.attrs.taskId as Id<"tasks">));
+    if (!editor) {
+      return;
+    }
+    const idsIn = (those: readonly Row[]) =>
+      tasksLost(those, into).map(({ node }) => outbox.idOf(node.attrs.taskId as Id<"tasks">));
     const ids = idsIn(rows);
     if (ids.length === 0) {
       convertBlocks(editor, rows, into, []);
@@ -106,24 +113,32 @@ export function useConvert(
     const followed = follow(editor, rows);
     // The editor may have closed or locked since, or the blocks may be others.
     const now = () => {
-      const rows = editor.isEditable ? followed.rows() : null;
-      return rows && idsIn(rows).join() === ids.map(outbox.idOf).join() ? rows : null;
+      const current = editor.isEditable ? followed.rows() : null;
+      return current && idsIn(current).join() === ids.map(outbox.idOf).join() ? current : null;
     };
     try {
       const found = await inTime(Promise.all(taskIds.map(look))).catch(() => null);
-      if (!found) return setState({ kind: "failed", into });
+      if (!found) {
+        return setState({ kind: "failed", into });
+      }
       const shown = now();
-      if (!shown) return;
-      const outcome = together(found.map((one) => outcomeOf(one, shown, idsIn(shown))));
+      if (!shown) {
+        return;
+      }
+      const outcome = together(found.map((one) => outcomeOf(one, editor.state.doc, shown, idsIn(shown))));
       if (!losesNothing(outcome)) {
         const isSure = await new Promise<boolean>((answer) =>
           setState({ kind: "asking", into, count: taskIds.length, outcome, answer }),
         );
         setState({ kind: "idle" });
-        if (!isSure) return;
+        if (!isSure) {
+          return;
+        }
       }
       const still = now();
-      if (!still) return;
+      if (!still) {
+        return;
+      }
       convertBlocks(
         editor,
         still,
@@ -139,16 +154,17 @@ export function useConvert(
   /** @param ids  Of the 태스크 among the blocks, one for each checkbox. */
   const outcomeOf = (
     { view, events, notes, isUnsavedElsewhere, parent }: Found,
+    doc: ProseMirrorNode,
     rows: readonly Row[],
     ids: readonly Id<"tasks">[],
   ): Outcome => {
     const taskId = view.task._id;
     // Where this editor shows it: under which 태스크, or null for the 노트 itself.
-    const shown = holdersOf(editor!.state.doc, (node) => isTaskOf(node, taskId), "detailOf" in shows ? shows.detailOf : null);
+    const shown = holdersOf(doc, (node) => isTaskOf(node, taskId), "detailOf" in shows ? shows.detailOf : null);
     const isInParent =
       parent !== undefined && !shown.includes(parent._id) && docTaskIds(parseDetail(parent.detail ?? "")).includes(taskId);
     return {
-      hasDetail: rows.some(({ node }) => isTaskOf(node, taskId) && hasDetail(node)),
+      hasDetail: rows.some(({ node }) => isTaskOf(node, taskId) && holdsDetail(node)),
       goes: goesOf(view, events.filter(({ kind }) => kind === "comment").length),
       children: view.children.length,
       isElsewhere:
@@ -174,7 +190,7 @@ export function useConvert(
                 </p>
                 <p>
                   {state.count > 1 ? "이 자리" : "이 줄"}에 남는 것: 제목{state.into === "plainCheckbox" && ", 체크"}
-                  {state.outcome.hasDetail && ", 상세"}
+                  {state.outcome.hasDetail ? ", 상세" : null}
                 </p>
                 {state.outcome.goes.size > 0 && (
                   <p>
@@ -185,7 +201,7 @@ export function useConvert(
                   </p>
                 )}
                 {state.outcome.children > 0 && <p>하위 태스크 {state.outcome.children}개는 태스크로 남습니다.</p>}
-                {state.outcome.isElsewhere && <p>다른 곳에서는 이 태스크가 삭제된 태스크로 흐리게 보입니다.</p>}
+                {state.outcome.isElsewhere ? <p>다른 곳에서는 이 태스크가 삭제된 태스크로 흐리게 보입니다.</p> : null}
               </AlertDialogDescription>
               <div className="mt-[20px] flex justify-end gap-[8px]">
                 <AlertDialogClose className={BUTTON}>취소</AlertDialogClose>
@@ -227,7 +243,7 @@ function goesOf({ task, blockers }: Found["view"], comments: number): Outcome["g
 /** What becomes of all of them. */
 function together(outcomes: readonly Outcome[]): Outcome {
   const goes = new Map<string, number | null>();
-  for (const [name, count] of outcomes.flatMap(({ goes }) => [...goes])) {
+  for (const [name, count] of outcomes.flatMap((outcome) => [...outcome.goes])) {
     goes.set(name, count === null ? null : count + (goes.get(name) ?? 0));
   }
   return {
@@ -238,12 +254,14 @@ function together(outcomes: readonly Outcome[]): Outcome {
   };
 }
 
-const hasDetail = (item: ProseMirrorNode) =>
+const holdsDetail = (item: ProseMirrorNode) =>
   item.children.slice(1).some((block) => !block.isTextblock || block.content.size > 0);
 
 /** Of each checkbox in `node` that `is` one of the 태스크, the 태스크 whose 상세 it is in, or `holder` for one in none. */
 function holdersOf(node: ProseMirrorNode, is: (item: ProseMirrorNode) => boolean, holder: string | null): (string | null)[] {
-  if (!isTask(node)) return node.children.flatMap((child) => holdersOf(child, is, holder));
+  if (!isTask(node)) {
+    return node.children.flatMap((child) => holdersOf(child, is, holder));
+  }
   const inside = node.children.flatMap((child) => holdersOf(child, is, node.attrs.taskId as string | null));
   return is(node) ? [holder, ...inside] : inside;
 }

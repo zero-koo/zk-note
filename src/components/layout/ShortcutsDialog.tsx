@@ -1,11 +1,11 @@
 /** Every shortcut in one window (zk-note#84), from the list the keys and the menus themselves use (shortcuts.ts). */
 import type { ReactElement, ReactNode } from "react";
-import { keysLabel, keysOf, OPENS, SHORTCUT_GROUPS, SHORTCUTS, TYPED } from "~/lib/shortcuts";
-import { usePlatform } from "~/lib/platform";
-import { useChatPanel } from "../chat/chat-panel";
-import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
-import { Icon } from "./icons";
-import { ICON_BUTTON, KEYS } from "./ui";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import { keysLabel, keysOf, OPENS, SHORTCUT_GROUPS, SHORTCUTS, TYPED } from "~/lib/shortcuts.ts";
+import { useChatPanel } from "../chat/chat-panel.tsx";
+import { Dialog, DialogContent, DialogTitle } from "../ui/dialog.tsx";
+import { Icon } from "./icons.tsx";
+import { ICON_BUTTON, KEYS } from "./ui.ts";
 
 export function ShortcutsDialog({
   open,
@@ -33,10 +33,11 @@ function Groups(): ReactElement {
   const { mayChat } = useChatPanel();
   const has = { chat: mayChat === true, capture: Boolean(usePlatform().capture) };
   return (
+    // biome-ignore lint/a11y/useSemanticElements: Chrome does not scroll a <fieldset> that its flexbox has shrunk.
     <div
+      role="group"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrows scroll it, which not every browser lets them without.
       tabIndex={0}
-      role="group"
       aria-label="단축키 목록"
       className="columns-2 gap-[32px] overflow-y-auto px-[20px] pb-[20px] outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent mobile:columns-1"
     >

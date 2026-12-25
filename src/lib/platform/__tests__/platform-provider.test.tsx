@@ -6,8 +6,9 @@
  *  - Error path: PlatformProvider renders a diagnostic when getPlatform rejects.
  *  - usePlatform() throws when called outside a provider.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
 import { render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("PlatformProvider + usePlatform", () => {
   beforeEach(() => {
@@ -15,8 +16,7 @@ describe("PlatformProvider + usePlatform", () => {
   });
 
   afterEach(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (window as any).__TAURI__;
+    Reflect.deleteProperty(globalThis.window, "__TAURI__");
     vi.restoreAllMocks();
   });
 
@@ -28,7 +28,7 @@ describe("PlatformProvider + usePlatform", () => {
       openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
-    const { PlatformProvider, usePlatform } = await import("../index");
+    const { PlatformProvider, usePlatform } = await import("../index.tsx");
 
     function Child() {
       const platform = usePlatform();
@@ -53,7 +53,7 @@ describe("PlatformProvider + usePlatform", () => {
       throw new Error("tauri module failed to load");
     });
 
-    const { PlatformProvider } = await import("../index");
+    const { PlatformProvider } = await import("../index.tsx");
 
     render(
       <PlatformProvider fallback={<div data-testid="loading">loading</div>}>
@@ -63,7 +63,7 @@ describe("PlatformProvider + usePlatform", () => {
 
     // After the rejection resolves, a role="alert" error message must appear.
     const alert = await waitFor(() => screen.getByRole("alert"));
-    expect(alert.textContent).toMatch(/failed to initialise platform adapter/i);
+    expect(alert.textContent).toMatch(/failed to initialise platform adapter/iu);
     // Children must NOT be rendered.
     expect(screen.queryByTestId("children")).toBeNull();
   });
@@ -73,7 +73,7 @@ describe("PlatformProvider + usePlatform", () => {
       createWebAdapter: () => ({ kind: "web" }),
     }));
 
-    const { PlatformProvider, usePlatform } = await import("../index");
+    const { PlatformProvider, usePlatform } = await import("../index.tsx");
 
     function Child() {
       return <div data-testid="kind">{usePlatform().kind}</div>;
@@ -98,7 +98,7 @@ describe("PlatformProvider + usePlatform", () => {
       createWebAdapter: () => ({ kind: "web" }),
     }));
 
-    const { usePlatform } = await import("../index");
+    const { usePlatform } = await import("../index.tsx");
 
     // Suppress the expected React error boundary console.error noise.
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -108,7 +108,7 @@ describe("PlatformProvider + usePlatform", () => {
       return <div>{platform.kind}</div>;
     }
 
-    expect(() => render(<Standalone />)).toThrow(/PlatformProvider/i);
+    expect(() => render(<Standalone />)).toThrow(/PlatformProvider/iu);
 
     spy.mockRestore();
   });

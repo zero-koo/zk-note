@@ -1,11 +1,12 @@
 /** Moving between a 노트's title and its body with the keyboard, where lines wrap and an IME composes for real. */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { compose } from "./ime";
-import { body, openNewNote } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import { body, openNewNote } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 
@@ -37,7 +38,7 @@ test("제목에서 Enter 와 ↓ 로 본문 맨 앞에, 본문 맨 윗줄에서 
 
   await page.keyboard.press("ArrowDown");
   await page.keyboard.type("맨앞 ");
-  await expect(body(page)).toHaveText(/^맨앞 가나다라/);
+  await expect(body(page)).toHaveText(/^맨앞 가나다라/u);
 });
 
 test("한글을 조합하는 중의 Enter 는 글자만 확정한다", async ({ page, user }) => {
@@ -45,7 +46,9 @@ test("한글을 조합하는 중의 Enter 는 글자만 확정한다", async ({ 
   await openNewNote(page);
   await title(page).fill("");
   const ime = await page.context().newCDPSession(page);
-  for (const text of ["ㅎ", "하", "한"]) await compose(ime, text);
+  for (const text of ["ㅎ", "하", "한"]) {
+    await compose(ime, text);
+  }
   await page.keyboard.press("Enter");
   await expect(title(page)).toBeFocused();
   await ime.send("Input.insertText", { text: "한" });

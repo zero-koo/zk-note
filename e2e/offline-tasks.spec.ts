@@ -6,18 +6,19 @@
  */
 
 import type { Browser, Page } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import type { Network } from "./network";
-import { ask, body, openNewNote, untilWritable, withTask } from "./notes";
-import { signIn, type User } from "./sign-in";
+import { expect } from "@playwright/test";
+import { drafts, untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import type { Network } from "./network.ts";
+import { ask, body, openNewNote, untilWritable, withTask } from "./notes.ts";
+import { signIn, type User } from "./sign-in.ts";
 
 const taskTitle = (page: Page) => page.getByLabel("태스크 제목");
 const dueDate = (page: Page) => page.getByLabel("기한", { exact: true });
-const detail = (page: Page) => page.getByLabel(/ 상세$/);
+const detail = (page: Page) => page.getByLabel(/ 상세$/u);
 const criteria = (page: Page) => page.getByRole("list", { name: "완료 조건" });
 const toCheck = (page: Page) => page.getByRole("list", { name: "확인할 것" });
-const openToCheck = (page: Page) => page.getByRole("button", { name: /^확인할 것/ }).click();
+const openToCheck = (page: Page) => page.getByRole("button", { name: /^확인할 것/u }).click();
 const count = (network: Network, name: string) => network.mutations.filter((sent) => sent === name).length;
 const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 
@@ -36,7 +37,9 @@ async function begin(page: Page): Promise<string> {
   // The 데일리 노트 that signing in opens is made first.
   await allSent(page);
   const id = (await ask(page, "mutation", "tasks:create", { title: "장보기" })) as string;
-  for (const text of ["우유", "빵"]) await ask(page, "mutation", "criteria:add", { taskId: id, text });
+  for (const text of ["우유", "빵"]) {
+    await ask(page, "mutation", "criteria:add", { taskId: id, text });
+  }
   await page.goto(`/tasks/${id}`);
   await expect(criteria(page).getByRole("listitem")).toHaveCount(2);
   await untilKept(page, "tasks:get", "빵");
@@ -119,7 +122,7 @@ test.describe("네트워크 없이 태스크를 고친다", () => {
     });
     expect(count(network, "taskEdits:apply")).toBe(5);
     expect(count(network, "taskEdits:applyDetail")).toBe(1);
-    await expect(page.getByRole("button", { name: /^확인할 것/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^확인할 것/u })).toHaveCount(0);
   });
 
   test("답을 받기 전에 꺼져도 다시 보낸 제목이 나중 제목을 덮지 않는다", async ({ page, network }) => {
@@ -139,7 +142,7 @@ test.describe("네트워크 없이 태스크를 고친다", () => {
     await allSent(page);
     await expect(taskTitle(page)).toHaveValue("나중 제목");
     expect(count(network, "taskEdits:apply")).toBe(2);
-    await expect(page.getByRole("button", { name: /^확인할 것/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^확인할 것/u })).toHaveCount(0);
   });
 
   test("답을 받기 전에 꺼진 뒤 이어 쓴 상세가 사본을 만들지 않는다", async ({ page, network }) => {
@@ -158,7 +161,7 @@ test.describe("네트워크 없이 태스크를 고친다", () => {
     await allSent(page);
     await expect(detail(page)).toHaveText("하나 둘");
     expect((await served(page, id))?.detail).toContain("하나 둘");
-    await expect(page.getByRole("link", { name: /충돌 사본/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /충돌 사본/u })).toHaveCount(0);
   });
 
   test("노트의 체크박스, 목록, 캘린더, 태스크 화면이 같게 보인다", async ({ page, network }) => {
@@ -330,7 +333,9 @@ test("옛 앱이 남긴 태스크의 임시 저장을 옮겨 보낸다", async (
   // The old app kept no word of what it wrote over, so the 사용자 is asked.
   await openToCheck(page);
   await expect(toCheck(page).getByRole("listitem")).toHaveCount(2);
-  for (const _ of [1, 2]) await toCheck(page).getByRole("button", { name: "내 값으로 바꾸기" }).first().click();
+  for (const _ of [1, 2]) {
+    await toCheck(page).getByRole("button", { name: "내 값으로 바꾸기" }).first().click();
+  }
   await allSent(page);
   expect(await served(page, id)).toMatchObject({ title: "옛 앱의 제목", status: "done" });
 });
@@ -350,7 +355,7 @@ test("아직 저장되지 않은 노트에 넣은 태스크를 휴지통으로 �
   await option.click();
   await expect(withTask(body(page))).toHaveCount(1);
 
-  await page.getByRole("link", { name: /^태스크/ }).click();
+  await page.getByRole("link", { name: /^태스크/u }).click();
   await page.getByRole("button", { name: "장보기 메뉴" }).click();
   await page.getByRole("menuitem", { name: "휴지통으로 옮기기" }).click();
   await expect(page.getByRole("alertdialog")).toContainText("이 태스크가 노트에 있습니다");

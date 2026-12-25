@@ -5,12 +5,12 @@
  * syllable instead of picking.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactElement } from "react";
-import { findEmojis, type Emoji } from "~/lib/emoji/emoji";
-import { recentEmojis, rememberEmoji } from "~/lib/emoji/recent";
-import { Spinner } from "../layout/loading";
-import { Popover, PopoverContent } from "../ui/popover";
-import { useEmojis } from "./use-emojis";
+import { type ReactElement, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type Emoji, findEmojis } from "~/lib/emoji/emoji.ts";
+import { recentEmojis, rememberEmoji } from "~/lib/emoji/recent.ts";
+import { Spinner } from "../layout/loading.tsx";
+import { Popover, PopoverContent } from "../ui/popover.tsx";
+import { useEmojis } from "./use-emojis.ts";
 
 const SHOWN = 8;
 
@@ -47,20 +47,31 @@ export function EmojiList({ source }: { source: EmojiSource }): ReactElement | n
   };
 
   const onKey = (event: KeyboardEvent): boolean => {
-    if (event.isComposing) return false;
+    if (event.isComposing) {
+      return false;
+    }
     const isChoosing = event.key === "Enter" || event.key === "Tab";
     if (event.key === "Escape") {
       session?.close();
       return true;
     }
     // WebKit sends the Enter that ends a composition after it has ended, marked only by this code.
-    if (event.keyCode === 229) return isChoosing;
+    if (event.keyCode === 229) {
+      return isChoosing;
+    }
     // Pressed before the names are read, it would break the line off or save the field.
-    if (isLoading) return isChoosing;
-    if (event.key === "ArrowDown") setActive((active + 1) % found.length);
-    else if (event.key === "ArrowUp") setActive((active - 1 + found.length) % found.length);
-    else if (isChoosing) choose(found[active] ?? found[0]);
-    else return false;
+    if (isLoading) {
+      return isChoosing;
+    }
+    if (event.key === "ArrowDown") {
+      setActive((active + 1) % found.length);
+    } else if (event.key === "ArrowUp") {
+      setActive((active - 1 + found.length) % found.length);
+    } else if (isChoosing) {
+      choose(found[active] ?? found[0]);
+    } else {
+      return false;
+    }
     return true;
   };
   useLayoutEffect(() => {
@@ -68,9 +79,11 @@ export function EmojiList({ source }: { source: EmojiSource }): ReactElement | n
     return () => source.handleKeys(null);
   });
 
-  if (!isShown) return null;
+  if (!isShown) {
+    return null;
+  }
   return (
-    <Popover open onOpenChange={(open) => !open && session?.close()}>
+    <Popover open={true} onOpenChange={(open) => !open && session?.close()}>
       <PopoverContent
         anchor={{ getBoundingClientRect: () => session?.rect() ?? rect }}
         align="start"
@@ -79,7 +92,7 @@ export function EmojiList({ source }: { source: EmojiSource }): ReactElement | n
         className="w-[248px] p-[6px]"
       >
         <div role="listbox" aria-label="이모지" className="overflow-y-auto">
-          {isLoading && <Spinner className="h-[32px]" />}
+          {isLoading ? <Spinner className="h-[32px]" /> : null}
           {found.map((emoji, i) => (
             <button
               key={emoji.char}

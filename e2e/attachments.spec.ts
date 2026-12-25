@@ -5,11 +5,12 @@
 
 import { readFile } from "node:fs/promises";
 import type { Page, Request } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { attachElsewhere, card, drawnWidth, pasteFile, shown } from "./files";
-import { openNewNote, untilWritable } from "./notes";
-import { logOut, loginButton, signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { attachElsewhere, card, drawnWidth, pasteFile, shown } from "./files.ts";
+import { test } from "./fixtures.ts";
+import { openNewNote, untilWritable } from "./notes.ts";
+import { loginButton, logOut, signIn } from "./sign-in.ts";
 
 const UNAVAILABLE = "연결되면 볼 수 있습니다";
 const MB = 1024 * 1024;
@@ -32,7 +33,7 @@ interface Entry {
 /** What this browser keeps of files, read past the app, before `more` are put in. */
 const withEntries = (page: Page, more: Entry[]) =>
   page.evaluate(
-    (more) =>
+    (added) =>
       new Promise<Entry[]>((resolve, reject) => {
         const request = indexedDB.open("zk-note-files");
         request.onerror = () => reject(request.error);
@@ -40,7 +41,9 @@ const withEntries = (page: Page, more: Entry[]) =>
           const tx = request.result.transaction("entries", "readwrite");
           const store = tx.objectStore("entries");
           const all = store.getAll();
-          for (const entry of more) store.put(entry);
+          for (const entry of added) {
+            store.put(entry);
+          }
           tx.oncomplete = () => {
             request.result.close();
             resolve(all.result);
@@ -58,7 +61,9 @@ const untilFiles = (page: Page, count: number) => expect.poll(async () => (await
 function countDownloads(page: Page): () => number {
   let count = 0;
   page.on("request", (request: Request) => {
-    if (request.method() === "GET" && request.url().includes("/api/storage/")) count++;
+    if (request.method() === "GET" && request.url().includes("/api/storage/")) {
+      count += 1;
+    }
   });
   return () => count;
 }
@@ -76,11 +81,12 @@ test("본 이미지와 연 파일은 서버 없이 보이고, 열지 않은 파�
   ]);
   await untilFiles(page, 1);
   const tab = page.waitForEvent("popup");
-  await card(page, /^연 글/).click();
+  await card(page, /^연 글/u).click();
   await (await tab).close();
   await untilFiles(page, 2);
-  for (const name of ["사진.png", "연 글.txt", "안 연 글.txt"])
+  for (const name of ["사진.png", "연 글.txt", "안 연 글.txt"]) {
     await untilKept(page, "attachments:get", `"fileName":"${name}"`);
+  }
 
   await network.cutBackend();
   await page.reload();
@@ -90,7 +96,7 @@ test("본 이미지와 연 파일은 서버 없이 보이고, 열지 않은 파�
   await expect(card(page, "안 연 글.txt")).toBeDisabled();
 
   const saving = page.waitForEvent("download");
-  await card(page, /^연 글/).click();
+  await card(page, /^연 글/u).click();
   const download = await saving;
   expect(download.suggestedFilename()).toBe("연 글.txt");
   expect(await readFile(await download.path(), "utf8")).toBe("회의록 내용");
@@ -172,7 +178,9 @@ test.describe("남기지 못해도 이미지는 보인다", () => {
     await page.addInitScript(() => {
       const open = indexedDB.open.bind(indexedDB);
       indexedDB.open = (name, version) => {
-        if (name === "zk-note-files") throw new DOMException("full", "QuotaExceededError");
+        if (name === "zk-note-files") {
+          throw new DOMException("full", "QuotaExceededError");
+        }
         return open(name, version);
       };
     });

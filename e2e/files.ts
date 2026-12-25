@@ -1,7 +1,7 @@
 /** Putting files into a 노트, and looking at the 첨부 they become. */
 
 import { expect, type Page } from "@playwright/test";
-import { ask, body, noteId, saveElsewhere, untilWritable } from "./notes";
+import { ask, body, noteId, saveElsewhere, untilWritable } from "./notes.ts";
 
 interface FileToPut {
   name: string;
@@ -14,8 +14,8 @@ interface FileToPut {
 /** Puts files into the open 노트 as another device would: this browser has never had them. */
 export async function attachElsewhere(page: Page, files: FileToPut[]): Promise<void> {
   const blocks: object[] = [];
-  for (const { name, type, content, body } of files) {
-    const bytes = body ?? (content === undefined ? await picture(page) : Buffer.from(content));
+  for (const { name, type, content, body: given } of files) {
+    const bytes = given ?? (content === undefined ? await picture(page) : Buffer.from(content));
     blocks.push({ type: "attachment", attrs: { attachmentId: await store(page, { name, type, body: bytes }) } });
   }
   await saveElsewhere(page, noteId(page), { type: "doc", content: [...blocks, { type: "paragraph" }] });
@@ -25,27 +25,27 @@ export async function attachElsewhere(page: Page, files: FileToPut[]): Promise<v
 /** Uploads a file past the app and makes it an 첨부 of a 노트, the open one unless another is given. */
 export async function store(
   page: Page,
-  { name, type, body }: { name: string; type: string; body: Buffer<ArrayBuffer> },
+  { name, type, body: bytes }: { name: string; type: string; body: Buffer<ArrayBuffer> },
   into = noteId(page),
 ): Promise<string> {
   const url = (await ask(page, "mutation", "attachments:generateUploadUrl", {})) as string;
-  const sent = await fetch(url, { method: "POST", headers: { "Content-Type": type }, body });
+  const sent = await fetch(url, { method: "POST", headers: { "Content-Type": type }, body: bytes });
   const { storageId } = (await sent.json()) as { storageId: string };
-  const about = { fileName: name, mimeType: type, size: body.length };
+  const about = { fileName: name, mimeType: type, size: bytes.length };
   return (await ask(page, "mutation", "attachments:create", { noteId: into, storageId, ...about })) as string;
 }
 
-export const picture = async (page: Page, { width, height } = { width: 40, height: 30 }, type = "image/png") =>
+export const picture = async (page: Page, size = { width: 40, height: 30 }, type = "image/png") =>
   Buffer.from(
     await page.evaluate(
-      ({ width, height, type }) => {
+      ({ width, height, mimeType }) => {
         const canvas = Object.assign(document.createElement("canvas"), { width, height });
         const paint = canvas.getContext("2d")!;
         paint.fillStyle = "#7aa2d6";
         paint.fillRect(0, 0, width, height);
-        return canvas.toDataURL(type).split(",")[1];
+        return canvas.toDataURL(mimeType).split(",")[1];
       },
-      { width, height, type },
+      { ...size, mimeType: type },
     ),
     "base64",
   );
@@ -58,9 +58,9 @@ export async function pasteFile(page: Page, { body: given, ...file }: FileToPut)
   await body(page).evaluate(async (root, { name, type, content, bytes, base64 }) => {
     const canvas = Object.assign(document.createElement("canvas"), { width: 40, height: 30 });
     canvas.getContext("2d")!.fillRect(0, 0, 20, 30);
-    const picture = () => new Promise<Blob>((done) => canvas.toBlob((b) => done(b!)));
-    const given = base64 === undefined ? undefined : Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
-    const blob = given ?? content ?? (bytes === undefined ? await picture() : new Uint8Array(bytes));
+    const draw = () => new Promise<Blob>((done) => canvas.toBlob((b) => done(b!)));
+    const decoded = base64 === undefined ? undefined : Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
+    const blob = decoded ?? content ?? (bytes === undefined ? await draw() : new Uint8Array(bytes));
     const clipboardData = new DataTransfer();
     clipboardData.items.add(new File([blob], name, { type }));
     root.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));

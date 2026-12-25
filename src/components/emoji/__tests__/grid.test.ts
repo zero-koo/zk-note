@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { moveInGrid } from "../grid";
+import { moveInGrid } from "../grid.ts";
 
 /** Rows of 7: 0-2 | 3-9, 10-12 | 13-19. */
 const SIZES = [3, 10, 7];

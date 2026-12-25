@@ -8,11 +8,10 @@
  * it moves them. A finger has a bar instead (BlockBar.tsx).
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import type { Editor } from "@tiptap/core";
-import type { Id } from "../../../convex/_generated/dataModel";
+import { type ReactElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   actionsFor,
   canMoveTo,
@@ -26,23 +25,24 @@ import {
   targetRows,
   taskRows,
   tasksLost,
-} from "~/lib/editor/block-menu";
-import { HANDLE, handleRect, rowAtPoint } from "~/lib/editor/block-place";
-import { blocksOf, gapNext, isTask, rangeOf, type Row } from "~/lib/editor/blocks";
-import { readBlocks, writeBlocks } from "~/lib/editor/clipboard";
-import { BLOCK_KINDS, KIND_NAME, type BlockKind } from "~/lib/editor/kinds";
-import { ariaShortcut, keysLabel, shortcutLabel } from "~/lib/shortcuts";
-import { Icon } from "../layout/icons";
-import { scrollerOf } from "../layout/scroller";
-import { BUTTON, FOCUS_RING } from "../layout/ui";
-import { useMediaQuery } from "../layout/use-media-query";
+} from "~/lib/editor/block-menu.ts";
+import { HANDLE, handleRect, rowAtPoint } from "~/lib/editor/block-place.ts";
+import { blocksOf, gapNext, isTask, type Row, rangeOf } from "~/lib/editor/blocks.ts";
+import { readBlocks, writeBlocks } from "~/lib/editor/clipboard.ts";
+import { BLOCK_KINDS, type BlockKind, KIND_NAME } from "~/lib/editor/kinds.ts";
+import { ariaShortcut, keysLabel, shortcutLabel } from "~/lib/shortcuts.ts";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { Icon } from "../layout/icons.tsx";
+import { scrollerOf } from "../layout/scroller.ts";
+import { BUTTON, FOCUS_RING } from "../layout/ui.ts";
+import { useMediaQuery } from "../layout/use-media-query.ts";
 import {
   AlertDialog,
   AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-} from "../ui/alert-dialog";
+} from "../ui/alert-dialog.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,13 +52,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubTrigger,
-} from "../ui/dropdown-menu";
-import { ShortcutHint } from "../ui/shortcut-hint";
-import { BlockBar } from "./BlockBar";
-import { KIND_LOOK } from "./block-kinds";
-import { closeMenu } from "./close-menu";
-import { useBlockDrag } from "./use-block-drag";
-import { useConvert, useLoseLock, type EditorSubject } from "./use-convert";
+} from "../ui/dropdown-menu.tsx";
+import { ShortcutHint } from "../ui/shortcut-hint.tsx";
+import { BlockBar } from "./BlockBar.tsx";
+import { KIND_LOOK } from "./block-kinds.ts";
+import { closeMenu } from "./close-menu.ts";
+import { useBlockDrag } from "./use-block-drag.ts";
+import { type EditorSubject, useConvert, useLoseLock } from "./use-convert.tsx";
 
 export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSubject }): ReactElement {
   const handle = useRef<HTMLButtonElement>(null);
@@ -68,11 +68,13 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
   const [notice, setNotice] = useState<Notice | null>(null);
   const drag = useBlockDrag(editor);
   const { isDragging, line } = drag;
-  const hovered = useHoveredRow(editor, !isTouch && !isOpen && !isDragging);
+  const hovered = useHoveredRow(editor, !(isTouch || isOpen || isDragging));
 
   const open = useCallback(
     (rows: readonly Row[]) => {
-      if (rows.length === 0 || !editor.isEditable || isDragging) return;
+      if (rows.length === 0 || !editor.isEditable || isDragging) {
+        return;
+      }
       setTarget(editor, rangeOf(rows));
       setIsOpen(true);
     },
@@ -80,7 +82,9 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
   );
   const close = useCallback(() => {
     setIsOpen(false);
-    if (editor.isDestroyed) return;
+    if (editor.isDestroyed) {
+      return;
+    }
     setTarget(editor, null);
     editor.view.focus();
   }, [editor]);
@@ -96,11 +100,15 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
   const row = (isDragging ? targetRows(editor.state) : openRows)?.[0] ?? hovered;
   // Put in place as the browser has just laid the line out, which may have moved since the last time.
   useLayoutEffect(() => {
-    if (!handle.current || !row) return;
+    if (!(handle.current && row)) {
+      return;
+    }
     const rect = handleRect(editor.view, row);
     const origin = handle.current.offsetParent?.getBoundingClientRect();
     handle.current.hidden = !rect;
-    if (!rect || !origin) return;
+    if (!(rect && origin)) {
+      return;
+    }
     // Not past the edge of a narrow window.
     const left = Math.max(rect.left, (scrollerOf(editor.view.dom)?.getBoundingClientRect().left ?? 0) + 1);
     handle.current.style.translate = `${left - origin.left}px ${rect.top - origin.top}px`;
@@ -108,7 +116,7 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
 
   return (
     <>
-      {row && (
+      {row ? (
         <button
           ref={handle}
           style={HANDLE}
@@ -122,7 +130,9 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
           // The editor keeps the keyboard and what is picked in it. Letters being composed are put in first.
           onMouseDown={(event) => {
             event.preventDefault();
-            if (editor.view.composing) editor.view.dom.blur();
+            if (editor.view.composing) {
+              editor.view.dom.blur();
+            }
           }}
           onPointerDown={(event) => drag.onPointerDown(event, rowsFor(editor, row))}
           onClick={() => drag.isDrop() || open(rowsFor(editor, row))}
@@ -130,19 +140,20 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
         >
           <Icon name="grip" size={14} />
         </button>
-      )}
-      {line &&
-        createPortal(
-          <div
-            data-slot="drop-line"
-            style={{ left: line.left, top: line.top, width: line.width, height: line.height }}
-            className="pointer-events-none fixed z-40 rounded-full bg-accent"
-          />,
-          document.body,
-        )}
+      ) : null}
+      {line
+        ? createPortal(
+            <div
+              data-slot="drop-line"
+              style={{ left: line.left, top: line.top, width: line.width, height: line.height }}
+              className="pointer-events-none fixed z-40 rounded-full bg-accent"
+            />,
+            document.body,
+          )
+        : null}
       {isTouch && <BlockBar editor={editor} />}
       {openRows && (
-        <DropdownMenu open onOpenChange={(open, details) => open || closeMenu(editor, details, close)}>
+        <DropdownMenu open={true} onOpenChange={(opens, details) => opens || closeMenu(editor, details, close)}>
           <DropdownMenuContent
             anchor={{
               getBoundingClientRect: () => handleRect(editor.view, openRows[0]) ?? new DOMRect(),
@@ -161,7 +172,9 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
         notice={notice}
         onClose={() => {
           setNotice(null);
-          if (!editor.isDestroyed) editor.view.focus();
+          if (!editor.isDestroyed) {
+            editor.view.focus();
+          }
         }}
       />
     </>
@@ -204,12 +217,14 @@ function Items({
     const isCopied = await copy();
     followed.stop();
     const still = followed.rows();
-    if (isCopied && still) deleteBlocks(editor, still);
+    if (isCopied && still) {
+      deleteBlocks(editor, still);
+    }
   };
 
   return (
     <>
-      {checkbox && (
+      {checkbox ? (
         <>
           <DropdownMenuItem
             disabled={!taskId}
@@ -220,7 +235,7 @@ function Items({
           </DropdownMenuItem>
           <DropdownMenuSeparator />
         </>
-      )}
+      ) : null}
       {kinds.size > 0 && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -313,14 +328,23 @@ async function pasteBelow(editor: Editor, rows: readonly Row[]): Promise<Notice 
   const read = await readBlocks(editor).catch(() => null);
   followed.stop();
   const still = followed.rows();
-  if (!still) return null;
+  if (!still) {
+    return null;
+  }
   const insertLine = () => insertBelow(editor, still, [editor.schema.nodes.paragraph.create()]);
-  if (!read) return insertLine() ? "paste" : null;
+  if (!read) {
+    return insertLine() ? "paste" : null;
+  }
   const { blocks, files } = read;
-  if (blocks.length > 0) insertBelow(editor, still, blocks);
-  else if (files.length > 0 && editor.can().uploadFiles(files)) {
-    if (insertLine()) editor.commands.uploadFiles(files);
-  } else return "empty";
+  if (blocks.length > 0) {
+    insertBelow(editor, still, blocks);
+  } else if (files.length > 0 && editor.can().uploadFiles(files)) {
+    if (insertLine()) {
+      editor.commands.uploadFiles(files);
+    }
+  } else {
+    return "empty";
+  }
   return null;
 }
 
@@ -341,7 +365,7 @@ function NoticeDialog({ notice, onClose }: { notice: Notice | null; onClose: () 
   return (
     <AlertDialog open={notice !== null} onOpenChange={(open) => open || onClose()}>
       <AlertDialogContent finalFocus={false}>
-        {notice && (
+        {notice ? (
           <>
             <AlertDialogTitle>{NOTICES[notice].title}</AlertDialogTitle>
             <AlertDialogDescription>{NOTICES[notice].text}</AlertDialogDescription>
@@ -349,7 +373,7 @@ function NoticeDialog({ notice, onClose }: { notice: Notice | null; onClose: () 
               <AlertDialogClose className={BUTTON}>닫기</AlertDialogClose>
             </div>
           </>
-        )}
+        ) : null}
       </AlertDialogContent>
     </AlertDialog>
   );
@@ -360,7 +384,9 @@ function useTargetRows(editor: Editor, isOpen: boolean, onGone: () => void): Row
   const [, redraw] = useState(0);
   // Done listening before anything that opens in its place takes focus: the editor's blur is a transaction too.
   useLayoutEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
     const look = () => (targetRows(editor.state) && editor.isEditable ? redraw((count) => count + 1) : onGone());
     editor.on("transaction", look);
     return () => void editor.off("transaction", look);
@@ -372,16 +398,20 @@ function useTargetRows(editor: Editor, isOpen: boolean, onGone: () => void): Row
 function useHoveredRow(editor: Editor, isOn: boolean): Row | null {
   const [row, setRow] = useState<Row | null>(null);
   useEffect(() => {
-    if (!isOn) return setRow(null);
+    if (!isOn) {
+      return setRow(null);
+    }
     const { dom } = editor.view;
     let mouse: { x: number; y: number } | null = null;
     const look = () => {
       const next = mouse && editor.isEditable ? rowAtPoint(editor.view, mouse) : null;
-      setRow((row) => (row?.pos === next?.pos && row?.node === next?.node ? row : next));
+      setRow((before) => (before?.pos === next?.pos && before?.node === next?.node ? before : next));
     };
     const onMouseMove = (event: MouseEvent) => {
       // Not while text is being picked, nor over a menu or a window.
-      if (event.buttons !== 0) return;
+      if (event.buttons !== 0) {
+        return;
+      }
       const isOver = event.target instanceof Node && scrollerOf(editor.view.dom)?.contains(event.target);
       mouse = isOver ? { x: event.clientX, y: event.clientY } : null;
       look();

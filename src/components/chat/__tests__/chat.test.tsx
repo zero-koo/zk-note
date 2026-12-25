@@ -1,14 +1,15 @@
 /** The 대화 panel (ADR-0027, zk-note#63): what each state of the backend looks like, and what each control asks of it. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import { mutationOf } from "~/test-mutation";
-import { ChatAside, ChatButton } from "../ChatPanel";
-import { CHAT_AT_KEY, CHAT_OPEN_KEY, keepUnsent } from "~/lib/chat-place";
-import { isSafeToReload } from "~/lib/reload";
-import { draftsWrapper } from "../../drafts/testing";
-import { ChatPanelProvider, useChatPanel } from "../chat-panel";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAT_AT_KEY, CHAT_OPEN_KEY, keepUnsent } from "~/lib/chat-place.ts";
+import { isSafeToReload } from "~/lib/reload.ts";
+import { mutationOf } from "~/test-mutation.ts";
+import { draftsWrapper } from "../../drafts/testing.tsx";
+import { ChatPanelProvider, useChatPanel } from "../chat-panel.tsx";
+import { ChatAside, ChatButton } from "../chat-places.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -41,8 +42,8 @@ let results: Record<string, unknown>;
 let mutations: Record<string, ReturnType<typeof vi.fn>>;
 
 beforeEach(() => {
-  window.localStorage.clear();
-  window.localStorage.setItem(CHAT_OPEN_KEY, "open");
+  globalThis.localStorage.clear();
+  globalThis.localStorage.setItem(CHAT_OPEN_KEY, "open");
   results = { "chats:isAllowed": true };
   mutations = {};
   Element.prototype.scrollTo = vi.fn() as never;
@@ -74,14 +75,14 @@ const showList = (...chats: unknown[]) => {
   return render(<Panel />);
 };
 const setPage = (...messages: unknown[]) => {
-  window.localStorage.setItem(CHAT_AT_KEY, "c1");
+  globalThis.localStorage.setItem(CHAT_AT_KEY, "c1");
   results["chats:get"] = { chat, messages, hasEarlier: false };
 };
 const showPage = (...messages: unknown[]) => {
   setPage(...messages);
   return render(<Panel />);
 };
-const button = () => screen.getByRole("button", { name: /^대화(, 새 답 있음)?$/ });
+const button = () => screen.getByRole("button", { name: /^대화(?:, 새 답 있음)?$/u });
 const input = () => screen.getByLabelText<HTMLTextAreaElement>("봇에게 할 말");
 
 describe("the 대화 list", () => {
@@ -98,7 +99,12 @@ describe("the 대화 list", () => {
 
   it("does not keep where a new 대화 is when the session ended before the answer", async () => {
     let answer = (_chatId: string) => {};
-    mutations["chats:send"] = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    mutations["chats:send"] = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
     const { unmount } = showList();
     fireEvent.change(input(), { target: { value: "배포해 줘" } });
     fireEvent.keyDown(input(), { key: "Enter" });
@@ -106,7 +112,7 @@ describe("the 대화 list", () => {
 
     unmount();
     await act(async () => answer("c1"));
-    expect(window.localStorage.getItem(CHAT_AT_KEY)).toBeNull();
+    expect(globalThis.localStorage.getItem(CHAT_AT_KEY)).toBeNull();
   });
 
   it("deletes a past 대화 only once confirmed", async () => {
@@ -144,9 +150,9 @@ describe("the 대화 button", () => {
 
   it("holds a reload, and has the browser ask, for what this device could not keep though the panel is closed", async () => {
     showList();
-    const asksToLeave = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const asksToLeave = () => !globalThis.dispatchEvent(new Event("beforeunload", { cancelable: true }));
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+    vi.spyOn(globalThis.localStorage, "setItem").mockImplementation(() => {
       throw new Error("full");
     });
     expect(asksToLeave()).toBe(false);
@@ -185,7 +191,7 @@ describe("the 대화 button", () => {
   });
 
   it("marks an answer that came while closed, and opens at it", () => {
-    window.localStorage.setItem(CHAT_OPEN_KEY, "closed");
+    globalThis.localStorage.setItem(CHAT_OPEN_KEY, "closed");
     const answered = { ...chat, answeredAt: 2, readAt: 1 };
     results["chats:get"] = { chat: answered, messages: [], hasEarlier: false };
     showList(answered);
@@ -199,7 +205,7 @@ describe("the 대화 button", () => {
   });
 
   it("marks nothing for a 대화 that has been read, or from before answers were marked", () => {
-    window.localStorage.setItem(CHAT_OPEN_KEY, "closed");
+    globalThis.localStorage.setItem(CHAT_OPEN_KEY, "closed");
     showList({ ...chat, answeredAt: 2, readAt: 2 }, { ...chat, _id: "c2" });
     expect(button().getAttribute("aria-label")).toBe("대화");
   });
@@ -229,7 +235,7 @@ describe("a 대화", () => {
         messages: [mine("배포해 줘", "waiting", { calledAt })],
         hasEarlier: false,
       };
-      window.localStorage.setItem(CHAT_AT_KEY, "c1");
+      globalThis.localStorage.setItem(CHAT_AT_KEY, "c1");
       render(<Panel />);
       return screen.getByRole("status").textContent;
     };

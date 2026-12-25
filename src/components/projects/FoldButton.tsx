@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import { Icon } from "../layout/icons";
-import { ICON_BUTTON_SM } from "../layout/ui";
+import { Icon } from "../layout/icons.tsx";
+import { ICON_BUTTON_SM } from "../layout/ui.ts";
 
 /** The chevron beside a link that folds what is listed under it. */
 export function FoldButton({

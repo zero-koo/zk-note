@@ -5,18 +5,19 @@
  * editor's 진행 중 shortcut. A status changes the 태스크, and the checkbox
  * shows it as it shows any change to its 태스크 (ADR-0012).
  */
-import { useEffect, useState, type ReactElement } from "react";
+
 import type { Editor } from "@tiptap/core";
-import type { BlockKind } from "~/lib/editor/kinds";
-import { checkboxAt, setCheckboxStatus, type CheckboxMenuTarget } from "~/lib/editor/task-status";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../ui/dropdown-menu";
-import { ariaShortcut } from "~/lib/shortcuts";
-import { useTaskEdits } from "../drafts/use-task-edits";
-import { Icon } from "../layout/icons";
-import { StatusRadioItems } from "../tasks/StatusMenu";
-import { ShortcutHint } from "../ui/shortcut-hint";
-import { closeMenu } from "./close-menu";
-import { useConvert, useLoseLock, type EditorSubject } from "./use-convert";
+import { type ReactElement, useEffect, useState } from "react";
+import type { BlockKind } from "~/lib/editor/kinds.ts";
+import { type CheckboxMenuTarget, checkboxAt, setCheckboxStatus } from "~/lib/editor/task-status.ts";
+import { ariaShortcut } from "~/lib/shortcuts.ts";
+import { useTaskEdits } from "../drafts/use-task-edits.ts";
+import { Icon } from "../layout/icons.tsx";
+import { StatusRadioItems } from "../tasks/status-menu.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../ui/dropdown-menu.tsx";
+import { ShortcutHint } from "../ui/shortcut-hint.tsx";
+import { closeMenu } from "./close-menu.ts";
+import { type EditorSubject, useConvert, useLoseLock } from "./use-convert.tsx";
 
 export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; shows: EditorSubject }): ReactElement | null {
   const { setStatus } = useTaskEdits();
@@ -26,27 +27,39 @@ export function CheckboxStatusMenu({ editor, shows }: { editor: Editor | null; s
   const toPlainLock = useLoseLock(target?.kind === "task" ? [target.taskId] : []);
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
     editor.storage.taskStatus.onStatus = setStatus;
     editor.storage.taskStatus.onMenu = (next) => {
-      if (editor.isEditable) setTarget({ ...next, refocus: editor.isFocused });
+      if (editor.isEditable) {
+        setTarget({ ...next, refocus: editor.isFocused });
+      }
     };
   }, [editor, setStatus]);
 
-  if (!editor || !target) return dialog;
+  if (!(editor && target)) {
+    return dialog;
+  }
   const turnInto = (kind: BlockKind) => {
     const box = checkboxAt(editor.view, target.anchor);
-    if (box) convert([{ pos: box.pos, node: box.item }], kind);
+    if (box) {
+      convert([{ pos: box.pos, node: box.item }], kind);
+    }
   };
   return (
     <>
       <DropdownMenu
-        open
+        open={true}
         onOpenChange={(open, details) => {
-          if (open) return;
+          if (open) {
+            return;
+          }
           closeMenu(editor, details, () => {
             setTarget(null);
-            if (target.refocus && !editor.isDestroyed) editor.view.focus();
+            if (target.refocus && !editor.isDestroyed) {
+              editor.view.focus();
+            }
           });
         }}
       >

@@ -4,15 +4,16 @@
  * scrolls the editor. `convex/react` is the external boundary and is mocked;
  * the editor is stood in for by the DOM it draws, which is what the outline reads.
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, within, act } from "@testing-library/react";
+
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { draftsWrapper, testDrafts } from "../../drafts/testing";
-import type { Drafts } from "~/lib/drafts/drafts";
-import { NotePanel } from "../NotePanel";
-import { mutationOf } from "~/test-mutation";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import { mutationOf } from "~/test-mutation.ts";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { draftsWrapper, testDrafts } from "../../drafts/testing.tsx";
+import { NotePanel } from "../NotePanel.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -61,7 +62,9 @@ afterEach(() => {
   vi.useRealTimers();
   cleanup();
   vi.clearAllMocks();
-  for (const name of Object.keys(mutations)) delete mutations[name];
+  for (const name of Object.keys(mutations)) {
+    delete mutations[name];
+  }
   document.body.innerHTML = "";
 });
 
@@ -162,7 +165,9 @@ describe("NotePanel", () => {
       </div>`,
     );
     const [background, , detail] = [...document.querySelectorAll("h1, h2, h3")] as HTMLElement[];
-    for (const h of [background, detail]) h.scrollIntoView = vi.fn();
+    for (const h of [background, detail]) {
+      h.scrollIntoView = vi.fn();
+    }
     panel();
 
     fireEvent.click(within(section("아웃라인")).getByRole("button", { name: "세부" }));

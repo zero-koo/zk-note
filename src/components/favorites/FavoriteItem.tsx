@@ -1,12 +1,12 @@
 /** The line of a 노트's or 프로젝트's menu that puts it in the 즐겨찾기, or takes it out. */
 import type { ReactElement } from "react";
-import { FAVORITE_LIMIT } from "../../../convex/limits";
-import { useEditLock } from "~/lib/connection";
-import { isLocalId } from "~/lib/drafts/names";
-import { useNewIds } from "../drafts/new-ids";
-import { Icon } from "../layout/icons";
-import { DropdownMenuItem } from "../ui/dropdown-menu";
-import { useFavorites, type FavoriteTarget } from "./use-favorites";
+import { useEditLock } from "~/lib/connection.tsx";
+import { isLocalId } from "~/lib/drafts/names.ts";
+import { FAVORITE_LIMIT } from "../../../convex/limits.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { Icon } from "../layout/icons.tsx";
+import { DropdownMenuItem } from "../ui/dropdown-menu.tsx";
+import { type FavoriteTarget, useFavorites } from "./use-favorites.ts";
 
 export function FavoriteItem({ target: shown }: { target: FavoriteTarget }): ReactElement {
   const { favorites = [], isOld, add, remove } = useFavorites();

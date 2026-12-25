@@ -1,6 +1,6 @@
-import type { ReactElement } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { ProjectPage } from "~/components/projects/ProjectPage";
+import type { ReactElement } from "react";
+import { ProjectPage } from "~/components/projects/ProjectPage.tsx";
 
 export const Route = createFileRoute("/projects/$projectId")({
   component: ProjectScreen,

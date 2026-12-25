@@ -9,11 +9,11 @@
 //   npx convex run backfillNoteTags:run
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { parseDoc } from "./noteDoc";
-import { indexTags } from "./notes";
-import { docTags } from "./tagText";
+import { internal } from "./_generated/api.js";
+import { internalAction, internalMutation, internalQuery } from "./_generated/server.js";
+import { parseDoc } from "./noteDoc.ts";
+import { indexTags } from "./notes.ts";
+import { docTags } from "./tagText.ts";
 
 /** A body may be 1 MB, and as much again in its search text: these fit in the 16 MiB one transaction reads. */
 const PAGE_SIZE = 7;
@@ -48,8 +48,10 @@ export const count = internalAction({
       );
       notes += page.notes;
       notesWithTags += page.tags.length;
-      for (const tag of page.tags.flat()) names.add(tag);
-      next = page.next;
+      for (const tag of page.tags.flat()) {
+        names.add(tag);
+      }
+      ({ next } = page);
     } while (next !== null);
     return { notes, notesWithTags, tags: names.size };
   },
@@ -61,10 +63,14 @@ export const run = internalMutation({
     const page = await ctx.db.query("noteBodies").paginate({ cursor: args.cursor ?? null, numItems: PAGE_SIZE });
     for (const body of page.page) {
       const owner = await ctx.db.get(body.userId);
-      if (owner === null) continue;
+      if (owner === null) {
+        continue;
+      }
       await indexTags({ db: ctx.db, owner }, body.noteId, parseDoc(body.doc));
     }
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.backfillNoteTags.run, { cursor: page.continueCursor });
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.backfillNoteTags.run, { cursor: page.continueCursor });
+    }
     return { indexed: page.page.length, done: page.isDone };
   },
 });

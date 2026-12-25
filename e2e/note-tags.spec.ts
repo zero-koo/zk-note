@@ -1,18 +1,19 @@
 /** 태그 of 노트 (ADR-0038, zk-note#29): text in the body, renamed in every 노트 at once. */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { drafts, untilKept } from "./device-cache";
-import { compose } from "./ime";
-import { ask, body, makeNote, onAnotherDevice, openNewNote, write } from "./notes";
-import { signIn } from "./sign-in";
-import { toNotes } from "./tabs";
+import { expect } from "@playwright/test";
+import { drafts, untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import { ask, body, makeNote, onAnotherDevice, openNewNote, write } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
+import { toNotes } from "./tabs.ts";
 
 const status = (page: Page, text: string) => page.getByRole("status").and(page.getByText(text, { exact: true }));
 const saved = (page: Page) => expect(status(page, "저장됨")).toBeVisible();
 const rename = (page: Page, from: string, to: string) => ask(page, "mutation", "tags:rename", { from, to });
 const titles = async (page: Page) =>
-  ((await ask(page, "query", "notes:list", {})) as { title: string }[]).map(({ title }) => title);
+  ((await ask(page, "query", "notes:list", {})) as { title: string }[]).map((note) => note.title);
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const painted = (page: Page) => body(page).locator(".tag");
@@ -56,7 +57,7 @@ test("다른 기기가 태그의 이름을 바꿔도 끊긴 동안 쓴 글이 �
   await expect(body(other)).toHaveText("#휴가 가자, 끊긴 동안 쓴 글");
   await write(page, ", 이어서");
   await expect(body(other)).toHaveText("#휴가 가자, 끊긴 동안 쓴 글, 이어서");
-  expect((await titles(page)).filter((title) => title.includes("충돌 사본"))).toEqual([]);
+  expect((await titles(page)).filter((name) => name.includes("충돌 사본"))).toEqual([]);
 });
 
 test("쓰는 도중에 태그의 이름이 바뀌어도 쓰던 글이 남는다", async ({ page }) => {
@@ -68,7 +69,7 @@ test("쓰는 도중에 태그의 이름이 바뀌어도 쓰던 글이 남는다"
 
   await expect(body(page)).toHaveText("#휴가 하나 둘 셋 넷 다섯 여섯");
   await saved(page);
-  expect((await titles(page)).filter((title) => title.includes("충돌 사본"))).toEqual([]);
+  expect((await titles(page)).filter((name) => name.includes("충돌 사본"))).toEqual([]);
 });
 
 test("태그를 적으면 칠해지고, 있는 태그로 이어 쓰고, 사이드바에서 하위 태그까지 모아 본다", async ({ page }) => {
@@ -91,10 +92,10 @@ test("태그를 적으면 칠해지고, 있는 태그로 이어 쓰고, 사이�
 
   await expect(tagList(page).getByRole("link")).toHaveCount(2);
   await tagList(page).getByRole("link", { name: "여행/제주 노트 2개" }).click();
-  await expect(tagged(page, "여행/제주").getByRole("link")).toHaveText([/짐/, /제주 일정/]);
+  await expect(tagged(page, "여행/제주").getByRole("link")).toHaveText([/짐/u, /제주 일정/u]);
   await page.getByRole("link", { name: "#여행", exact: true }).click();
   await tagged(page, "여행")
-    .getByRole("link", { name: /제주 일정/ })
+    .getByRole("link", { name: /제주 일정/u })
     .click();
   await expect(title(page)).toHaveValue("제주 일정");
 });
@@ -103,9 +104,13 @@ test("한글을 조합하는 동안에도 태그가 이어지고, 조합이 끝�
   await openNewNote(page);
   await write(page, "#");
   const ime = await page.context().newCDPSession(page);
-  for (const text of ["ㅇ", "여"]) await compose(ime, text);
+  for (const text of ["ㅇ", "여"]) {
+    await compose(ime, text);
+  }
   await ime.send("Input.insertText", { text: "여" });
-  for (const text of ["ㅎ", "해", "행"]) await compose(ime, text);
+  for (const text of ["ㅎ", "해", "행"]) {
+    await compose(ime, text);
+  }
   await expect(body(page)).toHaveText("#여행");
   await ime.send("Input.insertText", { text: "행" });
   await page.keyboard.type(" 가자");
@@ -125,7 +130,7 @@ test("끊긴 채로 태그를 붙이고 보고, 껐다 켜도 남고, 연결되�
 
   const look = async () => {
     await tagList(page).getByRole("link", { name: "여행 노트 2개" }).click();
-    await expect(tagged(page, "여행").getByRole("link")).toHaveText([/짐/, /제주 일정/]);
+    await expect(tagged(page, "여행").getByRole("link")).toHaveText([/짐/u, /제주 일정/u]);
   };
   await look();
   await expect(page.getByRole("button", { name: "#여행 메뉴" })).toBeDisabled();
@@ -141,7 +146,7 @@ test("끊긴 채로 태그를 붙이고 보고, 껐다 켜도 남고, 연결되�
   await network.restoreBackend();
   await expect.poll(() => drafts(page)).toEqual([]);
   const { notes } = (await ask(page, "query", "tags:list", {})) as { notes: { title: string; tags: string[] }[] };
-  expect(notes.map(({ title, tags }) => [title, ...tags])).toEqual(
+  expect(notes.map((note) => [note.title, ...note.tags])).toEqual(
     expect.arrayContaining([
       ["짐", "여행/짐"],
       ["제주 일정", "여행"],
@@ -162,7 +167,7 @@ test("화면에서 태그의 이름을 바꾸고 지우면 노트의 글이 바�
   await page.getByRole("textbox", { name: "태그 이름" }).fill("휴가");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "#휴가" })).toBeVisible();
-  await expect(tagList(page).getByRole("link")).toHaveText([/휴가/, /제주/]);
+  await expect(tagList(page).getByRole("link")).toHaveText([/휴가/u, /제주/u]);
 
   await choose("휴가", "지우기");
   await page.getByRole("button", { name: "태그 지우기" }).click();

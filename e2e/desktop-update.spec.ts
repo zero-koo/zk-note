@@ -1,11 +1,12 @@
 /** The desktop app moves to a new version (ADR-0006) and loses nothing: the login, the edits, the 첨부 on their way up. */
 
 import type { Page } from "@playwright/test";
-import { Desktop } from "./desktop";
-import { card, drawnWidth, pasteFile } from "./files";
-import { expect, test as base } from "./fixtures";
-import { ask, body, makeNote, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
-import { accountRow, signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { Desktop } from "./desktop.ts";
+import { card, drawnWidth, pasteFile } from "./files.ts";
+import { test as base } from "./fixtures.ts";
+import { ask, body, makeNote, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
+import { accountRow, signIn } from "./sign-in.ts";
 
 const test = base.extend<{ desktop: Desktop }>({
   desktop: async ({ context }, use) => use(await Desktop.of(context)),
@@ -19,10 +20,10 @@ const install = (page: Page) => prompt(page).getByRole("button", { name: "지금
 async function release(page: Page, desktop: Desktop, version = "0.2.160"): Promise<void> {
   desktop.released = version;
   await page.evaluate(() => {
-    const now = Date.now() + 20 * 60 * 1_000;
+    const now = Date.now() + 20 * 60 * 1000;
     const { now: real } = Date;
     Date.now = () => now;
-    window.dispatchEvent(new Event("focus"));
+    globalThis.dispatchEvent(new Event("focus"));
     Date.now = real;
   });
   await expect(prompt(page)).toContainText(`새 버전 ${version}이 있습니다`);
@@ -66,7 +67,7 @@ test("켜 둔 앱이 새 버전을 알리고, 받는 동안 쓴 글과 로그인
 test("다 받은 순간에 쓰던 태스크 상세도 남는다", async ({ desktop, page }) => {
   const taskId = await ask(page, "mutation", "tasks:create", { title: "장보기" });
   await page.goto(`/tasks/${taskId as string}`);
-  const detail = page.getByLabel(/ 상세$/);
+  const detail = page.getByLabel(/ 상세$/u);
   await untilWritable(page, detail);
   await release(page, desktop);
   const arrive = desktop.slowDownload();
@@ -77,7 +78,7 @@ test("다 받은 순간에 쓰던 태스크 상세도 남는다", async ({ deskt
 
   const reopened = await relaunched(page, desktop);
   await reopened.goto(`/tasks/${taskId as string}`);
-  await expect(reopened.getByLabel(/ 상세$/)).toHaveText("우유와 달걀");
+  await expect(reopened.getByLabel(/ 상세$/u)).toHaveText("우유와 달걀");
 });
 
 test("연결이 끊겨 보내지 못한 글과 첨부도 다시 시작한 뒤에 한 번만 올라간다", async ({ desktop, network, page }) => {
@@ -102,10 +103,10 @@ test("연결이 끊겨 보내지 못한 글과 첨부도 다시 시작한 뒤에
   await expect.poll(() => desktop.drafts).toEqual([]);
   await expect.poll(() => desktop.files).toEqual([]);
   expect(network.mutations.filter((name) => name === "attachments:applyCreate")).toHaveLength(1);
-  await expect(reopened).toHaveURL(/\/notes\/(?!local-)/);
+  await expect(reopened).toHaveURL(/\/notes\/(?!local-)/u);
   const { doc } = (await ask(reopened, "query", "notes:getBody")) as { doc: string };
   expect(doc).toContain("끊긴 동안 쓴 글");
-  expect(doc).toMatch(/"attachmentId":"(?!local-)/);
+  expect(doc).toMatch(/"attachmentId":"(?!local-)/u);
 });
 
 test("이 기기에 두지 않는 편집에 서버가 아직 답하지 않았으면 먼저 묻는다", async ({ desktop, network, page }) => {
@@ -129,7 +130,9 @@ test("이 기기에 두지 않는 편집에 서버가 아직 답하지 않았으
 /** Uploads from `page` wait until the returned function is called. */
 async function holdUploads(page: Page): Promise<() => void> {
   let letUp = () => {};
-  const held = new Promise<void>((resolve) => (letUp = resolve));
+  const held = new Promise<void>((resolve) => {
+    letUp = resolve;
+  });
   await page.route("**/api/storage/upload**", (route) => held.then(() => route.continue()));
   return letUp;
 }
@@ -167,14 +170,14 @@ test("기기에 두지 않는 큰 첨부를 올리는 중이면 먼저 묻고, �
   await expect(prompt(page)).toHaveCount(0);
 
   letUp();
-  await expect(card(page, /^큰 영상/)).toBeVisible();
+  await expect(card(page, /^큰 영상/u)).toBeVisible();
   const url = page.url();
   await page.getByRole("button", { name: "계정 메뉴" }).click();
   await page.getByRole("menuitem", { name: "설정" }).click();
   await page.getByRole("button", { name: "지금 설치" }).click();
   const reopened = await relaunched(page, desktop);
   await reopened.goto(url);
-  await expect(card(reopened, /^큰 영상/)).toBeVisible();
+  await expect(card(reopened, /^큰 영상/u)).toBeVisible();
 });
 
 test("미루면 앱을 다시 켜도 하루 동안 알리지 않는다", async ({ context, desktop, page }) => {

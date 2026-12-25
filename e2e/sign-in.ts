@@ -14,8 +14,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import type { FunctionArgs } from "convex/server";
-import type { internal } from "../convex/_generated/api";
-import { localStack } from "./local-stack";
+import type { internal } from "../convex/_generated/api.js";
+import { localStack } from "./local-stack.ts";
 
 export interface User {
   id: string;
@@ -66,7 +66,7 @@ export const unsentDialog = (page: Page) =>
 
 /** Where the auth library keeps, in localStorage, what it needs to redeem the code. */
 function verifierKey(): string {
-  return `__convexAuthOAuthVerifier_${localStack().convexUrl.replace(/[^a-zA-Z0-9]/g, "")}`;
+  return `__convexAuthOAuthVerifier_${localStack().convexUrl.replace(/[^a-zA-Z0-9]/gu, "")}`;
 }
 
 async function authStore(args: FunctionArgs<typeof internal.auth.store>["args"]): Promise<string> {
@@ -77,6 +77,8 @@ async function authStore(args: FunctionArgs<typeof internal.auth.store>["args"])
     body: JSON.stringify({ path: "auth:store", args: { args }, format: "json" }),
   });
   const result = (await response.json()) as { status: string; value: string; errorMessage?: string };
-  if (result.status !== "success") throw new Error(`auth:store ${args.type} failed: ${result.errorMessage}`);
+  if (result.status !== "success") {
+    throw new Error(`auth:store ${args.type} failed: ${result.errorMessage}`);
+  }
   return result.value;
 }

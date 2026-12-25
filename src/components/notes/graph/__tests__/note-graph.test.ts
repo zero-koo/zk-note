@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { Id } from "../../../../../convex/_generated/dataModel";
-import type { GraphNote } from "../../../../../convex/noteGraph";
-import { APART, layoutNotes } from "../layout";
-import { growthAt, labelOf, labelsAt, radiusOf } from "../looks";
-import { graphAround, noteGraph, type NoteGraph } from "../note-graph";
+import type { Id } from "../../../../../convex/_generated/dataModel.js";
+import type { GraphNote } from "../../../../../convex/noteGraph.ts";
+import { APART, layoutNotes } from "../layout.ts";
+import { growthAt, labelOf, labelsAt, radiusOf } from "../looks.ts";
+import { graphAround, type NoteGraph, noteGraph } from "../note-graph.ts";
 
 const note = (id: string, links: string[] = [], more: Partial<GraphNote> = {}): GraphNote => ({
   ...{ _id: id as Id<"notes">, title: id, isDailyNote: false, tags: [], links: links as Id<"notes">[] },
   ...more,
 });
-const ids = ({ nodes }: NoteGraph) => nodes.map(({ note }) => note._id);
+const ids = ({ nodes }: NoteGraph) => nodes.map((node) => node.note._id);
 
 describe("noteGraph", () => {
   const notes = [
@@ -82,9 +82,13 @@ describe("layoutNotes", () => {
     const { width, height, places } = (await layoutNotes(all, ties))!;
     const spots = [...places.values()];
     expect(spots).toHaveLength(1000);
-    let nearest = Infinity;
-    for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) nearest = Math.min(nearest, gap(a, b));
-    expect(nearest).toBeGreaterThan(2 * radiusOf(Infinity));
+    let nearest = Number.POSITIVE_INFINITY;
+    for (const [i, a] of spots.entries()) {
+      for (const b of spots.slice(i + 1)) {
+        nearest = Math.min(nearest, gap(a, b));
+      }
+    }
+    expect(nearest).toBeGreaterThan(2 * radiusOf(Number.POSITIVE_INFINITY));
     expect(spots.every(({ x, y }) => x > 0 && y > 0 && x < width && y < height)).toBe(true);
   });
 
@@ -146,7 +150,7 @@ describe("labelsAt", () => {
   it("cuts a long name", () => {
     expect(labelOf("짧은 이름").text).toBe("짧은 이름");
     const { text, width } = labelOf("아주 길고 길어서 다 적으면 옆의 것을 덮는 이름");
-    expect(text).toMatch(/^아주 길고.*…$/);
+    expect(text).toMatch(/^아주 길고.*…$/u);
     expect(width).toBeLessThan(180);
   });
 });

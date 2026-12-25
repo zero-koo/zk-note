@@ -2,14 +2,15 @@
  * The 휴지통 (ADR-0017): deleted 태스크, each with the days left before it
  * is purged, and a 복원 that brings it back.
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import { TrashList } from "../TrashList";
-import { daysLeft } from "../../trash/days-left";
-import type { Drafts } from "~/lib/drafts/drafts";
-import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing.tsx";
+import { daysLeft } from "../../trash/days-left.ts";
+import { TrashList } from "../TrashList.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),

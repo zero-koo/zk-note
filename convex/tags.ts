@@ -5,12 +5,12 @@
 // rename one is to change every body that has it.
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { TAG_PAIR_LIMIT } from "./limits";
-import { findLiveNote, retagNote } from "./notes";
-import { ownerMutation, ownerQuery, type OwnerMutationCtx, type Reader } from "./owner";
-import { isTag, isWithin, retagFields, retaggedName, type Retag } from "./tagText";
+import { internal } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { TAG_PAIR_LIMIT } from "./limits.ts";
+import { findLiveNote, retagNote } from "./notes.ts";
+import { type OwnerMutationCtx, ownerMutation, ownerQuery, type Reader } from "./owner.ts";
+import { isTag, isWithin, type Retag, retagFields, retaggedName } from "./tagText.ts";
 
 /** A 노트 with 태그, as a list of them shows it. */
 export interface TaggedNote {
@@ -97,8 +97,12 @@ export const rename = ownerMutation({
   args: retagFields,
   handler: async (ctx, args): Promise<{ notes: number }> => {
     const retag: Retag = { from: args.from.normalize("NFC"), to: args.to?.normalize("NFC") ?? null };
-    if (retag.to !== null && !isTag(retag.to)) throw new Error("Not a tag name");
-    if (retag.from === retag.to) return { notes: 0 };
+    if (retag.to !== null && !isTag(retag.to)) {
+      throw new Error("Not a tag name");
+    }
+    if (retag.from === retag.to) {
+      return { notes: 0 };
+    }
     const noteIds = await notesToRename(ctx, retag);
     await renameIn(ctx, noteIds, retag);
     return { notes: noteIds.length };
@@ -108,10 +112,14 @@ export const rename = ownerMutation({
 /** The 노트 `retag` changes, in the 휴지통 or not. Throws when it cannot be done. */
 export async function notesToRename(ctx: Reader, retag: Retag): Promise<Id<"notes">[]> {
   const pairs = await pairsWithin(ctx, retag.from);
-  if (pairs.length === TAG_PAIR_LIMIT) throw new Error("Tag is in too many notes to rename at once");
+  if (pairs.length === TAG_PAIR_LIMIT) {
+    throw new Error("Tag is in too many notes to rename at once");
+  }
   for (const { tag } of pairs) {
     const next = retaggedName(tag, retag);
-    if (next !== null && !isTag(next)) throw new Error("A tag under it would be too long");
+    if (next !== null && !isTag(next)) {
+      throw new Error("A tag under it would be too long");
+    }
   }
   return notesOf(pairs);
 }
@@ -127,7 +135,9 @@ export const runningRenames = async (ctx: Reader): Promise<Doc<"tagRenames">[]> 
 export async function renameIn(ctx: OwnerMutationCtx, noteIds: Id<"notes">[], retag: Retag): Promise<void> {
   // The 노트 an earlier rename has yet to reach are not among them by the name they will have.
   const running = await runningRenames(ctx);
-  for (const { _id, retags } of running) await ctx.db.patch(_id, { retags: [...retags, retag] });
+  for (const { _id, retags } of running) {
+    await ctx.db.patch(_id, { retags: [...retags, retag] });
+  }
   const waiting = new Set(running.flatMap((earlier) => earlier.noteIds));
   // Named once and for all: with `여행` renamed `여행/국내`, asking which
   // 노트 still have it would never end.
@@ -147,8 +157,12 @@ export async function renameIn(ctx: OwnerMutationCtx, noteIds: Id<"notes">[], re
 export async function isReversible(ctx: Reader, { from, to }: { from: string; to: string }): Promise<boolean> {
   const there = (await pairsWithin(ctx, to)).map(({ tag }) => tag);
   // `여행` to `여행/국내`: what has the new name has the old one above it.
-  if (isWithin(to, from)) return there.length === 0;
-  if (there.some((tag) => !isWithin(tag, from))) return false;
+  if (isWithin(to, from)) {
+    return there.length === 0;
+  }
+  if (there.some((tag) => !isWithin(tag, from))) {
+    return false;
+  }
   // `여행/국내` to `여행`: `여행/국내/국내` would become `여행/국내`.
   return !(await pairsWithin(ctx, from)).some(({ tag }) => isWithin(to + tag.slice(from.length), from));
 }
@@ -162,22 +176,28 @@ const BATCH_TAGS = 4000;
 
 /** Rename in as many of the 노트 left as fit, and leave the rest to the next transaction. */
 export async function continueRename(ctx: OwnerMutationCtx, renameId: Id<"tagRenames">): Promise<void> {
-  const rename = await ctx.db.get(renameId);
-  if (rename === null || rename.userId !== ctx.owner._id) return;
-  const { noteIds, retags } = rename;
+  const unfinished = await ctx.db.get(renameId);
+  if (unfinished === null || unfinished.userId !== ctx.owner._id) {
+    return;
+  }
+  const { noteIds, retags } = unfinished;
   let [done, bytes, tags] = [0, 0, 0];
   while (done < noteIds.length && done < BATCH_NOTES && bytes < BATCH_BYTES && tags < BATCH_TAGS) {
     const note = await ctx.db.get(noteIds[done]);
     done += 1;
     // Deleted for good since the rename was asked for.
-    if (note === null || note.userId !== ctx.owner._id) continue;
+    if (note === null || note.userId !== ctx.owner._id) {
+      continue;
+    }
     for (const retag of retags) {
       bytes += await retagNote(ctx, note._id, retag);
       tags += note.tags.length;
     }
   }
   const rest = noteIds.slice(done);
-  if (rest.length === 0) return await ctx.db.delete(renameId);
+  if (rest.length === 0) {
+    return await ctx.db.delete(renameId);
+  }
   await ctx.db.patch(renameId, { noteIds: rest });
   await ctx.scheduler.runAfter(0, internal.crons.renameTag, { renameId });
 }

@@ -5,9 +5,9 @@
 // hash is stored; the token itself exists in the browser that made it.
 
 import { v } from "convex/values";
-import { getOwned, ownerMutation, ownerQuery } from "./owner";
-import { LIST_LIMIT } from "./limits";
-import { isTokenHash, TOKEN_NAME_MAX, tokenScopeValidator } from "./tokenHash";
+import { LIST_LIMIT } from "./limits.ts";
+import { getOwned, ownerMutation, ownerQuery } from "./owner.ts";
+import { isTokenHash, TOKEN_NAME_MAX, tokenScopeValidator } from "./tokenHash.ts";
 
 /** The 소유자's tokens by name, without their hashes. */
 export const list = ownerQuery({
@@ -26,14 +26,22 @@ export const create = ownerMutation({
   args: { name: v.string(), hash: v.string(), scopes: v.optional(v.array(tokenScopeValidator)) },
   handler: async (ctx, args) => {
     const name = args.name.trim();
-    if (name === "") throw new Error("Token name is empty");
-    if (name.length > TOKEN_NAME_MAX) throw new Error(`Token name is longer than ${TOKEN_NAME_MAX}`);
-    if (!isTokenHash(args.hash)) throw new Error("Not a token hash");
+    if (name === "") {
+      throw new Error("Token name is empty");
+    }
+    if (name.length > TOKEN_NAME_MAX) {
+      throw new Error(`Token name is longer than ${TOKEN_NAME_MAX}`);
+    }
+    if (!isTokenHash(args.hash)) {
+      throw new Error("Not a token hash");
+    }
     const taken = await ctx.db
       .query("apiTokens")
       .withIndex("by_name", (q) => q.eq("userId", ctx.owner._id).eq("name", name))
       .first();
-    if (taken !== null) throw new Error(`A token named ${name} already exists`);
+    if (taken !== null) {
+      throw new Error(`A token named ${name} already exists`);
+    }
     return await ctx.db.insert("apiTokens", { userId: ctx.owner._id, name, hash: args.hash, scopes: args.scopes });
   },
 });

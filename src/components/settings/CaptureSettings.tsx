@@ -1,10 +1,12 @@
 /** 빠른 캡처: the shortcut that opens its window from any app (ADR-0045). Only where the app can have one. */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
-import { doneInApp, globalKeysLabel, isPlainCommand, pressedKeys } from "~/lib/global-shortcut";
-import { usePlatform } from "~/lib/platform";
-import type { QuickCapture, ShortcutProblem } from "~/lib/platform/types";
-import { isPressed, keysLabel } from "~/lib/shortcuts";
-import { BUTTON, KEYS } from "../layout/ui";
+
+import { type KeyboardEvent, type ReactElement, useEffect, useId, useRef, useState } from "react";
+import { doneInApp, globalKeysLabel, isPlainCommand, pressedKeys } from "~/lib/global-shortcut.ts";
+import { known } from "~/lib/known.ts";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import type { QuickCapture, ShortcutProblem } from "~/lib/platform/types.ts";
+import { isPressed, keysLabel } from "~/lib/shortcuts.ts";
+import { BUTTON, KEYS } from "../layout/ui.ts";
 
 export function CaptureSettings(): ReactElement | null {
   const { capture } = usePlatform();
@@ -21,7 +23,9 @@ const PROBLEMS: Record<ShortcutProblem, string> = {
 
 function problemOf(keys: string): string | null {
   const inApp = doneInApp(keys);
-  if (inApp !== null) return `ZK-Note 안에서 「${inApp}」 에 쓰는 단축키입니다.`;
+  if (inApp !== null) {
+    return `ZK-Note 안에서 「${inApp}」 에 쓰는 단축키입니다.`;
+  }
   return isPlainCommand(keys)
     ? `${CMD} 와 글자만으로는 다른 앱의 단축키를 막습니다. ${CTRL} 나 ${ALT} 를 함께 누르세요.`
     : null;
@@ -46,20 +50,25 @@ function Settings({ capture }: { capture: QuickCapture }): ReactElement {
   const choose = async (next: string | null) => {
     setIsAsking(false);
     const own = next && problemOf(next);
-    if (own) return setProblem(`${globalKeysLabel(next)}: ${own}`);
+    if (own) {
+      return setProblem(`${globalKeysLabel(next)}: ${own}`);
+    }
     try {
       const refused = await capture.setShortcut(next);
-      setProblem(refused && `${globalKeysLabel(next!)}: ${PROBLEMS[refused]}`);
-      if (refused === null) setKeys(next);
+      setProblem(refused && `${globalKeysLabel(known(next, "the shortcut that was refused"))}: ${PROBLEMS[refused]}`);
+      if (refused === null) {
+        setKeys(next);
+      }
     } catch (error) {
       console.error("빠른 캡처의 단축키를 바꾸지 못했습니다:", error);
       setProblem("단축키를 바꾸지 못했습니다. 다시 해 보세요.");
     }
   };
 
+  const titleId = useId();
   return (
-    <section aria-labelledby="capture-title" className="mb-[48px]">
-      <h2 id="capture-title" className="text-[18px] font-semibold">
+    <section aria-labelledby={titleId} className="mb-[48px]">
+      <h2 id={titleId} className="text-[18px] font-semibold">
         빠른 캡처
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">
@@ -96,11 +105,11 @@ function Settings({ capture }: { capture: QuickCapture }): ReactElement {
           )
         )}
       </div>
-      {problem && (
+      {problem ? (
         <p role="alert" className="mt-[8px] text-[13px] text-danger">
           {problem}
         </p>
-      )}
+      ) : null}
       <p className="mt-[8px] text-[13px] text-muted">
         다른 앱의 단축키와 겹치는 것은 macOS 가 다 알려 주지 않습니다. 바꾼 뒤 다른 앱에서 한 번 눌러 보세요.
       </p>
@@ -126,10 +135,15 @@ function KeysField({
   }, [capture]);
   const onKeyDown = (event: KeyboardEvent) => {
     const keys = pressedKeys(event.nativeEvent);
-    if (keys === null || keys === "Tab" || keys === "Shift-Tab") return;
+    if (keys === null || keys === "Tab" || keys === "Shift-Tab") {
+      return;
+    }
     event.preventDefault();
-    if (isPressed(event.nativeEvent, "close")) onCancel();
-    else onPress(keys);
+    if (isPressed(event.nativeEvent, "close")) {
+      onCancel();
+    } else {
+      onPress(keys);
+    }
   };
   return (
     <button

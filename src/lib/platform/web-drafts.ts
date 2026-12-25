@@ -12,8 +12,8 @@
  * holds up.
  */
 
-import { deviceDatabase, keysOf } from "../device-db";
-import type { DraftFiles, DraftStorage } from "../drafts/storage";
+import { deviceDatabase, keysOf } from "../device-db.ts";
+import type { DraftFiles, DraftStorage } from "../drafts/storage.ts";
 
 const DB_NAME = "zk-note";
 const STORE = "drafts";
@@ -81,7 +81,9 @@ const hastePrefix = (userId: string) => `zk-note.draft.${userId}.`;
 /** Does `act` on IndexedDB, after which the draft `name` in localStorage, `inHaste`, is out of date, unless written since. */
 async function inPlaceOf(name: string, inHaste: string | null, act: () => Promise<unknown>): Promise<void> {
   await act();
-  if (inHaste !== null && localStorage.getItem(name) === inHaste) localStorage.removeItem(name);
+  if (inHaste !== null && localStorage.getItem(name) === inHaste) {
+    localStorage.removeItem(name);
+  }
 }
 
 export function createWebDraftStorage(): DraftStorage {
@@ -105,7 +107,9 @@ export function createWebDraftStorage(): DraftStorage {
       const drafts = new Map(rows.map((row) => [row.key, row.value]));
       const prefix = hastePrefix(userId);
       for (const [name, value] of Object.entries(localStorage)) {
-        if (name.startsWith(prefix)) drafts.set(name.slice(prefix.length), value);
+        if (name.startsWith(prefix)) {
+          drafts.set(name.slice(prefix.length), value);
+        }
       }
       return [...drafts];
     },
@@ -114,7 +118,9 @@ export function createWebDraftStorage(): DraftStorage {
       put: (userId, key, value) => localStorage.setItem(hastePrefix(userId) + key, value),
       async settle(userId, key) {
         const value = localStorage.getItem(hastePrefix(userId) + key);
-        if (value !== null) await put(userId, key, value);
+        if (value !== null) {
+          await put(userId, key, value);
+        }
       },
     },
     // IndexedDB first: should the page close in between, the newest is what comes back.

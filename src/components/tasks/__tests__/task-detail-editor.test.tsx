@@ -1,16 +1,17 @@
 /** A 태스크's detail opened from what this device kept (ADR-0026). How it is edited is tested through the screens. */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { Editor } from "@tiptap/core";
 import { useMutation, useQuery } from "convex/react";
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import { EditLock } from "~/lib/connection";
-import { noteExtensions } from "~/lib/editor/extensions";
-import { detailCodec } from "~/lib/editor/task-detail";
-import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
-import type { Drafts } from "~/lib/drafts/drafts";
-import { mutationOf } from "~/test-mutation";
-import { TaskDetailEditor } from "../TaskDetailEditor";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditLock } from "~/lib/connection.tsx";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import { noteExtensions } from "~/lib/editor/extensions.ts";
+import { detailCodec } from "~/lib/editor/task-detail.ts";
+import { mutationOf } from "~/test-mutation.ts";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel.js";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing.tsx";
+import { TaskDetailEditor } from "../TaskDetailEditor.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -58,11 +59,11 @@ describe("<TaskDetailEditor />", () => {
     view.rerender(ui(false, task("새 상세", 5)));
     expect(editor.getText()).toBe("새 상세");
     expect(editor.isEditable).toBe(true);
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(outbox.details().size).toBe(0);
 
     act(() => void editor.commands.insertContentAt(1, "더 쓴 "));
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(outbox.details().get("t1")).toMatchObject({
       base: { version: 5 },
       doc: expect.stringContaining("더 쓴 새 상세"),
@@ -74,7 +75,9 @@ describe("<TaskDetailEditor />", () => {
   it("leaves a detail just saved, and the caret in it, until the 태스크 that has it is shown", async () => {
     const drafts = await testDrafts();
     let land!: () => void;
-    const saved = new Promise<void>((resolve) => (land = resolve));
+    const saved = new Promise<void>((resolve) => {
+      land = resolve;
+    });
     drafts.outbox.connect(takingAll({ detail: () => saved.then(() => ({ status: "saved", isInTrash: false })) }));
     const view = render(<TaskDetailEditor task={task("우유", 2)} />, { wrapper: draftsWrapper(drafts) });
     const { editor } = (await screen.findByLabelText("장보기 상세")) as unknown as { editor: Editor };
@@ -89,7 +92,9 @@ describe("<TaskDetailEditor />", () => {
     });
     // Typing pauses with the answer here, and not yet on screen.
     const stop = drafts.outbox.subscribe(() => {
-      if (drafts.outbox.details().size > 0) return;
+      if (drafts.outbox.details().size > 0) {
+        return;
+      }
       stop();
       vi.advanceTimersByTime(500);
       view.rerender(<TaskDetailEditor task={task("우유 두 통", 3)} />);
@@ -111,7 +116,7 @@ describe("<TaskDetailEditor />", () => {
     render(<TaskDetailEditor task={kept} />, { wrapper: draftsWrapper({ outbox } as Drafts) });
     const { editor } = (await screen.findByLabelText("장보기 상세")) as unknown as { editor: Editor };
     act(() => void editor.commands.insertContentAt(editor.state.doc.content.size - 1, "!"));
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
 
     expect(JSON.parse(outbox.details().get("t1")!.doc)).toEqual([
       { ...line("여권", { color: "red" }), knowsTones: true },

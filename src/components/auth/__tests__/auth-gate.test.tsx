@@ -11,11 +11,12 @@
  * still opens the subscription that every backend function would refuse
  * (ADR-0002).
  */
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+
+import { cleanup, render, screen } from "@testing-library/react";
 import { useConvexAuth } from "convex/react";
-import { PlatformProvider } from "~/lib/platform";
-import { AuthGate } from "../AuthGate";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PlatformProvider } from "~/lib/platform/index.tsx";
+import { AuthGate } from "../AuthGate.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -76,7 +77,7 @@ describe("AuthGate", () => {
 
     renderGate();
 
-    expect(await screen.findByRole("button", { name: /로그인/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /로그인/u })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -85,7 +86,7 @@ describe("AuthGate", () => {
 
     renderGate();
 
-    await screen.findByRole("button", { name: /로그인/ });
+    await screen.findByRole("button", { name: /로그인/u });
     expect(screen.queryByTestId("app")).toBeNull();
   });
 
@@ -95,6 +96,6 @@ describe("AuthGate", () => {
     renderGate();
 
     expect(await screen.findByTestId("app")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /로그인/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /로그인/u })).toBeNull();
   });
 });

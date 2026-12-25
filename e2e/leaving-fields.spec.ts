@@ -6,18 +6,19 @@
  */
 
 import type { Locator, Page } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { compose } from "./ime";
-import { ask, saveElsewhere, untilWritable } from "./notes";
-import { show } from "./screen";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { drafts, untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import { ask, saveElsewhere, untilWritable } from "./notes.ts";
+import { show } from "./screen.ts";
+import { signIn } from "./sign-in.ts";
 
 const taskTitle = (page: Page) => page.getByLabel("태스크 제목");
 const milk = (page: Page) => page.getByRole("list", { name: "완료 조건" }).getByRole("textbox").first();
 const newName = (page: Page) => page.getByLabel("새 이름");
 const tree = (page: Page) => page.getByRole("list", { name: "노트 목록" });
-const toCheck = (page: Page) => page.getByRole("button", { name: /^확인할 것/ });
+const toCheck = (page: Page) => page.getByRole("button", { name: /^확인할 것/u });
 const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 
 /** Opens the page of a new 태스크, 「장보기」 with 완료 조건 「우유」, kept on this device. */
@@ -28,7 +29,7 @@ async function begin(page: Page): Promise<string> {
   await ask(page, "mutation", "criteria:add", { taskId: id, text: "우유" });
   await page.goto(`/tasks/${id}`);
   await untilKept(page, "tasks:get", "우유");
-  await untilWritable(page, page.getByLabel(/ 상세$/));
+  await untilWritable(page, page.getByLabel(/ 상세$/u));
   return id;
 }
 
@@ -63,7 +64,7 @@ test("태스크 화면에서 고치던 제목과 완료 조건이 새로 고쳐�
   await page.reload();
   await expect(taskTitle(page)).toHaveValue("장보기 목록");
 
-  await untilWritable(page, page.getByLabel(/ 상세$/));
+  await untilWritable(page, page.getByLabel(/ 상세$/u));
   await typeAtEnd(milk(page), " 두 통");
   await page.reload();
   await expect(milk(page)).toHaveValue("우유 두 통");
@@ -75,7 +76,9 @@ test("태스크 제목에 조합하던 한글이 남는다", async ({ context, p
   await network.cutBackend();
   await toEnd(taskTitle(page));
   const ime = await context.newCDPSession(page);
-  for (const text of ["ㅃ", "빠", "빵"]) await compose(ime, text);
+  for (const text of ["ㅃ", "빠", "빵"]) {
+    await compose(ime, text);
+  }
   await page.reload();
   await expect(taskTitle(page)).toHaveValue("장보기빵");
 });
@@ -181,7 +184,9 @@ test("눌러야 남는 글은 기기에 남지 못했을 때만 떠나기 전에
   await page.addInitScript(() => {
     const { setItem } = Storage.prototype;
     Storage.prototype.setItem = function (key, value) {
-      if (value.includes("자리 없음")) throw new DOMException("full", "QuotaExceededError");
+      if (value.includes("자리 없음")) {
+        throw new DOMException("full", "QuotaExceededError");
+      }
       setItem.call(this, key, value);
     };
   });
@@ -220,8 +225,8 @@ test("고치던 제목을 두고 뒤로 가도 저장된다", async ({ page }) =
   await allSent(page);
   const id = (await ask(page, "mutation", "tasks:create", { title: "장보기" })) as string;
   await page.goto("/tasks");
-  await page.getByRole("link", { name: /장보기/ }).click();
-  await untilWritable(page, page.getByLabel(/ 상세$/));
+  await page.getByRole("link", { name: /장보기/u }).click();
+  await untilWritable(page, page.getByLabel(/ 상세$/u));
   await typeAtEnd(taskTitle(page), " 목록");
   await page.goBack();
   await expect(page.getByRole("button", { name: "장보기 목록", exact: true })).toBeVisible();

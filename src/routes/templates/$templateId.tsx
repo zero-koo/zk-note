@@ -1,6 +1,6 @@
-import type { ReactElement } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { TemplatePage } from "~/components/templates/TemplatePage";
+import type { ReactElement } from "react";
+import { TemplatePage } from "~/components/templates/TemplatePage.tsx";
 
 export const Route = createFileRoute("/templates/$templateId")({
   component: TemplateScreen,

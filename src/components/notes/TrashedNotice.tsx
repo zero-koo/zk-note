@@ -1,10 +1,10 @@
 import type { ReactElement } from "react";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import { TRASH_RETENTION_MS } from "../../../convex/limits";
-import { useOutboxLock } from "~/lib/connection";
-import { FOCUS_RING } from "../layout/ui";
-import { daysLeft } from "../trash/days-left";
-import { useNoteTrash } from "./trash";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { TRASH_RETENTION_MS } from "../../../convex/limits.ts";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { daysLeft } from "../trash/days-left.ts";
+import { useNoteTrash } from "./trash.ts";
 
 /** Says above a 노트 that it is in the 휴지통, and brings it back. */
 export function TrashedNotice({

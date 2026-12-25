@@ -3,10 +3,10 @@
  * running app (ADR-0006, ADR-0031). `UpdatePrompt` tells of it, and 설정 has it even while the prompt keeps quiet.
  */
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
-import { usePlatform } from "~/lib/platform";
-import type { PendingUpdate } from "~/lib/platform/types";
-import { isSafeToReload, withoutInput } from "~/lib/reload";
+import { createContext, type ReactElement, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import type { PendingUpdate } from "~/lib/platform/types.ts";
+import { isSafeToReload, withoutInput } from "~/lib/reload.ts";
 
 /** `wouldLose`: something is saved nowhere, and the 사용자 is asked once more. */
 type Stage = "found" | "installing" | "wouldLose" | "failed";
@@ -15,12 +15,12 @@ export interface Updates {
   found: { update: PendingUpdate; stage: Stage } | null;
   /** The 사용자 put a version off, and is not told of any until tomorrow. */
   isQuiet: boolean;
-  install(): Promise<void>;
-  putOff(): void;
+  install: () => Promise<void>;
+  putOff: () => void;
 }
 
 /** Versions come several times a day. */
-const QUIET_MS = 24 * 60 * 60 * 1_000;
+const QUIET_MS = 24 * 60 * 60 * 1000;
 const QUIET_UNTIL_KEY = "zk-note:updates-quiet-until";
 
 const UpdatesContext = createContext<Updates | null>(null);
@@ -42,7 +42,9 @@ export function UpdatesProvider({ children }: { children: ReactNode }): ReactEle
   );
 
   useEffect(() => {
-    if (quietUntil === 0) return;
+    if (quietUntil === 0) {
+      return;
+    }
     // One timer for the whole day would stand still while the Mac sleeps or the window is hidden.
     const timer = setInterval(() => Date.now() >= quietUntil && setQuietUntil(0), 60_000);
     return () => clearInterval(timer);
@@ -53,27 +55,37 @@ export function UpdatesProvider({ children }: { children: ReactNode }): ReactEle
       found,
       isQuiet,
       async install() {
-        if (found === null || found.stage === "installing") return;
+        if (found === null || found.stage === "installing") {
+          return;
+        }
         const { update, stage } = found;
         setFound({ update, stage: "installing" });
         try {
-          if (stage !== "wouldLose") await update.download?.();
+          if (stage !== "wouldLose") {
+            await update.download?.();
+          }
           const isRelaunching = await withoutInput(async () => {
             // After the download, for what was written while it came. Told to go ahead, it still saves what it can.
             const isSafe = await isSafeToReload();
-            if (!isSafe && stage !== "wouldLose") return false;
+            if (!isSafe && stage !== "wouldLose") {
+              return false;
+            }
             // The app is replaced partway through: only a failure comes back here.
             await update.installAndRelaunch();
             return true;
           });
-          if (!isRelaunching) setFound({ update, stage: "wouldLose" });
+          if (!isRelaunching) {
+            setFound({ update, stage: "wouldLose" });
+          }
         } catch (error) {
           console.warn("업데이트 설치 실패:", error);
           setFound({ update, stage: "failed" });
         }
       },
       putOff() {
-        if (found !== null) setFound({ update: found.update, stage: "found" });
+        if (found !== null) {
+          setFound({ update: found.update, stage: "found" });
+        }
         const until = Date.now() + QUIET_MS;
         setQuietUntil(until);
         try {
@@ -90,7 +102,9 @@ export function UpdatesProvider({ children }: { children: ReactNode }): ReactEle
 
 export function useUpdates(): Updates {
   const updates = useContext(UpdatesContext);
-  if (updates === null) throw new Error("useUpdates() was called outside <UpdatesProvider>.");
+  if (updates === null) {
+    throw new Error("useUpdates() was called outside <UpdatesProvider>.");
+  }
   return updates;
 }
 

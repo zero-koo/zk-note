@@ -5,24 +5,24 @@
  * the 태스크's progress.
  */
 import type { ReactElement } from "react";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import { criterionText, type Criterion } from "../../../convex/criterion";
-import { CRITERIA_LIMIT } from "../../../convex/limits";
-import { useOutboxLock } from "~/lib/connection";
-import { useTaskEdits } from "../drafts/use-task-edits";
-import { Icon } from "../layout/icons";
-import { SaidAs } from "../layout/SaidAs";
-import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { type Criterion, criterionText } from "../../../convex/criterion.ts";
+import { CRITERIA_LIMIT } from "../../../convex/limits.ts";
+import { useTaskEdits } from "../drafts/use-task-edits.ts";
+import { Icon } from "../layout/icons.tsx";
+import { SaidAs } from "../layout/SaidAs.tsx";
+import { ROW_MENU_TRIGGER } from "../layout/ui.ts";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import { NewTaskInput } from "./NewTaskInput";
-import { GrowingText, ProgressBar, Section } from "./page-parts";
-import { StatusBox } from "./StatusMenu";
+} from "../ui/dropdown-menu.tsx";
+import { NewTaskInput } from "./NewTaskInput.tsx";
+import { GrowingText, ProgressBar, Section } from "./page-parts.tsx";
+import { CheckButton, StatusBox } from "./status-menu.tsx";
 
 export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
   const lock = useOutboxLock();
@@ -52,17 +52,15 @@ export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
                 key={item.id}
                 className="group flex items-start gap-[10px] border-t px-[10px] py-[9px] pointer-coarse:py-[11px] pointer-coarse:pr-[11px] pointer-coarse:pl-[13px] first:border-t-0"
               >
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={item.done}
-                  aria-label={item.text}
-                  onClick={() => edit(item, { done: !item.done })}
-                  {...lock}
-                  className={`group/box touch-target mt-[2px] grid size-[18px] shrink-0 place-items-center rounded-sm ${FOCUS_RING}`}
+                <CheckButton
+                  checked={item.done}
+                  label={item.text}
+                  onPress={() => edit(item, { done: !item.done })}
+                  lock={lock}
+                  className="mt-[2px] size-[18px] shrink-0"
                 >
                   <StatusBox status={item.done ? "done" : "todo"} />
-                </button>
+                </CheckButton>
                 <GrowingText
                   label={`완료 조건 고치기: ${item.text}`}
                   text={item.text}

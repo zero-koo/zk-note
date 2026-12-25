@@ -1,10 +1,11 @@
-import { useMemo } from "react";
 import { useConvex } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import { setAlarm } from "../../../convex/dueReminder";
-import { forgetDueReminder, keepDueReminder, readDueReminder, timeZoneHere, type DueReminder } from "~/lib/due-reminder";
-import type { NoticePermission, Notices } from "~/lib/platform/types";
-import { useDrafts } from "../drafts/DraftsProvider";
+import { useMemo } from "react";
+import { type DueReminder, forgetDueReminder, keepDueReminder, readDueReminder, timeZoneHere } from "~/lib/due-reminder.ts";
+import { noop } from "~/lib/noop.ts";
+import type { NoticePermission, Notices } from "~/lib/platform/types.ts";
+import { api } from "../../../convex/_generated/api.js";
+import { setAlarm } from "../../../convex/dueReminder.ts";
+import { useDrafts } from "../drafts/drafts-context.ts";
 
 /** `noKey`: the server has nothing to push with. */
 export type Refusal = Exclude<NoticePermission, "granted"> | "noKey";
@@ -13,10 +14,10 @@ export type Choice = Pick<DueReminder, "time" | "showsTitles">;
 
 export interface ReminderSwitch {
   /** Also changes one that is on. Null once it is. Call it in the press itself: it may ask the 사용자. */
-  turnOn(choice: Choice): Promise<Refusal | null>;
-  turnOff(): Promise<void>;
+  turnOn: (choice: Choice) => Promise<Refusal | null>;
+  turnOff: () => Promise<void>;
   /** Tells the server again of one that is on, as the browser may have a new address and the 사용자 a new session. */
-  renew(): Promise<void>;
+  renew: () => Promise<void>;
 }
 
 let last: Promise<unknown> = Promise.resolve();
@@ -24,7 +25,7 @@ let last: Promise<unknown> = Promise.resolve();
 /** One after another, so that what was chosen last is what holds. */
 function inTurn<T>(work: () => Promise<T>): Promise<T> {
   const done = last.then(work);
-  last = done.catch(() => {});
+  last = done.catch(noop);
   return done;
 }
 
@@ -40,7 +41,9 @@ export function useReminderSwitch(notices: Notices): ReminderSwitch {
         return null;
       }
       const key = await convex.query(api.reminders.pushKey, {});
-      if (key === null) return "noKey";
+      if (key === null) {
+        return "noKey";
+      }
       const target = await notices.subscribe(key);
       const nextAt = await convex.mutation(api.reminders.turnOn, { ...target, ...clock, showsTitles });
       keepDueReminder({ ...clock, userId, showsTitles, nextAt });
@@ -54,14 +57,20 @@ export function useReminderSwitch(notices: Notices): ReminderSwitch {
       turnOff: () =>
         inTurn(async () => {
           forgetDueReminder();
-          if (notices.by === "app") return;
+          if (notices.by === "app") {
+            return;
+          }
           const endpoint = await notices.unsubscribe();
-          if (endpoint !== null) await convex.mutation(api.reminders.turnOff, { endpoint });
+          if (endpoint !== null) {
+            await convex.mutation(api.reminders.turnOff, { endpoint });
+          }
         }),
       renew: () =>
         inTurn(async () => {
           const kept = readDueReminder(userId);
-          if (kept && (await notices.permission()) === "granted") await set(kept);
+          if (kept && (await notices.permission()) === "granted") {
+            await set(kept);
+          }
         }),
     };
   }, [notices, userId, convex]);

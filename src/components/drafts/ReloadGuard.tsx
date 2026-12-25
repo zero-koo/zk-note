@@ -1,9 +1,9 @@
-import { useEffect } from "react";
 import { useConvex } from "convex/react";
-import { isAttaching } from "~/lib/attaching";
-import { guardReload } from "~/lib/reload";
-import { hasUnsentEdits, untilSent } from "~/lib/session-client";
-import { useDrafts } from "./DraftsProvider";
+import { useEffect } from "react";
+import { isAttaching } from "~/lib/attaching.ts";
+import { guardReload } from "~/lib/reload.ts";
+import { hasUnsentEdits, untilSent } from "~/lib/session-client.ts";
+import { useDrafts } from "./drafts-context.ts";
 
 /** Before the app reloads into a new version, puts drafts on disk and waits for edits that only memory holds. */
 export function ReloadGuard(): null {

@@ -4,39 +4,41 @@
  * The links are a list in reading order, and each says what comes before and
  * after it, so a screen reader hears of the ties the lines draw.
  */
+
+import { Link } from "@tanstack/react-router";
+import type { FunctionReturnType } from "convex/server";
 import {
+  type KeyboardEvent,
+  type MouseEvent,
   memo,
+  type ReactElement,
+  type ReactNode,
   useCallback,
   useId,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactElement,
-  type ReactNode,
 } from "react";
-import { Link } from "@tanstack/react-router";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../../convex/_generated/api";
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import { isClosed, type Status } from "../../../../convex/taskStatus";
-import { useQuery } from "~/lib/query-cache";
-import { useNewIds } from "../../drafts/new-ids";
-import { Icon } from "../../layout/icons";
-import { Loading } from "../../layout/loading";
-import { BUTTON, FOCUS_RING, ICON_BUTTON } from "../../layout/ui";
-import { STATUS_LABEL, taskNumber } from "../../tasks/labels";
-import { Count } from "../../tasks/list-controls";
-import { StatusBox } from "../../tasks/StatusMenu";
-import { inProjectView, projectRows, type ProjectFilters, type Segment } from "../../tasks/task-groups";
-import { ProjectIcon, WholeName } from "../ProjectIcon";
-import { useProjectOf } from "../use-project-of";
-import { layoutGraph, type GraphLayout, type Point } from "./layout";
-import { GRAPH_ROOM, NODE_HEIGHT, NODE_WIDTH, ProjectGraphShape } from "./shape";
-import { lineOf, neighborsOf, taskGraph, type GraphEdge, type GraphNode, type Neighbors } from "./task-graph";
-import { useOutsiders } from "../use-outsiders";
-import { useViewport } from "./use-viewport";
+import { known } from "~/lib/known.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel.js";
+import { isClosed, type Status } from "../../../../convex/taskStatus.ts";
+import { useNewIds } from "../../drafts/new-ids.ts";
+import { Icon } from "../../layout/icons.tsx";
+import { Loading } from "../../layout/loading.tsx";
+import { BUTTON, FOCUS_RING, ICON_BUTTON } from "../../layout/ui.ts";
+import { STATUS_LABEL, taskNumber } from "../../tasks/labels.ts";
+import { Count } from "../../tasks/list-controls.tsx";
+import { StatusBox } from "../../tasks/status-menu.tsx";
+import { inProjectView, type ProjectFilters, projectRows, type Segment } from "../../tasks/task-groups.ts";
+import { ProjectIcon, WholeName } from "../ProjectIcon.tsx";
+import { useOutsiders } from "../use-outsiders.ts";
+import { useProjectOf } from "../use-project-of.ts";
+import { type GraphLayout, layoutGraph, type Point } from "./layout.ts";
+import { GRAPH_ROOM, NODE_HEIGHT, NODE_WIDTH, ProjectGraphShape } from "./shape.tsx";
+import { type GraphEdge, type GraphNode, lineOf, type Neighbors, neighborsOf, taskGraph } from "./task-graph.ts";
+import { useViewport } from "./use-viewport.ts";
 
 type TaskId = Id<"tasks">;
 type Row = NonNullable<FunctionReturnType<typeof api.projects.get>>["rows"][number];
@@ -77,7 +79,9 @@ export default function ProjectGraph({
       type="button"
       aria-pressed={wantsClosed}
       onClick={() => {
-        if (!withClosed.delete(projectId)) withClosed.add(projectId);
+        if (!withClosed.delete(projectId)) {
+          withClosed.add(projectId);
+        }
         setWantsClosed(!wantsClosed);
       }}
       className={`h-[28px] shrink-0 rounded-md px-[8px] text-[13px] hover:bg-hover hover:text-foreground pointer-coarse:h-[44px] ${FOCUS_RING} ${wantsClosed ? "bg-selected text-foreground" : "text-muted"}`}
@@ -144,28 +148,28 @@ function Canvas({
   // Only the ties move anything. A new title or status leaves all where it is.
   const ties = JSON.stringify({ ids: nodes.map(({ id }) => id), edges });
   const { layout, neighbors } = useMemo(() => {
-    const { ids, edges }: { ids: TaskId[]; edges: GraphEdge[] } = JSON.parse(ties);
-    return { layout: layoutGraph(ids, edges), neighbors: neighborsOf(edges) };
+    const tied: { ids: TaskId[]; edges: GraphEdge[] } = JSON.parse(ties);
+    return { layout: layoutGraph(tied.ids, tied.edges), neighbors: neighborsOf(tied.edges) };
   }, [ties]);
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const ordered = layout.columns.flat().map((id) => byId.get(id)!);
+  const ordered = layout.columns.flat().map((id) => known(byId.get(id), "a 태스크 of the 그래프"));
 
   const start = firstLook(ordered, neighbors);
-  const view = useViewport(projectId, frame, layer, layout, {
-    first: layout.places.get(start.id)!,
+  const view = useViewport(projectId, { frame, layer }, layout, {
+    first: placeOf(start.id, layout),
     node: NODE,
     least: READABLE_SCALE,
   });
 
   const [hovered, setHovered] = useState<TaskId | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const active = [hovered, picked?.id].find((id) => id != null && byId.has(id));
+  const active = [hovered, picked?.id].find((id) => id !== undefined && id !== null && byId.has(id));
   const line = useMemo(() => (active ? lineOf(active, neighbors) : undefined), [active, neighbors]);
   const lit = line ?? matching;
   const byFinger = picked?.by === "finger" ? byId.get(picked.id) : undefined;
 
   const reveal = useCallback(
-    (id: TaskId) => view.reveal({ ...layout.places.get(id)!, width: NODE_WIDTH, height: NODE_HEIGHT }),
+    (id: TaskId) => view.reveal({ ...placeOf(id, layout), width: NODE_WIDTH, height: NODE_HEIGHT }),
     [layout, view],
   );
 
@@ -173,7 +177,9 @@ function Canvas({
     const from = (event.target as HTMLElement).closest<HTMLElement>("[data-node]")?.dataset.node as TaskId | undefined;
     const to =
       from && !event.altKey && !event.metaKey && !event.ctrlKey ? stepFrom(from, event.key, layout, neighbors) : null;
-    if (!to) return;
+    if (!to) {
+      return;
+    }
     event.preventDefault();
     frame.current?.querySelector<HTMLElement>(`[data-node="${to}"] a`)?.focus({ preventScroll: true });
   };
@@ -195,13 +201,17 @@ function Canvas({
           <Icon name="maximize" size={16} />
         </button>
       </div>
+      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: The links in it take the focus; the arrow keys and a press beside them come up to here. */}
+      {/* biome-ignore lint/a11y/useSemanticElements: A fieldset lays out what is in it by a box of its own, which this frame is dragged and zoomed in. */}
       <div
         ref={frame}
         role="group"
         aria-label="그래프"
         onKeyDown={onKeyDown}
         onClick={(event) => {
-          if (!(event.target as HTMLElement).closest("[data-node]")) setPicked(null);
+          if (!(event.target as HTMLElement).closest("[data-node]")) {
+            setPicked(null);
+          }
         }}
         className="relative min-h-0 flex-1 cursor-grab touch-none overflow-clip select-none active:cursor-grabbing"
       >
@@ -230,7 +240,9 @@ function Canvas({
             </defs>
             {edges.map(({ from, to }, i) => {
               const isLit = line?.has(from) && line.has(to);
-              const isOver = isClosed(byId.get(from)!.status);
+              const isOver = isClosed(known(byId.get(from), "a 선행 작업 of the 그래프").status);
+              const isFaded = lit && !(lit.has(from) && lit.has(to));
+              const idleLook = isOver && !isLit ? "opacity-45" : "";
               return (
                 <path
                   key={`${from} ${to}`}
@@ -238,9 +250,7 @@ function Canvas({
                   fill="none"
                   strokeWidth={isLit ? 2 : 1.25}
                   markerEnd={`url(#${arrow}-${isLit ? "lit" : "idle"})`}
-                  className={`${isLit ? "stroke-accent" : "stroke-subtle"} ${
-                    lit && !(lit.has(from) && lit.has(to)) ? "opacity-15" : isOver && !isLit ? "opacity-45" : ""
-                  }`}
+                  className={`${isLit ? "stroke-accent" : "stroke-subtle"} ${isFaded ? "opacity-15" : idleLook}`}
                 />
               );
             })}
@@ -251,7 +261,7 @@ function Canvas({
                 key={node.id}
                 id={node.id}
                 {...looks(node)}
-                place={layout.places.get(node.id)!}
+                place={placeOf(node.id, layout)}
                 before={titles(neighbors.before.get(node.id), byId)}
                 after={titles(neighbors.after.get(node.id), byId)}
                 isDim={lit !== undefined && !lit.has(node.id)}
@@ -265,7 +275,7 @@ function Canvas({
           </ol>
         </div>
       </div>
-      {byFinger && (
+      {byFinger ? (
         <div className="absolute inset-x-[8px] bottom-[8px] flex items-center gap-[12px] rounded-lg border bg-surface py-[8px] pr-[8px] pl-[14px] shadow-popover">
           <p className="min-w-0 flex-1 text-[13px]">
             <span className="line-clamp-2 break-keep wrap-anywhere">{looks(byFinger).title}</span>
@@ -278,32 +288,44 @@ function Canvas({
             열기
           </Link>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
+
+const placeOf = (id: TaskId, { places }: GraphLayout): Point => known(places.get(id), "the place of a 태스크");
 
 /** Of those that can go on now, the one the most is tied to. */
 function firstLook(nodes: readonly Node[], neighbors: Neighbors): Node {
   const going = nodes.filter(({ status, blocked }) => !isClosed(status) && status !== "draft" && !blocked);
   const ties = new Map(going.map(({ id }) => [id, lineOf(id, neighbors).size]));
-  return going.reduce((most, node) => (ties.get(node.id)! > ties.get(most.id)! ? node : most), going[0] ?? nodes[0]);
+  const tiesOf = ({ id }: Node) => known(ties.get(id), "how much a 태스크 is tied to");
+  return going.reduce((most, node) => (tiesOf(node) > tiesOf(most) ? node : most), going[0] ?? nodes[0]);
 }
 
 /** The 태스크 an arrow key goes to: along a line, or up and down a column. */
-function stepFrom(id: TaskId, key: string, { places, columns }: GraphLayout, { before, after }: Neighbors): TaskId | null {
-  const { y } = places.get(id)!;
-  const nearest = (ids: readonly TaskId[] = []) =>
-    [...ids].sort((a, b) => Math.abs(places.get(a)!.y - y) - Math.abs(places.get(b)!.y - y))[0] ?? null;
-  if (key === "ArrowLeft") return nearest(before.get(id));
-  if (key === "ArrowRight") return nearest(after.get(id));
-  if (key !== "ArrowUp" && key !== "ArrowDown") return null;
-  const column = columns.find((ids) => ids.includes(id))!;
+function stepFrom(id: TaskId, key: string, layout: GraphLayout, { before, after }: Neighbors): TaskId | null {
+  const { y } = placeOf(id, layout);
+  const far = (other: TaskId) => Math.abs(placeOf(other, layout).y - y);
+  const nearest = (ids: readonly TaskId[] = []) => [...ids].sort((a, b) => far(a) - far(b))[0] ?? null;
+  if (key === "ArrowLeft") {
+    return nearest(before.get(id));
+  }
+  if (key === "ArrowRight") {
+    return nearest(after.get(id));
+  }
+  if (key !== "ArrowUp" && key !== "ArrowDown") {
+    return null;
+  }
+  const column = known(
+    layout.columns.find((ids) => ids.includes(id)),
+    "the column of a 태스크",
+  );
   return column[column.indexOf(id) + (key === "ArrowUp" ? -1 : 1)] ?? null;
 }
 
 const titles = (ids: readonly TaskId[] | undefined, byId: ReadonlyMap<TaskId, Node>): string =>
-  (ids ?? []).map((id) => looks(byId.get(id)!).title).join(", ");
+  (ids ?? []).map((id) => looks(known(byId.get(id), "a 태스크 tied to another")).title).join(", ");
 
 interface Looks {
   title: string;
@@ -331,12 +353,16 @@ const stateOf = (status: Status, blocked: boolean) => (status === "todo" && !blo
 
 /** What a 태스크's state looks like from afar, where its words are too small to read. */
 const faceOf = (status: Status, blocked: boolean): string => {
-  if (isClosed(status)) return "border-border bg-sidebar";
-  if (status === "todo" && !blocked) return "border-accent bg-accent-subtle";
+  if (isClosed(status)) {
+    return "border-border bg-sidebar";
+  }
+  if (status === "todo" && !blocked) {
+    return "border-accent bg-accent-subtle";
+  }
   return "border-border-strong bg-canvas";
 };
 
-const NodeCard = memo(function NodeCard({
+const NodeCard = memo(function GraphNodeCard({
   id,
   title,
   status,
@@ -367,7 +393,9 @@ const NodeCard = memo(function NodeCard({
   const pointer = useRef("");
   // A finger cannot point without pressing: the first press shows the line, and the next opens it.
   const onClick = (event: MouseEvent) => {
-    if (pointer.current !== "touch" || isPicked) return;
+    if (pointer.current !== "touch" || isPicked) {
+      return;
+    }
     event.preventDefault();
     onPick({ id, by: "finger" });
   };
@@ -391,7 +419,9 @@ const NodeCard = memo(function NodeCard({
         }
         onPointerLeave={(event) => event.pointerType === "mouse" && onHover(null)}
         onFocus={(event) => {
-          if (!event.currentTarget.matches(":focus-visible")) return;
+          if (!event.currentTarget.matches(":focus-visible")) {
+            return;
+          }
           onHover(null);
           onPick({ id, by: "key" });
           onReveal(id);
@@ -407,12 +437,12 @@ const NodeCard = memo(function NodeCard({
           <span className={`shrink-0 ${status === "todo" && !blocked ? "font-semibold text-accent-fg" : "text-muted"}`}>
             {stateOf(status, blocked)}
           </span>
-          {blocked && (
+          {blocked ? (
             <span className="flex shrink-0 items-center gap-[3px] font-semibold text-warning">
               <Icon name="ban" size={12} />
               막힘
             </span>
-          )}
+          ) : null}
           <span className="ml-auto flex min-w-0 items-center gap-[4px] text-subtle tabular-nums">
             {elsewhere === "ask" ? <AskedPlace taskId={id} /> : elsewhere !== undefined && <Home projectId={elsewhere} />}
             {number !== undefined && <span className="shrink-0">{number}</span>}
@@ -424,8 +454,8 @@ const NodeCard = memo(function NodeCard({
           {title}
         </span>
         <span className="sr-only">
-          {before && `. 선행 작업: ${before}`}
-          {after && `. 다음 작업: ${after}`}
+          {before ? `. 선행 작업: ${before}` : null}
+          {after ? `. 다음 작업: ${after}` : null}
         </span>
       </Link>
     </li>
@@ -446,11 +476,13 @@ function Home({ projectId }: { projectId: Id<"projects"> | null }): ReactElement
 /** Of one closed so long ago that `tasks.list` lacks it, with its 번호. */
 function AskedPlace({ taskId }: { taskId: TaskId }): ReactElement | null {
   const page = useQuery(api.tasks.get, { taskId });
-  if (!page) return null;
+  if (!page) {
+    return null;
+  }
   return (
     <>
       <Home projectId={page.project?._id ?? page.followedProject?._id ?? null} />
-      {page.task.projectId && <span className="shrink-0">{taskNumber(page.task)}</span>}
+      {page.task.projectId ? <span className="shrink-0">{taskNumber(page.task)}</span> : null}
     </>
   );
 }
@@ -473,7 +505,9 @@ function Apart({
   const isOpen = chosen ?? isAlone;
   const { open, closed } = projectRows(rows, segment, filters);
   const listed = [...open, ...closed];
-  if (rows.length === 0) return null;
+  if (rows.length === 0) {
+    return null;
+  }
   return (
     <section
       aria-label="선행 관계 없음"

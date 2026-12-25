@@ -2,12 +2,14 @@
 
 import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
-import { drafts } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { compose } from "./ime";
-import { SCREEN_SIZES } from "./layout";
-import { ask, body, noteId, onAnotherDevice, openNewNote, saveElsewhere, untilWritable } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { drafts } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import { SCREEN_SIZES } from "./layout.ts";
+import { ask, body, noteId, onAnotherDevice, openNewNote, saveElsewhere, untilWritable } from "./notes.ts";
+import { letPass } from "./pause.ts";
+import { signIn } from "./sign-in.ts";
 
 const menu = (page: Page) => page.getByRole("toolbar", { name: "글 모양" });
 const button = (page: Page, name: string) => menu(page).getByRole("button", { name, exact: true });
@@ -19,7 +21,9 @@ const colorOf = (text: Locator) => text.evaluate((el) => getComputedStyle(el).co
 
 /** Picks the last `count` letters before the cursor. */
 async function pickBack(page: Page, count: number): Promise<void> {
-  for (let i = 0; i < count; i++) await page.keyboard.press("Shift+ArrowLeft");
+  for (let i = 0; i < count; i++) {
+    await page.keyboard.press("Shift+ArrowLeft");
+  }
 }
 
 /** The bar for fingers is whole on every screen, and so is what there is to press in it. */
@@ -30,8 +34,8 @@ async function expectRoomToPress(page: Page): Promise<void> {
     await expect(bar).toBeInViewport({ ratio: 1 });
     const sizes = await bar.locator("button:visible, input").evaluateAll((all) =>
       all.map((el) => {
-        const { width, height } = el.getBoundingClientRect();
-        return Math.min(width, height);
+        const area = el.getBoundingClientRect();
+        return Math.min(area.width, area.height);
       }),
     );
     expect(Math.min(...sizes), `${width}x${height}`).toBeGreaterThanOrEqual(44);
@@ -70,7 +74,7 @@ test("글을 고르면 뜨고, 켜진 것이 보이고, 다시 누르면 꺼진�
   await page.keyboard.press("ControlOrMeta+b");
   await expect(button(page, "굵게")).toHaveAttribute("aria-pressed", "true");
   await button(page, "굵게").hover();
-  await expect(page.getByText(/^굵게(⌘B|Ctrl\+B)$/)).toBeVisible();
+  await expect(page.getByText(/^굵게(?:⌘B|Ctrl\+B)$/u)).toBeVisible();
 
   await page.keyboard.press("ArrowRight");
   await expect(menu(page)).toHaveCount(0);
@@ -171,7 +175,9 @@ test("키보드만으로 메뉴에 들어가 고르고 돌아온다", async ({ p
   await page.keyboard.press("ControlOrMeta+/");
   await expect(button(page, "굵게")).toBeFocused();
   await expect(body(page).locator(".kept-selection")).toHaveText("회의");
-  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("ArrowRight");
+  }
   await expect(button(page, "글자 색")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(swatch(page, "글자 색", "기본 색")).toBeFocused();
@@ -242,7 +248,7 @@ test("다른 메뉴와 함께 뜨지 않고, 태스크 제목에는 뜨지 않�
   await body(page).getByText("환전하기").dblclick();
   await expect.poll(() => picked(page)).toContain("환전하기");
   // The menu shows a moment after a pick, and this one must not.
-  await page.waitForTimeout(300);
+  await letPass(page, 300);
   await expect(menu(page)).toHaveCount(0);
 });
 
@@ -300,7 +306,9 @@ test("이 버전이 모르는 내용이 있는 노트는 읽기만 하고 저장
   const saves = network.mutations.filter((name) => name === "notes:saveBody").length;
   await page.reload();
   await expect(notice).toBeVisible();
-  for (const text of ["앞 글", "상자 속 글", "뒤 글"]) await expect(body(page)).toContainText(text);
+  for (const text of ["앞 글", "상자 속 글", "뒤 글"]) {
+    await expect(body(page)).toContainText(text);
+  }
   await expect(body(page)).toHaveAttribute("contenteditable", "false");
   await body(page).click();
   await page.keyboard.type("덮어쓰기");
@@ -337,7 +345,7 @@ test.describe("휴대폰", () => {
 
   test("화면 키보드가 페이지를 덮으면 그 위에 있고, 고른 글을 가리지 않는다", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.keyboard.type("줄\n".repeat(30) + "고를 글");
+    await page.keyboard.type(`${"줄\n".repeat(30)}고를 글`);
     // As on an iPhone, where the page stays as tall as it was.
     const KEYBOARD_TOP = 480;
     await page.evaluate((top) => {

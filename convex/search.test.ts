@@ -3,10 +3,10 @@
  * The ⌘K palette's read (issue #48): 노트 by title and body, 태스크 by title,
  * only ever the 소유자's.
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import { seedFolder, seedNote, seedTask, twoOwners } from "./fixtures.test";
-import { excerpt, matchRuns, searchTerms } from "./searchTerms";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import { seedFolder, seedNote, seedTask, twoOwners } from "./fixtures.test.ts";
+import { excerpt, matchRuns, searchTerms } from "./searchTerms.ts";
 
 describe("search.palette", () => {
   it("finds a 노트 by part of its title and says which 폴더 it is in", async () => {

@@ -1,7 +1,7 @@
 /** How the kinds of blocks are drawn, the same in the slash menu and the block menu (DESIGN.md 「블록 메뉴」). */
 
-import { KIND_NAME, type BlockKind } from "~/lib/editor/kinds";
-import type { IconName } from "../layout/icons";
+import { type BlockKind, KIND_NAME } from "~/lib/editor/kinds.ts";
+import type { IconName } from "../layout/icons.tsx";
 
 interface KindLook {
   /** What follows its name in "turned into". */

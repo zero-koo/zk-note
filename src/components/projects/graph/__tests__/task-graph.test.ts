@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Id } from "../../../../../convex/_generated/dataModel";
-import type { Status } from "../../../../../convex/taskStatus";
-import { layoutGraph } from "../layout";
-import { NODE_HEIGHT, NODE_WIDTH } from "../shape";
-import { lineOf, neighborsOf, taskGraph, type FindOutsider } from "../task-graph";
+import type { Id } from "../../../../../convex/_generated/dataModel.js";
+import type { Status } from "../../../../../convex/taskStatus.ts";
+import { layoutGraph } from "../layout.ts";
+import { NODE_HEIGHT, NODE_WIDTH } from "../shape.tsx";
+import { type FindOutsider, lineOf, neighborsOf, taskGraph } from "../task-graph.ts";
 
 const id = (name: string) => name as Id<"tasks">;
 const row = (name: string, status: Status, blockedBy: string[] = [], blocked = false) => ({
@@ -97,7 +97,9 @@ it("lays 200 태스크 out from left to right with none over another", () => {
   const { places, paths, columns } = layoutGraph(ids, edges);
   expect(paths).toHaveLength(edges.length);
   expect(columns.flat()).toHaveLength(200);
-  for (const { from, to } of edges) expect(places.get(from)!.x + NODE_WIDTH).toBeLessThan(places.get(to)!.x);
+  for (const { from, to } of edges) {
+    expect(places.get(from)!.x + NODE_WIDTH).toBeLessThan(places.get(to)!.x);
+  }
   const all = [...places.values()];
   const over = all.filter((a, i) =>
     all.slice(0, i).some((b) => Math.abs(a.x - b.x) < NODE_WIDTH && Math.abs(a.y - b.y) < NODE_HEIGHT),
@@ -106,7 +108,7 @@ it("lays 200 태스크 out from left to right with none over another", () => {
 
   // The straight part of a line is where it passes a column.
   const passes = paths.flatMap((path) =>
-    [...path.matchAll(/(\d+),(\d+)L(\d+),/g)].map(([, from, y, to]) => ({
+    [...path.matchAll(/(?<from>\d+),(?<y>\d+)L(?<to>\d+),/gu)].map(([, from, y, to]) => ({
       x: (Number(from) + Number(to)) / 2,
       y: Number(y),
     })),

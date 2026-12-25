@@ -1,28 +1,29 @@
 /** 화면 설정: how the app looks on this device (src/lib/appearance.ts). A new setting for the whole app goes here. */
-import { useId, useState, type ReactElement, type ReactNode } from "react";
-import samples from "../../fonts/preview.json";
+import { type ReactElement, type ReactNode, useId, useState } from "react";
 import {
   chooseFont,
   chooseLineHeight,
   chooseTextSize,
   chooseTheme,
   FONTS,
+  type FontUse,
   fontsFor,
   LINE_HEIGHTS,
   TEXT_SIZES,
   THEMES,
   useAppearance,
-  type FontUse,
-} from "~/lib/appearance";
-import { Icon } from "../layout/icons";
-import { FOCUS_RING } from "../layout/ui";
-import { Steps } from "./Steps";
+} from "~/lib/appearance.ts";
+import samples from "../../fonts/preview.json" with { type: "json" };
+import { Icon } from "../layout/icons.tsx";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { Steps } from "./Steps.tsx";
 
 export function AppearanceSettings(): ReactElement {
   const { theme, textSize, lineHeight } = useAppearance();
+  const titleId = useId();
   return (
-    <section aria-labelledby="appearance-title" className="mb-[48px]">
-      <h2 id="appearance-title" className="text-[18px] font-semibold">
+    <section aria-labelledby={titleId} className="mb-[48px]">
+      <h2 id={titleId} className="text-[18px] font-semibold">
         화면
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">이 기기에만 적용됩니다. 로그아웃해도 남습니다.</p>
@@ -75,22 +76,22 @@ function FontPicker({ use, title }: { use: FontUse; title: string }): ReactEleme
         aria-expanded={isOpen}
         aria-controls={listId}
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex h-[48px] w-full items-center gap-[8px] px-[12px] text-[14px] outline-hidden hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
+        className="flex h-[48px] w-full items-center gap-[8px] px-[12px] text-[14px] outline-hidden hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
         <span className="shrink-0">{title}</span>
         <span className="ml-auto min-w-0 truncate text-muted">{FONTS[chosen].label}</span>
-        {isDownloading && (
+        {isDownloading ? (
           <span role="status" className="shrink-0 text-[12px] text-subtle">
             받는 중…
           </span>
-        )}
+        ) : null}
         <Icon name="chevronDown" size={14} className={`shrink-0 text-subtle ${isOpen ? "rotate-180" : ""}`} />
       </button>
-      {download?.hasFailed && (
+      {download?.hasFailed ? (
         <p role="alert" className="px-[12px] pb-[12px] text-[13px] text-danger">
           「{FONTS[download.font].label}」 글꼴을 받지 못했습니다. 연결을 확인하고 다시 고르세요.
         </p>
-      )}
+      ) : null}
       <div id={listId} role="radiogroup" aria-label={title} hidden={!isOpen} className="border-t bg-sidebar py-[4px]">
         {fontsFor(use).map((id) => {
           const { label, note, previewStack } = FONTS[id];
@@ -111,11 +112,11 @@ function FontPicker({ use, title }: { use: FontUse; title: string }): ReactEleme
               <span className="flex min-w-0 flex-1 items-center gap-x-[12px] mobile:flex-col mobile:items-start">
                 <span className="flex w-[160px] shrink-0 flex-col text-[14px] mobile:w-auto mobile:flex-row mobile:items-baseline mobile:gap-x-[8px]">
                   {label}
-                  {note && (
+                  {note ? (
                     <span id={`${listId}-${id}`} className="text-[12px] text-subtle">
                       {note}
                     </span>
-                  )}
+                  ) : null}
                 </span>
                 <span className="min-w-0 text-[15px] text-muted" style={{ fontFamily: previewStack }}>
                   {samples[use]}

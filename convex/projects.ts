@@ -4,15 +4,15 @@
 // can be renamed, put in 보관 and deleted (ADR-0022). Its 태스크 keep their
 // 번호 through the first two; deleting it says where they go.
 
-import { v, type Infer } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import { dropFavorite } from "./favorites";
-import { findOwned, getOwned, ownerMutation, ownerQuery, type Actor, type Reader } from "./owner";
-import { LIST_LIMIT, PROJECT_NOTE_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
-import { projectColorValidator, type ProjectColor } from "./projectColors";
-import { isClosed, OPEN_STATUSES } from "./taskStatus";
-import { openTasks, projectFollower, takeNumber, takeOpen } from "./tasks";
-import { trashTask } from "./taskTree";
+import { type Infer, v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { dropFavorite } from "./favorites.ts";
+import { LIST_LIMIT, PROJECT_NOTE_LIMIT, PROJECT_TASK_LIMIT } from "./limits.ts";
+import { type Actor, findOwned, getOwned, ownerMutation, ownerQuery, type Reader } from "./owner.ts";
+import { type ProjectColor, projectColorValidator } from "./projectColors.ts";
+import { isClosed, OPEN_STATUSES } from "./taskStatus.ts";
+import { openTasks, projectFollower, takeNumber, takeOpen } from "./tasks.ts";
+import { trashTask } from "./taskTree.ts";
 
 /** The 소유자's 프로젝트, by name, 보관 ones among them. */
 export const list = ownerQuery({
@@ -75,7 +75,9 @@ export const get = ownerQuery({
   args: { projectId: v.string() },
   handler: async (ctx, args) => {
     const project = await findOwned(ctx, "projects", args.projectId);
-    if (project === null) return null;
+    if (project === null) {
+      return null;
+    }
     const newest = await ctx.db
       .query("tasks")
       .withIndex("by_number", (q) => q.eq("projectId", project._id))
@@ -110,7 +112,9 @@ export const get = ownerQuery({
       );
       seen += read.length;
       for (const { task, blocked, children } of read) {
-        if (!isLive(task)) continue;
+        if (!isLive(task)) {
+          continue;
+        }
         const live = children.filter(isLive);
         const closed = live.filter((child) => isClosed(child.status)).length;
         rows.push({ task, blocked, progress: live.length === 0 ? null : { closed, total: live.length } });
@@ -138,7 +142,9 @@ export const rename = ownerMutation({
 
 /** The 태스크 keep their 번호, but an agent finds them only by the new name (ADR-0020). */
 export async function renameProject(ctx: Actor, project: Doc<"projects">, name: string): Promise<void> {
-  if (name.trim() === project.name) return;
+  if (name.trim() === project.name) {
+    return;
+  }
   await ctx.db.patch(project._id, { name: await freeName(ctx, name) });
 }
 
@@ -149,7 +155,9 @@ export const setArchived = ownerMutation({
 
 /** Put a 프로젝트 in 보관, or bring it back. */
 export async function setProjectArchived(ctx: Actor, project: Doc<"projects">, archived: boolean): Promise<void> {
-  if (archived === (project.archivedAt !== undefined)) return;
+  if (archived === (project.archivedAt !== undefined)) {
+    return;
+  }
   await ctx.db.patch(project._id, { archivedAt: archived ? Date.now() : undefined });
 }
 
@@ -172,7 +180,9 @@ export const contents = ownerQuery({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
     const project = await findOwned(ctx, "projects", args.projectId);
-    if (project === null) return null;
+    if (project === null) {
+      return null;
+    }
     const { live, followers, stranded, notes, tooMany } = await holdings(ctx, project._id);
     return {
       tasks: live.length,
@@ -210,7 +220,9 @@ export const remove = ownerMutation({
     if (tooMany) {
       throw new Error(`At most ${PROJECT_TASK_LIMIT} tasks and ${PROJECT_NOTE_LIMIT} notes can be placed at once`);
     }
-    if (live.length > 0 && placement === undefined) throw new Error("The project still has tasks");
+    if (live.length > 0 && placement === undefined) {
+      throw new Error("The project still has tasks");
+    }
     if (placement?.to === "project" && placement.projectId === project._id) {
       throw new Error("Tasks cannot move to the project being deleted");
     }
@@ -219,15 +231,27 @@ export const remove = ownerMutation({
     const none = { projectId: undefined, number: undefined, updatedAt };
     if (placement?.to === "project") {
       const { number: first, ...target } = await takeNumber(ctx, placement.projectId, live.length);
-      for (const [i, task] of live.entries()) await ctx.db.patch(task._id, { ...target, number: first + i, updatedAt });
-      for (const note of notes) await ctx.db.patch(note._id, target);
+      for (const [i, task] of live.entries()) {
+        await ctx.db.patch(task._id, { ...target, number: first + i, updatedAt });
+      }
+      for (const note of notes) {
+        await ctx.db.patch(note._id, target);
+      }
     } else {
-      for (const task of live) await ctx.db.patch(task._id, none);
-      for (const note of notes) await ctx.db.patch(note._id, { projectId: undefined });
+      for (const task of live) {
+        await ctx.db.patch(task._id, none);
+      }
+      for (const note of notes) {
+        await ctx.db.patch(note._id, { projectId: undefined });
+      }
     }
-    for (const task of trashed) await ctx.db.patch(task._id, none);
+    for (const task of trashed) {
+      await ctx.db.patch(task._id, none);
+    }
     const going = placement?.to === "trash" ? [...live, ...followers, ...stranded] : stranded;
-    for (const task of going) await trashTask(ctx, task);
+    for (const task of going) {
+      await trashTask(ctx, task);
+    }
     await dropFavorite(ctx, project._id);
     await ctx.db.delete(project._id);
   },
@@ -279,25 +303,33 @@ async function followersOf(ctx: Reader, tasks: Doc<"tasks">[]): Promise<Doc<"tas
       ),
     );
     above = children.flat().filter((child) => child.projectId === undefined && !found.has(child._id));
-    for (const child of above) found.set(child._id, child);
+    for (const child of above) {
+      found.set(child._id, child);
+    }
   }
   return [...found.values()];
 }
 
 /** Whether an open 태스크 waits on a 선행 작업 neither closed nor in the 휴지통 (ADR-0018). */
 async function isBlocked(ctx: Reader, task: Doc<"tasks">): Promise<boolean> {
-  if (isClosed(task.status)) return false;
+  if (isClosed(task.status)) {
+    return false;
+  }
   const blockers = await Promise.all((task.blockedBy ?? []).map((id) => findOwned(ctx, "tasks", id)));
   return blockers.some((blocker) => blocker !== null && blocker.deletedAt === undefined && !isClosed(blocker.status));
 }
 
 async function freeName(ctx: Reader, raw: string): Promise<string> {
   const name = raw.trim();
-  if (name === "") throw new Error("Project name is empty");
+  if (name === "") {
+    throw new Error("Project name is empty");
+  }
   const taken = await ctx.db
     .query("projects")
     .withIndex("by_name", (q) => q.eq("userId", ctx.owner._id).eq("name", name))
     .first();
-  if (taken !== null) throw new Error(`A project named ${name} already exists`);
+  if (taken !== null) {
+    throw new Error(`A project named ${name} already exists`);
+  }
   return name;
 }

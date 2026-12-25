@@ -2,18 +2,18 @@
  * Choosing one 태스크 by title or #번호: a 선행 작업, a 상위, or the original
  * of a 중복 (ADR-0018). It opens beside whatever asked for it.
  */
-import { useState, type ReactElement, type RefObject } from "react";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { isClosed, type Status } from "../../../convex/taskStatus";
-import { isLocalId } from "~/lib/drafts/names";
-import { useQuery } from "~/lib/query-cache";
-import { ProjectName } from "../projects/ProjectIcon";
-import { useProjectOf } from "../projects/use-project-of";
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../ui/command";
-import { Popover, PopoverContent } from "../ui/popover";
-import { cutShort } from "./task-groups";
-import { StatusBox } from "./StatusMenu";
+import { type ReactElement, type RefObject, useState } from "react";
+import { isLocalId } from "~/lib/drafts/names.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { isClosed, type Status } from "../../../convex/taskStatus.ts";
+import { ProjectName } from "../projects/ProjectIcon.tsx";
+import { useProjectOf } from "../projects/use-project-of.ts";
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../ui/command.tsx";
+import { Popover, PopoverContent } from "../ui/popover.tsx";
+import { StatusBox } from "./status-menu.tsx";
+import { cutShort } from "./task-groups.ts";
 
 export interface PickableTask {
   _id: Id<"tasks">;
@@ -24,10 +24,13 @@ export interface PickableTask {
   followedProjectId?: Id<"projects">;
 }
 
+/** A 번호 as it may be typed. */
+const NUMBER = /^#?(?<number>\d+)$/u;
+
 /** Open ones first, the rest as the list has them; those matching `query` by title or 번호. */
 export function pickable<T extends PickableTask>(tasks: readonly T[], query: string): T[] {
   const q = query.trim().toLowerCase();
-  const number = /^#?(\d+)$/.exec(q)?.[1];
+  const number = NUMBER.exec(q)?.groups?.number;
   const matches = (task: T) =>
     q === "" || task.title.toLowerCase().includes(q) || (number !== undefined && String(task.number) === number);
   return [...tasks.filter((t) => !isClosed(t.status)), ...tasks.filter((t) => isClosed(t.status))].filter(matches);
@@ -60,14 +63,18 @@ export function TaskPicker({
       open={open}
       onOpenChange={(next) => {
         onOpenChange(next);
-        if (!next) setQuery("");
+        if (!next) {
+          setQuery("");
+        }
       }}
     >
       <PopoverContent anchor={anchor} align="start" className="w-[380px] max-w-[calc(100vw-32px)]">
-        <Command label={label} shouldFilter={false} loop>
+        <Command label={label} shouldFilter={false} loop={true}>
           <CommandInput placeholder="제목이나 #번호로 찾기" value={query} onValueChange={setQuery} />
           <CommandList>
-            <CommandEmpty>맞는 태스크가 없습니다{lacksClosed && ". 오래전에 닫은 태스크는 나오지 않습니다."}</CommandEmpty>
+            <CommandEmpty>
+              맞는 태스크가 없습니다{lacksClosed ? ". 오래전에 닫은 태스크는 나오지 않습니다." : null}
+            </CommandEmpty>
             {shown.map((task) => {
               const project = projectOf(task.projectId ?? task.followedProjectId);
               return (

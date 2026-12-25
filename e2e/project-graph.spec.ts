@@ -1,14 +1,20 @@
 /** A 프로젝트 as a 그래프 (zk-note#80, DESIGN.md 「프로젝트 그래프」): the ties it draws and says, the ways to move about it, and what stays when the server is out of reach. */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { expectNoFaults } from "./layout";
-import { untilLoaded } from "./layout-shift";
-import { ask } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { expectNoFaults } from "./layout.ts";
+import { untilLoaded } from "./layout-shift.ts";
+import { ask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
-type Box = { x: number; y: number; width: number; height: number };
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 const graph = (page: Page) => page.getByRole("group", { name: "그래프" });
 const node = (page: Page, title: string) =>
@@ -76,14 +82,16 @@ test.describe("그래프", () => {
     await expect(node(page, "상자 사기")).toContainText("시작 가능");
     await expect(node(page, "책 싸기")).toContainText("막힘");
     await expect(node(page, "면허 갱신")).toContainText("여행");
-    await expect(apart(page).getByRole("listitem")).toHaveText(/짐 풀기/);
+    await expect(apart(page).getByRole("listitem")).toHaveText(/짐 풀기/u);
     // What the lines draw is said too.
-    await expect(link(page, "트럭 부르기")).toHaveAccessibleName(/선행 작업: 책 싸기, 면허 갱신/);
-    await expect(link(page, "상자 사기")).toHaveAccessibleName(/다음 작업: 책 싸기/);
+    await expect(link(page, "트럭 부르기")).toHaveAccessibleName(/선행 작업: 책 싸기, 면허 갱신/u);
+    await expect(link(page, "상자 사기")).toHaveAccessibleName(/다음 작업: 책 싸기/u);
 
     await link(page, "상자 사기").hover();
     await expect(node(page, "면허 갱신")).toHaveCSS("opacity", "0.25");
-    for (const title of ["상자 사기", "책 싸기", "트럭 부르기"]) await expect(node(page, title)).toHaveCSS("opacity", "1");
+    for (const title of ["상자 사기", "책 싸기", "트럭 부르기"]) {
+      await expect(node(page, title)).toHaveCSS("opacity", "1");
+    }
     await link(page, "책 싸기").click();
     await expect(page.getByLabel("태스크 제목")).toHaveValue("책 싸기");
   });
@@ -102,7 +110,7 @@ test.describe("그래프", () => {
     const far = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) =>
       Math.hypot(x + width / 2 - middle.x - middle.width / 2, y + height / 2 - middle.y - middle.height / 2);
     const places = await Promise.all(
-      ["상자 사기", "책 싸기", "트럭 부르기", "방 재기"].map(async (title) => ({ title, box: await boxOf(page, title) })),
+      ["상자 사기", "책 싸기", "트럭 부르기", "방 재기"].map(async (name) => ({ title: name, box: await boxOf(page, name) })),
     );
     const { title, box } = places.reduce((near, one) => (far(one.box) < far(near.box) ? one : near));
     await page.getByRole("button", { name: "닫힌 태스크 1개 더 보기" }).click();
@@ -134,7 +142,9 @@ test.describe("그래프", () => {
   test("화살표 키로 이어진 태스크를 오가고, 가려진 것은 보이는 자리로 온다", async ({ page }) => {
     const { projectId } = await move(page);
     await openGraph(page, projectId);
-    for (let i = 0; i < 8; i++) await page.getByRole("button", { name: "확대" }).click();
+    for (let i = 0; i < 8; i++) {
+      await page.getByRole("button", { name: "확대" }).click();
+    }
     await page.getByRole("button", { name: "모두 보기" }).focus();
     await page.keyboard.press("Tab");
     await expect(link(page, "상자 사기")).toBeFocused();
@@ -178,25 +188,27 @@ test.describe("그래프", () => {
     const after = await boxOf(page, "책 싸기");
     expect(after.x - before.x).toBeCloseTo(60, 0);
     expect(after.y - before.y).toBeCloseTo(40, 0);
-    await expect(page).toHaveURL(/\/projects\//);
+    await expect(page).toHaveURL(/\/projects\//u);
   });
 
   test("멀리 끌거나 상자가 작아져도 태스크 하나는 보인다", async ({ page }) => {
     // Little stands at the corners of one that many wait on: what is dragged there would leave the frame empty.
     const projectId = await newProject(page, "이사");
     const first = await create(page, projectId, "집 구하기");
-    for (let i = 0; i < 10; i++) await block(page, await create(page, projectId, `할 일 ${i}`), first);
+    for (let i = 0; i < 10; i++) {
+      await block(page, await create(page, projectId, `할 일 ${i}`), first);
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     await openGraph(page, projectId);
     await page.getByRole("button", { name: "확대" }).click();
     const frame = (await graph(page).boundingBox())!;
     const seen = () =>
       graph(page).evaluate((element) => {
-        const frame = element.getBoundingClientRect();
-        return [...element.querySelectorAll("[data-node]")].filter((node) => {
-          const { left, right, top, bottom } = node.getBoundingClientRect();
-          const width = Math.min(right, frame.right) - Math.max(left, frame.left);
-          const height = Math.min(bottom, frame.bottom) - Math.max(top, frame.top);
+        const view = element.getBoundingClientRect();
+        return [...element.querySelectorAll("[data-node]")].filter((item) => {
+          const { left, right, top, bottom } = item.getBoundingClientRect();
+          const width = Math.min(right, view.right) - Math.max(left, view.left);
+          const height = Math.min(bottom, view.bottom) - Math.max(top, view.top);
           return width > 40 && height > 40;
         }).length;
       });
@@ -218,12 +230,16 @@ test.describe("그래프", () => {
     const { projectId } = await move(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await openGraph(page, projectId);
-    for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "확대" }).click();
+    for (let i = 0; i < 6; i++) {
+      await page.getByRole("button", { name: "확대" }).click();
+    }
     const frame = (await graph(page).boundingBox())!;
     await dragFrom(page, frame, 3000, 0);
     await expect(node(page, "트럭 부르기")).not.toBeInViewport();
     await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
-    for (let i = 0; i < 80; i++) await page.mouse.wheel(20, 0);
+    for (let i = 0; i < 80; i++) {
+      await page.mouse.wheel(20, 0);
+    }
     await expect(node(page, "트럭 부르기")).toBeInViewport();
   });
 
@@ -256,20 +272,24 @@ test.describe("그래프: 손가락", () => {
     const touch = (type: string, ...points: [number, number][]) =>
       cdp.send("Input.dispatchTouchEvent", {
         type: type as "touchStart",
-        touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+        touchPoints: points.map((at, id) => ({ x: at[0], y: at[1], id })),
       });
     const first = await boxOf(page, "상자 사기");
     const frame = (await graph(page).boundingBox())!;
     const [x, y] = [frame.x + frame.width / 2, frame.y + frame.height / 2];
 
     await touch("touchStart", [x - 30, y], [x + 30, y]);
-    for (const apart of [40, 50, 60]) await touch("touchMove", [x - apart, y], [x + apart, y]);
+    for (const reach of [40, 50, 60]) {
+      await touch("touchMove", [x - reach, y], [x + reach, y]);
+    }
     await touch("touchEnd");
     await expect.poll(async () => (await boxOf(page, "상자 사기")).width / first.width).toBeCloseTo(2, 0);
 
     const large = await boxOf(page, "상자 사기");
     await touch("touchStart", [x, y]);
-    for (const by of [20, 40, 60]) await touch("touchMove", [x + by, y + by / 2]);
+    for (const by of [20, 40, 60]) {
+      await touch("touchMove", [x + by, y + by / 2]);
+    }
     await touch("touchEnd");
     await expect.poll(async () => (await boxOf(page, "상자 사기")).x).toBeCloseTo(large.x + 60, 0);
 
@@ -287,7 +307,7 @@ test.describe("그래프: 손가락", () => {
     await create(page, projectId, "짐 풀기");
     await openGraph(page, projectId);
     await expect(page.getByText("아직 선행 작업으로 이어진 태스크가 없습니다", { exact: false })).toBeVisible();
-    await expect(apart(page).getByRole("link", { name: /짐 풀기/ })).toBeVisible();
+    await expect(apart(page).getByRole("link", { name: /짐 풀기/u })).toBeVisible();
     await expectNoFaults(page, "이어진 것이 없는 그래프");
   });
 });

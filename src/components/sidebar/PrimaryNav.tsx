@@ -1,16 +1,17 @@
 /**
  * The sidebar's 주요 화면: 오늘 · 태스크 (남은 개수) · 프로젝트 · 캘린더 (issue #43).
  */
-import type { ReactElement } from "react";
+
 import { Link } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import { Icon } from "~/components/layout/icons";
-import { ROW, ROW_SELECTED } from "~/components/layout/ui";
-import { useQuery } from "~/lib/query-cache";
-import { useOnToday } from "./use-on-today";
-import { countTasks, cutShort } from "../tasks/task-groups";
-import { RemainingCount } from "./RemainingCount";
-import { SidebarProjects } from "./SidebarProjects";
+import type { ReactElement } from "react";
+import { Icon } from "~/components/layout/icons.tsx";
+import { ROW, ROW_SELECTED } from "~/components/layout/ui.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import { countTasks, cutShort } from "../tasks/task-groups.ts";
+import { RemainingCount } from "./RemainingCount.tsx";
+import { SidebarProjects } from "./SidebarProjects.tsx";
+import { useOnToday } from "./use-on-today.ts";
 
 export function PrimaryNav(): ReactElement {
   const tasks = useQuery(api.tasks.list, {});

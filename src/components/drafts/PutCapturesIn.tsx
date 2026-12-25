@@ -1,24 +1,24 @@
 /** Puts what was written in the 빠른 캡처 window into the 데일리 노트 of its day, or makes a 태스크 of it (ADR-0045). */
 
+import { Link } from "@tanstack/react-router";
 import {
+  type ReactElement,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactElement,
-  type ReactNode,
 } from "react";
-import { Link } from "@tanstack/react-router";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { paragraphsOf, taskOf, withAtEnd } from "~/lib/captured";
-import { useConnection } from "~/lib/connection";
-import type { Capture, QuickCapture } from "~/lib/platform/types";
-import { NoticeLine } from "../layout/ConnectionNotice";
-import { useOpenDaily } from "../notes/use-open-daily";
-import { useDrafts } from "./DraftsProvider";
-import { IfReadable, useUnopenedBody } from "./unopened-body";
+import { paragraphsOf, taskOf, withAtEnd } from "~/lib/captured.ts";
+import { useConnection } from "~/lib/connection.tsx";
+import type { Capture, QuickCapture } from "~/lib/platform/types.ts";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { NoticeLine } from "../layout/ConnectionNotice.tsx";
+import { useOpenDaily } from "../notes/use-open-daily.ts";
+import { useDrafts } from "./drafts-context.ts";
+import { IfReadable, useUnopenedBody } from "./unopened-body.tsx";
 
 export function PutCapturesIn({ capture }: { capture: QuickCapture }): ReactElement {
   const { userId, outbox } = useDrafts();
@@ -44,7 +44,9 @@ export function PutCapturesIn({ capture }: { capture: QuickCapture }): ReactElem
   /** Marks those not taken before, which the caller then puts into the outbox at once. */
   const take = useCallback((captures: Capture[]): Capture[] => {
     const fresh = captures.filter(({ id }) => !taken.current.has(id));
-    for (const { id } of fresh) taken.current.add(id);
+    for (const { id } of fresh) {
+      taken.current.add(id);
+    }
     return fresh;
   }, []);
   const done = useCallback(
@@ -63,8 +65,12 @@ export function PutCapturesIn({ capture }: { capture: QuickCapture }): ReactElem
 
   useEffect(() => {
     const tasks = take(waiting.filter(({ to }) => to === "task"));
-    if (tasks.length === 0) return;
-    for (const { text } of tasks) outbox.makeTask(taskOf(text));
+    if (tasks.length === 0) {
+      return;
+    }
+    for (const { text } of tasks) {
+      outbox.makeTask(taskOf(text));
+    }
     void done(tasks);
   }, [waiting, take, done, outbox]);
 
@@ -91,12 +97,18 @@ function PutInDay({ date, ...put }: PutProps & { date: string }): ReactElement |
   const [isUnreadable, setIsUnreadable] = useState(false);
   const mayOpen = noteId === null && (isReachable || isOffline);
   useEffect(() => {
-    if (!mayOpen) return;
+    if (!mayOpen) {
+      return;
+    }
     openDaily(date).then(setNoteId, (error: unknown) => console.error("빠른 캡처를 넣을 노트를 열지 못했습니다:", error));
   }, [mayOpen, openDaily, date]);
 
-  if (isUnreadable) return <Held count={put.captures.length} why="노트를 읽지 못해" until="앱을 다시 켜면 넣습니다." />;
-  if (noteId === null) return null;
+  if (isUnreadable) {
+    return <Held count={put.captures.length} why="노트를 읽지 못해" until="앱을 다시 켜면 넣습니다." />;
+  }
+  if (noteId === null) {
+    return null;
+  }
   return (
     <IfReadable onUnreadable={() => setIsUnreadable(true)}>
       <PutIn noteId={noteId} {...put} />
@@ -115,19 +127,27 @@ function PutIn({ noteId, captures, take, onPut }: PutProps & { noteId: Id<"notes
   const blocks = () => take(captures).flatMap(({ text }) => paragraphsOf(text));
 
   useEffect(() => {
-    if (!isOpen || !mayPut) return;
+    if (!(isOpen && mayPut)) {
+      return;
+    }
     return arriving.send({ noteId, blocks, onTaken: () => void onPut(captures) });
   });
   useLayoutEffect(() => {
     // An editor may have opened it since.
-    if (!mayPut || leftFiles.isAttended(noteId) || body.state !== "ready") return;
+    if (!mayPut || leftFiles.isAttended(noteId) || body.state !== "ready") {
+      return;
+    }
     const fresh = blocks();
-    if (fresh.length === 0) return;
+    if (fresh.length === 0) {
+      return;
+    }
     body.change((doc) => withAtEnd(doc, fresh));
     void onPut(captures);
   });
 
-  if (isOpen) return null;
+  if (isOpen) {
+    return null;
+  }
   if (body.state === "inTrash") {
     return (
       <Held count={captures.length} why="그날의 노트가 휴지통에 있어" until="노트를 복원하면 들어갑니다.">

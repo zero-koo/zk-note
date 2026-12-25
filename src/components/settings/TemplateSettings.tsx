@@ -1,13 +1,15 @@
 /** The way to the 템플릿 from 설정. */
-import type { ReactElement } from "react";
+
 import { Link } from "@tanstack/react-router";
-import { Icon } from "../layout/icons";
-import { FOCUS_RING } from "../layout/ui";
+import { type ReactElement, useId } from "react";
+import { Icon } from "../layout/icons.tsx";
+import { FOCUS_RING } from "../layout/ui.ts";
 
 export function TemplateSettings(): ReactElement {
+  const titleId = useId();
   return (
-    <section aria-labelledby="templates-title" className="mb-[48px]">
-      <h2 id="templates-title" className="text-[18px] font-semibold">
+    <section aria-labelledby={titleId} className="mb-[48px]">
+      <h2 id={titleId} className="text-[18px] font-semibold">
         노트 템플릿
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">빈 노트에 넣을 모양과, 새 데일리 노트가 시작할 모양을 만들어 둡니다.</p>

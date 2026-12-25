@@ -1,16 +1,17 @@
 /** Which 프로젝트 a 노트 is in, on the line under its title, and the list to choose another from (DESIGN.md 「에디터 본문」). */
-import { useRef, useState, type ReactElement } from "react";
+
 import { useNavigate } from "@tanstack/react-router";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { useOutboxLock } from "~/lib/connection";
-import { useDrafts } from "../drafts/DraftsProvider";
-import { Icon } from "../layout/icons";
-import { FOCUS_RING } from "../layout/ui";
-import { Command, CommandInput, CommandItem, CommandList } from "../ui/command";
-import { Popover, PopoverContent } from "../ui/popover";
-import { ProjectIcon, WholeName } from "./ProjectIcon";
-import { openProjects, ProjectOptions } from "./ProjectOptions";
-import { inProject } from "./use-project-of";
+import { type ReactElement, useRef, useState } from "react";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { useDrafts } from "../drafts/drafts-context.ts";
+import { Icon } from "../layout/icons.tsx";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { Command, CommandInput, CommandItem, CommandList } from "../ui/command.tsx";
+import { Popover, PopoverContent } from "../ui/popover.tsx";
+import { ProjectIcon, WholeName } from "./ProjectIcon.tsx";
+import { openProjects, ProjectOptions } from "./ProjectOptions.tsx";
+import { inProject } from "./use-project-of.ts";
 
 export function NoteProject({ note, projects }: { note: Doc<"notes">; projects: readonly Doc<"projects">[] }): ReactElement {
   const { outbox } = useDrafts();
@@ -47,7 +48,7 @@ export function NoteProject({ note, projects }: { note: Doc<"notes">; projects: 
       </button>
       <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <PopoverContent anchor={anchor} align="start" className="w-[300px] max-w-[calc(100vw-32px)]">
-          <Command label="프로젝트 고르기" shouldFilter={false} loop>
+          <Command label="프로젝트 고르기" shouldFilter={false} loop={true}>
             <CommandInput placeholder="프로젝트 찾기" value={query} onValueChange={setQuery} />
             <CommandList>
               <ProjectOptions projects={shown} chosen={current?._id} onChoose={choose} />

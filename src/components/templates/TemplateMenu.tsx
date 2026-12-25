@@ -1,23 +1,23 @@
 /** What can be done to a 템플릿, from its row in the list and from its page. */
-import { useState, type ReactElement } from "react";
-import { useEditLock } from "~/lib/connection";
-import { Icon } from "../layout/icons";
-import { BUTTON, DANGER_BUTTON } from "../layout/ui";
+import { type ReactElement, useState } from "react";
+import { useEditLock } from "~/lib/connection.tsx";
+import { Icon } from "../layout/icons.tsx";
+import { BUTTON, DANGER_BUTTON } from "../layout/ui.ts";
 import {
   AlertDialog,
   AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-} from "../ui/alert-dialog";
+} from "../ui/alert-dialog.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import { useTemplates, type Template } from "./use-templates";
+} from "../ui/dropdown-menu.tsx";
+import { type Template, useTemplates } from "./use-templates.ts";
 
 export function TemplateMenu({
   template,
@@ -60,13 +60,13 @@ export function TemplateMenu({
           <AlertDialogTitle>「{template.name}」 템플릿을 지울까요?</AlertDialogTitle>
           <AlertDialogDescription>
             되돌릴 수 없습니다. 이 템플릿으로 쓴 노트와 태스크는 그대로 남습니다.
-            {template.isForDaily && " 새 데일리 노트는 빈 노트로 시작합니다."}
+            {template.isForDaily ? " 새 데일리 노트는 빈 노트로 시작합니다." : null}
           </AlertDialogDescription>
-          {hasFailed && (
+          {hasFailed ? (
             <p role="alert" className="mt-[8px] text-[13px] text-danger">
               템플릿을 지우지 못했습니다. 다시 해 보세요.
             </p>
-          )}
+          ) : null}
           <div className="mt-[20px] flex justify-end gap-[8px]">
             <AlertDialogClose className={BUTTON}>취소</AlertDialogClose>
             <button

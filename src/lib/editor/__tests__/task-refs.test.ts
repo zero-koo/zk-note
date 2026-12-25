@@ -2,15 +2,16 @@
  * A 노트 stores its 태스크 checkboxes as references (ADR-0014), and a reader
  * without an editor — export — fills them in from the 태스크.
  */
-import { describe, it, expect } from "vitest";
+
 import type { Editor, JSONContent } from "@tiptap/core";
-import { bodyKey, noteExtensions } from "../extensions";
-import { toMarkdown } from "../markdown";
-import { detailCodec } from "../task-detail";
-import { fillTasks, withShownTasks, type TaskContent } from "../task-refs";
-import { docTaskIds, type DocNode } from "../../../../convex/noteDoc";
-import { openEditor } from "./editor";
-import { task, tasks } from "./html";
+import { describe, expect, it } from "vitest";
+import { type DocNode, docTaskIds } from "../../../../convex/noteDoc.ts";
+import { bodyKey, noteExtensions } from "../extensions.ts";
+import { toMarkdown } from "../markdown.ts";
+import { detailCodec } from "../task-detail.ts";
+import { fillTasks, type TaskContent, withShownTasks } from "../task-refs.ts";
+import { openEditor } from "./editor.ts";
+import { task, tasks } from "./html.ts";
 
 function open(content: string | JSONContent): Editor {
   return openEditor({ extensions: noteExtensions(), content });
@@ -37,7 +38,7 @@ describe("stored 노트", () => {
 
     expect(docTaskIds(doc)).toEqual(["a"]);
     const json = JSON.stringify(doc);
-    expect(json).not.toMatch(/장보기|우유와 빵|"checked":true/);
+    expect(json).not.toMatch(/장보기|우유와 빵|"checked":true/u);
     expect(json).toContain("아직 태스크가 아닌 줄");
     expect(markdownOf(doc)).toBe("- [ ] \n\n- [ ] 아직 태스크가 아닌 줄");
   });
@@ -45,7 +46,7 @@ describe("stored 노트", () => {
 
 describe("fillTasks", () => {
   it("shows a 태스크 renamed elsewhere in a 노트 that was never opened since", () => {
-    const note = stored("<h1>할 일</h1>" + tasks(task("장보기", { id: "a" })));
+    const note = stored(`<h1>할 일</h1>${tasks(task("장보기", { id: "a" }))}`);
     const renamed = new Map<string, TaskContent>([["a", { title: "장보기 목록", done: true }]]);
 
     expect(markdownOf(fillTasks(note, renamed))).toBe("# 할 일\n\n- [x] 장보기 목록");
@@ -56,12 +57,12 @@ describe("fillTasks", () => {
     const known = new Map<string, TaskContent>([
       [
         "p",
-        { title: "부모", done: false, detail: detailOf("<p>메모 <strong>굵게</strong></p>" + tasks(task("", { id: "c" }))) },
+        { title: "부모", done: false, detail: detailOf(`<p>메모 <strong>굵게</strong></p>${tasks(task("", { id: "c" }))}`) },
       ],
       ["c", { title: "자식", done: true }],
     ]);
 
-    expect(markdownOf(fillTasks(note, known))).toMatch(/^- \[ \] 부모\n\n\s+메모 \*\*굵게\*\*\n\n\s+- \[x\] 자식$/);
+    expect(markdownOf(fillTasks(note, known))).toMatch(/^- \[ \] 부모\n\n\s+메모 \*\*굵게\*\*\n\n\s+- \[x\] 자식$/u);
   });
 
   it("leaves a reference to a 태스크 it does not have as an empty checkbox", () => {
@@ -76,7 +77,7 @@ describe("fillTasks", () => {
       ["a", { title: "나", done: false, detail: detailOf(tasks(task("", { id: "a" }))) }],
     ]);
 
-    expect(markdownOf(fillTasks(note, known))).toMatch(/^- \[ \] 나\n\n\s+- \[ \]$/);
+    expect(markdownOf(fillTasks(note, known))).toMatch(/^- \[ \] 나\n\n\s+- \[ \]$/u);
   });
 });
 
@@ -127,11 +128,11 @@ describe("withShownTasks", () => {
       tr.setNodeMarkup(1, undefined, { ...tr.doc.nodeAt(1)!.attrs, filled: true });
       return true;
     });
-    const incoming = stored("<p>새 줄</p>" + tasks(task("", { id: "a" }), task("", { id: "b" })));
+    const incoming = stored(`<p>새 줄</p>${tasks(task("", { id: "a" }), task("", { id: "b" }))}`);
 
     const taken = withShownTasks(incoming, editor.getJSON() as DocNode);
 
-    expect(markdownOf(taken)).toMatch(/^새 줄\n\n- \[x\] 장보기\n\n\s+우유\n\n- \[ \]$/);
+    expect(markdownOf(taken)).toMatch(/^새 줄\n\n- \[x\] 장보기\n\n\s+우유\n\n- \[ \]$/u);
     expect(docTaskIds(taken)).toEqual(["a", "b"]);
   });
 });

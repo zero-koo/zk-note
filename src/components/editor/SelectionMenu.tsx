@@ -9,25 +9,25 @@
  * Alt+F10 moves into it, the arrows go along it, and Esc goes back.
  */
 
-import { useRef, useState, type KeyboardEvent, type ReactElement, type RefObject } from "react";
-import { flushSync } from "react-dom";
-import type { Editor } from "@tiptap/core";
 import { Toolbar } from "@base-ui/react/toolbar";
-import { PROJECT_COLORS, type ProjectColor } from "../../../convex/projectColors";
-import { linkAddress, setLink, setTone, toggleFormat, type Format, type Formats } from "~/lib/editor/format";
-import type { Tone } from "~/lib/editor/tones";
-import { lostOnReload } from "~/lib/reload";
-import { SHORTCUTS, shortcutLabel } from "~/lib/shortcuts";
-import { Icon, type IconName } from "../layout/icons";
-import { scrollerOf } from "../layout/scroller";
-import { FOCUS_RING } from "../layout/ui";
-import { useMediaQuery } from "../layout/use-media-query";
-import { COLOR_LABEL } from "../projects/ProjectIcon";
-import { Popover, PopoverContent } from "../ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { BlockButtons } from "./BlockBar";
-import { TouchBar } from "./TouchBar";
-import { usePicked } from "./use-picked";
+import type { Editor } from "@tiptap/core";
+import { type KeyboardEvent, type ReactElement, type RefObject, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { type Format, type Formats, linkAddress, setLink, setTone, toggleFormat } from "~/lib/editor/format.ts";
+import type { Tone } from "~/lib/editor/tones.ts";
+import { lostOnReload } from "~/lib/reload.ts";
+import { SHORTCUTS, shortcutLabel } from "~/lib/shortcuts.ts";
+import { PROJECT_COLORS, type ProjectColor } from "../../../convex/projectColors.ts";
+import { Icon, type IconName } from "../layout/icons.tsx";
+import { scrollerOf } from "../layout/scroller.ts";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { useMediaQuery } from "../layout/use-media-query.ts";
+import { COLOR_LABEL } from "../projects/ProjectIcon.tsx";
+import { Popover, PopoverContent } from "../ui/popover.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip.tsx";
+import { BlockButtons } from "./BlockBar.tsx";
+import { TouchBar } from "./TouchBar.tsx";
+import { usePicked } from "./use-picked.ts";
 
 const FORMATS: readonly { format: Format; icon: IconName }[] = [
   { format: "bold", icon: "bold" },
@@ -49,7 +49,9 @@ export function SelectionMenu({ editor }: { editor: Editor | null }): ReactEleme
   const menu = useRef<HTMLDivElement>(null);
   const picked = usePicked(editor, menu);
   const isTouch = useMediaQuery("(pointer: coarse)");
-  if (!editor || !picked) return null;
+  if (!(editor && picked)) {
+    return null;
+  }
   const buttons = <Buttons editor={editor} picked={picked} menu={menu} />;
   if (isTouch) {
     return (
@@ -62,7 +64,7 @@ export function SelectionMenu({ editor }: { editor: Editor | null }): ReactEleme
     );
   }
   return (
-    <Popover open>
+    <Popover open={true}>
       <PopoverContent
         anchor={{ getBoundingClientRect: () => pickedRect(editor), contextElement: editor.view.dom }}
         side="top"
@@ -94,21 +96,28 @@ function Buttons({
     const isByKey = menu.current?.contains(document.activeElement) === true;
     // Shown at once, so that the keyboard goes in before the next key is pressed.
     flushSync(() => toggle(tone));
-    if (isByKey) menu.current?.querySelector<HTMLElement>(`[data-swatches="${tone}"]:not([hidden]) button`)?.focus();
+    if (isByKey) {
+      menu.current?.querySelector<HTMLElement>(`[data-swatches="${tone}"]:not([hidden]) button`)?.focus();
+    }
   };
   const backToText = () => editor.view.focus();
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape") {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
-    if (panel === null) return backToText();
+    if (panel === null) {
+      return backToText();
+    }
     menu.current?.querySelector<HTMLElement>(`[data-panel="${panel}"]`)?.focus();
     setPanel(null);
   };
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: nothing to press itself; it hears what comes up from the toolbar's buttons and fields.
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: The same.
     <div
       ref={menu}
       // Before the tooltip of the button the keyboard is on, which would take the Esc for itself.
@@ -223,7 +232,7 @@ function MenuButton({
       </TooltipTrigger>
       <TooltipContent>
         {name}
-        {shortcut && <kbd className="ml-[8px] font-mono text-[11px] text-subtle">{shortcut}</kbd>}
+        {shortcut ? <kbd className="ml-[8px] font-mono text-[11px] text-subtle">{shortcut}</kbd> : null}
       </TooltipContent>
     </Tooltip>
   );
@@ -275,8 +284,11 @@ function LinkForm({ href, onDone }: { href: string | null; onDone: (href: string
       onSubmit={(event) => {
         event.preventDefault();
         const address = linkAddress(typed);
-        if (address === null) setIsWrong(true);
-        else onDone(address);
+        if (address === null) {
+          setIsWrong(true);
+        } else {
+          onDone(address);
+        }
       }}
     >
       <div className="flex items-center gap-[2px]">
@@ -288,7 +300,8 @@ function LinkForm({ href, onDone }: { href: string | null; onDone: (href: string
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          autoFocus
+          // biome-ignore lint/a11y/noAutofocus: the 사용자 has just opened the form to write in it.
+          autoFocus={true}
           {...lostOnReload(href ?? "")}
           onFocus={(event) => event.currentTarget.select()}
           value={typed}
@@ -307,11 +320,11 @@ function LinkForm({ href, onDone }: { href: string | null; onDone: (href: string
           </button>
         )}
       </div>
-      {isWrong && (
+      {isWrong ? (
         <p role="alert" className="px-[8px] pt-[2px] pb-[4px] text-[12px] text-danger">
           웹, 메일, 전화 주소만 넣을 수 있습니다.
         </p>
-      )}
+      ) : null}
     </form>
   );
 }

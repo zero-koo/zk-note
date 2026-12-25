@@ -1,19 +1,20 @@
-import type { ReactNode } from "react";
 import { createRootRoute, HeadContent, Outlet, Scripts, useLocation } from "@tanstack/react-router";
-import { APPLY_APPEARANCE } from "~/lib/appearance";
-import { ConvexClientProvider } from "~/lib/convex";
-import { CAPTURE_PATH, PlatformProvider, usePlatform } from "~/lib/platform";
-import { CANVAS, STARTUP_IMAGES } from "~/lib/startup-images";
-import { AuthGate } from "~/components/auth/AuthGate";
-import { ForgetGoogle } from "~/components/calendar/ForgetGoogle";
-import { AppShell } from "~/components/layout/AppShell";
-import { FollowNames } from "~/components/drafts/new-ids";
-import { BootLoading, LoadingStatus } from "~/components/layout/loading";
-import { DraftsProvider } from "~/components/drafts/DraftsProvider";
-import { ReloadGuard } from "~/components/drafts/ReloadGuard";
-import { KeepDueReminder } from "~/components/reminders/KeepDueReminder";
-import { UpdatePrompt } from "~/components/UpdatePrompt";
-import { UpdatesProvider } from "~/components/updates";
+import type { ReactNode } from "react";
+import { AuthGate } from "~/components/auth/AuthGate.tsx";
+import { ForgetGoogle } from "~/components/calendar/ForgetGoogle.tsx";
+import { DraftsProvider } from "~/components/drafts/DraftsProvider.tsx";
+import { FollowNames } from "~/components/drafts/new-ids.ts";
+import { ReloadGuard } from "~/components/drafts/ReloadGuard.tsx";
+import { AppShell } from "~/components/layout/AppShell.tsx";
+import { BootLoading, LoadingStatus } from "~/components/layout/loading.tsx";
+import { KeepDueReminder } from "~/components/reminders/KeepDueReminder.tsx";
+import { UpdatePrompt } from "~/components/UpdatePrompt.tsx";
+import { UpdatesProvider } from "~/components/updates.tsx";
+import { APPLY_APPEARANCE } from "~/lib/appearance.ts";
+import { ConvexClientProvider } from "~/lib/convex.tsx";
+import { PlatformProvider, usePlatform } from "~/lib/platform/index.tsx";
+import { CAPTURE_PATH } from "~/lib/platform/types.ts";
+import { CANVAS, STARTUP_IMAGES } from "~/lib/startup-images.ts";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
 import "../styles/fonts.css";
@@ -70,7 +71,9 @@ function Page() {
   const { capture } = usePlatform();
   const isCapture = useLocation({ select: ({ pathname }) => pathname === CAPTURE_PATH });
   // It must open at once, logged in or not, and reads nothing of the 사용자's.
-  if (capture && isCapture) return <Outlet />;
+  if (capture && isCapture) {
+    return <Outlet />;
+  }
   return (
     <UpdatesProvider>
       <ConvexClientProvider>
@@ -100,7 +103,7 @@ function Page() {
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   return (
     // The script in <head> has set its style by the time React sees it.
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning={true}>
       <head>
         <HeadContent />
         {/* Not in `head`, which keeps one meta of a name. A chosen theme puts its own before these (ADR-0037). */}
@@ -108,6 +111,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content={CANVAS.dark} />
       </head>
       <body>
+        {/* biome-ignore lint/correctness/useUniqueElementIds: There is one page, and globals.css finds it by this. */}
         <div id="app-root">{children}</div>
         <Scripts />
       </body>

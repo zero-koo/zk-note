@@ -3,12 +3,12 @@
  * 줄」). The shell gives the place and the 노트's editor fills it, since only
  * the editor knows whether it has a 노트 that takes edits.
  */
-import { createContext, useContext, type ReactElement, type ReactNode } from "react";
+import { createContext, type ReactElement, type ReactNode, useContext } from "react";
 import { createPortal } from "react-dom";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { useConnection } from "~/lib/connection";
-import type { SaveStatus } from "~/lib/drafts/outbox";
-import { useOutbox } from "../drafts/DraftsProvider";
+import { useConnection } from "~/lib/connection.tsx";
+import type { SaveStatus } from "~/lib/drafts/outbox.ts";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { useOutbox } from "../drafts/drafts-context.ts";
 
 export const SaveStateSlotContext = createContext<HTMLElement | null>(null);
 
@@ -35,12 +35,12 @@ export function SaveState({ noteId, taskIds, isTaskTextWaiting }: SaveStateProps
   const status = useOutbox((outbox) => outbox.status(noteId, taskIds));
   const isKept = useOutbox((outbox) => !outbox.hasFailedToKeep());
   const isKeptHere = isOffline && isKept && status !== "saved" && status !== "tooLarge";
-  const label =
-    isTaskTextWaiting && (isKeptHere || status === "saved")
-      ? STATUS_LABEL.pending
-      : isKeptHere
-        ? OFFLINE_LABEL
-        : STATUS_LABEL[status];
+  let label = STATUS_LABEL[status];
+  if (isTaskTextWaiting && (isKeptHere || status === "saved")) {
+    label = STATUS_LABEL.pending;
+  } else if (isKeptHere) {
+    label = OFFLINE_LABEL;
+  }
   return <SaveStateText>{label}</SaveStateText>;
 }
 

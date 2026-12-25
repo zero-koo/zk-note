@@ -1,7 +1,7 @@
 /** A push message is read by the browser it is for, and says nothing to the service that carries it (ADR-0048). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { browser, browserWith, newVapidKey, type Browser } from "./push.fixtures.test";
-import { checkTarget, encrypt, fromBase64Url, push, vapidKey } from "./webPush";
+import { type Browser, browser, browserWith, newVapidKey } from "./push.fixtures.test.ts";
+import { checkTarget, encrypt, fromBase64Url, push, vapidKey } from "./webPush.ts";
 
 const TEXT = JSON.stringify({ title: "오늘 마감 1개", body: "여권 갱신" });
 let phone: Browser;
@@ -77,7 +77,7 @@ describe("push", () => {
     expect(headers).toMatchObject({ "Content-Encoding": "aes128gcm", Topic: "due" });
     expect(Number(headers.TTL)).toBeGreaterThan(3590);
 
-    const [, token, publicKey] = /^vapid t=(.+), k=(.+)$/.exec(headers.Authorization)!;
+    const [, token, publicKey] = /^vapid t=(?<token>.+), k=(?<publicKey>.+)$/u.exec(headers.Authorization)!;
     expect(publicKey).toBe(vapidKey()!.publicKey);
     const [head, claims, signature] = token.split(".");
     const bytes = (text: string) => Uint8Array.from(Buffer.from(text, "base64url"));
@@ -118,8 +118,8 @@ describe("push", () => {
         return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
       });
     });
-    const phone = await browser("https://push.example/phone");
-    const result = push(vapidKey()!, phone.target, TEXT, until());
+    const silent = await browser("https://push.example/phone");
+    const result = push(vapidKey()!, silent.target, TEXT, until());
     await asked;
     await vi.runAllTimersAsync();
     expect(await result).toBe("refused");
@@ -130,7 +130,7 @@ describe("push", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("fetch", async (url: string) => Promise.reject(new Error(`no route to ${url}`)));
     expect(await push(vapidKey()!, phone.target, TEXT, until())).toBe("later");
-    expect(JSON.stringify(logged.mock.calls)).not.toMatch(/push\.example|여권/);
+    expect(JSON.stringify(logged.mock.calls)).not.toMatch(/push\.example|여권/u);
   });
 });
 

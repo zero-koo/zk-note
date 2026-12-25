@@ -5,29 +5,29 @@
 // (ADR-0014), which is why 태스크 have their own search index.
 
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import { ownerQuery, type OwnerQueryCtx } from "./owner";
-import { PALETTE_LIMIT } from "./limits";
-import { findLiveNote } from "./notes";
-import { excerpt, searchTerms } from "./searchTerms";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { PALETTE_LIMIT } from "./limits.ts";
+import { findLiveNote } from "./notes.ts";
+import { type OwnerQueryCtx, ownerQuery } from "./owner.ts";
+import { excerpt, searchTerms } from "./searchTerms.ts";
 
-export type PaletteNote = {
+export interface PaletteNote {
   _id: Id<"notes">;
   title: string;
   /** The 폴더 it is in, or a 데일리 노트's date. */
   place: string | null;
   /** Set when the body matched and the title did not. */
   excerpt: string | null;
-};
+}
 
-export type PaletteTask = {
+export interface PaletteTask {
   _id: Id<"tasks">;
   title: string;
   status: Doc<"tasks">["status"];
   /** The 노트 its checkbox is in, if any outside the 휴지통. */
   noteId: Id<"notes"> | null;
   dueDate: string | null;
-};
+}
 
 /**
  * Empty query: the most recently edited 노트. Otherwise title matches come

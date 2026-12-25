@@ -4,23 +4,23 @@
  * POST /mcp with an API 토큰. What an agent does must show in the app the
  * same way, under the token's name, and never reach another 소유자's data.
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedAttachment, seedNote, seedTask, twoOwners } from "./fixtures.test";
-import { hashToken, newToken } from "./tokenHash";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedAttachment, seedNote, seedTask, twoOwners } from "./fixtures.test.ts";
+import type { DocNode } from "./noteDoc.ts";
+import { hashToken, newToken } from "./tokenHash.ts";
 
 const BOT = "오르카 봇";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
-type ToolResult = { content: { type: string; text: string }[]; structuredContent?: any; isError?: boolean };
 
 /** Two 소유자, the caller holding a token named `BOT`, and an agent's view of the route. */
 async function agent() {
   const setup = await twoOwners();
   const token = newToken();
   const tokenId = await setup.asMe.mutation(api.apiTokens.create, { name: BOT, hash: await hashToken(token) });
-  let nextId = 1;
+  let lastId = 0;
 
   const post = (body: unknown, auth: string | null = token) =>
     setup.t.fetch("/mcp", {
@@ -32,14 +32,18 @@ async function agent() {
       },
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
-  const rpc = async (method: string, params?: unknown) =>
-    await (await post({ jsonrpc: "2.0", id: nextId++, method, params })).json();
-  const call = async (name: string, args: Record<string, unknown> = {}): Promise<ToolResult> =>
+  const rpc = async (method: string, params?: unknown) => {
+    lastId += 1;
+    return await (await post({ jsonrpc: "2.0", id: lastId, method, params })).json();
+  };
+  const call = async (name: string, args: Record<string, unknown> = {}) =>
     (await rpc("tools/call", { name, arguments: args })).result;
   /** A tool's result, or a throw carrying the error an agent would read. */
   const tool = async (name: string, args: Record<string, unknown> = {}) => {
     const result = await call(name, args);
-    if (result.isError) throw new Error(result.content[0].text);
+    if (result.isError) {
+      throw new Error(result.content[0].text);
+    }
     return result.structuredContent;
   };
 
@@ -132,7 +136,7 @@ describe("MCP protocol", () => {
         links: { type: "array", items: { type: "object", required: ["url"] } },
       },
     });
-    expect(create.inputSchema.properties.parent.description).toMatch(/project#number/);
+    expect(create.inputSchema.properties.parent.description).toMatch(/project#number/u);
     const update = tools.find((t: { name: string }) => t.name === "update_task");
     expect(update.inputSchema.properties.dueDate).toMatchObject({ anyOf: [{ type: "string" }, { type: "null" }] });
   });
@@ -149,15 +153,15 @@ describe("MCP protocol", () => {
   it("answers JSON-RPC errors for an unknown method, bad JSON and a batch", async () => {
     const { rpc, post } = await agent();
 
-    expect((await rpc("resources/list")).error.code).toBe(-32601);
+    expect((await rpc("resources/list")).error.code).toBe(-32_601);
 
     const garbled = await post("{not json");
     expect(garbled.status).toBe(400);
-    expect((await garbled.json()).error.code).toBe(-32700);
+    expect((await garbled.json()).error.code).toBe(-32_700);
 
     const batch = await post([{ jsonrpc: "2.0", id: 1, method: "ping" }]);
     expect(batch.status).toBe(400);
-    expect((await batch.json()).error.code).toBe(-32600);
+    expect((await batch.json()).error.code).toBe(-32_600);
   });
 
   it("takes POST only", async () => {
@@ -252,7 +256,7 @@ describe("MCP tools", () => {
     const { tool } = await agent();
     const { id } = await tool("create_task", { title: "그대로" });
 
-    await expect(tool("update_task", { task: id, title: "바뀜", addBlockers: [id] })).rejects.toThrow(/block itself/);
+    await expect(tool("update_task", { task: id, title: "바뀜", addBlockers: [id] })).rejects.toThrow(/block itself/u);
 
     expect((await tool("get_task", { task: id })).title).toBe("그대로");
   });
@@ -348,7 +352,7 @@ describe("MCP tools", () => {
     expect(await tool("list_projects")).toEqual({ projects: [{ name: "zk-note", nextNumber: 1, color: null }] });
     const refused = await call("create_task", { title: "x", project: "old" });
     expect(refused.isError).toBe(true);
-    expect(refused.content[0].text).toMatch(/old is archived/);
+    expect(refused.content[0].text).toMatch(/old is archived/u);
 
     expect(await tool("get_task", { task: "old#1" })).toMatchObject({ title: "남은 일" });
     expect(await tool("update_task", { task: "old#1", status: "done" })).toMatchObject({ status: "done" });
@@ -377,9 +381,9 @@ describe("MCP tools", () => {
     await tool("create_project", { name: "other" });
 
     for (const [name, reason] of [
-      ["old", /already exists/],
-      [" zk-note ", /already exists/],
-      [" ", /empty/],
+      ["old", /already exists/u],
+      [" zk-note ", /already exists/u],
+      [" ", /empty/u],
     ] as const) {
       await expect(tool("create_project", { name })).rejects.toThrow(reason);
       await expect(tool("update_project", { project: "other", name, archived: true })).rejects.toThrow(reason);
@@ -406,7 +410,7 @@ describe("MCP tools", () => {
     });
 
     expect(await tool("get_task", { task: "새 이름#1" })).toMatchObject({ title: "일" });
-    await expect(tool("get_task", { task: "옛 이름#1" })).rejects.toThrow(/Task not found/);
+    await expect(tool("get_task", { task: "옛 이름#1" })).rejects.toThrow(/Task not found/u);
   });
 
   it("takes a 프로젝트 name with slashes everywhere it takes a name", async () => {
@@ -436,7 +440,7 @@ describe("MCP tools", () => {
     expect(await tool("update_project", { project: "zk-note", archived: true })).toMatchObject({ archived: true });
     expect((await asMe.query(api.projects.overview, {}))[0].archived).toBe(true);
     expect(await tool("list_projects")).toEqual({ projects: [] });
-    await expect(tool("create_task", { title: "x", project: "zk-note" })).rejects.toThrow(/is archived.*Unarchive it first/);
+    await expect(tool("create_task", { title: "x", project: "zk-note" })).rejects.toThrow(/is archived.*Unarchive it first/u);
     await expect(tool("update_project", { project: "zk", archived: false })).rejects.toThrow("Projects: zk-note (archived)");
 
     const { projects } = await tool("list_projects", { includeArchived: true });
@@ -456,7 +460,7 @@ describe("MCP tools", () => {
     expect(await tool("update_project", { project: "zk-note", archived: false })).toMatchObject({ color: "pink" });
     expect(await tool("list_projects")).toMatchObject({ projects: [{ color: "pink" }] });
 
-    await expect(tool("update_project", { project: "zk-note", color: "blue" })).rejects.toThrow(/color/);
+    await expect(tool("update_project", { project: "zk-note", color: "blue" })).rejects.toThrow(/color/u);
     expect(await tool("update_project", { project: "zk-note", color: null })).toMatchObject({ color: null });
     expect(await inApp()).toBeUndefined();
   });
@@ -467,17 +471,17 @@ describe("MCP tools", () => {
 
     const unknownProject = await call("create_task", { title: "x", project: "없음" });
     expect(unknownProject.isError).toBe(true);
-    expect(unknownProject.content[0].text).toMatch(/Unknown project: 없음.*zk-note/);
+    expect(unknownProject.content[0].text).toMatch(/Unknown project: 없음.*zk-note/u);
 
     const badArgument = await call("create_task", { title: "x", status: "finished" });
     expect(badArgument.isError).toBe(true);
-    expect(badArgument.content[0].text).toMatch(/status/);
+    expect(badArgument.content[0].text).toMatch(/status/u);
 
     const strayArgument = await call("create_task", { title: "x", tokenHash: "0".repeat(64) });
     expect(strayArgument.isError).toBe(true);
 
     const badDate = await call("create_task", { title: "x", dueDate: "다음 주" });
-    expect(badDate.content[0].text).toMatch(/YYYY-MM-DD/);
+    expect(badDate.content[0].text).toMatch(/YYYY-MM-DD/u);
   });
 });
 
@@ -509,7 +513,7 @@ describe("a detail holding what Markdown cannot", () => {
     const result = await call("update_task", { task: taskId, title: "바뀐 제목", detail: "새 상세" });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toMatch(/attachments.*appendDetail/);
+    expect(result.content[0].text).toMatch(/attachments.*appendDetail/u);
     expect(await stored()).toEqual(blocks);
     expect(await orphanedAt()).toBeUndefined();
     expect((await call("get_task", { task: taskId })).structuredContent.title).toBe("화면 버그");
@@ -619,7 +623,7 @@ describe("a detail in Markdown", () => {
     expect(kinds(blocks)).toEqual([
       ...["heading", "paragraph", "bulletList", "codeBlock", "table", "blockquote", "horizontalRule", "paragraph"],
     ]);
-    expect(blocks[2].content.map((item: any) => item.attrs.checked)).toEqual([false, true]);
+    expect(blocks[2].content.map((item: DocNode) => item.attrs?.checked)).toEqual([false, true]);
     expect(await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).length)).toBe(1);
     expect(await tool("get_task", { task: id })).toMatchObject({ detail: MARKDOWN, notInDetail: [] });
 
@@ -633,8 +637,8 @@ describe("a detail in Markdown", () => {
     const before = await stored(id);
     const table = "| 명령 | 뜻 |\n| --- | --- |\n| `a|b` | 잇기 |";
 
-    await expect(tool("update_task", { task: id, detail: table })).rejects.toThrow(/more cells than its header/);
-    await expect(tool("update_task", { task: id, appendDetail: table })).rejects.toThrow(/more cells than its header/);
+    await expect(tool("update_task", { task: id, detail: table })).rejects.toThrow(/more cells than its header/u);
+    await expect(tool("update_task", { task: id, appendDetail: table })).rejects.toThrow(/more cells than its header/u);
     expect(await stored(id)).toEqual(before);
   });
 
@@ -751,7 +755,7 @@ describe("appendDetail", () => {
     const result = await call("update_task", { task: id, detail: "a", appendDetail: "b" });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toMatch(/detail or appendDetail/);
+    expect(result.content[0].text).toMatch(/detail or appendDetail/u);
     expect((await tool("get_task", { task: id })).detail).toBe("그대로");
   });
 });

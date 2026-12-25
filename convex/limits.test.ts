@@ -3,10 +3,10 @@
  * List queries stay bounded (Convex guidelines: never return an unbounded
  * collection). Each case seeds past the cap and asserts the query stops there.
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import { twoOwners } from "./fixtures.test";
-import { LIST_LIMIT, SEARCH_LIMIT } from "./limits";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import { twoOwners } from "./fixtures.test.ts";
+import { LIST_LIMIT, SEARCH_LIMIT } from "./limits.ts";
 
 describe("list caps", () => {
   it("노트 목록은 LIST_LIMIT 에서 멈춘다", async () => {

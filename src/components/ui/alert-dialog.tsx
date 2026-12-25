@@ -1,7 +1,7 @@
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { cn } from "cn";
-import { FIRST_CONTROL, useFocusOnOpen } from "./focus-on-open";
-import { useBackCloses } from "./use-back-closes";
+import { FIRST_CONTROL, useFocusOnOpen } from "./focus-on-open.ts";
+import { useBackCloses } from "./use-back-closes.ts";
 
 function AlertDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; children: React.ReactNode }) {
   useBackCloses(props.open, () => props.onOpenChange(false));

@@ -1,9 +1,9 @@
 /** What this device has of an edit when the page closes is what the server was sent, and all that was typed. */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { openOutbox, SEND_DELAY_MS, type Outbox } from "../outbox";
-import { memoryDraftStorage } from "../storage";
-import { UNANSWERING } from "./unanswering";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { type Outbox, openOutbox, SEND_DELAY_MS } from "../outbox.ts";
+import { memoryDraftStorage } from "../storage.ts";
+import { UNANSWERING } from "./unanswering.ts";
 
 const NOTE = "n1" as Id<"notes">;
 const base = { version: 3, saveKey: "k1" };
@@ -24,7 +24,9 @@ function slowStorage() {
       while (writing.length > 0) {
         const now = writing;
         writing = [];
-        for (const resolve of now) resolve();
+        for (const resolve of now) {
+          resolve();
+        }
         await vi.advanceTimersByTimeAsync(0);
       }
     },
@@ -142,11 +144,11 @@ it("is safe once this device has room for it again", async () => {
 
   write(outbox, "우유");
   void outbox.untilSafe().then(safe);
-  await vi.advanceTimersByTimeAsync(1_000);
+  await vi.advanceTimersByTimeAsync(1000);
   expect(safe).not.toHaveBeenCalled();
   storage.put = put;
   write(outbox, "우유와 빵");
-  await vi.advanceTimersByTimeAsync(1_000);
+  await vi.advanceTimersByTimeAsync(1000);
   expect(safe).toHaveBeenCalledOnce();
   outbox.close();
 });

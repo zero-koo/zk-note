@@ -5,11 +5,12 @@
  */
 
 import type { Page } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import type { Network } from "./network";
-import { ask, body, makeNote, noteId, onAnotherDevice, saveElsewhere, untilWritable, write } from "./notes";
-import { chooseLogout, signIn, unsentDialog } from "./sign-in";
+import { expect } from "@playwright/test";
+import { drafts, untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { Network } from "./network.ts";
+import { ask, body, makeNote, noteId, onAnotherDevice, saveElsewhere, untilWritable, write } from "./notes.ts";
+import { chooseLogout, signIn, unsentDialog } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const tree = (page: Page) => page.getByRole("list", { name: "노트 목록" });
@@ -21,9 +22,9 @@ const cut = async (page: Page, network: Network) => {
   await expect(page.getByText("서버와 연결이 끊겼습니다.")).toBeVisible();
 };
 /** After a long cut the app's next try to connect can be 16 seconds away or more. The browser hearing it is online brings it at once. */
-const tryNow = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("online")));
-const LOCAL_URL = /\/(notes|tasks)\/local-/;
-const REAL_URL = /\/(notes|tasks)\/(?!local-|trash)./;
+const tryNow = (page: Page) => page.evaluate(() => globalThis.dispatchEvent(new Event("online")));
+const LOCAL_URL = /\/(?:notes|tasks)\/local-/u;
+const REAL_URL = /\/(?:notes|tasks)\/(?!local-|trash)./u;
 
 interface Tree {
   notes: { _id: string; title: string }[];
@@ -75,13 +76,15 @@ async function watchFrames(page: Page): Promise<() => Promise<string[]>> {
         scroller,
         waits: document.querySelector("[data-loading]") !== null,
       });
-      if (seen.at(-1) !== now) seen.push(now);
+      if (seen.at(-1) !== now) {
+        seen.push(now);
+      }
       requestAnimationFrame(look);
     };
     look();
-    Object.assign(window, { seenFrames: seen });
+    Object.assign(globalThis.window, { seenFrames: seen });
   });
-  return () => page.evaluate(() => (window as unknown as { seenFrames: string[] }).seenFrames);
+  return () => page.evaluate(() => (globalThis.window as unknown as { seenFrames: string[] }).seenFrames);
 }
 
 // `network` first: it must be there before the browser opens the app.
@@ -113,7 +116,7 @@ test("새 노트와 체크박스가 껐다 켜도 남고, 연결되면 서로 �
   await network.restoreBackend();
   await expect(page).toHaveURL(REAL_URL);
   await expect.poll(() => drafts(page)).toEqual([]);
-  const [note, ...others] = (await servedNotes(page)).filter((note) => note.title === "출장 준비");
+  const [note, ...others] = (await servedNotes(page)).filter((each) => each.title === "출장 준비");
   expect(others).toEqual([]);
   expect(note._id).toBe(noteId(page));
   const tasks = await servedTasks(page);
@@ -134,7 +137,9 @@ test("진짜 id 를 받을 때 화면이 깜박이지 않고 커서와 스크롤
   await cut(page, network);
   await makeNote(page);
   await write(page, "긴 글");
-  for (let line = 0; line < 30; line++) await page.keyboard.press("Enter");
+  for (let line = 0; line < 30; line++) {
+    await page.keyboard.press("Enter");
+  }
   await page.keyboard.type("[ ] 마지막 줄의 태스크");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
@@ -147,7 +152,7 @@ test("진짜 id 를 받을 때 화면이 깜박이지 않고 커서와 스크롤
   await network.restoreBackend();
   await expect(page).toHaveURL(REAL_URL);
   await expect.poll(() => drafts(page)).toEqual([]);
-  await expect(checkboxes(page)).not.toHaveAttribute("data-task-id", /^local-/);
+  await expect(checkboxes(page)).not.toHaveAttribute("data-task-id", /^local-/u);
   expect(await seen()).toHaveLength(1);
 
   await page.keyboard.type("진짜 ");
@@ -182,15 +187,14 @@ test("만들기의 답을 받기 전에 꺼져도 두 번 만들지 않는다", 
   await network.restoreBackend();
   await expect(page).toHaveURL(REAL_URL);
   await expect.poll(() => drafts(page)).toEqual([]);
-  expect((await servedNotes(page)).map(({ title }) => title)).toEqual(["한 번만"]);
+  expect((await servedNotes(page)).map((note) => note.title)).toEqual(["한 번만"]);
   expect(count(network, "notes:applyCreate")).toBe(2);
-  expect((await servedTasks(page)).filter(({ title }) => title === "하나뿐인 일")).toHaveLength(1);
+  expect((await servedTasks(page)).filter((task) => task.title === "하나뿐인 일")).toHaveLength(1);
 });
 
 test("두 기기가 각각 만든 오늘의 데일리 노트는 하나가 되고 글은 모두 남는다", async ({ browser, page, user, network }) => {
   // Neither has seen a 데일리 노트 of today: the one signing in opened is gone for good.
   const context = await browser.newContext();
-  const { Network } = await import("./network");
   const otherNetwork = await Network.of(context);
   const other = await context.newPage();
   await signIn(other, user);
@@ -207,7 +211,7 @@ test("두 기기가 각각 만든 오늘의 데일리 노트는 하나가 되고
     [other, "밖에서 쓴 글"],
   ] as const) {
     await device.getByRole("link", { name: "오늘의 데일리 노트 열기" }).click();
-    await expect(device).toHaveURL(/\/notes\/local-/);
+    await expect(device).toHaveURL(/\/notes\/local-/u);
     await write(device, text);
   }
 
@@ -220,7 +224,7 @@ test("두 기기가 각각 만든 오늘의 데일리 노트는 하나가 되고
   await expect(other).toHaveURL(page.url());
   await expect(body(other)).toHaveText("집에서 쓴 글");
   await other
-    .getByRole("link", { name: /충돌 사본/ })
+    .getByRole("link", { name: /충돌 사본/u })
     .first()
     .click();
   await expect(body(other)).toHaveText("밖에서 쓴 글");
@@ -246,7 +250,7 @@ test("다른 기기가 먼저 만든 데일리 노트는 서버의 답이 올 �
   await expect(body(page)).toHaveText("다른 기기의 글");
   await write(page, "이어서 ");
   await expect.poll(() => drafts(page)).toEqual([]);
-  expect((await servedNotes(page)).filter(({ title }) => title.includes("충돌 사본"))).toEqual([]);
+  expect((await servedNotes(page)).filter((note) => note.title.includes("충돌 사본"))).toEqual([]);
 });
 
 test("켜자마자 서버의 답이 끊겨 쓴 데일리 노트의 글은 다른 기기의 글이 있어도 충돌 사본에 남는다", async ({
@@ -269,7 +273,7 @@ test("켜자마자 서버의 답이 끊겨 쓴 데일리 노트의 글은 다른
   network.releaseAnswers();
   await expect(body(page)).toHaveText("다른 기기의 글");
   await page
-    .getByRole("link", { name: /충돌 사본/ })
+    .getByRole("link", { name: /충돌 사본/u })
     .first()
     .click();
   await expect(body(page)).toHaveText("여기서 쓴 글");
@@ -288,7 +292,7 @@ test("휴지통에 넣고 복원하는 것이 껐다 켜도 남고 연결되면 
   await cut(page, network);
 
   await choose(page, "버릴 것", "휴지통으로 옮기기");
-  await page.getByRole("link", { name: /^휴지통/ }).click();
+  await page.getByRole("link", { name: /^휴지통/u }).click();
   await page.getByRole("button", { name: "되살릴 것 복원" }).click();
 
   const check = async () => {
@@ -319,13 +323,13 @@ test("만든 것을 올리기 전에 버릴 수 있다", async ({ page, network 
   await title(page).fill("바로 버린 것");
   await page.getByRole("button", { name: "노트 메뉴" }).click();
   await page.getByRole("menuitem", { name: "휴지통으로 옮기기" }).click();
-  await expect(page.getByText(/휴지통에 있는 노트입니다/)).toBeVisible();
+  await expect(page.getByText(/휴지통에 있는 노트입니다/u)).toBeVisible();
 
   await network.restoreBackend();
   await expect(page).toHaveURL(REAL_URL);
-  await expect.poll(async () => (await servedNotes(page)).map(({ title }) => title)).toEqual(["남길 것"]);
+  await expect.poll(async () => (await servedNotes(page)).map((note) => note.title)).toEqual(["남길 것"]);
   await expect
-    .poll(async () => ((await ask(page, "query", "notes:trashed", {})) as Tree["notes"]).map(({ title }) => title))
+    .poll(async () => ((await ask(page, "query", "notes:trashed", {})) as Tree["notes"]).map((note) => note.title))
     .toEqual(["바로 버린 것"]);
 });
 
@@ -358,6 +362,6 @@ test("태스크를 만들고 상세를 쓰면 그 주소로 다시 열리고, �
   await expect(page).toHaveURL(REAL_URL);
   await expect(detail).toHaveText("창가 자리");
   await expect.poll(() => drafts(page)).toEqual([]);
-  const made = (await servedTasks(page)).filter(({ title }) => title === "표 예매");
+  const made = (await servedTasks(page)).filter((task) => task.title === "표 예매");
   expect(made).toMatchObject([{ status: "in_progress", detail: expect.stringContaining("창가 자리") }]);
 });

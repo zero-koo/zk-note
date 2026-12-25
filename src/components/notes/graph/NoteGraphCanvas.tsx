@@ -5,20 +5,21 @@
  * 노트 nearest to it, as from afar one is smaller than a finger. It is an image
  * to a screen reader: the list beside it says the same.
  */
-import { memo, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactElement } from "react";
+
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { useNewIds } from "../../drafts/new-ids";
-import { Icon } from "../../layout/icons";
-import { Spinner } from "../../layout/loading";
-import { BUTTON, ICON_BUTTON } from "../../layout/ui";
-import { COLOR_CLASS, ProjectIcon, ProjectName } from "../../projects/ProjectIcon";
-import { useProjectOf } from "../../projects/use-project-of";
-import { useViewport } from "../../projects/graph/use-viewport";
-import { noteName } from "../note-name";
-import { layoutNotes, type NoteLayout } from "./layout";
-import { growthAt, LABEL_GAP, LABEL_SIZE, labelsAt, radiusOf, type Dot, type Label } from "./looks";
-import { neighborsOf, type GraphNode, type NoteGraph } from "./note-graph";
+import { type MouseEvent, memo, type PointerEvent, type ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { useNewIds } from "../../drafts/new-ids.ts";
+import { Icon } from "../../layout/icons.tsx";
+import { Spinner } from "../../layout/loading.tsx";
+import { BUTTON, ICON_BUTTON } from "../../layout/ui.ts";
+import { useViewport } from "../../projects/graph/use-viewport.ts";
+import { COLOR_CLASS, ProjectIcon, ProjectName } from "../../projects/ProjectIcon.tsx";
+import { useProjectOf } from "../../projects/use-project-of.ts";
+import { noteName } from "../note-name.ts";
+import { layoutNotes, type NoteLayout } from "./layout.ts";
+import { type Dot, growthAt, LABEL_GAP, LABEL_SIZE, type Label, labelsAt, radiusOf } from "./looks.ts";
+import { type GraphNode, type NoteGraph, neighborsOf } from "./note-graph.ts";
 
 type NoteId = Id<"notes">;
 
@@ -56,10 +57,15 @@ function useNoteLayout(place: string, graph: NoteGraph): NoteLayout | undefined 
   // biome-ignore lint/correctness/useExhaustiveDependencies(pairs): The same.
   useEffect(() => {
     const before = last?.place === place ? last : undefined;
-    if (before?.ties === ties) return setShown(before);
+    if (before?.ties === ties) {
+      return setShown(before);
+    }
     const gone = new AbortController();
     void layoutNotes(ids, pairs, { before: before?.layout, signal: gone.signal }).then((layout) => {
-      if (layout !== null) setShown((last = { place, ties, layout }));
+      if (layout !== null) {
+        last = { place, ties, layout };
+        setShown(last);
+      }
     });
     return () => gone.abort();
   }, [place, ties]);
@@ -95,7 +101,7 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
   const lines = useMemo(() => linesOf(graph.ties, layout), [graph, layout]);
 
   const middle = { x: layout.width / 2, y: layout.height / 2 };
-  const view = useViewport(place, frame, layer, layout, {
+  const view = useViewport(place, { frame, layer }, layout, {
     first: (center && layout.places.get(center)) ?? middle,
     node: POINT,
     onRest: setScale,
@@ -110,31 +116,41 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
 
   const pointer = useRef("mouse");
   const nearest = (event: MouseEvent, reach: number): DrawnNote | undefined => {
-    const { x, y, scale } = view.at(event.clientX, event.clientY);
+    const at = view.at(event.clientX, event.clientY);
     let found: DrawnNote | undefined;
-    let least = Infinity;
+    let least = Number.POSITIVE_INFINITY;
     for (const dot of dots) {
-      const away = Math.hypot(dot.x - x, dot.y - y);
-      if (away < least && away <= Math.max(dot.radius, reach / scale)) [found, least] = [dot, away];
+      const away = Math.hypot(dot.x - at.x, dot.y - at.y);
+      if (away < least && away <= Math.max(dot.radius, reach / at.scale)) {
+        [found, least] = [dot, away];
+      }
     }
     return found;
   };
   const onPointerMove = (event: PointerEvent) => {
-    if (event.pointerType === "mouse" && event.buttons === 0) setHovered(nearest(event, REACH.mouse)?.id ?? null);
+    if (event.pointerType === "mouse" && event.buttons === 0) {
+      setHovered(nearest(event, REACH.mouse)?.id ?? null);
+    }
   };
   const onClick = (event: MouseEvent) => {
     // A new tab is the browser's to open, from the link of the 노트.
-    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey) {
+      return;
+    }
     event.preventDefault();
     const isFinger = pointer.current !== "mouse";
     const id = nearest(event, isFinger ? REACH.finger : REACH.mouse)?.id ?? null;
     // A finger cannot point without pressing: the first press says which it is, and the next opens it.
-    if (id === null || (isFinger && byFinger?.note._id !== id)) setPicked(id);
-    else void navigate({ to: "/notes/$noteId", params: { noteId: id } });
+    if (id === null || (isFinger && byFinger?.note._id !== id)) {
+      setPicked(id);
+    } else {
+      void navigate({ to: "/notes/$noteId", params: { noteId: id } });
+    }
   };
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: To who cannot point at it, it is an image, and the list does what it does. */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: The keyboard opens a 노트 from the list, which has every one of them. */}
       <div
         ref={frame}
@@ -155,6 +171,7 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
           className="absolute top-0 left-0 origin-top-left"
           style={{ width: layout.width, height: layout.height }}
         >
+          {/* biome-ignore lint/a11y/noSvgWithoutTitle: The `role="img"` around it says what it is. */}
           <svg width={layout.width} height={layout.height} className="absolute overflow-visible">
             <Everything
               dots={dots}
@@ -199,7 +216,7 @@ const linesOf = (ties: readonly (readonly [string, string])[], { places }: NoteL
     })
     .join("");
 
-const Everything = memo(function Everything({
+const Everything = memo(function WholeGraph({
   dots,
   lines,
   labels,
@@ -245,9 +262,9 @@ function Pointed({
   const { _id: id } = node.note;
   const near = neighborsOf(node);
   const shown = dots
-    .filter((dot) => dot.id === id || near.has(dot.id))
+    .filter((each) => each.id === id || near.has(each.id))
     .sort((a, b) => Number(b.id === id) - Number(a.id === id));
-  const dot = shown.find((dot) => dot.id === id);
+  const dot = shown.find((each) => each.id === id);
   return (
     <g data-pointed={id} className="pointer-events-none">
       <path
@@ -260,7 +277,7 @@ function Pointed({
         className="stroke-accent"
       />
       <Dots dots={shown} scale={scale} ring={id} />
-      <Names labels={labelsAt(shown, scale)} scale={scale} isStrong />
+      <Names labels={labelsAt(shown, scale)} scale={scale} isStrong={true} />
       {dot && (
         // As far as a press means this one, so that the browser's own ways with a link reach as far.
         <a href={`/notes/${id}`} tabIndex={-1} draggable={false}>
@@ -276,7 +293,7 @@ function Pointed({
   );
 }
 
-const Dots = memo(function Dots({
+const Dots = memo(function EveryDot({
   dots,
   scale,
   ring,
@@ -338,7 +355,11 @@ function Names({
 function Legend({ nodes, active }: { nodes: readonly GraphNode[]; active: Id<"projects"> | undefined }): ReactElement {
   const projectOf = useProjectOf();
   const counts = new Map<Id<"projects">, number>();
-  for (const { note } of nodes) if (note.projectId) counts.set(note.projectId, (counts.get(note.projectId) ?? 0) + 1);
+  for (const { note } of nodes) {
+    if (note.projectId) {
+      counts.set(note.projectId, (counts.get(note.projectId) ?? 0) + 1);
+    }
+  }
   const projects = [...counts].sort(([, a], [, b]) => b - a).flatMap(([id]) => projectOf(id) ?? []);
   // One there was no room for is named while a 노트 of it is pointed at.
   const pointed = projects.slice(LEGEND_LIMIT).find(({ _id }) => _id === active);
@@ -357,7 +378,7 @@ function Legend({ nodes, active }: { nodes: readonly GraphNode[]; active: Id<"pr
           {pointed ? <ProjectName project={pointed} /> : `외 ${projects.length - LEGEND_LIMIT}개`}
         </li>
       )}
-      {projects.length > 0 && nodes.some(({ note }) => !note.projectId && !note.isDailyNote) && (
+      {projects.length > 0 && nodes.some(({ note }) => !(note.projectId || note.isDailyNote)) && (
         <li className="flex items-center gap-[3px]">
           <ProjectIcon color={undefined} size={12} />
           프로젝트 없음

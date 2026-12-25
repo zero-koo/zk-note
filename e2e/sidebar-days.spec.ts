@@ -1,25 +1,28 @@
 /** The 데일리 노트 before the last five, folded by month in the sidebar (zk-note#78). */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { expectNoFaults } from "./layout";
-import { ask } from "./notes";
-import { signIn } from "./sign-in";
-import { toNotes } from "./tabs";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { expectNoFaults } from "./layout.ts";
+import { ask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
+import { toNotes } from "./tabs.ts";
 
 const NOW = new Date("2026-12-14T10:00:00+09:00");
 test.use({ timezoneId: "Asia/Seoul" });
 
 const section = (page: Page) => page.getByRole("navigation", { name: "데일리 노트" });
 const days = (page: Page) => section(page).getByRole("list", { name: "날짜별 데일리 노트" }).getByRole("link");
-const fold = (page: Page, name: string) => section(page).getByRole("button", { name: new RegExp(`^${name}(,|$)`) });
+const fold = (page: Page, name: string) => section(page).getByRole("button", { name: new RegExp(`^${name}(,|$)`, "u") });
 const marked = (page: Page) => section(page).locator("[aria-current]");
 
 /** Today's is made by signing in; with four more of 12월 it fills the recent ones. */
 async function makeDays(page: Page) {
   const dates = ["12-13", "12-12", "12-11", "12-10", "12-09", "12-08"].map((day) => `2026-${day}`);
-  for (let day = 1; day <= 30; day++) dates.push(`2026-11-${String(day).padStart(2, "0")}`);
+  for (let day = 1; day <= 30; day++) {
+    dates.push(`2026-11-${String(day).padStart(2, "0")}`);
+  }
   dates.push("2025-12-31", "2025-11-30");
   await Promise.all(dates.map((date) => ask(page, "mutation", "dailyNotes:open", { date })));
   await expect(fold(page, "2025년")).toBeVisible();
@@ -80,14 +83,14 @@ test("서버에 닿지 않아도 달을 펼치고, 전에 펼친 달은 태스�
   await ask(page, "mutation", "tasks:create", { title: "짐 싸기", linkedDate: "2026-11-30" });
   await fold(page, "11월").click();
   const day = days(page).filter({ hasText: "11월 30일" });
-  await expect(day).toHaveAccessibleName(/태스크 1개 중 0개 완료/);
+  await expect(day).toHaveAccessibleName(/태스크 1개 중 0개 완료/u);
   await untilKept(page, "dailyNotes:list", "2025-12-31");
   // The list of all the 태스크 has it too, and is kept on its own.
   await untilKept(page, 'tasks:list",{"linkedDate":"2026-11-30"}', "짐 싸기");
 
   await network.cutBackend();
   await page.reload();
-  await expect(day).toHaveAccessibleName(/태스크 1개 중 0개 완료/);
+  await expect(day).toHaveAccessibleName(/태스크 1개 중 0개 완료/u);
   await fold(page, "11월").click();
   await expect(days(page)).toHaveCount(5);
   await fold(page, "12월").click();

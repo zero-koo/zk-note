@@ -1,7 +1,8 @@
 /** What the 봇 wrote as formatting, and what of it is never let through. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { BotText } from "../BotText";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BotText } from "../BotText.tsx";
 
 const openExternal = vi.fn(async (_url: string) => {});
 vi.mock("~/lib/platform", () => ({ usePlatform: () => ({ openExternal }) }));
@@ -50,7 +51,8 @@ describe("what the 봇 wrote", () => {
   });
 
   it("keeps the line breaks of a plain answer", () => {
-    const { container } = render(<BotText text={"두 개입니다.\n로그인과 캘린더\n\n끝"} />);
+    const plain = "두 개입니다.\n로그인과 캘린더\n\n끝";
+    const { container } = render(<BotText text={plain} />);
     expect(container.querySelectorAll("p")).toHaveLength(2);
     expect(container.querySelectorAll("br")).toHaveLength(1);
   });
@@ -77,7 +79,8 @@ describe("what the 봇 wrote", () => {
   });
 
   it("keeps the address of a link it does not open, and shows one it does as the browser reads it", () => {
-    const { container } = render(<BotText text={"[전화](tel:110) [은행](https://BANK.test/\u202ex)"} />);
+    const links = "[전화](tel:110) [은행](https://BANK.test/\u202ex)";
+    const { container } = render(<BotText text={links} />);
     expect(container.textContent).toContain("전화 (tel:110)");
     expect(screen.getByRole("link", { name: "은행" }).title).toBe("https://bank.test/%E2%80%AEx");
   });
@@ -88,12 +91,13 @@ describe("what the 봇 wrote", () => {
   });
 
   it("shows a table that would lose words, and an answer too big to draw, as written", () => {
-    const { container, rerender } = render(<BotText text={"|a|b|\n|-|-|\n|1|2|셋|"} />);
+    const table = "|a|b|\n|-|-|\n|1|2|셋|";
+    const { container, rerender } = render(<BotText text={table} />);
     expect(screen.queryByRole("table")).toBeNull();
     expect(container.textContent).toContain("셋");
 
     const wide = 70;
-    rerender(<BotText text={[`|${"a|".repeat(wide)}`, `|${"-|".repeat(wide)}`, ...Array(9000).fill("|")].join("\n")} />);
+    rerender(<BotText text={[`|${"a|".repeat(wide)}`, `|${"-|".repeat(wide)}`, ...new Array(9000).fill("|")].join("\n")} />);
     expect(container.querySelectorAll("*").length).toBeLessThan(10);
   });
 });

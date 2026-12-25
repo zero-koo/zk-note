@@ -1,7 +1,7 @@
 /** The files of 첨부 kept on this device (ADR-0026), over a storage in memory. */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { memoryFileStorage } from "~/test-cache-storage";
-import { createAttachmentFiles, NO_URL, READ_MS, STALL_MS, withUnsentFiles } from "../attachment-files";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryFileStorage } from "~/test-cache-storage.ts";
+import { createAttachmentFiles, NO_URL, READ_MS, STALL_MS, withUnsentFiles } from "../attachment-files.ts";
 
 const MB = 1024 * 1024;
 const fetchMock = vi.fn();
@@ -18,7 +18,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const open = (owner = "alice") => createAttachmentFiles(owner, storage, { now: () => ++clock });
+const open = (owner = "alice") =>
+  createAttachmentFiles(owner, storage, {
+    now: () => {
+      clock += 1;
+      return clock;
+    },
+  });
 const remote = (id: string, size = 10) => ({ _id: id, url: `https://files.example/${id}`, size });
 const keptIds = () => storage.files.map(({ id }) => id);
 /** The server answers with files said to be this large. */
@@ -49,7 +55,9 @@ describe("the files of 첨부", () => {
   it("give way to those not uploaded yet, at once and from then on", async () => {
     serveFilesOf(50 * MB);
     const files = open();
-    for (let i = 0; i < 4; i++) await files.fetch(remote(`f${i}`));
+    for (let i = 0; i < 4; i++) {
+      await files.fetch(remote(`f${i}`));
+    }
     files.leaveRoom(350 * MB);
     await vi.waitFor(() => expect(keptIds()).toEqual(["f1", "f2", "f3"]));
     await files.fetch(remote("new"));
@@ -76,7 +84,9 @@ describe("the files of 첨부", () => {
   it("take 500MB together, the longest unseen going first", async () => {
     serveFilesOf(50 * MB);
     const files = open();
-    for (let i = 0; i < 10; i++) await files.fetch(remote(`f${i}`));
+    for (let i = 0; i < 10; i++) {
+      await files.fetch(remote(`f${i}`));
+    }
     await files.read("f0");
     expect(keptIds()).toHaveLength(10);
 
@@ -142,7 +152,11 @@ describe("the files of 첨부", () => {
 
   it("are not kept when the 사용자 has logged out before they are in", async () => {
     let answer = (_: Response) => {};
-    fetchMock.mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)));
+    fetchMock.mockReturnValue(
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      }),
+    );
     const files = open();
     const got = files.fetch(remote("a"));
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());

@@ -1,12 +1,13 @@
 /** A 태스크 that repeats (ADR-0042, zk-note#141): set on its page, told of in the lists, and followed by one next 태스크 wherever it is closed. */
 
 import type { Page } from "@playwright/test";
-import { callTool, issueToken } from "./bot";
-import { drafts, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { expectNoFaults } from "./layout";
-import { ask, body, openNewNote } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { callTool, issueToken } from "./bot.ts";
+import { drafts, untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { expectNoFaults } from "./layout.ts";
+import { ask, body, openNewNote } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 /** A Monday, far enough off that the day the test runs does not matter. */
 const MONDAY = "2099-01-05";
@@ -75,7 +76,7 @@ test("목록에서 반복이 보이고, 완료하면 다음 것이 생기고, �
   await page.getByRole("button", { name: "완료", exact: true }).click();
   await page.getByRole("checkbox", { name: "물 주기" }).click();
   await expect.poll(() => tasks(page)).toEqual(["물 주기 todo 2099-01-05"]);
-  await page.getByRole("button", { name: /^전체/ }).click();
+  await page.getByRole("button", { name: /^전체/u }).click();
   await expect(row(page, "물 주기")).toHaveCount(1);
 });
 
@@ -97,7 +98,7 @@ test("끊긴 채 누른 완료가 다른 기기의 완료 뒤에 닿아도 다�
   await network.restoreBackend();
   await allSent(page);
   expect(await tasks(other)).toEqual([CLOSED, NEXT]);
-  await expect(page.getByRole("button", { name: /^확인할 것/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^확인할 것/u })).toHaveCount(0);
 });
 
 test("끊긴 채 눌렀다 되돌리면 아무것도 생기지 않는다", async ({ page, network }) => {

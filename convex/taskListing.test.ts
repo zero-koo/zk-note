@@ -4,17 +4,17 @@
  * (zk-note#39): every open one, however old, and the latest closed ones.
  */
 import { describe, expect, it } from "vitest";
-import { api } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { twoOwners } from "./fixtures.test";
-import { LIST_LIMIT, OPEN_TASK_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
+import { api } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { twoOwners } from "./fixtures.test.ts";
+import { LIST_LIMIT, OPEN_TASK_LIMIT, PROJECT_TASK_LIMIT } from "./limits.ts";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 type Fields = Partial<Omit<Doc<"tasks">, "_id" | "_creationTime">>;
 
 const add = async ({ t, me }: Setup, tasks: Fields[]): Promise<Id<"tasks">[]> =>
   await t.run(async (ctx) => {
-    const ids = [];
+    const ids: Id<"tasks">[] = [];
     for (const fields of tasks) {
       ids.push(
         await ctx.db.insert("tasks", {
@@ -119,7 +119,7 @@ describe("other reads past their old caps", () => {
   it("notes.linkTargets names the 노트 of every 태스크 listed", async () => {
     const { t, me, asMe } = await twoOwners();
     const noteIds = await t.run(async (ctx) => {
-      const ids = [];
+      const ids: Id<"notes">[] = [];
       for (let i = 0; i < LIST_LIMIT + 5; i++) {
         ids.push(
           await ctx.db.insert("notes", {

@@ -1,8 +1,8 @@
 /** What frames the rows of a 태스크 list: the status segments, filter chips, and titled groups. */
 import type { ReactElement, ReactNode } from "react";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import { Icon, type IconName } from "../layout/icons";
-import { FOCUS_RING, SEGMENTS, segmentLook } from "../layout/ui";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { Icon, type IconName } from "../layout/icons.tsx";
+import { FOCUS_RING, SEGMENTS, segmentLook } from "../layout/ui.ts";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,8 +11,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import { segmentsFor, type BlockerFilter, type Segment } from "./task-groups";
+} from "../ui/dropdown-menu.tsx";
+import { type BlockerFilter, type Segment, segmentsFor } from "./task-groups.ts";
 
 /** The status segments and the filters. */
 export const CONTROLS =
@@ -41,7 +41,7 @@ export function Segments({
 }): ReactElement {
   return (
     <div className={SEGMENTS_PLACE}>
-      <div role="group" aria-label="상태" className={SEGMENTS}>
+      <fieldset aria-label="상태" className={`min-w-auto ${SEGMENTS}`}>
         {segmentsFor(tasks, chosen).map(({ key, label }) => (
           <button
             key={key}
@@ -54,7 +54,7 @@ export function Segments({
             {key === "all" && <span className="text-[12px] font-normal tabular-nums text-subtle">{total}</span>}
           </button>
         ))}
-      </div>
+      </fieldset>
     </div>
   );
 }
@@ -116,7 +116,7 @@ export function FoldedGroup({
 }): ReactElement {
   return (
     <Group
-      muted
+      muted={true}
       title={
         <button
           type="button"
@@ -130,11 +130,11 @@ export function FoldedGroup({
         </button>
       }
     >
-      {open && (
+      {open ? (
         <ul aria-label={label} className="overflow-hidden rounded-xl border">
           {children}
         </ul>
-      )}
+      ) : null}
     </Group>
   );
 }
@@ -166,7 +166,7 @@ export function FilterChip<V extends string>({
         className={chipClass(chosen !== undefined)}
       >
         {chosen?.icon ?? <Icon name={icon} size={14} className="text-subtle" />}
-        <span className="truncate">{chosen ? chosen.label : name}</span>
+        <span className="truncate">{chosen === undefined ? name : chosen.label}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup value={value ?? null} onValueChange={(v: V) => onChange(v)}>

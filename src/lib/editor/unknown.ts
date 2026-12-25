@@ -6,7 +6,7 @@
  */
 
 import type { Schema } from "@tiptap/pm/model";
-import type { DocNode } from "../../../convex/noteDoc";
+import type { DocNode } from "../../../convex/noteDoc.ts";
 
 export function isKnown(schema: Schema, node: DocNode): boolean {
   return (
@@ -22,10 +22,10 @@ const UNSEEN = "(이 버전에서 볼 수 없는 내용)";
 export function knownPart(schema: Schema, doc: DocNode): DocNode {
   const known = (node: DocNode, isInline: boolean): DocNode[] => {
     const type = schema.nodes[node.type];
-    const holdsText = type ? type.inlineContent : node.content?.some(({ type }) => type === "text") === true;
+    const holdsText = type ? type.inlineContent : node.content?.some((child) => child.type === "text") === true;
     const content = node.content?.flatMap((child) => known(child, holdsText));
     if (type) {
-      const marks = node.marks?.filter(({ type }) => type in schema.marks);
+      const marks = node.marks?.filter((mark) => mark.type in schema.marks);
       return [{ ...node, ...(marks ? { marks } : {}), ...(content ? { content } : {}) }];
     }
     const inside = content?.length ? content : [{ type: "text", text: UNSEEN }];

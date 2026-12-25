@@ -2,14 +2,14 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { useConvex } from "convex/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setAlarm } from "../../../../convex/dueReminder";
-import { keepDueReminder, readDueReminder, timeZoneHere } from "~/lib/due-reminder";
-import { useConnection } from "~/lib/connection";
-import { localDate } from "~/lib/local-date";
-import { usePlatform } from "~/lib/platform";
-import { useQuery } from "~/lib/query-cache";
-import { draftsWrapper } from "../../drafts/testing";
-import { KeepDueReminder } from "../KeepDueReminder";
+import { useConnection } from "~/lib/connection.tsx";
+import { keepDueReminder, readDueReminder, timeZoneHere } from "~/lib/due-reminder.ts";
+import { localDate } from "~/lib/local-date.ts";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { setAlarm } from "../../../../convex/dueReminder.ts";
+import { draftsWrapper } from "../../drafts/testing.tsx";
+import { KeepDueReminder } from "../KeepDueReminder.tsx";
 
 const navigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
@@ -42,7 +42,9 @@ const open = () => render(<KeepDueReminder />, { wrapper: draftsWrapper() });
 beforeEach(() => {
   vi.useFakeTimers({ now: at(10, 8) });
   localStorage.clear();
-  for (const mock of [show, query, navigate]) mock.mockReset();
+  for (const mock of [show, query, navigate]) {
+    mock.mockReset();
+  }
   show.mockResolvedValue(undefined);
   query.mockResolvedValue(ON_SERVER);
   vi.mocked(useConvex).mockReturnValue({ query } as never);
@@ -130,7 +132,11 @@ it("waits a minute for the server, then tells what this device has", async () =>
 
 it("does not tell when it is turned off while the server is asked", async () => {
   let answer = (_notice: object) => {};
-  query.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  query.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
   turnOn();
   open();
   await wakeAt(at(10, 9, 1));
@@ -173,7 +179,7 @@ describe("in a browser", () => {
   let permission: string;
   let isSubscribed: boolean;
   const sent = () => mutation.mock.calls.map(([, args]) => args);
-  const comeBack = () => act(async () => void window.dispatchEvent(new Event("focus")));
+  const comeBack = () => act(async () => void globalThis.dispatchEvent(new Event("focus")));
 
   beforeEach(() => {
     permission = "granted";
@@ -183,7 +189,10 @@ describe("in a browser", () => {
     vi.mocked(useConvex).mockReturnValue({ query, mutation } as never);
     const notices = {
       ...{ by: "server", onOpened, permission: async () => permission, isSubscribed: async () => isSubscribed },
-      subscribe: async () => ((isSubscribed = true), TARGET),
+      subscribe: async () => {
+        isSubscribed = true;
+        return TARGET;
+      },
     };
     vi.mocked(usePlatform).mockReturnValue({ notices } as never);
   });

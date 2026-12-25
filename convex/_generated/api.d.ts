@@ -28,6 +28,7 @@ import type * as chatJobs from "../chatJobs.js";
 import type * as chatStatus from "../chatStatus.js";
 import type * as chatTools from "../chatTools.js";
 import type * as chats from "../chats.js";
+import type * as codeUnitOrder from "../codeUnitOrder.js";
 import type * as criteria from "../criteria.js";
 import type * as criterion from "../criterion.js";
 import type * as crons from "../crons.js";
@@ -110,6 +111,7 @@ declare const fullApi: ApiFromModules<{
   chatStatus: typeof chatStatus;
   chatTools: typeof chatTools;
   chats: typeof chats;
+  codeUnitOrder: typeof codeUnitOrder;
   criteria: typeof criteria;
   criterion: typeof criterion;
   crons: typeof crons;

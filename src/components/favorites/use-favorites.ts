@@ -3,14 +3,15 @@
  * these (ADR-0026): with the connection lost Convex sends them once it is
  * back, and in an app opened without it they are locked.
  */
-import { useMutation } from "convex/react";
-import type { OptimisticLocalStore } from "convex/browser";
-import { api } from "../../../convex/_generated/api";
-import type { Favorite } from "../../../convex/favorites";
-import { reordered } from "../../../convex/reorder";
-import { useQueryResult } from "~/lib/query-cache";
 
-export type { Favorite };
+import type { OptimisticLocalStore } from "convex/browser";
+import { useMutation } from "convex/react";
+import { noop } from "~/lib/noop.ts";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Favorite } from "../../../convex/favorites.ts";
+import { reordered } from "../../../convex/reorder.ts";
+
 export type FavoriteId = Favorite["id"];
 /** What is on screen, and so not hidden. */
 export type FavoriteTarget = Favorite extends infer Kind ? (Kind extends Favorite ? Omit<Kind, "isHidden"> : never) : never;
@@ -32,11 +33,11 @@ export function useFavorites() {
         .withOptimisticUpdate((store) =>
           show(store, (all) => (all.some(({ id }) => id === target.id) ? all : [...all, { ...target, isHidden: false }])),
         )({ targetId: target.id })
-        .catch(() => {}),
+        .catch(noop),
     remove: (targetId: FavoriteId) =>
       void remove
         .withOptimisticUpdate((store) => show(store, (all) => all.filter(({ id }) => id !== targetId)))({ targetId })
-        .catch(() => {}),
+        .catch(noop),
     /** To before `beforeId`, or last. */
     move: (targetId: FavoriteId, beforeId: FavoriteId | null) =>
       void move
@@ -44,11 +45,13 @@ export function useFavorites() {
           targetId,
           beforeId,
         })
-        .catch(() => {}),
+        .catch(noop),
   };
 }
 
 function show(store: OptimisticLocalStore, change: (favorites: Favorite[]) => Favorite[]): void {
   const favorites = store.getQuery(api.favorites.list, {});
-  if (favorites) store.setQuery(api.favorites.list, {}, change(favorites));
+  if (favorites) {
+    store.setQuery(api.favorites.list, {}, change(favorites));
+  }
 }

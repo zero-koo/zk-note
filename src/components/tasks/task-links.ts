@@ -21,14 +21,26 @@ export function readLink(url: string): ReadLink {
     return { kind: "page", label: url };
   }
   const page: ReadLink = { kind: "page", label: parsed.host || url };
-  if (parsed.host !== "github.com") return page;
+  if (parsed.host !== "github.com") {
+    return page;
+  }
 
   const [, , section, ...rest] = parsed.pathname.split("/").filter(Boolean).map(decodeURIComponent);
-  if (section === "pull" && rest[1] === "commits" && rest[2]) return commit(rest[2]);
-  if (section === "pull" && rest[0]) return { kind: "pr", label: `PR #${rest[0]}` };
-  if (section === "issues" && rest[0]) return { kind: "issue", label: `이슈 #${rest[0]}` };
-  if (section === "commit" && rest[0]) return commit(rest[0]);
-  if (section === "tree" && rest.length > 0) return { kind: "branch", label: `브랜치 ${rest.join("/")}` };
+  if (section === "pull" && rest[1] === "commits" && rest[2]) {
+    return commit(rest[2]);
+  }
+  if (section === "pull" && rest[0]) {
+    return { kind: "pr", label: `PR #${rest[0]}` };
+  }
+  if (section === "issues" && rest[0]) {
+    return { kind: "issue", label: `이슈 #${rest[0]}` };
+  }
+  if (section === "commit" && rest[0]) {
+    return commit(rest[0]);
+  }
+  if (section === "tree" && rest.length > 0) {
+    return { kind: "branch", label: `브랜치 ${rest.join("/")}` };
+  }
   return page;
 }
 

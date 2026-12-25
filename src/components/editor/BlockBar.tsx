@@ -4,15 +4,15 @@
  * the editor, and under the selection menu while text is picked.
  */
 
-import type { ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { canMoveTo, moveBlocks, pickedRows, whenComposed } from "~/lib/editor/block-menu";
-import { gapNext } from "~/lib/editor/blocks";
-import { formatsOf } from "~/lib/editor/format";
-import { Icon, type IconName } from "../layout/icons";
-import { FOCUS_RING } from "../layout/ui";
-import { TouchBar } from "./TouchBar";
+import type { ReactElement } from "react";
+import { canMoveTo, moveBlocks, pickedRows, whenComposed } from "~/lib/editor/block-menu.ts";
+import { gapNext } from "~/lib/editor/blocks.ts";
+import { formatsOf } from "~/lib/editor/format.ts";
+import { Icon, type IconName } from "../layout/icons.tsx";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { TouchBar } from "./TouchBar.tsx";
 
 export function BlockBar({ editor }: { editor: Editor }): ReactElement | null {
   // Not while the selection menu shows, which has these buttons too.
@@ -21,7 +21,9 @@ export function BlockBar({ editor }: { editor: Editor }): ReactElement | null {
     selector: ({ editor: { state, isEditable, isFocused } }) =>
       isEditable && isFocused && (state.selection.empty || formatsOf(state) === null),
   });
-  if (!isWriting) return null;
+  if (!isWriting) {
+    return null;
+  }
   return (
     <TouchBar editor={editor} leastWidth={160} className="ml-auto w-fit">
       <BlockButtons editor={editor} />

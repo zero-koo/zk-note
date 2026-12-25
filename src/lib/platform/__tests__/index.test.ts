@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Tests for getPlatform() branching and singleton behaviour.
@@ -16,12 +16,9 @@ describe("getPlatform", () => {
 
   afterEach(() => {
     // Clean up any Tauri global stubs added in a test.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (globalThis as any).isTauri;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (window as any).__TAURI__;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (window as any).__TAURI_INTERNALS__;
+    Reflect.deleteProperty(globalThis, "isTauri");
+    Reflect.deleteProperty(globalThis.window, "__TAURI__");
+    Reflect.deleteProperty(globalThis.window, "__TAURI_INTERNALS__");
     vi.restoreAllMocks();
   });
 
@@ -34,15 +31,14 @@ describe("getPlatform", () => {
     }));
 
     // Dynamic import AFTER mocks are registered so the mocks take effect.
-    const { getPlatform } = await import("../index");
+    const { getPlatform } = await import("../index.tsx");
     const adapter = await getPlatform();
     expect(adapter.kind).toBe("web");
   });
 
   it('returns a tauri adapter (kind === "tauri") when globalThis.isTauri is set', async () => {
     // This is the marker Tauri v2 injects into every WebView it owns.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).isTauri = true;
+    Object.assign(globalThis, { isTauri: true });
 
     vi.doMock("../web", () => ({
       createWebAdapter: () => ({ kind: "web" }),
@@ -51,7 +47,7 @@ describe("getPlatform", () => {
       openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
-    const { getPlatform } = await import("../index");
+    const { getPlatform } = await import("../index.tsx");
     const adapter = await getPlatform();
     expect(adapter.kind).toBe("tauri");
   });
@@ -64,8 +60,7 @@ describe("getPlatform", () => {
   it("returns a tauri adapter when only window.__TAURI_INTERNALS__ is present (packaged build without withGlobalTauri)", async () => {
     // Tauri 2 always injects __TAURI_INTERNALS__; __TAURI__ exists only when
     // app.withGlobalTauri is enabled in tauri.conf.json (it is not here).
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (window as any).__TAURI_INTERNALS__ = {};
+    Object.assign(globalThis.window, { __TAURI_INTERNALS__: {} });
 
     vi.doMock("../web", () => ({
       createWebAdapter: () => ({ kind: "web" }),
@@ -74,7 +69,7 @@ describe("getPlatform", () => {
       openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
-    const { getPlatform } = await import("../index");
+    const { getPlatform } = await import("../index.tsx");
     const adapter = await getPlatform();
     expect(adapter.kind).toBe("tauri");
   });
@@ -87,7 +82,7 @@ describe("getPlatform", () => {
       openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
-    const { getPlatform } = await import("../index");
+    const { getPlatform } = await import("../index.tsx");
     const first = await getPlatform();
     const second = await getPlatform();
     expect(first).toBe(second);
@@ -111,7 +106,7 @@ describe("getPlatform", () => {
       openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
-    const { getPlatform } = await import("../index");
+    const { getPlatform } = await import("../index.tsx");
 
     // First attempt must reject.
     await expect(getPlatform()).rejects.toThrow("transient failure");

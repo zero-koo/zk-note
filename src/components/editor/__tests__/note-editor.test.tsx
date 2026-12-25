@@ -11,51 +11,54 @@
  * checkbox has no title. Markdown carries no ids, so those are read from the
  * document.
  */
-import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, type Mock, type MockInstance } from "vitest";
-import { render as renderBare, screen, cleanup, act, fireEvent } from "@testing-library/react";
-import { useState, type ReactElement, type ReactNode } from "react";
-import { SaveStateSlotContext } from "../../layout/save-state";
-import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
-import { memoryDraftStorage } from "~/lib/drafts/storage";
-import type { Drafts } from "~/lib/drafts/drafts";
-import { RETRY_MS } from "~/lib/drafts/outbox";
-import { writeTyped } from "~/lib/leaving";
+
+import { act, cleanup, fireEvent, render as renderBare, screen } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
+import { Editor as HeadlessEditor } from "@tiptap/core";
 import { Selection } from "@tiptap/pm/state";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import { NoteEditor } from "../NoteEditor";
-import { EXPORT_WAIT_MS } from "../use-note-export";
-import type { NoteArrival } from "../../notes/note-arrival";
-import { NEW_NOTE_TITLE } from "~/lib/note-title";
-import { setCheckboxStatus } from "~/lib/editor/task-status";
-import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
-import { toMarkdown } from "~/lib/editor/markdown";
-import * as h from "~/lib/editor/__tests__/html";
-import { detailCodec } from "~/lib/editor/task-detail";
-import { docTaskIds, type DocNode } from "../../../../convex/noteDoc";
-import { Editor as HeadlessEditor } from "@tiptap/core";
-import { PlatformProvider, PressExpiredError, getPlatform, type PlatformAdapter } from "~/lib/platform";
-import { mutationOf } from "~/test-mutation";
-import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
-import { memoryCacheStorage } from "~/test-cache-storage";
-import { createDeviceCache } from "~/lib/device-cache";
-import { cacheKey } from "~/lib/cache-key";
-import { QueryCacheProvider } from "~/lib/query-cache";
-import { api } from "../../../../convex/_generated/api";
+import { type ReactElement, type ReactNode, useState } from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, type MockInstance, vi } from "vitest";
+import { cacheKey } from "~/lib/cache-key.ts";
+import { ConnectionProvider, SLOW_MS } from "~/lib/connection.tsx";
+import { createDeviceCache } from "~/lib/device-cache.ts";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import { RETRY_MS } from "~/lib/drafts/outbox.ts";
+import { memoryDraftStorage } from "~/lib/drafts/storage.ts";
+import * as h from "~/lib/editor/__tests__/html.ts";
+import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions.ts";
+import { toMarkdown } from "~/lib/editor/markdown.ts";
+import { detailCodec } from "~/lib/editor/task-detail.ts";
+import { setCheckboxStatus } from "~/lib/editor/task-status.ts";
+import { writeTyped } from "~/lib/leaving.ts";
+import { NEW_NOTE_TITLE } from "~/lib/note-title.ts";
+import { getPlatform, PlatformProvider } from "~/lib/platform/index.tsx";
+import { type PlatformAdapter, PressExpiredError } from "~/lib/platform/types.ts";
+import { QueryCacheProvider } from "~/lib/query-cache.tsx";
+import { memoryCacheStorage } from "~/test-cache-storage.ts";
+import { mutationOf } from "~/test-mutation.ts";
+import { api } from "../../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel.js";
+import { type DocNode, docTaskIds } from "../../../../convex/noteDoc.ts";
+import type { Status } from "../../../../convex/taskStatus.ts";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing.tsx";
+import { SaveStateSlotContext } from "../../layout/save-state.tsx";
+import type { NoteArrival } from "../../notes/note-arrival.ts";
+import { NoteEditor } from "../NoteEditor.tsx";
+import { EXPORT_WAIT_MS } from "../use-note-export.ts";
 
 let drafts: Drafts;
 /** Has the edits stay on the device. */
 let disconnect: () => void;
 const render = (ui: ReactElement) => {
-  const Drafts = draftsWrapper(drafts);
+  const Wrapper = draftsWrapper(drafts);
   return renderBare(ui, {
     wrapper: ({ children }) => (
       <PlatformProvider>
-        <Drafts>
+        <Wrapper>
           <Shell>{children}</Shell>
-        </Drafts>
+        </Wrapper>
       </PlatformProvider>
     ),
   });
@@ -136,7 +139,7 @@ function detailOf(content: string): string {
 }
 
 /** A checkbox as a stored body holds it. */
-const ref = (taskId: string) => ({
+const storedRef = (taskId: string) => ({
   type: "taskItem",
   attrs: { taskId },
   content: [{ type: "paragraph" }],
@@ -146,7 +149,9 @@ const ref = (taskId: string) => ({
 function savedTasks(): DocNode[] {
   const found: DocNode[] = [];
   const walk = (node: DocNode) => {
-    if (node.type === "taskItem") found.push(node);
+    if (node.type === "taskItem") {
+      found.push(node);
+    }
     node.content?.forEach(walk);
   };
   walk(JSON.parse(saveBody.mock.calls.at(-1)?.[0].doc ?? '{"type":"doc"}'));
@@ -157,7 +162,9 @@ function savedTasks(): DocNode[] {
 function shownTaskIds(editor: Editor): (string | null)[] {
   const ids: (string | null)[] = [];
   editor.state.doc.descendants((node) => {
-    if (node.type.name === "taskItem") ids.push(node.attrs.taskId);
+    if (node.type.name === "taskItem") {
+      ids.push(node.attrs.taskId);
+    }
   });
   return ids;
 }
@@ -166,7 +173,9 @@ function shownTaskIds(editor: Editor): (string | null)[] {
 function savedLinks(): DocNode["attrs"][] {
   const found: DocNode["attrs"][] = [];
   const walk = (node: DocNode) => {
-    if (node.type === "wikiLink") found.push(node.attrs);
+    if (node.type === "wikiLink") {
+      found.push(node.attrs);
+    }
     node.content?.forEach(walk);
   };
   walk(JSON.parse(saveBody.mock.calls.at(-1)?.[0].doc ?? '{"type":"doc"}'));
@@ -209,7 +218,9 @@ async function closeDrafts() {
 
 /** Opens the 사용자's unsent edits over `storage`, and sends them to the mutations below. */
 async function openDrafts(storage = memoryDraftStorage()) {
-  if (drafts) await closeDrafts();
+  if (drafts) {
+    await closeDrafts();
+  }
   drafts = await testDrafts(storage);
   disconnect = drafts.outbox.connect({
     ...takingAll(),
@@ -247,8 +258,11 @@ async function openDrafts(storage = memoryDraftStorage()) {
       without: [],
     }),
     trash: async (edit) => {
-      if (edit.kind === "noteTrash") await (edit.to ? trashNote : restoreNote)({ noteId: edit.noteId });
-      else if (edit.to) await trashTask({ taskId: edit.taskId });
+      if (edit.kind === "noteTrash") {
+        await (edit.to ? trashNote : restoreNote)({ noteId: edit.noteId });
+      } else if (edit.to) {
+        await trashTask({ taskId: edit.taskId });
+      }
       return { status: "moved" };
     },
     onCopied: vi.fn(),
@@ -259,22 +273,28 @@ async function openDrafts(storage = memoryDraftStorage()) {
 let servedTasks: Backend["tasks"];
 function changeServed(taskId: string, change: Partial<NonNullable<Backend["tasks"]>[string]>) {
   const task = servedTasks?.[taskId];
-  if (task) servedTasks = { ...servedTasks, [taskId]: { ...task, ...change } };
+  if (task) {
+    servedTasks = { ...servedTasks, [taskId]: { ...task, ...change } };
+  }
 }
 
 let update: Mock<(args: { noteId: string; title: string }) => Promise<unknown>>;
 let saveBody: Mock;
-let createTask: Mock<(args: Record<string, any>) => Promise<any>>;
-let renameTask: Mock<(args: Record<string, any>) => Promise<any>>;
-let saveDetail: Mock<(args: Record<string, any>) => Promise<any>>;
-let setTaskStatus: Mock<(args: Record<string, any>) => Promise<any>>;
+let createTask: Mock<(args: { title: string; status?: Status } & Record<string, unknown>) => Promise<Id<"tasks">>>;
+let renameTask: Mock<(args: Record<string, unknown>) => Promise<unknown>>;
+let saveDetail: Mock<
+  (
+    args: { detail: string } & Record<string, unknown>,
+  ) => Promise<{ status: "saved" } | { status: "conflict"; copyId: Id<"notes"> }>
+>;
+let setTaskStatus: Mock<(args: Record<string, unknown>) => Promise<unknown>>;
 let trashTask: Mock;
 let trashNote: Mock;
 let restoreNote: Mock;
-let openDaily: Mock<(args: { date: string }) => Promise<any>>;
+let openDaily: Mock<(args: { date: string }) => Promise<Id<"notes">>>;
 let openNote: Mock<(noteId: Id<"notes">) => void>;
 let generateUploadUrl: ReturnType<typeof vi.fn>;
-let createAttachment: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<any>>>;
+let createAttachment: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<Id<"attachments">>>>;
 
 interface Backend {
   /** projects.list's answer. Null is none yet. */
@@ -324,7 +344,9 @@ function serve(served: Served | undefined, backend: Backend = {}) {
   const lookups = new Map<string, unknown>();
   servedTasks = backend.tasks ?? BODY_TASKS;
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
-    if (args === "skip") return undefined;
+    if (args === "skip") {
+      return;
+    }
     switch (getFunctionName(ref)) {
       case "notes:get":
         return served?.note;
@@ -361,7 +383,9 @@ function serve(served: Served | undefined, backend: Backend = {}) {
       case "tasks:list":
         return backend.pickable ?? [];
       case "tasks:lookup": {
-        if ((args as { taskIds: string[] }).taskIds.some((id) => backend.unanswered?.includes(id))) return undefined;
+        if ((args as { taskIds: string[] }).taskIds.some((id) => backend.unanswered?.includes(id))) {
+          return;
+        }
         // Convex hands back the same result until it changes; so does this.
         const key = JSON.stringify(args);
         const answer = (args as { taskIds: string[] }).taskIds.map((taskId) => ({
@@ -369,7 +393,9 @@ function serve(served: Served | undefined, backend: Backend = {}) {
           task: withId(taskId, servedTasks?.[taskId] ?? createdTask(taskId)),
         }));
         const last = lookups.get(key);
-        if (last && JSON.stringify(last) === JSON.stringify(answer)) return last;
+        if (last && JSON.stringify(last) === JSON.stringify(answer)) {
+          return last;
+        }
         lookups.set(key, answer);
         return answer;
       }
@@ -394,7 +420,9 @@ function serve(served: Served | undefined, backend: Backend = {}) {
 function endOf(editor: Editor, text: string, nth = 0): number {
   const ends: number[] = [];
   editor.state.doc.descendants((node, pos) => {
-    if (node.isText && node.text === text) ends.push(pos + node.nodeSize);
+    if (node.isText && node.text === text) {
+      ends.push(pos + node.nodeSize);
+    }
   });
   return ends[nth];
 }
@@ -489,13 +517,13 @@ describe("<NoteEditor />", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(saveBody).toHaveBeenCalledTimes(1);
-    const saved = saveBody.mock.calls[0][0];
+    const [saved] = saveBody.mock.calls[0];
     expect(saved).toMatchObject({ noteId: NOTE_ID, baseVersion: 1 });
     expect(JSON.parse(saved.doc).type).toBe("doc");
     const markdown = savedContent();
     expect(markdown).toContain("추가한 줄");
     // Everything that was there survives the save.
-    expect(savedTasks()).toEqual([ref("abc123")]);
+    expect(savedTasks()).toEqual([storedRef("abc123")]);
     expect(markdown).toContain("[[회의록]]");
     expect(markdown).toContain("![스크린샷](https://example.convex.cloud/storage/abc)");
     expect(markdown).toContain("| 가 | 1 |");
@@ -589,7 +617,7 @@ describe("저장이 받아들여지지 않을 때", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(saveBody).not.toHaveBeenCalled();
-    expect(status()).toMatch(/글이 너무 큽니다/);
+    expect(status()).toMatch(/글이 너무 큽니다/u);
   });
 
   it("stops saying the body was too large once a later save fails for another reason", async () => {
@@ -648,8 +676,7 @@ describe("다른 곳에서 저장한 본문 (ADR-0014)", () => {
   });
 
   it("keeps checkboxes showing their 태스크 when it takes in a save made elsewhere", async () => {
-    const BEFORE =
-      h.tasks(h.task("장보기", { id: "abc123" })) + "<p>가운데 줄</p>" + h.tasks(h.task("장보기", { id: "abc123" }));
+    const BEFORE = `${h.tasks(h.task("장보기", { id: "abc123" }))}<p>가운데 줄</p>${h.tasks(h.task("장보기", { id: "abc123" }))}`;
     serve(note(BEFORE), { tasks: { abc123: { title: "장보기", status: "done", detail: detailOf("우유") } } });
     const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
@@ -663,7 +690,7 @@ describe("다른 곳에서 저장한 본문 (ADR-0014)", () => {
 
     expect(editor.getText()).toContain("다른 기기가 바꾼 줄");
     expect(root.querySelector("li[data-task-unfilled]")).toBeNull();
-    expect(toMarkdown(editor.getJSON()).match(/- \[x\] 장보기\n\n\s+우유/g)).toHaveLength(2);
+    expect(toMarkdown(editor.getJSON()).match(/- \[x\] 장보기\n\n\s+우유/gu)).toHaveLength(2);
     expect(shownTaskIds(editor)).toEqual(["abc123", "abc123"]);
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(saveBody).not.toHaveBeenCalled();
@@ -744,7 +771,7 @@ describe("다른 곳에서 저장한 본문 (ADR-0014)", () => {
 
     expect(saveBody.mock.calls[0][0]).toMatchObject({ baseVersion: 1 });
     expect(savedContent()).toContain("이 기기의 편집");
-    expect(screen.getByRole("alert").textContent).toMatch(/충돌 사본으로 저장했습니다/);
+    expect(screen.getByRole("alert").textContent).toMatch(/충돌 사본으로 저장했습니다/u);
     expect(editor.getText()).toContain("다른 기기가 먼저 저장한 본문");
     expect(editor.getText()).not.toContain("이 기기의 편집");
     expect(screen.getByRole("status").textContent).toBe("저장됨");
@@ -803,7 +830,7 @@ describe("참조만 남기기 전에 저장된 노트 (ADR-0014)", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     // A 태스크 whose detail was never set takes this when the 노트 next opens (ADR-0012).
-    expect(savedContent()).toMatch(/^- \[ \] 장보기\n\n\s+예전 메모\n+추가/);
+    expect(savedContent()).toMatch(/^- \[ \] 장보기\n\n\s+예전 메모\n+추가/u);
     expect(savedTasks()[0].attrs?.taskId).toBe("abc123");
   });
 });
@@ -816,10 +843,13 @@ describe("다른 곳에서 먼저 바꾼 제목 (ADR-0026)", () => {
     drafts.outbox.connect(
       takingAll({
         body: () => new Promise(() => {}),
-        title: async ({ from, to }) =>
-          from === "먼저 저장된 제목"
-            ? (update({ noteId: NOTE_ID, title: to }), { status: "renamed" })
-            : { status: "kept", title: "먼저 저장된 제목" },
+        title: async ({ from, to }) => {
+          if (from !== "먼저 저장된 제목") {
+            return { status: "kept", title: "먼저 저장된 제목" };
+          }
+          update({ noteId: NOTE_ID, title: to });
+          return { status: "renamed" };
+        },
       }),
     );
     field().focus();
@@ -929,19 +959,24 @@ describe("보내지 못한 편집 (ADR-0026)", () => {
     const storage = memoryDraftStorage();
     await openDrafts(storage);
     let answer = (_: unknown) => {};
-    const pending = () => new Promise((resolve) => (answer = resolve));
-    if (state === "failed once") saveBody.mockRejectedValueOnce(new Error("busy"));
+    const pending = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    if (state === "failed once") {
+      saveBody.mockRejectedValueOnce(new Error("busy"));
+    }
     saveBody.mockImplementation(pending);
     drafts.outbox.changeBody(NOTE_ID, "회의", docOf(h.tasks(h.task("새 일"))), { version: 1, saveKey: "k" });
     await act(() => vi.advanceTimersByTimeAsync(600));
     serve(note("첫 줄"));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
-    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(editor.getText()).toContain("새 일");
     expect(createTask).not.toHaveBeenCalled();
     await act(async () => answer({ status: "saved", version: 2 }));
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(createTask).toHaveBeenCalledOnce();
   });
 
@@ -968,7 +1003,7 @@ describe("보내지 못한 편집 (ADR-0026)", () => {
       subscribeToConnectionState: () => () => {},
     } as never);
     render(
-      <ConnectionProvider isConfirmed>
+      <ConnectionProvider isConfirmed={true}>
         <NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />
       </ConnectionProvider>,
     );
@@ -1314,8 +1349,8 @@ describe("노트를 열 때의 커서 (zk-note#43)", () => {
     expect(editor.state.selection.eq(Selection.atEnd(editor.state.doc))).toBe(true);
   };
   const onTouch = () => {
-    const matchMedia = window.matchMedia.bind(window);
-    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+    const matchMedia = globalThis.matchMedia.bind(globalThis.window);
+    vi.spyOn(globalThis.window, "matchMedia").mockImplementation((query) =>
       query === "(pointer: coarse)"
         ? (Object.assign(new EventTarget(), { matches: true }) as MediaQueryList)
         : matchMedia(query),
@@ -1339,7 +1374,7 @@ describe("노트를 열 때의 커서 (zk-note#43)", () => {
     ["an empty 데일리 노트", { ...EMPTY, note: { ...EMPTY.note, isDailyNote: true, date: "2026-12-24" } }],
   ])("is at the end of the body of %s, and that saves nothing", async (_, served) => {
     expectAtEnd(await open(served));
-    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(saveBody).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
   });
@@ -1370,7 +1405,8 @@ describe("노트를 열 때의 커서 (zk-note#43)", () => {
   });
 
   it("leaves a field being written in, and an open menu", async () => {
-    await open(note("글"), "opened", <input aria-label="다른 칸" autoFocus />);
+    // biome-ignore lint/a11y/noAutofocus: a field that has the focus as the 노트 opens is what this is about.
+    await open(note("글"), "opened", <input aria-label="다른 칸" autoFocus={true} />);
     expect(document.activeElement).toBe(screen.getByLabelText("다른 칸"));
     cleanup();
     await open(note("글"), "opened", <div role="menu" data-open="" />);
@@ -1452,10 +1488,12 @@ describe("슬래시 메뉴", () => {
     fireEvent.keyDown(body, { key: "Enter" });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    const table = savedDoc().content![0];
+    const [table] = savedDoc().content!;
     expect(table.type).toBe("table");
     expect(table.content).toHaveLength(3);
-    for (const row of table.content!) expect(row.content).toHaveLength(3);
+    for (const row of table.content!) {
+      expect(row.content).toHaveLength(3);
+    }
     expect(screen.queryByRole("listbox", { name: "블록 삽입" })).toBeNull();
   });
 
@@ -1478,26 +1516,30 @@ describe("슬래시 메뉴", () => {
     fireEvent.keyDown(body, { key: "Enter" });
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(openDaily).toHaveBeenCalledWith({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
-    const date = openDaily.mock.calls[0][0].date;
+    expect(openDaily).toHaveBeenCalledWith({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/u) });
+    const [{ date }] = openDaily.mock.calls[0];
     expect(savedContent()?.trimEnd()).toBe(`[[${date}]]`);
     expect(savedLinks()).toEqual([{ target: date, noteId: "daily1" }]);
   });
 
   it("puts the 데일리 노트 link where / was typed, even when the 노트 changed while waiting", async () => {
     serve(note(""));
-    let answer: (noteId: string) => void = () => {};
-    openDaily.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    let answer: (noteId: Id<"notes">) => void = () => {};
+    openDaily.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
     const { editor, body } = await slash("/daily");
     fireEvent.keyDown(body, { key: "Enter" });
 
     act(() => {
       editor.commands.insertContentAt(0, "<p>위에 쓴 줄</p>");
     });
-    await act(async () => answer("daily1"));
+    await act(async () => answer("daily1" as Id<"notes">));
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    const date = openDaily.mock.calls[0][0].date;
+    const [{ date }] = openDaily.mock.calls[0];
     expect(savedContent()?.trimEnd()).toBe(`위에 쓴 줄\n\n[[${date}]]`);
     expect(savedLinks()).toEqual([{ target: date, noteId: "daily1" }]);
   });
@@ -1532,7 +1574,7 @@ describe("슬래시 메뉴", () => {
         status: "todo",
         linkedNoteId: NOTE_ID,
       });
-      expect(savedTasks()).toEqual([ref("newtask")]);
+      expect(savedTasks()).toEqual([storedRef("newtask")]);
     });
 
     it("puts in a copy of the 태스크 picked, without making another", async () => {
@@ -1587,7 +1629,7 @@ describe("태스크", () => {
       status: "todo",
       linkedNoteId: NOTE_ID,
     });
-    expect(savedTasks()).toEqual([ref("newtask")]);
+    expect(savedTasks()).toEqual([storedRef("newtask")]);
   });
 
   it("makes the 태스크 in the 노트's 프로젝트, but for one under another, and in none in 보관 (zk-note#147)", async () => {
@@ -1637,7 +1679,7 @@ describe("태스크", () => {
       status: "done",
       linkedNoteId: NOTE_ID,
     });
-    expect(savedTasks()).toEqual([ref("newtask")]);
+    expect(savedTasks()).toEqual([storedRef("newtask")]);
   });
 
   it("shows a copied checkbox as the same 태스크, wherever it is pasted", async () => {
@@ -1652,11 +1694,11 @@ describe("태스크", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(createTask).not.toHaveBeenCalled();
-    expect(savedTasks()).toEqual([ref("abc123"), ref("abc123")]);
+    expect(savedTasks()).toEqual([storedRef("abc123"), storedRef("abc123")]);
   });
 
   it("ticks every copy when one copy is ticked", async () => {
-    serve(note(h.tasks(h.task("장보기", { id: "abc123" })) + "<p>위</p>" + h.tasks(h.task("장보기", { id: "abc123" }))));
+    serve(note(`${h.tasks(h.task("장보기", { id: "abc123" }))}<p>위</p>${h.tasks(h.task("장보기", { id: "abc123" }))}`));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const root = await screen.findByLabelText("노트 본문");
     await act(() => vi.advanceTimersByTimeAsync(0));
@@ -1761,7 +1803,9 @@ describe("태스크", () => {
     act(() => {
       let end = 0;
       editor.state.doc.descendants((node, pos) => {
-        if (node.isText && node.text === "장보기") end = pos + node.nodeSize;
+        if (node.isText && node.text === "장보기") {
+          end = pos + node.nodeSize;
+        }
       });
       editor.chain().setTextSelection(end).insertContent(" 목록").run();
     });
@@ -1784,8 +1828,12 @@ describe("태스크", () => {
   });
 
   it("saves the id of a new 태스크 whose 노트 closed before the server had made it", async () => {
-    let answer!: (id: string) => void;
-    createTask.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    let answer!: (id: Id<"tasks">) => void;
+    createTask.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
     serve(note(h.tasks(h.task("서두른 할일"))));
     const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await editorInstance();
@@ -1795,26 +1843,30 @@ describe("태스크", () => {
     view.unmount();
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(saveBody).not.toHaveBeenCalled();
-    await act(async () => answer("late"));
+    await act(async () => answer("late" as Id<"tasks">));
 
-    await vi.waitFor(() => expect(savedTasks()).toEqual([ref("late")]));
+    await vi.waitFor(() => expect(savedTasks()).toEqual([storedRef("late")]));
     expect(createTask).toHaveBeenCalledTimes(1);
   });
 
   it("gives a new checkbox its real id where the 사용자 is, drawing nothing anew and saving nothing for it", async () => {
-    let answer!: (id: string) => void;
-    createTask.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    let answer!: (id: Id<"tasks">) => void;
+    createTask.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
     serve(note(""));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
     act(() => void editor.commands.insertContent(checkboxList("우유 사기")));
     act(() => void editor.commands.setTextSelection(endOf(editor, "우유 사기") - 2));
     await act(() => vi.advanceTimersByTimeAsync(500));
-    expect(shownTaskIds(editor)[0]).toMatch(/^local-/);
+    expect(shownTaskIds(editor)[0]).toMatch(/^local-/u);
     const line = editor.view.dom.querySelector("li p")!;
     const caret = editor.state.selection.from;
 
-    await act(async () => answer("newtask"));
+    await act(async () => answer("newtask" as Id<"tasks">));
     await act(() => vi.advanceTimersByTimeAsync(0));
 
     expect(shownTaskIds(editor)).toEqual(["newtask"]);
@@ -1822,7 +1874,7 @@ describe("태스크", () => {
     expect(editor.state.selection.from).toBe(caret);
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(saveBody).toHaveBeenCalledTimes(1);
-    expect(savedTasks()).toEqual([ref("newtask")]);
+    expect(savedTasks()).toEqual([storedRef("newtask")]);
     // Undo takes back what was typed, and not the id.
     act(() => void editor.commands.insertContent("!"));
     act(() => void editor.commands.undo());
@@ -1833,8 +1885,8 @@ describe("태스크", () => {
     const made: NonNullable<Backend["tasks"]> = {};
     createTask.mockImplementation(async ({ title, status }) => {
       const taskId = `made${Object.keys(made).length + 1}`;
-      made[taskId] = { title, status };
-      return taskId;
+      made[taskId] = { title, status: status as "todo" };
+      return taskId as Id<"tasks">;
     });
     serve(note(""), { tasks: made });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
@@ -1848,7 +1900,7 @@ describe("태스크", () => {
       { title: "아래", status: "todo", linkedNoteId: NOTE_ID, parent: { id: "made1", title: "위", status: "todo" } },
     ]);
     expect(shownTaskIds(editor)).toEqual(["made1", "made2"]);
-    const last = saveDetail.mock.calls.at(-1)![0];
+    const [last] = saveDetail.mock.calls.at(-1)!;
     expect(last.taskId).toBe("made1");
     expect(last.detail).toContain('"taskId":"made2"');
   });
@@ -1860,7 +1912,7 @@ describe("태스크", () => {
     act(() => void editor.commands.insertContent(checkboxList("서두른 할일")));
     view.unmount();
 
-    await vi.waitFor(() => expect(savedTasks()).toEqual([ref("newtask")]));
+    await vi.waitFor(() => expect(savedTasks()).toEqual([storedRef("newtask")]));
     expect(createTask).toHaveBeenCalledTimes(1);
   });
 
@@ -1895,7 +1947,9 @@ describe("태스크", () => {
       const { view, editor } = await openWithNewTask();
       act(() => {
         editor.state.doc.descendants((node, pos) => {
-          if (node.attrs.taskId !== "newtask") return;
+          if (node.attrs.taskId !== "newtask") {
+            return;
+          }
           const { tr, schema } = editor.state;
           tr.insert(pos + node.nodeSize - 1, schema.nodes.paragraph.create(null, schema.text("상세")));
           editor.view.dispatch(tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: true }));
@@ -1934,7 +1988,11 @@ describe("태스크", () => {
 
     it("keeps later edits of a detail in the run already saved, typed back ones too", async () => {
       let land!: (result: { status: "saved" }) => void;
-      saveDetail.mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+      saveDetail.mockReturnValueOnce(
+        new Promise((resolve) => {
+          land = resolve;
+        }),
+      );
       const { view, editor } = await openWithNewTask();
       const from = endOf(editor, "우유");
       serve(note(""), {
@@ -1976,7 +2034,11 @@ describe("태스크", () => {
 
   it("sends a title typed back to what it was while the change is still on its way", async () => {
     let land = () => {};
-    renameTask.mockReturnValueOnce(new Promise((resolve) => (land = () => resolve(null))));
+    renameTask.mockReturnValueOnce(
+      new Promise((resolve) => {
+        land = () => resolve(null);
+      }),
+    );
     serve(note(h.tasks(h.task("장보기", { id: "abc123" }))));
     const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
@@ -1998,12 +2060,12 @@ describe("태스크", () => {
     const editor = await editorInstance();
     await act(() => vi.advanceTimersByTimeAsync(600));
     const [madeHere] = shownTaskIds(editor);
-    expect(madeHere).toMatch(/^local-/);
+    expect(madeHere).toMatch(/^local-/u);
     expect(saveBody).not.toHaveBeenCalled();
 
     await act(() => vi.advanceTimersByTimeAsync(RETRY_MS[0]));
     expect(shownTaskIds(editor)).toEqual(["newtask"]);
-    expect(savedTasks()).toEqual([ref("newtask")]);
+    expect(savedTasks()).toEqual([storedRef("newtask")]);
   });
 
   const lineTexts = (root: HTMLElement) =>
@@ -2037,7 +2099,7 @@ describe("태스크", () => {
   });
 
   it("carries an edit in one copy to the 태스크 and to the other copy", async () => {
-    serve(note(h.tasks(h.task("장보기", { id: "abc123" })) + "<p>사이</p>" + h.tasks(h.task("장보기", { id: "abc123" }))));
+    serve(note(`${h.tasks(h.task("장보기", { id: "abc123" }))}<p>사이</p>${h.tasks(h.task("장보기", { id: "abc123" }))}`));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
     const root = await screen.findByLabelText("노트 본문");
@@ -2087,13 +2149,13 @@ describe("태스크", () => {
     view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await act(() => vi.advanceTimersByTimeAsync(500));
 
-    expect(toMarkdown((await editorInstance()).getJSON())).toMatch(/- \[ \] 장보기\n\n\s+우유와 \*\*빵\*\*/);
+    expect(toMarkdown((await editorInstance()).getJSON())).toMatch(/- \[ \] 장보기\n\n\s+우유와 \*\*빵\*\*/u);
     expect(saveBody).not.toHaveBeenCalled();
   });
 
   it("carries detail written under one copy to the 태스크 and to the other copy", async () => {
     const tasks = { abc123: { title: "장보기", status: "todo" as const, detail: "" } };
-    serve(note(h.tasks(h.task("장보기", { id: "abc123" })) + "<p>사이</p>" + h.tasks(h.task("장보기", { id: "abc123" }))), {
+    serve(note(`${h.tasks(h.task("장보기", { id: "abc123" }))}<p>사이</p>${h.tasks(h.task("장보기", { id: "abc123" }))}`), {
       tasks,
     });
     // The 태스크 shows a save before the save is answered, as with Convex.
@@ -2112,7 +2174,7 @@ describe("태스크", () => {
     await act(() => vi.advanceTimersByTimeAsync(500));
 
     expect(saveDetail).toHaveBeenCalledWith(expect.objectContaining({ taskId: "abc123", detail: detailOf("우유") }));
-    expect(toMarkdown(editor.getJSON()).match(/- \[ \] 장보기\n\n\s+우유/g)).toHaveLength(2);
+    expect(toMarkdown(editor.getJSON()).match(/- \[ \] 장보기\n\n\s+우유/gu)).toHaveLength(2);
     expect(shownTaskIds(editor)).toEqual(["abc123", "abc123"]);
     expect(saveBody).not.toHaveBeenCalled();
   });
@@ -2126,7 +2188,7 @@ describe("태스크", () => {
     const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
     await act(() => vi.advanceTimersByTimeAsync(0));
-    saveDetail.mockResolvedValue({ status: "conflict", copyId: "copy1" });
+    saveDetail.mockResolvedValue({ status: "conflict", copyId: "copy1" as Id<"notes"> });
 
     act(() => {
       editor.chain().setTextSelection(endOf(editor, "우유")).insertContent(" 두 통").run();
@@ -2139,7 +2201,7 @@ describe("태스크", () => {
     expect(saveDetail).toHaveBeenCalledWith(
       expect.objectContaining({ taskId: "abc123", baseVersion: 4, detail: detailOf("우유 두 통") }),
     );
-    expect(toMarkdown(editor.getJSON())).toMatch(/- \[ \] 장보기\n\n\s+빵/);
+    expect(toMarkdown(editor.getJSON())).toMatch(/- \[ \] 장보기\n\n\s+빵/u);
     expect(saveBody).not.toHaveBeenCalled();
 
     act(() => {
@@ -2161,17 +2223,21 @@ describe("태스크", () => {
     const editor = await editorInstance();
     await act(() => vi.advanceTimersByTimeAsync(0));
     let refuse!: () => void;
-    saveDetail.mockReturnValue(new Promise((resolve) => (refuse = () => resolve({ status: "conflict", copyId: "copy1" }))));
+    saveDetail.mockReturnValue(
+      new Promise((resolve) => {
+        refuse = () => resolve({ status: "conflict", copyId: "copy1" as Id<"notes"> });
+      }),
+    );
     act(() => {
       editor.chain().setTextSelection(endOf(editor, "우유")).insertContent(" 두 통").run();
     });
     await act(() => vi.advanceTimersByTimeAsync(500));
     serve(body, holding("빵", 5));
     view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
-    expect(toMarkdown(editor.getJSON())).toMatch(/우유 두 통/);
+    expect(toMarkdown(editor.getJSON())).toMatch(/우유 두 통/u);
 
     await act(async () => refuse());
-    expect(toMarkdown(editor.getJSON())).toMatch(/- \[ \] 장보기\n\n\s+빵/);
+    expect(toMarkdown(editor.getJSON())).toMatch(/- \[ \] 장보기\n\n\s+빵/u);
   });
 
   it("sends what was typed while a save was out in the same run", async () => {
@@ -2184,7 +2250,11 @@ describe("태스크", () => {
     const editor = await editorInstance();
     await act(() => vi.advanceTimersByTimeAsync(0));
     let land = () => {};
-    saveDetail.mockReturnValueOnce(new Promise((resolve) => (land = () => resolve({ status: "saved" }))));
+    saveDetail.mockReturnValueOnce(
+      new Promise((resolve) => {
+        land = () => resolve({ status: "saved" });
+      }),
+    );
     const type = async (after: string, text: string) => {
       act(() => {
         editor.chain().setTextSelection(endOf(editor, after)).insertContent(text).run();
@@ -2204,7 +2274,7 @@ describe("태스크", () => {
 
   it("leaves a detail just saved as it is until the 태스크 that has it is shown", async () => {
     const tasks = { abc123: { title: "장보기", status: "todo" as const, detail: "" } };
-    serve(note(h.tasks(h.task("장보기", { id: "abc123" })) + "<p>아래</p>"), { tasks });
+    serve(note(`${h.tasks(h.task("장보기", { id: "abc123" }))}<p>아래</p>`), { tasks });
     let land!: () => void;
     saveDetail.mockReturnValue(
       new Promise((resolve) => {
@@ -2229,7 +2299,9 @@ describe("태스크", () => {
     });
     // Typing pauses with the answer here, and not yet on screen.
     const stop = drafts.outbox.subscribe(() => {
-      if (drafts.outbox.details().size > 0) return;
+      if (drafts.outbox.details().size > 0) {
+        return;
+      }
       stop();
       vi.advanceTimersByTime(500);
     });
@@ -2307,7 +2379,7 @@ describe("태스크", () => {
 
       expect(item(root).hasAttribute("data-task-unfilled")).toBe(false);
       expect(item(root).getAttribute("data-checked")).toBe("true");
-      expect(toMarkdown((await editorInstance()).getJSON())).toMatch(/^- \[x\] 장보기\n\n\s+우유와 \*\*빵\*\*/);
+      expect(toMarkdown((await editorInstance()).getJSON())).toMatch(/^- \[x\] 장보기\n\n\s+우유와 \*\*빵\*\*/u);
       await act(() => vi.advanceTimersByTimeAsync(1000));
       expect(saveBody).not.toHaveBeenCalled();
       expect(renameTask).not.toHaveBeenCalled();
@@ -2326,7 +2398,7 @@ describe("태스크", () => {
       const editor = await editorInstance();
       await act(() => vi.advanceTimersByTimeAsync(0));
 
-      expect(toMarkdown(editor.getJSON())).toMatch(/^- \[ \] 부모\n\n\s+- \[x\] 자식/);
+      expect(toMarkdown(editor.getJSON())).toMatch(/^- \[ \] 부모\n\n\s+- \[x\] 자식/u);
       expect(shownTaskIds(editor)).toEqual(["p", "c"]);
     });
 
@@ -2342,11 +2414,11 @@ describe("태스크", () => {
       const editor = await editorInstance();
       await act(() => vi.advanceTimersByTimeAsync(0));
 
-      serve(note(h.tasks(h.task("부모", { id: "p" }))), tasks("<p>메모</p>" + h.tasks(h.task("자식", { id: "c" }))));
+      serve(note(h.tasks(h.task("부모", { id: "p" }))), tasks(`<p>메모</p>${h.tasks(h.task("자식", { id: "c" }))}`));
       view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
       await act(() => vi.advanceTimersByTimeAsync(1000));
 
-      expect(toMarkdown(editor.getJSON())).toMatch(/^- \[ \] 부모\n\n\s+메모\n\n\s+- \[x\] 자식/);
+      expect(toMarkdown(editor.getJSON())).toMatch(/^- \[ \] 부모\n\n\s+메모\n\n\s+- \[x\] 자식/u);
       expect(shownTaskIds(editor)).toEqual(["p", "c"]);
       expect(setTaskStatus).not.toHaveBeenCalled();
       expect(renameTask).not.toHaveBeenCalled();
@@ -2389,8 +2461,8 @@ describe("태스크", () => {
       });
       await act(() => vi.advanceTimersByTimeAsync(500));
 
-      expect(savedTasks()).toEqual([ref("abc123")]);
-      expect(saveBody.mock.calls[0][0].doc).not.toMatch(/옛 제목|옛 메모|장보기/);
+      expect(savedTasks()).toEqual([storedRef("abc123")]);
+      expect(saveBody.mock.calls[0][0].doc).not.toMatch(/옛 제목|옛 메모|장보기/u);
     });
   });
 
@@ -2446,7 +2518,7 @@ describe("태스크", () => {
         editor.commands.insertContent("빨래");
       });
 
-      expect(toMarkdown(editor.getJSON())).toMatch(/^- \[ \] 장보기\n\n\s+우유와 빵\n\n- \[ \] 빨래/);
+      expect(toMarkdown(editor.getJSON())).toMatch(/^- \[ \] 장보기\n\n\s+우유와 빵\n\n- \[ \] 빨래/u);
       expect(shownTaskIds(editor)).toEqual(["abc123", null]);
     });
 
@@ -2466,7 +2538,7 @@ describe("태스크", () => {
       });
       fireEvent.keyDown(editor.view.dom, { key: "Enter" });
 
-      expect(toMarkdown(editor.getJSON())).toMatch(/^- \[ \] 장보\n\n\s+우유와 빵\n\n- \[ \] 기/);
+      expect(toMarkdown(editor.getJSON())).toMatch(/^- \[ \] 장보\n\n\s+우유와 빵\n\n- \[ \] 기/u);
       expect(shownTaskIds(editor)).toEqual(["abc123", null]);
     });
 
@@ -2508,7 +2580,7 @@ describe("태스크", () => {
       await act(() => vi.advanceTimersByTimeAsync(500));
 
       expect(saveDetail).toHaveBeenCalledWith(expect.objectContaining({ taskId: "abc123", detail: detailOf("우유") }));
-      expect(toMarkdown(editor.getJSON())).toMatch(/- \[ \] 장보기\n\n\s+우유/);
+      expect(toMarkdown(editor.getJSON())).toMatch(/- \[ \] 장보기\n\n\s+우유/u);
     });
   });
 });
@@ -2517,7 +2589,9 @@ describe("태스크 상태 (issue #69)", () => {
   const caretAtEndOf = (editor: Editor, text: string) => {
     let end = 0;
     editor.state.doc.descendants((node, pos) => {
-      if (node.isText && node.text === text) end = pos + node.nodeSize;
+      if (node.isText && node.text === text) {
+        end = pos + node.nodeSize;
+      }
     });
     act(() => {
       editor.commands.setTextSelection(end);
@@ -2590,7 +2664,7 @@ describe("태스크 상태 (issue #69)", () => {
     expect(items.map((item) => item.textContent)).toEqual([
       "초안",
       "할 일",
-      expect.stringMatching(/^진행 중(⌘⇧↵|Ctrl\+Shift\+Enter)$/),
+      expect.stringMatching(/^진행 중(?:⌘⇧↵|Ctrl\+Shift\+Enter)$/u),
       "리뷰 중",
       "완료",
       "안 하기로 함",
@@ -2654,8 +2728,9 @@ describe("체크박스 (ADR-0032)", () => {
     const query = async (ref: never, args: never) => {
       switch (getFunctionName(ref)) {
         case "tasks:get":
-          if ((args as { taskId: string }).taskId === "parent")
+          if ((args as { taskId: string }).taskId === "parent") {
             return { task: { detail: JSON.stringify(extra.parentDetail) } };
+          }
           return {
             task: { _id: "abc123", tags: [], ...extra.task },
             parent: extra.parentDetail ? { _id: "parent" } : null,
@@ -2678,7 +2753,7 @@ describe("체크박스 (ADR-0032)", () => {
     const root = await screen.findByLabelText("노트 본문");
     await act(() => vi.advanceTimersByTimeAsync(0));
     fireEvent.contextMenu(root.querySelector('li[data-task-id="abc123"] > label')!);
-    fireEvent.click(await screen.findByRole("menuitem", { name: /^체크박스로 바꾸기/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^체크박스로 바꾸기/u }));
     await act(() => vi.advanceTimersByTimeAsync(0));
   }
 
@@ -2714,7 +2789,7 @@ describe("체크박스 (ADR-0032)", () => {
     await act(() => vi.advanceTimersByTimeAsync(1000));
 
     expect(createTask).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "환전", status: "done" }));
-    expect(savedTasks()).toEqual([ref("newtask")]);
+    expect(savedTasks()).toEqual([storedRef("newtask")]);
   });
 
   it("takes the place of a 태스크 with nothing else to lose at once, and the 태스크 goes to the 휴지통", async () => {
@@ -2786,7 +2861,7 @@ describe("체크박스 (ADR-0032)", () => {
     const served = packing(["여권", true]);
     serve(served);
     const old = JSON.parse(served.body!.doc);
-    delete old.content[0].content[0].attrs;
+    Reflect.deleteProperty(old.content[0].content[0], "attrs");
     old.content[1].content = [{ type: "text", text: "옛 앱에서 쓴 글" }];
     drafts.outbox.changeBody(NOTE_ID, "여행", JSON.stringify(old), { version: 1, saveKey: "old" });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
@@ -2820,13 +2895,13 @@ describe("체크박스 (ADR-0032)", () => {
 
     fireEvent.contextMenu(label(await box("태스크 여권")));
 
-    const item = await screen.findByRole("menuitem", { name: /^체크박스로 바꾸기/ });
+    const item = await screen.findByRole("menuitem", { name: /^체크박스로 바꾸기/u });
     expect(item.getAttribute("aria-disabled")).toBe("true");
   });
 });
 
 describe("a body or 상세 a newer app wrote (ADR-0034)", () => {
-  const NOTICE = /읽기만 할 수 있습니다/;
+  const NOTICE = /읽기만 할 수 있습니다/u;
   const blocks = (...content: object[]) => JSON.stringify({ type: "doc", content });
   const callout = (value: string) => ({
     type: "callout",
@@ -2844,7 +2919,7 @@ describe("a body or 상세 a newer app wrote (ADR-0034)", () => {
 
     expect(await screen.findByText(NOTICE)).toBeTruthy();
     expect(screen.getByLabelText("노트 본문").textContent).toContain("새 글");
-    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(saveBody.mock.calls.map(([{ doc }]) => doc)).toEqual([expect.stringContaining("내 글")]);
   });
 
@@ -2868,12 +2943,14 @@ describe("a body or 상세 a newer app wrote (ADR-0034)", () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     let end = 0;
     editor.state.doc.descendants((node, pos) => {
-      if (node.isText && node.text === "우유") end = pos + node.nodeSize;
+      if (node.isText && node.text === "우유") {
+        end = pos + node.nodeSize;
+      }
     });
     act(() => void editor.commands.insertContentAt(end, " 두 통"));
     open([callout("새 글")], 2);
     view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
-    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
 
     expect(saveDetail.mock.calls.map(([args]) => args)).toEqual([
       expect.objectContaining({ baseVersion: 1, detail: expect.stringContaining("우유 두 통") }),
@@ -2892,7 +2969,7 @@ describe("a body or 상세 a newer app wrote (ADR-0034)", () => {
     expect(item.getAttribute("contenteditable")).toBe("false");
     fireEvent.click(item.querySelector("input")!);
     act(() => void editor.commands.insertContentAt(1, "x"));
-    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
 
     expect(saveBody).toHaveBeenCalled();
     expect(saveDetail).not.toHaveBeenCalled();
@@ -2934,7 +3011,9 @@ describe("휴지통의 태스크 (ADR-0017)", () => {
     fireEvent.contextMenu(item(root).querySelector("label")!);
     let end = 0;
     editor.state.doc.descendants((node, pos) => {
-      if (node.isText && node.text === "장보기") end = pos + node.nodeSize;
+      if (node.isText && node.text === "장보기") {
+        end = pos + node.nodeSize;
+      }
     });
     act(() => {
       editor.commands.setTextSelection(end);
@@ -2957,7 +3036,9 @@ describe("휴지통의 태스크 (ADR-0017)", () => {
     });
     let end = 0;
     editor.state.doc.descendants((node, pos) => {
-      if (node.isText && node.text === "장보기") end = pos + node.nodeSize;
+      if (node.isText && node.text === "장보기") {
+        end = pos + node.nodeSize;
+      }
     });
     act(() => {
       editor.commands.insertContentAt(end, " 목록");
@@ -2976,7 +3057,9 @@ describe("휴지통의 태스크 (ADR-0017)", () => {
 
     let start = 0;
     editor.state.doc.descendants((node, pos) => {
-      if (node.type.name === "paragraph" && node.textContent.endsWith("참고.")) start = pos + 1;
+      if (node.type.name === "paragraph" && node.textContent.endsWith("참고.")) {
+        start = pos + 1;
+      }
     });
     act(() => {
       editor.commands.setTextSelection(start);
@@ -2995,7 +3078,9 @@ describe("휴지통의 태스크 (ADR-0017)", () => {
 
     act(() => {
       editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === "taskList") editor.commands.deleteRange({ from: pos, to: pos + node.nodeSize });
+        if (node.type.name === "taskList") {
+          editor.commands.deleteRange({ from: pos, to: pos + node.nodeSize });
+        }
       });
     });
     await act(() => vi.advanceTimersByTimeAsync(1000));
@@ -3081,8 +3166,12 @@ describe("첨부 (issue #10)", () => {
   });
 
   it("shows a pasted image at once from this device, and saves the body with its real id, not a URL", async () => {
-    let answer = (_id: string) => {};
-    createAttachment.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    let answer: (id: Id<"attachments">) => void = () => {};
+    createAttachment.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
     serve(note("<p></p>"), { attachments: { "att-new": IMAGE_FILE } });
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const root = await screen.findByLabelText("노트 본문");
@@ -3092,7 +3181,7 @@ describe("첨부 (issue #10)", () => {
     fireEvent.paste(root, { clipboardData: files });
 
     const image = (await screen.findByAltText("image.png")) as HTMLImageElement;
-    expect(image.src).toMatch(/^blob:/);
+    expect(image.src).toMatch(/^blob:/u);
     await vi.waitFor(() =>
       expect(createAttachment).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -3106,15 +3195,15 @@ describe("첨부 (issue #10)", () => {
       ),
     );
     expect(saveBody).not.toHaveBeenCalled();
-    answer("att-new");
+    answer("att-new" as Id<"attachments">);
     await vi.waitFor(() => expect(savedAttachmentIds()).toEqual(["att-new"]));
-    expect(saveBody.mock.calls.at(-1)?.[0].doc).not.toMatch(/https?:|local-/);
+    expect(saveBody.mock.calls.at(-1)?.[0].doc).not.toMatch(/https?:|local-/u);
     // The very same picture.
     expect(screen.getByAltText("스크린샷.png")).toBe(image);
   });
 
   it("sends a file this device cannot keep straight to the server", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ storageId: "st1" })));
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ storageId: "st1" }));
     vi.stubGlobal("fetch", fetchMock);
     const storage = memoryDraftStorage();
     storage.files.put = () => Promise.reject(new Error("full"));
@@ -3159,7 +3248,7 @@ describe("첨부 (issue #10)", () => {
     fireEvent.paste(root, { clipboardData: files });
 
     const alert = await screen.findByRole("alert");
-    await vi.waitFor(() => expect(alert.textContent).toMatch(/자료\.zip.*부록\.zip/));
+    await vi.waitFor(() => expect(alert.textContent).toMatch(/자료\.zip.*부록\.zip/u));
     expect(createAttachment).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
@@ -3177,7 +3266,11 @@ describe("휴지통", () => {
 
   it("moves the 노트 once what was just typed is saved", async () => {
     let answer = () => {};
-    saveBody.mockReturnValue(new Promise((resolve) => (answer = () => resolve({ status: "saved", version: 2 }))));
+    saveBody.mockReturnValue(
+      new Promise((resolve) => {
+        answer = () => resolve({ status: "saved", version: 2 });
+      }),
+    );
     serve(note("글"));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
@@ -3238,7 +3331,9 @@ describe("휴지통", () => {
     serve(note("글"));
     rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     await vi.waitFor(async () => expect((await editorInstance()).isEditable).toBe(true));
-    for (const sent of [saveBody, renameTask, createTask]) expect(sent).not.toHaveBeenCalled();
+    for (const sent of [saveBody, renameTask, createTask]) {
+      expect(sent).not.toHaveBeenCalled();
+    }
   });
 });
 
@@ -3256,7 +3351,9 @@ describe("마크다운으로 내보내기", () => {
 
   it("saves what is on screen, with a title, text and checkbox not saved yet", async () => {
     // Nothing typed here reaches the backend.
-    for (const save of [update, saveBody, renameTask, saveDetail]) save.mockReturnValue(new Promise(() => {}));
+    for (const save of [update, saveBody, renameTask, saveDetail]) {
+      save.mockReturnValue(new Promise(() => {}));
+    }
     serve(note(h.tasks(h.task("장보기", { id: "abc123" }))));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
     const editor = await editorInstance();
@@ -3272,7 +3369,7 @@ describe("마크다운으로 내보내기", () => {
     await vi.waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
     const [name, blob] = saveFile.mock.calls[0];
     expect(name).toBe("고친 제목.md");
-    expect(await blob.text()).toMatch(/^- \[ \] 장보기 목록\n+방금 쓴 줄\n$/);
+    expect(await blob.text()).toMatch(/^- \[ \] 장보기 목록\n+방금 쓴 줄\n$/u);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -3328,10 +3425,16 @@ describe("마크다운으로 내보내기", () => {
       let isWebSocketConnected = isSocketOpen;
       const listeners = new Set<() => void>();
       const asked: (() => void)[] = [];
-      answer = () => asked.forEach((resolve) => resolve());
+      answer = () => {
+        for (const resolve of asked) {
+          resolve();
+        }
+      };
       setSocket = (isOpen) => {
         isWebSocketConnected = isOpen;
-        listeners.forEach((listener) => listener());
+        for (const listener of listeners) {
+          listener();
+        }
       };
       serve(note('<div data-attachment-id="file1"></div>'));
       vi.mocked(useConvex).mockReturnValue({
@@ -3344,7 +3447,7 @@ describe("마크다운으로 내보내기", () => {
           new Promise((resolve) => asked.push(() => resolve({ fileName: "a.pdf", mimeType: "", url: "https://a" }))),
       } as never);
       render(
-        <ConnectionProvider isConfirmed>
+        <ConnectionProvider isConfirmed={true}>
           <NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />
         </ConnectionProvider>,
       );
@@ -3445,7 +3548,7 @@ describe("a 노트 opened from what this device kept", () => {
     expect(editor.state.selection.from).toBe("다른 기기의 글".length + 1);
 
     act(() => void editor.commands.insertContentAt(editor.state.doc.content.size, "<p>이어 쓴 글</p>"));
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(saveBody).toHaveBeenCalledOnce();
     expect(saveBody.mock.calls[0][0].baseVersion).toBe(7);
     expect(savedContent()).toContain("다른 기기의 글");
@@ -3455,9 +3558,9 @@ describe("a 노트 opened from what this device kept", () => {
     openKept(OLD);
     const editor = await editorInstance();
     act(() => void editor.commands.insertContentAt(0, "<p>끼어든 글</p>"));
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
     cleanup();
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(saveBody).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
   });
@@ -3479,8 +3582,10 @@ describe("a 노트 opened from what this device kept", () => {
     expect(editor.getText()).toContain("새 이름");
     expect(editor.getText()).toContain("새 상세");
     expect(editor.getText()).not.toContain("옛");
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
-    for (const sent of [saveBody, renameTask, saveDetail, setTaskStatus, createTask]) expect(sent).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    for (const sent of [saveBody, renameTask, saveDetail, setTaskStatus, createTask]) {
+      expect(sent).not.toHaveBeenCalled();
+    }
   });
 
   it("makes no new 태스크 of one the device kept and the server has purged", async () => {
@@ -3493,12 +3598,14 @@ describe("a 노트 opened from what this device kept", () => {
     answer(kept, { tasks: {} });
     expect(editor.isEditable).toBe(true);
     expect(editor.getText()).not.toContain("버린");
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
-    for (const sent of [createTask, saveBody]) expect(sent).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    for (const sent of [createTask, saveBody]) {
+      expect(sent).not.toHaveBeenCalled();
+    }
   });
 
   describe("with the server out of reach", () => {
-    const LINE = h.tasks(h.task("", { id: "abc123" })) + "<p>글</p>";
+    const LINE = `${h.tasks(h.task("", { id: "abc123" }))}<p>글</p>`;
     const TASKS: NonNullable<Backend["tasks"]> = { abc123: { title: "장보기", status: "todo", detail: detailOf("우유") } };
 
     async function openOffline(kept: Served, tasks: NonNullable<Backend["tasks"]> = {}) {
@@ -3623,7 +3730,7 @@ describe("a 노트 opened from what this device kept", () => {
       const editor = await openOffline(OLD);
       act(() => void editor.commands.insertContentAt(editor.state.doc.content.size, h.tasks(h.task("새 일"))));
       expect(JSON.stringify(doc())).toContain("새 일");
-      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      await act(() => vi.advanceTimersByTimeAsync(2000));
       expect(createTask).not.toHaveBeenCalled();
     });
   });
@@ -3667,7 +3774,7 @@ describe("데일리 노트의 제목", () => {
     const { editor } = await open(daily("2026-12-24"));
     act(() => void editor.commands.insertContentAt(0, "<p>더 쓴 글</p>"));
     fireEvent.blur(field());
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(saveBody).toHaveBeenCalledOnce();
     expect(update).not.toHaveBeenCalled();
 
@@ -3682,13 +3789,13 @@ describe("데일리 노트의 제목", () => {
     await open(daily("2026-12-24", "이사하는 날"));
     expect(field().value).toBe("이사하는 날");
     fireEvent.change(field(), { target: { value: "이사한 날" } });
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(update).toHaveBeenCalledOnce();
   });
 });
 
 describe("제목 아래 메타 줄", () => {
-  const meta = () => screen.getByText(/^수정/).parentElement!.textContent;
+  const meta = () => screen.getByText(/^수정/u).parentElement!.textContent;
   const at = (...time: [number, number, number, number, number]) => new Date(...time).getTime();
 
   it("names a 데일리 노트 and counts the closed 태스크, and says when it was changed today", async () => {
@@ -3731,7 +3838,11 @@ describe("저장 상태의 자리", () => {
 
     it("is not 「저장됨」 from the first letter until the server has the title", async () => {
       let land = () => {};
-      renameTask.mockReturnValueOnce(new Promise((resolve) => (land = () => resolve(null))));
+      renameTask.mockReturnValueOnce(
+        new Promise((resolve) => {
+          land = () => resolve(null);
+        }),
+      );
       serve(note(h.tasks(h.task("장보기", { id: "abc123" }))));
       render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
       const editor = await editorInstance();
@@ -3748,7 +3859,11 @@ describe("저장 상태의 자리", () => {
 
     it("counts what was written under the line", async () => {
       let land = () => {};
-      saveDetail.mockReturnValueOnce(new Promise((resolve) => (land = () => resolve({ status: "saved" }))));
+      saveDetail.mockReturnValueOnce(
+        new Promise((resolve) => {
+          land = () => resolve({ status: "saved" });
+        }),
+      );
       serve(note(h.tasks(h.task("장보기", { id: "abc123" }))), {
         tasks: { abc123: { title: "장보기", status: "todo", detail: detailOf("우유"), detailVersion: 3 } },
       });

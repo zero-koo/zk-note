@@ -16,39 +16,39 @@
 // tools (`agentTools.ts`, ADR-0020) are thin calls into them, so both follow
 // the same rules. An agent's `author` lands in `createdBy` and the timeline.
 
-import { v, type ObjectType } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import { type ObjectType, v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import type { MutationCtx } from "./_generated/server.js";
+import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments.ts";
+import { changeCriteria } from "./criteria.ts";
+import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT, TRASH_RETENTION_MS } from "./limits.ts";
+import { type DocNode, docTaskIds, parseDetail, parseDoc, withDropped } from "./noteDoc.ts";
+import { findLiveNote, saveConflictCopy } from "./notes.ts";
 import {
+  type Actor,
   findOwned,
   getOwned,
   getOwnedIfPresent,
-  ownerMutation,
-  ownerQuery,
-  type Actor,
   type Owner,
   type OwnerMutationCtx,
+  ownerMutation,
+  ownerQuery,
   type Reader,
-} from "./owner";
-import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT, TRASH_RETENTION_MS } from "./limits";
-import { docTaskIds, parseDetail, parseDoc, withDropped, type DocNode } from "./noteDoc";
-import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
-import { changeCriteria } from "./criteria";
-import { findLiveNote, saveConflictCopy } from "./notes";
-import { recordStatusChange } from "./taskEvents";
-import { isWebUrl } from "./taskLinks";
-import { asMade, liveChildren, trashTask } from "./taskTree";
-import { addDays, checkRepeat, dayIn, daysBetween, nextDue, repeatValidator } from "./taskRepeat";
+} from "./owner.ts";
+import { recordStatusChange } from "./taskEvents.ts";
+import { isWebUrl } from "./taskLinks.ts";
+import { addDays, checkRepeat, dayIn, daysBetween, nextDue, repeatValidator } from "./taskRepeat.ts";
 import {
   CLOSED_STATUSES,
+  type ClosedReason,
   closedReasonValidator,
   isClosed,
   OPEN_STATUSES,
+  type Status,
   statusValidator,
   taskKindValidator,
-  type ClosedReason,
-  type Status,
-} from "./taskStatus";
+} from "./taskStatus.ts";
+import { asMade, liveChildren, trashTask } from "./taskTree.ts";
 
 export const linkValidator = v.object({ url: v.string(), title: v.optional(v.string()) });
 
@@ -81,8 +81,8 @@ async function listed(
 ): Promise<Doc<"tasks">[]> {
   const ownerId = ctx.owner._id;
 
-  if (args.status !== undefined) {
-    const status = args.status;
+  const { status } = args;
+  if (status !== undefined) {
     return await ctx.db
       .query("tasks")
       .withIndex("by_status", (q) => q.eq("userId", ownerId).eq("deletedAt", undefined).eq("status", status))
@@ -138,11 +138,13 @@ export async function openTasks(ctx: Reader): Promise<Doc<"tasks">[]> {
 /** Up to `limit` open 태스크 from what `read` finds of each status, those furthest along first and 초안 last. */
 export async function takeOpen(
   limit: number,
-  read: (status: Status) => { take(n: number): Promise<Doc<"tasks">[]> },
+  read: (status: Status) => { take: (n: number) => Promise<Doc<"tasks">[]> },
 ): Promise<Doc<"tasks">[]> {
   const open: Doc<"tasks">[] = [];
   for (const status of [...OPEN_STATUSES].reverse()) {
-    if (open.length < limit) open.push(...(await read(status).take(limit - open.length)));
+    if (open.length < limit) {
+      open.push(...(await read(status).take(limit - open.length)));
+    }
   }
   return open;
 }
@@ -164,14 +166,17 @@ export function projectFollower(
     return found;
   };
   return async (task) => {
-    if (task.projectId !== undefined) return undefined;
+    if (task.projectId !== undefined) {
+      return;
+    }
     let id = task.parentId;
     for (let depth = 0; id !== undefined && depth < TASK_DEPTH_LIMIT; depth++) {
       const parent = await above(id);
-      if (parent?.projectId !== undefined) return parent.projectId;
+      if (parent?.projectId !== undefined) {
+        return parent.projectId;
+      }
       id = parent?.parentId;
     }
-    return undefined;
   };
 }
 
@@ -215,7 +220,9 @@ export const forNote = ownerQuery({
   args: { noteId: v.string() },
   handler: async (ctx, args) => {
     const note = await findLiveNote(ctx, args.noteId);
-    if (note === null) return null;
+    if (note === null) {
+      return null;
+    }
 
     const body = await ctx.db
       .query("noteBodies")
@@ -279,7 +286,9 @@ export async function createTask(
     createdBy: ctx.author,
     ...numbered,
   });
-  if (args.detail !== undefined) await indexAttachmentRefs(ctx, taskId, readDetail(args.detail));
+  if (args.detail !== undefined) {
+    await indexAttachmentRefs(ctx, taskId, readDetail(args.detail));
+  }
   return taskId;
 }
 
@@ -316,7 +325,9 @@ export async function setStatus(
     throw new Error("Only a duplicate names the task it duplicates");
   }
   const original = await getOwnedIfPresent(ctx, "tasks", args.duplicateOf);
-  if (original?._id === task._id) throw new Error("A task cannot duplicate itself");
+  if (original?._id === task._id) {
+    throw new Error("A task cannot duplicate itself");
+  }
 
   const now = Date.now();
   const closed = closedFields(task, args.status, args.closedReason, now);
@@ -371,22 +382,38 @@ export async function updateTask(
   detailSaveKey?: string,
 ): Promise<void> {
   const patch: Partial<Doc<"tasks">> = { updatedAt: Date.now() };
-  if (args.title !== undefined) patch.title = args.title;
+  if (args.title !== undefined) {
+    patch.title = args.title;
+  }
   if (args.detail !== undefined) {
     patch.detail = args.detail;
     patch.detailVersion = (task.detailVersion ?? 0) + 1;
     patch.detailSaveKey = detailSaveKey;
   }
-  if (args.detailFolded !== undefined) patch.detailFolded = args.detailFolded;
-  if (args.dueDate !== undefined) patch.dueDate = args.dueDate ?? undefined;
-  if (args.dueDate === null) patch.repeat = undefined;
-  if (args.tags !== undefined) patch.tags = args.tags;
-  if (args.sortOrder !== undefined) patch.sortOrder = args.sortOrder;
-  if (args.kind !== undefined) patch.kind = args.kind ?? undefined;
+  if (args.detailFolded !== undefined) {
+    patch.detailFolded = args.detailFolded;
+  }
+  if (args.dueDate !== undefined) {
+    patch.dueDate = args.dueDate ?? undefined;
+  }
+  if (args.dueDate === null) {
+    patch.repeat = undefined;
+  }
+  if (args.tags !== undefined) {
+    patch.tags = args.tags;
+  }
+  if (args.sortOrder !== undefined) {
+    patch.sortOrder = args.sortOrder;
+  }
+  if (args.kind !== undefined) {
+    patch.kind = args.kind ?? undefined;
+  }
   if (args.parentId !== undefined) {
     patch.parentId = args.parentId === null ? undefined : await checkParent(ctx, task._id, args.parentId);
   }
-  if (args.links !== undefined) patch.links = checkLinks(args.links);
+  if (args.links !== undefined) {
+    patch.links = checkLinks(args.links);
+  }
   await ctx.db.patch(task._id, patch);
   if (args.detail !== undefined) {
     await adoptDetailChildren(ctx, task, args.detail);
@@ -419,7 +446,9 @@ export async function saveDetailOver(
     await updateTask(ctx, task, { detail }, saveKey);
     return { status: "saved" };
   }
-  if (detail === (task.detail ?? "")) return { status: "saved" };
+  if (detail === (task.detail ?? "")) {
+    return { status: "saved" };
+  }
   return { status: "conflict", copyId: await saveConflictCopy(ctx, detailCopy(task, { detail, saveKey })) };
 }
 
@@ -433,7 +462,9 @@ export const setRepeat = ownerMutation({
   args: { taskId: v.id("tasks"), repeat: v.union(repeatValidator, v.null()) },
   handler: async (ctx, { taskId, repeat }) => {
     const task = await getOwned(ctx, "tasks", taskId);
-    if (repeat !== null && task.dueDate === undefined) throw new Error("Only a task with a due date repeats");
+    if (repeat !== null && task.dueDate === undefined) {
+      throw new Error("Only a task with a due date repeats");
+    }
     await ctx.db.patch(task._id, { repeat: repeat === null ? undefined : checkRepeat(repeat), updatedAt: Date.now() });
   },
 });
@@ -445,7 +476,9 @@ export const setProject = ownerMutation({
 
 /** Put a 태스크 in a 프로젝트, taking its next 번호, or (`null`) in none. */
 export async function putInProject(ctx: Actor, task: Doc<"tasks">, projectId: Id<"projects"> | null): Promise<void> {
-  if (projectId === (task.projectId ?? null)) return;
+  if (projectId === (task.projectId ?? null)) {
+    return;
+  }
   const numbered = projectId === null ? { projectId: undefined, number: undefined } : await takeNumber(ctx, projectId);
   await ctx.db.patch(task._id, { ...numbered, updatedAt: Date.now() });
 }
@@ -459,9 +492,15 @@ export const addBlocker = ownerMutation({
 export async function blockOn(ctx: Actor, task: Doc<"tasks">, blockerId: Id<"tasks">): Promise<void> {
   const blocker = await getOwned(ctx, "tasks", blockerId);
   const blockedBy = task.blockedBy ?? [];
-  if (blocker._id === task._id) throw new Error("A task cannot block itself");
-  if (blockedBy.includes(blocker._id)) throw new Error("Already a blocker");
-  if (blockedBy.length >= TASK_REF_LIMIT) throw new Error(`At most ${TASK_REF_LIMIT} blockers`);
+  if (blocker._id === task._id) {
+    throw new Error("A task cannot block itself");
+  }
+  if (blockedBy.includes(blocker._id)) {
+    throw new Error("Already a blocker");
+  }
+  if (blockedBy.length >= TASK_REF_LIMIT) {
+    throw new Error(`At most ${TASK_REF_LIMIT} blockers`);
+  }
   await ctx.db.patch(task._id, { blockedBy: [...blockedBy, blocker._id], updatedAt: Date.now() });
 }
 
@@ -473,7 +512,9 @@ export const removeBlocker = ownerMutation({
 /** The blocker is not looked up: it may be gone for good. */
 export async function unblock(ctx: Actor, task: Doc<"tasks">, blockerId: Id<"tasks">): Promise<void> {
   const blockedBy = task.blockedBy ?? [];
-  if (!blockedBy.includes(blockerId)) return;
+  if (!blockedBy.includes(blockerId)) {
+    return;
+  }
   await ctx.db.patch(task._id, {
     blockedBy: blockedBy.filter((id) => id !== blockerId),
     updatedAt: Date.now(),
@@ -488,7 +529,9 @@ export const get = ownerQuery({
   args: { taskId: v.string() },
   handler: async (ctx, args) => {
     const task = await findOwned(ctx, "tasks", args.taskId);
-    if (task === null) return null;
+    if (task === null) {
+      return null;
+    }
 
     const view = await taskView(ctx, task);
     const followedId = await projectFollower(ctx)(task);
@@ -537,7 +580,9 @@ function closedFields(
   reason: ClosedReason | undefined,
   now: number,
 ): { closedAt: number | undefined; closedReason: ClosedReason | undefined } {
-  if (!isClosed(status)) return { closedAt: undefined, closedReason: undefined };
+  if (!isClosed(status)) {
+    return { closedAt: undefined, closedReason: undefined };
+  }
   return {
     closedAt: previous !== null && isClosed(previous.status) ? previous.closedAt : now,
     closedReason: status === "canceled" ? (reason ?? "not_planned") : undefined,
@@ -578,7 +623,9 @@ export async function checkParent(
   parentId: Id<"tasks">,
 ): Promise<Id<"tasks">> {
   const parent = await getOwned(ctx, "tasks", parentId);
-  if (await isAncestorOrSelf(ctx.db, taskId, parent._id)) throw new Error("A task cannot be its own ancestor");
+  if (await isAncestorOrSelf(ctx.db, taskId, parent._id)) {
+    throw new Error("A task cannot be its own ancestor");
+  }
   return parent._id;
 }
 
@@ -586,7 +633,9 @@ export async function checkParent(
 async function isAncestorOrSelf(db: MutationCtx["db"], taskId: Id<"tasks">, parentId: Id<"tasks">): Promise<boolean> {
   let id: Id<"tasks"> | undefined = parentId;
   for (let depth = 0; id !== undefined && depth < TASK_DEPTH_LIMIT; depth++) {
-    if (id === taskId) return true;
+    if (id === taskId) {
+      return true;
+    }
     id = (await db.get(id))?.parentId;
   }
   return false;
@@ -604,7 +653,9 @@ export async function adoptDetailChildren(
   parent: Doc<"tasks">,
   detail: string,
 ): Promise<number> {
-  if (parent.deletedAt !== undefined) return 0;
+  if (parent.deletedAt !== undefined) {
+    return 0;
+  }
   let adopted = 0;
   for (const id of docTaskIds(readDetail(detail))) {
     const childId = ctx.db.normalizeId("tasks", id);
@@ -619,7 +670,7 @@ export async function adoptDetailChildren(
       continue;
     }
     await ctx.db.patch(child._id, { parentId: parent._id });
-    adopted++;
+    adopted += 1;
   }
   return adopted;
 }
@@ -636,13 +687,20 @@ export function readDetail(detail: string): DocNode {
   }
 }
 
-type Link = { url: string; title?: string };
+interface Link {
+  url: string;
+  title?: string;
+}
 
 function checkLinks(links: Link[]): Link[] {
-  if (links.length > TASK_REF_LIMIT) throw new Error(`At most ${TASK_REF_LIMIT} links`);
+  if (links.length > TASK_REF_LIMIT) {
+    throw new Error(`At most ${TASK_REF_LIMIT} links`);
+  }
   return links.map(({ url, title }) => {
     const trimmed = url.trim();
-    if (!isWebUrl(trimmed)) throw new Error("A link needs an http or https URL");
+    if (!isWebUrl(trimmed)) {
+      throw new Error("A link needs an http or https URL");
+    }
     return title?.trim() ? { url: trimmed, title: title.trim() } : { url: trimmed };
   });
 }
@@ -755,17 +813,26 @@ const isPassed = ({ status, closedReason }: { status: Status; closedReason?: Clo
  */
 async function keepNext(ctx: Actor, before: Doc<"tasks">, at: number): Promise<void> {
   const task = await getOwned(ctx, "tasks", before._id);
-  if (isPassed(before) === isPassed(task)) return;
-  if (isPassed(task)) await makeNext(ctx, task, at);
-  else await takeNextBack(ctx, task);
+  if (isPassed(before) === isPassed(task)) {
+    return;
+  }
+  if (isPassed(task)) {
+    await makeNext(ctx, task, at);
+  } else {
+    await takeNextBack(ctx, task);
+  }
 }
 
 async function makeNext(ctx: Actor, task: Doc<"tasks">, at: number): Promise<void> {
   const { repeat, next } = task;
-  if (repeat === undefined || task.dueDate === undefined || task.deletedAt !== undefined) return;
+  if (repeat === undefined || task.dueDate === undefined || task.deletedAt !== undefined) {
+    return;
+  }
   const last = next && (await findOwned(ctx, "tasks", next.taskId));
   // One in the 휴지통 that was closed before has passed the 반복 on.
-  if (last && (last.deletedAt === undefined || last.next !== undefined)) return;
+  if (last && (last.deletedAt === undefined || last.next !== undefined)) {
+    return;
+  }
 
   const now = Date.now();
   const dueDate = nextDue(repeat.rule, {
@@ -773,7 +840,9 @@ async function makeNext(ctx: Actor, task: Doc<"tasks">, at: number): Promise<voi
     closedOn: dayIn(repeat.timeZone, Math.min(at, now)),
     today: dayIn(repeat.timeZone, now),
   });
-  if (dueDate === undefined) return;
+  if (dueDate === undefined) {
+    return;
+  }
   const copying = {
     madeAt: now,
     days: daysBetween(task.dueDate, dueDate),
@@ -786,15 +855,23 @@ async function makeNext(ctx: Actor, task: Doc<"tasks">, at: number): Promise<voi
 
 /** One that was changed since holds what the 사용자 wrote, and stays. `makeNext` then makes no other. */
 async function takeNextBack(ctx: Actor, task: Doc<"tasks">): Promise<void> {
-  if (task.next === undefined) return;
+  if (task.next === undefined) {
+    return;
+  }
   const { taskId, madeAt } = task.next;
   const made = await findOwned(ctx, "tasks", taskId);
   if (made !== null) {
     // A 상세 its checkbox was put in is its 상위 now.
-    if (made.parentId !== task.parentId) return;
+    if (made.parentId !== task.parentId) {
+      return;
+    }
     const tree = await asMade(ctx, made, madeAt);
-    if (tree === null) return;
-    for (const id of tree) await deleteTask(ctx, id);
+    if (tree === null) {
+      return;
+    }
+    for (const id of tree) {
+      await deleteTask(ctx, id);
+    }
   }
   await ctx.db.patch(task._id, { next: undefined });
 }
@@ -818,7 +895,7 @@ async function copyAnew(
   { parentId, dueDate }: { parentId?: Id<"tasks">; dueDate?: string },
   copying: Copying,
 ): Promise<Id<"tasks">> {
-  copying.room--;
+  copying.room -= 1;
   const parent = parentId && (await findOwned(ctx, "tasks", parentId));
   const project = task.projectId && (await findOwned(ctx, "projects", task.projectId));
   const taskId = await createTask(ctx, {
@@ -832,12 +909,16 @@ async function copyAnew(
   });
   const copies = new Map<string, Id<"tasks">>();
   for (const child of await liveChildren(ctx, task._id)) {
-    if (child.repeat !== undefined || copying.room <= 0) continue;
+    if (child.repeat !== undefined || copying.room <= 0) {
+      continue;
+    }
     const due = child.dueDate && addDays(child.dueDate, copying.days);
     copies.set(child._id, await copyAnew(ctx, child, { parentId: taskId, dueDate: due }, copying));
   }
   const { criteria = [], detail } = task;
-  if (criteria.length > 0) await changeCriteria(ctx, taskId, () => criteria.map((item) => ({ ...item, done: false })));
+  if (criteria.length > 0) {
+    await changeCriteria(ctx, taskId, () => criteria.map((item) => ({ ...item, done: false })));
+  }
   if (detail) {
     // Not by `updateTask`: a 태스크 its checkbox shows that is no 하위 태스크 of `task` must not become one of the copy.
     const anew = detailAnew(detail, copies);

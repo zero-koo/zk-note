@@ -2,23 +2,32 @@
  * 첨부 blocks on the real extension set: a file goes in once its upload
  * lands, and a stored body holds the 첨부's id and nothing that goes stale.
  */
-import { describe, it, expect, vi } from "vitest";
+
 import type { Editor } from "@tiptap/core";
-import { noteExtensions, storedDoc } from "../extensions";
-import { openEditor } from "./editor";
-import type { DocNode } from "../../../../convex/noteDoc";
-import type { AttachingFile } from "../../attaching";
-import { placeAfter, placeIn, placeOf, positionOf, withAttachmentAt, type LeftFile, type Place } from "../attachment-place";
+import { describe, expect, it, vi } from "vitest";
+import type { DocNode } from "../../../../convex/noteDoc.ts";
+import type { AttachingFile } from "../../attaching.ts";
+import {
+  type LeftFile,
+  type Place,
+  placeAfter,
+  placeIn,
+  placeOf,
+  positionOf,
+  withAttachmentAt,
+} from "../attachment-place.ts";
+import { noteExtensions, storedDoc } from "../extensions.ts";
+import { openEditor } from "./editor.ts";
 
 /** An upload the test settles by hand. */
 function pendingUpload() {
   let settle!: { resolve: (id: string) => void; reject: (error: Error) => void };
   const end = vi.fn();
-  const upload = vi.fn((file: File): AttachingFile => {
+  const upload = vi.fn((picked: File): AttachingFile => {
     const id = new Promise<string>((resolve, reject) => {
       settle = { resolve, reject };
     });
-    return { file, id, end };
+    return { file: picked, id, end };
   });
   return { upload, settle: () => settle, end };
 }
@@ -28,7 +37,7 @@ function editorWith(content: string, upload: (file: File) => AttachingFile) {
   const left: LeftFile[] = [];
   const editor = openEditor({
     element: document.createElement("div"),
-    extensions: noteExtensions({ attachments: { upload, onUploadError, onLeft: (file) => left.push(file) } }),
+    extensions: noteExtensions({ attachments: { upload, onUploadError, onLeft: (one) => left.push(one) } }),
     content,
   });
   return { editor, onUploadError, left };
@@ -122,8 +131,11 @@ describe("uploading a file into a 노트", () => {
 
     editor.commands.uploadFiles([file()]);
     editor.destroy();
-    if (how === "resolved") settle().resolve("att1");
-    else settle().reject(new Error("offline"));
+    if (how === "resolved") {
+      settle().resolve("att1");
+    } else {
+      settle().reject(new Error("offline"));
+    }
     await landed();
 
     expect(left).toMatchObject([{ place: { index: 0, isEmptyLine: false } }]);
@@ -173,7 +185,7 @@ describe("a stored 첨부", () => {
 
     const stored = storedDoc(editor);
     expect(JSON.parse(stored).content[1]).toEqual({ type: "attachment", attrs: { attachmentId: "att1" } });
-    expect(stored).not.toMatch(/https?:/);
+    expect(stored).not.toMatch(/https?:/u);
 
     const reopened = openEditor({ extensions: noteExtensions(), content: JSON.parse(stored) });
     expect(storedDoc(reopened)).toBe(stored);

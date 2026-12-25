@@ -1,6 +1,10 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
     "includes": [
       "**",
@@ -13,44 +17,394 @@
       "!!.claude"
     ]
   },
-  "formatter": { "indentStyle": "space", "lineWidth": 126 },
-  "css": { "parser": { "tailwindDirectives": true } },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 126
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
   "linter": {
+    "domains": {
+      "vue": "none",
+      "astro": "none",
+      "solid": "none",
+      "qwik": "none",
+      "svelte": "none",
+      "next": "none",
+      "reactNative": "none",
+      "drizzle": "none",
+      "turborepo": "none",
+      "tanstackQuery": "none",
+      "test": "none",
+      "playwright": "none"
+    },
     "rules": {
-      "preset": "recommended",
-      "style": "off",
+      "preset": "all",
+      "a11y": {},
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": {
+            "maxAllowedComplexity": 89
+          }
+        },
+        "noExcessiveLinesPerFunction": "off",
+        "noVoid": "off"
+      },
       "correctness": {
-        "noVoidTypeReturn": "off",
-        "useExhaustiveDependencies": { "level": "error", "options": { "reportUnnecessaryDependencies": false } }
+        "noUnresolvedImports": "off",
+        "useUniqueElementIds": {
+          "level": "error",
+          "options": {
+            "excludedComponents": ["ShortcutHint"]
+          }
+        },
+        "useExhaustiveDependencies": {
+          "level": "error",
+          "options": {
+            "reportUnnecessaryDependencies": false
+          }
+        },
+        "noNodejsModules": "error"
       },
-      "complexity": { "noCommaOperator": "off" },
+      "nursery": {
+        "noArrayDelete": "error",
+        "noArraySortForMinMax": "error",
+        "noAsyncPromiseFinally": "error",
+        "noAwaitInPromiseMethods": "error",
+        "noBooleanSortComparator": "error",
+        "noChainedComparison": "error",
+        "noConstantComparisons": "error",
+        "noConvexOldRegisteredFunctionSyntax": "error",
+        "noConvexTimeOrRandomInQueries": "error",
+        "noConvexWrongRuntimeImports": "error",
+        "noDoubleComparison": "error",
+        "noDuplicateExports": "error",
+        "noDuplicateIfBranches": "error",
+        "noErasingOperation": "error",
+        "noFloatingPromises": "error",
+        "noImpliedEval": "error",
+        "noInvalidFetchOptions": "error",
+        "noInvalidRemoveEventListener": "error",
+        "noLateCurrentTargetAccess": "error",
+        "noLateEventControl": "error",
+        "noMismatchedMapKey": "error",
+        "noMissingThrow": "error",
+        "noMisusedPromises": "error",
+        "noMisusedSpread": "error",
+        "noMutableExports": "error",
+        "noNegationInEqualityCheck": "error",
+        "noNumberArgumentOutOfRange": "error",
+        "noObjectLiteralComparison": "error",
+        "noReturnInFinally": "error",
+        "noSelfImport": "error",
+        "noTailwindConflictingClasses": "error",
+        "noUnmodifiedLoopCondition": "error",
+        "noUnsafePlusOperands": "error",
+        "noUselessAssignment": "error",
+        "noUselessAwait": "error",
+        "noUselessTypeAssertion": "error",
+        "noUselessTypeConversion": "error",
+        "useAwaitThenable": "error",
+        "useConsistentExistenceIndexCheck": "error",
+        "useConvexArgsValidator": "error",
+        "useExhaustiveSwitchCases": "error",
+        "useGlobalRegexInMatchAll": "error",
+        "useGlobalRegexInReplaceAll": "error",
+        "usePromiseRejectErrors": "error",
+        "useValidCharacterComparison": "error",
+        "useValidNamespaceImports": "error"
+      },
+      "performance": {
+        "noAwaitInLoops": "off",
+        "noJsxPropsBind": "off"
+      },
+      "security": {
+        "noSecrets": "off"
+      },
+      "style": {
+        "useConsistentTestIt": {
+          "level": "error",
+          "options": {
+            "function": "it",
+            "withinDescribe": "it"
+          }
+        },
+        "noExcessiveClassesPerFile": {
+          "level": "error",
+          "options": {
+            "maxClasses": 3
+          }
+        },
+        "useNamingConvention": {
+          "level": "error",
+          "options": {
+            "strictCase": false,
+            "requireAscii": false,
+            "conventions": [
+              {
+                "selector": {
+                  "kind": "objectLiteralMember"
+                },
+                "match": ".*"
+              },
+              {
+                "selector": {
+                  "kind": "typeMember"
+                },
+                "match": ".*"
+              },
+              {
+                "selector": {
+                  "kind": "const"
+                },
+                "match": "[$_]*(.+?)[$_]*",
+                "formats": ["camelCase", "CONSTANT_CASE", "PascalCase"]
+              }
+            ]
+          }
+        },
+        "noContinue": "off",
+        "noExcessiveLinesPerFile": "off",
+        "noInlineStyles": "off",
+        "noJsxLiterals": "off",
+        "noMagicNumbers": "off",
+        "noTernary": "off",
+        "useComponentExportOnlyModules": "off",
+        "useDefaultSwitchClause": "off",
+        "useExportsLast": "off",
+        "noIncrementDecrement": {
+          "level": "error",
+          "options": {
+            "allowForLoopAfterthoughts": true
+          }
+        }
+      },
       "suspicious": {
-        "noArrayIndexKey": "off",
-        "noAssignInExpressions": "off",
-        "noConfusingVoidType": "off",
-        "noFocusedTests": "off",
-        "noShadowRestrictedNames": "off",
-        "useIterableCallbackReturn": { "level": "error", "options": { "checkForEach": false } }
-      },
-      "a11y": {
-        "noAutofocus": "off",
-        "noSvgWithoutTitle": "off",
-        "useButtonType": "off",
-        "useSemanticElements": "off"
+        "noConsole": {
+          "level": "error",
+          "options": {
+            "allow": ["error", "warn"]
+          }
+        },
+        "noUnnecessaryConditions": "off",
+        "useAwait": "off",
+        "noReactSpecificProps": "off",
+        "useIterableCallbackReturn": {
+          "level": "error",
+          "options": {
+            "checkForEach": true
+          }
+        },
+        "noImportCycles": "error",
+        "useBaseline": {
+          "level": "error",
+          "options": {
+            "allowProperties": ["accent-color", "box-decoration-break", "user-select"],
+            "allowSelectors": ["selection"]
+          }
+        }
       }
     }
   },
-  "plugins": [{ "path": "./biome/no-uncached-query.grit", "includes": ["src/**", "!**/__tests__/**"] }],
+  "plugins": [
+    {
+      "path": "./biome/no-uncached-query.grit",
+      "includes": ["src/**", "!**/__tests__/**"]
+    }
+  ],
   "overrides": [
     {
-      "includes": ["**/__tests__/**", "**/*.test.ts", "e2e/**", "src/components/drafts/testing.tsx"],
+      "includes": ["**/__tests__/**", "**/*.test.ts", "**/*.test.tsx", "e2e/**", "src/components/drafts/testing.tsx"],
+      "linter": {
+        "domains": {
+          "test": "all"
+        },
+        "rules": {
+          "correctness": {
+            "noComponentHookFactories": "off"
+          },
+          "performance": {
+            "useTopLevelRegex": "off",
+            "noNamespaceImport": "off"
+          },
+          "style": {
+            "noNonNullAssertion": "off"
+          },
+          "suspicious": {
+            "noEmptyBlockStatements": "off",
+            "noMisplacedAssertion": "off",
+            "useArraySortCompare": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["e2e/**"],
+      "linter": {
+        "domains": {
+          "playwright": "all"
+        },
+        "rules": {
+          "style": {
+            "useConsistentTestIt": {
+              "level": "error",
+              "options": {
+                "function": "test",
+                "withinDescribe": "test"
+              }
+            }
+          },
+          "correctness": {
+            "noEmptyPattern": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.svg"],
       "linter": {
         "rules": {
-          "correctness": { "noComponentHookFactories": "off", "noEmptyPattern": "off" },
-          "suspicious": { "noExplicitAny": "off", "noFocusedTests": "error" }
+          "a11y": {
+            "noSvgWithoutTitle": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        ".githooks/**",
+        "backup/**",
+        "release/**",
+        "biome/**",
+        "service-worker/plugin.ts",
+        "design/**",
+        "e2e/**",
+        "*.config.ts",
+        "**/__tests__/**",
+        "**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noNodejsModules": "off"
+          },
+          "suspicious": {
+            "noConsole": "off"
+          },
+          "style": {
+            "noProcessEnv": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["convex/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noProcessGlobal": "off"
+          },
+          "style": {
+            "noProcessEnv": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "*.config.ts",
+        "convex/auth.config.ts",
+        "convex/crons.ts",
+        "convex/http.ts",
+        "convex/schema.ts",
+        "e2e/local-stack.ts",
+        "e2e/vite.config.ts",
+        "src/components/notes/graph/NoteGraphCanvas.tsx",
+        "src/components/projects/graph/ProjectGraph.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/styles/globals.css"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noHexColors": "off",
+            "noDescendingSpecificity": "off"
+          },
+          "suspicious": {
+            "noDuplicateSelectors": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "convex/agentTools.ts",
+        "convex/chatTools.ts",
+        "convex/noteFiles.ts",
+        "convex/noteOrganizing.ts",
+        "convex/noteTools.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useNamingConvention": {
+              "level": "error",
+              "options": {
+                "strictCase": false,
+                "requireAscii": false,
+                "conventions": [
+                  {
+                    "selector": {
+                      "kind": "objectLiteralMember"
+                    },
+                    "match": ".*"
+                  },
+                  {
+                    "selector": {
+                      "kind": "typeMember"
+                    },
+                    "match": ".*"
+                  },
+                  {
+                    "selector": {
+                      "kind": "const",
+                      "scope": "global"
+                    },
+                    "formats": ["camelCase", "CONSTANT_CASE", "snake_case"]
+                  },
+                  {
+                    "selector": {
+                      "kind": "const"
+                    },
+                    "match": "[$_]*(.+?)[$_]*",
+                    "formats": ["camelCase", "CONSTANT_CASE", "PascalCase"]
+                  }
+                ]
+              }
+            }
+          }
         }
       }
     }
   ],
-  "assist": { "enabled": false }
+  "assist": {
+    "actions": {
+      "preset": "none",
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
 }

@@ -5,10 +5,12 @@
  */
 
 import type { Page } from "@playwright/test";
-import { kept, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask, body, onAnotherDevice, openNewNote, write } from "./notes";
-import { accountRow, chooseLogout, logOut, loginButton, signIn, unsentDialog } from "./sign-in";
+import { expect } from "@playwright/test";
+import { kept, untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { ask, body, onAnotherDevice, openNewNote, write } from "./notes.ts";
+import { letPass } from "./pause.ts";
+import { accountRow, chooseLogout, loginButton, logOut, signIn, unsentDialog } from "./sign-in.ts";
 
 const notice = (page: Page) => page.getByText("서버에 연결되지 않아 마지막으로 본 내용을 보여 줍니다");
 const shown = (page: Page) => page.getByRole("main").or(page.locator("article")).first();
@@ -81,7 +83,7 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     const taskId = await ask(page, "mutation", "tasks:create", { title: "짐 싸기" });
     await ask(page, "mutation", "tasks:trash", { taskId });
     await page.goto("/tasks/trash");
-    const restore = (page: Page) => page.getByRole("button", { name: "짐 싸기 복원" });
+    const restore = (opened: Page) => opened.getByRole("button", { name: "짐 싸기 복원" });
     await expect(restore(page)).toBeEnabled();
     await untilKept(page, "tasks:trashed", "짐 싸기");
 
@@ -89,7 +91,7 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await restore(page).click();
     await expect(restore(page)).toHaveCount(0);
     // Longer than results are gathered before they are written.
-    await page.waitForTimeout(500);
+    await letPass(page, 500);
 
     const again = await page.context().newPage();
     await again.goto(page.url());
@@ -164,7 +166,7 @@ test("앱을 켜다 연결이 끊겨도 쓴 글이 없으면 로그아웃할 때
     Date.prototype.getDate = () => otherDay;
   });
   await page.getByRole("link", { name: "오늘", exact: true }).click();
-  await expect(page).toHaveURL(/\/notes\/local-/);
+  await expect(page).toHaveURL(/\/notes\/local-/u);
   await expect(body(page)).toBeVisible();
   await logOut(page);
   await expect(loginButton(page)).toBeVisible();

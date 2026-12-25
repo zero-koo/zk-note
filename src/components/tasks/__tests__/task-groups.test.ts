@@ -1,7 +1,7 @@
-import { describe, it, expect } from "vitest";
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import type { Status } from "../../../../convex/taskStatus";
-import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../../convex/limits";
+import { describe, expect, it } from "vitest";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel.js";
+import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../../convex/limits.ts";
+import type { Status } from "../../../../convex/taskStatus.ts";
 import {
   boardColumns,
   countTasks,
@@ -13,11 +13,11 @@ import {
   openByProject,
   projectRows,
   relationsOf,
-  withBlocked,
-  withLatestBlockers,
   segmentsFor,
   weekEnd,
-} from "../task-groups";
+  withBlocked,
+  withLatestBlockers,
+} from "../task-groups.ts";
 
 const MONDAY = "2026-12-14";
 
@@ -477,7 +477,7 @@ describe("boardColumns", () => {
     blocked: false,
   });
   const drawnOn = (...args: Parameters<typeof boardColumns>) =>
-    boardColumns(...args).map(({ status, rows }) => [status, ...rows.map(({ task }) => task._id)]);
+    boardColumns(...args).map(({ status, rows: cards }) => [status, ...cards.map(({ task }) => task._id)]);
   const rows = [
     row("a", "todo", 1),
     row("b", "todo", 3, { kind: "bug" }),

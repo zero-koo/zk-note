@@ -8,12 +8,12 @@
 // have. What the 소유자 typed in the app is told from it: there a `## ` that
 // shows is one they meant to show, and it reads as `\## `.
 
-import type { Doc } from "./_generated/dataModel";
-import { relinked } from "./markdownLinks";
-import { markdownToBlocks, overflowProblem } from "./markdownRead";
-import { blocksToMarkdown, notInMarkdown } from "./markdownWrite";
-import { joinBlocks } from "./noteLines";
-import { hasColor, parseDetail, type DocNode } from "./noteDoc";
+import type { Doc } from "./_generated/dataModel.js";
+import { relinked } from "./markdownLinks.ts";
+import { markdownToBlocks, overflowProblem } from "./markdownRead.ts";
+import { blocksToMarkdown, notInMarkdown } from "./markdownWrite.ts";
+import { type DocNode, hasColor, parseDetail } from "./noteDoc.ts";
+import { joinBlocks } from "./noteLines.ts";
 
 /**
  * `detailSaveKey` of a detail an agent wrote in Markdown. The app gives each
@@ -27,7 +27,9 @@ type Held = Partial<Pick<Doc<"tasks">, "detail" | "detailSaveKey" | "detailVersi
 export function readForAgent(task: Held): { detail: string | null; notInDetail: string[] } {
   const { detail = null } = task;
   const blocks = detailBlocks(task);
-  if (detail === null || blocks === null) return { detail, notInDetail: [] };
+  if (detail === null || blocks === null) {
+    return { detail, notInDetail: [] };
+  }
   const colors = blocks.some(hasColor) ? ["text colors"] : [];
   return { detail: write(blocks), notInDetail: [...lostOf(blocks), ...colors] };
 }
@@ -45,7 +47,9 @@ export function newDetail(task: Held, args: { detail?: string; appendDetail?: st
   const held = detailBlocks(task);
   const read = (markdown: string) => {
     const problem = overflowProblem(markdown);
-    if (problem !== null) throw new Error(problem);
+    if (problem !== null) {
+      throw new Error(problem);
+    }
     return relinked(markdownToBlocks(markdown), held ?? []);
   };
   if (args.detail !== undefined) {
@@ -58,8 +62,12 @@ export function newDetail(task: Held, args: { detail?: string; appendDetail?: st
     }
     return stored(read(args.detail));
   }
-  if (!args.appendDetail) return undefined;
-  if (held === null) return `${task.detail}\n\n${args.appendDetail}`;
+  if (!args.appendDetail) {
+    return undefined;
+  }
+  if (held === null) {
+    return `${task.detail}\n\n${args.appendDetail}`;
+  }
   return stored(joinBlocks(held, read(args.appendDetail)));
 }
 
@@ -80,7 +88,9 @@ function write(blocks: DocNode[]): string {
   let out = "";
   for (let start = 0, end = 0; start < blocks.length; start = end) {
     const { asTyped } = blocks[start];
-    while (end < blocks.length && blocks[end].asTyped === asTyped) end++;
+    while (end < blocks.length && blocks[end].asTyped === asTyped) {
+      end += 1;
+    }
     const run = blocks.slice(start, end);
     const text = asTyped ? run.map(({ content }) => content?.[0].text ?? "").join("\n") : blocksToMarkdown(run);
     out += (out === "" ? "" : "\n\n") + text;

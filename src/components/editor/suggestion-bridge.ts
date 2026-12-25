@@ -15,7 +15,9 @@ export function createSuggestionBridge<Item, Session, Chosen = Item>(
 
   const set = (next: Session | null) => {
     session = next;
-    for (const l of listeners) l();
+    for (const l of listeners) {
+      l();
+    }
   };
 
   const render: NonNullable<SuggestionOptions<Item, Chosen>["render"]> = () => ({

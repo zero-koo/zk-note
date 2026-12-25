@@ -4,23 +4,24 @@
  * a row stays where it was while its 태스크 change, and under one another as
  * the names say (zk-note#105).
  */
-import type { ReactElement } from "react";
+
 import { Link, useParams } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import { Icon } from "~/components/layout/icons";
-import { Loading } from "~/components/layout/loading";
-import { indent, ROW, ROW_SELECTED } from "~/components/layout/ui";
-import { useStoredOpen } from "~/components/layout/use-stored-open";
-import { sidebarGroupKey } from "~/lib/group-open";
-import { FoldButton } from "~/components/projects/FoldButton";
-import { OwnName, ProjectIcon } from "~/components/projects/ProjectIcon";
-import { projectTree, type ProjectNode } from "~/components/projects/project-tree";
-import { useQuery } from "~/lib/query-cache";
-import { cutShort, openByProject } from "../tasks/task-groups";
-import { RemainingCount } from "./RemainingCount";
-import { ShortList, useShownRow } from "./ShortList";
-import { SidebarRowsShape } from "./SidebarRowsShape";
+import type { ReactElement } from "react";
+import { Icon } from "~/components/layout/icons.tsx";
+import { Loading } from "~/components/layout/loading.tsx";
+import { indent, ROW, ROW_SELECTED } from "~/components/layout/ui.ts";
+import { useStoredOpen } from "~/components/layout/use-stored-open.ts";
+import { FoldButton } from "~/components/projects/FoldButton.tsx";
+import { OwnName, ProjectIcon } from "~/components/projects/ProjectIcon.tsx";
+import { type ProjectNode, projectTree } from "~/components/projects/project-tree.ts";
+import { sidebarGroupKey } from "~/lib/group-open.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { cutShort, openByProject } from "../tasks/task-groups.ts";
+import { RemainingCount } from "./RemainingCount.tsx";
+import { ShortList, useShownRow } from "./ShortList.tsx";
+import { SidebarRowsShape } from "./SidebarRowsShape.tsx";
 
 const PROJECTS_KEY = "zk-note.shell.projects";
 const LIST_ID = "sidebar-projects";
@@ -58,7 +59,7 @@ export function SidebarProjects(): ReactElement {
           <FoldButton label="프로젝트 목록" isOpen={isOpen} onToggle={toggle} controls={LIST_ID} className={FOLD_PLACE} />
         )}
       </div>
-      {isOpen && hasList && (
+      {isOpen && hasList ? (
         <ShortList id={LIST_ID}>
           {projects === undefined ? (
             <Loading className="py-[4px] pl-[22px] text-subtle">
@@ -72,17 +73,17 @@ export function SidebarProjects(): ReactElement {
             </ul>
           )}
         </ShortList>
-      )}
+      ) : null}
     </div>
   );
 }
 
-type RowContext = {
+interface RowContext {
   activeId: string | undefined;
   /** How many 태스크 are left in a 프로젝트, by its id. */
   remaining: ReadonlyMap<string, number>;
   hasMore: boolean;
-};
+}
 
 type Node = ProjectNode<Doc<"projects">>;
 
@@ -107,6 +108,7 @@ function ProjectRow({ ctx, node, depth }: { ctx: RowContext; node: Node; depth: 
   const [isOpen, toggle] = useStoredOpen(sidebarGroupKey(path), true);
   const isActive = project !== undefined && project._id === ctx.activeId;
   const isMarked = !isOpen && below.some(({ _id }) => _id === ctx.activeId);
+  const marked = isMarked ? "true" : undefined;
   const row = useShownRow(isActive || isMarked);
   const look = `${ROW} ${isActive || isMarked ? ROW_SELECTED : ""}`;
   const style = { paddingLeft: indent(depth) };
@@ -123,7 +125,7 @@ function ProjectRow({ ctx, node, depth }: { ctx: RowContext; node: Node; depth: 
             <Link
               to="/projects/$projectId"
               params={{ projectId: project._id }}
-              aria-current={isActive ? "page" : isMarked ? "true" : undefined}
+              aria-current={isActive ? "page" : marked}
               className={`${look} ${isGroup ? FOLD_ROOM : ""}`}
               style={style}
             >
@@ -150,7 +152,7 @@ function ProjectRow({ ctx, node, depth }: { ctx: RowContext; node: Node; depth: 
           </button>
         )}
       </li>
-      {isOpen && <ProjectRows ctx={ctx} nodes={children} depth={depth + 1} />}
+      {isOpen ? <ProjectRows ctx={ctx} nodes={children} depth={depth + 1} /> : null}
     </>
   );
 }

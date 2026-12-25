@@ -4,12 +4,12 @@
  * through POST /mcp, and the addresses they give, through /files/.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { FILE_MAX_BYTES, GRANT_MS, LIVE_GRANTS_MAX } from "./fileGrants";
-import { agent as anAgent, paragraph as p, seedNote, textNode as text } from "./fixtures.test";
-import type { DocNode } from "./noteDoc";
-import { sha256 } from "./tokenHash";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { FILE_MAX_BYTES, GRANT_MS, LIVE_GRANTS_MAX } from "./fileGrants.ts";
+import { agent as anAgent, paragraph as p, seedNote, textNode as text } from "./fixtures.test.ts";
+import type { DocNode } from "./noteDoc.ts";
+import { sha256 } from "./tokenHash.ts";
 
 const SITE = "https://zk-note.convex.site";
 
@@ -164,7 +164,9 @@ describe("an address", () => {
 
     expect(given.map(({ file }: { file: string }) => file)).toEqual([mine]);
     expect((await get(url)).status).toBe(200);
-    for (const id of [elsewhere, theirs, note, "x", "", `${mine}/x`]) expect((await get(other(id))).status).toBe(404);
+    for (const id of [elsewhere, theirs, note, "x", "", `${mine}/x`]) {
+      expect((await get(other(id))).status).toBe(404);
+    }
     expect((await get(`${SITE}/files/${"A".repeat(43)}/${mine}`)).status).toBe(404);
     expect((await get(`${SITE}/files/`)).status).toBe(404);
 
@@ -257,9 +259,11 @@ describe("upload_note_file", () => {
   it("gives a token so many addresses at a time", async () => {
     const { tool } = await agent();
     const ask = () => tool("upload_note_file", { fileName: "x", mimeType: "text/plain" });
-    for (let i = 0; i < LIVE_GRANTS_MAX; i++) await ask();
+    for (let i = 0; i < LIVE_GRANTS_MAX; i++) {
+      await ask();
+    }
 
-    await expect(ask()).rejects.toThrow(/addresses that still work/);
+    await expect(ask()).rejects.toThrow(/addresses that still work/u);
     vi.advanceTimersByTime(GRANT_MS);
     await ask();
   });
@@ -279,9 +283,12 @@ describe("upload_note_file", () => {
     const refused = async (fileName: string, mimeType: string, why: RegExp) =>
       await expect(tool("upload_note_file", { fileName, mimeType })).rejects.toThrow(why);
 
-    for (const name of [" ", "a/b.png", "a\\b.png", "a\nb.png", "a\u202Egnp.exe", "x".repeat(256)])
-      await refused(name, "image/png", /fileName/);
-    for (const type of ["", "png", "text/html; charset=utf-8", "image/png\r\nX: y"]) await refused("x", type, /mimeType/);
+    for (const name of [" ", "a/b.png", "a\\b.png", "a\nb.png", "a\u202Egnp.exe", "x".repeat(256)]) {
+      await refused(name, "image/png", /fileName/u);
+    }
+    for (const type of ["", "png", "text/html; charset=utf-8", "image/png\r\nX: y"]) {
+      await refused("x", type, /mimeType/u);
+    }
   });
 });
 
@@ -338,24 +345,24 @@ describe("insert_note_file", () => {
     const refused = async (args: object, why: RegExp) =>
       await expect(tool("insert_note_file", { note, version: 2, file, ...args })).rejects.toThrow(why);
 
-    await refused({ file: theirs }, /File not found/);
-    await refused({ file: "없는 id" }, /File not found/);
-    await refused({ version: 1 }, /at version 2, not 1/);
-    await refused({ after: { line: 1, text: "다른 글" } }, /does not read as/);
-    await refused({ after: { line: 9, text: "" } }, /is not in the note/);
-    await refused({ after: { line: 2, text: "할 일" } }, /checkbox for a task/);
+    await refused({ file: theirs }, /File not found/u);
+    await refused({ file: "없는 id" }, /File not found/u);
+    await refused({ version: 1 }, /at version 2, not 1/u);
+    await refused({ after: { line: 1, text: "다른 글" } }, /does not read as/u);
+    await refused({ after: { line: 9, text: "" } }, /is not in the note/u);
+    await refused({ after: { line: 2, text: "할 일" } }, /checkbox for a task/u);
     expect(await blocksOf(note)).toEqual(blocks);
   });
 });
 
 it("gives another's 노트 no address, and none of the tools to a token without 노트", async () => {
   const { t, them, tool, grants } = await agent();
-  await expect(tool("get_note_files", { note: await seedNote(t, them) })).rejects.toThrow(/Note not found/);
-  await expect(tool("get_note_files", { note: "x", grantHash: "x" })).rejects.toThrow(/Unknown argument: grantHash/);
+  await expect(tool("get_note_files", { note: await seedNote(t, them) })).rejects.toThrow(/Note not found/u);
+  await expect(tool("get_note_files", { note: "x", grantHash: "x" })).rejects.toThrow(/Unknown argument: grantHash/u);
   expect(await grants()).toEqual([]);
 
   const chatOnly = await anAgent({ scopes: ["chat"] });
   await expect(chatOnly.tool("upload_note_file", { fileName: "x", mimeType: "text/plain" })).rejects.toThrow(
-    /lacks the "notes"/,
+    /lacks the "notes"/u,
   );
 });

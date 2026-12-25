@@ -1,9 +1,10 @@
 /** The right panel takes room only where it has something to show (zk-note#76). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { ask, body } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
+import { ask, body } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const WIDTH = 1440;
 const panel = (page: Page) => page.getByRole("complementary", { name: "우측 패널" });

@@ -2,16 +2,17 @@
  * The 프로젝트 list and a 프로젝트's page (ADR-0022): what they show, and
  * which backend change each control asks for.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { cleanup, fireEvent, render as renderBare, screen, waitFor, within } from "@testing-library/react";
-import type { ReactElement, ReactNode } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import type { Drafts } from "~/lib/drafts/drafts";
-import { draftsWrapper, testDrafts } from "../../drafts/testing";
-import { mutationOf } from "~/test-mutation";
-import { ProjectList } from "../ProjectList";
-import { ProjectPage } from "../ProjectPage";
+import type { ReactElement, ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import { mutationOf } from "~/test-mutation.ts";
+import { draftsWrapper, testDrafts } from "../../drafts/testing.tsx";
+import { ProjectList } from "../ProjectList.tsx";
+import { ProjectPage } from "../ProjectPage.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -23,7 +24,7 @@ vi.mock("convex/react", async (importOriginal) => ({
 const navigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, params = {}, children }: { to: string; params?: Record<string, string>; children: ReactNode }) => (
-    <a href={to.replace(/\$(\w+)/g, (_, key: string) => params[key])}>{children}</a>
+    <a href={to.replace(/\$(?<name>\w+)/gu, (_, key: string) => params[key])}>{children}</a>
   ),
   useNavigate: () => navigate,
 }));
@@ -38,11 +39,11 @@ const LIST = [
   { _id: "p2", name: "blog", nextNumber: 1 },
   { _id: "p3", name: "old", nextNumber: 4, archivedAt: 1 },
 ];
-const open = (todo: number, in_review = 0) => [
+const open = (todo: number, inReview = 0) => [
   { status: "draft", count: 0 },
   { status: "todo", count: todo },
   { status: "in_progress", count: 0 },
-  { status: "in_review", count: in_review },
+  { status: "in_review", count: inReview },
 ];
 
 const task = (number: number, title: string, status: string, more: Record<string, unknown> = {}) => ({
@@ -79,7 +80,9 @@ beforeEach(async () => {
     cut: false,
   };
   contents = { tasks: 3, followers: 5, stranded: 0, tooMany: false };
-  for (const name of Object.keys(mutations)) delete mutations[name];
+  for (const name of Object.keys(mutations)) {
+    delete mutations[name];
+  }
   vi.mocked(useConvex).mockReturnValue({} as never);
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
@@ -87,7 +90,9 @@ beforeEach(async () => {
     return mutationOf(mutations[name]);
   }) as never);
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
-    if (args === "skip") return undefined;
+    if (args === "skip") {
+      return;
+    }
     switch (getFunctionName(ref)) {
       case "projects:list":
         return LIST;
@@ -102,7 +107,6 @@ beforeEach(async () => {
       case "projects:contents":
         return contents;
     }
-    return undefined;
   }) as never);
 });
 
@@ -155,7 +159,7 @@ describe("<ProjectList />", () => {
     render(<ProjectList />);
     await choose("zk-note", "이름 바꾸기");
     const ask = await dialog();
-    expect(ask.getByText(/옛 이름으로는 찾지 못하니/).textContent).toContain("「zk-note#번호」");
+    expect(ask.getByText(/옛 이름으로는 찾지 못하니/u).textContent).toContain("「zk-note#번호」");
     const input = ask.getByRole("textbox", { name: "프로젝트 이름" });
 
     fireEvent.change(input, { target: { value: "blog" } });
@@ -201,7 +205,7 @@ describe("<ProjectList />", () => {
     const ask = await dialog();
     const confirm = ask.getByRole("button", { name: "프로젝트 지우기" }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
-    expect(ask.getByText(/하위 태스크 5개도 함께/)).toBeTruthy();
+    expect(ask.getByText(/하위 태스크 5개도 함께/u)).toBeTruthy();
 
     fireEvent.click(ask.getByRole("radio", { name: "다른 프로젝트로 옮기기" }));
     expect(confirm.disabled).toBe(true);
@@ -232,7 +236,7 @@ describe("deleting a 프로젝트 that cannot go or takes more along", () => {
     render(<ProjectList />);
     await choose("zk-note", "지우기");
     const ask = await dialog();
-    expect(ask.getByText(/1000개를 넘어/)).toBeTruthy();
+    expect(ask.getByText(/1000개를 넘어/u)).toBeTruthy();
     expect(ask.queryByRole("radio")).toBeNull();
     expect((ask.getByRole("button", { name: "프로젝트 지우기" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -241,7 +245,7 @@ describe("deleting a 프로젝트 that cannot go or takes more along", () => {
     contents = { tasks: 0, followers: 0, stranded: 4, tooMany: false };
     render(<ProjectList />);
     await choose("zk-note", "지우기");
-    expect((await dialog()).getByText(/하위 태스크 4개는/)).toBeTruthy();
+    expect((await dialog()).getByText(/하위 태스크 4개는/u)).toBeTruthy();
   });
 });
 
@@ -260,7 +264,7 @@ describe("<ProjectPage />", () => {
       .map((box) => box.getAttribute("aria-label"));
 
   const narrowTo = async (option: string) => {
-    fireEvent.click(screen.getByRole("button", { name: /^선행 작업/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^선행 작업/u }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: option }));
   };
 

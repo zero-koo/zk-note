@@ -24,15 +24,26 @@ try {
     await page.setViewportSize({ width: size, height: size });
     await page.setContent(`<style>body{margin:0}svg{display:block}</style>${source}`);
     return page.evaluate(
-      ({ size, mark, square, margin }) => {
+      (look) => {
         const svg = document.querySelector("svg");
-        const unit = 100 / (size - 2 * margin);
-        svg.setAttribute("viewBox", `${-margin * unit} ${-margin * unit} ${size * unit} ${size * unit}`);
-        if (square) svg.querySelector("#tile").removeAttribute("rx");
-        for (const group of svg.querySelectorAll("g")) if (group.id !== mark) group.remove();
+        const unit = 100 / (look.size - 2 * look.margin);
+        const edge = -look.margin * unit;
+        svg.setAttribute("viewBox", `${edge} ${edge} ${look.size * unit} ${look.size * unit}`);
+        if (look.square) {
+          svg.querySelector("#tile").removeAttribute("rx");
+        }
+        for (const group of svg.querySelectorAll("g")) {
+          if (group.id !== look.mark) {
+            group.remove();
+          }
+        }
         svg.querySelector("g").removeAttribute("display");
-        for (const node of svg.childNodes) if (node.nodeType === Node.COMMENT_NODE) node.remove();
-        return new XMLSerializer().serializeToString(svg).replace(/\n\s*/g, "");
+        for (const node of svg.childNodes) {
+          if (node.nodeType === Node.COMMENT_NODE) {
+            node.remove();
+          }
+        }
+        return new XMLSerializer().serializeToString(svg).replace(/\n\s*/gu, "");
       },
       { size, mark, square, margin },
     );

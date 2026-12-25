@@ -10,8 +10,9 @@ export function useFocusOnOpen(first = "input") {
   const ref = useRef<HTMLDivElement>(null);
   const initialFocus = () => {
     const popup = ref.current;
-    if (popup && !popup.contains(document.activeElement))
+    if (popup && !popup.contains(document.activeElement)) {
       (popup.querySelector<HTMLElement>(first) ?? popup).focus({ preventScroll: true });
+    }
     // Base UI then queues no focus of its own.
     return false;
   };

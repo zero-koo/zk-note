@@ -1,7 +1,7 @@
 /** Which columns of a 표 line up as numbers, through the real 노트 extension set. */
 import { describe, expect, it } from "vitest";
-import { noteExtensions, storedDoc } from "../extensions";
-import { openEditor } from "./editor";
+import { noteExtensions, storedDoc } from "../extensions.ts";
+import { openEditor } from "./editor.ts";
 
 /** A 표 of these rows, the first its header. */
 function open(...rows: string[][]) {

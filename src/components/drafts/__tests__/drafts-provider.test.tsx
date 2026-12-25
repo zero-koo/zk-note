@@ -1,24 +1,26 @@
 /** Edits of an earlier run are sent, and what became of them is told: a 충돌 사본, or a question in 「확인할 것」 (ADR-0026). */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactElement, ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { memoryDraftStorage } from "~/lib/drafts/storage";
-import { getPlatform, PlatformProvider } from "~/lib/platform";
-import { memoryCacheStorage } from "~/test-cache-storage";
-import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
-import { createDeviceCache } from "~/lib/device-cache";
-import { cacheKey } from "~/lib/cache-key";
-import { QueryCacheProvider } from "~/lib/query-cache";
-import { api } from "../../../../convex/_generated/api";
-import { isSafeToReload } from "~/lib/reload";
-import { DraftsProvider, useDrafts } from "../DraftsProvider";
-import { ReloadGuard } from "../ReloadGuard";
-import { GrowingText } from "../../tasks/page-parts";
-import { ToCheckRow } from "../ToCheck";
-import { useTaskEdits } from "../use-task-edits";
+import type { ReactElement, ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cacheKey } from "~/lib/cache-key.ts";
+import { ConnectionProvider, SLOW_MS } from "~/lib/connection.tsx";
+import { createDeviceCache } from "~/lib/device-cache.ts";
+import { memoryDraftStorage } from "~/lib/drafts/storage.ts";
+import { getPlatform, PlatformProvider } from "~/lib/platform/index.tsx";
+import { QueryCacheProvider } from "~/lib/query-cache.tsx";
+import { isSafeToReload } from "~/lib/reload.ts";
+import { memoryCacheStorage } from "~/test-cache-storage.ts";
+import { api } from "../../../../convex/_generated/api.js";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { GrowingText } from "../../tasks/page-parts.tsx";
+import { DraftsProvider } from "../DraftsProvider.tsx";
+import { useDrafts } from "../drafts-context.ts";
+import { ReloadGuard } from "../ReloadGuard.tsx";
+import { ToCheckRow } from "../to-check.tsx";
+import { useTaskEdits } from "../use-task-edits.ts";
 
 /** What the server answers to a query subscribed to in the background, by the query's name. */
 const answers = vi.hoisted(() => new Map<string, unknown>());
@@ -76,7 +78,11 @@ afterEach(() => {
 function Editing(): ReactElement {
   const { saveDetail } = useTaskEdits();
   const task = { _id: "t1" as Id<"tasks">, title: "장보기", status: "todo" } as const;
-  return <button onClick={() => saveDetail(task, "[]", { version: 2, saveKey: "d1" })}>저장</button>;
+  return (
+    <button type="button" onClick={() => saveDetail(task, "[]", { version: 2, saveKey: "d1" })}>
+      저장
+    </button>
+  );
 }
 
 const open = () =>
@@ -109,7 +115,7 @@ async function quitting(): Promise<() => Promise<void>> {
   });
   return () => save();
 }
-const openToCheck = async () => fireEvent.click(await screen.findByRole("button", { name: /확인할 것/ }));
+const openToCheck = async () => fireEvent.click(await screen.findByRole("button", { name: /확인할 것/u }));
 
 const link = () => screen.findByRole("link", { name: "장보기 상세 (충돌 사본) 열기" });
 
@@ -121,7 +127,9 @@ describe("<DraftsProvider />", () => {
     const hasQuit = new Promise<void>((resolve) => {
       const seen = new MutationObserver(() => {
         const field = screen.queryByRole("textbox", { name: "제목" });
-        if (!field) return;
+        if (!field) {
+          return;
+        }
         seen.disconnect();
         fireEvent.change(field, { target: { value: "장보기 목록" } });
         void quit().then(resolve);
@@ -153,7 +161,7 @@ describe("<DraftsProvider />", () => {
 
     expect(await link()).toBeTruthy();
     expect(applyDetail).toHaveBeenCalledWith({ key: expect.any(String), taskId: "t1", title: expect.any(String), ...DETAIL });
-    await waitFor(async () => expect(await storage.list("u1")).toEqual([]), { timeout: 2_000 });
+    await waitFor(async () => expect(await storage.list("u1")).toEqual([]), { timeout: 2000 });
   });
 
   it("asks the server for what is made, by its own names, leaving a 데일리 노트 in the 휴지통 there", async () => {
@@ -173,7 +181,11 @@ describe("<DraftsProvider />", () => {
         ];
         outbox.makeTask({ title: "짐 싸기", project, parent, linkedNoteId, linkedDate: "2026-12-24" });
       };
-      return <button onClick={make}>만들기</button>;
+      return (
+        <button type="button" onClick={make}>
+          만들기
+        </button>
+      );
     }
     render(
       <PlatformProvider>
@@ -207,7 +219,11 @@ describe("<DraftsProvider />", () => {
     answers.set("tasks:lookup", [{ taskId: "t9", task: { title: "장보기 목록" } }]);
     function Making(): ReactElement {
       const { outbox } = useDrafts();
-      return <button onClick={() => outbox.makeTask({ title: "장보기" })}>만들기</button>;
+      return (
+        <button type="button" onClick={() => outbox.makeTask({ title: "장보기" })}>
+          만들기
+        </button>
+      );
     }
     render(
       <PlatformProvider>
@@ -247,13 +263,13 @@ describe("<DraftsProvider />", () => {
     );
     const view = render(app(false));
     await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
-    await screen.findByText(/보내지 못한 편집 1개가 이 기기에 있습니다/);
+    await screen.findByText(/보내지 못한 편집 1개가 이 기기에 있습니다/u);
     expect(applyDetail).not.toHaveBeenCalled();
     expect(persist).toHaveBeenCalledOnce();
 
     view.rerender(app(true));
     await waitFor(() => expect(applyDetail).toHaveBeenCalledOnce());
-    expect(screen.queryByText(/보내지 못한 편집 1개가 이 기기에 있습니다/)).toBeNull();
+    expect(screen.queryByText(/보내지 못한 편집 1개가 이 기기에 있습니다/u)).toBeNull();
   });
 
   describe("an edit of a 노트 left from an earlier run", () => {
@@ -267,8 +283,7 @@ describe("<DraftsProvider />", () => {
     beforeEach(() => {
       vi.mocked(useMutation).mockImplementation(
         ((ref: never) =>
-          ({ "notes:applyBody": applyBody, "notes:applyTitle": applyTitle })[getFunctionName(ref) as string] ??
-          vi.fn()) as never,
+          ({ "notes:applyBody": applyBody, "notes:applyTitle": applyTitle })[getFunctionName(ref)] ?? vi.fn()) as never,
       );
     });
     afterEach(() => {
@@ -280,7 +295,7 @@ describe("<DraftsProvider />", () => {
       applyBody.mockResolvedValue({ status: "copied", copyId: "copy1", isNoteGone: true });
       await leave("k1", BODY);
       open();
-      expect(await screen.findByText(/다른 곳에서 지운 노트에 쓴 글이 있습니다/)).toBeTruthy();
+      expect(await screen.findByText(/다른 곳에서 지운 노트에 쓴 글이 있습니다/u)).toBeTruthy();
       expect(await link()).toBeTruthy();
       expect(applyBody).toHaveBeenCalledWith({
         key: "k1",
@@ -304,7 +319,7 @@ describe("<DraftsProvider />", () => {
       fireEvent.click(screen.getByRole("button", { name: "내 값으로 바꾸기" }));
       await waitFor(() => expect(applyTitle).toHaveBeenCalledTimes(2));
       expect(applyTitle.mock.calls[1][0]).toMatchObject({ from: "먼저 저장된 제목", to: "내 제목" });
-      expect(screen.queryByRole("button", { name: /확인할 것/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /확인할 것/u })).toBeNull();
     });
 
     it("shows the text of a 태스크's detail that is too large", async () => {
@@ -313,7 +328,7 @@ describe("<DraftsProvider />", () => {
       await leave("k1", { kind: "detail", taskId: "t1", seen, base: { version: 1, saveKey: "s1" }, doc });
       open();
       await openToCheck();
-      expect((await screen.findByRole("definition")).textContent).toMatch(/^가+$/);
+      expect((await screen.findByRole("definition")).textContent).toMatch(/^가+$/u);
     });
 
     it("of a 데일리 노트 names it by its day", async () => {
@@ -334,11 +349,11 @@ describe("<DraftsProvider />", () => {
       await leave("k1", { ...BODY, doc: "가".repeat(400_000) });
       open();
       await openToCheck();
-      expect(await screen.findByText(/너무 커서 저장하지 못했습니다/)).toBeTruthy();
+      expect(await screen.findByText(/너무 커서 저장하지 못했습니다/u)).toBeTruthy();
       expect(applyBody).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: "버리기" }));
-      await waitFor(() => expect(screen.queryByText(/너무 커서/)).toBeNull());
-      await waitFor(async () => expect(await storage.list("u1")).toEqual([]), { timeout: 2_000 });
+      await waitFor(() => expect(screen.queryByText(/너무 커서/u)).toBeNull());
+      await waitFor(async () => expect(await storage.list("u1")).toEqual([]), { timeout: 2000 });
     });
   });
 
@@ -362,8 +377,7 @@ describe("<DraftsProvider />", () => {
     beforeEach(() => {
       vi.mocked(useMutation).mockImplementation(
         ((ref: never) =>
-          ({ "taskEdits:apply": apply, "taskEdits:applyTrash": restore })[getFunctionName(ref) as string] ??
-          vi.fn()) as never,
+          ({ "taskEdits:apply": apply, "taskEdits:applyTrash": restore })[getFunctionName(ref)] ?? vi.fn()) as never,
       );
     });
     afterEach(() => {
@@ -401,11 +415,11 @@ describe("<DraftsProvider />", () => {
       await leave({ kind: "dueDate", from: null, to: "2026-12-24" });
       open();
       await openToCheck();
-      expect(await screen.findByText(/다른 곳에서 휴지통으로 옮겨졌습니다/)).toBeTruthy();
+      expect(await screen.findByText(/다른 곳에서 휴지통으로 옮겨졌습니다/u)).toBeTruthy();
 
       restore.mockResolvedValueOnce({ status: "moved" });
       fireEvent.click(await screen.findByRole("button", { name: "복원하기" }));
-      await waitFor(() => expect(screen.queryByText(/휴지통으로/)).toBeNull());
+      await waitFor(() => expect(screen.queryByText(/휴지통으로/u)).toBeNull());
       await waitFor(() => expect(restore).toHaveBeenCalledWith(expect.objectContaining({ taskId: "t1", to: false })));
     });
 
@@ -414,11 +428,11 @@ describe("<DraftsProvider />", () => {
       await leave({ kind: "criterion", id: "c1", from: null, to: { text: "우유가 있다", done: false } });
       open();
       await openToCheck();
-      expect(await screen.findByText(/완전히 지워져 저장하지 못했습니다/)).toBeTruthy();
+      expect(await screen.findByText(/완전히 지워져 저장하지 못했습니다/u)).toBeTruthy();
       expect(screen.getByText("우유가 있다 (체크 안 함)")).toBeTruthy();
       expect(screen.getByRole("button", { name: "복사" })).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "버리기" }));
-      await waitFor(() => expect(screen.queryByText(/완전히 지워져/)).toBeNull());
+      await waitFor(() => expect(screen.queryByText(/완전히 지워져/u)).toBeNull());
     });
   });
 });

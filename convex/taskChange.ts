@@ -5,9 +5,9 @@
 // arrives late is never put over a value given elsewhere in the meantime.
 // `src/` runs the same functions to show a change before the backend has it.
 
-import { v, type Infer } from "convex/values";
-import { criterionValidator, dropCriterion, moveCriterion, type Criterion } from "./criterion";
-import { isClosed, statusValidator, type Status } from "./taskStatus";
+import { type Infer, v } from "convex/values";
+import { type Criterion, criterionValidator, dropCriterion, moveCriterion } from "./criterion.ts";
+import { isClosed, type Status, statusValidator } from "./taskStatus.ts";
 
 /** What a 완료 조건 says. */
 export const criterionValue = v.object({
@@ -69,7 +69,9 @@ export function clashWith(
 
 /** The 완료 조건 `current` once `from` was changed to `to`: what was not changed stays as it is. */
 export function criterionAfter(current: CriterionValue | null, { from, to }: CriterionChange): CriterionValue | null {
-  if (from === null || to === null || current === null) return to;
+  if (from === null || to === null || current === null) {
+    return to;
+  }
   return {
     text: to.text === from.text ? current.text : to.text,
     done: to.done === from.done ? current.done : to.done,
@@ -78,9 +80,15 @@ export function criterionAfter(current: CriterionValue | null, { from, to }: Cri
 
 /** Whether a 완료 조건 was changed elsewhere in what `from` to `to` changes, to something else. */
 function criterionClashes(current: CriterionValue | null, { from, to }: CriterionChange): boolean {
-  if (current === null) return from !== null && to !== null;
-  if (from === null) return to !== null && !isSameCriterion(current, to);
-  if (to === null) return !isSameCriterion(current, from);
+  if (current === null) {
+    return from !== null && to !== null;
+  }
+  if (from === null) {
+    return to !== null && !isSameCriterion(current, to);
+  }
+  if (to === null) {
+    return !isSameCriterion(current, from);
+  }
   return clashes(current.text, from.text, to.text) || clashes(current.done, from.done, to.done);
 }
 
@@ -101,8 +109,12 @@ export function changeCriterion(list: readonly Criterion[], change: CriterionCha
   const { id } = change;
   const current = criterionOf(list, id);
   const next = criterionAfter(current, change);
-  if (next === null) return current === null ? [...list] : dropCriterion(list, id);
-  if (current === null) return [...list, { id, ...next }];
+  if (next === null) {
+    return current === null ? [...list] : dropCriterion(list, id);
+  }
+  if (current === null) {
+    return [...list, { id, ...next }];
+  }
   return list.map((item) => (item.id === id ? { id, ...next } : item));
 }
 

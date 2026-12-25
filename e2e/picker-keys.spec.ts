@@ -1,11 +1,12 @@
 /** A picker takes what is typed from the moment it is on screen, however late the next frame comes (focus-on-open.ts). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { withoutFrames } from "./frames";
-import { compose } from "./ime";
-import { ask, body, openNewNote, withTask } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
+import { withoutFrames } from "./frames.ts";
+import { compose } from "./ime.ts";
+import { ask, body, openNewNote, withTask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 test.beforeEach(async ({ page, user }) => {
   await signIn(page, user);
@@ -17,7 +18,9 @@ async function typeHangul(page: Page, open: () => Promise<void>): Promise<void> 
   const ime = await page.context().newCDPSession(page);
   await withoutFrames(page, async () => {
     await open();
-    for (const text of ["ㅎ", "하"]) await compose(ime, text);
+    for (const text of ["ㅎ", "하"]) {
+      await compose(ime, text);
+    }
   });
   await compose(ime, "한");
   await ime.send("Input.insertText", { text: "한" });

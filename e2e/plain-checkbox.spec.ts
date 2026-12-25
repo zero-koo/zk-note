@@ -1,10 +1,11 @@
 /** 체크박스 (ADR-0032): ticked in the 노트 alone, never a 태스크, offline as well, and turned into one and back. */
 
 import type { Page } from "@playwright/test";
-import { drafts } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask, body, onAnotherDevice, openNewNote, untilWritable } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { drafts } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { ask, body, onAnotherDevice, openNewNote, untilWritable } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const box = (page: Page, text: string) => body(page).getByRole("checkbox", { name: `체크박스 ${text}`, exact: true });
 const taskBox = (page: Page, text: string) => body(page).getByRole("checkbox", { name: `태스크 ${text}`, exact: true });
@@ -35,7 +36,7 @@ test("( ) 로 쓰고 체크해도 태스크가 되지 않고, 다른 기기에�
 
 test("슬래시 메뉴로 넣는다", async ({ page }) => {
   await page.keyboard.type("/체크");
-  await expect(page.getByRole("option", { name: /체크박스/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /체크박스/u })).toBeVisible();
   await page.keyboard.press("Enter");
   await page.keyboard.type("여권");
   await expect(box(page, "여권")).toBeVisible();
@@ -72,7 +73,7 @@ test("연결이 없으면 태스크로는 바꿀 수 있고, 체크박스로는 
   await expect(page.getByText("서버와 연결이 끊겼습니다")).toBeVisible();
 
   await taskBox(page, "환전하기").click({ button: "right" });
-  await expect(page.getByRole("menuitem", { name: /^체크박스로 바꾸기/ })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: /^체크박스로 바꾸기/u })).toBeDisabled();
   await page.keyboard.press("Escape");
   await box(page, "여권").click({ button: "right" });
   await page.getByRole("menuitem", { name: "태스크로 바꾸기" }).click();
@@ -93,7 +94,7 @@ test("태스크로 바꿨다가 되돌리면 태스크는 휴지통에 있다", 
   await saved(page);
 
   await taskBox(page, "여권").click({ button: "right" });
-  await page.getByRole("menuitem", { name: /^체크박스로 바꾸기/ }).click();
+  await page.getByRole("menuitem", { name: /^체크박스로 바꾸기/u }).click();
   await expect(page.getByRole("alertdialog")).toContainText("휴지통으로 가는 것: 댓글 1개");
   await page.getByRole("button", { name: "바꾸기", exact: true }).click();
 

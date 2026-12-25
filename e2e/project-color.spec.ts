@@ -1,10 +1,11 @@
 /** A 프로젝트's color (DESIGN.md 「프로젝트 색」): the same wherever the 프로젝트 is named, and there before the server answers. */
 
-import type { Locator, Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask } from "./notes";
-import { signIn } from "./sign-in";
+import type { Locator } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { ask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const GRAY = "rgb(111, 113, 122)";
 const GREEN = "rgb(4, 123, 48)";
@@ -22,21 +23,23 @@ test("고른 색이 프로젝트가 보이는 곳마다 나오고, 서버에 닿
   const taskId = await ask(page, "mutation", "tasks:create", { title: "짐 싸기", dueDate: today, projectId });
 
   const main = page.getByRole("main");
-  const places: [string, (page: Page) => Locator][] = [
+  const places: [string, () => Locator][] = [
     ["/projects", () => main.getByRole("link", { name: "이사" })],
     [`/projects/${projectId}`, () => main.getByRole("heading", { name: "이사" })],
     ["/tasks", () => main.getByRole("listitem").getByTitle("이사")],
     [`/tasks/${taskId}`, () => main.getByLabel("프로젝트 바꾸기")],
     [`/tasks/${taskId}`, () => main.getByRole("link", { name: "이사" })],
-    ["/tasks", (page) => page.getByRole("list", { name: "프로젝트 바로가기" }).getByRole("link", { name: "이사" })],
-    [`/projects/${projectId}`, (page) => page.getByRole("navigation", { name: "위치" })],
-    ["/calendar", () => main.getByRole("button", { name: /오늘.*태스크 1개/ })],
-    ["/calendar", (page) => page.getByRole("list", { name: "이날이 기한인 태스크" }).getByTitle("이사")],
+    ["/tasks", () => page.getByRole("list", { name: "프로젝트 바로가기" }).getByRole("link", { name: "이사" })],
+    [`/projects/${projectId}`, () => page.getByRole("navigation", { name: "위치" })],
+    ["/calendar", () => main.getByRole("button", { name: /오늘.*태스크 1개/u })],
+    ["/calendar", () => page.getByRole("list", { name: "이날이 기한인 태스크" }).getByTitle("이사")],
   ];
   const expectEverywhere = async (color: string) => {
     for (const [path, place] of places) {
-      if (new URL(page.url()).pathname !== path) await page.goto(path);
-      await expect(place(page).locator("svg[fill=currentColor]"), path).toHaveCSS("fill", color);
+      if (new URL(page.url()).pathname !== path) {
+        await page.goto(path);
+      }
+      await expect(place().locator("svg[fill=currentColor]"), path).toHaveCSS("fill", color);
     }
   };
   const choose = async (color: string, saved?: string) => {

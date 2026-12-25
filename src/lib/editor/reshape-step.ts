@@ -8,8 +8,9 @@
  * structure around it has changed, or text that is not kept, they do nothing.
  */
 
-import { Fragment, Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { Step, StepMap, StepResult, type Mappable, type MapResult } from "@tiptap/pm/transform";
+import { Fragment, type Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
+import { type Mappable, type MapResult, Step, StepMap, StepResult } from "@tiptap/pm/transform";
+import { known } from "../known.ts";
 
 interface Span {
   from: number;
@@ -23,30 +24,43 @@ interface Kept {
   isLine: boolean;
 }
 
+interface Reshape extends Span {
+  blocks: Fragment;
+  kept: readonly Kept[];
+  /** Text that is not kept. It is written anew, so it must be as it was. */
+  fixed: readonly Span[];
+}
+
 export class ReshapeStep extends Step {
-  private constructor(
-    readonly from: number,
-    readonly to: number,
-    readonly blocks: Fragment,
-    readonly kept: readonly Kept[],
-    /** Text that is not kept. It is written anew, so it must be as it was. */
-    readonly fixed: readonly Span[],
-  ) {
+  readonly from: number;
+  readonly to: number;
+  readonly blocks: Fragment;
+  readonly kept: readonly Kept[];
+  readonly fixed: readonly Span[];
+
+  private constructor({ from, to, blocks, kept, fixed }: Reshape) {
     super();
+    this.from = from;
+    this.to = to;
+    this.blocks = blocks;
+    this.kept = kept;
+    this.fixed = fixed;
   }
 
   /** Puts `blocks` in place of the whole blocks between `from` and `to`. */
   static between(doc: ProseMirrorNode, from: number, to: number, blocks: Fragment): ReshapeStep {
     const old = doc.slice(from, to).content;
     const kept = common(old, blocks).map((one) => ({ ...one, at: moved(one.at, from) }));
-    return new ReshapeStep(from, to, blocks, kept, fixedIn(old, from, kept));
+    return new ReshapeStep({ from, to, blocks, kept, fixed: fixedIn(old, from, kept) });
   }
 
   apply(doc: ProseMirrorNode): StepResult {
     const contents = this.kept.map(({ at }) => doc.slice(at.from, at.to).content);
     const blocks = filled(this.blocks, 0, this.kept, contents);
     try {
-      blocks.forEach((block) => block.check());
+      for (const block of blocks.content) {
+        block.check();
+      }
     } catch {
       return StepResult.fail("What is kept no longer fits");
     }
@@ -58,7 +72,9 @@ export class ReshapeStep extends Step {
     let [at, into] = [this.from, 0];
     for (const next of [...this.kept, { at: { from: this.to, to: this.to }, into: { from: this.blocks.size, to: 0 } }]) {
       const [size, newSize] = [next.at.from - at, next.into.from - into];
-      if (size > 0 || newSize > 0) ranges.push(at, size, newSize);
+      if (size > 0 || newSize > 0) {
+        ranges.push(at, size, newSize);
+      }
       [at, into] = [next.at.to, next.into.to];
     }
     return ranges.length === 0 ? StepMap.empty : new ReshapeMap(ranges, this.kept, this.from);
@@ -74,8 +90,11 @@ export class ReshapeStep extends Step {
       grown += at.to - at.from - (into.to - into.from);
       return { at: { from: start, to: start + at.to - at.from }, into: moved(at, -from), isLine };
     });
-    const now = this.apply(doc).doc!.slice(from, from + this.blocks.size + grown).content;
-    return new ReshapeStep(from, from + now.size, old, kept, fixedIn(now, from, kept));
+    const now = known(this.apply(doc).doc, "the document the step makes").slice(
+      from,
+      from + this.blocks.size + grown,
+    ).content;
+    return new ReshapeStep({ from, to: from + now.size, blocks: old, kept, fixed: fixedIn(now, from, kept) });
   }
 
   map(mapping: Mappable): ReshapeStep | null {
@@ -86,18 +105,23 @@ export class ReshapeStep extends Step {
       ...rest,
       at: { from: Math.max(from, mapping.map(at.from, -1)), to: Math.min(to, mapping.map(at.to, 1)) },
     }));
-    const between = (step: Span, kept: readonly Kept[]) =>
-      [...kept.map(({ at }) => at), { from: step.to, to: step.to }].map(
-        (next, index) => next.from - (index === 0 ? step.from : kept[index - 1].at.to),
+    const between = (step: Span, within: readonly Kept[]) =>
+      [...within.map(({ at }) => at), { from: step.to, to: step.to }].map(
+        (next, index) => next.from - (index === 0 ? step.from : within[index - 1].at.to),
       );
     const sizes = between(this, this.kept);
-    if (kept.some(({ at }) => at.from > at.to) || between({ from, to }, kept).some((size, index) => size !== sizes[index]))
+    if (kept.some(({ at }) => at.from > at.to) || between({ from, to }, kept).some((size, index) => size !== sizes[index])) {
       return null;
+    }
     for (const span of this.fixed) {
-      for (let pos = span.from; pos < span.to; pos++) if (mapping.mapResult(pos, 1).deletedAfter) return null;
+      for (let pos = span.from; pos < span.to; pos++) {
+        if (mapping.mapResult(pos, 1).deletedAfter) {
+          return null;
+        }
+      }
     }
     const fixed = this.fixed.map((span) => ({ from: mapping.map(span.from, 1), to: mapping.map(span.to, -1) }));
-    return new ReshapeStep(from, to, this.blocks, kept, fixed);
+    return new ReshapeStep({ from, to, blocks: this.blocks, kept, fixed });
   }
 
   toJSON(): object {
@@ -107,13 +131,17 @@ export class ReshapeStep extends Step {
 
 /** To a plain map, what is at either end of a line is deleted when what is around the line changes. */
 class ReshapeMap extends StepMap {
-  constructor(
-    private readonly tokens: readonly number[],
-    private readonly kept: readonly Kept[],
-    private readonly start: number,
-    private readonly isInverted = false,
-  ) {
+  private readonly tokens: readonly number[];
+  private readonly kept: readonly Kept[];
+  private readonly start: number;
+  private readonly isInverted: boolean;
+
+  constructor(tokens: readonly number[], kept: readonly Kept[], start: number, isInverted = false) {
     super(tokens, isInverted);
+    this.tokens = tokens;
+    this.kept = kept;
+    this.start = start;
+    this.isInverted = isInverted;
   }
 
   map(pos: number, assoc = 1): number {
@@ -128,7 +156,9 @@ class ReshapeMap extends StepMap {
       const [old, next] = this.isInverted ? [now, at] : [at, now];
       const isAfterStart = pos > old.from || (pos === old.from && (isLine || assoc > 0));
       const isBeforeEnd = pos < old.to || (pos === old.to && (isLine || assoc < 0));
-      if (isAfterStart && isBeforeEnd) return StepMap.empty.mapResult(pos + next.from - old.from, assoc);
+      if (isAfterStart && isBeforeEnd) {
+        return StepMap.empty.mapResult(pos + next.from - old.from, assoc);
+      }
     }
     return super.mapResult(pos, assoc);
   }
@@ -144,9 +174,14 @@ const moved = ({ from, to }: Span, by: number): Span => ({ from: from + by, to: 
 function* pieces(blocks: Fragment, start = 0): Generator<{ span: Span; content: ProseMirrorNode | Fragment }> {
   let at = start;
   for (const block of blocks.content) {
-    if (!block.isInline) yield { span: { from: at, to: at + block.nodeSize }, content: block };
-    if (block.isTextblock) yield { span: { from: at + 1, to: at + block.nodeSize - 1 }, content: block.content };
-    else if (!block.isLeaf) yield* pieces(block.content, at + 1);
+    if (!block.isInline) {
+      yield { span: { from: at, to: at + block.nodeSize }, content: block };
+    }
+    if (block.isTextblock) {
+      yield { span: { from: at + 1, to: at + block.nodeSize - 1 }, content: block.content };
+    } else if (!block.isLeaf) {
+      yield* pieces(block.content, at + 1);
+    }
     at += block.nodeSize;
   }
 }
@@ -160,9 +195,13 @@ function common(old: Fragment, blocks: Fragment): Kept[] {
   const all = [...pieces(old)];
   for (const { span, content } of pieces(blocks)) {
     const last = kept.at(-1);
-    if (last && span.from < last.into.to) continue;
+    if (last && span.from < last.into.to) {
+      continue;
+    }
     const found = all.find((piece) => piece.span.from >= (last?.at.to ?? 0) && isSame(piece.content, content));
-    if (found) kept.push({ at: found.span, into: span, isLine: content instanceof Fragment });
+    if (found) {
+      kept.push({ at: found.span, into: span, isLine: content instanceof Fragment });
+    }
   }
   return kept;
 }
@@ -183,11 +222,15 @@ function filled(blocks: Fragment, start: number, kept: readonly Kept[], contents
   for (const block of blocks.content) {
     const end = at + block.nodeSize;
     const whole = filling(at, end);
-    if (whole >= 0) nodes.push(...contents[whole].content);
-    else {
+    if (whole >= 0) {
+      nodes.push(...contents[whole].content);
+    } else {
       const line = block.isTextblock ? filling(at + 1, end - 1) : -1;
-      if (line >= 0) nodes.push(block.copy(contents[line]));
-      else nodes.push(block.isTextblock || block.isLeaf ? block : block.copy(filled(block.content, at + 1, kept, contents)));
+      if (line >= 0) {
+        nodes.push(block.copy(contents[line]));
+      } else {
+        nodes.push(block.isTextblock || block.isLeaf ? block : block.copy(filled(block.content, at + 1, kept, contents)));
+      }
     }
     at = end;
   }

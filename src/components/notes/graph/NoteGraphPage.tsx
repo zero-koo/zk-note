@@ -2,31 +2,33 @@
  * The 노트 그래프 (zk-note#144, DESIGN.md 「노트 그래프」): the 노트 and their
  * links, or those tied to one 노트 alone, drawn or as a list of the same ties.
  */
-import { lazy, Suspense, useMemo, type ReactElement, type ReactNode } from "react";
+
 import { Link, useNavigate } from "@tanstack/react-router";
-import { api } from "../../../../convex/_generated/api";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { GRAPH_NOTE_LIMIT } from "../../../../convex/limits";
-import type { GraphNote } from "../../../../convex/noteGraph";
-import { useQuery } from "~/lib/query-cache";
-import { useOutbox } from "../../drafts/DraftsProvider";
-import { useNewIds } from "../../drafts/new-ids";
-import { Icon } from "../../layout/icons";
-import { Bar, barWidth, Loading, Spinner } from "../../layout/loading";
-import { SegmentSwitch } from "../../layout/SegmentSwitch";
-import { BACK_LINK, FOCUS_RING, PAGE_OF_ROWS, WHOLE_SCREEN } from "../../layout/ui";
-import { GRAPH_ROOM } from "../../projects/graph/shape";
-import { ProjectIcon } from "../../projects/ProjectIcon";
-import { useProjectOf } from "../../projects/use-project-of";
-import { tagRows } from "../../tags/tag-rows";
-import { FilterChip } from "../../tasks/list-controls";
-import { noteName } from "../note-name";
-import { NoteGraphList } from "./NoteGraphList";
-import { graphAround, noteGraph, type NoteGraph } from "./note-graph";
-import type { GraphSearch } from "./search";
+import { lazy, type ReactElement, type ReactNode, Suspense, useMemo } from "react";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../../convex/_generated/api.js";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { GRAPH_NOTE_LIMIT } from "../../../../convex/limits.ts";
+import type { GraphNote } from "../../../../convex/noteGraph.ts";
+import { useOutbox } from "../../drafts/drafts-context.ts";
+import { useNewIds } from "../../drafts/new-ids.ts";
+import { Icon } from "../../layout/icons.tsx";
+import { Bar, barWidth, Loading, Spinner } from "../../layout/loading.tsx";
+import { SegmentSwitch } from "../../layout/SegmentSwitch.tsx";
+import { BACK_LINK, FOCUS_RING, PAGE_OF_ROWS, WHOLE_SCREEN } from "../../layout/ui.ts";
+import { GRAPH_ROOM } from "../../projects/graph/shape.tsx";
+import { ProjectIcon } from "../../projects/ProjectIcon.tsx";
+import { useProjectOf } from "../../projects/use-project-of.ts";
+import { tagRows } from "../../tags/tag-rows.ts";
+import { FilterChip } from "../../tasks/list-controls.tsx";
+import { eachPlace } from "../../ui/each-place.tsx";
+import { noteName } from "../note-name.ts";
+import { NoteGraphList } from "./NoteGraphList.tsx";
+import { graphAround, type NoteGraph, noteGraph } from "./note-graph.ts";
+import type { GraphSearch } from "./search.ts";
 
 /** Apart from the app's first load: it brings what lays out and moves a 그래프. */
-const NoteGraphCanvas = lazy(() => import("./NoteGraphCanvas").catch(() => ({ default: CanvasMissing })));
+const NoteGraphCanvas = lazy(() => import("./NoteGraphCanvas.tsx").catch(() => ({ default: CanvasMissing })));
 
 const ROOM = "flex min-w-0 flex-1 flex-col overflow-clip rounded-xl border bg-canvas";
 
@@ -54,14 +56,53 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
   const change = (next: GraphSearch) => void navigate({ to: "/notes/graph", search: { ...search, ...next }, replace: true });
 
   const graph = useMemo(() => {
-    if (notes === undefined) return undefined;
+    if (notes === undefined) {
+      return;
+    }
     return isAround ? graphAround(notes, center) : noteGraph(notes, { tag, project, daily, alone });
   }, [notes, isAround, center, tag, project, daily, alone]);
   const centerNote = notes?.find(({ _id }) => _id === center);
   const isInDaysAlone =
-    graph?.nodes.length === 0 && !daily && noteGraph(notes!, { tag, project, daily: true }).nodes.length > 0;
+    notes !== undefined &&
+    graph?.nodes.length === 0 &&
+    !daily &&
+    noteGraph(notes, { tag, project, daily: true }).nodes.length > 0;
   // What was looked at stays where it was for each of these.
   const place = isAround ? keyOf(center) : JSON.stringify([tag, project, daily, alone]);
+
+  let whyEmpty = "조건에 맞는 노트 가운데 서로 이어진 것이 없습니다.";
+  if (isInDaysAlone) {
+    whyEmpty = "데일리 노트와 이어진 것만 있습니다. 위의 「데일리 노트」를 누르면 보입니다.";
+  } else if (tag === undefined && project === undefined) {
+    whyEmpty = "아직 링크로 이어진 노트가 없습니다. 노트 본문에 [[ 를 적어 다른 노트를 이으면 여기에 그려집니다.";
+  }
+  let shown: ReactElement;
+  if (graph === undefined) {
+    shown = <Loading>{view === "list" ? <ListShape /> : <GraphShape />}</Loading>;
+  } else if (graph === null) {
+    shown = (
+      <p className="text-[14px] text-muted">
+        이 노트는 노트 그래프에 없습니다.{" "}
+        {cut
+          ? `최근에 고친 ${count(GRAPH_NOTE_LIMIT)}개에 들지 않거나, 휴지통에 있거나 지워진 노트입니다.`
+          : "휴지통에 있거나 지워진 노트입니다."}
+      </p>
+    );
+  } else if (graph.nodes.length === 0) {
+    shown = <p className="text-[14px] break-keep text-muted">{whyEmpty}</p>;
+  } else if (view === "list") {
+    shown = <NoteGraphList graph={graph} />;
+  } else {
+    shown = (
+      <div className={GRAPH_ROOM}>
+        <div className={ROOM}>
+          <Suspense fallback={<Spinner size={20} className="flex-1" />}>
+            <NoteGraphCanvas key={place} place={place} graph={graph} center={center} />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <main className={`pt-[32px] mobile:px-[20px] mobile:pt-[16px] ${view === "list" ? PAGE_OF_ROWS : WHOLE_SCREEN}`}>
@@ -85,7 +126,7 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
         <div className="mt-[6px] flex items-center justify-between gap-[12px]">
           <p className="text-[13px] leading-[16px] break-keep text-muted">
             {graph && `노트 ${count(graph.nodes.length)}개 · 링크 ${count(linksIn(graph))}개`}
-            {cut && ` · 최근에 고친 ${count(GRAPH_NOTE_LIMIT)}개 가운데`}
+            {cut ? ` · 최근에 고친 ${count(GRAPH_NOTE_LIMIT)}개 가운데` : null}
           </p>
           <SegmentSwitch
             label="보기"
@@ -113,7 +154,7 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
         {!isAround && (
           <>
             <TagChip notes={notes ?? []} value={tag} onChange={(tagged) => change({ tagged })} />
-            <ProjectChip notes={notes ?? []} value={project} onChange={(project) => change({ project })} />
+            <ProjectChip notes={notes ?? []} value={project} onChange={(chosen) => change({ project: chosen })} />
             <Toggle isOn={daily} onToggle={() => change({ daily: daily ? undefined : true })}>
               데일리 노트
             </Toggle>
@@ -123,34 +164,7 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
           </>
         )}
       </div>
-      {graph === undefined ? (
-        <Loading>{view === "list" ? <ListShape /> : <GraphShape />}</Loading>
-      ) : graph === null ? (
-        <p className="text-[14px] text-muted">
-          이 노트는 노트 그래프에 없습니다.{" "}
-          {cut
-            ? `최근에 고친 ${count(GRAPH_NOTE_LIMIT)}개에 들지 않거나, 휴지통에 있거나 지워진 노트입니다.`
-            : "휴지통에 있거나 지워진 노트입니다."}
-        </p>
-      ) : graph.nodes.length === 0 ? (
-        <p className="text-[14px] break-keep text-muted">
-          {isInDaysAlone
-            ? "데일리 노트와 이어진 것만 있습니다. 위의 「데일리 노트」를 누르면 보입니다."
-            : tag === undefined && project === undefined
-              ? "아직 링크로 이어진 노트가 없습니다. 노트 본문에 [[ 를 적어 다른 노트를 이으면 여기에 그려집니다."
-              : "조건에 맞는 노트 가운데 서로 이어진 것이 없습니다."}
-        </p>
-      ) : view === "list" ? (
-        <NoteGraphList graph={graph} />
-      ) : (
-        <div className={GRAPH_ROOM}>
-          <div className={ROOM}>
-            <Suspense fallback={<Spinner size={20} className="flex-1" />}>
-              <NoteGraphCanvas key={place} place={place} graph={graph} center={center} />
-            </Suspense>
-          </div>
-        </div>
-      )}
+      {shown}
     </main>
   );
 }
@@ -236,8 +250,8 @@ function GraphShape(): ReactElement {
 function ListShape(): ReactElement {
   return (
     <div>
-      {Array.from({ length: 8 }, (_, i) => (
-        <div key={i} className="pb-[8px]">
+      {eachPlace({ length: 8 }, (_, i) => (
+        <div className="pb-[8px]">
           <div className="flex h-[32px] items-center gap-[8px] pointer-coarse:h-[44px]">
             <Bar className="size-[16px]" />
             <Bar className={barWidth(i)} />

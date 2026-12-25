@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
-import { Icon } from "../layout/icons";
-import { DropdownMenuItem } from "../ui/dropdown-menu";
-import { useOutboxLock } from "~/lib/connection";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import { Icon } from "../layout/icons.tsx";
+import { DropdownMenuItem } from "../ui/dropdown-menu.tsx";
 
 /** The last line of a 노트's menu. */
 export function TrashNoteItem({ onClick }: { onClick: () => void }): ReactElement {

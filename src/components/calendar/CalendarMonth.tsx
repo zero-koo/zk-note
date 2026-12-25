@@ -1,31 +1,34 @@
+// biome-ignore-all lint/a11y/useSemanticElements: a grid of days laid out with CSS, whose weeks share out the height, is no <table>.
 /**
  * The 캘린더 월간 뷰 (issues #51, #81, DESIGN.md 「Components › 캘린더」): a
  * six-week grid naming the open 태스크 due each day. Clicking a day selects
  * it, which the right panel shows, or a sheet while the panel is not on
  * screen; double-click and Enter open its 데일리 노트.
  */
-import { useNewIds } from "../drafts/new-ids";
+
 import { Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
-import { Icon } from "~/components/layout/icons";
-import { Spinner } from "~/components/layout/loading";
-import { FOCUS_RING, ICON_BUTTON } from "~/components/layout/ui";
-import { useRightPanelShown } from "~/components/layout/right-panel";
-import { useIsMobile } from "~/components/layout/use-mobile";
-import { ProjectIcon, ProjectName } from "~/components/projects/ProjectIcon";
-import { useProjectOf } from "~/components/projects/use-project-of";
-import { dayLabel } from "~/components/sidebar/day-label";
-import { StatusBox } from "~/components/tasks/StatusMenu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
-import { useConnection } from "~/lib/connection";
-import { localDate } from "~/lib/local-date";
-import { DaySheet } from "./DaySheet";
-import type { GoogleEvent } from "../../../convex/googleEvent";
-import { startTime } from "./google-events";
-import { GoogleMark } from "./GoogleMark";
-import { addDays, addMonths, cellLines, isOverdue, monthOf, share, WEEKDAYS } from "./month";
-import { useGoogleEvents, useLookAtGoogle } from "./use-google-events";
-import { useMonthData, useOpenDay, useSelectedDay, type CalendarDay } from "./use-calendar";
+import { type KeyboardEvent, type MouseEvent, type ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "~/components/layout/icons.tsx";
+import { Spinner } from "~/components/layout/loading.tsx";
+import { useRightPanelShown } from "~/components/layout/right-panel.ts";
+import { FOCUS_RING, ICON_BUTTON } from "~/components/layout/ui.ts";
+import { useIsMobile } from "~/components/layout/use-mobile.ts";
+import { ProjectIcon, ProjectName } from "~/components/projects/ProjectIcon.tsx";
+import { useProjectOf } from "~/components/projects/use-project-of.ts";
+import { dayLabel } from "~/components/sidebar/day-label.ts";
+import { StatusBox } from "~/components/tasks/status-menu.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip.tsx";
+import { useConnection } from "~/lib/connection.tsx";
+import { localDate } from "~/lib/local-date.ts";
+import type { GoogleEvent } from "../../../convex/googleEvent.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { eachPlace } from "../ui/each-place.tsx";
+import { DaySheet } from "./DaySheet.tsx";
+import { GoogleMark } from "./GoogleMark.tsx";
+import { startTime } from "./google-events.ts";
+import { addDays, addMonths, cellLines, isOverdue, monthOf, share, WEEKDAYS } from "./month.ts";
+import { type CalendarDay, useMonthData, useOpenDay, useSelectedDay } from "./use-calendar.ts";
+import { useGoogleEvents, useLookAtGoogle } from "./use-google-events.ts";
 
 const KEY_MOVES: Record<string, (date: string) => string> = {
   ArrowLeft: (d) => addDays(d, -1),
@@ -54,7 +57,9 @@ export function CalendarMonth(): ReactElement {
   const mobile = useIsMobile();
   const panelShown = useRightPanelShown();
   const [sheetOpen, setSheetOpen] = useState(false);
-  if (panelShown && sheetOpen) setSheetOpen(false);
+  if (panelShown && sheetOpen) {
+    setSheetOpen(false);
+  }
   const today = localDate(new Date());
   const month = monthOf(selected);
   const [year, monthNumber] = month.split("-").map(Number);
@@ -66,12 +71,16 @@ export function CalendarMonth(): ReactElement {
   );
   const focusSelected = useRef(false);
   useEffect(() => {
-    if (!focusSelected.current) return;
+    if (!focusSelected.current) {
+      return;
+    }
     focusSelected.current = false;
     selectedCell()?.focus();
   }, [selectedCell]);
   useEffect(() => {
-    if (sheetOpen) selectedCell()?.scrollIntoView({ block: "nearest" });
+    if (sheetOpen) {
+      selectedCell()?.scrollIntoView({ block: "nearest" });
+    }
   }, [selectedCell, sheetOpen]);
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -81,7 +90,9 @@ export function CalendarMonth(): ReactElement {
       return;
     }
     const move = KEY_MOVES[e.key];
-    if (move === undefined) return;
+    if (move === undefined) {
+      return;
+    }
     e.preventDefault();
     focusSelected.current = true;
     select(move(selected));
@@ -90,13 +101,17 @@ export function CalendarMonth(): ReactElement {
   const onPressDay = (e: MouseEvent<HTMLElement>, date: string) => {
     // A double-click's second click may land elsewhere: the first can turn the month, scroll the grid or raise the sheet.
     const onNextClick = (next: globalThis.MouseEvent) => {
-      if (next.detail !== 2) return;
+      if (next.detail !== 2) {
+        return;
+      }
       next.preventDefault();
       next.stopPropagation();
       openDay(date);
     };
-    window.addEventListener("click", onNextClick, { capture: true, once: true });
-    if (!panelShown) setSheetOpen(date !== selected || !sheetOpen);
+    globalThis.addEventListener("click", onNextClick, { capture: true, once: true });
+    if (!panelShown) {
+      setSheetOpen(date !== selected || !sheetOpen);
+    }
     if (!mobile) {
       // WebKit does not focus a clicked button, and the arrows start from the focused day.
       e.currentTarget.focus();
@@ -155,7 +170,7 @@ export function CalendarMonth(): ReactElement {
           </Link>
         </p>
       )}
-      {google.isCut && <p className="-mt-[4px] text-[13px] text-muted">구글 일정이 많아 일부만 보입니다.</p>}
+      {google.isCut ? <p className="-mt-[4px] text-[13px] text-muted">구글 일정이 많아 일부만 보입니다.</p> : null}
       <div
         ref={gridRef}
         role="grid"
@@ -173,10 +188,9 @@ export function CalendarMonth(): ReactElement {
             </div>
           ))}
         </div>
-        {Array.from({ length: grid.length / 7 }, (_, week) => (
+        {eachPlace({ length: grid.length / 7 }, (_, week) => (
           // biome-ignore lint/a11y/useFocusableInteractive: a day's button takes the focus.
           <div
-            key={week}
             role="row"
             className="grid h-[52px] grid-cols-7 border-b last:border-b-0 titles:h-auto titles:min-h-[104px] titles:flex-1"
           >
@@ -197,7 +211,7 @@ export function CalendarMonth(): ReactElement {
         ))}
       </div>
       {/* Room to scroll the last weeks clear of the sheet. */}
-      {sheetOpen && <div aria-hidden="true" className="absolute top-full h-(--sheet-max-height) w-px" />}
+      {sheetOpen ? <div aria-hidden="true" className="absolute top-full h-(--sheet-max-height) w-px" /> : null}
       {!panelShown && <DaySheet open={sheetOpen} onOpenChange={setSheetOpen} takeFocus={mobile} returnFocus={selectedCell} />}
     </section>
   );
@@ -238,13 +252,11 @@ function DayCell({
   ]
     .filter(Boolean)
     .join(", ");
+  const plainLook = inMonth ? "font-medium text-foreground" : "text-subtle";
+  const pastLook = overdue ? "font-bold text-warning" : plainLook;
   const numberLook = isToday
     ? "-my-[2px] grid size-[22px] place-items-center rounded-full bg-accent font-bold text-on-accent titles:-ml-[4px]"
-    : overdue
-      ? "font-bold text-warning"
-      : inMonth
-        ? "font-medium text-foreground"
-        : "text-subtle";
+    : pastLook;
 
   return (
     // biome-ignore lint/a11y/useFocusableInteractive: its button takes the focus.
@@ -262,19 +274,19 @@ function DayCell({
       >
         <span className="relative flex items-center gap-[3px]">
           <span className={`text-[13px] leading-[20px] tabular-nums ${numberLook}`}>{Number(date.slice(8))}</span>
-          {day.note && (
+          {day.note ? (
             <Icon
               name="file"
               className="absolute left-full ml-[1px] size-[11px] text-subtle titles:static titles:ml-auto titles:size-[13px]"
             />
-          )}
+          ) : null}
         </span>
         <span className="flex flex-wrap justify-center gap-[3px] mobile:gap-[2px] titles:hidden">
           {tasks.slice(0, marks.tasks).map((task) => (
             <StatusBox key={keyOf(task._id)} status={task.status} size="mark" />
           ))}
-          {events.slice(0, marks.events).map((_, i) => (
-            <GoogleMark key={i} size="mark" />
+          {eachPlace(events.slice(0, marks.events), () => (
+            <GoogleMark size="mark" />
           ))}
         </span>
         <span className="hidden flex-col gap-[2px] titles:flex">
@@ -288,11 +300,11 @@ function DayCell({
                 >
                   <StatusBox status={task.status} size="sm" />
                   {/* Its place is kept until the 프로젝트 is known, or the title would move. */}
-                  {task.projectId && (
+                  {task.projectId ? (
                     <span className="-mr-[2px] hidden w-[12px] shrink-0 @min-[840px]/month:block">
                       {project && <ProjectIcon color={project.color} size={12} />}
                     </span>
-                  )}
+                  ) : null}
                   <span className="min-w-0 truncate">{task.title}</span>
                 </TooltipTrigger>
                 <TooltipContent>
@@ -302,10 +314,10 @@ function DayCell({
               </Tooltip>
             );
           })}
-          {lines.events.map((event, i) => {
+          {eachPlace(lines.events, (event) => {
             const time = startTime(event, date);
             return (
-              <Tooltip key={i}>
+              <Tooltip>
                 <TooltipTrigger
                   render={<span />}
                   className={`flex items-center gap-[5px] text-[12px] leading-[18px] ${inMonth ? "text-muted" : "text-subtle"}`}
@@ -325,7 +337,7 @@ function DayCell({
           <span
             className={`mt-auto hidden items-center gap-[4px] text-[11px] leading-[15px] font-medium tabular-nums titles:flex ${selected ? "text-muted" : "text-subtle"}`}
           >
-            {lines.isAllClosed && <Icon name="check" size={12} strokeWidth={3} />}
+            {lines.isAllClosed ? <Icon name="check" size={12} strokeWidth={3} /> : null}
             <span className="truncate">{lines.footer}</span>
           </span>
         )}

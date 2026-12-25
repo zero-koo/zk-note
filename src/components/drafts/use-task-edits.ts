@@ -5,11 +5,11 @@
  */
 
 import { useMemo } from "react";
-import type { Id } from "../../../convex/_generated/dataModel";
-import type { CriterionValue, TaskChange } from "../../../convex/taskChange";
-import { isClosed, type Status } from "../../../convex/taskStatus";
-import type { Base, NewTaskValues, SeenTask } from "~/lib/drafts/edits";
-import { useDrafts } from "./DraftsProvider";
+import type { Base, NewTaskValues, SeenTask } from "~/lib/drafts/edits.ts";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import type { CriterionValue, TaskChange } from "../../../convex/taskChange.ts";
+import { isClosed, type Status } from "../../../convex/taskStatus.ts";
+import { useDrafts } from "./drafts-context.ts";
 
 export interface ShownTask {
   _id: Id<"tasks">;
@@ -26,24 +26,24 @@ const seenOf = ({ title, status, deletedAt }: ShownTask): SeenTask => ({
 
 export interface TaskEdits {
   /** Returns the id it goes by here, a local one at first. */
-  make(task: NewTaskValues): Id<"tasks">;
-  rename(task: ShownTask, title: string): void;
-  setStatus(task: ShownTask, status: Status): void;
+  make: (task: NewTaskValues) => Id<"tasks">;
+  rename: (task: ShownTask, title: string) => void;
+  setStatus: (task: ShownTask, status: Status) => void;
   /** What pressing its checkbox does. */
-  toggle(task: ShownTask): void;
-  setDueDate(task: ShownTask & { dueDate?: string }, dueDate: string | null): void;
+  toggle: (task: ShownTask) => void;
+  setDueDate: (task: ShownTask & { dueDate?: string }, dueDate: string | null) => void;
   /** `from` null makes the 완료 조건 `id`, and `to` null deletes it. */
-  changeCriterion(task: ShownTask, id: string, from: CriterionValue | null, to: CriterionValue | null): void;
+  changeCriterion: (task: ShownTask, id: string, from: CriterionValue | null, to: CriterionValue | null) => void;
   /** Put a 완료 조건 right before another, or last (`null`). */
-  moveCriterion(task: ShownTask, id: string, beforeId: string | null): void;
+  moveCriterion: (task: ShownTask, id: string, beforeId: string | null) => void;
   /** @param base  The run of edits `detail` belongs to. */
-  saveDetail(task: ShownTask, detail: string, base: Base): void;
+  saveDetail: (task: ShownTask, detail: string, base: Base) => void;
 }
 
 export function useTaskEdits(): TaskEdits {
   const { outbox } = useDrafts();
   return useMemo(() => {
-    const change = (task: ShownTask, change: TaskChange) => outbox.changeTask(task._id, seenOf(task), change);
+    const change = (task: ShownTask, to: TaskChange) => outbox.changeTask(task._id, seenOf(task), to);
     const setStatus = (task: ShownTask, to: Status) => change(task, { kind: "status", from: task.status, to });
     return {
       make: (task) => outbox.makeTask(task),

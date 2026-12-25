@@ -1,21 +1,22 @@
 /** What was typed in a field that only a button or Enter saves, when the 사용자 leaves it as it is (zk-note#116). */
 
 import type { Locator, Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask } from "./notes";
-import { chooseLogout, signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { ask } from "./notes.ts";
+import { chooseLogout, signIn } from "./sign-in.ts";
 
 const comment = (page: Page) => page.getByRole("textbox", { name: "댓글" });
 const criterion = (page: Page) => page.getByRole("textbox", { name: "완료 조건 추가" });
-const newTask = (page: Page) => page.getByRole("textbox", { name: /^새 태스크/ });
+const newTask = (page: Page) => page.getByRole("textbox", { name: /^새 태스크/u });
 const comments = (page: Page) => page.getByRole("list", { name: "타임라인" });
 
 const makeTask = async (page: Page, title: string) => (await ask(page, "mutation", "tasks:create", { title })) as string;
 /** Goes to another screen without loading the page anew, so that nothing is asked. */
 async function elsewhere(page: Page): Promise<void> {
   await page.getByRole("link", { name: "캘린더", exact: true }).first().click();
-  await expect(page).toHaveURL(/calendar/);
+  await expect(page).toHaveURL(/calendar/u);
 }
 async function comeBack(page: Page): Promise<void> {
   await elsewhere(page);
@@ -60,11 +61,11 @@ test("쓰다 만 댓글과 새 완료 조건이 태스크마다 남고, 보내�
 test("보내는 중에 나갔다 돌아와도 보낸 댓글이 칸에 남지 않는다", async ({ network, page }) => {
   await page.goto(`/tasks/${await makeTask(page, "우유")}`);
   await comment(page).fill("보낼 댓글");
-  await network.holdAnswers();
+  network.holdAnswers();
   await page.getByRole("button", { name: "댓글 달기" }).click();
   await comeBack(page);
   await expect(comment(page)).toHaveValue("보낼 댓글");
-  await network.releaseAnswers();
+  network.releaseAnswers();
   await expect(comments(page)).toContainText("보낼 댓글");
   await expect(comment(page)).toHaveValue("");
 });
@@ -108,7 +109,7 @@ test("새 태스크와 새 프로젝트, 링크, 토큰 이름도 쓰다 만 채
   await page.goto("/calendar");
   await newTask(page).fill("그날의 쓰다 만 것");
   await page
-    .getByRole("link", { name: /^태스크/ })
+    .getByRole("link", { name: /^태스크/u })
     .first()
     .click();
   await expect(newTask(page)).toHaveValue("목록에 쓰다 만 것");

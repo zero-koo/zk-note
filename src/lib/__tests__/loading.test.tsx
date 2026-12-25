@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { Bar, Loading, LoadingStatus, Spinner } from "~/components/layout/loading";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Bar, Loading, LoadingStatus, Spinner } from "~/components/layout/loading.tsx";
 
 const heard = () => screen.getByRole("status").textContent;
 const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms));
@@ -37,7 +37,7 @@ describe("<LoadingStatus />", () => {
   const start = () => {
     const view = render(app("before"));
     view.rerender(app());
-    pass(1_000);
+    pass(1000);
     return view;
   };
 
@@ -46,7 +46,7 @@ describe("<LoadingStatus />", () => {
     rerender(app("list"));
     pass(150);
     rerender(app());
-    pass(1_000);
+    pass(1000);
     expect(heard()).toBe("");
   });
 
@@ -56,7 +56,7 @@ describe("<LoadingStatus />", () => {
     pass(200);
     expect(heard()).toBe("불러오는 중");
     rerender(app("sidebar"));
-    pass(1_000);
+    pass(1000);
     expect(heard()).toBe("불러오는 중");
     rerender(app());
     pass(100);
@@ -77,7 +77,7 @@ describe("<LoadingStatus />", () => {
     rerender(app());
     pass(50);
     rerender(app("rows"));
-    pass(1_000);
+    pass(1000);
     observer.disconnect();
     expect(heard()).toBe("불러오는 중");
     expect(said).toEqual([]);

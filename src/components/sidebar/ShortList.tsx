@@ -1,5 +1,5 @@
 /** A list in the sidebar that scrolls within itself, so that a long one leaves room for what is below. On a phone the whole screen scrolls, and it is as long as it is. */
-import { useEffect, useRef, type ReactElement, type ReactNode, type RefObject } from "react";
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef } from "react";
 
 export function ShortList({ id, children }: { id?: string; children: ReactNode }): ReactElement {
   return (
@@ -17,7 +17,9 @@ export function ShortList({ id, children }: { id?: string; children: ReactNode }
 export function useShownRow(isActive: boolean): RefObject<HTMLLIElement | null> {
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    if (isActive) row.current?.scrollIntoView({ block: "nearest" });
+    if (isActive) {
+      row.current?.scrollIntoView({ block: "nearest" });
+    }
   }, [isActive]);
   return row;
 }

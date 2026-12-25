@@ -5,9 +5,9 @@
  * (overlay.ts), which draws every list again when it changes: these change
  * with the typing.
  */
-import { parseDoc } from "../../../convex/noteDoc";
-import { docTags } from "../../../convex/tagText";
-import type { BodyEdit, TrashEdit } from "./edits";
+import { parseDoc } from "../../../convex/noteDoc.ts";
+import { docTags } from "../../../convex/tagText.ts";
+import type { BodyEdit, TrashEdit } from "./edits.ts";
 
 export interface UnsentTags {
   title: string;
@@ -33,7 +33,9 @@ export function unsentTags(
   const next = new Map<string, UnsentTags>();
   for (const edit of bodies) {
     const { noteId } = edit;
-    if (trashes.get(noteId)?.to === true) continue;
+    if (trashes.get(noteId)?.to === true) {
+      continue;
+    }
     const mine = { title: titles.get(noteId) ?? edit.title, tags: tagsOf(edit) };
     const before = last.get(noteId);
     next.set(noteId, before && isSame(before, mine) ? before : mine);

@@ -2,17 +2,18 @@
  * The 태스크 page (issue #71, ADR-0018): what it shows of a 태스크 and its
  * ties, and which backend change each control asks for.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { act, cleanup, fireEvent, render as renderBare, screen, within } from "@testing-library/react";
-import { useEffect, type ReactElement, type ReactNode } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
-import type { Drafts } from "~/lib/drafts/drafts";
-import type { TaskChange } from "../../../../convex/taskChange";
-import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
-import { mutationOf } from "~/test-mutation";
-import { TaskPage } from "../TaskPage";
+import { type ReactElement, type ReactNode, useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConnectionProvider, SLOW_MS } from "~/lib/connection.tsx";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import { mutationOf } from "~/test-mutation.ts";
+import type { TaskChange } from "../../../../convex/taskChange.ts";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing.tsx";
+import { TaskPage } from "../TaskPage.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -23,7 +24,7 @@ vi.mock("convex/react", async (importOriginal) => ({
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, params = {}, children }: { to: string; params?: Record<string, string>; children: ReactNode }) => (
-    <a href={to.replace(/\$(\w+)/g, (_, key: string) => params[key])}>{children}</a>
+    <a href={to.replace(/\$(?<name>\w+)/gu, (_, key: string) => params[key])}>{children}</a>
   ),
 }));
 
@@ -96,7 +97,10 @@ beforeEach(async () => {
   sent = [];
   drafts.outbox.connect(
     takingAll({
-      task: ({ taskId, change }) => (sent.push({ taskId, ...change }), new Promise(() => {})),
+      task: ({ taskId, change }) => {
+        sent.push({ taskId, ...change });
+        return new Promise(() => {});
+      },
     }),
   );
   page = {
@@ -113,14 +117,18 @@ beforeEach(async () => {
     { _id: "e2", _creationTime: NOW - 5 * 60_000, kind: "comment", body: "재현했다" },
     { _id: "e3", _creationTime: NOW - 60_000 * 2, kind: "comment", body: "PR 올림", author: "codex" },
   ];
-  for (const name of Object.keys(mutations)) delete mutations[name];
+  for (const name of Object.keys(mutations)) {
+    delete mutations[name];
+  }
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
     mutations[name] ??= vi.fn().mockResolvedValue(name === "projects:create" ? "p-new" : null);
     return mutationOf(mutations[name]);
   }) as never);
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
-    if (args === "skip") return undefined;
+    if (args === "skip") {
+      return;
+    }
     switch (getFunctionName(ref)) {
       case "tasks:get":
         return page;
@@ -135,7 +143,6 @@ beforeEach(async () => {
       case "taskEvents:list":
         return events;
     }
-    return undefined;
   }) as never);
 });
 
@@ -151,7 +158,7 @@ const property = (name: string) => screen.getByText(name, { selector: "dt" }).pa
 async function pick(trigger: HTMLElement, query: string, option: RegExp) {
   fireEvent.click(trigger);
   await act(() => vi.advanceTimersByTimeAsync(0));
-  const input = await screen.findByPlaceholderText(/찾기/);
+  const input = await screen.findByPlaceholderText(/찾기/u);
   fireEvent.change(input, { target: { value: query } });
   fireEvent.click(await screen.findByRole("option", { name: option }));
 }
@@ -368,7 +375,7 @@ describe("<TaskPage />", () => {
       subscribeToConnectionState: () => () => {},
     } as never);
     render(
-      <ConnectionProvider isConfirmed>
+      <ConnectionProvider isConfirmed={true}>
         <TaskPage taskId="t1" />
       </ConnectionProvider>,
     );
@@ -384,8 +391,8 @@ describe("<TaskPage />", () => {
     fireEvent.click(screen.getByRole("button", { name: "상태 바꾸기" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "중복으로 닫기…" }));
     await act(() => vi.advanceTimersByTimeAsync(0));
-    fireEvent.change(await screen.findByPlaceholderText(/찾기/), { target: { value: "#4" } });
-    fireEvent.click(await screen.findByRole("option", { name: /문서 쓰기/ }));
+    fireEvent.change(await screen.findByPlaceholderText(/찾기/u), { target: { value: "#4" } });
+    fireEvent.click(await screen.findByRole("option", { name: /문서 쓰기/u }));
 
     expect(called("tasks:updateStatus")).toHaveBeenCalledWith({
       taskId: "t1",
@@ -417,15 +424,15 @@ describe("<TaskPage />", () => {
 
   it("moves the 태스크 to another 프로젝트, to a new one, or out of any", async () => {
     render(<TaskPage taskId="t1" />);
-    await pick(screen.getByRole("button", { name: "프로젝트 바꾸기" }), "bl", /blog/);
+    await pick(screen.getByRole("button", { name: "프로젝트 바꾸기" }), "bl", /blog/u);
     expect(called("tasks:setProject")).toHaveBeenLastCalledWith({ taskId: "t1", projectId: "p2" });
 
-    await pick(screen.getByRole("button", { name: "프로젝트 바꾸기" }), "dotfiles", /새 프로젝트/);
+    await pick(screen.getByRole("button", { name: "프로젝트 바꾸기" }), "dotfiles", /새 프로젝트/u);
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(called("projects:create")).toHaveBeenCalledWith({ name: "dotfiles" });
     expect(called("tasks:setProject")).toHaveBeenLastCalledWith({ taskId: "t1", projectId: "p-new" });
 
-    await pick(screen.getByRole("button", { name: "프로젝트 바꾸기" }), "", /프로젝트에서 빼기/);
+    await pick(screen.getByRole("button", { name: "프로젝트 바꾸기" }), "", /프로젝트에서 빼기/u);
     expect(called("tasks:setProject")).toHaveBeenLastCalledWith({ taskId: "t1", projectId: null });
   });
 
@@ -452,7 +459,7 @@ describe("<TaskPage />", () => {
     render(<TaskPage taskId="t1" />);
     fireEvent.click(screen.getByRole("button", { name: "프로젝트 바꾸기" }));
     await act(() => vi.advanceTimersByTimeAsync(0));
-    fireEvent.change(await screen.findByPlaceholderText(/찾기/), { target: { value: "old" } });
+    fireEvent.change(await screen.findByPlaceholderText(/찾기/u), { target: { value: "old" } });
     expect(screen.queryAllByRole("option")).toEqual([]);
     expect(screen.getByRole("alert").textContent).toContain("보관한 프로젝트");
   });
@@ -487,7 +494,7 @@ describe("<TaskPage />", () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     const offered = (await screen.findAllByRole("option")).map((o) => o.textContent);
     expect(offered).toEqual(["#3세션 정리zk-note", "#4문서 쓰기zk-note", "#9인증 개편zk-note"]);
-    fireEvent.click(screen.getByRole("option", { name: /세션 정리/ }));
+    fireEvent.click(screen.getByRole("option", { name: /세션 정리/u }));
     expect(called("tasks:update")).toHaveBeenLastCalledWith({ taskId: "t1", parentId: "t3" });
 
     fireEvent.click(screen.getByRole("button", { name: "상위 풀기" }));
@@ -496,7 +503,7 @@ describe("<TaskPage />", () => {
 
   it("adds a 선행 작업 from the picker and takes one away", async () => {
     render(<TaskPage taskId="t1" />);
-    await pick(screen.getByRole("button", { name: "선행 작업 추가" }), "문서", /문서 쓰기/);
+    await pick(screen.getByRole("button", { name: "선행 작업 추가" }), "문서", /문서 쓰기/u);
     expect(called("tasks:addBlocker")).toHaveBeenCalledWith({ taskId: "t1", blockerId: "t4" });
 
     fireEvent.click(screen.getByRole("button", { name: "선행 작업 빼기: 세션 정리" }));
@@ -579,7 +586,12 @@ describe("<TaskPage />", () => {
   it("posts a comment once however often it is pressed, and again when it could not be", async () => {
     render(<TaskPage taskId="t1" />);
     let refuse = (_: Error) => {};
-    called("taskEvents:addComment").mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    called("taskEvents:addComment").mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+    );
     const box = screen.getByRole("textbox", { name: "댓글" }) as HTMLTextAreaElement;
     const button = screen.getByRole("button", { name: "댓글 달기" }) as HTMLButtonElement;
     fireEvent.change(box, { target: { value: "리뷰 반영함" } });

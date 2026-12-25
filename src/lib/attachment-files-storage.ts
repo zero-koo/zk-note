@@ -4,7 +4,8 @@
  * choosing what to drop reads no file.
  */
 
-import { deviceDatabase, dropOthers, keysOf } from "./device-db";
+import { deviceDatabase, dropOthers, keysOf } from "./device-db.ts";
+import { noop } from "./noop.ts";
 
 export interface FileEntry {
   owner: string;
@@ -16,16 +17,16 @@ export interface FileEntry {
 
 export interface FileStorage {
   /** Deletes the files of everyone but `owner`. */
-  open(owner: string): Promise<void>;
+  open: (owner: string) => Promise<void>;
   /** The file, seen at `usedAt`. */
-  read(owner: string, id: string, usedAt: number): Promise<Blob | undefined>;
-  has(owner: string, id: string): Promise<boolean>;
+  read: (owner: string, id: string, usedAt: number) => Promise<Blob | undefined>;
+  has: (owner: string, id: string) => Promise<boolean>;
   /** Puts the file in and takes out what `makeRoom` names of the others, or changes nothing. */
-  put(entry: FileEntry, blob: Blob, makeRoom: (others: FileEntry[]) => string[]): Promise<void>;
+  put: (entry: FileEntry, blob: Blob, makeRoom: (others: FileEntry[]) => string[]) => Promise<void>;
   /** Takes out what `choose` names. */
-  trim(owner: string, choose: (entries: FileEntry[]) => string[]): Promise<void>;
-  remove(owner: string, id: string): Promise<void>;
-  clear(): Promise<void>;
+  trim: (owner: string, choose: (entries: FileEntry[]) => string[]) => Promise<void>;
+  remove: (owner: string, id: string) => Promise<void>;
+  clear: () => Promise<void>;
 }
 
 const FILES = "files";
@@ -37,7 +38,11 @@ function drop(tx: IDBTransaction, owner: string, choose: (entries: FileEntry[]) 
   // Read here rather than remembered: another tab may have put more in.
   const all = tx.objectStore(ENTRIES).getAll(keysOf(owner)) as IDBRequest<FileEntry[]>;
   all.onsuccess = () => {
-    for (const id of choose(all.result)) for (const name of BOTH) tx.objectStore(name).delete([owner, id]);
+    for (const id of choose(all.result)) {
+      for (const name of BOTH) {
+        tx.objectStore(name).delete([owner, id]);
+      }
+    }
   };
 }
 
@@ -46,7 +51,9 @@ export function indexedDbFileStorage(): FileStorage {
   return {
     async open(owner) {
       await change((tx) => {
-        for (const name of BOTH) dropOthers(tx.objectStore(name), owner);
+        for (const name of BOTH) {
+          dropOthers(tx.objectStore(name), owner);
+        }
       });
     },
     async read(owner, id, usedAt) {
@@ -57,7 +64,7 @@ export function indexedDbFileStorage(): FileStorage {
           const entries = tx.objectStore(ENTRIES);
           const entry = entries.get([owner, id]) as IDBRequest<FileEntry | undefined>;
           entry.onsuccess = () => entry.result && entries.put({ ...entry.result, usedAt });
-        }).catch(() => {});
+        }).catch(noop);
       }
       return row?.blob;
     },
@@ -77,12 +84,16 @@ export function indexedDbFileStorage(): FileStorage {
     },
     async remove(owner, id) {
       await change((tx) => {
-        for (const name of BOTH) tx.objectStore(name).delete([owner, id]);
+        for (const name of BOTH) {
+          tx.objectStore(name).delete([owner, id]);
+        }
       });
     },
     async clear() {
       await change((tx) => {
-        for (const name of BOTH) tx.objectStore(name).clear();
+        for (const name of BOTH) {
+          tx.objectStore(name).clear();
+        }
       });
     },
   };

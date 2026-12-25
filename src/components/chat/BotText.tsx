@@ -6,19 +6,24 @@
  * no image is fetched, and a link leads only to an address that is safe to
  * open, which it says when pointed at.
  */
-import { Fragment, useMemo, type ReactElement, type ReactNode } from "react";
-import { markdownToBlocks, overflowProblem } from "../../../convex/markdownRead";
-import type { DocNode } from "../../../convex/noteDoc";
-import { usePlatform } from "~/lib/platform";
-import { FOCUS_RING } from "../layout/ui";
-import { AsWritten } from "./AsWritten";
+
+import { type ReactElement, type ReactNode, useMemo } from "react";
+import { noop } from "~/lib/noop.ts";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import { markdownToBlocks, overflowProblem } from "../../../convex/markdownRead.ts";
+import type { DocNode } from "../../../convex/noteDoc.ts";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { eachPlace } from "../ui/each-place.tsx";
+import { AsWritten } from "./AsWritten.tsx";
 
 /** More than any answer to read has. A table of empty cells makes 65,000 of a text the 봇 may send, and stops the app. */
-const MOST_NODES = 5_000;
+const MOST_NODES = 5000;
 
 export function BotText({ text }: { text: string }): ReactElement {
   const blocks = useMemo(() => readable(text), [text]);
-  if (blocks === null) return <AsWritten text={text} />;
+  if (blocks === null) {
+    return <AsWritten text={text} />;
+  }
   return (
     <div className="flex flex-col gap-[8px] text-[14px] leading-[1.7] break-words">
       <Blocks nodes={blocks} />
@@ -31,19 +36,28 @@ function readable(text: string): DocNode[] | null {
   const blocks = markdownToBlocks(text);
   let left = MOST_NODES;
   const fits = (nodes: DocNode[]): boolean =>
-    nodes.every(({ content }) => left-- > 0 && (content === undefined || fits(content)));
+    nodes.every(({ content }) => {
+      left -= 1;
+      return left >= 0 && (content === undefined || fits(content));
+    });
   return fits(blocks) && overflowProblem(text) === null ? blocks : null;
 }
 
 const keyed = (nodes: DocNode[] | undefined, show: (node: DocNode) => ReactNode): ReactNode =>
-  // The nodes have no name but their place, and keep no state.
-  nodes?.map((node, i) => <Fragment key={i}>{show(node)}</Fragment>);
+  nodes && eachPlace(nodes, show);
 
 function Blocks({ nodes }: { nodes: DocNode[] | undefined }): ReactNode {
   return keyed(nodes, (node) => <Block node={node} />);
 }
 
 const LIST = "flex flex-col gap-[4px] pl-[22px]";
+
+function headingFor(level: number): "h3" | "h4" | "h5" {
+  if (level <= 1) {
+    return "h3";
+  }
+  return level === 2 ? "h4" : "h5";
+}
 
 function Block({ node }: { node: DocNode }): ReactNode {
   const { type, attrs = {}, content } = node;
@@ -56,7 +70,7 @@ function Block({ node }: { node: DocNode }): ReactNode {
       );
     case "heading": {
       // Under the panel's own heading.
-      const Heading = Number(attrs.level) <= 1 ? "h3" : Number(attrs.level) === 2 ? "h4" : "h5";
+      const Heading = headingFor(Number(attrs.level));
       return (
         <Heading className="mt-[8px] text-[15px] font-semibold first:mt-0">
           <Inline nodes={content} />
@@ -141,8 +155,12 @@ const ALIGN: Record<string, "left" | "center" | "right"> = { left: "left", cente
 
 function Inline({ nodes }: { nodes: DocNode[] | undefined }): ReactNode {
   return keyed(nodes, (node) => {
-    if (node.type === "hardBreak") return <br />;
-    if (node.type === "wikiLink") return marked(node, `[[${String(node.attrs?.target)}]]`);
+    if (node.type === "hardBreak") {
+      return <br />;
+    }
+    if (node.type === "wikiLink") {
+      return marked(node, `[[${String(node.attrs?.target)}]]`);
+    }
     // Fetching it would tell its server that the answer was read, and could carry words from a 노트 out in its address.
     if (node.type === "image") {
       const { src, alt } = node.attrs ?? {};
@@ -159,13 +177,19 @@ function Inline({ nodes }: { nodes: DocNode[] | undefined }): ReactNode {
 function marked({ marks = [] }: DocNode, text: ReactNode): ReactNode {
   let shown = text;
   for (const { type, attrs } of [...marks].reverse()) {
-    if (type === "bold") shown = <strong className="font-semibold">{shown}</strong>;
-    else if (type === "italic") shown = <em>{shown}</em>;
-    else if (type === "strike") shown = <s>{shown}</s>;
-    else if (type === "underline") shown = <u>{shown}</u>;
-    else if (type === "code")
+    if (type === "bold") {
+      shown = <strong className="font-semibold">{shown}</strong>;
+    } else if (type === "italic") {
+      shown = <em>{shown}</em>;
+    } else if (type === "strike") {
+      shown = <s>{shown}</s>;
+    } else if (type === "underline") {
+      shown = <u>{shown}</u>;
+    } else if (type === "code") {
       shown = <code className="rounded-sm bg-code-bg px-[0.35em] py-[0.1em] font-mono text-[0.86em]">{shown}</code>;
-    else if (type === "link") shown = <BotLink href={String(attrs?.href)}>{shown}</BotLink>;
+    } else if (type === "link") {
+      shown = <BotLink href={String(attrs?.href)}>{shown}</BotLink>;
+    }
   }
   return shown;
 }
@@ -181,12 +205,13 @@ function safeAddress(href: string): string | null {
 function BotLink({ href, children }: { href: string; children: ReactNode }): ReactNode {
   const platform = usePlatform();
   const address = safeAddress(href);
-  if (address === null)
+  if (address === null) {
     return (
       <>
         {children} ({href})
       </>
     );
+  }
   return (
     <a
       href={address}
@@ -194,7 +219,7 @@ function BotLink({ href, children }: { href: string; children: ReactNode }): Rea
       rel="noopener noreferrer nofollow"
       onClick={(e) => {
         e.preventDefault();
-        void platform.openExternal(address).catch(() => {});
+        void platform.openExternal(address).catch(noop);
       }}
       className={`rounded-sm break-all text-accent-fg underline ${FOCUS_RING}`}
     >

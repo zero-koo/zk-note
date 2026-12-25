@@ -15,7 +15,7 @@ export interface MarkdownSerializerState {
   /** Inside `<url>`, where nothing is escaped. */
   inAutolink?: boolean;
   write: (content?: string) => void;
-  text: (text: string, escape?: boolean) => void;
+  text: (text: string, isEscaped?: boolean) => void;
   renderInline: (parent: ProseMirrorNode) => void;
   renderContent: (parent: ProseMirrorNode) => void;
   ensureNewLine: () => void;

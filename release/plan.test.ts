@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import process from "node:process";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { changesApp, isAfter, pickCommit } from "./plan.ts";
 import { git, versionOf } from "./version.ts";
@@ -95,8 +96,9 @@ describe("publish.sh", () => {
   let dir: string;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "zk-note-publish-"));
-    for (const file of ["ZK-Note_aarch64.app.tar.gz", "ZK-Note_aarch64.app.tar.gz.sig"])
+    for (const file of ["ZK-Note_aarch64.app.tar.gz", "ZK-Note_aarch64.app.tar.gz.sig"]) {
       writeFileSync(join(dir, file), "signed");
+    }
   });
   afterEach(() => rmSync(dir, { recursive: true }));
 

@@ -4,13 +4,13 @@
  * `applyTitle`) and can be made to lose its answers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BodyResult, TitleResult } from "../../../../convex/appliedEdits";
-import { BODY_MAX_BYTES } from "../../../../convex/noteDoc";
-import { memoryDraftStorage } from "../storage";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { baseAt } from "../edits";
-import { FORGET_MS, openOutbox, RETRY_MS, SEND_DELAY_MS, type Outbox, type SendEdit } from "../outbox";
-import { UNANSWERING } from "./unanswering";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import type { BodyResult, TitleResult } from "../../../../convex/appliedEdits.ts";
+import { BODY_MAX_BYTES } from "../../../../convex/noteDoc.ts";
+import { baseAt } from "../edits.ts";
+import { FORGET_MS, type Outbox, openOutbox, RETRY_MS, SEND_DELAY_MS, type SendEdit } from "../outbox.ts";
+import { memoryDraftStorage } from "../storage.ts";
+import { UNANSWERING } from "./unanswering.ts";
 
 const NOTE = "n1" as Id<"notes">;
 
@@ -33,7 +33,9 @@ function fakeServer() {
       }),
     title: ({ key, from, to }: Parameters<SendEdit["title"]>[0]): TitleResult =>
       once(key, () => {
-        if (server.note?.title !== from) return { status: "kept", title: server.note?.title ?? null };
+        if (server.note?.title !== from) {
+          return { status: "kept", title: server.note?.title ?? null };
+        }
         server.note.title = to;
         return { status: "renamed" };
       }),
@@ -41,7 +43,7 @@ function fakeServer() {
   const once = <R extends BodyResult | TitleResult>(key: string, apply: () => R): R => {
     if (!applied.has(key)) {
       applied.set(key, apply());
-      server.writes++;
+      server.writes += 1;
     }
     return applied.get(key) as R;
   };
@@ -67,8 +69,14 @@ const answering = (): SendEdit => ({
 /** The server gets the edits, and its answers never come. */
 const answersLost = (): SendEdit => ({
   ...UNANSWERING,
-  body: (edit) => (server.body(edit), new Promise(() => {})),
-  title: (edit) => (server.title(edit), new Promise(() => {})),
+  body: (edit) => {
+    server.body(edit);
+    return new Promise(() => {});
+  },
+  title: (edit) => {
+    server.title(edit);
+    return new Promise(() => {});
+  },
   onCopied,
 });
 const unreachable = (): SendEdit => ({ ...UNANSWERING, onCopied });
@@ -88,7 +96,9 @@ beforeEach(() => {
   onCopied.mockReset();
 });
 afterEach(() => {
-  for (const outbox of opened.splice(0)) outbox.close();
+  for (const outbox of opened.splice(0)) {
+    outbox.close();
+  }
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -156,7 +166,12 @@ describe("a 노트 edited offline", () => {
     let answer = (_: BodyResult) => {};
     outbox.connect({
       ...unreachable(),
-      body: ({ key, doc }) => (sent.push(`${key} ${doc}`), new Promise((resolve) => (answer = resolve))),
+      body: ({ key, doc }) => {
+        sent.push(`${key} ${doc}`);
+        return new Promise((resolve) => {
+          answer = resolve;
+        });
+      },
     });
     outbox.changeBody(NOTE, "회의", "하나", base);
     await passes();
@@ -257,7 +272,10 @@ describe("a title changed on two devices", () => {
     server.note!.title = "먼저 저장된 제목";
     outbox.connect({
       ...answering(),
-      title: (edit) => new Promise((resolve) => (answer = () => resolve(server.title(edit)))),
+      title: (edit) =>
+        new Promise((resolve) => {
+          answer = () => resolve(server.title(edit));
+        }),
     });
     outbox.changeTitle(NOTE, "회의", "내");
     await passes();
@@ -308,7 +326,9 @@ describe("an edit the server does not take", () => {
     expect(server.note?.title).toBe("주간 회의");
     expect(outbox.status(NOTE, [])).toBe("error");
     expect(outbox.issues()).toEqual([]);
-    for (const wait of RETRY_MS) await passes(wait);
+    for (const wait of RETRY_MS) {
+      await passes(wait);
+    }
     expect(body).toHaveBeenCalledTimes(1 + RETRY_MS.length);
     expect(outbox.issues()).toMatchObject([{ trouble: { kind: "failed" }, edit: { doc: "하나" } }]);
 
@@ -322,7 +342,13 @@ describe("an edit the server does not take", () => {
     const outbox = await open();
     const base = baseAt(3);
     let fail = () => {};
-    outbox.connect({ ...answering(), body: () => new Promise((_, reject) => (fail = () => reject(new Error("bug")))) });
+    outbox.connect({
+      ...answering(),
+      body: () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error("bug"));
+        }),
+    });
     outbox.changeBody(NOTE, "회의", "하나", base);
     await passes();
     outbox.changeBody(NOTE, "회의", "하나 둘", base);
@@ -345,8 +371,14 @@ describe("an edit found on opening that the server may have", () => {
     await passes(0);
     const again = await restart(first);
     let left = times;
-    const flaky = <T>(answer: () => Promise<T>) => (left-- > 0 ? Promise.reject(new Error("busy")) : answer());
-    const { body, title, onCopied } = answering();
+    const flaky = <T>(answer: () => Promise<T>) => {
+      if (left > 0) {
+        left -= 1;
+        return Promise.reject(new Error("busy"));
+      }
+      return answer();
+    };
+    const { body, title } = answering();
     again.connect({ ...UNANSWERING, body: (e) => flaky(() => body(e)), title: (e) => flaky(() => title(e)), onCopied });
     await passes(0);
     return again;
@@ -367,7 +399,9 @@ describe("an edit found on opening that the server may have", () => {
 
   it("is given up at last for what was typed since, which is not lost", async () => {
     const outbox = await found((o) => o.changeBody(NOTE, "회의", "하나", baseAt(3)), 1 + RETRY_MS.length);
-    for (const wait of RETRY_MS) await passes(wait);
+    for (const wait of RETRY_MS) {
+      await passes(wait);
+    }
     expect(outbox.issues()).toHaveLength(1);
     outbox.changeBody(NOTE, "회의", "하나 둘", outbox.body(NOTE)!.base);
     await passes();
@@ -382,7 +416,7 @@ it("keeps the last copy on a full disk, though a newer one took its place", asyn
   outbox.connect({ ...answering(), body: () => Promise.reject(new Error("busy")) });
   outbox.changeBody(NOTE, "회의", "하나", base);
   await outbox.idle();
-  const put = storage.put;
+  const { put } = storage;
   storage.put = () => Promise.reject(new Error("full"));
   await passes();
   outbox.changeBody(NOTE, "회의", "하나 둘", base);
@@ -398,7 +432,7 @@ it("keeps the last copy on a full disk, though a newer one took its place", asyn
 
 it("is still sent when this device cannot keep it, and says so until then", async () => {
   const outbox = await open();
-  const put = storage.put;
+  const { put } = storage;
   storage.put = () => Promise.reject(new DOMException("full", "QuotaExceededError"));
   outbox.changeBody(NOTE, "회의", "하나", baseAt(3));
   await passes(0);
@@ -482,8 +516,13 @@ describe("a draft kept by an app from before the outbox (ADR-0015)", () => {
   it.each([0, 1, 2])("survives the app closing after %i of the writes that move it", async (writes) => {
     const { put, remove } = storage;
     let left = writes;
-    storage.put = (...args) => (left-- > 0 ? put(...args) : new Promise(() => {}));
-    storage.remove = (...args) => (left-- > 0 ? remove(...args) : new Promise(() => {}));
+    const mayPass = () => {
+      const isLeft = left > 0;
+      left -= 1;
+      return isLeft;
+    };
+    storage.put = (...args) => (mayPass() ? put(...args) : new Promise(() => {}));
+    storage.remove = (...args) => (mayPass() ? remove(...args) : new Promise(() => {}));
     (await open()).close();
     await passes(0);
     Object.assign(storage, { put, remove });

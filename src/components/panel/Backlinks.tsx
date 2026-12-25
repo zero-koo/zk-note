@@ -6,15 +6,16 @@
  * The right panel lists them under 「백링크」; under 760px, where there is no
  * panel, the same list folds under the 노트 (DESIGN.md 「반응형」).
  */
-import type { ReactElement } from "react";
+
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { useQuery } from "~/lib/query-cache";
-import { Icon } from "../layout/icons";
-import { COUNT, FOCUS_RING } from "../layout/ui";
-import { noteName } from "../notes/note-name";
+import type { ReactElement } from "react";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { Icon } from "../layout/icons.tsx";
+import { COUNT, FOCUS_RING } from "../layout/ui.ts";
+import { noteName } from "../notes/note-name.ts";
 
 export type Backlinks = FunctionReturnType<typeof api.notes.backlinks>;
 
@@ -54,7 +55,9 @@ export function BacklinkList({ backlinks }: { backlinks: NonNullable<Backlinks> 
 /** The list folded under the 노트, where there is no right panel. */
 export function BacklinksFold({ noteId }: { noteId: Id<"notes"> }): ReactElement | null {
   const backlinks = useBacklinks(noteId);
-  if (backlinks === null) return null;
+  if (backlinks === null) {
+    return null;
+  }
   return (
     <details className="mt-[32px] rounded-lg bg-sidebar px-[14px] py-[12px] text-[14px]">
       <summary className="cursor-pointer font-semibold pointer-coarse:-my-[12px] pointer-coarse:py-[12px]">

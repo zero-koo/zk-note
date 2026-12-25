@@ -1,12 +1,13 @@
-import { useState, type ReactElement } from "react";
-import { ShortcutsDialog } from "../layout/ShortcutsDialog";
-import { BUTTON } from "../layout/ui";
+import { type ReactElement, useId, useState } from "react";
+import { ShortcutsDialog } from "../layout/ShortcutsDialog.tsx";
+import { BUTTON } from "../layout/ui.ts";
 
 export function ShortcutSettings(): ReactElement {
   const [isOpen, setIsOpen] = useState(false);
+  const titleId = useId();
   return (
-    <section aria-labelledby="shortcuts-title" className="mb-[48px]">
-      <h2 id="shortcuts-title" className="text-[18px] font-semibold">
+    <section aria-labelledby={titleId} className="mb-[48px]">
+      <h2 id={titleId} className="text-[18px] font-semibold">
         단축키
       </h2>
       <div className="mt-[6px] flex items-center justify-between gap-[12px]">

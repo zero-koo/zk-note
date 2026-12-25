@@ -9,17 +9,17 @@
  * An export from this device adds both itself (`deviceSource`).
  */
 
-import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { TRASH_RETENTION_MS } from "../../../convex/limits";
-import { EMPTY_DOC, FIRST_VERSION } from "../../../convex/noteDoc";
-import { isClosed } from "../../../convex/taskStatus";
-import type { Overlay } from "../query-cache";
-import type { MoveEdit, NewEdit, NewTask, NoteProjectEdit, NoteTrash, TaskTrash, TrashEdit, ValueEdit } from "./edits";
-import { NO_URL } from "../attachment-files";
-import { isLocalId, nameOf, type Names } from "./names";
-import { withChange, type TaskValues } from "./task-change";
+import { type FunctionReference, type FunctionReturnType, getFunctionName } from "convex/server";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { TRASH_RETENTION_MS } from "../../../convex/limits.ts";
+import { EMPTY_DOC, FIRST_VERSION } from "../../../convex/noteDoc.ts";
+import { isClosed } from "../../../convex/taskStatus.ts";
+import { NO_URL } from "../attachment-files.ts";
+import type { Overlay } from "../query-cache.tsx";
+import type { MoveEdit, NewEdit, NewTask, NoteProjectEdit, NoteTrash, TaskTrash, TrashEdit, ValueEdit } from "./edits.ts";
+import { isLocalId, type Names, nameOf } from "./names.ts";
+import { type TaskValues, withChange } from "./task-change.ts";
 
 /** What the queries do not know of yet. The outbox keeps it. */
 export interface Unsent {
@@ -55,7 +55,7 @@ const byId = (item: { _id: string }) => item._id;
 const byNote = (item: { noteId: string }) => item.noteId;
 
 const changed = <T extends TaskValues & { _id: string }>(task: T, { taskChanges }: Unsent): T =>
-  taskChanges.reduce((task, { taskId, change }) => (taskId === task._id ? withChange(task, change) : task), task);
+  taskChanges.reduce((sofar, { taskId, change }) => (taskId === sofar._id ? withChange(sofar, change) : sofar), task);
 
 const changedAll = <T extends TaskValues & { _id: string }>(tasks: T[], unsent: Unsent): T[] =>
   unsent.taskChanges.length === 0 ? tasks : tasks.map((task) => changed(task, unsent));
@@ -74,7 +74,9 @@ const NOBODY = "" as Id<"users">;
 
 function madeNotes({ made }: Unsent): Note[] {
   return [...made.values()].flatMap((edit): Note[] => {
-    if (edit.kind === "newTask" || edit.kind === "newAttachment") return [];
+    if (edit.kind === "newTask" || edit.kind === "newAttachment") {
+      return [];
+    }
     const { noteId: _id, at } = edit;
     const base = { _id, _creationTime: at, userId: NOBODY, tags: [], linkedNoteIds: [], updatedAt: at };
     return edit.kind === "newDay"
@@ -114,7 +116,9 @@ const restoredTasks = (unsent: Unsent): Task[] => tasksOf(unsent, false).map(({ 
 
 /** `items`, and those of `more` that are not among them. */
 function joinedBy<T, M extends T>(items: T[], more: M[], idOf: (item: T) => string): T[] {
-  if (more.length === 0) return items;
+  if (more.length === 0) {
+    return items;
+  }
   const known = new Set(items.map(idOf));
   return [...items, ...more.filter((item) => !known.has(idOf(item)))];
 }
@@ -201,7 +205,9 @@ const OVERLAYS = new Map([
   lay(api.dailyNotes.list, withDays),
   lay(api.favorites.list, (favorites, unsent) =>
     favorites.map((favorite) => {
-      if (favorite.kind === "project") return favorite;
+      if (favorite.kind === "project") {
+        return favorite;
+      }
       const { id, title, isHidden } = favorite;
       return { ...favorite, title: unsent.titles.get(id) ?? title, isHidden: unsent.trashes.get(id)?.to ?? isHidden };
     }),
@@ -269,7 +275,9 @@ const OVERLAYS = new Map([
       return [...targets, ...asked].map((target) => {
         const id = nameOf(unsent.names, target.noteId);
         const title = isTrashed(id, unsent) ? null : (target.title ?? back.get(id) ?? null);
-        if (title === null) return title === target.title ? target : { ...target, title };
+        if (title === null) {
+          return title === target.title ? target : { ...target, title };
+        }
         return withTitles([{ ...target, title }], unsent, () => id)[0];
       });
     },
@@ -288,13 +296,17 @@ const OVERLAYS = new Map([
     (served, unsent) => {
       const [note] = inProjects([served], unsent);
       const trash = unsent.trashes.get(note._id);
-      if (trash === undefined || trash.to === (note.deletedAt !== undefined)) return note;
+      if (trash === undefined || trash.to === (note.deletedAt !== undefined)) {
+        return note;
+      }
       return { ...note, deletedAt: trash.to ? trash.at : undefined };
     },
     ({ noteId }, unsent) => {
       const note = madeNotes(unsent).find(({ _id }) => _id === noteId);
       // As the server says of an id that is no 노트.
-      if (!note) throw new Error("Note not found");
+      if (!note) {
+        throw new Error("Note not found");
+      }
       return note;
     },
   ),
@@ -308,7 +320,9 @@ const OVERLAYS = new Map([
     (attachment) => attachment,
     ({ attachmentId }, { made }) => {
       const edit = made.get(attachmentId);
-      if (edit?.kind !== "newAttachment") return null;
+      if (edit?.kind !== "newAttachment") {
+        return null;
+      }
       const { attachmentId: _id, fileName, mimeType, size, imageSize } = edit;
       return { _id, fileName, mimeType, size, url: NO_URL, imageSize };
     },
@@ -317,14 +331,19 @@ const OVERLAYS = new Map([
   // One that joins a list by an edit of its value is not in the answer to add from.
   lay(api.tasks.list, (tasks, unsent, { status, dueDate, linkedDate }) => {
     const mine = [...madeTasks(unsent).map(taskOf).reverse(), ...restoredTasks(unsent)];
-    if (mine.length === 0 && unsent.taskChanges.length === 0 && unsent.trashes.size === 0) return tasks;
+    if (mine.length === 0 && unsent.taskChanges.length === 0 && unsent.trashes.size === 0) {
+      return tasks;
+    }
     const known = new Map<string, { projectId?: Id<"projects">; followedProjectId?: Id<"projects"> }>();
-    for (const task of tasks) known.set(task._id, task);
+    for (const task of tasks) {
+      known.set(task._id, task);
+    }
     // The 상위 of one made here was made before it.
     for (const task of [...mine].reverse()) {
       const above = task.projectId ? undefined : known.get(task.parentId ?? "");
-      if (!known.has(task._id))
+      if (!known.has(task._id)) {
         known.set(task._id, { ...task, followedProjectId: above?.projectId ?? above?.followedProjectId });
+      }
     }
     const added = mine
       .filter((task) => linkedDate === undefined || task.linkedDate === linkedDate)
@@ -360,7 +379,9 @@ const OVERLAYS = new Map([
         return item && { ...item, taskId };
       });
       return [...found, ...asked].map((item) => {
-        if (!item.task) return item;
+        if (!item.task) {
+          return item;
+        }
         const trash = trashes.get(item.task._id);
         const task = trash ? { ...item.task, deleted: trash.to } : item.task;
         return { ...item, task: changed(task, unsent) };
@@ -384,7 +405,9 @@ const OVERLAYS = new Map([
       // One restored here is in no answer the page could have taken it from when it became a 선행 작업.
       const back = restoredTasks(unsent).filter(({ _id }) => waitsOn.includes(_id));
       const blockers = joinedBy(page.blockers, back.map(summaryOf), byId);
-      if (blockers !== page.blockers) blockers.sort((a, b) => waitsOn.indexOf(a._id) - waitsOn.indexOf(b._id));
+      if (blockers !== page.blockers) {
+        blockers.sort((a, b) => waitsOn.indexOf(a._id) - waitsOn.indexOf(b._id));
+      }
       return {
         ...page,
         task: changed(task, unsent),
@@ -396,7 +419,9 @@ const OVERLAYS = new Map([
     },
     ({ taskId }, unsent) => {
       const edit = unsent.made.get(taskId);
-      if (edit?.kind !== "newTask") return null;
+      if (edit?.kind !== "newTask") {
+        return null;
+      }
       const { project, parent } = edit.task;
       return {
         task: taskOf(edit),
@@ -415,10 +440,12 @@ const OVERLAYS = new Map([
   lay(api.projects.get, (page, unsent) => {
     // The 보드 puts what was changed last first, and so must know of a change before the server does.
     const changedAt = new Map<string, number>();
-    for (const { taskId, at = 0 } of unsent.taskChanges) changedAt.set(taskId, Math.max(at, changedAt.get(taskId) ?? 0));
-    const latest = (shown: Task) => {
-      const at = changedAt.get(shown._id);
-      const task = changed(shown, unsent);
+    for (const { taskId, at = 0 } of unsent.taskChanges) {
+      changedAt.set(taskId, Math.max(at, changedAt.get(taskId) ?? 0));
+    }
+    const latest = (served: Task) => {
+      const at = changedAt.get(served._id);
+      const task = changed(served, unsent);
       // Its 선행 작업, which no edit here is of, may have changed since.
       return at ? { ...task, updatedAt: Math.max(at, task.updatedAt) } : task;
     };
@@ -426,7 +453,9 @@ const OVERLAYS = new Map([
     const shown = new Set<string>(rows.map(({ task }) => task._id));
     for (const task of [...restoredTasks(unsent), ...madeTasks(unsent).map(taskOf)]) {
       const isHere = task.projectId ? task.projectId === page.project._id : shown.has(task.parentId ?? "");
-      if (!isHere || shown.has(task._id)) continue;
+      if (!isHere || shown.has(task._id)) {
+        continue;
+      }
       shown.add(task._id);
       rows.push({ task: latest(task), blocked: false, progress: null });
     }
@@ -440,7 +469,9 @@ const OVERLAYS = new Map([
       }),
     );
     const joining = unsent.taskChanges.flatMap(({ taskId, seen: { title, status, isInTrash }, change }) => {
-      if (change.kind !== "dueDate" || change.to === null || status === null || isInTrash) return [];
+      if (change.kind !== "dueDate" || change.to === null || status === null || isInTrash) {
+        return [];
+      }
       // The edit does not say which 프로젝트 it is in: the server's answer will.
       return [{ _id: taskId, title, status, dueDate: change.to, projectId: undefined }];
     });
@@ -480,12 +511,12 @@ type Lay<Q extends FunctionReference<"query">> = (
 type Local<Q extends FunctionReference<"query">> = (args: Q["_args"], unsent: Unsent) => FunctionReturnType<Q>;
 
 interface Laying {
-  lay(value: unknown, unsent: Unsent, args: unknown): unknown;
-  local?(args: unknown, unsent: Unsent): unknown;
+  lay: (value: unknown, unsent: Unsent, args: unknown) => unknown;
+  local?: (args: unknown, unsent: Unsent) => unknown;
 }
 
-function lay<Q extends FunctionReference<"query">>(query: Q, lay: Lay<Q>, local?: Local<Q>): [string, Laying] {
-  return [getFunctionName(query), { lay, local } as Laying];
+function lay<Q extends FunctionReference<"query">>(query: Q, how: Lay<Q>, local?: Local<Q>): [string, Laying] {
+  return [getFunctionName(query), { lay: how, local } as Laying];
 }
 
 export function overlayOf(unsent: Unsent): Overlay {
@@ -496,12 +527,16 @@ export function overlayOf(unsent: Unsent): Overlay {
     names,
     shown(name, value, asked, isLocal) {
       const overlay = OVERLAYS.get(name);
-      if (!overlay) return value;
+      if (!overlay) {
+        return value;
+      }
       const args = Object.fromEntries(
         Object.entries(asked).map(([arg, given]) => [arg, typeof given === "string" ? nameOf(names, given) : given]),
       );
       const base = isLocal ? overlay.local?.(args, unsent) : value;
-      if ((isNothing && !isLocal) || base === undefined || base === null) return base as typeof value;
+      if ((isNothing && !isLocal) || base === undefined || base === null) {
+        return base as typeof value;
+      }
       return overlay.lay(base, unsent, args) as typeof value;
     },
   };

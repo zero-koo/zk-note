@@ -4,11 +4,11 @@
  * 태스크's detail, any number of them. Once none does for the retention, the
  * purge deletes it and its stored file. Showing it again before then keeps it.
  */
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedAttachment, twoOwners } from "./fixtures.test";
-import { ORPHAN_RETENTION_MS } from "./attachments";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { ORPHAN_RETENTION_MS } from "./attachments.ts";
+import { seedAttachment, twoOwners } from "./fixtures.test.ts";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 
@@ -236,11 +236,11 @@ describe("another 소유자's 첨부", () => {
 describe("backfillAttachmentRefs", () => {
   async function savedBeforeCounting({ t, me }: Pick<Setup, "t" | "me">) {
     return await t.run(async (ctx) => {
-      const insert = async (noteId: Id<"notes">) => {
+      const insert = async (shownIn: Id<"notes">) => {
         const storageId = await ctx.storage.store(new Blob(["그림"]));
         return await ctx.db.insert("attachments", {
           userId: me,
-          noteId,
+          noteId: shownIn,
           storageId,
           fileName: "그림.png",
           mimeType: "image/png",

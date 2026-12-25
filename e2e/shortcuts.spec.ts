@@ -1,14 +1,16 @@
 /** The shortcuts that make a 태스크 and a 체크박스, and the window that lists them all (zk-note#84). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { compose } from "./ime";
-import { ask, body, openNewNote, untilWritable, withTask } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import { ask, body, openNewNote, untilWritable, withTask } from "./notes.ts";
+import { letPass } from "./pause.ts";
+import { signIn } from "./sign-in.ts";
 
 /** The app and the editor tell a Mac by this, so both sorts of keyboard are seen on any machine. */
 const onPlatform = (page: Page, platform: "MacIntel" | "Win32") =>
-  page.addInitScript((platform) => Object.defineProperty(navigator, "platform", { get: () => platform }), platform);
+  page.addInitScript((name) => Object.defineProperty(navigator, "platform", { get: () => name }), platform);
 
 const tasks = (page: Page) => body(page).locator("li[data-checked]");
 const plain = (page: Page) => body(page).locator("li[data-check]");
@@ -127,7 +129,9 @@ test("메뉴에 없는 제목 4~6 의 키를 태스크 줄에서 눌러도 태�
   await openNote(page, user);
   await page.keyboard.type("[ ] 장보기");
   await expect(withTask(body(page))).toHaveCount(1);
-  for (const level of [4, 5, 6]) await page.keyboard.press(`Meta+Alt+${level}`);
+  for (const level of [4, 5, 6]) {
+    await page.keyboard.press(`Meta+Alt+${level}`);
+  }
   // Comes after them, so what they did would be there by now.
   await page.keyboard.type(" 목록");
   await expect(withTask(body(page))).toHaveText("장보기 목록");
@@ -145,7 +149,7 @@ test("한글을 조합하는 중에 눌러도 글자를 잃지 않고 한 번만
   // Chrome on macOS sends the same press again once the syllable is in.
   await ime.send("Input.dispatchKeyEvent", { ...press, key: "ㅅ", windowsVirtualKeyCode: 84 });
   await expect(tasks(page)).toHaveText("장보기");
-  await page.waitForTimeout(300);
+  await letPass(page, 300);
   await expect(tasks(page)).toHaveText("장보기");
   // The next press, with no syllable under way, comes as a letter of 한글.
   await ime.send("Input.dispatchKeyEvent", { ...press, timestamp: at + 1, key: "ㅅ", windowsVirtualKeyCode: 84 });
@@ -251,9 +255,9 @@ test("여러 줄에 걸쳐 고른 글은 바꾼 뒤에도 그대로 골라져 �
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Shift+ArrowUp");
-  const picked = () => page.evaluate(() => getSelection()!.toString().replace(/\s+/g, " ").trim());
+  const picked = () => page.evaluate(() => getSelection()!.toString().replace(/\s+/gu, " ").trim());
   const before = await picked();
-  expect(before).toMatch(/^.*둘 셋$/);
+  expect(before).toMatch(/^.*둘 셋$/u);
   for (const [key, selector] of [
     ["Control+KeyC", "li[data-check]"],
     ["Meta+Shift+Digit8", "li:not([data-check])"],
@@ -276,6 +280,10 @@ test("모든 단축키를 ⌘K 와 설정에서 연다", async ({ network, page,
   await expect(list).toBeVisible();
   await expect(list.getByRole("region", { name: "블록의 종류" })).toContainText("태스크⌃T⌘⇧9");
   await expect(list.getByRole("region", { name: "블록의 종류" })).toContainText("체크박스⌃C⌘⇧0");
+  // Longer than the window, it scrolls to its end.
+  await list.getByRole("group", { name: "단축키 목록" }).hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(list.getByRole("region").last()).toBeInViewport({ ratio: 1 });
   // Who may not chat hears nothing of it.
   await expect(list.getByRole("region", { name: "대화" })).toHaveCount(0);
   await page.keyboard.press("Escape");

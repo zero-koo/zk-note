@@ -6,10 +6,10 @@
 // the same reason `dailyNotes.open` takes them from the client.
 
 import { v } from "convex/values";
-import { ownerQuery } from "./owner";
-import { CALENDAR_TASK_LIMIT, LIST_LIMIT } from "./limits";
-import { assertCalendarDate } from "./dailyNotes";
-import { projectFollower } from "./tasks";
+import { assertCalendarDate } from "./dailyNotes.ts";
+import { CALENDAR_TASK_LIMIT, LIST_LIMIT } from "./limits.ts";
+import { ownerQuery } from "./owner.ts";
+import { projectFollower } from "./tasks.ts";
 
 /**
  * The 데일리 노트 and the 태스크 due on each day from `from` to `to`, both
@@ -41,7 +41,9 @@ export const range = ownerQuery({
     const followed = projectFollower(ctx, tasks);
     const due = await Promise.all(
       tasks.map(async (t) => {
-        if (t.dueDate === undefined) return [];
+        if (t.dueDate === undefined) {
+          return [];
+        }
         const projectId = t.projectId ?? (await followed(t));
         return [{ _id: t._id, title: t.title, status: t.status, dueDate: t.dueDate, projectId }];
       }),

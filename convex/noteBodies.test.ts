@@ -4,11 +4,11 @@
  * when the save names the current version, with search text and links
  * derived on the server.
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { identityOf, seedNote, seedTask, twoOwners } from "./fixtures.test";
-import { BODY_MAX_BYTES, withPlainChecks, type DocNode } from "./noteDoc";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { identityOf, seedNote, seedTask, twoOwners } from "./fixtures.test.ts";
+import { BODY_MAX_BYTES, type DocNode, withPlainChecks } from "./noteDoc.ts";
 
 const text = (t: string, bold = false): DocNode =>
   bold ? ({ type: "text", text: t, marks: [{ type: "bold" }] } as DocNode) : { type: "text", text: t };
@@ -22,7 +22,9 @@ const doc = (...content: DocNode[]) => JSON.stringify({ type: "doc", content });
 /** A bullet list `depth` levels deep, bold text at every level. */
 function nestedList(depth: number): DocNode {
   const item: DocNode = { type: "listItem", content: [paragraph(text(`${depth}단`, true))] };
-  if (depth > 1) item.content!.push(nestedList(depth - 1));
+  if (depth > 1) {
+    item.content!.push(nestedList(depth - 1));
+  }
   return { type: "bulletList", content: [item] };
 }
 
@@ -79,9 +81,9 @@ describe("notes.saveBody", () => {
 
     await expect(
       asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: "# 마크다운" }),
-    ).rejects.toThrow(/not JSON/);
+    ).rejects.toThrow(/not JSON/u);
     await expect(asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: "[]" })).rejects.toThrow(
-      /not a document/,
+      /not a document/u,
     );
   });
 
@@ -91,7 +93,7 @@ describe("notes.saveBody", () => {
     const big = doc(paragraph(text("가".repeat(BODY_MAX_BYTES / 3))));
 
     await expect(asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId, baseVersion: 1, doc: big })).rejects.toThrow(
-      /too large/,
+      /too large/u,
     );
   });
 
@@ -139,7 +141,7 @@ describe("notes.saveBody", () => {
     const { t, asMe, them } = await twoOwners();
     const theirs = await seedNote(t, them);
 
-    await expect(asMe.query(api.notes.getBody, { noteId: theirs })).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.query(api.notes.getBody, { noteId: theirs })).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to save another 소유자's 노트", async () => {
@@ -148,7 +150,7 @@ describe("notes.saveBody", () => {
 
     await expect(
       asMe.mutation(api.notes.saveBody, { saveKey: "k", noteId: theirs, baseVersion: 1, doc: doc() }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("deletes the body with its 노트", async () => {
@@ -226,7 +228,9 @@ describe("충돌 사본 (ADR-0014)", () => {
     saveKey = "this-device",
   ) {
     const result = await asMe.mutation(api.notes.saveBody, { saveKey, noteId, baseVersion: 1, doc: late });
-    if (result.status !== "conflict") throw new Error("expected a conflict");
+    if (result.status !== "conflict") {
+      throw new Error("expected a conflict");
+    }
     return result.copyId;
   }
 
@@ -364,7 +368,7 @@ describe("충돌 사본 (ADR-0014)", () => {
     const noteId = await myNote(asMe);
     await savedElsewhere(asMe, noteId);
 
-    await expect(lateSave(asMe, noteId, "[]")).rejects.toThrow(/not a document/);
+    await expect(lateSave(asMe, noteId, "[]")).rejects.toThrow(/not a document/u);
 
     const notes = await t.run(async (ctx) => await ctx.db.query("notes").collect());
     expect(notes).toHaveLength(1);
@@ -446,7 +450,9 @@ describe("colors saved by an app from before them (ADR-0034)", () => {
     await asMe.mutation(api.notes.saveBody, { saveKey: "new", noteId, baseVersion: 1, doc: doc(paragraph(red("여권"))) });
     const late = { saveKey: "old", noteId, baseVersion: 1, doc: doc(paragraph(plain("여권")), paragraph(plain("늦은 글"))) };
     const refused = await asMe.mutation(api.notes.saveBody, late);
-    if (refused.status !== "conflict") throw new Error("taken");
+    if (refused.status !== "conflict") {
+      throw new Error("taken");
+    }
     const copy = JSON.parse((await asMe.query(api.notes.getBody, { noteId: refused.copyId })).doc);
     expect(copy.content[0]).toEqual(paragraph(red("여권")));
   });
@@ -511,10 +517,10 @@ describe("단순 체크박스 saved by an app from before them (ADR-0032)", () =
       ...(checked === undefined ? {} : { attrs: { checked } }),
       content: [paragraph(node)],
     });
-    const link = (target: string) => ({ type: "wikiLink", attrs: { target, noteId: "n1" } });
+    const linkTo = (target: string) => ({ type: "wikiLink", attrs: { target, noteId: "n1" } });
     const image = (src: string) => ({ type: "image", attrs: { src } });
-    const last = { type: "doc", content: [item(link("회의"), true), item(image("a"), true), item(image("b"), false)] };
-    const next = { type: "doc", content: [item(link("회의록")), item(image("b"))] };
+    const last = { type: "doc", content: [item(linkTo("회의"), true), item(image("a"), true), item(image("b"), false)] };
+    const next = { type: "doc", content: [item(linkTo("회의록")), item(image("b"))] };
 
     const checks = withPlainChecks(next, last).content!.map((node) => node.attrs?.checked);
     expect(checks).toEqual([true, false]);
@@ -531,7 +537,9 @@ describe("단순 체크박스 saved by an app from before them (ADR-0032)", () =
     await asMe.mutation(api.notes.saveBody, { saveKey: "new", noteId, baseVersion: 1, doc: doc(packed) });
     const late = { saveKey: "old", noteId, baseVersion: 1, doc: doc(list(["여권"]), paragraph(text("늦은 글"))) };
     const refused = await asMe.mutation(api.notes.saveBody, late);
-    if (refused.status !== "conflict") throw new Error("taken");
+    if (refused.status !== "conflict") {
+      throw new Error("taken");
+    }
     expect(itemsOf((await asMe.query(api.notes.getBody, { noteId: refused.copyId })).doc)).toEqual([["여권", true]]);
 
     const taskId = await asMe.mutation(api.tasks.create, { title: "여행", detail: JSON.stringify([packed]) });

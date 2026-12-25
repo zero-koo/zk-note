@@ -28,9 +28,9 @@
  */
 
 import type { Fragment, Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { isClosed, type Status } from "../../../convex/taskStatus";
-import { baseAt, type Base } from "../drafts/edits";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { isClosed, type Status } from "../../../convex/taskStatus.ts";
+import { type Base, baseAt } from "../drafts/edits.ts";
 
 /** A 태스크 checkbox as the 노트 holds it. */
 export interface Checkbox {
@@ -119,7 +119,9 @@ export function checkboxes(doc: ProseMirrorNode, writeDetail: (blocks: Fragment)
         return;
       }
       const taskId: string | null = node.attrs.taskId ?? null;
-      if (taskId !== null && open.has(taskId)) return;
+      if (taskId !== null && open.has(taskId)) {
+        return;
+      }
       const line = node.firstChild;
       found.push({
         pos,
@@ -139,9 +141,11 @@ export function checkboxes(doc: ProseMirrorNode, writeDetail: (blocks: Fragment)
 
 function isPlain(line: ProseMirrorNode): boolean {
   let plain = true;
-  line.forEach((child) => {
-    if (!child.isText || child.marks.length > 0) plain = false;
-  });
+  for (const child of line.children) {
+    if (!child.isText || child.marks.length > 0) {
+      plain = false;
+    }
+  }
   return plain;
 }
 
@@ -188,8 +192,10 @@ export function planTaskSync(
 
   for (const [id, group] of copies) {
     const task = known.get(id);
-    if (task === undefined) continue;
-    const first = group[0];
+    if (task === undefined) {
+      continue;
+    }
+    const [first] = group;
 
     if (task === null) {
       const titled = group.find((c) => c.title !== "");
@@ -202,7 +208,11 @@ export function planTaskSync(
           detail: first.detail,
         });
       }
-      for (const c of group) if (!c.filled) steps.push({ kind: "fill", pos: c.pos });
+      for (const c of group) {
+        if (!c.filled) {
+          steps.push({ kind: "fill", pos: c.pos });
+        }
+      }
       continue;
     }
 
@@ -235,31 +245,49 @@ export function planTaskSync(
         side(last, "title"),
       );
       shown.title = title.shown;
-      if (title.send) steps.push({ kind: "rename", taskId: task.id, from: last.doc.title, title: title.shown });
+      if (title.send) {
+        steps.push({ kind: "rename", taskId: task.id, from: last.doc.title, title: title.shown });
+      }
 
       const done = settle(edited.find((c) => c.checked !== last.doc.done)?.checked, server.done, side(last, "done"));
       shown.done = done.shown;
-      if (done.shown !== server.done) status = done.send ? (done.shown ? "done" : "todo") : last.status;
-      if (done.send) steps.push({ kind: "setDone", taskId: task.id, from: last.status, done: done.shown });
+      if (done.shown !== server.done) {
+        const sent = done.shown ? "done" : "todo";
+        status = done.send ? sent : last.status;
+      }
+      if (done.send) {
+        steps.push({ kind: "setDone", taskId: task.id, from: last.status, done: done.shown });
+      }
 
       const detail = settle(edited.find((c) => c.detail !== last.doc.detail)?.detail, server.detail, side(last, "detail"));
       shown.detail = detail.shown;
-      if (detail.send) steps.push({ kind: "setDetail", taskId: task.id, detail: detail.shown });
+      if (detail.send) {
+        steps.push({ kind: "setDetail", taskId: task.id, detail: detail.shown });
+      }
     }
 
     for (const c of group) {
-      if (c.checked !== shown.done) steps.push({ kind: "check", pos: c.pos, checked: shown.done });
+      if (c.checked !== shown.done) {
+        steps.push({ kind: "check", pos: c.pos, checked: shown.done });
+      }
       // An emptied line is being retyped; filling it back in would fight the
       // 사용자. It shows the title again the next time the 노트 opens.
       const emptied = c.title === "" && c.filled && last !== undefined;
       if ((c.title !== shown.title || !c.plain) && !emptied) {
         steps.push({ kind: "retitle", pos: c.pos, title: shown.title });
       }
-      if (c.detail !== shown.detail) steps.push({ kind: "redetail", pos: c.pos, detail: shown.detail });
-      if (!c.filled) steps.push({ kind: "fill", pos: c.pos });
+      if (c.detail !== shown.detail) {
+        steps.push({ kind: "redetail", pos: c.pos, detail: shown.detail });
+      }
+      if (!c.filled) {
+        steps.push({ kind: "fill", pos: c.pos });
+      }
     }
-    if (task.frozen) nextAgreed.delete(task.id);
-    else nextAgreed.set(task.id, { server, doc: shown, status });
+    if (task.frozen) {
+      nextAgreed.delete(task.id);
+    } else {
+      nextAgreed.set(task.id, { server, doc: shown, status });
+    }
   }
   return { steps, agreed: nextAgreed };
 }
@@ -283,7 +311,9 @@ export interface Side<T> {
  * sent value that has not arrived yet is not undone.
  */
 export function settle<T>(edit: T | undefined, server: T, last: Side<T>): { shown: T; send: boolean } {
-  if (edit !== undefined) return { shown: edit, send: edit !== server || server === last.server };
+  if (edit !== undefined) {
+    return { shown: edit, send: edit !== server || server === last.server };
+  }
   return { shown: server === last.server ? last.doc : server, send: false };
 }
 
@@ -305,7 +335,9 @@ export function nextRun(last: (Side<string> & { run: Base }) | null, server: str
 export function taskIds(doc: ProseMirrorNode): string[] {
   const ids = new Set<string>();
   doc.descendants((node) => {
-    if (node.type.name === "taskItem" && node.attrs.taskId) ids.add(node.attrs.taskId);
+    if (node.type.name === "taskItem" && node.attrs.taskId) {
+      ids.add(node.attrs.taskId);
+    }
   });
   return [...ids];
 }

@@ -1,7 +1,7 @@
 /** Which 노트 the 노트 그래프 shows and what ties them (ADR-0047). Pure functions only. */
-import type { Id } from "../../../../convex/_generated/dataModel";
-import type { GraphNote } from "../../../../convex/noteGraph";
-import { isWithin } from "../../../../convex/tagText";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import type { GraphNote } from "../../../../convex/noteGraph.ts";
+import { isWithin } from "../../../../convex/tagText.ts";
 
 type NoteId = Id<"notes">;
 
@@ -44,7 +44,9 @@ export function noteGraph(notes: readonly GraphNote[], filters: GraphFilters): N
 /** `center` and what is tied to it, with the ties among them. Null when `notes` lacks it. */
 export function graphAround(notes: readonly GraphNote[], center: NoteId): NoteGraph | null {
   const links = notes.find(({ _id }) => _id === center)?.links;
-  if (links === undefined) return null;
+  if (links === undefined) {
+    return null;
+  }
   const near = new Set([center, ...links]);
   return { ...tied(notes.filter((note) => near.has(note._id) || note.links.includes(center))), alone: 0 };
 }
@@ -56,9 +58,13 @@ function tied(notes: readonly GraphNote[]): Pick<NoteGraph, "nodes" | "ties"> {
     const { _id: id, links } = node.note;
     for (const other of links) {
       const target = nodes.get(other);
-      if (target === undefined) continue;
+      if (target === undefined) {
+        continue;
+      }
       // What `other` links to is in `from` here already when it came first.
-      if (!node.from.includes(other)) ties.push([id, other]);
+      if (!node.from.includes(other)) {
+        ties.push([id, other]);
+      }
       node.to.push(other);
       target.from.push(id);
     }

@@ -6,6 +6,7 @@
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import process from "node:process";
 import { git, versionOf } from "./version.ts";
 
 export interface CiRun {
@@ -59,17 +60,29 @@ function plan(): { sha: string; version: string } | { nothing: string } {
   const list = ["run", "list", "--workflow", "ci.yml", "--branch", "main", "--event", "push", "--limit", "50"];
   const runs = JSON.parse(execFileSync("gh", [...list, "--json", "headSha,conclusion"], { encoding: "utf8" })) as CiRun[];
   const pick = pickCommit(git(["rev-list", "--first-parent", "--max-count=50", "origin/main"]).split("\n"), runs);
-  if ("nothing" in pick) return pick;
+  if ("nothing" in pick) {
+    return pick;
+  }
 
   const version = versionOf(pick.build);
   const [released] = git(["tag", "--list", "v*", "--sort=-version:refname"]).split("\n");
-  if (!isAfter(version, released.slice(1))) return { nothing: `${released} 이 이미 나갔다. 고른 것은 ${version} 이다.` };
-  if (!changesApp(released, pick.build)) return { nothing: `${released} 뒤로 앱에 들어가는 것이 바뀌지 않았다.` };
+  if (!isAfter(version, released.slice(1))) {
+    return { nothing: `${released} 이 이미 나갔다. 고른 것은 ${version} 이다.` };
+  }
+  if (!changesApp(released, pick.build)) {
+    return { nothing: `${released} 뒤로 앱에 들어가는 것이 바뀌지 않았다.` };
+  }
   return { sha: pick.build, version };
 }
 
 if (import.meta.main) {
   const result = plan();
   console.log(result);
-  if ("sha" in result) appendFileSync(process.env.GITHUB_OUTPUT!, `sha=${result.sha}\nversion=${result.version}\n`);
+  if ("sha" in result) {
+    const { GITHUB_OUTPUT: output } = process.env;
+    if (output === undefined) {
+      throw new Error("GITHUB_OUTPUT 이 없다. GitHub Actions 에서 돈다.");
+    }
+    appendFileSync(output, `sha=${result.sha}\nversion=${result.version}\n`);
+  }
 }

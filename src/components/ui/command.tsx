@@ -1,9 +1,9 @@
-import * as React from "react";
 import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "cn";
+import type * as React from "react";
 
-import { Icon } from "~/components/layout/icons";
-import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
+import { Icon } from "~/components/layout/icons.tsx";
+import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog.tsx";
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (

@@ -4,11 +4,11 @@
  * a 하위 태스크 without a 프로젝트 follows its 상위's (ADR-0018).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { twoOwners } from "./fixtures.test";
-import { PROJECT_TASK_LIMIT } from "./limits";
-import { isClosed, type Status } from "./taskStatus";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { twoOwners } from "./fixtures.test.ts";
+import { PROJECT_TASK_LIMIT } from "./limits.ts";
+import { isClosed, type Status } from "./taskStatus.ts";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 
@@ -22,7 +22,9 @@ afterEach(() => vi.useRealTimers());
 
 const read = async (t: Setup["t"], id: Id<"tasks">) => {
   const task = await t.run((ctx) => ctx.db.get(id));
-  if (task === null) throw new Error("gone");
+  if (task === null) {
+    throw new Error("gone");
+  }
   return task;
 };
 
@@ -103,7 +105,7 @@ describe("projects.overview", () => {
       asMe.mutation(api.projects.setColor, { projectId: theirs, color: "red" }),
       asMe.mutation(api.projects.remove, { projectId: theirs }),
     ]) {
-      await expect(change).rejects.toThrow(/not owned/);
+      await expect(change).rejects.toThrow(/not owned/u);
     }
   });
 });
@@ -160,8 +162,8 @@ describe("projects.rename", () => {
     expect((await asMe.query(api.projects.get, { projectId: zk }))?.project.name).toBe("제로노트");
     expect((await read(t, second)).number).toBe(2);
 
-    await expect(asMe.mutation(api.projects.rename, { projectId: zk, name: "blog" })).rejects.toThrow(/already exists/);
-    await expect(asMe.mutation(api.projects.rename, { projectId: zk, name: " " })).rejects.toThrow(/empty/);
+    await expect(asMe.mutation(api.projects.rename, { projectId: zk, name: "blog" })).rejects.toThrow(/already exists/u);
+    await expect(asMe.mutation(api.projects.rename, { projectId: zk, name: " " })).rejects.toThrow(/empty/u);
     await asMe.mutation(api.projects.rename, { projectId: zk, name: "제로노트" });
   });
 });
@@ -172,8 +174,8 @@ describe("projects.setArchived", () => {
     const loose = await asMe.mutation(api.tasks.create, { title: "밖" });
     await asMe.mutation(api.projects.setArchived, { projectId: zk, archived: true });
 
-    await expect(asMe.mutation(api.tasks.create, { title: "X", projectId: zk })).rejects.toThrow(/archived/);
-    await expect(asMe.mutation(api.tasks.setProject, { taskId: loose, projectId: zk })).rejects.toThrow(/archived/);
+    await expect(asMe.mutation(api.tasks.create, { title: "X", projectId: zk })).rejects.toThrow(/archived/u);
+    await expect(asMe.mutation(api.tasks.setProject, { taskId: loose, projectId: zk })).rejects.toThrow(/archived/u);
     expect(await read(t, first)).toMatchObject({ projectId: zk, number: 1 });
 
     await asMe.mutation(api.projects.setArchived, { projectId: zk, archived: false });
@@ -192,7 +194,7 @@ describe("projects.remove", () => {
       notes: 0,
       tooMany: false,
     });
-    await expect(asMe.mutation(api.projects.remove, { projectId: zk })).rejects.toThrow(/still has tasks/);
+    await expect(asMe.mutation(api.projects.remove, { projectId: zk })).rejects.toThrow(/still has tasks/u);
     expect(await asMe.query(api.projects.list, {})).toHaveLength(1);
   });
 
@@ -222,7 +224,9 @@ describe("projects.remove", () => {
     const elsewhere = await asMe.mutation(api.tasks.create, { title: "따로", parentId: first, projectId: blog });
 
     await asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "trash" } });
-    for (const id of [first, child, nested]) expect((await read(t, id)).deletedAt).toBe(NOW);
+    for (const id of [first, child, nested]) {
+      expect((await read(t, id)).deletedAt).toBe(NOW);
+    }
     expect(await read(t, elsewhere)).toMatchObject({ projectId: blog, number: 1 });
     expect((await read(t, elsewhere)).deletedAt).toBeUndefined();
 
@@ -247,7 +251,9 @@ describe("projects.remove", () => {
     expect(await asMe.query(api.projects.contents, { projectId: zk })).toMatchObject({ tasks: 1, followers: 0, stranded: 2 });
 
     await asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "none" } });
-    for (const id of [child, nested]) expect((await read(t, id)).deletedAt).toBe(NOW);
+    for (const id of [child, nested]) {
+      expect((await read(t, id)).deletedAt).toBe(NOW);
+    }
     expect((await read(t, second)).deletedAt).toBeUndefined();
   });
 
@@ -289,7 +295,9 @@ describe("projects.remove", () => {
         });
       }
     });
-    await expect(asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "none" } })).rejects.toThrow(/At most/);
+    await expect(asMe.mutation(api.projects.remove, { projectId: zk, placement: { to: "none" } })).rejects.toThrow(
+      /At most/u,
+    );
     expect((await asMe.query(api.projects.contents, { projectId: zk }))?.tooMany).toBe(true);
     expect(await asMe.query(api.projects.list, {})).toHaveLength(1);
   });

@@ -4,9 +4,9 @@
 // what each links to. All of it comes from `notes`, whose `linkedNoteIds` and
 // `tags` are derived from the body on every save.
 
-import type { Id } from "./_generated/dataModel";
-import { GRAPH_NOTE_LIMIT } from "./limits";
-import { ownerQuery } from "./owner";
+import type { Id } from "./_generated/dataModel.js";
+import { GRAPH_NOTE_LIMIT } from "./limits.ts";
+import { ownerQuery } from "./owner.ts";
 
 export interface GraphNote {
   _id: Id<"notes">;

@@ -10,15 +10,15 @@
 // 충돌 사본, and the rest is answered as gone.
 
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
-import { applyOnce, type DetailResult, type TaskMade, type TaskResult, type TrashResult } from "./appliedEdits";
-import { changeCriteria } from "./criteria";
-import { criterionText } from "./criterion";
-import { saveConflictCopy } from "./notes";
-import { findOwned, ownerMutation, type OwnerMutationCtx } from "./owner";
-import { changeCriterion, clashWith, isNoChange, reorderCriteria, taskChange, type TaskChange } from "./taskChange";
-import { createArgs, createTask, detailCopy, restoreTask, saveDetailOver, setStatus, updateTask } from "./tasks";
-import { trashTask } from "./taskTree";
+import type { Doc } from "./_generated/dataModel.js";
+import { applyOnce, type DetailResult, type TaskMade, type TaskResult, type TrashResult } from "./appliedEdits.ts";
+import { changeCriteria } from "./criteria.ts";
+import { criterionText } from "./criterion.ts";
+import { saveConflictCopy } from "./notes.ts";
+import { findOwned, type OwnerMutationCtx, ownerMutation } from "./owner.ts";
+import { changeCriterion, clashWith, isNoChange, reorderCriteria, type TaskChange, taskChange } from "./taskChange.ts";
+import { createArgs, createTask, detailCopy, restoreTask, saveDetailOver, setStatus, updateTask } from "./tasks.ts";
+import { trashTask } from "./taskTree.ts";
 
 /**
  * `tasks.create` once per `key`. What it was made in or under may be gone by
@@ -40,8 +40,12 @@ export const applyCreate = ownerMutation({
         projectId: isProjectOpen ? project?._id : undefined,
       });
       const without: TaskMade["without"] = [];
-      if (project === null || !isProjectOpen) without.push("project");
-      if (parent === null) without.push("parent");
+      if (project === null || !isProjectOpen) {
+        without.push("project");
+      }
+      if (parent === null) {
+        without.push("parent");
+      }
       return { status: "made", taskId, without };
     }),
 });
@@ -52,8 +56,12 @@ export const applyTrash = ownerMutation({
   handler: async (ctx, { key, taskId, to }): Promise<TrashResult> =>
     await applyOnce(ctx, key, async (): Promise<TrashResult> => {
       const task = await findOwned(ctx, "tasks", taskId);
-      if (task === null) return { status: "gone" };
-      if (to !== (task.deletedAt !== undefined)) await (to ? trashTask : restoreTask)(ctx, task);
+      if (task === null) {
+        return { status: "gone" };
+      }
+      if (to !== (task.deletedAt !== undefined)) {
+        await (to ? trashTask : restoreTask)(ctx, task);
+      }
       return { status: "moved" };
     }),
 });
@@ -64,7 +72,9 @@ export const apply = ownerMutation({
   handler: async (ctx, { key, taskId, change, at }): Promise<TaskResult> =>
     await applyOnce(ctx, key, async (): Promise<TaskResult> => {
       const task = await findOwned(ctx, "tasks", taskId);
-      if (task === null) return { status: "gone" };
+      if (task === null) {
+        return { status: "gone" };
+      }
       return (await changeTask(ctx, task, change, at)) ?? { status: "applied", isInTrash: task.deletedAt !== undefined };
     }),
 });
@@ -80,19 +90,29 @@ async function changeTask(
     asked.kind === "criterion" && asked.to !== null
       ? { ...asked, to: { ...asked.to, text: criterionText(asked.to.text) } }
       : asked;
-  if (isNoChange(change)) return null;
+  if (isNoChange(change)) {
+    return null;
+  }
   const clash = clashWith(task, change);
-  if (clash !== null) return { status: "kept", value: clash.value };
+  if (clash !== null) {
+    return { status: "kept", value: clash.value };
+  }
   switch (change.kind) {
     case "title":
-      if (task.title !== change.to) await updateTask(ctx, task, { title: change.to });
+      if (task.title !== change.to) {
+        await updateTask(ctx, task, { title: change.to });
+      }
       return null;
     case "status":
       // An app that did not note `from` knew no more than closed or not, which is as it wanted.
-      if (change.from !== null && task.status !== change.to) await setStatus(ctx, task, { status: change.to }, at);
+      if (change.from !== null && task.status !== change.to) {
+        await setStatus(ctx, task, { status: change.to }, at);
+      }
       return null;
     case "dueDate":
-      if ((task.dueDate ?? null) !== change.to) await updateTask(ctx, task, { dueDate: change.to });
+      if ((task.dueDate ?? null) !== change.to) {
+        await updateTask(ctx, task, { dueDate: change.to });
+      }
       return null;
     case "criterion":
       await changeCriteria(ctx, task._id, (list) => changeCriterion(list, change));
@@ -124,7 +144,9 @@ export const applyDetail = ownerMutation({
         return { status: "copied", copyId, isTaskGone: true };
       }
       const saved = await saveDetailOver(ctx, task, save);
-      if (saved.status === "saved") return { status: "saved", isInTrash: task.deletedAt !== undefined };
+      if (saved.status === "saved") {
+        return { status: "saved", isInTrash: task.deletedAt !== undefined };
+      }
       return { status: "copied", copyId: saved.copyId, isTaskGone: false };
     }),
 });

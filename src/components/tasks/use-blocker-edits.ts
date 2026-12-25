@@ -3,14 +3,18 @@
  * 막힘 by it. The outbox does not hold these (ADR-0026): with the connection
  * lost Convex sends them once it is back, and shows them until then.
  */
-import { useMutation } from "convex/react";
+
 import type { OptimisticLocalStore } from "convex/browser";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
 
 type TaskId = Id<"tasks">;
-type Edit = { taskId: TaskId; blockerId: TaskId };
+interface Edit {
+  taskId: TaskId;
+  blockerId: TaskId;
+}
 
 export function useBlockerEdits() {
   const add = useMutation(api.tasks.addBlocker);
@@ -60,10 +64,14 @@ function show(
       ? { ...task, blockedBy: change.blockedBy(task.blockedBy ?? []), updatedAt: Math.max(at, task.updatedAt) }
       : task;
   for (const { args, value } of store.getAllQueries(api.tasks.list)) {
-    if (value) store.setQuery(api.tasks.list, args, value.map(changed));
+    if (value) {
+      store.setQuery(api.tasks.list, args, value.map(changed));
+    }
   }
   for (const { args, value } of store.getAllQueries(api.projects.get)) {
-    if (!value) continue;
+    if (!value) {
+      continue;
+    }
     const rows = value.rows.map((row) => ({ ...row, task: changed(row.task) }));
     store.setQuery(api.projects.get, args, { ...value, rows });
   }

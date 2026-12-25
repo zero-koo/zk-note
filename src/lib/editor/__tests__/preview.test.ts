@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
 import { getSchema } from "@tiptap/core";
-import type { DocNode } from "../../../../convex/noteDoc";
-import { noteExtensions } from "../extensions";
-import { previewDoc } from "../preview";
+import { describe, expect, it } from "vitest";
+import type { DocNode } from "../../../../convex/noteDoc.ts";
+import { noteExtensions } from "../extensions.ts";
+import { previewDoc } from "../preview.ts";
 
 const line = (text?: string): DocNode => ({ type: "paragraph", ...(text && { content: [{ type: "text", text }] }) });
 const doc = (...content: DocNode[]): DocNode => ({ type: "doc", content });
@@ -12,7 +12,9 @@ const schema = getSchema(noteExtensions());
 /** What it shows, as text, having checked that the editor can open it. */
 function shown(body: DocNode, tasks: Parameters<typeof previewDoc>[1] = new Map()): string[] {
   const preview = previewDoc(body, tasks);
-  if (!preview) return [];
+  if (!preview) {
+    return [];
+  }
   const node = schema.nodeFromJSON(preview);
   node.check();
   const lines: string[] = [];

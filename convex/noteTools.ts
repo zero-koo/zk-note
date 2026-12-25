@@ -12,21 +12,27 @@
 // Errors never quote a 노트, nor an argument that may hold its words by
 // mistake. A function's error is logged by the deployment.
 
-import { v, type Infer, type ObjectType } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
-import { editAsAgent, recentEdits, undoEdit } from "./agentEdits";
-import { recentChanges } from "./agentNoteChange";
-import { describer, findTask, iso, projectNamed } from "./agentTools";
-import { assertCalendarDate } from "./dailyNotes";
-import { SEARCH_LIMIT, TRASH_RETENTION_MS } from "./limits";
-import { docLinkIds, EMPTY_DOC, FIRST_VERSION, hasColor, parseDoc, plainCheck, type DocNode } from "./noteDoc";
+import { type Infer, type ObjectType, v } from "convex/values";
+import type { Doc } from "./_generated/dataModel.js";
+import { editAsAgent, recentEdits, undoEdit } from "./agentEdits.ts";
+import { recentChanges } from "./agentNoteChange.ts";
+import { describer, findTask, iso, projectNamed } from "./agentTools.ts";
+import { assertCalendarDate } from "./dailyNotes.ts";
+import { SEARCH_LIMIT, TRASH_RETENTION_MS } from "./limits.ts";
+import { relinked, withTitles } from "./markdownLinks.ts";
+import { markdownToBlocks, overflowProblem } from "./markdownRead.ts";
+import { type DocNode, docLinkIds, EMPTY_DOC, FIRST_VERSION, hasColor, parseDoc, plainCheck } from "./noteDoc.ts";
 import {
   addRows,
   addRowsProblem,
   appendBlocks,
   docLines,
   intoTableProblem,
+  type Line,
   lineText,
+  type NewBlock,
+  type NewLine,
+  type NewTable,
   readLine,
   replaceLines,
   replaceProblem,
@@ -35,19 +41,13 @@ import {
   tableNode,
   tableProblem,
   taskIdOf,
-  type Line,
-  type NewBlock,
-  type NewLine,
-  type NewTable,
-} from "./noteLines";
-import { markdownToBlocks, overflowProblem } from "./markdownRead";
-import { relinked, withTitles } from "./markdownLinks";
-import { bodyOf, createNote, findLiveNote, saveOver } from "./notes";
-import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
-import { excerpt, searchTerms } from "./searchTerms";
-import { noteIdsWithin, taggedNoteIds } from "./tags";
-import { isTag, isWithin, withAbove } from "./tagText";
-import { sha256 } from "./tokenHash";
+} from "./noteLines.ts";
+import { bodyOf, createNote, findLiveNote, saveOver } from "./notes.ts";
+import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner.ts";
+import { excerpt, searchTerms } from "./searchTerms.ts";
+import { noteIdsWithin, taggedNoteIds } from "./tags.ts";
+import { isTag, isWithin, withAbove } from "./tagText.ts";
+import { sha256 } from "./tokenHash.ts";
 
 const DEFAULT_FIND_LIMIT = 20;
 
@@ -71,7 +71,9 @@ export const reachableNotes = async (ctx: Reader, ids: string[]): Promise<Doc<"n
 
 export async function noteAt(ctx: Reader, id: string): Promise<Doc<"notes">> {
   const note = await reachableNote(ctx, id);
-  if (note === null) throw new Error("Note not found. Give the id find_notes or create_note returns.");
+  if (note === null) {
+    throw new Error("Note not found. Give the id find_notes or create_note returns.");
+  }
   return note;
 }
 
@@ -89,8 +91,10 @@ export const findNotesArgs = {
   limit: v.optional(v.number()),
 };
 
+const LEADING_HASH = /^#/u;
+
 /** A 태그 as an agent writes it: with its `#` or without. */
-export const tagName = (written: string) => written.trim().replace(/^#/, "").normalize("NFC");
+export const tagName = (written: string) => written.trim().replace(LEADING_HASH, "").normalize("NFC");
 
 /** What `find_notes` was asked for, read. */
 interface Wanted {
@@ -126,7 +130,11 @@ export const find_notes = agentQuery({
     const found = all.filter(({ note }) => isWanted(note, wanted)).slice(skip, skip + limit);
     return {
       notes: await Promise.all(
-        found.map(async ({ note, excerpt }) => ({ ...(await summary(ctx, note)), excerpt, ...trashTimes(note) })),
+        found.map(async (match) => ({
+          ...(await summary(ctx, match.note)),
+          excerpt: match.excerpt,
+          ...trashTimes(match.note),
+        })),
       ),
     };
   },
@@ -140,7 +148,10 @@ async function wantedNotes(ctx: Reader, args: ObjectType<typeof findNotesArgs>):
     updated:
       updatedAfter === undefined && updatedBefore === undefined
         ? null
-        : { after: timeOf("updatedAfter", updatedAfter) ?? 0, before: timeOf("updatedBefore", updatedBefore) ?? Infinity },
+        : {
+            after: timeOf("updatedAfter", updatedAfter) ?? 0,
+            before: timeOf("updatedBefore", updatedBefore) ?? Number.POSITIVE_INFINITY,
+          },
     daily:
       dailyFrom === undefined && dailyTo === undefined
         ? null
@@ -157,21 +168,29 @@ async function wantedNotes(ctx: Reader, args: ObjectType<typeof findNotesArgs>):
   return wanted;
 }
 
+const TIME_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
+
 /** A moment, which only a time with its zone says: what day it is depends on where the 소유자 is. */
 function timeOf(name: string, given: string | undefined): number | undefined {
-  if (given === undefined) return undefined;
-  const isTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(given);
+  if (given === undefined) {
+    return undefined;
+  }
+  const isTime = TIME_WITH_ZONE.test(given);
   const time = isTime ? Date.parse(given) : Number.NaN;
-  if (Number.isNaN(time)) throw new Error(`${name} must be a time with its zone, such as 2026-12-25T00:00:00+09:00`);
+  if (Number.isNaN(time)) {
+    throw new Error(`${name} must be a time with its zone, such as 2026-12-25T00:00:00+09:00`);
+  }
   return time;
 }
 
 function dayOf(name: string, given: string | undefined): string | undefined {
-  if (given === undefined) return undefined;
+  if (given === undefined) {
+    return undefined;
+  }
   try {
     assertCalendarDate(given);
-  } catch {
-    throw new Error(`${name} must be a date, YYYY-MM-DD`);
+  } catch (cause) {
+    throw new Error(`${name} must be a date, YYYY-MM-DD`, { cause });
   }
   return given;
 }
@@ -237,7 +256,7 @@ async function foundNotes(ctx: Reader, wanted: Wanted, words: number): Promise<F
     return plain(await days.order("desc").take(FIND_SCAN));
   }
   if (project !== null) {
-    const { after, before } = updated ?? { after: 0, before: Infinity };
+    const { after, before } = updated ?? { after: 0, before: Number.POSITIVE_INFINITY };
     const inside = ctx.db
       .query("notes")
       .withIndex("by_project_and_updated", (q) =>
@@ -245,8 +264,10 @@ async function foundNotes(ctx: Reader, wanted: Wanted, words: number): Promise<F
       );
     return plain(await inside.order("desc").take(FIND_SCAN));
   }
-  if (tag !== "") return plain(await reachableNotes(ctx, await noteIdsWithin(ctx, tag))).sort(latestEdited);
-  const { after, before } = updated ?? { after: 0, before: Infinity };
+  if (tag !== "") {
+    return plain(await reachableNotes(ctx, await noteIdsWithin(ctx, tag))).sort(latestEdited);
+  }
+  const { after, before } = updated ?? { after: 0, before: Number.POSITIVE_INFINITY };
   const edited = ctx.db
     .query("notes")
     .withIndex("by_updated", (q) =>
@@ -279,7 +300,9 @@ export const list_tags = agentQuery({
     const counts = new Map<string, number>();
     for (const { tags } of await reachableNotes(ctx, noteIds)) {
       // `#2026/여름` is under 2026, which is no 태그 to write.
-      for (const tag of [...withAbove(tags)].filter(isTag)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      for (const tag of [...withAbove(tags)].filter(isTag)) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
     }
     const tags = [...counts].map(([tag, count]) => ({ tag, notes: count }));
     return { tags: tags.sort((a, b) => (a.tag < b.tag ? -1 : 1)), cut };
@@ -332,10 +355,17 @@ const newTableValidator = v.object({ header: v.array(v.string()), rows: tableRow
 const newBlockValidator = v.union(textLine, taskLine, v.object({ table: newTableValidator }));
 export const givenLine = v.object({ line: v.number(), text: v.string() });
 
+const LINE_BREAK = /[\r\n]/u;
+const DATE = /^\d{4}-\d{2}-\d{2}$/u;
+
 export function titleOf(given: string): string {
   const title = given.trim();
-  if (title === "") throw new Error("title is empty");
-  if (/[\r\n]/.test(title)) throw new Error("title must be one line");
+  if (title === "") {
+    throw new Error("title is empty");
+  }
+  if (LINE_BREAK.test(title)) {
+    throw new Error("title must be one line");
+  }
   return title;
 }
 
@@ -350,7 +380,7 @@ export async function assertTitleFree(ctx: Reader, title: string, nothing: strin
       `Note ${namesake._id} has this title already. ${nothing} Read that one and add to it, or give another title.`,
     );
   }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(title)) {
+  if (DATE.test(title)) {
     throw new Error(
       `A date alone is the title of a daily note, which only the app makes. ${nothing} Add words to the title.`,
     );
@@ -405,7 +435,9 @@ export const create_note = agentMutation({
         saveKey,
         writer: "agent",
       });
-      if (saved.status !== "saved") throw new Error("The note changed while it was being made");
+      if (saved.status !== "saved") {
+        throw new Error("The note changed while it was being made");
+      }
     }
     return { note: noteId, title, version, alreadyApplied: false };
   },
@@ -418,7 +450,9 @@ export const append_note = agentMutation({
   args: appendNoteArgs,
   handler: async (ctx, { note: id, version, lines }) => {
     const note = await noteAt(ctx, id);
-    if (lines.length === 0) throw new Error("lines is empty");
+    if (lines.length === 0) {
+      throw new Error("lines is empty");
+    }
     return await editAsAgent(ctx, note, { version, request: { append: lines } }, async (doc) => {
       const { relink } = await linesOf(ctx, doc);
       const added = await newBlocks(ctx, lines);
@@ -441,19 +475,27 @@ export const edit_note = agentMutation({
   args: editNoteArgs,
   handler: async (ctx, { note: id, version, edits }) => {
     const note = await noteAt(ctx, id);
-    if (edits.length === 0) throw new Error("edits is empty");
+    if (edits.length === 0) {
+      throw new Error("edits is empty");
+    }
     return await editAsAgent(ctx, note, { version, request: { edit: edits } }, async (doc) => {
       const { named, relink } = await linesOf(ctx, doc);
       const chosen = new Map<DocNode, NewLine>();
       for (const edit of edits) {
         const line = await named(edit);
-        if (chosen.has(line.node)) throw refusedLine(edit, "is given twice");
+        if (chosen.has(line.node)) {
+          throw refusedLine(edit, "is given twice");
+        }
         const read =
           "text" in edit.to ? readLine(line, edit.to.text) : await taskNamed(ctx, edit.to.task, `Line ${edit.line}`);
-        if ("problem" in read) throw refusedLine(edit, read.problem);
+        if ("problem" in read) {
+          throw refusedLine(edit, read.problem);
+        }
         const to = "inline" in read ? { ...read, inline: relink(read.inline, line) } : read;
         const problem = replaceProblem(line, to);
-        if (problem !== null) throw refusedLine(edit, problem);
+        if (problem !== null) {
+          throw refusedLine(edit, problem);
+        }
         chosen.set(line.node, to);
       }
       return replaceLines(doc, chosen);
@@ -473,16 +515,24 @@ export const turn_note_lines_into_table = agentMutation({
   args: turnNoteLinesIntoTableArgs,
   handler: async (ctx, { note: id, version, lines, table }) => {
     const note = await noteAt(ctx, id);
-    if (lines.length === 0) throw new Error("lines is empty: append_note adds a table without replacing any");
-    if (table.rows.length === 0) throw new Error("table.rows is empty: the lines would be gone with nothing in their place");
+    if (lines.length === 0) {
+      throw new Error("lines is empty: append_note adds a table without replacing any");
+    }
+    if (table.rows.length === 0) {
+      throw new Error("table.rows is empty: the lines would be gone with nothing in their place");
+    }
     return await editAsAgent(ctx, note, { version, request: { intoTable: { lines, table } } }, async (doc) => {
       const { named, relink } = await linesOf(ctx, doc);
       const replaced: DocNode[] = [];
       for (const [i, given] of lines.entries()) {
-        if (given.line !== lines[0].line + i) throw refusedLine(given, "does not come right after the one before it");
+        if (given.line !== lines[0].line + i) {
+          throw refusedLine(given, "does not come right after the one before it");
+        }
         const line = await named(given);
         const problem = intoTableProblem(doc, line);
-        if (problem !== null) throw refusedLine(given, problem);
+        if (problem !== null) {
+          throw refusedLine(given, problem);
+        }
         replaced.push(line.node);
       }
       return replaceWithTable(doc, replaced, relink([tableNode(checkedTable(table, "table"))])[0]);
@@ -502,13 +552,19 @@ export const add_note_table_rows = agentMutation({
   args: addNoteTableRowsArgs,
   handler: async (ctx, { note: id, version, table: given, rows }) => {
     const note = await noteAt(ctx, id);
-    if (rows.length === 0) throw new Error("rows is empty");
+    if (rows.length === 0) {
+      throw new Error("rows is empty");
+    }
     return await editAsAgent(ctx, note, { version, request: { addRows: { table: given, rows } } }, async (doc) => {
       const { named, relink } = await linesOf(ctx, doc);
       const { inTable } = await named(given);
-      if (inTable === undefined) throw refusedLine(given, "is not in a table");
+      if (inTable === undefined) {
+        throw refusedLine(given, "is not in a table");
+      }
       const problem = addRowsProblem(inTable.node, rows);
-      if (problem !== null) throw new Error(`Not added: ${problem}. Nothing was changed.`);
+      if (problem !== null) {
+        throw new Error(`Not added: ${problem}. Nothing was changed.`);
+      }
       return addRows(doc, inTable.node, relink(rowsFor(inTable.node, rows)));
     });
   },
@@ -535,9 +591,13 @@ export async function linesOf(ctx: Reader, doc: DocNode) {
   return {
     async named(given: Infer<typeof givenLine>): Promise<Line> {
       const line = lines[given.line - 1];
-      if (line === undefined) throw refusedLine(given, `is not in the note, which has ${lines.length}`);
+      if (line === undefined) {
+        throw refusedLine(given, `is not in the note, which has ${lines.length}`);
+      }
       const { text } = await describe(shownLines[given.line - 1]);
-      if (text !== given.text) throw refusedLine(given, "does not read as the text you gave, whole");
+      if (text !== given.text) {
+        throw refusedLine(given, "does not read as the text you gave, whole");
+      }
       return line;
     },
     /** `nodes`, new in the body, with the links it had. Those of `from`, the line they replace, come first. */
@@ -555,7 +615,9 @@ async function linkTitles(ctx: Reader, doc: DocNode): Promise<Map<string, string
 
 function checkedTable(table: NewTable, where: string): NewTable {
   const problem = tableProblem(table);
-  if (problem !== null) throw new Error(`${where}: ${problem}. Nothing was changed.`);
+  if (problem !== null) {
+    throw new Error(`${where}: ${problem}. Nothing was changed.`);
+  }
   return table;
 }
 
@@ -566,8 +628,12 @@ async function newBlocks(ctx: Reader, given: Infer<typeof newBlockValidator>[]):
   const read = () => {
     const markdown = texts.join("\n\n");
     const problem = overflowProblem(markdown);
-    if (problem !== null) throw new Error(problem);
-    if (texts.length > 0) blocks.push({ blocks: markdownToBlocks(markdown) });
+    if (problem !== null) {
+      throw new Error(problem);
+    }
+    if (texts.length > 0) {
+      blocks.push({ blocks: markdownToBlocks(markdown) });
+    }
     texts = [];
   };
   for (const [i, block] of given.entries()) {
@@ -576,8 +642,11 @@ async function newBlocks(ctx: Reader, given: Infer<typeof newBlockValidator>[]):
       continue;
     }
     read();
-    if ("table" in block) blocks.push({ blocks: [tableNode(checkedTable(block.table, `lines[${i}].table`))] });
-    else blocks.push(await taskNamed(ctx, block.task, `lines[${i}]`));
+    if ("table" in block) {
+      blocks.push({ blocks: [tableNode(checkedTable(block.table, `lines[${i}].table`))] });
+    } else {
+      blocks.push(await taskNamed(ctx, block.task, `lines[${i}]`));
+    }
   }
   read();
   return blocks;
@@ -585,8 +654,12 @@ async function newBlocks(ctx: Reader, given: Infer<typeof newBlockValidator>[]):
 
 async function taskNamed(ctx: Reader, ref: string, where: string): Promise<{ taskId: string }> {
   const task = await findTask(ctx, ref);
-  if (task === null) throw new Error(`${where}: task not found. Nothing was changed.`);
-  if (task.deletedAt !== undefined) throw new Error(`${where}: the task is in the trash. Nothing was changed.`);
+  if (task === null) {
+    throw new Error(`${where}: task not found. Nothing was changed.`);
+  }
+  if (task.deletedAt !== undefined) {
+    throw new Error(`${where}: the task is in the trash. Nothing was changed.`);
+  }
   return { taskId: task._id };
 }
 
@@ -642,7 +715,9 @@ function lineDescriber(ctx: Reader) {
         return { ...described, checked: plainCheck(node) };
       case "checkbox": {
         const taskId = taskIdOf(node);
-        if (taskId === null) return { ...described, task: null, checked: node.attrs?.checked === true };
+        if (taskId === null) {
+          return { ...described, task: null, checked: node.attrs?.checked === true };
+        }
         const task = await findOwned(ctx, "tasks", taskId);
         // What its line may still hold from before ADR-0014 is not the 태스크's title.
         return { ...described, text: task?.title ?? "", task: task && (await tasks.link(task)) };
@@ -654,7 +729,7 @@ function lineDescriber(ctx: Reader) {
 }
 
 const listed = <K extends string, T>(name: K, items: T[]) =>
-  (items.length > 0 ? { [name]: items } : {}) as { [name in K]?: T[] };
+  (items.length > 0 ? { [name]: items } : {}) as Partial<Record<K, T[]>>;
 
 async function describeInline(
   ctx: Reader,
@@ -667,7 +742,9 @@ async function describeInline(
     const target = await reachableNote(ctx, String(node.attrs?.noteId ?? ""));
     return { noteLink: { title: target?.title ?? String(node.attrs?.target ?? ""), note: target?._id ?? null } };
   }
-  if (node.type === "image") return { link: { text: "[image]", url: String(node.attrs?.src ?? "") } };
+  if (node.type === "image") {
+    return { link: { text: "[image]", url: String(node.attrs?.src ?? "") } };
+  }
   const href = node.marks?.find((mark) => mark.type === "link")?.attrs?.href;
   return typeof href === "string" ? { link: { text: node.text ?? "", url: href } } : {};
 }

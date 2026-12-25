@@ -4,8 +4,8 @@
  * closes it, except a press on another day, which the open sheet turns to.
  */
 import type { ReactElement } from "react";
-import { Drawer, DrawerContent } from "~/components/ui/drawer";
-import { DayDetail } from "./DayDetail";
+import { Drawer, DrawerContent } from "~/components/ui/drawer.tsx";
+import { DayDetail } from "./DayDetail.tsx";
 
 const isDay = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-date]") !== null;
 
@@ -34,7 +34,9 @@ export function DaySheet({
         const pressedDay =
           (reason === "outside-press" && isDay(event.target)) ||
           (reason === "focus-out" && isDay((event as FocusEvent).relatedTarget));
-        if (!pressedDay) onOpenChange(next);
+        if (!pressedDay) {
+          onOpenChange(next);
+        }
       }}
     >
       <DrawerContent

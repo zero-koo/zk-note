@@ -4,11 +4,11 @@
 // caller, so they are internal functions outside the 소유자 wrapper (ADR-0002).
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { dayToTell, wentOff } from "./dueReminder";
-import { noticeFor } from "./reminders";
-import { push, vapidKey } from "./webPush";
+import { internal } from "./_generated/api.js";
+import { internalAction, internalMutation, internalQuery } from "./_generated/server.js";
+import { dayToTell, wentOff } from "./dueReminder.ts";
+import { noticeFor } from "./reminders.ts";
+import { push, vapidKey } from "./webPush.ts";
 
 const LATE_BATCH = 100;
 /** The waits before trying a push service again. */
@@ -25,10 +25,14 @@ export const tell = internalMutation({
   handler: async (ctx, { reminderId }) => {
     const row = await ctx.db.get(reminderId);
     const now = Date.now();
-    if (row === null || row.nextAt > now || vapidKey() === null) return;
+    if (row === null || row.nextAt > now || vapidKey() === null) {
+      return;
+    }
     const [owner, session] = [await ctx.db.get(row.userId), await ctx.db.get(row.sessionId)];
     // Logged out. One whose session has only run out has its row back on the next login.
-    if (owner === null || session === null || session.expirationTime < now) return await ctx.db.delete(reminderId);
+    if (owner === null || session === null || session.expirationTime < now) {
+      return await ctx.db.delete(reminderId);
+    }
 
     const turn = dayToTell(row, now);
     const notice = turn && (await noticeFor({ ...ctx, owner }, turn.day, row.showsTitles));
@@ -47,12 +51,16 @@ export const tell = internalMutation({
 export const tellLate = internalMutation({
   args: {},
   handler: async (ctx) => {
-    if (vapidKey() === null) return;
+    if (vapidKey() === null) {
+      return;
+    }
     const late = await ctx.db
       .query("dueReminders")
       .withIndex("by_next_at", (q) => q.lte("nextAt", Date.now()))
       .take(LATE_BATCH);
-    for (const { _id } of late) await ctx.scheduler.runAfter(0, internal.reminderJobs.tell, { reminderId: _id });
+    for (const { _id } of late) {
+      await ctx.scheduler.runAfter(0, internal.reminderJobs.tell, { reminderId: _id });
+    }
   },
 });
 
@@ -62,7 +70,9 @@ export const send = internalAction({
     const key = vapidKey();
     // Read now: it may have been turned off, or logged out, since.
     const target = await ctx.runQuery(internal.reminderJobs.target, { reminderId });
-    if (key === null || target === null || Date.now() > until) return;
+    if (key === null || target === null || Date.now() > until) {
+      return;
+    }
     const result = await push(key, target, text, until);
     if (result === "gone") {
       await ctx.runMutation(internal.reminderJobs.forget, { reminderId, endpoint: target.endpoint });
@@ -77,7 +87,9 @@ export const target = internalQuery({
   args: { reminderId: v.id("dueReminders") },
   handler: async (ctx, { reminderId }) => {
     const row = await ctx.db.get(reminderId);
-    if (row === null || (await ctx.db.get(row.sessionId)) === null) return null;
+    if (row === null || (await ctx.db.get(row.sessionId)) === null) {
+      return null;
+    }
     const { endpoint, p256dh, auth } = row;
     return { endpoint, p256dh, auth };
   },
@@ -88,6 +100,8 @@ export const forget = internalMutation({
   args: { reminderId: v.id("dueReminders"), endpoint: v.string() },
   handler: async (ctx, { reminderId, endpoint }) => {
     const row = await ctx.db.get(reminderId);
-    if (row?.endpoint === endpoint) await ctx.db.delete(reminderId);
+    if (row?.endpoint === endpoint) {
+      await ctx.db.delete(reminderId);
+    }
   },
 });

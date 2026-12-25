@@ -7,39 +7,40 @@
  * `<AuthGate>`, so the sidebar's subscriptions never open for a signed-out
  * 사용자 (ADR-0002).
  */
-import { useNewIds } from "../drafts/new-ids";
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+
 import { useRouterState } from "@tanstack/react-router";
-import { ChatAside, ChatSheet } from "~/components/chat/ChatPanel";
-import { ChatPanelProvider, useChatPanel } from "~/components/chat/chat-panel";
-import { DayDetail } from "~/components/calendar/DayDetail";
-import { ToCheckNotice, ToCheckRow } from "~/components/drafts/ToCheck";
-import { InstallButton } from "~/components/install/InstallButton";
-import { NotePanel } from "~/components/panel/NotePanel";
-import { Favorites } from "~/components/favorites/Favorites";
-import { FieldEmojis } from "~/components/emoji/FieldEmojis";
-import { AccountRow } from "~/components/sidebar/AccountRow";
-import { DailyNotes } from "~/components/sidebar/DailyNotes";
-import { PrimaryNav } from "~/components/sidebar/PrimaryNav";
-import { Sidebar } from "~/components/sidebar/Sidebar";
-import { SidebarTags } from "~/components/tags/SidebarTags";
-import { BreadcrumbBar, MobileBreadcrumbBar } from "./BreadcrumbBar";
-import { Icon } from "./icons";
+import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import { DayDetail } from "~/components/calendar/DayDetail.tsx";
+import { ChatPanelProvider, useChatPanel } from "~/components/chat/chat-panel.tsx";
+import { ChatAside, ChatSheet } from "~/components/chat/chat-places.tsx";
+import { ToCheckNotice, ToCheckRow } from "~/components/drafts/to-check.tsx";
+import { FieldEmojis } from "~/components/emoji/FieldEmojis.tsx";
+import { Favorites } from "~/components/favorites/Favorites.tsx";
+import { InstallButton } from "~/components/install/InstallButton.tsx";
+import { NotePanel } from "~/components/panel/NotePanel.tsx";
+import { AccountRow } from "~/components/sidebar/AccountRow.tsx";
+import { DailyNotes } from "~/components/sidebar/DailyNotes.tsx";
+import { PrimaryNav } from "~/components/sidebar/PrimaryNav.tsx";
+import { Sidebar } from "~/components/sidebar/Sidebar.tsx";
+import { SidebarTags } from "~/components/tags/SidebarTags.tsx";
+import { newPresses } from "~/lib/keyboard.ts";
+import { isPressed } from "~/lib/shortcuts.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { closePopups } from "../ui/use-back-closes.ts";
+import { BreadcrumbBar, MobileBreadcrumbBar } from "./BreadcrumbBar.tsx";
+import { Icon } from "./icons.tsx";
 import logo from "./logo.svg?inline";
-import { hasRightPanel, SCREEN_SCROLL_ID, screenOf } from "./screen";
-import { SearchPalette } from "./SearchPalette";
-import { ShortcutsDialog } from "./ShortcutsDialog";
-import { TabBar } from "./TabBar";
-import { SaveStateSlotContext } from "./save-state";
-import { newPresses } from "~/lib/keyboard";
-import { isPressed } from "~/lib/shortcuts";
-import { closePopups } from "../ui/use-back-closes";
-import { ICON_BUTTON, ROW } from "./ui";
-import { RightPanelShownContext } from "./right-panel";
-import { useMediaQuery } from "./use-media-query";
-import { useIsMobile } from "./use-mobile";
-import { useRevealTask } from "./use-reveal-task";
-import { useStoredOpen } from "./use-stored-open";
+import { RightPanelShownContext } from "./right-panel.ts";
+import { SearchPalette } from "./SearchPalette.tsx";
+import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
+import { SaveStateSlotContext } from "./save-state.tsx";
+import { hasRightPanel, SCREEN_SCROLL_ID, screenOf } from "./screen.ts";
+import { TabBar } from "./TabBar.tsx";
+import { ICON_BUTTON, ROW } from "./ui.ts";
+import { useMediaQuery } from "./use-media-query.ts";
+import { useIsMobile } from "./use-mobile.ts";
+import { useRevealTask } from "./use-reveal-task.ts";
+import { useStoredOpen } from "./use-stored-open.ts";
 
 export const SIDEBAR_KEY = "zk-note.shell.sidebar";
 export const PANEL_KEY = "zk-note.shell.panel";
@@ -72,27 +73,36 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
   const { mayChat, toggle: toggleChat } = chat;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const run = isPressed(e, "search")
-        ? () => setSearching(true)
-        : mayChat === true && isPressed(e, "chat")
-          ? toggleChat
-          : null;
-      if (!run) return;
+      let run: (() => void) | null = null;
+      if (isPressed(e, "search")) {
+        run = () => setSearching(true);
+      } else if (mayChat === true && isPressed(e, "chat")) {
+        run = toggleChat;
+      }
+      if (!run) {
+        return;
+      }
       e.preventDefault();
-      if (!isNewPress(e)) return;
+      if (!isNewPress(e)) {
+        return;
+      }
       closePopups();
       run();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    globalThis.addEventListener("keydown", onKey);
+    return () => globalThis.removeEventListener("keydown", onKey);
   }, [mayChat, toggleChat]);
 
   const withPanel = !mobile && hasRightPanel(screen);
   const chatShown = !mobile && chat.isOpen;
   const panelShown = withPanel && panelOpen && !chatShown;
   const showPanel = () => {
-    if (chatShown) chat.close();
-    if (!chatShown || !panelOpen) togglePanel();
+    if (chatShown) {
+      chat.close();
+    }
+    if (!(chatShown && panelOpen)) {
+      togglePanel();
+    }
   };
   const search = () => setSearching(true);
 
@@ -121,7 +131,7 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
             saveStateRef={setSaveStateSlot}
           />
         )}
-        {!mobile && !sidebarOpen && <ToCheckNotice />}
+        {!(mobile || sidebarOpen) && <ToCheckNotice />}
         <div className="flex min-h-0 flex-1">
           <div
             data-scroll-restoration-id={SCREEN_SCROLL_ID}
@@ -131,7 +141,7 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
               <SaveStateSlotContext value={saveStateSlot}>{children}</SaveStateSlotContext>
             </RightPanelShownContext>
           </div>
-          {panelShown && (
+          {panelShown ? (
             <aside
               aria-label="우측 패널"
               className="shrink-0 overflow-y-auto border-l bg-canvas p-[20px]"
@@ -140,8 +150,8 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
               {screen.kind === "note" && <NotePanel key={keyOf(screen.noteId)} noteId={screen.noteId} />}
               {screen.kind === "calendar" && <DayDetail />}
             </aside>
-          )}
-          {chatShown && <ChatAside />}
+          ) : null}
+          {chatShown ? <ChatAside /> : null}
         </div>
         {mobile && <TabBar screen={screen} />}
       </div>

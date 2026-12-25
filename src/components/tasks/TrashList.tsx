@@ -1,9 +1,9 @@
 import type { ReactElement } from "react";
-import { api } from "../../../convex/_generated/api";
-import { useQueryResult } from "~/lib/query-cache";
-import { TrashScreen } from "../trash/TrashScreen";
-import { StatusBox } from "./StatusMenu";
-import { useTaskTrash } from "./trash";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import { TrashScreen } from "../trash/TrashScreen.tsx";
+import { StatusBox } from "./status-menu.tsx";
+import { useTaskTrash } from "./trash.ts";
 
 export function TrashList(): ReactElement {
   const { value: tasks, isFromDevice } = useQueryResult(api.tasks.trashed, {});
@@ -20,7 +20,9 @@ export function TrashList(): ReactElement {
       items={items}
       restore={(taskId) => {
         const task = tasks?.find(({ _id }) => _id === taskId);
-        if (task) restore(task);
+        if (task) {
+          restore(task);
+        }
       }}
       isOld={isFromDevice}
     />

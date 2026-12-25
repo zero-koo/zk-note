@@ -1,24 +1,27 @@
 /** One 대화 (ADR-0027, DESIGN.md 「대화」): what was said, how the latest call stands, and the line to say more. */
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from "react";
+
 import { useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import type { ChatMessage } from "../../../convex/chats";
-import { BOT_SILENT_MS, type BotActivity, type CallFailure } from "../../../convex/chatStatus";
-import { CHAT_MESSAGE_LIMIT } from "../../../convex/limits";
-import { EditLock, useConnection } from "~/lib/connection";
-import { useQueryResult } from "~/lib/query-cache";
-import { Icon } from "../layout/icons";
-import { Bar, Loading, Spinner } from "../layout/loading";
-import { BUTTON, ICON_BUTTON } from "../layout/ui";
-import { absoluteTime, relativeTime } from "../tasks/timeline";
-import { AsWritten } from "./AsWritten";
-import { BotWords } from "./BotWords";
-import { ChatHeader } from "./ChatPanel";
-import { Composer } from "./Composer";
-import { isUnread, useChatPanel } from "./chat-panel";
-import { DeleteChat } from "./DeleteChat";
-import { useChatLock } from "./use-chat-lock";
+import { Fragment, type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { EditLock, useConnection } from "~/lib/connection.tsx";
+import { known } from "~/lib/known.ts";
+import { noop } from "~/lib/noop.ts";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { BOT_SILENT_MS, type BotActivity, type CallFailure } from "../../../convex/chatStatus.ts";
+import type { ChatMessage } from "../../../convex/chats.ts";
+import { CHAT_MESSAGE_LIMIT } from "../../../convex/limits.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Bar, Loading, Spinner } from "../layout/loading.tsx";
+import { BUTTON, ICON_BUTTON } from "../layout/ui.ts";
+import { absoluteTime, relativeTime } from "../tasks/timeline.ts";
+import { AsWritten } from "./AsWritten.tsx";
+import { BotWords } from "./BotWords.tsx";
+import { ChatHeader } from "./ChatHeader.tsx";
+import { Composer } from "./Composer.tsx";
+import { isUnread, useChatPanel } from "./chat-panel.tsx";
+import { DeleteChat } from "./DeleteChat.tsx";
+import { useChatLock } from "./use-chat-lock.ts";
 
 export function ChatPage({ chatId }: { chatId: string }): ReactElement {
   const { value: page, isFromDevice } = useQueryResult(api.chats.get, { chatId });
@@ -26,6 +29,42 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
   const scroller = useRef<HTMLDivElement>(null);
   useFollowEnd(scroller, page?.messages);
   useMarkRead(isFromDevice ? undefined : page?.chat);
+
+  let said: ReactElement;
+  if (page === undefined) {
+    said = (
+      <Loading>
+        <div className="flex flex-col gap-[20px]">
+          {["w-[44%]", "w-[60%]"].map((width) => (
+            <Fragment key={width}>
+              <div className={`ml-auto h-[42px] rounded-lg border bg-sidebar ${width}`} />
+              <div className="flex flex-col gap-[14px]">
+                <Bar className="w-[96px]" />
+                <Bar className="w-[92%]" />
+                <Bar className="w-[68%]" />
+              </div>
+            </Fragment>
+          ))}
+        </div>
+      </Loading>
+    );
+  } else if (page === null) {
+    said = <p className="text-[14px] text-muted">이 대화를 찾을 수 없습니다.</p>;
+  } else {
+    said = (
+      <>
+        {page.hasEarlier ? (
+          <p className="mb-[20px] text-center text-[12px] text-subtle">최근 말 {CHAT_MESSAGE_LIMIT}개만 보입니다.</p>
+        ) : null}
+        <ol aria-label="주고받은 말" className="flex flex-col gap-[20px]">
+          {page.messages.map((message) => (
+            <Message key={message._id} message={message} />
+          ))}
+        </ol>
+        <CallState chat={page.chat} messages={page.messages} isOld={isFromDevice} />
+      </>
+    );
+  }
 
   return (
     <EditLock on={isFromDevice}>
@@ -40,51 +79,20 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
           <Icon name="chevronLeft" />
         </button>
         <h2 className="min-w-0 flex-1 truncate font-semibold">{page?.chat.title}</h2>
-        {page && <DeleteChat chat={page.chat} className={ICON_BUTTON} />}
+        {page ? <DeleteChat chat={page.chat} className={ICON_BUTTON} /> : null}
       </ChatHeader>
       <div
         ref={scroller}
         data-scroll-restoration-id={UNRESTORED}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
-        <div className="p-[16px]">
-          {page === undefined ? (
-            <Loading>
-              <div className="flex flex-col gap-[20px]">
-                {["w-[44%]", "w-[60%]"].map((width) => (
-                  <Fragment key={width}>
-                    <div className={`ml-auto h-[42px] rounded-lg border bg-sidebar ${width}`} />
-                    <div className="flex flex-col gap-[14px]">
-                      <Bar className="w-[96px]" />
-                      <Bar className="w-[92%]" />
-                      <Bar className="w-[68%]" />
-                    </div>
-                  </Fragment>
-                ))}
-              </div>
-            </Loading>
-          ) : page === null ? (
-            <p className="text-[14px] text-muted">이 대화를 찾을 수 없습니다.</p>
-          ) : (
-            <>
-              {page.hasEarlier && (
-                <p className="mb-[20px] text-center text-[12px] text-subtle">최근 말 {CHAT_MESSAGE_LIMIT}개만 보입니다.</p>
-              )}
-              <ol aria-label="주고받은 말" className="flex flex-col gap-[20px]">
-                {page.messages.map((message) => (
-                  <Message key={message._id} message={message} />
-                ))}
-              </ol>
-              <CallState chat={page.chat} messages={page.messages} isOld={isFromDevice} />
-            </>
-          )}
-        </div>
+        <div className="p-[16px]">{said}</div>
       </div>
-      {page && (
+      {page ? (
         <div className="shrink-0 px-[16px] pb-[16px]">
           <Composer chatId={page.chat._id} />
         </div>
-      )}
+      ) : null}
     </EditLock>
   );
 }
@@ -156,13 +164,21 @@ function CallState({
   const { activity } = chat;
   const heardAt = Math.max(calledAt, wroteAt, activity?.at ?? 0);
   const isSilent = useHasPassed(heardAt + BOT_SILENT_MS) && !isOld;
-  if (asked === undefined || asked.status === "done") return null;
+  if (asked === undefined || asked.status === "done") {
+    return null;
+  }
 
   const state = () => {
-    if (isOffline) return "연결되면 답이 왔는지 확인합니다.";
-    if (isSilent) return "3분 넘게 소식이 없습니다. 맥이 꺼져 있을 수 있습니다.";
+    if (isOffline) {
+      return "연결되면 답이 왔는지 확인합니다.";
+    }
+    if (isSilent) {
+      return "3분 넘게 소식이 없습니다. 맥이 꺼져 있을 수 있습니다.";
+    }
     // A sign of it from before the latest call is what a run that stopped left behind.
-    if (activity !== undefined && activity.at > Math.max(calledAt, wroteAt)) return ACTIVITY_TEXT[activity.kind];
+    if (activity !== undefined && activity.at > Math.max(calledAt, wroteAt)) {
+      return ACTIVITY_TEXT[activity.kind];
+    }
     return draft !== undefined && wroteAt >= calledAt ? "쓰는 중…" : "답을 기다리는 중…";
   };
   return (
@@ -171,17 +187,12 @@ function CallState({
         <span className="text-danger">{FAILURE_TEXT[asked.failure ?? "unreachable"]}</span>
       ) : (
         <span className="flex items-center gap-[8px] text-muted">
-          {!isOffline && !isSilent && <Spinner size={14} />}
+          {!(isOffline || isSilent) && <Spinner size={14} />}
           {state()}
         </span>
       )}
       {(asked.status === "failed" || (isSilent && !isOffline)) && (
-        <button
-          type="button"
-          onClick={() => void callAgain({ chatId: chat._id }).catch(() => {})}
-          {...lock}
-          className={BUTTON}
-        >
+        <button type="button" onClick={() => void callAgain({ chatId: chat._id }).catch(noop)} {...lock} className={BUTTON}>
           다시 부르기
         </button>
       )}
@@ -213,20 +224,24 @@ function useFollowEnd(ref: RefObject<HTMLElement | null>, messages: ChatMessage[
   const isAtEnd = useRef(true);
   const lastShown = useRef<string>(undefined);
   useLayoutEffect(() => {
-    const scroller = ref.current!;
+    const scroller = known(ref.current, "what the 대화 scrolls in");
     let last = scroller.scrollTop;
     const onScroll = () => {
       const top = scroller.scrollTop;
-      if (scroller.scrollHeight - top - scroller.clientHeight < NEAR_END) isAtEnd.current = true;
+      if (scroller.scrollHeight - top - scroller.clientHeight < NEAR_END) {
+        isAtEnd.current = true;
+      }
       // Far from the end without having gone up, it is the page that grew before this was told.
-      else if (top < last) isAtEnd.current = false;
+      else if (top < last) {
+        isAtEnd.current = false;
+      }
       last = top;
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
     // It is narrowed, a keyboard takes part of it, a font comes late.
     const sizes = new ResizeObserver(() => isAtEnd.current && toEnd(scroller));
     sizes.observe(scroller);
-    sizes.observe(scroller.firstElementChild!);
+    sizes.observe(known(scroller.firstElementChild, "what the 대화 is in"));
     return () => {
       scroller.removeEventListener("scroll", onScroll);
       sizes.disconnect();
@@ -236,7 +251,9 @@ function useFollowEnd(ref: RefObject<HTMLElement | null>, messages: ChatMessage[
     const last = messages?.at(-1);
     const isJustSent = last?.from === "owner" && last._id !== lastShown.current;
     lastShown.current = last?._id;
-    if (isAtEnd.current || isJustSent) toEnd(ref.current!);
+    if (isAtEnd.current || isJustSent) {
+      toEnd(known(ref.current, "what the 대화 scrolls in"));
+    }
   }, [ref, messages]);
 }
 
@@ -248,9 +265,13 @@ function useMarkRead(chat: Doc<"chats"> | undefined): void {
   const chatId = chat?._id;
   const answeredAt = chat !== undefined && isUnread(chat) ? chat.answeredAt : undefined;
   useEffect(() => {
-    if (chatId === undefined || answeredAt === undefined) return;
+    if (chatId === undefined || answeredAt === undefined) {
+      return;
+    }
     const mark = () => {
-      if (document.visibilityState === "visible") void markRead({ chatId, answeredAt }).catch(() => {});
+      if (document.visibilityState === "visible") {
+        void markRead({ chatId, answeredAt }).catch(noop);
+      }
     };
     mark();
     document.addEventListener("visibilitychange", mark);

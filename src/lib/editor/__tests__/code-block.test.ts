@@ -2,10 +2,11 @@
  * A code block colored by its language (#11), through the real 노트
  * extension set. A language the app does not ship, or none, is plain text.
  */
-import { describe, it, expect, afterEach } from "vitest";
+
 import { Editor, type JSONContent } from "@tiptap/core";
-import { noteExtensions, storedDoc } from "../extensions";
-import { toMarkdown } from "../markdown";
+import { afterEach, describe, expect, it } from "vitest";
+import { noteExtensions, storedDoc } from "../extensions.ts";
+import { toMarkdown } from "../markdown.ts";
 
 const SOURCE = 'const greeting = "hi";';
 
@@ -25,7 +26,9 @@ function mount(content: JSONContent): Editor {
 }
 
 afterEach(() => {
-  editors.splice(0).forEach((e) => e.destroy());
+  for (const editor of editors.splice(0)) {
+    editor.destroy();
+  }
 });
 
 function classesIn(editor: Editor): string[] {
@@ -83,6 +86,6 @@ describe("코드 블록 언어 저장", () => {
   });
 
   it("writes the language on the markdown fence", () => {
-    expect(toMarkdown(codeDoc("ts")).trimEnd()).toBe("```ts\n" + SOURCE + "\n```");
+    expect(toMarkdown(codeDoc("ts")).trimEnd()).toBe(`\`\`\`ts\n${SOURCE}\n\`\`\``);
   });
 });

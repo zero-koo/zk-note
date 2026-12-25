@@ -18,6 +18,7 @@ import {
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import process from "node:process";
 import { setTimeout as wait } from "node:timers/promises";
 
 const LABEL = "com.zerokoo.zk-note.backup";
@@ -25,7 +26,11 @@ const HOME = join(homedir(), "Library/Application Support/zk-note-backup");
 const JOB = join(HOME, "job");
 const LOG = join(HOME, "backup.log");
 const PLIST = join(homedir(), `Library/LaunchAgents/${LABEL}.plist`);
-const DOMAIN = `gui/${process.getuid!()}`;
+const uid = process.getuid?.();
+if (uid === undefined) {
+  throw new Error("launchd 가 있는 macOS 에서만 돈다.");
+}
+const DOMAIN = `gui/${uid}`;
 
 mkdirSync(HOME, { recursive: true });
 chmodSync(HOME, 0o700);
@@ -35,7 +40,9 @@ const next = join(HOME, "next");
 rmSync(next, { recursive: true, force: true });
 mkdirSync(next);
 copyFileSync(process.execPath, join(next, "node"), constants.COPYFILE_FICLONE);
-for (const file of ["daily.ts", "snapshot.ts"]) copyFileSync(join(import.meta.dirname, file), join(next, file));
+for (const file of ["daily.ts", "snapshot.ts"]) {
+  copyFileSync(join(import.meta.dirname, file), join(next, file));
+}
 
 const modules = join(next, "node_modules");
 const convex = realpathSync(join(import.meta.dirname, "../node_modules/convex"));
@@ -43,11 +50,13 @@ const { version, dependencies } = createRequire(import.meta.url)(join(convex, "p
   version: string;
   dependencies: Record<string, string>;
 };
-for (const file of ["package.json", "bin", "dist/cli.bundle.cjs"])
+for (const file of ["package.json", "bin", "dist/cli.bundle.cjs"]) {
   cpSync(join(convex, file), join(modules, "convex", file), { recursive: true });
+}
 // pnpm puts what a package depends on beside it.
-for (const name of Object.keys(dependencies))
+for (const name of Object.keys(dependencies)) {
   cpSync(realpathSync(join(dirname(convex), name)), join(modules, name), { recursive: true });
+}
 writeFileSync(
   join(next, "package.json"),
   JSON.stringify({ private: true, type: "module", dependencies: { convex: version } }),
@@ -56,7 +65,9 @@ writeFileSync(
 if (isLoaded()) {
   execFileSync("launchctl", ["bootout", `${DOMAIN}/${LABEL}`]);
   // It may answer before a backup that was being made has ended.
-  while (isLoaded()) await wait(200);
+  while (isLoaded()) {
+    await wait(200);
+  }
 }
 rmSync(JOB, { recursive: true, force: true });
 renameSync(next, JOB);

@@ -7,7 +7,7 @@
 // Dates are the 사용자's `YYYY-MM-DD`. The arithmetic runs in UTC only so that
 // every day has 24 hours.
 
-import { v, type Infer } from "convex/values";
+import { type Infer, v } from "convex/values";
 
 export const repeatRule = v.union(
   v.object({ every: v.literal("day") }),
@@ -82,7 +82,9 @@ export function nextDue(
   const first = after > today ? after : today;
   for (let i = 0; i < LONGEST_WAIT; i++) {
     const date = addDays(first, i);
-    if (fallsOn(rule, date)) return date;
+    if (fallsOn(rule, date)) {
+      return date;
+    }
   }
   return undefined;
 }
@@ -102,11 +104,16 @@ export function checkRepeat({ rule, timeZone }: Repeat): Repeat {
   const isIn = (value: number, from: number, to: number) => Number.isInteger(value) && value >= from && value <= to;
   if (rule.every === "week") {
     const on = [...new Set(rule.on)].sort((a, b) => a - b);
-    if (on.length === 0 || !on.every((day) => isIn(day, 0, 6)))
+    if (on.length === 0 || !on.every((day) => isIn(day, 0, 6))) {
       throw new Error("A weekly repeat needs days of the week, 0 to 6");
+    }
     return { rule: { every: "week", on }, timeZone };
   }
-  if (rule.every !== "day" && !isIn(rule.day, 1, 31)) throw new Error("A day of the month is 1 to 31");
-  if (rule.every === "year" && !isIn(rule.month, 1, 12)) throw new Error("A month is 1 to 12");
+  if (rule.every !== "day" && !isIn(rule.day, 1, 31)) {
+    throw new Error("A day of the month is 1 to 31");
+  }
+  if (rule.every === "year" && !isIn(rule.month, 1, 12)) {
+    throw new Error("A month is 1 to 12");
+  }
   return { rule, timeZone };
 }

@@ -2,13 +2,15 @@
 
 import { readFile } from "node:fs/promises";
 import type { Download, Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask, body, makeNote, noteId, openNewNote, saveElsewhere, untilWritable, write } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { ask, body, makeNote, noteId, openNewNote, saveElsewhere, untilWritable, write } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const OFFLINE = "연결이 없어 이 노트를 내보내지 못했습니다";
-const lost = (page: Page) => page.getByText(/서버와 연결이 끊겼습니다|서버에 연결되지 않아 마지막으로 본 내용을 보여 줍니다/);
+const lost = (page: Page) =>
+  page.getByText(/서버와 연결이 끊겼습니다|서버에 연결되지 않아 마지막으로 본 내용을 보여 줍니다/u);
 
 async function chooseExport(page: Page, menu = "노트 메뉴"): Promise<void> {
   await page.getByLabel(menu, { exact: true }).click();
@@ -150,21 +152,23 @@ test.describe("iPad 에서 내보내기", () => {
 
   /** Stands in for the share sheet, which answers `outcomes` one by one. */
   const shareSheet = (page: Page, outcomes: ("saved" | "AbortError" | "NotAllowedError")[]) =>
-    page.addInitScript((outcomes) => {
+    page.addInitScript((answers) => {
       const shared: string[] = [];
-      Object.assign(window, { shared });
+      Object.assign(globalThis.window, { shared });
       // Chromium says 1 of any touch screen it stands in for.
       Object.defineProperty(navigator, "maxTouchPoints", { value: 5 });
       Object.assign(navigator, {
         canShare: () => true,
         share: async ({ files }: { files: File[] }) => {
           shared.push(`${files[0].name}: ${await files[0].text()}`);
-          const outcome = outcomes.shift();
-          if (outcome !== "saved") throw new DOMException("", outcome);
+          const outcome = answers.shift();
+          if (outcome !== "saved") {
+            throw new DOMException("", outcome);
+          }
         },
       });
     }, outcomes);
-  const shared = (page: Page) => page.evaluate(() => (window as unknown as { shared: string[] }).shared);
+  const shared = (page: Page) => page.evaluate(() => (globalThis.window as unknown as { shared: string[] }).shared);
 
   test("공유 창으로 보내고, 닫아도 화면이 그대로다", async ({ page, user }) => {
     await shareSheet(page, ["AbortError"]);
@@ -193,7 +197,7 @@ test.describe("iPad 에서 내보내기", () => {
     const save = page.getByRole("button", { name: "저장하기" });
     await save.click();
     await expect(save).toBeHidden();
-    await expect.poll(() => shared(page)).toEqual(Array(2).fill("제목 없음.md: 공유할 글\n"));
+    await expect.poll(() => shared(page)).toEqual(new Array(2).fill("제목 없음.md: 공유할 글\n"));
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
 });

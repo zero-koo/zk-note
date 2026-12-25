@@ -3,11 +3,13 @@
  * outbox does not hold these (ADR-0046): with the connection lost Convex sends
  * them once it is back, and in an app opened without it they are locked.
  */
-import { useMutation } from "convex/react";
+
 import type { OptimisticLocalStore } from "convex/browser";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { useQueryResult } from "~/lib/query-cache";
+import { useMutation } from "convex/react";
+import { noop } from "~/lib/noop.ts";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
 
 export type Template = Doc<"noteTemplates">;
 type TemplateId = Id<"noteTemplates">;
@@ -40,7 +42,7 @@ export function useTemplates() {
             all.map((template) => ({ ...template, isForDaily: template._id === templateId || undefined })),
           ),
         )({ templateId })
-        .catch(() => {}),
+        .catch(noop),
   };
 }
 
@@ -49,5 +51,7 @@ const patch = (store: OptimisticLocalStore, templateId: TemplateId, change: Part
 
 function show(store: OptimisticLocalStore, change: (templates: Template[]) => Template[]): void {
   const templates = store.getQuery(api.noteTemplates.list, {});
-  if (templates) store.setQuery(api.noteTemplates.list, {}, change(templates));
+  if (templates) {
+    store.setQuery(api.noteTemplates.list, {}, change(templates));
+  }
 }

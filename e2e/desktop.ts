@@ -5,15 +5,26 @@
  */
 
 import type { BrowserContext, Page } from "@playwright/test";
-import { LOOPBACK_EVENT, QUIT_EVENT } from "../src/lib/platform/tauri";
-import { OWNER_EVENT, SAVED_EVENT } from "../src/lib/platform/tauri-capture";
-import { NOTICE_OPENED_EVENT } from "../src/lib/platform/tauri-notices";
-import type { NoticePermission } from "../src/lib/platform/types";
+import { LOOPBACK_EVENT, QUIT_EVENT } from "../src/lib/platform/tauri.ts";
+import { OWNER_EVENT, SAVED_EVENT } from "../src/lib/platform/tauri-capture.ts";
+import { NOTICE_OPENED_EVENT } from "../src/lib/platform/tauri-notices.ts";
+import type { NoticePermission } from "../src/lib/platform/types.ts";
 
 type Args = Record<string, string>;
 
 /** Nothing listens there: what comes back to it is told with `comeBack`. */
 export const LOOPBACK_PORT = 51_234;
+
+const runCallback = (page: Page, handler: number, payload?: object): Promise<void> =>
+  page.evaluate(
+    ([id, told]) => {
+      const { __TAURI_INTERNALS__: tauri } = globalThis.window as unknown as {
+        __TAURI_INTERNALS__: { runCallback: (id: number, event: object) => void };
+      };
+      tauri.runCallback(id, { payload: told });
+    },
+    [handler, payload] as const,
+  );
 
 export class Desktop {
   /** The version on the update channel, or null when the app has the newest. */
@@ -68,21 +79,23 @@ export class Desktop {
     );
     context.on("page", (page) =>
       page.on("request", (request) => {
-        if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
+        if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) {
+          return;
+        }
         desktop.#isListening = false;
         desktop.#handlers.delete(page);
       }),
     );
     await context.addInitScript(() => {
-      const { rust } = window as unknown as {
-        rust(
+      const { rust } = globalThis.window as unknown as {
+        rust: (
           command: string,
           args: object,
           body?: number[],
-        ): Promise<{ bytes: number[] } | { value: unknown } | { error: string }>;
+        ) => Promise<{ bytes: number[] } | { value: unknown } | { error: string }>;
       };
       const callbacks: ((event?: object) => void)[] = [];
-      Object.assign(window, {
+      Object.assign(globalThis.window, {
         __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
         __TAURI_INTERNALS__: {
           transformCallback: (callback: (event?: object) => void) => callbacks.push(callback) - 1,
@@ -93,7 +106,9 @@ export class Desktop {
               args instanceof Uint8Array
                 ? await rust(command, options!.headers, [...args])
                 : await rust(command, { ...args });
-            if ("error" in answer) throw answer.error;
+            if ("error" in answer) {
+              throw answer.error;
+            }
             return "bytes" in answer ? new Uint8Array(answer.bytes).buffer : answer.value;
           },
         },
@@ -104,9 +119,11 @@ export class Desktop {
 
   /** Presses the window's close button. The app goes once the page has answered, or at once when that does not listen. */
   async quit(page: Page): Promise<void> {
-    if (!this.#isListening || this.#quitHandler === null) return page.close();
+    if (!this.#isListening || this.#quitHandler === null) {
+      return page.close();
+    }
     const closed = page.waitForEvent("close");
-    await this.#run(page, this.#quitHandler);
+    await runCallback(page, this.#quitHandler);
     await closed;
   }
 
@@ -114,18 +131,6 @@ export class Desktop {
   async pressNotice(): Promise<void> {
     this.#isNoticeOpened = true;
     await this.emit(NOTICE_OPENED_EVENT);
-  }
-
-  #run(page: Page, handler: number, payload?: object): Promise<void> {
-    return page.evaluate(
-      ([id, payload]) => {
-        const { __TAURI_INTERNALS__: tauri } = window as unknown as {
-          __TAURI_INTERNALS__: { runCallback(id: number, event: object): void };
-        };
-        tauri.runCallback(id, { payload });
-      },
-      [handler, payload] as const,
-    );
   }
 
   /** The system browser comes back to the listener with `code` (src-tauri/src/oauth_loopback.rs). */
@@ -137,7 +142,9 @@ export class Desktop {
   async emit(event: string, payload?: object): Promise<void> {
     for (const [page, handlers] of this.#handlers) {
       const handler = handlers.get(event);
-      if (handler !== undefined && !page.isClosed()) await this.#run(page, handler, payload);
+      if (handler !== undefined && !page.isClosed()) {
+        await runCallback(page, handler, payload);
+      }
     }
   }
 
@@ -154,14 +161,18 @@ export class Desktop {
   /** The version takes until the returned function is called to arrive. */
   slowDownload(): () => void {
     let arrive = () => {};
-    this.#download = new Promise((resolve) => (arrive = resolve));
+    this.#download = new Promise((resolve) => {
+      arrive = resolve;
+    });
     return arrive;
   }
 
   /** A file takes until the returned function is called to be written. */
   slowFiles(): () => void {
     let arrive = () => {};
-    this.#filePut = new Promise((resolve) => (arrive = resolve));
+    this.#filePut = new Promise((resolve) => {
+      arrive = resolve;
+    });
     return arrive;
   }
 
@@ -201,8 +212,11 @@ export class Desktop {
         this.#files.delete(`${userId}/${args.id}`);
         return { value: null };
       case "plugin:event|listen":
-        if (args.event === QUIT_EVENT) this.#quitHandler = Number(args.handler);
-        else this.#handlers.set(page, (this.#handlers.get(page) ?? new Map()).set(args.event, Number(args.handler)));
+        if (args.event === QUIT_EVENT) {
+          this.#quitHandler = Number(args.handler);
+        } else {
+          this.#handlers.set(page, (this.#handlers.get(page) ?? new Map()).set(args.event, Number(args.handler)));
+        }
         return { value: 1 };
       case "plugin:event|unlisten":
         this.#handlers.get(page)?.delete(args.event);
@@ -213,7 +227,9 @@ export class Desktop {
         };
       case "capture_set_shortcut": {
         const problem = this.takenShortcuts.get(args.keys) ?? null;
-        if (problem === null) this.captureShortcut = args.keys;
+        if (problem === null) {
+          this.captureShortcut = args.keys;
+        }
         return { value: problem };
       }
       case "capture_pause_shortcut":
@@ -225,17 +241,19 @@ export class Desktop {
         this.#unsavedCaptures.set(this.#captureOwner, args.unsaved as unknown as { text: string; to: string });
         return { value: null };
       case "capture_save":
-        if (this.refusesCapture) return { error: "No space left on device" };
+        if (this.refusesCapture) {
+          return { error: "No space left on device" };
+        }
         this.#captures.set(`${this.#captureOwner}/${args.id}`, args.value);
         this.#unsavedCaptures.set(this.#captureOwner, { text: "", to: JSON.parse(args.value).to });
-        this.captureCloses++;
+        this.captureCloses += 1;
         await this.emit(SAVED_EVENT);
         return { value: null };
       case "capture_close":
-        this.captureCloses++;
+        this.captureCloses += 1;
         return { value: null };
       case "captures_waiting":
-        for (const [path, value] of [...this.#captures].filter(([path]) => path.startsWith("nobody/"))) {
+        for (const [path, value] of [...this.#captures].filter(([kept]) => kept.startsWith("nobody/"))) {
           this.#captures.delete(path);
           this.#captures.set(path.replace("nobody", userId), value);
         }
@@ -250,7 +268,9 @@ export class Desktop {
       case "notice_permission":
         return { value: this.noticePermission };
       case "notice_ask":
-        if (this.noticePermission === "notAsked") this.noticePermission = this.noticeAnswer;
+        if (this.noticePermission === "notAsked") {
+          this.noticePermission = this.noticeAnswer;
+        }
         return { value: this.noticePermission };
       case "notice_show":
         this.notices.push({ title: args.title, body: args.body });

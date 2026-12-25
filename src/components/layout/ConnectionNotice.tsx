@@ -1,10 +1,12 @@
 /** The line across the top while the server is out of reach, saying what that means for what is on screen. */
 import type { ReactElement, ReactNode } from "react";
-import { useConnection } from "~/lib/connection";
+import { useConnection } from "~/lib/connection.tsx";
 
 export function ConnectionNotice(): ReactElement | null {
   const { isConfirmed, isOffline } = useConnection();
-  if (!isOffline) return null;
+  if (!isOffline) {
+    return null;
+  }
   return (
     <NoticeLine>
       {isConfirmed

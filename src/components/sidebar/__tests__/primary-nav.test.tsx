@@ -1,11 +1,12 @@
 /** The sidebar's 태스크 count is the 태스크 screen's 「N개 남음」 (ADR-0023). */
-import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { cleanup, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import { OPEN_TASK_LIMIT } from "../../../../convex/limits";
-import { PrimaryNav } from "../PrimaryNav";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { OPEN_TASK_LIMIT } from "../../../../convex/limits.ts";
+import { PrimaryNav } from "../PrimaryNav.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readLink } from "../task-links";
-import { absoluteTime, relativeTime, statusChangeText } from "../timeline";
+import { readLink } from "../task-links.ts";
+import { absoluteTime, relativeTime, statusChangeText } from "../timeline.ts";
 
 describe("readLink", () => {
   it("names GitHub pull requests, issues, branches and commits", () => {

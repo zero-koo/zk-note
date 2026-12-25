@@ -6,14 +6,12 @@
  * strings compares the days.
  */
 
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits";
-import { CLOSED_STATUSES, isClosed, STATUSES, type Status, type TaskKind } from "../../../convex/taskStatus";
-import { localDate } from "~/lib/local-date";
-import type { Outsiders } from "../projects/use-outsiders";
-import { STATUS_LABEL } from "./labels";
-
-export type { Status };
+import { localDate } from "~/lib/local-date.ts";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits.ts";
+import { CLOSED_STATUSES, isClosed, STATUSES, type Status, type TaskKind } from "../../../convex/taskStatus.ts";
+import type { Outsiders } from "../projects/use-outsiders.ts";
+import { STATUS_LABEL } from "./labels.ts";
 
 /** Each status is a segment of its own; 전체 is every one. */
 export type Segment = "all" | Status;
@@ -93,9 +91,15 @@ export function weekEnd(today: string): string {
 }
 
 export function dueGroup(dueDate: string | undefined, today: string): DueGroup {
-  if (!dueDate) return "none";
-  if (dueDate < today) return "overdue";
-  if (dueDate === today) return "today";
+  if (!dueDate) {
+    return "none";
+  }
+  if (dueDate < today) {
+    return "overdue";
+  }
+  if (dueDate === today) {
+    return "today";
+  }
   return dueDate <= weekEnd(today) ? "week" : "later";
 }
 
@@ -103,7 +107,9 @@ const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** "오늘", or the day as the list shows it: "12.16 수". */
 export function dueLabel(dueDate: string, today: string): string {
-  if (dueDate === today) return "오늘";
+  if (dueDate === today) {
+    return "오늘";
+  }
   const date = toDate(dueDate);
   return `${date.getMonth() + 1}.${date.getDate()} ${WEEKDAYS[date.getDay()]}`;
 }
@@ -135,7 +141,9 @@ function withRow<T extends Groupable>(inView: readonly T[]): T[] {
   const viewed = new Map(inView.map((t) => [t._id, t]));
   return inView.filter((task) => {
     const parent = task.parentId && viewed.get(task.parentId);
-    if (!parent) return true;
+    if (!parent) {
+      return true;
+    }
     // A checkbox typed in the 상위's detail is given the 상위's 노트, which is not its own.
     const ownNote = task.linkedNoteId !== undefined && task.linkedNoteId !== parent.linkedNoteId;
     const inProject = (task.projectId ?? task.followedProjectId) !== undefined;
@@ -156,7 +164,9 @@ export function openByProject(
   const counts = new Map<Id<"projects">, number>();
   for (const { status, projectId, followedProjectId } of tasks) {
     const id = projectId ?? followedProjectId;
-    if (id !== undefined && !isClosed(status)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    if (id !== undefined && !isClosed(status)) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
   }
   return counts;
 }
@@ -230,7 +240,10 @@ export function groupTasks<T extends Groupable>(
 /** Narrowing on a 프로젝트's page; an absent key does not narrow. */
 export type ProjectFilters = Pick<Filters, "kind" | "blockers">;
 
-type ProjectRow = { task: Groupable; blocked: boolean };
+interface ProjectRow {
+  task: Groupable;
+  blocked: boolean;
+}
 
 /** Those the segment and the filters of a 프로젝트's page leave. */
 export const inProjectView = <R extends ProjectRow>(rows: readonly R[], segment: Segment, filters: ProjectFilters): R[] =>
@@ -305,7 +318,9 @@ export function relationsOf(tasks: readonly Pick<Doc<"tasks">, "_id" | "status" 
       const status = statusOf.get(id);
       return status !== undefined && !isClosed(status);
     };
-    if (!isClosed(task.status) && task.blockedBy?.some(open)) blocked.add(task._id);
+    if (!isClosed(task.status) && task.blockedBy?.some(open)) {
+      blocked.add(task._id);
+    }
     if (task.parentId !== undefined) {
       const counted = progress.get(task.parentId) ?? { closed: 0, total: 0 };
       progress.set(task.parentId, {
@@ -328,7 +343,9 @@ export function withLatestBlockers<R extends { task: Doc<"tasks"> }>(
   const listed = new Map(list?.map((task) => [task._id, task]));
   return rows.map((row) => {
     const latest = listed.get(row.task._id);
-    if (!latest) return row;
+    if (!latest) {
+      return row;
+    }
     const updatedAt = Math.max(row.task.updatedAt, latest.updatedAt);
     return { ...row, task: { ...row.task, blockedBy: latest.blockedBy, updatedAt } };
   });
@@ -348,7 +365,9 @@ export function withBlocked<R extends { task: Doc<"tasks">; blocked: boolean }>(
   const isOpen = (id: Id<"tasks">): boolean | undefined => {
     const found = find(id);
     const status = statusHere.get(id) ?? (found === "gone" ? undefined : found?.status);
-    if (status !== undefined) return !isClosed(status);
+    if (status !== undefined) {
+      return !isClosed(status);
+    }
     return found === "gone" || hasAllOpen ? false : undefined;
   };
   return rows.map((row) => {
@@ -375,14 +394,30 @@ export interface NewTask {
 export function newTask(segment: Segment, filters: Filters, today: string): { task: NewTask; filters: Filters } {
   const task: NewTask = { status: segment === "all" ? "todo" : segment };
   const kept: Filters = {};
-  if (filters.due === "today" || filters.due === "byToday" || filters.due === "none") kept.due = filters.due;
-  if (kept.due === "today" || kept.due === "byToday") task.dueDate = today;
-  if (filters.note === "none") kept.note = "none";
-  if (filters.project !== undefined) kept.project = filters.project;
-  if (filters.project !== undefined && filters.project !== "none") task.projectId = filters.project;
-  if (filters.kind !== undefined) kept.kind = filters.kind;
-  if (filters.kind !== undefined && filters.kind !== "none") task.kind = filters.kind;
+  if (filters.due === "today" || filters.due === "byToday" || filters.due === "none") {
+    kept.due = filters.due;
+  }
+  if (kept.due === "today" || kept.due === "byToday") {
+    task.dueDate = today;
+  }
+  if (filters.note === "none") {
+    kept.note = "none";
+  }
+  if (filters.project !== undefined) {
+    kept.project = filters.project;
+  }
+  if (filters.project !== undefined && filters.project !== "none") {
+    task.projectId = filters.project;
+  }
+  if (filters.kind !== undefined) {
+    kept.kind = filters.kind;
+  }
+  if (filters.kind !== undefined && filters.kind !== "none") {
+    task.kind = filters.kind;
+  }
   // A new 태스크 has no 선행 작업, so it is never 막힘.
-  if (matchesBlockers(filters.blockers, task.status, false)) kept.blockers = filters.blockers;
+  if (matchesBlockers(filters.blockers, task.status, false)) {
+    kept.blockers = filters.blockers;
+  }
   return { task, filters: kept };
 }

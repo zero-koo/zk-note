@@ -24,11 +24,11 @@
 // resolves the 소유자, and `owner.test.ts` will make it say so.
 
 import { httpRouter } from "convex/server";
-import { auth } from "./auth";
-import { FILES_PATH, readFile, takeFile } from "./fileRoutes";
-import { CALLBACK_PATH } from "./googleApi";
-import { googleCallback } from "./googleJobs";
-import { mcp, mcpMethodNotAllowed } from "./mcp";
+import { auth } from "./auth.ts";
+import { FILES_PATH, readFile, takeFile } from "./fileRoutes.ts";
+import { CALLBACK_PATH } from "./googleApi.ts";
+import { googleCallback } from "./googleJobs.ts";
+import { mcp, mcpMethodNotAllowed } from "./mcp.ts";
 
 const http = httpRouter();
 

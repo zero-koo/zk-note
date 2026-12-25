@@ -5,11 +5,12 @@
  */
 
 import type { Page } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import type { Network } from "./network";
-import { ask, body, openNewNote, untilWritable, withTask } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { drafts, untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import type { Network } from "./network.ts";
+import { ask, body, openNewNote, untilWritable, withTask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 /**
  * Leaves the server's reach with a 태스크 whose own page and 노트 were last open before 「장보기」 became 「장보기 목록」,
@@ -63,7 +64,7 @@ test("끊긴 채 가장 새 제목에 이어 쓰면 묻지 않고 저장된다",
   await page.keyboard.type(", 우유");
   await network.restoreBackend();
   await expect.poll(async () => (await served(page, taskId)).title).toBe("장보기 목록, 우유");
-  await expect(page.getByRole("button", { name: /^확인할 것/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^확인할 것/u })).toHaveCount(0);
 });
 
 test("끊긴 채 태스크 화면과 노트를 차례로 열어도 가장 새 상태, 기한, 상세가 보인다", async ({ page, network }) => {
@@ -71,7 +72,7 @@ test("끊긴 채 태스크 화면과 노트를 차례로 열어도 가장 새 �
   await page.goto(task);
   await expect(page.getByLabel("상태 바꾸기")).toHaveText("완료");
   await expect(page.getByLabel("기한", { exact: true })).toHaveValue("2026-12-31");
-  await expect(page.getByLabel(/ 상세$/)).toHaveText("우유");
+  await expect(page.getByLabel(/ 상세$/u)).toHaveText("우유");
   await page.goto(note);
   await expect(body(page).getByRole("checkbox")).toBeChecked();
 });
@@ -91,7 +92,7 @@ test("끊긴 채 가장 새 상태에서 바꾼 상태가 그대로 보이고, �
   await expect(page.getByLabel("상태 바꾸기")).toHaveText("진행 중");
   await network.restoreBackend();
   await expect.poll(async () => (await served(page, taskId)).status).toBe("in_progress");
-  await expect(page.getByRole("button", { name: /^확인할 것/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^확인할 것/u })).toHaveCount(0);
 });
 
 test("끊긴 채 캘린더를 열면 다른 달로 옮긴 기한이 가장 새 날짜에 보인다", async ({ page, network }) => {
@@ -108,10 +109,10 @@ test("끊긴 채 캘린더를 열면 다른 달로 옮긴 기한이 가장 새 �
   await network.cutBackend();
 
   await page.goto("/calendar?d=2031-03-12");
-  await expect(day("2031-03-12")).toHaveAccessibleName(/12일/);
-  await expect(day("2031-03-12")).not.toHaveAccessibleName(/태스크/);
+  await expect(day("2031-03-12")).toHaveAccessibleName(/12일/u);
+  await expect(day("2031-03-12")).not.toHaveAccessibleName(/태스크/u);
   await page.goto("/calendar?d=2031-05-14");
-  await expect(day("2031-05-14")).toHaveAccessibleName(/태스크 1개 중 1개 남음/);
+  await expect(day("2031-05-14")).toHaveAccessibleName(/태스크 1개 중 1개 남음/u);
   await expect(page.getByRole("region", { name: "이날이 기한인 태스크" })).toContainText("장보기");
 });
 
@@ -147,7 +148,7 @@ test("끊긴 채 열어도 옮긴 프로젝트와 새 선행 작업이 보이고
 
   await page.goto(`/tasks/${taskId}`);
   await expect(page.getByLabel("프로젝트 바꾸기")).toHaveText("일");
-  await expect(page.getByRole("main").getByRole("link", { name: /지갑 찾기/ })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: /지갑 찾기/u })).toBeVisible();
   await page.goto(`/projects/${work}`);
   await expect(page.getByRole("main").getByText("장보기")).toBeVisible();
   await expect(page.getByRole("main").getByText("우유")).toBeVisible();

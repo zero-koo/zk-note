@@ -17,7 +17,7 @@
  */
 
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { BootLoading } from "~/components/layout/loading";
+import { BootLoading } from "~/components/layout/loading.tsx";
 
 export const Route = createFileRoute("/auth/callback")({
   component: AuthCallbackPage,
@@ -32,9 +32,9 @@ function AuthCallbackPage() {
     <main>
       <BootLoading />
       {google === undefined ? (
-        <Navigate to="/daily" replace />
+        <Navigate to="/daily" replace={true} />
       ) : (
-        <Navigate to="/settings" search={{ google }} hash="google-calendar" replace />
+        <Navigate to="/settings" search={{ google }} hash="google-calendar" replace={true} />
       )}
     </main>
   );

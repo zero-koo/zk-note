@@ -4,10 +4,10 @@
  * over: the 노트 keeps that one, and the 사용자 is asked whether to put theirs.
  */
 
-import { useEffect, useMemo, useRef, type ReactElement, type RefObject } from "react";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import { dayTitle } from "../sidebar/day-label";
-import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
+import { type ReactElement, type RefObject, useEffect, useMemo, useRef } from "react";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { useDrafts, useOutbox } from "../drafts/drafts-context.ts";
+import { dayTitle } from "../sidebar/day-label.ts";
 
 interface NoteTitle {
   /** The title as the 사용자 last left it, sent or not. */
@@ -16,7 +16,7 @@ interface NoteTitle {
   shown: string;
   /** `shown` is not the title itself, so it cannot be typed over. */
   isFixed: boolean;
-  change(title: string): void;
+  change: (title: string) => void;
   /** A title of theirs that came second to one given elsewhere. */
   question: TitleQuestion | undefined;
 }
@@ -36,8 +36,8 @@ export function useNoteTitle(
   isAwaited: boolean,
 ): NoteTitle {
   const { outbox } = useDrafts();
-  const unsent = useOutbox((outbox) => outbox.unsent().titles.get(outbox.idOf(note._id)));
-  const issues = useOutbox((outbox) => outbox.issues());
+  const unsent = useOutbox((current) => current.unsent().titles.get(current.idOf(note._id)));
+  const issues = useOutbox((current) => current.issues());
   const noteId = outbox.idOf(note._id);
   const question = useMemo(() => {
     for (const { key, edit, trouble } of issues) {
@@ -55,14 +55,18 @@ export function useNoteTitle(
   // The field holds what the 사용자 wrote until they have answered for it.
   useEffect(() => {
     const input = inputRef.current;
-    if (input === null || mine !== undefined || isAwaited) return;
+    if (input === null || mine !== undefined || isAwaited) {
+      return;
+    }
     const take = () => {
       input.value = name;
       seen.current = note.title;
     };
     // While it is being typed in, a title from elsewhere waits; an edit then
     // names the one it was made over, and is asked about.
-    if (input.value === name || input.readOnly || document.activeElement !== input) take();
+    if (input.value === name || input.readOnly || document.activeElement !== input) {
+      take();
+    }
     input.addEventListener("blur", take);
     return () => input.removeEventListener("blur", take);
   }, [inputRef, mine, isAwaited, note.title, name]);

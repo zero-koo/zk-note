@@ -6,8 +6,8 @@
  */
 
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { DocNode } from "../../../convex/noteDoc";
-import type { AttachingFile } from "../attaching";
+import type { DocNode } from "../../../convex/noteDoc.ts";
+import type { AttachingFile } from "../attaching.ts";
 
 export interface Place {
   /** How many blocks of the body come before it. */
@@ -25,16 +25,22 @@ export interface LeftFile {
 export function placeOf(doc: ProseMirrorNode, pos: number): Place {
   const $pos = doc.resolve(pos);
   const index = $pos.index(0);
-  if ($pos.depth === 0) return { index, isEmptyLine: false };
+  if ($pos.depth === 0) {
+    return { index, isEmptyLine: false };
+  }
   const block = $pos.node(1);
-  if (block.isTextblock && block.content.size === 0) return { index, isEmptyLine: true };
+  if (block.isTextblock && block.content.size === 0) {
+    return { index, isEmptyLine: true };
+  }
   return { index: pos === $pos.start(1) ? index : index + 1, isEmptyLine: false };
 }
 
 /** The position of `place` in `doc`, or the end where it has fewer blocks by now. */
 export function positionOf(doc: ProseMirrorNode, { index, isEmptyLine }: Place): number {
   let pos = 0;
-  for (let i = 0; i < Math.min(index, doc.childCount); i++) pos += doc.child(i).nodeSize;
+  for (let i = 0; i < Math.min(index, doc.childCount); i++) {
+    pos += doc.child(i).nodeSize;
+  }
   const block = doc.maybeChild(index);
   return isEmptyLine && block?.isTextblock && block.content.size === 0 ? pos + 1 : pos;
 }
@@ -62,7 +68,11 @@ export function withAttachmentAt(doc: DocNode, { index, isEmptyLine }: Place, at
 
 /** Where `place` is once an 첨부 has gone in at `taken`. Of two at one place, the one that went in is first. */
 export function placeAfter(place: Place, taken: Place): Place {
-  if (place.index < taken.index) return place;
-  if (!taken.isEmptyLine) return { ...place, index: place.index + 1 };
+  if (place.index < taken.index) {
+    return place;
+  }
+  if (!taken.isEmptyLine) {
+    return { ...place, index: place.index + 1 };
+  }
   return place.index === taken.index ? { index: place.index + 1, isEmptyLine: false } : place;
 }

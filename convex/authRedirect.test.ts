@@ -4,8 +4,8 @@
  * sent. These cases pin both halves — the web default still works, the desktop
  * loopback works — and, mostly, everything that must stay refused.
  */
-import { describe, it, expect } from "vitest";
-import { resolveRedirect } from "./authRedirect";
+import { describe, expect, it } from "vitest";
+import { resolveRedirect } from "./authRedirect.ts";
 
 const SITE = "http://localhost:3000";
 
@@ -29,13 +29,15 @@ describe("resolveRedirect", () => {
     });
 
     it("refuses a host that merely starts with SITE_URL", () => {
-      expect(() => resolveRedirect("https://zk.example.evil.example/", "https://zk.example")).toThrow(/Invalid `redirectTo`/);
+      expect(() => resolveRedirect("https://zk.example.evil.example/", "https://zk.example")).toThrow(
+        /Invalid `redirectTo`/u,
+      );
     });
   });
 
   describe("desktop loopback (ADR-0004)", () => {
     it("accepts 127.0.0.1 on any non-privileged port", () => {
-      for (const port of [1024, 51004, 65535]) {
+      for (const port of [1024, 51_004, 65_535]) {
         const url = `http://127.0.0.1:${port}/callback`;
         expect(resolveRedirect(url, SITE)).toBe(url);
       }
@@ -91,7 +93,7 @@ describe("resolveRedirect", () => {
     ];
 
     it.each(refused)("%s", (redirectTo) => {
-      expect(() => resolveRedirect(redirectTo, SITE)).toThrow(/Invalid `redirectTo`/);
+      expect(() => resolveRedirect(redirectTo, SITE)).toThrow(/Invalid `redirectTo`/u);
     });
 
     // Starts with "/", so the library default prefixes SITE_URL — the result is

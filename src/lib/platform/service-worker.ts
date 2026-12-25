@@ -4,18 +4,21 @@
  * the app is closed.
  */
 
-import { reload } from "../reload";
-import type { PendingUpdate } from "./types";
+import { noop } from "../noop.ts";
+import { reload } from "../reload.ts";
+import type { PendingUpdate } from "./types.ts";
 
 /** The browser looks for a new version only when a page loads, which an installed app may not do for days. */
-const LOOK_EVERY_MS = 60 * 60 * 1_000;
-const TAKE_OVER_MS = 5_000;
+const LOOK_EVERY_MS = 60 * 60 * 1000;
+const TAKE_OVER_MS = 5000;
 const LABEL = "다시 불러오기";
 
 export function watchServiceWorker(onFound: (update: PendingUpdate) => void): () => void {
   // Undefined where the browser allows none, as in some private windows.
   const container = navigator.serviceWorker as ServiceWorkerContainer | undefined;
-  if (container === undefined) return () => {};
+  if (container === undefined) {
+    return noop;
+  }
   const watching = new AbortController();
   const { signal } = watching;
 
@@ -24,7 +27,9 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
   container.addEventListener(
     "controllerchange",
     () => {
-      if (isControlled) onFound({ installLabel: LABEL, installAndRelaunch: async () => reload() });
+      if (isControlled) {
+        onFound({ installLabel: LABEL, installAndRelaunch: async () => reload() });
+      }
       isControlled = true;
     },
     { signal },
@@ -32,9 +37,13 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
 
   container.register("/sw.js", { updateViaCache: "none" }).then(
     (registration) => {
-      if (signal.aborted) return;
+      if (signal.aborted) {
+        return;
+      }
       const tell = () => {
-        if (registration.waiting === null || registration.active === null) return;
+        if (registration.waiting === null || registration.active === null) {
+          return;
+        }
         onFound({ installLabel: LABEL, installAndRelaunch: () => takeOver(container, registration) });
       };
       const follow = () => registration.installing?.addEventListener("statechange", tell, { signal });
@@ -43,8 +52,9 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
       tell();
 
       const look = () => {
-        // Fails offline, and the next look is as good.
-        if (document.visibilityState === "visible") registration.update().catch(() => {});
+        if (document.visibilityState === "visible") {
+          lookForUpdate(registration);
+        }
       };
       document.addEventListener("visibilitychange", look, { signal });
       const timer = setInterval(look, LOOK_EVERY_MS);
@@ -53,6 +63,11 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
     (error: unknown) => console.warn("서비스 워커를 등록하지 못했습니다:", error),
   );
   return () => watching.abort();
+}
+
+function lookForUpdate(registration: ServiceWorkerRegistration): void {
+  // Fails offline, and the next look is as good.
+  registration.update().catch(noop);
 }
 
 /** Lets the version that waits take over, and reloads into it. */

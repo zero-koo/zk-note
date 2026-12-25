@@ -6,11 +6,11 @@
 // good takes its row along (`dropFavorite`).
 
 import { v } from "convex/values";
-import type { MutationCtx } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
-import { FAVORITE_LIMIT } from "./limits";
-import { findOwned, ownerMutation, ownerQuery, type Reader } from "./owner";
-import { reordered } from "./reorder";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import type { MutationCtx } from "./_generated/server.js";
+import { FAVORITE_LIMIT } from "./limits.ts";
+import { findOwned, ownerMutation, ownerQuery, type Reader } from "./owner.ts";
+import { reordered } from "./reorder.ts";
 
 const targetValidator = v.union(v.id("notes"), v.id("projects"));
 
@@ -33,10 +33,16 @@ export const list = ownerQuery({
 export const add = ownerMutation({
   args: { targetId: targetValidator },
   handler: async (ctx, { targetId }) => {
-    if ((await findTarget(ctx, targetId)) === null) throw new Error("Not found or not owned: favorite");
+    if ((await findTarget(ctx, targetId)) === null) {
+      throw new Error("Not found or not owned: favorite");
+    }
     const rows = await rowsOf(ctx);
-    if (rows.some((row) => row.targetId === targetId)) return;
-    if (rows.length >= FAVORITE_LIMIT) throw new Error(`At most ${FAVORITE_LIMIT} favorites can be kept`);
+    if (rows.some((row) => row.targetId === targetId)) {
+      return;
+    }
+    if (rows.length >= FAVORITE_LIMIT) {
+      throw new Error(`At most ${FAVORITE_LIMIT} favorites can be kept`);
+    }
     await ctx.db.insert("favorites", {
       userId: ctx.owner._id,
       targetId,
@@ -48,8 +54,10 @@ export const add = ownerMutation({
 export const remove = ownerMutation({
   args: { targetId: targetValidator },
   handler: async (ctx, { targetId }) => {
-    const row = (await rowsOf(ctx)).find((row) => row.targetId === targetId);
-    if (row !== undefined) await ctx.db.delete(row._id);
+    const row = (await rowsOf(ctx)).find((favorite) => favorite.targetId === targetId);
+    if (row !== undefined) {
+      await ctx.db.delete(row._id);
+    }
   },
 });
 
@@ -59,7 +67,9 @@ export const move = ownerMutation({
   handler: async (ctx, { targetId, beforeId }) => {
     const rows = reordered(await rowsOf(ctx), (row) => row.targetId, targetId, beforeId);
     for (const [sortOrder, row] of rows.entries()) {
-      if (row.sortOrder !== sortOrder) await ctx.db.patch(row._id, { sortOrder });
+      if (row.sortOrder !== sortOrder) {
+        await ctx.db.patch(row._id, { sortOrder });
+      }
     }
   },
 });
@@ -70,7 +80,9 @@ export async function dropFavorite(ctx: Pick<MutationCtx, "db">, targetId: Doc<"
     .query("favorites")
     .withIndex("by_target", (q) => q.eq("targetId", targetId))
     .unique();
-  if (row !== null) await ctx.db.delete(row._id);
+  if (row !== null) {
+    await ctx.db.delete(row._id);
+  }
 }
 
 async function rowsOf(ctx: Reader): Promise<Doc<"favorites">[]> {

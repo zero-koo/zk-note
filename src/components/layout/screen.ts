@@ -3,7 +3,7 @@
  * (breadcrumb, right panel) decide what to show from this one value instead
  * of each matching routes on its own.
  */
-import type { Id } from "../../../convex/_generated/dataModel";
+import type { Id } from "../../../convex/_generated/dataModel.js";
 
 export type Screen =
   | { kind: "note"; noteId: Id<"notes"> }
@@ -26,24 +26,54 @@ export type Screen =
 
 export function screenOf(pathname: string): Screen {
   const [first, second] = pathname.split("/").filter(Boolean);
-  if (first === "notes" && second === "trash") return { kind: "noteTrash" };
-  if (first === "notes" && second === "graph") return { kind: "noteGraph" };
+  if (first === "notes" && second === "trash") {
+    return { kind: "noteTrash" };
+  }
+  if (first === "notes" && second === "graph") {
+    return { kind: "noteGraph" };
+  }
   if (first === "notes" && second !== undefined) {
     return { kind: "note", noteId: decodeURIComponent(second) as Id<"notes"> };
   }
-  if (first === "notes") return { kind: "notes" };
-  if (first === "tags") return { kind: "tag" };
-  if (first === "daily") return { kind: "daily" };
-  if (first === "tasks" && second === "trash") return { kind: "trash" };
-  if (first === "tasks" && second !== undefined) return { kind: "task", taskId: decodeURIComponent(second) };
-  if (first === "tasks") return { kind: "tasks" };
-  if (first === "projects" && second !== undefined) return { kind: "project", projectId: decodeURIComponent(second) };
-  if (first === "projects") return { kind: "projects" };
-  if (first === "calendar") return { kind: "calendar" };
-  if (first === "chat") return { kind: "chat" };
-  if (first === "settings") return { kind: "settings" };
-  if (first === "templates" && second !== undefined) return { kind: "template", templateId: decodeURIComponent(second) };
-  if (first === "templates") return { kind: "templates" };
+  if (first === "notes") {
+    return { kind: "notes" };
+  }
+  if (first === "tags") {
+    return { kind: "tag" };
+  }
+  if (first === "daily") {
+    return { kind: "daily" };
+  }
+  if (first === "tasks" && second === "trash") {
+    return { kind: "trash" };
+  }
+  if (first === "tasks" && second !== undefined) {
+    return { kind: "task", taskId: decodeURIComponent(second) };
+  }
+  if (first === "tasks") {
+    return { kind: "tasks" };
+  }
+  if (first === "projects" && second !== undefined) {
+    return { kind: "project", projectId: decodeURIComponent(second) };
+  }
+  if (first === "projects") {
+    return { kind: "projects" };
+  }
+  if (first === "calendar") {
+    return { kind: "calendar" };
+  }
+  if (first === "chat") {
+    return { kind: "chat" };
+  }
+  if (first === "settings") {
+    return { kind: "settings" };
+  }
+  if (first === "templates" && second !== undefined) {
+    return { kind: "template", templateId: decodeURIComponent(second) };
+  }
+  if (first === "templates") {
+    return { kind: "templates" };
+  }
   return { kind: "other" };
 }
 

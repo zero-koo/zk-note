@@ -1,4 +1,4 @@
-import type { SendEdit } from "../outbox";
+import type { SendEdit } from "../outbox.ts";
 
 const never = () => new Promise<never>(() => {});
 

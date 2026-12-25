@@ -1,7 +1,7 @@
 /** Subscribing this browser to what the server pushes. */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { fromBase64Url } from "../../../../convex/webPush";
-import { ARE_YOU_THERE, OPEN_DUE, webNotices } from "../web-notices";
+import { fromBase64Url } from "../../../../convex/webPush.ts";
+import { ARE_YOU_THERE, OPEN_DUE, webNotices } from "../web-notices.ts";
 
 const OLD_KEY = "AAAA";
 const KEY = "BBBB";
@@ -20,8 +20,11 @@ const subscriptionOf = (key: string) => {
 };
 let current: ReturnType<typeof subscriptionOf> | null;
 const subscribe = vi.fn(async ({ applicationServerKey }: { applicationServerKey: Uint8Array }) => {
-  if (current) throw new Error("InvalidStateError");
-  return (current = subscriptionOf(btoa(String.fromCharCode(...applicationServerKey))));
+  if (current) {
+    throw new Error("InvalidStateError");
+  }
+  current = subscriptionOf(btoa(String.fromCharCode(...applicationServerKey)));
+  return current;
 });
 let container: EventTarget;
 
@@ -33,7 +36,9 @@ function inBrowser({ permission = "default", userAgent = "Chrome", push = true }
   });
   vi.stubGlobal("navigator", { userAgent, maxTouchPoints: 0, serviceWorker: container });
   vi.stubGlobal("Notification", { permission, requestPermission: vi.fn(async () => "granted") });
-  if (push) vi.stubGlobal("PushManager", class {});
+  if (push) {
+    vi.stubGlobal("PushManager", class {});
+  }
 }
 
 beforeEach(() => {

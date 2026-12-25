@@ -1,16 +1,20 @@
-import type { Editor } from "@tiptap/core";
 import { getByRole } from "@testing-library/dom";
+import type { Editor } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
-import { noteExtensions } from "../extensions";
-import { openEditor } from "./editor";
-import * as h from "./html";
+import { noteExtensions } from "../extensions.ts";
+import { openEditor } from "./editor.ts";
+import * as h from "./html.ts";
 
 function caretAfter(editor: Editor, line: string): void {
   let end: number | undefined;
   editor.state.doc.descendants((node, pos) => {
-    if (node.isTextblock && node.textContent === line) end = pos + 1 + node.content.size;
+    if (node.isTextblock && node.textContent === line) {
+      end = pos + 1 + node.content.size;
+    }
   });
-  if (end === undefined) throw new Error(`No line says: ${line}`);
+  if (end === undefined) {
+    throw new Error(`No line says: ${line}`);
+  }
   editor.commands.setTextSelection(end);
 }
 
@@ -43,16 +47,16 @@ describe("typing on a checkbox line", () => {
 
   it("names the checkbox by what its line says now", () => {
     const editor = openEditor({ extensions: noteExtensions(), content: h.tasks(h.task("장보기", { id: "a" })) });
-    expect(checkbox(editor, /장보기$/)).toBeTruthy();
+    expect(checkbox(editor, /장보기$/u)).toBeTruthy();
     caretAfter(editor, "장보기");
     type(editor, "안녕");
-    expect(checkbox(editor, /장보기안녕$/)).toBeTruthy();
+    expect(checkbox(editor, /장보기안녕$/u)).toBeTruthy();
   });
 
   it("names a checkbox without what is written under it", () => {
     const content = h.tasks(h.task("장보기", { id: "a" }, h.tasks(h.task("우유", { id: "b" }))));
     const editor = openEditor({ extensions: noteExtensions(), content });
-    expect(checkbox(editor, /장보기$/)).toBeTruthy();
-    expect(checkbox(editor, /우유$/)).toBeTruthy();
+    expect(checkbox(editor, /장보기$/u)).toBeTruthy();
+    expect(checkbox(editor, /우유$/u)).toBeTruthy();
   });
 });

@@ -4,17 +4,18 @@
  * Shown like the 프로젝트 above it (SidebarProjects), but there is no screen
  * for all of them, so the whole line folds.
  */
-import { useMemo, type ReactElement } from "react";
+
 import { Link } from "@tanstack/react-router";
-import { Icon } from "~/components/layout/icons";
-import { Loading } from "~/components/layout/loading";
-import { SaidAs } from "~/components/layout/SaidAs";
-import { COUNT, indent, ROW, ROW_SELECTED } from "~/components/layout/ui";
-import { useStoredOpen } from "~/components/layout/use-stored-open";
-import { ShortList, useShownRow } from "~/components/sidebar/ShortList";
-import { SidebarRowsShape } from "~/components/sidebar/SidebarRowsShape";
-import { tagRows, type TagRow } from "./tag-rows";
-import { useOpenTag, useTaggedNotes } from "./use-tags";
+import { type ReactElement, useMemo } from "react";
+import { Icon } from "~/components/layout/icons.tsx";
+import { Loading } from "~/components/layout/loading.tsx";
+import { SaidAs } from "~/components/layout/SaidAs.tsx";
+import { COUNT, indent, ROW, ROW_SELECTED } from "~/components/layout/ui.ts";
+import { useStoredOpen } from "~/components/layout/use-stored-open.ts";
+import { ShortList, useShownRow } from "~/components/sidebar/ShortList.tsx";
+import { SidebarRowsShape } from "~/components/sidebar/SidebarRowsShape.tsx";
+import { type TagRow, tagRows } from "./tag-rows.ts";
+import { useOpenTag, useTaggedNotes } from "./use-tags.ts";
 
 const TAGS_KEY = "zk-note.shell.tags";
 const LIST_ID = "sidebar-tags";
@@ -39,28 +40,30 @@ export function SidebarTags(): ReactElement {
         <span className="min-w-0 flex-1 truncate text-left">태그</span>
         <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} className="text-subtle" />
       </button>
-      {isOpen && (
+      {isOpen ? (
         <ShortList id={LIST_ID}>
-          {rows === undefined ? (
+          {rows === undefined && (
             <Loading className="py-[4px] pl-[22px] text-subtle">
               <div className="pl-[14px]">
                 <SidebarRowsShape count={1} />
               </div>
             </Loading>
-          ) : rows.length === 0 ? (
+          )}
+          {rows?.length === 0 && (
             <p className="flex h-[28px] items-center pl-[22px] text-[13px] text-subtle pointer-coarse:h-[44px]">
               노트에 #태그를 적으면 모입니다.
             </p>
-          ) : (
+          )}
+          {rows !== undefined && rows.length > 0 && (
             <ul aria-label="태그 바로가기">
               {rows.map((row) => (
                 <Row key={row.tag} row={row} isActive={row.tag === active} />
               ))}
             </ul>
           )}
-          {cut && <p className="py-[4px] pl-[22px] text-[12px] text-subtle">태그가 많아 일부만 보입니다.</p>}
+          {cut ? <p className="py-[4px] pl-[22px] text-[12px] text-subtle">태그가 많아 일부만 보입니다.</p> : null}
         </ShortList>
-      )}
+      ) : null}
     </nav>
   );
 }

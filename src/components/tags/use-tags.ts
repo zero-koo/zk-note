@@ -1,12 +1,12 @@
-import { useMemo } from "react";
 import { useSearch } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import type { TaggedNote as ServedNote } from "../../../convex/tags";
-import type { UnsentTags } from "~/lib/drafts/unsent-tags";
-import { useQueryResult } from "~/lib/query-cache";
-import { isDate } from "../calendar/month";
-import { useOutbox } from "../drafts/DraftsProvider";
+import { useMemo } from "react";
+import type { UnsentTags } from "~/lib/drafts/unsent-tags.ts";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import type { TaggedNote as ServedNote } from "../../../convex/tags.ts";
+import { isDate } from "../calendar/month.ts";
+import { useOutbox } from "../drafts/drafts-context.ts";
 
 /** A 노트 with 태그, as the lists show it. */
 export type TaggedNote = Omit<ServedNote, "updatedAt" | "tags"> & { tags: readonly string[] };
@@ -27,10 +27,14 @@ export function useTaggedNotes(): { notes: TaggedNote[] | undefined; cut: boolea
 }
 
 export function withUnsent(notes: TaggedNote[], unsent: ReadonlyMap<string, UnsentTags>): TaggedNote[] {
-  if (unsent.size === 0) return notes;
+  if (unsent.size === 0) {
+    return notes;
+  }
   const known = new Map<string, TaggedNote>(notes.map((note) => [note._id, note]));
   const edited = [...unsent].reverse().flatMap(([noteId, { title, tags }]): TaggedNote[] => {
-    if (tags.length === 0) return [];
+    if (tags.length === 0) {
+      return [];
+    }
     const note = known.get(noteId);
     // The server's list does not have one without 태그, nor says of it that it is a day's: its title does.
     return [note ? { ...note, tags } : { _id: noteId as Id<"notes">, title, isDailyNote: isDate(title), tags }];

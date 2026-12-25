@@ -3,18 +3,18 @@
  * when another is made on it, or the server keeps another value (ADR-0026).
  */
 
-import type { TaskResult } from "../../../convex/appliedEdits";
-import type { Criterion } from "../../../convex/criterion";
+import type { TaskResult } from "../../../convex/appliedEdits.ts";
+import type { Criterion } from "../../../convex/criterion.ts";
 import {
+  type CriterionValue,
   changeCriterion,
   criterionAfter,
   isSameCriterion,
   reorderCriteria,
-  type CriterionValue,
   type TaskChange,
-} from "../../../convex/taskChange";
-import type { Repeat } from "../../../convex/taskRepeat";
-import { isClosed, type Status } from "../../../convex/taskStatus";
+} from "../../../convex/taskChange.ts";
+import type { Repeat } from "../../../convex/taskRepeat.ts";
+import { isClosed, type Status } from "../../../convex/taskStatus.ts";
 
 /** The value the server kept instead. */
 export type KeptValue = Extract<TaskResult, { status: "kept" }>["value"];
@@ -37,14 +37,20 @@ export function onTopOf(before: TaskChange, next: TaskChange): TaskChange {
 
 /** `before` and then `next`, which was made on it, as one change. */
 export function joined(before: TaskChange, next: TaskChange): TaskChange {
-  if (before.kind === "criterion" && next.kind === "criterion") return { ...next, from: seenAt("from", before, next) };
+  if (before.kind === "criterion" && next.kind === "criterion") {
+    return { ...next, from: seenAt("from", before, next) };
+  }
   return before.kind === "criterionMove" ? next : ({ ...next, from: before.from } as TaskChange);
 }
 
 /** Whether `next` types on in the text `before` made, in a field that has kept it whatever the server said. */
 export function typesOn(before: TaskChange, next: TaskChange): boolean {
-  if (before.kind === "title" && next.kind === "title") return next.from === before.to;
-  if (before.kind !== "criterion" || next.kind !== "criterion") return false;
+  if (before.kind === "title" && next.kind === "title") {
+    return next.from === before.to;
+  }
+  if (before.kind !== "criterion" || next.kind !== "criterion") {
+    return false;
+  }
   const wasTyped = before.from?.text !== before.to?.text;
   return wasTyped && next.from !== null && next.to !== null && next.from.text === before.to?.text;
 }
@@ -57,7 +63,9 @@ type CriterionChange = Extract<TaskChange, { kind: "criterion" }>;
  */
 function seenAt(end: "from" | "to", before: CriterionChange, next: CriterionChange): CriterionValue | null {
   const { from, to } = before;
-  if (from === null || to === null || next.from === null) return before[end];
+  if (from === null || to === null || next.from === null) {
+    return before[end];
+  }
   const own = end === "from" ? from : to;
   return {
     text: from.text === to.text ? next.from.text : own.text,
@@ -67,8 +75,12 @@ function seenAt(end: "from" | "to", before: CriterionChange, next: CriterionChan
 
 /** What `change` changes, made on the value the server kept instead. */
 export function madeOver(value: KeptValue, change: TaskChange): TaskChange {
-  if (change.kind === "criterionMove") return change;
-  if (change.kind !== "criterion") return { ...change, from: value } as TaskChange;
+  if (change.kind === "criterionMove") {
+    return change;
+  }
+  if (change.kind !== "criterion") {
+    return { ...change, from: value } as TaskChange;
+  }
   const from = value as CriterionValue | null;
   return { ...change, from, to: criterionAfter(from, change) };
 }
@@ -91,9 +103,13 @@ export function withChange<T extends TaskValues>(task: T, change: TaskChange): T
       return { ...task, title: change.to };
     case "status": {
       const { status } = task;
-      if (status === change.to) return task;
+      if (status === change.to) {
+        return task;
+      }
       // An app from before knew no more than closed or not.
-      if (change.from === null && isClosed(status) === isClosed(change.to)) return task;
+      if (change.from === null && isClosed(status) === isClosed(change.to)) {
+        return task;
+      }
       // When and why it was closed is the server's to say.
       const { closedAt: _at, closedReason: _reason, ...rest } = task;
       return { ...(rest as T), status: change.to };

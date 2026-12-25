@@ -6,7 +6,7 @@
 //
 // Days are the 사용자's `YYYY-MM-DD`, and `time` is what their clock says.
 
-import { addDays, dayIn } from "./taskRepeat";
+import { addDays, dayIn } from "./taskRepeat.ts";
 
 export const DEFAULT_TIME = "09:00";
 
@@ -29,9 +29,13 @@ const DAY_MS = 24 * HOUR_MS;
 /** One late in the evening may still come this much later, though the day is over. */
 const SHORTEST_MS = HOUR_MS;
 
+const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
+
 /** Throws for a time that is none, or a zone that is none. */
 export function checkClock({ time, timeZone }: Clock): void {
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error("A time is HH:MM, 00:00 to 23:59");
+  if (!TIME.test(time)) {
+    throw new Error("A time is HH:MM, 00:00 to 23:59");
+  }
   dayIn(timeZone, 0);
 }
 
@@ -59,7 +63,9 @@ export function nextAt({ time, timeZone, toldOn = "" }: Clock, now: number): num
   // Set forward around midnight, yesterday's may be yet to come.
   for (let date = addDays(dayIn(timeZone, now), -1); ; date = addDays(date, 1)) {
     const at = momentOf(timeZone, date, time);
-    if (at > now && date > toldOn) return at;
+    if (at > now && date > toldOn) {
+      return at;
+    }
   }
 }
 
@@ -73,23 +79,29 @@ const lastMoment = (timeZone: string, date: string, at: number) =>
  * asleep, is told late, unless its day is over.
  */
 export function dayToTell(
-  { time, timeZone, toldOn = "", nextAt }: Alarm,
+  { time, timeZone, toldOn = "", nextAt: goesOffAt }: Alarm,
   now: number,
 ): { day: string; until: number } | null {
   // Asked every few seconds by the desktop app, and working out a day is slow.
-  if (now < nextAt) return null;
+  if (now < goesOffAt) {
+    return null;
+  }
   const today = dayIn(timeZone, now);
   for (const day of [today, addDays(today, -1)]) {
     const at = momentOf(timeZone, day, time);
     const until = lastMoment(timeZone, day, at);
-    if (at >= nextAt && at <= now && now <= until && day > toldOn) return { day, until };
+    if (at >= goesOffAt && at <= now && now <= until && day > toldOn) {
+      return { day, until };
+    }
   }
   return null;
 }
 
 /** `clock` as it is set now. Set to what it was, it goes off when it was going to. */
 export function setAlarm(clock: Omit<Clock, "toldOn">, now: number, before?: Alarm): Alarm {
-  if (before?.time === clock.time && before.timeZone === clock.timeZone) return before;
+  if (before?.time === clock.time && before.timeZone === clock.timeZone) {
+    return before;
+  }
   const set = { ...clock, ...(before?.toldOn !== undefined && { toldOn: before.toldOn }) };
   return { ...set, nextAt: nextAt(set, now) };
 }
@@ -123,12 +135,16 @@ export function noticeOf(
 ): Notice | null {
   const today = due.filter(({ dueDate }) => dueDate === day);
   const overdue = due
-    .filter(({ dueDate }) => dueDate !== undefined && dueDate < day)
-    .sort((a, b) => b.dueDate!.localeCompare(a.dueDate!));
+    .filter((task): task is { title: string; dueDate: string } => task.dueDate !== undefined && task.dueDate < day)
+    .sort((a, b) => b.dueDate.localeCompare(a.dueDate));
   const all = [...today, ...overdue];
-  if (all.length === 0) return null;
+  if (all.length === 0) {
+    return null;
+  }
   const counts = [today.length > 0 && `오늘 마감 ${today.length}개`, overdue.length > 0 && `지난 기한 ${overdue.length}개`];
   const lines = all.slice(0, TITLES_SHOWN).map(({ title }) => titleOf(title) || "제목 없는 태스크");
-  if (all.length > TITLES_SHOWN) lines.push(`외 ${all.length - TITLES_SHOWN}개`);
+  if (all.length > TITLES_SHOWN) {
+    lines.push(`외 ${all.length - TITLES_SHOWN}개`);
+  }
   return { title: counts.filter(Boolean).join(" · "), body: showsTitles ? lines.join("\n") : "" };
 }

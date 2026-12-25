@@ -12,8 +12,8 @@ import notoCommon from "../fonts/noto-serif-kr-common.woff2?url";
 import notoRest from "../fonts/noto-serif-kr-rest.woff2?url";
 import penCommon from "../fonts/pen-common.woff2?url";
 import penRest from "../fonts/pen-rest.woff2?url";
-import { getPlatform } from "./platform";
-import { CANVAS } from "./startup-images";
+import { getPlatform } from "./platform/index.tsx";
+import { CANVAS } from "./startup-images.ts";
 
 /** What a font is for. One is chosen for each. */
 export type FontUse = "text" | "code";
@@ -139,7 +139,7 @@ const LINE_HEIGHT: Setting<LineHeight> = {
 };
 
 /** How long to show nothing for a font that is not on this device any more. One that is takes some tens of ms. */
-const FONT_WAIT_MS = 1_000;
+const FONT_WAIT_MS = 1000;
 
 /**
  * Runs in <head>, after the styles and before anything is painted. A chosen font that is still being read would have the
@@ -194,18 +194,21 @@ function stored<T extends string>({ key, values, standard }: Setting<T>): T {
 }
 
 function appearance(): Appearance {
-  return (current ??= {
+  current ??= {
     theme: stored(THEME),
     fonts: { text: stored(FONT.text), code: stored(FONT.code) },
     downloads: { text: null, code: null },
     textSize: stored(TEXT_SIZE),
     lineHeight: stored(LINE_HEIGHT),
-  });
+  };
+  return current;
 }
 
 function update(change: Partial<Appearance>): void {
   current = { ...appearance(), ...change };
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    listener();
+  }
 }
 
 export function useAppearance(): Appearance {
@@ -240,9 +243,11 @@ export function chooseTheme(theme: Theme): void {
 /** Has the window, or the browser's bar, in the theme too, and follows what another tab chooses. */
 export function watchTheme(): void {
   wear(stored(THEME));
-  window.addEventListener("storage", ({ key }) => {
+  globalThis.addEventListener("storage", ({ key }) => {
     // Null when all is cleared.
-    if (key === THEME.key || key === null) wear(stored(THEME));
+    if (key === THEME.key || key === null) {
+      wear(stored(THEME));
+    }
   });
 }
 
@@ -289,7 +294,9 @@ export async function chooseFont(font: FontId): Promise<void> {
     }
   } catch (error) {
     console.warn("글꼴을 받지 못했습니다:", error);
-    if (isLatest()) setDownload({ font, hasFailed: true });
+    if (isLatest()) {
+      setDownload({ font, hasFailed: true });
+    }
   }
   // Again, since another tab that opened meanwhile drops what it does not know to be chosen.
   await keepChosenFonts();
@@ -301,7 +308,9 @@ const KEPT_FONTS = "zk-note-fonts";
 /** Has the fonts in use kept, and no others. At the start too: a new version of the app may have other files for them. */
 export async function keepChosenFonts(): Promise<void> {
   try {
-    if ((await openKept()) === null) return;
+    if ((await openKept()) === null) {
+      return;
+    }
     await keep(filesInUse());
   } catch {
     // Offline, or no room. The next start tries again.
@@ -332,13 +341,19 @@ async function openKept(): Promise<Cache | null> {
 
 /** Rejects unless every file arrives. */
 async function keep(files: string[]): Promise<void> {
-  if (files.length === 0) return;
+  if (files.length === 0) {
+    return;
+  }
   const cache = await openKept();
   await Promise.all(
     files.map(async (file) => {
-      if (await cache?.match(file, { ignoreVary: true })) return;
+      if (await cache?.match(file, { ignoreVary: true })) {
+        return;
+      }
       const response = await fetch(file);
-      if (!response.ok) throw new Error(`${file}: ${response.status}`);
+      if (!response.ok) {
+        throw new Error(`${file}: ${response.status}`);
+      }
       await (cache ? cache.put(file, response) : response.arrayBuffer());
     }),
   );
@@ -348,9 +363,13 @@ async function keep(files: string[]): Promise<void> {
 async function dropUnwanted(): Promise<void> {
   try {
     const cache = await openKept();
-    if (cache === null) return;
+    if (cache === null) {
+      return;
+    }
     const files = [...filesInUse(), ...filesArriving()];
-    if (files.length === 0) return void (await caches.delete(KEPT_FONTS));
+    if (files.length === 0) {
+      return void (await caches.delete(KEPT_FONTS));
+    }
     const others = (await cache.keys()).filter(({ url }) => !files.includes(new URL(url).pathname));
     await Promise.all(others.map((request) => cache.delete(request, { ignoreVary: true })));
   } catch (error) {

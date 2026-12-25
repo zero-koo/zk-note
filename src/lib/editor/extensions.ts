@@ -8,23 +8,23 @@
  */
 
 import type { Editor, Extensions } from "@tiptap/core";
-import StarterKit from "@tiptap/starter-kit";
 import { Heading } from "@tiptap/extension-heading";
-import { TaskList } from "@tiptap/extension-list";
 import Image from "@tiptap/extension-image";
+import { TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
-import { PlainCheckbox } from "./plain-checkbox";
-import { TaskNode } from "./task-node";
-import { WikiLink, type WikiLinkOptions } from "./wiki-link";
-import { Attachment, type AttachmentOptions } from "./attachment";
-import { CopiedText } from "./clipboard";
-import { CodeBlock } from "./code-block";
-import { NumberColumns } from "./number-columns";
-import { stripTasks } from "./task-refs";
-import { Highlight, TextColor, toStored } from "./tones";
-import { KeptSelection } from "./format";
-import { keymapFor } from "../shortcuts";
-import type { DocNode } from "../../../convex/noteDoc";
+import StarterKit from "@tiptap/starter-kit";
+import type { DocNode } from "../../../convex/noteDoc.ts";
+import { keymapFor } from "../shortcuts.ts";
+import { Attachment, type AttachmentOptions } from "./attachment.ts";
+import { CopiedText } from "./clipboard.ts";
+import { CodeBlock } from "./code-block.ts";
+import { KeptSelection } from "./format.ts";
+import { NumberColumns } from "./number-columns.ts";
+import { PlainCheckbox } from "./plain-checkbox.ts";
+import { TaskNode } from "./task-node.ts";
+import { stripTasks } from "./task-refs.ts";
+import { Highlight, TextColor, toStored } from "./tones.ts";
+import { WikiLink, type WikiLinkOptions } from "./wiki-link.ts";
 
 /**
  * With the keys of the kinds the menus name alone. The editor's own for a

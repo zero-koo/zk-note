@@ -29,14 +29,14 @@ const layoutFaults = (page: Page): Promise<string[]> =>
     const faults: string[] = [];
     const nameOf = (el: Element) =>
       `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)}"`;
-    const scrollsSideways = (el: Element) => /auto|scroll/.test(getComputedStyle(el).overflowX);
+    const scrollsSideways = (el: Element) => /auto|scroll/u.test(getComputedStyle(el).overflowX);
 
     if (document.documentElement.scrollWidth > innerWidth) {
       faults.push(`the page is ${document.documentElement.scrollWidth} wide on a screen of ${innerWidth}`);
     }
     for (const el of document.querySelectorAll("*")) {
       // Code, wide tables and the status segments scroll in a box of their own.
-      const isMeantTo = el.matches("pre code, .tableWrapper, [role=group]");
+      const isMeantTo = el.matches("pre code, .tableWrapper, fieldset, [role=group]");
       if (!isMeantTo && scrollsSideways(el) && el.scrollWidth > el.clientWidth + 1 && el.checkVisibility()) {
         faults.push(`${nameOf(el)} scrolls sideways: ${el.scrollWidth} in ${el.clientWidth}`);
       }
@@ -48,14 +48,22 @@ const layoutFaults = (page: Page): Promise<string[]> =>
       "a[href], button, input, textarea, select, summary, [role=menuitem], [role=menuitemradio], [role=option], [data-date]",
     );
     for (const el of controls) {
-      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+        continue;
+      }
       // A link within a sentence is as tall as its line (WCAG 2.5.8 leaves those out).
-      if (el.matches("p a, .note-body a, .note-body .wiki-link")) continue;
+      if (el.matches("p a, .note-body a, .note-body .wiki-link")) {
+        continue;
+      }
       // As large as it is zoomed, and cut off where the 그래프 ends.
-      if (el.matches("[aria-label=그래프] a, [data-note]")) continue;
+      if (el.matches("[aria-label=그래프] a, [data-note]")) {
+        continue;
+      }
       el.scrollIntoView({ block: "center", inline: "nearest" });
       const box = el.getBoundingClientRect();
-      if (box.width < 2 || box.height < 2) continue;
+      if (box.width < 2 || box.height < 2) {
+        continue;
+      }
       const x = box.x + box.width / 2;
       const y = box.y + box.height / 2;
       const presses = (px: number, py: number) => {
@@ -64,8 +72,9 @@ const layoutFaults = (page: Page): Promise<string[]> =>
       };
       if (!presses(x, y)) {
         // Not a control for a finger: another beside it does the same.
-        if (getComputedStyle(el).pointerEvents !== "none")
+        if (getComputedStyle(el).pointerEvents !== "none") {
           faults.push(`${nameOf(el)} is covered by ${nameOf(document.elementFromPoint(x, y) ?? document.body)}`);
+        }
         continue;
       }
       if (box.left < -1 || box.right > innerWidth + 1) {
@@ -73,7 +82,9 @@ const layoutFaults = (page: Page): Promise<string[]> =>
       }
       const reach = (dx: number, dy: number) => {
         let n = 0;
-        while (n < TARGET && presses(x + dx * (n + 1), y + dy * (n + 1))) n++;
+        while (n < TARGET && presses(x + dx * (n + 1), y + dy * (n + 1))) {
+          n += 1;
+        }
         return n;
       };
       const width = Math.round(reach(-1, 0) + reach(1, 0) + 1);
@@ -83,8 +94,9 @@ const layoutFaults = (page: Page): Promise<string[]> =>
       // 8px apart, and a line that starts between two pixels gives one of them away.
       const line = el.matches(".note-body li > label > input, .note-body .task-fold") ? el.closest("li") : null;
       const height = Math.round(line ? 2 * Math.min(up, down) + 1 : up + down + 1);
-      if (width < TARGET || height < (line ? parseFloat(getComputedStyle(line).lineHeight) + 5 : TARGET))
+      if (width < TARGET || height < (line ? Number.parseFloat(getComputedStyle(line).lineHeight) + 5 : TARGET)) {
         faults.push(`${nameOf(el)} takes a press on ${Math.min(width, 99)}x${Math.min(height, 99)}`);
+      }
     }
     return [...new Set(faults)];
   });
@@ -98,7 +110,7 @@ export async function expectNoFaults(
   const isSignedOut = await page.getByRole("heading", { name: "ZK-Note" }).isVisible();
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
-    if (!isSignedOut) await expect(page.getByLabel("하단 탭")).toHaveCount(width <= 760 ? 1 : 0);
+    await expect(page.getByLabel("하단 탭")).toHaveCount(!isSignedOut && width <= 760 ? 1 : 0);
     await expect.poll(() => layoutFaults(page), `${what} ${width}x${height}`).toEqual([]);
   }
 }

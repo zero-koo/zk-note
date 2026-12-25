@@ -3,10 +3,10 @@
  * 태스크 ownership. Reads are scoped to the 소유자, and the 노트 a
  * 태스크 points at must belong to the 소유자 too (ADR-0002).
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedNote, seedTask, twoOwners } from "./fixtures.test";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedNote, seedTask, twoOwners } from "./fixtures.test.ts";
 
 async function setup() {
   const { t, asMe, them } = await twoOwners();
@@ -41,7 +41,7 @@ describe("tasks", () => {
         taskId: theirs.task,
         status: "done",
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to update another 소유자's 태스크", async () => {
@@ -52,13 +52,13 @@ describe("tasks", () => {
         taskId: theirs.task,
         title: "가로챈 제목",
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to remove another 소유자's 태스크", async () => {
     const { asMe, theirs } = await setup();
 
-    await expect(asMe.mutation(api.tasks.remove, { taskId: theirs.task })).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.mutation(api.tasks.remove, { taskId: theirs.task })).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to point a new 태스크 at another 소유자's 노트", async () => {
@@ -69,7 +69,7 @@ describe("tasks", () => {
         title: "내 태스크",
         linkedNoteId: theirs.note,
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("leaves another 소유자's 태스크 untouched after a refused update", async () => {

@@ -11,8 +11,9 @@
  * the module-level client singleton is cleared, vi.stubEnv() to control the
  * deployment URL, then dynamic-import the module under test.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("ConvexClientProvider", () => {
   beforeEach(() => {
@@ -30,7 +31,7 @@ describe("ConvexClientProvider", () => {
   it("renders a diagnostic naming VITE_CONVEX_URL when the deployment URL is missing", async () => {
     vi.stubEnv("VITE_CONVEX_URL", "");
 
-    const { ConvexClientProvider } = await import("../convex");
+    const { ConvexClientProvider } = await import("../convex.tsx");
 
     render(
       <ConvexClientProvider>
@@ -39,7 +40,7 @@ describe("ConvexClientProvider", () => {
     );
 
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toMatch(/VITE_CONVEX_URL/);
+    expect(alert.textContent).toMatch(/VITE_CONVEX_URL/u);
     // Children must NOT be rendered — no half-alive app without a backend.
     expect(screen.queryByTestId("children")).toBeNull();
   });
@@ -47,7 +48,7 @@ describe("ConvexClientProvider", () => {
   it("renders a diagnostic instead of a white screen when the URL is malformed", async () => {
     vi.stubEnv("VITE_CONVEX_URL", "not-an-absolute-url");
 
-    const { ConvexClientProvider } = await import("../convex");
+    const { ConvexClientProvider } = await import("../convex.tsx");
 
     render(
       <ConvexClientProvider>
@@ -57,14 +58,14 @@ describe("ConvexClientProvider", () => {
 
     const alert = screen.getByRole("alert");
     // The diagnostic must expose the underlying cause, not swallow it.
-    expect(alert.textContent).toMatch(/not-an-absolute-url|absolute URL/i);
+    expect(alert.textContent).toMatch(/not-an-absolute-url|absolute URL/iu);
     expect(screen.queryByTestId("children")).toBeNull();
   });
 
   it("renders children with a usable Convex client when the URL is configured", async () => {
     vi.stubEnv("VITE_CONVEX_URL", "https://test-deployment.convex.cloud");
 
-    const { ConvexClientProvider } = await import("../convex");
+    const { ConvexClientProvider } = await import("../convex.tsx");
     const { useConvex } = await import("convex/react");
 
     function Child() {

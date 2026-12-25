@@ -7,16 +7,17 @@
  * it moves (zk-note#55). One uploaded without its size has none until some
  * browser has drawn it, which tells the server.
  */
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+
 import { useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import type { ImageSize } from "../../../convex/imageSize";
-import { NO_URL, useAttachmentFiles, type RemoteFile } from "~/lib/attachment-files";
-import { useConnection } from "~/lib/connection";
-import { isLocalId } from "~/lib/drafts/names";
-import { sizeOf } from "~/lib/image-size";
-import { Spinner } from "../layout/loading";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { NO_URL, type RemoteFile, useAttachmentFiles } from "~/lib/attachment-files.ts";
+import { useConnection } from "~/lib/connection.tsx";
+import { isLocalId } from "~/lib/drafts/names.ts";
+import { sizeOf } from "~/lib/image-size.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import type { ImageSize } from "../../../convex/imageSize.ts";
+import { Spinner } from "../layout/loading.tsx";
 
 type Image =
   | { from: "nowhere yet" }
@@ -45,13 +46,22 @@ export function AttachmentImage({
   // Runs again as the connection goes and comes back, for an image not shown by then.
   // biome-ignore lint/correctness/useExhaustiveDependencies(isShown): A URL that fails while connected is not tried over and over.
   useEffect(() => {
-    if (isShown) return;
+    if (isShown) {
+      return;
+    }
     let isStale = false;
-    if (!isOffline) setImage({ from: "nowhere yet" });
+    if (!isOffline) {
+      setImage({ from: "nowhere yet" });
+    }
     void (isOffline ? files.read(_id) : files.fetch({ _id, url, size })).then((blob) => {
-      if (isStale) return;
-      if (blob) setImage({ from: "device", blob });
-      else setImage(isOffline || url === NO_URL ? { from: "nowhere" } : { from: "url", hasFailed: false });
+      if (isStale) {
+        return;
+      }
+      if (blob) {
+        setImage({ from: "device", blob });
+      } else {
+        setImage(isOffline || url === NO_URL ? { from: "nowhere" } : { from: "url", hasFailed: false });
+      }
     });
     return () => {
       isStale = true;
@@ -71,8 +81,12 @@ export function AttachmentImage({
   }
 
   const onError = () => {
-    if (image.from === "url") setImage({ from: "url", hasFailed: true });
-    if (image.from !== "device") return;
+    if (image.from === "url") {
+      setImage({ from: "url", hasFailed: true });
+    }
+    if (image.from !== "device") {
+      return;
+    }
     // Kept in name only: its content is gone from the disk. Otherwise it is no image this browser draws.
     image.blob
       .slice(0, 1)
@@ -84,6 +98,7 @@ export function AttachmentImage({
   };
   return (
     <Place size={imageSize}>
+      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: it hears of itself being loaded, not of the 사용자. */}
       <img src={src} alt={alt} draggable={false} onError={onError} onLoad={(e) => recordSize(sizeOf(e.currentTarget))} />
     </Place>
   );
@@ -94,7 +109,9 @@ const CARD_WIDTH = 280;
 
 /** Where the image goes, as large as it is drawn. Of no known `size`, as large as what is in it. */
 function Place({ size, children }: { size: ImageSize | undefined; children: ReactNode }): ReactElement {
-  if (!size) return <div>{children}</div>;
+  if (!size) {
+    return <div>{children}</div>;
+  }
   return (
     <div className="attachment-place" style={{ width: size.width, aspectRatio: `${size.width} / ${size.height}` }}>
       {children}
@@ -113,7 +130,9 @@ function useRecordSize(id: string, known: ImageSize | undefined): (drawn: ImageS
   const [drawn, setDrawn] = useState<ImageSize>();
   const isTold = useRef(false);
   useEffect(() => {
-    if (known || !drawn || !isReachable || isLocalId(id) || isTold.current) return;
+    if (known || !drawn || !isReachable || isLocalId(id) || isTold.current) {
+      return;
+    }
     isTold.current = true;
     record({ attachmentId: id as Id<"attachments">, imageSize: drawn }).catch((error: unknown) =>
       console.error("이미지의 크기를 남기지 못했습니다:", error),
@@ -123,7 +142,7 @@ function useRecordSize(id: string, known: ImageSize | undefined): (drawn: ImageS
 }
 
 /** What a page of its own cannot run script from. An SVG can. */
-const PICTURE = /^image\/(png|jpeg|gif|webp|avif|bmp|heic|heif)$/;
+const PICTURE = /^image\/(?:png|jpeg|gif|webp|avif|bmp|heic|heif)$/u;
 
 /**
  * A URL for `blob` while it is on screen. A `blob:` one is of the app's
@@ -133,7 +152,9 @@ const PICTURE = /^image\/(png|jpeg|gif|webp|avif|bmp|heic|heif)$/;
 function useLocalUrl(blob: Blob | null): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (blob === null) return;
+    if (blob === null) {
+      return;
+    }
     if (PICTURE.test(blob.type)) {
       const made = URL.createObjectURL(blob);
       setUrl(made);

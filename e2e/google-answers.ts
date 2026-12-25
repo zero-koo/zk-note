@@ -67,14 +67,18 @@ export class GoogleAnswers {
       asked.get("response_type") === "code" &&
       asked.get("access_type") === "offline" &&
       asked.get("scope") === SCOPES.join(" ");
-    if (!isWhole) throw new Error(`Google would not show a page for ${authorizeUrl}`);
+    if (!isWhole) {
+      throw new Error(`Google would not show a page for ${authorizeUrl}`);
+    }
     const back = new URL(asked.get("redirect_uri")!);
     back.searchParams.set("state", asked.get("state")!);
     if (isAllowed) {
       const code = this.#secret("4/code");
       this.#codes.set(code, back.origin + back.pathname);
       back.searchParams.set("code", code);
-    } else back.searchParams.set("error", "access_denied");
+    } else {
+      back.searchParams.set("error", "access_denied");
+    }
     return back.toString();
   }
 
@@ -85,19 +89,33 @@ export class GoogleAnswers {
   }
 
   answer({ method, url, authorization, body = "" }: Asked): Answered {
-    if (this.health === "down") return { status: 503, body: "<html>" };
-    const { pathname, searchParams } = new URL(url);
-    if (method === "POST" && pathname === "/token") return this.#token(new URLSearchParams(body));
-    if (method === "POST" && pathname === "/revoke") return this.#revoke(new URLSearchParams(body).get("token") ?? "");
-    if (!this.#access.has(authorization?.replace("Bearer ", "") ?? "")) return error(401, "authError");
-    if (this.health === "off") return error(403, "accessNotConfigured");
-    if (this.health === "overused") return error(403, "quotaExceeded");
-    if (pathname === "/calendar/v3/users/me/calendarList") {
-      return { status: 200, body: { items: this.calendars.map(({ events: _, isClosed: __, ...calendar }) => calendar) } };
+    if (this.health === "down") {
+      return { status: 503, body: "<html>" };
     }
-    const id = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(pathname)?.[1];
+    const { pathname, searchParams } = new URL(url);
+    if (method === "POST" && pathname === "/token") {
+      return this.#token(new URLSearchParams(body));
+    }
+    if (method === "POST" && pathname === "/revoke") {
+      return this.#revoke(new URLSearchParams(body).get("token") ?? "");
+    }
+    if (!this.#access.has(authorization?.replace("Bearer ", "") ?? "")) {
+      return error(401, "authError");
+    }
+    if (this.health === "off") {
+      return error(403, "accessNotConfigured");
+    }
+    if (this.health === "overused") {
+      return error(403, "quotaExceeded");
+    }
+    if (pathname === "/calendar/v3/users/me/calendarList") {
+      return { status: 200, body: { items: this.calendars.map(({ events: _, isClosed: __, ...told }) => told) } };
+    }
+    const id = /^\/calendar\/v3\/calendars\/(?<id>[^/]+)\/events$/u.exec(pathname)?.[1];
     const calendar = this.calendars.find((one) => one.id === decodeURIComponent(id ?? ""));
-    if (calendar === undefined || calendar.isClosed) return error(404, "notFound");
+    if (calendar === undefined || calendar.isClosed) {
+      return error(404, "notFound");
+    }
     this.lists.push({ calendar: calendar.id, params: searchParams });
     return { status: 200, body: page(calendar.events, searchParams) };
   }
@@ -108,13 +126,17 @@ export class GoogleAnswers {
     }
     const code = given.get("code") ?? "";
     if (given.get("grant_type") === "authorization_code") {
-      if (this.#codes.get(code) !== given.get("redirect_uri")) return { status: 400, body: { error: "invalid_grant" } };
+      if (this.#codes.get(code) !== given.get("redirect_uri")) {
+        return { status: 400, body: { error: "invalid_grant" } };
+      }
       this.#codes.delete(code);
       const refresh = this.#secret("1//refresh");
       this.#refresh.add(refresh);
       return { status: 200, body: { ...this.#accessAnswer(), refresh_token: refresh } };
     }
-    if (!this.#refresh.has(given.get("refresh_token") ?? "")) return { status: 400, body: { error: "invalid_grant" } };
+    if (!this.#refresh.has(given.get("refresh_token") ?? "")) {
+      return { status: 400, body: { error: "invalid_grant" } };
+    }
     return { status: 200, body: this.#accessAnswer() };
   }
 
@@ -125,7 +147,9 @@ export class GoogleAnswers {
   }
 
   #revoke(token: string): Answered {
-    if (!this.#refresh.has(token)) return { status: 400, body: { error: "invalid_token" } };
+    if (!this.#refresh.has(token)) {
+      return { status: 400, body: { error: "invalid_token" } };
+    }
     // All the 사용자 allowed the client goes with it.
     this.forgetTokens();
     this.revoked.push(token);

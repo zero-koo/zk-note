@@ -3,9 +3,9 @@
  * The 캘린더 월간 뷰 (issue #51) reads a date range: the 데일리 노트 and the
  * 태스크 due inside it, the 소유자's only.
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import { identityOf, twoOwners } from "./fixtures.test";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import { identityOf, twoOwners } from "./fixtures.test.ts";
 
 describe("calendar.range", () => {
   it("returns the 데일리 노트 and 태스크 due inside the range, both ends included", async () => {
@@ -64,6 +64,6 @@ describe("calendar.range", () => {
 
   it("refuses a date that is not YYYY-MM-DD", async () => {
     const { asMe } = await twoOwners();
-    await expect(asMe.query(api.calendar.range, { from: "2026-12-1", to: "2026-12-31" })).rejects.toThrow(/YYYY-MM-DD/);
+    await expect(asMe.query(api.calendar.range, { from: "2026-12-1", to: "2026-12-31" })).rejects.toThrow(/YYYY-MM-DD/u);
   });
 });

@@ -5,10 +5,12 @@
  * the wait is long enough to notice. Screen readers hear of it from
  * `<LoadingStatus>` alone.
  */
-import { useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactElement, type ReactNode } from "react";
+
 import { cn } from "cn";
-import { useConnection } from "~/lib/connection";
-import { isWaitShown, joinWait, SHOWN_AFTER_MS, subscribeToWait } from "~/lib/loading";
+import { type CSSProperties, type ReactElement, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useConnection } from "~/lib/connection.tsx";
+import { isWaitShown, joinWait, SHOWN_AFTER_MS, subscribeToWait } from "~/lib/loading.ts";
+import { eachPlace } from "../ui/each-place.tsx";
 
 /** Said where there is nothing to wait for: the server is out of reach. */
 export const WHEN_CONNECTED = "연결되면 보입니다";
@@ -18,7 +20,9 @@ export const WHEN_CONNECTED = "연결되면 보입니다";
  * @param className  Of the line said instead while the server is out of reach.
  */
 export function Loading({ children, className }: { children: ReactNode; className?: string }): ReactElement {
-  if (useConnection().isOffline) return <p className={cn("text-muted", className)}>{WHEN_CONNECTED}</p>;
+  if (useConnection().isOffline) {
+    return <p className={cn("text-muted", className)}>{WHEN_CONNECTED}</p>;
+  }
   return <Placeholder className="loading-shape">{children}</Placeholder>;
 }
 
@@ -26,7 +30,15 @@ export function Loading({ children, className }: { children: ReactNode; classNam
 export function Spinner({ size = 16, className }: { size?: number; className?: string }): ReactElement {
   return (
     <Placeholder className={cn("grid shrink-0 place-items-center text-subtle", className)}>
-      <svg className="loading-spinner" width={size} height={size} viewBox="0 0 16 16" fill="none" strokeWidth="1.75">
+      <svg
+        aria-hidden="true"
+        className="loading-spinner"
+        width={size}
+        height={size}
+        viewBox="0 0 16 16"
+        fill="none"
+        strokeWidth="1.75"
+      >
         <circle cx="8" cy="8" r="6.5" stroke="var(--color-border-strong)" />
         <path d="M8 1.5a6.5 6.5 0 0 1 6.5 6.5" stroke="currentColor" strokeLinecap="round" />
       </svg>
@@ -39,7 +51,9 @@ function Placeholder({ className, children }: { className: string; children: Rea
   useLayoutEffect(() => {
     const { startedAt, leave } = joinWait();
     // The delay counts from the start of the wait, not of this place, and all places move together.
-    for (const animation of ref.current?.getAnimations?.({ subtree: true }) ?? []) animation.startTime = startedAt;
+    for (const animation of ref.current?.getAnimations?.({ subtree: true }) ?? []) {
+      animation.startTime = startedAt;
+    }
     return leave;
   }, []);
   return (
@@ -77,8 +91,8 @@ export const barWidth = (i: number): string => WIDTHS[i % WIDTHS.length];
 export function RowsShape({ count = 5, rowClassName }: { count?: number; rowClassName?: string }): ReactElement {
   return (
     <div className="overflow-hidden rounded-xl border">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="@container/row border-t first:border-t-0">
+      {eachPlace({ length: count }, (_, i) => (
+        <div className="@container/row border-t first:border-t-0">
           <div className={cn("flex h-[40px] items-center gap-[10px] px-[12px] pointer-coarse:h-[44px]", rowClassName)}>
             <Bar className="size-[18px]" />
             <Bar className={barWidth(i)} />

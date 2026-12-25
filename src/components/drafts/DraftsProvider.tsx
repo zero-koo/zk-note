@@ -4,75 +4,36 @@
  * so another 사용자 signing in on this device never sees them.
  *
  * The 충돌 사본 an edit went into is told of here when no 노트 screen is open
- * to tell it. What the 사용자 has to decide is in ToCheck.tsx.
+ * to tell it. What the 사용자 has to decide is in to-check.tsx.
  */
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type ReactElement,
-  type ReactNode,
-} from "react";
-import type { FunctionReference } from "convex/server";
 import { Link } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { usePlatform } from "~/lib/platform";
-import { openDrafts, type Drafts } from "~/lib/drafts/drafts";
-import type { DetailEdit } from "~/lib/drafts/edits";
-import type { MadeTable } from "~/lib/drafts/names";
-import type { CopyReason, Outbox, SendEdit } from "~/lib/drafts/outbox";
-import { lookedUp, overlayOf } from "~/lib/drafts/overlay";
-import { refusingDraftStorage } from "~/lib/drafts/storage";
-import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files";
-import { forgetLost, isAttaching, untilAttached, watchLostFiles, type LostFile } from "~/lib/attaching";
-import { useConnection } from "~/lib/connection";
-import { OverlayContext, useKeep, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
-import { keepStorage } from "~/lib/keep-storage";
-import { untilOnDisk } from "~/lib/kept-at-once";
-import { writeTyped } from "~/lib/leaving";
-import { hasUnsubmitted } from "~/lib/reload";
-import { useKeptMutation } from "~/lib/session-client";
-import { uploadFile } from "~/lib/upload-file";
-import { NoticeLine } from "../layout/ConnectionNotice";
-import { BootLoading } from "../layout/loading";
-import { PutCapturesIn } from "./PutCapturesIn";
-import { PutLeftFilesIn } from "./PutLeftFilesIn";
-import { StayingNotice } from "./StayingNotice";
-
-export const DraftsContext = createContext<Drafts | null>(null);
-
-export function useDrafts(): Drafts {
-  const drafts = useContext(DraftsContext);
-  if (drafts === null) throw new Error("useDrafts() needs a <DraftsProvider>.");
-  return drafts;
-}
-
-/** What `select` reads of the unsent edits, kept up to date. It must return the same value until that changes. */
-export function useOutbox<T>(select: (outbox: Outbox) => T): T {
-  const { outbox } = useDrafts();
-  const read = () => select(outbox);
-  return useSyncExternalStore(outbox.subscribe, read, read);
-}
-
-/**
- * The details not yet answered for, as last rendered, and a function that
- * finds the one to show in place of the detail of a rendered 태스크. It asks
- * the outbox first, which may have been given one since the render. One the
- * outbox has let go of since, answered, still counts: the rendered 태스크 is
- * from before the answer and does not have it.
- */
-export function useUnsentDetails(): [ReadonlyMap<string, DetailEdit>, (taskId: string) => DetailEdit | undefined] {
-  const { outbox } = useDrafts();
-  const rendered = useOutbox((outbox) => outbox.details());
-  return [rendered, (taskId) => outbox.details().get(outbox.idOf(taskId)) ?? rendered.get(taskId)];
-}
+import type { FunctionReference } from "convex/server";
+import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { forgetLost, isAttaching, type LostFile, untilAttached, watchLostFiles } from "~/lib/attaching.ts";
+import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files.ts";
+import { useConnection } from "~/lib/connection.tsx";
+import { type Drafts, openDrafts } from "~/lib/drafts/drafts.ts";
+import type { MadeTable } from "~/lib/drafts/names.ts";
+import type { CopyReason, SendEdit } from "~/lib/drafts/outbox.ts";
+import { lookedUp, overlayOf } from "~/lib/drafts/overlay.ts";
+import { refusingDraftStorage } from "~/lib/drafts/storage.ts";
+import { keepStorage } from "~/lib/keep-storage.ts";
+import { untilOnDisk } from "~/lib/kept-at-once.ts";
+import { writeTyped } from "~/lib/leaving.ts";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import { OverlayContext, useKeep, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache.tsx";
+import { hasUnsubmitted } from "~/lib/reload.ts";
+import { useKeptMutation } from "~/lib/session-client.ts";
+import { uploadFile } from "~/lib/upload-file.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { NoticeLine } from "../layout/ConnectionNotice.tsx";
+import { BootLoading } from "../layout/loading.tsx";
+import { DraftsContext, useDrafts, useOutbox } from "./drafts-context.ts";
+import { PutCapturesIn } from "./PutCapturesIn.tsx";
+import { PutLeftFilesIn } from "./PutLeftFilesIn.tsx";
+import { StayingNotice } from "./StayingNotice.tsx";
 
 function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const applyBody = useKeptMutation(api.notes.applyBody);
@@ -123,7 +84,9 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
 
 export function DraftsProvider({ children }: { children: ReactNode }): ReactElement {
   const user = useQuery(api.auth.currentUser);
-  if (!user) return <BootLoading />;
+  if (!user) {
+    return <BootLoading />;
+  }
   return (
     <UserDrafts key={user._id} userId={user._id}>
       {children}
@@ -156,10 +119,12 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
         console.error("임시 저장소를 열지 못했습니다:", error);
         return openDrafts(refusingDraftStorage, userId);
       })
-      .then((drafts) => {
-        if (isOver) return drafts.outbox.close();
-        opened = drafts;
-        setDrafts(drafts);
+      .then((found) => {
+        if (isOver) {
+          return found.outbox.close();
+        }
+        opened = found;
+        setDrafts(found);
       });
     return () => {
       isOver = true;
@@ -170,18 +135,22 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
 
   // biome-ignore lint/correctness/useExhaustiveDependencies(sendEdit): Once: a session once confirmed stays so, and the mutations' identities do not matter.
   useEffect(() => {
-    if (drafts === null || !isConfirmed) return;
+    if (drafts === null || !isConfirmed) {
+      return;
+    }
     return drafts.outbox.connect({ ...sendEdit, onCopied: announceCopy });
   }, [drafts, isConfirmed, announceCopy]);
 
-  if (drafts === null) return <BootLoading />;
+  if (drafts === null) {
+    return <BootLoading />;
+  }
   return (
     <DraftsContext.Provider value={drafts}>
       <UnsentNotice />
       <WithUnsentEdits>
         {children}
         <PutLeftFilesIn />
-        {platform.capture && <PutCapturesIn capture={platform.capture} />}
+        {platform.capture ? <PutCapturesIn capture={platform.capture} /> : null}
       </WithUnsentEdits>
       <LostFilesNotice />
       {copies.length > 0 && <CopyNotice copies={copies} onDismiss={() => setCopies([])} />}
@@ -205,13 +174,13 @@ const LANDED: Record<MadeTable, (id: string) => [FunctionReference<"query">, obj
 /** Lays the unsent edits over every query read inside, and the files not uploaded yet over those kept. */
 export function WithUnsentEdits({ children }: { children: ReactNode }): ReactElement {
   const { outbox } = useDrafts();
-  const unsent = useOutbox((outbox) => outbox.unsent());
+  const unsent = useOutbox((current) => current.unsent());
   const seen = useAttachmentFiles();
   const files = useMemo(() => withUnsentFiles(seen, outbox), [seen, outbox]);
   const overlay = useMemo(() => overlayOf(unsent), [unsent]);
   // To open again without the server, like all that was once on screen.
   useWarmed(
-    [...useOutbox((outbox) => outbox.landed())].flatMap(([id, table]): [FunctionReference<"query">, object][] =>
+    [...useOutbox((current) => current.landed())].flatMap(([id, table]): [FunctionReference<"query">, object][] =>
       LANDED[table](id),
     ),
   );
@@ -226,17 +195,19 @@ export function WithUnsentEdits({ children }: { children: ReactNode }): ReactEle
 function UnsentNotice(): ReactElement {
   const { outbox } = useDrafts();
   const { isOffline } = useConnection();
-  const count = useOutbox((outbox) => outbox.count());
-  useLeaveRoom(useOutbox((outbox) => outbox.size()));
+  const count = useOutbox((current) => current.count());
+  useLeaveRoom(useOutbox((current) => current.size()));
   const files = useAttachmentFiles();
-  const filesSize = useOutbox((outbox) => outbox.filesSize());
+  const filesSize = useOutbox((current) => current.filesSize());
   useEffect(() => files.leaveRoom(filesSize), [files, filesSize]);
   // What was opened comes back from the server. This would not.
   const isOnlyHere = isOffline && count > 0;
   useEffect(() => {
-    if (isOnlyHere) keepStorage({ mayAsk: false });
+    if (isOnlyHere) {
+      keepStorage({ mayAsk: false });
+    }
   }, [isOnlyHere]);
-  const hasFailedToKeep = useOutbox((outbox) => outbox.hasFailedToKeep());
+  const hasFailedToKeep = useOutbox((current) => current.hasFailedToKeep());
 
   // Edits on this device go out the next time the app opens here. Closing is
   // held up where they can go out now, and where they are not on the device,
@@ -250,11 +221,15 @@ function UnsentNotice(): ReactElement {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       leave();
       const isHeldUp = outbox.isAtRisk() || (outbox.isSending() && !isOffline) || isAttaching() || hasUnsubmitted();
-      if (isHeldUp) event.preventDefault();
+      if (isHeldUp) {
+        event.preventDefault();
+      }
     };
     // A phone may end a page out of sight without another word.
     const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") leave();
+      if (document.visibilityState === "hidden") {
+        leave();
+      }
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("pagehide", leave);
@@ -280,7 +255,7 @@ function UnsentNotice(): ReactElement {
 
   return (
     <>
-      {isOnlyHere && <NoticeLine>보내지 못한 편집 {count}개가 이 기기에 있습니다. 연결되면 보냅니다.</NoticeLine>}
+      {isOnlyHere ? <NoticeLine>보내지 못한 편집 {count}개가 이 기기에 있습니다. 연결되면 보냅니다.</NoticeLine> : null}
       {hasFailedToKeep && (
         <NoticeLine>
           <span className="text-danger">이 기기에 편집을 저장하지 못했습니다. 서버에 저장될 때까지 앱을 끄지 마세요.</span>
@@ -327,7 +302,9 @@ function LostFilesNotice(): ReactElement | null {
     watchLostFiles(userId, (file) => setLost((prev) => [...prev, file]), watching.signal);
     return () => watching.abort();
   }, [userId]);
-  if (lost.length === 0) return null;
+  if (lost.length === 0) {
+    return null;
+  }
   return (
     <StayingNotice
       onDismiss={() => {

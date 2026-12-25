@@ -20,12 +20,12 @@
 // `ORPHAN_RETENTION_MS` has passed with nothing showing it again.
 
 import { v } from "convex/values";
-import { findOwned, getOwned, ownerMutation, ownerQuery, type OwnerMutationCtx } from "./owner";
-import type { MutationCtx } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
-import { type DocNode, docAttachmentIds } from "./noteDoc";
-import { applyOnce, type AttachmentMade } from "./appliedEdits";
-import { imageSizeValidator, plausibleSize } from "./imageSize";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import type { MutationCtx } from "./_generated/server.js";
+import { type AttachmentMade, applyOnce } from "./appliedEdits.ts";
+import { imageSizeValidator, plausibleSize } from "./imageSize.ts";
+import { type DocNode, docAttachmentIds } from "./noteDoc.ts";
+import { findOwned, getOwned, type OwnerMutationCtx, ownerMutation, ownerQuery } from "./owner.ts";
 
 /**
  * How long a 첨부 no body shows is kept before it is purged. ⌘Z, a draft
@@ -47,9 +47,13 @@ export const get = ownerQuery({
   args: { attachmentId: v.string() },
   handler: async (ctx, args) => {
     const attachment = await findOwned(ctx, "attachments", args.attachmentId);
-    if (attachment === null) return null;
+    if (attachment === null) {
+      return null;
+    }
     const url = await ctx.storage.getUrl(attachment.storageId);
-    if (url === null) return null;
+    if (url === null) {
+      return null;
+    }
     const { _id, fileName, mimeType, size, imageSize } = attachment;
     return { _id, fileName, mimeType, size, url, imageSize };
   },
@@ -62,9 +66,7 @@ export const get = ownerQuery({
  */
 export const generateUploadUrl = ownerMutation({
   args: {},
-  handler: async (ctx) => {
-    return await ctx.storage.generateUploadUrl();
-  },
+  handler: async (ctx) => await ctx.storage.generateUploadUrl(),
 });
 
 /** Makes an 첨부 of the 소유자 out of an uploaded file. */
@@ -152,7 +154,9 @@ export const recordImageSize = ownerMutation({
   handler: async (ctx, { attachmentId, imageSize }) => {
     const attachment = await findOwned(ctx, "attachments", attachmentId);
     const size = plausibleSize(imageSize);
-    if (attachment === null || attachment.imageSize !== undefined || size === undefined) return;
+    if (attachment === null || attachment.imageSize !== undefined || size === undefined) {
+      return;
+    }
     await ctx.db.patch(attachmentId, { imageSize: size });
   },
 });
@@ -170,7 +174,9 @@ export async function indexAttachmentRefs(
   const wanted = new Set<Id<"attachments">>();
   for (const id of docAttachmentIds(doc)) {
     const attachment = await findOwned(ctx, "attachments", id);
-    if (attachment === null) continue;
+    if (attachment === null) {
+      continue;
+    }
     wanted.add(attachment._id);
     if (attachment.orphanedAt !== undefined) {
       await ctx.db.patch(attachment._id, { orphanedAt: undefined });
@@ -201,11 +207,15 @@ async function matchRefs(
     .withIndex("by_holder", (q) => q.eq("holderId", holderId))
     .collect();
   for (const row of rows) {
-    if (missing.delete(row.attachmentId)) continue;
+    if (missing.delete(row.attachmentId)) {
+      continue;
+    }
     await db.delete(row._id);
     await orphanIfUnshown(db, row.attachmentId);
   }
-  if (userId === null) return;
+  if (userId === null) {
+    return;
+  }
   for (const attachmentId of missing) {
     await db.insert("attachmentRefs", { userId, holderId, attachmentId });
   }
@@ -217,7 +227,9 @@ export async function orphanIfUnshown(db: MutationCtx["db"], attachmentId: Id<"a
     .query("attachmentRefs")
     .withIndex("by_attachment", (q) => q.eq("attachmentId", attachmentId))
     .first();
-  if (ref !== null) return;
+  if (ref !== null) {
+    return;
+  }
   const attachment = await db.get(attachmentId);
   if (attachment !== null && attachment.orphanedAt === undefined) {
     await db.patch(attachmentId, { orphanedAt: Date.now() });

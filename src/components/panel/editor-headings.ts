@@ -7,7 +7,7 @@
  * `useRevealTask` finds a 태스크's line the same way.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SCREEN_SCROLLER } from "../layout/screen";
+import { SCREEN_SCROLLER } from "../layout/screen.ts";
 
 export interface Heading {
   /** 1 for an h1, and so on. */
@@ -26,7 +26,9 @@ const READING_LINE_PX = 96;
 
 function headingElements(): HTMLElement[] {
   const body = document.querySelector(".note-body:not(.task-detail-body)");
-  if (body === null) return [];
+  if (body === null) {
+    return [];
+  }
   return [...body.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")].filter(
     (h) => h.closest("li[data-task-id]") === null,
   );
@@ -51,7 +53,9 @@ function leftBelow(screen: Element): number {
 
 function pickOf(heading: HTMLElement): PickedHeading | null {
   const screen = heading.closest(SCREEN_SCROLLER);
-  if (screen === null) return null;
+  if (screen === null) {
+    return null;
+  }
   const toTop =
     heading.getBoundingClientRect().top -
     screen.getBoundingClientRect().top -
@@ -72,16 +76,24 @@ function stillPicked(pick: PickedHeading): PickedHeading | null {
  * the last.
  */
 function currentOf(elements: HTMLElement[], pick: PickedHeading | null): number | null {
-  if (elements.length === 0) return null;
+  if (elements.length === 0) {
+    return null;
+  }
   const screen = elements[0].closest(SCREEN_SCROLLER);
   if (screen !== null && leftBelow(screen) === 0) {
     const picked = pick === null ? -1 : elements.indexOf(pick.heading);
-    if (picked !== -1) return picked;
-    if (screen.scrollTop > 0) return elements.length - 1;
+    if (picked !== -1) {
+      return picked;
+    }
+    if (screen.scrollTop > 0) {
+      return elements.length - 1;
+    }
   }
   let current = 0;
   elements.forEach((h, i) => {
-    if (h.getBoundingClientRect().top <= READING_LINE_PX) current = i;
+    if (h.getBoundingClientRect().top <= READING_LINE_PX) {
+      current = i;
+    }
   });
   return current;
 }
@@ -113,7 +125,9 @@ export function useEditorOutline(): Outline & { goTo: (index: number) => void } 
   useEffect(() => {
     let frame = 0;
     const schedule = () => {
-      if (frame !== 0) return;
+      if (frame !== 0) {
+        return;
+      }
       frame = requestAnimationFrame(() => {
         frame = 0;
         update();
@@ -133,9 +147,11 @@ export function useEditorOutline(): Outline & { goTo: (index: number) => void } 
 
   const goTo = (index: number) => {
     const heading = headingElements()[index];
-    if (heading === undefined) return;
+    if (heading === undefined) {
+      return;
+    }
     pick.current = pickOf(heading);
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const reduce = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     heading.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
     // At the end already, nothing scrolls to say so.
     update();

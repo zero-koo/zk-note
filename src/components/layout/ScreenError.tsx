@@ -1,13 +1,16 @@
-import { useState, type ReactElement } from "react";
-import { isSafeToReload, reload } from "~/lib/reload";
-import { BUTTON } from "./ui";
+import { type ReactElement, useState } from "react";
+import { isSafeToReload, reload } from "~/lib/reload.ts";
+import { BUTTON } from "./ui.ts";
 
 /** In place of a screen that failed, or whose files are no longer on the server after a deployment. */
 export function ScreenError(): ReactElement {
   const [wouldLose, setWouldLose] = useState(false);
   const press = async () => {
-    if (wouldLose || (await isSafeToReload())) reload();
-    else setWouldLose(true);
+    if (wouldLose || (await isSafeToReload())) {
+      reload();
+    } else {
+      setWouldLose(true);
+    }
   };
   return (
     <div role="alert" className="flex flex-col items-start gap-[12px] p-[20px] text-[14px]">

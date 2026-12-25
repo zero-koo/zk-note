@@ -11,20 +11,20 @@
  * 첨부 (one purged meanwhile, say) says so.
  */
 
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
-import { api } from "../../../convex/_generated/api";
-import { NO_URL, useAttachmentFiles, type RemoteFile } from "~/lib/attachment-files";
-import { useConnection, useOutboxLock } from "~/lib/connection";
-import { useQueryResult } from "~/lib/query-cache";
-import { markAnswered, MISSING_ATTACHMENT, type AttachmentAttrs } from "~/lib/editor/attachment";
-import { usePlatform } from "~/lib/platform";
-import { useNewIds } from "../drafts/new-ids";
-import { Icon } from "../layout/icons";
-import { Spinner } from "../layout/loading";
-import { ICON_BUTTON_SM } from "../layout/ui";
-import { AttachmentImage } from "./AttachmentImage";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
+import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu.tsx";
+import { NO_URL, type RemoteFile, useAttachmentFiles } from "~/lib/attachment-files.ts";
+import { useConnection, useOutboxLock } from "~/lib/connection.tsx";
+import { type AttachmentAttrs, MISSING_ATTACHMENT, markAnswered } from "~/lib/editor/attachment.ts";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Spinner } from "../layout/loading.tsx";
+import { ICON_BUTTON_SM } from "../layout/ui.ts";
+import { AttachmentImage } from "./AttachmentImage.tsx";
 
 const UNAVAILABLE = "연결되면 볼 수 있습니다";
 
@@ -40,12 +40,16 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
   // The server says it is gone, or was never the 사용자's.
   const isGone = attachment === null && !isFromDevice;
   useEffect(() => {
-    if (isGone && attachmentId) files.remove(attachmentId);
+    if (isGone && attachmentId) {
+      files.remove(attachmentId);
+    }
   }, [files, isGone, attachmentId]);
 
   const name = attachment === null ? MISSING_ATTACHMENT : attachment?.fileName;
   useEffect(() => {
-    if (name !== undefined && attachmentId) markAnswered(editor, attachmentId, name);
+    if (name !== undefined && attachmentId) {
+      markAnswered(editor, attachmentId, name);
+    }
   }, [editor, name, attachmentId]);
 
   const menu = (
@@ -68,7 +72,9 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
           {...lock}
           onClick={() => {
             const at = getPos();
-            if (typeof at === "number") editor.view.dispatch(editor.state.tr.delete(at, at + node.nodeSize));
+            if (typeof at === "number") {
+              editor.view.dispatch(editor.state.tr.delete(at, at + node.nodeSize));
+            }
           }}
         >
           <Icon name="trash" className="text-muted" />
@@ -81,9 +87,8 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
   let shown: ReactNode;
   if (attachment === undefined && attachmentId) {
     shown = <div className="attachment-card text-subtle">{isOffline ? UNAVAILABLE : <Spinner size={20} />}</div>;
-  } else if (!attachment) {
-    shown = <div className="attachment-card attachment-missing">{MISSING_ATTACHMENT}</div>;
-  } else {
+  } else if (attachment) {
+    const about = open ? fileSize(attachment.size) : UNAVAILABLE;
     const card = (
       <button
         type="button"
@@ -94,9 +99,7 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
       >
         <Icon name="file" size={20} className="text-muted" />
         <span className="min-w-0 flex-1 truncate">{attachment.fileName}</span>
-        <span className="shrink-0 text-[12px] text-subtle tabular-nums">
-          {open ? fileSize(attachment.size) : UNAVAILABLE}
-        </span>
+        <span className="shrink-0 text-[12px] text-subtle tabular-nums">{about}</span>
       </button>
     );
     shown = attachment.mimeType.startsWith("image/") ? (
@@ -104,6 +107,8 @@ export function AttachmentView({ node, editor, getPos }: ReactNodeViewProps): Re
     ) : (
       card
     );
+  } else {
+    shown = <div className="attachment-card attachment-missing">{MISSING_ATTACHMENT}</div>;
   }
 
   return (
@@ -133,7 +138,9 @@ function useOpenFile(
   const isFromHere = isOffline || attachment?.url === NO_URL;
   const [isKept, setIsKept] = useState(false);
   useEffect(() => {
-    if (!isFromHere || id === undefined) return;
+    if (!isFromHere || id === undefined) {
+      return;
+    }
     let isStale = false;
     void files.has(id).then((has) => !isStale && setIsKept(has));
     return () => {
@@ -142,7 +149,9 @@ function useOpenFile(
     };
   }, [files, id, isFromHere]);
 
-  if (attachment === null || id === undefined) return null;
+  if (attachment === null || id === undefined) {
+    return null;
+  }
   if (!isFromHere) {
     return {
       label: "원본 열기",
@@ -153,7 +162,9 @@ function useOpenFile(
       },
     };
   }
-  if (!isKept) return null;
+  if (!isKept) {
+    return null;
+  }
   return {
     label: "파일로 저장",
     icon: "download",
@@ -166,7 +177,11 @@ function useOpenFile(
 }
 
 function fileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }

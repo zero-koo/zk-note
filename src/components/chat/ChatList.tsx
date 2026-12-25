@@ -1,17 +1,17 @@
 /** The 대화 with the 봇 (ADR-0027, DESIGN.md 「대화」): a new one starts above the past ones. */
 import type { ReactElement } from "react";
-import { api } from "../../../convex/_generated/api";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import { EditLock } from "~/lib/connection";
-import { useQueryResult } from "~/lib/query-cache";
-import { Icon } from "../layout/icons";
-import { Loading, RowsShape } from "../layout/loading";
-import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
-import { absoluteTime, relativeTime } from "../tasks/timeline";
-import { Composer } from "./Composer";
-import { ChatHeader } from "./ChatPanel";
-import { isUnread, useChatPanel } from "./chat-panel";
-import { DeleteChat } from "./DeleteChat";
+import { EditLock } from "~/lib/connection.tsx";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { Icon } from "../layout/icons.tsx";
+import { Loading, RowsShape } from "../layout/loading.tsx";
+import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
+import { absoluteTime, relativeTime } from "../tasks/timeline.ts";
+import { ChatHeader } from "./ChatHeader.tsx";
+import { Composer } from "./Composer.tsx";
+import { isUnread, useChatPanel } from "./chat-panel.tsx";
+import { DeleteChat } from "./DeleteChat.tsx";
 
 export function ChatList(): ReactElement {
   const { value: chats, isFromDevice } = useQueryResult(api.chats.list, {});

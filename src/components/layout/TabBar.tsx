@@ -3,12 +3,13 @@
  * (zk-note#30, DESIGN.md 「모바일 하단 탭」): 오늘 · 노트 · 태스크 · 캘린더 · 프로젝트.
  * The home indicator's safe area sits under the 60px row, not inside it.
  */
-import type { ReactElement } from "react";
+
 import { Link } from "@tanstack/react-router";
-import { useOnToday } from "~/components/sidebar/use-on-today";
-import { Icon } from "./icons";
-import type { Screen } from "./screen";
-import { FOCUS_RING } from "./ui";
+import type { ReactElement } from "react";
+import { useOnToday } from "~/components/sidebar/use-on-today.ts";
+import { Icon } from "./icons.tsx";
+import type { Screen } from "./screen.ts";
+import { FOCUS_RING } from "./ui.ts";
 
 const TABS = [
   { to: "/daily", icon: "home", label: "오늘" },

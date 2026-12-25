@@ -1,9 +1,9 @@
 /** Writing 노트, and looking at what the backend has of them. */
 
 import { randomUUID } from "node:crypto";
-import { expect, type Browser, type Locator, type Page } from "@playwright/test";
-import { localStack } from "./local-stack";
-import { signIn, type User } from "./sign-in";
+import { type Browser, expect, type Locator, type Page } from "@playwright/test";
+import { localStack } from "./local-stack.ts";
+import { signIn, type User } from "./sign-in.ts";
 
 export const body = (page: Page) => page.getByLabel("노트 본문");
 
@@ -35,7 +35,9 @@ export async function makeNote(page: Page): Promise<void> {
   // The 노트 open before stays for a moment, and may itself be called 제목 없음.
   const before = await body(page).elementHandles();
   await page.getByRole("button", { name: "새 노트", exact: true }).click();
-  for (const old of before) await old.waitForElementState("hidden");
+  for (const old of before) {
+    await old.waitForElementState("hidden");
+  }
   await expect(page.getByLabel("노트 제목")).toHaveValue("제목 없음");
   await untilWritable(page);
 }
@@ -43,7 +45,7 @@ export async function makeNote(page: Page): Promise<void> {
 /** The same with the server there: the 노트 has its real id. */
 export async function openNewNote(page: Page): Promise<void> {
   await makeNote(page);
-  await expect(page).toHaveURL(/\/notes\/(?!local-)/);
+  await expect(page).toHaveURL(/\/notes\/(?!local-)/u);
 }
 
 /** The same 노트 on another device, which shows only what the backend holds. */
@@ -78,10 +80,10 @@ export async function ask(
 }
 
 /** Saves `doc` as the 노트's body, as another device would. */
-export async function saveElsewhere(page: Page, noteId: string, doc: object): Promise<void> {
-  const { version } = (await ask(page, "query", "notes:getBody", { noteId })) as { version: number };
+export async function saveElsewhere(page: Page, id: string, doc: object): Promise<void> {
+  const { version } = (await ask(page, "query", "notes:getBody", { noteId: id })) as { version: number };
   const saved = await ask(page, "mutation", "notes:saveBody", {
-    noteId,
+    noteId: id,
     baseVersion: version,
     doc: JSON.stringify(doc),
     saveKey: randomUUID(),

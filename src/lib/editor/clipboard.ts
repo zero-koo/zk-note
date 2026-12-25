@@ -1,9 +1,11 @@
 /** What a copy is as text, and putting whole blocks on the clipboard and taking them from it, outside of a copy or paste the browser started. */
 
-import { Extension, type Editor } from "@tiptap/core";
-import { DOMParser as BodyParser, Fragment, Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { type Editor, Extension } from "@tiptap/core";
+import { DOMParser as BodyParser, Fragment, type Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
-import { wikiLinkText } from "./wiki-link";
+import { wikiLinkText } from "./wiki-link.ts";
+
+const LINE_BREAKS = /\n+/u;
 
 /**
  * The text of what is copied, for where only text can be pasted (zk-note#92). Tiptap's own is of what is picked in the
@@ -63,15 +65,17 @@ export async function readBlocks({ schema }: Editor): Promise<{ blocks: ProseMir
     // Spaces were put in by whoever laid the page out, but not by an editor (as ProseMirror takes a paste).
     const isOurs = page.querySelector("[data-pm-slice]") !== null;
     const blocks = BodyParser.fromSchema(schema).parse(page.body, { preserveWhitespace: isOurs }).children.filter(isSaying);
-    if (blocks.length > 0) return { blocks, files: [] };
+    if (blocks.length > 0) {
+      return { blocks, files: [] };
+    }
   }
   const text = await read("text/plain");
   if (text) {
-    const lines = text.replace(/\r\n?/g, "\n").split(/\n+/);
+    const lines = text.replace(/\r\n?/gu, "\n").split(LINE_BREAKS);
     return { blocks: lines.filter(Boolean).map((line) => schema.nodes.paragraph.create(null, schema.text(line))), files: [] };
   }
   const pictures = items.flatMap((item) => {
-    const type = item.types.find((type) => type.startsWith("image/"));
+    const type = item.types.find((each) => each.startsWith("image/"));
     return type ? [{ item, type }] : [];
   });
   const files = pictures.map(

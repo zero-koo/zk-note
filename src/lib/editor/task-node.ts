@@ -6,7 +6,7 @@
 
 import { TaskItem } from "@tiptap/extension-list";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { MarkdownSerializerState } from "./markdown-types";
+import type { MarkdownSerializerState } from "./markdown-types.ts";
 
 export const TaskNode = TaskItem.extend({
   addAttributes() {
@@ -43,7 +43,9 @@ export const TaskNode = TaskItem.extend({
   // is taken out of the page.
   addNodeView() {
     const renderItem = this.parent?.();
-    if (!renderItem) return null;
+    if (!renderItem) {
+      return null;
+    }
     return (props) => {
       const view = renderItem(props);
       (view.dom as HTMLElement).querySelector("label > span")?.remove();

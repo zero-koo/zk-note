@@ -1,9 +1,10 @@
 /** A 노트 goes to the 휴지통 and comes back whole, and nothing written to it on the way is lost (ADR-0029). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { ask, body, noteId, onAnotherDevice, openNewNote, write } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
+import { ask, body, noteId, onAnotherDevice, openNewNote, write } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
@@ -100,7 +101,7 @@ test("휴대폰 너비에서 노트 메뉴로 보내고 휴지통에서 복원�
   await menu.click();
   await page.getByRole("menuitem", { name: "휴지통으로 옮기기" }).click();
   await expect(menu).toHaveCount(0);
-  await page.getByRole("link", { name: /^휴지통/ }).click();
+  await page.getByRole("link", { name: /^휴지통/u }).click();
   await trashList(page).getByRole("link", { name: "초안" }).click();
   await expect(notice(page)).toBeVisible();
   await page.getByRole("button", { name: "복원" }).click();
@@ -123,7 +124,7 @@ test("사이드바 메뉴의 이름 변경은 메뉴가 닫힌 뒤에도 입력�
 
 test("오늘의 데일리 노트를 보내도 그날의 노트는 하나다", async ({ page }) => {
   await page.goto("/daily");
-  await expect(page).toHaveURL(/\/notes\/./);
+  await expect(page).toHaveURL(/\/notes\/./u);
   const url = page.url();
   await write(page, "오늘 한 일");
   await saved(page);
@@ -134,7 +135,7 @@ test("오늘의 데일리 노트를 보내도 그날의 노트는 하나다", as
   await expect(page).toHaveURL(url);
   await expect(notice(page, "데일리 노트")).toBeVisible();
   await page.goto("/calendar");
-  await page.getByRole("button", { name: /데일리 노트 만들기/ }).click();
+  await page.getByRole("button", { name: /데일리 노트 만들기/u }).click();
   await expect(page).toHaveURL(url);
   await page.getByRole("button", { name: "복원" }).click();
   await expect(notice(page, "데일리 노트")).toHaveCount(0);
@@ -199,7 +200,7 @@ test("연결이 없어도 보내고 복원한다", async ({ page, network }) => 
   await trashOpenNote(page);
   await expect(notice(page)).toBeVisible();
   await page
-    .getByRole("link", { name: /^휴지통/ })
+    .getByRole("link", { name: /^휴지통/u })
     .first()
     .click();
   await expect(trashList(page).getByRole("link")).toHaveText(["남은 것", "지운 것"]);

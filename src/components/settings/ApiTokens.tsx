@@ -3,25 +3,27 @@
  * that agent, and revokes it here. The token is made in this browser and only
  * its hash is sent, so it is on screen once, right after it is made.
  */
-import { useEffect, useState, type ReactElement } from "react";
+
 import { useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { hashToken, newToken, TOKEN_NAME_MAX, type TokenScope } from "../../../convex/tokenHash";
-import { useEditLock } from "~/lib/connection";
-import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { guardReload } from "~/lib/reload";
-import { useUnsentText } from "../drafts/use-unsent-text";
-import { Icon } from "../layout/icons";
-import { Loading, RowsShape } from "../layout/loading";
-import { BUTTON, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
+import { type ReactElement, useEffect, useId, useState } from "react";
+import { useEditLock } from "~/lib/connection.tsx";
+import { noop } from "~/lib/noop.ts";
+import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
+import { guardReload } from "~/lib/reload.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { hashToken, newToken, TOKEN_NAME_MAX, type TokenScope } from "../../../convex/tokenHash.ts";
+import { useUnsentText } from "../drafts/use-unsent-text.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Loading, RowsShape } from "../layout/loading.tsx";
+import { BUTTON, FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui.ts";
 import {
   AlertDialog,
   AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-} from "../ui/alert-dialog";
+} from "../ui/alert-dialog.tsx";
 
 /** What a token can be let do besides 태스크, as the form asks it and as its row says it. */
 const SCOPES: { scope: TokenScope; ask: string; label: string }[] = [
@@ -30,7 +32,7 @@ const SCOPES: { scope: TokenScope; ask: string; label: string }[] = [
 ];
 
 /** The deployment's MCP route: its HTTP actions are served from `.convex.site`. */
-export const MCP_URL = `${String(import.meta.env.VITE_CONVEX_URL ?? "").replace(/\.convex\.cloud\/?$/, ".convex.site")}/mcp`;
+export const MCP_URL = `${String(import.meta.env.VITE_CONVEX_URL ?? "").replace(/\.convex\.cloud\/?$/u, ".convex.site")}/mcp`;
 
 export function ApiTokens(): ReactElement {
   const { value: tokens, isFromDevice } = useQueryResult(api.apiTokens.list, {});
@@ -49,8 +51,10 @@ export function ApiTokens(): ReactElement {
 
   const issue = async () => {
     const trimmed = name.trim();
-    if (trimmed === "") return;
-    if (tokens?.some((token) => token.name === trimmed)) {
+    if (trimmed === "") {
+      return;
+    }
+    if (tokens?.some((had) => had.name === trimmed)) {
       setError(`「${trimmed}」 토큰이 이미 있습니다. 다른 이름을 붙이세요.`);
       return;
     }
@@ -67,9 +71,10 @@ export function ApiTokens(): ReactElement {
     setIssued({ name: trimmed, token });
   };
 
+  const titleId = useId();
   return (
-    <section aria-labelledby="api-tokens-title">
-      <h2 id="api-tokens-title" className="text-[18px] font-semibold">
+    <section aria-labelledby={titleId}>
+      <h2 id={titleId} className="text-[18px] font-semibold">
         API 토큰
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">
@@ -118,13 +123,13 @@ export function ApiTokens(): ReactElement {
           </label>
         ))}
       </form>
-      {error && (
+      {error ? (
         <p role="alert" className="mt-[8px] text-[13px] text-danger">
           {error}
         </p>
-      )}
+      ) : null}
 
-      {issued && (
+      {issued ? (
         <div role="status" className="mt-[16px] rounded-lg border border-accent px-[14px] py-[12px]">
           <p className="text-[14px] font-semibold">「{issued.name}」 토큰을 발급했습니다</p>
           <p className="mt-[4px] text-[13px] text-muted">
@@ -141,17 +146,17 @@ export function ApiTokens(): ReactElement {
             </button>
           </div>
         </div>
-      )}
+      ) : null}
 
-      {tokens === undefined ? (
+      {tokens === undefined && (
         <div className="mt-[20px]">
           <Loading className="text-[13px]">
             <RowsShape count={3} />
           </Loading>
         </div>
-      ) : tokens.length === 0 ? (
-        <p className="mt-[20px] text-[14px] text-muted">발급한 토큰이 없습니다.</p>
-      ) : (
+      )}
+      {tokens?.length === 0 && <p className="mt-[20px] text-[14px] text-muted">발급한 토큰이 없습니다.</p>}
+      {tokens !== undefined && tokens.length > 0 && (
         <ul aria-label="발급한 토큰" className="mt-[20px] overflow-hidden rounded-xl border">
           {tokens.map((token) => (
             <li key={token._id} className="flex min-h-[40px] items-center gap-[10px] border-t px-[12px] first:border-t-0">
@@ -189,7 +194,9 @@ export function ApiTokens(): ReactElement {
             <button
               type="button"
               onClick={() => {
-                if (revoking) void revoke({ tokenId: revoking._id }).catch(() => {});
+                if (revoking) {
+                  void revoke({ tokenId: revoking._id }).catch(noop);
+                }
                 setRevoking(null);
               }}
               className={`${BUTTON} border-danger font-semibold text-danger`}

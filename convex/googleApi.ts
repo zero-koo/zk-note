@@ -5,9 +5,9 @@
 // `GOOGLE_CALENDAR_CLIENT_SECRET`, apart from the one of sign-in. No token, no
 // answer of Google's and no error that may quote either is ever logged.
 
-import { v, type Infer } from "convex/values";
-import { readEvent, type GoogleEvent } from "./googleEvent";
-import { addDays } from "./taskRepeat";
+import { type Infer, v } from "convex/values";
+import { type GoogleEvent, readEvent } from "./googleEvent.ts";
+import { addDays } from "./taskRepeat.ts";
 
 /** The narrowest two that name the calendars and read what is in them. */
 export const SCOPES = [
@@ -40,7 +40,9 @@ export interface GoogleClient {
 export function googleClient(): GoogleClient | null {
   const id = process.env.GOOGLE_CALENDAR_CLIENT_ID?.trim() ?? "";
   const secret = process.env.GOOGLE_CALENDAR_CLIENT_SECRET?.trim() ?? "";
-  if (id === "" || secret === "") return null;
+  if (id === "" || secret === "") {
+    return null;
+  }
   const test = testServer();
   return {
     id,
@@ -52,13 +54,15 @@ export function googleClient(): GoogleClient | null {
   };
 }
 
+const TEST_SERVER = /^http:\/\/127\.0\.0\.1:\d{1,5}$/u;
+
 /**
  * What the browser tests put in Google's place. Only an address on the
  * backend's own machine counts, so on a cloud deployment tokens can go nowhere else.
  */
 function testServer(): string | null {
   const given = process.env.GOOGLE_CALENDAR_TEST_SERVER ?? "";
-  return /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(given) ? given : null;
+  return TEST_SERVER.test(given) ? given : null;
 }
 
 /**
@@ -71,11 +75,13 @@ export const troubleValidator = v.union(v.literal("lost"), v.literal("refused"),
 export type Trouble = Infer<typeof troubleValidator>;
 
 export class GoogleError extends Error {
-  constructor(
-    readonly trouble: Trouble,
-    readonly status?: number,
-  ) {
+  readonly trouble: Trouble;
+  readonly status?: number;
+
+  constructor(trouble: Trouble, status?: number) {
     super(`Google Calendar: ${trouble}`);
+    this.trouble = trouble;
+    this.status = status;
   }
 }
 
@@ -100,15 +106,21 @@ export function authorizationUrl(client: GoogleClient, state: string): string {
 export async function redeemCode(client: GoogleClient, code: string): Promise<string | null> {
   const answer = await askForToken(client, { grant_type: "authorization_code", code, redirect_uri: redirectUri() });
   const granted = String(answer.scope ?? "").split(" ");
-  if (!SCOPES.every((scope) => granted.includes(scope))) return null;
-  if (typeof answer.refresh_token !== "string") throw new GoogleError("unreachable");
+  if (!SCOPES.every((scope) => granted.includes(scope))) {
+    return null;
+  }
+  if (typeof answer.refresh_token !== "string") {
+    throw new GoogleError("unreachable");
+  }
   return answer.refresh_token;
 }
 
 /** An hour's access. It is never kept. */
 export async function accessToken(client: GoogleClient, refreshToken: string): Promise<string> {
   const answer = await askForToken(client, { grant_type: "refresh_token", refresh_token: refreshToken });
-  if (typeof answer.access_token !== "string") throw new GoogleError("unreachable");
+  if (typeof answer.access_token !== "string") {
+    throw new GoogleError("unreachable");
+  }
   return answer.access_token;
 }
 
@@ -117,15 +129,21 @@ async function askForToken(client: GoogleClient, params: Record<string, string>)
     method: "POST",
     body: new URLSearchParams({ client_id: client.id, client_secret: client.secret, ...params }),
   });
-  if (status === 200) return body;
-  if (body.error === "invalid_grant") throw new GoogleError("lost", status);
+  if (status === 200) {
+    return body;
+  }
+  if (body.error === "invalid_grant") {
+    throw new GoogleError("lost", status);
+  }
   throw new GoogleError(isPassing(status) ? "unreachable" : "refused", status);
 }
 
 /** Have Google forget the connection too. One it has already forgotten is as good. */
 export async function revokeToken(client: GoogleClient, refreshToken: string): Promise<void> {
   const { status } = await call(client.revokeUrl, { method: "POST", body: new URLSearchParams({ token: refreshToken }) });
-  if (status !== 200 && status !== 400) throw new GoogleError("unreachable", status);
+  if (status !== 200 && status !== 400) {
+    throw new GoogleError("unreachable", status);
+  }
 }
 
 export const foundCalendarValidator = v.object({
@@ -146,7 +164,9 @@ export async function listCalendars(client: GoogleClient, access: string): Promi
   };
   const { items } = await read(client, access, "/users/me/calendarList", params);
   return (Array.isArray(items) ? items : []).flatMap((item) => {
-    if (typeof item?.id !== "string") return [];
+    if (typeof item?.id !== "string") {
+      return [];
+    }
     const name = String(item.summaryOverride ?? item.summary ?? item.id);
     return [{ googleId: item.id, name, isPrimary: item.primary === true, isSelected: item.selected === true }];
   });
@@ -176,7 +196,9 @@ export async function listEvents(
     });
     for (const item of Array.isArray(page.items) ? page.items : []) {
       const event = readEvent(item);
-      if (event !== null) events.push(event);
+      if (event !== null) {
+        events.push(event);
+      }
     }
     pageToken = typeof page.nextPageToken === "string" ? page.nextPageToken : undefined;
   } while (pageToken !== undefined && events.length < EVENTS_MAX);
@@ -186,13 +208,19 @@ export async function listEvents(
 async function read(client: GoogleClient, access: string, path: string, params: Record<string, string>) {
   const url = `${client.apiUrl}${path}?${new URLSearchParams(params)}`;
   const { status, body } = await call(url, { headers: { Authorization: `Bearer ${access}` } });
-  if (status === 200) return body;
-  if (status === 401) throw new GoogleError("lost", status);
+  if (status === 200) {
+    return body;
+  }
+  if (status === 401) {
+    throw new GoogleError("lost", status);
+  }
   // 403 is also Google's word for too many calls.
   const { errors } = (body.error ?? {}) as { errors?: { reason?: string }[] };
-  const isTooMany = errors?.some(({ reason }) => /(limit|quota)Exceeded$/i.test(reason ?? "")) ?? false;
+  const isTooMany = errors?.some(({ reason }) => TOO_MANY.test(reason ?? "")) ?? false;
   throw new GoogleError(isPassing(status) || isTooMany ? "unreachable" : "refused", status);
 }
+
+const TOO_MANY = /(?:limit|quota)Exceeded$/iu;
 
 const isPassing = (status: number): boolean => status === 408 || status === 429 || status >= 500;
 
@@ -204,6 +232,7 @@ async function call(url: string, init: RequestInit): Promise<{ status: number; b
     const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
     return { status: response.status, body: body ?? {} };
   } catch {
+    // biome-ignore lint/style/useErrorCause: `trouble` is all there is to tell, and a cause could quote what was sent.
     throw new GoogleError("unreachable");
   } finally {
     clearTimeout(timer);
@@ -234,6 +263,7 @@ export async function openToken(client: GoogleClient, sealed: string): Promise<s
     const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, await sealingKey(client), bytes.slice(IV_BYTES));
     return new TextDecoder().decode(opened);
   } catch {
+    // biome-ignore lint/style/useErrorCause: `trouble` is all there is to tell, and a cause could quote what was sent.
     throw new GoogleError("lost");
   }
 }

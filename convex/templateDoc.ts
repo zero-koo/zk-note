@@ -4,8 +4,8 @@
 // functions only: the backend starts a 데일리 노트 with them, and the editor
 // puts a 템플릿 in an empty 노트.
 
-import { TEMPLATE_CHECKBOX_LIMIT, TEMPLATE_MAX_BYTES } from "./limits";
-import { docBytes, type DocNode } from "./noteDoc";
+import { TEMPLATE_CHECKBOX_LIMIT, TEMPLATE_MAX_BYTES } from "./limits.ts";
+import { type DocNode, docBytes } from "./noteDoc.ts";
 
 /** What stands for the day in a 템플릿's text. */
 export const DAY_TOKENS = { date: "{{날짜}}", weekday: "{{요일}}" } as const;
@@ -34,8 +34,12 @@ const LINES = new Set(["paragraph", "heading", "codeBlock"]);
  */
 export function asTemplate(doc: DocNode): DocNode {
   const { content, ...node } = doc;
-  if (node.type === "taskItem") node.attrs = { ...node.attrs, taskId: null };
-  if (content === undefined) return node;
+  if (node.type === "taskItem") {
+    node.attrs = { ...node.attrs, taskId: null };
+  }
+  if (content === undefined) {
+    return node;
+  }
   const kept = content.filter(({ type }) => type !== "attachment").map(asTemplate);
   const isEmptied = kept.length === 0 && !LINES.has(node.type);
   return { ...node, content: isEmptied ? [{ type: "paragraph" }] : kept };
@@ -43,7 +47,9 @@ export function asTemplate(doc: DocNode): DocNode {
 
 /** Why `doc` cannot be a 템플릿, or null. */
 export function templateProblem(doc: DocNode): "tooLarge" | "tooManyCheckboxes" | null {
-  if (docBytes(JSON.stringify(doc)) > TEMPLATE_MAX_BYTES) return "tooLarge";
+  if (docBytes(JSON.stringify(doc)) > TEMPLATE_MAX_BYTES) {
+    return "tooLarge";
+  }
   return countCheckboxes(doc) > TEMPLATE_CHECKBOX_LIMIT ? "tooManyCheckboxes" : null;
 }
 

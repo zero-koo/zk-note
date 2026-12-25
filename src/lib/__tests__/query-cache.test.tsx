@@ -3,30 +3,31 @@
  * records which query subscriptions are open, so each case asserts what the
  * backend would see: subscribed or not.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, cleanup } from "@testing-library/react";
-import { ConvexProvider, useQuery as useConvexQuery, type ConvexReactClient } from "convex/react";
+
+import { cleanup, render } from "@testing-library/react";
+import { ConvexProvider, type ConvexReactClient, useQuery as useConvexQuery } from "convex/react";
 import { makeFunctionReference } from "convex/server";
 import type { Value } from "convex/values";
-import { memoryCacheStorage } from "~/test-cache-storage";
-import { api } from "../../../convex/_generated/api";
-import { cacheKey } from "../cache-key";
-import { ConnectionProvider } from "../connection";
-import { createDeviceCache } from "../device-cache";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryCacheStorage } from "~/test-cache-storage.ts";
+import { api } from "../../../convex/_generated/api.js";
+import { cacheKey } from "../cache-key.ts";
+import { ConnectionProvider } from "../connection.tsx";
+import { createDeviceCache } from "../device-cache.ts";
 import {
   createQueryCache,
+  type KeptResults,
+  type Overlay,
   OverlayContext,
-  QueryCacheProvider,
   QUERY_CACHE_IDLE_MS,
+  QueryCacheProvider,
   useForget,
   useKept,
   useQuery,
   useQueryResult,
   useSearchQuery,
   useUncachedQuery,
-  type KeptResults,
-  type Overlay,
-} from "../query-cache";
+} from "../query-cache.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -45,11 +46,16 @@ function fakeClient() {
         open.set(args.noteId, (open.get(args.noteId) ?? 0) + 1);
         let done = false;
         return () => {
-          if (done) return;
+          if (done) {
+            return;
+          }
           done = true;
           const n = open.get(args.noteId)! - 1;
-          if (n === 0) open.delete(args.noteId);
-          else open.set(args.noteId, n);
+          if (n === 0) {
+            open.delete(args.noteId);
+          } else {
+            open.set(args.noteId, n);
+          }
         };
       },
     }),
@@ -233,7 +239,9 @@ describe("QueryCacheProvider + useQuery", () => {
       </ConvexProvider>
     );
     const view = render(picker(null));
-    for (const text of ["", "노", "노트", ""]) view.rerender(picker(text));
+    for (const text of ["", "노", "노트", ""]) {
+      view.rerender(picker(text));
+    }
     expect(held).toEqual([""]);
   });
 
@@ -354,7 +362,9 @@ it("useForget removes every answer kept to the query, and no other, once it is o
   const device = createDeviceCache("alice", memoryCacheStorage());
   const page = (from: string) => cacheKey(api.googleCalendar.page, { from });
   const status = cacheKey(api.googleCalendar.status, {});
-  for (const key of [page("2026-11-29"), page("2026-12-27"), status]) device.put(key, "값");
+  for (const key of [page("2026-11-29"), page("2026-12-27"), status]) {
+    device.put(key, "값");
+  }
   function Forget({ isOver }: { isOver: boolean }) {
     useForget(api.googleCalendar.page, isOver);
     return null;

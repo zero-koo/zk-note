@@ -5,17 +5,18 @@
  * `convex/react` and the router are mocked; get-or-create and the
  * one-per-date rule are tested against convex-test in convex/dailyNotes.test.ts.
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { act, render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { getFunctionName } from "convex/server";
-import React from "react";
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useConvex, useQuery } from "convex/react";
-import { DailyNotes, RECENT_DAYS } from "../DailyNotes";
-import { DailyPage } from "~/routes/daily";
-import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
-import type { Drafts } from "~/lib/drafts/drafts";
-import { LIST_LIMIT } from "../../../../convex/limits";
-import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
+import { getFunctionName } from "convex/server";
+import type React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConnectionProvider, SLOW_MS } from "~/lib/connection.tsx";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import { DailyPage } from "~/routes/daily.tsx";
+import { LIST_LIMIT } from "../../../../convex/limits.ts";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing.tsx";
+import { DailyNotes, RECENT_DAYS } from "../DailyNotes.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -92,20 +93,20 @@ describe("DailyPage", () => {
       subscribeToConnectionState: () => () => {},
     } as never);
     openDaily.mockReturnValue(new Promise(() => {}));
-    const Drafts = draftsWrapper(drafts);
+    const Wrapper = draftsWrapper(drafts);
 
     render(
       <ConnectionProvider isConfirmed={false}>
-        <Drafts>
+        <Wrapper>
           <DailyPage />
-        </Drafts>
+        </Wrapper>
       </ConnectionProvider>,
     );
     expect(navigate).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
 
     await waitFor(() => expect(navigate).toHaveBeenCalledOnce());
-    expect(navigate.mock.calls[0][0].params.noteId).toMatch(/^local-/);
+    expect(navigate.mock.calls[0][0].params.noteId).toMatch(/^local-/u);
     expect([...drafts.outbox.unsent().made.values()]).toMatchObject([{ kind: "newDay", date: "2026-12-13" }]);
   });
 });
@@ -189,7 +190,7 @@ describe("DailyNotes", () => {
     serve([{ _id: "n-0101", date: "2027-01-01" }, ...DAYS]);
 
     const { unmount } = render(<DailyNotes />);
-    expect(screen.queryByRole("button", { name: /12월/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /12월/u })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "2026년, 노트 2개" }));
     fireEvent.click(screen.getByRole("button", { name: "2026년 12월, 노트 2개" }));
     unmount();
@@ -206,9 +207,9 @@ describe("DailyNotes", () => {
 
     const marked = () => [...document.querySelectorAll("[aria-current]")].map((el) => el.textContent);
     expect(marked()).toEqual(["2026년6"]);
-    fireEvent.click(screen.getByRole("button", { name: /^2026년/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^2026년/u }));
     expect(marked()).toEqual(["12월6"]);
-    fireEvent.click(screen.getByRole("button", { name: /^2026년 12월/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^2026년 12월/u }));
     expect(marked()).toEqual(["12월 12일 토"]);
   });
 
@@ -216,12 +217,12 @@ describe("DailyNotes", () => {
     inYear(2026);
     serve(daysTo(2026, LIST_LIMIT - 1));
     const { rerender } = render(<DailyNotes />);
-    expect(screen.queryByRole("link", { name: /캘린더/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /캘린더/u })).toBeNull();
 
     serve(daysTo(2026, LIST_LIMIT));
     rerender(<DailyNotes />);
 
-    expect(screen.getByRole("link", { name: /캘린더/ }).getAttribute("href")).toBe("/calendar");
+    expect(screen.getByRole("link", { name: /캘린더/u }).getAttribute("href")).toBe("/calendar");
     // 200 days back from 12월 31일 is 6월 15일.
     expect(screen.getByRole("button", { name: "6월, 노트 16개 이상" }).textContent).toBe("6월16+");
     expect(screen.getByRole("button", { name: "7월, 노트 31개" })).toBeTruthy();

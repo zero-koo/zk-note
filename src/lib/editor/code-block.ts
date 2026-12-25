@@ -9,7 +9,6 @@
 
 import { mergeAttributes } from "@tiptap/core";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
-import { createLowlight } from "lowlight";
 import bash from "highlight.js/lib/languages/bash";
 import css from "highlight.js/lib/languages/css";
 import javascript from "highlight.js/lib/languages/javascript";
@@ -21,6 +20,8 @@ import sql from "highlight.js/lib/languages/sql";
 import typescript from "highlight.js/lib/languages/typescript";
 import xml from "highlight.js/lib/languages/xml";
 import yaml from "highlight.js/lib/languages/yaml";
+import { createLowlight } from "lowlight";
+import { known } from "../known.ts";
 
 const lowlight = createLowlight({
   bash,
@@ -41,7 +42,11 @@ lowlight.registerAlias({ bash: ["shell"] });
 export const CodeBlock = CodeBlockLowlight.extend({
   // globals.css writes the language in the block's corner from this.
   renderHTML({ node, HTMLAttributes }) {
-    return this.parent!({ node, HTMLAttributes: mergeAttributes(HTMLAttributes, { "data-language": node.attrs.language }) });
+    const render = known(this.parent, "the code block's own renderHTML");
+    return render.call(this, {
+      node,
+      HTMLAttributes: mergeAttributes(HTMLAttributes, { "data-language": node.attrs.language }),
+    });
   },
 }).configure({
   lowlight: {

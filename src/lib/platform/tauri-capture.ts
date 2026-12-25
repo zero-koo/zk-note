@@ -1,7 +1,7 @@
 /** 빠른 캡처 through the app's own commands (src-tauri/src/capture). The window's need of `core:event:default` is in capabilities/capture.json. */
 
-import { call, on } from "./tauri-app";
-import type { Capture, QuickCapture, UnsavedCapture } from "./types";
+import { call, on } from "./tauri-app.ts";
+import type { Capture, QuickCapture, UnsavedCapture } from "./types.ts";
 
 /** These must match those of the same names in src-tauri/src/capture/mod.rs. */
 export const OPENED_EVENT = "capture-opened";
@@ -15,7 +15,9 @@ function parseCapture(id: string, value: string): Capture | null {
   try {
     const raw = JSON.parse(value) as Partial<Capture>;
     const isWhole = typeof raw.text === "string" && isTarget(raw.to) && typeof raw.date === "string";
-    if (isWhole && typeof raw.at === "number") return { ...(raw as Capture), id };
+    if (isWhole && typeof raw.at === "number") {
+      return { ...(raw as Capture), id };
+    }
   } catch {
     // Told of below.
   }

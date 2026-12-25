@@ -1,11 +1,12 @@
 /** 노트 an agent reads and changes through MCP while the app has them open (ADR-0030). */
 
 import type { Page } from "@playwright/test";
-import { callTool, issueToken } from "./bot";
-import { drawnWidth, picture, shown } from "./files";
-import { expect, test } from "./fixtures";
-import { body, openNewNote, untilWritable, write } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { callTool, issueToken } from "./bot.ts";
+import { drawnWidth, picture, shown } from "./files.ts";
+import { test } from "./fixtures.ts";
+import { body, openNewNote, untilWritable, write } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 interface Read {
   version: number;
@@ -22,7 +23,7 @@ test("노트 권한은 발급할 때 고른 토큰에만 있다", async ({ page 
   const without = await issueToken(page, "워커", false);
   const withNotes = await issueToken(page, "제로", true);
 
-  await expect(callTool(without, "find_notes", { query: "회의" })).rejects.toThrow(/lacks the "notes" permission/);
+  await expect(callTool(without, "find_notes", { query: "회의" })).rejects.toThrow(/lacks the "notes" permission/u);
   expect(await callTool(withNotes, "find_notes", { query: "없는말" })).toEqual({ notes: [] });
 
   await page.goto("/settings");
@@ -36,7 +37,9 @@ test("봇이 불릿을 있던 태스크의 체크박스로 바꾸면 열어 둔 
   const token = await issueToken(page, "제로", true);
   const names = ["장보기", "빨래"];
   const tasks: string[] = [];
-  for (const title of names) tasks.push((await callTool<{ id: string }>(token, "create_task", { title })).id);
+  for (const title of names) {
+    tasks.push((await callTool<{ id: string }>(token, "create_task", { title })).id);
+  }
   await openNewNote(page);
   await write(page, "- 장보기");
   await page.keyboard.press("Enter");

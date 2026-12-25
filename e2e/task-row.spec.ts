@@ -1,11 +1,12 @@
 /** What a 태스크 row says, however little room its depth leaves (DESIGN.md 「태스크 목록 줄」). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { expectNoFaults, SCREEN_SIZES } from "./layout";
-import { untilLoaded } from "./layout-shift";
-import { ask } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures.ts";
+import { expectNoFaults, SCREEN_SIZES } from "./layout.ts";
+import { untilLoaded } from "./layout-shift.ts";
+import { ask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 /** What in a row is drawn over another thing in it or past its end, one line each. */
 const rowFaults = (page: Page): Promise<string[]> =>
@@ -17,26 +18,39 @@ const rowFaults = (page: Page): Promise<string[]> =>
         .filter((el) => !el.matches("div, .sr-only") && el.getBoundingClientRect().width > 0)
         .map((el) => ({ name: el.textContent || el.getAttribute("aria-label"), box: el.getBoundingClientRect() }));
       const chip = row.querySelector("a[href^='/notes/']")?.getBoundingClientRect().width ?? 0;
-      if (chip > 200.5) found.push(`${title}: the 노트 takes ${Math.round(chip)}`);
+      if (chip > 200.5) {
+        found.push(`${title}: the 노트 takes ${Math.round(chip)}`);
+      }
       const isDeep = title.includes("아래") || title === "빵";
-      for (const part of isDeep ? ["버그", "막힘", "완료 조건", "하위", "회의록"] : [])
-        if (!drawn.some(({ name }) => name?.includes(part))) found.push(`${title}: no ${part}`);
+      for (const part of isDeep ? ["버그", "막힘", "완료 조건", "하위", "회의록"] : []) {
+        if (!drawn.some(({ name }) => name?.includes(part))) {
+          found.push(`${title}: no ${part}`);
+        }
+      }
       const end = row.getBoundingClientRect().right;
-      for (const { name, box } of drawn)
-        if (box.right > end + 0.5) found.push(`${title}: "${name}" is ${Math.round(box.right - end)} past the end`);
-      for (const [i, a] of drawn.entries())
+      for (const { name, box } of drawn) {
+        if (box.right > end + 0.5) {
+          found.push(`${title}: "${name}" is ${Math.round(box.right - end)} past the end`);
+        }
+      }
+      for (const [i, a] of drawn.entries()) {
         for (const b of drawn.slice(i + 1)) {
           const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
           const y = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
-          if (x > 0.5 && y > 0.5) found.push(`${title}: "${a.name}" and "${b.name}" by ${Math.round(x)}x${Math.round(y)}`);
+          if (x > 0.5 && y > 0.5) {
+            found.push(`${title}: "${a.name}" and "${b.name}" by ${Math.round(x)}x${Math.round(y)}`);
+          }
         }
+      }
     }
     return found;
   });
 
 for (const device of ["터치", "마우스"]) {
   test.describe(device, () => {
-    if (device === "터치") test.use({ hasTouch: true, isMobile: true });
+    if (device === "터치") {
+      test.use({ hasTouch: true, isMobile: true });
+    }
 
     test("하위 태스크가 깊어도 줄의 제목, 표시, 출처 노트가 서로 겹치지 않는다", async ({ page, user }) => {
       await signIn(page, user);
@@ -49,7 +63,9 @@ for (const device of ["터치", "마우스"]) {
         const taskId = await create("tasks", { title, projectId, linkedNoteId, kind: "bug", parentId });
         await ask(page, "mutation", "tasks:addBlocker", { taskId, blockerId });
         // Two digits each way is as wide as this marker gets.
-        for (let i = 1; i <= 10; i++) await ask(page, "mutation", "criteria:add", { taskId, text: `조건 ${i}` });
+        for (let i = 1; i <= 10; i++) {
+          await ask(page, "mutation", "criteria:add", { taskId, text: `조건 ${i}` });
+        }
         parentId = taskId;
       }
 
@@ -60,7 +76,9 @@ for (const device of ["터치", "마우스"]) {
         for (const [width, height] of SCREEN_SIZES) {
           await page.setViewportSize({ width, height });
           await expect.poll(() => rowFaults(page), `${path} ${width}x${height}`).toEqual([]);
-          if (device === "터치") await expectNoFaults(page, path, [[width, height]]);
+          if (device === "터치") {
+            await expectNoFaults(page, path, [[width, height]]);
+          }
         }
 
         const deepest = page.getByRole("main").getByRole("button", { name: "더 깊은 태스크", exact: true });

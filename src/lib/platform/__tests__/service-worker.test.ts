@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { watchServiceWorker } from "../service-worker";
+import { watchServiceWorker } from "../service-worker.ts";
 
 class Worker extends EventTarget {
   postMessage = vi.fn();
@@ -12,7 +12,8 @@ class Registration extends EventTarget {
 
   /** A version arrives, and waits where another is in charge. */
   receive(): void {
-    const worker = (this.installing = new Worker());
+    const worker = new Worker();
+    this.installing = worker;
     this.dispatchEvent(new Event("updatefound"));
     this.installing = null;
     this.waiting = worker;
@@ -40,7 +41,7 @@ beforeEach(() => {
   onFound.mockClear();
   reload.mockClear();
   Object.defineProperty(navigator, "serviceWorker", { value: container, configurable: true });
-  vi.spyOn(window.location, "reload").mockImplementation(reload);
+  vi.spyOn(globalThis.location, "reload").mockImplementation(reload);
 });
 afterEach(() => {
   stop();
@@ -49,7 +50,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const running = () => (container.controller = container.registration.active = new Worker());
+const running = () => {
+  const worker = new Worker();
+  container.registration.active = worker;
+  container.controller = worker;
+};
 
 describe("watchServiceWorker", () => {
   it("says nothing of the first worker, waiting or taking over", async () => {
@@ -93,10 +98,10 @@ describe("watchServiceWorker", () => {
     await start();
     document.dispatchEvent(new Event("visibilitychange"));
     expect(container.registration.update).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(60 * 60 * 1_000);
+    vi.advanceTimersByTime(60 * 60 * 1000);
     expect(container.registration.update).toHaveBeenCalledTimes(2);
     stop();
-    vi.advanceTimersByTime(60 * 60 * 1_000);
+    vi.advanceTimersByTime(60 * 60 * 1000);
     document.dispatchEvent(new Event("visibilitychange"));
     expect(container.registration.update).toHaveBeenCalledTimes(2);
   });

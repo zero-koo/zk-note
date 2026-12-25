@@ -3,11 +3,11 @@
  * The 사이드바 트리 read model: only the 소유자's 폴더 and 노트, 노트 as
  * summaries without their body, and no 데일리 노트.
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedFolder, seedNote, twoOwners } from "./fixtures.test";
-import { LIST_LIMIT, NOTE_LIST_LIMIT } from "./limits";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedFolder, seedNote, twoOwners } from "./fixtures.test.ts";
+import { LIST_LIMIT, NOTE_LIST_LIMIT } from "./limits.ts";
 
 describe("tree.get", () => {
   it("returns only the 소유자's 폴더 and 노트", async () => {
@@ -79,6 +79,6 @@ describe("tree.get", () => {
   it("refuses a caller with no identity", async () => {
     const { t } = await twoOwners();
 
-    await expect(t.query(api.tree.get, {})).rejects.toThrow(/not authenticated/i);
+    await expect(t.query(api.tree.get, {})).rejects.toThrow(/not authenticated/iu);
   });
 });

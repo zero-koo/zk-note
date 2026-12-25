@@ -1,14 +1,15 @@
 /** Where the 소유자 writes to the 봇 (DESIGN.md 「대화」). What was typed stays until the server has it, wherever the 사용자 goes. */
-import { isPressed } from "~/lib/shortcuts";
-import { useEffect, useRef, type KeyboardEvent, type ReactElement } from "react";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { CHAT_TEXT_MAX } from "../../../convex/limits";
-import { useConnection } from "~/lib/connection";
-import { Icon } from "../layout/icons";
-import { FOCUS_RING } from "../layout/ui";
-import { useMediaQuery } from "../layout/use-media-query";
-import { useChatPanel, useUnsentTexts } from "./chat-panel";
-import { useChatLock } from "./use-chat-lock";
+
+import { type KeyboardEvent, type ReactElement, useEffect, useRef } from "react";
+import { useConnection } from "~/lib/connection.tsx";
+import { isPressed } from "~/lib/shortcuts.ts";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { CHAT_TEXT_MAX } from "../../../convex/limits.ts";
+import { Icon } from "../layout/icons.tsx";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { useMediaQuery } from "../layout/use-media-query.ts";
+import { useChatPanel, useUnsentTexts } from "./chat-panel.tsx";
+import { useChatLock } from "./use-chat-lock.ts";
 
 /** @param chatId  Absent to open a new 대화. */
 export function Composer({ chatId }: { chatId?: Id<"chats"> }): ReactElement {
@@ -25,15 +26,21 @@ export function Composer({ chatId }: { chatId?: Id<"chats"> }): ReactElement {
   const field = useRef<HTMLTextAreaElement>(null);
   // A 대화 from this device is locked until the server answers, and a locked field takes no focus.
   useEffect(() => {
-    if (!isLocked && takesFocus()) field.current?.focus();
+    if (!isLocked && takesFocus()) {
+      field.current?.focus();
+    }
   }, [takesFocus, isLocked]);
 
   const submit = () => {
-    if (!isBlocked) void send(chatId);
+    if (!isBlocked) {
+      void send(chatId);
+    }
   };
   const onKeyDown = (e: KeyboardEvent) => {
     // Safari ends the composition before the Enter that ended it, which it marks 229.
-    if (!isPressed(e, "sendChat") || e.nativeEvent.isComposing || e.keyCode === 229 || !enterSends) return;
+    if (!isPressed(e, "sendChat") || e.nativeEvent.isComposing || e.keyCode === 229 || !enterSends) {
+      return;
+    }
     e.preventDefault();
     submit();
   };
@@ -72,11 +79,11 @@ export function Composer({ chatId }: { chatId?: Id<"chats"> }): ReactElement {
           <Icon name="arrowUp" />
         </button>
       </div>
-      {isSending && isOffline && (
+      {isSending && isOffline ? (
         <p role="status" className="mt-[8px] text-[13px] text-muted">
           보내는 중에 연결이 끊겼습니다. 연결되면 나갑니다.
         </p>
-      )}
+      ) : null}
       {state === "failed" && (
         <p role="alert" className="mt-[8px] text-[13px] text-danger">
           보내지 못했습니다. 다시 해 보세요.

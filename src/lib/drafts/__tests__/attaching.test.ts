@@ -1,12 +1,12 @@
 /** An 첨부 put in on this device has its file here until the server has it, and is made once (ADR-0026). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { baseAt } from "../edits";
-import { isLocalId } from "../names";
-import { FORGET_MS, openOutbox, RETRY_MS, SEND_DELAY_MS, type Outbox, type SendEdit } from "../outbox";
-import { UnreachedError } from "../../upload-file";
-import { memoryDraftStorage } from "../storage";
-import { UNANSWERING } from "./unanswering";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { UnreachedError } from "../../upload-file.ts";
+import { baseAt } from "../edits.ts";
+import { isLocalId } from "../names.ts";
+import { FORGET_MS, type Outbox, openOutbox, RETRY_MS, SEND_DELAY_MS, type SendEdit } from "../outbox.ts";
+import { memoryDraftStorage } from "../storage.ts";
+import { UNANSWERING } from "./unanswering.ts";
 
 const NOTE = "n1" as Id<"notes">;
 const photo = (text = "그림") => new File([text], "사진.png", { type: "image/png" });
@@ -35,7 +35,9 @@ async function restart(outbox: Outbox): Promise<Outbox> {
 const passes = (ms = SEND_DELAY_MS) => vi.advanceTimersByTimeAsync(ms);
 /** What goes on in turns of the event loop that fake timers do not run. */
 const settles = async () => {
-  for (let i = 0; i < 5; i++) await passes(0);
+  for (let i = 0; i < 5; i++) {
+    await passes(0);
+  }
 };
 
 beforeEach(() => {
@@ -45,23 +47,36 @@ beforeEach(() => {
   [log, bodies, uploads, attachments] = [[], [], [], new Map()];
   send = {
     ...UNANSWERING,
-    newNote: async () => (log.push("newNote"), { status: "made", noteId: "note1" as Id<"notes">, without: [] }),
-    title: async () => (log.push("title"), { status: "renamed" }),
+    newNote: async () => {
+      log.push("newNote");
+      return { status: "made", noteId: "note1" as Id<"notes">, without: [] };
+    },
+    title: async () => {
+      log.push("title");
+      return { status: "renamed" };
+    },
     body: async ({ doc, base }) => {
       log.push("body");
       bodies.push(doc);
       return { status: "saved", version: base.version + 1 };
     },
-    upload: async (file) => (log.push("upload"), `file${uploads.push(file)}` as Id<"_storage">),
+    upload: async (file) => {
+      log.push("upload");
+      return `file${uploads.push(file)}` as Id<"_storage">;
+    },
     newAttachment: async ({ key }) => {
       log.push("newAttachment");
-      if (!attachments.has(key)) attachments.set(key, `att${attachments.size + 1}` as Id<"attachments">);
+      if (!attachments.has(key)) {
+        attachments.set(key, `att${attachments.size + 1}` as Id<"attachments">);
+      }
       return { status: "made", attachmentId: attachments.get(key)! };
     },
   };
 });
 afterEach(() => {
-  for (const outbox of opened.splice(0)) outbox.close();
+  for (const outbox of opened.splice(0)) {
+    outbox.close();
+  }
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -98,7 +113,13 @@ describe("an 첨부 put in offline", () => {
 
   it("is made once when the app closes before the answer, and not uploaded again", async () => {
     const first = await open();
-    first.connect({ ...send, newAttachment: (edit) => (void send.newAttachment(edit), new Promise(() => {})) });
+    first.connect({
+      ...send,
+      newAttachment: (edit) => {
+        void send.newAttachment(edit);
+        return new Promise(() => {});
+      },
+    });
     await first.makeAttachment(NOTE, photo());
     await settles();
     const outbox = await restart(first);
@@ -111,7 +132,13 @@ describe("an 첨부 put in offline", () => {
   it("does not hold up the other edits while its file goes up", async () => {
     let finish = (_id: Id<"_storage">) => {};
     const outbox = await open();
-    outbox.connect({ ...send, upload: () => new Promise((resolve) => (finish = resolve)) });
+    outbox.connect({
+      ...send,
+      upload: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
     const id = await outbox.makeAttachment(NOTE, photo());
     outbox.changeBody(NOTE, "회의", bodyWith(id), baseAt(1));
     outbox.changeTitle("n2" as Id<"notes">, "전", "후");
@@ -128,7 +155,9 @@ describe("an 첨부 put in offline", () => {
     outbox.connect({ ...send, upload: () => Promise.reject(new Error("500")) });
     const id = await outbox.makeAttachment(NOTE, photo());
     outbox.changeBody(NOTE, "회의", bodyWith(id), baseAt(1));
-    for (const wait of RETRY_MS) await passes(wait);
+    for (const wait of RETRY_MS) {
+      await passes(wait);
+    }
     expect(outbox.issues()).toMatchObject([{ trouble: { kind: "failed" }, edit: { fileName: "사진.png" } }]);
     expect(await outbox.file(id)).toBeDefined();
     expect(bodies).toEqual([]);
@@ -173,7 +202,9 @@ describe("an 첨부 put in offline", () => {
     const only = await outbox.makeAttachment(noteId, photo("하나"));
     const copied = await outbox.makeAttachment(noteId, photo("둘"));
     outbox.changeBody(NOTE, "회의", bodyWith(copied), baseAt(1));
-    for (const wait of RETRY_MS) await passes(wait);
+    for (const wait of RETRY_MS) {
+      await passes(wait);
+    }
     outbox.drop(outbox.issues()[0].key);
     await settles();
     expect(await outbox.file(only)).toBeUndefined();

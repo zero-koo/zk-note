@@ -2,49 +2,59 @@
  * One 프로젝트 (DESIGN.md 「프로젝트」): its 태스크 in 번호 order, on a 보드 or
  * as a 그래프, narrowed by status, 종류 and 선행 작업, and a line that makes a new one in it.
  */
-import { lazy, Suspense, useMemo, useState, type ReactElement } from "react";
-import { useMutation } from "convex/react";
+
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { isClosed } from "../../../convex/taskStatus";
-import { localDate } from "~/lib/local-date";
-import { EditLock, useEditLock } from "~/lib/connection";
-import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { useNewIds } from "../drafts/new-ids";
-import { useTaskEdits } from "../drafts/use-task-edits";
-import { Icon } from "../layout/icons";
-import { Bar, Loading, TitleBar } from "../layout/loading";
-import { BACK_LINK, FOCUS_RING, ICON_BUTTON, PAGE_OF_ROWS, WHOLE_SCREEN } from "../layout/ui";
-import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
-import { BlockerChip, CONTROLS, FilterChip, FoldedGroup, NEW_TASK_PLACE, RowGroup, Segments } from "../tasks/list-controls";
-import { NewTaskInput } from "../tasks/NewTaskInput";
-import { ListControlsShape, TaskListShape } from "../tasks/shapes";
-import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
+import { lazy, type ReactElement, Suspense, useMemo, useState } from "react";
+import { EditLock, useEditLock } from "~/lib/connection.tsx";
+import { localDate } from "~/lib/local-date.ts";
+import { noop } from "~/lib/noop.ts";
+import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { isClosed } from "../../../convex/taskStatus.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { useTaskEdits } from "../drafts/use-task-edits.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Bar, Loading, TitleBar } from "../layout/loading.tsx";
+import { BACK_LINK, FOCUS_RING, ICON_BUTTON, PAGE_OF_ROWS, WHOLE_SCREEN } from "../layout/ui.ts";
+import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels.ts";
+import {
+  BlockerChip,
+  CONTROLS,
+  FilterChip,
+  FoldedGroup,
+  NEW_TASK_PLACE,
+  RowGroup,
+  Segments,
+} from "../tasks/list-controls.tsx";
+import { NewTaskInput } from "../tasks/NewTaskInput.tsx";
+import { ListControlsShape, TaskListShape } from "../tasks/shapes.tsx";
+import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow.tsx";
 import {
   boardColumns,
+  type Nested,
   newTask,
+  type ProjectFilters,
   projectRows,
+  type Segment,
   withBlocked,
   withLatestBlockers,
-  type Nested,
-  type ProjectFilters,
-  type Segment,
-} from "../tasks/task-groups";
-import { ProjectBoard, ProjectBoardShape } from "./ProjectBoard";
-import { ProjectGraphShape } from "./graph/shape";
-import { ProjectIcon } from "./ProjectIcon";
-import { ProjectNotes, ProjectNoteRowsShape, ProjectNotesShape, NewProjectNote } from "./ProjectNotes";
-import { ProjectMenu } from "./ProjectMenu";
-import { useProjectView, ViewSwitch, type ProjectView } from "./project-view";
-import { useOutsiders } from "./use-outsiders";
-import { useProjectOf } from "./use-project-of";
+} from "../tasks/task-groups.ts";
+import { ProjectGraphShape } from "./graph/shape.tsx";
+import { ProjectBoard, ProjectBoardShape } from "./ProjectBoard.tsx";
+import { ProjectIcon } from "./ProjectIcon.tsx";
+import { ProjectMenu } from "./ProjectMenu.tsx";
+import { NewProjectNote, ProjectNoteRowsShape, ProjectNotes, ProjectNotesShape } from "./ProjectNotes.tsx";
+import { type ProjectView, useProjectView, ViewSwitch } from "./project-view.tsx";
+import { useOutsiders } from "./use-outsiders.ts";
+import { useProjectOf } from "./use-project-of.ts";
 
 type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 
 /** Apart from the app's first load: it brings what lays out and moves a 그래프 (ADR-0039). */
-const ProjectGraph = lazy(() => import("./graph/ProjectGraph").catch(() => ({ default: GraphMissing })));
+const ProjectGraph = lazy(() => import("./graph/ProjectGraph.tsx").catch(() => ({ default: GraphMissing })));
 
 const MAIN: Record<ProjectView, string> = {
   list: PAGE_OF_ROWS,
@@ -52,6 +62,29 @@ const MAIN: Record<ProjectView, string> = {
   graph: WHOLE_SCREEN,
   notes: PAGE_OF_ROWS,
 };
+
+function shapeOf(view: ProjectView): ReactElement {
+  switch (view) {
+    case "board":
+      return (
+        <>
+          <ListControlsShape chips={2} />
+          <ProjectBoardShape />
+        </>
+      );
+    case "graph":
+      return (
+        <>
+          <ListControlsShape chips={2} makes={false} />
+          <ProjectGraphShape />
+        </>
+      );
+    case "notes":
+      return <ProjectNotesShape />;
+    case "list":
+      return <TaskListShape chips={2} />;
+  }
+}
 
 export function ProjectPage({ projectId }: { projectId: string }): ReactElement {
   const { value: served, isFromDevice } = useQueryResult(api.projects.get, { projectId });
@@ -74,7 +107,7 @@ export function ProjectPage({ projectId }: { projectId: string }): ReactElement 
         <Icon name="chevronLeft" size={14} />
         프로젝트
       </Link>
-      {page === undefined ? (
+      {page === undefined && (
         <Loading>
           <div className="mb-[24px]">
             <div className="flex h-[40px] items-center mobile:h-[32.5px]">
@@ -85,25 +118,11 @@ export function ProjectPage({ projectId }: { projectId: string }): ReactElement 
               <div className="h-full w-[203px] mobile:w-[188px] rounded-lg bg-sidebar" />
             </div>
           </div>
-          {view === "board" ? (
-            <>
-              <ListControlsShape chips={2} />
-              <ProjectBoardShape />
-            </>
-          ) : view === "graph" ? (
-            <>
-              <ListControlsShape chips={2} makes={false} />
-              <ProjectGraphShape />
-            </>
-          ) : view === "notes" ? (
-            <ProjectNotesShape />
-          ) : (
-            <TaskListShape chips={2} />
-          )}
+          {shapeOf(view)}
         </Loading>
-      ) : page === null ? (
-        <p className="text-[14px] text-muted">이 프로젝트를 찾을 수 없습니다.</p>
-      ) : (
+      )}
+      {page === null && <p className="text-[14px] text-muted">이 프로젝트를 찾을 수 없습니다.</p>}
+      {page && (
         <EditLock on={isFromDevice}>
           <ProjectBody page={page} notes={notes ?? undefined} view={view} onChooseView={chooseView} />
         </EditLock>
@@ -133,12 +152,36 @@ function ProjectBody({
   const archived = project.archivedAt !== undefined;
   const today = localDate(new Date());
   const remaining = tasks.filter((task) => !isClosed(task.status)).length;
+  const noteCount = notes ? `노트 ${notes.notes.length}개` : "노트";
   const create = (title: string) => {
     const made = newTask(segment, { ...filters, project: project._id }, today);
     const { projectId: _, ...values } = made.task;
     taskEdits.make({ title, ...values, project: { id: project._id, name: project.name } });
     setFilters({ kind: made.filters.kind, blockers: made.filters.blockers });
   };
+  let shown: ReactElement;
+  if (tasks.length === 0) {
+    shown = <p className="text-[14px] text-muted">아직 태스크가 없습니다.</p>;
+  } else if (view === "board") {
+    shown = (
+      <ProjectBoard projectId={project._id} allRows={rows} columns={boardColumns(rows, segment, filters)} today={today} />
+    );
+  } else if (view === "graph") {
+    shown = (
+      <Suspense
+        fallback={
+          <Loading>
+            <ProjectGraphShape />
+          </Loading>
+        }
+      >
+        <ProjectGraph projectId={project._id} rows={rows} segment={segment} filters={filters} />
+      </Suspense>
+    );
+  } else {
+    shown = <ProjectRows rows={rows} segment={segment} filters={filters} today={today} />;
+  }
+
   return (
     <>
       <header className="mb-[24px]">
@@ -159,13 +202,13 @@ function ProjectBody({
         <div className="mt-[6px] flex items-center justify-between gap-[12px]">
           <p className="text-[13px] leading-[16px] text-muted">
             {archived && "보관 중 · "}
-            {view === "notes" ? (notes ? `노트 ${notes.notes.length}개` : "노트") : `열린 태스크 ${remaining}개`}
-            {(view === "notes" ? notes?.cut : cut) && (
+            {view === "notes" ? noteCount : `열린 태스크 ${remaining}개`}
+            {(view === "notes" ? notes?.cut : cut) ? (
               <>
-                {" · "}
-                <span className="whitespace-nowrap">더 있을 수 있음</span>
+                {" "}
+                · <span className="whitespace-nowrap">더 있을 수 있음</span>
               </>
-            )}
+            ) : null}
           </p>
           <ViewSwitch view={view} onChoose={onChooseView} />
         </div>
@@ -216,28 +259,7 @@ function ProjectBody({
                 className={`gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px] ${NEW_TASK_PLACE}`}
               />
             ))}
-          {tasks.length === 0 ? (
-            <p className="text-[14px] text-muted">아직 태스크가 없습니다.</p>
-          ) : view === "board" ? (
-            <ProjectBoard
-              projectId={project._id}
-              allRows={rows}
-              columns={boardColumns(rows, segment, filters)}
-              today={today}
-            />
-          ) : view === "graph" ? (
-            <Suspense
-              fallback={
-                <Loading>
-                  <ProjectGraphShape />
-                </Loading>
-              }
-            >
-              <ProjectGraph projectId={project._id} rows={rows} segment={segment} filters={filters} />
-            </Suspense>
-          ) : (
-            <ProjectRows rows={rows} segment={segment} filters={filters} today={today} />
-          )}
+          {shown}
         </>
       )}
     </>
@@ -253,7 +275,7 @@ function ArchivedLine({ projectId, what }: { projectId: Id<"projects">; what: "�
       <span className="min-w-0 flex-1 truncate">보관 중이라 새 {what}를 받지 않습니다</span>
       <button
         type="button"
-        onClick={() => void setArchived({ projectId, archived: false }).catch(() => {})}
+        onClick={() => void setArchived({ projectId, archived: false }).catch(noop)}
         {...lock}
         className={`touch-target h-[28px] shrink-0 rounded-md border border-border-strong px-[10px] text-[13px] text-foreground hover:bg-hover ${FOCUS_RING}`}
       >

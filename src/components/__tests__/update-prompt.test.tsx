@@ -1,18 +1,23 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { PendingUpdate } from "~/lib/platform/types";
-import { guardReload } from "~/lib/reload";
-import { AppInfo } from "../settings/AppInfo";
-import { UpdatePrompt } from "../UpdatePrompt";
-import { UpdatesProvider } from "../updates";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PendingUpdate } from "~/lib/platform/types.ts";
+import { guardReload } from "~/lib/reload.ts";
+import { AppInfo } from "../settings/AppInfo.tsx";
+import { UpdatePrompt } from "../UpdatePrompt.tsx";
+import { UpdatesProvider } from "../updates.tsx";
 
 let find: (update: PendingUpdate) => void;
-const platform = { watchForUpdate: (onFound: typeof find) => ((find = onFound), () => {}) };
+const platform = {
+  watchForUpdate: (onFound: typeof find) => {
+    find = onFound;
+    return () => {};
+  },
+};
 vi.mock("~/lib/platform", () => ({ usePlatform: () => platform }));
 
 const installAndRelaunch = vi.fn(async () => {});
-const version = (version: string, more: Partial<PendingUpdate> = {}) =>
-  act(() => find({ version, installAndRelaunch, installLabel: "지금 설치", ...more }));
+const version = (name: string, more: Partial<PendingUpdate> = {}) =>
+  act(() => find({ version: name, installAndRelaunch, installLabel: "지금 설치", ...more }));
 const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
 const told = () => screen.queryByRole("status")?.textContent;
 const open = (more = <></>) =>
@@ -58,9 +63,9 @@ describe("UpdatePrompt", () => {
     open();
     version("1.0.3");
     expect(told()).toBeUndefined();
-    act(() => void vi.advanceTimersByTime(23 * 60 * 60 * 1_000));
+    act(() => void vi.advanceTimersByTime(23 * 60 * 60 * 1000));
     expect(told()).toBeUndefined();
-    act(() => void vi.advanceTimersByTime(60 * 60 * 1_000));
+    act(() => void vi.advanceTimersByTime(60 * 60 * 1000));
     expect(told()).toContain("1.0.3");
   });
 
@@ -88,7 +93,12 @@ describe("UpdatePrompt", () => {
   it("asks once more for what was written while the version came", async () => {
     open();
     let arrive = () => {};
-    version("1.0.0", { download: () => new Promise((resolve) => (arrive = resolve)) });
+    version("1.0.0", {
+      download: () =>
+        new Promise((resolve) => {
+          arrive = resolve;
+        }),
+    });
     await press("지금 설치");
     fireEvent.change(screen.getByLabelText("댓글"), { target: { value: "받는 동안 쓴 댓글" } });
     await act(async () => arrive());
@@ -99,7 +109,12 @@ describe("UpdatePrompt", () => {
   it("takes no input once it starts to save what there is, and does again when it stays", async () => {
     open();
     let answer: (isSafe: boolean) => void = () => {};
-    const release = guardReload(() => new Promise((resolve) => (answer = resolve)));
+    const release = guardReload(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
     version("1.0.0");
     await press("지금 설치");
     expect(document.body.inert).toBe(true);

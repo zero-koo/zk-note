@@ -9,12 +9,13 @@
  * at creation — because that path, unlike `setContent`, runs no transaction
  * and so adds nothing of its own to the document.
  */
-import { describe, it, expect } from "vitest";
+
 import type { Editor, JSONContent } from "@tiptap/core";
-import { noteExtensions, storedDoc } from "../extensions";
-import { openEditor } from "./editor";
-import { IMAGE, TABLE, link, task, tasks } from "./html";
-import { docLinkContexts, docLinkIds, docText, type DocNode } from "../../../../convex/noteDoc";
+import { describe, expect, it } from "vitest";
+import { type DocNode, docLinkContexts, docLinkIds, docText } from "../../../../convex/noteDoc.ts";
+import { noteExtensions, storedDoc } from "../extensions.ts";
+import { openEditor } from "./editor.ts";
+import { IMAGE, link, TABLE, task, tasks } from "./html.ts";
 
 function open(content: string | JSONContent): Editor {
   return openEditor({ extensions: noteExtensions(), content });
@@ -26,7 +27,9 @@ function saveAndReopen(editor: Editor): Editor {
 }
 
 function depth(node: unknown): number {
-  if (Array.isArray(node)) return 1 + Math.max(0, ...node.map(depth));
+  if (Array.isArray(node)) {
+    return 1 + Math.max(0, ...node.map(depth));
+  }
   if (typeof node === "object" && node !== null) {
     return 1 + Math.max(0, ...Object.values(node).map(depth));
   }
@@ -143,7 +146,7 @@ describe("서버가 문서에서 뽑는 값", () => {
 
     expect(Object.fromEntries(docLinkContexts(doc))).toEqual({
       a1: { before: `…${"앞".repeat(39)} `, after: " 과 장보기" },
-      b2: { before: `${"앞".repeat(50)} 회의록 과 `.slice(-40).replace(/^/, "…"), after: "" },
+      b2: { before: `${"앞".repeat(50)} 회의록 과 `.slice(-40).replace(/^/u, "…"), after: "" },
     });
   });
 });

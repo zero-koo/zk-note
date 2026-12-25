@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { shortcutLabel, type ShortcutId } from "~/lib/shortcuts";
+import { type ShortcutId, shortcutLabel } from "~/lib/shortcuts.ts";
 
 /**
  * The shortcut of a menu's item, at its end. A finger has no keys. It is no

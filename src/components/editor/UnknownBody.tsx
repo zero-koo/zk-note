@@ -3,27 +3,30 @@
  * (ADR-0034): shown to be read, never saved, so nothing of it is lost.
  */
 
-import { useEffect, useState, type ReactElement } from "react";
 import { getSchema } from "@tiptap/core";
 import type { Schema } from "@tiptap/pm/model";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import type { DocNode } from "../../../convex/noteDoc";
-import { noteExtensions } from "~/lib/editor/extensions";
-import { TaskFold } from "~/lib/editor/task-fold";
-import { TaskStatus } from "~/lib/editor/task-status";
-import { BlockMenu } from "~/lib/editor/block-menu";
-import { fromStored } from "~/lib/editor/tones";
-import { isKnown, knownPart } from "~/lib/editor/unknown";
-import { TrashedNotice } from "~/components/notes/TrashedNotice";
-import { noteName } from "~/components/notes/note-name";
-import { AttachmentView } from "./AttachmentView";
-import { EditorBody, useIsFilled } from "./EditorBody";
-import { NoteMeta } from "./NoteMeta";
-import { useTaskSync } from "./use-task-sync";
+import { type ReactElement, useEffect, useState } from "react";
+import { noteName } from "~/components/notes/note-name.ts";
+import { TrashedNotice } from "~/components/notes/TrashedNotice.tsx";
+import { BlockMenu } from "~/lib/editor/block-menu.ts";
+import { noteExtensions } from "~/lib/editor/extensions.ts";
+import { TaskFold } from "~/lib/editor/task-fold.ts";
+import { TaskStatus } from "~/lib/editor/task-status.ts";
+import { fromStored } from "~/lib/editor/tones.ts";
+import { isKnown, knownPart } from "~/lib/editor/unknown.ts";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import type { DocNode } from "../../../convex/noteDoc.ts";
+import { AttachmentView } from "./AttachmentView.tsx";
+import { EditorBody, useIsFilled } from "./EditorBody.tsx";
+import { NoteMeta } from "./NoteMeta.tsx";
+import { useTaskSync } from "./use-task-sync.ts";
 
 let schema: Schema | undefined;
-export const noteSchema = () => (schema ??= getSchema(noteExtensions()));
+export const noteSchema = (): Schema => {
+  schema ??= getSchema(noteExtensions());
+  return schema;
+};
 
 /** The first of `docs` this app cannot open for editing without losing some of it. */
 export const firstUnknown = (docs: DocNode[]): DocNode | undefined => docs.find((doc) => !isKnown(noteSchema(), doc));
@@ -60,14 +63,16 @@ export function UnknownBody({
   const isFilled = useIsFilled(editor, isAllShown);
   // biome-ignore lint/correctness/useExhaustiveDependencies(onFilled): Told once.
   useEffect(() => {
-    if (isFilled) onFilled?.();
+    if (isFilled) {
+      onFilled?.();
+    }
   }, [isFilled]);
   return (
     <>
       <p role="status" className="mb-[12px] rounded-lg border bg-sidebar px-[14px] py-[10px] text-[13px] text-muted">
         새 버전에서 쓴 내용이 있어 여기서는 읽기만 할 수 있습니다. 앱을 업데이트하거나 화면을 새로 고치면 고칠 수 있습니다.
       </p>
-      <EditorBody editor={editor} isLocked />
+      <EditorBody editor={editor} isLocked={true} />
     </>
   );
 }

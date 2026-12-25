@@ -7,13 +7,13 @@
  * Export writes a link as `[[회의록]]`, without the id (ADR-0014).
  */
 
-import { Node, mergeAttributes, nodeInputRule, type Editor } from "@tiptap/core";
-import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model";
 import type { NodeViewRenderer } from "@tiptap/core";
+import { type Editor, mergeAttributes, Node, nodeInputRule } from "@tiptap/core";
+import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
-import { linkName } from "../../../convex/noteDoc";
-import { asOwnStep } from "./own-step";
-import type { MarkdownSerializerState } from "./markdown-types";
+import { linkName } from "../../../convex/noteDoc.ts";
+import type { MarkdownSerializerState } from "./markdown-types.ts";
+import { asOwnStep } from "./own-step.ts";
 
 /** What a link node holds. `noteId` is null for a link not tied to a 노트. */
 export interface WikiLinkAttrs {
@@ -36,6 +36,9 @@ export interface WikiLinkOptions {
   /** The `[[` picker's rendering. Absent in headless use. */
   picker: SuggestionOptions<LinkCandidate>["render"] | null;
 }
+
+const TYPED = /\[\[[^[\]\n]+\]\]$/u;
+const QUERY = /\[\[(?<query>[^[\]\n]*)$/u;
 
 export const WikiLink = Node.create<WikiLinkOptions>({
   name: "wikiLink",
@@ -88,7 +91,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
       nodeInputRule({
         // No capture group: with one, nodeInputRule replaces only the group
         // and leaves the brackets around the new node.
-        find: /\[\[[^[\]\n]+\]\]$/,
+        find: TYPED,
         type: this.type,
         getAttributes: (match) => ({ target: match[0].slice(2, -2), noteId: null }),
       }),
@@ -96,7 +99,9 @@ export const WikiLink = Node.create<WikiLinkOptions>({
   },
 
   addProseMirrorPlugins() {
-    if (!this.options.picker) return [];
+    if (!this.options.picker) {
+      return [];
+    }
     return [
       Suggestion<LinkCandidate>({
         editor: this.editor,
@@ -115,11 +120,13 @@ export const WikiLink = Node.create<WikiLinkOptions>({
         serialize(state: MarkdownSerializerState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) {
           // Only what would be read as a tag, and vanish, is escaped: more
           // would change the name Obsidian looks for.
-          const link = wikiLinkText((node.attrs as WikiLinkAttrs).target).replace(/<(?=[a-z/!?])/gi, "&lt;");
+          const link = wikiLinkText((node.attrs as WikiLinkAttrs).target).replace(/<(?=[a-zA-Z/!?])/gu, "&lt;");
           state.text(link, false);
           // `[[회의록]](어제)` would read as a link to "어제".
           const next = parent.maybeChild(index + 1);
-          if (next?.marks.length === 0 && next.text?.startsWith("(")) state.text("\\", false);
+          if (next?.marks.length === 0 && next.text?.startsWith("(")) {
+            state.text("\\", false);
+          }
         },
       },
     };
@@ -139,8 +146,10 @@ export function findLinkQuery($position: {
   nodeBefore: ProseMirrorNode | null;
 }): { range: { from: number; to: number }; query: string; text: string } | null {
   const text = $position.nodeBefore?.isText ? ($position.nodeBefore.text ?? "") : "";
-  const match = /\[\[([^[\]\n]*)$/.exec(text);
-  if (!match) return null;
+  const match = QUERY.exec(text);
+  if (!match) {
+    return null;
+  }
   const from = $position.pos - match[0].length;
   return { range: { from, to: $position.pos }, query: match[1], text: match[0] };
 }
@@ -155,7 +164,9 @@ export function insertLink(editor: Editor, range: { from: number; to: number }, 
 export function linkedNoteIds(doc: ProseMirrorNode): string[] {
   const ids = new Set<string>();
   doc.descendants((node) => {
-    if (node.type.name === "wikiLink" && node.attrs.noteId) ids.add(node.attrs.noteId);
+    if (node.type.name === "wikiLink" && node.attrs.noteId) {
+      ids.add(node.attrs.noteId);
+    }
   });
   return [...ids];
 }
@@ -164,7 +175,9 @@ export function linkedNoteIds(doc: ProseMirrorNode): string[] {
 export function unlinkedNames(doc: ProseMirrorNode): string[] {
   const names = new Set<string>();
   doc.descendants((node) => {
-    if (node.type.name === "wikiLink" && !node.attrs.noteId) names.add(node.attrs.target);
+    if (node.type.name === "wikiLink" && !node.attrs.noteId) {
+      names.add(node.attrs.target);
+    }
   });
   return [...names];
 }
@@ -183,15 +196,21 @@ export const LINK_NAME_SYNC = "linkNameSync";
 export function syncLinkNames(editor: Editor, titles: ReadonlyMap<string, string | null>): boolean {
   const { tr } = editor.state;
   editor.state.doc.descendants((node, pos) => {
-    if (node.type.name !== "wikiLink" || !node.attrs.noteId) return;
+    if (node.type.name !== "wikiLink" || !node.attrs.noteId) {
+      return;
+    }
     const title = titles.get(node.attrs.noteId);
-    if (typeof title !== "string") return;
+    if (typeof title !== "string") {
+      return;
+    }
     const name = linkName(title);
     if (name !== node.attrs.target) {
       tr.setNodeMarkup(pos, undefined, { ...node.attrs, target: name });
     }
   });
-  if (!tr.docChanged) return false;
+  if (!tr.docChanged) {
+    return false;
+  }
   editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta(LINK_NAME_SYNC, true));
   return true;
 }

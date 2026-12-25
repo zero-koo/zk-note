@@ -1,8 +1,8 @@
-import type { ReactElement } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Favorites } from "~/components/favorites/Favorites";
-import { useIsMobile } from "~/components/layout/use-mobile";
-import { ProjectList } from "~/components/projects/ProjectList";
+import type { ReactElement } from "react";
+import { Favorites } from "~/components/favorites/Favorites.tsx";
+import { useIsMobile } from "~/components/layout/use-mobile.ts";
+import { ProjectList } from "~/components/projects/ProjectList.tsx";
 
 export const Route = createFileRoute("/projects/")({
   component: ProjectsPage,

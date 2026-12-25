@@ -2,45 +2,47 @@
  * One 태스크 as a row of a list (DESIGN.md 「태스크 목록 줄」): the 태스크 목록
  * and a 프로젝트's page draw the same one.
  */
-import { useState, type CSSProperties, type ReactElement } from "react";
-import { useConvex } from "convex/react";
+
 import { Link, useNavigate } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { isClosed } from "../../../convex/taskStatus";
-import { useConnection, useOutboxLock } from "~/lib/connection";
-import { FINDS_EMOJI } from "../emoji/FieldEmojis";
-import { useQuery } from "~/lib/query-cache";
-import { isLocalId } from "~/lib/drafts/names";
-import { useDrafts } from "../drafts/DraftsProvider";
-import { useTaskEdits } from "../drafts/use-task-edits";
-import { Icon } from "../layout/icons";
-import { SaidAs } from "../layout/SaidAs";
-import { BUTTON, DANGER_BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
-import { noteName } from "../notes/note-name";
-import { ProjectName } from "../projects/ProjectIcon";
+import { useConvex } from "convex/react";
+import { type CSSProperties, type ReactElement, useState } from "react";
+import { useConnection, useOutboxLock } from "~/lib/connection.tsx";
+import { isLocalId } from "~/lib/drafts/names.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { byCodeUnit } from "../../../convex/codeUnitOrder.ts";
+import { isClosed } from "../../../convex/taskStatus.ts";
+import { useDrafts } from "../drafts/drafts-context.ts";
+import { useTaskEdits } from "../drafts/use-task-edits.ts";
+import { FINDS_EMOJI } from "../emoji/FieldEmojis.tsx";
+import { Icon } from "../layout/icons.tsx";
+import { SaidAs } from "../layout/SaidAs.tsx";
+import { BUTTON, DANGER_BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
+import { noteName } from "../notes/note-name.ts";
+import { ProjectName } from "../projects/ProjectIcon.tsx";
 import {
   AlertDialog,
   AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-} from "../ui/alert-dialog";
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
+} from "../ui/alert-dialog.tsx";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import { useTextInPlace } from "../ui/use-text-in-place";
-import { CANCELED_REASON_LABEL, KIND_LABEL, taskNumber } from "./labels";
-import { repeatLabel } from "./repeat-label";
-import { StatusBox, StatusRadioItems } from "./StatusMenu";
-import { TaskDetailEditor } from "./TaskDetailEditor";
-import { dueGroup, dueLabel, type Progress } from "./task-groups";
-import { useTaskTrash } from "./trash";
+} from "../ui/dropdown-menu.tsx";
+import { useTextInPlace } from "../ui/use-text-in-place.ts";
+import { CANCELED_REASON_LABEL, KIND_LABEL, taskNumber } from "./labels.ts";
+import { repeatLabel } from "./repeat-label.ts";
+import { CheckButton, checkedOf, StatusBox, StatusRadioItems } from "./status-menu.tsx";
+import { TaskDetailEditor } from "./TaskDetailEditor.tsx";
+import { dueGroup, dueLabel, type Progress } from "./task-groups.ts";
+import { useTaskTrash } from "./trash.ts";
 
 type Task = Doc<"tasks">;
 
@@ -61,15 +63,21 @@ interface Source {
 export function useTaskSources(tasks: readonly Task[]) {
   const noteIds = [...new Set(tasks.flatMap((t) => t.linkedNoteId ?? []))];
   // Sorted, so that 태스크 changing places ask the same query and the cache answers.
-  const notes = useQuery(api.notes.linkTargets, noteIds.length > 0 ? { noteIds: [...noteIds].sort() } : "skip");
+  const notes = useQuery(api.notes.linkTargets, noteIds.length > 0 ? { noteIds: [...noteIds].sort(byCodeUnit) } : "skip");
   const noteTitles = new Map((notes ?? []).map((n) => [n.noteId, n.title]));
 
   /** Undefined while the 노트 titles are on their way. */
   const source = (task: Task): Source | null | undefined => {
-    if (!task.linkedNoteId) return null;
-    if (notes === undefined) return undefined;
+    if (!task.linkedNoteId) {
+      return null;
+    }
+    if (notes === undefined) {
+      return undefined;
+    }
     const title = noteTitles.get(task.linkedNoteId);
-    if (title == null) return null;
+    if (title === undefined || title === null) {
+      return null;
+    }
     // `linkedDate` is the date of the 데일리 노트 a 태스크 was made in.
     const daily = task.linkedDate !== undefined;
     return { noteId: task.linkedNoteId, title: noteName(title, daily), daily };
@@ -77,7 +85,7 @@ export function useTaskSources(tasks: readonly Task[]) {
   const noteOptions = noteIds.flatMap((noteId) => {
     const title = noteTitles.get(noteId);
     const daily = tasks.some((t) => t.linkedNoteId === noteId && t.linkedDate !== undefined);
-    return title == null ? [] : [{ value: noteId, label: noteName(title, daily) }];
+    return title === undefined || title === null ? [] : [{ value: noteId, label: noteName(title, daily) }];
   });
   return { source, noteOptions };
 }
@@ -88,7 +96,9 @@ export function useOpenRows() {
   const toggle = (key: string) =>
     setOpen((prev) => {
       const next = new Set(prev);
-      if (!next.delete(key)) next.add(key);
+      if (!next.delete(key)) {
+        next.add(key);
+      }
       return next;
     });
   return { isOpen: (key: string) => open.has(key), toggle };
@@ -139,7 +149,9 @@ export function TaskRow({
     if (saved === null ? task.linkedNoteId || unsaved > 0 : saved + unsaved > 0) {
       // Some may be in both counts.
       setConfirming({ notes: saved === null || (saved > 0 && unsaved > 0) ? null : saved + unsaved });
-    } else trash(task);
+    } else {
+      trash(task);
+    }
   };
 
   const menu = (
@@ -183,17 +195,15 @@ export function TaskRow({
           >
             <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
           </button>
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={done ? true : task.status === "in_progress" ? "mixed" : false}
-            aria-label={task.title}
-            onClick={() => taskEdits.toggle(task)}
-            {...lock}
-            className={`group/box touch-target grid size-[18px] place-items-center justify-self-center rounded-sm narrow:row-start-1 ${FOCUS_RING}`}
+          <CheckButton
+            checked={checkedOf(task.status)}
+            label={task.title}
+            onPress={() => taskEdits.toggle(task)}
+            lock={lock}
+            className="size-[18px] justify-self-center narrow:row-start-1"
           >
             <StatusBox status={task.status} />
-          </button>
+          </CheckButton>
           <div className="flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[2px] pointer-coarse:gap-y-[6px] narrow:row-start-1 pointer-coarse:narrow:gap-y-[2px]">
             {depth > 0 && <span className="sr-only">하위 태스크</span>}
             {(task.number !== undefined || task.projectId !== undefined) && (
@@ -225,7 +235,7 @@ export function TaskRow({
                 {task.title}
               </button>
             )}
-            {project && <ProjectName project={project} className="max-w-[120px] min-w-0" />}
+            {project ? <ProjectName project={project} className="max-w-[120px] min-w-0" /> : null}
             <RowMarkers task={task} blocked={blocked} progress={progress} />
           </div>
           {source ? (
@@ -293,18 +303,20 @@ export function TaskRow({
           </div>
         </AlertDialogContent>
       </AlertDialog>
-      {isOpen && (
+      {isOpen ? (
         <div className="mr-[10px] mb-[10px] ml-[calc(68px+var(--indent))] rounded-lg border bg-sidebar px-[14px] py-[12px] mobile:mr-[4px] mobile:not-pointer-coarse:ml-[calc(66px+var(--indent))] pointer-coarse:ml-[calc(92px+var(--indent))]">
           <TaskDetailEditor task={task} />
         </div>
-      )}
+      ) : null}
     </li>
   );
 }
 
 /** 오늘 stands out, and so does a day an open 태스크 is past. */
 export function DueDate({ task, today }: { task: Task; today: string }): ReactElement | null {
-  if (task.dueDate === undefined) return null;
+  if (task.dueDate === undefined) {
+    return null;
+  }
   const group = dueGroup(task.dueDate, today);
   if (group === "today") {
     return <span className="rounded-sm bg-accent-subtle px-[6px] py-[1px] font-semibold text-accent-fg">오늘</span>;
@@ -331,7 +343,8 @@ function TitleInput({
       {...field}
       {...FINDS_EMOJI}
       aria-label="태스크 제목"
-      autoFocus
+      // biome-ignore lint/a11y/noAutofocus: The 사용자 has just asked to reword it.
+      autoFocus={true}
       onFocus={(e) => e.currentTarget.select()}
       onBlur={() => {
         field.onBlur();
@@ -356,12 +369,12 @@ export function RowMarkers({
   const met = criteria.filter(({ done }) => done).length;
   return (
     <>
-      {task.kind && (
+      {task.kind ? (
         <span className="shrink-0 rounded-sm border border-border-strong px-[5px] text-[12px] text-muted">
           {KIND_LABEL[task.kind]}
         </span>
-      )}
-      {blocked && (
+      ) : null}
+      {blocked ? (
         <span
           title="닫히지 않은 선행 작업이 있습니다"
           className="flex shrink-0 items-center gap-[3px] text-[12px] font-semibold text-warning"
@@ -369,7 +382,7 @@ export function RowMarkers({
           <Icon name="ban" size={14} />
           막힘
         </span>
-      )}
+      ) : null}
       {/* One that is closed has passed it on. */}
       {task.repeat && !isClosed(task.status) && (
         <span
@@ -386,14 +399,14 @@ export function RowMarkers({
           완료 조건 {met}/{criteria.length}
         </SaidAs>
       )}
-      {progress && (
+      {progress ? (
         <SaidAs
           label={`하위 태스크 ${progress.total}개 중 ${progress.closed}개 닫힘`}
           className="text-[12px] tabular-nums text-subtle"
         >
           하위 {progress.closed}/{progress.total}
         </SaidAs>
-      )}
+      ) : null}
       {task.status === "canceled" && (
         <span className="shrink-0 rounded-sm bg-code-bg px-[6px] text-[12px] text-muted">
           {CANCELED_REASON_LABEL[task.closedReason ?? "not_planned"]}

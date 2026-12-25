@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 /** 템플릿 (zk-note#140, ADR-0046): kept apart from 노트, and what a new 데일리 노트 starts from. */
 import { describe, expect, it } from "vitest";
-import { api } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { identityOf, twoOwners } from "./fixtures.test";
-import { TEMPLATE_CHECKBOX_LIMIT, TEMPLATE_LIMIT, TEMPLATE_MAX_BYTES } from "./limits";
-import { EMPTY_DOC, parseDetail, parseDoc, type DocNode } from "./noteDoc";
+import { api } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { identityOf, twoOwners } from "./fixtures.test.ts";
+import { TEMPLATE_CHECKBOX_LIMIT, TEMPLATE_LIMIT, TEMPLATE_MAX_BYTES } from "./limits.ts";
+import { type DocNode, EMPTY_DOC, parseDetail, parseDoc } from "./noteDoc.ts";
 
 const FRIDAY = "2026-12-25";
 const line = (text?: string): DocNode => ({ type: "paragraph", ...(text && { content: [{ type: "text", text }] }) });
@@ -22,7 +22,9 @@ type Me = Awaited<ReturnType<typeof twoOwners>>["asMe"];
 async function makeTemplate(asMe: Me, doc: string, { forDaily = true } = {}): Promise<Id<"noteTemplates">> {
   const templateId = await asMe.mutation(api.noteTemplates.create, { name: "하루" });
   await asMe.mutation(api.noteTemplates.save, { templateId, doc });
-  if (forDaily) await asMe.mutation(api.noteTemplates.setForDaily, { templateId });
+  if (forDaily) {
+    await asMe.mutation(api.noteTemplates.setForDaily, { templateId });
+  }
   return templateId;
 }
 
@@ -76,14 +78,16 @@ describe("템플릿", () => {
     const templateId = await makeTemplate(asMe, docOf(line("처음")));
     const save = (doc: string) => asMe.mutation(api.noteTemplates.save, { templateId, doc });
 
-    await expect(asMe.mutation(api.noteTemplates.create, { name: " " })).rejects.toThrow(/name/);
-    await expect(save(docOf(line("가".repeat(TEMPLATE_MAX_BYTES / 3))))).rejects.toThrow(/tooLarge/);
+    await expect(asMe.mutation(api.noteTemplates.create, { name: " " })).rejects.toThrow(/name/u);
+    await expect(save(docOf(line("가".repeat(TEMPLATE_MAX_BYTES / 3))))).rejects.toThrow(/tooLarge/u);
     const many = Array.from({ length: TEMPLATE_CHECKBOX_LIMIT + 1 }, () => box("하나"));
-    await expect(save(docOf(boxes(...many)))).rejects.toThrow(/tooManyCheckboxes/);
+    await expect(save(docOf(boxes(...many)))).rejects.toThrow(/tooManyCheckboxes/u);
     expect(await asMe.query(api.noteTemplates.list, {})).toMatchObject([{ doc: docOf(line("처음")) }]);
 
-    for (let i = 1; i < TEMPLATE_LIMIT; i++) await asMe.mutation(api.noteTemplates.create, { name: `${i}` });
-    await expect(asMe.mutation(api.noteTemplates.create, { name: "하나 더" })).rejects.toThrow(/At most/);
+    for (let i = 1; i < TEMPLATE_LIMIT; i++) {
+      await asMe.mutation(api.noteTemplates.create, { name: `${i}` });
+    }
+    await expect(asMe.mutation(api.noteTemplates.create, { name: "하나 더" })).rejects.toThrow(/At most/u);
   });
 
   it("is only its 소유자's", async () => {
@@ -98,7 +102,7 @@ describe("템플릿", () => {
       asThem.mutation(api.noteTemplates.remove, { templateId }),
       asThem.mutation(api.noteTemplates.setForDaily, { templateId }),
     ]) {
-      await expect(attempt).rejects.toThrow(/not owned/i);
+      await expect(attempt).rejects.toThrow(/not owned/iu);
     }
     expect((await bodyOf(asThem, await openDay(asThem))).doc).toEqual(parseDoc(EMPTY_DOC));
   });
@@ -154,7 +158,7 @@ describe("a new 데일리 노트", () => {
     for (const [i, noteId] of days.entries()) {
       const mine = tasks.filter((task) => task.linkedNoteId === noteId);
       const named = (title: string) => mine.find((task) => task.title === title)!;
-      expect(mine.map(({ linkedDate }) => linkedDate)).toEqual(Array(3).fill(["2026-12-24", FRIDAY][i]));
+      expect(mine.map(({ linkedDate }) => linkedDate)).toEqual(new Array(3).fill(["2026-12-24", FRIDAY][i]));
       const ref = (title: string) => ({ type: "taskItem", attrs: { taskId: named(title)._id }, content: [line()] });
       const { doc } = await bodyOf(asMe, noteId);
       expect(doc.content).toEqual([boxes(ref("물 마시기"), ref("보기 [[계획]]"), box(""))]);
@@ -164,7 +168,9 @@ describe("a new 데일리 노트", () => {
         boxes(ref("하위")),
       ]);
       expect(await asMe.query(api.tasks.references, { taskId: named("물 마시기")._id })).toBe(1);
-      for (const { _id } of mine) ids.add(_id);
+      for (const { _id } of mine) {
+        ids.add(_id);
+      }
     }
     expect(ids.size).toBe(6);
   });

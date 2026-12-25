@@ -3,15 +3,16 @@
  * backend that answers as `tasks.lookup`, `notes.linkTargets` and
  * `attachments.get` do.
  */
-import { describe, it, expect } from "vitest";
+
 import { getFunctionName } from "convex/server";
-import { deviceSource, exportNote, fileStem, serverSource } from "../export-note";
-import type { DocNode } from "../../../../convex/noteDoc";
-import { LIST_LIMIT } from "../../../../convex/limits";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { NotMadeError } from "../../drafts/names";
-import type { Outbox } from "../../drafts/outbox";
-import type { Unsent } from "../../drafts/overlay";
+import { describe, expect, it } from "vitest";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { LIST_LIMIT } from "../../../../convex/limits.ts";
+import type { DocNode } from "../../../../convex/noteDoc.ts";
+import { NotMadeError } from "../../drafts/names.ts";
+import type { Outbox } from "../../drafts/outbox.ts";
+import type { Unsent } from "../../drafts/overlay.ts";
+import { deviceSource, exportNote, fileStem, serverSource } from "../export-note.ts";
 
 interface Backend {
   tasks?: Record<string, { title: string; status: string; detail?: string; deleted?: boolean }>;
@@ -21,8 +22,8 @@ interface Backend {
 
 function server({ tasks = {}, titles = {}, files = {} }: Backend) {
   return serverSource({
-    query: async (ref: never, args: { taskIds: string[]; noteIds: string[]; attachmentId: string }) => {
-      switch (getFunctionName(ref)) {
+    query: async (asked: never, args: { taskIds: string[]; noteIds: string[]; attachmentId: string }) => {
+      switch (getFunctionName(asked)) {
         case "tasks:lookup":
           return args.taskIds.slice(0, LIST_LIMIT).map((taskId) => ({ taskId, task: tasks[taskId] ?? null }));
         case "notes:linkTargets":
@@ -30,7 +31,7 @@ function server({ tasks = {}, titles = {}, files = {} }: Backend) {
         case "attachments:get":
           return files[args.attachmentId] ?? null;
         default:
-          throw new Error(`unexpected query ${getFunctionName(ref)}`);
+          throw new Error(`unexpected query ${getFunctionName(asked)}`);
       }
     },
   } as never);
@@ -129,7 +130,7 @@ describe("exportNote", () => {
       tasks: Object.fromEntries(ids.map((id) => [id, { title: `할 일 ${id}`, status: "todo" }])),
       titles: Object.fromEntries(ids.map((id) => [id, `노트 ${id}`])),
     });
-    expect(text.match(/- \[ \] 할 일/g)).toHaveLength(ids.length);
+    expect(text.match(/- \[ \] 할 일/gu)).toHaveLength(ids.length);
     expect(text).not.toContain("옛 이름");
   });
 
@@ -175,7 +176,7 @@ describe("exportNote", () => {
     });
     expect(text).toContain("<table");
     expect(text).toContain("[x] 할 일");
-    expect(text).not.toMatch(/TASKID|NOTEID|FILEID|GONEID|data-(task|note|attachment)|<!--/);
+    expect(text).not.toMatch(/TASKID|NOTEID|FILEID|GONEID|data-(?:task|note|attachment)|<!--/u);
   });
 
   it("fails when something cannot be looked up", async () => {
@@ -225,7 +226,7 @@ describe("exporting from what the device kept", () => {
       {
         body: () => (body === undefined ? undefined : ({ doc: body } as ReturnType<Outbox["body"]>)),
         unsent: () => ({ titles: new Map(title === undefined ? [] : [[NOTE, title]]) }) as unknown as Unsent,
-        details: () => new Map(Object.entries(details).map(([id, doc]) => [id, { doc }])) as never,
+        details: () => new Map(Object.entries(details).map(([id, written]) => [id, { doc: written }])) as never,
       },
     );
   }
@@ -234,7 +235,7 @@ describe("exporting from what the device kept", () => {
     "notes:getBody": [{ args: { noteId: NOTE }, value: { version: 1, doc: doc(...content) } }],
   });
   const looked = (...tasks: [string, string, string?][]) => ({
-    value: tasks.map(([taskId, title, detail]) => ({ taskId, task: { title, status: "todo", detail } })),
+    value: tasks.map(([taskId, title, saved]) => ({ taskId, task: { title, status: "todo", detail: saved } })),
   });
   const exported = async (source: ReturnType<typeof device>) => exportNote(source, await source.note(NOTE));
 

@@ -4,20 +4,22 @@
  * cover the same rules end to end; these pin the cases that are hard to
  * reach there.
  */
-import { describe, it, expect } from "vitest";
-import { checkboxes, type FrozenBy, planTaskSync, type Agreed, type KnownTask } from "../task-sync";
-import { detailCodec } from "../task-detail";
-import { noteExtensions } from "../extensions";
-import { openEditor } from "./editor";
-import * as h from "./html";
-import type { Status } from "../../../../convex/taskStatus";
-import type { Id } from "../../../../convex/_generated/dataModel";
+import { describe, expect, it } from "vitest";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import type { Status } from "../../../../convex/taskStatus.ts";
+import { noteExtensions } from "../extensions.ts";
+import { detailCodec } from "../task-detail.ts";
+import { type Agreed, checkboxes, type FrozenBy, type KnownTask, planTaskSync } from "../task-sync.ts";
+import { openEditor } from "./editor.ts";
+import * as h from "./html.ts";
 
 type Answer = { title: string; done: boolean; status?: Status; detail?: string | null; frozen?: FrozenBy } | null;
 const known = (entries: Record<string, Answer>) =>
   new Map<string, KnownTask>(
     Object.entries(entries).map(([id, answer]) => {
-      if (answer === null) return [id, null];
+      if (answer === null) {
+        return [id, null];
+      }
       const { done, ...task } = answer;
       return [id, { id: id as Id<"tasks">, status: done ? "done" : "todo", detail: "", frozen: null, ...task }];
     }),
@@ -282,7 +284,9 @@ describe("checkbox ids", () => {
     const editor = load(one("장보기", "a"));
     let end = 0;
     editor.state.doc.descendants((node, pos) => {
-      if (node.isText) end = pos + node.nodeSize;
+      if (node.isText) {
+        end = pos + node.nodeSize;
+      }
     });
     editor.chain().setTextSelection(end).splitListItem("taskItem").insertContent("새 할일").run();
 

@@ -7,8 +7,9 @@
  * waits for it a while. It only scrolls: the 노트's lines belong to the
  * editor, and changing them from here would reach its saves.
  */
-import { useEffect } from "react";
+
 import { useRouterState } from "@tanstack/react-router";
+import { useEffect } from "react";
 
 const PREFIX = "task-";
 const WAIT_MS = 5000;
@@ -19,22 +20,28 @@ export function useRevealTask(): void {
   const hash = useRouterState({ select: (s) => s.location.hash });
 
   useEffect(() => {
-    if (!hash.startsWith(PREFIX)) return;
+    if (!hash.startsWith(PREFIX)) {
+      return;
+    }
     const selector = `[data-task-id="${CSS.escape(hash.slice(PREFIX.length))}"]`;
     const reveal = () => {
       const line = document.querySelector(selector);
       line?.scrollIntoView({ block: "center" });
       return line !== null;
     };
-    if (reveal()) return;
+    if (reveal()) {
+      return;
+    }
     const observer = new MutationObserver(() => {
-      if (reveal()) observer.disconnect();
+      if (reveal()) {
+        observer.disconnect();
+      }
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    const timer = window.setTimeout(() => observer.disconnect(), WAIT_MS);
+    const timer = globalThis.setTimeout(() => observer.disconnect(), WAIT_MS);
     return () => {
       observer.disconnect();
-      window.clearTimeout(timer);
+      globalThis.clearTimeout(timer);
     };
   }, [hash]);
 }

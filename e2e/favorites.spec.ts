@@ -1,12 +1,13 @@
 /** The 노트 and 프로젝트 kept at the top of the sidebar (zk-note#139, DESIGN.md 「즐겨찾기」). */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { expectNoFaults } from "./layout";
-import { ask, body } from "./notes";
-import { signIn } from "./sign-in";
-import { tabs, toNotes } from "./tabs";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { expectNoFaults } from "./layout.ts";
+import { ask, body } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
+import { tabs, toNotes } from "./tabs.ts";
 
 const section = (page: Page) => page.getByRole("navigation", { name: "즐겨찾기" });
 const rows = (page: Page) => section(page).getByRole("listitem");
@@ -84,7 +85,9 @@ test.describe("사이드바", () => {
   });
 
   test("끌거나 메뉴로 바꾼 순서가 다른 기기에서도 같다", async ({ page, browser, user }) => {
-    for (const title of ["가", "나"]) await add(page, await makeNote(page, title));
+    for (const title of ["가", "나"]) {
+      await add(page, await makeNote(page, title));
+    }
     await add(page, await makeProject(page, "다"));
     await expect(rows(page)).toHaveText(["가", "나", "다"]);
     const other = await (await browser.newContext()).newPage();
@@ -96,29 +99,41 @@ test.describe("사이드바", () => {
     await dragOver(page, "다", "가", "top");
     await expect(line(page)).toBeVisible();
     await page.mouse.up();
-    for (const device of [page, other]) await expect(rows(device)).toHaveText(["다", "가", "나"]);
+    for (const device of [page, other]) {
+      await expect(rows(device)).toHaveText(["다", "가", "나"]);
+    }
     // Letting go is no press on the link.
     expect(new URL(page.url()).pathname).toBe(pathname);
 
     await dragOver(page, "다", "나", "bottom");
     await page.mouse.up();
-    for (const device of [page, other]) await expect(rows(device)).toHaveText(["가", "나", "다"]);
+    for (const device of [page, other]) {
+      await expect(rows(device)).toHaveText(["가", "나", "다"]);
+    }
 
     await openMenu(page, "나");
     await choose(page, "위로 옮기기");
-    for (const device of [page, other]) await expect(rows(device)).toHaveText(["나", "가", "다"]);
+    for (const device of [page, other]) {
+      await expect(rows(device)).toHaveText(["나", "가", "다"]);
+    }
     await openMenu(page, "나");
     await choose(page, "아래로 옮기기");
-    for (const device of [page, other]) await expect(rows(device)).toHaveText(["가", "나", "다"]);
+    for (const device of [page, other]) {
+      await expect(rows(device)).toHaveText(["가", "나", "다"]);
+    }
     await openMenu(page, "가");
     await expect(page.getByRole("menuitem", { name: "위로 옮기기" })).toBeDisabled();
     await choose(page, "즐겨찾기에서 빼기");
-    for (const device of [page, other]) await expect(rows(device)).toHaveText(["나", "다"]);
+    for (const device of [page, other]) {
+      await expect(rows(device)).toHaveText(["나", "다"]);
+    }
     await other.context().close();
   });
 
   test("Esc 나 목록 밖에서 놓으면 순서가 그대로고, 그다음 누름은 연다", async ({ page }) => {
-    for (const title of ["가", "나"]) await add(page, await makeNote(page, title));
+    for (const title of ["가", "나"]) {
+      await add(page, await makeNote(page, title));
+    }
     await expect(rows(page)).toHaveText(["가", "나"]);
     await dragOver(page, "나", "가", "top");
     await expect(line(page)).toBeVisible();
@@ -138,7 +153,9 @@ test.describe("사이드바", () => {
   });
 
   test("키보드로 옮긴 뒤에도 그 줄의 메뉴에 포커스가 있다", async ({ page }) => {
-    for (const title of ["가", "나", "다"]) await add(page, await makeNote(page, title));
+    for (const title of ["가", "나", "다"]) {
+      await add(page, await makeNote(page, title));
+    }
     await expect(rows(page)).toHaveText(["가", "나", "다"]);
     const trigger = section(page).getByRole("button", { name: "즐겨찾기 다 메뉴" });
     await trigger.focus();
@@ -157,7 +174,9 @@ test.describe("사이드바", () => {
   test("휴지통과 보관에 가면 사라졌다가 되살리면 있던 자리에 있고, 지우면 없어진다", async ({ page }) => {
     const noteId = await makeNote(page, "계획");
     const projectId = await makeProject(page, "이사");
-    for (const id of [noteId, projectId, await makeNote(page, "장보기")]) await add(page, id);
+    for (const id of [noteId, projectId, await makeNote(page, "장보기")]) {
+      await add(page, id);
+    }
     await expect(rows(page)).toHaveText(["계획", "이사", "장보기"]);
 
     await link(page, "계획").click();
@@ -175,7 +194,7 @@ test.describe("사이드바", () => {
     await choose(page, "보관");
     await expect(rows(page)).toHaveText(["계획", "장보기"]);
     await menu.click();
-    await expect(page.getByRole("menuitem", { name: /즐겨찾기/ })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: /즐겨찾기/u })).toHaveCount(0);
     await choose(page, "보관 해제");
     await expect(rows(page)).toHaveText(["계획", "이사", "장보기"]);
 
@@ -192,14 +211,17 @@ test.describe("사이드바", () => {
     await link(page, "계획").click();
     await expect(page.getByLabel("노트 제목")).toHaveValue("계획");
     await untilKept(page, "favorites:list", "장보기");
-    for (const query of ["notes:get", "notes:getBody"]) await untilKept(page, `${query}"`, noteId);
+    for (const query of ["notes:get", "notes:getBody"]) {
+      await untilKept(page, `${query}"`, noteId);
+    }
 
     await network.cutBackend();
     await page.goto("/tasks");
     await expect(rows(page)).toHaveText(["계획", "장보기"]);
     await openMenu(page, "장보기");
-    for (const item of ["위로 옮기기", "즐겨찾기에서 빼기"])
+    for (const item of ["위로 옮기기", "즐겨찾기에서 빼기"]) {
       await expect(page.getByRole("menuitem", { name: item })).toBeDisabled();
+    }
     await page.keyboard.press("Escape");
     await link(page, "계획").click();
     await expect(body(page)).toBeVisible();
@@ -211,7 +233,9 @@ test.describe("사이드바", () => {
   });
 
   test("쓰다가 끊기면 바꾼 것이 바로 보이고, 이어지면 서버에 닿는다", async ({ page, network }) => {
-    for (const title of ["가", "나"]) await add(page, await makeNote(page, title));
+    for (const title of ["가", "나"]) {
+      await add(page, await makeNote(page, title));
+    }
     await expect(rows(page)).toHaveText(["가", "나"]);
     await network.goOffline();
     await openMenu(page, "나");
@@ -222,7 +246,9 @@ test.describe("사이드바", () => {
   });
 
   test("많아도 다섯 줄 반까지만 차지하고, 끌면 안에서 스크롤된다", async ({ page }) => {
-    for (let i = 1; i <= 12; i++) await add(page, await makeNote(page, `노트 ${i}`));
+    for (let i = 1; i <= 12; i++) {
+      await add(page, await makeNote(page, `노트 ${i}`));
+    }
     await expect(rows(page)).toHaveCount(12);
     expect((await section(page).boundingBox())!.height).toBeLessThan(210);
     await link(page, "노트 1").first().hover();

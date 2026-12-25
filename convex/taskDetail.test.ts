@@ -2,11 +2,11 @@
  * Saving a 태스크's detail from two places at once (zk-note#15): neither side
  * is lost, whichever version of the app or agent the other save came from.
  */
-import { describe, it, expect } from "vitest";
-import type { Id } from "./_generated/dataModel";
-import { api } from "./_generated/api";
-import { seedTask, twoOwners } from "./fixtures.test";
-import { hashToken, newToken } from "./tokenHash";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedTask, twoOwners } from "./fixtures.test.ts";
+import { hashToken, newToken } from "./tokenHash.ts";
 
 const detail = (text: string) => JSON.stringify([{ type: "paragraph", content: [{ type: "text", text }] }]);
 const asBody = (text: string) =>

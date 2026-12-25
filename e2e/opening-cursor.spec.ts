@@ -1,12 +1,13 @@
 /** Where the cursor is when a 노트 opens, so that writing goes on without a click (zk-note#43). */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { compose } from "./ime";
-import { ask, body, makeNote, noteId, openNewNote, untilWritable, write } from "./notes";
-import { signIn } from "./sign-in";
-import { toNotes } from "./tabs";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import { ask, body, makeNote, noteId, openNewNote, untilWritable, write } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
+import { toNotes } from "./tabs.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
@@ -17,7 +18,9 @@ const today = (page: Page) => page.getByRole("link", { name: "오늘", exact: tr
 const scrolled = (page: Page) =>
   body(page).evaluate((el) => {
     let top = 0;
-    for (let at: Element | null = el; at; at = at.parentElement) top += at.scrollTop;
+    for (let at: Element | null = el; at; at = at.parentElement) {
+      top += at.scrollTop;
+    }
     return top;
   });
 
@@ -46,7 +49,9 @@ test("새 노트를 만들면 바로 제목을, 한글로도 쓴다", async ({ p
   await openNewNote(page);
   await expect(title(page)).toBeFocused();
   const ime = await page.context().newCDPSession(page);
-  for (const text of ["ㅎ", "하", "한"]) await compose(ime, text);
+  for (const text of ["ㅎ", "하", "한"]) {
+    await compose(ime, text);
+  }
   await ime.send("Input.insertText", { text: "한" });
   await page.keyboard.type(" 일");
   await expect(title(page)).toHaveValue("한 일");
@@ -74,7 +79,7 @@ test("긴 노트를 열면 맨 위가 보이고, 치면 본문 끝에 써지며 
   await expect(title(page)).toHaveValue("긴 노트");
   await expect(body(page)).toBeFocused();
   expect(await scrolled(page)).toBe(0);
-  await page.goto("/notes/" + note);
+  await page.goto(`/notes/${note}`);
   await expect(body(page)).toBeFocused();
   expect(await scrolled(page)).toBe(0);
   // Another 노트's save goes out after any this one would have made.
@@ -119,7 +124,7 @@ test("검색으로 노트를 열면 본문 끝에, 태스크의 줄로 열면 �
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByPlaceholder("노트·태스크·태그 검색").fill("두부");
   await page.getByRole("option", { name: "두부" }).last().click();
-  await expect(page).toHaveURL(/#task-/);
+  await expect(page).toHaveURL(/#task-/u);
   await expect(title(page)).toHaveValue("장보기");
   await expectNoCursor(page);
 });
@@ -150,14 +155,14 @@ test("만든 노트를 서버의 답이 오기 전에 떠났다가 뒤로 돌아
   await leaveNote(page, "보던 노트", "보던 글");
   network.holdAnswers();
   await makeNote(page);
-  await expect(page).toHaveURL(/\/notes\/local-/);
+  await expect(page).toHaveURL(/\/notes\/local-/u);
   await inTree(page, "보던 노트").click();
   await expect(title(page)).toHaveValue("보던 노트");
   network.releaseAnswers();
   await expect(page.locator('a[href^="/notes/local-"]')).toHaveCount(0);
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/notes\/(?!local-)/);
+  await expect(page).toHaveURL(/\/notes\/(?!local-)/u);
   await expect(title(page)).toHaveValue("제목 없음");
   await expectNoCursor(page);
 });
@@ -218,7 +223,9 @@ test("노트가 풀리기 전에 키보드로 고른 버튼은 포커스를 잃�
   await expect(body(page)).toHaveAttribute("contenteditable", "false");
   const fold = page.getByRole("button", { name: "태그", exact: true });
   const isChosen = () => fold.evaluate((button) => button === document.activeElement);
-  while (!(await isChosen())) await page.keyboard.press("Tab");
+  while (!(await isChosen())) {
+    await page.keyboard.press("Tab");
+  }
   await expect(body(page)).toHaveAttribute("contenteditable", "false");
   await untilWritable(page);
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -266,7 +273,9 @@ test.describe("터치 기기", () => {
   ] as const) {
     test(`${device}에서는 새로 만든 노트에만 둔다`, async ({ page, user }) => {
       const showTree = async () => {
-        if (device === "휴대폰") await toNotes(page);
+        if (device === "휴대폰") {
+          await toNotes(page);
+        }
       };
       await signIn(page, user);
       await page.setViewportSize({ width, height: 844 });
@@ -294,13 +303,15 @@ test.describe("터치 기기", () => {
   test("캘린더에서 만든 데일리 노트에도 두고, 다시 열 때는 두지 않는다", async ({ page, user }) => {
     await signIn(page, user);
     const day = new Date().getDate() === 15 ? "16" : "15";
-    for (const card of ["데일리 노트 만들기", "데일리 노트"]) {
+    for (const [card, expectCursor] of [
+      ["데일리 노트 만들기", (opened: Page) => expect(body(opened)).toBeFocused()],
+      ["데일리 노트", expectNoCursor],
+    ] as const) {
       await page.goto("/calendar");
       await page.locator(`[data-date$="-${day}"]`).first().tap();
       await page.getByRole("button", { name: card, exact: true }).tap();
-      await expect(page).toHaveURL(/\/notes\//);
-      if (card === "데일리 노트 만들기") await expect(body(page)).toBeFocused();
-      else await expectNoCursor(page);
+      await expect(page).toHaveURL(/\/notes\//u);
+      await expectCursor(page);
     }
   });
 });

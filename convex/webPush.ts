@@ -36,15 +36,17 @@ const PADDED_LENGTH = 2048;
 const P256_POINT_LENGTH = 65;
 const AUTH_LENGTH = 16;
 
+const PADDING = /[=]+$/u;
+
 export function toBase64Url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
+    .replace(/\+/gu, "-")
+    .replace(/\//gu, "_")
+    .replace(PADDING, "");
 }
 
 export const fromBase64Url = (text: string): Bytes =>
-  Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
+  Uint8Array.from(atob(text.replace(/-/gu, "+").replace(/_/gu, "/")), (char) => char.charCodeAt(0));
 
 function concat(...parts: Uint8Array[]): Bytes {
   const whole = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
@@ -59,7 +61,9 @@ function concat(...parts: Uint8Array[]): Bytes {
 /** The deployment's key, or null when it has none it can use: nothing is pushed then. */
 export function vapidKey(): VapidKey | null {
   const text = process.env.PUSH_VAPID_KEY?.trim() ?? "";
-  if (text === "") return null;
+  if (text === "") {
+    return null;
+  }
   try {
     const { x, y, d } = JSON.parse(text) as Record<string, string>;
     const isWhole = [x, y, d].every((part) => fromBase64Url(part).length === 32);
@@ -75,7 +79,9 @@ export function vapidKey(): VapidKey | null {
 }
 
 function isOnThisMachine(address = ""): boolean {
-  if (!URL.canParse(address)) return false;
+  if (!URL.canParse(address)) {
+    return false;
+  }
   const { protocol, hostname } = new URL(address);
   return protocol === "http:" && hostname === "127.0.0.1";
 }
@@ -86,15 +92,21 @@ function isOnThisMachine(address = ""): boolean {
  * that runs on it too.
  */
 function isPushAddress(endpoint: string): boolean {
-  if (endpoint.length > 2000 || !URL.canParse(endpoint)) return false;
+  if (endpoint.length > 2000 || !URL.canParse(endpoint)) {
+    return false;
+  }
   const { protocol, username, password } = new URL(endpoint);
-  if (username !== "" || password !== "") return false;
+  if (username !== "" || password !== "") {
+    return false;
+  }
   return protocol === "https:" || (isOnThisMachine(endpoint) && isOnThisMachine(process.env.CONVEX_CLOUD_URL));
 }
 
 /** Throws for a target no message could be made for, or should be sent to. */
 export function checkTarget({ endpoint, p256dh, auth }: PushTarget): void {
-  if (!isPushAddress(endpoint)) throw new Error("Not the address of a push service");
+  if (!isPushAddress(endpoint)) {
+    throw new Error("Not the address of a push service");
+  }
   if (fromBase64Url(p256dh).length !== P256_POINT_LENGTH || fromBase64Url(auth).length !== AUTH_LENGTH) {
     throw new Error("Not the keys of a push subscription");
   }
@@ -125,7 +137,9 @@ export async function encrypt({ p256dh, auth }: PushTarget, text: string): Promi
   // One record, which is the last: the text, a 2, and zeros.
   const plain = encoder.encode(text);
   const record = new Uint8Array(PADDED_LENGTH);
-  if (plain.length >= record.length) throw new Error("Too long for a push message");
+  if (plain.length >= record.length) {
+    throw new Error("Too long for a push message");
+  }
   record.set(plain);
   record[plain.length] = 2;
   const key = await crypto.subtle.importKey("raw", contentKey, "AES-GCM", false, ["encrypt"]);
@@ -172,8 +186,12 @@ export async function push(key: VapidKey, target: PushTarget, text: string, unti
       redirect: "manual",
       signal: giveUp.signal,
     });
-    if (response.ok) return "sent";
-    if (response.status === 404 || response.status === 410) return "gone";
+    if (response.ok) {
+      return "sent";
+    }
+    if (response.status === 404 || response.status === 410) {
+      return "gone";
+    }
     console.error(`The push service answered ${response.status}`);
     return response.status === 429 || response.status >= 500 ? "later" : "refused";
   } catch {

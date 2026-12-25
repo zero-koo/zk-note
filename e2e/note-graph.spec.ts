@@ -1,13 +1,14 @@
 /** The 노트 그래프 (zk-note#144, DESIGN.md 「노트 그래프」): the links it draws and says, what it leaves out, and the ways to move about it. */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { expectNoFaults } from "./layout";
-import { ask, body, saveElsewhere } from "./notes";
-import { signIn } from "./sign-in";
+import { expect } from "@playwright/test";
+import { untilKept } from "./device-cache.ts";
+import { test } from "./fixtures.ts";
+import { expectNoFaults } from "./layout.ts";
+import { ask, body, saveElsewhere } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
-const graph = (page: Page) => page.getByRole("img", { name: /이어진 그래프/ });
+const graph = (page: Page) => page.getByRole("img", { name: /이어진 그래프/u });
 /** The dot of a 노트. Pointed at, it is drawn a second time over the rest. */
 const dot = (page: Page, title: string) => graph(page).locator(`[data-note="${title}"]`).first().locator("circle").last();
 const dots = (page: Page) => graph(page).locator("svg > g:not([data-pointed]) [data-note]");
@@ -57,8 +58,9 @@ test.describe("노트 그래프", () => {
     await page.getByRole("link", { name: "노트 그래프" }).click();
     await expect(page.getByText("노트 6개 · 링크 4개")).toBeVisible();
     await expect(dots(page)).toHaveCount(6);
-    for (const title of ["이사", "짐 싸기", "여행"])
+    for (const title of ["이사", "짐 싸기", "여행"]) {
       await expect(graph(page).getByText(title, { exact: true })).toBeVisible();
+    }
 
     const place = await middleOf(page, "이사");
     await page.mouse.move(place.x + 2, place.y + 2);
@@ -80,7 +82,9 @@ test.describe("노트 그래프", () => {
     await page.getByRole("button", { name: "노트 메뉴" }).click();
     await page.getByRole("menuitem", { name: "이어진 노트를 그래프로 보기" }).click();
     await expect(dots(page)).toHaveCount(3);
-    for (const title of ["짐 싸기", "이사", "상자"]) await expect(dot(page, title)).toBeVisible();
+    for (const title of ["짐 싸기", "이사", "상자"]) {
+      await expect(dot(page, title)).toBeVisible();
+    }
 
     await page.getByRole("button", { name: "전체" }).click();
     await expect(dots(page)).toHaveCount(6);
@@ -93,8 +97,9 @@ test.describe("노트 그래프", () => {
   test("태그와 프로젝트로 거르고, 이어지지 않은 노트와 데일리 노트는 켜야 보인다", async ({ page }) => {
     const { moving, contract, box } = await notes(page);
     const projectId = await ask(page, "mutation", "projects:create", { name: "새 집" });
-    for (const noteId of [moving, contract])
+    for (const noteId of [moving, contract]) {
       await ask(page, "mutation", "noteProjects:apply", { key: noteId, noteId, from: null, to: projectId });
+    }
     const daily = (await ask(page, "mutation", "dailyNotes:open", { date: "2026-01-02" })) as string;
     await write(page, daily, linkTo(box, "상자"));
     await page.goto("/notes/graph");
@@ -142,7 +147,9 @@ test.describe("노트 그래프", () => {
   test("보이는 이름은 서로 겹치지 않고, ⌘ 를 누른 채 점 옆을 눌러도 새 탭에서 열린다", async ({ page }) => {
     const names = Array.from({ length: 14 }, (_, i) => `${i} WWW Weekly MEMO 회의에서 정한 것`);
     const ids: string[] = [];
-    for (const name of names) ids.push(await create(page, name));
+    for (const name of names) {
+      ids.push(await create(page, name));
+    }
     await write(page, await create(page, "모음"), ...ids.map((id, i) => linkTo(id, names[i])));
     await page.goto("/notes/graph");
     await expect(dots(page)).toHaveCount(15);
@@ -168,14 +175,16 @@ test.describe("노트 그래프", () => {
     await page.mouse.click(x, beside);
     await page.keyboard.up("ControlOrMeta");
     await expect((await opened).getByLabel("노트 제목")).toHaveValue(names[0]);
-    await expect(page).toHaveURL(/\/notes\/graph/);
+    await expect(page).toHaveURL(/\/notes\/graph/u);
   });
 
   test("그래프를 그리는 코드는 그래프를 볼 때만 받는다", async ({ page }) => {
     await notes(page);
     const drawing: string[] = [];
     page.on("request", (request) => {
-      if (request.url().includes("NoteGraphCanvas")) drawing.push(request.url());
+      if (request.url().includes("NoteGraphCanvas")) {
+        drawing.push(request.url());
+      }
     });
     await page.goto("/notes/graph?view=list");
     await expect(list(page).getByRole("listitem")).toHaveCount(6);
@@ -242,7 +251,7 @@ test.describe("노트 그래프", () => {
     await expect.poll(async () => (await middleOf(page, "이사")).x).toBeCloseTo(before.x, 0);
     expect(await redrawn.jsonValue()).toEqual([]);
     await page.mouse.up();
-    await expect(page).toHaveURL(/\/notes\/graph/);
+    await expect(page).toHaveURL(/\/notes\/graph/u);
     await page.keyboard.down("Control");
     await page.mouse.wheel(0, -20);
     await page.keyboard.up("Control");
@@ -261,14 +270,18 @@ test.describe("노트 그래프", () => {
       await page.mouse.move(x + dx, y + dy, { steps: 4 });
       await page.mouse.up();
     };
-    for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "축소" }).click();
+    for (let i = 0; i < 4; i++) {
+      await page.getByRole("button", { name: "축소" }).click();
+    }
     const before = await middleOf(page, "이사");
     await drag(60, 40);
     const after = await middleOf(page, "이사");
     expect(after.x - before.x).toBeCloseTo(60, 0);
     expect(after.y - before.y).toBeCloseTo(40, 0);
 
-    for (let i = 0; i < 8; i++) await page.getByRole("button", { name: "확대" }).click();
+    for (let i = 0; i < 8; i++) {
+      await page.getByRole("button", { name: "확대" }).click();
+    }
     for (const [dx, dy] of [
       [3000, 3000],
       [-3000, 3000],
@@ -306,23 +319,27 @@ test.describe("노트 그래프: 손가락", () => {
     const touch = (type: string, ...points: [number, number][]) =>
       cdp.send("Input.dispatchTouchEvent", {
         type: type as "touchStart",
-        touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+        touchPoints: points.map((at, id) => ({ x: at[0], y: at[1], id })),
       });
     const first = await middleOf(page, "이사");
     const frame = (await graph(page).boundingBox())!;
     const [x, y] = [frame.x + frame.width / 2, frame.y + frame.height / 2];
 
     await touch("touchStart", [x - 40, y], [x + 40, y]);
-    for (const apart of [50, 55, 60]) await touch("touchMove", [x - apart, y], [x + apart, y]);
+    for (const apart of [50, 55, 60]) {
+      await touch("touchMove", [x - apart, y], [x + apart, y]);
+    }
     await touch("touchEnd");
     await expect.poll(async () => (await middleOf(page, "이사")).width / first.width).toBeCloseTo(1.5, 1);
 
     const large = await middleOf(page, "이사");
     await touch("touchStart", [x, y]);
-    for (const by of [10, 20, 40]) await touch("touchMove", [x - by, y - by / 2]);
+    for (const by of [10, 20, 40]) {
+      await touch("touchMove", [x - by, y - by / 2]);
+    }
     await touch("touchEnd");
     await expect.poll(async () => (await middleOf(page, "이사")).x).toBeCloseTo(large.x - 40, 0);
-    await expect(page).toHaveURL(/\/notes\/graph/);
+    await expect(page).toHaveURL(/\/notes\/graph/u);
 
     await page.getByRole("button", { name: "모두 보기" }).tap();
     const { x: atX, y: atY } = await middleOf(page, "이사");

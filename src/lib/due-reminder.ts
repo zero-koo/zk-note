@@ -8,9 +8,9 @@
  */
 
 import { useMemo, useSyncExternalStore } from "react";
-import { checkClock, type Alarm } from "../../convex/dueReminder";
-import { forgetAtOnce, keepAtOnce } from "./kept-at-once";
-import { webNotices } from "./platform/web-notices";
+import { type Alarm, checkClock } from "../../convex/dueReminder.ts";
+import { forgetAtOnce, keepAtOnce } from "./kept-at-once.ts";
+import { webNotices } from "./platform/web-notices.ts";
 
 const KEY = "zk-note.due-reminder";
 
@@ -22,11 +22,15 @@ export interface DueReminder extends Alarm {
 
 const listeners = new Set<() => void>();
 const tell = () => {
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    listener();
+  }
 };
 
 function parse(text: string | null): DueReminder | null {
-  if (text === null) return null;
+  if (text === null) {
+    return null;
+  }
   try {
     const kept = JSON.parse(text) as DueReminder;
     checkClock(kept);
@@ -72,10 +76,10 @@ export async function stopPushes(): Promise<void> {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   // From another tab.
-  window.addEventListener("storage", listener);
+  globalThis.addEventListener("storage", listener);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener("storage", listener);
+    globalThis.removeEventListener("storage", listener);
   };
 }
 

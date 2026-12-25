@@ -3,10 +3,10 @@
  * 폴더 ownership. Every function that touches a folder by id must refuse a
  * folder belonging to another 소유자 (ADR-0002).
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedFolder, twoOwners } from "./fixtures.test";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedFolder, twoOwners } from "./fixtures.test.ts";
 
 /** Both 소유자 seeded, plus a 폴더 belonging to the other one. */
 async function setup() {
@@ -35,19 +35,19 @@ describe("folders", () => {
         folderId: theirFolder,
         name: "가로챈 이름",
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to move another 소유자's 폴더", async () => {
     const { asMe, theirFolder } = await setup();
 
-    await expect(asMe.mutation(api.folders.move, { folderId: theirFolder })).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.mutation(api.folders.move, { folderId: theirFolder })).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to remove another 소유자's 폴더", async () => {
     const { asMe, theirFolder } = await setup();
 
-    await expect(asMe.mutation(api.folders.remove, { folderId: theirFolder })).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.mutation(api.folders.remove, { folderId: theirFolder })).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("leaves another 소유자's 폴더 untouched after a refused remove", async () => {
@@ -67,7 +67,7 @@ describe("folders", () => {
         name: "내 폴더",
         parentId: theirFolder,
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to move my 폴더 under another 소유자's 폴더", async () => {
@@ -81,7 +81,7 @@ describe("folders", () => {
         folderId: mine,
         parentId: theirFolder,
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 });
 
@@ -118,14 +118,14 @@ describe("folders.move", () => {
     const { asMe } = await twoOwners();
     const { a } = await chain(asMe);
 
-    await expect(asMe.mutation(api.folders.move, { folderId: a, parentId: a })).rejects.toThrow(/itself or its descendant/);
+    await expect(asMe.mutation(api.folders.move, { folderId: a, parentId: a })).rejects.toThrow(/itself or its descendant/u);
   });
 
   it("refuses to move a 폴더 into its own descendant", async () => {
     const { asMe } = await twoOwners();
     const { a, b } = await chain(asMe);
 
-    await expect(asMe.mutation(api.folders.move, { folderId: a, parentId: b })).rejects.toThrow(/itself or its descendant/);
+    await expect(asMe.mutation(api.folders.move, { folderId: a, parentId: b })).rejects.toThrow(/itself or its descendant/u);
   });
 });
 
