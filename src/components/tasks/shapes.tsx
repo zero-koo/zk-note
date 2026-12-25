@@ -34,7 +34,7 @@ export function TaskListShape({ chips }: { chips: number }): ReactElement {
   return (
     <>
       <ListControlsShape chips={chips} />
-      <div className="mb-[8px] flex h-[19px] items-center">
+      <div className="mb-[8px] flex h-[19.2px] items-center">
         <Bar className="w-[64px]" />
       </div>
       <RowsShape
@@ -48,10 +48,10 @@ export function TaskListShape({ chips }: { chips: number }): ReactElement {
 export function TimelineShape(): ReactElement {
   return (
     <div>
-      <div className="mb-[8px] flex h-[19px] items-center">
+      <div className="mb-[8px] flex h-[19.2px] items-center">
         <Bar className="w-[56px]" />
       </div>
-      <div className="mb-[12px] flex h-[21px] items-center">
+      <div className="mb-[12px] flex h-[20.8px] items-center">
         <Bar className="w-[220px]" />
       </div>
       <div className="h-[125px] rounded-lg border" />
@@ -64,11 +64,11 @@ export function TaskPageShape(): ReactElement {
   return (
     <div className="flex flex-col gap-[28px]">
       <div>
-        <div className="flex h-[40px] items-center gap-[12px] mobile:h-[33px]">
+        <div className="flex h-[40px] items-center gap-[12px] mobile:h-[32.5px]">
           <Bar className="size-[18px]" />
           <TitleBar className="w-[52%]" />
         </div>
-        <div className="mt-[6px] flex h-[21px] items-center pl-[30px]">
+        <div className="mt-[6px] flex h-[20.8px] items-center pl-[30px]">
           <Bar className="w-[96px]" />
         </div>
       </div>
@@ -87,7 +87,7 @@ export function TaskPageShape(): ReactElement {
       </div>
       {[0, 1].map((section) => (
         <div key={section}>
-          <div className="mb-[8px] flex h-[19px] items-center">
+          <div className="mb-[8px] flex h-[19.2px] items-center">
             <Bar className="w-[56px]" />
           </div>
           <div className="flex h-[40px] items-center rounded-lg border px-[14px] pointer-coarse:h-[44px]">

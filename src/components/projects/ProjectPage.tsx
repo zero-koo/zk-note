@@ -77,7 +77,7 @@ export function ProjectPage({ projectId }: { projectId: string }): ReactElement 
       {page === undefined ? (
         <Loading>
           <div className="mb-[24px]">
-            <div className="flex h-[40px] items-center mobile:h-[33px]">
+            <div className="flex h-[40px] items-center mobile:h-[32.5px]">
               <TitleBar className="w-[40%]" />
             </div>
             <div className="mt-[6px] flex h-[34px] items-center justify-between pointer-coarse:h-[50px]">
