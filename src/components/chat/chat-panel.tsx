@@ -228,7 +228,8 @@ export function ChatPanelProvider({ children }: { children: ReactNode }): ReactE
       write: (chatId, text) => setText(chatId ?? NEW, text),
       send: async (chatId) => {
         const key = chatId ?? NEW;
-        const { text, state } = latest.current.unsent[key] ?? NOTHING;
+        // What the pressed button was drawn from: `latest` is behind it until effects have run, and would still say "sending".
+        const { text, state } = unsent[key] ?? NOTHING;
         if (text.trim() === "" || state === "sending") {
           return;
         }
