@@ -369,7 +369,7 @@ export const update = ownerMutation({
     await updateTask(ctx, await getOwned(ctx, "tasks", taskId), args, OLD_APP_SAVE_KEY),
 });
 
-const NO_REPEAT = { repeat: undefined, firstMove: undefined };
+const NO_REPEAT = { repeat: undefined, movedFrom: undefined };
 
 /** `detailSaveKey` of a detail from an app that does not send one, to tell it from an agent's. */
 const OLD_APP_SAVE_KEY = "app";
@@ -385,8 +385,7 @@ export async function updateTask(
   args: ObjectType<typeof updateFields>,
   detailSaveKey?: string,
 ): Promise<void> {
-  const now = Date.now();
-  const patch: Partial<Doc<"tasks">> = { updatedAt: now };
+  const patch: Partial<Doc<"tasks">> = { updatedAt: Date.now() };
   if (args.title !== undefined) {
     patch.title = args.title;
   }
@@ -400,13 +399,9 @@ export async function updateTask(
   }
   if (args.dueDate !== undefined) {
     patch.dueDate = args.dueDate ?? undefined;
-  }
-  if (args.dueDate !== undefined && patch.dueDate !== task.dueDate) {
-    const from = task.dueChange?.from ?? task.dueDate;
-    patch.dueChange = args.dueDate === null || args.dueDate === from ? undefined : { at: now, from };
-    if (task.repeat !== undefined && task.dueDate !== undefined) {
-      const first = task.firstMove ?? { at: now, from: task.dueDate };
-      patch.firstMove = first.from === args.dueDate ? undefined : first;
+    if (task.repeat !== undefined) {
+      const from = task.movedFrom ?? task.dueDate;
+      patch.movedFrom = from === args.dueDate ? undefined : from;
     }
   }
   if (args.dueDate === null) {
@@ -423,9 +418,6 @@ export async function updateTask(
   }
   if (args.parentId !== undefined) {
     patch.parentId = args.parentId === null ? undefined : await checkParent(ctx, task._id, args.parentId);
-    if (patch.parentId !== task.parentId) {
-      patch.dueChange = { ...("dueChange" in patch ? patch : task).dueChange, at: now };
-    }
   }
   if (args.links !== undefined) {
     patch.links = checkLinks(args.links);
@@ -691,7 +683,7 @@ export async function adoptDetailChildren(
     ) {
       continue;
     }
-    await ctx.db.patch(child._id, { parentId: parent._id, dueChange: { ...child.dueChange, at: Date.now() } });
+    await ctx.db.patch(child._id, { parentId: parent._id });
     adopted += 1;
   }
   return adopted;
@@ -848,7 +840,7 @@ async function keepNext(ctx: Actor, before: Doc<"tasks">, at: number): Promise<v
 }
 
 async function makeNext(ctx: Actor, task: Doc<"tasks">, at: number): Promise<void> {
-  const { repeat, next, dueDate: due, firstMove } = task;
+  const { repeat, next, dueDate: due, movedFrom } = task;
   if (repeat === undefined || due === undefined || task.deletedAt !== undefined) {
     return;
   }
@@ -866,12 +858,7 @@ async function makeNext(ctx: Actor, task: Doc<"tasks">, at: number): Promise<voi
   }
   const copying = {
     madeAt: madeStamp(now),
-    dueOfCopy: ({ dueDate: childDue, dueChange, _creationTime }: Doc<"tasks">) =>
-      childDue &&
-      childDueNext(
-        { dueDate: childDue, givenAt: dueChange?.at ?? _creationTime, wasMoved: dueChange?.from !== undefined },
-        { due, firstMove, next: dueDate, today },
-      ),
+    dueOfCopy: (childDue: string) => childDueNext(childDue, { due, movedFrom, next: dueDate, today }),
     room: LIST_LIMIT,
   };
   const taskId = await copyAnew(ctx, task, { parentId: task.parentId, dueDate }, copying);
@@ -905,8 +892,8 @@ async function takeNextBack(ctx: Actor, task: Doc<"tasks">): Promise<void> {
 interface Copying {
   /** The `updatedAt` of every copy, to tell later whether one was touched. */
   madeAt: number;
-  /** The 기한 for the copy of a 하위 태스크. */
-  dueOfCopy: (child: Doc<"tasks">) => string | undefined;
+  /** The 기한 for the copy of a 하위 태스크 due `childDue`. */
+  dueOfCopy: (childDue: string) => string;
   /** How many more may be made. */
   room: number;
 }
@@ -938,7 +925,8 @@ async function copyAnew(
     if (child.repeat !== undefined || copying.room <= 0) {
       continue;
     }
-    copies.set(child._id, await copyAnew(ctx, child, { parentId: taskId, dueDate: copying.dueOfCopy(child) }, copying));
+    const due = child.dueDate && copying.dueOfCopy(child.dueDate);
+    copies.set(child._id, await copyAnew(ctx, child, { parentId: taskId, dueDate: due }, copying));
   }
   const { criteria = [], detail } = task;
   if (criteria.length > 0) {
