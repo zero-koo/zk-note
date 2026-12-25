@@ -52,7 +52,6 @@ import type * as notes from "../notes.js";
 import type * as owner from "../owner.js";
 import type * as projectColors from "../projectColors.js";
 import type * as projects from "../projects.js";
-import type * as repeating from "../repeating.js";
 import type * as search from "../search.js";
 import type * as searchTerms from "../searchTerms.js";
 import type * as tagLines from "../tagLines.js";
@@ -119,7 +118,6 @@ declare const fullApi: ApiFromModules<{
   owner: typeof owner;
   projectColors: typeof projectColors;
   projects: typeof projects;
-  repeating: typeof repeating;
   search: typeof search;
   searchTerms: typeof searchTerms;
   tagLines: typeof tagLines;

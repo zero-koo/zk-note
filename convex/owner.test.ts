@@ -312,9 +312,6 @@ describe("the wrapper is structural, not a convention", () => {
       "./projectColors.ts",
       // 프로젝트 that number 태스크 (issue #71).
       "./projects.ts",
-      // repeating.ts declares no functions — it makes the next 태스크 of a 반복
-      // and takes it back, for tasks.ts (ADR-0042).
-      "./repeating.ts",
       // The ⌘K palette's read (issue #48).
       "./search.ts",
       // searchTerms.ts declares no functions — it reads a search query, for

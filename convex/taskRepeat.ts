@@ -2,7 +2,7 @@
 //
 // The 반복 of a 태스크 (ADR-0042): the days it falls on, and which of them is
 // next. Pure functions only, shared with `src/`. What closing a 태스크 that
-// repeats does is in repeating.ts.
+// repeats does is in tasks.ts.
 //
 // Dates are the 사용자's `YYYY-MM-DD`. The arithmetic runs in UTC only so that
 // every day has 24 hours.

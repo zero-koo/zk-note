@@ -254,7 +254,7 @@ export default defineSchema({
     criteria: v.optional(v.array(criterionValidator)),
     // Closing it makes the next one (ADR-0042). Only with a `dueDate`.
     repeat: v.optional(repeatValidator),
-    // The one closing it made, and the `updatedAt` that has while nobody has touched it (`repeating.ts`).
+    // The one closing it made, and the `updatedAt` that has while nobody has touched it (`keepNext`).
     next: v.optional(v.object({ taskId: v.id("tasks"), madeAt: v.number() })),
     // The API 토큰 name of the agent that made it (ADR-0020). Absent when the
     // 소유자 made it in the app.
