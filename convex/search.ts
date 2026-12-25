@@ -90,7 +90,8 @@ export const palette = ownerQuery({
       ...tasksByTitle.map((t) => paletteTask(ctx, t, null)),
       ...textOnly.flatMap((row, i) => {
         const task = textTasks[i];
-        return task ? [paletteTask(ctx, task, excerpt(row.text, terms))] : [];
+        // The text of one just gone with its 프로젝트 may still say it is live (`trashTasks`).
+        return task && task.deletedAt === undefined ? [paletteTask(ctx, task, excerpt(row.text, terms))] : [];
       }),
     ].slice(0, PALETTE_LIMIT);
 

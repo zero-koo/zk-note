@@ -170,6 +170,26 @@ describe("search.palette on the 상세 and 완료 조건 of a 태스크", () => 
     expect(await found(asMe, "수족관")).toHaveLength(2);
   });
 
+  it("leaves out those gone with their 프로젝트 at once, and those restored from there no more", async () => {
+    vi.useFakeTimers();
+    const { t, asMe } = await twoOwners();
+    const projectId = await asMe.mutation(api.projects.create, { name: "여행" });
+    // More than are matched in one go.
+    const gone = await Promise.all(
+      Array.from({ length: 150 }, (_, i) =>
+        asMe.mutation(api.tasks.create, { title: `나들이 ${i}`, detail: blocks("수족관"), projectId }),
+      ),
+    );
+
+    await asMe.mutation(api.projects.remove, { projectId, placement: { to: "trash" } });
+
+    expect(await found(asMe, "수족관")).toEqual([]);
+    await asMe.mutation(api.tasks.restore, { taskId: gone[149] });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await asMe.mutation(api.tasks.create, { title: "남은 것", detail: blocks("수족관") });
+    expect((await found(asMe, "수족관")).map(([title]) => title).sort()).toEqual(["나들이 149", "남은 것"]);
+  });
+
   it("finds the next of one that repeats, and nothing of one deleted for good", async () => {
     const { t, asMe } = await twoOwners();
     const taskId = await asMe.mutation(api.tasks.create, {

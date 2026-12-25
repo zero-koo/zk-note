@@ -2,7 +2,7 @@
 
 import { expect } from "@playwright/test";
 import { test } from "./fixtures.ts";
-import { ask, untilWritable } from "./notes.ts";
+import { ask, body, openNewNote, untilWritable } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 test("⌘K 가 상세에 방금 쓴 말로 태스크를 찾고, 그 앞뒤를 보이고, 제목이 맞은 것을 먼저 둔다", async ({ page, user }) => {
@@ -28,4 +28,20 @@ test("⌘K 가 상세에 방금 쓴 말로 태스크를 찾고, 그 앞뒤를 �
   await expect(options).toHaveText([/^나들이 준비.*도시락을 쌌다$/u]);
   await options.click();
   await expect(page.getByLabel("태스크 제목")).toHaveValue("나들이 준비");
+});
+
+test("노트의 「태스크 넣기」는 제목이 맞은 태스크만 보인다", async ({ page, user }) => {
+  await signIn(page, user);
+  const detail = JSON.stringify([{ type: "paragraph", content: [{ type: "text", text: "바다코끼리를 본다" }] }]);
+  await ask(page, "mutation", "tasks:create", { title: "나들이 준비", detail });
+  await ask(page, "mutation", "tasks:create", { title: "바다코끼리 그림 그리기" });
+
+  await openNewNote(page);
+  await body(page).click();
+  await page.keyboard.type("/태스크");
+  await expect(page.getByRole("listbox", { name: "블록 삽입" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await page.getByRole("combobox", { name: "태스크 넣기" }).fill("바다코끼");
+  await expect(page.getByRole("option", { name: "바다코끼리 그림 그리기" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "나들이 준비" })).toHaveCount(0);
 });

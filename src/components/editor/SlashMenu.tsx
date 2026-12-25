@@ -259,7 +259,8 @@ function TaskPicker({ editor, onDone }: { editor: Editor; onDone: () => void }):
   const found = useSearchQuery(api.search.palette, title || null);
   const recent = useQuery(api.tasks.list, title ? "skip" : {});
   const live: PickableTask[] | undefined = title
-    ? found?.tasks
+    ? // One found by its 상세 or a 완료 조건 would stand here with no sign of why.
+      found?.tasks.filter((task) => !task.excerpt)
     : recent?.filter((task) => task.status !== "done").slice(0, RECENT_TASKS);
   // Typing changes the subscription; keep the last answer until the next lands.
   const shown = useRef<PickableTask[]>([]);
