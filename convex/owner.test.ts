@@ -314,6 +314,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./noteDoc.ts",
       // The tools agents read and put in 첨부 with (ADR-0041).
       "./noteFiles.ts",
+      "./noteGraph.ts",
       // noteLines.ts declares no functions — it reads a body as numbered lines
       // and replaces them, for noteTools.ts.
       "./noteLines.ts",

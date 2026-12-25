@@ -208,6 +208,8 @@ function useCrumbs(screen: Screen): Crumbs {
       return { current: "노트" };
     case "noteTrash":
       return { parent: { name: "노트" }, current: "휴지통" };
+    case "noteGraph":
+      return { parent: { name: "노트" }, current: "그래프" };
     case "tag":
       return { parent: { name: "노트" }, current: `#${tag ?? ""}` };
     case "tasks":

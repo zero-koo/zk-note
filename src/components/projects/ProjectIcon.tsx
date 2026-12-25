@@ -15,7 +15,7 @@ export const COLOR_LABEL: Record<ProjectColor, string> = {
 };
 
 /** Written out, since Tailwind only makes the classes it finds in the source. */
-const COLOR_CLASS: Record<ProjectColor, string> = {
+export const COLOR_CLASS: Record<ProjectColor, string> = {
   red: "text-project-red",
   orange: "text-project-orange",
   yellow: "text-project-yellow",

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import type { InProject } from "~/lib/drafts/edits";
@@ -10,8 +11,11 @@ import { useQuery } from "~/lib/query-cache";
  * of them (ADR-0026).
  */
 export function useProjectOf(): (id: Id<"projects"> | undefined) => Doc<"projects"> | undefined {
-  const projects = new Map(useQuery(api.projects.list, {})?.map((project) => [project._id, project]));
-  return (id) => id && projects.get(id);
+  const list = useQuery(api.projects.list, {});
+  return useMemo(() => {
+    const projects = new Map(list?.map((project) => [project._id, project]));
+    return (id) => id && projects.get(id);
+  }, [list]);
 }
 
 /** `project` as an edit of a 노트 keeps it. */
