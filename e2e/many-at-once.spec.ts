@@ -2,7 +2,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { drafts } from "./device-cache.ts";
+import { allSent, drafts } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { ask } from "./notes.ts";
@@ -30,7 +30,6 @@ const values = async (page: Page) =>
       criteria: criteria?.map(({ text, done }) => ({ text, done })),
     }))
     .sort((a, b) => `${a.title} ${a.dueDate}`.localeCompare(`${b.title} ${b.dueDate}`));
-const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 
 const row = (page: Page, title: string) =>
   page.getByRole("listitem").filter({ has: page.getByRole("button", { name: `${title} 메뉴`, includeHidden: true }) });

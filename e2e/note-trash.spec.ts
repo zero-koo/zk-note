@@ -124,7 +124,7 @@ test("사이드바 메뉴의 이름 변경은 메뉴가 닫힌 뒤에도 입력�
 
 test("오늘의 데일리 노트를 보내도 그날의 노트는 하나다", async ({ page }) => {
   await page.goto("/daily");
-  await expect(page).toHaveURL(/\/notes\/./u);
+  await expect(page).toHaveURL(/\/notes\/(?!local-)./u);
   const url = page.url();
   await write(page, "오늘 한 일");
   await saved(page);

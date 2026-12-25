@@ -3,15 +3,20 @@
  */
 
 import { sign } from "node:crypto";
+import process from "node:process";
 import type { BrowserContext, WebSocketRoute } from "@playwright/test";
 import { localStack } from "./local-stack.ts";
+
+/** How much later than it should each answer comes, to find a test that does not wait for one (docs/agents/e2e.md). */
+const LATE_MS = Number(process.env.E2E_LATE_MS ?? 0);
 
 export class Network {
   readonly #context: BrowserContext;
   #online = true;
   /** Settles once requests get through again, which the page hears of a little earlier. */
   #restored = Promise.resolve();
-  readonly #sockets = new Set<WebSocketRoute>();
+  /** The open ones, with the ids of the mutations sent on each and not answered. */
+  readonly #sockets = new Map<WebSocketRoute, Set<number>>();
   #tokensToExpire = 0;
   #loseNextRefusal = false;
   #stallNextTry = false;
@@ -36,6 +41,11 @@ export class Network {
 
   private constructor(context: BrowserContext) {
     this.#context = context;
+  }
+
+  /** How many mutations the backend has, or is about to have, whose answers have not come. */
+  get unanswered(): number {
+    return [...this.#sockets.values()].reduce((sum, { size }) => sum + size, 0);
   }
 
   /** Must be called before the browser opens the app. */
@@ -159,7 +169,8 @@ export class Network {
     }
     await this.#restored;
     this.connections += 1;
-    this.#sockets.add(socket);
+    const unanswered = new Set<number>();
+    this.#sockets.set(socket, unanswered);
     const server = socket.connectToServer();
     let sent = Promise.resolve();
     let sentExpiredToken = false;
@@ -167,6 +178,7 @@ export class Network {
       const parsed = JSON.parse(message.toString());
       if (parsed.type === "Mutation") {
         this.mutations.push(parsed.udfPath);
+        unanswered.add(parsed.requestId);
       }
       for (const { udfPath, args } of parsed.modifications ?? []) {
         if (udfPath !== undefined) {
@@ -195,8 +207,9 @@ export class Network {
         sentExpiredToken = expiredMessage !== null;
       });
     });
-    server.onMessage((message) => {
-      if (JSON.parse(message.toString()).type === "AuthError") {
+    const answer = (message: string | Buffer) => {
+      const { type, requestId } = JSON.parse(message.toString());
+      if (type === "AuthError") {
         this.refusedTokens += 1;
         if (this.#tokensToExpire > 0) {
           this.#tokensToExpire -= 1;
@@ -206,12 +219,25 @@ export class Network {
           return;
         }
       }
-      if (this.#heldAnswers) {
-        this.#heldAnswers.push(() => socket.send(message));
-      } else {
+      const deliver = () => {
+        if (type === "MutationResponse") {
+          unanswered.delete(requestId);
+        }
         socket.send(message);
+      };
+      if (this.#heldAnswers) {
+        this.#heldAnswers.push(deliver);
+      } else {
+        deliver();
       }
-    });
+    };
+    if (LATE_MS > 0) {
+      // Timers of the same length go off in the order they were set.
+      server.onMessage((message) => setTimeout(() => this.#sockets.has(socket) && answer(message), LATE_MS));
+      server.onClose((code, reason) => setTimeout(() => socket.close({ code, reason }), LATE_MS));
+    } else {
+      server.onMessage(answer);
+    }
     socket.onClose(() => {
       this.#sockets.delete(socket);
       void server.close();
@@ -235,7 +261,7 @@ export class Network {
   }
 
   async #dropSockets(): Promise<void> {
-    await Promise.all([...this.#sockets].map((socket) => socket.close()));
+    await Promise.all([...this.#sockets.keys()].map((socket) => socket.close()));
     this.#sockets.clear();
   }
 }

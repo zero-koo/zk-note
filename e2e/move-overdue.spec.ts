@@ -2,7 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache.ts";
+import { allSent, drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { ask } from "./notes.ts";
@@ -19,7 +19,6 @@ interface Task {
 const tasks = async (page: Page) => (await ask(page, "query", "tasks:list", {})) as Task[];
 const days = async (page: Page) =>
   Object.fromEntries((await tasks(page)).map(({ title, dueDate }) => [title, dueDate])) as Record<string, string>;
-const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 const today = (page: Page) =>
   page.evaluate(() => {
     const now = new Date();

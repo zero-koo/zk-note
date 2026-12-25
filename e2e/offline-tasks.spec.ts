@@ -7,7 +7,7 @@
 
 import type { Browser, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache.ts";
+import { allSent, drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import type { Network } from "./network.ts";
 import { ask, body, openNewNote, untilWritable, withTask } from "./notes.ts";
@@ -20,7 +20,6 @@ const criteria = (page: Page) => page.getByRole("list", { name: "완료 조건" 
 const toCheck = (page: Page) => page.getByRole("list", { name: "확인할 것" });
 const openToCheck = (page: Page) => page.getByRole("button", { name: /^확인할 것/u }).click();
 const count = (network: Network, name: string) => network.mutations.filter((sent) => sent === name).length;
-const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 
 interface Task {
   title: string;

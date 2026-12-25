@@ -40,6 +40,8 @@ export async function signIn(page: Page, user: User): Promise<void> {
   await page.goto(`/auth/callback?code=${code}`);
   await expect(accountRow(page)).toContainText(user.name);
   await expect(page.getByLabel("노트 본문")).toBeVisible();
+  // The 데일리 노트 it opens is made first. Cut before the answer, the app has none of its lists.
+  await expect(page).toHaveURL(/\/notes\/(?!local-)/u);
 }
 
 export const loginButton = (page: Page) => page.getByRole("button", { name: "Google 계정으로 로그인" });

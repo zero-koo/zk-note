@@ -2,7 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { drafts } from "./device-cache.ts";
+import { allSent, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { ask, body, noteId, onAnotherDevice, openNewNote } from "./notes.ts";
@@ -14,13 +14,14 @@ const options = (page: Page) => page.getByRole("listbox", { name: "링크할 노
 const maker = (page: Page) => options(page).filter({ hasText: "새 노트 만들기" });
 const titles = async (page: Page) =>
   ((await ask(page, "query", "tree:get", {})) as { notes: { title: string }[] }).notes.map((note) => note.title);
-const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 
 // `network` first: it must be there before the browser opens the app.
 test.beforeEach(async ({ network: _, page, user }) => {
   await signIn(page, user);
   await openNewNote(page);
   await title(page).fill("쓰던 노트");
+  // Until the server answers for its real id, coming back to it waits.
+  await untilKept(page, "notes:getBody", noteId(page));
   await body(page).click();
 });
 

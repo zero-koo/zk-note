@@ -48,6 +48,7 @@ async function makeTemplate(page: Page, name: string, { isForDaily = false } = {
   await ask(page, "mutation", "noteTemplates:save", { templateId, doc: JSON.stringify({ type: "doc", content }) });
   if (isForDaily) {
     await ask(page, "mutation", "noteTemplates:setForDaily", { templateId });
+    await untilKept(page, "noteTemplates:list", '"isForDaily":true');
   }
   return templateId;
 }

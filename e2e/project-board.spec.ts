@@ -2,7 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { drafts, forgetKept, untilKept } from "./device-cache.ts";
+import { allSent, drafts, forgetKept, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift.ts";
@@ -14,7 +14,6 @@ const column = (page: Page, name: string) => board(page).getByRole("region", { n
 const cards = (page: Page, name: string) => column(page, name).getByRole("listitem");
 const card = (page: Page, title: string) => board(page).getByRole("listitem").filter({ hasText: title });
 const view = (page: Page, name: string) => page.getByRole("group", { name: "보기" }).getByRole("button", { name });
-const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 
 async function newProject(page: Page): Promise<string> {
   return (await ask(page, "mutation", "projects:create", { name: "이사" })) as string;

@@ -2,7 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache.ts";
+import { allSent, drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { ask, body, openNewNote, untilWritable, withTask, write } from "./notes.ts";
 import { letPass } from "./pause.ts";
@@ -159,6 +159,7 @@ test("끊긴 채 되돌리고 앱을 다시 열어 또 풀었다 되돌려도, �
   await untilKept(page, "tasks:get", originalId);
   await checkbox(page).click();
   await expect.poll(closedAs).toMatchObject({ status: "todo" });
+  await allSent(page);
   await network.cutBackend();
   await undo(page);
   await untilUnsent(page, "canceled");
@@ -178,6 +179,7 @@ test("끊긴 채 되돌린 사이 다른 기기가 다른 것의 중복으로 �
   await untilKept(page, "tasks:get", originalId);
   await checkbox(page).click();
   await expect.poll(closedAs).toMatchObject({ status: "todo" });
+  await allSent(page);
   await network.cutBackend();
   await undo(page);
   await untilUnsent(page, "canceled");

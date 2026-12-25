@@ -318,10 +318,11 @@ async function makeRefusedNote(page: Page, network: Network): Promise<void> {
 }
 
 /** Gives it up in 「확인할 것」. `before` is called once it is there. */
-async function giveUpRefusedNote(page: Page, before = () => {}): Promise<void> {
+async function giveUpRefusedNote(page: Page, network: Network, before = () => {}): Promise<void> {
   const toCheck = page.getByRole("button", { name: /^확인할 것/u });
   await expect(async () => {
-    // Past the wait before the next retry.
+    // Past the wait before the next retry, which starts at the answer. Hurried on without one, the upload runs out of time.
+    await expect.poll(() => network.unanswered).toBe(0);
     await page.clock.fastForward(30_000);
     await expect(toCheck).toBeVisible({ timeout: 1000 });
   }).toPass();
@@ -353,7 +354,7 @@ test("만들지 못한 노트를 버리면 다 올린 큰 파일도 버려져, �
   await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
   await uploaded;
   await expect(uploading(page)).toBeVisible();
-  await giveUpRefusedNote(page);
+  await giveUpRefusedNote(page, network);
   await reloadsWithoutAsking(page);
 });
 
@@ -370,7 +371,7 @@ test("만들지 못한 노트를 나간 뒤에 버리면 올리던 큰 파일이
   await pasteFile(page, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
   const upload = await started;
   await toTasks(page);
-  await giveUpRefusedNote(page, () => expect(upload.failure()).toBeNull());
+  await giveUpRefusedNote(page, network, () => expect(upload.failure()).toBeNull());
   await expect.poll(() => upload.failure()).not.toBeNull();
   await reloadsWithoutAsking(page);
 });

@@ -202,6 +202,7 @@ test.describe("로그인한 앱에서", () => {
     await openNewNote(page);
     await ask(page, "mutation", "notes:trash", { noteId });
     await expect.poll(async () => ask(page, "query", "dailyNotes:list", {})).toEqual([]);
+    await expect(page.locator(`a[href$="${noteId}"]`)).toHaveCount(0);
     await capture(await captureWindow(context), "우유");
     const notice = page.getByText("그날의 노트가 휴지통에 있어 빠른 캡처 1개를 이 기기에 두었습니다.");
     await expect(notice).toBeVisible();
