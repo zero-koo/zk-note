@@ -40,6 +40,7 @@ import type * as googleApi from "../googleApi.js";
 import type * as googleCalendar from "../googleCalendar.js";
 import type * as googleEvent from "../googleEvent.js";
 import type * as googleJobs from "../googleJobs.js";
+import type * as googleState from "../googleState.js";
 import type * as http from "../http.js";
 import type * as imageSize from "../imageSize.js";
 import type * as limits from "../limits.js";
@@ -117,6 +118,7 @@ declare const fullApi: ApiFromModules<{
   googleCalendar: typeof googleCalendar;
   googleEvent: typeof googleEvent;
   googleJobs: typeof googleJobs;
+  googleState: typeof googleState;
   http: typeof http;
   imageSize: typeof imageSize;
   limits: typeof limits;
