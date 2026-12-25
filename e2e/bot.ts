@@ -8,7 +8,8 @@ import type { Page } from "@playwright/test";
 import { createHmac, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { localStack, setVariables } from "./local-stack";
+import { setVariables } from "./backend";
+import { localStack } from "./local-stack";
 
 /** Issues a token in the settings screen, with or without the 노트 permission. */
 export async function issueToken(page: Page, name: string, withNotes: boolean): Promise<string> {
