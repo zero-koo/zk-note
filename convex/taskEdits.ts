@@ -57,13 +57,14 @@ export const applyTrash = ownerMutation({
     }),
 });
 
+/** `at` is when the 사용자 made the change. Apps from before ADR-0042 leave it out. */
 export const apply = ownerMutation({
-  args: { key: v.string(), taskId: v.id("tasks"), change: taskChange },
-  handler: async (ctx, { key, taskId, change }): Promise<TaskResult> =>
+  args: { key: v.string(), taskId: v.id("tasks"), change: taskChange, at: v.optional(v.number()) },
+  handler: async (ctx, { key, taskId, change, at }): Promise<TaskResult> =>
     await applyOnce(ctx, key, async (): Promise<TaskResult> => {
       const task = await findOwned(ctx, "tasks", taskId);
       if (task === null) return { status: "gone" };
-      return (await changeTask(ctx, task, change)) ?? { status: "applied", isInTrash: task.deletedAt !== undefined };
+      return (await changeTask(ctx, task, change, at)) ?? { status: "applied", isInTrash: task.deletedAt !== undefined };
     }),
 });
 
@@ -72,6 +73,7 @@ async function changeTask(
   ctx: OwnerMutationCtx,
   task: Doc<"tasks">,
   asked: TaskChange,
+  at?: number,
 ): Promise<Extract<TaskResult, { status: "kept" }> | null> {
   const change =
     asked.kind === "criterion" && asked.to !== null
@@ -86,7 +88,7 @@ async function changeTask(
       return null;
     case "status":
       // An app that did not note `from` knew no more than closed or not, which is as it wanted.
-      if (change.from !== null && task.status !== change.to) await setStatus(ctx, task, { status: change.to });
+      if (change.from !== null && task.status !== change.to) await setStatus(ctx, task, { status: change.to }, at);
       return null;
     case "dueDate":
       if ((task.dueDate ?? null) !== change.to) await updateTask(ctx, task, { dueDate: change.to });

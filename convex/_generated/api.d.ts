@@ -63,6 +63,7 @@ import type * as taskChange from "../taskChange.js";
 import type * as taskEdits from "../taskEdits.js";
 import type * as taskEvents from "../taskEvents.js";
 import type * as taskLinks from "../taskLinks.js";
+import type * as taskRepeat from "../taskRepeat.js";
 import type * as taskStatus from "../taskStatus.js";
 import type * as tasks from "../tasks.js";
 import type * as tokenHash from "../tokenHash.js";
@@ -130,6 +131,7 @@ declare const fullApi: ApiFromModules<{
   taskEdits: typeof taskEdits;
   taskEvents: typeof taskEvents;
   taskLinks: typeof taskLinks;
+  taskRepeat: typeof taskRepeat;
   taskStatus: typeof taskStatus;
   tasks: typeof tasks;
   tokenHash: typeof tokenHash;

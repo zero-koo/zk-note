@@ -340,6 +340,9 @@ describe("the wrapper is structural, not a convention", () => {
       // taskLinks.ts declares no functions — it says which 태스크 links are
       // taken, for the backend and the app.
       "./taskLinks.ts",
+      // taskRepeat.ts declares no functions — it says which days a 반복 falls on,
+      // for the backend and the app (ADR-0042).
+      "./taskRepeat.ts",
       // taskStatus.ts declares no functions — it holds the 태스크 status,
       // closed reason and kind vocabulary, for the backend and the app.
       "./taskStatus.ts",
