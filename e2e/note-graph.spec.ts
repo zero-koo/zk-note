@@ -249,7 +249,7 @@ test.describe("노트 그래프", () => {
     await expect.poll(async () => (await middleOf(page, "이사")).width).toBeGreaterThan(before.width * 1.1);
   });
 
-  test("작게 줄여도 끌면 움직이고, 크게 키워 멀리 끌어도 밖으로 나가지 않는다", async ({ page }) => {
+  test("작게 줄여도 끌면 움직이고, 크게 키워 멀리 끌어도 노트 하나는 보인다", async ({ page }) => {
     await notes(page);
     await page.goto("/notes/graph");
     await expect(dots(page)).toHaveCount(6);
@@ -270,12 +270,11 @@ test.describe("노트 그래프", () => {
 
     for (let i = 0; i < 8; i++) await page.getByRole("button", { name: "확대" }).click();
     for (const [dx, dy] of [
-      [3000, 0],
-      [-3000, 0],
-      [0, 3000],
-      [0, -3000],
+      [3000, 3000],
+      [-3000, 3000],
+      [-3000, -3000],
+      [3000, -3000],
     ]) {
-      await drag(dx, dy);
       await drag(dx, dy);
       const seen = await dots(page).evaluateAll(
         (all) =>

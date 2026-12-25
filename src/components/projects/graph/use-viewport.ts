@@ -63,11 +63,25 @@ export interface View {
   at(clientX: number, clientY: number): Point & { scale: number };
 }
 
-/** Where along a side of the frame what is `length` long there may start: as much of it stays in as fills half the side. */
-const kept = (start: number, length: number, room: number): number => {
+/** The least that brings what is `length` long into a side of the frame, or as much of it as fills half of that side. */
+function shortOf(start: number, length: number, room: number): number {
   const seen = Math.min(length, room / 2);
-  return Math.min(room - seen, Math.max(seen - length, start));
-};
+  return Math.min(room - seen, Math.max(seen - length, start)) - start;
+}
+
+/** As near to `t` as leaves one of the things in the frame, with some room around it. */
+function inSight(t: ZoomTransform, { places }: Drawing, node: Size, frame: Size): ZoomTransform {
+  let least = Infinity;
+  let [dx, dy] = [0, 0];
+  for (const { x, y } of places.values()) {
+    const shortX = shortOf(t.applyX(x) - MARGIN, node.width * t.k + 2 * MARGIN, frame.width);
+    const shortY = shortOf(t.applyY(y) - MARGIN, node.height * t.k + 2 * MARGIN, frame.height);
+    const short = Math.hypot(shortX, shortY);
+    if (short === 0) return t;
+    if (short < least) [least, dx, dy] = [short, shortX, shortY];
+  }
+  return zoomIdentity.translate(t.x + dx, t.y + dy).scale(t.k);
+}
 
 export function useViewport(
   key: string,
@@ -84,11 +98,8 @@ export function useViewport(
       d3Zoom<HTMLElement, unknown>()
         .scaleExtent([MIN_SCALE, MAX_SCALE])
         .clickDistance(CLICK_PX)
-        // d3's own way counts in what is drawn, so that one smaller than the frame does not move at all.
-        .constrain(({ x, y, k }, [, [w, h]]) => {
-          const { width, height } = latest.current.size;
-          return zoomIdentity.translate(kept(x, width * k, w), kept(y, height * k, h)).scale(k);
-        })
+        // d3's own way keeps to a margin around the whole, so that one smaller than the frame hardly moves.
+        .constrain((t, [, [width, height]]) => inSight(t, latest.current.size, latest.current.node, { width, height }))
         // A trackpad's pinch comes in small turns and a mouse wheel's notch in a large one.
         .wheelDelta(({ deltaY, deltaMode }) => {
           const turn = -deltaY * (deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE : 1) * 0.02;
@@ -170,21 +181,10 @@ export function useViewport(
 
     const before = left.get(key);
     if (before) behavior.transform(selection, before);
-    const isLost = () => {
-      const t = current();
-      const { size, node } = latest.current;
-      return ![...size.places.values()].some(
-        ({ x, y }) =>
-          t.applyX(x + node.width) > 0 &&
-          t.applyX(x) < element.clientWidth &&
-          t.applyY(y + node.height) > 0 &&
-          t.applyY(y) < element.clientHeight,
-      );
-    };
-    // Until it is moved by hand it is placed anew for each size, the first among them. So is one left where there
-    // is nothing any more.
+    // Until it is moved by hand it is placed anew for each size, the first among them.
     const resized = new ResizeObserver(() => {
-      if (!isMoved.current || isLost()) fit(latest.current.least);
+      if (isMoved.current) behavior.translateBy(selection, 0, 0);
+      else fit(latest.current.least);
     });
     resized.observe(element);
     return () => {
