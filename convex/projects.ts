@@ -6,6 +6,7 @@
 
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
+import { dropFavorite } from "./favorites";
 import { findOwned, getOwned, ownerMutation, ownerQuery, type Actor, type Reader } from "./owner";
 import { LIST_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
 import { projectColorValidator, type ProjectColor } from "./projectColors";
@@ -213,6 +214,7 @@ export const remove = ownerMutation({
     for (const task of trashed) await ctx.db.patch(task._id, none);
     const going = placement?.to === "trash" ? [...live, ...followers, ...stranded] : stranded;
     for (const task of going) await trashTask(ctx, task);
+    await dropFavorite(ctx, project._id);
     await ctx.db.delete(project._id);
   },
 });

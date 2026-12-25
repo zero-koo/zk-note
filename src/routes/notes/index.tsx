@@ -4,6 +4,7 @@
  */
 import type { ReactElement } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { Favorites } from "~/components/favorites/Favorites";
 import { useIsMobile } from "~/components/layout/use-mobile";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
 import { Sidebar } from "~/components/sidebar/Sidebar";
@@ -19,6 +20,7 @@ function NotesIndexPage(): ReactElement {
     <main className="mx-auto max-w-[720px] p-8 text-[14px] leading-normal mobile:px-[4px] mobile:pt-[4px] mobile:pb-[24px]">
       {isMobile && (
         <>
+          <Favorites className="px-[8px]" />
           <DailyNotes />
           <SidebarTags />
         </>

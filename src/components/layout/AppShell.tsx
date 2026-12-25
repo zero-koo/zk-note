@@ -16,6 +16,7 @@ import { DayDetail } from "~/components/calendar/DayDetail";
 import { ToCheckNotice, ToCheckRow } from "~/components/drafts/ToCheck";
 import { InstallButton } from "~/components/install/InstallButton";
 import { NotePanel } from "~/components/panel/NotePanel";
+import { Favorites } from "~/components/favorites/Favorites";
 import { FieldEmojis } from "~/components/emoji/FieldEmojis";
 import { AccountRow } from "~/components/sidebar/AccountRow";
 import { DailyNotes } from "~/components/sidebar/DailyNotes";
@@ -164,6 +165,7 @@ function SidebarContents({ onCollapse }: { onCollapse: () => void }): ReactEleme
       </div>
       {/* The tree scrolls in what room is left. Where that is too little, all of it scrolls, as it always does under a finger, whose rows are taller. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pointer-coarse:block">
+        <Favorites className="px-[8px] pb-[8px]" />
         <PrimaryNav />
         <DailyNotes />
         <SidebarTags />

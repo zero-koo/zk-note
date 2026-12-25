@@ -21,6 +21,7 @@ import { COUNT, FOCUS_RING, ICON_BUTTON_SM, ROW, ROW_MENU_TRIGGER, ROW_SELECTED 
 import { NoteExportNotice } from "~/components/editor/NoteExportNotice";
 import { useDrafts } from "~/components/drafts/DraftsProvider";
 import { useNewIds } from "~/components/drafts/new-ids";
+import { FavoriteItem } from "~/components/favorites/FavoriteItem";
 import { useNoteExport } from "~/components/editor/use-note-export";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { useConnection, useOutboxLock } from "~/lib/connection";
@@ -182,6 +183,7 @@ function NoteRow({
             <Icon name="download" size={14} className="text-muted" />
             마크다운으로 내보내기
           </DropdownMenuItem>
+          <FavoriteItem target={{ kind: "note", id: note._id, title: note.title, isDailyNote: false }} />
           <DropdownMenuSeparator />
           <TrashNoteItem onClick={onTrash} />
         </DropdownMenuContent>

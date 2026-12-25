@@ -70,6 +70,7 @@ import { TaskStatus } from "~/lib/editor/task-status";
 import { BlockMenu } from "~/lib/editor/block-menu";
 import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
 import { useNewIds } from "../drafts/new-ids";
+import { FavoriteItem } from "../favorites/FavoriteItem";
 import { Icon } from "../layout/icons";
 import { Loading } from "../layout/loading";
 import { SaveState } from "../layout/save-state";
@@ -467,6 +468,9 @@ function LoadedNoteEditor({
                     <Icon name="download" size={14} className="text-muted" />
                     마크다운으로 내보내기
                   </DropdownMenuItem>
+                  <FavoriteItem
+                    target={{ kind: "note", id: note._id, title: title.current, isDailyNote: note.isDailyNote }}
+                  />
                   <DropdownMenuSeparator />
                   <TrashNoteItem onClick={() => trash({ ...note, title: title.current })} />
                 </DropdownMenuContent>

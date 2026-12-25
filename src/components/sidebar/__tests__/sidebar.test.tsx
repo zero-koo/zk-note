@@ -96,8 +96,10 @@ beforeEach(async () => {
   drafts.outbox.connect({ ...taking, ...sending });
   mutations = {};
   trashed = [];
-  vi.mocked(useQuery).mockImplementation(((ref: never) =>
-    getFunctionName(ref) === "notes:trashed" ? trashed : DATA) as never);
+  vi.mocked(useQuery).mockImplementation(((ref: never) => {
+    const name = getFunctionName(ref);
+    return name === "notes:trashed" ? trashed : name === "favorites:list" ? [] : DATA;
+  }) as never);
   vi.mocked(useMutation).mockImplementation(((ref: never) => {
     const name = getFunctionName(ref);
     mutations[name] ??= vi.fn(async () => (name === "folders:create" ? "f-new" : null));
