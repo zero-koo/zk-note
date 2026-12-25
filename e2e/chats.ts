@@ -4,7 +4,8 @@
  */
 
 import { expect, type Page } from "@playwright/test";
-import { localStack, setVariables } from "./local-stack";
+import { setVariables } from "./backend";
+import { localStack } from "./local-stack";
 
 export async function allowChat(page: Page): Promise<void> {
   await setVariables(localStack(), { CHAT_ALLOWED_USER_IDS: await userIdOf(page) });
