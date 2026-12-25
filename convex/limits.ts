@@ -19,6 +19,9 @@ export const LIST_LIMIT = 200;
  */
 export const NOTE_LIST_LIMIT = 1000;
 
+/** How many 노트 the 노트 그래프 has, 데일리 노트 among them. */
+export const GRAPH_NOTE_LIMIT = 2000;
+
 /**
  * How many open 태스크 `tasks.list` answers. A 태스크 missing from it reads as
  * closed or gone, so it is far past real use, and the 태스크 screen says when

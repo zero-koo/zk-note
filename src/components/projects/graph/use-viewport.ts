@@ -2,12 +2,12 @@
  * Moving about the 그래프 and zooming it: a drag, a wheel, a pinch of two
  * fingers or of a trackpad. d3-zoom reads the gestures; here is what the app
  * decides of them (ADR-0039). What moves is a style on `layer`, not React's.
+ * The 노트 그래프 moves the same way (ADR-0047).
  */
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { select } from "d3-selection";
 import { zoom as d3Zoom, zoomIdentity, type D3ZoomEvent, type ZoomTransform } from "d3-zoom";
-import type { GraphLayout, Point } from "./layout";
-import { NODE_HEIGHT, NODE_WIDTH } from "./shape";
+import type { Point } from "./layout";
 
 const MAX_SCALE = 2;
 const MIN_SCALE = 0.1;
@@ -15,8 +15,6 @@ const MIN_SCALE = 0.1;
 const MAX_TURN = 0.4;
 /** A mouse that moves less while it presses has clicked. */
 const CLICK_PX = 4;
-/** Below this a title cannot be read, so the first look goes no smaller. */
-const READABLE_SCALE = 0.8;
 const STEP = 1.4;
 /** What stays free around what is brought into view, and around the whole. */
 const MARGIN = 24;
@@ -30,32 +28,53 @@ interface Box extends Point {
   height: number;
 }
 
+/** What is moved about: how large it is, and the top left corner of each thing in it, all of one size. */
+export interface Drawing {
+  width: number;
+  height: number;
+  places: ReadonlyMap<string, Point>;
+}
+export interface Size {
+  width: number;
+  height: number;
+}
+
+interface Looking {
+  /** What to look at first when all of it does not fit. */
+  first: Point;
+  /** How large each thing is. */
+  node: Size;
+  /** The first look goes no smaller. */
+  least?: number;
+  /** How far past its edges it can be moved. In less than there is of the frame, one that fits whole does not move. */
+  roam?: number;
+  /** Told how large it is drawn, a moment after that last changed. */
+  onRest?: (scale: number) => void;
+}
+
 /** Where each 그래프 was left, until the app closes: going to a 태스크 and back finds the place again. */
 const left = new Map<string, ZoomTransform>();
 
-interface View {
+export interface View {
   zoomBy(steps: 1 | -1): void;
   /** All of it, as far as `MIN_SCALE` goes. */
   fit(): void;
   /** Moves as little as brings it in. */
   reveal(box: Box): void;
-  /** Moves with what it shows, when that has gone from one place to another. */
-  follow(from: Point, to: Point): void;
-  /** What of the 그래프 is in the middle. */
-  middle(): Point;
+  /** What of the 그래프 is at a point of the window, and how large it is drawn. */
+  at(clientX: number, clientY: number): Point & { scale: number };
 }
 
-/** `first` is what to look at when all of it does not fit. */
 export function useViewport(
   key: string,
   frame: RefObject<HTMLElement | null>,
   layer: RefObject<HTMLElement | null>,
-  size: GraphLayout,
-  first: Point,
+  size: Drawing,
+  { first, node, least = MIN_SCALE, roam = MARGIN / MIN_SCALE, onRest }: Looking,
 ): View {
   const isMoved = useRef(left.has(key));
-  const latest = useRef({ size, first });
-  latest.current = { size, first };
+  const latest = useRef({ size, first, node, least, onRest });
+  latest.current = { size, first, node, least, onRest };
   const behavior = useMemo(
     () =>
       d3Zoom<HTMLElement, unknown>()
@@ -93,10 +112,10 @@ export function useViewport(
   useLayoutEffect(() => {
     const { width, height } = size;
     behavior.translateExtent([
-      [-MARGIN / MIN_SCALE, -MARGIN / MIN_SCALE],
-      [width + MARGIN / MIN_SCALE, height + MARGIN / MIN_SCALE],
+      [-roam, -roam],
+      [width + roam, height + roam],
     ]);
-  }, [behavior, size]);
+  }, [behavior, size, roam]);
 
   useLayoutEffect(() => {
     const element = frame.current!;
@@ -111,6 +130,7 @@ export function useViewport(
       clearTimeout(rest);
       rest = setTimeout(() => {
         style.willChange = "";
+        latest.current.onRest?.(transform.k);
       }, REST_MS);
       if (isMoved.current) left.set(key, transform);
     });
@@ -151,18 +171,19 @@ export function useViewport(
     if (before) behavior.transform(selection, before);
     const isLost = () => {
       const t = current();
-      return ![...latest.current.size.places.values()].some(
+      const { size, node } = latest.current;
+      return ![...size.places.values()].some(
         ({ x, y }) =>
-          t.applyX(x + NODE_WIDTH) > 0 &&
+          t.applyX(x + node.width) > 0 &&
           t.applyX(x) < element.clientWidth &&
-          t.applyY(y + NODE_HEIGHT) > 0 &&
+          t.applyY(y + node.height) > 0 &&
           t.applyY(y) < element.clientHeight,
       );
     };
-    // Until it is moved by hand it is placed anew for each size, the first among them. So is one left where no 태스크
-    // is any more.
+    // Until it is moved by hand it is placed anew for each size, the first among them. So is one left where there
+    // is nothing any more.
     const resized = new ResizeObserver(() => {
-      if (!isMoved.current || isLost()) fit(READABLE_SCALE);
+      if (!isMoved.current || isLost()) fit(latest.current.least);
     });
     resized.observe(element);
     return () => {
@@ -174,6 +195,27 @@ export function useViewport(
       selection.on(".zoom", null);
     };
   }, [behavior, current, fit, frame, key, layer]);
+
+  // When the ties change and all is laid out anew, what is in the middle stays there.
+  const last = useRef(size);
+  useLayoutEffect(() => {
+    const before = last.current;
+    if (before === size) return;
+    last.current = size;
+    const { node, least } = latest.current;
+    const { clientWidth, clientHeight } = frame.current!;
+    const [x, y] = current().invert([clientWidth / 2, clientHeight / 2]);
+    const far = (place: Point) => Math.hypot(place.x + node.width / 2 - x, place.y + node.height / 2 - y);
+    const kept = [...before.places].filter(([id]) => size.places.has(id));
+    if (kept.length === 0) {
+      isMoved.current = true;
+      return fit(MIN_SCALE);
+    }
+    if (!isMoved.current) return fit(least);
+    const [id, from] = kept.reduce((nearest, one) => (far(one[1]) < far(nearest[1]) ? one : nearest));
+    const to = size.places.get(id)!;
+    behavior.translateBy(selected(), from.x - to.x, from.y - to.y);
+  }, [behavior, current, fit, frame, selected, size]);
 
   return useMemo(
     () => ({
@@ -196,14 +238,11 @@ export function useViewport(
         isMoved.current = true;
         behavior.translateBy(selected(), dx / t.k, dy / t.k);
       },
-      follow(from, to) {
-        if (!isMoved.current) fit(READABLE_SCALE);
-        else behavior.translateBy(selected(), from.x - to.x, from.y - to.y);
-      },
-      middle() {
-        const { clientWidth, clientHeight } = frame.current!;
-        const [x, y] = current().invert([clientWidth / 2, clientHeight / 2]);
-        return { x, y };
+      at(clientX, clientY) {
+        const { left, top } = frame.current!.getBoundingClientRect();
+        const t = current();
+        const [x, y] = t.invert([clientX - left, clientY - top]);
+        return { x, y, scale: t.k };
       },
     }),
     [behavior, current, fit, frame, selected],

@@ -86,6 +86,9 @@ export function Sidebar(): ReactElement {
     <nav aria-label="노트" className="flex h-full flex-col px-[8px] pt-[8px] pointer-coarse:h-auto">
       <SectionHeader title="노트">
         <NoteFilterMenu filter={filter} notes={tree.notes} />
+        <Link to="/notes/graph" aria-label="노트 그래프" title="노트 그래프" className={ICON_BUTTON_SM}>
+          <Icon name="graph" size={14} />
+        </Link>
         <button type="button" aria-label="새 노트" title="새 노트" onClick={onNewNote} {...lock} className={ICON_BUTTON_SM}>
           <Icon name="plus" size={14} />
         </button>

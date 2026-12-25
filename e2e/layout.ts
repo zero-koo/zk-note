@@ -52,7 +52,7 @@ const layoutFaults = (page: Page): Promise<string[]> =>
       // A link within a sentence is as tall as its line (WCAG 2.5.8 leaves those out).
       if (el.matches("p a, .note-body a, .note-body .wiki-link")) continue;
       // As large as it is zoomed, and cut off where the 그래프 ends.
-      if (el.matches("[aria-label=그래프] a")) continue;
+      if (el.matches("[aria-label=그래프] a, [data-note]")) continue;
       el.scrollIntoView({ block: "center", inline: "nearest" });
       const box = el.getBoundingClientRect();
       if (box.width < 2 || box.height < 2) continue;
