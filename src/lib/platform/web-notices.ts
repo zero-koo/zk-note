@@ -1,4 +1,4 @@
-/** Notices of the browser, which the server pushes to the service worker (service-worker/worker.ts, ADR-0046). */
+/** Notices of the browser, which the server pushes to the service worker (service-worker/worker.ts, ADR-0047). */
 
 import { fromBase64Url, toBase64Url } from "../../../convex/webPush";
 import { isIos } from "../ios";

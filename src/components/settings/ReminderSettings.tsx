@@ -1,4 +1,4 @@
-/** 마감 알림 (ADR-0046): whether this device tells of the 태스크 that are due, when, and how much it says. */
+/** 마감 알림 (ADR-0047): whether this device tells of the 태스크 that are due, when, and how much it says. */
 import { useCallback, useEffect, useEffectEvent, useId, useState, type ReactElement, type ReactNode } from "react";
 import { api } from "../../../convex/_generated/api";
 import { DEFAULT_TIME, nextAt } from "../../../convex/dueReminder";

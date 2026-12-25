@@ -1,6 +1,6 @@
 // convex/reminderJobs.ts
 //
-// What the scheduler does for the 마감 알림 (ADR-0046). These run with no
+// What the scheduler does for the 마감 알림 (ADR-0047). These run with no
 // caller, so they are internal functions outside the 소유자 wrapper (ADR-0002).
 
 import { v } from "convex/values";

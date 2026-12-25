@@ -356,7 +356,7 @@ export default defineSchema({
     .index("by_name", ["userId", "name"])
     .index("by_hash", ["hash"]),
 
-  // One per browser that is told what is due (ADR-0046, reminders.ts). The
+  // One per browser that is told what is due (ADR-0047, reminders.ts). The
   // desktop app tells itself and has none.
   dueReminders: defineTable({
     userId: v.id("users"),

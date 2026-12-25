@@ -1,4 +1,4 @@
-//! Notices of macOS, for the 마감 알림 (ADR-0046). When there is one to show, and what it says, is the page's to know
+//! Notices of macOS, for the 마감 알림 (ADR-0047). When there is one to show, and what it says, is the page's to know
 //! (src/components/reminders/KeepDueReminder.tsx).
 //!
 //! macOS takes them only from an app whose bundle is signed, if by nobody (`signingIdentity` in tauri.conf.json).

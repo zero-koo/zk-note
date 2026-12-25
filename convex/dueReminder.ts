@@ -1,6 +1,6 @@
 // convex/dueReminder.ts
 //
-// The 마감 알림 (ADR-0046): when a device is told of the 태스크 that are due,
+// The 마감 알림 (ADR-0047): when a device is told of the 태스크 that are due,
 // and in what words. Pure functions only, shared with `src/`: the backend
 // tells browsers, and the desktop app tells itself.
 //

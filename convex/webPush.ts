@@ -1,6 +1,6 @@
 // convex/webPush.ts
 //
-// Sends a message to a browser through the push service it named (ADR-0046):
+// Sends a message to a browser through the push service it named (ADR-0047):
 // Web Push (RFC 8030), encrypted for that browser alone (RFC 8291, RFC 8188)
 // and signed as from this deployment (VAPID, RFC 8292). The push service
 // sees where it goes, when, and how long it is kept, and not what it says.

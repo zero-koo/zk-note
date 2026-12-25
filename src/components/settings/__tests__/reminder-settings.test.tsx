@@ -1,4 +1,4 @@
-/** Turning the 마감 알림 of this device on and off, and why it cannot be (ADR-0046). */
+/** Turning the 마감 알림 of this device on and off, and why it cannot be (ADR-0047). */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useConvex } from "convex/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

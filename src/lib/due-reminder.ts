@@ -1,5 +1,5 @@
 /**
- * The 마감 알림 of this device (ADR-0046): whether it is on, and when. Each
+ * The 마감 알림 of this device (ADR-0047): whether it is on, and when. Each
  * device has its own, kept here. Where the server pushes them it has a copy,
  * which goes with the session, and the app puts it back from this one.
  *

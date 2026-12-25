@@ -1,5 +1,5 @@
 /**
- * The 마감 알림 (ADR-0046, zk-note#142): each browser is told once by the server at its time, and the desktop app tells
+ * The 마감 알림 (ADR-0047, zk-note#142): each browser is told once by the server at its time, and the desktop app tells
  * itself. This file alone sets PUSH_VAPID_KEY, so its tests run one after another.
  */
 

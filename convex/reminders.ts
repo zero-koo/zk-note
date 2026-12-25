@@ -1,6 +1,6 @@
 // convex/reminders.ts
 //
-// The 마감 알림 (ADR-0046). A browser that wants one has a row here, with
+// The 마감 알림 (ADR-0047). A browser that wants one has a row here, with
 // where it is reached and when. What sends them is in reminderJobs.ts. The
 // desktop app tells itself, and only asks what there is to tell.
 
