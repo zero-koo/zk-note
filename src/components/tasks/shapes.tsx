@@ -51,7 +51,7 @@ export function TimelineShape(): ReactElement {
       <div className="mb-[8px] flex h-[19.2px] items-center">
         <Bar className="w-[56px]" />
       </div>
-      <div className="mb-[12px] flex h-[21px] items-center">
+      <div className="mb-[12px] flex h-[20.8px] items-center">
         <Bar className="w-[220px]" />
       </div>
       <div className="h-[125px] rounded-lg border" />
@@ -68,7 +68,7 @@ export function TaskPageShape(): ReactElement {
           <Bar className="size-[18px]" />
           <TitleBar className="w-[52%]" />
         </div>
-        <div className="mt-[6px] flex h-[21px] items-center pl-[30px]">
+        <div className="mt-[6px] flex h-[20.8px] items-center pl-[30px]">
           <Bar className="w-[96px]" />
         </div>
       </div>

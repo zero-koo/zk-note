@@ -84,7 +84,7 @@ for (const [name, viewport] of [
       ["/notes/trash", "notes:trashed", main.getByRole("link", { name: "지운 노트" })],
       ["/tasks/trash", "tasks:trashed", page.getByText("휴지통이 비어 있습니다.")],
     ] as const;
-    const withRows: string[] = [project, "/projects"];
+    const withRows: string[] = ["/tasks", project, "/projects"];
     const firstRow = main.locator("[class*='@container/row']").first();
     for (const [path, query, content] of screens) {
       await forgetKept(page);
@@ -102,8 +102,10 @@ for (const [name, viewport] of [
       // A placeholder of the wrong size leaves no shift behind: it goes, and what comes was not there before.
       if (place) {
         const row = (await firstRow.boundingBox())!;
-        expect.soft(Math.abs(row.y - place.y), `${path} 첫 줄의 자리`).toBeLessThan(2);
-        expect.soft(Math.abs(row.height - place.height), `${path} 첫 줄의 높이`).toBeLessThan(ROW_SLACK);
+        expect.soft(row.y - place.y, `${path} 첫 줄의 자리`).toBe(0);
+        // How tall the first of the 태스크 is depends on what it is of.
+        if (path !== "/tasks")
+          expect.soft(Math.abs(row.height - place.height), `${path} 첫 줄의 높이`).toBeLessThan(ROW_SLACK);
       }
       expect.soft(await shifts(page), path).toEqual([]);
       const heard = (await announced(page)).filter((text) => text.includes("불러오는"));
