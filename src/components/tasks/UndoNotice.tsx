@@ -1,7 +1,7 @@
 /** At the foot of a list, what was just done to several 태스크, to take back in one press (DESIGN.md 「한 일 알림」). */
 
 import { type KeyboardEvent as KeyPress, type ReactElement, useEffect, useEffectEvent, useRef } from "react";
-import { useOutboxLock } from "~/lib/connection.tsx";
+import { useConnection, useEditLock, useOutboxLock } from "~/lib/connection.tsx";
 import { isTextField } from "~/lib/keyboard.ts";
 import { ariaShortcut, isPressed } from "~/lib/shortcuts.ts";
 import { Icon } from "../layout/icons.tsx";
@@ -12,6 +12,8 @@ export interface Notice {
   /** Tells two of the same words apart. */
   id: string;
   text: string;
+  /** Whether only the server can take it back. */
+  needsServer?: boolean;
   /** Not there once it was taken back. */
   undo?: () => void;
 }
@@ -28,7 +30,10 @@ const isInPopup = (target: EventTarget | null) =>
 
 /** Stays until it is closed or something else is done: there is no telling how long one takes to see what is wrong. */
 export function UndoNotice({ notice, onDismiss }: { notice: Notice | null; onDismiss: () => void }): ReactElement {
-  const lock = useOutboxLock();
+  const { isOffline } = useConnection();
+  const outboxLock = useOutboxLock();
+  const serverLock = useEditLock(isOffline);
+  const lock = notice?.needsServer ? serverLock : outboxLock;
   const undoRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const undo = () => {
@@ -59,7 +64,7 @@ export function UndoNotice({ notice, onDismiss }: { notice: Notice | null; onDis
   }, [undoable]);
   return (
     // There before what it says, or a screen reader would not read it out.
-    <div role="status" className="pointer-events-none sticky bottom-[16px] z-10 flex justify-center">
+    <div role="status" className="flex max-w-full justify-center">
       {notice ? (
         <div className="pointer-events-auto flex max-w-full items-center gap-[12px] rounded-lg border border-border-strong bg-surface py-[6px] pr-[6px] pl-[14px] text-[13px] shadow-popover">
           <span key={notice.id} className="min-w-0">

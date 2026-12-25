@@ -37,7 +37,7 @@ import {
 } from "./owner.ts";
 import { recordStatusChange } from "./taskEvents.ts";
 import { isWebUrl } from "./taskLinks.ts";
-import { checkRepeat, childDueNext, dayIn, nextDue, repeatValidator } from "./taskRepeat.ts";
+import { checkRepeat, childDueNext, dayIn, nextDue, type Repeat, repeatValidator } from "./taskRepeat.ts";
 import {
   CLOSED_STATUSES,
   type ClosedReason,
@@ -482,9 +482,14 @@ export const setRepeat = ownerMutation({
     if (repeat !== null && task.dueDate === undefined) {
       throw new Error("Only a task with a due date repeats");
     }
-    await ctx.db.patch(task._id, { ...(repeat ? { repeat: checkRepeat(repeat) } : NO_REPEAT), updatedAt: Date.now() });
+    await repeatTask(ctx, task, repeat);
   },
 });
+
+/** The 태스크 has a 기한, unless `repeat` is null. */
+export async function repeatTask(ctx: Actor, task: Doc<"tasks">, repeat: Repeat | null): Promise<void> {
+  await ctx.db.patch(task._id, { ...(repeat ? { repeat: checkRepeat(repeat) } : NO_REPEAT), updatedAt: Date.now() });
+}
 
 export const setProject = ownerMutation({
   args: { taskId: v.id("tasks"), projectId: v.union(v.id("projects"), v.null()) },

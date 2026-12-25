@@ -41,6 +41,11 @@ export function joined(before: TaskChange, next: TaskChange): TaskChange {
   if (before.kind === "criterion" && next.kind === "criterion") {
     return { ...next, from: seenAt("from", before, next) };
   }
+  if (before.kind === "dueDate" && next.kind === "dueDate") {
+    // The 반복 `before` gives back has not come back yet, and `next` was made on a 태스크 that shows it.
+    const repeat = next.repeat ?? before.repeat;
+    return { ...next, from: before.from, ...(next.to !== null && repeat && { repeat }) };
+  }
   return before.kind === "criterionMove" ? next : ({ ...next, from: before.from } as TaskChange);
 }
 
@@ -119,7 +124,11 @@ export function withChange<T extends TaskValues>(task: T, change: TaskChange, du
     }
     case "dueDate":
       // Without a 기한 it repeats no more.
-      return { ...task, dueDate: change.to ?? undefined, ...(change.to === null && { repeat: undefined }) };
+      return {
+        ...task,
+        dueDate: change.to ?? undefined,
+        repeat: change.to === null ? undefined : (task.repeat ?? change.repeat),
+      };
     case "criterion":
       return { ...task, criteria: changeCriterion(task.criteria ?? [], change) };
     case "criterionMove":

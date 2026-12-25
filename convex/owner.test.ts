@@ -398,6 +398,8 @@ describe("the wrapper is structural, not a convention", () => {
       // taskTree.ts declares no functions — it takes a 태스크 with those under it.
       "./taskTree.ts",
       "./tasks.ts",
+      // Several 태스크 changed in one transaction (ADR-0053).
+      "./tasksTogether.ts",
       // templateDoc.ts declares no functions — it says what a 템플릿 may hold and
       // what it becomes in a 노트, for the backend and the app (ADR-0046).
       "./templateDoc.ts",

@@ -53,6 +53,9 @@ export const SHORTCUTS = {
 
   inProgress: { name: "진행 중으로, 다시 할 일로", keys: ["Mod-Shift-Enter"] },
   dueAsTyped: { name: "새 태스크에서 날짜로 읽은 말을 글자로 두기", keys: ["Backspace"] },
+  pick: { name: "목록에서 고르기, 풀기", keys: ["x"] },
+  pickUp: { name: "윗줄까지 고르기", keys: ["Shift-ArrowUp"] },
+  pickDown: { name: "아랫줄까지 고르기", keys: ["Shift-ArrowDown"] },
   comment: { name: "댓글 달기", keys: ["Mod-Enter"], appleKeys: ["Mod-Enter", "Ctrl-Enter"] },
 
   bold: { name: "굵게", keys: ["Mod-b"] },
@@ -118,7 +121,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     ids: ["blockMenu", "moveUp", "moveDown", "indent", "outdent", "lineBreak", "nextCell", "previousCell", "leaveCode"],
   },
   { title: "글", ids: ["bold", "italic", "underline", "strike", "code", "selectionMenu", "previewLink", "undo", "redo"] },
-  { title: "태스크", ids: ["inProgress", "dueAsTyped", "comment"] },
+  { title: "태스크", ids: ["inProgress", "dueAsTyped", "comment", "pick", "pickUp", "pickDown"] },
   { title: "대화", ids: ["chat", "sendChat", "chatLineBreak"], needs: "chat" },
   { title: "빠른 캡처", ids: ["saveCapture", "captureLineBreak", "captureTarget"], needs: "capture" },
 ];

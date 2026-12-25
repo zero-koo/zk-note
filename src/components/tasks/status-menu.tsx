@@ -118,7 +118,8 @@ export function StatusRadioItems({
   onChange,
   shortcut,
 }: {
-  status: Status;
+  /** Null for several 태스크 that differ. */
+  status: Status | null;
   onChange: (status: Status) => void;
   shortcut?: ShortcutId;
 }): ReactElement {

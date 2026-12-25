@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import type { Base, Duplicate, NewTaskValues, SeenTask } from "~/lib/drafts/edits.ts";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import type { CriterionValue, TaskChange } from "../../../convex/taskChange.ts";
+import type { Repeat } from "../../../convex/taskRepeat.ts";
 import { isClosed, type Status } from "../../../convex/taskStatus.ts";
 import { useDrafts } from "./drafts-context.ts";
 
@@ -32,7 +33,8 @@ export interface TaskEdits {
   setStatus: (task: ShownTask, status: Status, duplicate?: Duplicate) => void;
   /** What pressing its checkbox does. */
   toggle: (task: ShownTask) => void;
-  setDueDate: (task: ShownTask & { dueDate?: string }, dueDate: string | null) => void;
+  /** @param repeat  The 반복 to come back with a 기한 given back. */
+  setDueDate: (task: ShownTask & { dueDate?: string }, dueDate: string | null, repeat?: Repeat) => void;
   /** `from` null makes the 완료 조건 `id`, and `to` null deletes it. */
   changeCriterion: (task: ShownTask, id: string, from: CriterionValue | null, to: CriterionValue | null) => void;
   /** Put a 완료 조건 right before another, or last (`null`). */
@@ -53,7 +55,8 @@ export function useTaskEdits(): TaskEdits {
       rename: (task, to) => change(task, { kind: "title", from: task.title, to }),
       setStatus,
       toggle: (task) => setStatus(task, isClosed(task.status) ? "todo" : "done"),
-      setDueDate: (task, to) => change(task, { kind: "dueDate", from: task.dueDate ?? null, to }),
+      setDueDate: (task, to, repeat) =>
+        change(task, { kind: "dueDate", from: task.dueDate ?? null, to, ...(repeat && { repeat }) }),
       changeCriterion: (task, id, from, to) => change(task, { kind: "criterion", id, from, to }),
       moveCriterion: (task, id, beforeId) => change(task, { kind: "criterionMove", id, beforeId }),
       saveDetail: (task, detail, base) => outbox.changeDetail(task._id, seenOf(task), detail, base),

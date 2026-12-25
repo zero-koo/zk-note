@@ -54,6 +54,23 @@ describe("a change of a title, status or 기한", () => {
     expect(await task()).toMatchObject({ title: "장보기", status: "todo", dueDate: "2026-12-24" });
   });
 
+  it("gives a 반복 back with the 기한 it went with, unless it has another by then", async () => {
+    const { asMe, taskId, apply, task } = await setup();
+    const weekly = { rule: { every: "week" as const, on: [4] }, timeZone: "Asia/Seoul" };
+    const monthly = { rule: { every: "month" as const, day: 24 }, timeZone: "Asia/Seoul" };
+    await asMe.mutation(api.tasks.setRepeat, { taskId, repeat: weekly });
+    const back = { kind: "dueDate" as const, from: null, to: "2026-12-24", repeat: weekly };
+
+    await apply({ kind: "dueDate", from: "2026-12-24", to: null });
+    expect((await task()).repeat).toBeUndefined();
+    expect(await apply(back)).toEqual(applied);
+    expect(await task()).toMatchObject({ dueDate: "2026-12-24", repeat: weekly });
+
+    await asMe.mutation(api.tasks.setRepeat, { taskId, repeat: monthly });
+    await apply({ ...back, from: "2026-12-24", to: "2026-12-25" });
+    expect(await task()).toMatchObject({ dueDate: "2026-12-25", repeat: monthly });
+  });
+
   it("leaves a value given elsewhere, and answers with it", async () => {
     const { asMe, taskId, apply, task } = await setup();
     await asMe.mutation(api.tasks.update, { taskId, title: "먼저", dueDate: "2026-12-31" });
