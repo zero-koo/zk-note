@@ -170,6 +170,23 @@ function inTrash<T extends { _id: string; deletedAt: number }, G extends { _id: 
 /** One made here for a day goes by another id than the server's of that day, which it becomes. */
 const byDay = ({ _id, dailyNoteDate }: Pick<TrashedNote, "_id" | "dailyNoteDate">) => dailyNoteDate ?? _id;
 
+type TrashedNotes = FunctionReturnType<typeof api.notes.trashed>;
+function notesInTrash(notes: TrashedNotes, unsent: Unsent): TrashedNotes {
+  const gone = notesOf(unsent, true).map(({ note: { _id, title, isDailyNote, ...note }, at }) => ({
+    item: {
+      _id,
+      title,
+      isDailyNote,
+      dailyNoteDate: note.dailyNoteDate,
+      folderId: note.folderId,
+      projectId: note.projectId,
+    },
+    at,
+  }));
+  const back = notesOf(unsent, false).map(({ note }) => byDay(note));
+  return inProjects(withTitles(inTrash(notes, gone, back, byDay), unsent, byId), unsent);
+}
+
 /** The days with a 데일리 노트. One made here for a day that has one becomes that one. */
 function withDays(days: { _id: Id<"notes">; date: string }[], unsent: Unsent): typeof days {
   const mine = joiningNotes(unsent).flatMap(({ _id, dailyNoteDate: date }) => (date === undefined ? [] : [{ _id, date }]));
@@ -296,21 +313,7 @@ const OVERLAYS = new Map([
       byId,
     );
   }),
-  lay(api.notes.trashed, (notes, unsent) => {
-    const gone = notesOf(unsent, true).map(({ note: { _id, title, isDailyNote, ...note }, at }) => ({
-      item: {
-        _id,
-        title,
-        isDailyNote,
-        dailyNoteDate: note.dailyNoteDate,
-        folderId: note.folderId,
-        projectId: note.projectId,
-      },
-      at,
-    }));
-    const back = notesOf(unsent, false).map(({ note }) => byDay(note));
-    return inProjects(withTitles(inTrash(notes, gone, back, byDay), unsent, byId), unsent);
-  }),
+  lay(api.notes.trashed, notesInTrash),
   lay(
     api.notes.linkTargets,
     (targets, unsent, { noteIds }) => {
@@ -556,6 +559,17 @@ interface Laying {
 
 function lay<Q extends FunctionReference<"query">>(query: Q, how: Lay<Q>, local?: Local<Q>): [string, Laying] {
   return [getFunctionName(query), { lay: how, local } as Laying];
+}
+
+/** `unsent`, where a day made here is in the 휴지통 if the server's of that day is: that is in `trashed`, or was moved there since. */
+export function withDaysInTrash(unsent: Unsent, trashed: TrashedNotes): Unsent {
+  const rows = notesInTrash(trashed, unsent);
+  const found = [...unsent.made.values()].flatMap((edit): NoteTrash[] => {
+    const row = edit.kind === "newDay" && rows.find(({ dailyNoteDate }) => dailyNoteDate === edit.date);
+    return row ? [{ kind: "noteTrash", noteId: edit.noteId, note: noteOf(edit), to: true, at: row.deletedAt }] : [];
+  });
+  const trashes = new Map([...found.map((edit) => [edit.noteId, edit] as const), ...unsent.trashes]);
+  return found.length === 0 ? unsent : { ...unsent, trashes };
 }
 
 export function overlayOf(unsent: Unsent): Overlay {

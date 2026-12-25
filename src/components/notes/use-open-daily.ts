@@ -18,7 +18,7 @@ function listedFor(date: string, days: Listed | undefined, trashed: Trashed | un
   if (day !== undefined && !isLocalId(day)) {
     return day;
   }
-  // One made here is among the days until the server has answered, even where the 휴지통 has that day's.
+  // Until the 휴지통 is known, that day's may be there, and one made here only stands for it.
   return trashed && (trashed.find((note) => note.dailyNoteDate === date)?._id ?? day);
 }
 
