@@ -2,21 +2,24 @@
  * The selected day (issue #81): its 데일리 노트, the 태스크 due on it, and a
  * line that makes one due that day. The 캘린더 screen's right panel shows it,
  * and on mobile the sheet does. Checking a 태스크 here changes the 태스크, as
- * in the 태스크 목록 (ADR-0012).
+ * in the 태스크 목록 (ADR-0012). One can be dragged to another day from here
+ * too, and its button does the same without a drag.
  */
 
 import { Link } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import { useTaskEdits } from "~/components/drafts/use-task-edits.ts";
 import { Icon } from "~/components/layout/icons.tsx";
 import { Bar, barWidth, Loading, WHEN_CONNECTED } from "~/components/layout/loading.tsx";
 import { SaidAs } from "~/components/layout/SaidAs.tsx";
-import { FOCUS_RING } from "~/components/layout/ui.ts";
+import { FOCUS_RING, ROW_MENU_TRIGGER } from "~/components/layout/ui.ts";
 import { ProjectName } from "~/components/projects/ProjectIcon.tsx";
 import { useProjectOf } from "~/components/projects/use-project-of.ts";
 import { dayLabel } from "~/components/sidebar/day-label.ts";
+import { DayForm } from "~/components/tasks/MoveOverdue.tsx";
 import { NewTaskInput } from "~/components/tasks/NewTaskInput.tsx";
 import { CheckButton, checkedOf, StatusBox } from "~/components/tasks/status-menu.tsx";
+import { FIRST_DUE_DATE } from "~/components/tasks/task-groups.ts";
 import { EditLock, useConnection, useOutboxLock } from "~/lib/connection.tsx";
 import { fillTasks } from "~/lib/editor/task-refs.ts";
 import { localDate } from "~/lib/local-date.ts";
@@ -26,25 +29,34 @@ import type { Id } from "../../../convex/_generated/dataModel.js";
 import { docTaskIds, docText, parseDoc } from "../../../convex/noteDoc.ts";
 import { isClosed } from "../../../convex/taskStatus.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
+import { Popover, PopoverContent } from "../ui/popover.tsx";
 import { DayEvents } from "./DayEvents.tsx";
-import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar.ts";
+import { type CalendarTask, useMonthData, useOpenDay, useSelectedDay } from "./use-calendar.ts";
+import type { DayMoves } from "./use-day-moves.ts";
 
 /** More than two lines of the note card hold. */
 const PREVIEW_CHARS = 200;
 const PREVIEW_TASKS = 10;
 
-export function DayDetail(): ReactElement {
+interface DayDetailProps {
+  /** The day whose month the grid beside it has read. */
+  monthDay: string;
+  moves: DayMoves;
+}
+
+export function DayDetail(props: DayDetailProps): ReactElement {
   const [selected] = useSelectedDay();
   return (
-    <EditLock on={useMonthData(selected).isFromDevice}>
-      <SelectedDay selected={selected} />
+    <EditLock on={useMonthData(props.monthDay).isFromDevice}>
+      <SelectedDay selected={selected} {...props} />
     </EditLock>
   );
 }
 
-function SelectedDay({ selected }: { selected: string }): ReactElement {
+function SelectedDay({ selected, monthDay, moves }: DayDetailProps & { selected: string }): ReactElement {
+  const { dragged, onPointerDown } = moves.drag;
   const { keyOf } = useNewIds();
-  const { days } = useMonthData(selected);
+  const { days } = useMonthData(monthDay);
   const day = days?.get(selected);
   const tasks = days && [...(day?.open ?? []), ...(day?.closed ?? [])];
   const numbers = new Map(useQuery(api.tasks.list, { dueDate: selected })?.map((task) => [task._id, task.number]));
@@ -93,7 +105,10 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
                 return (
                   <li
                     key={keyOf(task._id)}
-                    className="flex items-start gap-[8px] py-[4px] mobile:py-[7px] pointer-coarse:py-[12px] pointer-coarse:mobile:py-[12px] mobile:text-[14px]"
+                    onPointerDown={onPointerDown && ((event) => onPointerDown(event, task))}
+                    className={`group flex items-start gap-[8px] py-[4px] select-none [-webkit-touch-callout:none] mobile:py-[7px] pointer-coarse:py-[12px] pointer-coarse:mobile:py-[12px] mobile:text-[14px] ${
+                      dragged?.taskId === task._id ? "opacity-40" : ""
+                    }`}
                   >
                     <CheckButton
                       checked={checkedOf(task.status)}
@@ -115,11 +130,13 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
                         to="/tasks/$taskId"
                         params={{ taskId: task._id }}
                         title="태스크 화면 열기"
-                        className={`touch-target shrink-0 rounded-sm text-[12px] leading-[20px] tabular-nums text-subtle hover:text-foreground hover:underline mobile:hidden ${FOCUS_RING}`}
+                        draggable={false}
+                        className={`touch-target shrink-0 pointer-coarse:mr-[17px] rounded-sm text-[12px] leading-[20px] tabular-nums text-subtle hover:text-foreground hover:underline mobile:hidden ${FOCUS_RING}`}
                       >
                         #{number}
                       </Link>
                     )}
+                    <MoveButton task={task} onMove={moves.move} />
                   </li>
                 );
               })}
@@ -137,8 +154,46 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
         </section>
       )}
       {/* Last, so that nothing moves as they come from Google. */}
-      <DayEvents day={selected} />
+      <DayEvents day={selected} monthDay={monthDay} />
     </section>
+  );
+}
+
+function MoveButton({ task, onMove }: { task: CalendarTask; onMove: DayMoves["move"] }): ReactElement {
+  const lock = useOutboxLock();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        aria-label={`${task.title} 다른 날로 옮기기`}
+        title="다른 날로 옮기기"
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        data-popup-open={isOpen ? "" : undefined}
+        onClick={() => setIsOpen(true)}
+        {...lock}
+        className={`${ROW_MENU_TRIGGER} -my-[1px]`}
+      >
+        <Icon name="calendar" size={14} />
+      </button>
+      <Popover open={isOpen} onOpenChange={setIsOpen}>
+        <PopoverContent anchor={anchor} align="end" aria-label="다른 날로 옮기기" className="w-auto p-[12px]">
+          <DayForm
+            label="옮길 날"
+            button="옮기기"
+            min={FIRST_DUE_DATE}
+            initial={task.dueDate}
+            onPick={(day) => {
+              setIsOpen(false);
+              onMove(task, day);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+    </>
   );
 }
 

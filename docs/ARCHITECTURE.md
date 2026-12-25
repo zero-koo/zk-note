@@ -422,7 +422,7 @@ await platform.saveFile("note.md", new Blob([markdown]));
   ?view=list        → 리스트 뷰 (기본)
   ?view=calendar    → 캘린더 뷰
   ?date=YYYY-MM-DD  → 특정 날짜 필터
-/calendar           → 월간 캘린더 뷰
+/calendar           → 캘린더(월간·주간)
 /chat               → /daily 로 가면서 옆에 대화 목록을 연다 (전에 쓰던 주소)
 /chat/:chatId       → /daily 로 가면서 옆에 그 대화를 연다 (전에 쓰던 주소)
 /auth/callback      → Google OAuth 콜백 처리
