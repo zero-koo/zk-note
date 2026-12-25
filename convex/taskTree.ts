@@ -39,6 +39,12 @@ export async function trashTasks(ctx: Actor & Pick<MutationCtx, "scheduler">, ta
   }
 }
 
+/**
+ * The `updatedAt` of a 태스크 the app made at `now` and nobody has touched. A
+ * change made in the very same millisecond has another: a clock gives no halves.
+ */
+export const madeStamp = (now: number): number => now - 0.5;
+
 /** The 태스크 and those under it, if nobody has touched any since `madeAt`, nor shown one in a 노트. */
 export async function asMade(ctx: Actor, task: Doc<"tasks">, madeAt: number): Promise<Id<"tasks">[] | null> {
   if (task.updatedAt !== madeAt || task.deletedAt !== undefined) {

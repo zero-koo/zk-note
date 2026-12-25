@@ -44,8 +44,7 @@ export function addDays(date: string, days: number): string {
   return time === undefined ? date : dateOf(time + days * DAY_MS);
 }
 
-export const daysBetween = (from: string, to: string): number =>
-  Math.round(((timeOf(to) ?? 0) - (timeOf(from) ?? 0)) / DAY_MS);
+const daysBetween = (from: string, to: string): number => Math.round(((timeOf(to) ?? 0) - (timeOf(from) ?? 0)) / DAY_MS);
 
 /** `date` as a rule sees it. Months count from 1. */
 export function partsOf(date: string) {
@@ -87,6 +86,24 @@ export function nextDue(
     }
   }
   return undefined;
+}
+
+/**
+ * The 기한 of the copy of a 하위 태스크 due `childDue`: moved on as far as its
+ * 태스크 is, from `due` to `next`. If that is overdue from the start because the
+ * 태스크 was moved, it goes by the days there were between them before, and is
+ * today at the earliest.
+ */
+export function childDueNext(
+  childDue: string,
+  { due, movedFrom, next, today }: { due: string; movedFrom?: string; next: string; today: string },
+): string {
+  const moved = addDays(childDue, daysBetween(due, next));
+  if (movedFrom === undefined || moved >= today) {
+    return moved;
+  }
+  const asBefore = addDays(childDue, daysBetween(movedFrom, next));
+  return asBefore < today ? today : asBefore;
 }
 
 /** The day it is at `time` in `timeZone`. Throws for a zone that is none. */
