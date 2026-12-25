@@ -212,3 +212,41 @@ test("만들기가 닿기 전에 보관된 프로젝트의 태스크는 돌아�
   await expect(page.getByRole("button", { name: /^확인할 것/u })).toBeVisible();
   expect(await served(page)).not.toHaveProperty("projectId");
 });
+
+test("프로젝트에 든 태스크의 새 하위 태스크는 답이 늦어도 상위의 프로젝트를 바로 보인다 (zk-note#184)", async ({
+  network,
+  page,
+}) => {
+  await allSent(page);
+  const projectId = await ask(page, "mutation", "projects:create", { name: "이사" });
+  const parentId = await ask(page, "mutation", "tasks:create", { title: "짐 싸기", projectId });
+  await page.goto(`/tasks/${parentId}`);
+  await untilWritable(page, detail(page));
+  network.holdMutations();
+  await detail(page).click();
+  await page.keyboard.type("[ ] 책 싸기");
+  await page.getByRole("list", { name: "하위 태스크" }).getByRole("link", { name: "책 싸기" }).click();
+  await expect(page).toHaveURL(LOCAL_URL);
+  await expect(taskTitle(page)).toHaveValue("책 싸기");
+  const project = page.getByRole("button", { name: "프로젝트 바꾸기" });
+  const inProject = async () => {
+    await expect(project).toHaveText("이사");
+    await expect(page.getByText("상위 태스크의 프로젝트를 따릅니다")).toBeVisible();
+    await expect(page.getByText("프로젝트 없음")).toBeHidden();
+  };
+  await inProject();
+
+  network.holdAnswersOnceAsked("tasks:get");
+  network.releaseMutations();
+  await expect(page).toHaveURL(REAL_URL);
+  await expect.poll(() => network.isHoldingAnswers).toBe(true);
+  await inProject();
+  await leaveAndReturn(page);
+  await expect(taskTitle(page)).toHaveValue("책 싸기");
+  await inProject();
+  expect(network.isHoldingAnswers).toBe(true);
+
+  network.releaseAnswers();
+  await allSent(page);
+  await inProject();
+});

@@ -91,23 +91,30 @@ export function TaskPage({ taskId }: { taskId: string }): ReactElement {
       </>
     );
   }
+  const isUnmade = isLocalId(page.task._id) || isAwaited;
   return (
     <>
       {back}
       {/* 링크 are saved as one list, so even with the session confirmed no edit may start from an old one. */}
-      <EditLock on={isFromDevice} isUnmade={isLocalId(page.task._id) || isAwaited}>
-        <TaskBody key={keyOf(page.task._id)} page={page} isAwaited={isAwaited} />
+      <EditLock on={isFromDevice} isUnmade={isUnmade}>
+        <TaskBody key={keyOf(page.task._id)} page={page} isUnmade={isUnmade} isAwaited={isAwaited} />
       </EditLock>
     </>
   );
 }
 
-/** @param isAwaited  As `useQueryResult` says of `page`. */
-function TaskBody({ page, isAwaited }: { page: Page; isAwaited: boolean }): ReactElement {
-  const { task } = page;
+/**
+ * @param isUnmade  The server has yet to answer for it.
+ * @param isAwaited  As `useQueryResult` says of `page`.
+ */
+function TaskBody({ page: given, isUnmade, isAwaited }: { page: Page; isUnmade: boolean; isAwaited: boolean }): ReactElement {
+  const { task } = given;
   const tasks = useQuery(api.tasks.list, {});
   const projects = useQuery(api.projects.list, {});
   const projectOf = useProjectOf();
+  // Its page as made here says nothing of the 프로젝트 it follows. The list, which has its 상위, does.
+  const followed = isUnmade ? projectOf(tasks?.find(({ _id }) => _id === task._id)?.followedProjectId) : undefined;
+  const page = followed ? { ...given, followedProject: followed } : given;
   const taskEdits = useTaskEdits();
   const { restore } = useTaskTrash();
   const taskLock = useOutboxLock();
