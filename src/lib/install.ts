@@ -21,7 +21,7 @@ let offer: InstallPromptEvent | null = null;
 let way: InstallWay | null = null;
 const listeners = new Set<() => void>();
 
-const isStandalone = () =>
+export const isStandalone = () =>
   window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 function findWay(): InstallWay | null {

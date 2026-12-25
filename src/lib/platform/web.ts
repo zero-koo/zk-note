@@ -8,6 +8,7 @@ import { CANVAS } from "../startup-images";
 import { watchServiceWorker } from "./service-worker";
 import { PressExpiredError, type OAuthFlow, type PlatformAdapter } from "./types";
 import { createWebDraftStorage } from "./web-drafts";
+import { webNotices } from "./web-notices";
 
 /** Where the deployment sends the browser back to after Google (routes/auth/callback.tsx). */
 export const WEB_RETURN_TO = "/auth/callback";
@@ -19,6 +20,8 @@ export function createWebAdapter(): PlatformAdapter {
     isInstallable: true,
 
     capture: null,
+
+    notices: webNotices,
 
     drafts: createWebDraftStorage(),
 

@@ -8,6 +8,8 @@ import { untilLoaded } from "./layout-shift";
 import { ask } from "./notes";
 import { signIn } from "./sign-in";
 
+type Box = { x: number; y: number; width: number; height: number };
+
 const graph = (page: Page) => page.getByRole("group", { name: "그래프" });
 const node = (page: Page, title: string) =>
   graph(page)
@@ -16,6 +18,14 @@ const node = (page: Page, title: string) =>
 const link = (page: Page, title: string) => node(page, title).getByRole("link");
 const apart = (page: Page) => page.getByRole("list", { name: "선행 관계 없음" });
 const boxOf = async (page: Page, title: string) => (await node(page, title).boundingBox())!;
+
+async function dragFrom(page: Page, { x, y, width, height }: Box, dx: number, dy: number): Promise<void> {
+  const [fromX, fromY] = [x + width / 2, y + height / 2];
+  await page.mouse.move(fromX, fromY);
+  await page.mouse.down();
+  await page.mouse.move(fromX + dx, fromY + dy, { steps: 4 });
+  await page.mouse.up();
+}
 
 const newProject = async (page: Page, name: string) => (await ask(page, "mutation", "projects:create", { name })) as string;
 const create = async (page: Page, projectId: string, title: string, status = "todo") =>
@@ -157,6 +167,64 @@ test.describe("그래프", () => {
     const back = await boxOf(page, "책 싸기");
     expect(back.x).toBeCloseTo(zoomed.x, 0);
     expect(back.width).toBeCloseTo(zoomed.width, 0);
+  });
+
+  test("그림이 상자보다 작아도 끌면 끈 만큼 움직인다", async ({ page }) => {
+    const { projectId } = await move(page);
+    await openGraph(page, projectId);
+    await page.getByRole("button", { name: "축소" }).click();
+    const before = await boxOf(page, "책 싸기");
+    await dragFrom(page, before, 60, 40);
+    const after = await boxOf(page, "책 싸기");
+    expect(after.x - before.x).toBeCloseTo(60, 0);
+    expect(after.y - before.y).toBeCloseTo(40, 0);
+    await expect(page).toHaveURL(/\/projects\//);
+  });
+
+  test("멀리 끌거나 상자가 작아져도 태스크 하나는 보인다", async ({ page }) => {
+    // Little stands at the corners of one that many wait on: what is dragged there would leave the frame empty.
+    const projectId = await newProject(page, "이사");
+    const first = await create(page, projectId, "집 구하기");
+    for (let i = 0; i < 10; i++) await block(page, await create(page, projectId, `할 일 ${i}`), first);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGraph(page, projectId);
+    await page.getByRole("button", { name: "확대" }).click();
+    const frame = (await graph(page).boundingBox())!;
+    const seen = () =>
+      graph(page).evaluate((element) => {
+        const frame = element.getBoundingClientRect();
+        return [...element.querySelectorAll("[data-node]")].filter((node) => {
+          const { left, right, top, bottom } = node.getBoundingClientRect();
+          const width = Math.min(right, frame.right) - Math.max(left, frame.left);
+          const height = Math.min(bottom, frame.bottom) - Math.max(top, frame.top);
+          return width > 40 && height > 40;
+        }).length;
+      });
+    for (const [dx, dy] of [
+      [3000, -3000],
+      [3000, 3000],
+      [-3000, -3000],
+      [-3000, 3000],
+    ]) {
+      await dragFrom(page, frame, dx, dy);
+      await expect.poll(seen, `${dx}, ${dy}`).toBeGreaterThan(0);
+    }
+    await dragFrom(page, frame, 3000, 3000);
+    await page.setViewportSize({ width: 340, height: 640 });
+    await expect.poll(seen).toBeGreaterThan(0);
+  });
+
+  test("휠로 조금씩 옮겨도 태스크 사이의 빈틈에 걸리지 않는다", async ({ page }) => {
+    const { projectId } = await move(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGraph(page, projectId);
+    for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "확대" }).click();
+    const frame = (await graph(page).boundingBox())!;
+    await dragFrom(page, frame, 3000, 0);
+    await expect(node(page, "트럭 부르기")).not.toBeInViewport();
+    await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+    for (let i = 0; i < 80; i++) await page.mouse.wheel(20, 0);
+    await expect(node(page, "트럭 부르기")).toBeInViewport();
   });
 
   test("서버에 닿지 않아도 그려지고, 끊긴 채 끝낸 선행 작업을 안다", async ({ page, network }) => {

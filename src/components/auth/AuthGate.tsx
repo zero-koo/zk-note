@@ -34,6 +34,7 @@ import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
 import { openDevice, wipeDevice, type Device } from "~/lib/device";
 import { cacheKey } from "~/lib/cache-key";
 import { QueryCacheProvider } from "~/lib/query-cache";
+import { stopPushes } from "~/lib/due-reminder";
 import { forgetLastUser, useSignOut } from "~/lib/sign-out";
 import { SignInScreen } from "./SignInScreen";
 
@@ -104,6 +105,7 @@ function SignedOut(): ReactElement {
   useEffect(() => {
     forgetLastUser();
     void wipeDevice();
+    void stopPushes();
   }, []);
   return <SignInScreen />;
 }

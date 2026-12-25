@@ -59,6 +59,7 @@
   > `crons.ts` 의 `dropAgentEdits`(ADR-0030)는 소유자가 확인된, 지운 노트의 id 만 받아 스케줄러에서 돈다.
   > `crons.ts` 의 `renameTag`(ADR-0038)는 소유자가 확인된, 끝나지 않은 이름 바꾸기의 id 만 받아 스케줄러에서 돈다.
   > `chatJobs.ts`(ADR-0027, 0028)는 소유자가 확인된 대화의 id 만 받아 스케줄러에서 돈다.
+  > `reminderJobs.ts`(ADR-0048)도 스케줄러와 cron 에서 돌고, 소유자가 등록한 줄의 id 만 받는다.
   > `fileRoutes.ts` 와 `fileGrants.ts`(ADR-0041)는 에이전트가 첨부를 주고받는 주소를 맡는다. 소유자는 주소에 든 비밀 값으로 찾은 허가에서 읽는다.
   > `googleJobs.ts`(ADR-0049)는 구글과 말한다. 구글에서 돌아온 브라우저의 요청은 주소에 든 비밀 값으로 찾고, 연결은 소유자가 확인된
   > `googleCalendar.finish` 가 한다. 나머지는 소유자가 확인된 연결이나 요청의 id, 끊은 연결의 잠근 토큰을 받아 스케줄러에서 돈다.

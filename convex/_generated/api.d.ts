@@ -32,6 +32,7 @@ import type * as criteria from "../criteria.js";
 import type * as criterion from "../criterion.js";
 import type * as crons from "../crons.js";
 import type * as dailyNotes from "../dailyNotes.js";
+import type * as dueReminder from "../dueReminder.js";
 import type * as favorites from "../favorites.js";
 import type * as fileGrants from "../fileGrants.js";
 import type * as fileRoutes from "../fileRoutes.js";
@@ -61,6 +62,8 @@ import type * as notes from "../notes.js";
 import type * as owner from "../owner.js";
 import type * as projectColors from "../projectColors.js";
 import type * as projects from "../projects.js";
+import type * as reminderJobs from "../reminderJobs.js";
+import type * as reminders from "../reminders.js";
 import type * as reorder from "../reorder.js";
 import type * as search from "../search.js";
 import type * as searchTerms from "../searchTerms.js";
@@ -78,6 +81,7 @@ import type * as tasks from "../tasks.js";
 import type * as templateDoc from "../templateDoc.js";
 import type * as tokenHash from "../tokenHash.js";
 import type * as tree from "../tree.js";
+import type * as webPush from "../webPush.js";
 
 import type {
   ApiFromModules,
@@ -110,6 +114,7 @@ declare const fullApi: ApiFromModules<{
   criterion: typeof criterion;
   crons: typeof crons;
   dailyNotes: typeof dailyNotes;
+  dueReminder: typeof dueReminder;
   favorites: typeof favorites;
   fileGrants: typeof fileGrants;
   fileRoutes: typeof fileRoutes;
@@ -139,6 +144,8 @@ declare const fullApi: ApiFromModules<{
   owner: typeof owner;
   projectColors: typeof projectColors;
   projects: typeof projects;
+  reminderJobs: typeof reminderJobs;
+  reminders: typeof reminders;
   reorder: typeof reorder;
   search: typeof search;
   searchTerms: typeof searchTerms;
@@ -156,6 +163,7 @@ declare const fullApi: ApiFromModules<{
   templateDoc: typeof templateDoc;
   tokenHash: typeof tokenHash;
   tree: typeof tree;
+  webPush: typeof webPush;
 }>;
 
 /**

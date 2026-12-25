@@ -6,7 +6,7 @@ export function NoteShape(): ReactElement {
   return (
     <div className="flex flex-col gap-[16px]">
       <div className="mb-[12px]">
-        <div className="flex h-[40px] items-center pointer-coarse:h-[44px] mobile:not-pointer-coarse:h-[33px]">
+        <div className="flex h-[40px] items-center pointer-coarse:h-[44px] mobile:not-pointer-coarse:h-[32.5px]">
           <TitleBar className="w-[46%]" />
         </div>
         <div className="mt-[6px] flex h-[20px] items-center">

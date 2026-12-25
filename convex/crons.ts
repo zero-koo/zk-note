@@ -179,5 +179,6 @@ crons.interval("purge applied edits", { hours: 24 }, internal.crons.purgeApplied
 crons.interval("purge agent edits", { hours: 24 }, internal.crons.purgeAgentEdits, {});
 crons.interval("purge agent note changes", { hours: 24 }, internal.crons.purgeAgentNoteChanges, {});
 crons.interval("purge file grants", { hours: 24 }, internal.crons.purgeFileGrants, {});
+crons.interval("tell late due reminders", { hours: 1 }, internal.reminderJobs.tellLate, {});
 
 export default crons;

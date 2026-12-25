@@ -163,6 +163,7 @@ describe("the wrapper is structural, not a convention", () => {
     // chatJobs.ts holds what a 대화 change leaves for the scheduler (ADR-0027).
     // googleJobs.ts talks to Google for a 구글 연결, and takes the browser back
     // from it. It finds whose by a secret, or is told by the scheduler (ADR-0049).
+    // reminderJobs.ts holds what the scheduler does for the 마감 알림 (ADR-0048).
     expect(bypassing.sort()).toEqual([
       "./auth.ts",
       "./backfillAttachmentRefs.ts",
@@ -178,6 +179,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./mcp.ts",
       "./migrateCriteria.ts",
       "./owner.ts",
+      "./reminderJobs.ts",
     ]);
   });
 
@@ -274,6 +276,9 @@ describe("the wrapper is structural, not a convention", () => {
       // The scheduled 휴지통 purge (ADR-0017).
       "./crons.ts",
       "./dailyNotes.ts",
+      // dueReminder.ts declares no functions — it says when a 마감 알림 comes and
+      // in what words, for the backend and the app (ADR-0048).
+      "./dueReminder.ts",
       // The 즐겨찾기 at the top of the sidebar (zk-note#139).
       "./favorites.ts",
       // Where the bytes of an 첨부 go to and from an agent, and the grants
@@ -333,6 +338,9 @@ describe("the wrapper is structural, not a convention", () => {
       "./projectColors.ts",
       // 프로젝트 that number 태스크 (issue #71).
       "./projects.ts",
+      // The 마감 알림, and what the scheduler does for it (ADR-0048).
+      "./reminderJobs.ts",
+      "./reminders.ts",
       // reorder.ts declares no functions — it moves one of a list, for
       // favorites.ts and for the app, which shows it at once.
       "./reorder.ts",
@@ -376,6 +384,9 @@ describe("the wrapper is structural, not a convention", () => {
       "./tokenHash.ts",
       // tree.ts is the 사이드바 트리 read model (issue #7).
       "./tree.ts",
+      // webPush.ts declares no functions — it encrypts, signs and sends one push
+      // message, for reminderJobs.ts (ADR-0048).
+      "./webPush.ts",
     ]);
   });
 });

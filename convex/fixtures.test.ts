@@ -31,9 +31,8 @@ type TestConvex = ReturnType<typeof convexTest>;
  *
  * The library packs `<userId>|<sessionId>` into the token's `sub` claim, and
  * `getAuthUserId()` — the one call `convex/owner.ts` makes — reads back the
- * first half. Nothing in this codebase reads the session half yet, so it is a
- * literal marker rather than a real `authSessions` id; the day something calls
- * `getAuthSessionId()`, this is the line that has to grow up.
+ * first half. The session half is a literal marker rather than a real
+ * `authSessions` id: only the 마감 알림 reads it, whose tests make one.
  *
  * Identities are derived from the id rather than fixed strings because under
  * Convex Auth the `users` document IS the identity — there is no longer a

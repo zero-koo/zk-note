@@ -6,6 +6,8 @@
 mod capture;
 mod drafts;
 mod navigation_guard;
+#[cfg(target_os = "macos")]
+mod notices;
 mod oauth_loopback;
 mod quit;
 mod theme;
@@ -120,7 +122,7 @@ pub fn run() {
     });
 
     #[cfg(target_os = "macos")]
-    let builder = builder.manage(capture::Capture::default());
+    let builder = builder.manage(capture::Capture::default()).manage(notices::Notices::default());
 
     builder
         .on_window_event(|window, event| {
@@ -162,6 +164,14 @@ pub fn run() {
             capture::captures_waiting,
             #[cfg(target_os = "macos")]
             capture::captures_remove,
+            #[cfg(target_os = "macos")]
+            notices::notice_permission,
+            #[cfg(target_os = "macos")]
+            notices::notice_ask,
+            #[cfg(target_os = "macos")]
+            notices::notice_show,
+            #[cfg(target_os = "macos")]
+            notices::notice_take_opened,
             drafts::drafts_list,
             drafts::drafts_put,
             drafts::drafts_remove,
@@ -180,7 +190,10 @@ pub fn run() {
         })
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            capture::start(app.handle());
+            {
+                notices::start(app.handle());
+                capture::start(app.handle());
+            }
             theme::restore(app.handle());
             Ok(())
         })

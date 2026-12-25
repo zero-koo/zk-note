@@ -15,7 +15,8 @@ import {
   type FontUse,
 } from "~/lib/appearance";
 import { Icon } from "../layout/icons";
-import { FOCUS_RING, SEGMENTS, segmentLook } from "../layout/ui";
+import { FOCUS_RING } from "../layout/ui";
+import { Steps } from "./Steps";
 
 export function AppearanceSettings(): ReactElement {
   const { theme, textSize, lineHeight } = useAppearance();
@@ -123,37 +124,6 @@ function FontPicker({ use, title }: { use: FontUse; title: string }): ReactEleme
             </label>
           );
         })}
-      </div>
-    </div>
-  );
-}
-
-function Steps<T extends string>({
-  title,
-  options,
-  chosen,
-  onChoose,
-}: {
-  title: string;
-  options: Record<T, { label: string }>;
-  chosen: T;
-  onChoose: (option: T) => void;
-}): ReactElement {
-  return (
-    <div className="flex min-h-[48px] items-center justify-between gap-[12px] border-t px-[12px] py-[6px]">
-      <span className="shrink-0 text-[14px]">{title}</span>
-      <div role="group" aria-label={title} className={SEGMENTS}>
-        {(Object.keys(options) as T[]).map((id) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={chosen === id}
-            onClick={() => onChoose(id)}
-            className={segmentLook(chosen === id)}
-          >
-            {options[id].label}
-          </button>
-        ))}
       </div>
     </div>
   );

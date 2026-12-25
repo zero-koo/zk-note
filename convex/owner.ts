@@ -10,7 +10,7 @@
 // kind of file under convex/ that imports `query`/`mutation` from
 // `./_generated/server` (see owner.test.ts, which asserts exactly that).
 
-import { getAuthUserId } from "@convex-dev/auth/server";
+import { getAuthSessionId, getAuthUserId } from "@convex-dev/auth/server";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -74,6 +74,13 @@ export async function currentOwner(ctx: QueryCtx | MutationCtx): Promise<Owner |
 
 async function ownerById(ctx: QueryCtx | MutationCtx, userId: Id<"users">): Promise<Owner | null> {
   const normalized = ctx.db.normalizeId("users", userId);
+  return normalized === null ? null : await ctx.db.get(normalized);
+}
+
+/** The login the caller is in, or `null` once it is over: a token outlives it by up to an hour. */
+export async function currentSession(ctx: QueryCtx | MutationCtx): Promise<Doc<"authSessions"> | null> {
+  const sessionId = await getAuthSessionId(ctx);
+  const normalized = sessionId === null ? null : ctx.db.normalizeId("authSessions", sessionId);
   return normalized === null ? null : await ctx.db.get(normalized);
 }
 

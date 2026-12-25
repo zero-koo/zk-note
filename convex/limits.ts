@@ -48,6 +48,9 @@ export const TEMPLATE_MAX_BYTES = 50_000;
 /** How many checkboxes a 템플릿 may have. Each is a 태스크 made in the transaction that opens a day. */
 export const TEMPLATE_CHECKBOX_LIMIT = 100;
 
+/** How many browsers of a 소유자 are told what is due. Past this the first turned on is no longer. */
+export const REMINDER_DEVICE_LIMIT = 20;
+
 /** Search returns fewer: past this, relevance beats completeness. */
 export const SEARCH_LIMIT = 50;
 

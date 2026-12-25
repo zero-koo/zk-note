@@ -20,6 +20,7 @@
 import type { DraftFiles, DraftStorage } from "../drafts/storage";
 import { IS_APPLE } from "../keyboard";
 import { tauriCapture } from "./tauri-capture";
+import { tauriNotices } from "./tauri-notices";
 import { CAPTURE_PATH, OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "./types";
 
 /** Must match `LOOPBACK_EVENT` in src-tauri/src/lib.rs. */
@@ -135,6 +136,8 @@ export function createTauriAdapter(): PlatformAdapter {
     isInstallable: false,
 
     capture: IS_APPLE ? tauriCapture : null,
+
+    notices: IS_APPLE ? tauriNotices : null,
 
     drafts: tauriDraftStorage(),
 

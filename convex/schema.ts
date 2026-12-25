@@ -271,6 +271,8 @@ export default defineSchema({
     .index("by_status", ["userId", "deletedAt", "status"])
     // Closed ones by when they closed. Those closed before `closedAt` was kept come first.
     .index("by_closed", ["userId", "deletedAt", "status", "closedAt"])
+    // Open ones that are due (reminders.ts). A 태스크 list keeps closed ones for good.
+    .index("by_status_and_due", ["userId", "deletedAt", "status", "dueDate"])
     .index("by_deleted", ["userId", "deletedAt"])
     .index("by_deleted_at", ["deletedAt"])
     .index("by_due_date", ["userId", "deletedAt", "dueDate"])
@@ -355,6 +357,27 @@ export default defineSchema({
   })
     .index("by_name", ["userId", "name"])
     .index("by_hash", ["hash"]),
+
+  // One per browser that is told what is due (ADR-0048, reminders.ts). The
+  // desktop app tells itself and has none.
+  dueReminders: defineTable({
+    userId: v.id("users"),
+    // The login it was turned on in. Once that is over the browser is told nothing.
+    sessionId: v.id("authSessions"),
+    // Where the browser is reached, and what a message to it is encrypted with (webPush.ts).
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string(),
+    showsTitles: v.boolean(),
+    // An `Alarm` of dueReminder.ts.
+    time: v.string(),
+    timeZone: v.string(),
+    toldOn: v.optional(v.string()), // YYYY-MM-DD
+    nextAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_endpoint", ["endpoint"])
+    .index("by_next_at", ["nextAt"]),
 
   // A right to use one address an 첨부 is read or sent through (ADR-0041).
   // Whoever has the address has it, until it expires, so only its hash is kept.
