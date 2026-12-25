@@ -71,7 +71,7 @@ test("휴대폰에는 사이드바와 메뉴 버튼이 없고, 하단 메뉴로 
 
 test("노트 탭에서 노트를 만들고 이름을 바꾸고 지우며, 지난 데일리 노트를 연다", async ({ page, user }) => {
   await signIn(page, user);
-  await ask(page, "mutation", "dailyNotes:open", { date: "2026-01-05" });
+  const day = await ask(page, "mutation", "dailyNotes:open", { date: "2026-01-05" });
   await page.setViewportSize(PHONE);
   await toNotes(page);
   const main = page.getByRole("main");
@@ -88,7 +88,8 @@ test("노트 탭에서 노트를 만들고 이름을 바꾸고 지우며, 지난
   await page.getByRole("menuitem", { name: /휴지통으로 옮기기/u }).tap();
   await expect(main.getByRole("link", { name: "장보기" })).toHaveCount(0);
 
-  await main.getByRole("link", { name: "1월 5일" }).tap();
+  // Its name alone may be that of today's as well: no year is in it.
+  await main.locator(`a[href="/notes/${day}"]`).filter({ hasText: "1월 5일" }).tap();
   await expect(page.getByLabel("노트 제목")).toHaveValue(/1월 5일/u);
 });
 

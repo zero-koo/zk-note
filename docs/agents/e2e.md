@@ -70,7 +70,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `untilLoaded(page)` | 불러오는 표시가 모두 사라지고 내용이 그려지기를 기다린다. 지금 보이는 표시의 진하기는 `opacities(page)` |
 | `untilSeen(content)` | 본문이 다 채워져 눈에 보이기를 기다린다. 채워지는 동안 본문은 투명하게 있고 `toBeVisible` 은 그것도 보인다고 본다. 자리를 재기 전에 쓴다 |
 | `untilWaitShows(page)` | 불러오는 표시가 나와 눈에 보이기를 기다린다. 표시가 하나도 없으면 통과하지 않는다 |
-| `onAnotherDevice(browser, user, page)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다 |
+| `onAnotherDevice(browser, user, page, now?)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다. `page` 의 시계를 바꾼 테스트에서는 `now` 로 같은 시각을 준다. 로그인하면 그날의 데일리 노트가 만들어진다 |
 
 - 시간으로 기다리지 않는다. 아무 일도 없었음을 볼 때만 예외다. 화면이나 `network` 의 기록(`tries`, `connections`, `refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
 - 페이지를 연 뒤 `pressSequentially` 나 `keyboard` 로 치기 전에, 칸이 풀리기를 `toBeEnabled()` 로 기다린다(편집기는 `untilWritable`).
