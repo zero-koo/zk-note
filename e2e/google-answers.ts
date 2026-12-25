@@ -27,6 +27,8 @@ export interface FakeCalendar {
   summary: string;
   primary?: boolean;
   selected?: boolean;
+  /** Its 일정 cannot be read. */
+  isClosed?: boolean;
   events: FakeEvent[];
 }
 
@@ -46,8 +48,8 @@ export class GoogleAnswers {
   calendars: FakeCalendar[] = [];
   /** What the 사용자 leaves ticked on Google's page. */
   granted = SCOPES;
-  /** `down` answers nothing of use, and `off` is a project without the Calendar API. */
-  health: "well" | "down" | "off" = "well";
+  /** `down` answers nothing of use, `off` is a project without the Calendar API, and `overused` is one past its quota. */
+  health: "well" | "down" | "off" | "overused" = "well";
   /** Every secret it gave out. None may ever be seen in the app. */
   readonly secrets: string[] = [];
   readonly revoked: string[] = [];
@@ -89,12 +91,13 @@ export class GoogleAnswers {
     if (method === "POST" && pathname === "/revoke") return this.#revoke(new URLSearchParams(body).get("token") ?? "");
     if (!this.#access.has(authorization?.replace("Bearer ", "") ?? "")) return error(401, "authError");
     if (this.health === "off") return error(403, "accessNotConfigured");
+    if (this.health === "overused") return error(403, "quotaExceeded");
     if (pathname === "/calendar/v3/users/me/calendarList") {
-      return { status: 200, body: { items: this.calendars.map(({ events: _, ...calendar }) => calendar) } };
+      return { status: 200, body: { items: this.calendars.map(({ events: _, isClosed: __, ...calendar }) => calendar) } };
     }
     const id = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(pathname)?.[1];
     const calendar = this.calendars.find((one) => one.id === decodeURIComponent(id ?? ""));
-    if (calendar === undefined) return error(404, "notFound");
+    if (calendar === undefined || calendar.isClosed) return error(404, "notFound");
     this.lists.push({ calendar: calendar.id, params: searchParams });
     return { status: 200, body: page(calendar.events, searchParams) };
   }
@@ -122,7 +125,9 @@ export class GoogleAnswers {
   }
 
   #revoke(token: string): Answered {
-    if (!this.#refresh.delete(token)) return { status: 400, body: { error: "invalid_token" } };
+    if (!this.#refresh.has(token)) return { status: 400, body: { error: "invalid_token" } };
+    // All the 사용자 allowed the client goes with it.
+    this.forgetTokens();
     this.revoked.push(token);
     return { status: 200, body: {} };
   }

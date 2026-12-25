@@ -2,16 +2,17 @@
 //
 // What the 구글 연결 does with no 소유자 calling (ADR-0049): Google sending the
 // browser back, and the calls to Google. The route finds the request by the
-// secret in the address, and the rest are internal and are told which connection.
+// secret in the address, and the rest are internal and are told which row.
 
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { httpAction, internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { httpAction, internalAction, internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
 import { LOOPBACK_CALLBACK_PATH } from "./authRedirect";
 import {
   accessToken,
   EVENTS_MAX,
+  foundCalendarValidator,
   GoogleError,
   googleClient,
   listCalendars,
@@ -20,20 +21,19 @@ import {
   redeemCode,
   revokeToken,
   sealToken,
+  troubleValidator,
   type GoogleClient,
   type Trouble,
 } from "./googleApi";
-import { calendarsOf, dropPages, pageOf } from "./googleCalendar";
+import { calendarsOf, dropPages, FRESH_MS, pageOf, requestOf } from "./googleCalendar";
 import { googleEventValidator, type GoogleEvent } from "./googleEvent";
+import { googleAnswerValidator } from "./googleState";
 import { newSecret, sha256 } from "./tokenHash";
-
-/** The six weeks a 캘린더 shows. */
-const PAGE_DAYS = 42;
 
 /** What nobody has looked at for this long is not worth keeping. */
 const PAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-type Answer = NonNullable<Doc<"googleRequests">["answer"]>;
+type Answer = Infer<typeof googleAnswerValidator>;
 
 /** Sends the browser on to the app with a ticket for what Google said, good once. */
 export const googleCallback = httpAction(async (ctx, request) => {
@@ -86,10 +86,7 @@ function logTrouble(doing: string, error: unknown): Trouble {
 export const isAsked = internalQuery({
   args: { hash: v.string() },
   handler: async (ctx, { hash }): Promise<boolean> => {
-    const request = await ctx.db
-      .query("googleRequests")
-      .withIndex("by_hash", (q) => q.eq("hash", hash))
-      .unique();
+    const request = await requestOf(ctx, hash);
     return request !== null && request.answer === undefined;
   },
 });
@@ -98,16 +95,10 @@ export const keepAnswer = internalMutation({
   args: {
     hash: v.string(),
     ticketHash: v.string(),
-    answer: v.union(
-      v.object({ kind: v.literal("granted"), token: v.string() }),
-      v.object({ kind: v.union(v.literal("denied"), v.literal("partial"), v.literal("failed")) }),
-    ),
+    answer: googleAnswerValidator,
   },
   handler: async (ctx, { hash, ticketHash, answer }): Promise<string | null> => {
-    const request = await ctx.db
-      .query("googleRequests")
-      .withIndex("by_hash", (q) => q.eq("hash", hash))
-      .unique();
+    const request = await requestOf(ctx, hash);
     if (request === null || request.answer !== undefined) return null;
     await ctx.db.patch(request._id, { hash: ticketHash, answer });
     return request.returnTo;
@@ -121,23 +112,30 @@ export const dropRequest = internalMutation({
   },
 });
 
-/** Read from Google which calendars there are and, given `from`, what the ones shown hold in the six weeks from it. */
-export const sync = internalAction({
-  args: { connectionId: v.id("googleConnections"), from: v.optional(v.string()) },
-  handler: async (ctx, { connectionId, from }): Promise<void> => {
+/** Read from Google which calendars there are and, given a `page`, what the ones shown hold in its six weeks. */
+export const refresh = internalAction({
+  args: {
+    connectionId: v.id("googleConnections"),
+    page: v.optional(v.object({ from: v.string(), askedAt: v.number() })),
+  },
+  handler: async (ctx, { connectionId, page }): Promise<void> => {
     const client = googleClient();
     const token: string | null = await ctx.runQuery(internal.googleJobs.tokenOf, { connectionId });
     if (client === null || token === null) return;
     try {
       const access = await accessToken(client, await openToken(client, token));
       const calendars = await listCalendars(client, access);
-      const shown: ShownCalendar[] = await ctx.runMutation(internal.googleJobs.keepCalendars, { connectionId, calendars });
-      if (from === undefined) return;
-      const page = await readPage(client, access, shown, from);
-      await ctx.runMutation(internal.googleJobs.keepPage, { connectionId, from, ...page });
+      const shown: ShownCalendar[] = await ctx.runMutation(internal.googleJobs.keepCalendars, {
+        connectionId,
+        token,
+        calendars,
+      });
+      if (page === undefined) return;
+      const read = await readPage(client, access, shown, page.from);
+      await ctx.runMutation(internal.googleJobs.keepPage, { connectionId, token, ...page, ...read });
     } catch (error) {
       const trouble = logTrouble("reading", error);
-      await ctx.runMutation(internal.googleJobs.keepTrouble, { connectionId, token, trouble, from });
+      await ctx.runMutation(internal.googleJobs.keepTrouble, { connectionId, token, trouble, from: page?.from });
     }
   },
 });
@@ -147,8 +145,15 @@ type ShownCalendar = Pick<Doc<"googleCalendars">, "_id" | "googleId">;
 async function readPage(client: GoogleClient, access: string, shown: ShownCalendar[], from: string) {
   const lists = await Promise.all(
     shown.map(async ({ _id, googleId }) => {
-      const { events, isCut } = await listEvents(client, access, { googleId, from, days: PAGE_DAYS });
-      return { events: events.map((event) => ({ ...event, calendarId: _id })), isCut };
+      try {
+        const { events, isCut } = await listEvents(client, access, { googleId, from });
+        return { events: events.map((event) => ({ ...event, calendarId: _id })), isCut };
+      } catch (error) {
+        // Google gave the list of calendars, so this is about the one, which must not keep the others from showing.
+        if (!(error instanceof GoogleError && error.trouble === "refused")) throw error;
+        logTrouble("reading one calendar", error);
+        return { events: [], isCut: false };
+      }
     }),
   );
   const events: GoogleEvent[] = lists.flatMap((list) => list.events);
@@ -161,24 +166,34 @@ async function readPage(client: GoogleClient, access: string, shown: ShownCalend
 
 export const tokenOf = internalQuery({
   args: { connectionId: v.id("googleConnections") },
-  handler: async (ctx, { connectionId }): Promise<string | null> => (await ctx.db.get(connectionId))?.token ?? null,
+  handler: async (ctx, { connectionId }): Promise<string | null> => {
+    const connection = await ctx.db.get(connectionId);
+    return connection?.state.kind === "live" ? connection.state.token : null;
+  },
 });
+
+/** The connection Google was asked for with `token`, or `null` when it was cut, lost or made anew while Google was answering. */
+async function askedConnection(ctx: QueryCtx, connectionId: Id<"googleConnections">, token: string) {
+  const connection = await ctx.db.get(connectionId);
+  return connection?.state.kind === "live" && connection.state.token === token ? connection : null;
+}
 
 /** Match the calendars kept to those Google has. The 소유자's choices stay. Answers with the ones shown. */
 export const keepCalendars = internalMutation({
   args: {
     connectionId: v.id("googleConnections"),
-    calendars: v.array(v.object({ googleId: v.string(), name: v.string(), isPrimary: v.boolean(), isSelected: v.boolean() })),
+    token: v.string(),
+    calendars: v.array(foundCalendarValidator),
   },
-  handler: async (ctx, { connectionId, calendars }): Promise<ShownCalendar[]> => {
-    const connection = await ctx.db.get(connectionId);
+  handler: async (ctx, { connectionId, token, calendars }): Promise<ShownCalendar[]> => {
+    const connection = await askedConnection(ctx, connectionId, token);
     if (connection === null) return [];
-    if (connection.trouble !== undefined) await ctx.db.patch(connectionId, { trouble: undefined });
-    const gone = new Map((await calendarsOf(ctx, connectionId)).map((kept) => [kept.googleId, kept]));
+    await ctx.db.patch(connectionId, { state: { kind: "live", token } });
+    const unmatched = new Map((await calendarsOf(ctx, connectionId)).map((kept) => [kept.googleId, kept]));
     const shown: ShownCalendar[] = [];
     for (const { googleId, name, isPrimary, isSelected } of calendars) {
-      const kept = gone.get(googleId);
-      gone.delete(googleId);
+      const kept = unmatched.get(googleId);
+      unmatched.delete(googleId);
       if (kept !== undefined && (kept.name !== name || kept.isPrimary !== isPrimary)) {
         await ctx.db.patch(kept._id, { name, isPrimary });
       }
@@ -186,9 +201,8 @@ export const keepCalendars = internalMutation({
       const _id: Id<"googleCalendars"> = kept?._id ?? (await ctx.db.insert("googleCalendars", row));
       if (kept?.isShown ?? isSelected) shown.push({ _id, googleId });
     }
-    for (const { _id } of gone.values()) await ctx.db.delete(_id);
-    // What the ones gone held is in every page. The rest comes again as it is looked at.
-    if (gone.size > 0) await dropPages(ctx, connectionId);
+    // Their 일정 no longer show, and go as each page is read again.
+    for (const { _id } of unmatched.values()) await ctx.db.delete(_id);
     return shown;
   },
 });
@@ -196,17 +210,20 @@ export const keepCalendars = internalMutation({
 export const keepPage = internalMutation({
   args: {
     connectionId: v.id("googleConnections"),
+    token: v.string(),
     from: v.string(),
+    askedAt: v.number(),
     calendarIds: v.array(v.id("googleCalendars")),
     events: v.array(googleEventValidator),
     isCut: v.boolean(),
   },
-  handler: async (ctx, { connectionId, from, ...read }) => {
-    // Disconnected while Google was answering.
-    if ((await ctx.db.get(connectionId)) === null) return;
+  handler: async (ctx, { connectionId, token, from, askedAt, ...read }) => {
+    if ((await askedConnection(ctx, connectionId, token)) === null) return;
     const known = await pageOf(ctx, connectionId, from);
+    // Asked again since, maybe for other calendars.
+    if (known !== null && known.askedAt > askedAt) return;
     if (known !== null) await ctx.db.patch(known._id, read);
-    else await ctx.db.insert("googlePages", { connectionId, from, askedAt: Date.now(), ...read });
+    else await ctx.db.insert("googlePages", { connectionId, from, askedAt, ...read });
     const old = await ctx.db
       .query("googlePages")
       .withIndex("by_connection_and_asked", (q) =>
@@ -222,33 +239,42 @@ export const keepTrouble = internalMutation({
   args: {
     connectionId: v.id("googleConnections"),
     token: v.string(),
-    trouble: v.union(v.literal("lost"), v.literal("refused"), v.literal("unreachable")),
+    trouble: troubleValidator,
     from: v.optional(v.string()),
   },
   handler: async (ctx, { connectionId, token, trouble, from }) => {
-    const connection = await ctx.db.get(connectionId);
-    // Connected again since, or gone.
-    if (connection === null || connection.token !== token) return;
-    await ctx.db.patch(connectionId, trouble === "lost" ? { token: undefined, trouble: undefined } : { trouble });
+    if ((await askedConnection(ctx, connectionId, token)) === null) return;
+    await ctx.db.patch(connectionId, { state: trouble === "lost" ? { kind: "lost" } : { kind: "live", token, trouble } });
     const known = from === undefined ? null : await pageOf(ctx, connectionId, from);
-    if (known !== null) await ctx.db.patch(known._id, { askedAt: 0 });
+    if (known !== null) await ctx.db.patch(known._id, { askedAt: Date.now() - FRESH_MS });
   },
+});
+
+export const isConnected = internalQuery({
+  args: { userId: v.id("users") },
+  handler: async (ctx, { userId }): Promise<boolean> =>
+    (await ctx.db
+      .query("googleConnections")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .unique()) !== null,
 });
 
 const REVOKE_WAITS_MS = [60_000, 60 * 60_000];
 
 /** `token` is sealed: what a scheduled function is given can be read in the deployment's dashboard. */
 export const revoke = internalAction({
-  args: { token: v.string(), tries: v.number() },
-  handler: async (ctx, { token, tries }) => {
+  args: { userId: v.id("users"), token: v.string(), tries: v.number() },
+  handler: async (ctx, { userId, token, tries }) => {
     const client = googleClient();
-    if (client === null) return;
+    // Google takes back all that the 사용자 allowed the client, which one connected again needs.
+    if (client === null || (await ctx.runQuery(internal.googleJobs.isConnected, { userId }))) return;
     try {
       await revokeToken(client, await openToken(client, token));
     } catch (error) {
       const trouble = logTrouble("disconnecting", error);
       const wait = trouble === "unreachable" ? REVOKE_WAITS_MS[tries] : undefined;
-      if (wait !== undefined) await ctx.scheduler.runAfter(wait, internal.googleJobs.revoke, { token, tries: tries + 1 });
+      if (wait !== undefined)
+        await ctx.scheduler.runAfter(wait, internal.googleJobs.revoke, { userId, token, tries: tries + 1 });
     }
   },
 });

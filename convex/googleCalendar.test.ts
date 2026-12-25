@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GOOGLE_CLIENT, GoogleAnswers, type FakeEvent } from "../e2e/google-answers";
-import { api, internal } from "./_generated/api";
+import { api } from "./_generated/api";
 import { FRESH_MS, REQUEST_MS } from "./googleCalendar";
 import { agent, identityOf } from "./fixtures.test";
 
@@ -15,6 +15,8 @@ const MINUTE = 60_000;
 
 let google: GoogleAnswers;
 let logged: unknown[][];
+/** Done once, as Google is asked for a list of 일정. */
+let whileAnswering: (() => Promise<void>) | null;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-14T00:00:00Z") });
@@ -28,7 +30,11 @@ beforeEach(() => {
     { id: "team@group.example", summary: "팀", selected: true, events: [] },
     { id: "holidays@group.example", summary: "공휴일", events: [] },
   ];
+  whileAnswering = null;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+    const act = url.includes("/events?") ? whileAnswering : null;
+    if (act !== null) whileAnswering = null;
+    await act?.();
     const { status, body } = google.answer({
       method: init.method ?? "GET",
       url,
@@ -258,7 +264,7 @@ describe("the 일정 of six weeks", () => {
       allDay("취소", ...day, { status: "cancelled" }),
       allDay("집", ...day, { eventType: "workingLocation" }),
       allDay("수락", ...day, { htmlLink: "https://www.google.com/calendar/event?eid=1" }),
-      allDay("  ", ...day, { htmlLink: "javascript:alert(1)" }),
+      allDay("  ", ...day, { htmlLink: "javascript://www.google.com/%0aalert(1)" }),
       allDay("밖", ...day, { htmlLink: "https://google.com.evil.example/" }),
     ];
     const { connect, look, page } = await setup();
@@ -308,6 +314,51 @@ describe("the 일정 of six weeks", () => {
     expect(await titles()).toEqual(["내 것", "성탄절"]);
   });
 
+  it("are those of the choice made last, though Google answers an earlier one later", async () => {
+    google.calendars[0].events = [allDay("내 것", "2026-12-14", "2026-12-15")];
+    google.calendars[2].events = [allDay("성탄절", "2026-12-25", "2026-12-26")];
+    const { t, asMe, connect, titles, tick } = await setup();
+    await connect();
+    let answerFirst = () => {};
+    const isAsked = new Promise<void>((asked) => {
+      whileAnswering = () => {
+        asked();
+        return new Promise((resolve) => (answerFirst = resolve));
+      };
+    });
+    await asMe.mutation(api.googleCalendar.look, { from: FROM });
+    vi.advanceTimersByTime(1);
+    await isAsked;
+    await tick("공휴일", true);
+    await asMe.mutation(api.googleCalendar.look, { from: FROM });
+    vi.advanceTimersByTime(1);
+    await vi.waitFor(async () => expect(await titles()).toEqual(["내 것", "성탄절"]));
+
+    answerFirst();
+    await t.finishInProgressScheduledFunctions();
+    expect(await titles()).toEqual(["내 것", "성탄절"]);
+  });
+
+  it("show though one of the calendars cannot be read", async () => {
+    google.calendars[0].events = [allDay("내 것", "2026-12-14", "2026-12-15")];
+    google.calendars[1].isClosed = true;
+    const { connect, look, titles, status } = await setup();
+    await connect();
+    await look();
+
+    expect(await titles()).toEqual(["내 것"]);
+    expect((await status()).connection!.trouble).toBeNull();
+  });
+
+  it("never end a title in half an emoji", async () => {
+    google.calendars[0].events = [allDay(`${"가".repeat(149)}🎂🎂`, "2026-12-14", "2026-12-15")];
+    const { connect, look, titles } = await setup();
+    await connect();
+    await look();
+
+    expect(await titles()).toEqual(["가".repeat(149)]);
+  });
+
   it("are asked for again only once what is kept is old", async () => {
     const { connect, look } = await setup();
     await connect();
@@ -331,6 +382,19 @@ describe("the 일정 of six weeks", () => {
     await look("2026-12-27");
 
     expect((await rows()).googlePages).toMatchObject([{ from: "2026-12-27" }]);
+  });
+
+  it("stay for another month to be looked at after Google gave nothing", async () => {
+    const { connect, look, rows } = await setup();
+    await connect();
+    await look();
+    vi.advanceTimersByTime(FRESH_MS);
+    google.health = "down";
+    await look();
+    google.health = "well";
+    await look("2026-12-27");
+
+    expect((await rows()).googlePages.map((page) => (page as { from: string }).from)).toContain(FROM);
   });
 
   it("go with a calendar no longer in Google", async () => {
@@ -360,7 +424,7 @@ describe("when Google gives nothing", () => {
 
     expect((await status()).connection!.trouble).toBe("lost");
     expect(await titles()).toEqual(["내 것"]);
-    expect((await rows()).googleConnections[0]).not.toHaveProperty("token");
+    expect((await rows()).googleConnections).toMatchObject([{ state: { kind: "lost" } }]);
 
     expect(await connect()).toBe("connected");
     await look();
@@ -372,6 +436,7 @@ describe("when Google gives nothing", () => {
   it.each([
     ["down", "unreachable"],
     ["off", "refused"],
+    ["overused", "unreachable"],
   ] as const)("says so when it is %s, and asks again at the next look", async (health, trouble) => {
     google.calendars[0].events = [allDay("내 것", "2026-12-14", "2026-12-15")];
     const { connect, look, titles, status } = await setup();
@@ -413,6 +478,21 @@ describe("disconnecting", () => {
     expect(await page()).toBeNull();
   });
 
+  it("does not take back what was allowed again since", async () => {
+    const { asMe, connect, settle, look, status } = await setup();
+    await connect();
+    google.health = "down";
+    await asMe.mutation(api.googleCalendar.disconnect, {});
+    await settle();
+    google.health = "well";
+    await connect();
+    vi.advanceTimersByTime(MINUTE);
+    await settle();
+    await look();
+
+    expect((await status()).connection!.trouble).toBeNull();
+  });
+
   it("asks Google once more when it could not be reached", async () => {
     const { asMe, connect, settle } = await setup();
     await connect();
@@ -427,26 +507,29 @@ describe("disconnecting", () => {
   });
 
   it("keeps nothing of what Google was still answering", async () => {
-    const { t, asMe, connect, settle, status, rows } = await setup();
+    google.calendars[0].events = [allDay("늦은 일정", "2026-12-14", "2026-12-15")];
+    const { asMe, connect, look, settle, rows } = await setup();
     await connect();
-    const connectionId = (await rows()).googleConnections[0]._id as never;
-    const calendarId = (await status()).connection!.calendars[0]._id;
-    await asMe.mutation(api.googleCalendar.disconnect, {});
+    whileAnswering = async () => void (await asMe.mutation(api.googleCalendar.disconnect, {}));
+    await look();
     await settle();
 
-    const calendars = [{ googleId: "a", name: "a", isPrimary: true, isSelected: true }];
-    await t.mutation(internal.googleJobs.keepCalendars, { connectionId, calendars });
-    const when = { kind: "days" as const, from: FROM, to: FROM };
-    await t.mutation(internal.googleJobs.keepPage, {
-      connectionId,
-      from: FROM,
-      calendarIds: [calendarId],
-      events: [{ calendarId, title: "늦은 일정", when }],
-      isCut: false,
-    });
+    const { googleConnections, googleCalendars, googlePages } = await rows();
+    expect([googleConnections, googleCalendars, googlePages]).toEqual([[], [], []]);
+  });
 
-    const left = await rows();
-    expect([left.googleCalendars, left.googlePages]).toEqual([[], []]);
+  it("nor of what the account connected before was still answering", async () => {
+    google.calendars[0].events = [allDay("전 계정의 것", "2026-12-14", "2026-12-15")];
+    const { asMe, connect, goAndCome, ticketIn, look, settle, titles } = await setup();
+    await connect();
+    const { location } = await goAndCome();
+    whileAnswering = async () => {
+      await asMe.mutation(api.googleCalendar.finish, { ticket: ticketIn(location) });
+    };
+    await look();
+    await settle();
+
+    expect(await titles()).toEqual([]);
   });
 });
 
@@ -458,7 +541,7 @@ describe("the token", () => {
     await connect();
     await look();
     const [connection] = (await rows()).googleConnections;
-    const sealed = (connection as { token: string }).token;
+    const sealed = (connection as { state: { token: string } }).state.token;
     const answers = [location, await status(), await page()];
     for (const name of ["find_tasks", "find_notes", "list_projects"]) {
       answers.push(await rpc("tools/call", { name, arguments: {} }));

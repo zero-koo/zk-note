@@ -29,6 +29,8 @@ export type GoogleEvent = Infer<typeof googleEventValidator>;
 /** With `URL_MAX`, this keeps `EVENTS_MAX` of them within one document's 1 MiB. */
 const TITLE_MAX = 150;
 const URL_MAX = 300;
+/** What cutting an emoji in two leaves, which the database does not take. */
+const HALF_LETTER = /[\uD800-\uDBFF]$/;
 const UNTITLED = "제목 없음";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,7 +51,7 @@ export function readEvent(item: unknown): Omit<GoogleEvent, "calendarId"> | null
     return null;
   const when = readWhen(event.start, event.end);
   if (when === null) return null;
-  const title = typeof event.summary === "string" ? event.summary.trim().slice(0, TITLE_MAX) : "";
+  const title = typeof event.summary === "string" ? event.summary.trim().slice(0, TITLE_MAX).replace(HALF_LETTER, "") : "";
   return { title: title || UNTITLED, when, ...(isGoogleUrl(event.htmlLink) && { url: event.htmlLink }) };
 }
 

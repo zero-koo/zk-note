@@ -18,8 +18,8 @@ import { newSecret, sha256 } from "./tokenHash";
 /** How long the 소유자 may take on Google's pages. The desktop app waits for five. */
 export const REQUEST_MS = 10 * 60 * 1000;
 
-/** What came less than this ago is shown without asking Google again. */
-export const FRESH_MS = 5 * 60 * 1000;
+/** What came less than this ago is shown without asking Google again. The app looks every five minutes, so each look counts. */
+export const FRESH_MS = 4 * 60 * 1000;
 
 const connectionOf = (ctx: Reader): Promise<Doc<"googleConnections"> | null> =>
   ctx.db
@@ -46,6 +46,12 @@ export const pageOf = (
     .withIndex("by_connection_and_from", (q) => q.eq("connectionId", connectionId).eq("from", from))
     .unique();
 
+export const requestOf = (ctx: Pick<QueryCtx, "db">, hash: string): Promise<Doc<"googleRequests"> | null> =>
+  ctx.db
+    .query("googleRequests")
+    .withIndex("by_hash", (q) => q.eq("hash", hash))
+    .unique();
+
 const shownIds = (calendars: Doc<"googleCalendars">[]) => calendars.filter(({ isShown }) => isShown).map(({ _id }) => _id);
 
 export interface GoogleStatus {
@@ -66,7 +72,8 @@ export const status = ownerQuery({
     const calendars = (await calendarsOf(ctx, connection._id))
       .map(({ _id, name, isPrimary, isShown }) => ({ _id, name, isPrimary, isShown }))
       .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.name.localeCompare(b.name, "ko"));
-    const trouble = connection.token === undefined ? "lost" : (connection.trouble ?? null);
+    const { state } = connection;
+    const trouble = state.kind === "lost" ? "lost" : (state.trouble ?? null);
     return { isAvailable, connection: { trouble, calendars } };
   },
 });
@@ -92,7 +99,7 @@ export const look = ownerMutation({
   handler: async (ctx, { from }) => {
     assertCalendarDate(from);
     const connection = await connectionOf(ctx);
-    if (connection?.token === undefined || googleClient() === null) return;
+    if (connection?.state.kind !== "live" || googleClient() === null) return;
     const calendarIds = shownIds(await calendarsOf(ctx, connection._id));
     const known = await pageOf(ctx, connection._id, from);
     const askedAt = Date.now();
@@ -110,7 +117,7 @@ export const look = ownerMutation({
       if (isWhole && askedAt - known.askedAt < FRESH_MS) return;
       await ctx.db.patch(known._id, { askedAt, calendarIds });
     }
-    await ctx.scheduler.runAfter(0, internal.googleJobs.sync, { connectionId: connection._id, from });
+    await ctx.scheduler.runAfter(0, internal.googleJobs.refresh, { connectionId: connection._id, page: { from, askedAt } });
   },
 });
 
@@ -151,18 +158,15 @@ export const finish = ownerMutation({
   args: { ticket: v.string() },
   handler: async (ctx, { ticket }): Promise<Finish> => {
     const hash = await sha256(ticket);
-    const request = await ctx.db
-      .query("googleRequests")
-      .withIndex("by_hash", (q) => q.eq("hash", hash))
-      .unique();
+    const request = await requestOf(ctx, hash);
     if (request?.answer === undefined || request.userId !== ctx.owner._id) return "expired";
     await ctx.db.delete(request._id);
     if (request.answer.kind !== "granted") return request.answer.kind;
-    const { token } = request.answer;
+    const state = { kind: "live" as const, token: request.answer.token };
     const connection = await connectionOf(ctx);
-    const connectionId = connection?._id ?? (await ctx.db.insert("googleConnections", { userId: ctx.owner._id, token }));
-    if (connection !== null) await ctx.db.patch(connectionId, { token, trouble: undefined });
-    await ctx.scheduler.runAfter(0, internal.googleJobs.sync, { connectionId });
+    const connectionId = connection?._id ?? (await ctx.db.insert("googleConnections", { userId: ctx.owner._id, state }));
+    if (connection !== null) await ctx.db.patch(connectionId, { state });
+    await ctx.scheduler.runAfter(0, internal.googleJobs.refresh, { connectionId });
     return "connected";
   },
 });
@@ -176,8 +180,9 @@ export const disconnect = ownerMutation({
     await ctx.db.delete(connection._id);
     for (const { _id } of await calendarsOf(ctx, connection._id)) await ctx.db.delete(_id);
     await dropPages(ctx, connection._id);
-    const { token } = connection;
-    if (token !== undefined) await ctx.scheduler.runAfter(0, internal.googleJobs.revoke, { token, tries: 0 });
+    const { state } = connection;
+    if (state.kind === "live")
+      await ctx.scheduler.runAfter(0, internal.googleJobs.revoke, { userId: ctx.owner._id, token: state.token, tries: 0 });
   },
 });
 

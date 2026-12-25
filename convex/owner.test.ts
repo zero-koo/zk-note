@@ -290,6 +290,8 @@ describe("the wrapper is structural, not a convention", () => {
       // reads one out of what Google answers, for the backend and the app.
       "./googleEvent.ts",
       "./googleJobs.ts",
+      // googleState.ts declares no functions — it holds where a 구글 연결 stands.
+      "./googleState.ts",
       // http.ts mounts Convex Auth's routes, the MCP route and Google's way back.
       "./http.ts",
       // imageSize.ts declares no functions — it says how large an image can be,

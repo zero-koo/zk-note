@@ -11,6 +11,7 @@ import { editResult } from "./appliedEdits";
 import { botActivityValidator, callFailureValidator } from "./chatStatus";
 import { criterionValidator } from "./criterion";
 import { googleEventValidator } from "./googleEvent";
+import { googleAnswerValidator, googleStateValidator } from "./googleState";
 import { imageSizeValidator } from "./imageSize";
 import { projectColorValidator } from "./projectColors";
 import { retagFields } from "./tagText";
@@ -427,10 +428,7 @@ export default defineSchema({
   // this row, so with the row gone nothing of it is read or written again.
   googleConnections: defineTable({
     userId: v.id("users"),
-    // The refresh token, sealed (googleApi.ts). Gone once Google no longer takes it.
-    token: v.optional(v.string()),
-    // Why the last call got nothing, until one does.
-    trouble: v.optional(v.union(v.literal("refused"), v.literal("unreachable"))),
+    state: googleStateValidator,
   }).index("by_user", ["userId"]),
 
   // A connection being made. `hash` is of the secret the next step must show:
@@ -440,12 +438,7 @@ export default defineSchema({
     userId: v.id("users"),
     hash: v.string(),
     returnTo: v.string(),
-    answer: v.optional(
-      v.union(
-        v.object({ kind: v.literal("granted"), token: v.string() }), // sealed
-        v.object({ kind: v.union(v.literal("denied"), v.literal("partial"), v.literal("failed")) }),
-      ),
-    ),
+    answer: v.optional(googleAnswerValidator),
   }).index("by_hash", ["hash"]),
 
   googleCalendars: defineTable({

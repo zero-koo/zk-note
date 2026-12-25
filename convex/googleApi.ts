@@ -5,6 +5,7 @@
 // `GOOGLE_CALENDAR_CLIENT_SECRET`, apart from the one of sign-in. No token, no
 // answer of Google's and no error that may quote either is ever logged.
 
+import { v, type Infer } from "convex/values";
 import { readEvent, type GoogleEvent } from "./googleEvent";
 import { addDays } from "./taskRepeat";
 
@@ -18,6 +19,9 @@ export const SCOPES = [
 export const CALLBACK_PATH = "/google-calendar/callback";
 
 const TIMEOUT_MS = 20_000;
+
+/** The weeks a 캘린더 shows. */
+const PAGE_DAYS = 42;
 
 /** How many of the 사용자's calendars there can be, and how many 일정 of six weeks one page of them holds. */
 export const CALENDARS_MAX = 100;
@@ -63,7 +67,8 @@ function testServer(): string | null {
  * - `refused`: the client or its project is not set up. Only the owner of the deployment can.
  * - `unreachable`: it may work the next time.
  */
-export type Trouble = "lost" | "refused" | "unreachable";
+export const troubleValidator = v.union(v.literal("lost"), v.literal("refused"), v.literal("unreachable"));
+export type Trouble = Infer<typeof troubleValidator>;
 
 export class GoogleError extends Error {
   constructor(
@@ -123,13 +128,14 @@ export async function revokeToken(client: GoogleClient, refreshToken: string): P
   if (status !== 200 && status !== 400) throw new GoogleError("unreachable", status);
 }
 
-export interface FoundCalendar {
-  googleId: string;
-  name: string;
-  isPrimary: boolean;
+export const foundCalendarValidator = v.object({
+  googleId: v.string(),
+  name: v.string(),
+  isPrimary: v.boolean(),
   /** Whether it is ticked in Google Calendar. */
-  isSelected: boolean;
-}
+  isSelected: v.boolean(),
+});
+export type FoundCalendar = Infer<typeof foundCalendarValidator>;
 
 export async function listCalendars(client: GoogleClient, access: string): Promise<FoundCalendar[]> {
   const params = {
@@ -146,11 +152,11 @@ export async function listCalendars(client: GoogleClient, access: string): Promi
   });
 }
 
-/** Of the six weeks from `from`, the first `EVENTS_MAX`, and whether there were more. */
+/** Of the six weeks from `from`, `EVENTS_MAX` or some more, and whether there are others still. */
 export async function listEvents(
   client: GoogleClient,
   access: string,
-  { googleId, from, days }: { googleId: string; from: string; days: number },
+  { googleId, from }: { googleId: string; from: string },
 ): Promise<{ events: Omit<GoogleEvent, "calendarId">[]; isCut: boolean }> {
   const events: Omit<GoogleEvent, "calendarId">[] = [];
   let pageToken: string | undefined;
@@ -161,7 +167,7 @@ export async function listEvents(
       orderBy: "startTime",
       // A day more on either side is the same days in any time zone.
       timeMin: `${addDays(from, -1)}T00:00:00Z`,
-      timeMax: `${addDays(from, days + 1)}T00:00:00Z`,
+      timeMax: `${addDays(from, PAGE_DAYS + 1)}T00:00:00Z`,
       maxResults: `${EVENTS_MAX}`,
       // Of those invited, only the 사용자.
       maxAttendees: "1",
@@ -174,7 +180,7 @@ export async function listEvents(
     }
     pageToken = typeof page.nextPageToken === "string" ? page.nextPageToken : undefined;
   } while (pageToken !== undefined && events.length < EVENTS_MAX);
-  return { events: events.slice(0, EVENTS_MAX), isCut: pageToken !== undefined || events.length > EVENTS_MAX };
+  return { events, isCut: pageToken !== undefined };
 }
 
 async function read(client: GoogleClient, access: string, path: string, params: Record<string, string>) {
@@ -183,7 +189,8 @@ async function read(client: GoogleClient, access: string, path: string, params: 
   if (status === 200) return body;
   if (status === 401) throw new GoogleError("lost", status);
   // 403 is also Google's word for too many calls.
-  const isTooMany = JSON.stringify(body).includes("imitExceeded");
+  const { errors } = (body.error ?? {}) as { errors?: { reason?: string }[] };
+  const isTooMany = errors?.some(({ reason }) => /(limit|quota)Exceeded$/i.test(reason ?? "")) ?? false;
   throw new GoogleError(isPassing(status) || isTooMany ? "unreachable" : "refused", status);
 }
 
