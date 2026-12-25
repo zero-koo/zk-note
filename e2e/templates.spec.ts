@@ -72,7 +72,7 @@ test("템플릿을 설정에서 만들고 고치고 지우며, 체크박스를 �
   await expect(templateBody(page).getByRole("checkbox")).toHaveCount(2);
   await saved(page);
 
-  const other = await onAnotherDevice(browser, user, page);
+  const other = await onAnotherDevice(browser, user, page, TODAY);
   await expect(templateBody(other)).toContainText("{{날짜}} 회의");
   await expect(templateBody(other).getByRole("listitem")).toHaveText(["안건 모으기", "회의실 잡기"]);
   await templateBody(other).getByText("안건 모으기").click();
@@ -184,7 +184,7 @@ test("정해 둔 템플릿으로 새 데일리 노트가 시작하고, 이미 �
 
 test("두 기기에서 함께 처음 열어도 템플릿과 태스크가 한 번만 들어간다", async ({ page, browser, user }) => {
   await makeTemplate(page, "하루", { isForDaily: true });
-  const other = await onAnotherDevice(browser, user, page);
+  const other = await onAnotherDevice(browser, user, page, TODAY);
   await expect(body(other)).toBeVisible();
   const devices = [page, other];
   for (const device of devices) {
@@ -242,7 +242,7 @@ test("끊긴 채 쓴 날을 다른 기기가 먼저 열어 템플릿이 들어�
   user,
 }) => {
   await makeTemplate(page, "하루", { isForDaily: true });
-  const other = await onAnotherDevice(browser, user, page);
+  const other = await onAnotherDevice(browser, user, page, TODAY);
   await cut(page, network);
   await page.clock.setSystemTime(TOMORROW);
   await toToday(page);

@@ -48,10 +48,17 @@ export async function openNewNote(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/notes\/(?!local-)/u);
 }
 
-/** The same 노트 on another device, which shows only what the backend holds. */
-export async function onAnotherDevice(browser: Browser, user: User, page: Page): Promise<Page> {
+/**
+ * The same 노트 on another device, which shows only what the backend holds.
+ *
+ * @param now  What its clock says, where `page` has one of its own. Signing in opens the 데일리 노트 of that day.
+ */
+export async function onAnotherDevice(browser: Browser, user: User, page: Page, now?: Date): Promise<Page> {
   const context = await browser.newContext();
   const other = await context.newPage();
+  if (now) {
+    await other.clock.setSystemTime(now);
+  }
   await signIn(other, user);
   await other.goto(page.url());
   return other;
