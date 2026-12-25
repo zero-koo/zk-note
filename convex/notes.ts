@@ -51,7 +51,7 @@ import {
   withDropped,
 } from "./noteDoc";
 import { docTags, retagged, type Retag } from "./tagText";
-import { trashAsMade } from "./tasks";
+import { trashAsMade } from "./taskTree";
 
 /** `findOwned` for a 노트, answering `null` for one in the 휴지통 too. */
 export async function findLiveNote(ctx: Reader, noteId: string): Promise<Doc<"notes"> | null> {

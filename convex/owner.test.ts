@@ -350,6 +350,8 @@ describe("the wrapper is structural, not a convention", () => {
       // taskStatus.ts declares no functions — it holds the 태스크 status,
       // closed reason and kind vocabulary, for the backend and the app.
       "./taskStatus.ts",
+      // taskTree.ts declares no functions — it takes a 태스크 with those under it.
+      "./taskTree.ts",
       "./tasks.ts",
       // templateDoc.ts declares no functions — it says what a 템플릿 may hold and
       // what it becomes in a 노트, for the backend and the app (ADR-0046).
