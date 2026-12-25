@@ -42,12 +42,13 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `withTask(editor)` | 서버가 만든 태스크의 체크박스. 체크박스의 id 를 읽을 때 쓴다. 답이 오기 전의 id 는 `local-` 로 시작하고 곧 바뀐다 |
 | `makeNote(page)` | `openNewNote` 와 같지만 서버의 id 를 기다리지 않는다. 끊긴 채 만들 때 쓴다 |
 | `untilWritable(page)` | 편집기가 풀리기를 기다린다. 페이지를 새로 연 뒤 `write` 없이 바로 클릭하거나 키를 누를 때 쓴다 |
-| `Desktop.of(context)` | 데스크톱 앱을 흉내 낸다(`e2e/desktop.ts`). 앱이 진짜 데스크톱 어댑터를 쓰고 Rust 가 할 일은 여기서 답한다. 페이지를 열기 전에 부른다. `released` 에 번호를 적으면 새 버전이 나온 것이고, 어디까지 갔는지는 `steps`, 앱 디렉터리에 남은 편집과 파일은 `drafts` 와 `files` 다. `slowDownload()` 는 돌려준 함수를 부를 때까지 받는 중에 머문다. 첨부의 파일을 적는 것은 `slowFiles()` 다. `quit(page)` 는 앱을 끈다(⌘Q). 페이지가 아직 듣지 않으면 바로 꺼지고, `slowToListen(ms)` 가 그 틈을 늘린다. `Desktop.of(context, { isMac: true })` 면 빠른 캡처가 있다. `/capture` 를 연 페이지가 그 창이고, 아직 넣지 않은 글은 `captures`, 이미 쓰이는 단축키는 `takenShortcuts` 다 |
+| `Desktop.of(context)` | 데스크톱 앱을 흉내 낸다(`e2e/desktop.ts`). 앱이 진짜 데스크톱 어댑터를 쓰고 Rust 가 할 일은 여기서 답한다. 페이지를 열기 전에 부른다. `released` 에 번호를 적으면 새 버전이 나온 것이고, 어디까지 갔는지는 `steps`, 앱 디렉터리에 남은 편집과 파일은 `drafts` 와 `files` 다. `slowDownload()` 는 돌려준 함수를 부를 때까지 받는 중에 머문다. 첨부의 파일을 적는 것은 `slowFiles()` 다. `quit(page)` 는 앱을 끈다(⌘Q). 시스템 브라우저로 연 주소는 `opened`, 브라우저가 루프백으로 돌아온 것은 `comeBack(code)` 다. 페이지가 아직 듣지 않으면 바로 꺼지고, `slowToListen(ms)` 가 그 틈을 늘린다. `Desktop.of(context, { isMac: true })` 면 빠른 캡처가 있다. `/capture` 를 연 페이지가 그 창이고, 아직 넣지 않은 글은 `captures`, 이미 쓰이는 단축키는 `takenShortcuts` 다 |
 | `ask` | 화면을 거치지 않고 백엔드의 쿼리, mutation, action 을 부른다. 인자를 주지 않으면 열린 노트에 부른다 |
 | `withoutFrames(page, act)` | 화면이 다음 프레임을 받지 못하는 동안 `act` 를 한다. 바쁜 기계에서 열리자마자 누른 키가 어디로 가는지 볼 때 쓴다 |
 | `compose(ime, text)` | CDP 로 한글을 조합하는 중인 상태를 만든다 |
 | `allowChat(page)`, `chatButton(page)`, `chat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 여는 버튼과 열린 패널(휴대폰은 시트)을 찾고, 말을 보낸다. 목록으로는 `toChats`, 목록에서 열기는 `openChat`, 열린 대화의 id 는 `chatId`. 허용 목록은 백엔드에 하나라서 `chat.spec.ts` 에서만 쓴다 |
 | `FakeBot.start()` | 서명을 검사하는 가짜 웹훅 수신 서버를 띄워 백엔드에 연결한다. `bot.calls` 에 부름이 쌓이고 `bot.tool(...)` 이 MCP 로 답한다. 이것도 `chat.spec.ts` 에서만 쓴다 |
+| `FakeGoogle.start()`, `connectGoogle(page)` | 가짜 구글을 띄워 백엔드가 그것을 구글로 보게 하고(`stop()` 이 되돌린다), 설정에서 연결한다. 캘린더와 일정은 `calendars` 에 적고, `health` 로 고장 내고, `forgetTokens()` 로 연결을 푼다. 구글의 답은 `e2e/google-answers.ts` 에 있고 `convex/googleCalendar.test.ts` 도 쓴다. 백엔드에 하나라서 `google-calendar.spec.ts` 에서만 쓴다 |
 | `callTool(token, name, args)` | 토큰을 든 에이전트처럼 MCP 도구를 부른다 |
 | `watchBack(page)`, `pressBack(page)` | Android 의 뒤로 가기를 누른다. `userAgent: ANDROID` 를 켜고, 앱을 열기 전에 `watchBack` 을 부른다. `pressBack` 이 `false` 면 받는 것이 없어 화면이 넘어간다 |
 | `show(page, "hidden")` | 다른 앱이나 탭으로 바꾼 것처럼 화면이 숨었다고 알린다. `"visible"` 로 돌아온다 |
@@ -73,7 +74,10 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 
 ## 시험용 로그인은 운영에 없다
 
-`convex/` 에는 테스트를 위한 코드도 환경변수도 없다. `signIn` 은 백엔드의 **관리자 키**로 Google 콜백이 부르는 내부 함수
+`convex/` 에는 로그인을 시험하기 위한 코드도 환경변수도 없다. `signIn` 은 백엔드의 **관리자 키**로 Google 콜백이 부르는 내부 함수
 `auth:store` 를 부르고, 앱은 Google 에서 돌아온 때처럼 URL 의 코드로 로그인한다. 관리자 키는 실행할 때마다 로컬 백엔드용으로
 새로 만들고, 테스트는 다른 주소나 키를 받지 않는다. `convex/auth.test.ts` 가 로그인 수단이 Google 하나임을, `e2e/session.spec.ts`
 가 관리자 키 없는 호출이 거절됨을 지킨다. 테스트용 provider 를 `convex/auth.ts` 에 더하지 않는다.
+
+구글 캘린더에는 테스트를 위한 환경변수 `GOOGLE_CALENDAR_TEST_SERVER` 하나가 있다. `http://127.0.0.1:<포트>` 만 받으므로 클라우드의 배포에서는 아무
+데도 가리키지 못한다(ADR-0049).
