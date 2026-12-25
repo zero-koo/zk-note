@@ -36,6 +36,7 @@ import {
 } from "../ui/dropdown-menu";
 import { useTextInPlace } from "../ui/use-text-in-place";
 import { CANCELED_REASON_LABEL, KIND_LABEL, taskNumber } from "./labels";
+import { repeatLabel } from "./repeat-label";
 import { StatusBox, StatusRadioItems } from "./StatusMenu";
 import { TaskDetailEditor } from "./TaskDetailEditor";
 import { dueGroup, dueLabel, type Progress } from "./task-groups";
@@ -341,7 +342,7 @@ function TitleInput({
   );
 }
 
-/** What a row says beyond its title (DESIGN.md 「태스크 목록 줄」): 종류, 막힘, how far its 완료 조건 and 하위 태스크 are, why it was not done. */
+/** What a row says beyond its title (DESIGN.md 「태스크 목록 줄」): 종류, 막힘, 반복, how far its 완료 조건 and 하위 태스크 are, why it was not done. */
 export function RowMarkers({
   task,
   blocked,
@@ -367,6 +368,17 @@ export function RowMarkers({
         >
           <Icon name="ban" size={14} />
           막힘
+        </span>
+      )}
+      {/* One that is closed has passed it on. */}
+      {task.repeat && !isClosed(task.status) && (
+        <span
+          title="닫으면 다음 기한의 태스크가 생깁니다"
+          className="flex shrink-0 items-center gap-[3px] text-[12px] text-subtle"
+        >
+          <Icon name="repeat" size={14} />
+          <span className="sr-only">반복</span>
+          {repeatLabel(task.repeat.rule)}
         </span>
       )}
       {criteria.length > 0 && (

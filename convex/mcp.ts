@@ -170,7 +170,7 @@ const TOOLS: Tool[] = [
       "Everything about a task: fields, detail as Markdown, acceptance criteria, project, parent, children, blockers, links, and its " +
       "timeline of comments and status changes, oldest first. The detail written back as it was read keeps its look; `<br>` alone is an " +
       "empty line. `notInDetail` names what the detail holds that its Markdown does not show, such as attachments and subtask checkboxes: " +
-      "update_task then refuses to replace it, but for text colors, which it drops. `attachments` are the files it shows. `createdBy` and each " +
+      "update_task then refuses to replace it, but for text colors, which it drops. `repeat` is null for a task that does not repeat. `attachments` are the files it shows. `createdBy` and each " +
       "timeline entry's `author` are the API token's name when an agent did it, and null when the owner did it in the app. Times are ISO 8601.",
     describe: { task: TASK_REF },
   }),
@@ -182,7 +182,8 @@ const TOOLS: Tool[] = [
     args: updateTaskArgs,
     description:
       "Change a task. Give only what changes. All of it applies or none does. A status change goes on the timeline " +
-      "under this token's name. Checking every criterion does not change the status. Returns the task with its criteria.",
+      "under this token's name. Checking every criterion does not change the status. Closing a task with a `repeat` makes the next one, " +
+      "due on its next day, unless it is a duplicate; opening it again takes that back. Only the owner sets a repeat, in the app. Returns the task with its criteria.",
     describe: {
       task: TASK_REF,
       closedReason: "Only with status canceled. Defaults to not_planned.",
@@ -192,7 +193,7 @@ const TOOLS: Tool[] = [
         "detail holds what Markdown cannot carry, `notInDetail` in get_task: use appendDetail.",
       appendDetail:
         "Added below the detail, which stays as it is; a list goes on with the list the detail ends in. Markdown, as detail. Not together with detail.",
-      dueDate: "YYYY-MM-DD, or null to clear.",
+      dueDate: "YYYY-MM-DD, or null to clear, which ends its repeat too.",
       tags: "Replaces all tags.",
       project: "A project name from list_projects, or null to take the task out. Moving takes the new project's next number.",
       kind: "Or null to clear.",

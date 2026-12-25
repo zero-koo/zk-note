@@ -165,6 +165,7 @@ export const get_task = agentQuery({
       ...readForAgent(task),
       attachments: await shownAttachments(ctx, task.detail ?? ""),
       closedReason: task.closedReason ?? null,
+      repeat: task.repeat?.rule ?? null,
       duplicateOf: view.duplicateOf && (await describe.link(view.duplicateOf)),
       parent: view.parent && (await describe.link(view.parent)),
       children: await Promise.all(view.children.map(describe.link)),

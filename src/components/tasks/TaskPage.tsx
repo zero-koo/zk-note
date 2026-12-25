@@ -1,7 +1,7 @@
 /**
  * One 태스크 on its own page (issue #71, ADR-0018, DESIGN.md 「태스크 화면」):
  * its title and status, the properties that make it a project's issue
- * (기한, 프로젝트, 종류, 상위, 선행 작업, 링크), its 완료 조건, its 하위 태스크, its
+ * (기한, 반복, 프로젝트, 종류, 상위, 선행 작업, 링크), its 완료 조건, its 하위 태스크, its
  * detail, and its 타임라인 of comments and status changes.
  */
 import { useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
@@ -10,6 +10,7 @@ import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import type { RepeatRule } from "../../../convex/taskRepeat";
 import { isClosed, type Status } from "../../../convex/taskStatus";
 import { usePlatform } from "~/lib/platform";
 import { EditLock, useConnection, useEditLock, useOutboxLock } from "~/lib/connection";
@@ -37,9 +38,11 @@ import { Popover, PopoverContent } from "../ui/popover";
 import { nameProblem } from "../projects/names";
 import { ProjectIcon, WholeName } from "../projects/ProjectIcon";
 import { useProjectOf } from "../projects/use-project-of";
+import { WEEKDAYS } from "../calendar/month";
 import { Criteria } from "./Criteria";
 import { KIND_LABEL, KIND_OPTIONS, taskNumber } from "./labels";
 import { GrowingText, ProgressBar, Section } from "./page-parts";
+import { repeatLabel, repeatOptions } from "./repeat-label";
 import { TaskPageShape, TimelineShape } from "./shapes";
 import { StatusBox, StatusRadioItems } from "./StatusMenu";
 import { TaskDetailEditor } from "./TaskDetailEditor";
@@ -165,6 +168,7 @@ function TaskBody({ page, isAwaited }: { page: Page; isAwaited: boolean }): Reac
       <dl aria-label="속성" className="flex flex-col gap-[4px]">
         <StatusProperty page={page} tasks={tasks ?? []} />
         <DueDateProperty task={task} />
+        <RepeatProperty task={task} />
         <ProjectProperty page={page} projects={projects ?? []} />
         <KindProperty task={task} />
         <ParentProperty page={page} tasks={tasks ?? []} />
@@ -306,6 +310,94 @@ function DueDateProperty({ task }: { task: Task }): ReactElement {
   );
 }
 const FIRST_DUE_DATE = "1900-01-01";
+
+/** The 반복 (ADR-0042). A closed 태스크 has passed it on, so it is changed on the next one. */
+function RepeatProperty({ task }: { task: Task }): ReactElement {
+  const lock = useEditLock();
+  const setRepeat = useMutation(api.tasks.setRepeat);
+  /** What was chosen last, until the server has it: the next choice may come before. */
+  const [chosen, setChosen] = useState<{ rule: RepeatRule | null } | null>(null);
+  const rule = chosen ? chosen.rule : (task.repeat?.rule ?? null);
+  const choose = (next: RepeatRule | null) => {
+    const choice = { rule: next };
+    setChosen(choice);
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    void setRepeat({ taskId: task._id, repeat: next && { rule: next, timeZone } })
+      .catch(() => {})
+      .finally(() => setChosen((now) => (now === choice ? null : now)));
+  };
+  const shown = rule ? repeatLabel(rule) : <None />;
+
+  if (isClosed(task.status) || task.dueDate === undefined) {
+    return (
+      <Property label="반복">
+        <span className="flex min-h-[28px] items-center text-[13px] pointer-coarse:min-h-[44px]">{shown}</span>
+        {isClosed(task.status)
+          ? task.next && (
+              <Link to="/tasks/$taskId" params={{ taskId: task.next.taskId }} className={`${PROPERTY_BUTTON} text-muted`}>
+                다음 태스크 열기
+                <Icon name="arrowUpRight" size={14} className="text-subtle" />
+              </Link>
+            )
+          : rule === null && <span className="text-[12px] text-subtle">기한을 정하면 반복할 수 있습니다</span>}
+      </Property>
+    );
+  }
+  const options = repeatOptions(task.dueDate, rule ?? undefined);
+  return (
+    <Property label="반복">
+      <DropdownMenu>
+        <DropdownMenuTrigger aria-label="반복 바꾸기" {...lock} className={`-ml-[8px] ${PROPERTY_BUTTON}`}>
+          <Icon name="repeat" size={14} className="text-subtle" />
+          {shown}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuRadioGroup
+            value={rule && repeatLabel(rule)}
+            onValueChange={(label: string) => choose(options.find((option) => repeatLabel(option) === label) ?? null)}
+          >
+            {options.map(repeatLabel).map((label) => (
+              <DropdownMenuRadioItem key={label} value={label}>
+                {label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          {rule && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => choose(null)}>반복 끝내기</DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {rule?.every === "week" && (
+        <div role="group" aria-label="반복하는 요일" className="flex gap-[2px]">
+          {WEEKDAYS.map((name, day) => {
+            const isOn = rule.on.includes(day);
+            const on = isOn ? rule.on.filter((other) => other !== day) : [...rule.on, day].sort();
+            return (
+              <button
+                key={name}
+                type="button"
+                aria-label={`${name}요일`}
+                aria-pressed={isOn}
+                // The last one stays: a week without a day is no 반복.
+                onClick={() => on.length > 0 && choose({ every: "week", on })}
+                {...lock}
+                className={`grid size-[28px] place-items-center rounded-md text-[13px] hover:bg-hover pointer-coarse:size-[44px] ${FOCUS_RING} ${
+                  isOn ? "bg-accent-subtle font-semibold text-accent-fg" : "text-muted"
+                }`}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {rule && <span className="text-[12px] text-subtle">닫으면 다음 기한의 태스크가 생깁니다</span>}
+    </Property>
+  );
+}
 
 function ProjectProperty({ page, projects }: { page: Page; projects: readonly Doc<"projects">[] }): ReactElement {
   const { task, project: current, followedProject } = page;

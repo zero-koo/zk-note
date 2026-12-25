@@ -13,6 +13,7 @@ import {
   type CriterionValue,
   type TaskChange,
 } from "../../../convex/taskChange";
+import type { Repeat } from "../../../convex/taskRepeat";
 import { isClosed, type Status } from "../../../convex/taskStatus";
 
 /** The value the server kept instead. */
@@ -79,6 +80,7 @@ export interface TaskValues {
   closedReason?: unknown;
   closedAt?: number;
   dueDate?: string;
+  repeat?: Repeat;
   criteria?: Criterion[];
 }
 
@@ -97,7 +99,8 @@ export function withChange<T extends TaskValues>(task: T, change: TaskChange): T
       return { ...(rest as T), status: change.to };
     }
     case "dueDate":
-      return { ...task, dueDate: change.to ?? undefined };
+      // Without a 기한 it repeats no more.
+      return { ...task, dueDate: change.to ?? undefined, ...(change.to === null && { repeat: undefined }) };
     case "criterion":
       return { ...task, criteria: changeCriterion(task.criteria ?? [], change) };
     case "criterionMove":

@@ -34,8 +34,10 @@ import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT, TRASH_RE
 import { docTaskIds, parseDetail, parseDoc, withDropped, type DocNode } from "./noteDoc";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
 import { findLiveNote, saveConflictCopy } from "./notes";
+import { keepNext } from "./repeating";
 import { recordStatusChange } from "./taskEvents";
 import { isWebUrl } from "./taskLinks";
+import { checkRepeat, repeatValidator } from "./taskRepeat";
 import {
   CLOSED_STATUSES,
   closedReasonValidator,
@@ -295,12 +297,16 @@ export const updateStatus = ownerMutation({
  * is set on entering done/canceled from an open status and cleared on
  * leaving them. A `canceled` 태스크 always has a `closedReason`
  * (`not_planned` unless told), and `duplicateOf` only with `duplicate`.
- * The change goes on the timeline.
+ * The change goes on the timeline, and a 태스크 that repeats is given its next
+ * one as it closes (`repeating.ts`).
+ *
+ * @param at  When the 사용자 made the change, if that was before now.
  */
 export async function setStatus(
   ctx: Actor,
   task: Doc<"tasks">,
   args: { status: Status; closedReason?: ClosedReason; duplicateOf?: Id<"tasks"> },
+  at?: number,
 ): Promise<void> {
   if (args.closedReason !== undefined && args.status !== "canceled") {
     throw new Error("Only a canceled task has a closed reason");
@@ -328,6 +334,7 @@ export async function setStatus(
     closedReason: closed.closedReason,
     author: ctx.author,
   });
+  await keepNext(ctx, task, at ?? now);
 }
 
 const updateFields = {
@@ -352,8 +359,8 @@ export const update = ownerMutation({
 const OLD_APP_SAVE_KEY = "app";
 
 /**
- * Update 태스크 detail fields. `null` clears `dueDate`, `kind` and
- * `parentId`; `links` replaces the whole list. A new `detail` replaces what
+ * Update 태스크 detail fields. `null` clears `dueDate`, and the 반복 with it,
+ * `kind` and `parentId`; `links` replaces the whole list. A new `detail` replaces what
  * is there, whatever that is: `saveDetail` is what looks first.
  */
 export async function updateTask(
@@ -371,6 +378,7 @@ export async function updateTask(
   }
   if (args.detailFolded !== undefined) patch.detailFolded = args.detailFolded;
   if (args.dueDate !== undefined) patch.dueDate = args.dueDate ?? undefined;
+  if (args.dueDate === null) patch.repeat = undefined;
   if (args.tags !== undefined) patch.tags = args.tags;
   if (args.sortOrder !== undefined) patch.sortOrder = args.sortOrder;
   if (args.kind !== undefined) patch.kind = args.kind ?? undefined;
@@ -418,6 +426,16 @@ export async function saveDetailOver(
 export function detailCopy({ title }: { title: string }, { detail, saveKey }: { detail: string; saveKey: string }) {
   return { title: `${title} 상세`, doc: JSON.stringify(parseDetail(detail)), saveKey };
 }
+
+/** Have a 태스크 with a 기한 repeat (ADR-0042), or (`null`) no more. */
+export const setRepeat = ownerMutation({
+  args: { taskId: v.id("tasks"), repeat: v.union(repeatValidator, v.null()) },
+  handler: async (ctx, { taskId, repeat }) => {
+    const task = await getOwned(ctx, "tasks", taskId);
+    if (repeat !== null && task.dueDate === undefined) throw new Error("Only a task with a due date repeats");
+    await ctx.db.patch(task._id, { repeat: repeat === null ? undefined : checkRepeat(repeat), updatedAt: Date.now() });
+  },
+});
 
 export const setProject = ownerMutation({
   args: { taskId: v.id("tasks"), projectId: v.union(v.id("projects"), v.null()) },
