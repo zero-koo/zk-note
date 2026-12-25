@@ -2,9 +2,9 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { untilKept } from "./device-cache.ts";
+import { forgetKept, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, noteId, openNewNote, untilWritable } from "./notes.ts";
+import { ask, body, deleteToday, noteId, openNewNote, untilWritable } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
@@ -76,4 +76,48 @@ test("올해가 아닌 데일리 노트의 제목에는 연도가 있다", async
   await ask(page, "mutation", "notes:trash", { noteId: noteId(page) });
   await page.goto("/notes/trash");
   await expect(page.getByRole("list", { name: "휴지통" }).getByRole("link", { name: day })).toBeVisible();
+});
+
+test("서버가 데일리 노트의 id 를 답하기 전에도 머리글과 사이드바가 그날을 가리킨다 (zk-note#178)", async ({
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  const { day } = await today(page);
+  await forgetKept(page);
+  network.holdAnswersOnceAsked("dailyNotes:list");
+  network.holdMutations();
+  await page.goto("/daily");
+  await expect(page).toHaveURL(/\/notes\/local-/u);
+  network.releaseAnswers();
+  // The list has the day by its real id, and the 노트 on screen goes by a local one.
+  const row = page.getByRole("list", { name: "날짜별 데일리 노트" }).getByRole("link");
+  await expect(row).toHaveCount(1);
+  await expect(row).not.toHaveAttribute("href", /local-/u);
+  const place = page.getByRole("navigation", { name: "위치" });
+  await expect(place).toHaveText(`데일리 노트/${day}`);
+  await expect(row).toHaveAttribute("aria-current", "page");
+
+  network.releaseMutations();
+  await expect(page).toHaveURL(/\/notes\/(?!local-)/u);
+  await expect(place).toHaveText(`데일리 노트/${day}`);
+  await expect(row).toHaveAttribute("aria-current", "page");
+});
+
+test("끊긴 채 만들고 휴지통에 넣은 데일리 노트는 머리글도 휴지통이다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  const { day } = await today(page);
+  await deleteToday(page);
+  await page.getByRole("link", { name: "캘린더", exact: true }).click();
+  await network.cutBackend();
+  await page.getByRole("link", { name: "오늘", exact: true }).click();
+  await expect(page).toHaveURL(/\/notes\/local-/u);
+  const place = page.getByRole("navigation", { name: "위치" });
+  await expect(place).toHaveText(`데일리 노트/${day}`);
+  await untilWritable(page);
+  await page.getByRole("button", { name: "노트 메뉴" }).click();
+  await page.getByRole("menuitem", { name: /휴지통/u }).click();
+  await expect(place).toHaveText(`휴지통/${day}`);
+  await expect(page.getByRole("link", { name: "오늘", exact: true })).not.toHaveAttribute("aria-current", "page");
 });

@@ -9,6 +9,7 @@ import { cn } from "cn";
 import type { ReactElement, Ref } from "react";
 import { ChatButton } from "~/components/chat/chat-places.tsx";
 import { noteName } from "~/components/notes/note-name.ts";
+import { useDayOf } from "~/components/notes/use-day-of.ts";
 import { ProjectIcon } from "~/components/projects/ProjectIcon.tsx";
 import { dayTitle } from "~/components/sidebar/day-label.ts";
 import { NEW_NOTE_TITLE } from "~/lib/note-title.ts";
@@ -184,6 +185,7 @@ function useCrumbs(screen: Screen): Crumbs {
   const { idOf } = useNewIds();
   const tree = useQuery(api.tree.get, isNote ? {} : "skip");
   const days = useQuery(api.dailyNotes.list, isNote ? {} : "skip");
+  const day = useDayOf(isNote ? screen.noteId : undefined);
   const trashed = useQuery(api.notes.trashed, isNote ? {} : "skip");
   // The 태스크 page asks the same, so this shares its subscription.
   const task = useQuery(api.tasks.get, screen.kind === "task" ? { taskId: screen.taskId } : "skip");
@@ -194,9 +196,8 @@ function useCrumbs(screen: Screen): Crumbs {
   switch (screen.kind) {
     case "note": {
       const noteId = idOf(screen.noteId);
-      const day = days?.find((d) => d._id === noteId);
       if (day !== undefined) {
-        return { parent: { name: "데일리 노트" }, current: dayTitle(day.date) };
+        return { parent: { name: "데일리 노트" }, current: dayTitle(day) };
       }
       const gone = trashed?.find((n) => n._id === noteId);
       if (gone !== undefined) {
