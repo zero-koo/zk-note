@@ -371,6 +371,8 @@ function serve(served: Served | undefined, backend: Backend = {}) {
         lookups.set(key, answer);
         return answer;
       }
+      case "favorites:list":
+        return [];
       default:
         throw new Error(`unexpected query ${getFunctionName(ref)}`);
     }

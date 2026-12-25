@@ -271,6 +271,8 @@ describe("the wrapper is structural, not a convention", () => {
       // The scheduled 휴지통 purge (ADR-0017).
       "./crons.ts",
       "./dailyNotes.ts",
+      // The 즐겨찾기 at the top of the sidebar (zk-note#139).
+      "./favorites.ts",
       // Where the bytes of an 첨부 go to and from an agent, and the grants
       // that say whose they are (ADR-0041).
       "./fileGrants.ts",
@@ -312,6 +314,9 @@ describe("the wrapper is structural, not a convention", () => {
       "./projectColors.ts",
       // 프로젝트 that number 태스크 (issue #71).
       "./projects.ts",
+      // reorder.ts declares no functions — it moves one of a list, for
+      // favorites.ts and for the app, which shows it at once.
+      "./reorder.ts",
       // The ⌘K palette's read (issue #48).
       "./search.ts",
       // searchTerms.ts declares no functions — it reads a search query, for

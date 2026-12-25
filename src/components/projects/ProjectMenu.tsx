@@ -12,6 +12,7 @@ import type { Placement } from "../../../convex/projects";
 import { useEditLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { lostOnReload } from "~/lib/reload";
+import { FavoriteItem } from "../favorites/FavoriteItem";
 import { Icon } from "../layout/icons";
 import { Bar, Loading } from "../layout/loading";
 import { BUTTON, DANGER_BUTTON, FOCUS_RING } from "../layout/ui";
@@ -94,6 +95,7 @@ export function ProjectMenu({
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenuSub>
+          {!project.archived && <FavoriteItem target={{ kind: "project", id: project._id, name: project.name }} />}
           <DropdownMenuItem
             onClick={() => void setArchived({ projectId: project._id, archived: !project.archived }).catch(() => {})}
           >
