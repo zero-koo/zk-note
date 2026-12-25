@@ -50,6 +50,8 @@ test.describe("사이드바", () => {
     await tree.getByRole("button", { name: "계획 메뉴" }).click();
     await choose(page, "즐겨찾기에 추가");
     await expect(rows(page)).toHaveText(["계획"]);
+    // It is shown before the server has it, and opening the page anew would lose it.
+    await expect.poll(() => names(page)).toEqual(["계획"]);
 
     await page.goto(`/projects/${projectId}`);
     await page.getByRole("main").getByRole("button", { name: "이사 메뉴" }).click();
@@ -163,6 +165,7 @@ test.describe("사이드바", () => {
     await page.getByRole("button", { name: "노트 메뉴" }).click();
     await choose(page, "휴지통으로 옮기기");
     await expect(rows(page)).toHaveText(["이사", "장보기"]);
+    await expect.poll(async () => JSON.stringify(await ask(page, "query", "notes:trashed", {}))).toContain(noteId);
     await ask(page, "mutation", "notes:restore", { noteId });
     await expect(rows(page)).toHaveText(["계획", "이사", "장보기"]);
 
@@ -183,12 +186,13 @@ test.describe("사이드바", () => {
   });
 
   test("서버 없이 연 앱에서 보고 열 수 있고, 바꾸는 것만 잠긴다", async ({ page, network }) => {
-    await add(page, await makeNote(page, "계획"));
+    const noteId = await makeNote(page, "계획");
+    await add(page, noteId);
     await add(page, await makeNote(page, "장보기"));
     await link(page, "계획").click();
     await expect(page.getByLabel("노트 제목")).toHaveValue("계획");
     await untilKept(page, "favorites:list", "장보기");
-    await untilKept(page, "notes:getBody", "doc");
+    for (const query of ["notes:get", "notes:getBody"]) await untilKept(page, `${query}"`, noteId);
 
     await network.cutBackend();
     await page.goto("/tasks");

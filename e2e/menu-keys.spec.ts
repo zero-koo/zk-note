@@ -1,5 +1,6 @@
 /** A menu takes the keys from the moment it is on screen, however late the next frame comes (focus-on-open.ts), and gives way to a shortcut (use-back-closes.ts). */
 
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { withoutFrames } from "./frames";
 import { NOTE_MENUS, ask, body, openNewNote, withTask, write } from "./notes";
@@ -10,7 +11,10 @@ test.beforeEach(async ({ page, user }) => {
   await openNewNote(page);
 });
 
-for (const key of ["End", "ArrowDown"]) {
+for (const [key, done] of [
+  ["End", (page: Page) => page.getByText("휴지통에 있는 노트입니다.")],
+  ["ArrowDown", (page: Page) => page.getByRole("navigation", { name: "즐겨찾기" })],
+] as const) {
   test(`키보드로 연 메뉴는 바로 누른 ${key} 를 놓치지 않는다`, async ({ page }) => {
     await write(page, "글");
     await page.getByRole("button", { name: "노트 메뉴" }).focus();
@@ -20,7 +24,7 @@ for (const key of ["End", "ArrowDown"]) {
       await page.keyboard.press(key);
       await page.keyboard.press("Enter");
     });
-    await expect(page.getByText("휴지통에 있는 노트입니다.")).toBeVisible();
+    await expect(done(page)).toBeVisible();
   });
 }
 
