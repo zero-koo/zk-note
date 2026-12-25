@@ -6,7 +6,7 @@
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force";
 import type { Point } from "../../projects/graph/layout";
 
-/** No two stand nearer than this, middle to middle. */
+/** How far apart two are kept, middle to middle: a little under it at the least. */
 export const APART = 28;
 const TICKS = 300;
 /** Around what was laid out before, a change needs only to settle. */

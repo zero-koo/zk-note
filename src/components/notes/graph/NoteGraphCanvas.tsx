@@ -8,12 +8,13 @@
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactElement } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { useNewIds } from "../../drafts/new-ids";
 import { Icon } from "../../layout/icons";
 import { Spinner } from "../../layout/loading";
 import { BUTTON, ICON_BUTTON } from "../../layout/ui";
 import { COLOR_CLASS, ProjectIcon, ProjectName } from "../../projects/ProjectIcon";
 import { useProjectOf } from "../../projects/use-project-of";
-import { useStaying, useViewport } from "../../projects/graph/use-viewport";
+import { useViewport } from "../../projects/graph/use-viewport";
 import { noteName } from "../note-name";
 import { layoutNotes, type NoteLayout } from "./layout";
 import { growthAt, LABEL_GAP, LABEL_SIZE, labelsAt, radiusOf, type Dot, type Label } from "./looks";
@@ -48,14 +49,17 @@ let last: { place: string; ties: string; layout: NoteLayout } | undefined;
 
 /** Undefined until there is one. When the ties change it is the one before until the new one is there. */
 function useNoteLayout(place: string, graph: NoteGraph): NoteLayout | undefined {
-  // A new title leaves all where it is.
-  const ties = JSON.stringify([graph.nodes.map(({ note }) => note._id), graph.ties]);
+  const ids = graph.nodes.map(({ note }) => note._id);
+  const pairs = graph.ties;
+  // A new title leaves all where it is, so this and not the 그래프 says when to lay it out.
+  const ties = JSON.stringify([ids, pairs]);
   const [shown, setShown] = useState(() => (last?.place === place ? last : undefined));
+  // biome-ignore lint/correctness/useExhaustiveDependencies(ids): `ties` says when they are others.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(pairs): The same.
   useEffect(() => {
     const before = last?.place === place ? last : undefined;
     if (before?.ties === ties) return setShown(before);
     const gone = new AbortController();
-    const [ids, pairs] = JSON.parse(ties) as [string[], [string, string][]];
     void layoutNotes(ids, pairs, { before: before?.layout, signal: gone.signal }).then((layout) => {
       if (layout !== null) setShown((last = { place, ties, layout }));
     });
@@ -74,24 +78,21 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
   const layer = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const projectOf = useProjectOf();
+  const { idOf } = useNewIds();
   /** How large it is drawn, once that has come to rest. */
   const [scale, setScale] = useState<number>();
   const growth = growthAt(scale ?? 1);
 
   const byId = useMemo(() => new Map(graph.nodes.map((node) => [node.note._id, node])), [graph]);
-  const colors = JSON.stringify(
-    [...new Set(graph.nodes.map(({ note }) => note.projectId))].map((id) => [id, projectOf(id)?.color]),
-  );
   // Those most tied first, the first to be named.
   const dots = useMemo(() => {
-    const colorOf = new Map(JSON.parse(colors) as [string | null, keyof typeof COLOR_CLASS | null][]);
-    const lookOf = (color: keyof typeof COLOR_CLASS | null | undefined) => (color ? COLOR_CLASS[color] : "text-subtle");
     const drawn = graph.nodes.flatMap((node): DrawnNote[] => {
       const at = layout.places.get(node.note._id);
-      return at ? [{ ...dotOf(node, growth), ...at, color: lookOf(colorOf.get(node.note.projectId ?? null)) }] : [];
+      const color = projectOf(node.note.projectId)?.color;
+      return at ? [{ ...dotOf(node, growth), ...at, color: color ? COLOR_CLASS[color] : "text-subtle" }] : [];
     });
     return drawn.sort((a, b) => Number(b.id === center) - Number(a.id === center) || b.ties - a.ties);
-  }, [graph, layout, growth, colors, center]);
+  }, [graph, layout, growth, projectOf, center]);
   const labels = useMemo(() => (scale === undefined ? [] : labelsAt(dots, scale)), [dots, scale]);
   const lines = useMemo(() => linesOf(graph.ties, layout), [graph, layout]);
 
@@ -102,12 +103,13 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
     roam: ROAM,
     onRest: setScale,
   });
-  useStaying(layout, POINT, view);
 
   const [hovered, setHovered] = useState<NoteId | null>(null);
   const [picked, setPicked] = useState<NoteId | null>(null);
-  const active = byId.get((hovered ?? picked) as NoteId);
-  const byFinger = picked === null ? undefined : byId.get(picked);
+  // One made here may have got its real id since.
+  const nodeOf = (id: NoteId | null) => (id === null ? undefined : byId.get(idOf(id)));
+  const active = nodeOf(hovered ?? picked);
+  const byFinger = nodeOf(picked);
 
   const pointer = useRef("mouse");
   const nearest = (event: MouseEvent, reach: number): DrawnNote | undefined => {
@@ -130,7 +132,7 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
     const isFinger = pointer.current !== "mouse";
     const id = nearest(event, isFinger ? REACH.finger : REACH.mouse)?.id ?? null;
     // A finger cannot point without pressing: the first press says which it is, and the next opens it.
-    if (id === null || (isFinger && picked !== id)) setPicked(id);
+    if (id === null || (isFinger && byFinger?.note._id !== id)) setPicked(id);
     else void navigate({ to: "/notes/$noteId", params: { noteId: id } });
   };
 
@@ -170,7 +172,7 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-[2px] border-t p-[4px] pointer-coarse:min-h-[46px] pointer-coarse:gap-[16px] pointer-coarse:py-0 pointer-coarse:pr-[12px]">
-        <Legend nodes={graph.nodes} />
+        <Legend nodes={graph.nodes} active={active?.note.projectId} />
         <button type="button" aria-label="축소" title="축소" onClick={() => view.zoomBy(-1)} className={ICON_BUTTON}>
           <Icon name="minus" size={16} />
         </button>
@@ -248,6 +250,7 @@ function Pointed({
   const shown = dots
     .filter((dot) => dot.id === id || near.has(dot.id))
     .sort((a, b) => Number(b.id === id) - Number(a.id === id));
+  const dot = shown.find((dot) => dot.id === id);
   return (
     <g data-pointed={id} className="pointer-events-none">
       <path
@@ -261,6 +264,17 @@ function Pointed({
       />
       <Dots dots={shown} scale={scale} ring={id} />
       <Names labels={labelsAt(shown, scale)} scale={scale} isStrong />
+      {dot && (
+        // As far as a press means this one, so that the browser's own ways with a link reach as far.
+        <a href={`/notes/${id}`} tabIndex={-1} draggable={false}>
+          <circle
+            cx={dot.x}
+            cy={dot.y}
+            r={Math.max(dot.radius, REACH.mouse / scale)}
+            className="pointer-events-auto fill-transparent"
+          />
+        </a>
+      )}
     </g>
   );
 }
@@ -274,11 +288,12 @@ const Dots = memo(function Dots({
   scale: number;
   ring: NoteId | undefined;
 }): ReactElement {
+  const { keyOf } = useNewIds();
   return (
     <>
       {dots.map(({ id, x, y, radius, color, isDaily, title }) => (
         // Only for the browser's own ways with a link. The keyboard has the list.
-        <a key={id} href={`/notes/${id}`} tabIndex={-1} draggable={false} data-note={title} className={color}>
+        <a key={keyOf(id)} href={`/notes/${id}`} tabIndex={-1} draggable={false} data-note={title} className={color}>
           {id === ring && (
             <circle cx={x} cy={y} r={radius + 4 / scale} fill="none" strokeWidth={2 / scale} className="stroke-accent" />
           )}
@@ -305,6 +320,7 @@ function Names({
   scale: number;
   isStrong?: boolean;
 }): ReactElement {
+  const { keyOf } = useNewIds();
   return (
     <g
       fontSize={LABEL_SIZE / scale}
@@ -313,7 +329,7 @@ function Names({
       className={`pointer-events-none stroke-canvas [paint-order:stroke] ${isStrong ? "fill-foreground" : "fill-muted"}`}
     >
       {labels.map(({ id, text, x, y }) => (
-        <text key={id} x={x} y={y + (LABEL_GAP + LABEL_SIZE) / scale}>
+        <text key={keyOf(id)} x={x} y={y + (LABEL_GAP + LABEL_SIZE) / scale}>
           {text}
         </text>
       ))}
@@ -322,11 +338,13 @@ function Names({
 }
 
 /** Whose color is which: a color alone never says the 프로젝트 (DESIGN.md 「프로젝트 색」). */
-function Legend({ nodes }: { nodes: readonly GraphNode[] }): ReactElement {
+function Legend({ nodes, active }: { nodes: readonly GraphNode[]; active: Id<"projects"> | undefined }): ReactElement {
   const projectOf = useProjectOf();
   const counts = new Map<Id<"projects">, number>();
   for (const { note } of nodes) if (note.projectId) counts.set(note.projectId, (counts.get(note.projectId) ?? 0) + 1);
   const projects = [...counts].sort(([, a], [, b]) => b - a).flatMap(([id]) => projectOf(id) ?? []);
+  // One there was no room for is named while a 노트 of it is pointed at.
+  const pointed = projects.slice(LEGEND_LIMIT).find(({ _id }) => _id === active);
   return (
     <ul
       aria-label="점의 색"
@@ -337,7 +355,11 @@ function Legend({ nodes }: { nodes: readonly GraphNode[] }): ReactElement {
           <ProjectName project={project} />
         </li>
       ))}
-      {projects.length > LEGEND_LIMIT && <li>외 {projects.length - LEGEND_LIMIT}개</li>}
+      {projects.length > LEGEND_LIMIT && (
+        <li className="flex max-w-full min-w-0">
+          {pointed ? <ProjectName project={pointed} /> : `외 ${projects.length - LEGEND_LIMIT}개`}
+        </li>
+      )}
       {projects.length > 0 && nodes.some(({ note }) => !note.projectId && !note.isDailyNote) && (
         <li className="flex items-center gap-[3px]">
           <ProjectIcon color={undefined} size={12} />

@@ -58,7 +58,7 @@ describe("noteGraph.get", () => {
     expect(cut).toBe(false);
   });
 
-  it("keeps the latest edited past the limit, and says it is cut", async () => {
+  it("keeps the latest edited past the limit, and says it is cut only then", async () => {
     const { t, asMe, me } = await setup();
     await t.run(async (ctx) => {
       for (let i = 0; i <= GRAPH_NOTE_LIMIT; i++) {
@@ -68,6 +68,8 @@ describe("noteGraph.get", () => {
     });
     const { notes, cut } = await asMe.query(api.noteGraph.get, {});
     expect(cut).toBe(true);
+    await asMe.mutation(api.notes.trash, { noteId: notes[0]._id });
+    expect((await asMe.query(api.noteGraph.get, {})).cut).toBe(false);
     expect(notes).toHaveLength(GRAPH_NOTE_LIMIT);
     expect(notes.some(({ title }) => title === "노트 0")).toBe(false);
   });

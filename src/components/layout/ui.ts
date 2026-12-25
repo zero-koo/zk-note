@@ -55,6 +55,9 @@ export const COUNT = "text-[11px] tabular-nums text-subtle";
 export const WHOLE_SCREEN =
   "flex h-full flex-col px-[32px] *:data-loading:flex *:data-loading:min-h-0 *:data-loading:flex-1 *:data-loading:flex-col";
 
+/** A screen of rows, as wide as a 노트's. Its top, and its sides on a phone, are the screen's own. */
+export const PAGE_OF_ROWS = "mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pb-[120px] mobile:pb-[40px]";
+
 /** A 노트's screen: 700px of text between the margins (DESIGN.md 「Layout」). */
 export const PAGE =
   "mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pt-[48px] pb-[120px] mobile:px-[20px] mobile:pt-[24px] mobile:pb-[40px]";

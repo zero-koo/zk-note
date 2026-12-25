@@ -95,8 +95,8 @@ test.describe("노트 그래프", () => {
     const projectId = await ask(page, "mutation", "projects:create", { name: "새 집" });
     for (const noteId of [moving, contract])
       await ask(page, "mutation", "noteProjects:apply", { key: noteId, noteId, from: null, to: projectId });
-    const daily = (await ask(page, "mutation", "dailyNotes:open", { date: "2026-01-02" })) as string | { _id: string };
-    await write(page, typeof daily === "string" ? daily : daily._id, linkTo(box, "상자"));
+    const daily = (await ask(page, "mutation", "dailyNotes:open", { date: "2026-01-02" })) as string;
+    await write(page, daily, linkTo(box, "상자"));
     await page.goto("/notes/graph");
     await expect(dots(page)).toHaveCount(6);
     await expect(page.getByRole("list", { name: "점의 색" })).toContainText("새 집");
@@ -123,6 +123,66 @@ test.describe("노트 그래프", () => {
     await page.getByRole("menuitemradio", { name: "새 집" }).click();
     await expect(dots(page)).toHaveCount(2);
     await expect(dot(page, "계약")).toBeVisible();
+  });
+
+  test("거른 프로젝트에 노트가 없어져도 풀 수 있고, 데일리 노트에만 링크가 있으면 그렇게 알린다", async ({ page }) => {
+    const projectId = (await ask(page, "mutation", "projects:create", { name: "빈 집" })) as string;
+    const noteId = await create(page, "상자");
+    const daily = (await ask(page, "mutation", "dailyNotes:open", { date: "2026-01-02" })) as string;
+    await write(page, daily, linkTo(noteId, "상자"));
+    await page.goto(`/notes/graph?project=${projectId}`);
+    await expect(page.getByText("서로 이어진 것이 없습니다")).toBeVisible();
+    await page.getByRole("button", { name: "프로젝트: 빈 집" }).click();
+    await page.getByRole("menuitem", { name: "프로젝트 필터 해제" }).click();
+    await expect(page.getByText("데일리 노트와 이어진 것만 있습니다")).toBeVisible();
+    await page.getByRole("main").getByRole("button", { name: "데일리 노트", exact: true }).click();
+    await expect(dots(page)).toHaveCount(2);
+  });
+
+  test("보이는 이름은 서로 겹치지 않고, ⌘ 를 누른 채 점 옆을 눌러도 새 탭에서 열린다", async ({ page }) => {
+    const names = Array.from({ length: 14 }, (_, i) => `${i} WWW Weekly MEMO 회의에서 정한 것`);
+    const ids: string[] = [];
+    for (const name of names) ids.push(await create(page, name));
+    await write(page, await create(page, "모음"), ...ids.map((id, i) => linkTo(id, names[i])));
+    await page.goto("/notes/graph");
+    await expect(dots(page)).toHaveCount(15);
+    const labels = graph(page).locator("text");
+    await expect.poll(() => labels.count()).toBeGreaterThan(1);
+    const over = await labels.evaluateAll((all) => {
+      const boxes = all.map((one) => one.getBoundingClientRect());
+      return boxes.flatMap((a, i) =>
+        boxes
+          .slice(i + 1)
+          .filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+          .map((b) => [a.toJSON(), b.toJSON()]),
+      );
+    });
+    expect(over).toEqual([]);
+
+    const { x, y, width } = await middleOf(page, names[0]);
+    const beside = y - width / 2 - 1.5;
+    await page.mouse.move(x, beside);
+    await expect(pointed(page)).toHaveCount(2);
+    const opened = page.context().waitForEvent("page");
+    await page.keyboard.down("ControlOrMeta");
+    await page.mouse.click(x, beside);
+    await page.keyboard.up("ControlOrMeta");
+    await expect((await opened).getByLabel("노트 제목")).toHaveValue(names[0]);
+    await expect(page).toHaveURL(/\/notes\/graph/);
+  });
+
+  test("그래프를 그리는 코드는 그래프를 볼 때만 받는다", async ({ page }) => {
+    await notes(page);
+    const drawing: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("NoteGraphCanvas")) drawing.push(request.url());
+    });
+    await page.goto("/notes/graph?view=list");
+    await expect(list(page).getByRole("listitem")).toHaveCount(6);
+    expect(drawing).toEqual([]);
+    await view(page, "그래프");
+    await expect(dots(page)).toHaveCount(6);
+    expect(drawing).not.toEqual([]);
   });
 
   test("같은 연결을 목록으로 읽고, 키보드로 노트를 연다", async ({ page }) => {
@@ -155,7 +215,7 @@ test.describe("노트 그래프", () => {
     await expect(list(page)).not.toContainText("짐 싸기");
     await network.restoreBackend();
     await page.goto(`/notes/graph?note=${packing}`);
-    await expect(page.getByText("이 노트는 그래프에 없습니다", { exact: false })).toBeVisible();
+    await expect(page.getByText("이 노트는 노트 그래프에 없습니다", { exact: false })).toBeVisible();
   });
 
   test("휠로 옮기고 Ctrl 휠로 키우며, 끌다가 놓은 것은 누른 것이 아니다", async ({ page }) => {
@@ -167,10 +227,21 @@ test.describe("노트 그래프", () => {
     await page.mouse.wheel(60, 40);
     await expect.poll(async () => (await middleOf(page, "이사")).x).toBeCloseTo(before.x - 60, 0);
     await page.mouse.move(before.x - 60, before.y - 40);
+    // Moving draws nothing anew, or a thousand 노트 would not keep up with the hand (ADR-0046).
+    const redrawn = await graph(page)
+      .locator("svg")
+      .evaluateHandle((svg) => {
+        const seen: string[] = [];
+        new MutationObserver((all) => seen.push(...all.map(({ type }) => type))).observe(svg, {
+          ...{ subtree: true, childList: true, attributes: true, characterData: true },
+        });
+        return seen;
+      });
     await page.mouse.down();
     await page.mouse.move(before.x, before.y, { steps: 4 });
-    await page.mouse.up();
     await expect.poll(async () => (await middleOf(page, "이사")).x).toBeCloseTo(before.x, 0);
+    expect(await redrawn.jsonValue()).toEqual([]);
+    await page.mouse.up();
     await expect(page).toHaveURL(/\/notes\/graph/);
     await page.keyboard.down("Control");
     await page.mouse.wheel(0, -20);

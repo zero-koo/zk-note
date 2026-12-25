@@ -36,7 +36,7 @@ import { layoutGraph, type GraphLayout, type Point } from "./layout";
 import { GRAPH_ROOM, NODE_HEIGHT, NODE_WIDTH, ProjectGraphShape } from "./shape";
 import { lineOf, neighborsOf, taskGraph, type GraphEdge, type GraphNode, type Neighbors } from "./task-graph";
 import { useOutsiders } from "../use-outsiders";
-import { useStaying, useViewport } from "./use-viewport";
+import { useViewport } from "./use-viewport";
 
 type TaskId = Id<"tasks">;
 type Row = NonNullable<FunctionReturnType<typeof api.projects.get>>["rows"][number];
@@ -156,7 +156,6 @@ function Canvas({
     node: NODE,
     least: READABLE_SCALE,
   });
-  useStaying(layout, NODE, view);
 
   const [hovered, setHovered] = useState<TaskId | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);

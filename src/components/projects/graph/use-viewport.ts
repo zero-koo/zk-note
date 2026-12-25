@@ -61,10 +61,6 @@ export interface View {
   fit(): void;
   /** Moves as little as brings it in. */
   reveal(box: Box): void;
-  /** Moves with what it shows, when that has gone from one place to another. */
-  follow(from: Point, to: Point): void;
-  /** What of the 그래프 is in the middle. */
-  middle(): Point;
   /** What of the 그래프 is at a point of the window, and how large it is drawn. */
   at(clientX: number, clientY: number): Point & { scale: number };
 }
@@ -200,6 +196,27 @@ export function useViewport(
     };
   }, [behavior, current, fit, frame, key, layer]);
 
+  // When the ties change and all is laid out anew, what is in the middle stays there.
+  const last = useRef(size);
+  useLayoutEffect(() => {
+    const before = last.current;
+    if (before === size) return;
+    last.current = size;
+    const { node, least } = latest.current;
+    const { clientWidth, clientHeight } = frame.current!;
+    const [x, y] = current().invert([clientWidth / 2, clientHeight / 2]);
+    const far = (place: Point) => Math.hypot(place.x + node.width / 2 - x, place.y + node.height / 2 - y);
+    const kept = [...before.places].filter(([id]) => size.places.has(id));
+    if (kept.length === 0) {
+      isMoved.current = true;
+      return fit(MIN_SCALE);
+    }
+    if (!isMoved.current) return fit(least);
+    const [id, from] = kept.reduce((nearest, one) => (far(one[1]) < far(nearest[1]) ? one : nearest));
+    const to = size.places.get(id)!;
+    behavior.translateBy(selected(), from.x - to.x, from.y - to.y);
+  }, [behavior, current, fit, frame, selected, size]);
+
   return useMemo(
     () => ({
       zoomBy(steps) {
@@ -221,15 +238,6 @@ export function useViewport(
         isMoved.current = true;
         behavior.translateBy(selected(), dx / t.k, dy / t.k);
       },
-      follow(from, to) {
-        if (!isMoved.current) fit(latest.current.least);
-        else behavior.translateBy(selected(), from.x - to.x, from.y - to.y);
-      },
-      middle() {
-        const { clientWidth, clientHeight } = frame.current!;
-        const [x, y] = current().invert([clientWidth / 2, clientHeight / 2]);
-        return { x, y };
-      },
       at(clientX, clientY) {
         const { left, top } = frame.current!.getBoundingClientRect();
         const t = current();
@@ -239,20 +247,4 @@ export function useViewport(
     }),
     [behavior, current, fit, frame, selected],
   );
-}
-
-/** Keeps what is in the middle where it is when the ties change and all is laid out anew. */
-export function useStaying(layout: Drawing, node: Size, view: View): void {
-  const last = useRef(layout);
-  useLayoutEffect(() => {
-    const before = last.current;
-    if (before === layout) return;
-    last.current = layout;
-    const middle = view.middle();
-    const far = ({ x, y }: Point) => Math.hypot(x + node.width / 2 - middle.x, y + node.height / 2 - middle.y);
-    const kept = [...before.places].filter(([id]) => layout.places.has(id));
-    if (kept.length === 0) return view.fit();
-    const [id, from] = kept.reduce((nearest, one) => (far(one[1]) < far(nearest[1]) ? one : nearest));
-    view.follow(from, layout.places.get(id)!);
-  }, [layout, node, view]);
 }

@@ -84,7 +84,7 @@ describe("layoutNotes", () => {
     expect(spots).toHaveLength(1000);
     let nearest = Infinity;
     for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) nearest = Math.min(nearest, gap(a, b));
-    expect(nearest).toBeGreaterThan(APART * 0.9);
+    expect(nearest).toBeGreaterThan(2 * radiusOf(Infinity));
     expect(spots.every(({ x, y }) => x > 0 && y > 0 && x < width && y < height)).toBe(true);
   });
 

@@ -1,6 +1,6 @@
 /** What a 프로젝트's page shows: its 태스크, one way or another, or its 노트 (DESIGN.md 「프로젝트」). This device remembers it for each 프로젝트. */
 import { useState, type ReactElement } from "react";
-import { SEGMENTS, segmentLook } from "../layout/ui";
+import { SegmentSwitch } from "../layout/SegmentSwitch";
 import { readStored, writeStored } from "../layout/use-stored-open";
 
 /** In the order the control shows them. */
@@ -27,19 +27,5 @@ export function useProjectView(projectId: string): [view: ProjectView, choose: (
 }
 
 export function ViewSwitch({ view, onChoose }: { view: ProjectView; onChoose: (view: ProjectView) => void }): ReactElement {
-  return (
-    <div role="group" aria-label="보기" className={`shrink-0 ${SEGMENTS}`}>
-      {VIEWS.map(({ key, label }) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={view === key}
-          onClick={() => onChoose(key)}
-          className={segmentLook(view === key)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
+  return <SegmentSwitch label="보기" options={VIEWS} chosen={view} onChoose={onChoose} />;
 }

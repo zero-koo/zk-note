@@ -12,8 +12,9 @@ import { useQuery } from "~/lib/query-cache";
 import { useOutbox } from "../../drafts/DraftsProvider";
 import { useNewIds } from "../../drafts/new-ids";
 import { Icon } from "../../layout/icons";
-import { Loading, Spinner } from "../../layout/loading";
-import { BACK_LINK, FOCUS_RING, SEGMENTS, segmentLook, WHOLE_SCREEN } from "../../layout/ui";
+import { Bar, barWidth, Loading, Spinner } from "../../layout/loading";
+import { SegmentSwitch } from "../../layout/SegmentSwitch";
+import { BACK_LINK, FOCUS_RING, PAGE_OF_ROWS, WHOLE_SCREEN } from "../../layout/ui";
 import { GRAPH_ROOM } from "../../projects/graph/shape";
 import { ProjectIcon } from "../../projects/ProjectIcon";
 import { useProjectOf } from "../../projects/use-project-of";
@@ -27,7 +28,6 @@ import type { GraphSearch } from "./search";
 /** Apart from the app's first load: it brings what lays out and moves a 그래프. */
 const NoteGraphCanvas = lazy(() => import("./NoteGraphCanvas").catch(() => ({ default: CanvasMissing })));
 
-const PAGE_OF_ROWS = "mx-auto max-w-[calc(var(--editor-measure)+96px)] px-[48px] pb-[120px] mobile:pb-[40px]";
 const ROOM = "flex min-w-0 flex-1 flex-col overflow-clip rounded-xl border bg-canvas";
 
 /** Every 노트 there is, with the 태그 written here and not sent yet. */
@@ -46,11 +46,10 @@ function useGraphNotes(): { notes: readonly GraphNote[] | undefined; cut: boolea
 
 export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement {
   const { notes, cut } = useGraphNotes();
-  const { idOf } = useNewIds();
+  const { idOf, keyOf } = useNewIds();
   const navigate = useNavigate();
-  const { whole = false, tagged: tag, daily = false, alone = false, view = "graph" } = search;
-  const center = search.note === undefined ? undefined : idOf(search.note as Id<"notes">);
-  const project = search.project as Id<"projects"> | "none" | undefined;
+  const { whole = false, tagged: tag, project, daily = false, alone = false, view = "graph" } = search;
+  const center = search.note === undefined ? undefined : idOf(search.note);
   const isAround = center !== undefined && !whole;
   const change = (next: GraphSearch) => void navigate({ to: "/notes/graph", search: { ...search, ...next }, replace: true });
 
@@ -59,8 +58,10 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
     return isAround ? graphAround(notes, center) : noteGraph(notes, { tag, project, daily, alone });
   }, [notes, isAround, center, tag, project, daily, alone]);
   const centerNote = notes?.find(({ _id }) => _id === center);
+  const isInDaysAlone =
+    graph?.nodes.length === 0 && !daily && noteGraph(notes!, { tag, project, daily: true }).nodes.length > 0;
   // What was looked at stays where it was for each of these.
-  const place = isAround ? center : JSON.stringify([tag, project, daily, alone]);
+  const place = isAround ? keyOf(center) : JSON.stringify([tag, project, daily, alone]);
 
   return (
     <main className={`pt-[32px] mobile:px-[20px] mobile:pt-[16px] ${view === "list" ? PAGE_OF_ROWS : WHOLE_SCREEN}`}>
@@ -86,11 +87,11 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
             {graph && `노트 ${count(graph.nodes.length)}개 · 링크 ${count(linksIn(graph))}개`}
             {cut && ` · 최근에 고친 ${count(GRAPH_NOTE_LIMIT)}개 가운데`}
           </p>
-          <Switch
+          <SegmentSwitch
             label="보기"
             options={[
-              { key: "graph", name: "그래프" },
-              { key: "list", name: "목록" },
+              { key: "graph", label: "그래프" },
+              { key: "list", label: "목록" },
             ]}
             chosen={view}
             onChoose={(key) => change({ view: key === "list" ? "list" : undefined })}
@@ -99,11 +100,11 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
       </header>
       <div className="mb-[16px] flex shrink-0 flex-wrap items-center gap-[8px]">
         {center !== undefined && (
-          <Switch
+          <SegmentSwitch
             label="범위"
             options={[
-              { key: "around", name: "이 노트 둘레" },
-              { key: "whole", name: "전체" },
+              { key: "around", label: "이 노트 둘레" },
+              { key: "whole", label: "전체" },
             ]}
             chosen={isAround ? "around" : "whole"}
             onChoose={(key) => change({ whole: key === "whole" ? true : undefined })}
@@ -123,16 +124,21 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
         )}
       </div>
       {graph === undefined ? (
-        <Loading>
-          <GraphShape />
-        </Loading>
+        <Loading>{view === "list" ? <ListShape /> : <GraphShape />}</Loading>
       ) : graph === null ? (
-        <p className="text-[14px] text-muted">이 노트는 그래프에 없습니다. 휴지통에 있거나 지워진 노트입니다.</p>
+        <p className="text-[14px] text-muted">
+          이 노트는 노트 그래프에 없습니다.{" "}
+          {cut
+            ? `최근에 고친 ${count(GRAPH_NOTE_LIMIT)}개에 들지 않거나, 휴지통에 있거나 지워진 노트입니다.`
+            : "휴지통에 있거나 지워진 노트입니다."}
+        </p>
       ) : graph.nodes.length === 0 ? (
         <p className="text-[14px] break-keep text-muted">
-          {tag === undefined && project === undefined
-            ? "아직 링크로 이어진 노트가 없습니다. 노트 본문에 [[ 를 적어 다른 노트를 이으면 여기에 그려집니다."
-            : "조건에 맞는 노트 가운데 서로 이어진 것이 없습니다."}
+          {isInDaysAlone
+            ? "데일리 노트와 이어진 것만 있습니다. 위의 「데일리 노트」를 누르면 보입니다."
+            : tag === undefined && project === undefined
+              ? "아직 링크로 이어진 노트가 없습니다. 노트 본문에 [[ 를 적어 다른 노트를 이으면 여기에 그려집니다."
+              : "조건에 맞는 노트 가운데 서로 이어진 것이 없습니다."}
         </p>
       ) : view === "list" ? (
         <NoteGraphList graph={graph} />
@@ -151,34 +157,6 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
 
 const count = (n: number) => n.toLocaleString("ko");
 const linksIn = ({ nodes }: NoteGraph) => nodes.reduce((sum, { to }) => sum + to.length, 0);
-
-function Switch<K extends string>({
-  label,
-  options,
-  chosen,
-  onChoose,
-}: {
-  label: string;
-  options: readonly { key: K; name: string }[];
-  chosen: K;
-  onChoose: (key: K) => void;
-}): ReactElement {
-  return (
-    <div role="group" aria-label={label} className={`shrink-0 ${SEGMENTS}`}>
-      {options.map(({ key, name }) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={chosen === key}
-          onClick={() => onChoose(key)}
-          className={segmentLook(chosen === key)}
-        >
-          {name}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function Toggle({ isOn, onToggle, children }: { isOn: boolean; onToggle: () => void; children: ReactNode }): ReactElement {
   return (
@@ -222,18 +200,22 @@ function ProjectChip({
   onChange,
 }: {
   notes: readonly GraphNote[];
-  value: Id<"projects"> | "none" | undefined;
-  onChange: (project: string | undefined) => void;
+  value: GraphSearch["project"];
+  onChange: (project: GraphSearch["project"]) => void;
 }): ReactElement {
   const projectOf = useProjectOf();
   const held = [...new Set(notes.flatMap(({ projectId }) => projectId ?? []))].flatMap((id) => projectOf(id) ?? []);
+  // One no 노트 is in any more can still be seen and taken off.
+  const isHeld = value === undefined || value === "none" || held.some(({ _id }) => _id === value);
+  const chosen = isHeld ? undefined : projectOf(value);
   return (
-    <FilterChip<string>
+    <FilterChip<Id<"projects"> | "none">
       icon="layers"
       name="프로젝트"
       value={value}
       options={[
         { value: "none", label: "프로젝트 없음" },
+        ...(isHeld ? [] : [{ value, label: chosen?.name ?? "없는 프로젝트", icon: <ProjectIcon color={chosen?.color} /> }]),
         ...held
           .sort((a, b) => a.name.localeCompare(b.name))
           .map(({ _id, name, color }) => ({ value: _id, label: name, icon: <ProjectIcon color={color} /> })),
@@ -247,6 +229,24 @@ function GraphShape(): ReactElement {
   return (
     <div className={GRAPH_ROOM}>
       <div className={ROOM} />
+    </div>
+  );
+}
+
+function ListShape(): ReactElement {
+  return (
+    <div>
+      {Array.from({ length: 8 }, (_, i) => (
+        <div key={i} className="pb-[8px]">
+          <div className="flex h-[32px] items-center gap-[8px] pointer-coarse:h-[44px]">
+            <Bar className="size-[16px]" />
+            <Bar className={barWidth(i)} />
+          </div>
+          <div className="flex h-[20px] items-center pl-[24px]">
+            <Bar className={barWidth(i + 3)} />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
