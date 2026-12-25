@@ -162,7 +162,8 @@ test.describe("그래프", () => {
   test("그림이 상자보다 작아도 끌면 움직이고, 멀리 끌어도 밖으로 나가지 않는다", async ({ page }) => {
     const { projectId } = await move(page);
     await openGraph(page, projectId);
-    await page.getByRole("button", { name: "축소" }).click();
+    // Less than half the frame, all of which stays in it.
+    for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "축소" }).click();
     const frame = (await graph(page).boundingBox())!;
     const drag = async (dx: number, dy: number) => {
       const { x, y, width, height } = await boxOf(page, "책 싸기");

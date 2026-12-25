@@ -46,8 +46,6 @@ interface Looking {
   node: Size;
   /** The first look goes no smaller. */
   least?: number;
-  /** How far past its edges it can be moved. In less than there is of the frame, one that fits whole does not move. */
-  roam?: number;
   /** Told how large it is drawn, a moment after that last changed. */
   onRest?: (scale: number) => void;
 }
@@ -65,12 +63,18 @@ export interface View {
   at(clientX: number, clientY: number): Point & { scale: number };
 }
 
+/** Where along a side of the frame what is `length` long there may start: as much of it stays in as fills half the side. */
+const kept = (start: number, length: number, room: number): number => {
+  const seen = Math.min(length, room / 2);
+  return Math.min(room - seen, Math.max(seen - length, start));
+};
+
 export function useViewport(
   key: string,
   frame: RefObject<HTMLElement | null>,
   layer: RefObject<HTMLElement | null>,
   size: Drawing,
-  { first, node, least = MIN_SCALE, roam = MARGIN / MIN_SCALE, onRest }: Looking,
+  { first, node, least = MIN_SCALE, onRest }: Looking,
 ): View {
   const isMoved = useRef(left.has(key));
   const latest = useRef({ size, first, node, least, onRest });
@@ -80,6 +84,11 @@ export function useViewport(
       d3Zoom<HTMLElement, unknown>()
         .scaleExtent([MIN_SCALE, MAX_SCALE])
         .clickDistance(CLICK_PX)
+        // d3's own way counts in what is drawn, so that one smaller than the frame does not move at all.
+        .constrain(({ x, y, k }, [, [w, h]]) => {
+          const { width, height } = latest.current.size;
+          return zoomIdentity.translate(kept(x, width * k, w), kept(y, height * k, h)).scale(k);
+        })
         // A trackpad's pinch comes in small turns and a mouse wheel's notch in a large one.
         .wheelDelta(({ deltaY, deltaMode }) => {
           const turn = -deltaY * (deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE : 1) * 0.02;
@@ -108,14 +117,6 @@ export function useViewport(
     },
     [behavior, frame, selected],
   );
-
-  useLayoutEffect(() => {
-    const { width, height } = size;
-    behavior.translateExtent([
-      [-roam, -roam],
-      [width + roam, height + roam],
-    ]);
-  }, [behavior, size, roam]);
 
   useLayoutEffect(() => {
     const element = frame.current!;

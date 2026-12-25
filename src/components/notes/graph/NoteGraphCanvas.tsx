@@ -26,8 +26,6 @@ type NoteId = Id<"notes">;
 const REACH = { mouse: 8, finger: 22 };
 /** Places are the middles of the 노트, so there is nothing to add to them. */
 const POINT = { width: 0, height: 0 };
-/** Enough that a few 노트 move on a wide screen too. */
-const ROAM = 1000;
 const LEGEND_LIMIT = 6;
 
 interface DrawnNote extends Dot {
@@ -100,7 +98,6 @@ function Drawing({ place, graph, center, layout }: Props & { layout: NoteLayout 
   const view = useViewport(place, frame, layer, layout, {
     first: (center && layout.places.get(center)) ?? middle,
     node: POINT,
-    roam: ROAM,
     onRest: setScale,
   });
 
