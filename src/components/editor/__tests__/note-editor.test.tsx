@@ -2638,6 +2638,67 @@ describe("태스크 상태 (issue #69)", () => {
     expect(view.container.querySelector('li[data-task-id="abc123"]')!.getAttribute("data-checked")).toBe("false");
   });
 
+  describe("read out by a screen reader (zk-note#157)", () => {
+    const inProgress = { tasks: { abc123: { title: "장보기", status: "in_progress" } } } as const;
+    const said = () => {
+      const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "태스크 장보기" });
+      return box.indeterminate ? "mixed" : box.checked;
+    };
+
+    async function open(backend?: Backend) {
+      serve(note(BODY), backend);
+      const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const editor = await editorInstance();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      return {
+        editor,
+        answer: async (next?: Backend) => {
+          serve(note(BODY), next);
+          view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+          await act(() => vi.advanceTimersByTimeAsync(0));
+        },
+      };
+    }
+
+    it("is half checked when the 노트 opens with it 진행 중", async () => {
+      await open(inProgress);
+
+      expect(said()).toBe("mixed");
+    });
+
+    it("follows the 태스크 into 진행 중 and out of it", async () => {
+      const { answer } = await open();
+      expect(said()).toBe(false);
+
+      await answer(inProgress);
+      expect(said()).toBe("mixed");
+
+      await answer();
+      expect(said()).toBe(false);
+    });
+
+    it("is checked once ticked, and half checked again when the tick is undone", async () => {
+      const { editor } = await open(inProgress);
+
+      fireEvent.click(screen.getByRole("checkbox", { name: "태스크 장보기" }));
+      expect(said()).toBe(true);
+
+      act(() => {
+        editor.commands.undo();
+      });
+      expect(said()).toBe("mixed");
+    });
+
+    it("stays half checked when pressed where nothing can be changed", async () => {
+      const { editor } = await open(inProgress);
+      act(() => editor.setEditable(false));
+
+      fireEvent.click(screen.getByRole("checkbox", { name: "태스크 장보기" }));
+
+      expect(said()).toBe("mixed");
+    });
+  });
+
   it("leaves ⌘⇧↵ alone on a line that is not a checkbox", async () => {
     serve(note(BODY));
     render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);

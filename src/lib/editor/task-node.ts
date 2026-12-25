@@ -6,7 +6,10 @@
 
 import { TaskItem } from "@tiptap/extension-list";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { Decoration } from "@tiptap/pm/view";
+import { known } from "../known.ts";
 import type { MarkdownSerializerState } from "./markdown-types.ts";
+import { isDrawnInProgress } from "./task-status.ts";
 
 export const TaskNode = TaskItem.extend({
   addAttributes() {
@@ -48,8 +51,30 @@ export const TaskNode = TaskItem.extend({
     }
     return (props) => {
       const view = renderItem(props);
-      (view.dom as HTMLElement).querySelector("label > span")?.remove();
-      return view;
+      const item = view.dom as HTMLElement;
+      item.querySelector("label > span")?.remove();
+      const input = known(item.querySelector<HTMLInputElement>("label > input"), "the checkbox of a 태스크");
+      // Half checked while 진행 중, as `checkedOf` says of the other checkboxes. Only a script can say so.
+      let isHalf = false;
+      const show = (decorations: readonly Decoration[]) => {
+        isHalf = isDrawnInProgress(decorations);
+        input.indeterminate = isHalf;
+      };
+      show(props.decorations as readonly Decoration[]);
+      // A press takes it away, also one that changes nothing.
+      input.addEventListener("change", () => {
+        input.indeterminate = isHalf;
+      });
+      return {
+        ...view,
+        update(node, decorations, innerDecorations) {
+          const isTaken = view.update?.(node, decorations, innerDecorations) ?? false;
+          if (isTaken) {
+            show(decorations);
+          }
+          return isTaken;
+        },
+      };
     };
   },
 

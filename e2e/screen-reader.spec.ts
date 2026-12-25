@@ -3,12 +3,14 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { test } from "./fixtures.ts";
-import { ask } from "./notes.ts";
+import { ask, body, openNewNote, withTask, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 interface Said {
   role: string;
   name: string;
+  /** Of a checkbox. */
+  checked?: string;
 }
 
 /** Every named part of `selector`, in the order it is read. */
@@ -20,7 +22,14 @@ async function said(page: Page, selector: string): Promise<Said[]> {
   await cdp.detach();
   return nodes
     .filter(({ ignored, name }) => !ignored && name?.value)
-    .map(({ role, name }) => ({ role: String(role?.value), name: String(name?.value) }));
+    .map(({ role, name, properties }) => {
+      const checked = properties?.find((property) => property.name === "checked")?.value.value;
+      return {
+        role: String(role?.value),
+        name: String(name?.value),
+        ...(checked !== undefined && { checked: String(checked) }),
+      };
+    });
 }
 
 test.beforeEach(({ network: _, page, user }) => signIn(page, user));
@@ -62,4 +71,22 @@ test("캘린더는 고른 날의 버튼이 포커스를 받고 화살표로 옮�
       .join(""),
   ).toBe("일월화수목금토");
   expect(grid).toContainEqual({ role: "gridcell", name: "1월 15일 금요일" });
+});
+
+test("노트 본문의 진행 중인 태스크를 반쯤 선택된 것으로 읽는다 (zk-note#157)", async ({ page }) => {
+  const checked = async () =>
+    (await said(page, '[aria-label="노트 본문"]')).filter(({ role }) => role === "checkbox").map((box) => box.checked);
+  await openNewNote(page);
+  await write(page, "[ ] 장보기");
+  await expect(withTask(body(page))).toHaveCount(1);
+  await expect.poll(checked).toEqual(["false"]);
+
+  await page.keyboard.press("ControlOrMeta+Shift+Enter");
+  await expect.poll(checked).toEqual(["mixed"]);
+  await page.reload();
+  await expect(withTask(body(page))).toHaveCount(1);
+  await expect.poll(checked).toEqual(["mixed"]);
+
+  await body(page).getByRole("checkbox").click();
+  await expect.poll(checked).toEqual(["true"]);
 });
