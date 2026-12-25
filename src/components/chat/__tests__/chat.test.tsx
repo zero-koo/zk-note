@@ -3,12 +3,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
+import { useLayoutEffect, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAT_AT_KEY, CHAT_OPEN_KEY, keepUnsent } from "~/lib/chat-place.ts";
 import { isSafeToReload } from "~/lib/reload.ts";
 import { mutationOf } from "~/test-mutation.ts";
 import { draftsWrapper } from "../../drafts/testing.tsx";
-import { ChatPanelProvider, useChatPanel } from "../chat-panel.tsx";
+import { ChatPanelProvider, useChatPanel, useUnsentTexts } from "../chat-panel.tsx";
 import { ChatAside, ChatButton } from "../chat-places.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -306,6 +307,37 @@ describe("a 대화", () => {
 
     fireEvent.keyDown(input(), { key: "Enter" });
     await waitFor(() => expect(input().value).toBe(""));
+  });
+
+  it("sends again for an Enter pressed the moment it says it could not be sent", async () => {
+    // Effects of a render can come long after it on a busy device. A layout effect is before them all.
+    const PressOnFailure = () => {
+      const isPressed = useRef(false);
+      const { state } = useUnsentTexts().unsentTo("c1");
+      useLayoutEffect(() => {
+        if (state === "failed" && !isPressed.current) {
+          isPressed.current = true;
+          input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        }
+      });
+      return null;
+    };
+    setPage();
+    render(
+      <WithDrafts>
+        <ChatPanelProvider>
+          <WhileOpen />
+          <PressOnFailure />
+        </ChatPanelProvider>
+      </WithDrafts>,
+    );
+    mutations["chats:send"].mockRejectedValueOnce(new Error("no"));
+    fireEvent.change(input(), { target: { value: "안녕" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+
+    await waitFor(() => expect(input().value).toBe(""));
+    expect(mutations["chats:send"]).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("goes to a 말 just sent, and otherwise leaves a reader who scrolled back alone", () => {
