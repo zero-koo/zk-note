@@ -121,8 +121,9 @@ describe("with a deployment", () => {
     ["a stored file has other bytes", exportOf(TABLES, { "f1.txt": "other" }), "다르다"],
     ["the file is not whole", async (zip: string) => writeFileSync(zip, "PK"), "깨졌다"],
   ])("keeps what there was when %s", async (_, exportTo, why) => {
+    mkdirSync(folder);
     for (const day of days("2026-12-01", 20)) {
-      await on(day);
+      writeFileSync(join(folder, `prod-${day}.zip`), "");
     }
     const before = readdirSync(folder);
     await expect(on("2026-12-25", exportTo)).rejects.toThrow(why);

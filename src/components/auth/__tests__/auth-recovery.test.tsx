@@ -64,6 +64,7 @@ function fakeDeployment() {
     onclose?: (event: { code: number; reason: string }) => void;
     version = { querySet: 0, identity: 0, ts: 0 };
     queries: number[] = [];
+    replies: string[] = [];
     user: string | null = null;
     closed = false;
     constructor() {
@@ -100,8 +101,15 @@ function fakeDeployment() {
         })),
       });
     }
+    /** In the order given, as over a real socket. The fake clock alone runs a timer set between its ticks before one set during the last. */
     reply(message: unknown) {
-      setTimeout(() => !this.closed && this.onmessage?.({ data: JSON.stringify(message) }));
+      this.replies.push(JSON.stringify(message));
+      setTimeout(() => {
+        const data = this.replies.shift() as string;
+        if (!this.closed) {
+          this.onmessage?.({ data });
+        }
+      });
     }
     send(data: string) {
       const message = JSON.parse(data);
@@ -238,6 +246,18 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it("stands in for a deployment whose answers come in the order asked", async () => {
+  const socket = new deployment.WebSocket();
+  const heard: number[] = [];
+  socket.onmessage = ({ data }) => heard.push(JSON.parse(data).endVersion.querySet);
+  const ask = (newVersion: number) => socket.send(JSON.stringify({ type: "ModifyQuerySet", newVersion, modifications: [] }));
+  setTimeout(() => ask(1), 10);
+  await vi.advanceTimersByTimeAsync(10);
+  ask(2);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(heard).toEqual([1, 2]);
 });
 
 describe("staying signed in", () => {
