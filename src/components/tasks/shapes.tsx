@@ -1,7 +1,8 @@
 /** The 태스크 screens before their 태스크 arrive (DESIGN.md 「불러오는 자리」). */
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Bar, barWidth, RowsShape, TitleBar } from "../layout/loading";
 import { CONTROLS, NEW_TASK_PLACE, SEGMENTS_PLACE } from "./list-controls";
+import { Property, PROPERTY_TEXT } from "./page-parts";
 
 /** How wide each filter is with nothing chosen: 기한, 노트, 프로젝트, 종류, 선행 작업. A 프로젝트's page has the last two. */
 const CHIP_WIDTHS = [64, 64, 87, 64, 90];
@@ -72,19 +73,23 @@ export function TaskPageShape(): ReactElement {
           <Bar className="w-[96px]" />
         </div>
       </div>
-      <div className="flex flex-col gap-[4px]">
-        {Array.from({ length: 9 }, (_, i) => (
-          <div
-            key={i}
-            className="flex h-[32px] items-center gap-[12px] pointer-coarse:h-[44px] mobile:h-[53px] mobile:flex-col mobile:items-start mobile:justify-center pointer-coarse:mobile:h-[69px]"
-          >
-            <span className="w-[96px] shrink-0">
-              <Bar className="w-[48px]" />
+      <dl className="flex flex-col gap-[4px]">
+        {Array.from({ length: 8 }, (_, i) => (
+          <PropertyShape key={i}>
+            <span className="flex h-[28px] items-center pointer-coarse:h-[44px]">
+              <Bar className={i % 2 === 0 ? "w-[88px]" : "w-[132px]"} />
             </span>
-            <Bar className={i % 2 === 0 ? "w-[88px]" : "w-[132px]"} />
-          </div>
+          </PropertyShape>
         ))}
-      </div>
+        {/* 만든 이, the one with nothing to press. */}
+        <PropertyShape>
+          <span className={PROPERTY_TEXT}>
+            <span className="flex h-[1.6em] items-center">
+              <Bar className="w-[132px]" />
+            </span>
+          </span>
+        </PropertyShape>
+      </dl>
       {[0, 1].map((section) => (
         <div key={section}>
           <div className="mb-[8px] flex h-[19.2px] items-center">
@@ -97,4 +102,13 @@ export function TaskPageShape(): ReactElement {
       ))}
     </div>
   );
+}
+
+function PropertyShape({ children }: { children: ReactNode }): ReactElement {
+  const label = (
+    <span className="flex h-[1.6em] items-center">
+      <Bar className="w-[48px]" />
+    </span>
+  );
+  return <Property label={label}>{children}</Property>;
 }

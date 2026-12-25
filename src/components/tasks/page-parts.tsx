@@ -4,6 +4,21 @@ import { useOutboxLock } from "~/lib/connection";
 import { FINDS_EMOJI } from "../emoji/FieldEmojis";
 import { useTextInPlace } from "../ui/use-text-in-place";
 
+/** One of the 속성. */
+export function Property({ label, children }: { label: ReactNode; children: ReactNode }): ReactElement {
+  return (
+    <div className="grid min-h-[32px] grid-cols-[96px_minmax(0,1fr)] items-start gap-[12px] mobile:grid-cols-1 mobile:gap-[2px]">
+      <dt className="pt-[6px] text-[13px] text-muted mobile:pt-[4px] pointer-coarse:pt-[12px] pointer-coarse:mobile:pt-[4px] mobile:text-[12px] mobile:font-semibold">
+        {label}
+      </dt>
+      <dd className="flex min-w-0 flex-wrap items-center gap-[4px]">{children}</dd>
+    </div>
+  );
+}
+
+/** A value of the 속성 that is words alone, on the line of its label. */
+export const PROPERTY_TEXT = "pt-[6px] text-[14px] mobile:pt-0 pointer-coarse:pt-[12px] pointer-coarse:mobile:pt-0";
+
 export function Section({ title, count, children }: { title: string; count?: ReactNode; children: ReactNode }): ReactElement {
   return (
     <section aria-label={title}>
