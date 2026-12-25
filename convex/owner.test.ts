@@ -161,6 +161,8 @@ describe("the wrapper is structural, not a convention", () => {
     // fileGrants.ts resolves the 소유자 of one from the secret in it, which
     // stands in for the API 토큰 it was given to (ADR-0041).
     // chatJobs.ts holds what a 대화 change leaves for the scheduler (ADR-0027).
+    // googleJobs.ts talks to Google for a 구글 연결, and takes the browser back
+    // from it. It finds whose by a secret, or is told by the scheduler (ADR-0049).
     // reminderJobs.ts holds what the scheduler does for the 마감 알림 (ADR-0048).
     expect(bypassing.sort()).toEqual([
       "./auth.ts",
@@ -173,6 +175,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./crons.ts",
       "./fileGrants.ts",
       "./fileRoutes.ts",
+      "./googleJobs.ts",
       "./mcp.ts",
       "./migrateCriteria.ts",
       "./owner.ts",
@@ -283,7 +286,18 @@ describe("the wrapper is structural, not a convention", () => {
       "./fileGrants.ts",
       "./fileRoutes.ts",
       "./folders.ts",
-      // http.ts mounts Convex Auth's routes and the MCP route.
+      // googleApi.ts declares no functions — it makes the calls to Google, for
+      // googleCalendar.ts and googleJobs.ts (ADR-0049).
+      "./googleApi.ts",
+      // The 구글 연결 and the 구글 일정 (ADR-0049).
+      "./googleCalendar.ts",
+      // googleEvent.ts declares no functions — it holds the 구글 일정 shape, and
+      // reads one out of what Google answers, for the backend and the app.
+      "./googleEvent.ts",
+      "./googleJobs.ts",
+      // googleState.ts declares no functions — it holds where a 구글 연결 stands.
+      "./googleState.ts",
+      // http.ts mounts Convex Auth's routes, the MCP route and Google's way back.
       "./http.ts",
       // imageSize.ts declares no functions — it says how large an image can be,
       // for the backend and the app (zk-note#55).

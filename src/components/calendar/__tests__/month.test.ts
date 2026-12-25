@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addMonths, cellLines, daysOf, isDate, isOverdue, monthGrid } from "../month";
+import { addMonths, cellLines, daysOf, isDate, isOverdue, monthGrid, share } from "../month";
 import type { Status } from "../../../../convex/taskStatus";
 
 describe("monthGrid", () => {
@@ -70,13 +70,34 @@ describe("daysOf", () => {
 
 describe("cellLines", () => {
   it.each([
-    { open: [], closed: [], shown: [], footer: "" },
-    { open: ["a", "b", "c"], closed: [], shown: ["a", "b", "c"], footer: "" },
-    { open: ["a", "b", "c", "d"], closed: [], shown: ["a", "b"], footer: "+2개 더" },
-    { open: ["a", "b", "c", "d"], closed: ["x"], shown: ["a", "b"], footer: "+2개 더 · 닫힘 1" },
-    { open: ["a"], closed: ["x"], shown: ["a"], footer: "닫힘 1" },
-    { open: [], closed: ["x", "y", "z"], shown: [], footer: "모두 닫음 3" },
-  ])("$open.length open, $closed.length closed → $footer", ({ open, closed, shown, footer }) => {
-    expect(cellLines<string>({ open, closed })).toEqual({ shown, footer });
+    { open: "", closed: "", events: "", shown: "", footer: "" },
+    { open: "abc", closed: "", events: "", shown: "abc", footer: "" },
+    { open: "abcd", closed: "", events: "", shown: "ab", footer: "+2개 더" },
+    { open: "abcd", closed: "x", events: "", shown: "ab", footer: "+2개 더 · 닫힘 1" },
+    { open: "a", closed: "x", events: "", shown: "a", footer: "닫힘 1" },
+    { open: "", closed: "xyz", events: "", shown: "", footer: "모두 닫음 3" },
+    { open: "a", closed: "", events: "12", shown: "a12", footer: "" },
+    { open: "abc", closed: "", events: "12", shown: "a1", footer: "+3개 더" },
+    { open: "", closed: "", events: "1234", shown: "12", footer: "+2개 더" },
+    { open: "", closed: "x", events: "1", shown: "1", footer: "모두 닫음 1" },
+  ])("open $open, closed $closed, 구글 일정 $events → $shown $footer", ({ open, closed, events, shown, footer }) => {
+    const lines = cellLines({ open: [...open], closed: [...closed] }, [...events]);
+    expect([...lines.tasks, ...lines.events].join("")).toBe(shown);
+    expect(lines.footer).toBe(footer);
+  });
+
+  it("ticks off only a day with nothing left to name", () => {
+    expect(cellLines({ open: [], closed: ["x"] }, []).isAllClosed).toBe(true);
+    expect(cellLines({ open: [], closed: ["x"] }, ["1", "2", "3"]).isAllClosed).toBe(false);
+  });
+});
+
+describe("share", () => {
+  it.each([
+    [6, 0, { tasks: 4, events: 0 }],
+    [6, 3, { tasks: 3, events: 1 }],
+    [1, 6, { tasks: 1, events: 3 }],
+  ])("%i 태스크 and %i 일정 in four marks", (tasks, events, shown) => {
+    expect(share(tasks, events, 4)).toEqual(shown);
   });
 });

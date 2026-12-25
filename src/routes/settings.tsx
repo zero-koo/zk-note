@@ -4,12 +4,15 @@ import { ApiTokens } from "~/components/settings/ApiTokens";
 import { AppInfo } from "~/components/settings/AppInfo";
 import { AppearanceSettings } from "~/components/settings/AppearanceSettings";
 import { CaptureSettings } from "~/components/settings/CaptureSettings";
+import { GoogleCalendarSettings } from "~/components/settings/GoogleCalendarSettings";
 import { ReminderSettings } from "~/components/settings/ReminderSettings";
 import { ShortcutSettings } from "~/components/settings/ShortcutSettings";
 import { TemplateSettings } from "~/components/settings/TemplateSettings";
 
 export const Route = createFileRoute("/settings")({
   component: SettingsPage,
+  // What the browser came back from Google with.
+  validateSearch: ({ google }): { google?: string } => (typeof google === "string" ? { google } : {}),
 });
 
 function SettingsPage(): ReactElement {
@@ -22,6 +25,7 @@ function SettingsPage(): ReactElement {
       <CaptureSettings />
       <ReminderSettings />
       <AppInfo />
+      <GoogleCalendarSettings />
       <ApiTokens />
     </main>
   );

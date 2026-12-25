@@ -203,6 +203,10 @@ zk-note/
 | `tasks` | 노트와 별개로 존재하는 할 일. `linkedNoteId` 로 노트를 가리킬 수 있다 | `userId` |
 | `chats` | 봇과의 대화 하나. 제목, 마지막으로 말한 시각, 끝난 답과 그것을 본 시각, 봇이 지금 하는 일 (ADR-0027, 0028) | `userId` |
 | `chatMessages` | 대화에서 오간 말. 쓴 이와 답을 받았는지 (ADR-0027) | `userId` |
+| `googleConnections` | 구글 연결 하나. 잠근 갱신 토큰과 마지막 문제 (ADR-0049) | `userId` |
+| `googleRequests` | 맺는 중인 구글 연결. 비밀은 해시만 두고 10분 뒤 지운다 (ADR-0049) | `userId` |
+| `googleCalendars` | 연결한 구글 계정의 캘린더와, 보일지 고른 것 (ADR-0049) | `userId` |
+| `googlePages` | 캘린더 화면 한 장(여섯 주)의 구글 일정. 볼 때 통째로 바꾸고, 한 달 넘게 안 본 것은 다른 장을 받을 때 지운다 (ADR-0049) | 연결의 소유자 |
 | `attachments` | 노트에 딸린 파일. 실제 바이트는 Convex File Storage | `userId` |
 
 불변식:
@@ -530,6 +534,8 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
    되돌아오지 못한다.
 3. **`npx convex env set AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`** — 클라이언트 자격증명.
    앱 번들이 아니라 배포에 둔다. `.env.local` 에 넣으면 브라우저로 새어 나간다.
+
+구글 캘린더의 연결은 로그인과 다른 클라이언트를 쓴다. 준비는 `docs/google-calendar.md`.
 
 웹의 마감 알림에는 `PUSH_VAPID_KEY` 도 있어야 한다. 없어도 다른 것은 다 된다(`docs/due-reminder.md`).
 

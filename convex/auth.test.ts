@@ -13,7 +13,7 @@
  * The deeper cases live in owner.test.ts, which is where the module is.
  */
 import { convexTest } from "convex-test";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
 import { identityOf, seedNote } from "./fixtures.test";
@@ -76,5 +76,39 @@ describe("auth", () => {
     await expect(t.action(api.auth.signIn, { provider: "e2e" })).rejects.toThrow(/available providers are `google`\.$/);
     // The list is a literal, so no variable of a deployment can add to it.
     expect(authSource).toContain("providers: [Google],");
+  });
+
+  // Asking for more there would show everyone who signs in another consent screen, and needs Google's review (ADR-0049).
+  it("asks Google for no calendars, with the client of its own", async () => {
+    // auth.ts reads its client as it loads.
+    vi.resetModules();
+    const t = convexTest(schema, modules);
+    vi.stubEnv("SITE_URL", "https://app.example");
+    vi.stubEnv("CONVEX_SITE_URL", "https://backend.example");
+    vi.stubEnv("AUTH_GOOGLE_ID", "login-client");
+    vi.stubEnv("AUTH_GOOGLE_SECRET", "login-secret");
+    vi.stubEnv("GOOGLE_CALENDAR_CLIENT_ID", "calendar-client");
+    vi.stubEnv("GOOGLE_CALENDAR_CLIENT_SECRET", "calendar-secret");
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        issuer: "https://accounts.google.com",
+        authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth",
+        token_endpoint: "https://oauth2.googleapis.com/token",
+        userinfo_endpoint: "https://openidconnect.googleapis.com/v1/userinfo",
+        jwks_uri: "https://www.googleapis.com/oauth2/v3/certs",
+      }),
+    );
+    try {
+      const { redirect } = await t.action(api.auth.signIn, { provider: "google" });
+      const start = new URL(redirect!);
+      const response = await t.fetch(start.pathname + start.search, { method: "GET", redirect: "manual" });
+      const google = new URL(response.headers.get("Location")!);
+
+      expect(google.searchParams.get("client_id")).toBe("login-client");
+      expect(google.searchParams.get("scope")).toBe("openid profile email");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 });

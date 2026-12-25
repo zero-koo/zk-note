@@ -240,7 +240,7 @@ Task (독립 DB)
 - [ ] **로컬 파일 시스템 import/export 향상 (데스크탑 전용)**
 - [ ] AI 기능 (요약, 자동완성)
 - [ ] Mermaid 다이어그램
-- [ ] Google Calendar 외부 연동
+- [x] Google Calendar 의 일정 함께 보기 (읽기만, `zk-note#146`, ADR-0049)
 - [ ] 외부 투두앱 연동 (Things 3, Todoist 등)
 - [ ] 노트 공유 (읽기 전용 링크)
 

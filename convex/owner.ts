@@ -32,7 +32,8 @@ export type OwnedTable =
   | "noteTemplates"
   | "taskEvents"
   | "apiTokens"
-  | "chats";
+  | "chats"
+  | "googleCalendars";
 
 export type OwnerQueryCtx = QueryCtx & { owner: Owner };
 export type OwnerMutationCtx = MutationCtx & { owner: Owner };

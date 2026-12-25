@@ -1,6 +1,6 @@
 // convex/http.ts
 //
-// The deployment's HTTP surface. Three things live here:
+// The deployment's HTTP surface. Four things live here:
 //
 // - Convex Auth's routes under `/api/auth/*`, so that Google can redirect the
 //   browser back to `https://<deployment>.convex.site/api/auth/callback/google`
@@ -16,6 +16,9 @@
 //   `agentQuery`/`agentMutation`, which resolves one from the token (see
 //   `mcp.ts`). It takes POST only; the stream a GET would open and the
 //   session a DELETE would end do not exist on a stateless server.
+// - `/google-calendar/callback`, where Google sends the browser back to with
+//   its answer about the 사용자's calendars (ADR-0049). It connects nothing: the
+//   소유자 does, by handing the app what the browser came back with.
 //
 // WRAPPER NOTE (ADR-0002): a new route needs its own answer for how it
 // resolves the 소유자, and `owner.test.ts` will make it say so.
@@ -23,6 +26,8 @@
 import { httpRouter } from "convex/server";
 import { auth } from "./auth";
 import { FILES_PATH, readFile, takeFile } from "./fileRoutes";
+import { CALLBACK_PATH } from "./googleApi";
+import { googleCallback } from "./googleJobs";
 import { mcp, mcpMethodNotAllowed } from "./mcp";
 
 const http = httpRouter();
@@ -34,5 +39,6 @@ http.route({ path: "/mcp", method: "GET", handler: mcpMethodNotAllowed });
 http.route({ path: "/mcp", method: "DELETE", handler: mcpMethodNotAllowed });
 http.route({ pathPrefix: FILES_PATH, method: "GET", handler: readFile });
 http.route({ pathPrefix: FILES_PATH, method: "POST", handler: takeFile });
+http.route({ path: CALLBACK_PATH, method: "GET", handler: googleCallback });
 
 export default http;
