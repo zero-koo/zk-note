@@ -22,7 +22,7 @@ import { Icon } from "../layout/icons.tsx";
 import { Bar, barWidth, Loading } from "../layout/loading.tsx";
 import { SaidAs } from "../layout/SaidAs.tsx";
 import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
-import { CheckButton, StatusBox, StatusRadioItems } from "../tasks/status-menu.tsx";
+import { CheckButton, checkedOf, StatusBox, StatusRadioItems } from "../tasks/status-menu.tsx";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu.tsx";
 import { eachPlace } from "../ui/each-place.tsx";
@@ -142,7 +142,7 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
                 <ContextMenu>
                   <ContextMenuTrigger className="group flex items-center gap-[4px] py-[1px] pointer-coarse:h-[44px]">
                     <CheckButton
-                      checked={false}
+                      checked={checkedOf(task.status)}
                       label={task.title}
                       title="완료로 표시"
                       onPress={() => taskEdits.toggle(task)}
