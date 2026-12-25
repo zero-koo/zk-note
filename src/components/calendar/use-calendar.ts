@@ -6,17 +6,41 @@
 
 import { type HistoryState, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
+import { useState } from "react";
 import { known } from "~/lib/known.ts";
 import { localDate } from "~/lib/local-date.ts";
 import { noop } from "~/lib/noop.ts";
 import { useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
+import { readStored, writeStored } from "../layout/use-stored-open.ts";
 import { useOpenDaily } from "../notes/use-open-daily.ts";
-import { type Day, daysOf, isDate, monthGrid } from "./month.ts";
+import { type CalendarView, type Day, daysOf, isDate, monthGrid } from "./month.ts";
 
 type MonthRange = FunctionReturnType<typeof api.calendar.range>;
-export type CalendarDay = Day<MonthRange["dailyNotes"][number], MonthRange["tasks"][number]>;
+export type CalendarTask = MonthRange["tasks"][number];
+export type CalendarDay = Day<MonthRange["dailyNotes"][number], CalendarTask>;
+
+/** In the order the control shows them. */
+export const VIEWS = [
+  { key: "month", label: "월간" },
+  { key: "week", label: "주간" },
+] as const;
+const VIEW_KEY = "zk-note.calendar.view";
+
+/** This device remembers it. */
+export function useCalendarView(): [view: CalendarView, choose: (view: CalendarView) => void] {
+  const [view, setView] = useState(() => {
+    const stored = readStored(VIEW_KEY);
+    // One that another version of the app has and this one does not reads as none.
+    return VIEWS.find(({ key }) => key === stored)?.key ?? "month";
+  });
+  const choose = (next: CalendarView) => {
+    writeStored(VIEW_KEY, next);
+    setView(next);
+  };
+  return [view, choose];
+}
 
 export function useSelectedDay(): [string, (date: string) => void] {
   const { d } = useSearch({ strict: false }) as { d?: unknown };
@@ -25,13 +49,14 @@ export function useSelectedDay(): [string, (date: string) => void] {
   return [isDate(d) ? d : localDate(new Date()), select];
 }
 
-export function useMonthData(selected: string) {
-  const grid = monthGrid(selected);
+/** The six weeks of the month `date` is in. */
+export function useMonthData(date: string) {
+  const grid = monthGrid(date);
   const { value: data, isFromDevice } = useQueryResult(api.calendar.range, {
     from: grid[0],
     to: known(grid.at(-1), "the last day of the grid"),
   });
-  return { grid, days: data && daysOf(data.dailyNotes, data.tasks), isFromDevice };
+  return { grid, tasks: data?.tasks, days: data && daysOf(data.dailyNotes, data.tasks), isFromDevice };
 }
 
 /**

@@ -1,5 +1,5 @@
 /**
- * The 캘린더 월간 뷰's arithmetic (issue #51). Days are the 사용자's local
+ * The 캘린더's arithmetic (issue #51). Days are the 사용자's local
  * `YYYY-MM-DD` strings (`localDate`), so comparing them as strings orders them
  * and nothing here touches a time zone.
  */
@@ -10,6 +10,8 @@ export const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as con
 
 /** Six weeks always fit a month and keep the grid from jumping in height between months. */
 const GRID_DAYS = 42;
+
+export type CalendarView = "month" | "week";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -46,6 +48,30 @@ export function monthGrid(date: string): string[] {
   return Array.from({ length: GRID_DAYS }, (_, i) => addDays(start, i));
 }
 
+/** The seven days of `date`'s week, Sunday first. The `monthGrid` of the first has them all. */
+export function weekOf(date: string): string[] {
+  const start = addDays(date, -parse(date).getDay());
+  return Array.from({ length: WEEKDAYS.length }, (_, i) => addDays(start, i));
+}
+
+const dayParts = (date: string) => {
+  const [year, month, day] = date.split("-").map(Number);
+  return { year: `${year}년 `, month: `${month}월 `, day: `${day}일` };
+};
+
+/** "2026년 12월", or the days of a week without saying a month or a year twice. */
+export function titleOf(shown: CalendarView, date: string): string {
+  if (shown === "month") {
+    const { year, month } = dayParts(date);
+    return (year + month).trim();
+  }
+  const week = weekOf(date);
+  const [from, to] = [dayParts(week[0]), dayParts(week[6])];
+  const isSameYear = from.year === to.year;
+  const toMonth = isSameYear && from.month === to.month ? "" : to.month;
+  return `${from.year}${from.month}${from.day} – ${isSameYear ? "" : to.year}${toMonth}${to.day}`;
+}
+
 /** The order a day lists its 태스크 in: what is nearest to closing first, the closed ones last. */
 const RANK: Record<Status, number> = { in_review: 0, in_progress: 1, todo: 2, draft: 3, done: 4, canceled: 5 };
 
@@ -76,7 +102,8 @@ export function daysOf<N extends { date: string }, T extends { status: Status; d
   return days;
 }
 
-const CELL_LINES = 3;
+/** How many lines a day has room for. */
+const CELL_LINES: Record<CalendarView, number> = { month: 3, week: 20 };
 
 /** How many of the open 태스크 and the 구글 일정 there is room for: the 태스크 come first, but one 일정 always shows. */
 export function share(tasks: number, events: number, room: number): { tasks: number; events: number } {
@@ -84,23 +111,26 @@ export function share(tasks: number, events: number, room: number): { tasks: num
   return { tasks: shownTasks, events: Math.min(events, room - shownTasks) };
 }
 
-/** The open 태스크 and 구글 일정 a cell names, and what its last line counts instead: a cell fits three lines, that one included. */
+/**
+ * The 태스크 and 구글 일정 a cell names, and what its last line, one of those it
+ * has room for, counts instead. A month's names the open 태스크 only.
+ */
 export function cellLines<T, E>(
   { open, closed }: Pick<Day<unknown, T>, "open" | "closed">,
   events: readonly E[],
+  view: CalendarView,
 ): { tasks: T[]; events: E[]; footer: string; isAllClosed: boolean } {
-  const hasFooter = open.length + events.length > CELL_LINES || closed.length > 0;
-  const shown = share(open.length, events.length, hasFooter ? CELL_LINES - 1 : CELL_LINES);
-  const more = open.length + events.length - shown.tasks - shown.events;
-  const areTasksClosed = open.length === 0 && closed.length > 0;
-  const footer = [
-    more > 0 && `+${more}개 더`,
-    closed.length > 0 && `${areTasksClosed ? "모두 닫음" : "닫힘"} ${closed.length}`,
-  ]
+  const [named, counted] = view === "week" ? [[...open, ...closed], 0] : [open, closed.length];
+  const room = CELL_LINES[view];
+  const hasFooter = named.length + events.length > room || counted > 0;
+  const shown = share(named.length, events.length, hasFooter ? room - 1 : room);
+  const more = named.length + events.length - shown.tasks - shown.events;
+  const areTasksClosed = open.length === 0 && counted > 0;
+  const footer = [more > 0 && `+${more}개 더`, counted > 0 && `${areTasksClosed ? "모두 닫음" : "닫힘"} ${counted}`]
     .filter(Boolean)
     .join(" · ");
   return {
-    tasks: open.slice(0, shown.tasks),
+    tasks: named.slice(0, shown.tasks),
     events: events.slice(0, shown.events),
     footer,
     isAllClosed: areTasksClosed && more === 0,

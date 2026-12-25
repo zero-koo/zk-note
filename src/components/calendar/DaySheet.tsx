@@ -3,7 +3,7 @@
  * the grid's lower half (issues #81, #90). A drag down, Esc or a press outside
  * closes it, except a press on another day, which the open sheet turns to.
  */
-import type { ReactElement } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { Drawer, DrawerContent } from "~/components/ui/drawer.tsx";
 import { DayDetail } from "./DayDetail.tsx";
 
@@ -17,25 +17,26 @@ const focusIsElsewhere = (): boolean => {
 
 export function DaySheet({
   open,
-  onOpenChange,
+  onClose,
   takeFocus,
   returnFocus,
+  ...detail
 }: {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   /** Whether opening moves the focus in. Left on the day, the arrows go on moving from it. */
   takeFocus: boolean;
   returnFocus: () => HTMLElement | null;
-}): ReactElement {
+} & ComponentProps<typeof DayDetail>): ReactElement {
   return (
     <Drawer
       open={open}
-      onOpenChange={(next, { reason, event }) => {
+      onOpenChange={(_, { reason, event }) => {
         const pressedDay =
           (reason === "outside-press" && isDay(event.target)) ||
           (reason === "focus-out" && isDay((event as FocusEvent).relatedTarget));
         if (!pressedDay) {
-          onOpenChange(next);
+          onClose();
         }
       }}
     >
@@ -43,8 +44,10 @@ export function DaySheet({
         aria-label="선택한 날"
         initialFocus={takeFocus ? undefined : false}
         finalFocus={() => !focusIsElsewhere() && returnFocus()}
+        // Out of the way of the days a 태스크 dragged from here can go to, and still there for the finger that holds it.
+        className={detail.moves.drag.dragged ? "pointer-events-none opacity-0" : ""}
       >
-        <DayDetail />
+        <DayDetail {...detail} />
       </DrawerContent>
     </Drawer>
   );

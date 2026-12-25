@@ -56,14 +56,18 @@ export function MoveOverdue({
   );
 }
 
-/** Picks one day, tomorrow at first. */
+/** Picks one day, from today on and tomorrow at first unless told otherwise. */
 export function DayForm({
   label,
   button,
+  min = today(),
+  initial = addDays(today(), 1),
   onPick,
 }: {
   label: string;
   button: string;
+  min?: string;
+  initial?: string;
   onPick: (day: string) => void;
 }): ReactElement {
   const lock = useOutboxLock();
@@ -78,9 +82,9 @@ export function DayForm({
         name="day"
         aria-label={label}
         required={true}
-        min={today()}
+        min={min}
         max={LAST_DUE_DATE}
-        defaultValue={addDays(today(), 1)}
+        defaultValue={initial}
         {...lock}
         className={`h-[30px] rounded-md border border-border-strong bg-canvas px-[8px] text-[13px] tabular-nums pointer-coarse:h-[44px] ${FOCUS_RING}`}
       />

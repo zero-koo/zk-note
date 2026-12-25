@@ -9,8 +9,8 @@ import { whenLabel } from "./google-events.ts";
 import { monthGrid } from "./month.ts";
 import { useGoogleEvents } from "./use-google-events.ts";
 
-export function DayEvents({ day }: { day: string }): ReactElement | null {
-  const { events, names } = useGoogleEvents(monthGrid(day));
+export function DayEvents({ day, monthDay }: { day: string; monthDay: string }): ReactElement | null {
+  const { events, names } = useGoogleEvents(monthGrid(monthDay));
   const onDay = events.get(day);
   if (onDay === undefined) {
     return null;
