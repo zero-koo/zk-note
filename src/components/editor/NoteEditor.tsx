@@ -85,6 +85,7 @@ import {
 import type { NoteArrival } from "../notes/note-arrival";
 import { useNoteTrash } from "../notes/trash";
 import { TrashedNotice } from "../notes/TrashedNotice";
+import { inOpenProject } from "../projects/use-project-of";
 import { TrashNoteItem } from "../notes/TrashNoteItem";
 import { NEW_NOTE_TITLE } from "~/lib/note-title";
 import { NoteMeta } from "./NoteMeta";
@@ -306,12 +307,26 @@ function LoadedNoteEditor({
     },
   });
 
+  const projects = useQuery(api.projects.list, {});
+  // Until they are known the server decides whether the 노트's takes the 태스크.
+  const project =
+    note.projectId !== undefined && projects === undefined
+      ? { id: note.projectId, name: "" }
+      : inOpenProject(projects?.find(({ _id }) => _id === note.projectId));
   const {
     ids: taskIds,
     isTextWaiting,
     isAllLive: hasLiveTasks,
     isAllShown,
-  } = useTaskSync(editor, { noteId: note._id, date: note.dailyNoteDate }, { isLocked, canCreate });
+  } = useTaskSync(
+    editor,
+    {
+      noteId: note._id,
+      date: note.dailyNoteDate,
+      project: project ?? undefined,
+    },
+    { isLocked, canCreate },
+  );
 
   useEffect(
     () =>

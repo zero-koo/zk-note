@@ -359,7 +359,7 @@ async function projectByName(ctx: Reader, name: string): Promise<Doc<"projects">
 }
 
 /** An unknown name is refused with the names there are, so the agent can correct itself. */
-async function projectNamed(ctx: Reader, name: string): Promise<Doc<"projects">> {
+export async function projectNamed(ctx: Reader, name: string): Promise<Doc<"projects">> {
   const project = await projectByName(ctx, name);
   if (project !== null) return project;
   const names = (await allProjects(ctx)).map((p) => (p.archivedAt === undefined ? p.name : `${p.name} (archived)`));

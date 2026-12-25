@@ -70,6 +70,19 @@ export const moveResult = v.union(
 );
 export type MoveResult = Infer<typeof moveResult>;
 
+export const noteProjectResult = v.union(
+  v.object({ status: v.literal("put") }),
+  /** The 노트 was put in another 프로젝트 elsewhere first, or taken out (`null`), and stays so. */
+  v.object({
+    status: v.literal("kept"),
+    project: v.union(v.object({ _id: v.id("projects"), name: v.string() }), v.null()),
+  }),
+  /** Deleted, or in 보관. */
+  v.object({ status: v.literal("projectGone") }),
+  v.object({ status: v.literal("gone") }),
+);
+export type NoteProjectResult = Infer<typeof noteProjectResult>;
+
 /** `gone`: deleted for good, so there is nothing to move to the 휴지통 or back. */
 export const trashResult = v.object({ status: v.union(v.literal("moved"), v.literal("gone")) });
 export type TrashResult = Infer<typeof trashResult>;
@@ -83,6 +96,7 @@ export const editResult = v.union(
   taskMade,
   attachmentMade,
   moveResult,
+  noteProjectResult,
   trashResult,
 );
 

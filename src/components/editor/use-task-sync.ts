@@ -76,6 +76,8 @@ interface MadeIn {
   date?: string;
   /** The 태스크 whose detail the editor shows. */
   parent?: NewTaskValues["parent"];
+  /** The one its 노트 is in. A 하위 태스크 goes by its 상위's instead. */
+  project?: NewTaskValues["project"];
 }
 
 /**
@@ -296,6 +298,7 @@ export function useTaskSync(
     const { noteId: linkedNoteId, date: linkedDate } = madeIn;
     const task: NewTaskValues = {
       ...{ title, status, linkedNoteId, linkedDate, parent },
+      ...(parent === undefined && { project: madeIn.project }),
       ...(detail !== "" && { detail }),
     };
     const taskId = taskEdits.make(task);

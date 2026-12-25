@@ -445,6 +445,7 @@ describe("find_notes by more than words", () => {
           note: made[2],
           title: "스무이틀",
           folder: null,
+          project: null,
           dailyNoteDate: null,
           tags: ["여행"],
           updatedAt: "2026-12-21T15:00:00.000Z",

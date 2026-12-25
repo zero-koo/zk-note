@@ -82,6 +82,7 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const openDay = useKeptMutation(api.dailyNotes.open);
   const createTask = useKeptMutation(api.taskEdits.applyCreate);
   const moveNote = useKeptMutation(api.notes.applyMove);
+  const putInProject = useKeptMutation(api.noteProjects.apply);
   const trashNote = useKeptMutation(api.notes.applyTrash);
   const trashTask = useKeptMutation(api.taskEdits.applyTrash);
   const generateUploadUrl = useKeptMutation(api.attachments.generateUploadUrl);
@@ -111,6 +112,7 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
       createAttachment({ key, noteId, storageId, fileName, mimeType, size, imageSize }),
     onUploaded: files.keep,
     move: ({ key, noteId, from, to }) => moveNote({ key, noteId, from: from?.id ?? null, to: to?.id ?? null }),
+    noteProject: ({ key, noteId, from, to }) => putInProject({ key, noteId, from: from?.id ?? null, to: to?.id ?? null }),
     trash: (edit) =>
       edit.kind === "noteTrash"
         ? trashNote({ key: edit.key, noteId: edit.noteId, to: edit.to })

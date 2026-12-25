@@ -68,6 +68,8 @@ export default defineSchema({
     userId: v.id("users"),
     title: v.string(),
     folderId: v.optional(v.id("folders")),
+    // The 프로젝트 it is in (noteProjects.ts). Never set on a 데일리 노트.
+    projectId: v.optional(v.id("projects")),
     // The 태그 in the body, derived from it on every save (ADR-0038).
     tags: v.array(v.string()),
     // The 소유자's 노트 the body links to, derived from the body on every
@@ -86,6 +88,7 @@ export default defineSchema({
   })
     .index("by_user", ["userId"])
     .index("by_folder", ["userId", "deletedAt", "folderId"])
+    .index("by_project_and_updated", ["projectId", "deletedAt", "updatedAt"])
     // One 노트 per date, in the 휴지통 or not.
     .index("by_daily_date", ["userId", "isDailyNote", "dailyNoteDate"])
     .index("by_deleted_and_daily_date", ["userId", "deletedAt", "isDailyNote", "dailyNoteDate"])
