@@ -248,6 +248,46 @@ test.describe("노트 그래프", () => {
     await page.keyboard.up("Control");
     await expect.poll(async () => (await middleOf(page, "이사")).width).toBeGreaterThan(before.width * 1.1);
   });
+
+  test("작게 줄여도 끌면 움직이고, 크게 키워 멀리 끌어도 밖으로 나가지 않는다", async ({ page }) => {
+    await notes(page);
+    await page.goto("/notes/graph");
+    await expect(dots(page)).toHaveCount(6);
+    const frame = (await graph(page).boundingBox())!;
+    const [x, y] = [frame.x + frame.width / 2, frame.y + frame.height / 2];
+    const drag = async (dx: number, dy: number) => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 4 });
+      await page.mouse.up();
+    };
+    for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "축소" }).click();
+    const before = await middleOf(page, "이사");
+    await drag(60, 40);
+    const after = await middleOf(page, "이사");
+    expect(after.x - before.x).toBeCloseTo(60, 0);
+    expect(after.y - before.y).toBeCloseTo(40, 0);
+
+    for (let i = 0; i < 8; i++) await page.getByRole("button", { name: "확대" }).click();
+    for (const [dx, dy] of [
+      [3000, 0],
+      [-3000, 0],
+      [0, 3000],
+      [0, -3000],
+    ]) {
+      await drag(dx, dy);
+      await drag(dx, dy);
+      const seen = await dots(page).evaluateAll(
+        (all) =>
+          all.filter((one) => {
+            const { left, right, top, bottom } = one.getBoundingClientRect();
+            const box = one.closest("[role=img]")!.getBoundingClientRect();
+            return right > box.left && left < box.right && bottom > box.top && top < box.bottom;
+          }).length,
+      );
+      expect(seen, `${dx}, ${dy}`).toBeGreaterThan(0);
+    }
+  });
 });
 
 test.describe("노트 그래프: 손가락", () => {

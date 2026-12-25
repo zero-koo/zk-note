@@ -159,6 +159,40 @@ test.describe("그래프", () => {
     expect(back.width).toBeCloseTo(zoomed.width, 0);
   });
 
+  test("그림이 상자보다 작아도 끌면 움직이고, 멀리 끌어도 밖으로 나가지 않는다", async ({ page }) => {
+    const { projectId } = await move(page);
+    await openGraph(page, projectId);
+    await page.getByRole("button", { name: "축소" }).click();
+    const frame = (await graph(page).boundingBox())!;
+    const drag = async (dx: number, dy: number) => {
+      const { x, y, width, height } = await boxOf(page, "책 싸기");
+      const [fromX, fromY] = [x + width / 2, y + height / 2];
+      await page.mouse.move(fromX, fromY);
+      await page.mouse.down();
+      await page.mouse.move(fromX + dx, fromY + dy, { steps: 4 });
+      await page.mouse.up();
+    };
+    const before = await boxOf(page, "책 싸기");
+    await drag(60, 40);
+    const after = await boxOf(page, "책 싸기");
+    expect(after.x - before.x).toBeCloseTo(60, 0);
+    expect(after.y - before.y).toBeCloseTo(40, 0);
+
+    for (const [dx, dy] of [
+      [3000, 3000],
+      [-3000, -3000],
+    ]) {
+      await drag(dx, dy);
+      for (const title of ["상자 사기", "책 싸기", "트럭 부르기"])
+        await expect(node(page, title)).toBeInViewport({ ratio: 0.99 });
+      const { x, y, width, height } = await boxOf(page, dx > 0 ? "트럭 부르기" : "상자 사기");
+      // It went as far as the edges of the frame.
+      expect(dx > 0 ? frame.x + frame.width - x - width : x - frame.x).toBeCloseTo(0, 0);
+      expect(dy > 0 ? frame.y + frame.height - y - height : y - frame.y).toBeCloseTo(0, 0);
+    }
+    await expect(page).toHaveURL(/\/projects\//);
+  });
+
   test("서버에 닿지 않아도 그려지고, 끊긴 채 끝낸 선행 작업을 안다", async ({ page, network }) => {
     const { projectId } = await move(page);
     await openGraph(page, projectId);
