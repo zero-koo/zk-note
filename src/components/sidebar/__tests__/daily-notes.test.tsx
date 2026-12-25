@@ -138,7 +138,7 @@ describe("DailyNotes", () => {
   it("lists the recent days by date and weekday, and marks the open one", () => {
     serve(DAYS.slice(1, 3));
 
-    render(<DailyNotes />);
+    render(<DailyNotes />, { wrapper: draftsWrapper() });
 
     expect(dayLinks()).toEqual([
       ["12월 13일 일", "/notes/n-1213"],
@@ -150,7 +150,7 @@ describe("DailyNotes", () => {
   it("shows how many of a day's 태스크 are done, and nothing for a day without any", () => {
     serve(DAYS.slice(1, 3), { "2026-12-13": ["done", "todo", "in_progress"] });
 
-    render(<DailyNotes />);
+    render(<DailyNotes />, { wrapper: draftsWrapper() });
 
     expect(screen.getByRole("link", { name: "12월 13일 일 태스크 3개 중 1개 완료" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "12월 12일 토" })).toBeTruthy();
@@ -172,7 +172,7 @@ describe("DailyNotes", () => {
     inYear(2026);
     serve([...DAYS, { _id: "n-1130", date: "2026-11-30" }, { _id: "n-1101", date: "2026-11-01" }]);
 
-    render(<DailyNotes />);
+    render(<DailyNotes />, { wrapper: draftsWrapper() });
 
     expect(dayLinks()).toHaveLength(RECENT_DAYS);
     expect(screen.getByRole("button", { name: "12월, 노트 1개", expanded: false })).toBeTruthy();
@@ -189,12 +189,12 @@ describe("DailyNotes", () => {
     inYear(2027);
     serve([{ _id: "n-0101", date: "2027-01-01" }, ...DAYS]);
 
-    const { unmount } = render(<DailyNotes />);
+    const { unmount } = render(<DailyNotes />, { wrapper: draftsWrapper() });
     expect(screen.queryByRole("button", { name: /12월/u })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "2026년, 노트 2개" }));
     fireEvent.click(screen.getByRole("button", { name: "2026년 12월, 노트 2개" }));
     unmount();
-    render(<DailyNotes />);
+    render(<DailyNotes />, { wrapper: draftsWrapper() });
 
     expect(dayLinks().at(-1)).toEqual(["12월 9일 수", "/notes/n-1209"]);
   });
@@ -203,7 +203,7 @@ describe("DailyNotes", () => {
     inYear(2027);
     serve([...daysTo(2027, 5), ...DAYS]);
 
-    render(<DailyNotes />);
+    render(<DailyNotes />, { wrapper: draftsWrapper() });
 
     const marked = () => [...document.querySelectorAll("[aria-current]")].map((el) => el.textContent);
     expect(marked()).toEqual(["2026년6"]);
@@ -216,7 +216,7 @@ describe("DailyNotes", () => {
   it("says there may be more, and where, once the list is full", () => {
     inYear(2026);
     serve(daysTo(2026, LIST_LIMIT - 1));
-    const { rerender } = render(<DailyNotes />);
+    const { rerender } = render(<DailyNotes />, { wrapper: draftsWrapper() });
     expect(screen.queryByRole("link", { name: /캘린더/u })).toBeNull();
 
     serve(daysTo(2026, LIST_LIMIT));
@@ -231,7 +231,7 @@ describe("DailyNotes", () => {
   it("links back to today", () => {
     serve([]);
 
-    render(<DailyNotes />);
+    render(<DailyNotes />, { wrapper: draftsWrapper() });
 
     expect(screen.getByRole("link", { name: "오늘의 데일리 노트 열기" }).getAttribute("href")).toBe("/daily");
   });

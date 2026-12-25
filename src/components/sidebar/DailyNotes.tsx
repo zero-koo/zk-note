@@ -13,6 +13,7 @@ import { Loading } from "~/components/layout/loading.tsx";
 import { SaidAs } from "~/components/layout/SaidAs.tsx";
 import { COUNT, ICON_BUTTON_SM, indent, ROW, ROW_SELECTED } from "~/components/layout/ui.ts";
 import { useStoredOpen } from "~/components/layout/use-stored-open.ts";
+import { useDayOf } from "~/components/notes/use-day-of.ts";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import { LIST_LIMIT } from "../../../convex/limits.ts";
@@ -28,10 +29,11 @@ export const RECENT_DAYS = 5;
 export function DailyNotes(): ReactElement {
   const days = useQuery(api.dailyNotes.list);
   const { noteId } = useParams({ strict: false }) as { noteId?: string };
-  const { idOf, keyOf } = useNewIds();
+  const openDay = useDayOf(noteId);
+  const { keyOf } = useNewIds();
   const past = foldDays(days?.slice(RECENT_DAYS) ?? [], new Date().getFullYear());
   const ctx: RowContext = {
-    activeId: noteId && idOf(noteId),
+    openDay,
     keyOf,
     lastListed: days !== undefined && days.length >= LIST_LIMIT ? days.at(-1) : undefined,
   };
@@ -71,7 +73,8 @@ export function DailyNotes(): ReactElement {
 }
 
 interface RowContext {
-  activeId: string | undefined;
+  /** The day whose 노트 is on screen. */
+  openDay: string | undefined;
   keyOf: (id: string) => string;
   /** The oldest day the list reached, when there may be older ones. */
   lastListed: Day | undefined;
@@ -101,7 +104,7 @@ function DayRows({ ctx, days, depth }: { ctx: RowContext; days: Day[]; depth: nu
   return (
     <>
       {days.map((day) => (
-        <DayRow key={ctx.keyOf(day._id)} day={day} depth={depth} isActive={day._id === ctx.activeId} />
+        <DayRow key={ctx.keyOf(day._id)} day={day} depth={depth} isActive={day.date === ctx.openDay} />
       ))}
     </>
   );
@@ -127,7 +130,7 @@ function PeriodRow({
   children: ReactNode;
 }): ReactElement {
   const [isOpen, toggle] = useStoredOpen(`zk-note.shell.daily.${id}`, false);
-  const isMarked = !isOpen && days.some(({ _id }) => _id === ctx.activeId);
+  const isMarked = !isOpen && days.some(({ date }) => date === ctx.openDay);
   const hasMore = ctx.lastListed !== undefined && days.includes(ctx.lastListed);
 
   return (
