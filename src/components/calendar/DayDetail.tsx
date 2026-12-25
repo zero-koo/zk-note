@@ -25,6 +25,7 @@ import { fillTasks } from "~/lib/editor/task-refs";
 import { localDate } from "~/lib/local-date";
 import { EditLock, useConnection, useOutboxLock } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
+import { DayEvents } from "./DayEvents";
 import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar";
 
 /** More than two lines of the note card hold. */
@@ -135,6 +136,8 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
           />
         </section>
       )}
+      {/* Last, so that nothing moves as they come from Google. */}
+      <DayEvents day={selected} />
     </section>
   );
 }

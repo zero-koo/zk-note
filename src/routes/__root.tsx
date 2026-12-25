@@ -5,6 +5,7 @@ import { ConvexClientProvider } from "~/lib/convex";
 import { CAPTURE_PATH, PlatformProvider, usePlatform } from "~/lib/platform";
 import { CANVAS, STARTUP_IMAGES } from "~/lib/startup-images";
 import { AuthGate } from "~/components/auth/AuthGate";
+import { ForgetGoogle } from "~/components/calendar/ForgetGoogle";
 import { AppShell } from "~/components/layout/AppShell";
 import { FollowNames } from "~/components/drafts/new-ids";
 import { BootLoading, LoadingStatus } from "~/components/layout/loading";
@@ -82,6 +83,7 @@ function Page() {
           <DraftsProvider>
             <FollowNames />
             <ReloadGuard />
+            <ForgetGoogle />
             <AppShell>
               <Outlet />
             </AppShell>

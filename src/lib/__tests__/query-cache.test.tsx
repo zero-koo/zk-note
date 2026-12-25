@@ -18,6 +18,7 @@ import {
   OverlayContext,
   QueryCacheProvider,
   QUERY_CACHE_IDLE_MS,
+  useForget,
   useKept,
   useQuery,
   useQueryResult,
@@ -347,6 +348,32 @@ describe("what the device keeps", () => {
     expect(seen.at(-1)).toEqual({ value: null, served: null, isFromDevice: false, isAwaited: false });
     expect(asked).toEqual([{ noteId: "a" }]);
   });
+});
+
+it("useForget removes every answer kept to the query, and no other, once it is over", async () => {
+  const device = createDeviceCache("alice", memoryCacheStorage());
+  const page = (from: string) => cacheKey(api.googleCalendar.page, { from });
+  const status = cacheKey(api.googleCalendar.status, {});
+  for (const key of [page("2026-11-29"), page("2026-12-27"), status]) device.put(key, "값");
+  function Forget({ isOver }: { isOver: boolean }) {
+    useForget(api.googleCalendar.page, isOver);
+    return null;
+  }
+  const app = (isOver: boolean) => (
+    <ConvexProvider client={{} as ConvexReactClient}>
+      <QueryCacheProvider device={device}>
+        <Forget isOver={isOver} />
+      </QueryCacheProvider>
+    </ConvexProvider>
+  );
+  const view = render(app(false));
+  await device.ready;
+  expect(device.get(page("2026-11-29"))).toBe("값");
+
+  view.rerender(app(true));
+  await vi.waitFor(() => expect(device.get(page("2026-12-27"))).toBeUndefined());
+  expect(device.get(page("2026-11-29"))).toBeUndefined();
+  expect(device.get(status)).toBe("값");
 });
 
 it("what is kept, asked for rather than shown, has the newest titles too", () => {

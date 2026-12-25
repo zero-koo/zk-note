@@ -191,14 +191,14 @@ fn respond(mut stream: TcpStream, status: &str, body: &str) {
 }
 
 const SUCCESS_PAGE: &str = "<!doctype html><html lang=\"ko\"><meta charset=\"utf-8\">\
-<title>ZK-Note 로그인</title>\
+<title>ZK-Note</title>\
 <body style=\"font-family:system-ui,sans-serif;padding:3rem;text-align:center\">\
-<h1>로그인을 마쳤습니다</h1><p>이 탭을 닫고 ZK-Note 로 돌아가세요.</p></body></html>";
+<h1>ZK-Note 로 돌아가세요</h1><p>이 탭은 닫아도 됩니다.</p></body></html>";
 
 const FAILURE_PAGE: &str = "<!doctype html><html lang=\"ko\"><meta charset=\"utf-8\">\
-<title>ZK-Note 로그인</title>\
+<title>ZK-Note</title>\
 <body style=\"font-family:system-ui,sans-serif;padding:3rem;text-align:center\">\
-<h1>로그인하지 못했습니다</h1><p>ZK-Note 로 돌아가 다시 시도하세요.</p></body></html>";
+<h1>연결하지 못했습니다</h1><p>ZK-Note 로 돌아가 다시 시도하세요.</p></body></html>";
 
 const NOT_FOUND_PAGE: &str = "<!doctype html><html><meta charset=\"utf-8\"><title>404</title></html>";
 
@@ -282,7 +282,7 @@ mod tests {
         assert!(get(port, "/favicon.ico").starts_with("HTTP/1.1 404"));
         let response = get(port, "/callback?code=the-code");
         assert!(response.starts_with("HTTP/1.1 200"));
-        assert!(response.contains("로그인을 마쳤습니다"));
+        assert!(response.contains("ZK-Note 로 돌아가세요"));
 
         let (reported_port, outcome) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(reported_port, port);

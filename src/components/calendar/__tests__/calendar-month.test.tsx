@@ -8,6 +8,7 @@ import { render as renderBare, screen, cleanup, fireEvent, waitFor, within } fro
 import { useQuery } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { RightPanelShownContext } from "~/components/layout/right-panel";
+import { PlatformProvider } from "~/lib/platform";
 import { setViewportWidth } from "~/test-viewport";
 import type { Drafts } from "~/lib/drafts/drafts";
 import { draftsWrapper, takingAll, testDrafts } from "~/components/drafts/testing";
@@ -17,8 +18,10 @@ import { DayDetail } from "../DayDetail";
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
+  useMutation: () => look,
 }));
 
+const look = vi.fn(async () => {});
 const navigate = vi.fn();
 let search: { d?: string } = {};
 vi.mock("@tanstack/react-router", () => ({
@@ -59,6 +62,26 @@ const queries: Record<string, unknown> = {
   "notes:getBody": { doc: BODY, version: 1 },
 };
 
+const googleOf = (trouble: string | null): Record<string, unknown> => ({
+  "googleCalendar:status": {
+    isAvailable: true,
+    connection: { trouble, calendars: [{ _id: "c1", name: "팀", isPrimary: false, isShown: true }] },
+  },
+  "googleCalendar:page": {
+    isCut: false,
+    events: [
+      {
+        calendarId: "c1",
+        title: "주간 회의",
+        when: { kind: "times", from: +new Date(2026, 11, 14, 10), to: +new Date(2026, 11, 14, 11, 30) },
+        url: "https://www.google.com/calendar/event?eid=1",
+      },
+      { calendarId: "c1", title: "출장", when: { kind: "days", from: "2026-12-13", to: "2026-12-14" } },
+    ],
+  },
+});
+let google: Record<string, unknown> = {};
+
 beforeEach(async () => {
   drafts = await testDrafts();
   drafts.outbox.connect(takingAll({ newDay: ({ date }) => openDaily({ date }) }));
@@ -66,8 +89,9 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 14, 9));
   search = {};
+  google = {};
   vi.mocked(useQuery).mockImplementation(((fn: FunctionReference<"query">, args: unknown) =>
-    args === "skip" ? undefined : queries[getFunctionName(fn)]) as never);
+    args === "skip" ? undefined : { ...queries, ...google }[getFunctionName(fn)]) as never);
 });
 
 afterEach(() => {
@@ -147,6 +171,55 @@ describe("CalendarMonth", () => {
       "2026-11-30",
       "2026-12-14",
     ]);
+  });
+});
+
+describe("the 구글 일정", () => {
+  it("are named after the 태스크 of their days, and counted apart", () => {
+    google = googleOf(null);
+    render(<CalendarMonth />);
+
+    expect(day(/^12월 14일/).getAttribute("aria-label")).toBe(
+      "12월 14일 월요일, 오늘, 태스크 2개 중 1개 남음, 구글 일정 2개",
+    );
+    expect(day(/^12월 14일/).textContent).toMatch(/남은 일.*출장.*\+1개 더 · 닫힘 1/);
+    expect(day(/^12월 13일/).textContent).toContain("출장");
+    expect(day(/^12월 15일/).getAttribute("aria-label")).toBe("12월 15일 화요일");
+  });
+
+  it("are listed apart from the 태스크 of the selected day, without a box to check", async () => {
+    google = googleOf(null);
+    render(
+      <PlatformProvider>
+        <DayDetail />
+      </PlatformProvider>,
+    );
+
+    const list = await screen.findByRole("list", { name: "구글 일정" });
+    expect(within(list).queryByRole("checkbox")).toBeNull();
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["출장12월 13일 – 12월 14일 · 팀", "주간 회의10:00 – 11:30 · 팀"]);
+    expect(within(list).getByRole("link", { name: "주간 회의" }).getAttribute("href")).toContain("google.com/calendar");
+  });
+
+  it("are asked for anew while they are looked at, and not once the connection is lost", () => {
+    google = googleOf(null);
+    const { unmount } = render(<CalendarMonth />);
+    expect(look.mock.calls).toEqual([[{ from: "2026-11-29" }]]);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(look).toHaveBeenCalledTimes(2);
+    unmount();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(look).toHaveBeenCalledTimes(2);
+
+    google = googleOf("lost");
+    render(<CalendarMonth />);
+    expect(look).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/구글 캘린더의 연결이 풀렸습니다/).textContent).toContain("다시 연결");
+    expect(day(/^12월 13일/).textContent).toContain("출장");
   });
 });
 

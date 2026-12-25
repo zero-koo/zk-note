@@ -74,18 +74,30 @@ export function daysOf<N extends { date: string }, T extends { status: Status; d
 
 const CELL_LINES = 3;
 
-/** The open 태스크 a cell names, and what its last line counts instead: a cell fits three lines, that one included. */
-export function cellLines<T>({ open, closed }: Pick<Day<unknown, T>, "open" | "closed">): { shown: T[]; footer: string } {
-  const hasFooter = open.length > CELL_LINES || closed.length > 0;
-  const shown = open.slice(0, hasFooter ? CELL_LINES - 1 : CELL_LINES);
-  const more = open.length - shown.length;
-  const footer = [
-    more > 0 && `+${more}개 더`,
-    closed.length > 0 && `${open.length > 0 ? "닫힘" : "모두 닫음"} ${closed.length}`,
-  ]
+/** How many of the open 태스크 and the 구글 일정 there is room for: the 태스크 come first, but one 일정 always shows. */
+export function share(tasks: number, events: number, room: number): { tasks: number; events: number } {
+  const shownTasks = Math.min(tasks, events > 0 ? room - 1 : room);
+  return { tasks: shownTasks, events: Math.min(events, room - shownTasks) };
+}
+
+/** The open 태스크 and 구글 일정 a cell names, and what its last line counts instead: a cell fits three lines, that one included. */
+export function cellLines<T, E>(
+  { open, closed }: Pick<Day<unknown, T>, "open" | "closed">,
+  events: readonly E[],
+): { tasks: T[]; events: E[]; footer: string; isAllClosed: boolean } {
+  const hasFooter = open.length + events.length > CELL_LINES || closed.length > 0;
+  const shown = share(open.length, events.length, hasFooter ? CELL_LINES - 1 : CELL_LINES);
+  const more = open.length + events.length - shown.tasks - shown.events;
+  const isAllClosed = open.length === 0 && closed.length > 0;
+  const footer = [more > 0 && `+${more}개 더`, closed.length > 0 && `${isAllClosed ? "모두 닫음" : "닫힘"} ${closed.length}`]
     .filter(Boolean)
     .join(" · ");
-  return { shown, footer };
+  return {
+    tasks: open.slice(0, shown.tasks),
+    events: events.slice(0, shown.events),
+    footer,
+    isAllClosed: isAllClosed && more === 0,
+  };
 }
 
 export const isOverdue = (date: string, day: Pick<Day<unknown, unknown>, "open">, today: string): boolean =>

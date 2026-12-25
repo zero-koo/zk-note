@@ -57,8 +57,8 @@ export function loopbackRedirect(port: number): string {
 
 function describeFailure(event: Extract<LoopbackEvent, { kind: "failed" | "timedOut" }>): string {
   return event.kind === "timedOut"
-    ? "브라우저에서 로그인이 끝나지 않아 기다리기를 멈췄습니다. 다시 시도하세요."
-    : `브라우저가 로그인 없이 돌아왔습니다 (${event.reason}).`;
+    ? "브라우저에서 끝나지 않아 기다리기를 멈췄습니다. 다시 시도하세요."
+    : `브라우저가 답 없이 돌아왔습니다 (${event.reason}).`;
 }
 
 /**

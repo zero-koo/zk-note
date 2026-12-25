@@ -290,6 +290,18 @@ export function useKeep(): <Q extends Query>(query: Q, args: Q["_args"], value: 
   return (query, args, value) => device?.expect(cacheKey(query, args), value);
 }
 
+/** Has this device keep no answer to `query`, whatever it was asked with, while `isOver`. */
+export function useForget(query: Query, isOver: boolean): void {
+  const device = useContext(QueryCacheContext)?.device;
+  // biome-ignore lint/correctness/useExhaustiveDependencies(query): the same one each render.
+  useEffect(() => {
+    if (!isOver || !device) return;
+    void device.ready.then(() => {
+      for (const { key } of device.all(cacheKeyStart(query))) device.remove(key);
+    });
+  }, [device, isOver]);
+}
+
 /** Has what this device keeps of the results leave room for `bytes` of something else. */
 export function useLeaveRoom(bytes: number): void {
   const device = useContext(QueryCacheContext)?.device;

@@ -5,6 +5,7 @@
  * screen; double-click and Enter open its 데일리 노트.
  */
 import { useNewIds } from "../drafts/new-ids";
+import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
 import { Icon } from "~/components/layout/icons";
 import { Spinner } from "~/components/layout/loading";
@@ -19,7 +20,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip
 import { useConnection } from "~/lib/connection";
 import { localDate } from "~/lib/local-date";
 import { DaySheet } from "./DaySheet";
-import { addDays, addMonths, cellLines, isOverdue, monthOf, WEEKDAYS } from "./month";
+import type { GoogleEvent } from "../../../convex/googleEvent";
+import { startTime } from "./google-events";
+import { GoogleMark } from "./GoogleMark";
+import { addDays, addMonths, cellLines, isOverdue, monthOf, share, WEEKDAYS } from "./month";
+import { useGoogleEvents, useLookAtGoogle } from "./use-google-events";
 import { useMonthData, useOpenDay, useSelectedDay, type CalendarDay } from "./use-calendar";
 
 const KEY_MOVES: Record<string, (date: string) => string> = {
@@ -35,10 +40,13 @@ const KEY_MOVES: Record<string, (date: string) => string> = {
 const MARKS = 4;
 
 const NO_DAY: CalendarDay = { open: [], closed: [] };
+const NO_EVENTS: GoogleEvent[] = [];
 
 export function CalendarMonth(): ReactElement {
   const [selected, select] = useSelectedDay();
   const { grid, days } = useMonthData(selected);
+  const google = useGoogleEvents(grid);
+  useLookAtGoogle(grid[0]);
   const projectOf = useProjectOf();
   const { isOffline } = useConnection();
   const open = useOpenDay();
@@ -135,6 +143,19 @@ export function CalendarMonth(): ReactElement {
           <Icon name="chevronRight" />
         </button>
       </header>
+      {google.trouble === "lost" && (
+        <p role="status" className="-mt-[4px] text-[13px] text-warning">
+          구글 캘린더의 연결이 풀렸습니다. 마지막으로 받은 일정을 보입니다.{" "}
+          <Link
+            to="/settings"
+            hash="google-calendar"
+            className={`touch-target whitespace-nowrap rounded-sm font-semibold underline ${FOCUS_RING}`}
+          >
+            다시 연결
+          </Link>
+        </p>
+      )}
+      {google.isCut && <p className="-mt-[4px] text-[13px] text-muted">구글 일정이 많아 일부만 보입니다.</p>}
       <div
         ref={gridRef}
         role="grid"
@@ -164,6 +185,7 @@ export function CalendarMonth(): ReactElement {
                 key={date}
                 date={date}
                 day={days?.get(date) ?? NO_DAY}
+                events={google.events.get(date) ?? NO_EVENTS}
                 inMonth={monthOf(date) === month}
                 today={today}
                 projectOf={projectOf}
@@ -184,6 +206,7 @@ export function CalendarMonth(): ReactElement {
 function DayCell({
   date,
   day,
+  events,
   inMonth,
   today,
   projectOf,
@@ -192,6 +215,7 @@ function DayCell({
 }: {
   date: string;
   day: CalendarDay;
+  events: GoogleEvent[];
   inMonth: boolean;
   today: string;
   projectOf: ReturnType<typeof useProjectOf>;
@@ -202,13 +226,15 @@ function DayCell({
   const isToday = date === today;
   const overdue = isOverdue(date, day, today);
   const tasks = [...day.open, ...day.closed];
-  const { shown, footer } = cellLines(day);
+  const lines = cellLines(day, events);
+  const marks = share(tasks.length, events.length, MARKS);
   const label = [
     dayLabel(date, "long"),
     isToday && "오늘",
     day.note && "데일리 노트 있음",
     tasks.length > 0 && `태스크 ${tasks.length}개 중 ${day.open.length}개 남음`,
     overdue && "기한 지남",
+    events.length > 0 && `구글 일정 ${events.length}개`,
   ]
     .filter(Boolean)
     .join(", ");
@@ -244,12 +270,15 @@ function DayCell({
           )}
         </span>
         <span className="flex flex-wrap justify-center gap-[3px] mobile:gap-[2px] titles:hidden">
-          {tasks.slice(0, MARKS).map((task) => (
+          {tasks.slice(0, marks.tasks).map((task) => (
             <StatusBox key={keyOf(task._id)} status={task.status} size="mark" />
+          ))}
+          {events.slice(0, marks.events).map((_, i) => (
+            <GoogleMark key={i} size="mark" />
           ))}
         </span>
         <span className="hidden flex-col gap-[2px] titles:flex">
-          {shown.map((task) => {
+          {lines.tasks.map((task) => {
             const project = projectOf(task.projectId);
             return (
               <Tooltip key={keyOf(task._id)}>
@@ -273,13 +302,31 @@ function DayCell({
               </Tooltip>
             );
           })}
+          {lines.events.map((event, i) => {
+            const time = startTime(event, date);
+            return (
+              <Tooltip key={i}>
+                <TooltipTrigger
+                  render={<span />}
+                  className={`flex items-center gap-[5px] text-[12px] leading-[18px] ${inMonth ? "text-muted" : "text-subtle"}`}
+                >
+                  <GoogleMark size="sm" />
+                  <span className="min-w-0 truncate tabular-nums">
+                    {time !== null && `${time} `}
+                    {event.title}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{event.title}</TooltipContent>
+              </Tooltip>
+            );
+          })}
         </span>
-        {footer !== "" && (
+        {lines.footer !== "" && (
           <span
             className={`mt-auto hidden items-center gap-[4px] text-[11px] leading-[15px] font-medium tabular-nums titles:flex ${selected ? "text-muted" : "text-subtle"}`}
           >
-            {day.open.length === 0 && <Icon name="check" size={12} strokeWidth={3} />}
-            <span className="truncate">{footer}</span>
+            {lines.isAllClosed && <Icon name="check" size={12} strokeWidth={3} />}
+            <span className="truncate">{lines.footer}</span>
           </span>
         )}
       </button>
