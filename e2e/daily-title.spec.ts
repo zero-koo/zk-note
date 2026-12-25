@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, noteId, openNewNote } from "./notes.ts";
+import { ask, body, noteId, openNewNote, untilWritable } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
@@ -26,6 +26,7 @@ test("데일리 노트의 제목은 날짜와 요일로 보이고, 저장된 이
   await title(page).click();
   await page.keyboard.type("고침");
   await expect(title(page)).toHaveValue(day);
+  await untilWritable(page);
   await body(page).click();
   await page.keyboard.type("[ ] 장보기");
   await expect(body(page).locator("li[data-task-id]")).toHaveCount(1);

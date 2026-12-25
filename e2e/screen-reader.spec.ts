@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { test } from "./fixtures.ts";
-import { ask, body, openNewNote, withTask, write } from "./notes.ts";
+import { ask, body, openNewNote, untilWritable, withTask, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 interface Said {
@@ -87,6 +87,7 @@ test("노트 본문의 진행 중인 태스크를 반쯤 선택된 것으로 읽
   await expect(withTask(body(page))).toHaveCount(1);
   await expect.poll(checked).toEqual(["mixed"]);
 
+  await untilWritable(page);
   await body(page).getByRole("checkbox").click();
   await expect.poll(checked).toEqual(["true"]);
 });

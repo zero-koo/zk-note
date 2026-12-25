@@ -1,7 +1,7 @@
 /** Moving a 태스크 of the 캘린더 to another day, and seeing it by the week (zk-note#168). */
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import { drafts } from "./device-cache.ts";
+import { allSent, drafts } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { ask } from "./notes.ts";
@@ -20,7 +20,6 @@ interface Task {
 const tasks = async (page: Page) => (await ask(page, "query", "tasks:list", {})) as Task[];
 const dueOf = async (page: Page, title: string) =>
   (await tasks(page)).filter((task) => task.title === title).map(({ dueDate }) => dueDate);
-const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 
 const cell = (page: Page, date: string) => page.locator(`[data-date="${date}"]`);
 const line = (page: Page, date: string, title: string) => cell(page, date).getByText(title, { exact: true });

@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { callTool, issueToken } from "./bot.ts";
-import { drafts, untilKept } from "./device-cache.ts";
+import { allSent, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { ask, body, openNewNote } from "./notes.ts";
@@ -23,7 +23,6 @@ const tasks = async (page: Page) =>
   ((await ask(page, "query", "tasks:list", {})) as Task[])
     .map(({ title, status, dueDate }) => `${title} ${status} ${dueDate}`)
     .sort();
-const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 const repeat = (page: Page) => page.getByLabel("반복 바꾸기");
 const row = (page: Page, title: string) => page.getByRole("main").getByRole("listitem").filter({ hasText: title });
 
@@ -123,6 +122,8 @@ test("노트의 체크박스, 보드, MCP 에서 닫아도 다음 것이 하나 
   const box = { type: "taskItem", attrs: { taskId }, content: [{ type: "paragraph" }] };
   const doc = JSON.stringify({ type: "doc", content: [{ type: "taskList", content: [box] }] });
   await ask(page, "mutation", "notes:saveBody", { noteId, baseVersion: version, doc, saveKey: "e2e" });
+  // It takes no tick until it shows its 태스크.
+  await expect(body(page)).toContainText("물 주기");
   await body(page).getByRole("checkbox").click();
   await expect.poll(() => tasks(page)).toEqual([CLOSED, NEXT]);
   // The line stays the 태스크 that was closed.

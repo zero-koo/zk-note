@@ -2,7 +2,7 @@
 
 import type { Browser, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { drafts } from "./device-cache.ts";
+import { drafts, untilKept } from "./device-cache.ts";
 import { attachElsewhere, pasteFile, picture, untilUploaded } from "./files.ts";
 import { test } from "./fixtures.ts";
 import { shifts, untilLoaded, untilSeen, untilWaitShows, watchLoading } from "./layout-shift.ts";
@@ -150,6 +150,7 @@ test("돌아간 사진은 돌린 크기로, 크기가 없는 SVG 는 브라우�
 test("오프라인에서 넣은 이미지도 껐다 켤 때 밀지 않고, 연결되면 크기까지 올라간다", async ({ page, network }) => {
   await write(page, "위");
   await saved(page);
+  await untilKept(page, "notes:getBody", "위");
   await network.cutBackend();
   await expect(page.getByText("서버와 연결이 끊겼습니다.")).toBeVisible();
   await pasteFile(page, { ...PHOTO, body: await picture(page, { width: 500, height: 400 }) });

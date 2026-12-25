@@ -3,7 +3,7 @@
 import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { drafts } from "./device-cache.ts";
+import { drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { SCREEN_SIZES } from "./layout.ts";
@@ -116,6 +116,7 @@ test("색과 음영을 이름으로 저장하고, 다른 기기에서도 보인�
 test("연결 없이 바꾼 색이 껐다 켜도 남고, 연결되면 올라간다", async ({ browser, page, user, network }) => {
   await page.keyboard.type("오늘 회의");
   await saved(page);
+  await untilKept(page, "notes:getBody", "오늘 회의");
   await network.cutBackend();
   await page.reload();
   await untilWritable(page);

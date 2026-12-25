@@ -6,7 +6,7 @@ import { drafts, untilKept } from "./device-cache.ts";
 import { test as base } from "./fixtures.ts";
 import { Host, untilInstalled } from "./host.ts";
 import { localStack } from "./local-stack.ts";
-import { ask, body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
+import { ask, body, noteId, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
 import { accountRow, loginButton, signIn } from "./sign-in.ts";
 
 const test = base.extend<{ host: Host }>({
@@ -187,7 +187,9 @@ test.describe("새 버전이 배포되면", () => {
     await signIn(page, user);
     await untilInstalled(page);
     await openNewNote(page);
-    await untilKept(page, "notes:getBody", "");
+    for (const query of ['notes:get"', "notes:getBody"]) {
+      await untilKept(page, query, noteId(page));
+    }
     await host.deploy("v2");
     await comeBack(page);
     await expect(prompt(page)).toContainText("새 버전이 있습니다");

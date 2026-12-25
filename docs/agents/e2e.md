@@ -9,6 +9,7 @@ pnpm exec playwright install --only-shell chromium   # 처음 한 번
 pnpm e2e
 pnpm e2e -g "로그아웃"                                # 이름으로 고르기
 pnpm e2e --repeat-each 5                              # 흔들리는지 보기
+E2E_LATE_MS=1200 pnpm e2e -g "끊긴 채"                # 서버의 답을 늦춰, 답을 기다리지 않는 곳 찾기
 ```
 
 실행할 때마다 `e2e/local-stack.ts`(백엔드는 `e2e/backend.ts`)가 빈 포트에 백엔드를 새로 띄우고, `convex/` 를 올리고, 앱을 빌드한다. 끝나면
@@ -42,6 +43,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `network.stallNextTry()` | 다음 연결 시도가 성공도 실패도 하지 않고 멈춘다 |
 | `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다. 페이지를 새로 연 뒤 「연결된 채 답만 늦는 것」을 보려면 프로젝트 화면의 「새 프로젝트 이름」 칸이 풀리기를 먼저 기다린다. 그 전에 붙잡으면 앱은 3초 뒤 끊긴 것으로 본다 |
 | `network.holdAnswersOnceAsked(query)` | 브라우저가 그 쿼리를 물은 때부터 서버의 답을 붙잡는다. 그 전의 답은 그대로 간다. 붙잡기 시작했는지는 `isHoldingAnswers`, 보내기는 `releaseAnswers()` |
+| `network.unanswered` | 보냈는데 아직 답이 오지 않은 mutation 의 수. 답이 온 때부터 재는 시간을 `page.clock` 으로 넘기기 전에 0 이 되기를 기다린다 |
 | `network.refuse(mutation)` | 돌려준 함수를 부를 때까지 서버가 그 mutation 을 거절한다. 앱은 1초, 5초, 30초 뒤에 다시 보낸 다음 「확인할 것」에 남긴다. 다 기다리지 않으려면 `page.clock` 으로 넘긴다 |
 | `network.holdMutations()` / `releaseMutations()` | 브라우저가 보내는 mutation 을 붙잡았다가 순서대로 보낸다. 저장이 서버에 닿기 전에 떠나는 것을 볼 때 쓴다. 그사이 페이지가 닫히면 보내지 않는다 |
 | `asksToLeave(page)` | 탭을 닫으려 할 때 브라우저가 떠날지 묻는지 본다. 물으면 머문다. 듣는 것이 없으면 Playwright 는 `goto` 와 `reload` 에서 저절로 떠난다. 그래서 바꾼 것을 서버가 받기 전에 부르면 잃는다. 사용자는 그때 물음을 본다 |
@@ -67,6 +69,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `saveElsewhere(page, noteId, doc)` | 다른 기기가 저장한 것처럼 노트의 본문을 바꾼다. 앱의 저장과 겹쳐 충돌 사본이 되면 실패하므로, 앱이 쓴 것이 서버에 닿은 뒤에 부른다 |
 | `holdFiles(page)` | 아직 열지 않은 화면의 파일을 붙잡는다. 주소만 바뀌고 앞 화면이 남아 있는 사이를 볼 때 쓴다. 돌려준 함수를 부르면 보낸다. `serviceWorkers: "block"` 을 켠 테스트에서 쓴다 |
 | `drafts(page, more?)` | 이 기기에 남은 못 보낸 편집을 읽는다. `more` 를 주면 옛 앱이 남긴 것처럼 먼저 넣는다 |
+| `allSent(page)` | 보낸 편집을 서버가 받았다는 답이 앱에 닿기를 기다린다. 편집은 친 뒤 잠깐 있다가 기기에 적히니, 서버의 값이나 화면이 바뀐 것을 먼저 보고 부른다 |
 | `holdNextWrite(page, store?)` / `finishWriting(page)` | 이 기기가 다음 편집을 적는 데서 멈춰 있게 한다. `"files"` 를 주면 노트에 넣는 파일이다. 그대로 페이지가 닫히면 적지 못한 것이 된다 |
 | `tabs(page)`, `accountButton(page)`, `accountMenu(page)` | 휴대폰의 하단 탭, 위쪽의 계정 버튼, 그것이 여는 시트를 찾는다. `toNotes(page)` 는 노트 탭을 누른다 |
 | `expectNoFaults(page, what, sizes?)` | 지금 화면이 폴드·휴대폰·아이패드 폭에서 옆으로 넘치지 않는지, 누를 것이 44px 이상인지(노트의 체크박스 줄은 높이만 다음 줄까지, 옆 줄과 겹치지 않게) 잰다. `hasTouch`, `isMobile` 을 켠 테스트에서 쓴다 |
@@ -77,6 +80,8 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `onAnotherDevice(browser, user, page, now?)` | 같은 노트를 다른 기기로 연다. 서버에 저장된 것만 보인다. `page` 의 시계를 바꾼 테스트에서는 `now` 로 같은 시각을 준다. 로그인하면 그날의 데일리 노트가 만들어진다 |
 
 - 시간으로 기다리지 않는다. 아무 일도 없었음을 볼 때만 예외다. 화면이나 `network` 의 기록(`tries`, `connections`, `refusedTokens`, `failedRefreshes`, `mutations`)이 바뀌기를 기다린다.
+- 서버가 아는 것과 앱이 아는 것은 다르다. `ask` 로 본 서버의 값이 바뀌어도 앱에는 아직 답이 오지 않았을 수 있고, 그때 끊으면 앱은 그 편집을 못 보낸 것으로 둔다. 연결을 끊거나, 페이지를 새로 열거나, 시계를 넘기거나, 앞 화면으로 돌아가기 전에 앱이 답을 받았음을 본다. 앱에서 한 편집은 `allSent`, 끊고 다시 열어 볼 글은 「저장됨」이 아니라 `untilKept`, `ask` 로 바꾼 것은 화면이나 `untilKept`, 새로 만든 것의 id 는 `(?!local-)` 인 주소로 기다린다. 답이 오기 전에 끊기는 것을 보려는 테스트는 `holdAnswers()` 로 그렇게 만든다.
+- 끊거나 새로 여는 테스트를 더하면 `E2E_LATE_MS=1200` 으로도 돌린다. 서버의 답이 모두 그만큼 늦게 와서, 기다리지 않는 곳이 늘 실패한다. 3초를 넘기면 앱이 끊긴 것으로 보니 더 늘리지 않는다. 전체를 돌리면 641개 가운데 `loading.spec.ts` 의 「튀지 않고 내용이 된다: 넓은 화면」 하나가 실패한다(2026-12-26). 데일리 노트를 만드는 답이 늦을 때 머리글의 이름이 「노트」로 보였다 바뀌는 것을 잡은 것이지, 테스트가 기다리지 않은 것이 아니다.
 - 페이지를 연 뒤 `pressSequentially` 나 `keyboard` 로 치기 전에, 칸이 풀리기를 `toBeEnabled()` 로 기다린다(편집기는 `untilWritable`).
   서버가 로그인을 받아들이기 전의 칸은 잠겨 있고(ADR-0026), 키는 `click` 이나 `fill` 과 달리 그것을 기다리지 않는다. 로그인이
   받아들여진 뒤에 끊거나 시계를 넘겨야 하는 테스트도 이렇게 기다린다.

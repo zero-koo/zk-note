@@ -2,6 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { allSent } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { ask, deleteToday } from "./notes.ts";
 import { letPass } from "./pause.ts";
@@ -70,6 +71,7 @@ test("/daily 가 노트를 기다리는 동안 다른 화면으로 가면 그 �
   await expect(page).toHaveURL(/\/calendar$/u);
   network.releaseAnswers();
   await expect.poll(() => ask(page, "query", "dailyNotes:list", {})).toHaveLength(1);
+  await allSent(page);
   // Nothing is to happen.
   await letPass(page, 500);
   await expect(page).toHaveURL(/\/calendar$/u);

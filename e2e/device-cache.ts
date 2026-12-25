@@ -78,6 +78,14 @@ export const drafts = (page: Page, more: { key: string; value: object }[] = []) 
   );
 
 /**
+ * Waits until the app has heard that the server took all it sent. The server
+ * has an edit before the app knows, and a cut in between leaves it unsent. An
+ * edit is written here a moment after it is made, so first wait for a sign of
+ * it on the server.
+ */
+export const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
+
+/**
  * This device is still writing the next draft, or the next file on its way into a 노트, until `finishWriting`, and what
  * comes after waits behind it. The page closing ends that write undone.
  */

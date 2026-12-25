@@ -7,7 +7,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache.ts";
+import { allSent, drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { ask, saveElsewhere, untilWritable } from "./notes.ts";
@@ -19,7 +19,6 @@ const milk = (page: Page) => page.getByRole("list", { name: "완료 조건" }).g
 const newName = (page: Page) => page.getByLabel("새 이름");
 const tree = (page: Page) => page.getByRole("list", { name: "노트 목록" });
 const toCheck = (page: Page) => page.getByRole("button", { name: /^확인할 것/u });
-const allSent = (page: Page) => expect.poll(() => drafts(page)).toEqual([]);
 
 /** Opens the page of a new 태스크, 「장보기」 with 완료 조건 「우유」, kept on this device. */
 async function begin(page: Page): Promise<string> {
