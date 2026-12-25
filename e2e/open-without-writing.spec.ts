@@ -34,6 +34,8 @@ const docOf = (...blocks: object[]) => ({ type: "doc", content: blocks });
 for (const [name, endingOf] of Object.entries(ENDINGS)) {
   test(`끝이 ${name}인 데일리 노트를 열기만 하면 저장하지 않는다`, async ({ page, user, network }) => {
     await signIn(page, user);
+    // It shows before the server has made it.
+    await expect(page).toHaveURL(/\/notes\/(?!local-)/u);
     const noteId = ((await ask(page, "query", "dailyNotes:list", {})) as { _id: string }[])[0]._id;
     const ending = await endingOf(page, noteId);
     const stored = () => Promise.all(["notes:get", "notes:getBody"].map((query) => ask(page, "query", query, { noteId })));

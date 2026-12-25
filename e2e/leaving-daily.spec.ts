@@ -58,6 +58,7 @@ test("/daily 가 노트를 기다리는 동안 다른 화면으로 가면 그 �
 }) => {
   await signIn(page, user);
   // Opened on a day without one, as every morning, with a server slow to answer. Signing in made today's.
+  await expect(page).toHaveURL(/\/notes\/(?!local-)/u);
   const [{ _id: noteId }] = (await ask(page, "query", "dailyNotes:list", {})) as { _id: string }[];
   await ask(page, "mutation", "notes:trash", { noteId });
   await ask(page, "mutation", "notes:remove", { noteId });

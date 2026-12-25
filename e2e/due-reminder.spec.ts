@@ -233,6 +233,8 @@ test("데스크톱 앱은 창을 닫아 둔 채 스스로 한 번 알리고, 알
   await make(page, "오늘 낼 것", day);
   await make(page, "먼 것", "2099-01-01");
   await turnOn(page, time);
+  // The app asks the server what is due only once the session is accepted, which is when this unlocks.
+  await expect(page.getByRole("textbox", { name: "토큰 이름" })).toBeEnabled();
   expect(desktop.notices).toEqual([]);
 
   await page.clock.fastForward(200_000);
