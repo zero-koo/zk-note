@@ -63,24 +63,29 @@ export interface View {
   at(clientX: number, clientY: number): Point & { scale: number };
 }
 
-/** The least that brings what is `length` long into a side of the frame, or as much of it as fills half of that side. */
-function shortOf(start: number, length: number, room: number): number {
-  const seen = Math.min(length, room / 2);
-  return Math.min(room - seen, Math.max(seen - length, start)) - start;
+/** How far to move what is `length` long for `seen` of it, or all where it is shorter, to be in a side of the frame. */
+function shortOf(start: number, length: number, room: number, seen: number): number {
+  const least = Math.min(length, seen);
+  return Math.min(room - least, Math.max(least - length, start)) - start;
 }
 
-/** As near to `t` as leaves one of the things in the frame, with some room around it. */
-function inSight(t: ZoomTransform, { places }: Drawing, node: Size, frame: Size): ZoomTransform {
+/** What brings the nearest thing in, with room around it, where none can be seen. */
+function toNearest(t: ZoomTransform, { places }: Drawing, node: Size, frame: Size): Point | undefined {
+  const [width, height] = [node.width * t.k, node.height * t.k];
   let least = Infinity;
-  let [dx, dy] = [0, 0];
-  for (const { x, y } of places.values()) {
-    const shortX = shortOf(t.applyX(x) - MARGIN, node.width * t.k + 2 * MARGIN, frame.width);
-    const shortY = shortOf(t.applyY(y) - MARGIN, node.height * t.k + 2 * MARGIN, frame.height);
-    const short = Math.hypot(shortX, shortY);
-    if (short === 0) return t;
-    if (short < least) [least, dx, dy] = [short, shortX, shortY];
+  let nearest: Point | undefined;
+  for (const place of places.values()) {
+    const [x, y] = t.apply([place.x, place.y]);
+    const isSeen = shortOf(x, width, frame.width, MARGIN) === 0 && shortOf(y, height, frame.height, MARGIN) === 0;
+    if (isSeen) return undefined;
+    const by = {
+      x: shortOf(x - MARGIN, width + 2 * MARGIN, frame.width, frame.width / 2),
+      y: shortOf(y - MARGIN, height + 2 * MARGIN, frame.height, frame.height / 2),
+    };
+    const far = Math.hypot(by.x, by.y);
+    if (far < least) [least, nearest] = [far, by];
   }
-  return zoomIdentity.translate(t.x + dx, t.y + dy).scale(t.k);
+  return nearest;
 }
 
 export function useViewport(
@@ -99,7 +104,14 @@ export function useViewport(
         .scaleExtent([MIN_SCALE, MAX_SCALE])
         .clickDistance(CLICK_PX)
         // d3's own way keeps to a margin around the whole, so that one smaller than the frame hardly moves.
-        .constrain((t, [, [width, height]]) => inSight(t, latest.current.size, latest.current.node, { width, height }))
+        .constrain((t, [, [w, h]]) => {
+          // While it is hidden there is no frame to keep it in.
+          if (w === 0) return t;
+          const { width, height } = latest.current.size;
+          const x = shortOf(t.x, width * t.k, w, w / 2);
+          const y = shortOf(t.y, height * t.k, h, h / 2);
+          return zoomIdentity.translate(t.x + x, t.y + y).scale(t.k);
+        })
         // A trackpad's pinch comes in small turns and a mouse wheel's notch in a large one.
         .wheelDelta(({ deltaY, deltaMode }) => {
           const turn = -deltaY * (deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE : 1) * 0.02;
@@ -146,6 +158,17 @@ export function useViewport(
       }, REST_MS);
       if (isMoved.current) left.set(key, transform);
     });
+    // Only once it has come to rest: before that it may be on its way across a gap to the next one.
+    let settling: ReturnType<typeof setTimeout>;
+    behavior.on("start", () => clearTimeout(settling));
+    behavior.on("end", () => {
+      settling = setTimeout(() => {
+        const { clientWidth: width, clientHeight: height } = element;
+        const { size, node } = latest.current;
+        const by = width > 0 && toNearest(current(), size, node, { width, height });
+        if (by) behavior.translateBy(selection, by.x / current().k, by.y / current().k);
+      }, REST_MS);
+    });
     selection.call(behavior).on("dblclick.zoom", null);
 
     const onWheel = (event: WheelEvent) => {
@@ -183,14 +206,14 @@ export function useViewport(
     if (before) behavior.transform(selection, before);
     // Until it is moved by hand it is placed anew for each size, the first among them.
     const resized = new ResizeObserver(() => {
-      if (!isMoved.current) fit(latest.current.least);
-      // Moved by nothing it still keeps one in sight. While it is hidden there is no frame to keep it in.
-      else if (element.clientWidth > 0) behavior.translateBy(selection, 0, 0);
+      if (isMoved.current) behavior.translateBy(selection, 0, 0);
+      else fit(latest.current.least);
     });
     resized.observe(element);
     return () => {
       resized.disconnect();
       clearTimeout(rest);
+      clearTimeout(settling);
       element.removeEventListener("wheel", onWheel);
       for (const type of gestures) element.removeEventListener(type, onGesture);
       for (const type of touches) element.removeEventListener(type, onTouch, { capture: true });

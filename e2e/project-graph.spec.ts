@@ -207,11 +207,24 @@ test.describe("그래프", () => {
       [-3000, 3000],
     ]) {
       await dragFrom(page, frame, dx, dy);
-      expect(await seen(), `${dx}, ${dy}`).toBeGreaterThan(0);
+      await expect.poll(seen, `${dx}, ${dy}`).toBeGreaterThan(0);
     }
     await dragFrom(page, frame, 3000, 3000);
     await page.setViewportSize({ width: 340, height: 640 });
     await expect.poll(seen).toBeGreaterThan(0);
+  });
+
+  test("휠로 조금씩 옮겨도 태스크 사이의 빈틈에 걸리지 않는다", async ({ page }) => {
+    const { projectId } = await move(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGraph(page, projectId);
+    for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "확대" }).click();
+    const frame = (await graph(page).boundingBox())!;
+    await dragFrom(page, frame, 3000, 0);
+    await expect(node(page, "트럭 부르기")).not.toBeInViewport();
+    await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+    for (let i = 0; i < 80; i++) await page.mouse.wheel(20, 0);
+    await expect(node(page, "트럭 부르기")).toBeInViewport();
   });
 
   test("서버에 닿지 않아도 그려지고, 끊긴 채 끝낸 선행 작업을 안다", async ({ page, network }) => {

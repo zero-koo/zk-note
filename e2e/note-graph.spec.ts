@@ -276,15 +276,16 @@ test.describe("노트 그래프", () => {
       [3000, -3000],
     ]) {
       await drag(dx, dy);
-      const seen = await dots(page).evaluateAll(
-        (all) =>
-          all.filter((one) => {
-            const { left, right, top, bottom } = one.getBoundingClientRect();
-            const box = one.closest("[role=img]")!.getBoundingClientRect();
-            return right > box.left && left < box.right && bottom > box.top && top < box.bottom;
-          }).length,
-      );
-      expect(seen, `${dx}, ${dy}`).toBeGreaterThan(0);
+      const seen = () =>
+        dots(page).evaluateAll(
+          (all) =>
+            all.filter((one) => {
+              const { left, right, top, bottom } = one.getBoundingClientRect();
+              const box = one.closest("[role=img]")!.getBoundingClientRect();
+              return right > box.left && left < box.right && bottom > box.top && top < box.bottom;
+            }).length,
+        );
+      await expect.poll(seen, `${dx}, ${dy}`).toBeGreaterThan(0);
     }
   });
 });
