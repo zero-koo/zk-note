@@ -114,6 +114,16 @@ describe("planTaskSync", () => {
     ]);
   });
 
+  it("sends the status an undo brought the toggled checkbox back to, and 할 일 for one unticked by hand", () => {
+    const items = boxes(one("장보기", "a"), true);
+    const unticked = (restored?: ReadonlyMap<number, Status>) =>
+      planTaskSync(items, known(task("장보기", true)), new Map(Object.entries(settled("장보기", true))), restored).steps;
+    expect(unticked(new Map([[items[0].pos, "in_review"]]))).toEqual([
+      { kind: "setStatus", taskId: "a", from: "done", to: "in_review" },
+    ]);
+    expect(unticked()).toEqual([{ kind: "setStatus", taskId: "a", from: "done", to: "todo" }]);
+  });
+
   it("ticks every copy when the 태스크 is ticked elsewhere", () => {
     const { steps } = plan(two(["장보기", false], ["장보기", false]), task("장보기", true), settled());
     expect(steps.map((s) => s.kind)).toEqual(["check", "check"]);

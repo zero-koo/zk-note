@@ -103,7 +103,7 @@ class StatusStep extends Step {
     return new StatusStep(this.pos, this.to, this.from);
   }
   map(mapping: Mappable): StatusStep {
-    return new StatusStep(mapping.map(this.pos, -1), this.from, this.to);
+    return new StatusStep(mapping.map(this.pos), this.from, this.to);
   }
   toJSON(): object {
     return { stepType: "taskStatus", pos: this.pos, from: this.from, to: this.to };
@@ -346,12 +346,12 @@ function statusSteps(trs: readonly Transaction[], before: EditorState): StatusSt
       if (item.type.name !== "taskItem" || !showsTask(item)) {
         return;
       }
-      const at = tr.mapping.map(pos, -1);
+      const at = tr.mapping.map(pos);
       const now = tr.doc.nodeAt(at);
       if (now?.attrs.taskId !== item.attrs.taskId || now?.attrs.checked === item.attrs.checked) {
         return;
       }
-      const after = trs.slice(index + 1).reduce((last, { mapping }) => mapping.map(last, -1), at);
+      const after = trs.slice(index + 1).reduce((last, { mapping }) => mapping.map(last), at);
       steps.push(
         new StatusStep(after, checkboxStatus(item, pos, states), PLAIN_LOOK[item.attrs.checked ? "open" : "closed"]),
       );
@@ -362,11 +362,16 @@ function statusSteps(trs: readonly Transaction[], before: EditorState): StatusSt
 
 /** `last` after `tr`: a checkbox ticked or unticked since stands for what that says. */
 function restoredBy(tr: Transaction, last: Restored): Restored {
-  const restored = new Map([...last].map(([pos, status]) => [tr.mapping.map(pos, -1), status]));
+  const restored = new Map([...last].map(([pos, status]) => [tr.mapping.map(pos), status]));
   if (isHistoryTransaction(tr)) {
     for (const [index, step] of tr.steps.entries()) {
       if (step instanceof StatusStep) {
-        restored.set(tr.mapping.slice(index + 1).map(step.pos, -1), step.to);
+        const pos = tr.mapping.slice(index + 1).map(step.pos);
+        // The tick is not undone where its checkbox was replaced meanwhile.
+        const was = tr.before.nodeAt(tr.mapping.invert().map(pos));
+        if (was?.attrs.checked === isClosed(step.from)) {
+          restored.set(pos, step.to);
+        }
       }
     }
   }
