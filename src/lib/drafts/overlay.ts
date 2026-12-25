@@ -164,6 +164,13 @@ const OVERLAYS = new Map([
     notes: withTitles(live(tagged.notes, unsent, byId), unsent, byId),
   })),
   lay(api.dailyNotes.list, withDays),
+  lay(api.favorites.list, (favorites, unsent) =>
+    favorites.map((favorite) => {
+      if (favorite.kind === "project") return favorite;
+      const { id, title, isHidden } = favorite;
+      return { ...favorite, title: unsent.titles.get(id) ?? title, isHidden: unsent.trashes.get(id)?.to ?? isHidden };
+    }),
+  ),
   lay(api.search.palette, ({ notes, tasks }, unsent, { query }) => {
     const text = query.trim();
     const place = (note: Note) => note.dailyNoteDate ?? null;

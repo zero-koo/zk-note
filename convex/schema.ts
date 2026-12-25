@@ -290,6 +290,15 @@ export default defineSchema({
     color: v.optional(projectColorValidator),
   }).index("by_name", ["userId", "name"]),
 
+  // One per 노트 or 프로젝트 in the 즐겨찾기, lowest `sortOrder` first (favorites.ts).
+  favorites: defineTable({
+    userId: v.id("users"),
+    targetId: v.union(v.id("notes"), v.id("projects")),
+    sortOrder: v.number(),
+  })
+    .index("by_user_and_order", ["userId", "sortOrder"])
+    .index("by_target", ["targetId"]),
+
   // A 태스크's timeline: comments and status changes, in `_creationTime`
   // order. `author` absent means the 소유자 through the app.
   taskEvents: defineTable(

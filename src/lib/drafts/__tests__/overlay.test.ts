@@ -43,6 +43,19 @@ describe("an unsent title of a 노트", () => {
   });
 });
 
+describe("the 즐겨찾기", () => {
+  const note = { kind: "note", id: "n1", title: "계획", isDailyNote: false, isHidden: false };
+  const project = { kind: "project", id: "p1", name: "이사", isHidden: false };
+  const trashed = (to: boolean) => ({ trashes: new Map([["n1", { to } as never]]) });
+
+  it("show a 노트 by its unsent title, and without one on its way to the 휴지통", () => {
+    const show = (unsent: Partial<Unsent>, value = note) => laid(unsent, "favorites:list", [value, project]);
+    expect(show({ titles: new Map([["n1", "새 계획"]]) })).toEqual([{ ...note, title: "새 계획" }, project]);
+    expect(show(trashed(true))).toEqual([{ ...note, isHidden: true }, project]);
+    expect(show(trashed(false), { ...note, isHidden: true })).toEqual([note, project]);
+  });
+});
+
 describe("an unsent change of a 태스크", () => {
   const seen = { title: "장보기", status: "todo", isInTrash: false } as const;
   const show = (query: string, value: unknown, changes: TaskChange[], args = {}) =>

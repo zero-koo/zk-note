@@ -36,6 +36,7 @@ import {
   type TrashResult,
 } from "./appliedEdits";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
+import { dropFavorite } from "./favorites";
 import {
   BODY_MAX_BYTES,
   EMPTY_DOC,
@@ -652,6 +653,7 @@ export async function deleteNote(
   }
   await dropAttachmentRefs(ctx, noteId);
   await dropChanges(ctx, noteId);
+  await dropFavorite(ctx, noteId);
   await ctx.scheduler.runAfter(0, internal.crons.dropAgentEdits, { noteId });
   const body = await findBody(ctx, noteId);
   if (body !== null) await ctx.db.delete(body._id);

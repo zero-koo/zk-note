@@ -33,6 +33,9 @@ export const LINK_TARGET_LIMIT = 2000;
 /** How many 태스크 due within the weeks a 캘린더 shows, closed ones among them. */
 export const CALENDAR_TASK_LIMIT = 1000;
 
+/** How many 노트 and 프로젝트 the 즐겨찾기 hold. */
+export const FAVORITE_LIMIT = 200;
+
 /** Search returns fewer: past this, relevance beats completeness. */
 export const SEARCH_LIMIT = 50;
 
