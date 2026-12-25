@@ -3,12 +3,13 @@
  * `@tanstack/react-start` plugin, which generates server/router artefacts and
  * is incompatible with the Vitest test runner.
  *
- * Three projects, one runner (`pnpm test` runs all):
+ * Four projects, one runner (`pnpm test` runs all):
  *  - `src`    — React code in a happy-dom browser-like environment.
  *  - `convex` — backend functions against convex-test's in-memory backend,
  *               in the edge-runtime environment the Convex guidelines require
  *               (convex/_generated/ai/guidelines.md).
  *  - `release` — what decides on a desktop release, in Node.
+ *  - `backup` — the daily backup of prod, in Node.
  */
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
@@ -52,6 +53,7 @@ export default defineConfig({
         },
       },
       { test: { name: "release", environment: "node", globals: false, include: ["release/**/*.test.ts"] } },
+      { test: { name: "backup", environment: "node", globals: false, include: ["backup/**/*.test.ts"] } },
     ],
   },
 });

@@ -11,7 +11,7 @@ pnpm e2e -g "로그아웃"                                # 이름으로 고르�
 pnpm e2e --repeat-each 5                              # 흔들리는지 보기
 ```
 
-실행할 때마다 `e2e/local-stack.ts` 가 빈 포트에 백엔드를 새로 띄우고, `convex/` 를 올리고, 앱을 빌드한다. 끝나면
+실행할 때마다 `e2e/local-stack.ts`(백엔드는 `e2e/backend.ts`)가 빈 포트에 백엔드를 새로 띄우고, `convex/` 를 올리고, 앱을 빌드한다. 끝나면
 백엔드와 데이터는 지우고 빌드만 `.e2e/app` 에 남긴다. 올릴 때 `convex/_generated` 도 다시 만든다. 바뀌었으면 함께 커밋한다. `.env.local` 이 어느 배포를 가리키든 쓰지 않는다. 실패하면 `.e2e/results/` 에 trace 가 남고, CI 에서는
 `e2e-results-<조각>` 으로 올라온다. `pnpm exec playwright show-trace <trace.zip>` 으로 연다.
 
