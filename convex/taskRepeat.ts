@@ -44,8 +44,7 @@ export function addDays(date: string, days: number): string {
   return time === undefined ? date : dateOf(time + days * DAY_MS);
 }
 
-export const daysBetween = (from: string, to: string): number =>
-  Math.round(((timeOf(to) ?? 0) - (timeOf(from) ?? 0)) / DAY_MS);
+const daysBetween = (from: string, to: string): number => Math.round(((timeOf(to) ?? 0) - (timeOf(from) ?? 0)) / DAY_MS);
 
 /** `date` as a rule sees it. Months count from 1. */
 export function partsOf(date: string) {
@@ -87,6 +86,26 @@ export function nextDue(
     }
   }
   return undefined;
+}
+
+/**
+ * The 기한 of a 하위 태스크 in the next of its 태스크: as many days from that of
+ * the 태스크 as before that was moved. For one that was moved, it is not after
+ * `next` unless it was after the 태스크, since then it was moved along, and it
+ * is not gone by.
+ *
+ * @param planned  The 기한 the 반복 has the 태스크 on, and `due` the one it was closed with.
+ */
+export function childDueNext(
+  childDue: string,
+  { planned, due, next, today }: { planned: string; due: string; next: string; today: string },
+): string {
+  const kept = addDays(childDue, daysBetween(planned, next));
+  if (planned === due) {
+    return kept;
+  }
+  const inTime = childDue <= due && kept > next ? next : kept;
+  return inTime < today ? today : inTime;
 }
 
 /** The day it is at `time` in `timeZone`. Throws for a zone that is none. */

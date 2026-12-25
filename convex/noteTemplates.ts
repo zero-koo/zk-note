@@ -13,6 +13,7 @@ import { checkbox } from "./noteLines.ts";
 import { bodyOf, writeBody } from "./notes.ts";
 import { getOwned, type OwnerMutationCtx, ownerMutation, ownerQuery, type Reader } from "./owner.ts";
 import { createTask, updateTask } from "./tasks.ts";
+import { untouchedSince } from "./taskTree.ts";
 import { asTemplate, templateProblem, withDay } from "./templateDoc.ts";
 
 /** All of them, oldest first, with their bodies: the app puts one in with no connection too. */
@@ -82,7 +83,7 @@ export async function startFromTemplate(ctx: OwnerMutationCtx, noteId: Id<"notes
     return;
   }
   const doc = withDay(parseDoc(template.doc), date);
-  const madeAt = Date.now();
+  const madeAt = untouchedSince(Date.now());
   const content = await withTasks(ctx, doc.content ?? [], { linkedNoteId: noteId, madeAt });
   const body = await bodyOf(ctx, noteId);
   await writeBody(ctx, noteId, body, { doc: JSON.stringify({ ...doc, content }), saveKey: "template", by: undefined });
