@@ -94,7 +94,7 @@ test("태스크가 한도에 이른 프로젝트도 불러온 뒤 아래가 움�
     await ask(page, "mutation", "projects:setArchived", { projectId, archived });
     for (const isTouch of [false, true]) {
       await emulation.send("Emulation.setTouchEmulationEnabled", { enabled: isTouch });
-      for (const width of [360, 390]) {
+      for (const width of [360, 390, 1280]) {
         const what = `${archived ? "보관 중 " : ""}${isTouch ? "터치" : "마우스"} ${width}px`;
         await page.setViewportSize({ width, height: 844 });
         await forgetKept(page);
@@ -108,7 +108,7 @@ test("태스크가 한도에 이른 프로젝트도 불러온 뒤 아래가 움�
         const count = page.getByText("열린 태스크 1000개");
         await expect(count).toBeVisible();
         await untilLoaded(page);
-        expect.soft((await row.boundingBox())!.y - before, what).toBeCloseTo(0, 0);
+        expect.soft((await row.boundingBox())!.y - before, what).toBe(0);
         expect.soft(await count.textContent(), what).toContain("더 있을 수 있음");
       }
     }
