@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
 import { useConnection } from "~/lib/connection.tsx";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
@@ -17,12 +17,18 @@ export function useEnsureDaily(): (date: string) => Id<"notes"> {
   const { outbox } = useDrafts();
   const days = useQuery(api.dailyNotes.list);
   const trashed = useQuery(api.notes.trashed, {});
-  const known = useRef<(date: string) => Id<"notes"> | undefined>(() => undefined);
-  useEffect(() => {
-    known.current = (date) =>
-      (days?.find((day) => day.date === date) ?? trashed?.find((note) => note.dailyNoteDate === date))?._id;
-  });
-  return useCallback((date) => known.current(date) ?? outbox.makeDay(date), [outbox]);
+  // Not in an effect: until that has run, what is pressed would go by the answer before the one on the screen.
+  const latest = useRef({ days, trashed });
+  latest.current = { days, trashed };
+  return useCallback(
+    (date) => {
+      const known = latest.current;
+      const day =
+        known.days?.find((note) => note.date === date) ?? known.trashed?.find((note) => note.dailyNoteDate === date);
+      return day?._id ?? outbox.makeDay(date);
+    },
+    [outbox],
+  );
 }
 
 /**

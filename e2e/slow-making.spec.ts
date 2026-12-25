@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { test } from "./fixtures.ts";
-import { ask, body, noteId, openNewNote, untilWritable } from "./notes.ts";
+import { ask, body, deleteToday, noteId, openNewNote, untilWritable } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
@@ -68,11 +68,7 @@ test("캘린더에서 만든 데일리 노트는 답이 오면 진짜 주소로 
 });
 
 test("슬래시 메뉴로 만든 데일리 노트의 링크는, 답을 기다리며 친 글의 앞에 남는다", async ({ page, network }) => {
-  // Signing in made today's.
-  const [{ _id: today }] = (await ask(page, "query", "dailyNotes:list", {})) as { _id: string }[];
-  await ask(page, "mutation", "notes:trash", { noteId: today });
-  await ask(page, "mutation", "notes:remove", { noteId: today });
-  await expect(page.locator(`a[href="/notes/${today}"]`)).toHaveCount(0);
+  await deleteToday(page);
   await page.keyboard.press("Enter");
   await page.keyboard.type("/데일리");
   await expect(page.getByRole("option", { name: /데일리/u })).toBeVisible();
