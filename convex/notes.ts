@@ -359,7 +359,7 @@ export async function saveConflictCopy(
  * what is derived from it. Returns that version. The renames of 태그 in
  * `missedRetags`, which `doc` has already been through, count as the versions after it.
  */
-async function writeBody(
+export async function writeBody(
   ctx: OwnerMutationCtx,
   noteId: Id<"notes">,
   body: Doc<"noteBodies"> | null,

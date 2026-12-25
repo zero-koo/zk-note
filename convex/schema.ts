@@ -47,7 +47,7 @@ export default defineSchema({
     settings: v.optional(
       v.object({
         theme: v.union(v.literal("light"), v.literal("dark"), v.literal("system")),
-        // Not built yet. Stored as a ProseMirror JSON document when it is (ADR-0014).
+        // Never written: the 템플릿 of the 데일리 노트 is in `noteTemplates` (ADR-0045).
         dailyNoteTemplate: v.optional(v.string()),
       }),
     ),
@@ -303,6 +303,16 @@ export default defineSchema({
   })
     .index("by_user_and_order", ["userId", "sortOrder"])
     .index("by_target", ["targetId"]),
+
+  // The shapes a 노트 can start in (noteTemplates.ts, ADR-0045). No checkbox
+  // in one has a 태스크.
+  noteTemplates: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    doc: v.string(), // ProseMirror JSON, as `noteBodies.doc`
+    // Set on the one, if any, a new 데일리 노트 starts from.
+    isForDaily: v.optional(v.literal(true)),
+  }).index("by_user", ["userId"]),
 
   // A 태스크's timeline: comments and status changes, in `_creationTime`
   // order. `author` absent means the 소유자 through the app.

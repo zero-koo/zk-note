@@ -48,6 +48,7 @@ import type * as noteDoc from "../noteDoc.js";
 import type * as noteFiles from "../noteFiles.js";
 import type * as noteLines from "../noteLines.js";
 import type * as noteOrganizing from "../noteOrganizing.js";
+import type * as noteTemplates from "../noteTemplates.js";
 import type * as noteTools from "../noteTools.js";
 import type * as notes from "../notes.js";
 import type * as owner from "../owner.js";
@@ -66,6 +67,7 @@ import type * as taskLinks from "../taskLinks.js";
 import type * as taskRepeat from "../taskRepeat.js";
 import type * as taskStatus from "../taskStatus.js";
 import type * as tasks from "../tasks.js";
+import type * as templateDoc from "../templateDoc.js";
 import type * as tokenHash from "../tokenHash.js";
 import type * as tree from "../tree.js";
 
@@ -116,6 +118,7 @@ declare const fullApi: ApiFromModules<{
   noteFiles: typeof noteFiles;
   noteLines: typeof noteLines;
   noteOrganizing: typeof noteOrganizing;
+  noteTemplates: typeof noteTemplates;
   noteTools: typeof noteTools;
   notes: typeof notes;
   owner: typeof owner;
@@ -134,6 +137,7 @@ declare const fullApi: ApiFromModules<{
   taskRepeat: typeof taskRepeat;
   taskStatus: typeof taskStatus;
   tasks: typeof tasks;
+  templateDoc: typeof templateDoc;
   tokenHash: typeof tokenHash;
   tree: typeof tree;
 }>;

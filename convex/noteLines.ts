@@ -381,4 +381,8 @@ export function joinBlocks(above: DocNode[], below: DocNode[]): DocNode[] {
 }
 
 /** A 태스크's checkbox as the app stores one: its id and its place (`stripTasks`, ADR-0014). */
-const checkbox = (taskId: string): DocNode => ({ type: "taskItem", attrs: { taskId }, content: [{ type: "paragraph" }] });
+export const checkbox = (taskId: string): DocNode => ({
+  type: "taskItem",
+  attrs: { taskId },
+  content: [{ type: "paragraph" }],
+});

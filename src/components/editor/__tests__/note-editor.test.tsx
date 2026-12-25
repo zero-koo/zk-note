@@ -373,6 +373,8 @@ function serve(served: Served | undefined, backend: Backend = {}) {
       }
       case "favorites:list":
         return [];
+      case "noteTemplates:list":
+        return [];
       default:
         throw new Error(`unexpected query ${getFunctionName(ref)}`);
     }
