@@ -195,6 +195,8 @@ zk-note/
 | `folders` | 노트를 담는 그릇. `parentId` 로 중첩된다 | `userId` |
 | `notes` | 글 한 편의 메타데이터(제목·폴더·태그·링크). 본문은 `noteBodies` (ADR-0014) | `userId` |
 | `noteBodies` | 노트 하나의 본문. ProseMirror JSON 문자열, 저장 버전, 검색용 평문 (ADR-0014. #34 의 하위 티켓이 만든다) | `userId` |
+| `noteVersions` | 노트의 지난 기록. 바뀐 본문의 버전, 저장한 시각, 쓴 쪽. 30일 뒤 지운다 (ADR-0052) | `userId` |
+| `noteVersionBodies` | 지난 기록 하나의 문서. 목록이 읽지 않게 떼어 둔다 (ADR-0052) | `noteVersions` 를 통해 |
 | `noteTags` | 노트와 그 본문에 적힌 태그의 쌍. 저장할 때마다 본문에 맞춘다 (ADR-0038) | `userId` |
 | `noteTemplates` | 템플릿. 이름, 본문(태스크와 첨부를 가리키지 않는다), 새 데일리 노트에 쓰는지 (ADR-0046) | `userId` |
 | `agentEdits` | 에이전트가 노트 본문을 고칠 때마다 고치기 전 본문. 30일 뒤 지운다 (ADR-0030) | `userId` |

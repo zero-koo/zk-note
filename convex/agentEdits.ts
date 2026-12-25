@@ -109,7 +109,7 @@ export async function editAsAgent(
     baseVersion: version,
     doc,
     saveKey: `agent-${note._id}-${version}`,
-    writer: "agent",
+    by: { kind: "agent", name: ctx.author },
   });
   if (saved.status !== "saved") {
     throw new Error("The note changed while it was being saved");

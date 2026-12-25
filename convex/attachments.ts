@@ -24,15 +24,18 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
 import { type AttachmentMade, applyOnce } from "./appliedEdits.ts";
 import { imageSizeValidator, plausibleSize } from "./imageSize.ts";
+import { NOTE_VERSION_RETENTION_MS } from "./limits.ts";
 import { type DocNode, docAttachmentIds } from "./noteDoc.ts";
 import { findOwned, getOwned, type OwnerMutationCtx, ownerMutation, ownerQuery } from "./owner.ts";
 
 /**
  * How long a 첨부 no body shows is kept before it is purged. ⌘Z, a draft
  * left on a device (ADR-0015) or a 충돌 사본 can show it again meanwhile.
- * As long as the 휴지통 keeps a 태스크 (ADR-0017).
+ * It was in a body until then, so the 지난 기록 may show it for as long as
+ * that keeps a body (ADR-0052). The two days on top are for the purges, which
+ * run once a day and not at the same time.
  */
-export const ORPHAN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+export const ORPHAN_RETENTION_MS = NOTE_VERSION_RETENTION_MS + 2 * 24 * 60 * 60 * 1000;
 
 /** A body that can show 첨부: a 노트's, or a 태스크's detail. */
 export type AttachmentHolder = Id<"notes"> | Id<"tasks">;
