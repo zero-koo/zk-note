@@ -37,6 +37,7 @@ import { changeCriteria } from "./criteria";
 import { findLiveNote, saveConflictCopy } from "./notes";
 import { recordStatusChange } from "./taskEvents";
 import { isWebUrl } from "./taskLinks";
+import { asMade, liveChildren, trashTask } from "./taskTree";
 import { addDays, checkRepeat, dayIn, daysBetween, nextDue, repeatValidator } from "./taskRepeat";
 import {
   CLOSED_STATUSES,
@@ -505,14 +506,6 @@ export const get = ownerQuery({
   },
 });
 
-/** The 하위 태스크 directly under a 태스크, outside the 휴지통. */
-export async function liveChildren(ctx: Reader, taskId: Id<"tasks">): Promise<Doc<"tasks">[]> {
-  return await ctx.db
-    .query("tasks")
-    .withIndex("by_parent", (q) => q.eq("parentId", taskId).eq("deletedAt", undefined))
-    .take(LIST_LIMIT);
-}
-
 /**
  * What a 태스크 points at, resolved. A 선행 작업 or 상위 태스크 in the
  * 휴지통 is kept, for the reader to mark; one purged is left out. 하위 태스크
@@ -689,11 +682,6 @@ export const trash = ownerMutation({
   handler: async (ctx, args) => await trashTask(ctx, await getOwned(ctx, "tasks", args.taskId)),
 });
 
-/** Move a 태스크 to the 휴지통 (ADR-0017). Every reader but `lookup` and `trashed` stops showing it. */
-export async function trashTask(ctx: Actor, task: Doc<"tasks">): Promise<void> {
-  await ctx.db.patch(task._id, { deletedAt: Date.now() });
-}
-
 /** Bring a 태스크 back from the 휴지통. Its checkboxes in 노트 come back with it. */
 export const restore = ownerMutation({
   args: { taskId: v.id("tasks") },
@@ -809,23 +797,6 @@ async function takeNextBack(ctx: Actor, task: Doc<"tasks">): Promise<void> {
     for (const id of tree) await deleteTask(ctx, id);
   }
   await ctx.db.patch(task._id, { next: undefined });
-}
-
-/** The 태스크 and those under it, if nobody has touched any since `madeAt`, nor shown one in a 노트. */
-async function asMade(ctx: Actor, task: Doc<"tasks">, madeAt: number): Promise<Id<"tasks">[] | null> {
-  if (task.updatedAt !== madeAt || task.deletedAt !== undefined) return null;
-  const shown = await ctx.db
-    .query("noteTaskRefs")
-    .withIndex("by_task", (q) => q.eq("taskId", task._id))
-    .first();
-  if (shown !== null) return null;
-  const tree = [task._id];
-  for (const child of await liveChildren(ctx, task._id)) {
-    const below = await asMade(ctx, child, madeAt);
-    if (below === null) return null;
-    tree.push(...below);
-  }
-  return tree;
 }
 
 interface Copying {

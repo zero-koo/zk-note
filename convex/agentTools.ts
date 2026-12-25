@@ -31,10 +31,10 @@ import {
   readDetail,
   setStatus,
   taskView,
-  trashTask,
   unblock,
   updateTask,
 } from "./tasks";
+import { trashTask } from "./taskTree";
 import { closedReasonValidator, isClosed, STATUSES, statusValidator, taskKindValidator, type Status } from "./taskStatus";
 
 const DEFAULT_FIND_LIMIT = 50;

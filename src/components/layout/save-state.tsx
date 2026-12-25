@@ -3,7 +3,7 @@
  * 줄」). The shell gives the place and the 노트's editor fills it, since only
  * the editor knows whether it has a 노트 that takes edits.
  */
-import { createContext, useContext, type ReactElement } from "react";
+import { createContext, useContext, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useConnection } from "~/lib/connection";
@@ -31,11 +31,9 @@ interface SaveStateProps {
 }
 
 export function SaveState({ noteId, taskIds, isTaskTextWaiting }: SaveStateProps): ReactElement | null {
-  const slot = useContext(SaveStateSlotContext);
   const { isOffline } = useConnection();
   const status = useOutbox((outbox) => outbox.status(noteId, taskIds));
   const isKept = useOutbox((outbox) => !outbox.hasFailedToKeep());
-  if (slot === null) return null;
   const isKeptHere = isOffline && isKept && status !== "saved" && status !== "tooLarge";
   const label =
     isTaskTextWaiting && (isKeptHere || status === "saved")
@@ -43,5 +41,10 @@ export function SaveState({ noteId, taskIds, isTaskTextWaiting }: SaveStateProps
       : isKeptHere
         ? OFFLINE_LABEL
         : STATUS_LABEL[status];
-  return createPortal(<span role="status">{label}</span>, slot);
+  return <SaveStateText>{label}</SaveStateText>;
+}
+
+export function SaveStateText({ children }: { children: ReactNode }): ReactElement | null {
+  const slot = useContext(SaveStateSlotContext);
+  return slot && createPortal(<span role="status">{children}</span>, slot);
 }

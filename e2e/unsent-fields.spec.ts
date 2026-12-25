@@ -103,6 +103,7 @@ test("새 태스크와 새 프로젝트, 링크, 토큰 이름도 쓰다 만 채
   await stays("/tasks", () => newTask(page), "목록에 쓰다 만 것");
   await stays(`/projects/${project}`, () => newTask(page), "프로젝트에 쓰다 만 것");
   await stays("/projects", () => page.getByRole("textbox", { name: "새 프로젝트 이름" }), "쓰다 만 프로젝트");
+  await stays("/templates", () => page.getByRole("textbox", { name: "새 템플릿 이름" }), "쓰다 만 템플릿");
   await stays("/settings", () => page.getByRole("textbox", { name: "토큰 이름" }), "쓰다 만 토큰");
   await page.goto("/calendar");
   await newTask(page).fill("그날의 쓰다 만 것");

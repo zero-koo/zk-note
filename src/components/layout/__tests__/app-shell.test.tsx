@@ -197,11 +197,16 @@ describe("AppShell", () => {
     ["/notes/n-lost", "노트"],
     ["/tasks/t-lost", "태스크/찾을 수 없음"],
     ["/projects/p-lost", "프로젝트/찾을 수 없음"],
+    ["/templates", "설정/템플릿"],
+    ["/templates/t-1", "템플릿/회의록"],
+    ["/templates/t-lost", "템플릿/찾을 수 없음"],
   ])("leaves no screen without a name: %s", (path, crumbs) => {
     pathname = path;
     vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
       if (args === "skip") return undefined;
-      return { ...DATA, "tasks:get": null, "projects:list": [] }[getFunctionName(ref)];
+      return { ...DATA, "tasks:get": null, "projects:list": [], "noteTemplates:list": [{ _id: "t-1", name: "회의록" }] }[
+        getFunctionName(ref)
+      ];
     }) as never);
     shell();
     expect(screen.getByRole("navigation", { name: "위치" }).textContent).toBe(crumbs);

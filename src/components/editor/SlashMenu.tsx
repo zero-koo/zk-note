@@ -69,7 +69,14 @@ const anchorAt = (editor: Editor, at: () => number) => ({
   },
 });
 
-export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement {
+export function SlashMenu({
+  bridge,
+  makesTasks = true,
+}: {
+  bridge: SlashMenuBridge;
+  /** False where a checkbox is no 태스크, so that there is none to choose. */
+  makesTasks?: boolean;
+}): ReactElement {
   const session = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot, bridge.getSnapshot);
   const [active, setActive] = useState(0);
   // What an item opened to choose from, and the editor what is chosen goes into, at the cursor.
@@ -90,7 +97,8 @@ export function SlashMenu({ bridge }: { bridge: SlashMenuBridge }): ReactElement
       case "task":
       case "emoji":
         editor.chain().focus().deleteRange(range).run();
-        setOpened({ block: item.block, editor });
+        if (item.block === "task" && !makesTasks) insertCheckbox(editor, { title: "" });
+        else setOpened({ block: item.block, editor });
         return;
       case "dailyLink": {
         const date = localDate(new Date());

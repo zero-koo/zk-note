@@ -13,6 +13,7 @@ import type { Id } from "./_generated/dataModel";
 import { ownerMutation, ownerQuery } from "./owner";
 import { LIST_LIMIT } from "./limits";
 import { insertEmptyBody, restoreNote } from "./notes";
+import { startFromTemplate } from "./noteTemplates";
 
 /** Refuse anything that is not a real calendar day written `YYYY-MM-DD`. */
 export function assertCalendarDate(value: string): void {
@@ -32,9 +33,13 @@ export function assertCalendarDate(value: string): void {
  * One in the 휴지통 is still that date's, so no second is made. `leaveInTrash`
  * says the app can show it as such and offer to restore it. For an app from
  * before the 휴지통 had 노트, which could only fail to open it, it is restored.
+ *
+ * `withTemplate` starts one made now from the 템플릿 for 데일리 노트 (ADR-0046).
+ * What the app has written in the day already takes its place as it is saved
+ * (`saveOver`). An app from before there were 템플릿 does not say so.
  */
 export const open = ownerMutation({
-  args: { date: v.string(), leaveInTrash: v.optional(v.boolean()) },
+  args: { date: v.string(), leaveInTrash: v.optional(v.boolean()), withTemplate: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<Id<"notes">> => {
     const { date } = args;
     assertCalendarDate(date);
@@ -57,6 +62,7 @@ export const open = ownerMutation({
       updatedAt: Date.now(),
     });
     await insertEmptyBody(ctx, noteId);
+    if (args.withTemplate) await startFromTemplate(ctx, noteId, date);
     return noteId;
   },
 });

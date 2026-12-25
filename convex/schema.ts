@@ -47,7 +47,7 @@ export default defineSchema({
     settings: v.optional(
       v.object({
         theme: v.union(v.literal("light"), v.literal("dark"), v.literal("system")),
-        // Not built yet. Stored as a ProseMirror JSON document when it is (ADR-0014).
+        // Never written: the 템플릿 of the 데일리 노트 is in `noteTemplates` (ADR-0046).
         dailyNoteTemplate: v.optional(v.string()),
       }),
     ),
@@ -119,6 +119,8 @@ export default defineSchema({
     // The `saveKey` of the save that wrote `doc`. A 충돌 사본 written by
     // any other key has been edited since, and is not written over.
     saveKey: v.optional(v.string()),
+    // While `doc` is as a new 데일리 노트 started from the 템플릿 (ADR-0046): the `updatedAt` its 태스크 were made with.
+    templateAt: v.optional(v.number()),
     // The latest renames of 태그 in it, oldest first (ADR-0038). Each is a
     // version of its own, `version`. A late save put under one takes the place
     // before it, and `version` moves up; `made` is what it was at first.
@@ -306,6 +308,16 @@ export default defineSchema({
   })
     .index("by_user_and_order", ["userId", "sortOrder"])
     .index("by_target", ["targetId"]),
+
+  // The shapes a 노트 can start in (noteTemplates.ts, ADR-0046). No checkbox
+  // in one has a 태스크.
+  noteTemplates: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    doc: v.string(), // ProseMirror JSON, as `noteBodies.doc`
+    // Set on the one, if any, a new 데일리 노트 starts from.
+    isForDaily: v.optional(v.literal(true)),
+  }).index("by_user", ["userId"]),
 
   // A 태스크's timeline: comments and status changes, in `_creationTime`
   // order. `author` absent means the 소유자 through the app.
