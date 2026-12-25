@@ -92,6 +92,18 @@ describe("groupTasks", () => {
     expect(noNote.closed?.map((r) => r.task)).toEqual([doneLate]);
   });
 
+  it("shows today's and the overdue under 오늘까지, with a 하위 태스크 that has no 기한 of its own", () => {
+    const late = t("todo", 1, { dueDate: "2026-12-01" });
+    const now = t("todo", 2, { dueDate: MONDAY });
+    const under = t("todo", 3, { parentId: 2, projectId: "p1" });
+    const next = t("todo", 4, { dueDate: "2026-12-15" });
+    const { open } = groupTasks([late, now, under, next, t("todo", 5)], "all", { due: "now" }, MONDAY);
+    expect(open.map((g) => [g.key, g.rows.map((r) => r.task)])).toEqual([
+      ["overdue", [late]],
+      ["today", [now, under]],
+    ]);
+  });
+
   it("hides closed 태스크 in an open status's segment, and open ones in 완료", () => {
     const tasks = [t("todo", 1), t("in_progress", 2), t("done", 3)];
     expect(groupTasks(tasks, "in_progress", {}, MONDAY)).toEqual({
@@ -403,11 +415,10 @@ describe("newTask", () => {
     expect(newTask("done", {}, MONDAY).task).toEqual({ status: "done" });
   });
 
-  it("is due today under the 오늘 filter and undated under 날짜 없음, keeping the filter", () => {
-    expect(newTask("all", { due: "today" }, MONDAY)).toEqual({
-      task: { status: "todo", dueDate: MONDAY },
-      filters: { due: "today" },
-    });
+  it("is due today under the 오늘 and 오늘까지 filters and undated under 날짜 없음, keeping the filter", () => {
+    for (const due of ["today", "now"] as const) {
+      expect(newTask("all", { due }, MONDAY)).toEqual({ task: { status: "todo", dueDate: MONDAY }, filters: { due } });
+    }
     expect(newTask("all", { due: "none" }, MONDAY)).toEqual({
       task: { status: "todo" },
       filters: { due: "none" },

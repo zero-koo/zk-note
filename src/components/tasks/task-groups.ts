@@ -66,7 +66,8 @@ const matchesBlockers = (filter: BlockerFilter | undefined, status: Status, bloc
 
 /** Narrowing by the filter chips; an absent key does not narrow. */
 export interface Filters {
-  due?: DueGroup;
+  /** A group, or "now" for today's and the overdue: what a 마감 알림 tells of. */
+  due?: DueGroup | "now";
   /** A 노트, or "none" for 태스크 with no 노트. */
   note?: Id<"notes"> | "none";
   /** A 프로젝트, or "none" for 태스크 in none. */
@@ -75,6 +76,9 @@ export interface Filters {
   kind?: TaskKind | "none";
   blockers?: BlockerFilter;
 }
+
+const matchesDue = (filter: Filters["due"], group: DueGroup): boolean =>
+  filter === undefined || filter === group || (filter === "now" && (group === "overdue" || group === "today"));
 
 const toDate = (day: string) => {
   const [y, m, d] = day.split("-").map(Number);
@@ -208,7 +212,7 @@ export function groupTasks<T extends Groupable>(
     return parent ? groupOf(parent) : dueGroup(task.dueDate, today);
   };
   const inView = matching
-    .filter((t) => filters.due === undefined || groupOf(t) === filters.due)
+    .filter((t) => matchesDue(filters.due, groupOf(t)))
     .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? "") || a.sortOrder - b.sortOrder);
   const rows = withRow(inView);
   const nested = (some: readonly T[]) => nest(some.map((task) => ({ task })));
@@ -365,14 +369,14 @@ export interface NewTask {
 /**
  * A 태스크 made at the top of the list takes the segment's status (전체
  * makes 할 일), the due filter's day when that filter names one day or
- * none, and the 프로젝트 and 종류 the filters name. A filter it cannot meet
+ * none (today, for 오늘까지), and the 프로젝트 and 종류 the filters name. A filter it cannot meet
  * is dropped, so the new 태스크 is in view.
  */
 export function newTask(segment: Segment, filters: Filters, today: string): { task: NewTask; filters: Filters } {
   const task: NewTask = { status: segment === "all" ? "todo" : segment };
   const kept: Filters = {};
-  if (filters.due === "today" || filters.due === "none") kept.due = filters.due;
-  if (kept.due === "today") task.dueDate = today;
+  if (filters.due === "today" || filters.due === "now" || filters.due === "none") kept.due = filters.due;
+  if (kept.due === "today" || kept.due === "now") task.dueDate = today;
   if (filters.note === "none") kept.note = "none";
   if (filters.project !== undefined) kept.project = filters.project;
   if (filters.project !== undefined && filters.project !== "none") task.projectId = filters.project;

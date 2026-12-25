@@ -10,6 +10,8 @@
  * ticket that first consumes them, together with their real implementations.
  */
 
+import type { Notice } from "../../../convex/dueReminder";
+import type { PushTarget } from "../../../convex/webPush";
 import type { Theme } from "../appearance";
 import type { DraftStorage } from "../drafts/storage";
 
@@ -130,7 +132,45 @@ export interface QuickCapture {
   onOwnerChanged(listener: () => void): () => void;
 }
 
+export type NoticePermission =
+  | "granted"
+  /** Not asked yet, or the question was closed without an answer. */
+  | "notAsked"
+  | "denied"
+  /** Only the installed app may ask, as on an iPhone. */
+  | "notInstalled"
+  | "unsupported";
+
+interface AnyNotices {
+  permission(): Promise<NoticePermission>;
+  /** Asks the 사용자 where it has to. Call it in the press itself, before anything is awaited. */
+  ask(): Promise<NoticePermission>;
+  /** Tells of a notice pressed, one that opened the app too. */
+  onOpened(listener: () => void): () => void;
+}
+
+/** The server pushes them, so the app need not run. */
+export interface PushedNotices extends AnyNotices {
+  by: "server";
+  /** Where this browser is reached by the holder of `serverKey`. Rejects when its push service does not answer. */
+  subscribe(serverKey: string): Promise<PushTarget>;
+  /** From here on this browser takes none. Resolves to the address it had. */
+  unsubscribe(): Promise<string | null>;
+}
+
+/** The app shows them itself, while it runs. */
+export interface OwnNotices extends AnyNotices {
+  by: "app";
+  show(notice: Notice): Promise<void>;
+}
+
+/** What the OS shows over other apps (ADR-0046). */
+export type Notices = PushedNotices | OwnNotices;
+
 export interface PlatformAdapter {
+  /** Null in the desktop app but on a Mac. */
+  notices: Notices | null;
+
   /** Null but in the desktop app on a Mac. */
   capture: QuickCapture | null;
 

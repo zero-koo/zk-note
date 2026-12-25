@@ -76,6 +76,8 @@ export function dayToTell(
   { time, timeZone, toldOn = "", nextAt }: Alarm,
   now: number,
 ): { day: string; until: number } | null {
+  // Asked every few seconds by the desktop app, and working out a day is slow.
+  if (now < nextAt) return null;
   const today = dayIn(timeZone, now);
   for (const day of [today, addDays(today, -1)]) {
     const at = momentOf(timeZone, day, time);

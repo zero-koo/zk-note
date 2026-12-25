@@ -1,6 +1,7 @@
 /**
  * Keeps the app shell, the page and the files in /assets but the fonts to choose from (ADR-0033), so that the app opens with no network (ADR-0031).
  * Everything else goes to the network as if this were not here: Convex, 첨부, and the way back from Google.
+ * It also shows the 마감 알림 the server pushes, and opens the app on what they tell of (ADR-0046).
  *
  * `plugin.ts` turns this into /sw.js, with the files of that build written into it.
  */
@@ -14,11 +15,22 @@ const PAGE = "/";
 /** In the cache of a version that has opened with the network there, when it first did. */
 const USED_SINCE = "/__used-since";
 const NETWORK_MS = 3_000;
+/** Must match `OPEN_DUE` in src/lib/platform/web-notices.ts. */
+const OPEN_DUE = "open-due";
+const DUE_PAGE = "/tasks?due=now";
+/** A page put to sleep does not answer. A press lets the worker open a window for only a few seconds. */
+const PAGE_MS = 1_000;
 
 self.addEventListener("install", (event) => event.waitUntil(keepShell()));
 self.addEventListener("activate", (event) => event.waitUntil(takeOver()));
 self.addEventListener("message", (event) => {
   if (event.data === "take-over") event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener("push", (event) => event.waitUntil(showDue(event.data)));
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(openDue());
 });
 
 self.addEventListener("fetch", (event) => {
@@ -121,4 +133,39 @@ async function usedSince(cacheName: string): Promise<number> {
 
 async function markUsed(): Promise<void> {
   await (await caches.open(CACHE)).put(USED_SINCE, new Response(String(Date.now())));
+}
+
+/** The browser takes away the right to push from one that shows nothing, so what cannot be read is shown too. */
+async function showDue(data: PushMessageData | null): Promise<void> {
+  let notice: { title?: string; body?: string } = {};
+  try {
+    notice = data?.json() ?? {};
+  } catch (error) {
+    console.error("마감 알림의 내용을 읽지 못했습니다:", error);
+  }
+  await self.registration.showNotification(notice.title ?? "마감이 온 태스크가 있습니다", {
+    body: notice.body ?? "",
+    icon: "/icon-192.png",
+    // Takes the place of yesterday's.
+    tag: "due",
+  });
+}
+
+/** In a window that is open if one answers. Only one of the two may be done for a press, so it is asked before it is brought forward. */
+async function openDue(): Promise<void> {
+  const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  // The last used is first.
+  for (const page of pages.slice(0, 3)) {
+    if (await opens(page)) return void (await page.focus().catch(() => {}));
+  }
+  await self.clients.openWindow(DUE_PAGE);
+}
+
+function opens(page: WindowClient): Promise<boolean> {
+  const { port1, port2 } = new MessageChannel();
+  return new Promise((resolve) => {
+    port1.onmessage = () => resolve(true);
+    setTimeout(() => resolve(false), PAGE_MS);
+    page.postMessage(OPEN_DUE, [port2]);
+  });
 }

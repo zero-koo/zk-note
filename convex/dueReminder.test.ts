@@ -47,26 +47,23 @@ describe("nextAt", () => {
     expect(next("Africa/Cairo", "00:00", "2026-04-23T22:00:00Z")).toBe("2026-04-24T21:00:00Z");
   });
 
-  it("comes on every day once, through a year of each clock's changes", () => {
-    for (const [timeZone, time] of [
-      [NEW_YORK, "02:30"],
-      ["Africa/Cairo", "00:00"],
-      // Forward from 23:00 to midnight, so that 23:30 comes the day after.
-      ["America/Nuuk", "23:30"],
-      ["Australia/Lord_Howe", "02:00"],
-      ["Pacific/Kiritimati", "23:59"],
-    ]) {
-      let alarm: Alarm = setAlarm({ time, timeZone }, at("2026-01-01T00:30:00Z"));
-      const told: string[] = [];
-      while (told.length < 365) {
-        const now = alarm.nextAt;
-        const day = dayToTell(alarm, now)!.day;
-        told.push(day);
-        alarm = wentOff(alarm, now, day);
-      }
-      const everyDay = told.map((_, n) => addDays(told[0], n));
-      expect(told, `${timeZone} ${time}`).toEqual(everyDay);
+  it.each([
+    [NEW_YORK, "02:30"],
+    ["Africa/Cairo", "00:00"],
+    // Forward from 23:00 to midnight, so that 23:30 comes the day after.
+    ["America/Nuuk", "23:30"],
+    ["Australia/Lord_Howe", "02:00"],
+    ["Pacific/Kiritimati", "23:59"],
+  ])("comes on every day once, through a year of the clock's changes in %s at %s", (timeZone, time) => {
+    let alarm: Alarm = setAlarm({ time, timeZone }, at("2026-01-01T00:30:00Z"));
+    const told: string[] = [];
+    while (told.length < 365) {
+      const now = alarm.nextAt;
+      const day = dayToTell(alarm, now)!.day;
+      told.push(day);
+      alarm = wentOff(alarm, now, day);
     }
+    expect(told).toEqual(told.map((_, n) => addDays(told[0], n)));
   });
 });
 

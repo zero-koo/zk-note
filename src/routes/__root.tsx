@@ -10,6 +10,7 @@ import { FollowNames } from "~/components/drafts/new-ids";
 import { BootLoading, LoadingStatus } from "~/components/layout/loading";
 import { DraftsProvider } from "~/components/drafts/DraftsProvider";
 import { ReloadGuard } from "~/components/drafts/ReloadGuard";
+import { KeepDueReminder } from "~/components/reminders/KeepDueReminder";
 import { UpdatePrompt } from "~/components/UpdatePrompt";
 import { UpdatesProvider } from "~/components/updates";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
@@ -82,6 +83,7 @@ function Page() {
           <DraftsProvider>
             <FollowNames />
             <ReloadGuard />
+            <KeepDueReminder />
             <AppShell>
               <Outlet />
             </AppShell>
