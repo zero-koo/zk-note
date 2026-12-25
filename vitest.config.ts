@@ -45,11 +45,11 @@ export default defineConfig({
           environment: "edge-runtime",
           globals: false,
           include: ["convex/**/*.test.ts"],
-          // fixtures.test.ts holds shared setup, not suites. It carries the
+          // These hold shared setup, not suites. They carry the
           // .test.ts name so Convex keeps it out of the deployment bundle
-          // (see the file's own header); excluding it here stops the runner
+          // (see the files' own headers); excluding them here stops the runner
           // failing on a file with no tests in it.
-          exclude: ["convex/fixtures.test.ts"],
+          exclude: ["convex/fixtures.test.ts", "convex/push.fixtures.test.ts"],
         },
       },
       { test: { name: "release", environment: "node", globals: false, include: ["release/**/*.test.ts"] } },
