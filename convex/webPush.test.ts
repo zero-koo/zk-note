@@ -70,7 +70,7 @@ describe("push", () => {
 
   it("signs for that push service with the key the browser subscribed with", async () => {
     const fetched = answer(201);
-    expect(await push(vapidKey()!, phone.target, TEXT, { until: until(), topic: "due" })).toBe("sent");
+    expect(await push(vapidKey()!, phone.target, TEXT, until())).toBe("sent");
     const [url, init] = fetched.mock.calls[0];
     const headers = init.headers as Record<string, string>;
     expect(url).toBe("https://push.example/send/1");
@@ -99,13 +99,29 @@ describe("push", () => {
   ])("takes %i as %s", async (status, result) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     answer(status);
-    expect(await push(vapidKey()!, phone.target, TEXT, { until: until(), topic: "due" })).toBe(result);
+    expect(await push(vapidKey()!, phone.target, TEXT, until())).toBe(result);
+  });
+
+  it("does not try again what may have been taken: a push service that did not answer in time", async () => {
+    vi.useFakeTimers();
+    const asked = new Promise<void>((resolve) => {
+      vi.stubGlobal("fetch", (_url: string, { signal }: RequestInit) => {
+        resolve();
+        return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+      });
+    });
+    const phone = await browser("https://push.example/phone");
+    const result = push(vapidKey()!, phone.target, TEXT, until());
+    await asked;
+    await vi.runAllTimersAsync();
+    expect(await result).toBe("refused");
+    vi.useRealTimers();
   });
 
   it("logs neither the address nor the text when it cannot be reached", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("fetch", async (url: string) => Promise.reject(new Error(`no route to ${url}`)));
-    expect(await push(vapidKey()!, phone.target, TEXT, { until: until(), topic: "due" })).toBe("later");
+    expect(await push(vapidKey()!, phone.target, TEXT, until())).toBe("later");
     expect(JSON.stringify(logged.mock.calls)).not.toMatch(/push\.example|여권/);
   });
 });

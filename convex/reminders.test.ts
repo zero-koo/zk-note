@@ -93,14 +93,12 @@ describe("telling", () => {
     await until("2026-12-26T08:59:59+09:00");
     expect(sent).toHaveLength(0);
     await until("2026-12-26T23:59:59+09:00");
-    expect(await said(phone)).toEqual([
-      { title: "오늘 마감 1개 · 지난 기한 1개", body: "오늘까지\n지난 것", day: "2026-12-26" },
-    ]);
+    expect(await said(phone)).toEqual([{ title: "오늘 마감 1개 · 지난 기한 1개", body: "오늘까지\n지난 것" }]);
     // Kept for a phone that is off until the day is over.
     expect(sent[0].ttl).toBe(15 * 60 * 60);
 
     await until("2026-12-27T09:01:00+09:00");
-    expect((await said(phone))[1]).toMatchObject({ title: "오늘 마감 1개 · 지난 기한 2개", day: "2026-12-27" });
+    expect((await said(phone))[1]).toMatchObject({ title: "오늘 마감 1개 · 지난 기한 2개" });
   });
 
   it("says nothing on a day with nothing due", async () => {
@@ -123,7 +121,7 @@ describe("telling", () => {
     await task("비밀 약속", "2026-12-26");
     await phone.turnOn({ showsTitles: false });
     await until("2026-12-26T10:00:00+09:00");
-    expect(await said(phone)).toEqual([{ title: "오늘 마감 1개", body: "", day: "2026-12-26" }]);
+    expect(await said(phone)).toEqual([{ title: "오늘 마감 1개", body: "" }]);
   });
 
   it("tells each device at its own time, in its own time zone", async () => {
@@ -135,10 +133,10 @@ describe("telling", () => {
     expect(await laptop.turnOn({ timeZone: "America/New_York" })).toBe(at("2026-12-25T09:00:00-05:00"));
     // The 26th begins in Seoul, and is the 25th in New York until long after.
     await until("2026-12-26T01:00:00+09:00");
-    expect(await said(phone)).toMatchObject([{ title: "오늘 마감 1개", day: "2026-12-26" }]);
+    expect(await said(phone)).toMatchObject([{ title: "오늘 마감 1개" }]);
     expect(await said(laptop)).toEqual([]);
     await until("2026-12-26T09:00:00-05:00");
-    expect(await said(laptop)).toMatchObject([{ title: "오늘 마감 1개", day: "2026-12-26" }]);
+    expect(await said(laptop)).toMatchObject([{ title: "오늘 마감 1개" }]);
   });
 
   it("keeps to the clock as summer time begins", async () => {
@@ -313,7 +311,7 @@ describe("when something is amiss", () => {
 });
 
 describe("turnOn", () => {
-  it("asked again as the app opens, changes and schedules nothing", async () => {
+  it("asked again as the app opens, changes nothing and schedules no more", async () => {
     const { t, me, device, rows } = await setUp();
     const phone = await device(me, "https://push.example/phone");
     const next = await phone.turnOn();

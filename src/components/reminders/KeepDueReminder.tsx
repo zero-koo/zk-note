@@ -8,7 +8,7 @@ import { isClosed } from "../../../convex/taskStatus";
 import { useConnection } from "~/lib/connection";
 import { keepDueReminder, readDueReminder, timeZoneHere } from "~/lib/due-reminder";
 import { usePlatform } from "~/lib/platform";
-import type { Notices, OwnNotices } from "~/lib/platform/types";
+import type { Notices, OwnNotices, PushedNotices } from "~/lib/platform/types";
 import { useQuery } from "~/lib/query-cache";
 import { useDrafts } from "../drafts/DraftsProvider";
 import { useReminderSwitch } from "./use-reminder-switch";
@@ -32,12 +32,12 @@ export function KeepDueReminder(): ReactElement | null {
 
 function OpenDue({ notices }: { notices: Notices }): null {
   const navigate = useNavigate();
-  useEffect(() => notices.onOpened(() => void navigate({ to: "/tasks", search: { due: "now" } })), [notices, navigate]);
+  useEffect(() => notices.onOpened(() => void navigate({ to: "/tasks", search: { due: "byToday" } })), [notices, navigate]);
   return null;
 }
 
-/** An installed app stays open for weeks, so coming back to it in another time zone counts as opening it. */
-function Renew({ notices }: { notices: Notices }): null {
+/** An installed app stays open for weeks, so coming back to it counts as opening it where something has changed. */
+function Renew({ notices }: { notices: PushedNotices }): null {
   const { userId } = useDrafts();
   const { isConfirmed } = useConnection();
   const { renew } = useReminderSwitch(notices);
@@ -45,14 +45,19 @@ function Renew({ notices }: { notices: Notices }): null {
     if (!isConfirmed) return;
     const tryRenew = () =>
       void renew().catch((error: unknown) => console.error("마감 알림을 서버에 다시 알리지 못했습니다:", error));
-    const comeBack = () => {
-      const kept = document.visibilityState === "visible" ? readDueReminder(userId) : null;
-      if (kept && kept.timeZone !== timeZoneHere()) tryRenew();
+    const comeBack = async () => {
+      const kept = readDueReminder(userId);
+      if (kept && (kept.timeZone !== timeZoneHere() || !(await notices.isSubscribed()))) tryRenew();
     };
+    const look = () => void comeBack();
     tryRenew();
-    document.addEventListener("visibilitychange", comeBack);
-    return () => document.removeEventListener("visibilitychange", comeBack);
-  }, [isConfirmed, renew, userId]);
+    window.addEventListener("focus", look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      window.removeEventListener("focus", look);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [isConfirmed, notices, renew, userId]);
   return null;
 }
 
@@ -93,13 +98,14 @@ function TellHere({ notices }: { notices: OwnNotices }): null {
     const look = async () => {
       const kept = readDueReminder(userId);
       if (kept === null) return;
-      if (kept.timeZone !== timeZoneHere()) {
-        const alarm = setAlarm({ time: kept.time, timeZone: timeZoneHere() }, Date.now(), kept);
-        return keepDueReminder({ ...kept, ...alarm });
-      }
-      const turn = dayToTell(kept, Date.now());
+      const here = { ...kept, timeZone: timeZoneHere() };
+      const turn = dayToTell(here, Date.now());
       if (turn === null) {
         dueSince = null;
+        if (kept.timeZone !== here.timeZone) {
+          const { time, timeZone } = here;
+          keepDueReminder({ ...kept, ...setAlarm({ time, timeZone }, Date.now(), kept) });
+        }
         return;
       }
       dueSince ??= Date.now();
@@ -108,7 +114,7 @@ function TellHere({ notices }: { notices: OwnNotices }): null {
       if (notice === undefined || isOver || JSON.stringify(readDueReminder(userId)) !== JSON.stringify(kept)) return;
       dueSince = null;
       // Marked first: twice is worse than not at all.
-      keepDueReminder({ ...kept, ...wentOff(kept, Date.now(), notice ? turn.day : undefined) });
+      keepDueReminder({ ...kept, ...wentOff(here, Date.now(), notice ? turn.day : undefined) });
       if (notice) await notices.show(notice);
     };
     const tryLook = async () => {

@@ -154,6 +154,8 @@ export interface PushedNotices extends AnyNotices {
   by: "server";
   /** Where this browser is reached by the holder of `serverKey`. Rejects when its push service does not answer. */
   subscribe(serverKey: string): Promise<PushTarget>;
+  /** The browser may drop a subscription on its own, as when notices are blocked. */
+  isSubscribed(): Promise<boolean>;
   /** From here on this browser takes none. Resolves to the address it had. */
   unsubscribe(): Promise<string | null>;
 }

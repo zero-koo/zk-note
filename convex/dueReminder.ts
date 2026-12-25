@@ -15,7 +15,7 @@ export interface Clock {
   /** `HH:MM`, 00:00 to 23:59. */
   time: string;
   timeZone: string;
-  /** The last day it was told of. A day is told of once, however the clock is set. */
+  /** The last day it was told of. A day is told of once, however the clock is set, until it is turned off. */
   toldOn?: string;
 }
 

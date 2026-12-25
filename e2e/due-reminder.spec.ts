@@ -13,7 +13,7 @@ import { expectNoFaults } from "./layout";
 import { localStack } from "./local-stack";
 import { ask } from "./notes";
 import { deliver, noticesOf, pressNotice, PushService } from "./push";
-import { logOut, signIn, unsentDialog } from "./sign-in";
+import { loginButton, logOut, signIn, unsentDialog } from "./sign-in";
 
 const test = base.extend<{ push: PushService }>({
   push: async ({}, use) => {
@@ -95,7 +95,7 @@ test.describe("한국과 날짜가 다른 시간대의 기기에서", () => {
 
     await expect.poll(() => mine.count, { timeout: 130_000 }).toBe(1);
     const [text] = await mine.pushed();
-    expect(JSON.parse(text)).toEqual({ title: "오늘 마감 1개 · 지난 기한 1개", body: "오늘 낼 것\n지난 것", day });
+    expect(JSON.parse(text)).toEqual({ title: "오늘 마감 1개 · 지난 기한 1개", body: "오늘 낼 것\n지난 것" });
 
     await untilInstalled(page);
     await deliver(page, text);
@@ -132,7 +132,7 @@ test("앱이 답하지 않으면 누른 알림이 그 태스크를 새 창으로
     MessagePort.prototype.postMessage = () => {};
   });
   const [opened] = await pressNotice(page);
-  expect(opened).toBe("/tasks?due=now");
+  expect(opened).toBe("/tasks?due=byToday");
   await page.goto(opened);
   await expect(row(page, "지난 것")).toBeVisible();
   await expect(row(page, "먼 것")).toHaveCount(0);
@@ -167,6 +167,29 @@ test("끄고 켜고 바꾼 것이 다시 열어도 남고, 끊긴 채 로그아�
     if (await unsentDialog(page).isVisible()) await page.getByRole("button", { name: /로그아웃/ }).click();
   });
   expect(await subscriber.isSubscribed(page)).toBe(false);
+  expect(await page.evaluate(() => localStorage.getItem("zk-note.due-reminder"))).toBeNull();
+});
+
+test("서버가 로그인을 거절해 로그인 화면이 뜨면 구독을 지우고, 다시 로그인하면 저절로 켠다", async ({
+  push,
+  context,
+  page,
+  user,
+}) => {
+  const subscriber = await push.serve(context);
+  await signIn(page, user);
+  await turnOn(page, "07:30");
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) if (key.startsWith("__convexAuth")) localStorage.removeItem(key);
+  });
+  await page.reload();
+  await expect(loginButton(page)).toBeVisible();
+  await expect.poll(() => subscriber.isSubscribed(page)).toBe(false);
+  await signIn(page, user);
+  await expect.poll(() => subscriber.isSubscribed(page)).toBe(true);
+  await page.goto("/settings");
+  await isOn(page);
+  await expect(section(page).getByLabel("시각")).toHaveValue("07:30");
 });
 
 test("막은 브라우저와 지원하지 않는 브라우저에서는 까닭을 알린다", async ({ push: _, page, user }) => {

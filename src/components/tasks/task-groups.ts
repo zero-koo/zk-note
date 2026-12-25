@@ -66,8 +66,8 @@ const matchesBlockers = (filter: BlockerFilter | undefined, status: Status, bloc
 
 /** Narrowing by the filter chips; an absent key does not narrow. */
 export interface Filters {
-  /** A group, or "now" for today's and the overdue: what a 마감 알림 tells of. */
-  due?: DueGroup | "now";
+  /** A group, or "byToday" for today's and the overdue: what a 마감 알림 tells of. */
+  due?: DueGroup | "byToday";
   /** A 노트, or "none" for 태스크 with no 노트. */
   note?: Id<"notes"> | "none";
   /** A 프로젝트, or "none" for 태스크 in none. */
@@ -78,7 +78,7 @@ export interface Filters {
 }
 
 const matchesDue = (filter: Filters["due"], group: DueGroup): boolean =>
-  filter === undefined || filter === group || (filter === "now" && (group === "overdue" || group === "today"));
+  filter === undefined || filter === group || (filter === "byToday" && (group === "overdue" || group === "today"));
 
 const toDate = (day: string) => {
   const [y, m, d] = day.split("-").map(Number);
@@ -375,8 +375,8 @@ export interface NewTask {
 export function newTask(segment: Segment, filters: Filters, today: string): { task: NewTask; filters: Filters } {
   const task: NewTask = { status: segment === "all" ? "todo" : segment };
   const kept: Filters = {};
-  if (filters.due === "today" || filters.due === "now" || filters.due === "none") kept.due = filters.due;
-  if (kept.due === "today" || kept.due === "now") task.dueDate = today;
+  if (filters.due === "today" || filters.due === "byToday" || filters.due === "none") kept.due = filters.due;
+  if (kept.due === "today" || kept.due === "byToday") task.dueDate = today;
   if (filters.note === "none") kept.note = "none";
   if (filters.project !== undefined) kept.project = filters.project;
   if (filters.project !== undefined && filters.project !== "none") task.projectId = filters.project;

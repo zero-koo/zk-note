@@ -56,9 +56,14 @@ export function forgetDueReminder(): void {
   tell();
 }
 
-/** For a logout. The browser's address goes too: the server may be out of reach, and push for as long. */
+/** For a logout. */
 export async function endDueReminder(): Promise<void> {
   forgetDueReminder();
+  await stopPushes();
+}
+
+/** Once nobody is logged in here. The server may not know, and push for as long. The app subscribes again for one that is still on. */
+export async function stopPushes(): Promise<void> {
   await webNotices
     .unsubscribe()
     .catch((error: unknown) => console.error("이 브라우저의 푸시 구독을 지우지 못했습니다:", error));

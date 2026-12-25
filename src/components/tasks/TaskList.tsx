@@ -149,7 +149,7 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
             name="기한"
             value={filters.due}
             options={[
-              { value: "now" as const, label: "오늘까지" },
+              { value: "byToday" as const, label: "오늘까지" },
               ...DUE_GROUPS.map(({ key, label }) => ({ value: key, label })),
             ]}
             onChange={(due) => setFilters((f) => ({ ...f, due }))}

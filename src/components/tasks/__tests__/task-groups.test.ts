@@ -97,7 +97,7 @@ describe("groupTasks", () => {
     const now = t("todo", 2, { dueDate: MONDAY });
     const under = t("todo", 3, { parentId: 2, projectId: "p1" });
     const next = t("todo", 4, { dueDate: "2026-12-15" });
-    const { open } = groupTasks([late, now, under, next, t("todo", 5)], "all", { due: "now" }, MONDAY);
+    const { open } = groupTasks([late, now, under, next, t("todo", 5)], "all", { due: "byToday" }, MONDAY);
     expect(open.map((g) => [g.key, g.rows.map((r) => r.task)])).toEqual([
       ["overdue", [late]],
       ["today", [now, under]],
@@ -416,7 +416,7 @@ describe("newTask", () => {
   });
 
   it("is due today under the 오늘 and 오늘까지 filters and undated under 날짜 없음, keeping the filter", () => {
-    for (const due of ["today", "now"] as const) {
+    for (const due of ["today", "byToday"] as const) {
       expect(newTask("all", { due }, MONDAY)).toEqual({ task: { status: "todo", dueDate: MONDAY }, filters: { due } });
     }
     expect(newTask("all", { due: "none" }, MONDAY)).toEqual({

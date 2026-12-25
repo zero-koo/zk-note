@@ -5,7 +5,8 @@ import { isIos } from "../ios";
 import { isStandalone } from "../install";
 import type { NoticePermission, PushedNotices } from "./types";
 
-/** What the service worker says when a notice is pressed. Must match `OPEN_DUE` in service-worker/worker.ts. */
+/** What the service worker says when a notice is pressed. These must match those in service-worker/worker.ts. */
+export const ARE_YOU_THERE = "are-you-there";
 export const OPEN_DUE = "open-due";
 
 /** On the first visit the service worker has the whole app to fetch before it is ready. */
@@ -27,6 +28,12 @@ async function worker(): Promise<ServiceWorkerRegistration> {
     setTimeout(() => reject(new Error("The service worker is not ready.")), READY_MS),
   );
   return await Promise.race([navigator.serviceWorker.ready, late]);
+}
+
+async function subscriptionNow(): Promise<PushSubscription | null> {
+  if (!isSupported()) return null;
+  const registration = await navigator.serviceWorker.getRegistration();
+  return (await registration?.pushManager.getSubscription()) ?? null;
 }
 
 export const webNotices: PushedNotices = {
@@ -55,11 +62,11 @@ export const webNotices: PushedNotices = {
     return { endpoint, p256dh: keys.p256dh, auth: keys.auth };
   },
 
+  isSubscribed: async () => (await subscriptionNow()) !== null,
+
   async unsubscribe() {
-    if (!isSupported()) return null;
-    const registration = await navigator.serviceWorker.getRegistration();
-    const subscription = await registration?.pushManager.getSubscription();
-    if (!subscription) return null;
+    const subscription = await subscriptionNow();
+    if (subscription === null) return null;
     await subscription.unsubscribe();
     return subscription.endpoint;
   },
@@ -67,10 +74,9 @@ export const webNotices: PushedNotices = {
   onOpened(listener) {
     if (!isSupported()) return () => {};
     const hear = ({ data, ports }: MessageEvent) => {
-      if (data !== OPEN_DUE) return;
       // Without an answer the worker opens a window of its own.
-      ports[0]?.postMessage(true);
-      listener();
+      if (data === ARE_YOU_THERE) ports[0].postMessage(true);
+      if (data === OPEN_DUE) listener();
     };
     navigator.serviceWorker.addEventListener("message", hear);
     return () => navigator.serviceWorker.removeEventListener("message", hear);

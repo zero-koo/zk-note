@@ -15,11 +15,12 @@ const PAGE = "/";
 /** In the cache of a version that has opened with the network there, when it first did. */
 const USED_SINCE = "/__used-since";
 const NETWORK_MS = 3_000;
-/** Must match `OPEN_DUE` in src/lib/platform/web-notices.ts. */
+/** These must match those of the same names in src/lib/platform/web-notices.ts. */
+const ARE_YOU_THERE = "are-you-there";
 const OPEN_DUE = "open-due";
-const DUE_PAGE = "/tasks?due=now";
-/** A page put to sleep does not answer. A press lets the worker open a window for only a few seconds. */
-const PAGE_MS = 1_000;
+const DUE_PAGE = "/tasks?due=byToday";
+/** A page put to sleep does not answer. A press lets the worker open a window for a second in Firefox. */
+const PAGE_MS = 400;
 
 self.addEventListener("install", (event) => event.waitUntil(keepShell()));
 self.addEventListener("activate", (event) => event.waitUntil(takeOver()));
@@ -146,26 +147,26 @@ async function showDue(data: PushMessageData | null): Promise<void> {
   await self.registration.showNotification(notice.title ?? "마감이 온 태스크가 있습니다", {
     body: notice.body ?? "",
     icon: "/icon-192.png",
-    // Takes the place of yesterday's.
-    tag: "due",
+    // Takes the place of yesterday's, and is told of like a new one. Not in the DOM types.
+    ...{ tag: "due", renotify: true },
   });
 }
 
-/** In a window that is open if one answers. Only one of the two may be done for a press, so it is asked before it is brought forward. */
+/** In the window last used of those that answer. Only one may be brought forward or opened for a press, so they are asked first. */
 async function openDue(): Promise<void> {
   const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  // The last used is first.
-  for (const page of pages.slice(0, 3)) {
-    if (await opens(page)) return void (await page.focus().catch(() => {}));
-  }
-  await self.clients.openWindow(DUE_PAGE);
+  const areThere = await Promise.all(pages.map(isThere));
+  const page = pages.find((_, i) => areThere[i]);
+  if (page === undefined) return void (await self.clients.openWindow(DUE_PAGE));
+  page.postMessage(OPEN_DUE);
+  await page.focus().catch(() => {});
 }
 
-function opens(page: WindowClient): Promise<boolean> {
+function isThere(page: WindowClient): Promise<boolean> {
   const { port1, port2 } = new MessageChannel();
   return new Promise((resolve) => {
     port1.onmessage = () => resolve(true);
     setTimeout(() => resolve(false), PAGE_MS);
-    page.postMessage(OPEN_DUE, [port2]);
+    page.postMessage(ARE_YOU_THERE, [port2]);
   });
 }

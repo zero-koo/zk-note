@@ -1,7 +1,7 @@
-/** The desktop app telling of the 태스크 that are due, by its own clock (ADR-0046). */
+/** What the open app does for the 마감 알림: the desktop app tells by its own clock, and a browser keeps the server told of itself (ADR-0046). */
 import { act, cleanup, render } from "@testing-library/react";
 import { useConvex } from "convex/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAlarm } from "../../../../convex/dueReminder";
 import { keepDueReminder, readDueReminder, timeZoneHere } from "~/lib/due-reminder";
 import { useConnection } from "~/lib/connection";
@@ -150,8 +150,78 @@ it("goes by the time zone the computer has moved to", async () => {
   expect(show).toHaveBeenCalledTimes(1);
 });
 
+it("still tells of today when it wakes in another time zone after the time there", async () => {
+  // An hour ahead or behind, where it is no other day.
+  const there = timeZoneHere() === "Asia/Tokyo" ? "Asia/Seoul" : "Asia/Tokyo";
+  const alarm = setAlarm({ time: "09:00", timeZone: timeZoneHere() }, Date.now());
+  keepDueReminder({ ...alarm, timeZone: there, userId: "user", showsTitles: true });
+  open();
+  await wakeAt(at(10, 10));
+  expect(show).toHaveBeenCalledTimes(1);
+  expect(readDueReminder("user")).toMatchObject({ timeZone: timeZoneHere(), nextAt: at(11, 9).getTime() });
+});
+
 it("opens the 태스크 a pressed notice told of", () => {
   open();
   onOpened.mock.calls.at(-1)![0]();
-  expect(navigate).toHaveBeenCalledWith({ to: "/tasks", search: { due: "now" } });
+  expect(navigate).toHaveBeenCalledWith({ to: "/tasks", search: { due: "byToday" } });
+});
+
+describe("in a browser", () => {
+  const TARGET = { endpoint: "https://push.example/1", p256dh: "p", auth: "a" };
+  const mutation = vi.fn();
+  let permission: string;
+  let isSubscribed: boolean;
+  const sent = () => mutation.mock.calls.map(([, args]) => args);
+  const comeBack = () => act(async () => void window.dispatchEvent(new Event("focus")));
+
+  beforeEach(() => {
+    permission = "granted";
+    isSubscribed = true;
+    mutation.mockReset().mockResolvedValue(at(11, 9).getTime());
+    query.mockResolvedValue("key");
+    vi.mocked(useConvex).mockReturnValue({ query, mutation } as never);
+    const notices = {
+      ...{ by: "server", onOpened, permission: async () => permission, isSubscribed: async () => isSubscribed },
+      subscribe: async () => ((isSubscribed = true), TARGET),
+    };
+    vi.mocked(usePlatform).mockReturnValue({ notices } as never);
+  });
+
+  it("tells the server of itself as it opens, for a login or a key that is new", async () => {
+    turnOn("07:30", false);
+    await act(async () => void open());
+    expect(sent()).toEqual([{ ...TARGET, time: "07:30", timeZone: timeZoneHere(), showsTitles: false }]);
+    await comeBack();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("does so again once notices, blocked for a while, are allowed", async () => {
+    turnOn();
+    await act(async () => void open());
+    [permission, isSubscribed] = ["denied", false];
+    await comeBack();
+    expect(sent()).toHaveLength(1);
+    permission = "granted";
+    await comeBack();
+    expect(sent()).toHaveLength(2);
+  });
+
+  it("does so again in another time zone", async () => {
+    turnOn();
+    await act(async () => void open());
+    keepDueReminder({ ...readDueReminder("user")!, timeZone: "Pacific/Kiritimati" });
+    await comeBack();
+    expect(sent().at(-1)).toMatchObject({ timeZone: timeZoneHere() });
+    expect(sent()).toHaveLength(2);
+  });
+
+  it("does nothing before the server has taken the login, nor for one that is off", async () => {
+    await act(async () => void open());
+    cleanup();
+    turnOn();
+    connect(false);
+    await act(async () => void open());
+    expect(mutation).not.toHaveBeenCalled();
+  });
 });

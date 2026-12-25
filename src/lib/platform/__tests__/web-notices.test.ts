@@ -1,7 +1,7 @@
 /** Subscribing this browser to what the server pushes. */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fromBase64Url } from "../../../../convex/webPush";
-import { OPEN_DUE, webNotices } from "../web-notices";
+import { ARE_YOU_THERE, OPEN_DUE, webNotices } from "../web-notices";
 
 const OLD_KEY = "AAAA";
 const KEY = "BBBB";
@@ -59,8 +59,9 @@ it("subscribes anew when the server's key is another", async () => {
 it("unsubscribes, and says which address it was", async () => {
   inBrowser();
   current = subscriptionOf(KEY);
+  expect(await webNotices.isSubscribed()).toBe(true);
   expect(await webNotices.unsubscribe()).toBe(`https://push.example/${KEY}`);
-  expect(current).toBeNull();
+  expect(await webNotices.isSubscribed()).toBe(false);
   expect(await webNotices.unsubscribe()).toBeNull();
 });
 
@@ -87,9 +88,11 @@ it("answers the service worker, which else opens another window", () => {
   const say = (data: string) => container.dispatchEvent(Object.assign(new Event("message"), { data, ports: [port] }));
   say("something else");
   expect(listener).not.toHaveBeenCalled();
+  say(ARE_YOU_THERE);
+  expect(port.postMessage).toHaveBeenCalledTimes(1);
+  expect(listener).not.toHaveBeenCalled();
   say(OPEN_DUE);
   expect(listener).toHaveBeenCalledTimes(1);
-  expect(port.postMessage).toHaveBeenCalledTimes(1);
   stop();
   say(OPEN_DUE);
   expect(listener).toHaveBeenCalledTimes(1);

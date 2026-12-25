@@ -69,7 +69,6 @@ export const turnOn = ownerMutation({
     const before = row?.userId === userId ? row : undefined;
     const { toldOn, nextAt } = setAlarm({ time, timeZone }, Date.now(), before);
     const next = { userId, sessionId: session._id, endpoint, p256dh, auth, time, timeZone, showsTitles, toldOn, nextAt };
-    if (before && (Object.keys(next) as (keyof typeof next)[]).every((key) => before[key] === next[key])) return nextAt;
 
     if (row) await ctx.db.replace(row._id, next);
     const reminderId = row?._id ?? (await ctx.db.insert("dueReminders", next));

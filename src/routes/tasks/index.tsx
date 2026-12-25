@@ -4,7 +4,7 @@ import { TaskList } from "~/components/tasks/TaskList";
 
 export const Route = createFileRoute("/tasks/")({
   // What a 마감 알림 opens (ADR-0046). The service worker writes this address too.
-  validateSearch: ({ due }: Record<string, unknown>): { due?: "now" } => (due === "now" ? { due } : {}),
+  validateSearch: ({ due }: Record<string, unknown>): { due?: "byToday" } => (due === "byToday" ? { due } : {}),
   component: TasksPage,
 });
 

@@ -92,7 +92,7 @@ export function EditLock({
 
 const LOCKED_HINT = "연결되면 할 수 있습니다";
 
-interface EditLockProps {
+export interface EditLockProps {
   disabled?: true;
   title?: string;
   /** "waiting" looks as usual: a normal start unlocks before anyone could press. */

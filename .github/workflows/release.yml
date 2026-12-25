@@ -111,6 +111,9 @@ jobs:
           tar -xzf dist/desktop/ZK-Note_aarch64.app.tar.gz -C "$RUNNER_TEMP"
           app="$RUNNER_TEMP/ZK-Note.app/Contents"
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$APP_VERSION"
+          # 번들까지 서명하지 않은 앱의 알림은 macOS 가 받지 않는다 (ADR-0046).
+          codesign --verify --strict "$RUNNER_TEMP/ZK-Note.app"
+          codesign -dv "$RUNNER_TEMP/ZK-Note.app" 2>&1 | grep "Info.plist entries"
           "$app/MacOS/zk-note" &
           sleep 15
           kill $!

@@ -148,6 +148,18 @@ it("says so when it is on and the browser has blocked it since", async () => {
   await act(async () => void window.dispatchEvent(new Event("focus")));
   expect(screen.getByRole("alert").textContent).toContain("막고 있습니다");
   expect(isPressed("켬")).toBe(true);
+  permission = "granted";
+  await press("켬");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(sent()).toHaveLength(2);
+});
+
+it("cannot be pressed while the server is out of reach, and says why", async () => {
+  vi.mocked(useQueryResult).mockReturnValue({ value: "key", isFromDevice: true } as never);
+  await open();
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "켬" });
+  expect(button.disabled).toBe(true);
+  expect(button.title).toBe("연결되면 할 수 있습니다");
 });
 
 it("in the desktop app needs no key and tells no server", async () => {

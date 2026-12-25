@@ -32,12 +32,13 @@ export const tell = internalMutation({
 
     const turn = dayToTell(row, now);
     const notice = turn && (await noticeFor({ ...ctx, owner }, turn.day, row.showsTitles));
-    const { nextAt, toldOn } = wentOff(row, now, notice ? turn!.day : row.toldOn);
+    const told = turn && notice && { ...turn, text: JSON.stringify(notice) };
+    const { nextAt, toldOn } = wentOff(row, now, told?.day);
     await ctx.db.patch(reminderId, { nextAt, toldOn });
     await ctx.scheduler.runAt(nextAt, internal.reminderJobs.tell, { reminderId });
-    if (notice) {
-      const text = JSON.stringify({ ...notice, day: turn!.day });
-      await ctx.scheduler.runAfter(0, internal.reminderJobs.send, { reminderId, text, until: turn!.until, tries: 0 });
+    if (told) {
+      const { text, until } = told;
+      await ctx.scheduler.runAfter(0, internal.reminderJobs.send, { reminderId, text, until, tries: 0 });
     }
   },
 });
@@ -62,7 +63,7 @@ export const send = internalAction({
     // Read now: it may have been turned off, or logged out, since.
     const target = await ctx.runQuery(internal.reminderJobs.target, { reminderId });
     if (key === null || target === null || Date.now() > until) return;
-    const result = await push(key, target, text, { until, topic: "due" });
+    const result = await push(key, target, text, until);
     if (result === "gone") {
       await ctx.runMutation(internal.reminderJobs.forget, { reminderId, endpoint: target.endpoint });
     } else if (result === "later" && tries < TRY_AGAIN_MS.length) {
