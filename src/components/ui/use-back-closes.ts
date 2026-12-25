@@ -52,7 +52,7 @@ export function useShortcutCloses(isOpen: boolean, close: () => void): void {
  * For a menu or a popover, which mostly keeps its own open state: spread over
  * its root, it has `useBackCloses` and `closePopups` close it.
  */
-export function useBackClosesPopup<Details>({
+export function useBackClosesPopup<Details extends { isCanceled: boolean }>({
   open,
   onOpenChange,
 }: {
@@ -69,8 +69,10 @@ export function useBackClosesPopup<Details>({
   return {
     actionsRef,
     onOpenChange: (next: boolean, details: Details) => {
-      setIsOpen(next);
       onOpenChange?.(next, details);
+      if (!details.isCanceled) {
+        setIsOpen(next);
+      }
     },
   };
 }

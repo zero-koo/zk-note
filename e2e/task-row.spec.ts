@@ -14,7 +14,7 @@ const rowFaults = (page: Page): Promise<string[]> =>
     const found: string[] = [];
     for (const row of document.querySelectorAll("li[data-task-id]")) {
       const title = row.querySelector("[role=checkbox]")!.getAttribute("aria-label")!;
-      const drawn = [...row.querySelectorAll(".group > *, .group > div > *")]
+      const drawn = [...row.querySelectorAll(".group > button, .group > .contents > *, .group > .contents > div > *")]
         .filter((el) => !el.matches("div, .sr-only") && el.getBoundingClientRect().width > 0)
         .map((el) => ({ name: el.textContent || el.getAttribute("aria-label"), box: el.getBoundingClientRect() }));
       const chip = row.querySelector("a[href^='/notes/']")?.getBoundingClientRect().width ?? 0;

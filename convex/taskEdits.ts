@@ -17,7 +17,16 @@ import { criterionText } from "./criterion.ts";
 import { saveConflictCopy } from "./notes.ts";
 import { findOwned, type OwnerMutationCtx, ownerMutation } from "./owner.ts";
 import { changeCriterion, clashWith, isNoChange, reorderCriteria, type TaskChange, taskChange } from "./taskChange.ts";
-import { createArgs, createTask, detailCopy, restoreTask, saveDetailOver, setStatus, updateTask } from "./tasks.ts";
+import {
+  createArgs,
+  createTask,
+  detailCopy,
+  repeatTask,
+  restoreTask,
+  saveDetailOver,
+  setStatus,
+  updateTask,
+} from "./tasks.ts";
 import { trashTask } from "./taskTree.ts";
 
 /**
@@ -112,6 +121,9 @@ async function changeTask(
     case "dueDate":
       if ((task.dueDate ?? null) !== change.to) {
         await updateTask(ctx, task, { dueDate: change.to });
+      }
+      if (change.repeat !== undefined && change.to !== null && task.repeat === undefined) {
+        await repeatTask(ctx, task, change.repeat);
       }
       return null;
     case "criterion":
