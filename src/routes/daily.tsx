@@ -3,7 +3,7 @@
  * day (issue #8). The app lands here on entry (`/` redirects), and the 노트
  * itself is shown on the ordinary 노트 screen.
  *
- * A 노트 already in the list opens without asking the server. Offline, one is
+ * A 노트 already in the list, or in the 휴지통, opens without asking the server. Offline, one is
  * made on this device (ADR-0026).
  */
 
@@ -12,11 +12,9 @@ import { type ReactElement, useEffect, useState } from "react";
 import { NoteShape } from "~/components/editor/NoteShape.tsx";
 import { Loading } from "~/components/layout/loading.tsx";
 import { PAGE } from "~/components/layout/ui.ts";
-import { useOpenDaily } from "~/components/notes/use-open-daily.ts";
+import { useListedDaily, useOpenDaily } from "~/components/notes/use-open-daily.ts";
 import { useConnection } from "~/lib/connection.tsx";
 import { localDate } from "~/lib/local-date.ts";
-import { useQuery } from "~/lib/query-cache.tsx";
-import { api } from "../../convex/_generated/api.js";
 import type { Id } from "../../convex/_generated/dataModel.js";
 
 export const Route = createFileRoute("/daily")({
@@ -28,7 +26,7 @@ export function DailyPage(): ReactElement {
   const navigate = useNavigate();
   const { isConfirmed, isOffline } = useConnection();
   const [today] = useState(() => localDate(new Date()));
-  const listed = useQuery(api.dailyNotes.list)?.find(({ date }) => date === today)?._id;
+  const listed = useListedDaily(today);
   const [made, setMade] = useState<Id<"notes"> | null>(null);
   const noteId = listed ?? made;
   // Without waiting for the list: asked for a day that has a 노트, the server answers with that one.

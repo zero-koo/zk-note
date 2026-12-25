@@ -105,6 +105,54 @@ test("서버가 데일리 노트의 id 를 답하기 전에도 머리글과 사�
   await expect(row).toHaveAttribute("aria-current", "page");
 });
 
+test("휴지통에 있는 날을 열면 서버가 그 노트의 id 를 답하기 전에도, 휴지통 목록이 오는 대로 머리글이 휴지통이다 (zk-note#181)", async ({
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  const { day } = await today(page);
+  await ask(page, "mutation", "notes:trash", { noteId: noteId(page) });
+  const place = page.getByRole("navigation", { name: "위치" });
+  await expect(place).toHaveText(`휴지통/${day}`);
+  await forgetKept(page);
+  network.holdAnswersOnceAsked("dailyNotes:list");
+  network.holdMutations();
+  await page.goto("/daily");
+  await expect(page).toHaveURL(/\/notes\/local-/u);
+
+  network.releaseAnswers();
+  await expect(place).toHaveText(`휴지통/${day}`);
+  await expect(page).toHaveURL(/\/notes\/local-/u);
+  await expect(page.getByRole("link", { name: "오늘", exact: true })).not.toHaveAttribute("aria-current", "page");
+
+  network.releaseMutations();
+  await expect(page.getByText("휴지통에 있는 데일리 노트입니다")).toBeVisible();
+  await expect(place).toHaveText(`휴지통/${day}`);
+});
+
+test("휴지통 목록이 먼저 오면 「오늘」은 답을 기다리지 않고 그 노트를 연다 (zk-note#181)", async ({
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  const { day } = await today(page);
+  const id = noteId(page);
+  await ask(page, "mutation", "notes:trash", { noteId: id });
+  await expect(page.getByText("휴지통에 있는 데일리 노트입니다")).toBeVisible();
+  await forgetKept(page);
+  network.holdMutations();
+  // The second it would wait for the answer does not pass.
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1);
+  await page.goto("/daily");
+  await expect(page).toHaveURL(new RegExp(`/notes/${id}$`, "u"));
+  await expect(page.getByRole("navigation", { name: "위치" })).toHaveText(`휴지통/${day}`);
+  await expect(page.getByText("휴지통에 있는 데일리 노트입니다")).toBeVisible();
+});
+
 test("끊긴 채 만들고 휴지통에 넣은 데일리 노트는 머리글도 휴지통이다", async ({ page, user, network }) => {
   await signIn(page, user);
   const { day } = await today(page);

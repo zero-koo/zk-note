@@ -9,7 +9,7 @@ import { cn } from "cn";
 import type { ReactElement, Ref } from "react";
 import { ChatButton } from "~/components/chat/chat-places.tsx";
 import { noteName } from "~/components/notes/note-name.ts";
-import { useDayOf } from "~/components/notes/use-day-of.ts";
+import { useDayAndPlace } from "~/components/notes/use-day-of.ts";
 import { ProjectIcon } from "~/components/projects/ProjectIcon.tsx";
 import { dayTitle } from "~/components/sidebar/day-label.ts";
 import { NEW_NOTE_TITLE } from "~/lib/note-title.ts";
@@ -37,6 +37,7 @@ interface Crumbs {
 
 const TASKS: Parent = { name: "태스크", to: "/tasks" };
 const PROJECTS: Parent = { name: "프로젝트", to: "/projects" };
+const TRASH: Parent = { name: "휴지통", to: "/notes/trash" };
 const TEMPLATES: Parent = { name: "템플릿", to: "/templates" };
 const MISSING = "찾을 수 없음";
 
@@ -185,7 +186,7 @@ function useCrumbs(screen: Screen): Crumbs {
   const { idOf } = useNewIds();
   const tree = useQuery(api.tree.get, isNote ? {} : "skip");
   const days = useQuery(api.dailyNotes.list, isNote ? {} : "skip");
-  const day = useDayOf(isNote ? screen.noteId : undefined);
+  const day = useDayAndPlace(isNote ? screen.noteId : undefined);
   const trashed = useQuery(api.notes.trashed, isNote ? {} : "skip");
   // The 태스크 page asks the same, so this shares its subscription.
   const task = useQuery(api.tasks.get, screen.kind === "task" ? { taskId: screen.taskId } : "skip");
@@ -197,11 +198,11 @@ function useCrumbs(screen: Screen): Crumbs {
     case "note": {
       const noteId = idOf(screen.noteId);
       if (day !== undefined) {
-        return { parent: { name: "데일리 노트" }, current: dayTitle(day) };
+        return { parent: day.isTrashed ? TRASH : { name: "데일리 노트" }, current: dayTitle(day.date) };
       }
       const gone = trashed?.find((n) => n._id === noteId);
       if (gone !== undefined) {
-        return { parent: { name: "휴지통", to: "/notes/trash" }, current: noteName(gone.title, gone.isDailyNote) };
+        return { parent: TRASH, current: noteName(gone.title, gone.isDailyNote) };
       }
       const note = tree?.notes.find((n) => n._id === noteId);
       if (note === undefined) {
