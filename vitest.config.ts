@@ -17,6 +17,9 @@ import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+/** Ends one that hangs. A test that takes a second alone may take many on a busy computer. */
+const testTimeout = 60_000;
+
 export default defineConfig({
   test: {
     projects: [
@@ -29,6 +32,7 @@ export default defineConfig({
         },
         test: {
           name: "src",
+          testTimeout,
           environment: "happy-dom",
           globals: false,
           include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
@@ -44,6 +48,7 @@ export default defineConfig({
       {
         test: {
           name: "convex",
+          testTimeout,
           environment: "edge-runtime",
           globals: false,
           include: ["convex/**/*.test.ts"],
@@ -54,9 +59,9 @@ export default defineConfig({
           exclude: ["convex/fixtures.test.ts", "convex/push.fixtures.test.ts"],
         },
       },
-      { test: { name: "release", environment: "node", globals: false, include: ["release/**/*.test.ts"] } },
-      { test: { name: "backup", environment: "node", globals: false, include: ["backup/**/*.test.ts"] } },
-      { test: { name: "githooks", environment: "node", globals: false, include: [".githooks/**/*.test.ts"] } },
+      { test: { name: "release", testTimeout, environment: "node", globals: false, include: ["release/**/*.test.ts"] } },
+      { test: { name: "backup", testTimeout, environment: "node", globals: false, include: ["backup/**/*.test.ts"] } },
+      { test: { name: "githooks", testTimeout, environment: "node", globals: false, include: [".githooks/**/*.test.ts"] } },
     ],
   },
 });

@@ -100,8 +100,12 @@ function fakeDeployment() {
         })),
       });
     }
+    /**
+     * After 1ms, so that answers come in the order asked, as over a real socket. With no delay the fake clock runs a
+     * timer set between its ticks before one set in the last, and the client refuses the answer: "Invalid start version".
+     */
     reply(message: unknown) {
-      setTimeout(() => !this.closed && this.onmessage?.({ data: JSON.stringify(message) }));
+      setTimeout(() => !this.closed && this.onmessage?.({ data: JSON.stringify(message) }), 1);
     }
     send(data: string) {
       const message = JSON.parse(data);
@@ -238,6 +242,18 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it("stands in for a deployment whose answers come in the order asked", async () => {
+  const socket = new deployment.WebSocket();
+  const heard: number[] = [];
+  socket.onmessage = ({ data }) => heard.push(JSON.parse(data).endVersion.querySet);
+  const ask = (newVersion: number) => socket.send(JSON.stringify({ type: "ModifyQuerySet", newVersion, modifications: [] }));
+  setTimeout(() => ask(1), 10);
+  await vi.advanceTimersByTimeAsync(10);
+  ask(2);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(heard).toEqual([1, 2]);
 });
 
 describe("staying signed in", () => {
