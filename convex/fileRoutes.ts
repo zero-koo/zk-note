@@ -8,17 +8,17 @@
 // anyone's hand and comes from the site that signs the 사용자 in, so a browser
 // is told to save it, never to show it.
 
-import { internal } from "./_generated/api";
-import { httpAction } from "./_generated/server";
-import { FILE_MAX_BYTES, isMimeType } from "./fileGrants";
-import { sha256 } from "./tokenHash";
+import { internal } from "./_generated/api.js";
+import { httpAction } from "./_generated/server.js";
+import { FILE_MAX_BYTES, isMimeType } from "./fileGrants.ts";
+import { sha256 } from "./tokenHash.ts";
 
 export const FILES_PATH = "/files/";
 
 const UNKNOWN_TYPE = "application/octet-stream";
 
 /** A type a browser runs as a page. The app opens a file at its storage address, where nothing else says to save it. */
-const isPage = (type: string) => /html|xml$/.test(type) && !type.startsWith("image/");
+const isPage = (type: string) => /html|xml$/u.test(type) && !type.startsWith("image/");
 
 const answer = (status: number, body: Record<string, unknown>): Response =>
   new Response(JSON.stringify(body), {
@@ -34,12 +34,20 @@ const partsOf = (request: Request): string[] => new URL(request.url).pathname.sl
 
 export const readFile = httpAction(async (ctx, request) => {
   const [secret, file, ...rest] = partsOf(request);
-  if (!secret || !file || rest.length > 0) return notFound();
+  if (!(secret && file) || rest.length > 0) {
+    return notFound();
+  }
   const found = await ctx.runQuery(internal.fileGrants.fileToRead, { hash: await sha256(secret), now: Date.now(), file });
-  if (found === null) return notFound();
-  if (found.size > FILE_MAX_BYTES) return tooLarge();
+  if (found === null) {
+    return notFound();
+  }
+  if (found.size > FILE_MAX_BYTES) {
+    return tooLarge();
+  }
   const blob = await ctx.storage.get(found.storageId);
-  if (blob === null) return notFound();
+  if (blob === null) {
+    return notFound();
+  }
   return new Response(blob, {
     headers: {
       "Content-Type": isMimeType(found.mimeType) ? found.mimeType : UNKNOWN_TYPE,
@@ -55,21 +63,31 @@ export const readFile = httpAction(async (ctx, request) => {
 /** A file name for a header (RFC 8187). Half a character, which cannot be encoded, becomes `\uFFFD`. */
 const encoded = (name: string) =>
   encodeURIComponent(name.replace(/[\uD800-\uDFFF]/gu, "\uFFFD")).replace(
-    /['()*]/g,
+    /['()*]/gu,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
 
 export const takeFile = httpAction(async (ctx, request) => {
   const [secret, ...rest] = partsOf(request);
-  if (!secret || rest.length > 0) return notFound();
+  if (!secret || rest.length > 0) {
+    return notFound();
+  }
   const hash = await sha256(secret);
   const upload = await ctx.runQuery(internal.fileGrants.uploadOf, { hash, now: Date.now() });
-  if (upload === null) return notFound();
+  if (upload === null) {
+    return notFound();
+  }
   // The answer to the first may have been lost.
-  if (upload.attachmentId !== null) return answer(200, { file: upload.attachmentId, alreadyApplied: true });
+  if (upload.attachmentId !== null) {
+    return answer(200, { file: upload.attachmentId, alreadyApplied: true });
+  }
   const bytes = await bodyUpTo(request, FILE_MAX_BYTES, isPage(upload.mimeType) ? UNKNOWN_TYPE : upload.mimeType);
-  if (bytes === null) return tooLarge();
-  if (bytes.size === 0) return answer(400, { error: "The request has no body: send the file's bytes as they are." });
+  if (bytes === null) {
+    return tooLarge();
+  }
+  if (bytes.size === 0) {
+    return answer(400, { error: "The request has no body: send the file's bytes as they are." });
+  }
   const storageId = await ctx.storage.store(bytes);
   const made = await ctx.runMutation(internal.fileGrants.finishUpload, {
     hash,

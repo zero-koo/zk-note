@@ -1,12 +1,13 @@
 /** A Convex backend on this machine, new each time. The browser tests and `backup/drill.ts` run against it. */
 
-import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { createServer, type AddressInfo } from "node:net";
+import { type AddressInfo, createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import process from "node:process";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -100,20 +101,26 @@ export async function setVariables({ convexUrl, adminKey }: Admin, variables: Re
     headers: { Authorization: `Convex ${adminKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({ changes: Object.entries(variables).map(([name, value]) => ({ name, value })) }),
   });
-  if (!response.ok) throw new Error(`Could not set the backend's variables: ${await response.text()}`);
+  if (!response.ok) {
+    throw new Error(`Could not set the backend's variables: ${await response.text()}`);
+  }
 }
 
 /** The backend's binary, from where the Convex CLI keeps the ones it downloads. */
 async function backendBinary(): Promise<string> {
   const dir = join(homedir(), ".cache/convex/binaries", BACKEND_VERSION);
   const binary = join(dir, "convex-local-backend");
-  if (existsSync(binary)) return binary;
+  if (existsSync(binary)) {
+    return binary;
+  }
 
   const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
   const os = process.platform === "darwin" ? "apple-darwin" : "unknown-linux-gnu";
   const url = `https://github.com/get-convex/convex-backend/releases/download/${BACKEND_VERSION}/convex-local-backend-${arch}-${os}.zip`;
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  if (!response.ok) {
+    throw new Error(`${url} answered ${response.status}`);
+  }
   await mkdir(dir, { recursive: true });
   const partial = await mkdtemp(join(dir, "partial-"));
   await writeFile(join(partial, "backend.zip"), Buffer.from(await response.arrayBuffer()));
@@ -140,21 +147,27 @@ export async function freePorts(count: number): Promise<number[]> {
 /** Waits for `server` to answer at `url`. Fails with what it logged when it stops or stays silent. */
 async function untilAnswered(url: string, server: ChildProcess): Promise<void> {
   let log = "";
-  server.stderr!.on("data", (chunk) => (log = (log + chunk).slice(-4_000)));
+  server.stderr!.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
   const giveUpAt = Date.now() + 30_000;
-  for (;;) {
+  while (true) {
     const ok = await fetch(url).then(
       (response) => response.ok,
       () => false,
     );
-    if (ok) return;
-    if (server.exitCode !== null || Date.now() > giveUpAt) throw new Error(`Nothing answers at ${url}:\n${log}`);
+    if (ok) {
+      return;
+    }
+    if (server.exitCode !== null || Date.now() > giveUpAt) {
+      throw new Error(`Nothing answers at ${url}:\n${log}`);
+    }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 }
 
 async function stopChild(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
   const exited = new Promise((resolve) => child.once("exit", resolve));
   child.kill();
   await exited;

@@ -1,7 +1,7 @@
-import type { ReactElement } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { CalendarMonth } from "~/components/calendar/CalendarMonth";
-import { isDate } from "~/components/calendar/month";
+import type { ReactElement } from "react";
+import { CalendarMonth } from "~/components/calendar/CalendarMonth.tsx";
+import { isDate } from "~/components/calendar/month.ts";
 
 export const Route = createFileRoute("/calendar/")({
   validateSearch: (search: Record<string, unknown>): { d?: string } => (isDate(search.d) ? { d: search.d } : {}),

@@ -1,14 +1,16 @@
 /** What the block menu does (zk-note#44), on the real extension set. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import type { DocNode } from "../../../../convex/noteDoc";
-import type { TrashedTask } from "~/lib/drafts/edits";
-import { adoptDoc } from "../adopt-doc";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { TrashedTask } from "~/lib/drafts/edits.ts";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import type { DocNode } from "../../../../convex/noteDoc.ts";
+import { keysOf } from "../../shortcuts.ts";
+import { adoptDoc } from "../adopt-doc.ts";
 import {
-  BlockMenu,
   actionsFor,
+  BlockMenu,
   convertBlocks,
   deleteBlocks,
   duplicateBlocks,
@@ -18,13 +20,12 @@ import {
   pickedRows,
   setTarget,
   targetRows,
-} from "../block-menu";
-import { blocksOf, canMove, gapAfter, gapBefore, rangeOf, rowsIn, type Row } from "../blocks";
-import { BLOCK_KINDS, type BlockKind } from "../kinds";
-import { noteExtensions } from "../extensions";
-import { keysOf } from "../../shortcuts";
-import { openEditor } from "./editor";
-import { IMAGE, TABLE, link, task, tasks } from "./html";
+} from "../block-menu.ts";
+import { blocksOf, canMove, gapAfter, gapBefore, type Row, rangeOf, rowsIn } from "../blocks.ts";
+import { noteExtensions } from "../extensions.ts";
+import { BLOCK_KINDS, type BlockKind } from "../kinds.ts";
+import { openEditor } from "./editor.ts";
+import { IMAGE, link, TABLE, task, tasks } from "./html.ts";
 
 const open = (content: string) =>
   openEditor({
@@ -44,8 +45,12 @@ const box = (text: string, checked = false) => `<ul><li data-check="${checked}">
 function outline({ state: { doc } }: Editor): string[] {
   const lines: string[] = [];
   const mark = (list: ProseMirrorNode | null, item: ProseMirrorNode, index: number) => {
-    if (item.type.name === "taskItem") return `[${item.attrs.checked ? "x" : " "}] `;
-    if (typeof item.attrs.checked === "boolean") return `(${item.attrs.checked ? "x" : " "}) `;
+    if (item.type.name === "taskItem") {
+      return `[${item.attrs.checked ? "x" : " "}] `;
+    }
+    if (typeof item.attrs.checked === "boolean") {
+      return `(${item.attrs.checked ? "x" : " "}) `;
+    }
     return list?.type.name === "orderedList" ? `${list.attrs.start + index}. ` : "- ";
   };
   const walk = (node: ProseMirrorNode, depth: number, parent: ProseMirrorNode | null, index: number) => {
@@ -53,11 +58,17 @@ function outline({ state: { doc } }: Editor): string[] {
     if (name === "listItem" || name === "taskItem") {
       lines.push("  ".repeat(depth) + mark(parent, node, index) + node.firstChild!.textContent);
       node.children.slice(1).forEach((child, index) => walk(child, depth + 1, node, index));
-    } else if (name.endsWith("List")) node.forEach((child, _, index) => walk(child, depth, node, index));
-    else if (name === "blockquote") node.children.forEach((child) => lines.push(`> ${child.textContent}`));
-    else if (name === "heading") lines.push(`${"  ".repeat(depth)}${"#".repeat(node.attrs.level)} ${node.textContent}`);
-    else if (name === "codeBlock") lines.push(`\`${node.textContent}\``);
-    else lines.push("  ".repeat(depth) + (name === "table" || name === "image" ? `<${name}>` : textIn(node)));
+    } else if (name.endsWith("List")) {
+      node.forEach((child, _, index) => walk(child, depth, node, index));
+    } else if (name === "blockquote") {
+      node.children.forEach((child) => lines.push(`> ${child.textContent}`));
+    } else if (name === "heading") {
+      lines.push(`${"  ".repeat(depth)}${"#".repeat(node.attrs.level)} ${node.textContent}`);
+    } else if (name === "codeBlock") {
+      lines.push(`\`${node.textContent}\``);
+    } else {
+      lines.push("  ".repeat(depth) + (name === "table" || name === "image" ? `<${name}>` : textIn(node)));
+    }
   };
   doc.forEach((node, _, index) => walk(node, 0, doc, index));
   // The editor keeps an empty line at the end.
@@ -69,15 +80,17 @@ const textIn = (node: ProseMirrorNode) =>
 function allRows(doc: ProseMirrorNode): Row[] {
   const under = (row: Row): Row[] => [
     row,
-    ...(/Item$/.test(row.node.type.name) ? rowsIn(row.node, row.pos).flatMap(under) : []),
+    ...(/Item$/u.test(row.node.type.name) ? rowsIn(row.node, row.pos).flatMap(under) : []),
   ];
   return rowsIn(doc, null).flatMap(under);
 }
 const row = ({ state: { doc } }: Editor, text: string): Row => {
   const found = allRows(doc).find(
-    ({ node }) => (/Item$/.test(node.type.name) ? node.firstChild! : node).textContent === text,
+    ({ node }) => (/Item$/u.test(node.type.name) ? node.firstChild! : node).textContent === text,
   );
-  if (!found) throw new Error(`No row says ${text}`);
+  if (!found) {
+    throw new Error(`No row says ${text}`);
+  }
   return found;
 };
 const rows = (editor: Editor, ...texts: string[]) => texts.map((text) => row(editor, text));
@@ -157,7 +170,7 @@ describe("moving", () => {
   it("loses nothing wherever it is moved, undone after another device's change as well", () => {
     // The same numbers each run, so that a failure can be looked into.
     let seed = 44;
-    const pick = (count: number) => (seed = (seed * 48271) % 2147483647) % count;
+    const pick = (count: number) => (seed = (seed * 48_271) % 2_147_483_647) % count;
     const html =
       p("가") +
       ol(p("나") + ul(p("다") + p("라"), p("마")), p("바")) +
@@ -174,13 +187,17 @@ describe("moving", () => {
       const from = all[pick(all.length)];
       const to = all[pick(all.length)];
       const gap = pick(2) ? gapBefore(doc, to) : gapAfter(doc, to);
-      if (!canMove(doc, [from], gap)) continue;
+      if (!canMove(doc, [from], gap)) {
+        continue;
+      }
       const before = editor.getJSON();
       expect(moveBlocksTo(editor, [from], gap)).toBe(true);
       editor.state.doc.check();
-      expect(words(editor).replace(/\+/g, "")).toBe([...doc.textContent].sort().join("").replace(/\+/g, ""));
+      expect(words(editor).replace(/\+/gu, "")).toBe([...doc.textContent].sort().join("").replace(/\+/gu, ""));
       moves += 1;
-      if (pick(2)) continue;
+      if (pick(2)) {
+        continue;
+      }
       if (pick(2)) {
         editor.commands.undo();
         expect(editor.getJSON()).toEqual(before);
@@ -281,7 +298,9 @@ describe("turning into another kind", () => {
 function remote(editor: Editor, line: string, text: string, side: "start" | "end" = "end"): void {
   let at = -1;
   editor.state.doc.descendants((node, pos) => {
-    if (at < 0 && node.isTextblock && node.textContent === line) at = side === "end" ? pos + 1 + node.content.size : pos + 1;
+    if (at < 0 && node.isTextblock && node.textContent === line) {
+      at = side === "end" ? pos + 1 + node.content.size : pos + 1;
+    }
   });
   editor.view.dispatch(editor.state.tr.insertText(text, at).setMeta("addToHistory", false));
 }
@@ -323,7 +342,7 @@ describe("undo after another device's change", () => {
 
   it("loses no letter of it, whatever was done before", () => {
     let seed = 7;
-    const pick = (count: number) => (seed = (seed * 48271) % 2147483647) % count;
+    const pick = (count: number) => (seed = (seed * 48_271) % 2_147_483_647) % count;
     for (let round = 0; round < 150; round++) {
       const editor = open(p("ab") + ol(p("cd") + ul(p("ef")), p("gh")) + tasks(task("ij", {}, p("kl"))) + ul(p("mn")));
       withTasks(editor);
@@ -333,21 +352,27 @@ describe("undo after another device's change", () => {
         const one = all[pick(all.length)];
         const other = all[pick(all.length)];
         const what = pick(5);
-        if (what === 0) moveBlocksTo(editor, [one], gapBefore(editor.state.doc, other));
-        else if (what === 1) convertBlocks(editor, [one], BLOCK_KINDS[pick(BLOCK_KINDS.length)], []);
-        else if (what === 2) editor.commands.undo();
-        else if (what === 3) editor.commands.redo();
-        else {
+        if (what === 0) {
+          moveBlocksTo(editor, [one], gapBefore(editor.state.doc, other));
+        } else if (what === 1) {
+          convertBlocks(editor, [one], BLOCK_KINDS[pick(BLOCK_KINDS.length)], []);
+        } else if (what === 2) {
+          editor.commands.undo();
+        } else if (what === 3) {
+          editor.commands.redo();
+        } else {
           const lines: number[] = [];
           editor.state.doc.descendants((node, pos) => {
-            if (node.isTextblock) lines.push(pos + 1 + pick(node.content.size + 1));
+            if (node.isTextblock) {
+              lines.push(pos + 1 + pick(node.content.size + 1));
+            }
           });
           const letter = String(step);
           typed.push(letter);
           editor.view.dispatch(editor.state.tr.insertText(letter, lines[pick(lines.length)]).setMeta("addToHistory", false));
         }
         editor.state.doc.check();
-        const letters = editor.state.doc.textBetween(0, editor.state.doc.content.size).replace(/\n/g, "");
+        const letters = editor.state.doc.textBetween(0, editor.state.doc.content.size).replace(/\n/gu, "");
         expect([...letters].sort().join("")).toBe([...typed, ..."abcdefghijklmn"].sort().join(""));
       }
     }
@@ -357,15 +382,24 @@ describe("undo after another device's change", () => {
 describe("a file being uploaded", () => {
   it.each(["moved", "turned into another kind"])("goes in where its line is, when that is %s", async (how) => {
     let finish!: (id: string) => void;
-    const upload = (file: File) => ({ file, id: new Promise<string>((resolve) => (finish = resolve)), end: () => {} });
+    const upload = (file: File) => ({
+      file,
+      id: new Promise<string>((resolve) => {
+        finish = resolve;
+      }),
+      end: () => {},
+    });
     const editor = openEditor({
       extensions: [...noteExtensions({ attachments: { upload } }), BlockMenu],
       content: p("가") + p("나") + p(""),
     });
     editor.commands.setTextSelection(2);
     editor.commands.uploadFiles([new File(["x"], "표.pdf")]);
-    if (how === "moved") moveBlocks(editor, rows(editor, "가"), "down");
-    else convertBlocks(editor, rows(editor, "가"), "heading1", []);
+    if (how === "moved") {
+      moveBlocks(editor, rows(editor, "가"), "down");
+    } else {
+      convertBlocks(editor, rows(editor, "가"), "heading1", []);
+    }
     finish("a1");
     await vi.waitFor(() => expect(editor.getHTML()).toContain('data-attachment-id="a1"'));
     const at = editor.state.doc.children.map(({ type, textContent }) => (type.name === "attachment" ? "첨부" : textContent));
@@ -470,7 +504,9 @@ describe("a shortcut in a table's cell", () => {
   const endOf = ({ state: { doc } }: Editor, text: string): number => {
     let end = 0;
     doc.descendants((node, pos) => {
-      if (node.isTextblock && node.textContent === text) end = pos + 1 + node.content.size;
+      if (node.isTextblock && node.textContent === text) {
+        end = pos + 1 + node.content.size;
+      }
     });
     return end;
   };
@@ -479,7 +515,7 @@ describe("a shortcut in a table's cell", () => {
     editor.view.dom.dispatchEvent(
       new KeyboardEvent("keydown", {
         key,
-        code: /\d/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`,
+        code: /\d/u.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`,
         keyCode: key.toUpperCase().charCodeAt(0),
         ctrlKey: true,
         altKey: held.includes("Alt"),
@@ -497,7 +533,9 @@ describe("a shortcut in a table's cell", () => {
       node.forEach((child) => {
         const isTask = child.type.name === "taskItem" && child.attrs.taskId !== null;
         const here = isTask ? `${path}/${child.attrs.taskId} ${child.firstChild!.textContent}` : path;
-        if (isTask) found.push(here);
+        if (isTask) {
+          found.push(here);
+        }
         look(child, here);
       });
     look(editor.state.doc, "");

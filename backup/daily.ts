@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
 import { readSnapshot } from "./snapshot.ts";
@@ -21,7 +22,7 @@ const PARTIAL = "partial.zip";
 const RETRY_AFTER_MS = [60_000, 300_000];
 
 const fileOf = (day: string) => `prod-${day}.zip`;
-const dayOf = (file: string) => /^prod-(\d{4}-\d{2}-\d{2})\.zip$/.exec(file)?.[1];
+const dayOf = (file: string) => /^prod-(\d{4}-\d{2}-\d{2})\.zip$/u.exec(file)?.[1];
 const daysIn = (files: string[]) => files.flatMap((file) => dayOf(file) ?? []).sort();
 
 /** The days to let go of: all but the last 14 there are, and the first of every month. */
@@ -43,7 +44,9 @@ export interface Job {
 export async function backUp({ folder, today, exportTo, retryAfterMs = RETRY_AFTER_MS }: Job): Promise<string | undefined> {
   await mkdir(folder, { recursive: true });
   await chmod(folder, 0o700);
-  if ((await readdir(folder)).includes(fileOf(today))) return;
+  if ((await readdir(folder)).includes(fileOf(today))) {
+    return;
+  }
 
   const partial = join(folder, PARTIAL);
   const attempt = async () => {
@@ -52,7 +55,9 @@ export async function backUp({ folder, today, exportTo, retryAfterMs = RETRY_AFT
     return readSnapshot(partial);
   };
   let made = attempt();
-  for (const ms of retryAfterMs) made = made.catch(() => wait(ms).then(attempt));
+  for (const ms of retryAfterMs) {
+    made = made.catch(() => wait(ms).then(attempt));
+  }
   const rows = await made.catch(async (error) => {
     await rm(partial, { force: true });
     throw error;
@@ -61,7 +66,9 @@ export async function backUp({ folder, today, exportTo, retryAfterMs = RETRY_AFT
   const { size } = await stat(partial);
   await rename(partial, join(folder, fileOf(today)));
   const old = outdated(daysIn(await readdir(folder)));
-  for (const day of old) await rm(join(folder, fileOf(day)));
+  for (const day of old) {
+    await rm(join(folder, fileOf(day)));
+  }
 
   const counts = [...rows].map(([table, count]) => `${table} ${count}`).join(", ");
   return `${fileOf(today)} ${size}바이트. 지운 것: ${old.join(", ") || "없음"}. 표마다의 수: ${counts}`;
@@ -70,7 +77,9 @@ export async function backUp({ folder, today, exportTo, retryAfterMs = RETRY_AFT
 /** Tells of a failure on the screen, once a day: the next hour tries again. */
 async function tell(folder: string, today: string): Promise<void> {
   const told = join(import.meta.dirname, "told-on");
-  if ((await readFile(told, "utf8").catch(() => "")) === today) return;
+  if ((await readFile(told, "utf8").catch(() => "")) === today) {
+    return;
+  }
   const last = daysIn(await readdir(folder).catch(() => [])).at(-1);
   const message = `마지막 백업: ${last ?? "없음"}. 한 시간마다 다시 합니다. 까닭은 backup.log 에 있습니다.`;
   const script = `display notification ${JSON.stringify(message)} with title "ZK-Note 를 백업하지 못했습니다"`;
@@ -91,7 +100,9 @@ if (import.meta.main) {
   };
   try {
     const done = await backUp({ folder, today, exportTo });
-    if (done !== undefined) console.log(`${now.toLocaleString("sv-SE")} ${done}`);
+    if (done !== undefined) {
+      console.log(`${now.toLocaleString("sv-SE")} ${done}`);
+    }
   } catch (error) {
     console.error(`${now.toLocaleString("sv-SE")} 백업하지 못했다.`, error);
     process.exitCode = 1;

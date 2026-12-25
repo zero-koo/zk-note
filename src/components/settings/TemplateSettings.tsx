@@ -1,8 +1,9 @@
 /** The way to the 템플릿 from 설정. */
-import type { ReactElement } from "react";
+
 import { Link } from "@tanstack/react-router";
-import { Icon } from "../layout/icons";
-import { FOCUS_RING } from "../layout/ui";
+import type { ReactElement } from "react";
+import { Icon } from "../layout/icons.tsx";
+import { FOCUS_RING } from "../layout/ui.ts";
 
 export function TemplateSettings(): ReactElement {
   return (

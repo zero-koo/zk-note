@@ -1,11 +1,11 @@
 /** Every shortcut in one window (zk-note#84), from the list the keys and the menus themselves use (shortcuts.ts). */
 import type { ReactElement, ReactNode } from "react";
-import { keysLabel, keysOf, OPENS, SHORTCUT_GROUPS, SHORTCUTS, TYPED } from "~/lib/shortcuts";
-import { usePlatform } from "~/lib/platform";
-import { useChatPanel } from "../chat/chat-panel";
-import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
-import { Icon } from "./icons";
-import { ICON_BUTTON, KEYS } from "./ui";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import { keysLabel, keysOf, OPENS, SHORTCUT_GROUPS, SHORTCUTS, TYPED } from "~/lib/shortcuts.ts";
+import { useChatPanel } from "../chat/chat-panel.tsx";
+import { Dialog, DialogContent, DialogTitle } from "../ui/dialog.tsx";
+import { Icon } from "./icons.tsx";
+import { ICON_BUTTON, KEYS } from "./ui.ts";
 
 export function ShortcutsDialog({
   open,

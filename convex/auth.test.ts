@@ -13,10 +13,10 @@
  * The deeper cases live in owner.test.ts, which is where the module is.
  */
 import { convexTest } from "convex-test";
-import { describe, it, expect, vi } from "vitest";
-import { api } from "./_generated/api";
-import schema from "./schema";
-import { identityOf, seedNote } from "./fixtures.test";
+import { describe, expect, it, vi } from "vitest";
+import { api } from "./_generated/api.js";
+import { identityOf, seedNote } from "./fixtures.test.ts";
+import schema from "./schema.ts";
 
 const modules = import.meta.glob("./**/*.ts");
 const authSource = (
@@ -73,7 +73,7 @@ describe("auth", () => {
   it("signs in through Google alone", async () => {
     const t = convexTest(schema, modules);
 
-    await expect(t.action(api.auth.signIn, { provider: "e2e" })).rejects.toThrow(/available providers are `google`\.$/);
+    await expect(t.action(api.auth.signIn, { provider: "e2e" })).rejects.toThrow(/available providers are `google`\.$/u);
     // The list is a literal, so no variable of a deployment can add to it.
     expect(authSource).toContain("providers: [Google],");
   });

@@ -1,7 +1,7 @@
 /** When a 마감 알림 comes and in what words (ADR-0048, zk-note#142). */
 import { describe, expect, it } from "vitest";
-import { checkClock, dayToTell, nextAt, noticeOf, setAlarm, wentOff, type Alarm } from "./dueReminder";
-import { addDays } from "./taskRepeat";
+import { type Alarm, checkClock, dayToTell, nextAt, noticeOf, setAlarm, wentOff } from "./dueReminder.ts";
+import { addDays } from "./taskRepeat.ts";
 
 const at = (iso: string) => Date.parse(iso);
 const iso = (time: number) => new Date(time).toISOString().replace(".000", "");
@@ -98,7 +98,7 @@ describe("dayToTell", () => {
 describe("setAlarm", () => {
   it("leaves one set to the same time as it was, even when it is just going off", () => {
     const alarm = setAlarm({ time: "09:00", timeZone: SEOUL }, at("2026-12-24T12:00:00+09:00"));
-    expect(setAlarm({ time: "09:00", timeZone: SEOUL }, alarm.nextAt + 5_000, alarm)).toBe(alarm);
+    expect(setAlarm({ time: "09:00", timeZone: SEOUL }, alarm.nextAt + 5000, alarm)).toBe(alarm);
   });
 
   it("may still come today at a later time, if today was not told of", () => {
@@ -110,7 +110,9 @@ describe("setAlarm", () => {
   });
 
   it("refuses what is no time or no time zone", () => {
-    for (const time of ["24:00", "9:00", "09:60", ""]) expect(() => checkClock({ time, timeZone: SEOUL })).toThrow();
+    for (const time of ["24:00", "9:00", "09:60", ""]) {
+      expect(() => checkClock({ time, timeZone: SEOUL })).toThrow();
+    }
     expect(() => checkClock({ time: "09:00", timeZone: "Seoul" })).toThrow();
     expect(() => checkClock({ time: "00:00", timeZone: SEOUL })).not.toThrow();
   });

@@ -2,23 +2,24 @@
  * A body an agent changed (`convex/noteLines.ts`, ADR-0030) is one the editor
  * opens: every block it puts in, wherever a line can stand, fits the schema.
  */
-import { describe, expect, it } from "vitest";
+
 import type { Editor } from "@tiptap/core";
-import type { DocNode } from "../../../../convex/noteDoc";
+import { describe, expect, it } from "vitest";
+import type { DocNode } from "../../../../convex/noteDoc.ts";
 import {
   addRows,
   appendBlocks,
   docLines,
+  type Line,
+  type NewLine,
   readLine,
   replaceLines,
   replaceProblem,
   rowsFor,
   tableNode,
-  type Line,
-  type NewLine,
-} from "../../../../convex/noteLines";
-import { noteExtensions, storedDoc } from "../extensions";
-import { openEditor } from "./editor";
+} from "../../../../convex/noteLines.ts";
+import { noteExtensions, storedDoc } from "../extensions.ts";
+import { openEditor } from "./editor.ts";
 
 const HTML = [
   "<h2>제목</h2><p>글<br>둘째 줄</p><ul><li><p>하나</p><ul><li><p>안쪽</p></li></ul></li><li><p>둘</p></li></ul>",

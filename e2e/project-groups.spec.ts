@@ -1,13 +1,13 @@
 /** 프로젝트 under one another, as the `/` in their names says (zk-note#105). */
 
 import type { Locator, Page } from "@playwright/test";
-import { callTool, issueToken } from "./bot";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { expectNoFaults } from "./layout";
-import { ask, body } from "./notes";
-import { loginButton, signIn } from "./sign-in";
-import { tabs } from "./tabs";
+import { callTool, issueToken } from "./bot.ts";
+import { untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { expectNoFaults } from "./layout.ts";
+import { ask, body } from "./notes.ts";
+import { loginButton, signIn } from "./sign-in.ts";
+import { tabs } from "./tabs.ts";
 
 const sidebar = (page: Page) => page.getByRole("list", { name: "프로젝트 바로가기" });
 const all = (page: Page) => page.getByRole("main").getByRole("list", { name: "프로젝트", exact: true });
@@ -89,7 +89,9 @@ test("세션이 저절로 끝나면 접어 둔 묶음의 이름이 기기에 남
 test("묶음과 이름이 같은 프로젝트는 그 머리가 되고, 어떤 이름도 사라지지 않는다", async ({ page }) => {
   const names = ["zk", "zk/note", "a/b/c", "/앞", "뒤/", "겹//침"];
   const ids = new Map<string, string>();
-  for (const name of names) ids.set(name, await makeProject(page, name));
+  for (const name of names) {
+    ids.set(name, await makeProject(page, name));
+  }
   const old = await makeProject(page, "zk/끝난 일");
   await ask(page, "mutation", "projects:setArchived", { projectId: old, archived: true });
   await page.goto("/projects");
@@ -97,7 +99,9 @@ test("묶음과 이름이 같은 프로젝트는 그 머리가 되고, 어떤 �
   for (const list of [sidebar(page), all(page)]) {
     // The six, a, and a/b.
     await expect(list.getByRole("listitem")).toHaveCount(8);
-    for (const name of names) await expect(project(list, name)).toHaveAttribute("href", `/projects/${ids.get(name)}`);
+    for (const name of names) {
+      await expect(project(list, name)).toHaveAttribute("href", `/projects/${ids.get(name)}`);
+    }
     await list.getByRole("button", { name: "zk 묶음" }).press("Enter");
     await expect(project(list, "zk/note")).toHaveCount(0);
     await expect(project(list, "zk")).toBeVisible();
@@ -197,7 +201,9 @@ test("서버에 닿지 않아도 묶음이 보이고 접힌다", async ({ page, 
     await expect(project(list, "zk/note")).toHaveCount(0);
   }
   await page.reload();
-  for (const list of [sidebar(page), all(page)]) await expect(group(list, "zk")).toHaveAttribute("aria-expanded", "false");
+  for (const list of [sidebar(page), all(page)]) {
+    await expect(group(list, "zk")).toHaveAttribute("aria-expanded", "false");
+  }
 });
 
 test.describe("휴대폰", () => {

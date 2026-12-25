@@ -1,9 +1,9 @@
 import type { Browser, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { localStack } from "./local-stack";
-import { Network } from "./network";
-import { body, onAnotherDevice, openNewNote, write } from "./notes";
-import { accountRow, chooseLogout, logOut, loginButton, signIn, unsentDialog as dialog, type User } from "./sign-in";
+import { expect, test } from "./fixtures.ts";
+import { localStack } from "./local-stack.ts";
+import { Network } from "./network.ts";
+import { body, onAnotherDevice, openNewNote, write } from "./notes.ts";
+import { accountRow, chooseLogout, unsentDialog as dialog, loginButton, logOut, signIn, type User } from "./sign-in.ts";
 
 test.describe("앱을 껐다 켜도 로그인이 남는다", () => {
   /** What this device kept shows without the server, but takes edits only once the server has accepted the session. */

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { projectTree, type ProjectNode } from "../project-tree";
+import { type ProjectNode, projectTree } from "../project-tree.ts";
 
-type Named = { name: string };
+interface Named {
+  name: string;
+}
 
-const bare = (name: string) => name.replace(/ *\/ */g, "/");
+const bare = (name: string) => name.replace(/ *\/ */gu, "/");
 
 /** One line per row, a step in for each it is under; a 묶음 without a 프로젝트 in brackets. */
 const lines = (nodes: ProjectNode<Named>[], depth = 0): string[] =>

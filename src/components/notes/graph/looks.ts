@@ -1,6 +1,6 @@
 /** How large a 노트 is drawn, and whose names there is room for. Pure functions only. */
-import type { Point } from "../../projects/graph/layout";
-import { APART } from "./layout";
+import type { Point } from "../../projects/graph/layout.ts";
+import { APART } from "./layout.ts";
 
 /** In px on the screen, at any zoom. */
 export const LABEL_SIZE = 12;
@@ -19,14 +19,16 @@ export function growthAt(scale: number): number {
 }
 
 /** 한글 and the like are as wide as they are tall, and the rest about half. */
-const widthOf = (letter: string) => LABEL_SIZE * (letter.charCodeAt(0) > 0x2e7f ? 0.9 : 0.56);
+const widthOf = (letter: string) => LABEL_SIZE * (letter.charCodeAt(0) > 0x2e_7f ? 0.9 : 0.56);
 
 /** `title` as far as there is room, with how wide that is. */
 export function labelOf(title: string, max = LABEL_MAX): { text: string; width: number } {
   let width = 0;
   let text = "";
   for (const letter of title) {
-    if (width + widthOf(letter) > max) return { text: `${text.trimEnd()}…`, width: width + LABEL_SIZE };
+    if (width + widthOf(letter) > max) {
+      return { text: `${text.trimEnd()}…`, width: width + LABEL_SIZE };
+    }
     width += widthOf(letter);
     text += letter;
   }
@@ -58,13 +60,20 @@ export function labelsAt(dots: readonly Dot[], scale: number): Label[] {
     const top = (y + radius) * scale + LABEL_GAP;
     const box = { left: x * scale - width / 2 - 2, right: x * scale + width / 2 + 2, top, bottom: top + LABEL_HEIGHT };
     const cells: string[] = [];
-    for (let i = Math.floor(box.left / cell); i <= Math.floor(box.right / cell); i++)
-      for (let j = Math.floor(box.top / cell); j <= Math.floor(box.bottom / cell); j++) cells.push(`${i} ${j}`);
+    for (let i = Math.floor(box.left / cell); i <= Math.floor(box.right / cell); i++) {
+      for (let j = Math.floor(box.top / cell); j <= Math.floor(box.bottom / cell); j++) {
+        cells.push(`${i} ${j}`);
+      }
+    }
     const isOver = cells.some((key) =>
       taken.get(key)?.some((o) => o.left < box.right && box.left < o.right && o.top < box.bottom && box.top < o.bottom),
     );
-    if (isOver) continue;
-    for (const key of cells) taken.set(key, [...(taken.get(key) ?? []), box]);
+    if (isOver) {
+      continue;
+    }
+    for (const key of cells) {
+      taken.set(key, [...(taken.get(key) ?? []), box]);
+    }
     labels.push({ id, text, x, y: y + radius });
   }
   return labels;

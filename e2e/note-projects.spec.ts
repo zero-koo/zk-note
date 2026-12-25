@@ -1,18 +1,18 @@
 /** 노트 in a 프로젝트 (zk-note#147): put in and taken out, seen from both, and kept when the 프로젝트 goes. */
 
 import type { Page } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { expectNoFaults } from "./layout";
-import type { Network } from "./network";
-import { ask, body, makeNote, noteId, openNewNote, write } from "./notes";
-import { signIn } from "./sign-in";
-import { toNotes } from "./tabs";
+import { drafts, untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { expectNoFaults } from "./layout.ts";
+import type { Network } from "./network.ts";
+import { ask, body, makeNote, noteId, openNewNote, write } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
+import { toNotes } from "./tabs.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const tree = (page: Page) => page.getByRole("list", { name: "노트 목록" });
 const inside = (page: Page) => page.getByRole("list", { name: "프로젝트의 노트" });
-const picker = (page: Page) => page.getByRole("button", { name: /^프로젝트 (고르기|바꾸기)/ });
+const picker = (page: Page) => page.getByRole("button", { name: /^프로젝트 (고르기|바꾸기)/u });
 const views = (page: Page) => page.getByRole("group", { name: "보기" });
 const makeProject = (page: Page, name: string) => ask(page, "mutation", "projects:create", { name }) as Promise<string>;
 const cut = async (page: Page, network: Network) => {
@@ -91,7 +91,7 @@ test.describe("넓은 화면", () => {
 
     await page.getByRole("main").getByRole("button", { name: "새 노트" }).click();
     await expect(title(page)).toHaveValue("제목 없음");
-    await expect(page).toHaveURL(/\/notes\/(?!local-)/);
+    await expect(page).toHaveURL(/\/notes\/(?!local-)/u);
     await expect(picker(page)).toHaveText("앱");
     await expect.poll(() => served(page, noteId(page))).toBe(app);
     await write(page, "[ ] 짐 싸기");
@@ -146,11 +146,11 @@ test.describe("넓은 화면", () => {
 
     await page.goBack();
     await menu.click();
-    await page.getByRole("menuitem", { name: /지우기/ }).click();
+    await page.getByRole("menuitem", { name: /지우기/u }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText("노트 1개는 지워지지 않고 프로젝트 없이 남습니다.");
     await dialog.getByRole("button", { name: "프로젝트 지우기" }).click();
-    await expect(page).toHaveURL(/\/projects$/);
+    await expect(page).toHaveURL(/\/projects$/u);
     await tree(page).getByRole("link", { name: "제목 없음" }).click();
     await expect(body(page)).toContainText("남아야 하는 글");
     await expect(picker(page)).toHaveText("프로젝트 없음");
@@ -199,7 +199,7 @@ test.describe("넓은 화면", () => {
     await ask(page, "mutation", "noteProjects:apply", { key: "elsewhere", noteId: plan, from: null, to: home });
 
     await network.restoreBackend();
-    await page.getByRole("button", { name: /^확인할 것/ }).click();
+    await page.getByRole("button", { name: /^확인할 것/u }).click();
     const dialog = page.getByRole("dialog", { name: "확인할 것" });
     await expect(dialog).toContainText("노트의 프로젝트");
     await expect(dialog.locator("dd")).toHaveText(["앱", "이사"]);

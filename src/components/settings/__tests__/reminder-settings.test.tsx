@@ -2,12 +2,12 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useConvex } from "convex/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { readDueReminder, timeZoneHere } from "~/lib/due-reminder";
-import { usePlatform } from "~/lib/platform";
-import type { NoticePermission } from "~/lib/platform/types";
-import { useQueryResult } from "~/lib/query-cache";
-import { draftsWrapper } from "../../drafts/testing";
-import { ReminderSettings } from "../ReminderSettings";
+import { readDueReminder, timeZoneHere } from "~/lib/due-reminder.ts";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import type { NoticePermission } from "~/lib/platform/types.ts";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { draftsWrapper } from "../../drafts/testing.tsx";
+import { ReminderSettings } from "../ReminderSettings.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({ ...(await importOriginal<object>()), useConvex: vi.fn() }));
 vi.mock("~/lib/platform", () => ({ usePlatform: vi.fn() }));
@@ -43,7 +43,9 @@ beforeEach(() => {
   localStorage.clear();
   permission = "notAsked";
   answer = "granted";
-  for (const mock of [query, mutation, subscribe, unsubscribe]) mock.mockReset();
+  for (const mock of [query, mutation, subscribe, unsubscribe]) {
+    mock.mockReset();
+  }
   mutation.mockResolvedValue(Date.now() + 1000);
   subscribe.mockResolvedValue(TARGET);
   unsubscribe.mockResolvedValue(TARGET.endpoint);
@@ -76,7 +78,7 @@ it("takes a new time once the typing stops, and only the last of what was typed"
   for (const value of ["01:00", "10:00", "10:30"]) {
     fireEvent.change(screen.getByLabelText("시각"), { target: { value } });
   }
-  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(sent().map(({ time }) => time)).toEqual(["09:00", "10:30"]);
   expect(readDueReminder("user")?.time).toBe("10:30");
 });
@@ -136,7 +138,7 @@ it.each([
 it("says it cannot be used yet on a server without a key", async () => {
   withKey(null);
   await open();
-  expect(screen.getByText(/아직 쓸 수 없습니다/)).toBeTruthy();
+  expect(screen.getByText(/아직 쓸 수 없습니다/u)).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "켬" }).disabled).toBe(true);
 });
@@ -145,7 +147,7 @@ it("says so when it is on and the browser has blocked it since", async () => {
   await open();
   await press("켬");
   permission = "denied";
-  await act(async () => void window.dispatchEvent(new Event("focus")));
+  await act(async () => void globalThis.dispatchEvent(new Event("focus")));
   expect(screen.getByRole("alert").textContent).toContain("막고 있습니다");
   expect(isPressed("켬")).toBe(true);
   permission = "granted";
@@ -175,5 +177,5 @@ it("in the desktop app needs no key and tells no server", async () => {
 it("says so in a desktop app that has no notices", async () => {
   onPlatform(null);
   await open();
-  expect(screen.getByText(/이 데스크톱 앱은 알림을 지원하지 않습니다/)).toBeTruthy();
+  expect(screen.getByText(/이 데스크톱 앱은 알림을 지원하지 않습니다/u)).toBeTruthy();
 });

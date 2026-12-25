@@ -8,14 +8,14 @@
 // Errors never quote a 노트 or a file's name, as in `noteTools.ts`.
 
 import { v } from "convex/values";
-import { editAsAgent } from "./agentEdits";
-import { iso } from "./agentTools";
-import { FILE_MAX_BYTES, grantFile, isMimeType } from "./fileGrants";
-import { parseDoc, type DocNode } from "./noteDoc";
-import { appendBlocks, docLines, insertAfter, insertProblem } from "./noteLines";
-import { bodyOf } from "./notes";
-import { givenLine, linesOf, noteAt, refusedLine } from "./noteTools";
-import { agentMutation, findOwned } from "./owner";
+import { editAsAgent } from "./agentEdits.ts";
+import { iso } from "./agentTools.ts";
+import { FILE_MAX_BYTES, grantFile, isMimeType } from "./fileGrants.ts";
+import { type DocNode, parseDoc } from "./noteDoc.ts";
+import { appendBlocks, docLines, insertAfter, insertProblem } from "./noteLines.ts";
+import { bodyOf } from "./notes.ts";
+import { givenLine, linesOf, noteAt, refusedLine } from "./noteTools.ts";
+import { agentMutation, findOwned } from "./owner.ts";
 
 const grantHash = v.string();
 
@@ -31,7 +31,9 @@ export const get_note_files = agentMutation({
     const files = [];
     for (const [i, { kind, node }] of docLines(parseDoc(doc)).entries()) {
       const file = kind === "attachment" ? await findOwned(ctx, "attachments", String(node.attrs?.attachmentId ?? "")) : null;
-      if (file === null) continue;
+      if (file === null) {
+        continue;
+      }
       const { _id, fileName, mimeType, size } = file;
       files.push({ line: i + 1, file: _id, fileName, mimeType, size, tooLarge: size > FILE_MAX_BYTES });
     }
@@ -44,7 +46,7 @@ export const uploadNoteFileArgs = { fileName: v.string(), mimeType: v.string() }
 
 const FILE_NAME_MAX = 255;
 /** Characters that turn the way text runs, which make `gpj.exe` read as another name. */
-const TURNS_TEXT = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+const TURNS_TEXT = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
 
 export const upload_note_file = agentMutation({
   scope: "notes",
@@ -55,7 +57,9 @@ export const upload_note_file = agentMutation({
       throw new Error(`fileName must be a name of at most ${FILE_NAME_MAX} characters, with no / or \\ in it`);
     }
     const mimeType = args.mimeType.trim().toLowerCase();
-    if (!isMimeType(mimeType)) throw new Error("mimeType must be a type like image/png, with nothing after it");
+    if (!isMimeType(mimeType)) {
+      throw new Error("mimeType must be a type like image/png, with nothing after it");
+    }
     const { expiresAt } = await grantFile(ctx, args.grantHash, { kind: "upload", fileName, mimeType });
     return { maxBytes: FILE_MAX_BYTES, expiresAt: iso(expiresAt) };
   },
@@ -77,14 +81,19 @@ export const insert_note_file = agentMutation({
     const request = { file: { file: fileId, after } };
     return await editAsAgent(ctx, note, { version, request }, async (doc) => {
       const file = await findOwned(ctx, "attachments", fileId);
-      if (file === null)
+      if (file === null) {
         throw new Error("File not found. Give the `file` that sending it answered with. Nothing was changed.");
+      }
       const block: DocNode = { type: "attachment", attrs: { attachmentId: file._id } };
-      if (after === undefined) return appendBlocks(doc, [{ blocks: [block] }]);
+      if (after === undefined) {
+        return appendBlocks(doc, [{ blocks: [block] }]);
+      }
       const { named } = await linesOf(ctx, doc);
       const line = await named(after);
       const problem = insertProblem(line);
-      if (problem !== null) throw refusedLine(after, problem);
+      if (problem !== null) {
+        throw refusedLine(after, problem);
+      }
       return insertAfter(doc, line, block);
     });
   },

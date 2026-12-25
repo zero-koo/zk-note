@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { openDrafts, type Drafts } from "../drafts";
-import { memoryDraftStorage } from "../storage";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { type Drafts, openDrafts } from "../drafts.ts";
+import { memoryDraftStorage } from "../storage.ts";
 
 const NOTE = "n1" as Id<"notes">;
 const edit = (drafts: Drafts, text: string) => drafts.outbox.changeBody(NOTE, "회의", text, { version: 3, saveKey: "k1" });

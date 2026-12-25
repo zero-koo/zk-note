@@ -6,15 +6,15 @@
  * to reference, today's 데일리 노트).
  */
 
-import { Extension, type Editor, type Range } from "@tiptap/core";
+import { type Editor, Extension, type Range } from "@tiptap/core";
 import type { ResolvedPos } from "@tiptap/pm/model";
-import { PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
-import { joinLists } from "./blocks";
-import { KIND_NAME } from "./kinds";
-import { makePlainCheckbox } from "./plain-checkbox";
+import { type EditorState, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
-import { initials, keystrokes, normalize } from "../hangul";
-import { OPENS, TYPED, type ShortcutId } from "../shortcuts";
+import { initials, keystrokes, normalize } from "../hangul.ts";
+import { OPENS, type ShortcutId, TYPED } from "../shortcuts.ts";
+import { joinLists } from "./blocks.ts";
+import { KIND_NAME } from "./kinds.ts";
+import { makePlainCheckbox } from "./plain-checkbox.ts";
 
 export type SlashBlock =
   "task" | "plainCheckbox" | "dailyLink" | "noteLink" | "newNote" | "codeBlock" | "table" | "attachment" | "emoji";
@@ -72,7 +72,9 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
  */
 export function matchSlashItems(query: string): SlashItem[] {
   const q = normalize(query);
-  if (q === "") return [...SLASH_ITEMS];
+  if (q === "") {
+    return [...SLASH_ITEMS];
+  }
   const typed = keystrokes(q);
   return SLASH_ITEMS.filter((item) =>
     [item.name, ...item.aliases].some((word) => {
@@ -92,8 +94,12 @@ export const SLASH_MENU_KEY = new PluginKey("slashMenu");
 export function slashAllowed(state: EditorState, range: Range): boolean {
   const $from = state.doc.resolve(range.from);
   const line = $from.parent;
-  if (line.type.spec.code) return false;
-  if (range.from !== $from.start() || range.to !== $from.end()) return false;
+  if (line.type.spec.code) {
+    return false;
+  }
+  if (range.from !== $from.start() || range.to !== $from.end()) {
+    return false;
+  }
   return !isTaskTitle($from);
 }
 
@@ -118,7 +124,9 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
 
   addProseMirrorPlugins() {
     const { render, blocks } = this.options;
-    if (!render) return [];
+    if (!render) {
+      return [];
+    }
     return [
       Suggestion<SlashItem>({
         editor: this.editor,

@@ -1,10 +1,10 @@
 /** Android's back puts away a list the editor opened as text is typed, and leaves the 노트 and the text (zk-note#96). */
 
-import { ANDROID, pressBack, watchBack } from "./android";
-import { expect, test } from "./fixtures";
-import { body, openNewNote } from "./notes";
-import { signIn } from "./sign-in";
-import { toNotes } from "./tabs";
+import { ANDROID, pressBack, watchBack } from "./android.ts";
+import { expect, test } from "./fixtures.ts";
+import { body, openNewNote } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
+import { toNotes } from "./tabs.ts";
 
 test.use({ hasTouch: true, isMobile: true, userAgent: ANDROID });
 

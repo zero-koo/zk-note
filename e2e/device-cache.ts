@@ -65,7 +65,9 @@ export const drafts = (page: Page, more: { key: string; value: object }[] = []) 
           const rows = store.getAll();
           const claims = Object.entries(localStorage).find(([key]) => key.startsWith("__convexAuthJWT_"))![1];
           const [userId] = JSON.parse(atob(claims.split(".")[1])).sub.split("|");
-          for (const { key, value } of more) store.put({ userId, key, value: JSON.stringify(value) });
+          for (const { key, value } of more) {
+            store.put({ userId, key, value: JSON.stringify(value) });
+          }
           tx.oncomplete = () => {
             request.result.close();
             resolve(rows.result.filter(({ key }) => !key.startsWith("made-")));
@@ -84,12 +86,18 @@ export const holdNextWrite = (page: Page, store: "drafts" | "files" = "drafts") 
     const { put } = IDBObjectStore.prototype;
     IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
       const request = put.apply(this, args);
-      if (this.name !== store) return request;
+      if (this.name !== store) {
+        return request;
+      }
       IDBObjectStore.prototype.put = put;
       let isHeld = true;
-      addEventListener("finish-writing", () => (isHeld = false));
+      addEventListener("finish-writing", () => {
+        isHeld = false;
+      });
       const hold = () => {
-        if (isHeld) this.count().onsuccess = hold;
+        if (isHeld) {
+          this.count().onsuccess = hold;
+        }
       };
       hold();
       return request;

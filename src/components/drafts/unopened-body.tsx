@@ -1,21 +1,21 @@
 /** Changing the body of a 노트 that no editor has open. One that has would not see it, and write over it. */
 
 import { Component, type ReactNode } from "react";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { parseDoc, type DocNode } from "../../../convex/noteDoc";
-import { useConnection } from "~/lib/connection";
-import { baseAt } from "~/lib/drafts/edits";
-import { isLocalId } from "~/lib/drafts/names";
-import { useQueryResult } from "~/lib/query-cache";
-import { useDrafts } from "./DraftsProvider";
+import { useConnection } from "~/lib/connection.tsx";
+import { baseAt } from "~/lib/drafts/edits.ts";
+import { isLocalId } from "~/lib/drafts/names.ts";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { type DocNode, parseDoc } from "../../../convex/noteDoc.ts";
+import { useDrafts } from "./DraftsProvider.tsx";
 
 type UnopenedBody =
   /** Not on this device, or about to change: put into that, an edit would make a 충돌 사본 for nothing. */
   | { state: "unknown" }
   | { state: "inTrash" }
   /** `change` is for a layout effect, before anything else can change the body just rendered. */
-  | { state: "ready"; change(edit: (doc: DocNode) => DocNode): void };
+  | { state: "ready"; change: (edit: (doc: DocNode) => DocNode) => void };
 
 /** Must be inside `<IfReadable>`. */
 export function useUnopenedBody(noteId: Id<"notes">): UnopenedBody {
@@ -25,8 +25,12 @@ export function useUnopenedBody(noteId: Id<"notes">): UnopenedBody {
   const { value: body, ...ofBody } = useQueryResult(api.notes.getBody, { noteId });
   const isOld = ofNote.isFromDevice || ofBody.isFromDevice || ofNote.isAwaited || ofBody.isAwaited;
   const isDayUnknown = note?.isDailyNote === true && isLocalId(note._id);
-  if (!note || !body || (!isOffline && (isOld || isDayUnknown))) return { state: "unknown" };
-  if (note.deletedAt !== undefined) return { state: "inTrash" };
+  if (!(note && body) || (!isOffline && (isOld || isDayUnknown))) {
+    return { state: "unknown" };
+  }
+  if (note.deletedAt !== undefined) {
+    return { state: "inTrash" };
+  }
   return {
     state: "ready",
     change(edit) {

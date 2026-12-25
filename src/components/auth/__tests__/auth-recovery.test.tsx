@@ -3,13 +3,14 @@
  * auth library over a stand-in for the deployment: only the server ending
  * the session, or the 사용자 logging out, leads to the login screen.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+import { useAuthActions } from "@convex-dev/auth/react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ConvexReactClient } from "convex/react";
 import { makeFunctionReference } from "convex/server";
-import { useAuthActions } from "@convex-dev/auth/react";
-import { memoryCacheStorage, memoryFileStorage } from "~/test-cache-storage";
-import { api } from "../../../../convex/_generated/api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryCacheStorage, memoryFileStorage } from "~/test-cache-storage.ts";
+import { api } from "../../../../convex/_generated/api.js";
 
 const kept = memoryCacheStorage();
 vi.mock("~/lib/device-cache-storage", () => ({ indexedDbStorage: () => kept }));
@@ -66,9 +67,14 @@ function fakeDeployment() {
         this.onclose?.({ code: 1006, reason: "" });
       };
       setTimeout(() => {
-        if (this.closed) return;
-        if (server.socketsDown) server.dropSocket();
-        else this.onopen?.();
+        if (this.closed) {
+          return;
+        }
+        if (server.socketsDown) {
+          server.dropSocket();
+        } else {
+          this.onopen?.();
+        }
       }, server.socketsOpenAfterMs);
     }
     /** Every query is answered with who asked, `null` for nobody, as `auth.currentUser` is. */
@@ -116,7 +122,9 @@ function fakeDeployment() {
       if (message.type === "ModifyQuerySet") {
         for (const change of message.modifications) {
           this.queries = this.queries.filter((id) => id !== change.queryId);
-          if (change.type !== "Add") continue;
+          if (change.type !== "Add") {
+            continue;
+          }
           this.queries.push(change.queryId);
           server.askedBy.push(this.user);
         }
@@ -131,11 +139,15 @@ function fakeDeployment() {
 
   const fetch = async (_url: unknown, init: { body: string }) => {
     server.refreshes.push(Date.now());
-    if (server.httpDown) throw new TypeError("Failed to fetch");
+    if (server.httpDown) {
+      throw new TypeError("Failed to fetch");
+    }
     const [{ refreshToken }] = JSON.parse(init.body).args;
     const user = refreshToken.split("|")[0];
     const tokens = server.ended.has(user) ? null : issue(user);
-    if (server.holdHttp) await new Promise<void>((release) => server.holdHttp!.push(release));
+    if (server.holdHttp) {
+      await new Promise<void>((release) => server.holdHttp!.push(release));
+    }
     return new Response(JSON.stringify({ status: "success", value: { tokens }, logLines: [] }));
   };
   return { server, issue, fetch, WebSocket: FakeSocket };
@@ -143,10 +155,12 @@ function fakeDeployment() {
 
 /** In small steps, so that React renders between them as it would. */
 async function pass(ms: number) {
-  for (let left = ms; left > 0; left -= 500) await act(() => vi.advanceTimersByTimeAsync(Math.min(left, 500)));
+  for (let left = ms; left > 0; left -= 500) {
+    await act(() => vi.advanceTimersByTimeAsync(Math.min(left, 500)));
+  }
 }
 const inApp = () => screen.queryByRole("textbox") !== null;
-const atLogin = () => screen.queryByRole("button", { name: /으로 로그인/ }) !== null;
+const atLogin = () => screen.queryByRole("button", { name: /으로 로그인/u }) !== null;
 
 let deployment: ReturnType<typeof fakeDeployment>;
 let server: ReturnType<typeof fakeDeployment>["server"];
@@ -163,17 +177,19 @@ async function openApp() {
   // The auth library's lock on refreshing, which dies with the app.
   delete (globalThis as { __convexAuthMutexes?: unknown }).__convexAuthMutexes;
   vi.resetModules();
-  const { ConvexClientProvider } = await import("~/lib/convex");
-  const { AuthGate } = await import("../AuthGate");
-  const { useQuery } = await import("~/lib/query-cache");
-  const { useEditLock } = await import("~/lib/connection");
+  const { ConvexClientProvider } = await import("~/lib/convex.tsx");
+  const { AuthGate } = await import("../AuthGate.tsx");
+  const { useQuery } = await import("~/lib/query-cache.tsx");
+  const { useEditLock } = await import("~/lib/connection.tsx");
   const { useConvex } = await import("convex/react");
   /** Takes the app down when the server sees a stranger, as `DraftsProvider` does. */
   function App() {
     const user = useQuery(makeFunctionReference<"query", Record<string, never>, string | null>("auth:currentUser"), {});
     const lock = useEditLock();
     client = useConvex();
-    if (!user) return <p>불러오는 중…</p>;
+    if (!user) {
+      return <p>불러오는 중…</p>;
+    }
     return (
       <label>
         {user}
@@ -189,7 +205,7 @@ async function openApp() {
       </AuthGate>
     </ConvexClientProvider>,
   );
-  await pass(2_000);
+  await pass(2000);
 }
 
 beforeEach(() => {
@@ -241,8 +257,8 @@ describe("staying signed in", () => {
     await pass(5 * 60_000);
 
     server.httpDown = false;
-    window.dispatchEvent(new Event("online"));
-    await pass(1_000);
+    globalThis.dispatchEvent(new Event("online"));
+    await pass(1000);
     expect(inApp()).toBe(true);
   });
 
@@ -254,7 +270,7 @@ describe("staying signed in", () => {
     server.socketsOpenAfterMs = TOKEN_LIFE_MS + 24_000;
     act(server.dropSocket);
     for (let i = 0; i < 60; i++) {
-      await pass(5_000);
+      await pass(5000);
       expect(atLogin()).toBe(false);
     }
     server.socketsOpenAfterMs = 0;
@@ -270,7 +286,7 @@ describe("staying signed in", () => {
     server.rejectsEveryToken = true;
     for (let i = 0; i < 100; i++) {
       act(server.dropSocket);
-      await pass(3_000);
+      await pass(3000);
       expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("쓰던 글");
     }
   });
@@ -290,7 +306,7 @@ describe("staying signed in", () => {
     await pass(TOKEN_LIFE_MS + 60_000);
 
     fireEvent.click(screen.getByRole("button", { name: "bob 으로 로그인" }));
-    await pass(2_000);
+    await pass(2000);
     expect(inApp()).toBe(true);
     await pass(5 * 60_000);
     expect(screen.queryByText("bob")).not.toBeNull();
@@ -339,7 +355,7 @@ describe("opening on what this device kept", () => {
     expect(screen.queryByText("alice")).not.toBeNull();
     expect(canEdit()).toBe(false);
     await expect(client.mutation(api.tasks.create, { title: "장보기" })).rejects.toThrow("accepted the session");
-    await pass(3_000);
+    await pass(3000);
     expect(screen.getByRole("status").textContent).toContain("마지막으로 본 내용");
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "찾던 말" } });
 
@@ -363,7 +379,7 @@ describe("opening on what this device kept", () => {
     localStorage.setItem(REFRESH_KEY, refreshToken);
     cutNetwork();
     await openApp();
-    await pass(5_000);
+    await pass(5000);
     expect(inApp()).toBe(false);
     expect(screen.queryByText("alice")).toBeNull();
     expect(kept.rows).toEqual([]);
@@ -394,8 +410,8 @@ describe("opening on what this device kept", () => {
 
   /** The logout as the account menu asks for it. */
   async function logOut() {
-    const { useSignOut } = await import("~/lib/sign-out");
-    const { ConvexClientProvider } = await import("~/lib/convex");
+    const { useSignOut } = await import("~/lib/sign-out.ts");
+    const { ConvexClientProvider } = await import("~/lib/convex.tsx");
     function LogOut() {
       const signOut = useSignOut();
       return <button onClick={() => void signOut()}>나가기</button>;
@@ -405,11 +421,11 @@ describe("opening on what this device kept", () => {
   }
 
   it("deletes it on logout with no network", async () => {
-    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    const reload = vi.spyOn(globalThis.location, "reload").mockImplementation(() => {});
     cutNetwork();
     await openApp();
     await logOut();
-    await pass(5_000);
+    await pass(5000);
     expect(reload).toHaveBeenCalledOnce();
     expect(kept.rows).toEqual([]);
     expect(keptFiles.files).toEqual([]);
@@ -419,7 +435,7 @@ describe("opening on what this device kept", () => {
   });
 
   it("deletes it on the next start when the app closes before logout could", async () => {
-    vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    vi.spyOn(globalThis.location, "reload").mockImplementation(() => {});
     cutNetwork();
     await openApp();
     const clear = vi.spyOn(kept, "clear").mockReturnValue(new Promise(() => {}));
@@ -440,7 +456,7 @@ describe("opening on what this device kept", () => {
 describe("edits still on their way", () => {
   it("are what only this client holds, not what the outbox keeps nor a fold", async () => {
     await openApp();
-    const { hasUnsentEdits, SessionClient } = await import("~/lib/session-client");
+    const { hasUnsentEdits, SessionClient } = await import("~/lib/session-client.ts");
     cutNetwork();
     act(server.dropSocket);
     const body = { key: "k1", noteId: "note1" as never, title: "장보기", baseVersion: 1, doc: "{}", saveKey: "s1" };
@@ -455,7 +471,7 @@ describe("edits still on their way", () => {
 describe("logging out while the session is being recovered", () => {
   let reload: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
-    reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    reload = vi.spyOn(globalThis.location, "reload").mockImplementation(() => {});
   });
 
   /** Opens with an expired token and no way to refresh it. */
@@ -469,7 +485,7 @@ describe("logging out while the session is being recovered", () => {
   it("ends without the server, and stays ended once it is back", async () => {
     await openUnreachable();
     fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
-    await pass(5_000);
+    await pass(5000);
     expect(reload).toHaveBeenCalledOnce();
 
     server.httpDown = false;
@@ -482,16 +498,16 @@ describe("logging out while the session is being recovered", () => {
     server.httpDown = true;
     server.socketsDown = true;
     await openApp();
-    await pass(5_000);
+    await pass(5000);
     fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
-    await pass(5_000);
+    await pass(5000);
     expect(reload).toHaveBeenCalledOnce();
     expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
   });
 
   it("reloads the other tabs, whose refresh could store the last 사용자 again", async () => {
     await openApp();
-    window.dispatchEvent(new StorageEvent("storage", { key: "zk-note.signing-out", newValue: null }));
+    globalThis.dispatchEvent(new StorageEvent("storage", { key: "zk-note.signing-out", newValue: null }));
     expect(reload).toHaveBeenCalled();
   });
 
@@ -520,21 +536,23 @@ describe("logging out while the session is being recovered", () => {
     // The worst order: the server never hears of the logout, whose answer would drop the tokens too.
     server.socketsDown = true;
     fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
-    await pass(3_000);
+    await pass(3000);
     expect(reload).toHaveBeenCalledOnce();
     // The auth library asks to stay on the page while it refreshes.
     const leaving = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(leaving);
+    globalThis.dispatchEvent(leaving);
     expect(leaving.defaultPrevented).toBe(false);
     // Answered after the tokens were dropped, before the page is gone.
-    for (const answer of held) answer();
+    for (const answer of held) {
+      answer();
+    }
     await pass(500);
     expect(localStorage.getItem(JWT_KEY)).not.toBeNull();
 
     server.holdHttp = null;
     server.socketsDown = false;
     await openApp();
-    await pass(5_000);
+    await pass(5000);
     expect(atLogin()).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "bob 으로 로그인" }));

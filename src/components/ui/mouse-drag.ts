@@ -11,7 +11,10 @@ const SLOP_PX = 4;
 /** Each frame it scrolls by this part of how far into the edge the mouse is. */
 const PER_FRAME = 1 / 4;
 
-type Point = { x: number; y: number };
+interface Point {
+  x: number;
+  y: number;
+}
 
 interface MouseDrag {
   item: HTMLElement;
@@ -36,7 +39,9 @@ export function startMouseDrag(
   const target = event.target as Element;
   // React also tells the item of a press in its open menu, which is elsewhere on the page.
   const isOnItem = event.currentTarget.contains(target) && !target.closest("button");
-  if (event.button !== 0 || event.pointerType !== "mouse" || !isOnItem) return null;
+  if (event.button !== 0 || event.pointerType !== "mouse" || !isOnItem) {
+    return null;
+  }
   const start = { x: event.clientX, y: event.clientY };
   let mouse = start;
   let ghost: HTMLElement | null = null;
@@ -60,10 +65,14 @@ export function startMouseDrag(
   };
   const onMove = ({ clientX: x, clientY: y, buttons }: PointerEvent) => {
     // A menu of the system's took the release for itself.
-    if ((buttons & 1) === 0) return end(false);
+    if ((buttons & 1) === 0) {
+      return end(false);
+    }
     mouse = { x, y };
     if (!ghost) {
-      if (Math.hypot(x - start.x, y - start.y) < SLOP_PX) return;
+      if (Math.hypot(x - start.x, y - start.y) < SLOP_PX) {
+        return;
+      }
       ghost = ghostOf(item, ghostClassName);
       frame = requestAnimationFrame(scrollAtEdges);
       ignoreClickOfRelease();
@@ -71,24 +80,28 @@ export function startMouseDrag(
     look();
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !ghost) return;
+    if (event.key !== "Escape" || !ghost) {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     end(false);
   };
   const end = (isDrop: boolean) => {
-    if (signal.aborted) return;
+    if (signal.aborted) {
+      return;
+    }
     listeners.abort();
     cancelAnimationFrame(frame);
     ghost?.remove();
     onEnd(isDrop && ghost !== null);
   };
   const leave = () => end(false);
-  window.addEventListener("pointermove", onMove, { signal });
-  window.addEventListener("pointerup", () => end(true), { signal });
-  window.addEventListener("pointercancel", leave, { signal });
+  globalThis.addEventListener("pointermove", onMove, { signal });
+  globalThis.addEventListener("pointerup", () => end(true), { signal });
+  globalThis.addEventListener("pointercancel", leave, { signal });
   window.addEventListener("blur", leave, { signal });
-  window.addEventListener("keydown", onKeyDown, { signal, capture: true });
+  globalThis.addEventListener("keydown", onKeyDown, { signal, capture: true });
   return leave;
 }
 
@@ -96,7 +109,9 @@ function ghostOf(item: HTMLElement, className: string): HTMLElement {
   const { left, top, width } = item.getBoundingClientRect();
   const ghost = item.cloneNode(true) as HTMLElement;
   // Nothing finds the item by its copy.
-  for (const name of Object.keys(ghost.dataset)) delete ghost.dataset[name];
+  for (const name of Object.keys(ghost.dataset)) {
+    delete ghost.dataset[name];
+  }
   ghost.inert = true;
   ghost.ariaHidden = "true";
   ghost.className += ` shadow-popover ${className}`;
@@ -116,8 +131,8 @@ function ignoreClickOfRelease(): void {
     event.preventDefault();
     event.stopPropagation();
   };
-  window.addEventListener("click", ignore, { signal, capture: true });
-  window.addEventListener("pointerdown", () => release.abort(), { signal, capture: true });
+  globalThis.addEventListener("click", ignore, { signal, capture: true });
+  globalThis.addEventListener("pointerdown", () => release.abort(), { signal, capture: true });
   // The click comes right after the release, if at all.
-  window.addEventListener("pointerup", () => setTimeout(() => release.abort()), { signal });
+  globalThis.addEventListener("pointerup", () => setTimeout(() => release.abort()), { signal });
 }

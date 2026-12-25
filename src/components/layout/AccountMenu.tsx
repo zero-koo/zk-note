@@ -3,23 +3,26 @@
  * what the sidebar of a wide screen has and the bottom tabs do not lead to
  * (zk-note#30). The sheet comes up from the bottom, where a thumb reaches it.
  */
-import { useState, type ReactElement } from "react";
+
 import { Link, useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
-import { useOutbox } from "~/components/drafts/DraftsProvider";
-import { ToCheckRow } from "~/components/drafts/ToCheck";
-import { InstallButton } from "~/components/install/InstallButton";
-import { Avatar, useAccountName } from "~/components/sidebar/AccountRow";
-import { useLogOut } from "~/components/sidebar/use-log-out";
-import { Drawer, DrawerContent, DrawerTrigger } from "~/components/ui/drawer";
-import { Icon, type IconName } from "./icons";
-import { ICON_BUTTON, ROW, ROW_SELECTED } from "./ui";
+import { type ReactElement, useState } from "react";
+import { useOutbox } from "~/components/drafts/DraftsProvider.tsx";
+import { ToCheckRow } from "~/components/drafts/ToCheck.tsx";
+import { InstallButton } from "~/components/install/InstallButton.tsx";
+import { Avatar, useAccountName } from "~/components/sidebar/AccountRow.tsx";
+import { useLogOut } from "~/components/sidebar/use-log-out.tsx";
+import { Drawer, DrawerContent, DrawerTrigger } from "~/components/ui/drawer.tsx";
+import { Icon, type IconName } from "./icons.tsx";
+import { ICON_BUTTON, ROW, ROW_SELECTED } from "./ui.ts";
 
 export function AccountMenu(): ReactElement {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // The sheet belongs to the screen it was opened on, so going to another closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
-  if (openOn !== null && openOn !== pathname) setOpenOn(null);
+  if (openOn !== null && openOn !== pathname) {
+    setOpenOn(null);
+  }
   const close = () => setOpenOn(null);
   const toCheck = useOutbox((outbox) => outbox.issues()).length;
   const name = useAccountName();

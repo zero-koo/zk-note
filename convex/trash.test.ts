@@ -5,11 +5,11 @@
  * it has sat there past the retention. The 태스크 탭 counts the 노트 whose
  * bodies refer to a 태스크 before it deletes it.
  */
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedTask, twoOwners } from "./fixtures.test";
-import { LIST_LIMIT, PALETTE_LIMIT, TRASH_RETENTION_MS } from "./limits";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedTask, twoOwners } from "./fixtures.test.ts";
+import { LIST_LIMIT, PALETTE_LIMIT, TRASH_RETENTION_MS } from "./limits.ts";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 type Me = Setup["asMe"];
@@ -166,9 +166,9 @@ describe("tasks.trash", () => {
     await t.run(async (ctx) => ctx.db.patch(theirs, { deletedAt: Date.now() }));
 
     for (const fn of [api.tasks.trash, api.tasks.restore]) {
-      await expect(asMe.mutation(fn, { taskId: theirs })).rejects.toThrow(/not found or not owned/i);
+      await expect(asMe.mutation(fn, { taskId: theirs })).rejects.toThrow(/not found or not owned/iu);
     }
-    await expect(asMe.query(api.tasks.references, { taskId: theirs })).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.query(api.tasks.references, { taskId: theirs })).rejects.toThrow(/not found or not owned/iu);
     expect(await asMe.query(api.tasks.trashed, {})).toEqual([]);
     expect((await t.run(async (ctx) => ctx.db.get(theirs)))?.deletedAt).toBeDefined();
   });

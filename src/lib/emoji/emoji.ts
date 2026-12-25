@@ -4,7 +4,7 @@
  * holds one is plain text. The names are read when first looked in.
  */
 
-import { initials, keystrokes } from "../hangul";
+import { initials, keystrokes } from "../hangul.ts";
 import file from "./emoji.json?url";
 
 /** As in emoji.json (README.md): kinds, each with `[character, name, "other name|…", "word|…"]`. */
@@ -29,7 +29,7 @@ export interface EmojiKind {
   emojis: readonly Emoji[];
 }
 
-const normalize = (text: string) => text.toLowerCase().replace(/[\s_]+/g, "");
+const normalize = (text: string) => text.toLowerCase().replace(/[\s_]+/gu, "");
 
 export const readEmojis = (kinds: EmojiFile): EmojiKind[] =>
   kinds.map(({ name, emojis }) => ({
@@ -56,7 +56,9 @@ let reading: Promise<EmojiKind[]> | undefined;
 export function loadEmojis(): Promise<EmojiKind[]> {
   reading ??= fetch(file)
     .then(async (answer) => {
-      if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
+      if (!answer.ok) {
+        throw new Error(`${file}: ${answer.status}`);
+      }
       return readEmojis((await answer.json()) as EmojiFile);
     })
     .catch((error: unknown) => {
@@ -70,12 +72,24 @@ export function loadEmojis(): Promise<EmojiKind[]> {
 function rank({ keys: { names, nameParts, words }, initials }: Emoji, query: string, typed: string): number | null {
   const begins = (key: string) => key.startsWith(typed);
   const holds = (key: string) => key.includes(typed);
-  if (names.includes(typed)) return 0;
-  if (nameParts.includes(typed)) return 1;
-  if (words.includes(typed)) return 2;
-  if (names.some(begins)) return 3;
-  if (words.some(begins)) return 4;
-  if (names.some(holds) || words.some(holds)) return 5;
+  if (names.includes(typed)) {
+    return 0;
+  }
+  if (nameParts.includes(typed)) {
+    return 1;
+  }
+  if (words.includes(typed)) {
+    return 2;
+  }
+  if (names.some(begins)) {
+    return 3;
+  }
+  if (words.some(begins)) {
+    return 4;
+  }
+  if (names.some(holds) || words.some(holds)) {
+    return 5;
+  }
   return initials.some((word) => word.startsWith(query)) ? 6 : null;
 }
 
@@ -85,7 +99,9 @@ function rank({ keys: { names, nameParts, words }, initials }: Emoji, query: str
  */
 export function findEmojis(kinds: readonly EmojiKind[], query: string, recent: readonly string[]): Emoji[] {
   const q = normalize(query);
-  if (q === "") return [];
+  if (q === "") {
+    return [];
+  }
   const typed = keystrokes(q);
   const age = (emoji: Emoji) => (recent.includes(emoji.char) ? recent.indexOf(emoji.char) : recent.length);
   return kinds
@@ -106,6 +122,8 @@ export function findEmojis(kinds: readonly EmojiKind[], query: string, recent: r
  */
 export function emojiBeingTyped(before: string): { from: number; query: string } | null {
   const match = /(?:^|\s):((?:[\p{L}+-][\p{L}\p{N}_+-]*)?)$/u.exec(before);
-  if (match === null || /^\p{Lu}$/u.test(match[1])) return null;
+  if (match === null || /^\p{Lu}$/u.test(match[1])) {
+    return null;
+  }
   return { from: before.length - match[1].length - 1, query: match[1] };
 }

@@ -5,21 +5,23 @@
  * detail (issue #12). Which rows are open is this screen's own: a 노트's
  * folding is the 태스크's, but here every row starts closed (ADR-0013).
  */
-import { useState, type ReactElement } from "react";
+
 import { Link } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits";
-import { localDate } from "~/lib/local-date";
-import { EditLock, useConnection } from "~/lib/connection";
-import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { useNewIds } from "../drafts/new-ids";
-import { useTaskEdits } from "../drafts/use-task-edits";
-import { Icon } from "../layout/icons";
-import { Bar, Loading } from "../layout/loading";
-import { FOCUS_RING } from "../layout/ui";
-import { ProjectIcon } from "../projects/ProjectIcon";
-import { useProjectOf } from "../projects/use-project-of";
+import { type ReactElement, useState } from "react";
+import { EditLock, useConnection } from "~/lib/connection.tsx";
+import { localDate } from "~/lib/local-date.ts";
+import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { useTaskEdits } from "../drafts/use-task-edits.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Bar, Loading } from "../layout/loading.tsx";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { ProjectIcon } from "../projects/ProjectIcon.tsx";
+import { useProjectOf } from "../projects/use-project-of.ts";
+import { KIND_OPTIONS, STATUS_LABEL } from "./labels.ts";
 import {
   BlockerChip,
   CONTROLS,
@@ -30,22 +32,21 @@ import {
   NEW_TASK_PLACE,
   RowGroup,
   Segments,
-} from "./list-controls";
-import { NewTaskInput } from "./NewTaskInput";
-import { TaskListShape } from "./shapes";
-import { TaskRow, useOpenRows, useTaskSources } from "./TaskRow";
+} from "./list-controls.tsx";
+import { NewTaskInput } from "./NewTaskInput.tsx";
+import { TaskListShape } from "./shapes.tsx";
+import { TaskRow, useOpenRows, useTaskSources } from "./TaskRow.tsx";
 import {
   countTasks,
   cutShort,
   DUE_GROUPS,
+  type Filters,
   groupTasks,
+  type Nested,
   newTask,
   relationsOf,
-  type Filters,
-  type Nested,
   type Segment,
-} from "./task-groups";
-import { KIND_OPTIONS, STATUS_LABEL } from "./labels";
+} from "./task-groups.ts";
 
 type Task = Doc<"tasks"> & { followedProjectId?: Id<"projects"> };
 

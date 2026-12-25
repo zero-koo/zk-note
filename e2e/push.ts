@@ -6,11 +6,11 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { BrowserContext, Page, Worker } from "@playwright/test";
-import { browser, type Browser } from "../convex/push.fixtures.test";
-import type { PushTarget } from "../convex/webPush";
+import { type Browser, browser } from "../convex/push.fixtures.test.ts";
+import type { PushTarget } from "../convex/webPush.ts";
 
 export class PushService {
-  #server: Server;
+  readonly #server: Server;
   readonly #bodies = new Map<string, Buffer[]>();
 
   private constructor() {
@@ -37,7 +37,9 @@ export class PushService {
     const reader = await browser(`http://127.0.0.1:${port}${path}`);
     await context.addInitScript((target: PushTarget) => {
       // Not on a blank page.
-      if (typeof PushManager === "undefined") return;
+      if (typeof PushManager === "undefined") {
+        return;
+      }
       let permission = localStorage.getItem("test.permission") ?? "default";
       Object.defineProperty(Notification, "permission", { get: () => permission });
       Notification.requestPermission = async () => {
@@ -97,9 +99,9 @@ export class Subscriber {
 
 /** Of the types of a service worker, which clash with those of a page (service-worker/tsconfig.json). */
 interface WorkerScope extends EventTarget {
-  clients: { openWindow(url: string): Promise<null> };
-  registration: { showNotification(title: string, options: NotificationOptions): Promise<void> };
-  ExtendableEvent: new (type: string) => Event & { waitUntil(work: Promise<unknown>): void };
+  clients: { openWindow: (url: string) => Promise<null> };
+  registration: { showNotification: (title: string, options: NotificationOptions) => Promise<void> };
+  ExtendableEvent: new (type: string) => Event & { waitUntil: (work: Promise<unknown>) => void };
   /** Those on the screen of the device, by tag. */
   shown?: Map<string, { title: string; body?: string }>;
 }
@@ -113,7 +115,7 @@ const workerOf = (page: Page): Worker =>
 /** Hands `text` to the service worker of `page`, as the browser does with what was pushed. */
 export async function deliver(page: Page, text: string): Promise<void> {
   await workerOf(page).evaluate(() => {
-    const worker = self as unknown as WorkerScope;
+    const worker = globalThis as unknown as WorkerScope;
     const shown = (worker.shown ??= new Map());
     worker.registration.showNotification = async (title, { tag = "", body }) => void shown.set(tag, { title, body });
   });
@@ -122,7 +124,9 @@ export async function deliver(page: Page, text: string): Promise<void> {
   const registrationId = await new Promise<string>((resolve) => {
     cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
       const mine = registrations.find(({ scopeURL }) => scopeURL.startsWith(origin));
-      if (mine) resolve(mine.registrationId);
+      if (mine) {
+        resolve(mine.registrationId);
+      }
     });
     void cdp.send("ServiceWorker.enable");
   });
@@ -132,12 +136,12 @@ export async function deliver(page: Page, text: string): Promise<void> {
 
 /** What is on the screen of the device. */
 export const noticesOf = (page: Page) =>
-  workerOf(page).evaluate(() => [...((self as unknown as WorkerScope).shown?.values() ?? [])]);
+  workerOf(page).evaluate(() => [...((globalThis as unknown as WorkerScope).shown?.values() ?? [])]);
 
 /** Presses the notice there is. Returns what the worker opened a window for, which only a real press lets it do. */
 export const pressNotice = (page: Page): Promise<string[]> =>
   workerOf(page).evaluate(async () => {
-    const worker = self as unknown as WorkerScope;
+    const worker = globalThis as unknown as WorkerScope;
     const opened: string[] = [];
     worker.clients.openWindow = async (url) => {
       opened.push(url);

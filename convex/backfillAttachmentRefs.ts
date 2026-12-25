@@ -11,13 +11,13 @@
 //   npx convex run backfillAttachmentRefs:run
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
-import { type AttachmentHolder, indexAttachmentRefs, orphanIfUnshown } from "./attachments";
-import { type DocNode, parseDoc } from "./noteDoc";
-import { readDetail } from "./tasks";
+import { internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import type { MutationCtx } from "./_generated/server.js";
+import { internalMutation } from "./_generated/server.js";
+import { type AttachmentHolder, indexAttachmentRefs, orphanIfUnshown } from "./attachments.ts";
+import { type DocNode, parseDoc } from "./noteDoc.ts";
+import { readDetail } from "./tasks.ts";
 
 const PAGE_SIZE = 50;
 
@@ -43,28 +43,41 @@ export const run = internalMutation({
   },
 });
 
-type Page = { cursor: string | null; numItems: number };
-type PageDone = { done: boolean; continueCursor: string; skipped: number };
+interface Page {
+  cursor: string | null;
+  numItems: number;
+}
+interface PageDone {
+  done: boolean;
+  continueCursor: string;
+  skipped: number;
+}
 
 const RUN_STEP: Record<Step, (ctx: MutationCtx, page: Page) => Promise<PageDone>> = {
   notes: async (ctx, page) => {
     const bodies = await ctx.db.query("noteBodies").paginate(page);
     let skipped = 0;
     for (const body of bodies.page) {
-      if (!(await indexAs(ctx, body.userId, body.noteId, () => parseDoc(body.doc)))) skipped++;
+      if (!(await indexAs(ctx, body.userId, body.noteId, () => parseDoc(body.doc)))) {
+        skipped += 1;
+      }
     }
     return { done: bodies.isDone, continueCursor: bodies.continueCursor, skipped };
   },
   tasks: async (ctx, page) => {
     const tasks = await ctx.db.query("tasks").paginate(page);
     for (const { detail, userId, _id } of tasks.page) {
-      if (detail !== undefined) await indexAs(ctx, userId, _id, () => readDetail(detail));
+      if (detail !== undefined) {
+        await indexAs(ctx, userId, _id, () => readDetail(detail));
+      }
     }
     return { done: tasks.isDone, continueCursor: tasks.continueCursor, skipped: 0 };
   },
   orphans: async (ctx, page) => {
     const attachments = await ctx.db.query("attachments").paginate(page);
-    for (const attachment of attachments.page) await orphanIfUnshown(ctx.db, attachment._id);
+    for (const attachment of attachments.page) {
+      await orphanIfUnshown(ctx.db, attachment._id);
+    }
     return { done: attachments.isDone, continueCursor: attachments.continueCursor, skipped: 0 };
   },
 };
@@ -82,6 +95,8 @@ async function indexAs(
     return false;
   }
   const owner = await ctx.db.get(userId);
-  if (owner !== null) await indexAttachmentRefs({ db: ctx.db, owner }, holderId, doc);
+  if (owner !== null) {
+    await indexAttachmentRefs({ db: ctx.db, owner }, holderId, doc);
+  }
   return true;
 }

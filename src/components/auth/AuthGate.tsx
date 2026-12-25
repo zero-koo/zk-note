@@ -22,21 +22,21 @@
  * gate arriving did not turn into the extraction ADR-0005 anticipated.
  */
 
-import { useEffect, useMemo, useReducer, useState, type ReactElement, type ReactNode } from "react";
 import { useConvex, useConvexAuth } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import { ConnectionNotice } from "~/components/layout/ConnectionNotice";
-import { BootLoading } from "~/components/layout/loading";
-import { BUTTON } from "~/components/layout/ui";
-import { AttachmentFilesContext, KEEPS_NOTHING } from "~/lib/attachment-files";
-import { storedSession } from "~/lib/auth-tokens";
-import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
-import { openDevice, wipeDevice, type Device } from "~/lib/device";
-import { cacheKey } from "~/lib/cache-key";
-import { QueryCacheProvider } from "~/lib/query-cache";
-import { stopPushes } from "~/lib/due-reminder";
-import { forgetLastUser, useSignOut } from "~/lib/sign-out";
-import { SignInScreen } from "./SignInScreen";
+import { type ReactElement, type ReactNode, useEffect, useMemo, useReducer, useState } from "react";
+import { ConnectionNotice } from "~/components/layout/ConnectionNotice.tsx";
+import { BootLoading } from "~/components/layout/loading.tsx";
+import { BUTTON } from "~/components/layout/ui.ts";
+import { AttachmentFilesContext, KEEPS_NOTHING } from "~/lib/attachment-files.ts";
+import { storedSession } from "~/lib/auth-tokens.ts";
+import { cacheKey } from "~/lib/cache-key.ts";
+import { ConnectionProvider, SLOW_MS } from "~/lib/connection.tsx";
+import { type Device, openDevice, wipeDevice } from "~/lib/device.ts";
+import { stopPushes } from "~/lib/due-reminder.ts";
+import { QueryCacheProvider } from "~/lib/query-cache.tsx";
+import { forgetLastUser, useSignOut } from "~/lib/sign-out.ts";
+import { api } from "../../../convex/_generated/api.js";
+import { SignInScreen } from "./SignInScreen.tsx";
 
 interface AuthGateProps {
   children: ReactNode;
@@ -55,11 +55,11 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const device = useDevice(isLoading, isAuthenticated);
 
-  if (!isAuthenticated && !isLoading) {
+  if (!(isAuthenticated || isLoading)) {
     return <SignedOut />;
   }
 
-  if (!isAuthenticated && !device?.results.get(CURRENT_USER)) {
+  if (!(isAuthenticated || device?.results.get(CURRENT_USER))) {
     // Restoring a stored session, or redeeming the `?code=` the OAuth redirect
     // just left in the URL.
     return <CheckingSession />;
@@ -87,7 +87,7 @@ const CURRENT_USER = cacheKey(api.auth.currentUser, {});
 function useDevice(isLoading: boolean, isAuthenticated: boolean): Device | null {
   const { url } = useConvex();
   // The code the page opened with is for a new session, whoever the stored token is for.
-  const [isRedeeming] = useState(() => new URLSearchParams(window.location.search).has("code"));
+  const [isRedeeming] = useState(() => new URLSearchParams(globalThis.location.search).has("code"));
   const session = isAuthenticated || (isLoading && !isRedeeming) ? storedSession(url) : null;
   const device = useMemo(() => (session === null ? null : openDevice(session)), [session]);
   const [, showOpened] = useReducer((n: number) => n + 1, 0);
@@ -119,12 +119,12 @@ function CheckingSession(): ReactElement {
   }, []);
   return (
     <BootLoading>
-      {isSlow && (
+      {isSlow ? (
         <>
           <p role="status">서버의 답이 늦어지고 있습니다. 계속 연결하는 중…</p>
           <SignOutButton />
         </>
-      )}
+      ) : null}
     </BootLoading>
   );
 }

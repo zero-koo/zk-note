@@ -4,9 +4,9 @@
  * and what deleting one leaves.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "./_generated/api";
-import { identityOf, twoOwners } from "./fixtures.test";
-import { CHAT_MESSAGE_LIMIT, CHAT_TEXT_MAX } from "./limits";
+import { api } from "./_generated/api.js";
+import { identityOf, twoOwners } from "./fixtures.test.ts";
+import { CHAT_MESSAGE_LIMIT, CHAT_TEXT_MAX } from "./limits.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -35,11 +35,11 @@ describe("who may chat", () => {
     expect(await asMe.query(api.chats.isAllowed, {})).toBe(false);
     expect(await asMe.query(api.chats.list, {})).toBeNull();
     expect(await asMe.query(api.chats.get, { chatId })).toBeNull();
-    await expect(asMe.mutation(api.chats.send, { text: "안녕" })).rejects.toThrow(/may not chat/);
-    await expect(asMe.mutation(api.chats.send, { chatId, text: "안녕" })).rejects.toThrow(/may not chat/);
-    await expect(asMe.mutation(api.chats.callAgain, { chatId })).rejects.toThrow(/may not chat/);
-    await expect(asMe.mutation(api.chats.remove, { chatId })).rejects.toThrow(/may not chat/);
-    await expect(asMe.mutation(api.chats.markRead, { chatId, answeredAt: 1 })).rejects.toThrow(/may not chat/);
+    await expect(asMe.mutation(api.chats.send, { text: "안녕" })).rejects.toThrow(/may not chat/u);
+    await expect(asMe.mutation(api.chats.send, { chatId, text: "안녕" })).rejects.toThrow(/may not chat/u);
+    await expect(asMe.mutation(api.chats.callAgain, { chatId })).rejects.toThrow(/may not chat/u);
+    await expect(asMe.mutation(api.chats.remove, { chatId })).rejects.toThrow(/may not chat/u);
+    await expect(asMe.mutation(api.chats.markRead, { chatId, answeredAt: 1 })).rejects.toThrow(/may not chat/u);
   });
 
   it("a 사용자 on the list, and not one left off it", async () => {
@@ -94,9 +94,9 @@ describe("a 대화", () => {
     vi.useFakeTimers();
     const { asMe } = await chatters();
     const first = await asMe.mutation(api.chats.send, { text: "첫째" });
-    vi.advanceTimersByTime(1_000);
+    vi.advanceTimersByTime(1000);
     await asMe.mutation(api.chats.send, { text: "둘째" });
-    vi.advanceTimersByTime(1_000);
+    vi.advanceTimersByTime(1000);
     await asMe.mutation(api.chats.send, { chatId: first, text: "더" });
 
     expect((await asMe.query(api.chats.list, {}))!.map((chat) => chat.title)).toEqual(["첫째", "둘째"]);
@@ -124,7 +124,7 @@ describe("a 대화", () => {
   ])("refuses a 말 that is %s, making no 대화", async (_label, text) => {
     const { asMe } = await chatters();
 
-    await expect(asMe.mutation(api.chats.send, { text })).rejects.toThrow(/Message is/);
+    await expect(asMe.mutation(api.chats.send, { text })).rejects.toThrow(/Message is/u);
     expect(await asMe.query(api.chats.list, {})).toEqual([]);
   });
 
@@ -154,8 +154,8 @@ it("another 소유자's 대화 cannot be read, added to or deleted", async () =>
 
   expect(await asMe.query(api.chats.list, {})).toEqual([]);
   expect(await asMe.query(api.chats.get, { chatId })).toBeNull();
-  await expect(asMe.mutation(api.chats.send, { chatId, text: "끼어들기" })).rejects.toThrow(/not found or not owned/i);
-  await expect(asMe.mutation(api.chats.callAgain, { chatId })).rejects.toThrow(/not found or not owned/i);
-  await expect(asMe.mutation(api.chats.remove, { chatId })).rejects.toThrow(/not found or not owned/i);
+  await expect(asMe.mutation(api.chats.send, { chatId, text: "끼어들기" })).rejects.toThrow(/not found or not owned/iu);
+  await expect(asMe.mutation(api.chats.callAgain, { chatId })).rejects.toThrow(/not found or not owned/iu);
+  await expect(asMe.mutation(api.chats.remove, { chatId })).rejects.toThrow(/not found or not owned/iu);
   expect((await asThem.query(api.chats.get, { chatId }))!.messages).toHaveLength(1);
 });

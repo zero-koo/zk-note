@@ -1,10 +1,10 @@
 /** How far down a screen is when it opens: every screen shares the shell's one scroller. */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
-import { signIn } from "./sign-in";
+import { untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
 const inTree = (page: Page, name: string) =>
@@ -53,7 +53,7 @@ test("태스크의 줄로 노트를 열면 그 줄이 보인다", async ({ page,
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByPlaceholder("노트·태스크·태그 검색").fill("두부");
   await page.getByRole("option", { name: "두부" }).last().click();
-  await expect(page).toHaveURL(/#task-/);
+  await expect(page).toHaveURL(/#task-/u);
   await expect(body(page).locator("li[data-task-id]")).toBeInViewport();
   await untilWritable(page);
   await expect(body(page).locator("li[data-task-id]")).toBeInViewport();

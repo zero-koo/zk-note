@@ -6,14 +6,14 @@
 // devices opening a day at once would else each put it in, 태스크 and all.
 
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import { TEMPLATE_LIMIT } from "./limits";
-import { EMPTY_DOC, knowingTones, parseDoc, type DocNode } from "./noteDoc";
-import { checkbox } from "./noteLines";
-import { bodyOf, writeBody } from "./notes";
-import { getOwned, ownerMutation, ownerQuery, type OwnerMutationCtx, type Reader } from "./owner";
-import { createTask, updateTask } from "./tasks";
-import { asTemplate, templateProblem, withDay } from "./templateDoc";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { TEMPLATE_LIMIT } from "./limits.ts";
+import { type DocNode, EMPTY_DOC, knowingTones, parseDoc } from "./noteDoc.ts";
+import { checkbox } from "./noteLines.ts";
+import { bodyOf, writeBody } from "./notes.ts";
+import { getOwned, type OwnerMutationCtx, ownerMutation, ownerQuery, type Reader } from "./owner.ts";
+import { createTask, updateTask } from "./tasks.ts";
+import { asTemplate, templateProblem, withDay } from "./templateDoc.ts";
 
 /** All of them, oldest first, with their bodies: the app puts one in with no connection too. */
 export const list = ownerQuery({ args: {}, handler: async (ctx) => await templatesOf(ctx) });
@@ -21,7 +21,9 @@ export const list = ownerQuery({ args: {}, handler: async (ctx) => await templat
 export const create = ownerMutation({
   args: { name: v.string() },
   handler: async (ctx, { name }): Promise<Id<"noteTemplates">> => {
-    if ((await templatesOf(ctx)).length >= TEMPLATE_LIMIT) throw new Error(`At most ${TEMPLATE_LIMIT} templates can be kept`);
+    if ((await templatesOf(ctx)).length >= TEMPLATE_LIMIT) {
+      throw new Error(`At most ${TEMPLATE_LIMIT} templates can be kept`);
+    }
     return await ctx.db.insert("noteTemplates", { userId: ctx.owner._id, name: checkName(name), doc: EMPTY_DOC });
   },
 });
@@ -41,7 +43,9 @@ export const save = ownerMutation({
     const template = await getOwned(ctx, "noteTemplates", templateId);
     const doc = asTemplate(parseDoc(sent));
     const problem = templateProblem(doc);
-    if (problem !== null) throw new Error(`Not a template: ${problem}`);
+    if (problem !== null) {
+      throw new Error(`Not a template: ${problem}`);
+    }
     await ctx.db.patch(template._id, { doc: JSON.stringify(doc) });
   },
 });
@@ -61,7 +65,9 @@ export const setForDaily = ownerMutation({
     const chosen = templateId && (await getOwned(ctx, "noteTemplates", templateId));
     for (const { _id, isForDaily } of await templatesOf(ctx)) {
       const isChosen = _id === chosen?._id;
-      if (isChosen !== (isForDaily === true)) await ctx.db.patch(_id, { isForDaily: isChosen || undefined });
+      if (isChosen !== (isForDaily === true)) {
+        await ctx.db.patch(_id, { isForDaily: isChosen || undefined });
+      }
     }
   },
 });
@@ -72,7 +78,9 @@ export const setForDaily = ownerMutation({
  */
 export async function startFromTemplate(ctx: OwnerMutationCtx, noteId: Id<"notes">, date: string): Promise<void> {
   const template = (await templatesOf(ctx)).find(({ isForDaily }) => isForDaily);
-  if (template === undefined) return;
+  if (template === undefined) {
+    return;
+  }
   const doc = withDay(parseDoc(template.doc), date);
   const madeAt = Date.now();
   const content = await withTasks(ctx, doc.content ?? [], { linkedNoteId: noteId, madeAt });
@@ -90,7 +98,9 @@ async function templatesOf(ctx: Reader): Promise<Doc<"noteTemplates">[]> {
 
 function checkName(raw: string): string {
   const name = raw.trim();
-  if (name === "") throw new Error("A template needs a name");
+  if (name === "") {
+    throw new Error("A template needs a name");
+  }
   return name;
 }
 
@@ -113,9 +123,13 @@ async function withTasks(
     const status = attrs?.checked === true ? "done" : "todo";
     const taskId = await createTask(ctx, { title, status, linkedNoteId, parentId });
     // Empty lines at its end are no part of a 상세 (`detailCodec`).
-    while (under.at(-1)?.type === "paragraph" && !under.at(-1)?.content?.length) under.pop();
+    while (under.at(-1)?.type === "paragraph" && !under.at(-1)?.content?.length) {
+      under.pop();
+    }
     const detail = knowingTones(await withTasks(ctx, under, { linkedNoteId, madeAt }, taskId));
-    if (detail.length > 0) await updateTask(ctx, await getOwned(ctx, "tasks", taskId), { detail: JSON.stringify(detail) });
+    if (detail.length > 0) {
+      await updateTask(ctx, await getOwned(ctx, "tasks", taskId), { detail: JSON.stringify(detail) });
+    }
     await ctx.db.patch(taskId, { updatedAt: madeAt });
     made.push(checkbox(taskId));
   }

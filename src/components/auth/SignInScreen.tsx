@@ -11,11 +11,11 @@
  * listener is opened, and `signIn` needs it up front (ADR-0009).
  */
 
-import { useRef, useState, type ReactElement } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { FOCUS_RING } from "~/components/layout/ui";
-import { InstallButton } from "~/components/install/InstallButton";
-import { OAuthCancelledError, usePlatform, type OAuthFlow } from "~/lib/platform";
+import { type ReactElement, useRef, useState } from "react";
+import { InstallButton } from "~/components/install/InstallButton.tsx";
+import { FOCUS_RING } from "~/components/layout/ui.ts";
+import { OAuthCancelledError, type OAuthFlow, usePlatform } from "~/lib/platform/index.tsx";
 
 export function SignInScreen(): ReactElement {
   const { signIn } = useAuthActions();
@@ -38,7 +38,9 @@ export function SignInScreen(): ReactElement {
 
       // No redirect means the session came back without a round trip through
       // Google; there is nothing for a platform to carry.
-      if (redirect === undefined) return;
+      if (redirect === undefined) {
+        return;
+      }
 
       const code = await flow.finish(redirect);
 
@@ -56,7 +58,9 @@ export function SignInScreen(): ReactElement {
       }
     } catch (err) {
       // Cancelling is the user's own choice, not something to report back.
-      if (err instanceof OAuthCancelledError) return;
+      if (err instanceof OAuthCancelledError) {
+        return;
+      }
       // Never leave the button spinning with no explanation — a failed sign-in
       // that looks like a hang is indistinguishable from a dead app.
       setError(err instanceof Error ? err.message : String(err));
@@ -64,7 +68,9 @@ export function SignInScreen(): ReactElement {
       // Releases the desktop listener on every exit that did not use it
       // (signIn threw, no redirect was needed); a no-op once it settled.
       flow?.cancel();
-      if (flowRef.current === flow) flowRef.current = null;
+      if (flowRef.current === flow) {
+        flowRef.current = null;
+      }
       setSigningIn(false);
     }
   }
@@ -85,7 +91,7 @@ export function SignInScreen(): ReactElement {
         {signingIn ? "브라우저에서 로그인을 마쳐 주세요…" : "Google 계정으로 로그인"}
       </button>
 
-      {signingIn && (
+      {signingIn ? (
         // The desktop flow waits on another app (the system browser) for as
         // long as the user takes there. Without a way out, closing that tab
         // would leave this screen stuck until the listener times out.
@@ -96,7 +102,7 @@ export function SignInScreen(): ReactElement {
         >
           취소
         </button>
-      )}
+      ) : null}
 
       <InstallButton
         className={`flex min-h-[44px] items-center justify-center gap-2 self-center rounded px-4 text-sm text-muted underline hover:text-foreground ${FOCUS_RING}`}

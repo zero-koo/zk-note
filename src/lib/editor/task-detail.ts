@@ -9,17 +9,17 @@
 
 import type { Editor } from "@tiptap/core";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { type DocNode, parseDetail, withDropped } from "../../../convex/noteDoc";
-import { stripTasks, withWaiting } from "./task-refs";
-import { fromStored, toStored } from "./tones";
-import { isKnown, knownPart } from "./unknown";
+import { type DocNode, parseDetail, withDropped } from "../../../convex/noteDoc.ts";
+import { stripTasks, withWaiting } from "./task-refs.ts";
+import { fromStored, toStored } from "./tones.ts";
+import { isKnown, knownPart } from "./unknown.ts";
 
 export interface DetailCodec {
-  write(blocks: Fragment): string;
+  write: (blocks: Fragment) => string;
   /** Without what this app does not know. A detail not all known must not be written back. */
-  read(detail: string): Fragment;
+  read: (detail: string) => Fragment;
   /** Whether this app knows all that is in it (ADR-0034). */
-  knows(detail: string): boolean;
+  knows: (detail: string) => boolean;
 }
 
 export function detailCodec(editor: Editor): DetailCodec {
@@ -27,8 +27,12 @@ export function detailCodec(editor: Editor): DetailCodec {
     write(blocks) {
       const kept: ProseMirrorNode[] = [];
       blocks.forEach((block) => kept.push(block));
-      while (kept.length > 0 && isEmptyLine(kept[kept.length - 1])) kept.pop();
-      if (kept.length === 0) return "";
+      while (kept.length > 0 && isEmptyLine(kept[kept.length - 1])) {
+        kept.pop();
+      }
+      if (kept.length === 0) {
+        return "";
+      }
       return JSON.stringify(toStored(kept.map((block) => stripTasks(block.toJSON() as DocNode))));
     },
     read(detail) {

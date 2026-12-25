@@ -8,7 +8,7 @@
 export function searchTerms(query: string): string[] {
   return query
     .toLowerCase()
-    .split(/\s+/)
+    .split(/\s+/u)
     .filter((t) => t !== "");
 }
 
@@ -26,7 +26,7 @@ export function excerpt(text: string, terms: string[]): string {
   const start = Number.isFinite(at) ? Math.max(0, at - BEFORE) : 0;
   const cut = text
     .slice(start, start + LENGTH)
-    .replace(/\s+/g, " ")
+    .replace(/\s+/gu, " ")
     .trim();
   return (start > 0 ? "…" : "") + cut + (start + LENGTH < text.length ? "…" : "");
 }
@@ -43,11 +43,15 @@ export function matchRuns(text: string, terms: string[]): { text: string; hit: b
       from += 1;
       continue;
     }
-    if (plain < from) runs.push({ text: text.slice(plain, from), hit: false });
+    if (plain < from) {
+      runs.push({ text: text.slice(plain, from), hit: false });
+    }
     runs.push({ text: text.slice(from, from + term.length), hit: true });
     from += term.length;
     plain = from;
   }
-  if (plain < text.length) runs.push({ text: text.slice(plain), hit: false });
+  if (plain < text.length) {
+    runs.push({ text: text.slice(plain), hit: false });
+  }
   return runs;
 }

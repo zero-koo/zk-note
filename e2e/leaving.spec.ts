@@ -5,19 +5,21 @@
  */
 
 import type { Page } from "@playwright/test";
-import { drafts, finishWriting, holdNextWrite, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { compose } from "./ime";
-import { ask, body, noteId, openNewNote, untilWritable, write } from "./notes";
-import { show } from "./screen";
-import { signIn } from "./sign-in";
+import { drafts, finishWriting, holdNextWrite, untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import { ask, body, noteId, openNewNote, untilWritable, write } from "./notes.ts";
+import { show } from "./screen.ts";
+import { signIn } from "./sign-in.ts";
 
 /** Leaves the moment the editor has taken `last` in, sooner than the test itself could. */
 async function leaveOnceTyped(page: Page, last: string, typing: () => Promise<void>): Promise<void> {
   const left = page.waitForEvent("domcontentloaded");
   await page.evaluate((last) => {
     addEventListener("input", () => {
-      if (document.querySelector(".note-body")?.textContent?.includes(last)) queueMicrotask(() => location.reload());
+      if (document.querySelector(".note-body")?.textContent?.includes(last)) {
+        queueMicrotask(() => location.reload());
+      }
     });
   }, last);
   // The last keys may find the page gone.
@@ -33,7 +35,9 @@ const fillLocalStorage = (page: Page) =>
   page.evaluate(() => {
     for (let size = 1 << 22; size >= 1; size >>= 1) {
       try {
-        for (let i = 0; ; i++) localStorage.setItem(`filler-${size}-${i}`, "x".repeat(size));
+        for (let i = 0; ; i++) {
+          localStorage.setItem(`filler-${size}-${i}`, "x".repeat(size));
+        }
       } catch {
         // A smaller one may still fit.
       }
@@ -70,7 +74,9 @@ test("체크박스에 조합하던 한글이 남는다", async ({ context, page,
   await network.cutBackend();
   const ime = await context.newCDPSession(page);
   await leaveOnceTyped(page, "빵", async () => {
-    for (const text of ["ㅃ", "빠", "빵"]) await compose(ime, text);
+    for (const text of ["ㅃ", "빠", "빵"]) {
+      await compose(ime, text);
+    }
   });
   await expect(body(page)).toHaveText("장보기 빵");
 });
@@ -222,7 +228,9 @@ for (const hasRoom of [true, false]) {
     await write(page, "숨기 전");
     await show(page, "hidden");
     expect(await keptInHaste(page)).toHaveLength(1);
-    if (!hasRoom) await fillLocalStorage(page);
+    if (!hasRoom) {
+      await fillLocalStorage(page);
+    }
 
     await show(page, "visible");
     await write(page, " 돌아와서");

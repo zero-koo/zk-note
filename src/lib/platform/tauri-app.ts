@@ -10,8 +10,11 @@ export function on(event: string, listener: () => void): () => void {
   void (async () => {
     const { listen } = await import("@tauri-apps/api/event");
     const unlisten = await listen(event, () => !stopped.signal.aborted && listener());
-    if (stopped.signal.aborted) unlisten();
-    else stopped.signal.addEventListener("abort", unlisten);
+    if (stopped.signal.aborted) {
+      unlisten();
+    } else {
+      stopped.signal.addEventListener("abort", unlisten);
+    }
   })().catch((error: unknown) => console.error(`${event} 를 들을 수 없습니다:`, error));
   return () => stopped.abort();
 }

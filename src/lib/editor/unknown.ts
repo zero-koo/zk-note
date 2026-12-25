@@ -6,7 +6,7 @@
  */
 
 import type { Schema } from "@tiptap/pm/model";
-import type { DocNode } from "../../../convex/noteDoc";
+import type { DocNode } from "../../../convex/noteDoc.ts";
 
 export function isKnown(schema: Schema, node: DocNode): boolean {
   return (

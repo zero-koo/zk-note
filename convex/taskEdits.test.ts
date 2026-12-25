@@ -4,10 +4,10 @@
  * however often it arrives, and none is put over a value given elsewhere.
  */
 import { describe, expect, it } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { identityOf, twoOwners } from "./fixtures.test";
-import type { CriterionValue, TaskChange } from "./taskChange";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { identityOf, twoOwners } from "./fixtures.test.ts";
+import type { CriterionValue, TaskChange } from "./taskChange.ts";
 
 const detail = (text: string) => JSON.stringify([{ type: "paragraph", content: [{ type: "text", text }] }]);
 
@@ -36,13 +36,17 @@ describe("a change of a title, status or 기한", () => {
       { kind: "status", from: "todo", to: "done" },
       { kind: "dueDate", from: "2026-12-24", to: null },
     ];
-    for (const change of changes) expect(await apply(change, change.kind)).toEqual(applied);
+    for (const change of changes) {
+      expect(await apply(change, change.kind)).toEqual(applied);
+    }
     expect(await task()).toMatchObject({ title: "장 보기", status: "done", closedAt: expect.any(Number) });
     expect((await task()).dueDate).toBeUndefined();
 
     await asMe.mutation(api.tasks.update, { taskId, title: "장보기", dueDate: "2026-12-24" });
     await asMe.mutation(api.tasks.updateStatus, { taskId, status: "todo" });
-    for (const change of changes) expect(await apply(change, change.kind)).toEqual(applied);
+    for (const change of changes) {
+      expect(await apply(change, change.kind)).toEqual(applied);
+    }
     expect(await task()).toMatchObject({ title: "장보기", status: "todo", dueDate: "2026-12-24" });
   });
 
@@ -106,7 +110,9 @@ describe("a change of a 완료 조건", () => {
     const items = async () => ((await all.task()).criteria ?? []).map(({ id, text, done }) => `${id} ${text} ${done}`);
     const change = (id: string, from: CriterionValue | null, to: CriterionValue | null) =>
       all.apply({ kind: "criterion", id, from, to });
-    for (const id of ["a", "b"]) await change(id, null, value(id));
+    for (const id of ["a", "b"]) {
+      await change(id, null, value(id));
+    }
     const { asMe, taskId } = all;
     const elsewhere = (id: string, patch: Partial<CriterionValue>) =>
       asMe.mutation(api.criteria.update, { taskId, id, ...patch });
@@ -121,7 +127,7 @@ describe("a change of a 완료 조건", () => {
     expect(await change("a", value("a"), value("  고친\n글 "))).toEqual(applied);
     expect(await change("c", null, value("새 조건"))).toEqual(applied);
     expect(await change("b", value("b"), null)).toEqual(applied);
-    expect((await items()).map((item) => item.replace(/^[0-9a-f-]{36}/, "?"))).toEqual([
+    expect((await items()).map((item) => item.replace(/^[0-9a-f-]{36}/u, "?"))).toEqual([
       "a 고친 글 true",
       "? 다른 기기 false",
       "c 새 조건 false",

@@ -1,8 +1,8 @@
 /** The dot of a 프로젝트 in the color it was given (DESIGN.md 「프로젝트 색」), gray without one. */
 import type { ReactElement } from "react";
-import type { ProjectColor } from "../../../convex/projectColors";
-import { SaidAs } from "../layout/SaidAs";
-import { cutName } from "./project-tree";
+import type { ProjectColor } from "../../../convex/projectColors.ts";
+import { SaidAs } from "../layout/SaidAs.tsx";
+import { cutName } from "./project-tree.ts";
 
 export const COLOR_LABEL: Record<ProjectColor, string> = {
   red: "빨강",
@@ -43,7 +43,9 @@ export function ProjectIcon({ color, size = 14 }: { color: ProjectColor | undefi
 /** A 프로젝트's whole name on one line. Short of room, what it is under is cut before its own part is. */
 export function WholeName({ name, className = "" }: { name: string; className?: string }): ReactElement {
   const { above, own } = cutName(name);
-  if (above === "") return <span className={`min-w-0 truncate ${className}`}>{name}</span>;
+  if (above === "") {
+    return <span className={`min-w-0 truncate ${className}`}>{name}</span>;
+  }
   return (
     // Read aloud from one piece: two side by side are read with a blank between them.
     <span className={`relative flex min-w-0 ${className}`}>
@@ -77,7 +79,9 @@ export function ProjectName({
 
 /** A 프로젝트 or a 묶음 listed under what it is in: its own part of the name, read aloud whole. */
 export function OwnName({ name, fullName, className }: { name: string; fullName: string; className: string }): ReactElement {
-  if (name === fullName) return <span className={className}>{name}</span>;
+  if (name === fullName) {
+    return <span className={className}>{name}</span>;
+  }
   return (
     <SaidAs className={className} label={fullName}>
       {name}

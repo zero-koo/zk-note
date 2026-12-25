@@ -4,10 +4,10 @@
  * (zk-note#39): every open one, however old, and the latest closed ones.
  */
 import { describe, expect, it } from "vitest";
-import { api } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { twoOwners } from "./fixtures.test";
-import { LIST_LIMIT, OPEN_TASK_LIMIT, PROJECT_TASK_LIMIT } from "./limits";
+import { api } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { twoOwners } from "./fixtures.test.ts";
+import { LIST_LIMIT, OPEN_TASK_LIMIT, PROJECT_TASK_LIMIT } from "./limits.ts";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 type Fields = Partial<Omit<Doc<"tasks">, "_id" | "_creationTime">>;

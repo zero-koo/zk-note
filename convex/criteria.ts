@@ -5,10 +5,10 @@
 // land. Checking every item does not touch the 태스크's status.
 
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import { criterionText, dropCriterion, editCriterion, moveCriterion, type Criterion } from "./criterion";
-import { CRITERIA_LIMIT } from "./limits";
-import { getOwned, ownerMutation, type Actor } from "./owner";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { type Criterion, criterionText, dropCriterion, editCriterion, moveCriterion } from "./criterion.ts";
+import { CRITERIA_LIMIT } from "./limits.ts";
+import { type Actor, getOwned, ownerMutation } from "./owner.ts";
 
 export const add = ownerMutation({
   args: { taskId: v.id("tasks"), text: v.string() },
@@ -40,7 +40,9 @@ export async function changeCriteria(
 ): Promise<void> {
   const task: Doc<"tasks"> = await getOwned(ctx, "tasks", taskId);
   const criteria = change(task.criteria ?? []);
-  if (criteria.length > CRITERIA_LIMIT) throw new Error(`At most ${CRITERIA_LIMIT} criteria`);
+  if (criteria.length > CRITERIA_LIMIT) {
+    throw new Error(`At most ${CRITERIA_LIMIT} criteria`);
+  }
   await ctx.db.patch(task._id, { criteria, updatedAt: Date.now() });
 }
 

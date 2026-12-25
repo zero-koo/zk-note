@@ -24,33 +24,47 @@ let isShown = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
-if (typeof window !== "undefined") {
+if (typeof globalThis.window !== "undefined") {
   for (const type of ["pointerdown", "click", "keydown", "popstate"]) {
-    window.addEventListener(type, () => (actedAt = performance.now()), { capture: true, passive: true });
+    globalThis.addEventListener(
+      type,
+      () => {
+        actedAt = performance.now();
+      },
+      { capture: true, passive: true },
+    );
   }
 }
 
 function showIn(ms: number, next: boolean): void {
   clearTimeout(timer);
   timer = setTimeout(() => {
-    if (isShown === next) return;
+    if (isShown === next) {
+      return;
+    }
     isShown = next;
-    for (const listener of listeners) listener();
+    for (const listener of listeners) {
+      listener();
+    }
   }, ms);
 }
 
 /** Puts one more place in the wait, which has gone on since the returned time. */
 export function joinWait(): { startedAt: number; leave: () => void } {
   const now = performance.now();
-  if (places === 0 && endedAt !== null && now - endedAt > GAP_MS) startedAt = now;
+  if (places === 0 && endedAt !== null && now - endedAt > GAP_MS) {
+    startedAt = now;
+  }
   startedAt = Math.max(startedAt, actedAt);
-  places++;
+  places += 1;
   showIn(Math.max(0, startedAt + SHOWN_AFTER_MS - now), true);
   return {
     startedAt,
     leave: () => {
-      places--;
-      if (places > 0) return;
+      places -= 1;
+      if (places > 0) {
+        return;
+      }
       endedAt = performance.now();
       showIn(GAP_MS, false);
     },

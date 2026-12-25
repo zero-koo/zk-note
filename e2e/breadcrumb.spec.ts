@@ -1,8 +1,8 @@
 /** Going up to a list from the breadcrumb line, with the real router. */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { signIn } from "./sign-in";
+import { expect, test } from "./fixtures.ts";
+import { signIn } from "./sign-in.ts";
 
 const crumbs = (page: Page) => page.getByRole("navigation", { name: "위치" });
 
@@ -24,13 +24,13 @@ test("태스크·휴지통·프로젝트 화면의 경로에서 목록으로 돌
   await toTasks.hover();
   await expect(toTasks).toHaveCSS("text-decoration-line", "underline");
   await toTasks.click();
-  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(page).toHaveURL(/\/tasks$/u);
   await expect(crumbs(page)).toHaveText("태스크/전체 목록");
   await expect(crumbs(page).getByRole("link")).toHaveCount(0);
 
   await page.goto("/tasks/trash");
   await toTasks.click();
-  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(page).toHaveURL(/\/tasks$/u);
 
   await page.goto(project);
   const toProjects = crumbs(page).getByRole("link", { name: "프로젝트" });
@@ -43,5 +43,5 @@ test("태스크·휴지통·프로젝트 화면의 경로에서 목록으로 돌
   // The ring is drawn outside the link, so the line must not cut it off.
   await expect(crumbs(page)).toHaveCSS("overflow", "visible");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page).toHaveURL(/\/projects$/u);
 });

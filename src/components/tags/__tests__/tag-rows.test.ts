@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { isBeginningOf, tagRows, tagSuggestions } from "../tag-rows";
-import { withUnsent, type TaggedNote } from "../use-tags";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { isBeginningOf, tagRows, tagSuggestions } from "../tag-rows.ts";
+import { type TaggedNote, withUnsent } from "../use-tags.ts";
 
 describe("tagRows", () => {
   const rows = (...tags: string[][]) =>

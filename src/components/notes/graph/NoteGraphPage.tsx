@@ -2,31 +2,32 @@
  * The 노트 그래프 (zk-note#144, DESIGN.md 「노트 그래프」): the 노트 and their
  * links, or those tied to one 노트 alone, drawn or as a list of the same ties.
  */
-import { lazy, Suspense, useMemo, type ReactElement, type ReactNode } from "react";
+
 import { Link, useNavigate } from "@tanstack/react-router";
-import { api } from "../../../../convex/_generated/api";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { GRAPH_NOTE_LIMIT } from "../../../../convex/limits";
-import type { GraphNote } from "../../../../convex/noteGraph";
-import { useQuery } from "~/lib/query-cache";
-import { useOutbox } from "../../drafts/DraftsProvider";
-import { useNewIds } from "../../drafts/new-ids";
-import { Icon } from "../../layout/icons";
-import { Bar, barWidth, Loading, Spinner } from "../../layout/loading";
-import { SegmentSwitch } from "../../layout/SegmentSwitch";
-import { BACK_LINK, FOCUS_RING, PAGE_OF_ROWS, WHOLE_SCREEN } from "../../layout/ui";
-import { GRAPH_ROOM } from "../../projects/graph/shape";
-import { ProjectIcon } from "../../projects/ProjectIcon";
-import { useProjectOf } from "../../projects/use-project-of";
-import { tagRows } from "../../tags/tag-rows";
-import { FilterChip } from "../../tasks/list-controls";
-import { noteName } from "../note-name";
-import { NoteGraphList } from "./NoteGraphList";
-import { graphAround, noteGraph, type NoteGraph } from "./note-graph";
-import type { GraphSearch } from "./search";
+import { lazy, type ReactElement, type ReactNode, Suspense, useMemo } from "react";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../../convex/_generated/api.js";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { GRAPH_NOTE_LIMIT } from "../../../../convex/limits.ts";
+import type { GraphNote } from "../../../../convex/noteGraph.ts";
+import { useOutbox } from "../../drafts/DraftsProvider.tsx";
+import { useNewIds } from "../../drafts/new-ids.ts";
+import { Icon } from "../../layout/icons.tsx";
+import { Bar, barWidth, Loading, Spinner } from "../../layout/loading.tsx";
+import { SegmentSwitch } from "../../layout/SegmentSwitch.tsx";
+import { BACK_LINK, FOCUS_RING, PAGE_OF_ROWS, WHOLE_SCREEN } from "../../layout/ui.ts";
+import { GRAPH_ROOM } from "../../projects/graph/shape.tsx";
+import { ProjectIcon } from "../../projects/ProjectIcon.tsx";
+import { useProjectOf } from "../../projects/use-project-of.ts";
+import { tagRows } from "../../tags/tag-rows.ts";
+import { FilterChip } from "../../tasks/list-controls.tsx";
+import { noteName } from "../note-name.ts";
+import { NoteGraphList } from "./NoteGraphList.tsx";
+import { graphAround, type NoteGraph, noteGraph } from "./note-graph.ts";
+import type { GraphSearch } from "./search.ts";
 
 /** Apart from the app's first load: it brings what lays out and moves a 그래프. */
-const NoteGraphCanvas = lazy(() => import("./NoteGraphCanvas").catch(() => ({ default: CanvasMissing })));
+const NoteGraphCanvas = lazy(() => import("./NoteGraphCanvas.tsx").catch(() => ({ default: CanvasMissing })));
 
 const ROOM = "flex min-w-0 flex-1 flex-col overflow-clip rounded-xl border bg-canvas";
 
@@ -54,7 +55,9 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
   const change = (next: GraphSearch) => void navigate({ to: "/notes/graph", search: { ...search, ...next }, replace: true });
 
   const graph = useMemo(() => {
-    if (notes === undefined) return undefined;
+    if (notes === undefined) {
+      return;
+    }
     return isAround ? graphAround(notes, center) : noteGraph(notes, { tag, project, daily, alone });
   }, [notes, isAround, center, tag, project, daily, alone]);
   const centerNote = notes?.find(({ _id }) => _id === center);
@@ -85,7 +88,7 @@ export function NoteGraphPage({ search }: { search: GraphSearch }): ReactElement
         <div className="mt-[6px] flex items-center justify-between gap-[12px]">
           <p className="text-[13px] leading-[16px] break-keep text-muted">
             {graph && `노트 ${count(graph.nodes.length)}개 · 링크 ${count(linksIn(graph))}개`}
-            {cut && ` · 최근에 고친 ${count(GRAPH_NOTE_LIMIT)}개 가운데`}
+            {cut ? ` · 최근에 고친 ${count(GRAPH_NOTE_LIMIT)}개 가운데` : null}
           </p>
           <SegmentSwitch
             label="보기"

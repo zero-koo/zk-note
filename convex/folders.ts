@@ -7,10 +7,10 @@
 // someone else's.
 
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import { getOwned, getOwnedIfPresent, ownerMutation, ownerQuery } from "./owner";
-import type { OwnerMutationCtx } from "./owner";
-import { FOLDER_CHILD_LIMIT, FOLDER_DEPTH_LIMIT, LIST_LIMIT } from "./limits";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { FOLDER_CHILD_LIMIT, FOLDER_DEPTH_LIMIT, LIST_LIMIT } from "./limits.ts";
+import type { OwnerMutationCtx } from "./owner.ts";
+import { getOwned, getOwnedIfPresent, ownerMutation, ownerQuery } from "./owner.ts";
 
 /**
  * List all 폴더 for the 소유자.
@@ -18,12 +18,11 @@ import { FOLDER_CHILD_LIMIT, FOLDER_DEPTH_LIMIT, LIST_LIMIT } from "./limits";
  */
 export const list = ownerQuery({
   args: {},
-  handler: async (ctx) => {
-    return await ctx.db
+  handler: async (ctx) =>
+    await ctx.db
       .query("folders")
       .withIndex("by_user", (q) => q.eq("userId", ctx.owner._id))
-      .take(LIST_LIMIT);
-  },
+      .take(LIST_LIMIT),
 });
 
 /** Create a new 폴더. */
@@ -76,7 +75,9 @@ export const move = ownerMutation({
     await assertNotInsideItself(ctx, folder._id, args.parentId);
 
     const patch: Partial<Doc<"folders">> = { parentId: args.parentId };
-    if (args.sortOrder !== undefined) patch.sortOrder = args.sortOrder;
+    if (args.sortOrder !== undefined) {
+      patch.sortOrder = args.sortOrder;
+    }
     await ctx.db.patch(folder._id, patch);
   },
 });
@@ -91,7 +92,9 @@ async function assertNotInsideItself(
     if (cursor === folderId) {
       throw new Error("Cannot move a folder into itself or its descendant");
     }
-    if (depth >= FOLDER_DEPTH_LIMIT) throw new Error("Folder tree too deep");
+    if (depth >= FOLDER_DEPTH_LIMIT) {
+      throw new Error("Folder tree too deep");
+    }
     cursor = (await getOwned(ctx, "folders", cursor)).parentId;
   }
 }

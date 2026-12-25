@@ -8,24 +8,25 @@
  * the 노트's checkbox follows, as it does for a toggle in the 태스크 목록
  * (ADR-0012).
  */
-import { useNewIds } from "../drafts/new-ids";
-import type { ReactElement, ReactNode } from "react";
+
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { EditLock, useConnection, useOutboxLock } from "~/lib/connection";
-import { useQueryResult } from "~/lib/query-cache";
-import { useTaskEdits } from "../drafts/use-task-edits";
-import { Icon } from "../layout/icons";
-import { SaidAs } from "../layout/SaidAs";
-import { Bar, barWidth, Loading } from "../layout/loading";
-import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
-import { StatusBox, StatusRadioItems } from "../tasks/StatusMenu";
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
-import { BacklinkList, useBacklinks } from "./Backlinks";
-import { useEditorOutline } from "./editor-headings";
-import { isClosed } from "../../../convex/taskStatus";
+import type { ReactElement, ReactNode } from "react";
+import { EditLock, useConnection, useOutboxLock } from "~/lib/connection.tsx";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { isClosed } from "../../../convex/taskStatus.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { useTaskEdits } from "../drafts/use-task-edits.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Bar, barWidth, Loading } from "../layout/loading.tsx";
+import { SaidAs } from "../layout/SaidAs.tsx";
+import { COUNT, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
+import { StatusBox, StatusRadioItems } from "../tasks/StatusMenu.tsx";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu.tsx";
+import { BacklinkList, useBacklinks } from "./Backlinks.tsx";
+import { useEditorOutline } from "./editor-headings.ts";
 
 type PanelTask = NonNullable<FunctionReturnType<typeof api.tasks.forNote>>[number];
 
@@ -33,7 +34,9 @@ export function NotePanel({ noteId }: { noteId: Id<"notes"> }): ReactElement | n
   const { value: tasks, isFromDevice } = useQueryResult(api.tasks.forNote, { noteId });
   const backlinks = useBacklinks(noteId);
   const { isOffline } = useConnection();
-  if (tasks === null || backlinks === null) return null;
+  if (tasks === null || backlinks === null) {
+    return null;
+  }
   // Together, as the sections stack: one arriving would push those below it.
   if (!isOffline && (tasks === undefined || backlinks === undefined)) {
     return (
@@ -92,7 +95,9 @@ function NoteTasks({ tasks }: { tasks: PanelTask[] | undefined }): ReactElement 
   const { keyOf } = useNewIds();
   const taskEdits = useTaskEdits();
   const lock = useOutboxLock();
-  if (tasks === undefined) return <Section title="이 노트의 태스크">{null}</Section>;
+  if (tasks === undefined) {
+    return <Section title="이 노트의 태스크">{null}</Section>;
+  }
   if (tasks.length === 0) {
     return (
       <Section title="이 노트의 태스크">

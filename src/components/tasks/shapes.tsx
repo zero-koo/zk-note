@@ -1,8 +1,8 @@
 /** The 태스크 screens before their 태스크 arrive (DESIGN.md 「불러오는 자리」). */
 import type { ReactElement, ReactNode } from "react";
-import { Bar, barWidth, RowsShape, TitleBar } from "../layout/loading";
-import { CONTROLS, NEW_TASK_PLACE, SEGMENTS_PLACE } from "./list-controls";
-import { Property, PROPERTY_TEXT } from "./page-parts";
+import { Bar, barWidth, RowsShape, TitleBar } from "../layout/loading.tsx";
+import { CONTROLS, NEW_TASK_PLACE, SEGMENTS_PLACE } from "./list-controls.tsx";
+import { PROPERTY_TEXT, Property } from "./page-parts.tsx";
 
 /** How wide each filter is with nothing chosen: 기한, 노트, 프로젝트, 종류, 선행 작업. A 프로젝트's page has the last two. */
 const CHIP_WIDTHS = [64, 64, 87, 64, 90];
@@ -25,7 +25,7 @@ export function ListControlsShape({ chips, makes = true }: { chips: number; make
           ))}
         </div>
       </div>
-      {makes && <div className={NEW_TASK_PLACE} />}
+      {makes ? <div className={NEW_TASK_PLACE} /> : null}
     </>
   );
 }

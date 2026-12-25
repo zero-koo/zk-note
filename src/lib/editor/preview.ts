@@ -4,8 +4,8 @@
  * lines and the checkboxes of 태스크 that are gone.
  */
 
-import type { DocNode } from "../../../convex/noteDoc";
-import { fillTasks, type TaskContent } from "./task-refs";
+import type { DocNode } from "../../../convex/noteDoc.ts";
+import { fillTasks, type TaskContent } from "./task-refs.ts";
 
 const PREVIEW_LINES = 8;
 
@@ -22,25 +22,33 @@ export function previewDoc(doc: DocNode, tasks: ReadonlyMap<string, TaskContent>
   let left = PREVIEW_LINES;
 
   const cut = (node: DocNode): DocNode[] => {
-    if (left <= 0) return [];
+    if (left <= 0) {
+      return [];
+    }
     if (LINES.has(node.type)) {
-      if (!node.content?.length) return [];
-      left--;
+      if (!node.content?.length) {
+        return [];
+      }
+      left -= 1;
       return [node];
     }
     if (ITEMS.has(node.type)) {
       const taskId = node.attrs?.taskId;
-      if (typeof taskId === "string" && !tasks.has(taskId)) return [];
+      if (typeof taskId === "string" && !tasks.has(taskId)) {
+        return [];
+      }
       // An item starts with its own line, empty or not.
       const [own, ...under] = node.content ?? [];
       const attrs = taskId ? { ...node.attrs, filled: true } : node.attrs;
-      if (!own) return [];
-      left--;
+      if (!own) {
+        return [];
+      }
+      left -= 1;
       return [{ ...node, ...(attrs && { attrs }), content: [own, ...under.flatMap(cut)] }];
     }
     // A table's row goes whole: without some of its cells it would be another table.
     if (node.type === "tableRow" || !node.content) {
-      left--;
+      left -= 1;
       return [node];
     }
     const content = node.content.flatMap(cut);
@@ -52,7 +60,9 @@ export function previewDoc(doc: DocNode, tasks: ReadonlyMap<string, TaskContent>
 
 /** What held nothing else gets an empty line in its place, as a table's cell has to have one. */
 function withoutAttachments(node: DocNode): DocNode {
-  if (!node.content) return node;
+  if (!node.content) {
+    return node;
+  }
   const content = node.content.filter(({ type }) => !ATTACHMENTS.has(type)).map(withoutAttachments);
   const isEmptied = content.length === 0 && node.content.length > 0 && !LINES.has(node.type);
   return { ...node, content: isEmptied ? [{ type: "paragraph" }] : content };

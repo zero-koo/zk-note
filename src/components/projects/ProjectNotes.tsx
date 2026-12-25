@@ -1,17 +1,18 @@
 /** The 「노트」 보기 of a 프로젝트 (DESIGN.md 「프로젝트」): the 노트 in it, latest edit first, and a line that makes one. */
-import type { ReactElement } from "react";
+
 import { Link } from "@tanstack/react-router";
-import type { ProjectNote } from "../../../convex/noteProjects";
-import type { InProject } from "~/lib/drafts/edits";
-import { useOutboxLock } from "~/lib/connection";
-import { useNewIds } from "../drafts/new-ids";
-import { Icon } from "../layout/icons";
-import { Bar, barWidth } from "../layout/loading";
-import { FOCUS_RING } from "../layout/ui";
-import { noteName } from "../notes/note-name";
-import { useNewNote } from "../notes/use-new-note";
-import { NEW_TASK_PLACE } from "../tasks/list-controls";
-import { dayOf } from "../tasks/timeline";
+import type { ReactElement } from "react";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import type { InProject } from "~/lib/drafts/edits.ts";
+import type { ProjectNote } from "../../../convex/noteProjects.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Bar, barWidth } from "../layout/loading.tsx";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { noteName } from "../notes/note-name.ts";
+import { useNewNote } from "../notes/use-new-note.ts";
+import { NEW_TASK_PLACE } from "../tasks/list-controls.tsx";
+import { dayOf } from "../tasks/timeline.ts";
 
 const ROW = "flex min-h-[36px] items-center gap-[8px] px-[8px] pointer-coarse:min-h-[44px]";
 
@@ -57,11 +58,11 @@ export function ProjectNotes({ notes, cut }: { notes: readonly ProjectNote[]; cu
           </li>
         ))}
       </ul>
-      {cut && (
+      {cut ? (
         <p className="mt-[8px] text-[12px] text-subtle">
           최근에 고친 노트 {notes.length.toLocaleString("ko")}개까지만 보입니다.
         </p>
-      )}
+      ) : null}
     </>
   );
 }

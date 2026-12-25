@@ -4,39 +4,40 @@
  * The links are a list in reading order, and each says what comes before and
  * after it, so a screen reader hears of the ties the lines draw.
  */
+
+import { Link } from "@tanstack/react-router";
+import type { FunctionReturnType } from "convex/server";
 import {
+  type KeyboardEvent,
+  type MouseEvent,
   memo,
+  type ReactElement,
+  type ReactNode,
   useCallback,
   useId,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactElement,
-  type ReactNode,
 } from "react";
-import { Link } from "@tanstack/react-router";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../../convex/_generated/api";
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import { isClosed, type Status } from "../../../../convex/taskStatus";
-import { useQuery } from "~/lib/query-cache";
-import { useNewIds } from "../../drafts/new-ids";
-import { Icon } from "../../layout/icons";
-import { Loading } from "../../layout/loading";
-import { BUTTON, FOCUS_RING, ICON_BUTTON } from "../../layout/ui";
-import { STATUS_LABEL, taskNumber } from "../../tasks/labels";
-import { Count } from "../../tasks/list-controls";
-import { StatusBox } from "../../tasks/StatusMenu";
-import { inProjectView, projectRows, type ProjectFilters, type Segment } from "../../tasks/task-groups";
-import { ProjectIcon, WholeName } from "../ProjectIcon";
-import { useProjectOf } from "../use-project-of";
-import { layoutGraph, type GraphLayout, type Point } from "./layout";
-import { GRAPH_ROOM, NODE_HEIGHT, NODE_WIDTH, ProjectGraphShape } from "./shape";
-import { lineOf, neighborsOf, taskGraph, type GraphEdge, type GraphNode, type Neighbors } from "./task-graph";
-import { useOutsiders } from "../use-outsiders";
-import { useViewport } from "./use-viewport";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel.js";
+import { isClosed, type Status } from "../../../../convex/taskStatus.ts";
+import { useNewIds } from "../../drafts/new-ids.ts";
+import { Icon } from "../../layout/icons.tsx";
+import { Loading } from "../../layout/loading.tsx";
+import { BUTTON, FOCUS_RING, ICON_BUTTON } from "../../layout/ui.ts";
+import { STATUS_LABEL, taskNumber } from "../../tasks/labels.ts";
+import { Count } from "../../tasks/list-controls.tsx";
+import { StatusBox } from "../../tasks/StatusMenu.tsx";
+import { inProjectView, type ProjectFilters, projectRows, type Segment } from "../../tasks/task-groups.ts";
+import { ProjectIcon, WholeName } from "../ProjectIcon.tsx";
+import { useOutsiders } from "../use-outsiders.ts";
+import { useProjectOf } from "../use-project-of.ts";
+import { type GraphLayout, layoutGraph, type Point } from "./layout.ts";
+import { GRAPH_ROOM, NODE_HEIGHT, NODE_WIDTH, ProjectGraphShape } from "./shape.tsx";
+import { type GraphEdge, type GraphNode, lineOf, type Neighbors, neighborsOf, taskGraph } from "./task-graph.ts";
+import { useViewport } from "./use-viewport.ts";
 
 type TaskId = Id<"tasks">;
 type Row = NonNullable<FunctionReturnType<typeof api.projects.get>>["rows"][number];
@@ -77,7 +78,9 @@ export default function ProjectGraph({
       type="button"
       aria-pressed={wantsClosed}
       onClick={() => {
-        if (!withClosed.delete(projectId)) withClosed.add(projectId);
+        if (!withClosed.delete(projectId)) {
+          withClosed.add(projectId);
+        }
         setWantsClosed(!wantsClosed);
       }}
       className={`h-[28px] shrink-0 rounded-md px-[8px] text-[13px] hover:bg-hover hover:text-foreground pointer-coarse:h-[44px] ${FOCUS_RING} ${wantsClosed ? "bg-selected text-foreground" : "text-muted"}`}
@@ -173,7 +176,9 @@ function Canvas({
     const from = (event.target as HTMLElement).closest<HTMLElement>("[data-node]")?.dataset.node as TaskId | undefined;
     const to =
       from && !event.altKey && !event.metaKey && !event.ctrlKey ? stepFrom(from, event.key, layout, neighbors) : null;
-    if (!to) return;
+    if (!to) {
+      return;
+    }
     event.preventDefault();
     frame.current?.querySelector<HTMLElement>(`[data-node="${to}"] a`)?.focus({ preventScroll: true });
   };
@@ -201,7 +206,9 @@ function Canvas({
         aria-label="그래프"
         onKeyDown={onKeyDown}
         onClick={(event) => {
-          if (!(event.target as HTMLElement).closest("[data-node]")) setPicked(null);
+          if (!(event.target as HTMLElement).closest("[data-node]")) {
+            setPicked(null);
+          }
         }}
         className="relative min-h-0 flex-1 cursor-grab touch-none overflow-clip select-none active:cursor-grabbing"
       >
@@ -265,7 +272,7 @@ function Canvas({
           </ol>
         </div>
       </div>
-      {byFinger && (
+      {byFinger ? (
         <div className="absolute inset-x-[8px] bottom-[8px] flex items-center gap-[12px] rounded-lg border bg-surface py-[8px] pr-[8px] pl-[14px] shadow-popover">
           <p className="min-w-0 flex-1 text-[13px]">
             <span className="line-clamp-2 break-keep wrap-anywhere">{looks(byFinger).title}</span>
@@ -278,7 +285,7 @@ function Canvas({
             열기
           </Link>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -295,9 +302,15 @@ function stepFrom(id: TaskId, key: string, { places, columns }: GraphLayout, { b
   const { y } = places.get(id)!;
   const nearest = (ids: readonly TaskId[] = []) =>
     [...ids].sort((a, b) => Math.abs(places.get(a)!.y - y) - Math.abs(places.get(b)!.y - y))[0] ?? null;
-  if (key === "ArrowLeft") return nearest(before.get(id));
-  if (key === "ArrowRight") return nearest(after.get(id));
-  if (key !== "ArrowUp" && key !== "ArrowDown") return null;
+  if (key === "ArrowLeft") {
+    return nearest(before.get(id));
+  }
+  if (key === "ArrowRight") {
+    return nearest(after.get(id));
+  }
+  if (key !== "ArrowUp" && key !== "ArrowDown") {
+    return null;
+  }
   const column = columns.find((ids) => ids.includes(id))!;
   return column[column.indexOf(id) + (key === "ArrowUp" ? -1 : 1)] ?? null;
 }
@@ -331,8 +344,12 @@ const stateOf = (status: Status, blocked: boolean) => (status === "todo" && !blo
 
 /** What a 태스크's state looks like from afar, where its words are too small to read. */
 const faceOf = (status: Status, blocked: boolean): string => {
-  if (isClosed(status)) return "border-border bg-sidebar";
-  if (status === "todo" && !blocked) return "border-accent bg-accent-subtle";
+  if (isClosed(status)) {
+    return "border-border bg-sidebar";
+  }
+  if (status === "todo" && !blocked) {
+    return "border-accent bg-accent-subtle";
+  }
   return "border-border-strong bg-canvas";
 };
 
@@ -367,7 +384,9 @@ const NodeCard = memo(function NodeCard({
   const pointer = useRef("");
   // A finger cannot point without pressing: the first press shows the line, and the next opens it.
   const onClick = (event: MouseEvent) => {
-    if (pointer.current !== "touch" || isPicked) return;
+    if (pointer.current !== "touch" || isPicked) {
+      return;
+    }
     event.preventDefault();
     onPick({ id, by: "finger" });
   };
@@ -391,7 +410,9 @@ const NodeCard = memo(function NodeCard({
         }
         onPointerLeave={(event) => event.pointerType === "mouse" && onHover(null)}
         onFocus={(event) => {
-          if (!event.currentTarget.matches(":focus-visible")) return;
+          if (!event.currentTarget.matches(":focus-visible")) {
+            return;
+          }
           onHover(null);
           onPick({ id, by: "key" });
           onReveal(id);
@@ -407,12 +428,12 @@ const NodeCard = memo(function NodeCard({
           <span className={`shrink-0 ${status === "todo" && !blocked ? "font-semibold text-accent-fg" : "text-muted"}`}>
             {stateOf(status, blocked)}
           </span>
-          {blocked && (
+          {blocked ? (
             <span className="flex shrink-0 items-center gap-[3px] font-semibold text-warning">
               <Icon name="ban" size={12} />
               막힘
             </span>
-          )}
+          ) : null}
           <span className="ml-auto flex min-w-0 items-center gap-[4px] text-subtle tabular-nums">
             {elsewhere === "ask" ? <AskedPlace taskId={id} /> : elsewhere !== undefined && <Home projectId={elsewhere} />}
             {number !== undefined && <span className="shrink-0">{number}</span>}
@@ -424,8 +445,8 @@ const NodeCard = memo(function NodeCard({
           {title}
         </span>
         <span className="sr-only">
-          {before && `. 선행 작업: ${before}`}
-          {after && `. 다음 작업: ${after}`}
+          {before ? `. 선행 작업: ${before}` : null}
+          {after ? `. 다음 작업: ${after}` : null}
         </span>
       </Link>
     </li>
@@ -446,11 +467,13 @@ function Home({ projectId }: { projectId: Id<"projects"> | null }): ReactElement
 /** Of one closed so long ago that `tasks.list` lacks it, with its 번호. */
 function AskedPlace({ taskId }: { taskId: TaskId }): ReactElement | null {
   const page = useQuery(api.tasks.get, { taskId });
-  if (!page) return null;
+  if (!page) {
+    return null;
+  }
   return (
     <>
       <Home projectId={page.project?._id ?? page.followedProject?._id ?? null} />
-      {page.task.projectId && <span className="shrink-0">{taskNumber(page.task)}</span>}
+      {page.task.projectId ? <span className="shrink-0">{taskNumber(page.task)}</span> : null}
     </>
   );
 }
@@ -473,7 +496,9 @@ function Apart({
   const isOpen = chosen ?? isAlone;
   const { open, closed } = projectRows(rows, segment, filters);
   const listed = [...open, ...closed];
-  if (rows.length === 0) return null;
+  if (rows.length === 0) {
+    return null;
+  }
   return (
     <section
       aria-label="선행 관계 없음"

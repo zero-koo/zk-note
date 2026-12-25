@@ -7,9 +7,10 @@
 
 import { execFile } from "node:child_process";
 import { join, resolve } from "node:path";
+import process from "node:process";
 import { promisify } from "node:util";
-import { type Backend, deploy, freePorts, startBackend } from "./backend";
-import { Host } from "./host";
+import { type Backend, deploy, freePorts, startBackend } from "./backend.ts";
+import { Host } from "./host.ts";
 
 const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "..");

@@ -1,12 +1,13 @@
 /** 체크박스 (ADR-0032) on the real extension set: typed, split, copied, exported, and turned into a 태스크's and back. */
-import { afterEach, describe, it, expect } from "vitest";
+
 import type { Editor, JSONContent } from "@tiptap/core";
-import { noteExtensions, storedDoc } from "../extensions";
-import { toMarkdown } from "../markdown";
-import { BlockMenu, convertBlocks } from "../block-menu";
-import { insertSimpleBlock } from "../slash-menu";
-import { openEditor } from "./editor";
-import { IMAGE, link, task, tasks } from "./html";
+import { afterEach, describe, expect, it } from "vitest";
+import { BlockMenu, convertBlocks } from "../block-menu.ts";
+import { noteExtensions, storedDoc } from "../extensions.ts";
+import { toMarkdown } from "../markdown.ts";
+import { insertSimpleBlock } from "../slash-menu.ts";
+import { openEditor } from "./editor.ts";
+import { IMAGE, link, task, tasks } from "./html.ts";
 
 const open = (content: string | JSONContent) =>
   openEditor({
@@ -41,7 +42,9 @@ function press(editor: Editor, key: "Enter" | "Tab"): void {
 function caretAfter(editor: Editor, text: string): void {
   let end = -1;
   editor.state.doc.descendants((node, pos) => {
-    if (node.isText && node.text === text) end = pos + node.nodeSize;
+    if (node.isText && node.text === text) {
+      end = pos + node.nodeSize;
+    }
   });
   editor.commands.setTextSelection(end);
 }
@@ -49,7 +52,9 @@ function caretAfter(editor: Editor, text: string): void {
 function posOf(editor: Editor, type: string, text: string): number {
   let found = -1;
   editor.state.doc.descendants((node, pos) => {
-    if (node.type.name === type && node.firstChild?.textContent === text) found = pos;
+    if (node.type.name === type && node.firstChild?.textContent === text) {
+      found = pos;
+    }
   });
   return found;
 }
@@ -64,10 +69,16 @@ function outline(editor: Editor): string[] {
     if (node.type === "listItem" || node.type === "taskItem") {
       const [line, ...under] = node.content!;
       lines.push(`${"  ".repeat(depth)}${mark}${textOf(line)}`);
-      for (const block of under) walk(block, depth + 1);
+      for (const block of under) {
+        walk(block, depth + 1);
+      }
     } else if (node.type === "bulletList" || node.type === "taskList" || node.type === "orderedList" || node.type === "doc") {
-      for (const child of node.content ?? []) walk(child, depth);
-    } else if (textOf(node)) lines.push(`${"  ".repeat(depth)}${textOf(node)}`);
+      for (const child of node.content ?? []) {
+        walk(child, depth);
+      }
+    } else if (textOf(node)) {
+      lines.push(`${"  ".repeat(depth)}${textOf(node)}`);
+    }
   };
   walk(editor.getJSON(), 0);
   return lines;
@@ -179,7 +190,7 @@ describe("turning one into the other", () => {
   });
 
   it("puts an image on the line under it, since a title is plain text", () => {
-    const editor = open(ul(`<li data-check="false"><p>표 ${IMAGE.replace(/<\/?p>/g, "")}</p></li>`));
+    const editor = open(ul(`<li data-check="false"><p>표 ${IMAGE.replace(/<\/?p>/gu, "")}</p></li>`));
     plainToTask(editor, 1);
     expect(outline(editor)).toEqual(["[ ] 표 ", "  <image>"]);
   });

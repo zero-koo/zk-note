@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, test } from "./fixtures.ts";
 
 test("화면이 알려 주는 아이콘이 모두 그 크기의 그림이다", async ({ page }) => {
   await page.goto("/");
@@ -19,5 +19,9 @@ test("화면이 알려 주는 아이콘이 모두 그 크기의 그림이다", a
     "icon 32x32",
     "icon any",
   ]);
-  for (const icon of icons) if (icon.declared !== "any") expect(icon.actual).toBe(icon.declared);
+  for (const icon of icons) {
+    if (icon.declared !== "any") {
+      expect(icon.actual).toBe(icon.declared);
+    }
+  }
 });

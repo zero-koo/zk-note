@@ -1,14 +1,15 @@
 /** The ties of the 노트 그래프 in words, for who cannot see it or wants to read them: each 노트 by name, with what it links to and what links to it. */
-import type { ReactElement } from "react";
+
 import { Link } from "@tanstack/react-router";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { useNewIds } from "../../drafts/new-ids";
-import { Icon } from "../../layout/icons";
-import { FOCUS_RING } from "../../layout/ui";
-import { ProjectName } from "../../projects/ProjectIcon";
-import { useProjectOf } from "../../projects/use-project-of";
-import { noteName } from "../note-name";
-import type { NoteGraph } from "./note-graph";
+import type { ReactElement } from "react";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { useNewIds } from "../../drafts/new-ids.ts";
+import { Icon } from "../../layout/icons.tsx";
+import { FOCUS_RING } from "../../layout/ui.ts";
+import { ProjectName } from "../../projects/ProjectIcon.tsx";
+import { useProjectOf } from "../../projects/use-project-of.ts";
+import { noteName } from "../note-name.ts";
+import type { NoteGraph } from "./note-graph.ts";
 
 const byName = new Intl.Collator("ko", { numeric: true }).compare;
 

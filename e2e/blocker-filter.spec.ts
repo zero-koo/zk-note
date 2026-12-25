@@ -1,11 +1,11 @@
 /** Narrowing 태스크 by 선행 작업 on both screens that list them, with a real backend. */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { ask, noteId, onAnotherDevice } from "./notes";
-import { signIn } from "./sign-in";
+import { expect, test } from "./fixtures.ts";
+import { ask, noteId, onAnotherDevice } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
-const chip = (page: Page) => page.getByRole("button", { name: /^선행 작업/ });
+const chip = (page: Page) => page.getByRole("button", { name: /^선행 작업/u });
 const rows = (page: Page) => page.getByRole("main").getByRole("checkbox");
 const box = (page: Page, title: string) => page.getByRole("checkbox", { name: title, exact: true });
 
@@ -35,7 +35,7 @@ async function makeProject(page: Page): Promise<void> {
   const project = page.url();
   await page.getByRole("link", { name: "벽 칠하기 열기" }).click();
   await page.getByRole("button", { name: "선행 작업 추가" }).click();
-  await page.getByRole("option", { name: /가구 빼기/ }).click();
+  await page.getByRole("option", { name: /가구 빼기/u }).click();
   await expect(page.getByRole("list", { name: "선행 작업" })).toContainText("가구 빼기");
   // Shown at once, it is not in the outbox: the page going now may take it along.
   await expect
@@ -53,7 +53,9 @@ for (const screen of ["프로젝트", "태스크"] as const) {
   }) => {
     await signIn(page, user);
     await makeProject(page);
-    if (screen === "태스크") await page.goto("/tasks");
+    if (screen === "태스크") {
+      await page.goto("/tasks");
+    }
     await expectShown(page, ["가구 빼기", "벽 칠하기"]);
 
     await choose(page, "막힘");

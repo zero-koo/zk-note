@@ -1,11 +1,12 @@
 /** An 첨부 as shown with and without the server, over what this device kept (ADR-0026). */
-import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
+
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNodeViewProps } from "@tiptap/react";
-import { memoryFileStorage } from "~/test-cache-storage";
-import { AttachmentFilesContext, createAttachmentFiles, type AttachmentFiles } from "~/lib/attachment-files";
-import { PlatformProvider, getPlatform, type PlatformAdapter } from "~/lib/platform";
-import { AttachmentView } from "../AttachmentView";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { type AttachmentFiles, AttachmentFilesContext, createAttachmentFiles } from "~/lib/attachment-files.ts";
+import { getPlatform, type PlatformAdapter, PlatformProvider } from "~/lib/platform/index.tsx";
+import { memoryFileStorage } from "~/test-cache-storage.ts";
+import { AttachmentView } from "../AttachmentView.tsx";
 
 const now = { isOffline: false, answer: null as unknown, isFromDevice: false };
 vi.mock("~/lib/connection", () => ({
@@ -80,19 +81,19 @@ async function show(answer: unknown, state: Partial<typeof now> = {}) {
   };
 }
 const image = () => screen.findByAltText<HTMLImageElement>("사진.png");
-const card = () => screen.getByRole("button", { name: /회의록|사진/ }) as HTMLButtonElement;
+const card = () => screen.getByRole("button", { name: /회의록|사진/u }) as HTMLButtonElement;
 
 describe("an image", () => {
   it("is kept as it is shown, and shown from this device without the server", async () => {
     const first = await show(IMAGE);
-    expect((await image()).src).toMatch(/^blob:/);
+    expect((await image()).src).toMatch(/^blob:/u);
     await vi.waitFor(() => expect(storage.files).toHaveLength(1));
     first.unmount();
     expect(urls.size).toBe(0);
 
     fetchMock.mockRejectedValue(new TypeError("offline"));
     await show(IMAGE, { isOffline: true, isFromDevice: true });
-    expect((await image()).src).toMatch(/^blob:/);
+    expect((await image()).src).toMatch(/^blob:/u);
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
@@ -135,12 +136,16 @@ describe("an image", () => {
     const { become } = await show(IMAGE, { isOffline: true, isFromDevice: true });
     expect(screen.queryByAltText("사진.png")).toBeNull();
     let answer = (_: Response) => {};
-    fetchMock.mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)));
+    fetchMock.mockReturnValue(
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      }),
+    );
     await become({ isOffline: false, isFromDevice: false });
     // Its URL would ask for the file a second time.
     expect(screen.queryByAltText("사진.png")).toBeNull();
     answer(new Response("내용", PNG));
-    expect((await image()).src).toMatch(/^blob:/);
+    expect((await image()).src).toMatch(/^blob:/u);
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
@@ -158,7 +163,7 @@ describe("an image", () => {
   it("that can run script never gets a URL of the app's origin", async () => {
     fetchMock.mockResolvedValue(new Response("<svg/>", { headers: { "Content-Type": "image/svg+xml" } }));
     await show(IMAGE);
-    expect((await image()).src).toMatch(/^data:image\/svg/);
+    expect((await image()).src).toMatch(/^data:image\/svg/u);
   });
 });
 

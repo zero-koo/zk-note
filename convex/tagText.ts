@@ -4,8 +4,8 @@
 // text itself is the 태그, so the editor that paints it, the backend that
 // indexes it and a rename all read it here. No Convex functions.
 
-import { v, type Infer } from "convex/values";
-import type { DocNode } from "./noteDoc";
+import { type Infer, v } from "convex/values";
+import type { DocNode } from "./noteDoc.ts";
 
 /** A longer run of characters after a `#` is no 태그. */
 export const TAG_MAX_LENGTH = 100;
@@ -27,7 +27,7 @@ const LAST_RUN = new RegExp(`${TAG_START}([${TAG_CHARS}]+)$`, "u");
 const WHOLE = new RegExp(`^[${TAG_CHARS}]+$`, "u");
 
 /** `#fff`, `#1a2b3c`, `#1a2b3c80`: a color, as people write one. */
-const HEX_COLOR = /^(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const HEX_COLOR = /^(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/iu;
 
 /** Whether `name`, what follows the `#`, is a whole 태그: with a letter in it, and no color. */
 export const isTag = (name: string): boolean =>
@@ -46,7 +46,9 @@ export interface FoundTag {
 
 /** The 태그 in one block's text, in which `NO_TAG` stands for each character of code and links. */
 export function tagsIn(text: string): FoundTag[] {
-  if (!text.includes("#")) return [];
+  if (!text.includes("#")) {
+    return [];
+  }
   return [...text.matchAll(RUNS)].flatMap((run) => {
     const [, before, written] = run;
     // `#여행/` and `#여행//제주` end where a name is missing.
@@ -93,8 +95,12 @@ const isUntaggable = (node: DocNode) => node.marks?.some(({ type }) => MARKS_WIT
 const lineText = (inline: DocNode[]): string =>
   inline
     .map((node) => {
-      if (node.type === "hardBreak") return "\n";
-      if (node.type !== "text") return NO_TAG;
+      if (node.type === "hardBreak") {
+        return "\n";
+      }
+      if (node.type !== "text") {
+        return NO_TAG;
+      }
       const text = node.text ?? "";
       return isUntaggable(node) ? NO_TAG.repeat(text.length) : text;
     })
@@ -106,9 +112,16 @@ const isLine = (node: DocNode) => node.content?.some(({ type }) => type === "tex
 export function docTags(doc: DocNode): string[] {
   const tags = new Set<string>();
   const walk = (node: DocNode) => {
-    if (HOLDS_NO_TAGS.has(node.type)) return;
-    if (isLine(node)) for (const { tag } of tagsIn(lineText(node.content!))) tags.add(tag);
-    else node.content?.forEach(walk);
+    if (HOLDS_NO_TAGS.has(node.type)) {
+      return;
+    }
+    if (isLine(node)) {
+      for (const { tag } of tagsIn(lineText(node.content!))) {
+        tags.add(tag);
+      }
+    } else {
+      node.content?.forEach(walk);
+    }
   };
   walk(doc);
   return [...tags].slice(0, NOTE_TAG_LIMIT);
@@ -121,7 +134,7 @@ export type Retag = Infer<typeof retagValidator>;
 
 /** What `tag` is after `retag`: null when it is no 태그 any more. */
 export const retaggedName = (tag: string, { from, to }: Retag): string | null =>
-  !isWithin(tag, from) ? tag : to === null ? null : to + tag.slice(from.length);
+  isWithin(tag, from) ? (to === null ? null : to + tag.slice(from.length)) : tag;
 
 /** `doc` after `retag`, or `doc` itself when it holds no such 태그. */
 export const retagged = (doc: DocNode, retag: Retag): DocNode => withLines(doc, (inline) => retaggedLine(inline, retag));
@@ -138,7 +151,9 @@ export const unhashed = (doc: DocNode, tags: ReadonlySet<string>): DocNode =>
 /** `doc` with `rewrite` done to each line that may hold 태그. What it hands back as it was stays the same object. */
 function withLines(doc: DocNode, rewrite: (inline: DocNode[]) => DocNode[]): DocNode {
   const walk = (node: DocNode): DocNode => {
-    if (HOLDS_NO_TAGS.has(node.type) || node.content === undefined) return node;
+    if (HOLDS_NO_TAGS.has(node.type) || node.content === undefined) {
+      return node;
+    }
     const content = isLine(node) ? rewrite(node.content) : node.content.map(walk);
     return content.every((child, i) => child === node.content![i]) && content.length === node.content.length
       ? node
@@ -151,8 +166,12 @@ function retaggedLine(inline: DocNode[], { from, to }: Retag): DocNode[] {
   const depth = from.split("/").length;
   const text = lineText(inline);
   const cuts = tagsIn(text).flatMap((found): Cut[] => {
-    if (!isWithin(found.tag, from)) return [];
-    if (to === null) return [withoutHash(found.from)];
+    if (!isWithin(found.tag, from)) {
+      return [];
+    }
+    if (to === null) {
+      return [withoutHash(found.from)];
+    }
     const written = text
       .slice(found.from + 1, found.to)
       .split("/")
@@ -168,7 +187,9 @@ export const lineTags = (inline: DocNode[]): FoundTag[] => tagsIn(lineText(inlin
 
 /** Whether a block is a paragraph of 태그 and nothing else. */
 export function isTagLine(block: DocNode | undefined): block is DocNode & { content: DocNode[] } {
-  if (block?.type !== "paragraph" || !isLine(block)) return false;
+  if (block?.type !== "paragraph" || !isLine(block)) {
+    return false;
+  }
   const text = lineText(block.content!);
   const tags = tagsIn(text);
   const between = [0, ...tags.map(({ to }) => to)].map((start, i) => text.slice(start, tags[i]?.from));
@@ -187,23 +208,33 @@ const withoutHash = (from: number): Cut => ({ start: from, end: from + 1, put: "
 
 /** `inline` with `cuts` made in its text, in order, or `inline` itself when there are none. */
 export function withCuts(inline: DocNode[], cuts: Cut[]): DocNode[] {
-  if (cuts.length === 0) return inline;
+  if (cuts.length === 0) {
+    return inline;
+  }
   const text = lineText(inline);
   let at = 0;
   return inline.flatMap((node) => {
     const start = at;
     at += node.type === "text" ? (node.text ?? "").length : 1;
-    if (node.type !== "text") return [node];
+    if (node.type !== "text") {
+      return [node];
+    }
     let next = "";
     let done = start;
     for (const cut of cuts) {
-      if (cut.end <= start || cut.start >= at) continue;
+      if (cut.end <= start || cut.start >= at) {
+        continue;
+      }
       next += text.slice(done, Math.max(cut.start, done));
       // A 태그 in several pieces, one of them bold, is written anew in the first.
-      if (cut.start >= start) next += cut.put;
+      if (cut.start >= start) {
+        next += cut.put;
+      }
       done = Math.min(cut.end, at);
     }
-    if (done === start) return [node];
+    if (done === start) {
+      return [node];
+    }
     next += text.slice(done, at);
     // A document holds no empty text.
     return next === "" ? [] : [{ ...node, text: next }];

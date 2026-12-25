@@ -1,5 +1,5 @@
 /** The address of the 노트 그래프. An id in it is only text until a query knows it. */
-import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
 
 /** What the 노트 그래프 shows, as its address says it: going to a 노트 and back finds it as it was. */
 export interface GraphSearch {

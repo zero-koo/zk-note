@@ -1,10 +1,10 @@
 /** 막힘 follows the 선행 작업 on every screen that shows it, out of the server's reach too (zk-note#97). */
 
 import type { Page } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask } from "./notes";
-import { signIn } from "./sign-in";
+import { drafts, untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { ask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const box = (page: Page, title: string) => page.getByRole("main").getByRole("checkbox", { name: title, exact: true });
 const MARK = "닫히지 않은 선행 작업이 있습니다";
@@ -25,7 +25,9 @@ async function makeProjects(page: Page) {
   const wall = await make("tasks:create", { title: "벽 칠하기", projectId: moving });
   const paint = await make("tasks:create", { title: "페인트", projectId: shopping, status: "done" });
   const brush = await make("tasks:create", { title: "붓", projectId: shopping });
-  for (const blockerId of [furniture, paint, brush]) await make("tasks:addBlocker", { taskId: wall, blockerId });
+  for (const blockerId of [furniture, paint, brush]) {
+    await make("tasks:addBlocker", { taskId: wall, blockerId });
+  }
   return { moving, shopping, wall };
 }
 
@@ -35,11 +37,13 @@ async function watchMark(page: Page): Promise<() => Promise<boolean[]>> {
     const isShown = () => document.querySelector(`[title="${title}"]`) !== null;
     const seen = [isShown()];
     new MutationObserver(() => {
-      if (seen.at(-1) !== isShown()) seen.push(isShown());
+      if (seen.at(-1) !== isShown()) {
+        seen.push(isShown());
+      }
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
-    Object.assign(window, { seenMarks: seen });
+    Object.assign(globalThis.window, { seenMarks: seen });
   }, MARK);
-  return () => page.evaluate(() => (window as unknown as { seenMarks: boolean[] }).seenMarks);
+  return () => page.evaluate(() => (globalThis.window as unknown as { seenMarks: boolean[] }).seenMarks);
 }
 
 for (const isReopened of [false, true]) {
@@ -60,7 +64,9 @@ for (const isReopened of [false, true]) {
     await expect(mark(page)).toBeVisible();
 
     await network.cutBackend();
-    if (isReopened) await page.reload();
+    if (isReopened) {
+      await page.reload();
+    }
     await box(page, "가구 빼기").click();
     await expect(box(page, "가구 빼기")).toHaveCount(0);
     await expect(mark(page)).toBeVisible();
@@ -70,13 +76,13 @@ for (const isReopened of [false, true]) {
     await expect(box(page, "벽 칠하기")).toBeVisible();
     await expect(mark(page)).toHaveCount(0);
 
-    const filter = page.getByRole("button", { name: /^선행 작업/ });
+    const filter = page.getByRole("button", { name: /^선행 작업/u });
     await filter.click();
     await page.getByRole("menuitemradio", { name: "시작 가능" }).click();
     await expect(box(page, "벽 칠하기")).toBeVisible();
     await filter.click();
     await page.getByRole("menuitem", { name: "선행 작업 필터 해제" }).click();
-    await page.getByRole("button", { name: /^닫힘/ }).click();
+    await page.getByRole("button", { name: /^닫힘/u }).click();
     await box(page, "가구 빼기").click();
     await expect(mark(page)).toBeVisible();
     await filter.click();
@@ -115,13 +121,18 @@ for (const isKeptOnly of [false, true]) {
     const { moving, wall } = await makeProjects(page);
     await page.goto(`/projects/${moving}`);
     await untilKept(page, "projects:get", "벽 칠하기");
-    if (isKeptOnly) await page.goto(`/tasks/${wall}`);
-    else await page.getByRole("link", { name: "벽 칠하기 열기" }).click();
+    if (isKeptOnly) {
+      await page.goto(`/tasks/${wall}`);
+    } else {
+      await page.getByRole("link", { name: "벽 칠하기 열기" }).click();
+    }
     const blockers = page.getByRole("list", { name: "선행 작업" }).getByRole("listitem");
     await expect(blockers).toHaveCount(3);
 
     await network.cutBackend();
-    for (const title of ["붓", "가구 빼기"]) await page.getByRole("button", { name: `선행 작업 빼기: ${title}` }).click();
+    for (const title of ["붓", "가구 빼기"]) {
+      await page.getByRole("button", { name: `선행 작업 빼기: ${title}` }).click();
+    }
     await expect(blockers).toHaveCount(1);
     await expect(blockers).toContainText(["페인트"]);
     for (const screen of ["태스크", "이사"]) {
@@ -132,7 +143,7 @@ for (const isKeptOnly of [false, true]) {
 
     await page.getByRole("link", { name: "벽 칠하기 열기" }).click();
     await page.getByRole("button", { name: "선행 작업 추가" }).click();
-    await page.getByRole("option", { name: /붓/ }).click();
+    await page.getByRole("option", { name: /붓/u }).click();
     await expect(blockers).toHaveCount(2);
     await expect(blockers).toContainText(["페인트", "붓"]);
     for (const screen of ["태스크", "이사"]) {
@@ -196,7 +207,9 @@ for (const isReopened of [false, true]) {
       roller = (await ask(page, "mutation", "tasks:create", { title: "롤러", status: "done" })) as string;
       await fill(page, 200, "done");
     });
-    for (const blockerId of [brush, roller]) await ask(page, "mutation", "tasks:addBlocker", { taskId: wall, blockerId });
+    for (const blockerId of [brush, roller]) {
+      await ask(page, "mutation", "tasks:addBlocker", { taskId: wall, blockerId });
+    }
     await page.goto(`/projects/${shopping}`);
     await untilKept(page, "projects:get", "붓");
     await go(page, "이사");
@@ -209,15 +222,19 @@ for (const isReopened of [false, true]) {
     await expect(page.getByRole("button", { name: "선행 작업 빼기: 롤러" })).toBeEnabled();
 
     await network.cutBackend();
-    if (isReopened) await page.reload();
+    if (isReopened) {
+      await page.reload();
+    }
     await go(page, "장보기");
-    await page.getByRole("button", { name: /^닫힘/ }).click();
+    await page.getByRole("button", { name: /^닫힘/u }).click();
     await box(page, "붓").click();
     await go(page, "이사");
     await expect(mark(page)).toBeVisible();
 
     // Opened again without the server, the app takes no edit of 선행 작업.
-    if (isReopened) return;
+    if (isReopened) {
+      return;
+    }
     // What it now waits on was never asked for on its own.
     await page.getByRole("link", { name: "벽 칠하기 열기" }).click();
     await page.getByRole("button", { name: "선행 작업 빼기: 롤러" }).click();
@@ -245,7 +262,7 @@ test("연결 없이 되살린 태스크를 선행 작업으로 더하면 목록�
   await network.cutBackend();
   await go(page, "태스크");
   await page
-    .getByRole("link", { name: /휴지통/ })
+    .getByRole("link", { name: /휴지통/u })
     .last()
     .click();
   await page.getByRole("button", { name: "붓 복원" }).click();

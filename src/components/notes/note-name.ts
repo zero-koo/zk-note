@@ -1,6 +1,6 @@
-import { NEW_NOTE_TITLE } from "~/lib/note-title";
-import { isDate } from "../calendar/month";
-import { dayTitle } from "../sidebar/day-label";
+import { NEW_NOTE_TITLE } from "~/lib/note-title.ts";
+import { isDate } from "../calendar/month.ts";
+import { dayTitle } from "../sidebar/day-label.ts";
 
 /**
  * What a 노트 is called on screen. A 데일리 노트 is stored under its date

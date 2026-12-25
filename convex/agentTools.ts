@@ -13,16 +13,17 @@
 // tool from the validators that check it.
 
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner";
-import { LIST_LIMIT } from "./limits";
-import { MARKDOWN_SAVE_KEY, newDetail, readForAgent } from "./agentDetail";
-import { docAttachmentIds } from "./noteDoc";
-import { appendCriteria, changeCriteria } from "./criteria";
-import { dropCriterion, editCriterion } from "./criterion";
-import { projectColorValidator } from "./projectColors";
-import { createProject, renameProject, setProjectArchived, setProjectColor } from "./projects";
-import { comment, timeline } from "./taskEvents";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { MARKDOWN_SAVE_KEY, newDetail, readForAgent } from "./agentDetail.ts";
+import { appendCriteria, changeCriteria } from "./criteria.ts";
+import { dropCriterion, editCriterion } from "./criterion.ts";
+import { LIST_LIMIT } from "./limits.ts";
+import { docAttachmentIds } from "./noteDoc.ts";
+import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner.ts";
+import { projectColorValidator } from "./projectColors.ts";
+import { createProject, renameProject, setProjectArchived, setProjectColor } from "./projects.ts";
+import { comment, timeline } from "./taskEvents.ts";
+import { closedReasonValidator, isClosed, STATUSES, type Status, statusValidator, taskKindValidator } from "./taskStatus.ts";
 import {
   blockOn,
   createTask,
@@ -33,9 +34,8 @@ import {
   taskView,
   unblock,
   updateTask,
-} from "./tasks";
-import { trashTask } from "./taskTree";
-import { closedReasonValidator, isClosed, STATUSES, statusValidator, taskKindValidator, type Status } from "./taskStatus";
+} from "./tasks.ts";
+import { trashTask } from "./taskTree.ts";
 
 const DEFAULT_FIND_LIMIT = 50;
 
@@ -79,9 +79,13 @@ export const create_task = agentMutation({
     for (const ref of args.blockedBy ?? []) {
       await blockOn(ctx, await getOwned(ctx, "tasks", taskId), (await taskAt(ctx, ref))._id);
     }
-    if (args.links !== undefined) await updateTask(ctx, await getOwned(ctx, "tasks", taskId), { links: args.links });
+    if (args.links !== undefined) {
+      await updateTask(ctx, await getOwned(ctx, "tasks", taskId), { links: args.links });
+    }
     const { criteria } = args;
-    if (criteria !== undefined) await changeCriteria(ctx, taskId, (list) => appendCriteria(list, criteria));
+    if (criteria !== undefined) {
+      await changeCriteria(ctx, taskId, (list) => appendCriteria(list, criteria));
+    }
     return await describer(ctx).withCriteria(await getOwned(ctx, "tasks", taskId));
   },
 });
@@ -118,13 +122,7 @@ export const find_tasks = agentQuery({
           q.search("title", query).eq("userId", ctx.owner._id).eq("deletedAt", undefined),
         )
         .take(LIST_LIMIT);
-    } else if (project !== undefined) {
-      candidates = await ctx.db
-        .query("tasks")
-        .withIndex("by_number", (q) => q.eq("projectId", project._id))
-        .order("desc")
-        .take(LIST_LIMIT);
-    } else {
+    } else if (project === undefined) {
       const byStatus = await Promise.all(
         statuses.map((status) =>
           ctx.db
@@ -134,6 +132,12 @@ export const find_tasks = agentQuery({
         ),
       );
       candidates = byStatus.flat().sort((a, b) => b._creationTime - a._creationTime);
+    } else {
+      candidates = await ctx.db
+        .query("tasks")
+        .withIndex("by_number", (q) => q.eq("projectId", project._id))
+        .order("desc")
+        .take(LIST_LIMIT);
     }
 
     const found = candidates
@@ -170,7 +174,7 @@ export const get_task = agentQuery({
       parent: view.parent && (await describe.link(view.parent)),
       children: await Promise.all(view.children.map(describe.link)),
       blockers,
-      blocked: blockers.some((blocker) => !blocker.closed && !blocker.deleted),
+      blocked: blockers.some((blocker) => !(blocker.closed || blocker.deleted)),
       links: task.links ?? [],
       createdBy: task.createdBy ?? null,
       deleted: task.deletedAt !== undefined,
@@ -241,8 +245,12 @@ export const update_task = agentMutation({
       const projectId = args.project === null ? null : (await projectNamed(ctx, args.project))._id;
       await putInProject(ctx, await current(), projectId);
     }
-    for (const ref of args.removeBlockers ?? []) await unblock(ctx, await current(), (await taskAt(ctx, ref))._id);
-    for (const ref of args.addBlockers ?? []) await blockOn(ctx, await current(), (await taskAt(ctx, ref))._id);
+    for (const ref of args.removeBlockers ?? []) {
+      await unblock(ctx, await current(), (await taskAt(ctx, ref))._id);
+    }
+    for (const ref of args.addBlockers ?? []) {
+      await blockOn(ctx, await current(), (await taskAt(ctx, ref))._id);
+    }
 
     const { addCriteria = [], updateCriteria = [], removeCriteria = [] } = args;
     if (addCriteria.length + updateCriteria.length + removeCriteria.length > 0) {
@@ -311,9 +319,15 @@ export const update_project = agentMutation({
   args: updateProjectArgs,
   handler: async (ctx, args) => {
     const project = await projectNamed(ctx, args.project);
-    if (args.name !== undefined) await renameProject(ctx, project, args.name);
-    if (args.archived !== undefined) await setProjectArchived(ctx, project, args.archived);
-    if (args.color !== undefined) await setProjectColor(ctx, project, args.color);
+    if (args.name !== undefined) {
+      await renameProject(ctx, project, args.name);
+    }
+    if (args.archived !== undefined) {
+      await setProjectArchived(ctx, project, args.archived);
+    }
+    if (args.color !== undefined) {
+      await setProjectColor(ctx, project, args.color);
+    }
     return projectView(await getOwned(ctx, "projects", project._id));
   },
 });
@@ -336,14 +350,20 @@ export async function findTask(ctx: Reader, ref: string): Promise<Doc<"tasks"> |
 
 async function taskAt(ctx: Reader, ref: string): Promise<Doc<"tasks">> {
   const task = await findTask(ctx, ref);
-  if (task === null) throw new Error(`Task not found: ${ref}`);
+  if (task === null) {
+    throw new Error(`Task not found: ${ref}`);
+  }
   return task;
 }
 
 async function numbered(ctx: Reader, projectName: string, digits: string): Promise<Doc<"tasks"> | null> {
-  if (!/^\d+$/.test(digits)) return null;
+  if (!/^\d+$/u.test(digits)) {
+    return null;
+  }
   const project = await projectByName(ctx, projectName);
-  if (project === null) return null;
+  if (project === null) {
+    return null;
+  }
   const task = await ctx.db
     .query("tasks")
     .withIndex("by_number", (q) => q.eq("projectId", project._id).eq("number", Number(digits)))
@@ -361,7 +381,9 @@ async function projectByName(ctx: Reader, name: string): Promise<Doc<"projects">
 /** An unknown name is refused with the names there are, so the agent can correct itself. */
 export async function projectNamed(ctx: Reader, name: string): Promise<Doc<"projects">> {
   const project = await projectByName(ctx, name);
-  if (project !== null) return project;
+  if (project !== null) {
+    return project;
+  }
   const names = (await allProjects(ctx)).map((p) => (p.archivedAt === undefined ? p.name : `${p.name} (archived)`));
   throw new Error(`Unknown project: ${name}. Projects: ${names.length > 0 ? names.join(", ") : "(none)"}`);
 }
@@ -382,7 +404,9 @@ async function allProjects(ctx: Reader): Promise<Doc<"projects">[]> {
 export function describer(ctx: Reader) {
   const names = new Map<Id<"projects">, Promise<string | null>>();
   const projectName = (projectId: Id<"projects"> | undefined): Promise<string | null> => {
-    if (projectId === undefined) return Promise.resolve(null);
+    if (projectId === undefined) {
+      return Promise.resolve(null);
+    }
     if (!names.has(projectId)) {
       names.set(
         projectId,
@@ -435,7 +459,9 @@ async function shownAttachments(ctx: Reader, detail: string) {
 }
 
 function checkDate(date: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`Not a YYYY-MM-DD date: ${date}`);
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(date)) {
+    throw new Error(`Not a YYYY-MM-DD date: ${date}`);
+  }
   return date;
 }
 

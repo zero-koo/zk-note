@@ -3,10 +3,10 @@
  * query results and the files of 첨부. They open and go together.
  */
 
-import { createAttachmentFiles, type AttachmentFiles } from "./attachment-files";
-import { indexedDbFileStorage } from "./attachment-files-storage";
-import { createDeviceCache, type DeviceCache } from "./device-cache";
-import { indexedDbStorage } from "./device-cache-storage";
+import { type AttachmentFiles, createAttachmentFiles } from "./attachment-files.ts";
+import { indexedDbFileStorage } from "./attachment-files-storage.ts";
+import { createDeviceCache, type DeviceCache } from "./device-cache.ts";
+import { indexedDbStorage } from "./device-cache-storage.ts";
 
 export interface Device {
   readonly session: string;
@@ -24,7 +24,9 @@ let current: Device | null = null;
 
 /** What is kept of `session`, one per page however often it is asked for. Deletes what is another's. */
 export function openDevice(session: string): Device {
-  if (current?.session === session) return current;
+  if (current?.session === session) {
+    return current;
+  }
   close();
   return (current = {
     session,

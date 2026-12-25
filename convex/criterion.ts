@@ -6,7 +6,7 @@
 // stored, it leaves the other items as they are. A change made on a device,
 // which may arrive late, is in taskChange.ts.
 
-import { v, type Infer } from "convex/values";
+import { type Infer, v } from "convex/values";
 
 export const criterionValidator = v.object({
   /** Unique in its 태스크, and the item's for as long as it lives. */
@@ -21,8 +21,10 @@ export type CriterionPatch = Partial<Omit<Criterion, "id">>;
 
 /** One line: a checklist item has no paragraphs. */
 export function criterionText(raw: string): string {
-  const text = raw.replace(/\s+/g, " ").trim();
-  if (text === "") throw new Error("A criterion needs text");
+  const text = raw.replace(/\s+/gu, " ").trim();
+  if (text === "") {
+    throw new Error("A criterion needs text");
+  }
   return text;
 }
 
@@ -44,14 +46,20 @@ export function dropCriterion(list: readonly Criterion[], id: string): Criterion
 /** Put an item right before another, or last (`null`). */
 export function moveCriterion(list: readonly Criterion[], id: string, beforeId: string | null): Criterion[] {
   const item = find(list, id);
-  if (beforeId === id) return [...list];
-  if (beforeId === null) return [...dropCriterion(list, id), item];
+  if (beforeId === id) {
+    return [...list];
+  }
+  if (beforeId === null) {
+    return [...dropCriterion(list, id), item];
+  }
   const before = find(list, beforeId);
   return dropCriterion(list, id).flatMap((other) => (other === before ? [item, other] : [other]));
 }
 
 function find(list: readonly Criterion[], id: string): Criterion {
   const item = list.find((other) => other.id === id);
-  if (item === undefined) throw new Error(`Criterion not found: ${id}`);
+  if (item === undefined) {
+    throw new Error(`Criterion not found: ${id}`);
+  }
   return item;
 }

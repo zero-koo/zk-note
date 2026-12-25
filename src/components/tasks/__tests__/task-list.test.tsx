@@ -5,22 +5,23 @@
  * own sync, tested in note-editor.test.tsx. A 태스크 opens here to edit its
  * detail (issue #12).
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render as renderBare, screen, cleanup, fireEvent, act, within } from "@testing-library/react";
-import type { ReactElement } from "react";
-import { draftsWrapper, madeId, takingAll, testDrafts } from "../../drafts/testing";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import type { Drafts } from "~/lib/drafts/drafts";
-import { baseAt } from "~/lib/drafts/edits";
-import { Editor as HeadlessEditor, type Editor } from "@tiptap/core";
-import React from "react";
+
+import { act, cleanup, fireEvent, render as renderBare, screen, within } from "@testing-library/react";
+import { type Editor, Editor as HeadlessEditor } from "@tiptap/core";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import { TaskList } from "../TaskList";
-import { noteExtensions } from "~/lib/editor/extensions";
-import { detailCodec } from "~/lib/editor/task-detail";
-import * as h from "~/lib/editor/__tests__/html";
-import { mutationOf } from "~/test-mutation";
+import type React from "react";
+import type { ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import { baseAt } from "~/lib/drafts/edits.ts";
+import * as h from "~/lib/editor/__tests__/html.ts";
+import { noteExtensions } from "~/lib/editor/extensions.ts";
+import { detailCodec } from "~/lib/editor/task-detail.ts";
+import { mutationOf } from "~/test-mutation.ts";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { draftsWrapper, madeId, takingAll, testDrafts } from "../../drafts/testing.tsx";
+import { TaskList } from "../TaskList.tsx";
 
 let drafts: Drafts;
 const render = (ui: ReactElement) => renderBare(ui, { wrapper: draftsWrapper(drafts) });
@@ -46,7 +47,7 @@ vi.mock("@tanstack/react-router", () => ({
     children: React.ReactNode;
     "aria-label"?: string;
   }) => (
-    <a href={to.replace(/\$(\w+)/g, (_, key: string) => params[key])} aria-label={rest["aria-label"]}>
+    <a href={to.replace(/\$(\w+)/gu, (_, key: string) => params[key])} aria-label={rest["aria-label"]}>
       {children}
     </a>
   ),
@@ -125,8 +126,12 @@ beforeEach(async () => {
   drafts.outbox.connect(
     takingAll({
       task: async ({ taskId, change }) => {
-        if (change.kind === "title") updateTask({ taskId, title: change.to });
-        if (change.kind === "status") setStatus({ taskId, status: change.to });
+        if (change.kind === "title") {
+          updateTask({ taskId, title: change.to });
+        }
+        if (change.kind === "status") {
+          setStatus({ taskId, status: change.to });
+        }
         return { status: "applied", isInTrash: false };
       },
       detail: async ({ taskId, doc, base }) => {
@@ -140,7 +145,9 @@ beforeEach(async () => {
         return { status: "made", taskId: madeId(taskId), without: [] };
       },
       trash: async (edit) => {
-        if (edit.kind === "taskTrash" && edit.to) trashTask({ taskId: edit.taskId });
+        if (edit.kind === "taskTrash" && edit.to) {
+          trashTask({ taskId: edit.taskId });
+        }
         return { status: "moved" };
       },
     }),
@@ -162,8 +169,12 @@ beforeEach(async () => {
       getFunctionName(ref) === "tasks:references" ? references(args) : Promise.reject(new Error("unexpected query")),
   } as never);
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
-    if (args === "skip") return undefined;
-    if (getFunctionName(ref) === "tasks:trashed") return trashed;
+    if (args === "skip") {
+      return;
+    }
+    if (getFunctionName(ref) === "tasks:trashed") {
+      return trashed;
+    }
     if (getFunctionName(ref) === "projects:list") {
       return [
         { _id: "p1", name: "zk-note", nextNumber: 13 },
@@ -214,12 +225,12 @@ describe("<TaskList />", () => {
       getFunctionName(ref) === "projects:list" && !areProjectsHere ? undefined : answer(ref, args)) as never);
     const { container, rerender } = render(<TaskList />);
     expect(container.querySelector("[data-loading]")).toBeTruthy();
-    expect(screen.queryByText(/개 남음/)).toBeNull();
+    expect(screen.queryByText(/개 남음/u)).toBeNull();
 
     areProjectsHere = true;
     rerender(<TaskList />);
     expect(container.querySelector("[data-loading]")).toBeNull();
-    expect(screen.getByText(/개 남음/)).toBeTruthy();
+    expect(screen.getByText(/개 남음/u)).toBeTruthy();
   });
 
   it("puts each 태스크 in its due group, overdue first, with done ones folded away", () => {
@@ -438,7 +449,7 @@ describe("<TaskList />", () => {
   });
 
   it("shows a checkbox in the detail as its own 태스크, and sends the detail holding only its reference", async () => {
-    shoppingDetail = detailOf("<p>우유</p>" + h.tasks(h.task("", { id: "c" })));
+    shoppingDetail = detailOf(`<p>우유</p>${h.tasks(h.task("", { id: "c" }))}`);
     referred = { c: { title: "빵 사기", status: "done" } };
     render(<TaskList />);
     const editor = await openDetail("장보기");
@@ -455,7 +466,7 @@ describe("<TaskList />", () => {
     expect(saveDetail).toHaveBeenCalledWith(
       expect.objectContaining({
         taskId: "t1",
-        detail: detailOf("<p>저지방 우유</p>" + h.tasks(h.task("", { id: "c" }))),
+        detail: detailOf(`<p>저지방 우유</p>${h.tasks(h.task("", { id: "c" }))}`),
       }),
     );
   });
@@ -495,7 +506,11 @@ describe("<TaskList />", () => {
       const { rerender } = render(<TaskList />);
       const editor = await openDetail("장보기");
       let refuse!: () => void;
-      saveDetail.mockReturnValue(new Promise((resolve) => (refuse = () => resolve({ status: "conflict", copyId: "copy1" }))));
+      saveDetail.mockReturnValue(
+        new Promise((resolve) => {
+          refuse = () => resolve({ status: "conflict", copyId: "copy1" });
+        }),
+      );
       write(editor, " 두 통");
       await pause();
       savedElsewhere("빵", 5);
@@ -511,7 +526,9 @@ describe("<TaskList />", () => {
       const editor = await openDetail("장보기");
       let refuse!: () => void;
       saveDetail.mockReturnValueOnce(
-        new Promise((resolve) => (refuse = () => resolve({ status: "conflict", copyId: "copy1" }))),
+        new Promise((resolve) => {
+          refuse = () => resolve({ status: "conflict", copyId: "copy1" });
+        }),
       );
       saveDetail.mockResolvedValue({ status: "conflict", copyId: "copy1" });
 
@@ -542,7 +559,11 @@ describe("<TaskList />", () => {
     it("shows the other device's text in a detail reopened before the refusal", async () => {
       const { rerender } = render(<TaskList />);
       let refuse!: () => void;
-      saveDetail.mockReturnValue(new Promise((resolve) => (refuse = () => resolve({ status: "conflict", copyId: "copy1" }))));
+      saveDetail.mockReturnValue(
+        new Promise((resolve) => {
+          refuse = () => resolve({ status: "conflict", copyId: "copy1" });
+        }),
+      );
       write(await openDetail("장보기"), " 두 통");
       fireEvent.click(screen.getByRole("button", { name: "장보기 상세" }));
       const again = await openDetail("장보기");
@@ -579,7 +600,9 @@ describe("<TaskList />", () => {
           <TaskList />
         </>,
       );
-      for (const button of screen.getAllByRole("button", { name: "장보기 상세" })) fireEvent.click(button);
+      for (const button of screen.getAllByRole("button", { name: "장보기 상세" })) {
+        fireEvent.click(button);
+      }
       const views = await screen.findAllByLabelText("장보기 상세", { selector: "[contenteditable]" });
       return views.map((el) => (el as unknown as { editor: Editor }).editor);
     };
@@ -717,7 +740,7 @@ describe("<TaskList />", () => {
   it("offers the line to make a 태스크 when there are none yet", () => {
     empty = true;
     render(<TaskList />);
-    expect(screen.getByText(/아직 태스크가 없습니다/)).toBeTruthy();
+    expect(screen.getByText(/아직 태스크가 없습니다/u)).toBeTruthy();
 
     const input = screen.getByRole("textbox", { name: "새 태스크" });
     fireEvent.change(input, { target: { value: "첫 태스크" } });
@@ -805,7 +828,7 @@ describe("<TaskList />", () => {
     expect(within(row).getByText("하위 태스크 2개 중 1개 닫힘")).toBeTruthy();
     expect(within(row).getByText("하위 1/2")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /닫힘/, expanded: false }));
+    fireEvent.click(screen.getByRole("button", { name: /닫힘/u, expanded: false }));
     const closed = screen.getByRole("list", { name: "닫힘" });
     expect(within(closed).getByText("중복")).toBeTruthy();
   });
@@ -846,7 +869,7 @@ describe("<TaskList />", () => {
     const { rerender } = render(<TaskList />);
     const shown = () => screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"));
     const choose = async (role: string, name: string) => {
-      fireEvent.click(screen.getByRole("button", { name: /^선행 작업/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^선행 작업/u }));
       fireEvent.click(await screen.findByRole(role, { name }));
     };
 
@@ -919,7 +942,7 @@ describe("<TaskList />", () => {
     expect(screen.getByText("완료 조건 1/2")).toBeTruthy();
     expect(screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"))).toEqual(["장보기", "로그인 고치기"]);
     expect(screen.getByRole("button", { name: "전체 2" })).toBeTruthy();
-    expect(screen.getByText(/^2개 남음/)).toBeTruthy();
+    expect(screen.getByText(/^2개 남음/u)).toBeTruthy();
   });
 
   it("draws the 하위 태스크 of a 티켓 right under it and counts them", () => {
@@ -942,12 +965,12 @@ describe("<TaskList />", () => {
       ["문구 고치기", true],
       ["세션 정리", false],
     ]);
-    expect(screen.getByText(/^4개 남음/)).toBeTruthy();
+    expect(screen.getByText(/^4개 남음/u)).toBeTruthy();
   });
 
   it("says that older closed 태스크 are left out once a closed status fills its share, whatever is filtered", async () => {
     const closed = (count: number) => Array.from({ length: count }, (_, i) => task(`c${i}`, `끝남 ${i}`, "done", i));
-    const note = () => screen.queryByText(/최근에 닫은 200개까지만 보이고/);
+    const note = () => screen.queryByText(/최근에 닫은 200개까지만 보이고/u);
     others = closed(199);
     const { rerender } = render(<TaskList />);
     expect(note()).toBeNull();

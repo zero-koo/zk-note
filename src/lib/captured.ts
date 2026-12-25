@@ -1,8 +1,8 @@
 /** What a 빠른 캡처 becomes: lines at the end of a 노트, or a 태스크 (ADR-0045). */
 
 import type { Editor } from "@tiptap/core";
-import type { DocNode } from "../../convex/noteDoc";
-import type { NewTaskValues } from "./drafts/edits";
+import type { DocNode } from "../../convex/noteDoc.ts";
+import type { NewTaskValues } from "./drafts/edits.ts";
 
 const linesOf = (text: string): string[] => text.trim().split("\n");
 

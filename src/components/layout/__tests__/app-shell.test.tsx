@@ -6,19 +6,20 @@
  * `convex/react`, the auth actions and the router are external boundaries and
  * are mocked; the sidebar's own tree behaviour is tested in sidebar.test.tsx.
  */
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { describe, it, expect, vi, afterEach, beforeAll, beforeEach, type MockInstance } from "vitest";
-import { act, render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
-import React from "react";
+
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import { AppShell, PANEL_KEY, SIDEBAR_KEY } from "../AppShell";
-import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
-import { memoryDraftStorage } from "~/lib/drafts/storage";
-import type { Drafts as UnsentEdits } from "~/lib/drafts/drafts";
-import { mutationOf } from "~/test-mutation";
-import { PlatformProvider, getPlatform } from "~/lib/platform";
-import { setViewportWidth } from "~/test-viewport";
+import React from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import type { Drafts as UnsentEdits } from "~/lib/drafts/drafts.ts";
+import { memoryDraftStorage } from "~/lib/drafts/storage.ts";
+import { getPlatform, PlatformProvider } from "~/lib/platform/index.tsx";
+import { mutationOf } from "~/test-mutation.ts";
+import { setViewportWidth } from "~/test-viewport.ts";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing.tsx";
+import { AppShell, PANEL_KEY, SIDEBAR_KEY } from "../AppShell.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -95,7 +96,7 @@ beforeEach(() => {
   pathname = "/notes/n-plan";
   online = true;
   queued = 0;
-  window.localStorage.clear();
+  globalThis.localStorage.clear();
   setViewportWidth(1440);
   vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) =>
     args === "skip" ? undefined : DATA[getFunctionName(ref)]) as never);
@@ -124,7 +125,9 @@ const shell = () =>
 
 const allowChat = () =>
   vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
-    if (args === "skip") return undefined;
+    if (args === "skip") {
+      return;
+    }
     return { ...DATA, "chats:isAllowed": true, "chats:list": [] }[getFunctionName(ref)];
   }) as never);
 
@@ -149,13 +152,15 @@ describe("AppShell", () => {
 
   it("counts the 태스크 not yet closed beside 태스크", () => {
     vi.mocked(useQuery).mockImplementation(((ref: never) => {
-      if (getFunctionName(ref) !== "tasks:list") return DATA[getFunctionName(ref)];
+      if (getFunctionName(ref) !== "tasks:list") {
+        return DATA[getFunctionName(ref)];
+      }
       return ["draft", "todo", "in_review", "done", "canceled"].map((status) => ({ status }));
     }) as never);
     shell();
 
     const nav = screen.getByRole("navigation", { name: "주요 화면" });
-    expect(within(nav).getByRole("link", { name: /남은 태스크 3개$/ })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: /남은 태스크 3개$/u })).toBeTruthy();
   });
 
   it.each([
@@ -203,7 +208,9 @@ describe("AppShell", () => {
   ])("leaves no screen without a name: %s", (path, crumbs) => {
     pathname = path;
     vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
-      if (args === "skip") return undefined;
+      if (args === "skip") {
+        return;
+      }
       return { ...DATA, "tasks:get": null, "projects:list": [], "noteTemplates:list": [{ _id: "t-1", name: "회의록" }] }[
         getFunctionName(ref)
       ];
@@ -226,9 +233,9 @@ describe("AppShell", () => {
     expect(chat()).toBeNull();
     expect(panel()).not.toBeNull();
 
-    fireEvent.keyDown(window, { key: "j", ctrlKey: true });
+    fireEvent.keyDown(globalThis.window, { key: "j", ctrlKey: true });
     expect(chat()).not.toBeNull();
-    fireEvent.keyDown(window, { key: "j", ctrlKey: true });
+    fireEvent.keyDown(globalThis.window, { key: "j", ctrlKey: true });
     expect(chat()).toBeNull();
     expect(panel()).not.toBeNull();
   });
@@ -236,8 +243,12 @@ describe("AppShell", () => {
   it("names a 태스크 page by its 번호 and title under 태스크, with no right panel", () => {
     pathname = "/tasks/t-12";
     vi.mocked(useQuery).mockImplementation(((ref: never, args?: unknown) => {
-      if (args === "skip") return undefined;
-      if (getFunctionName(ref) === "tasks:get") return { task: { _id: "t-12", number: 12, title: "로그인 고치기" } };
+      if (args === "skip") {
+        return;
+      }
+      if (getFunctionName(ref) === "tasks:get") {
+        return { task: { _id: "t-12", number: 12, title: "로그인 고치기" } };
+      }
       return DATA[getFunctionName(ref)];
     }) as never);
     shell();
@@ -286,7 +297,7 @@ describe("AppShell", () => {
     expect(sidebar()).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "사이드바 펼치기" }));
     expect(sidebar()).not.toBeNull();
-    expect(window.localStorage.getItem(SIDEBAR_KEY)).toBe("open");
+    expect(globalThis.localStorage.getItem(SIDEBAR_KEY)).toBe("open");
   });
 
   it("collapses the right panel from the breadcrumb line, and remembers it", () => {
@@ -323,7 +334,7 @@ describe("AppShell", () => {
     setViewportWidth(1279);
     expect(panel()).toBeNull();
 
-    window.localStorage.setItem(PANEL_KEY, "open");
+    globalThis.localStorage.setItem(PANEL_KEY, "open");
     cleanup();
     shell();
     expect(panel()).not.toBeNull();
@@ -333,7 +344,7 @@ describe("AppShell", () => {
     shell();
     expect(palette()).toBeNull();
 
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(globalThis.window, { key: "k", ctrlKey: true });
     const input = await screen.findByRole("combobox", { name: "검색어" });
     await waitFor(() => expect(document.activeElement).toBe(input));
     expect(within(palette()!).getByText("최근 노트")).toBeTruthy();
@@ -363,7 +374,7 @@ describe("AppShell", () => {
     let reload: MockInstance;
 
     beforeEach(async () => {
-      reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+      reload = vi.spyOn(globalThis.location, "reload").mockImplementation(() => {});
       storage = memoryDraftStorage();
       drafts = await testDrafts(storage);
     });
@@ -407,7 +418,10 @@ describe("AppShell", () => {
       online = false;
       const put = storage.put;
       let write!: () => void;
-      storage.put = (...args) => new Promise((resolve) => (write = () => resolve(put(...args))));
+      storage.put = (...args) =>
+        new Promise((resolve) => {
+          write = () => resolve(put(...args));
+        });
       edit();
       await logOut();
       fireEvent.click(within(await dialog()).getByRole("button", { name: "남겨 두고 로그아웃" }));
@@ -467,7 +481,7 @@ describe("AppShell", () => {
       try {
         edit();
         await logOut();
-        await act(() => vi.advanceTimersByTimeAsync(3_000));
+        await act(() => vi.advanceTimersByTimeAsync(3000));
         expect(await dialog()).toBeTruthy();
         expect(signOut).not.toHaveBeenCalled();
       } finally {
@@ -529,7 +543,7 @@ describe("AppShell at 760px and below", () => {
 
   it("opens the search palette from the line above the page, the tabs having no search", async () => {
     shell();
-    expect(within(tabs()!).queryByRole("button", { name: /검색/ })).toBeNull();
+    expect(within(tabs()!).queryByRole("button", { name: /검색/u })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "검색 열기" }));
     expect(await screen.findByRole("dialog", { name: "검색" })).toBeTruthy();
   });

@@ -7,11 +7,11 @@
  * `/` and `[[` open only at a bare cursor.
  */
 
-import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Editor } from "@tiptap/core";
 import type { Selection } from "@tiptap/pm/state";
-import { formatsOf, keepSelectionShown, type Formats } from "~/lib/editor/format";
-import { isPressed } from "~/lib/shortcuts";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { type Formats, formatsOf, keepSelectionShown } from "~/lib/editor/format.ts";
+import { isPressed } from "~/lib/shortcuts.ts";
 
 /** @param menu  The menu's element while it shows. */
 export function usePicked(editor: Editor | null, menu: RefObject<HTMLElement | null>): Formats | null {
@@ -19,7 +19,9 @@ export function usePicked(editor: Editor | null, menu: RefObject<HTMLElement | n
   const isShown = useRef(false);
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
     const { dom } = editor.view;
     let isDragging = false;
     let isComposing = false;
@@ -27,9 +29,13 @@ export function usePicked(editor: Editor | null, menu: RefObject<HTMLElement | n
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const look = () => {
-      if (editor.isDestroyed) return;
+      if (editor.isDestroyed) {
+        return;
+      }
       const { selection } = editor.state;
-      if (putAway && !putAway.eq(selection)) putAway = null;
+      if (putAway && !putAway.eq(selection)) {
+        putAway = null;
+      }
       const isInMenu = menu.current?.contains(document.activeElement) === true;
       const mayShow =
         editor.isEditable && !selection.empty && !isDragging && !isComposing && !putAway && (editor.isFocused || isInMenu);
@@ -45,12 +51,16 @@ export function usePicked(editor: Editor | null, menu: RefObject<HTMLElement | n
     };
 
     const onMouseDown = (event: MouseEvent) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0) {
+        return;
+      }
       isDragging = true;
       look();
     };
     const onMouseUp = () => {
-      if (!isDragging) return;
+      if (!isDragging) {
+        return;
+      }
       isDragging = false;
       lookSoon();
     };
@@ -63,10 +73,16 @@ export function usePicked(editor: Editor | null, menu: RefObject<HTMLElement | n
       lookSoon();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isShown.current) return;
-      if (event.key === "Escape") putAway = editor.state.selection;
-      else if (isPressed(event, "selectionMenu")) menu.current?.querySelector("button")?.focus();
-      else return;
+      if (!isShown.current) {
+        return;
+      }
+      if (event.key === "Escape") {
+        putAway = editor.state.selection;
+      } else if (isPressed(event, "selectionMenu")) {
+        menu.current?.querySelector("button")?.focus();
+      } else {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       look();

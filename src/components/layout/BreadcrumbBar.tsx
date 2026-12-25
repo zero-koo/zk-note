@@ -3,28 +3,36 @@
  * "상위 / 현재", a slot for the save state, the 대화 button, the ⌘K trigger, and the right
  * panel toggle. There is no full-width top bar; this line is the only one.
  */
-import type { ReactElement, Ref } from "react";
+
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { api } from "../../../convex/_generated/api";
-import { noteName } from "~/components/notes/note-name";
-import { ProjectIcon } from "~/components/projects/ProjectIcon";
-import { dayTitle } from "~/components/sidebar/day-label";
-import { NEW_NOTE_TITLE } from "~/lib/note-title";
-import { useNewIds } from "../drafts/new-ids";
-import { useOpenTag } from "../tags/use-tags";
-import { useQuery } from "~/lib/query-cache";
-import { ariaShortcut, shortcutLabel } from "~/lib/shortcuts";
-import { ChatButton } from "~/components/chat/ChatPanel";
-import { AccountMenu } from "./AccountMenu";
-import { Icon } from "./icons";
-import { showsNote, type Screen } from "./screen";
-import { FOCUS_RING, ICON_BUTTON } from "./ui";
+import type { ReactElement, Ref } from "react";
+import { ChatButton } from "~/components/chat/ChatPanel.tsx";
+import { noteName } from "~/components/notes/note-name.ts";
+import { ProjectIcon } from "~/components/projects/ProjectIcon.tsx";
+import { dayTitle } from "~/components/sidebar/day-label.ts";
+import { NEW_NOTE_TITLE } from "~/lib/note-title.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { ariaShortcut, shortcutLabel } from "~/lib/shortcuts.ts";
+import { api } from "../../../convex/_generated/api.js";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { useOpenTag } from "../tags/use-tags.ts";
+import { AccountMenu } from "./AccountMenu.tsx";
+import { Icon } from "./icons.tsx";
+import { type Screen, showsNote } from "./screen.ts";
+import { FOCUS_RING, ICON_BUTTON } from "./ui.ts";
 
 /** `to` is the screen this one belongs to: a list, the 휴지통 or the 설정. */
-type Parent = { name: string; to?: "/tasks" | "/projects" | "/notes/trash" | "/settings" | "/templates" };
+interface Parent {
+  name: string;
+  to?: "/tasks" | "/projects" | "/notes/trash" | "/settings" | "/templates";
+}
 /** `icon` is the dot of a 프로젝트. `current` is "" only until it is known. */
-type Crumbs = { parent?: Parent; icon?: ReactElement; current: string };
+interface Crumbs {
+  parent?: Parent;
+  icon?: ReactElement;
+  current: string;
+}
 
 const TASKS: Parent = { name: "태스크", to: "/tasks" };
 const PROJECTS: Parent = { name: "프로젝트", to: "/projects" };
@@ -83,7 +91,7 @@ export function BreadcrumbBar({
             <span aria-hidden="true">/</span>
           </>
         )}
-        {crumbs.icon && <span className="-mr-[2px] self-center">{crumbs.icon}</span>}
+        {crumbs.icon ? <span className="-mr-[2px] self-center">{crumbs.icon}</span> : null}
         <b aria-current="page" className="truncate font-semibold text-foreground">
           {crumbs.current}
         </b>
@@ -217,14 +225,18 @@ function useCrumbs(screen: Screen): Crumbs {
     case "trash":
       return { parent: TASKS, current: "휴지통" };
     case "task": {
-      if (!task) return { parent: TASKS, current: task === null ? MISSING : "" };
+      if (!task) {
+        return { parent: TASKS, current: task === null ? MISSING : "" };
+      }
       const { number, title } = task.task;
       return { parent: TASKS, current: number === undefined ? title : `#${number} ${title}` };
     }
     case "projects":
       return { current: "프로젝트" };
     case "project": {
-      if (projects === undefined) return { parent: PROJECTS, current: "" };
+      if (projects === undefined) {
+        return { parent: PROJECTS, current: "" };
+      }
       const project = projects.find((p) => p._id === screen.projectId);
       return {
         parent: PROJECTS,

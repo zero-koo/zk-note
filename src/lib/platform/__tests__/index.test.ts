@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Tests for getPlatform() branching and singleton behaviour.
@@ -19,9 +19,9 @@ describe("getPlatform", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     delete (globalThis as any).isTauri;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (window as any).__TAURI__;
+    delete (globalThis.window as any).__TAURI__;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (window as any).__TAURI_INTERNALS__;
+    delete (globalThis.window as any).__TAURI_INTERNALS__;
     vi.restoreAllMocks();
   });
 
@@ -34,7 +34,7 @@ describe("getPlatform", () => {
     }));
 
     // Dynamic import AFTER mocks are registered so the mocks take effect.
-    const { getPlatform } = await import("../index");
+    const { getPlatform } = await import("../index.tsx");
     const adapter = await getPlatform();
     expect(adapter.kind).toBe("web");
   });
@@ -51,7 +51,7 @@ describe("getPlatform", () => {
       openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
-    const { getPlatform } = await import("../index");
+    const { getPlatform } = await import("../index.tsx");
     const adapter = await getPlatform();
     expect(adapter.kind).toBe("tauri");
   });
@@ -65,7 +65,7 @@ describe("getPlatform", () => {
     // Tauri 2 always injects __TAURI_INTERNALS__; __TAURI__ exists only when
     // app.withGlobalTauri is enabled in tauri.conf.json (it is not here).
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (window as any).__TAURI_INTERNALS__ = {};
+    (globalThis.window as any).__TAURI_INTERNALS__ = {};
 
     vi.doMock("../web", () => ({
       createWebAdapter: () => ({ kind: "web" }),
@@ -74,7 +74,7 @@ describe("getPlatform", () => {
       openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
-    const { getPlatform } = await import("../index");
+    const { getPlatform } = await import("../index.tsx");
     const adapter = await getPlatform();
     expect(adapter.kind).toBe("tauri");
   });
@@ -87,7 +87,7 @@ describe("getPlatform", () => {
       openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
-    const { getPlatform } = await import("../index");
+    const { getPlatform } = await import("../index.tsx");
     const first = await getPlatform();
     const second = await getPlatform();
     expect(first).toBe(second);
@@ -111,7 +111,7 @@ describe("getPlatform", () => {
       openTauriAdapter: async () => ({ kind: "tauri" }),
     }));
 
-    const { getPlatform } = await import("../index");
+    const { getPlatform } = await import("../index.tsx");
 
     // First attempt must reject.
     await expect(getPlatform()).rejects.toThrow("transient failure");

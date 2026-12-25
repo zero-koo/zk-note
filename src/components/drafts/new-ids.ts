@@ -4,11 +4,11 @@
  * both. These are for where the two must be told to be the same.
  */
 
-import { useContext, useEffect, useMemo } from "react";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
-import { isLocalId, keyOf, nameOf } from "~/lib/drafts/names";
-import type { Outbox } from "~/lib/drafts/outbox";
-import { OverlayContext } from "~/lib/query-cache";
+import { useContext, useEffect, useMemo } from "react";
+import { isLocalId, keyOf, nameOf } from "~/lib/drafts/names.ts";
+import type { Outbox } from "~/lib/drafts/outbox.ts";
+import { OverlayContext } from "~/lib/query-cache.tsx";
 
 export function useNewIds() {
   const { names } = useContext(OverlayContext);
@@ -33,13 +33,19 @@ export function whenNamed<T extends string>(outbox: Outbox, id: T, ms?: number):
     const done = () => {
       unsubscribe();
       clearTimeout(timer);
-      if (outbox.isGivenUp(id)) reject(new Error("given up before it was made"));
-      else resolve(outbox.idOf(id));
+      if (outbox.isGivenUp(id)) {
+        reject(new Error("given up before it was made"));
+      } else {
+        resolve(outbox.idOf(id));
+      }
     };
     const isSettled = () => !isLocalId(outbox.idOf(id)) || outbox.isGivenUp(id);
     const unsubscribe = outbox.subscribe(() => isSettled() && done());
-    if (isSettled()) done();
-    else if (ms !== undefined) timer = setTimeout(done, ms);
+    if (isSettled()) {
+      done();
+    } else if (ms !== undefined) {
+      timer = setTimeout(done, ms);
+    }
   });
 }
 
@@ -53,7 +59,9 @@ export function FollowNames(): null {
   // On the way to another screen the address is that one's already, and this one still shows.
   const isLeaving = useLocation({ select: ({ pathname }) => pathname.split("/").at(-1) !== id });
   useEffect(() => {
-    if (!realId || realId === id || isLeaving) return;
+    if (!realId || realId === id || isLeaving) {
+      return;
+    }
     const stay = {
       search: true,
       hash: true,
@@ -62,8 +70,11 @@ export function FollowNames(): null {
       resetScroll: false,
       hashScrollIntoView: false,
     } as const;
-    if (noteId) void navigate({ to: "/notes/$noteId", params: { noteId: realId }, ...stay });
-    else void navigate({ to: "/tasks/$taskId", params: { taskId: realId }, ...stay });
+    if (noteId) {
+      void navigate({ to: "/notes/$noteId", params: { noteId: realId }, ...stay });
+    } else {
+      void navigate({ to: "/tasks/$taskId", params: { taskId: realId }, ...stay });
+    }
   }, [navigate, id, realId, noteId, isLeaving]);
   return null;
 }

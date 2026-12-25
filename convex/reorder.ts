@@ -7,6 +7,8 @@ export function reordered<T>(items: T[], idOf: (item: T) => string, id: string, 
   const moving = items.find((item) => idOf(item) === id);
   const rest = items.filter((item) => item !== moving);
   const at = beforeId === null ? rest.length : rest.findIndex((item) => idOf(item) === beforeId);
-  if (moving === undefined || at === -1) return items;
+  if (moving === undefined || at === -1) {
+    return items;
+  }
   return [...rest.slice(0, at), moving, ...rest.slice(at)];
 }

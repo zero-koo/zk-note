@@ -10,10 +10,10 @@
  * ticket that first consumes them, together with their real implementations.
  */
 
-import type { Notice } from "../../../convex/dueReminder";
-import type { PushTarget } from "../../../convex/webPush";
-import type { Theme } from "../appearance";
-import type { DraftStorage } from "../drafts/storage";
+import type { Notice } from "../../../convex/dueReminder.ts";
+import type { PushTarget } from "../../../convex/webPush.ts";
+import type { Theme } from "../appearance.ts";
+import type { DraftStorage } from "../drafts/storage.ts";
 
 /**
  * A newer version found on the update channel, plus the action that applies it.
@@ -29,7 +29,7 @@ export interface PendingUpdate {
   /** Publish date from the manifest, when present. */
   date?: string;
   /** Get the version onto this device, which can take minutes. On the web it already is. */
-  download?(): Promise<void>;
+  download?: () => Promise<void>;
   /**
    * Install what `download` got and relaunch into it. On the web, reload into it.
    *
@@ -38,7 +38,7 @@ export interface PendingUpdate {
    * without user consent: a note editor that restarts mid-edit is interrupted,
    * even though its unsaved edits survive as drafts (ADR-0015).
    */
-  installAndRelaunch(): Promise<void>;
+  installAndRelaunch: () => Promise<void>;
   /** What the button that does so says. */
   installLabel: string;
 }
@@ -53,14 +53,14 @@ export interface OAuthFlow {
    * `null` means "nothing left for the caller to do" — not "failed".
    * Rejects with {@link OAuthCancelledError} after {@link OAuthFlow.cancel}.
    */
-  finish(authorizationUrl: URL): Promise<string | null>;
+  finish: (authorizationUrl: URL) => Promise<string | null>;
   /**
    * Give up on this flow: release whatever it holds (the desktop listener's
    * port) and make a pending `finish` reject with {@link OAuthCancelledError}.
    * Safe to call at any point, any number of times, including after `finish`
    * settled.
    */
-  cancel(): void;
+  cancel: () => void;
 }
 
 /** A flow ended because someone called {@link OAuthFlow.cancel}, not because it broke. */
@@ -109,27 +109,27 @@ export interface Capture extends UnsavedCapture {
  */
 export interface QuickCapture {
   /** As `src/lib/global-shortcut.ts` writes keys. Null when it is off. */
-  shortcut(): Promise<{ keys: string | null; problem: ShortcutProblem | null }>;
+  shortcut: () => Promise<{ keys: string | null; problem: ShortcutProblem | null }>;
   /** Null turns it off. With a problem, the one before stays. */
-  setShortcut(keys: string | null): Promise<ShortcutProblem | null>;
+  setShortcut: (keys: string | null) => Promise<ShortcutProblem | null>;
   /** Pressing it does nothing until it is resumed. */
-  pauseShortcut(): Promise<void>;
-  resumeShortcut(): Promise<void>;
+  pauseShortcut: () => Promise<void>;
+  resumeShortcut: () => Promise<void>;
 
   /** Oldest first. From here on what is written while logged out is this 사용자's. */
-  waiting(userId: string): Promise<Capture[]>;
-  remove(userId: string, id: string): Promise<void>;
-  onSaved(listener: () => void): () => void;
+  waiting: (userId: string) => Promise<Capture[]>;
+  remove: (userId: string, id: string) => Promise<void>;
+  onSaved: (listener: () => void) => () => void;
 
   /** For the window itself. What this 사용자 wrote there and has not saved, with where the last one went. */
-  unsaved(): Promise<UnsavedCapture | null>;
-  keepUnsaved(unsaved: UnsavedCapture): Promise<void>;
+  unsaved: () => Promise<UnsavedCapture | null>;
+  keepUnsaved: (unsaved: UnsavedCapture) => Promise<void>;
   /** Closes the window once `capture` is on this device, and leaves no text in `unsaved`. */
-  save(capture: Capture): Promise<void>;
-  close(): Promise<void>;
-  onOpened(listener: () => void): () => void;
+  save: (capture: Capture) => Promise<void>;
+  close: () => Promise<void>;
+  onOpened: (listener: () => void) => () => void;
   /** Another 사용자 logged in, whose `unsaved` is another. */
-  onOwnerChanged(listener: () => void): () => void;
+  onOwnerChanged: (listener: () => void) => () => void;
 }
 
 export type NoticePermission =
@@ -142,28 +142,28 @@ export type NoticePermission =
   | "unsupported";
 
 interface AnyNotices {
-  permission(): Promise<NoticePermission>;
+  permission: () => Promise<NoticePermission>;
   /** Asks the 사용자 where it has to. Call it in the press itself, before anything is awaited. */
-  ask(): Promise<NoticePermission>;
+  ask: () => Promise<NoticePermission>;
   /** Tells of a notice pressed, one that opened the app too. */
-  onOpened(listener: () => void): () => void;
+  onOpened: (listener: () => void) => () => void;
 }
 
 /** The server pushes them, so the app need not run. */
 export interface PushedNotices extends AnyNotices {
   by: "server";
   /** Where this browser is reached by the holder of `serverKey`. Rejects when its push service does not answer. */
-  subscribe(serverKey: string): Promise<PushTarget>;
+  subscribe: (serverKey: string) => Promise<PushTarget>;
   /** The browser may drop a subscription on its own, as when notices are blocked. */
-  isSubscribed(): Promise<boolean>;
+  isSubscribed: () => Promise<boolean>;
   /** From here on this browser takes none. Resolves to the address it had. */
-  unsubscribe(): Promise<string | null>;
+  unsubscribe: () => Promise<string | null>;
 }
 
 /** The app shows them itself, while it runs. */
 export interface OwnNotices extends AnyNotices {
   by: "app";
-  show(notice: Notice): Promise<void>;
+  show: (notice: Notice) => Promise<void>;
 }
 
 /** What the OS shows over other apps (ADR-0048). */
@@ -209,14 +209,14 @@ export interface PlatformAdapter {
    *   `disallowed_useragent`) and resolves with the code the listener
    *   received, so the caller can redeem it with `signIn(undefined, { code })`.
    */
-  beginOAuthFlow(): Promise<OAuthFlow>;
+  beginOAuthFlow: () => Promise<OAuthFlow>;
 
   /**
    * Open a URL in the user's default browser.
    * - Desktop: delegates to the OS via `@tauri-apps/plugin-opener`.
    * - Web: `window.open(url, "_blank", "noopener")`.
    */
-  openExternal(url: string): Promise<void>;
+  openExternal: (url: string) => Promise<void>;
 
   /**
    * Save a file to disk. Resolves too when the 사용자 closes the dialog or sheet.
@@ -225,21 +225,21 @@ export interface PlatformAdapter {
    * - Web on iPhone and iPad: opens the share sheet, which can save to Files.
    *   Rejects with {@link PressExpiredError} when the press was too long ago.
    */
-  saveFile(name: string, data: Blob): Promise<void>;
+  saveFile: (name: string, data: Blob) => Promise<void>;
 
   /**
    * Have what is around the page in `theme` too (ADR-0037).
    * - Desktop: the window's title bar, from the next start on before the page is there.
    * - Web: the browser's bar or the phone's status bar.
    */
-  setFrameTheme(theme: Theme): Promise<void>;
+  setFrameTheme: (theme: Theme) => Promise<void>;
 
   /**
    * Has the app wait for `save` before it quits, though not for long, until the returned function is called.
    * - Desktop: the app menu, and but on a Mac the window's close button, which end the app without a word to the page.
    * - Web: nothing. The page hears of it itself (`beforeunload`).
    */
-  onQuit(save: () => Promise<void>): () => void;
+  onQuit: (save: () => Promise<void>) => () => void;
 
   /**
    * Look for newer versions until the returned function is called, telling `onFound` of each.
@@ -250,5 +250,5 @@ export interface PlatformAdapter {
    * Never apply one before the 사용자 accepts it. Failures are logged and
    * nothing more: the next start tries again, and the 사용자 can do nothing.
    */
-  watchForUpdate(onFound: (update: PendingUpdate) => void): () => void;
+  watchForUpdate: (onFound: (update: PendingUpdate) => void) => () => void;
 }

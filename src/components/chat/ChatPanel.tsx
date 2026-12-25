@@ -3,29 +3,31 @@
  * room, in the right panel's place, and over it in a sheet where there is not.
  */
 
+import { cn } from "cn";
 import {
-  useLayoutEffect,
-  useRef,
-  useState,
   type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
   type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
 } from "react";
-import { cn } from "cn";
-import { ariaShortcut, shortcutLabel } from "~/lib/shortcuts";
-import { Icon } from "../layout/icons";
-import { FOCUS_RING, ICON_BUTTON } from "../layout/ui";
-import { readStored, writeStored } from "../layout/use-stored-open";
-import { Drawer, DrawerContent } from "../ui/drawer";
-import { ChatList } from "./ChatList";
-import { ChatPage } from "./ChatPage";
-import { useChatPanel } from "./chat-panel";
+import { ariaShortcut, shortcutLabel } from "~/lib/shortcuts.ts";
+import { Icon } from "../layout/icons.tsx";
+import { FOCUS_RING, ICON_BUTTON } from "../layout/ui.ts";
+import { readStored, writeStored } from "../layout/use-stored-open.ts";
+import { Drawer, DrawerContent } from "../ui/drawer.tsx";
+import { ChatList } from "./ChatList.tsx";
+import { ChatPage } from "./ChatPage.tsx";
+import { useChatPanel } from "./chat-panel.tsx";
 
 /** Beside the search on every screen. Nothing for who may not have any 대화. */
 export function ChatButton({ className }: { className?: string }): ReactElement | null {
   const { mayChat, isOpen, hasUnread, toggle } = useChatPanel();
-  if (mayChat !== true) return null;
+  if (mayChat !== true) {
+    return null;
+  }
   return (
     <button
       type="button"
@@ -41,9 +43,9 @@ export function ChatButton({ className }: { className?: string }): ReactElement 
     >
       <span className="relative">
         <Icon name="messageCircle" size={className === undefined ? 16 : 20} />
-        {hasUnread && (
+        {hasUnread ? (
           <span className="absolute -top-[4px] -right-[4px] size-[10px] rounded-full border-2 border-canvas bg-accent" />
-        )}
+        ) : null}
       </span>
     </button>
   );
@@ -63,19 +65,25 @@ export function ChatAside(): ReactElement {
   const { isFocusAsked } = useChatPanel();
   // Away from the 노트 at once: what is typed before the field is ready would go into it.
   useLayoutEffect(() => {
-    if (isFocusAsked()) aside.current!.focus({ preventScroll: true });
+    if (isFocusAsked()) {
+      aside.current!.focus({ preventScroll: true });
+    }
   }, [isFocusAsked]);
   const keep = (next: number) => {
     setWidth(withinWidth(next));
     writeStored(WIDTH_KEY, String(withinWidth(next)));
   };
   const onDrag = (e: PointerEvent<HTMLElement>) => {
-    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+      return;
+    }
     keep(grabbedFrom.current - e.clientX);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const step = { ArrowLeft: WIDTH_STEP, ArrowRight: -WIDTH_STEP }[e.key];
-    if (step === undefined) return;
+    if (step === undefined) {
+      return;
+    }
     e.preventDefault();
     keep(aside.current!.offsetWidth + step);
   };
@@ -121,7 +129,9 @@ export function ChatSheet(): ReactElement {
       onOpenChange={(_, { event }) => {
         // The button closes it by itself.
         const isOnButton = event.target instanceof Element && event.target.closest("[data-chat-button]") !== null;
-        if (!isOnButton) close();
+        if (!isOnButton) {
+          close();
+        }
       }}
     >
       <DrawerContent

@@ -5,10 +5,11 @@
  * the wait is long enough to notice. Screen readers hear of it from
  * `<LoadingStatus>` alone.
  */
-import { useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactElement, type ReactNode } from "react";
+
 import { cn } from "cn";
-import { useConnection } from "~/lib/connection";
-import { isWaitShown, joinWait, SHOWN_AFTER_MS, subscribeToWait } from "~/lib/loading";
+import { type CSSProperties, type ReactElement, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useConnection } from "~/lib/connection.tsx";
+import { isWaitShown, joinWait, SHOWN_AFTER_MS, subscribeToWait } from "~/lib/loading.ts";
 
 /** Said where there is nothing to wait for: the server is out of reach. */
 export const WHEN_CONNECTED = "연결되면 보입니다";
@@ -18,7 +19,9 @@ export const WHEN_CONNECTED = "연결되면 보입니다";
  * @param className  Of the line said instead while the server is out of reach.
  */
 export function Loading({ children, className }: { children: ReactNode; className?: string }): ReactElement {
-  if (useConnection().isOffline) return <p className={cn("text-muted", className)}>{WHEN_CONNECTED}</p>;
+  if (useConnection().isOffline) {
+    return <p className={cn("text-muted", className)}>{WHEN_CONNECTED}</p>;
+  }
   return <Placeholder className="loading-shape">{children}</Placeholder>;
 }
 
@@ -39,7 +42,9 @@ function Placeholder({ className, children }: { className: string; children: Rea
   useLayoutEffect(() => {
     const { startedAt, leave } = joinWait();
     // The delay counts from the start of the wait, not of this place, and all places move together.
-    for (const animation of ref.current?.getAnimations?.({ subtree: true }) ?? []) animation.startTime = startedAt;
+    for (const animation of ref.current?.getAnimations?.({ subtree: true }) ?? []) {
+      animation.startTime = startedAt;
+    }
     return leave;
   }, []);
   return (

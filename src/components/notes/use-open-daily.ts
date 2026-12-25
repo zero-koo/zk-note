@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef } from "react";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { useConnection } from "~/lib/connection";
-import { useQuery } from "~/lib/query-cache";
-import { useDrafts } from "../drafts/DraftsProvider";
-import { whenNamed } from "../drafts/new-ids";
+import { useConnection } from "~/lib/connection.tsx";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { whenNamed } from "../drafts/new-ids.ts";
 
 /** A server that is there answers sooner. */
-const ANSWER_MS = 1_000;
+const ANSWER_MS = 1000;
 
 /**
  * The 데일리 노트 for a date, made first if there is none. One in the 휴지통

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isAndroid } from "~/lib/android";
+import { isAndroid } from "~/lib/android.ts";
 
 /** Chromium only, and not in TypeScript's DOM types yet. */
 declare class CloseWatcher extends EventTarget {
@@ -18,7 +18,9 @@ export function useBackCloses(isOpen: boolean, close: () => void): void {
     latest.current = close;
   });
   useEffect(() => {
-    if (!isOpen || !isAndroid() || !("CloseWatcher" in window)) return;
+    if (!(isOpen && isAndroid() && "CloseWatcher" in globalThis.window)) {
+      return;
+    }
     const watcher = new CloseWatcher();
     watcher.onclose = () => latest.current();
     return () => watcher.destroy();
@@ -30,13 +32,17 @@ const openPopups = new Set<() => void>();
 
 /** Closes them. A shortcut that opens something else calls this first: focus that goes elsewhere may leave a menu open. */
 export function closePopups(): void {
-  for (const close of openPopups) close();
+  for (const close of openPopups) {
+    close();
+  }
 }
 
 /** Has `closePopups` close what is open. */
 export function useShortcutCloses(isOpen: boolean, close: () => void): void {
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
     openPopups.add(close);
     return () => void openPopups.delete(close);
   }, [isOpen, close]);

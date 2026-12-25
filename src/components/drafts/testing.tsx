@@ -1,10 +1,10 @@
 import type { ReactElement, ReactNode } from "react";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { openDrafts, type Drafts } from "~/lib/drafts/drafts";
-import type { MadeTable } from "~/lib/drafts/names";
-import type { SendEdit } from "~/lib/drafts/outbox";
-import { memoryDraftStorage, type DraftStorage } from "~/lib/drafts/storage";
-import { DraftsContext, WithUnsentEdits } from "./DraftsProvider";
+import { type Drafts, openDrafts } from "~/lib/drafts/drafts.ts";
+import type { MadeTable } from "~/lib/drafts/names.ts";
+import type { SendEdit } from "~/lib/drafts/outbox.ts";
+import { type DraftStorage, memoryDraftStorage } from "~/lib/drafts/storage.ts";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { DraftsContext, WithUnsentEdits } from "./DraftsProvider.tsx";
 
 /** One 사용자's unsent edits, over `storage`. */
 export const testDrafts = (storage: DraftStorage = memoryDraftStorage()): Promise<Drafts> => openDrafts(storage, "user");

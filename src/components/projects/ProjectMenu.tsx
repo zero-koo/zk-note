@@ -2,27 +2,28 @@
  * What can be done to a 프로젝트 (ADR-0022), from its row in the list and
  * from its page: rename, color, 보관, delete.
  */
-import { useId, useState, type ReactElement, type ReactNode } from "react";
+
 import { useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { PROJECT_NOTE_LIMIT, PROJECT_TASK_LIMIT } from "../../../convex/limits";
-import { PROJECT_COLORS, type ProjectColor } from "../../../convex/projectColors";
-import type { Placement } from "../../../convex/projects";
-import { useEditLock } from "~/lib/connection";
-import { useQuery } from "~/lib/query-cache";
-import { lostOnReload } from "~/lib/reload";
-import { FavoriteItem } from "../favorites/FavoriteItem";
-import { Icon } from "../layout/icons";
-import { Bar, Loading } from "../layout/loading";
-import { BUTTON, DANGER_BUTTON, FOCUS_RING } from "../layout/ui";
+import { type ReactElement, type ReactNode, useId, useState } from "react";
+import { useEditLock } from "~/lib/connection.tsx";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { lostOnReload } from "~/lib/reload.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { PROJECT_NOTE_LIMIT, PROJECT_TASK_LIMIT } from "../../../convex/limits.ts";
+import { PROJECT_COLORS, type ProjectColor } from "../../../convex/projectColors.ts";
+import type { Placement } from "../../../convex/projects.ts";
+import { FavoriteItem } from "../favorites/FavoriteItem.tsx";
+import { Icon } from "../layout/icons.tsx";
+import { Bar, Loading } from "../layout/loading.tsx";
+import { BUTTON, DANGER_BUTTON, FOCUS_RING } from "../layout/ui.ts";
 import {
   AlertDialog,
   AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-} from "../ui/alert-dialog";
+} from "../ui/alert-dialog.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,10 +34,10 @@ import {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import { nameProblem } from "./names";
-import { COLOR_LABEL, ProjectIcon } from "./ProjectIcon";
-import { useProjectOf } from "./use-project-of";
+} from "../ui/dropdown-menu.tsx";
+import { nameProblem } from "./names.ts";
+import { COLOR_LABEL, ProjectIcon } from "./ProjectIcon.tsx";
+import { useProjectOf } from "./use-project-of.ts";
 
 export interface MenuProject {
   _id: Id<"projects">;
@@ -142,14 +143,16 @@ function RenameForm({ project, onDone }: { project: MenuProject; onDone: () => v
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (next === "" || problem !== null) return;
+        if (next === "" || problem !== null) {
+          return;
+        }
         void rename({ projectId: project._id, name: next }).then(onDone, () => setFailed(true));
       }}
     >
       <AlertDialogTitle>프로젝트 이름 바꾸기</AlertDialogTitle>
       <input
         aria-label="프로젝트 이름"
-        autoFocus
+        autoFocus={true}
         {...lostOnReload(project.name)}
         onFocus={(e) => e.currentTarget.select()}
         value={name}
@@ -201,16 +204,18 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
     <>
       <AlertDialogTitle>「{project.name}」 프로젝트를 지울까요?</AlertDialogTitle>
       <AlertDialogDescription render={<div />}>
-        {!contents ? (
+        {contents ? (
+          contents.tooMany ? (
+            `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘거나 노트가 ${PROJECT_NOTE_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`
+          ) : holds ? (
+            `태스크 ${contents.tasks}개가 남아 있습니다. 어떻게 할지 고르세요. 프로젝트를 지우는 것은 되돌릴 수 없습니다.`
+          ) : (
+            "남은 태스크가 없습니다. 프로젝트를 지우는 것은 되돌릴 수 없습니다."
+          )
+        ) : (
           <Loading>
             <RemoveShape />
           </Loading>
-        ) : contents.tooMany ? (
-          `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘거나 노트가 ${PROJECT_NOTE_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`
-        ) : holds ? (
-          `태스크 ${contents.tasks}개가 남아 있습니다. 어떻게 할지 고르세요. 프로젝트를 지우는 것은 되돌릴 수 없습니다.`
-        ) : (
-          "남은 태스크가 없습니다. 프로젝트를 지우는 것은 되돌릴 수 없습니다."
         )}
       </AlertDialogDescription>
       {!!contents && !contents.tooMany && contents.stranded > 0 && (
@@ -273,11 +278,11 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
           />
         </div>
       )}
-      {failed && (
+      {failed ? (
         <p role="alert" className="mt-[8px] text-[13px] text-danger">
           프로젝트를 지우지 못했습니다. 다시 해 보세요.
         </p>
-      )}
+      ) : null}
       <Buttons>
         <button
           type="button"

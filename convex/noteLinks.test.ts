@@ -4,9 +4,9 @@
  * the title lookup that shows each link by its target's current name. Both
  * see only the 소유자's 노트.
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import { seedNote, twoOwners } from "./fixtures.test";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import { seedNote, twoOwners } from "./fixtures.test.ts";
 
 describe("notes.searchTitles", () => {
   it("finds the 소유자's 노트 by title, never someone else's", async () => {

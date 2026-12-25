@@ -3,12 +3,12 @@
  * Imported lazily by `index.tsx` when `window.__TAURI__` is absent.
  */
 
-import { isIos } from "../ios";
-import { CANVAS } from "../startup-images";
-import { watchServiceWorker } from "./service-worker";
-import { PressExpiredError, type OAuthFlow, type PlatformAdapter } from "./types";
-import { createWebDraftStorage } from "./web-drafts";
-import { webNotices } from "./web-notices";
+import { isIos } from "../ios.ts";
+import { CANVAS } from "../startup-images.ts";
+import { watchServiceWorker } from "./service-worker.ts";
+import { type OAuthFlow, type PlatformAdapter, PressExpiredError } from "./types.ts";
+import { createWebDraftStorage } from "./web-drafts.ts";
+import { webNotices } from "./web-notices.ts";
 
 /** Where the deployment sends the browser back to after Google (routes/auth/callback.tsx). */
 export const WEB_RETURN_TO = "/auth/callback";
@@ -60,7 +60,9 @@ export function createWebAdapter(): PlatformAdapter {
     async saveFile(name: string, data: Blob): Promise<void> {
       // There a download opens as a preview over the whole app.
       const file = new File([data], name, { type: data.type });
-      if (isIos() && navigator.canShare?.({ files: [file] })) return share(file);
+      if (isIos() && navigator.canShare?.({ files: [file] })) {
+        return share(file);
+      }
 
       const url = URL.createObjectURL(data);
       try {
@@ -90,7 +92,9 @@ export function createWebAdapter(): PlatformAdapter {
         document.head.prepend(meta);
       }
       meta.media = theme === "system" ? "not all" : "all";
-      if (theme !== "system") meta.content = CANVAS[theme];
+      if (theme !== "system") {
+        meta.content = CANVAS[theme];
+      }
     },
 
     onQuit: () => () => {},
@@ -106,7 +110,9 @@ async function share(file: File): Promise<void> {
     await navigator.share({ files: [file] });
   } catch (error) {
     const name = error instanceof DOMException ? error.name : "";
-    if (name === "AbortError") return;
+    if (name === "AbortError") {
+      return;
+    }
     throw name === "NotAllowedError" ? new PressExpiredError() : error;
   }
 }

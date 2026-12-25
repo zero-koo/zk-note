@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import { BUTTON } from "../layout/ui";
-import type { NoteExportState } from "./use-note-export";
+import { BUTTON } from "../layout/ui.ts";
+import type { NoteExportState } from "./use-note-export.ts";
 
 /** How an export went, where the 사용자 has something to know or do. */
 export function NoteExportNotice({ state, className }: { state: NoteExportState; className: string }): ReactElement | null {

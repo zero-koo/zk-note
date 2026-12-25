@@ -5,7 +5,7 @@
  * be one.
  */
 
-import { keysLabel, keysOf, SHORTCUTS, type ShortcutId } from "./shortcuts";
+import { keysLabel, keysOf, SHORTCUTS, type ShortcutId } from "./shortcuts.ts";
 
 /** In the order a Mac shows them. */
 const HELD = [
@@ -19,7 +19,9 @@ type Pressed = Pick<KeyboardEvent, "code" | (typeof HELD)[number][1]>;
 
 /** The keys held, or null while there is no key among them but ⌃, ⌥, ⇧ and ⌘. */
 export function pressedKeys(event: Pressed): string | null {
-  if (/^(Control|Alt|Shift|Meta|Fn|CapsLock)/.test(event.code) || event.code === "") return null;
+  if (/^(Control|Alt|Shift|Meta|Fn|CapsLock)/u.test(event.code) || event.code === "") {
+    return null;
+  }
   return [...HELD.flatMap(([name, held]) => (event[held] ? [name] : [])), event.code].join("-");
 }
 
@@ -37,7 +39,7 @@ const MARKS: Record<string, string> = {
   Backquote: "`",
 };
 
-const markOf = (code: string) => MARKS[code] ?? code.replace(/^(Key|Digit)/, "");
+const markOf = (code: string) => MARKS[code] ?? code.replace(/^(Key|Digit)/u, "");
 
 export function globalKeysLabel(keys: string): string {
   const parts = keys.split("-");
@@ -47,7 +49,7 @@ export function globalKeysLabel(keys: string): string {
 }
 
 /** ⌘ and a key, which nearly every app has a use for: taken here, ⌘C would copy nowhere. */
-export const isPlainCommand = (keys: string): boolean => /^(Shift-)?Meta-/.test(keys);
+export const isPlainCommand = (keys: string): boolean => /^(Shift-)?Meta-/u.test(keys);
 
 /** What the same keys do inside this app. */
 export function doneInApp(keys: string): string | null {
@@ -55,7 +57,7 @@ export function doneInApp(keys: string): string | null {
   const inOrder = (own: string) => {
     const parts = own.replace("Mod", "Meta").split("-");
     const key = parts.pop()!;
-    const code = /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key;
+    const code = /^[a-z]$/u.test(key) ? `Key${key.toUpperCase()}` : /^\d$/u.test(key) ? `Digit${key}` : key;
     return globalKeysLabel([...HELD.flatMap(([name]) => (parts.includes(name) ? [name] : [])), code].join("-"));
   };
   const same = (Object.keys(SHORTCUTS) as ShortcutId[]).find((id) => keysOf(id, true).some((own) => inOrder(own) === label));

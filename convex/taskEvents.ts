@@ -4,10 +4,10 @@
 // read in creation order.
 
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import { getOwned, ownerMutation, ownerQuery, type Actor, type OwnerMutationCtx, type Reader } from "./owner";
-import { LIST_LIMIT } from "./limits";
-import type { ClosedReason, Status } from "./taskStatus";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { LIST_LIMIT } from "./limits.ts";
+import { type Actor, getOwned, type OwnerMutationCtx, ownerMutation, ownerQuery, type Reader } from "./owner.ts";
+import type { ClosedReason, Status } from "./taskStatus.ts";
 
 /** A status change this soon after the last one by the same author amends it. */
 export const STATUS_COALESCE_MS = 60_000;
@@ -65,7 +65,9 @@ export const addComment = ownerMutation({
 
 export async function comment(ctx: Actor, task: Doc<"tasks">, text: string): Promise<Id<"taskEvents">> {
   const body = text.trim();
-  if (body === "") throw new Error("Comment is empty");
+  if (body === "") {
+    throw new Error("Comment is empty");
+  }
   await ctx.db.patch(task._id, { updatedAt: Date.now() });
   return await ctx.db.insert("taskEvents", {
     userId: ctx.owner._id,
@@ -81,7 +83,9 @@ export const removeComment = ownerMutation({
   args: { eventId: v.id("taskEvents") },
   handler: async (ctx, args) => {
     const event = await getOwned(ctx, "taskEvents", args.eventId);
-    if (event.kind !== "comment") throw new Error("Only a comment can be removed");
+    if (event.kind !== "comment") {
+      throw new Error("Only a comment can be removed");
+    }
     await ctx.db.delete(event._id);
   },
 });

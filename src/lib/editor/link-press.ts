@@ -4,8 +4,8 @@
  * The link's own press goes on opening the 노트.
  */
 
-import { isPressed } from "../shortcuts";
 import type { Editor } from "@tiptap/core";
+import { isPressed } from "../shortcuts.ts";
 
 export type AskedBy = "mouse" | "key" | "touch";
 
@@ -32,7 +32,9 @@ export function watchLinks(editor: Editor, show: (link: HTMLElement | null, by: 
   let over: HTMLElement | null = null;
   let resting: ReturnType<typeof setTimeout> | undefined;
   const rest = (link: HTMLElement | null) => {
-    if (link === over) return;
+    if (link === over) {
+      return;
+    }
     over = link;
     clearTimeout(resting);
     resting = setTimeout(() => show(link, "mouse"), link ? REST_MS : LEAVE_MS);
@@ -46,7 +48,9 @@ export function watchLinks(editor: Editor, show: (link: HTMLElement | null, by: 
   let held: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
   let hasOpened = false;
   const release = () => {
-    if (held) clearTimeout(held.timer);
+    if (held) {
+      clearTimeout(held.timer);
+    }
     held = null;
   };
   const openHeld = (link: HTMLElement) => {
@@ -62,10 +66,14 @@ export function watchLinks(editor: Editor, show: (link: HTMLElement | null, by: 
 
   on("pointerover", (event) => {
     // With a button down it is selecting.
-    if (event.pointerType === "mouse" && event.buttons === 0) rest(linkAt(event.target));
+    if (event.pointerType === "mouse" && event.buttons === 0) {
+      rest(linkAt(event.target));
+    }
   });
   on("pointerout", (event) => {
-    if (event.pointerType === "mouse" && !dom.contains(event.relatedTarget as Node | null)) rest(null);
+    if (event.pointerType === "mouse" && !dom.contains(event.relatedTarget as Node | null)) {
+      rest(null);
+    }
   });
   on("pointerdown", (event) => {
     release();
@@ -76,29 +84,41 @@ export function watchLinks(editor: Editor, show: (link: HTMLElement | null, by: 
       return;
     }
     const link = linkAt(event.target);
-    if (link) held = { x: event.clientX, y: event.clientY, timer: setTimeout(() => openHeld(link), LONG_PRESS_MS) };
+    if (link) {
+      held = { x: event.clientX, y: event.clientY, timer: setTimeout(() => openHeld(link), LONG_PRESS_MS) };
+    }
   });
   on("pointermove", (event) => {
-    if (held && Math.hypot(event.clientX - held.x, event.clientY - held.y) > PRESS_SLOP_PX) release();
+    if (held && Math.hypot(event.clientX - held.x, event.clientY - held.y) > PRESS_SLOP_PX) {
+      release();
+    }
   });
   on("pointerup", release);
   on("pointercancel", release);
   on("contextmenu", (event) => {
     // Android's own long press, before or after the timer here.
     const link = linkAt(event.target);
-    if (!link || !(held || hasOpened)) return;
+    if (!(link && (held || hasOpened))) {
+      return;
+    }
     event.preventDefault();
-    if (held) openHeld(link);
+    if (held) {
+      openHeld(link);
+    }
   });
   on("mousedown", (event) => {
     // Comes as the finger that opened it lets go, and would take the focus out of what it opened.
-    if (!hasOpened) return;
+    if (!hasOpened) {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
   });
   on("click", (event) => {
     // Of the press that opened it, which may bring none (iOS). One made by the app is another.
-    if (!hasOpened || !event.isTrusted) return;
+    if (!(hasOpened && event.isTrusted)) {
+      return;
+    }
     hasOpened = false;
     event.preventDefault();
     event.stopPropagation();
@@ -107,7 +127,9 @@ export function watchLinks(editor: Editor, show: (link: HTMLElement | null, by: 
     forget();
     const link = isPressed(event, "previewLink") && !event.isComposing ? linkAtCursor(editor) : null;
     show(link, link ? "key" : "mouse");
-    if (!link) return;
+    if (!link) {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
   });
@@ -116,7 +138,9 @@ export function watchLinks(editor: Editor, show: (link: HTMLElement | null, by: 
     hold: (isOver) => {
       clearTimeout(resting);
       over = null;
-      if (!isOver) resting = setTimeout(() => show(null, "mouse"), LEAVE_MS);
+      if (!isOver) {
+        resting = setTimeout(() => show(null, "mouse"), LEAVE_MS);
+      }
     },
     stop: () => {
       stopped.abort();
@@ -133,6 +157,8 @@ function linkAtCursor({ state, view }: Editor): HTMLElement | null {
   const before = from === to && $from.nodeBefore ? from - $from.nodeBefore.nodeSize : from;
   const pos = [before, from].find(isLink);
   const dom = pos === undefined ? null : view.nodeDOM(pos);
-  if (!(dom instanceof HTMLElement)) return null;
+  if (!(dom instanceof HTMLElement)) {
+    return null;
+  }
   return dom.matches("[data-preview]") ? dom : dom.querySelector<HTMLElement>("[data-preview]");
 }

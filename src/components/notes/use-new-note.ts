@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
-import type { InProject } from "~/lib/drafts/edits";
-import { NEW_NOTE_TITLE } from "~/lib/note-title";
-import { useDrafts } from "../drafts/DraftsProvider";
+import type { InProject } from "~/lib/drafts/edits.ts";
+import { NEW_NOTE_TITLE } from "~/lib/note-title.ts";
+import { useDrafts } from "../drafts/DraftsProvider.tsx";
 
 /** Makes a 노트, in `project` if one is given, and opens it. */
 export function useNewNote(): (project: InProject) => void {

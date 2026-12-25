@@ -21,17 +21,17 @@
 
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvex } from "convex/react";
-import { dropTokens } from "./auth-tokens";
-import { forgetChatPlace, forgetUnsent } from "./chat-place";
-import { wipeDevice } from "./device";
-import { endDueReminder } from "./due-reminder";
-import { forgetRecentEmojis } from "./emoji/recent";
-import { forgetGroupsOpen } from "./group-open";
-import { reload } from "./reload";
-import { forgetUnsentTexts } from "./unsent-text";
+import { dropTokens } from "./auth-tokens.ts";
+import { forgetChatPlace, forgetUnsent } from "./chat-place.ts";
+import { wipeDevice } from "./device.ts";
+import { endDueReminder } from "./due-reminder.ts";
+import { forgetRecentEmojis } from "./emoji/recent.ts";
+import { forgetGroupsOpen } from "./group-open.ts";
+import { reload } from "./reload.ts";
+import { forgetUnsentTexts } from "./unsent-text.ts";
 
 const SIGNING_OUT_KEY = "zk-note.signing-out";
-const WAIT_MS = 3_000;
+const WAIT_MS = 3000;
 
 const atMost = (work: Promise<unknown>) => Promise.race([work, new Promise((resolve) => setTimeout(resolve, WAIT_MS))]);
 
@@ -64,7 +64,9 @@ export function useSignOut(
     localStorage.setItem(SIGNING_OUT_KEY, "1");
     await atMost(wipeDevice());
     await atMost(endDueReminder());
-    if (tellServer) await atMost(signOut());
+    if (tellServer) {
+      await atMost(signOut());
+    }
     await beforeReload();
     dropSession(url);
     // The auth library, too, asks whether to leave the page while it refreshes. This does not.
@@ -74,14 +76,18 @@ export function useSignOut(
 
 /** Finish a logout an earlier run began. Must run before anything reads the tokens. */
 export function finishSignOut(url: string): void {
-  if (localStorage.getItem(SIGNING_OUT_KEY) === null) return;
+  if (localStorage.getItem(SIGNING_OUT_KEY) === null) {
+    return;
+  }
   dropSession(url);
   localStorage.removeItem(SIGNING_OUT_KEY);
 }
 
 /** Reload when another tab has finished a logout: a refresh under way here would store the tokens again. */
 export function followSignOut(): void {
-  window.addEventListener("storage", ({ key, newValue }) => {
-    if (key === SIGNING_OUT_KEY && newValue === null) reload();
+  globalThis.addEventListener("storage", ({ key, newValue }) => {
+    if (key === SIGNING_OUT_KEY && newValue === null) {
+      reload();
+    }
   });
 }

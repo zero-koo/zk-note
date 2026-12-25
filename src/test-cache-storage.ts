@@ -1,5 +1,5 @@
-import type { FileEntry, FileStorage } from "~/lib/attachment-files-storage";
-import type { CacheRow, CacheStorage } from "~/lib/device-cache-storage";
+import type { FileEntry, FileStorage } from "~/lib/attachment-files-storage.ts";
+import type { CacheRow, CacheStorage } from "~/lib/device-cache-storage.ts";
 
 /** The device cache's storage in memory, which happy-dom has no IndexedDB for. `rows` outlive the app a test closes. */
 export function memoryCacheStorage(): CacheStorage & { rows: CacheRow[] } {
@@ -32,7 +32,9 @@ export function memoryFileStorage(): FileStorage & { files: (FileEntry & { blob:
     },
     async read(owner: string, id: string, usedAt: number) {
       const file = storage.files.find((file) => file.owner === owner && file.id === id);
-      if (file) file.usedAt = usedAt;
+      if (file) {
+        file.usedAt = usedAt;
+      }
       return file?.blob;
     },
     async has(owner: string, id: string) {

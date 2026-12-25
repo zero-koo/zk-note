@@ -1,14 +1,15 @@
 /** Every 템플릿 (DESIGN.md 「템플릿」), oldest first, and a line that makes one. */
-import { useState, type ReactElement } from "react";
+
 import { Link, useNavigate } from "@tanstack/react-router";
-import { TEMPLATE_LIMIT } from "../../../convex/limits";
-import { EditLock, useEditLock } from "~/lib/connection";
-import { useUnsentText } from "../drafts/use-unsent-text";
-import { Icon } from "../layout/icons";
-import { Loading, RowsShape } from "../layout/loading";
-import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
-import { TemplateMenu } from "./TemplateMenu";
-import { useTemplates } from "./use-templates";
+import { type ReactElement, useState } from "react";
+import { EditLock, useEditLock } from "~/lib/connection.tsx";
+import { TEMPLATE_LIMIT } from "../../../convex/limits.ts";
+import { useUnsentText } from "../drafts/use-unsent-text.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Loading, RowsShape } from "../layout/loading.tsx";
+import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
+import { TemplateMenu } from "./TemplateMenu.tsx";
+import { useTemplates } from "./use-templates.ts";
 
 export function TemplateList(): ReactElement {
   const { templates, isOld } = useTemplates();
@@ -42,9 +43,9 @@ export function TemplateList(): ReactElement {
                 <Icon name="fileDashed" className="text-subtle" />
                 <span className="truncate">{template.name}</span>
               </Link>
-              {template.isForDaily && (
+              {template.isForDaily ? (
                 <span className="shrink-0 rounded-sm bg-code-bg px-[6px] py-[1px] text-[12px] text-muted">데일리 노트</span>
-              )}
+              ) : null}
               <span className="ml-auto flex">
                 <TemplateMenu template={template} triggerClassName={ROW_MENU_TRIGGER} />
               </span>
@@ -65,7 +66,9 @@ function NewTemplate({ isFull }: { isFull: boolean }): ReactElement {
   const lock = useEditLock();
 
   const make = async () => {
-    if (name.trim() === "" || isMaking || isFull) return;
+    if (name.trim() === "" || isMaking || isFull) {
+      return;
+    }
     setIsMaking(true);
     setHasFailed(false);
     try {
@@ -101,14 +104,14 @@ function NewTemplate({ isFull }: { isFull: boolean }): ReactElement {
           만들기
         </button>
       </div>
-      {isFull && (
+      {isFull ? (
         <p className="mt-[8px] text-[13px] text-muted">템플릿은 {TEMPLATE_LIMIT}개까지 둡니다. 안 쓰는 것을 지우세요.</p>
-      )}
-      {hasFailed && (
+      ) : null}
+      {hasFailed ? (
         <p role="alert" className="mt-[8px] text-[13px] text-danger">
           템플릿을 만들지 못했습니다. 다시 해 보세요.
         </p>
-      )}
+      ) : null}
     </form>
   );
 }

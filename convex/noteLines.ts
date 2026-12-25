@@ -8,9 +8,9 @@
 // Pure functions only. An edit swaps the blocks of the lines it names and
 // hands every other block on as it was parsed, attributes and marks included.
 
-import { cellAttrs, markdownToBlocks, markdownToInline, withInline } from "./markdownRead";
-import { looksSame, paragraphToMarkdown } from "./markdownWrite";
-import { plainCheck, type DocNode } from "./noteDoc";
+import { cellAttrs, markdownToBlocks, markdownToInline, withInline } from "./markdownRead.ts";
+import { looksSame, paragraphToMarkdown } from "./markdownWrite.ts";
+import { type DocNode, plainCheck } from "./noteDoc.ts";
 
 export type LineKind =
   | "paragraph"
@@ -57,7 +57,7 @@ export const TABLE_COLUMNS_MAX = 20;
 /** Rows a table takes at a time. It grows past this by more requests, up to what a body holds. */
 export const TABLE_ROWS_MAX = 100;
 /** A cell holds a value or a sentence; longer text belongs in a paragraph. */
-export const CELL_TEXT_MAX = 1_000;
+export const CELL_TEXT_MAX = 1000;
 
 const LIST_ITEMS: Record<string, LineKind> = { bulletList: "bullet", orderedList: "numbered", taskList: "checkbox" };
 const BLOCKS: Record<string, LineKind> = {
@@ -120,8 +120,12 @@ const isItem = (line: Line) => line.node !== line.textNode;
 /** A line's text in Markdown. Given back to `readLine`, it leaves the line as it is. Code is as it is stored. */
 export function lineText(line: Line): string {
   const { kind, textNode } = line;
-  if (kind === "code") return (textNode.content ?? []).map(({ text }) => text ?? "").join("");
-  if ((textNode.content ?? []).length === 0) return "";
+  if (kind === "code") {
+    return (textNode.content ?? []).map(({ text }) => text ?? "").join("");
+  }
+  if ((textNode.content ?? []).length === 0) {
+    return "";
+  }
   return paragraphToMarkdown({ type: "paragraph", content: textNode.content }, (markdown) => {
     const read = readLine(line, markdown);
     return "inline" in read && read.attrs === undefined ? [withInline({ type: "paragraph" }, read.inline)] : [];
@@ -136,8 +140,12 @@ export function lineText(line: Line): string {
  */
 export function readLine(line: Line, markdown: string): NewLine | { problem: string } {
   const { kind, inTable } = line;
-  if (kind === "code") return { inline: markdown === "" ? [] : [{ type: "text", text: markdown }] };
-  if (inTable !== undefined) return { inline: markdownToInline(markdown) };
+  if (kind === "code") {
+    return { inline: markdown === "" ? [] : [{ type: "text", text: markdown }] };
+  }
+  if (inTable !== undefined) {
+    return { inline: markdownToInline(markdown) };
+  }
 
   const blocks = markdownToBlocks(markdown);
   if (blocks.every(({ type }) => type === "paragraph")) {
@@ -146,12 +154,18 @@ export function readLine(line: Line, markdown: string): NewLine | { problem: str
   }
   const [block] = blocks;
   const isOne = blocks.length === 1 && docLines({ type: "doc", content: blocks }).length === 1;
-  if (!isOne) return { problem: "would become several lines: give each its own edit, or add them with append_note" };
+  if (!isOne) {
+    return { problem: "would become several lines: give each its own edit, or add them with append_note" };
+  }
   if (kind === "heading") {
-    if (block.type === "heading") return { inline: block.content ?? [], attrs: { level: block.attrs?.level } };
+    if (block.type === "heading") {
+      return { inline: block.content ?? [], attrs: { level: block.attrs?.level } };
+    }
     return { inline: markdownToInline(markdown) };
   }
-  if (!isItem(line)) return { block };
+  if (!isItem(line)) {
+    return { block };
+  }
   const item = block.type === "bulletList" || block.type === "orderedList" ? block.content![0] : undefined;
   if (item === undefined || kind === "checkbox") {
     return { problem: "is a list item, which holds only text: put a \\ before a mark that is to be shown" };
@@ -164,11 +178,15 @@ export function replaceProblem(line: Line, to: NewLine): string | null {
   if (line.kind === "attachment" || line.kind === "divider" || line.kind === "other") {
     return "holds no text of its own: only the app can change it";
   }
-  if (taskIdOf(line.node) !== null)
+  if (taskIdOf(line.node) !== null) {
     return "is a task's checkbox: change the task itself with update_task, or the line in the app";
-  if ("taskId" in to && holdsImage(line)) return HOLDS_IMAGE;
-  if (!("taskId" in to) && !isWhole(line))
+  }
+  if ("taskId" in to && holdsImage(line)) {
+    return HOLDS_IMAGE;
+  }
+  if (!("taskId" in to || isWhole(line))) {
     return "holds what Markdown cannot write, which replacing it would drop: only the app can change it";
+  }
   if ("taskId" in to && isItem(line) && nested(line.node).length > 0) {
     return "has lines nested under it, which a task's checkbox cannot hold";
   }
@@ -193,8 +211,9 @@ export function replaceLines(doc: DocNode, edits: ReadonlyMap<DocNode, NewLine>)
     /** Puts in a block made here, a list going on with one made just before it. */
     const add = (block: DocNode) => {
       const last = out[out.length - 1];
-      if (made.has(last) && isSameList(last, block)) last.content!.push(...block.content!);
-      else {
+      if (made.has(last) && isSameList(last, block)) {
+        last.content!.push(...block.content!);
+      } else {
         made.add(block);
         out.push(block);
       }
@@ -203,9 +222,15 @@ export function replaceLines(doc: DocNode, edits: ReadonlyMap<DocNode, NewLine>)
     const rebuildItem = (item: DocNode): DocNode => {
       const edit = edits.get(item);
       const [line, ...under] = item.content ?? [];
-      if (edit !== undefined && "taskId" in edit) return checkbox(edit.taskId);
-      if (taskIdOf(item) !== null || line === undefined) return item;
-      if (edit === undefined || !("inline" in edit)) return { ...item, content: [line, ...rebuild(under)] };
+      if (edit !== undefined && "taskId" in edit) {
+        return checkbox(edit.taskId);
+      }
+      if (taskIdOf(item) !== null || line === undefined) {
+        return item;
+      }
+      if (edit === undefined || !("inline" in edit)) {
+        return { ...item, content: [line, ...rebuild(under)] };
+      }
       const attrs = edit.attrs && { attrs: { ...item.attrs, ...edit.attrs } };
       return { ...item, ...attrs, content: [withInline(line, edit.inline), ...rebuild(under)] };
     };
@@ -214,7 +239,9 @@ export function replaceLines(doc: DocNode, edits: ReadonlyMap<DocNode, NewLine>)
       let kept: DocNode[] = [];
       const start = typeof list.attrs?.start === "number" ? list.attrs.start : 1;
       const close = (end: number) => {
-        if (kept.length === 0) return;
+        if (kept.length === 0) {
+          return;
+        }
         const from = end - kept.length;
         out.push(
           list.type === "orderedList" && from > 0
@@ -226,7 +253,9 @@ export function replaceLines(doc: DocNode, edits: ReadonlyMap<DocNode, NewLine>)
       const items = list.content ?? [];
       items.forEach((item, i) => {
         const edit = edits.get(item);
-        if (list.type === "taskList" || edit === undefined || !("taskId" in edit)) return void kept.push(rebuildItem(item));
+        if (list.type === "taskList" || edit === undefined || !("taskId" in edit)) {
+          return void kept.push(rebuildItem(item));
+        }
         close(i);
         addCheckbox(edit.taskId);
       });
@@ -235,12 +264,19 @@ export function replaceLines(doc: DocNode, edits: ReadonlyMap<DocNode, NewLine>)
 
     for (const block of blocks) {
       const edit = edits.get(block);
-      if (block.type in LIST_ITEMS) addList(block);
-      else if (CONTAINERS.has(block.type)) out.push({ ...block, content: rebuild(block.content ?? []) });
-      else if (edit === undefined) out.push(block);
-      else if ("taskId" in edit) addCheckbox(edit.taskId);
-      else if ("block" in edit) add(edit.block);
-      else out.push(withInline(edit.attrs ? { ...block, attrs: { ...block.attrs, ...edit.attrs } } : block, edit.inline));
+      if (block.type in LIST_ITEMS) {
+        addList(block);
+      } else if (CONTAINERS.has(block.type)) {
+        out.push({ ...block, content: rebuild(block.content ?? []) });
+      } else if (edit === undefined) {
+        out.push(block);
+      } else if ("taskId" in edit) {
+        addCheckbox(edit.taskId);
+      } else if ("block" in edit) {
+        add(edit.block);
+      } else {
+        out.push(withInline(edit.attrs ? { ...block, attrs: { ...block.attrs, ...edit.attrs } } : block, edit.inline));
+      }
     }
     return out;
   };
@@ -268,9 +304,15 @@ export function replaceWithTable(doc: DocNode, replaced: DocNode[], table: DocNo
 
 /** Why `table` cannot be made, or `null` when it can. */
 export function tableProblem({ header, rows }: NewTable): string | null {
-  if (header.length === 0) return "the header is empty";
-  if (header.length > TABLE_COLUMNS_MAX) return `the header has ${header.length} cells, more than ${TABLE_COLUMNS_MAX}`;
-  if (header.some(isTooLong)) return `a header cell is longer than ${CELL_TEXT_MAX} characters`;
+  if (header.length === 0) {
+    return "the header is empty";
+  }
+  if (header.length > TABLE_COLUMNS_MAX) {
+    return `the header has ${header.length} cells, more than ${TABLE_COLUMNS_MAX}`;
+  }
+  if (header.some(isTooLong)) {
+    return `a header cell is longer than ${CELL_TEXT_MAX} characters`;
+  }
   return rowsProblem(rows, header.length);
 }
 
@@ -289,10 +331,16 @@ export function addRowsProblem(table: DocNode, rows: string[][]): string | null 
 const isTooLong = (cell: string) => cell.length > CELL_TEXT_MAX;
 
 function rowsProblem(rows: string[][], columns: number): string | null {
-  if (rows.length > TABLE_ROWS_MAX) return `${rows.length} rows are more than the ${TABLE_ROWS_MAX} a table takes at a time`;
+  if (rows.length > TABLE_ROWS_MAX) {
+    return `${rows.length} rows are more than the ${TABLE_ROWS_MAX} a table takes at a time`;
+  }
   for (const [i, row] of rows.entries()) {
-    if (row.length !== columns) return `rows[${i}] has ${row.length} cells and the table ${columns} columns`;
-    if (row.some(isTooLong)) return `rows[${i}] has a cell longer than ${CELL_TEXT_MAX} characters`;
+    if (row.length !== columns) {
+      return `rows[${i}] has ${row.length} cells and the table ${columns} columns`;
+    }
+    if (row.some(isTooLong)) {
+      return `rows[${i}] has a cell longer than ${CELL_TEXT_MAX} characters`;
+    }
   }
   return null;
 }
@@ -308,7 +356,9 @@ export function rowsFor(table: DocNode, rows: string[][]): DocNode[] {
 export function addRows(doc: DocNode, table: DocNode, rows: DocNode[]): DocNode {
   const longer = { ...table, content: [...(table.content ?? []), ...rows] };
   const rebuild = (node: DocNode): DocNode => {
-    if (node === table) return longer;
+    if (node === table) {
+      return longer;
+    }
     return node.content === undefined ? node : { ...node, content: node.content.map(rebuild) };
   };
   return rebuild(doc);
@@ -365,7 +415,9 @@ export function insertAfter(doc: DocNode, line: Line, block: DocNode): DocNode {
       : {
           ...node,
           content: node.content.flatMap((child) => {
-            if (child !== line.textNode) return [rebuild(child)];
+            if (child !== line.textNode) {
+              return [rebuild(child)];
+            }
             return isEmpty ? [block] : [child, block];
           }),
         };
@@ -376,7 +428,9 @@ export function insertAfter(doc: DocNode, line: Line, block: DocNode): DocNode {
 export function joinBlocks(above: DocNode[], below: DocNode[]): DocNode[] {
   const last = above[above.length - 1];
   const [first, ...rest] = below;
-  if (!isSameList(last, first)) return [...above, ...below];
+  if (!isSameList(last, first)) {
+    return [...above, ...below];
+  }
   return [...above.slice(0, -1), { ...last, content: [...last.content!, ...first.content!] }, ...rest];
 }
 

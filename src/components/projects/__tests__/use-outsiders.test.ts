@@ -1,11 +1,11 @@
 import { renderHook } from "@testing-library/react";
-import { getFunctionName, type FunctionReference } from "convex/server";
+import { type FunctionReference, getFunctionName } from "convex/server";
 import { beforeEach, expect, it, vi } from "vitest";
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import { OPEN_TASK_LIMIT } from "../../../../convex/limits";
-import { useConnection } from "~/lib/connection";
-import { useKeptResults, useQuery, useQueryResult } from "~/lib/query-cache";
-import { useOutsiders } from "../use-outsiders";
+import { useConnection } from "~/lib/connection.tsx";
+import { useKeptResults, useQuery, useQueryResult } from "~/lib/query-cache.tsx";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel.js";
+import { OPEN_TASK_LIMIT } from "../../../../convex/limits.ts";
+import { useOutsiders } from "../use-outsiders.ts";
 
 vi.mock("~/lib/query-cache", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -34,7 +34,9 @@ beforeEach(() => {
   vi.mocked(useKeptResults).mockReturnValue(NOTHING_KEPT);
   setOffline(false);
   vi.mocked(useQuery).mockImplementation(((query: FunctionReference<"query">, args: unknown) => {
-    if (args === "skip") return undefined;
+    if (args === "skip") {
+      return;
+    }
     asked.push(args);
     return answers[getFunctionName(query)];
   }) as typeof useQuery);

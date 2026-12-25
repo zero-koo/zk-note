@@ -1,13 +1,13 @@
 /** A file still on its way into a 노트 when the page or the app goes (ADR-0026, zk-note#101). */
 
 import type { BrowserContext, Page } from "@playwright/test";
-import { Desktop } from "./desktop";
-import { drafts, holdNextWrite } from "./device-cache";
-import { card, pasteFile } from "./files";
-import { expect, test } from "./fixtures";
-import type { Network } from "./network";
-import { ask, body, makeNote, noteId, openNewNote, saveElsewhere, write } from "./notes";
-import { chooseLogout, logOut, signIn, unsentDialog } from "./sign-in";
+import { Desktop } from "./desktop.ts";
+import { drafts, holdNextWrite } from "./device-cache.ts";
+import { card, pasteFile } from "./files.ts";
+import { expect, test } from "./fixtures.ts";
+import type { Network } from "./network.ts";
+import { ask, body, makeNote, noteId, openNewNote, saveElsewhere, write } from "./notes.ts";
+import { chooseLogout, logOut, signIn, unsentDialog } from "./sign-in.ts";
 
 const TOO_LARGE_TO_KEEP = 20 * 1024 * 1024 + 1;
 const REPORT = { name: "보고서.pdf", type: "application/pdf" };
@@ -15,7 +15,9 @@ const lost = (page: Page) => page.getByRole("alert").filter({ hasText: "들어�
 /** No upload gets through until the returned function is called, or ends there when it is told to fail them. */
 async function holdUploads(context: BrowserContext): Promise<(how?: "fail") => void> {
   let release: (how?: "fail") => void = () => {};
-  const released = new Promise<"fail" | undefined>((resolve) => (release = resolve));
+  const released = new Promise<"fail" | undefined>((resolve) => {
+    release = resolve;
+  });
   await context.route("**/api/storage/upload**", async (route) => {
     const how = await released;
     await (how === "fail" ? route.abort() : route.continue()).catch(() => {});
@@ -30,7 +32,7 @@ test("파일을 넣자마자 새로 고치면 묻고, 그래도 떠나면 들어
   await expect.poll(() => drafts(page)).toEqual([]);
   let asked = 0;
   page.on("dialog", (dialog) => {
-    asked++;
+    asked += 1;
     void dialog.accept();
   });
   // While it asks, the page may still finish keeping the file, which then goes into the 노트 after all.
@@ -41,7 +43,7 @@ test("파일을 넣자마자 새로 고치면 묻고, 그래도 떠나면 들어
       const clipboardData = new DataTransfer();
       clipboardData.items.add(new File([new Uint8Array(200_000)], name, { type }));
       root.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
-      window.location.reload();
+      globalThis.location.reload();
     }, REPORT),
   ]);
   expect(asked).toBe(1);
@@ -79,10 +81,10 @@ test("큰 파일을 올리던 탭이 닫히면 남은 탭이 말하고, 다 올�
 
   release();
   await pasteFile(other, { ...REPORT, bytes: TOO_LARGE_TO_KEEP });
-  await expect(card(other, /^보고서/)).toBeVisible();
+  await expect(card(other, /^보고서/u)).toBeVisible();
   await expect.poll(() => drafts(other)).toEqual([]);
   await other.reload();
-  await expect(card(other, /^보고서/)).toBeVisible();
+  await expect(card(other, /^보고서/u)).toBeVisible();
   await expect(lost(other)).toHaveCount(0);
 });
 
@@ -106,7 +108,7 @@ test("데스크톱 앱은 넣던 파일을 다 적고 꺼진다", async ({ conte
 
   const reopened = await context.newPage();
   await reopened.goto(url);
-  await expect(card(reopened, /^보고서/)).toBeVisible();
+  await expect(card(reopened, /^보고서/u)).toBeVisible();
   await expect(lost(reopened)).toHaveCount(0);
 });
 
@@ -122,7 +124,7 @@ test("큰 파일을 올리던 중에 로그아웃하면 먼저 묻고, 취소하
   await expect(unsentDialog(page)).toContainText("이 기기에 두지 못하고 올리는 중인 첨부는 남지 않습니다");
   await unsentDialog(page).getByRole("button", { name: "취소" }).click();
   release();
-  await expect(card(page, /^보고서/)).toBeVisible();
+  await expect(card(page, /^보고서/u)).toBeVisible();
 });
 
 test("넣지 못한 까닭을 말하자마자 새로 고치면 다시 말한다", async ({ context, network: _, page, user }) => {
@@ -172,7 +174,7 @@ test("올리는 중에 다른 화면으로 가도 파일이 노트에 들어간�
   await expect.poll(() => savedBlocks(page, note)).toEqual(["paragraph", "attachment"]);
   await expect.poll(() => drafts(page)).toEqual([]);
   await page.goto(`/notes/${note}`);
-  await expect(card(page, /^보고서/)).toBeVisible();
+  await expect(card(page, /^보고서/u)).toBeVisible();
   await expect(body(page)).toContainText("글");
   await expect(lost(page)).toHaveCount(0);
 });
@@ -191,12 +193,12 @@ test("올리는 중에 나갔다 돌아오면 올리는 중인 것이 보이고,
   await page.keyboard.press("End");
   await page.keyboard.type(" 더 쓴 글");
   release();
-  await expect(card(page, /^보고서/)).toHaveCount(1);
+  await expect(card(page, /^보고서/u)).toHaveCount(1);
   await expect.poll(async () => (await savedBlocks(page, note)).filter((type) => type === "attachment")).toHaveLength(1);
   await expect.poll(() => drafts(page)).toEqual([]);
   await page.reload();
   await expect(body(page)).toContainText("글 더 쓴 글");
-  await expect(card(page, /^보고서/)).toHaveCount(1);
+  await expect(card(page, /^보고서/u)).toHaveCount(1);
 });
 
 test("나간 사이 다른 기기가 고친 글에도 충돌 사본 없이 들어간다", async ({ context, network: _, page, user }) => {
@@ -249,7 +251,7 @@ test("끊긴 채 넣은 파일도 바로 나가도 들어간다", async ({ conte
   arrive();
   await expect.poll(() => desktop.drafts.length).toBe(2);
   await page.goBack();
-  await expect(card(page, /^보고서/)).toBeVisible();
+  await expect(card(page, /^보고서/u)).toBeVisible();
   await network.restoreBackend();
   await expect.poll(() => savedBlocks(page, note)).toContain("attachment");
 });
@@ -268,7 +270,7 @@ test("올리던 파일 둘을 두고 나가도 둘 다 들어간다", async ({ c
   release();
   await expect.poll(() => savedBlocks(page, note)).toEqual(["paragraph", "attachment", "attachment"]);
   await page.goBack();
-  await expect(card(page, /^(보고서|부록)/)).toHaveCount(2);
+  await expect(card(page, /^(보고서|부록)/u)).toHaveCount(2);
 });
 
 test("다른 탭이 큰 파일을 올리는 중이면 로그아웃하기 전에 묻고, 그래도 나가면 다시 로그인했을 때 말한다", async ({
@@ -295,7 +297,7 @@ test("다른 탭이 큰 파일을 올리는 중이면 로그아웃하기 전에 
   await expect(unsentDialog(other)).toBeVisible();
   await unsentDialog(other).getByRole("button", { name: "취소" }).click();
   release();
-  await expect(card(page, /^보고서/)).toBeVisible();
+  await expect(card(page, /^보고서/u)).toBeVisible();
 
   release = await holdUploads(context);
   await attach();
@@ -315,11 +317,11 @@ async function makeRefusedNote(page: Page, network: Network): Promise<void> {
 
 /** Gives it up in 「확인할 것」. `before` is called once it is there. */
 async function giveUpRefusedNote(page: Page, before = () => {}): Promise<void> {
-  const toCheck = page.getByRole("button", { name: /^확인할 것/ });
+  const toCheck = page.getByRole("button", { name: /^확인할 것/u });
   await expect(async () => {
     // Past the wait before the next retry.
     await page.clock.fastForward(30_000);
-    await expect(toCheck).toBeVisible({ timeout: 1_000 });
+    await expect(toCheck).toBeVisible({ timeout: 1000 });
   }).toPass();
   await toCheck.click();
   before();
@@ -331,7 +333,7 @@ async function giveUpRefusedNote(page: Page, before = () => {}): Promise<void> {
 async function reloadsWithoutAsking(page: Page): Promise<void> {
   let asked = 0;
   page.on("dialog", (dialog) => {
-    asked++;
+    asked += 1;
     void dialog.accept();
   });
   await expect.poll(() => drafts(page)).toEqual([]);

@@ -1,13 +1,13 @@
 /** 빠른 캡처: what is written over another app is in today's 노트 or a 태스크, whatever the app is doing (ADR-0045, zk-note#143). */
 
 import type { BrowserContext, Page } from "@playwright/test";
-import { OPENED_EVENT } from "../src/lib/platform/tauri-capture";
-import { Desktop } from "./desktop";
-import { untilKept } from "./device-cache";
-import { expect, test as base } from "./fixtures";
-import { compose } from "./ime";
-import { ask, body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
-import { loginButton, logOut, signIn } from "./sign-in";
+import { OPENED_EVENT } from "../src/lib/platform/tauri-capture.ts";
+import { Desktop } from "./desktop.ts";
+import { untilKept } from "./device-cache.ts";
+import { test as base, expect } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import { ask, body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
+import { loginButton, logOut, signIn } from "./sign-in.ts";
 
 const test = base.extend<{ desktop: Desktop }>({
   desktop: async ({ context }, use) => use(await Desktop.of(context, { isMac: true })),
@@ -60,13 +60,13 @@ test.describe("로그인한 앱에서", () => {
     await field(window).press("Tab");
     await capture(window, "장보기\n우유와 빵");
     await expect.poll(() => desktop.captures).toEqual([]);
-    await page.getByRole("link", { name: /^태스크/ }).click();
+    await page.getByRole("link", { name: /^태스크/u }).click();
     await page
-      .getByRole("link", { name: /장보기/ })
+      .getByRole("link", { name: /장보기/u })
       .first()
       .click();
     await expect(page.getByLabel("태스크 제목")).toHaveValue("장보기");
-    await expect(page.getByLabel(/ 상세$/)).toHaveText("우유와 빵");
+    await expect(page.getByLabel(/ 상세$/u)).toHaveText("우유와 빵");
 
     await window.close();
     window = await captureWindow(context);
@@ -216,7 +216,7 @@ test.describe("로그인한 앱에서", () => {
     await page.goto("/settings");
     const settings = page.getByRole("region", { name: "빠른 캡처" });
     const press = async (keys: string) => {
-      await settings.getByRole("button", { name: /바꾸기|정하기/ }).click();
+      await settings.getByRole("button", { name: /바꾸기|정하기/u }).click();
       await expect(settings.getByRole("button", { name: "새 단축키를 누르세요" })).toBeFocused();
       await page.keyboard.press(keys);
     };
@@ -274,6 +274,6 @@ base("웹에는 빠른 캡처의 화면도 설정도 없다", async ({ page, use
   await expect(page.getByRole("heading", { name: "블록의 종류" })).toBeVisible();
   await expect(page.getByText("빠른 캡처")).toHaveCount(0);
   await page.goto("/capture");
-  await expect(page).toHaveURL(/\/notes\//);
+  await expect(page).toHaveURL(/\/notes\//u);
   await expect(field(page)).toHaveCount(0);
 });

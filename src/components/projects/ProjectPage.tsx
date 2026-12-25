@@ -2,49 +2,58 @@
  * One 프로젝트 (DESIGN.md 「프로젝트」): its 태스크 in 번호 order, on a 보드 or
  * as a 그래프, narrowed by status, 종류 and 선행 작업, and a line that makes a new one in it.
  */
-import { lazy, Suspense, useMemo, useState, type ReactElement } from "react";
-import { useMutation } from "convex/react";
+
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { isClosed } from "../../../convex/taskStatus";
-import { localDate } from "~/lib/local-date";
-import { EditLock, useEditLock } from "~/lib/connection";
-import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { useNewIds } from "../drafts/new-ids";
-import { useTaskEdits } from "../drafts/use-task-edits";
-import { Icon } from "../layout/icons";
-import { Bar, Loading, TitleBar } from "../layout/loading";
-import { BACK_LINK, FOCUS_RING, ICON_BUTTON, PAGE_OF_ROWS, WHOLE_SCREEN } from "../layout/ui";
-import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels";
-import { BlockerChip, CONTROLS, FilterChip, FoldedGroup, NEW_TASK_PLACE, RowGroup, Segments } from "../tasks/list-controls";
-import { NewTaskInput } from "../tasks/NewTaskInput";
-import { ListControlsShape, TaskListShape } from "../tasks/shapes";
-import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow";
+import { lazy, type ReactElement, Suspense, useMemo, useState } from "react";
+import { EditLock, useEditLock } from "~/lib/connection.tsx";
+import { localDate } from "~/lib/local-date.ts";
+import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { isClosed } from "../../../convex/taskStatus.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { useTaskEdits } from "../drafts/use-task-edits.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Bar, Loading, TitleBar } from "../layout/loading.tsx";
+import { BACK_LINK, FOCUS_RING, ICON_BUTTON, PAGE_OF_ROWS, WHOLE_SCREEN } from "../layout/ui.ts";
+import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels.ts";
+import {
+  BlockerChip,
+  CONTROLS,
+  FilterChip,
+  FoldedGroup,
+  NEW_TASK_PLACE,
+  RowGroup,
+  Segments,
+} from "../tasks/list-controls.tsx";
+import { NewTaskInput } from "../tasks/NewTaskInput.tsx";
+import { ListControlsShape, TaskListShape } from "../tasks/shapes.tsx";
+import { TaskRow, useOpenRows, useTaskSources } from "../tasks/TaskRow.tsx";
 import {
   boardColumns,
+  type Nested,
   newTask,
+  type ProjectFilters,
   projectRows,
+  type Segment,
   withBlocked,
   withLatestBlockers,
-  type Nested,
-  type ProjectFilters,
-  type Segment,
-} from "../tasks/task-groups";
-import { ProjectBoard, ProjectBoardShape } from "./ProjectBoard";
-import { ProjectGraphShape } from "./graph/shape";
-import { ProjectIcon } from "./ProjectIcon";
-import { ProjectNotes, ProjectNoteRowsShape, ProjectNotesShape, NewProjectNote } from "./ProjectNotes";
-import { ProjectMenu } from "./ProjectMenu";
-import { useProjectView, ViewSwitch, type ProjectView } from "./project-view";
-import { useOutsiders } from "./use-outsiders";
-import { useProjectOf } from "./use-project-of";
+} from "../tasks/task-groups.ts";
+import { ProjectGraphShape } from "./graph/shape.tsx";
+import { ProjectBoard, ProjectBoardShape } from "./ProjectBoard.tsx";
+import { ProjectIcon } from "./ProjectIcon.tsx";
+import { ProjectMenu } from "./ProjectMenu.tsx";
+import { NewProjectNote, ProjectNoteRowsShape, ProjectNotes, ProjectNotesShape } from "./ProjectNotes.tsx";
+import { type ProjectView, useProjectView, ViewSwitch } from "./project-view.tsx";
+import { useOutsiders } from "./use-outsiders.ts";
+import { useProjectOf } from "./use-project-of.ts";
 
 type Page = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 
 /** Apart from the app's first load: it brings what lays out and moves a 그래프 (ADR-0039). */
-const ProjectGraph = lazy(() => import("./graph/ProjectGraph").catch(() => ({ default: GraphMissing })));
+const ProjectGraph = lazy(() => import("./graph/ProjectGraph.tsx").catch(() => ({ default: GraphMissing })));
 
 const MAIN: Record<ProjectView, string> = {
   list: PAGE_OF_ROWS,
@@ -160,12 +169,12 @@ function ProjectBody({
           <p className="text-[13px] leading-[16px] text-muted">
             {archived && "보관 중 · "}
             {view === "notes" ? (notes ? `노트 ${notes.notes.length}개` : "노트") : `열린 태스크 ${remaining}개`}
-            {(view === "notes" ? notes?.cut : cut) && (
+            {(view === "notes" ? notes?.cut : cut) ? (
               <>
                 {" · "}
                 <span className="whitespace-nowrap">더 있을 수 있음</span>
               </>
-            )}
+            ) : null}
           </p>
           <ViewSwitch view={view} onChoose={onChooseView} />
         </div>

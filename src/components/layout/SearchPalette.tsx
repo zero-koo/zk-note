@@ -6,26 +6,27 @@
  * opens the 노트 its checkbox is in at its line (`useRevealTask`), or its own
  * page when no 노트 has it: the 태스크 목록 may fold it under its 상위.
  */
-import { keystrokes, normalize } from "~/lib/hangul";
-import { shortcutLabel } from "~/lib/shortcuts";
-import { useNewIds } from "../drafts/new-ids";
-import { useEffect, useState, type ReactElement } from "react";
+
 import { useNavigate } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import type { PaletteNote, PaletteTask } from "../../../convex/search";
-import { matchRuns, searchTerms } from "../../../convex/searchTerms";
-import { withAbove } from "../../../convex/tagText";
-import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
-import { useConnection } from "~/lib/connection";
-import { useSearchQuery } from "~/lib/query-cache";
-import { isDate } from "../calendar/month";
-import { tagSuggestions } from "../tags/tag-rows";
-import { useTaggedNotes } from "../tags/use-tags";
-import { Icon } from "./icons";
-import { Spinner, WHEN_CONNECTED } from "./loading";
-import { revealHash } from "./use-reveal-task";
-import { noteName } from "../notes/note-name";
-import { isClosed } from "../../../convex/taskStatus";
+import { type ReactElement, useEffect, useState } from "react";
+import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command.tsx";
+import { useConnection } from "~/lib/connection.tsx";
+import { keystrokes, normalize } from "~/lib/hangul.ts";
+import { useSearchQuery } from "~/lib/query-cache.tsx";
+import { shortcutLabel } from "~/lib/shortcuts.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { PaletteNote, PaletteTask } from "../../../convex/search.ts";
+import { matchRuns, searchTerms } from "../../../convex/searchTerms.ts";
+import { withAbove } from "../../../convex/tagText.ts";
+import { isClosed } from "../../../convex/taskStatus.ts";
+import { isDate } from "../calendar/month.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { noteName } from "../notes/note-name.ts";
+import { tagSuggestions } from "../tags/tag-rows.ts";
+import { useTaggedNotes } from "../tags/use-tags.ts";
+import { Icon } from "./icons.tsx";
+import { Spinner, WHEN_CONNECTED } from "./loading.tsx";
+import { revealHash } from "./use-reveal-task.ts";
 
 export function SearchPalette({
   open,
@@ -43,7 +44,11 @@ export function SearchPalette({
   );
 }
 
-type Results = { query: string; notes: PaletteNote[]; tasks: PaletteTask[] };
+interface Results {
+  query: string;
+  notes: PaletteNote[];
+  tasks: PaletteTask[];
+}
 
 /** Opens the list of shortcuts: last while nothing is typed, first once it is asked for. It is found here, so offline too. */
 const SHORTCUTS_KEY = "shortcuts";
@@ -74,13 +79,16 @@ function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortc
   const cannotSearch = isOffline && live === undefined && query.trim() !== "";
   const { notes: tagged = [] } = useTaggedNotes();
   const asksForTag = query.startsWith("#");
-  const wanted = query.trim().replace(/^#/, "").normalize("NFC");
+  const wanted = query.trim().replace(/^#/u, "").normalize("NFC");
   const tags = asksForTag || wanted !== "" ? tagsNamed(wanted, tagged) : [];
   const firstTag = tags[0];
 
   useEffect(() => {
-    if (live !== undefined) setResults({ query, ...live });
-    else if (!cannotSearch && !(asksForTag && firstTag)) return;
+    if (live !== undefined) {
+      setResults({ query, ...live });
+    } else if (!(cannotSearch || (asksForTag && firstTag))) {
+      return;
+    }
     const first = live?.notes[0] ? noteKey(live.notes[0]) : live?.tasks[0] && taskKey(live.tasks[0]);
     const tag = firstTag && tagKey(firstTag);
     const found = asksForTag ? (tag ?? first) : (first ?? tag);
@@ -135,7 +143,7 @@ function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortc
   );
 
   return (
-    <Command label="검색어" shouldFilter={false} loop value={selected} onValueChange={setSelected}>
+    <Command label="검색어" shouldFilter={false} loop={true} value={selected} onValueChange={setSelected}>
       <CommandInput
         placeholder="노트·태스크·태그 검색"
         value={query}
@@ -170,11 +178,11 @@ function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortc
                   <span className="block truncate">
                     <Marked text={noteName(note.title, note.place === note.title)} terms={terms} />
                   </span>
-                  {note.excerpt && (
+                  {note.excerpt ? (
                     <span className="block truncate text-[12px] text-muted">
                       <Marked text={note.excerpt} terms={terms} />
                     </span>
-                  )}
+                  ) : null}
                 </span>
                 {/* A 데일리 노트's is its date, as it is searched for. */}
                 {isDate(note.place) && <Place>{note.place}</Place>}
@@ -190,7 +198,7 @@ function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortc
                 <span className={`min-w-0 flex-1 truncate ${isClosed(task.status) ? "text-muted line-through" : ""}`}>
                   <Marked text={task.title} terms={terms} />
                 </span>
-                {task.dueDate && <Place>{task.dueDate}</Place>}
+                {task.dueDate ? <Place>{task.dueDate}</Place> : null}
               </CommandItem>
             ))}
           </CommandGroup>

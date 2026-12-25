@@ -11,13 +11,13 @@
  * Nothing here knows of 태스크 beyond their checkboxes (block-menu.ts).
  */
 
-import { Fragment, type Attrs, type Node as ProseMirrorNode, type NodeType, type Schema } from "@tiptap/pm/model";
+import { type Attrs, Fragment, type NodeType, type Node as ProseMirrorNode, type Schema } from "@tiptap/pm/model";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { canJoin } from "@tiptap/pm/transform";
-import { BLOCK_KINDS, type BlockKind } from "./kinds";
-import { MoveStep } from "./move-step";
-import { ReshapeStep } from "./reshape-step";
-import { taskIds } from "./task-sync";
+import { BLOCK_KINDS, type BlockKind } from "./kinds.ts";
+import { MoveStep } from "./move-step.ts";
+import { ReshapeStep } from "./reshape-step.ts";
+import { taskIds } from "./task-sync.ts";
 
 export interface Row {
   pos: number;
@@ -42,10 +42,15 @@ export const rangeOf = (rows: readonly Row[]): BlockRange => ({ from: rows[0].po
 export function rowsIn(holder: ProseMirrorNode, pos: number | null): Row[] {
   const rows: Row[] = [];
   holder.forEach((child, offset, index) => {
-    if (pos !== null && index === 0) return;
+    if (pos !== null && index === 0) {
+      return;
+    }
     const at = (pos === null ? 0 : pos + 1) + offset;
-    if (isList(child)) child.forEach((node, inner) => rows.push({ pos: at + 1 + inner, node }));
-    else rows.push({ pos: at, node: child });
+    if (isList(child)) {
+      child.forEach((node, inner) => rows.push({ pos: at + 1 + inner, node }));
+    } else {
+      rows.push({ pos: at, node: child });
+    }
   });
   return rows;
 }
@@ -53,13 +58,17 @@ export function rowsIn(holder: ProseMirrorNode, pos: number | null): Row[] {
 /** The innermost rows that hold all from `from` to `to`. */
 export function rowsBetween(doc: ProseMirrorNode, from: number, to: number): Row[] {
   let rows = rowsIn(doc, null);
-  for (;;) {
+  while (true) {
     const first = rows.findIndex((row) => endOf(row) > from);
-    if (first < 0) return rows.slice(-1);
+    if (first < 0) {
+      return rows.slice(-1);
+    }
     const last = Math.max(first, rows.filter(({ pos }) => pos < to).length - 1);
     const { pos, node } = rows[first];
     const isUnderLine = first === last && isItem(node) && from > pos + node.firstChild!.nodeSize && to < endOf(rows[first]);
-    if (!isUnderLine) return rows.slice(first, last + 1);
+    if (!isUnderLine) {
+      return rows.slice(first, last + 1);
+    }
     rows = rowsIn(node, pos);
   }
 }
@@ -82,7 +91,9 @@ export function gapBefore(doc: ProseMirrorNode, row: Row): number {
 }
 
 export function gapAfter(doc: ProseMirrorNode, row: Row): number {
-  if (isTrailingLine(doc, row)) return gapBefore(doc, row);
+  if (isTrailingLine(doc, row)) {
+    return gapBefore(doc, row);
+  }
   return outerEnd(doc, row);
 }
 
@@ -96,17 +107,23 @@ export function gapNext(doc: ProseMirrorNode, rows: readonly Row[], direction: "
   const first = all.findIndex(({ pos }) => pos === rows[0].pos);
   const next = direction === "up" ? all[first - 1] : all[first + rows.length];
   const past = next ?? holder;
-  if (!past || (next && direction === "down" && isTrailingLine(doc, next))) return null;
+  if (!past || (next && direction === "down" && isTrailingLine(doc, next))) {
+    return null;
+  }
   return direction === "up" ? gapBefore(doc, past) : gapAfter(doc, past);
 }
 
 /** Whether moving the rows to `gap` changes anything, and leaves no 태스크 inside its own 상세. */
 export function canMove(doc: ProseMirrorNode, rows: readonly Row[], gap: number): boolean {
-  if (gap >= gapBefore(doc, rows[0]) && gap <= outerEnd(doc, rows[rows.length - 1])) return false;
+  if (gap >= gapBefore(doc, rows[0]) && gap <= outerEnd(doc, rows[rows.length - 1])) {
+    return false;
+  }
   const ids = new Set(rows.flatMap(({ node }) => taskIdsIn(node)));
   const $gap = doc.resolve(gap);
   for (let depth = $gap.depth; depth > 0; depth--) {
-    if (isTask($gap.node(depth)) && ids.has($gap.node(depth).attrs.taskId)) return false;
+    if (isTask($gap.node(depth)) && ids.has($gap.node(depth).attrs.taskId)) {
+      return false;
+    }
   }
   return true;
 }
@@ -124,10 +141,14 @@ function taskIdsIn(node: ProseMirrorNode): string[] {
 /** Joins the lists of one type that meet at each of `edges`, which go from last to first. */
 export function joinLists(tr: Transaction, edges: readonly number[]): void {
   for (const edge of edges) {
-    if (edge < 0 || edge > tr.doc.content.size) continue;
+    if (edge < 0 || edge > tr.doc.content.size) {
+      continue;
+    }
     const { nodeBefore, nodeAfter } = tr.doc.resolve(edge);
     // Only list to list: `canJoin` also allows an empty paragraph, which `join` then refuses.
-    if (nodeBefore && isList(nodeBefore) && nodeBefore.type === nodeAfter?.type && canJoin(tr.doc, edge)) tr.join(edge);
+    if (nodeBefore && isList(nodeBefore) && nodeBefore.type === nodeAfter?.type && canJoin(tr.doc, edge)) {
+      tr.join(edge);
+    }
   }
 }
 
@@ -139,7 +160,9 @@ const attrsFrom = (list: ProseMirrorNode, index: number): Attrs =>
 function openAt(tr: Transaction, at: number, attrs?: Attrs): number {
   const $at = tr.doc.resolve(at);
   const list = $at.parent;
-  if (!isList(list)) return at;
+  if (!isList(list)) {
+    return at;
+  }
   tr.split(at, 1, [{ type: list.type, attrs: attrs ?? attrsFrom(list, $at.index()) }]);
   return at + 1;
 }
@@ -160,7 +183,9 @@ function settle(tr: Transaction, from: number, to: number): BlockRange {
 
 /** Moves the rows to `gap`. Each stays what it is: an item among other blocks is in a list of its own. */
 export function moveRows(tr: Transaction, rows: readonly Row[], gap: number): BlockRange | null {
-  if (!canMove(tr.doc, rows, gap)) return null;
+  if (!canMove(tr.doc, rows, gap)) {
+    return null;
+  }
   const [first, last] = [rows[0], rows[rows.length - 1]];
   let from = gapBefore(tr.doc, first);
   let end = outerEnd(tr.doc, last);
@@ -171,13 +196,17 @@ export function moveRows(tr: Transaction, rows: readonly Row[], gap: number): Bl
   if (isList($end.parent)) {
     // A list that loses its first items still begins with the number it did.
     openAt(tr, end, $end.start() >= first.pos ? $end.parent.attrs : undefined);
-    if (to > end) to += 2;
+    if (to > end) {
+      to += 2;
+    }
     end += 1;
   }
   const $from = tr.doc.resolve(from);
   if (isList($from.parent)) {
     openAt(tr, from, $from.parent.type.name === "orderedList" ? { ...$from.parent.attrs, start: 1 } : undefined);
-    if (to > from) to += 2;
+    if (to > from) {
+      to += 2;
+    }
     end += 2;
     from += 1;
   }
@@ -214,7 +243,9 @@ export function deleteRows(tr: Transaction, rows: readonly Row[]): void {
     tr.replaceWith(0, doc.content.size, doc.type.schema.nodes.paragraph.create());
   } else {
     const steps = tr.steps.length;
-    for (const { from, to } of piecesOf(doc, rows).reverse()) tr.delete(from, to);
+    for (const { from, to } of piecesOf(doc, rows).reverse()) {
+      tr.delete(from, to);
+    }
     const hole = tr.mapping.slice(steps).map(gapBefore(doc, rows[0]));
     joinLists(tr, [hole + 1, hole]);
   }
@@ -258,13 +289,19 @@ export const duplicateRows = (tr: Transaction, rows: readonly Row[]): BlockRange
   insertAt(tr, gapAfter(tr.doc, rows[rows.length - 1]), blocksOf(tr.doc, rows).map(copyOf));
 
 function copyOf(node: ProseMirrorNode): ProseMirrorNode {
-  if (!isTask(node)) return node.copy(Fragment.from(node.children.map(copyOf)));
+  if (!isTask(node)) {
+    return node.copy(Fragment.from(node.children.map(copyOf)));
+  }
   return node.type.create(null, node.children.flatMap(withoutTasks));
 }
 
 function withoutTasks(node: ProseMirrorNode): ProseMirrorNode[] {
-  if (node.type.name === "taskList") return [];
-  if (node.childCount === 0 || node.isTextblock) return [node];
+  if (node.type.name === "taskList") {
+    return [];
+  }
+  if (node.childCount === 0 || node.isTextblock) {
+    return [node];
+  }
   const kept = node.children.flatMap(withoutTasks);
   return kept.length === 0 ? [] : [node.copy(Fragment.from(kept))];
 }
@@ -273,10 +310,15 @@ function withoutTasks(node: ProseMirrorNode): ProseMirrorNode[] {
 
 /** What a row is, or null for what is turned into nothing else. */
 function kindOf(doc: ProseMirrorNode, { pos, node }: Row): BlockKind | null {
-  if (isTask(node)) return "task";
-  if (isPlainCheckbox(node)) return "plainCheckbox";
-  if (node.type.name === "paragraph" && node.childCount > 0 && node.children.every(({ type }) => type.name === "image"))
+  if (isTask(node)) {
+    return "task";
+  }
+  if (isPlainCheckbox(node)) {
+    return "plainCheckbox";
+  }
+  if (node.type.name === "paragraph" && node.childCount > 0 && node.children.every(({ type }) => type.name === "image")) {
     return null;
+  }
   const name =
     node.type.name === "heading"
       ? `heading${node.attrs.level}`
@@ -297,7 +339,9 @@ type Part = { line: Fragment; checked: boolean | null; under: readonly ProseMirr
 
 function partsOf(doc: ProseMirrorNode, row: Row, kind: BlockKind): Part[] {
   const { node } = row;
-  if (kindOf(doc, row) === kind) return [{ kept: node }];
+  if (kindOf(doc, row) === kind) {
+    return [{ kept: node }];
+  }
   if (isItem(node)) {
     return [{ line: node.firstChild!.content, checked: node.attrs.checked ?? null, under: node.children.slice(1) }];
   }
@@ -306,8 +350,12 @@ function partsOf(doc: ProseMirrorNode, row: Row, kind: BlockKind): Part[] {
       isList(child) ? [{ kept: child }] : partsOf(doc, { pos: 0, node: child }, kind),
     );
   }
-  if (node.type.name === "codeBlock") return [{ line: linesOf(node), checked: null, under: [] }];
-  if (node.isTextblock) return [{ line: node.content, checked: null, under: [] }];
+  if (node.type.name === "codeBlock") {
+    return [{ line: linesOf(node), checked: null, under: [] }];
+  }
+  if (node.isTextblock) {
+    return [{ line: node.content, checked: null, under: [] }];
+  }
   return [{ kept: node }];
 }
 
@@ -325,18 +373,26 @@ function linesOf(code: ProseMirrorNode): Fragment {
 /** The kinds the rows can be turned into with no text, picture or address of a link lost. */
 export function kindsFor(doc: ProseMirrorNode, rows: readonly Row[]): ReadonlySet<BlockKind> {
   const isChanged = rows.some((row) => kindOf(doc, row) !== null);
-  if (!isChanged) return new Set();
+  if (!isChanged) {
+    return new Set();
+  }
   const parts = (kind: BlockKind) => rows.flatMap((row) => partsOf(doc, row, kind));
   const lost = new Set<BlockKind>();
-  if (!parts("codeBlock").every(isPlainText)) lost.add("codeBlock");
+  if (!parts("codeBlock").every(isPlainText)) {
+    lost.add("codeBlock");
+  }
   // A title is plain text.
-  if (parts("task").some((part) => "line" in part && part.line.content.some(hasHiddenAddress))) lost.add("task");
+  if (parts("task").some((part) => "line" in part && part.line.content.some(hasHiddenAddress))) {
+    lost.add("task");
+  }
   return new Set(BLOCK_KINDS.filter((kind) => !lost.has(kind)));
 }
 
 /** Whether a part is all text, which is all that code holds. */
 function isPlainText(part: Part): boolean {
-  if ("kept" in part) return part.kept.type.name === "codeBlock";
+  if ("kept" in part) {
+    return part.kept.type.name === "codeBlock";
+  }
   return [part.line, ...part.under.map((block) => (block.isTextblock ? block.content : null))].every((content) =>
     content?.content.every((node) => ["text", "hardBreak", "wikiLink"].includes(node.type.name) && !hasHiddenAddress(node)),
   );
@@ -429,14 +485,19 @@ function inLists(
   const blocks: ProseMirrorNode[] = [];
   let items: ProseMirrorNode[] = [];
   const close = () => {
-    if (items.length > 0) blocks.push(type.create(null, items));
+    if (items.length > 0) {
+      blocks.push(type.create(null, items));
+    }
     items = [];
   };
   for (const part of parts) {
-    if (!("kept" in part)) items.push(itemOf(part));
-    else if (isItem(part.kept)) items.push(part.kept);
-    else if (part.kept.type === type) items.push(...part.kept.children);
-    else {
+    if (!("kept" in part)) {
+      items.push(itemOf(part));
+    } else if (isItem(part.kept)) {
+      items.push(part.kept);
+    } else if (part.kept.type === type) {
+      items.push(...part.kept.children);
+    } else {
       close();
       blocks.push(part.kept);
     }

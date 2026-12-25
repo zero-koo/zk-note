@@ -11,7 +11,8 @@ export const git = (args: string[], cwd = ROOT): string =>
  * the same one, and a later commit a higher one, whatever the order they are built in.
  */
 export function versionOf(commit: string, cwd = ROOT): string {
-  if (git(["rev-parse", "--is-shallow-repository"], cwd) === "true")
+  if (git(["rev-parse", "--is-shallow-repository"], cwd) === "true") {
     throw new Error("A shallow clone does not have every merge.");
+  }
   return `0.2.${git(["rev-list", "--count", "--first-parent", commit], cwd)}`;
 }

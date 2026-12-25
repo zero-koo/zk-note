@@ -20,12 +20,12 @@
  * missing/invalid deployment URL.
  */
 
-import type { ReactElement, ReactNode } from "react";
-import type { ConvexReactClient } from "convex/react";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
-import { createWebSocketForScreen, reconnectOnReturn } from "./return-to-screen";
-import { SessionClient } from "./session-client";
-import { finishSignOut, followSignOut } from "./sign-out";
+import type { ConvexReactClient } from "convex/react";
+import type { ReactElement, ReactNode } from "react";
+import { createWebSocketForScreen, reconnectOnReturn } from "./return-to-screen.ts";
+import { SessionClient } from "./session-client.ts";
+import { finishSignOut, followSignOut } from "./sign-out.ts";
 
 /**
  * Module-level singleton — one WebSocket per app, survives React remounts.
@@ -39,7 +39,9 @@ let _client: ConvexReactClient | null = null;
 
 function getOrCreateClient(url: string): ConvexReactClient {
   if (_client === null) {
-    if (typeof window === "undefined") return (_client = new SessionClient(url));
+    if (typeof globalThis.window === "undefined") {
+      return (_client = new SessionClient(url));
+    }
     finishSignOut(url);
     followSignOut();
     const client = new SessionClient(url, { webSocketConstructor: createWebSocketForScreen() });

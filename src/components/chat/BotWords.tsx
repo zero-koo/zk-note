@@ -1,8 +1,8 @@
 /** `<BotText>` apart from the app's first load: reading Markdown is 47KB that who may not chat never needs. */
-import { lazy, memo, Suspense, type ReactElement } from "react";
-import { AsWritten } from "./AsWritten";
+import { lazy, memo, type ReactElement, Suspense } from "react";
+import { AsWritten } from "./AsWritten.tsx";
 
-const load = () => import("./BotText");
+const load = () => import("./BotText.tsx");
 
 /** Gets it before a 대화 is opened. One that fails is asked for again as it is shown. */
 export const preloadBotText = (): void => void load().catch(() => {});

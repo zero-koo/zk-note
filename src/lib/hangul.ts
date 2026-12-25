@@ -14,8 +14,10 @@ const FINALS = [
 function bySyllable(text: string, pick: (initial: number, medial: number, final: number) => string): string {
   return [...text]
     .map((ch) => {
-      const code = ch.charCodeAt(0) - 0xac00;
-      if (code < 0 || code >= 11172) return ch;
+      const code = ch.charCodeAt(0) - 0xac_00;
+      if (code < 0 || code >= 11_172) {
+        return ch;
+      }
       return pick(Math.floor(code / 588), Math.floor((code % 588) / 28), code % 28);
     })
     .join("");
@@ -26,4 +28,4 @@ export const keystrokes = (text: string) => bySyllable(text, (i, m, f) => INITIA
 /** The initial consonant of each syllable: "ㅌㅅㅋ" for 태스크. */
 export const initials = (text: string) => bySyllable(text, (i) => INITIALS[i]);
 /** As it is compared: no capitals, no spaces. */
-export const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, "");
+export const normalize = (text: string) => text.toLowerCase().replace(/\s+/gu, "");

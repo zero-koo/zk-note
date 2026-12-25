@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
-import { addMonths, cellLines, daysOf, isDate, isOverdue, monthGrid, share } from "../month";
-import type { Status } from "../../../../convex/taskStatus";
+import { describe, expect, it } from "vitest";
+import type { Status } from "../../../../convex/taskStatus.ts";
+import { addMonths, cellLines, daysOf, isDate, isOverdue, monthGrid, share } from "../month.ts";
 
 describe("monthGrid", () => {
   it("starts on the Sunday on or before the 1st and runs six weeks", () => {

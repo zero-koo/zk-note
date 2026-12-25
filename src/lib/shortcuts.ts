@@ -5,8 +5,8 @@
  * against the keys the editor has.
  */
 
-import { KIND_NAME } from "./editor/kinds";
-import { IS_APPLE } from "./keyboard";
+import { KIND_NAME } from "./editor/kinds.ts";
+import { IS_APPLE } from "./keyboard.ts";
 
 export interface Shortcut {
   name: string;
@@ -196,8 +196,11 @@ export function isPressed(event: Pressed, id: ShortcutId, isApple = IS_APPLE): b
 const isWritten = (key: string): boolean => /^[^a-z0-9ㄱ-ㅣ]$/i.test(key);
 
 function isKey({ key, code }: Pressed, wanted: string): boolean {
-  if (/^[a-z]$/.test(wanted))
+  if (/^[a-z]$/u.test(wanted)) {
     return /^[a-z]$/i.test(key) ? key.toLowerCase() === wanted : code === `Key${wanted.toUpperCase()}`;
-  if (/^\d$/.test(wanted)) return code === `Digit${wanted}` || key === wanted;
+  }
+  if (/^\d$/u.test(wanted)) {
+    return code === `Digit${wanted}` || key === wanted;
+  }
   return key === wanted;
 }

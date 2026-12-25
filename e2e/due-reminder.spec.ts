@@ -4,16 +4,16 @@
  */
 
 import type { Page } from "@playwright/test";
-import { newVapidKey } from "../convex/push.fixtures.test";
-import { setVariables } from "./backend";
-import { Desktop } from "./desktop";
-import { expect, test as base } from "./fixtures";
-import { untilInstalled } from "./host";
-import { expectNoFaults } from "./layout";
-import { localStack } from "./local-stack";
-import { ask } from "./notes";
-import { deliver, noticesOf, pressNotice, PushService } from "./push";
-import { loginButton, logOut, signIn, unsentDialog } from "./sign-in";
+import { newVapidKey } from "../convex/push.fixtures.test.ts";
+import { setVariables } from "./backend.ts";
+import { Desktop } from "./desktop.ts";
+import { test as base, expect } from "./fixtures.ts";
+import { untilInstalled } from "./host.ts";
+import { expectNoFaults } from "./layout.ts";
+import { localStack } from "./local-stack.ts";
+import { ask } from "./notes.ts";
+import { deliver, noticesOf, PushService, pressNotice } from "./push.ts";
+import { loginButton, logOut, signIn, unsentDialog } from "./sign-in.ts";
 
 const test = base.extend<{ push: PushService }>({
   push: async ({}, use) => {
@@ -45,7 +45,9 @@ async function turnOn(page: Page, time?: string): Promise<void> {
   await page.goto("/settings");
   await choice(page, "켬").click();
   await isOn(page);
-  if (time === undefined) return;
+  if (time === undefined) {
+    return;
+  }
   await section(page).getByLabel("시각").fill(time);
   await section(page).getByLabel("시각").blur();
   await expect(section(page).getByText(`${time}.`)).toBeVisible();
@@ -103,7 +105,7 @@ test.describe("한국과 날짜가 다른 시간대의 기기에서", () => {
       .poll(() => noticesOf(page))
       .toEqual([{ title: "오늘 마감 1개 · 지난 기한 1개", body: "오늘 낼 것\n지난 것" }]);
     expect(await pressNotice(page)).toEqual([]);
-    await expect(page).toHaveURL(/\/tasks$/);
+    await expect(page).toHaveURL(/\/tasks$/u);
     await expect(row(page, "오늘 낼 것")).toBeVisible();
     await expect(row(page, "지난 것")).toBeVisible();
     await expect(row(page, "내일 것")).toHaveCount(0);
@@ -136,7 +138,7 @@ test("앱이 답하지 않으면 누른 알림이 그 태스크를 새 창으로
   await page.goto(opened);
   await expect(row(page, "지난 것")).toBeVisible();
   await expect(row(page, "먼 것")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(page).toHaveURL(/\/tasks$/u);
 });
 
 test("끄고 켜고 바꾼 것이 다시 열어도 남고, 끊긴 채 로그아웃해도 구독이 지워진다", async ({
@@ -164,7 +166,9 @@ test("끄고 켜고 바꾼 것이 다시 열어도 남고, 끊긴 채 로그아�
   await logOut(page, async () => {
     await page.getByRole("button", { name: "계정 메뉴" }).click();
     await page.getByRole("menuitem", { name: "로그아웃" }).click();
-    if (await unsentDialog(page).isVisible()) await page.getByRole("button", { name: /로그아웃/ }).click();
+    if (await unsentDialog(page).isVisible()) {
+      await page.getByRole("button", { name: /로그아웃/u }).click();
+    }
   });
   expect(await subscriber.isSubscribed(page)).toBe(false);
   expect(await page.evaluate(() => localStorage.getItem("zk-note.due-reminder"))).toBeNull();
@@ -180,7 +184,11 @@ test("서버가 로그인을 거절해 로그인 화면이 뜨면 구독을 지�
   await signIn(page, user);
   await turnOn(page, "07:30");
   await page.evaluate(() => {
-    for (const key of Object.keys(localStorage)) if (key.startsWith("__convexAuth")) localStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith("__convexAuth")) {
+        localStorage.removeItem(key);
+      }
+    }
   });
   await page.reload();
   await expect(loginButton(page)).toBeVisible();
@@ -197,7 +205,7 @@ test("막은 브라우저와 지원하지 않는 브라우저에서는 까닭을
   // Playwright's browser denies what was not granted.
   await page.goto("/settings");
   await expect(section(page).getByRole("alert")).toContainText("막고 있습니다");
-  await page.addInitScript(() => void Reflect.deleteProperty(window, "PushManager"));
+  await page.addInitScript(() => void Reflect.deleteProperty(globalThis.window, "PushManager"));
   await page.reload();
   await expect(section(page).getByText("지원하지 않습니다")).toBeVisible();
   await expect(choice(page, "켬")).toBeDisabled();

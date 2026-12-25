@@ -13,20 +13,10 @@
 // `getBody` and `trashed`. Its derived rows stay, so it comes back whole.
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
-import type { OwnerMutationCtx, OwnerQueryCtx, Reader } from "./owner";
-import { findOwned, getOwned, getOwnedIfPresent, ownerMutation, ownerQuery } from "./owner";
-import {
-  LINK_PICKER_LIMIT,
-  LINK_TARGET_LIMIT,
-  LIST_LIMIT,
-  NOTE_TASK_LIMIT,
-  SEARCH_LIMIT,
-  TRASH_RETENTION_MS,
-} from "./limits";
-import { dropChanges } from "./agentNoteChange";
+import { internal } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import type { MutationCtx } from "./_generated/server.js";
+import { dropChanges } from "./agentNoteChange.ts";
 import {
   applyOnce,
   type BodyResult,
@@ -34,24 +24,34 @@ import {
   type NoteMade,
   type TitleResult,
   type TrashResult,
-} from "./appliedEdits";
-import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments";
-import { dropFavorite } from "./favorites";
+} from "./appliedEdits.ts";
+import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments.ts";
+import { dropFavorite } from "./favorites.ts";
+import {
+  LINK_PICKER_LIMIT,
+  LINK_TARGET_LIMIT,
+  LIST_LIMIT,
+  NOTE_TASK_LIMIT,
+  SEARCH_LIMIT,
+  TRASH_RETENTION_MS,
+} from "./limits.ts";
 import {
   BODY_MAX_BYTES,
-  EMPTY_DOC,
-  FIRST_VERSION,
   type DocNode,
-  type LinkContext,
   docBytes,
   docLinkContexts,
   docTaskIds,
+  EMPTY_DOC,
+  FIRST_VERSION,
+  type LinkContext,
   parseDoc,
   searchText,
   withDropped,
-} from "./noteDoc";
-import { docTags, retagged, type Retag } from "./tagText";
-import { trashAsMade } from "./taskTree";
+} from "./noteDoc.ts";
+import type { OwnerMutationCtx, OwnerQueryCtx, Reader } from "./owner.ts";
+import { findOwned, getOwned, getOwnedIfPresent, ownerMutation, ownerQuery } from "./owner.ts";
+import { docTags, type Retag, retagged } from "./tagText.ts";
+import { trashAsMade } from "./taskTree.ts";
 
 /** `findOwned` for a 노트, answering `null` for one in the 휴지통 too. */
 export async function findLiveNote(ctx: Reader, noteId: string): Promise<Doc<"notes"> | null> {
@@ -90,7 +90,9 @@ export const get = ownerQuery({
   args: { noteId: v.id("notes"), withTrashed: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const note = await getOwned(ctx, "notes", args.noteId);
-    if (note.deletedAt !== undefined && !args.withTrashed) throw new Error("Note is in the trash");
+    if (note.deletedAt !== undefined && !args.withTrashed) {
+      throw new Error("Note is in the trash");
+    }
     return note;
   },
 });
@@ -171,8 +173,12 @@ export const update = ownerMutation({
     await getOwnedIfPresent(ctx, "folders", args.folderId);
 
     const patch: Partial<Doc<"notes">> = { updatedAt: Date.now() };
-    if (args.title !== undefined) patch.title = args.title;
-    if (args.folderId !== undefined) patch.folderId = args.folderId;
+    if (args.title !== undefined) {
+      patch.title = args.title;
+    }
+    if (args.folderId !== undefined) {
+      patch.folderId = args.folderId;
+    }
     await ctx.db.patch(note._id, patch);
   },
 });
@@ -187,7 +193,9 @@ async function findBody(ctx: { db: OwnerQueryCtx["db"] }, noteId: Id<"notes">) {
 /** The body of a 노트 that is there. */
 export async function bodyOf(ctx: { db: OwnerQueryCtx["db"] }, noteId: Id<"notes">): Promise<Doc<"noteBodies">> {
   const body = await findBody(ctx, noteId);
-  if (body === null) throw new Error("Note has no body");
+  if (body === null) {
+    throw new Error("Note has no body");
+  }
   return body;
 }
 
@@ -270,10 +278,14 @@ export async function saveOver(
   const doc = writer === "app" ? JSON.stringify(withDropped(renamed(sent, lacking), parseDoc(last))) : sent;
   if (isCurrent && note.deletedAt === undefined) {
     const version = await writeBody(ctx, note._id, body, doc, saveKey, missedRetags);
-    if (templateAt !== undefined) await trashAsMade(ctx, docTaskIds(parseDoc(body.doc)), templateAt);
+    if (templateAt !== undefined) {
+      await trashAsMade(ctx, docTaskIds(parseDoc(body.doc)), templateAt);
+    }
     return { status: "saved", version };
   }
-  if (body.doc === doc) return { status: "saved", version: current - missedRetags.length };
+  if (body.doc === doc) {
+    return { status: "saved", version: current - missedRetags.length };
+  }
   const { title, projectId } = note;
   const folderId = await folderStillThere(ctx, note);
   const copyId = await saveConflictCopy(ctx, { title, folderId, projectId, doc, saveKey });
@@ -303,7 +315,9 @@ export const applyBody = ownerMutation({
         return { status: "copied", copyId, isNoteGone: true };
       }
       const saved = await saveOver(ctx, note, { baseVersion, doc, saveKey, writer: "app" });
-      if (saved.status === "saved") return saved;
+      if (saved.status === "saved") {
+        return saved;
+      }
       return { status: "copied", copyId: saved.copyId, isNoteGone: note.deletedAt !== undefined };
     }),
 });
@@ -324,9 +338,15 @@ export const applyTitle = ownerMutation({
   handler: async (ctx, { key, noteId, from, to }): Promise<TitleResult> =>
     await applyOnce(ctx, key, async (): Promise<TitleResult> => {
       const note = await findOwned(ctx, "notes", noteId);
-      if (note === null) return { status: "kept", title: null };
-      if (note.title === to) return { status: "renamed" };
-      if (note.title !== from) return { status: "kept", title: note.title };
+      if (note === null) {
+        return { status: "kept", title: null };
+      }
+      if (note.title === to) {
+        return { status: "renamed" };
+      }
+      if (note.title !== from) {
+        return { status: "kept", title: note.title };
+      }
       await setTitle(ctx, note._id, to);
       return { status: "renamed" };
     }),
@@ -384,7 +404,9 @@ export async function writeBody(
   missedRetags: Retags = [],
 ): Promise<number> {
   const size = docBytes(doc);
-  if (size > BODY_MAX_BYTES) throw new Error("Note body is too large");
+  if (size > BODY_MAX_BYTES) {
+    throw new Error("Note body is too large");
+  }
   const parsed = parseDoc(doc);
   const text = searchText(parsed, size);
 
@@ -399,8 +421,11 @@ export async function writeBody(
     ...missedRetags.map((retag, i) => ({ ...retag, version: saved + 1 + i })),
   ];
   const next = { doc, version: saved + missedRetags.length, text, saveKey, retags, templateAt: undefined };
-  if (body === null) await ctx.db.insert("noteBodies", { userId: ctx.owner._id, noteId, ...next });
-  else await ctx.db.patch(body._id, next);
+  if (body === null) {
+    await ctx.db.insert("noteBodies", { userId: ctx.owner._id, noteId, ...next });
+  } else {
+    await ctx.db.patch(body._id, next);
+  }
   await ctx.db.patch(noteId, { linkedNoteIds: linked, updatedAt: Date.now() });
   return saved;
 }
@@ -427,10 +452,14 @@ export async function retagNote(ctx: OwnerMutationCtx, noteId: Id<"notes">, reta
   const bytes = docBytes(body.doc);
   const parsed = parseDoc(body.doc);
   const next = retagged(parsed, retag);
-  if (next === parsed) return bytes;
+  if (next === parsed) {
+    return bytes;
+  }
   const doc = JSON.stringify(next);
   const size = docBytes(doc);
-  if (size > BODY_MAX_BYTES) return bytes;
+  if (size > BODY_MAX_BYTES) {
+    return bytes;
+  }
   const version = body.version + 1;
   const retags = [...(body.retags ?? []), { version, made: version, ...retag }].slice(-RETAGS_KEPT);
   await ctx.db.patch(body._id, { doc, version, text: searchText(next, size), retags });
@@ -452,9 +481,13 @@ export async function indexTags(
     .withIndex("by_note", (q) => q.eq("noteId", noteId))
     .collect();
   for (const row of rows) {
-    if (!wanted.delete(row.tag)) await ctx.db.delete(row._id);
+    if (!wanted.delete(row.tag)) {
+      await ctx.db.delete(row._id);
+    }
   }
-  for (const tag of wanted) await ctx.db.insert("noteTags", { userId: ctx.owner._id, noteId, tag });
+  for (const tag of wanted) {
+    await ctx.db.insert("noteTags", { userId: ctx.owner._id, noteId, tag });
+  }
   await ctx.db.patch(noteId, { tags });
 }
 
@@ -472,9 +505,13 @@ export async function indexLinks(
   const wanted = new Map<Id<"notes">, LinkContext>();
   for (const [id, context] of docLinkContexts(doc)) {
     const target = await findOwned(ctx, "notes", id);
-    if (target === null) continue;
+    if (target === null) {
+      continue;
+    }
     linked.push(target._id);
-    if (target._id !== sourceId) wanted.set(target._id, context);
+    if (target._id !== sourceId) {
+      wanted.set(target._id, context);
+    }
   }
   // Bounded by the links one body can hold, which the loop above already read.
   const rows = await ctx.db
@@ -484,8 +521,9 @@ export async function indexLinks(
   for (const row of rows) {
     const context = wanted.get(row.targetId);
     wanted.delete(row.targetId);
-    if (context === undefined) await ctx.db.delete(row._id);
-    else if (context.before !== row.before || context.after !== row.after) {
+    if (context === undefined) {
+      await ctx.db.delete(row._id);
+    } else if (context.before !== row.before || context.after !== row.after) {
       await ctx.db.patch(row._id, context);
     }
   }
@@ -507,7 +545,9 @@ export async function indexTaskRefs(
   const wanted = new Set<Id<"tasks">>();
   for (const id of new Set(docTaskIds(doc))) {
     const task = await findOwned(ctx, "tasks", id);
-    if (task !== null) wanted.add(task._id);
+    if (task !== null) {
+      wanted.add(task._id);
+    }
   }
   // Bounded by the checkboxes one body can hold, which the loop above already read.
   const rows = await ctx.db
@@ -515,7 +555,9 @@ export async function indexTaskRefs(
     .withIndex("by_note", (q) => q.eq("noteId", noteId))
     .collect();
   for (const row of rows) {
-    if (!wanted.delete(row.taskId)) await ctx.db.delete(row._id);
+    if (!wanted.delete(row.taskId)) {
+      await ctx.db.delete(row._id);
+    }
   }
   for (const taskId of wanted) {
     await ctx.db.insert("noteTaskRefs", { userId: ctx.owner._id, noteId, taskId });
@@ -532,7 +574,9 @@ export const backlinks = ownerQuery({
   args: { noteId: v.string() },
   handler: async (ctx, args) => {
     const note = await findLiveNote(ctx, args.noteId);
-    if (note === null) return null;
+    if (note === null) {
+      return null;
+    }
     const rows = await ctx.db
       .query("noteLinks")
       .withIndex("by_target", (q) => q.eq("targetId", note._id))
@@ -564,7 +608,9 @@ export const trash = ownerMutation({
   args: { noteId: v.id("notes") },
   handler: async (ctx, args) => {
     const note = await getOwned(ctx, "notes", args.noteId);
-    if (note.deletedAt === undefined) await trashNote(ctx, note._id);
+    if (note.deletedAt === undefined) {
+      await trashNote(ctx, note._id);
+    }
   },
 });
 
@@ -582,10 +628,15 @@ export const applyTrash = ownerMutation({
   handler: async (ctx, { key, noteId, to }): Promise<TrashResult> =>
     await applyOnce(ctx, key, async (): Promise<TrashResult> => {
       const note = await findOwned(ctx, "notes", noteId);
-      if (note === null) return { status: "gone" };
+      if (note === null) {
+        return { status: "gone" };
+      }
       if (to !== (note.deletedAt !== undefined)) {
-        if (to) await trashNote(ctx, note._id);
-        else await restoreNote(ctx, note);
+        if (to) {
+          await trashNote(ctx, note._id);
+        } else {
+          await restoreNote(ctx, note);
+        }
       }
       return { status: "moved" };
     }),
@@ -600,7 +651,9 @@ export async function restoreNote(ctx: OwnerMutationCtx, note: Doc<"notes">): Pr
 async function setDeletedAt(ctx: OwnerMutationCtx, noteId: Id<"notes">, deletedAt: number | undefined): Promise<void> {
   await ctx.db.patch(noteId, { deletedAt });
   const body = await findBody(ctx, noteId);
-  if (body !== null) await ctx.db.patch(body._id, { deletedAt });
+  if (body !== null) {
+    await ctx.db.patch(body._id, { deletedAt });
+  }
 }
 
 /** A 노트's 폴더. One deleted while the 노트 was in the 휴지통 did not take it along (`folders.remove`). */
@@ -639,7 +692,9 @@ export const remove = ownerMutation({
   args: { noteId: v.id("notes") },
   handler: async (ctx, args) => {
     const note = await getOwned(ctx, "notes", args.noteId);
-    if (!(await deleteNote(ctx, note._id, NOTE_TASK_LIMIT))) throw new Error("Note has too many tasks to delete at once");
+    if (!(await deleteNote(ctx, note._id, NOTE_TASK_LIMIT))) {
+      throw new Error("Note has too many tasks to delete at once");
+    }
   },
 });
 
@@ -660,8 +715,12 @@ export async function deleteNote(
     .query("tasks")
     .withIndex("by_linked_note", (q) => q.eq("linkedNoteId", noteId))
     .take(taskLimit + 1);
-  for (const task of tasks.slice(0, taskLimit)) await ctx.db.patch(task._id, { linkedNoteId: undefined });
-  if (tasks.length > taskLimit) return false;
+  for (const task of tasks.slice(0, taskLimit)) {
+    await ctx.db.patch(task._id, { linkedNoteId: undefined });
+  }
+  if (tasks.length > taskLimit) {
+    return false;
+  }
 
   for await (const link of ctx.db.query("noteLinks").withIndex("by_source", (q) => q.eq("sourceId", noteId))) {
     await ctx.db.delete(link._id);
@@ -677,7 +736,9 @@ export async function deleteNote(
   await dropFavorite(ctx, noteId);
   await ctx.scheduler.runAfter(0, internal.crons.dropAgentEdits, { noteId });
   const body = await findBody(ctx, noteId);
-  if (body !== null) await ctx.db.delete(body._id);
+  if (body !== null) {
+    await ctx.db.delete(body._id);
+  }
   await ctx.db.delete(noteId);
   return true;
 }
@@ -717,10 +778,16 @@ export const applyMove = ownerMutation({
   handler: async (ctx, { key, noteId, from, to }): Promise<MoveResult> =>
     await applyOnce(ctx, key, async (): Promise<MoveResult> => {
       const note = await findOwned(ctx, "notes", noteId);
-      if (note === null) return { status: "gone" };
+      if (note === null) {
+        return { status: "gone" };
+      }
       const now = note.folderId ?? null;
-      if (now === to) return { status: "moved" };
-      if (to !== null && (await findOwned(ctx, "folders", to)) === null) return { status: "folderGone" };
+      if (now === to) {
+        return { status: "moved" };
+      }
+      if (to !== null && (await findOwned(ctx, "folders", to)) === null) {
+        return { status: "folderGone" };
+      }
       const isFromGone = from !== null && (await findOwned(ctx, "folders", from)) === null;
       if (now !== from && !isFromGone) {
         const folder = now && (await findOwned(ctx, "folders", now));

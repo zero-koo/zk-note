@@ -19,8 +19,8 @@
 
 import type { FunctionReference, FunctionReturnType } from "convex/server";
 import { ConvexError, type PropertyValidators, type Validator } from "convex/values";
-import { internal } from "./_generated/api";
-import { httpAction, type ActionCtx } from "./_generated/server";
+import { internal } from "./_generated/api.js";
+import { type ActionCtx, httpAction } from "./_generated/server.js";
 import {
   commentTaskArgs,
   createProjectArgs,
@@ -31,11 +31,14 @@ import {
   listProjectsArgs,
   updateProjectArgs,
   updateTaskArgs,
-} from "./agentTools";
-import type { BotActivity } from "./chatStatus";
-import { READ_LIMIT, readChatArgs, replyChatArgs } from "./chatTools";
-import { CHAT_TEXT_MAX, LIST_LIMIT, SEARCH_LIMIT } from "./limits";
-import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines";
+} from "./agentTools.ts";
+import type { BotActivity } from "./chatStatus.ts";
+import { READ_LIMIT, readChatArgs, replyChatArgs } from "./chatTools.ts";
+import { FILE_MAX_BYTES, GRANT_MS } from "./fileGrants.ts";
+import { FILES_PATH } from "./fileRoutes.ts";
+import { CHAT_TEXT_MAX, LIST_LIMIT, SEARCH_LIMIT } from "./limits.ts";
+import { getNoteFilesArgs, insertNoteFileArgs, uploadNoteFileArgs } from "./noteFiles.ts";
+import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines.ts";
 import {
   NOTES_AT_ONCE,
   putNotesInProjectArgs,
@@ -44,7 +47,7 @@ import {
   renameTagArgs,
   tagNotesArgs,
   trashNotesArgs,
-} from "./noteOrganizing";
+} from "./noteOrganizing.ts";
 import {
   addNoteTableRowsArgs,
   appendNoteArgs,
@@ -56,11 +59,8 @@ import {
   readNoteArgs,
   turnNoteLinesIntoTableArgs,
   undoNoteEditArgs,
-} from "./noteTools";
-import { FILES_PATH } from "./fileRoutes";
-import { FILE_MAX_BYTES, GRANT_MS } from "./fileGrants";
-import { getNoteFilesArgs, insertNoteFileArgs, uploadNoteFileArgs } from "./noteFiles";
-import { hashToken, newSecret, sha256, type TokenScope } from "./tokenHash";
+} from "./noteTools.ts";
+import { hashToken, newSecret, sha256, type TokenScope } from "./tokenHash.ts";
 
 const PROTOCOL_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
 const LATEST_PROTOCOL_VERSION = PROTOCOL_VERSIONS[PROTOCOL_VERSIONS.length - 1];
@@ -635,7 +635,10 @@ class RpcError extends Error {
 }
 
 type Params = Record<string, unknown>;
-type Agent = { tokenHash: string; scopes: TokenScope[] };
+interface Agent {
+  tokenHash: string;
+  scopes: TokenScope[];
+}
 
 const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => Promise<unknown>> = {
   initialize: async (_ctx, _agent, params) => ({
@@ -656,10 +659,14 @@ const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => 
   }),
   "tools/call": async (ctx, { tokenHash, scopes }, params) => {
     const tool = TOOLS.find((candidate) => candidate.name === params.name);
-    if (tool === undefined) throw new RpcError(-32602, `Unknown tool: ${String(params.name)}`);
+    if (tool === undefined) {
+      throw new RpcError(-32_602, `Unknown tool: ${String(params.name)}`);
+    }
     const args = params.arguments ?? {};
     const problem = objectProblem(tool.args, args, "");
-    if (problem !== null) return toolError(problem);
+    if (problem !== null) {
+      return toolError(problem);
+    }
     const call = { ...(args as Params), tokenHash };
     // Beside the call. Only the answer waits for both, and this failing fails nothing.
     const recorded = scopes.includes("chat") ? recordActivity(ctx, tool, call) : undefined;
@@ -670,7 +677,9 @@ const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => 
         ...(isRecord(result) ? { structuredContent: result } : {}),
       };
     } catch (error) {
-      if (error instanceof ConvexError) return toolError(typeof error.data === "string" ? error.data : error.message);
+      if (error instanceof ConvexError) {
+        return toolError(typeof error.data === "string" ? error.data : error.message);
+      }
       throw error;
     } finally {
       await recorded;
@@ -679,8 +688,12 @@ const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => 
 };
 
 async function answerOf(ctx: ActionCtx, tool: Tool, call: Params): Promise<unknown> {
-  if (tool.kind === "query") return await ctx.runQuery(tool.ref, call);
-  if (tool.withAddress === undefined) return await ctx.runMutation(tool.ref, call);
+  if (tool.kind === "query") {
+    return await ctx.runQuery(tool.ref, call);
+  }
+  if (tool.withAddress === undefined) {
+    return await ctx.runMutation(tool.ref, call);
+  }
   const secret = newSecret();
   const answer = await ctx.runMutation(tool.ref, { ...call, grantHash: await sha256(secret) });
   return tool.withAddress(answer, `${process.env.CONVEX_SITE_URL}${FILES_PATH}${secret}`);
@@ -688,7 +701,9 @@ async function answerOf(ctx: ActionCtx, tool: Tool, call: Params): Promise<unkno
 
 /** Shows the 소유자 who waits in a 대화 what the 봇 is doing (ADR-0028). */
 async function recordActivity(ctx: ActionCtx, { name, activity }: Tool, call: Params & { tokenHash: string }): Promise<void> {
-  if (activity === null) return;
+  if (activity === null) {
+    return;
+  }
   const chat = name === "read_chat" ? (call.chat as string) : undefined;
   try {
     await ctx.runMutation(internal.chatTools.record_activity, { kind: activity, chat, tokenHash: call.tokenHash });
@@ -700,7 +715,7 @@ async function recordActivity(ctx: ActionCtx, { name, activity }: Tool, call: Pa
 export const mcp = httpAction(async (ctx, request) => {
   const agent = await agentOf(ctx, request);
   if (agent === null) {
-    return rpcResponse(401, rpcError(null, -32001, "Missing, invalid or revoked API token"), {
+    return rpcResponse(401, rpcError(null, -32_001, "Missing, invalid or revoked API token"), {
       "WWW-Authenticate": "Bearer",
     });
   }
@@ -709,25 +724,33 @@ export const mcp = httpAction(async (ctx, request) => {
   try {
     message = await request.json();
   } catch {
-    return rpcResponse(400, rpcError(null, -32700, "Parse error"));
+    return rpcResponse(400, rpcError(null, -32_700, "Parse error"));
   }
-  if (Array.isArray(message)) return rpcResponse(400, rpcError(null, -32600, "Batch requests are not supported"));
+  if (Array.isArray(message)) {
+    return rpcResponse(400, rpcError(null, -32_600, "Batch requests are not supported"));
+  }
   if (!isRecord(message) || message.jsonrpc !== "2.0") {
-    return rpcResponse(400, rpcError(null, -32600, "Invalid request"));
+    return rpcResponse(400, rpcError(null, -32_600, "Invalid request"));
   }
   // A notification, or a response to a request this server never sends.
-  if (!("id" in message) || typeof message.method !== "string") return new Response(null, { status: 202 });
+  if (!("id" in message) || typeof message.method !== "string") {
+    return new Response(null, { status: 202 });
+  }
 
   const id = message.id;
   const method = METHODS[message.method];
-  if (method === undefined) return rpcResponse(200, rpcError(id, -32601, `Method not found: ${message.method}`));
+  if (method === undefined) {
+    return rpcResponse(200, rpcError(id, -32_601, `Method not found: ${message.method}`));
+  }
   try {
     const result = await method(ctx, agent, isRecord(message.params) ? message.params : {});
     return rpcResponse(200, { jsonrpc: "2.0", id, result });
   } catch (error) {
-    if (error instanceof RpcError) return rpcResponse(200, rpcError(id, error.code, error.message));
+    if (error instanceof RpcError) {
+      return rpcResponse(200, rpcError(id, error.code, error.message));
+    }
     console.error(`MCP ${message.method} failed`, error);
-    return rpcResponse(200, rpcError(id, -32603, "Internal error"));
+    return rpcResponse(200, rpcError(id, -32_603, "Internal error"));
   }
 });
 
@@ -741,12 +764,16 @@ async function bearerHash(request: Request): Promise<string | null> {
 /** Who holds the request's token, or `null` when it has none that is live. */
 async function agentOf(ctx: ActionCtx, request: Request): Promise<Agent | null> {
   const tokenHash = await bearerHash(request);
-  if (tokenHash === null) return null;
+  if (tokenHash === null) {
+    return null;
+  }
   try {
     const { scopes } = await ctx.runQuery(internal.agentTools.whoami, { tokenHash });
     return { tokenHash, scopes };
   } catch (error) {
-    if (error instanceof ConvexError) return null;
+    if (error instanceof ConvexError) {
+      return null;
+    }
     throw error;
   }
 }
@@ -817,19 +844,27 @@ function schemaOf(validator: Validator<unknown, "required" | "optional", string>
  * it can correct.
  */
 function objectProblem(fields: PropertyValidators, value: unknown, path: string): string | null {
-  if (!isRecord(value)) return `${path || "arguments"} must be an object`;
+  if (!isRecord(value)) {
+    return `${path || "arguments"} must be an object`;
+  }
   const prefix = path === "" ? "" : `${path}.`;
   for (const name of Object.keys(value)) {
-    if (!(name in fields)) return `Unknown argument: ${prefix}${name}`;
+    if (!(name in fields)) {
+      return `Unknown argument: ${prefix}${name}`;
+    }
   }
   for (const [name, validator] of Object.entries(fields) as [string, Validator<unknown, "required" | "optional", string>][]) {
     const field = value[name];
     if (field === undefined) {
-      if (validator.isOptional === "required") return `Missing argument: ${prefix}${name}`;
+      if (validator.isOptional === "required") {
+        return `Missing argument: ${prefix}${name}`;
+      }
       continue;
     }
     const problem = valueProblem(validator, field, `${prefix}${name}`);
-    if (problem !== null) return problem;
+    if (problem !== null) {
+      return problem;
+    }
   }
   return null;
 }
@@ -853,17 +888,23 @@ function valueProblem(
     case "literal":
       return expect(value === validator.value, JSON.stringify(validator.value));
     case "array":
-      if (!Array.isArray(value)) return `${path} must be an array`;
+      if (!Array.isArray(value)) {
+        return `${path} must be an array`;
+      }
       for (const [index, item] of value.entries()) {
         const problem = valueProblem(validator.element, item, `${path}[${index}]`);
-        if (problem !== null) return problem;
+        if (problem !== null) {
+          return problem;
+        }
       }
       return null;
     case "object":
       return objectProblem(validator.fields, value, path);
     case "union": {
       const members = validator.members as Validator<unknown, "required", string>[];
-      if (members.some((member) => valueProblem(member, value, path) === null)) return null;
+      if (members.some((member) => valueProblem(member, value, path) === null)) {
+        return null;
+      }
       return `${path} must be ${JSON.stringify(schemaOf(validator))}`;
     }
     default:

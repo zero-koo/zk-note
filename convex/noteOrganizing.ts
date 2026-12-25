@@ -5,12 +5,12 @@
 // only what can be taken back. Errors never quote a 노트, as in `noteTools.ts`.
 
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
-import { editAsAgent, hasMade } from "./agentEdits";
-import { recordChange, wasTitled } from "./agentNoteChange";
-import { docBytes, parseDoc } from "./noteDoc";
-import { putNoteInProject } from "./noteProjects";
-import { bodyOf, restoreNote, setTitle, trashNote } from "./notes";
+import type { Doc } from "./_generated/dataModel.js";
+import { editAsAgent, hasMade } from "./agentEdits.ts";
+import { recordChange, wasTitled } from "./agentNoteChange.ts";
+import { docBytes, parseDoc } from "./noteDoc.ts";
+import { putNoteInProject } from "./noteProjects.ts";
+import { bodyOf, restoreNote, setTitle, trashNote } from "./notes.ts";
 import {
   assertTitleFree,
   noteAt,
@@ -20,11 +20,11 @@ import {
   tagName,
   titleOf,
   trashTimes,
-} from "./noteTools";
-import { agentMutation, findOwned, getOwned, type AgentMutationCtx, type Reader } from "./owner";
-import { withoutTags, withTags } from "./tagLines";
-import { isReversible, notesToRename, renameIn, runningRenames } from "./tags";
-import { docTags, isTag } from "./tagText";
+} from "./noteTools.ts";
+import { type AgentMutationCtx, agentMutation, findOwned, getOwned, type Reader } from "./owner.ts";
+import { withoutTags, withTags } from "./tagLines.ts";
+import { isReversible, notesToRename, renameIn, runningRenames } from "./tags.ts";
+import { docTags, isTag } from "./tagText.ts";
 
 /**
  * How many 노트 a tool for several changes at a time, and how much
@@ -34,7 +34,7 @@ import { docTags, isTag } from "./tagText";
  */
 export const NOTES_AT_ONCE = 30;
 const BYTES_AT_ONCE = 1_000_000;
-const LINKS_AT_ONCE = 2_000;
+const LINKS_AT_ONCE = 2000;
 
 /** How many 노트 an agent may rename a 태그 in. A bigger rename is the 소유자's to make, in the app. */
 export const RENAME_NOTE_LIMIT = 500;
@@ -51,12 +51,18 @@ export const rename_note = agentMutation({
   args: renameNoteArgs,
   handler: async (ctx, { note: id, title: given }) => {
     const note = await noteAt(ctx, id);
-    if (note.isDailyNote) throw new Error("A daily note keeps its date as its title. Nothing was changed.");
+    if (note.isDailyNote) {
+      throw new Error("A daily note keeps its date as its title. Nothing was changed.");
+    }
     const was = note.title;
     const isGivenBack = await wasTitled(ctx, note._id, given);
     const title = isGivenBack ? given : titleOf(given);
-    if (title === was) return { note: note._id, title, was, alreadyApplied: true };
-    if (!isGivenBack) await assertTitleFree(ctx, title, "Nothing was changed.");
+    if (title === was) {
+      return { note: note._id, title, was, alreadyApplied: true };
+    }
+    if (!isGivenBack) {
+      await assertTitleFree(ctx, title, "Nothing was changed.");
+    }
     await setTitle(ctx, note._id, title);
     await recordChange(ctx, note._id, { kind: "title", from: was, to: title });
     return { note: note._id, title, was, alreadyApplied: false };
@@ -76,8 +82,12 @@ export const tag_notes = agentMutation({
   handler: async (ctx, { notes: ids, ...args }) => {
     const add = tagNames("add", args.add);
     const remove = tagNames("remove", args.remove);
-    if (add.size + remove.size === 0) throw new Error("Give tags to add or to remove");
-    if ([...add].some((tag) => remove.has(tag))) throw new Error("A tag is both to add and to remove. Nothing was changed.");
+    if (add.size + remove.size === 0) {
+      throw new Error("Give tags to add or to remove");
+    }
+    if ([...add].some((tag) => remove.has(tag))) {
+      throw new Error("A tag is both to add and to remove. Nothing was changed.");
+    }
     await assertNoRenameRunning(ctx);
     const request = { tags: { add: [...add], remove: [...remove] } };
     const changed = [];
@@ -110,7 +120,9 @@ export const tag_notes = agentMutation({
 function tagNames(name: string, given: string[] = []): Set<string> {
   const tags = given.map(tagName);
   const wrong = tags.findIndex((tag) => !isTag(tag));
-  if (wrong !== -1) throw new Error(`${name}[${wrong}] ${NOT_A_TAG}`);
+  if (wrong !== -1) {
+    throw new Error(`${name}[${wrong}] ${NOT_A_TAG}`);
+  }
   return new Set(tags);
 }
 
@@ -122,7 +134,9 @@ const NOT_A_TAG =
 
 /** Until a rename is done, neither the bodies nor the index say which 노트 have which 태그. */
 async function assertNoRenameRunning(ctx: Reader): Promise<void> {
-  if ((await runningRenames(ctx)).length === 0) return;
+  if ((await runningRenames(ctx)).length === 0) {
+    return;
+  }
   throw new Error("A rename of a tag is still going. Nothing was changed. Try again in a minute.");
 }
 
@@ -132,7 +146,9 @@ async function notesAtOnce(
   ids: string[],
   find: (ctx: Reader, id: string) => Promise<Doc<"notes"> | null>,
 ): Promise<{ note: Doc<"notes">; body: Doc<"noteBodies"> }[]> {
-  if (ids.length === 0) throw new Error("notes is empty");
+  if (ids.length === 0) {
+    throw new Error("notes is empty");
+  }
   if (ids.length > NOTES_AT_ONCE) {
     throw new Error(`${ids.length} notes are more than the ${NOTES_AT_ONCE} taken at a time. Nothing was changed.`);
   }
@@ -140,8 +156,12 @@ async function notesAtOnce(
   let [bytes, links] = [0, 0];
   for (const [i, id] of ids.entries()) {
     const note = await find(ctx, id);
-    if (note === null) throw new Error(`notes[${i}] is not found. Nothing was changed.`);
-    if (found.some((earlier) => earlier.note._id === note._id)) continue;
+    if (note === null) {
+      throw new Error(`notes[${i}] is not found. Nothing was changed.`);
+    }
+    if (found.some((earlier) => earlier.note._id === note._id)) {
+      continue;
+    }
     const body = await bodyOf(ctx, note._id);
     bytes += docBytes(body.doc);
     links += note.linkedNoteIds.length;
@@ -167,7 +187,9 @@ export const rename_tag = agentMutation({
   handler: async (ctx, args) => {
     const [from] = tagNames("tag", [args.tag]);
     const [to] = tagNames("to", [args.to]);
-    if (from === to) throw new Error("tag and to are the same. Nothing was changed.");
+    if (from === to) {
+      throw new Error("tag and to are the same. Nothing was changed.");
+    }
     await assertNoRenameRunning(ctx);
     const noteIds = await notesToRename(ctx, { from, to });
     if (noteIds.length === 0) {
@@ -185,12 +207,16 @@ export const rename_tag = agentMutation({
     }
     const inTrash = noteIds.length - (await reachableNotes(ctx, noteIds)).length;
     const about = { tag: from, to, notes: noteIds.length, inTrash };
-    if (args.notes === undefined) return { ...about, renamed: false };
+    if (args.notes === undefined) {
+      return { ...about, renamed: false };
+    }
     if (args.notes !== noteIds.length) {
       throw new Error(`${noteIds.length} notes have this tag now, not ${args.notes}. Nothing was changed.`);
     }
     await renameIn(ctx, noteIds, { from, to });
-    for (const noteId of noteIds) await recordChange(ctx, noteId, { kind: "tag", from, to });
+    for (const noteId of noteIds) {
+      await recordChange(ctx, noteId, { kind: "tag", from, to });
+    }
     return { ...about, renamed: true };
   },
 });
@@ -205,7 +231,9 @@ export const put_notes_in_project = agentMutation({
     const project = name === null ? null : await openProjectNamed(ctx, name, NOTHING_CHANGED);
     const put = [];
     for (const { note } of await notesAtOnce(ctx, ids, reachableNote)) {
-      if (note.isDailyNote) throw new Error(`Note ${note._id} is a daily note, which is in no project. ${NOTHING_CHANGED}`);
+      if (note.isDailyNote) {
+        throw new Error(`Note ${note._id} is a daily note, which is in no project. ${NOTHING_CHANGED}`);
+      }
       const had = note.projectId === undefined ? null : await findOwned(ctx, "projects", note.projectId);
       const [was, now] = [had?.name ?? null, project?.name ?? null];
       const alreadyApplied = had?._id === project?._id;
@@ -234,7 +262,9 @@ export const trash_notes = agentMutation({
     const moved = [];
     for (const { note } of await notesAtOnce(ctx, ids, (_, id) => findOwned(ctx, "notes", id))) {
       const alreadyApplied = (note.deletedAt === undefined) === restore;
-      if (!alreadyApplied) await moveNote(ctx, note, restore);
+      if (!alreadyApplied) {
+        await moveNote(ctx, note, restore);
+      }
       const now = await getOwned(ctx, "notes", note._id);
       moved.push({ note: now._id, title: now.title, inTrash: !restore, ...trashTimes(now), alreadyApplied });
     }
@@ -243,7 +273,10 @@ export const trash_notes = agentMutation({
 });
 
 async function moveNote(ctx: AgentMutationCtx, note: Doc<"notes">, restore: boolean): Promise<void> {
-  if (restore) await restoreNote(ctx, note);
-  else await trashNote(ctx, note._id);
+  if (restore) {
+    await restoreNote(ctx, note);
+  } else {
+    await trashNote(ctx, note._id);
+  }
   await recordChange(ctx, note._id, { kind: restore ? "restored" : "trashed" });
 }

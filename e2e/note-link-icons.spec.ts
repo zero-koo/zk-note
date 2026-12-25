@@ -1,10 +1,10 @@
 /** The icon before the name of a 노트 link, which is only looked at (zk-note#82). */
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { compose } from "./ime";
-import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
-import { signIn } from "./sign-in";
+import { expect, test } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const text = (text: string) => ({ type: "text", text });
 const link = (target: string, noteId: string | null) => ({ type: "wikiLink", attrs: { target, noteId } });
@@ -39,11 +39,13 @@ test("노트, 데일리 노트, 없는 노트, 깨진 링크의 아이콘이 다
       .last()
       .locator("svg")
       .first();
-  await expect(icons.nth(1)).toHaveJSProperty("innerHTML", await drawing(inSidebar(/12월 24일/)));
+  await expect(icons.nth(1)).toHaveJSProperty("innerHTML", await drawing(inSidebar(/12월 24일/u)));
   await expect(icons.nth(0)).toHaveJSProperty("innerHTML", await drawing(inSidebar("여행 계획")));
   await expect(icons.nth(2).locator("[stroke-dasharray]")).toHaveCount(1);
   expect(new Set(await Promise.all((await icons.all()).map(drawing))).size).toBe(4);
-  for (const icon of await icons.all()) await expect(icon).toHaveAttribute("aria-hidden", "true");
+  for (const icon of await icons.all()) {
+    await expect(icon).toHaveAttribute("aria-hidden", "true");
+  }
 });
 
 test("제목, 문단, 태스크 상세, 표의 줄 높이가 그대로고, 줄 끝에서 아이콘과 이름이 떨어지지 않는다", async ({ page }) => {
@@ -112,7 +114,9 @@ test("복사한 글에 아이콘이 없고, 링크 앞뒤에서 쓰고 지우는
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowLeft");
   const ime = await page.context().newCDPSession(page);
-  for (const text of ["ㅎ", "하", "한"]) await compose(ime, text);
+  for (const text of ["ㅎ", "하", "한"]) {
+    await compose(ime, text);
+  }
   await ime.send("Input.insertText", { text: "한" });
   await expect(body(page)).toHaveText("앞여행 계획한뒤");
   await page.keyboard.press("Backspace");

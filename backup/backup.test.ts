@@ -24,7 +24,9 @@ describe("the days to let go of", () => {
     const kept = new Set<string>();
     for (const day of days("2026-10-20", 60)) {
       kept.add(day);
-      for (const old of outdated([...kept])) kept.delete(old);
+      for (const old of outdated([...kept])) {
+        kept.delete(old);
+      }
     }
     expect(outdated([...kept])).toEqual([]);
     expect([...kept].slice(0, 3)).toEqual(["2026-10-20", "2026-11-01", "2026-12-01"]);
@@ -60,11 +62,15 @@ describe("with a deployment", () => {
     async (zip: string) => {
       const from = mkdtempSync(join(dir, "export-"));
       for (const [table, lines] of Object.entries(tables)) {
-        if (lines === undefined) continue;
+        if (lines === undefined) {
+          continue;
+        }
         mkdirSync(join(from, table));
         writeFileSync(join(from, table, "documents.jsonl"), lines);
       }
-      for (const [name, bytes] of Object.entries(files)) writeFileSync(join(from, "_storage", name), bytes);
+      for (const [name, bytes] of Object.entries(files)) {
+        writeFileSync(join(from, "_storage", name), bytes);
+      }
       execFileSync("zip", ["-qr", zip, "."], { cwd: from });
     };
   const refuse = async () => {
@@ -112,7 +118,9 @@ describe("with a deployment", () => {
     ["a stored file has other bytes", exportOf(TABLES, { "f1.txt": "other" }), "다르다"],
     ["the file is not whole", async (zip: string) => writeFileSync(zip, "PK"), "깨졌다"],
   ])("keeps what there was when %s", async (_, exportTo, why) => {
-    for (const day of days("2026-12-01", 20)) await on(day);
+    for (const day of days("2026-12-01", 20)) {
+      await on(day);
+    }
     const before = readdirSync(folder);
     await expect(on("2026-12-25", exportTo)).rejects.toThrow(why);
     expect(readdirSync(folder)).toEqual(before);
@@ -130,14 +138,16 @@ describe("with a deployment", () => {
   it("says nothing of what is in a row it cannot read", async () => {
     const zip = join(dir, "a.zip");
     await exportOf({ ...TABLES, attachments: "secret\n" })(zip);
-    await expect(readSnapshot(zip)).rejects.toThrow(/^attachments 표에 읽을 수 없는 줄이 있다$/);
+    await expect(readSnapshot(zip)).rejects.toThrow(/^attachments 표에 읽을 수 없는 줄이 있다$/u);
   });
 
   it("deletes only the backups it made", async () => {
     await on("2026-10-01");
     writeFileSync(join(folder, "prod-before-something-20261002.zip"), "");
     writeFileSync(join(folder, "prod-2026-10-02 copy.zip"), "");
-    for (const day of days("2026-10-02", 20)) await on(day);
+    for (const day of days("2026-10-02", 20)) {
+      await on(day);
+    }
     const left = readdirSync(folder);
     expect(left).toContain("prod-before-something-20261002.zip");
     expect(left).toContain("prod-2026-10-02 copy.zip");

@@ -10,11 +10,11 @@
 // refused, except for the very change that ended that version: a request
 // sent again is answered as it was the first time.
 
-import type { Doc, Id } from "./_generated/dataModel";
-import type { AgentMutationCtx, Reader } from "./owner";
-import { parseDoc, type DocNode } from "./noteDoc";
-import { bodyOf, renamed, saveConflictCopy, saveOver } from "./notes";
-import { sha256 } from "./tokenHash";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { type DocNode, parseDoc } from "./noteDoc.ts";
+import { bodyOf, renamed, saveConflictCopy, saveOver } from "./notes.ts";
+import type { AgentMutationCtx, Reader } from "./owner.ts";
+import { sha256 } from "./tokenHash.ts";
 
 /** As long as the 첨부 a replaced body showed are kept (ADR-0019). */
 export const AGENT_EDIT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -32,7 +32,9 @@ export async function recentEdits(ctx: Reader, note: Doc<"notes">, version: numb
     .order("desc")
     .take(RECENT_EDITS);
   const latest = recent[0];
-  if (latest?.version !== version || recent[recent.length - 1].version <= latest.runBaseVersion + 1) return recent;
+  if (latest?.version !== version || recent[recent.length - 1].version <= latest.runBaseVersion + 1) {
+    return recent;
+  }
   const first = await editMaking(ctx, note, latest.runBaseVersion + 1);
   return first === null ? recent : [...recent, first];
 }
@@ -48,7 +50,11 @@ async function editMaking(ctx: Reader, note: Doc<"notes">, version: number): Pro
 /** The agent's change that left `body` as it is, but for the 태그 renamed since: that is no edit of the 노트 (ADR-0038). */
 async function lastEdit(ctx: Reader, note: Doc<"notes">, { version, retags = [] }: Doc<"noteBodies">) {
   let edited = version;
-  for (const retag of [...retags].reverse()) if (retag.version === edited) edited -= 1;
+  for (const retag of [...retags].reverse()) {
+    if (retag.version === edited) {
+      edited -= 1;
+    }
+  }
   return await editMaking(ctx, note, edited);
 }
 
@@ -75,7 +81,10 @@ export async function hasMade(ctx: Reader, note: Doc<"notes">, version: number, 
   return (await editMaking(ctx, note, version))?.requestHash === (await hashOf(request));
 }
 
-type Applied = { version: number; alreadyApplied: boolean };
+interface Applied {
+  version: number;
+  alreadyApplied: boolean;
+}
 
 /** Save what `change` makes of the body the agent read. */
 export async function editAsAgent(
@@ -86,7 +95,9 @@ export async function editAsAgent(
 ): Promise<Applied> {
   const body = await bodyOf(ctx, note._id);
   if (version !== body.version) {
-    if (await hasMade(ctx, note, version + 1, request)) return { version: version + 1, alreadyApplied: true };
+    if (await hasMade(ctx, note, version + 1, request)) {
+      return { version: version + 1, alreadyApplied: true };
+    }
     throw new Error(
       `The note is at version ${body.version}, not ${version}: it changed after you read it. Nothing was changed. Call read_note again.`,
     );
@@ -99,7 +110,9 @@ export async function editAsAgent(
     saveKey: `agent-${note._id}-${version}`,
     writer: "agent",
   });
-  if (saved.status !== "saved") throw new Error("The note changed while it was being saved");
+  if (saved.status !== "saved") {
+    throw new Error("The note changed while it was being saved");
+  }
   await ctx.db.insert("agentEdits", {
     userId: ctx.owner._id,
     noteId: note._id,
@@ -124,8 +137,9 @@ export async function undoEdit(
   { version, edit }: { version: number; edit: number },
 ): Promise<({ restored: true } & Applied) | { restored: false; copy: Id<"notes"> }> {
   const undone = await editMaking(ctx, note, edit);
-  if (undone === null)
+  if (undone === null) {
     throw new Error(`No agent's edit kept made version ${edit} of this note. read_note lists the latest ones.`);
+  }
   const body = await bodyOf(ctx, note._id);
   const latest = await lastEdit(ctx, note, body);
   const isOwnersSince = latest === null || latest.runBaseVersion >= edit;

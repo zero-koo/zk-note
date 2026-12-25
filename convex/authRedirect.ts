@@ -23,18 +23,18 @@
 /** The one loopback path the desktop listener serves (src-tauri/src/oauth_loopback.rs). */
 export const LOOPBACK_CALLBACK_PATH = "/callback";
 
-const LOOPBACK = /^http:\/\/(127\.0\.0\.1|localhost):([0-9]{1,5})\/callback$/;
+const LOOPBACK = /^http:\/\/(127\.0\.0\.1|localhost):([0-9]{1,5})\/callback$/u;
 
 /** Ports below this need root to bind; the OS never hands them out as ephemeral. */
 const MIN_PORT = 1024;
-const MAX_PORT = 65535;
+const MAX_PORT = 65_535;
 
 /**
  * Resolve `redirectTo` to the absolute URL Convex Auth will send the browser
  * to, or throw if it is not on the whitelist.
  */
 export function resolveRedirect(redirectTo: string, siteUrl: string): string {
-  const base = siteUrl.replace(/\/$/, "");
+  const base = siteUrl.replace(/\/$/u, "");
 
   // 1. Library default (redirects.js in @convex-dev/auth 0.0.95), verbatim.
   if (redirectTo.startsWith("?") || redirectTo.startsWith("/")) {
@@ -49,7 +49,9 @@ export function resolveRedirect(redirectTo: string, siteUrl: string): string {
 
   // 2. Desktop loopback.
   const loopback = loopbackCallback(redirectTo);
-  if (loopback !== null) return loopback;
+  if (loopback !== null) {
+    return loopback;
+  }
 
   throw new Error(
     `Invalid \`redirectTo\` ${redirectTo}: not under SITE_URL and not a ` +
@@ -59,10 +61,14 @@ export function resolveRedirect(redirectTo: string, siteUrl: string): string {
 
 function loopbackCallback(redirectTo: string): string | null {
   const match = LOOPBACK.exec(redirectTo);
-  if (match === null) return null;
+  if (match === null) {
+    return null;
+  }
 
   const port = Number(match[2]);
-  if (port < MIN_PORT || port > MAX_PORT) return null;
+  if (port < MIN_PORT || port > MAX_PORT) {
+    return null;
+  }
 
   // Rebuilt rather than echoed, so a leading-zero port comes out canonical.
   return `http://${match[1]}:${port}${LOOPBACK_CALLBACK_PATH}`;

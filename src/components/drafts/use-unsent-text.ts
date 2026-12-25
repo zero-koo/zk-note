@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { isSending, readText, sendOnce, sentText, unsentKey, watchText, writeText } from "~/lib/unsent-text";
-import { useDrafts } from "./DraftsProvider";
-import { useNewIds } from "./new-ids";
+import { isSending, readText, sendOnce, sentText, unsentKey, watchText, writeText } from "~/lib/unsent-text.ts";
+import { useDrafts } from "./DraftsProvider.tsx";
+import { useNewIds } from "./new-ids.ts";
 
 /** Part of the key the text is kept under: a renamed one leaves what was typed behind. */
 export type UnsentField =
@@ -44,7 +44,9 @@ export function useUnsentText(field: UnsentField, of?: string): UnsentText {
         return () => stops.forEach((stop) => stop());
       },
       write: (text: string) => {
-        if (oldKey !== key) writeText(oldKey, "");
+        if (oldKey !== key) {
+          writeText(oldKey, "");
+        }
         writeText(key, text);
       },
       isSending: () => isSending(key, read()),

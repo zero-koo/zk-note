@@ -1,10 +1,10 @@
 /** What of a 노트 comes along where only text can be pasted, as in a messenger (zk-note#92). */
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { picture, store } from "./files";
-import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
-import { signIn } from "./sign-in";
+import { picture, store } from "./files.ts";
+import { expect, test } from "./fixtures.ts";
+import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const text = (text: string) => ({ type: "text", text });
 const line = (...content: object[]) => ({ type: "paragraph", content });

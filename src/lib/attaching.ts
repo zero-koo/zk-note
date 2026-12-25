@@ -5,19 +5,19 @@
  * not make it.
  */
 
-import { forgetAtOnce, keepAtOnce, keysUnder } from "./kept-at-once";
+import { forgetAtOnce, keepAtOnce, keysUnder } from "./kept-at-once.ts";
 
 const prefixOf = (userId: string) => `zk-note.attaching.${userId}.`;
 const running = new Set<Promise<AttachingEnd>>();
 
 /** Why a file did not go in is on the screen. A page gone sooner than this may not have shown it. */
-const TOLD_MS = 3_000;
+const TOLD_MS = 3000;
 
 export interface AttachingFile {
   file: File;
   /** Of the 첨부 it is made. */
   id: Promise<string>;
-  end(how: AttachingEnd): void;
+  end: (how: AttachingEnd) => void;
 }
 
 /**
@@ -36,15 +36,21 @@ export function startAttaching(userId: string, file: File, attach: (file: File) 
     console.error("넣는 중인 파일의 이름을 적지 못했습니다:", error);
   }
   let end: AttachingFile["end"] = () => {};
-  const ended = new Promise<AttachingEnd>((resolve) => (end = resolve));
+  const ended = new Promise<AttachingEnd>((resolve) => {
+    end = resolve;
+  });
   const id = attach(file);
   running.add(ended);
   void ended.then(() => running.delete(ended));
   // Held as long as this page is there to finish it.
   void navigator.locks.request(key, async () => {
     const how = await ended;
-    if (how === "told") await new Promise((resolve) => setTimeout(resolve, TOLD_MS));
-    if (how !== "lost") forgetAtOnce(key);
+    if (how === "told") {
+      await new Promise((resolve) => setTimeout(resolve, TOLD_MS));
+    }
+    if (how !== "lost") {
+      forgetAtOnce(key);
+    }
   });
   return { file, id, end };
 }
@@ -57,7 +63,9 @@ export const isAttaching = (): boolean => running.size > 0;
  * counts for `TOLD_MS` more, as the reload would take that message away.
  */
 export async function isAnyTabAttaching(userId: string): Promise<boolean> {
-  if (isAttaching()) return true;
+  if (isAttaching()) {
+    return true;
+  }
   const { held = [] } = await navigator.locks.query();
   return held.some(({ name }) => name?.startsWith(prefixOf(userId)));
 }
@@ -81,14 +89,20 @@ export function watchLostFiles(userId: string, onLost: (file: LostFile) => void,
     navigator.locks
       .request(key, { signal }, () => {
         const name = localStorage.getItem(key);
-        if (name !== null) onLost({ key, name });
+        if (name !== null) {
+          onLost({ key, name });
+        }
       })
       .catch((error: unknown) => {
-        if (!signal.aborted) console.error("넣지 못한 파일을 확인하지 못했습니다:", error);
+        if (!signal.aborted) {
+          console.error("넣지 못한 파일을 확인하지 못했습니다:", error);
+        }
       });
   }
 }
 
 export function forgetLost(files: readonly LostFile[]): void {
-  for (const { key } of files) forgetAtOnce(key);
+  for (const { key } of files) {
+    forgetAtOnce(key);
+  }
 }

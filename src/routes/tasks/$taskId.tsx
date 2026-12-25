@@ -1,7 +1,7 @@
-import type { ReactElement } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useNewIds } from "~/components/drafts/new-ids";
-import { TaskPage } from "~/components/tasks/TaskPage";
+import type { ReactElement } from "react";
+import { useNewIds } from "~/components/drafts/new-ids.ts";
+import { TaskPage } from "~/components/tasks/TaskPage.tsx";
 
 export const Route = createFileRoute("/tasks/$taskId")({
   component: TaskScreen,

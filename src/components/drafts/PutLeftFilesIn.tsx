@@ -3,15 +3,15 @@
  * says which could not be (zk-note#115).
  */
 
-import { useLayoutEffect, useState, useSyncExternalStore, type ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
-import type { Id } from "../../../convex/_generated/dataModel";
-import type { WaitingFile } from "~/lib/drafts/left-files";
-import { placeIn, withAttachmentAt } from "~/lib/editor/attachment-place";
-import { attachFailure, NotAttachedError } from "../editor/attach-failure";
-import { useDrafts } from "./DraftsProvider";
-import { StayingNotice } from "./StayingNotice";
-import { IfReadable, useUnopenedBody } from "./unopened-body";
+import { type ReactElement, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import type { WaitingFile } from "~/lib/drafts/left-files.ts";
+import { placeIn, withAttachmentAt } from "~/lib/editor/attachment-place.ts";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { attachFailure, NotAttachedError } from "../editor/attach-failure.ts";
+import { useDrafts } from "./DraftsProvider.tsx";
+import { StayingNotice } from "./StayingNotice.tsx";
+import { IfReadable, useUnopenedBody } from "./unopened-body.tsx";
 
 interface Failure {
   noteId: Id<"notes">;
@@ -23,7 +23,9 @@ export function PutLeftFilesIn(): ReactElement {
   const files = useSyncExternalStore(leftFiles.subscribe, leftFiles.unattended, leftFiles.unattended);
   const [failures, setFailures] = useState<Failure[]>([]);
   const fail = (file: WaitingFile, error: unknown) => {
-    if (outbox.isGivenUp(file.noteId)) return leftFiles.letGo(file, "done");
+    if (outbox.isGivenUp(file.noteId)) {
+      return leftFiles.letGo(file, "done");
+    }
     setFailures((prev) => [...prev, { noteId: file.noteId, text: attachFailure(file.attaching.file, error) }]);
     leftFiles.letGo(file, "told");
   };
@@ -64,10 +66,18 @@ function PutIn({ file, onFail }: { file: WaitingFile; onFail: (error: unknown) =
   // Before anything else can change the body just rendered.
   useLayoutEffect(() => {
     // An editor may have taken it since, and an effect may run twice.
-    if (outcome === null || !leftFiles.unattended().includes(file)) return;
-    if ("error" in outcome) return onFail(outcome.error);
-    if (body.state === "unknown") return;
-    if (body.state === "inTrash") return onFail(new NotAttachedError("inTrash"));
+    if (outcome === null || !leftFiles.unattended().includes(file)) {
+      return;
+    }
+    if ("error" in outcome) {
+      return onFail(outcome.error);
+    }
+    if (body.state === "unknown") {
+      return;
+    }
+    if (body.state === "inTrash") {
+      return onFail(new NotAttachedError("inTrash"));
+    }
     let place = file.place;
     body.change((doc) => {
       place = placeIn(doc, file.place);

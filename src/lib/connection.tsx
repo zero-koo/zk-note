@@ -11,19 +11,19 @@
  * The default is a connected session, for components mounted without the gate.
  */
 
+import { useConvex } from "convex/react";
 import {
   createContext,
+  type ReactElement,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
-  type ReactElement,
-  type ReactNode,
 } from "react";
-import { useConvex } from "convex/react";
-import { useIsRetryingAuth } from "./session-client";
+import { useIsRetryingAuth } from "./session-client.ts";
 
 interface Connection {
   /** The server is there to answer now. It comes and goes with every hiccup, so it is not for showing. */
@@ -39,7 +39,7 @@ const ConnectionContext = createContext<Connection>({ isReachable: true, isConfi
 export const useConnection = (): Connection => useContext(ConnectionContext);
 
 /** A wait this long means the server is out of reach. */
-export const SLOW_MS = 3_000;
+export const SLOW_MS = 3000;
 
 export function ConnectionProvider({ isConfirmed, children }: { isConfirmed: boolean; children: ReactNode }): ReactElement {
   const isRetrying = useIsRetryingAuth();
@@ -59,7 +59,9 @@ function useIsSocketOpen(): boolean {
 function useLasting(isDown: boolean): boolean {
   const [lasted, setLasted] = useState(false);
   useEffect(() => {
-    if (!isDown) return;
+    if (!isDown) {
+      return;
+    }
     const timer = setTimeout(() => setLasted(true), SLOW_MS);
     return () => {
       clearTimeout(timer);
@@ -113,7 +115,9 @@ export function useEditLock(isOld = false): EditLockProps {
 
 function useLockProps(isLocked: boolean): EditLockProps {
   const { isOffline } = useConnection();
-  if (!isLocked) return {};
+  if (!isLocked) {
+    return {};
+  }
   return { disabled: true, title: LOCKED_HINT, "data-locked": isOffline ? "offline" : "waiting" };
 }
 

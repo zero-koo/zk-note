@@ -21,8 +21,8 @@
  * mounted too early.
  */
 
-import { createContext, useContext, useEffect, useState, type ReactNode, type ReactElement } from "react";
-import type { PlatformAdapter } from "./types";
+import { createContext, type ReactElement, type ReactNode, useContext, useEffect, useState } from "react";
+import type { PlatformAdapter } from "./types.ts";
 
 // ---------------------------------------------------------------------------
 // Singleton state
@@ -53,8 +53,13 @@ function isTauri(): boolean {
   // Checking `__TAURI__` ALONE is the bug this replaced: it made isTauri()
   // always false, so the desktop app silently ran the WEB adapter and every
   // desktop-only path quietly did nothing, with no error anywhere.
-  if ((globalThis as { isTauri?: boolean }).isTauri) return true;
-  return typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
+  if ((globalThis as { isTauri?: boolean }).isTauri) {
+    return true;
+  }
+  return (
+    typeof globalThis.window !== "undefined" &&
+    ("__TAURI_INTERNALS__" in globalThis.window || "__TAURI__" in globalThis.window)
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -67,15 +72,19 @@ function isTauri(): boolean {
  * successful resolution.
  */
 export async function getPlatform(): Promise<PlatformAdapter> {
-  if (_adapter !== null) return _adapter;
+  if (_adapter !== null) {
+    return _adapter;
+  }
 
-  if (_pending !== null) return _pending;
+  if (_pending !== null) {
+    return _pending;
+  }
 
   _pending = (async () => {
     try {
       const adapter = isTauri()
-        ? await (await import("./tauri")).openTauriAdapter()
-        : (await import("./web")).createWebAdapter();
+        ? await (await import("./tauri.ts")).openTauriAdapter()
+        : (await import("./web.ts")).createWebAdapter();
       _adapter = adapter;
       return adapter;
     } finally {
@@ -128,14 +137,20 @@ export function PlatformProvider({ children, fallback = DEFAULT_FALLBACK }: Plat
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    if (adapter !== null) return;
+    if (adapter !== null) {
+      return;
+    }
     let cancelled = false;
     getPlatform().then(
       (resolved) => {
-        if (!cancelled) setAdapter(resolved);
+        if (!cancelled) {
+          setAdapter(resolved);
+        }
       },
       (err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err : new Error(String(err)));
+        if (!cancelled) {
+          setError(err instanceof Error ? err : new Error(String(err)));
+        }
       },
     );
     return () => {
@@ -190,5 +205,5 @@ export function usePlatform(): PlatformAdapter {
   return adapter;
 }
 
-export type { PlatformAdapter, OAuthFlow } from "./types";
-export { CAPTURE_PATH, OAuthCancelledError, PressExpiredError } from "./types";
+export type { OAuthFlow, PlatformAdapter } from "./types.ts";
+export { CAPTURE_PATH, OAuthCancelledError, PressExpiredError } from "./types.ts";

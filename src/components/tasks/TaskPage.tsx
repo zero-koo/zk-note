@@ -4,27 +4,34 @@
  * (기한, 반복, 프로젝트, 종류, 상위, 선행 작업, 링크), its 완료 조건, its 하위 태스크, its
  * detail, and its 타임라인 of comments and status changes.
  */
-import { useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
-import { useMutation } from "convex/react";
+
 import { Link } from "@tanstack/react-router";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import type { RepeatRule } from "../../../convex/taskRepeat";
-import { isClosed, type Status } from "../../../convex/taskStatus";
-import { usePlatform } from "~/lib/platform";
-import { EditLock, useConnection, useEditLock, useOutboxLock } from "~/lib/connection";
-import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { isLocalId } from "~/lib/drafts/names";
-import { useNewIds } from "../drafts/new-ids";
-import { useTaskEdits } from "../drafts/use-task-edits";
-import { useUnsentText, type UnsentText } from "../drafts/use-unsent-text";
-import { isPressed, shortcutLabel } from "~/lib/shortcuts";
-import { Icon, type IconName } from "../layout/icons";
-import { SaidAs } from "../layout/SaidAs";
-import { Loading, WHEN_CONNECTED } from "../layout/loading";
-import { BACK_LINK, FOCUS_RING, ICON_BUTTON_SM, ROW_MENU_TRIGGER } from "../layout/ui";
-import { Command, CommandInput, CommandItem, CommandList } from "../ui/command";
+import { type ReactElement, type ReactNode, type RefObject, useRef, useState } from "react";
+import { EditLock, useConnection, useEditLock, useOutboxLock } from "~/lib/connection.tsx";
+import { isLocalId } from "~/lib/drafts/names.ts";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
+import { isPressed, shortcutLabel } from "~/lib/shortcuts.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { isWebUrl } from "../../../convex/taskLinks.ts";
+import type { RepeatRule } from "../../../convex/taskRepeat.ts";
+import { isClosed, type Status } from "../../../convex/taskStatus.ts";
+import { WEEKDAYS } from "../calendar/month.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { useTaskEdits } from "../drafts/use-task-edits.ts";
+import { type UnsentText, useUnsentText } from "../drafts/use-unsent-text.ts";
+import { Icon, type IconName } from "../layout/icons.tsx";
+import { Loading, WHEN_CONNECTED } from "../layout/loading.tsx";
+import { SaidAs } from "../layout/SaidAs.tsx";
+import { BACK_LINK, FOCUS_RING, ICON_BUTTON_SM, ROW_MENU_TRIGGER } from "../layout/ui.ts";
+import { nameProblem } from "../projects/names.ts";
+import { ProjectIcon, WholeName } from "../projects/ProjectIcon.tsx";
+import { openProjects, ProjectOptions } from "../projects/ProjectOptions.tsx";
+import { useProjectOf } from "../projects/use-project-of.ts";
+import { Command, CommandInput, CommandItem, CommandList } from "../ui/command.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,26 +40,20 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import { Popover, PopoverContent } from "../ui/popover";
-import { nameProblem } from "../projects/names";
-import { ProjectIcon, WholeName } from "../projects/ProjectIcon";
-import { openProjects, ProjectOptions } from "../projects/ProjectOptions";
-import { useProjectOf } from "../projects/use-project-of";
-import { WEEKDAYS } from "../calendar/month";
-import { Criteria } from "./Criteria";
-import { KIND_LABEL, KIND_OPTIONS, taskNumber } from "./labels";
-import { GrowingText, ProgressBar, Property, PROPERTY_TEXT, Section } from "./page-parts";
-import { repeatLabel, repeatOptions } from "./repeat-label";
-import { TaskPageShape, TimelineShape } from "./shapes";
-import { StatusBox, StatusRadioItems } from "./StatusMenu";
-import { TaskDetailEditor } from "./TaskDetailEditor";
-import { TaskPicker, type PickableTask } from "./TaskPicker";
-import { isWebUrl } from "../../../convex/taskLinks";
-import { readLink, type LinkKind } from "./task-links";
-import { absoluteTime, closedLabel, relativeTime, statusChangeText } from "./timeline";
-import { useBlockerEdits } from "./use-blocker-edits";
-import { useTaskTrash } from "./trash";
+} from "../ui/dropdown-menu.tsx";
+import { Popover, PopoverContent } from "../ui/popover.tsx";
+import { Criteria } from "./Criteria.tsx";
+import { KIND_LABEL, KIND_OPTIONS, taskNumber } from "./labels.ts";
+import { GrowingText, PROPERTY_TEXT, ProgressBar, Property, Section } from "./page-parts.tsx";
+import { repeatLabel, repeatOptions } from "./repeat-label.ts";
+import { StatusBox, StatusRadioItems } from "./StatusMenu.tsx";
+import { TaskPageShape, TimelineShape } from "./shapes.tsx";
+import { TaskDetailEditor } from "./TaskDetailEditor.tsx";
+import { type PickableTask, TaskPicker } from "./TaskPicker.tsx";
+import { type LinkKind, readLink } from "./task-links.ts";
+import { absoluteTime, closedLabel, relativeTime, statusChangeText } from "./timeline.ts";
+import { useTaskTrash } from "./trash.ts";
+import { useBlockerEdits } from "./use-blocker-edits.ts";
 
 type Page = NonNullable<FunctionReturnType<typeof api.tasks.get>>;
 type Summary = Page["children"][number];
@@ -211,9 +212,13 @@ function StatusProperty({ page, tasks }: { page: Page; tasks: readonly PickableT
   const anchor = useRef<HTMLButtonElement>(null);
   const [picking, setPicking] = useState(false);
   const setStatus = (status: Status) => {
-    if (status !== task.status) return taskEdits.setStatus(task, status);
+    if (status !== task.status) {
+      return taskEdits.setStatus(task, status);
+    }
     // From a 중복 to 안 하기로 함. Why a 태스크 was closed is no value an edit offline carries.
-    if (task.closedReason === "duplicate" && !lock.disabled) void updateStatus({ taskId: task._id, status }).catch(() => {});
+    if (task.closedReason === "duplicate" && !lock.disabled) {
+      void updateStatus({ taskId: task._id, status }).catch(() => {});
+    }
   };
 
   return (
@@ -280,7 +285,9 @@ function DueDateProperty({ task }: { task: Task }): ReactElement {
           const { value } = e.currentTarget;
           const isDate = value >= FIRST_DUE_DATE;
           setTyped(isDate ? null : value);
-          if (isDate) taskEdits.setDueDate(task, value);
+          if (isDate) {
+            taskEdits.setDueDate(task, value);
+          }
         }}
         onBlur={() => setTyped(null)}
         {...lock}
@@ -352,12 +359,12 @@ function RepeatProperty({ task }: { task: Task }): ReactElement {
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
-          {rule && (
+          {rule ? (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => choose(null)}>반복 끝내기</DropdownMenuItem>
             </>
-          )}
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
       {rule?.every === "week" && (
@@ -384,7 +391,7 @@ function RepeatProperty({ task }: { task: Task }): ReactElement {
           })}
         </div>
       )}
-      {rule && <span className="text-[12px] text-subtle">닫으면 다음 기한의 태스크가 생깁니다</span>}
+      {rule ? <span className="text-[12px] text-subtle">닫으면 다음 기한의 태스크가 생깁니다</span> : null}
     </Property>
   );
 }
@@ -430,7 +437,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
       </button>
       <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <PopoverContent anchor={anchor} align="start" className="w-[300px] max-w-[calc(100vw-32px)]">
-          <Command label={naming ? "새 프로젝트 만들기" : "프로젝트 고르기"} shouldFilter={false} loop>
+          <Command label={naming ? "새 프로젝트 만들기" : "프로젝트 고르기"} shouldFilter={false} loop={true}>
             <CommandInput
               ref={input}
               placeholder={naming ? "새 프로젝트 이름" : "프로젝트 찾기 또는 만들기"}
@@ -484,8 +491,8 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
           </Command>
         </PopoverContent>
       </Popover>
-      {current && <span className="text-[12px] text-subtle">옮기면 그 프로젝트의 다음 번호를 받습니다</span>}
-      {followedProject && <span className="text-[12px] text-subtle">상위 태스크의 프로젝트를 따릅니다</span>}
+      {current ? <span className="text-[12px] text-subtle">옮기면 그 프로젝트의 다음 번호를 받습니다</span> : null}
+      {followedProject ? <span className="text-[12px] text-subtle">상위 태스크의 프로젝트를 따릅니다</span> : null}
     </Property>
   );
 }
@@ -509,12 +516,12 @@ function KindProperty({ task }: { task: Task }): ReactElement {
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
-          {task.kind && (
+          {task.kind ? (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => setKind(null)}>종류 없음</DropdownMenuItem>
             </>
-          )}
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
     </Property>
@@ -548,7 +555,7 @@ function ParentProperty({ page, tasks }: { page: Page; tasks: readonly Task[] })
     <Property label="상위">
       {page.parent ? <TaskChip task={page.parent} /> : <None />}
       <PickButton anchor={anchor} label={page.parent ? "상위 바꾸기" : "상위 고르기"} onClick={() => setPicking(true)} />
-      {page.parent && <RemoveButton label="상위 풀기" onClick={() => setParent(null)} />}
+      {page.parent ? <RemoveButton label="상위 풀기" onClick={() => setParent(null)} /> : null}
       <TaskPicker
         open={picking}
         onOpenChange={setPicking}
@@ -624,7 +631,9 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
     if (await save([...links, link])) {
       url.sent(url.text);
       title.sent(title.text);
-    } else setForm("left");
+    } else {
+      setForm("left");
+    }
   };
 
   return (
@@ -647,7 +656,7 @@ function LinksProperty({ task }: { task: Task }): ReactElement {
                 >
                   <Icon name={LINK_ICON[read.kind]} size={14} className="text-subtle" />
                   <span className="shrink-0 font-semibold">{read.label}</span>
-                  {link.title && <span className="min-w-0 truncate text-muted">{link.title}</span>}
+                  {link.title ? <span className="min-w-0 truncate text-muted">{link.title}</span> : null}
                 </a>
                 <RemoveButton label={`링크 빼기: ${read.label}`} onClick={() => void save(links.filter((_, j) => j !== i))} />
               </li>
@@ -698,7 +707,9 @@ function LinkForm({
       aria-label="링크 추가"
       onSubmit={(e) => {
         e.preventDefault();
-        if (url.trim() === "") return;
+        if (url.trim() === "") {
+          return;
+        }
         if (!isWebUrl(url.trim())) {
           setRefused(true);
           return;
@@ -706,7 +717,9 @@ function LinkForm({
         onAdd(title.trim() ? { url: url.trim(), title: title.trim() } : { url: url.trim() });
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") onCancel();
+        if (e.key === "Escape") {
+          onCancel();
+        }
       }}
       className="flex w-full flex-wrap items-center gap-[6px]"
     >
@@ -747,11 +760,11 @@ function LinkForm({
       >
         취소
       </button>
-      {refused && (
+      {refused ? (
         <p id="link-form-error" role="alert" className="w-full text-[12px] text-danger">
           http:// 나 https:// 로 시작하는 주소만 넣을 수 있습니다. 브랜치는 GitHub 의 브랜치 주소로 넣어 주세요.
         </p>
-      )}
+      ) : null}
     </form>
   );
 }
@@ -818,7 +831,7 @@ function TaskChip({ task }: { task: Summary }): ReactElement {
       <StatusBox status={task.status} size="sm" />
       {task.number !== undefined && <span className="shrink-0 tabular-nums text-subtle">#{task.number}</span>}
       <span className={`min-w-0 truncate ${isClosed(task.status) || task.deleted ? "text-subtle" : ""}`}>{task.title}</span>
-      {task.deleted && <span className="shrink-0 text-[12px] text-subtle">휴지통</span>}
+      {task.deleted ? <span className="shrink-0 text-[12px] text-subtle">휴지통</span> : null}
     </Link>
   );
 }
@@ -902,7 +915,9 @@ function Timeline({ taskId, isPlaced }: { taskId: Id<"tasks">; isPlaced: boolean
   const submit = () => send((body) => addComment({ taskId, body }));
 
   // Whole, the form under the events too: they would push it down as they come.
-  if (!isOffline && (!isPlaced || events === undefined)) return <Loading>{isPlaced && <TimelineShape />}</Loading>;
+  if (!isOffline && (!isPlaced || events === undefined)) {
+    return <Loading>{isPlaced ? <TimelineShape /> : null}</Loading>;
+  }
   return (
     <Section title="타임라인">
       {events === undefined ? (

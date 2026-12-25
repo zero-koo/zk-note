@@ -2,8 +2,8 @@
  * How the 태스크 page words its 타임라인 (ADR-0018): when a line happened,
  * and what a status change did.
  */
-import type { ClosedReason, Status } from "../../../convex/taskStatus";
-import { CANCELED_REASON_LABEL, STATUS_LABEL } from "./labels";
+import type { ClosedReason, Status } from "../../../convex/taskStatus.ts";
+import { CANCELED_REASON_LABEL, STATUS_LABEL } from "./labels.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -12,10 +12,18 @@ const DAY = 24 * HOUR;
 /** "방금", "5분 전", "3시간 전", "2일 전", then the date: "12월 3일", "2025년 12월 3일" in another year. */
 export function relativeTime(at: number, now: number): string {
   const ago = Math.max(0, now - at);
-  if (ago < MINUTE) return "방금";
-  if (ago < HOUR) return `${Math.floor(ago / MINUTE)}분 전`;
-  if (ago < DAY) return `${Math.floor(ago / HOUR)}시간 전`;
-  if (ago < 7 * DAY) return `${Math.floor(ago / DAY)}일 전`;
+  if (ago < MINUTE) {
+    return "방금";
+  }
+  if (ago < HOUR) {
+    return `${Math.floor(ago / MINUTE)}분 전`;
+  }
+  if (ago < DAY) {
+    return `${Math.floor(ago / HOUR)}시간 전`;
+  }
+  if (ago < 7 * DAY) {
+    return `${Math.floor(ago / DAY)}일 전`;
+  }
   return dayOf(at, now);
 }
 
@@ -48,15 +56,17 @@ export function statusChangeText(from: Status, to: Status, closedReason?: Closed
   return `상태를 ${STATUS_LABEL[from]} → ${withRo(closedLabel(to, closedReason))} 바꿈`;
 }
 
-const HANGUL_FIRST = 0xac00;
-const HANGUL_COUNT = 11172;
+const HANGUL_FIRST = 0xac_00;
+const HANGUL_COUNT = 11_172;
 const FINALS = 28;
 const RIEUL = 8;
 
 /** The word with 로 or 으로, as its last syllable takes. */
 function withRo(word: string): string {
   const code = word.charCodeAt(word.length - 1) - HANGUL_FIRST;
-  if (code < 0 || code >= HANGUL_COUNT) return `${word}(으)로`;
+  if (code < 0 || code >= HANGUL_COUNT) {
+    return `${word}(으)로`;
+  }
   const final = code % FINALS;
   return `${word}${final === 0 || final === RIEUL ? "로" : "으로"}`;
 }

@@ -7,10 +7,10 @@
 //   npx convex run backfillNoteTaskRefs:run
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
-import { parseDoc } from "./noteDoc";
-import { indexTaskRefs } from "./notes";
+import { internal } from "./_generated/api.js";
+import { internalMutation } from "./_generated/server.js";
+import { parseDoc } from "./noteDoc.ts";
+import { indexTaskRefs } from "./notes.ts";
 
 const PAGE_SIZE = 50;
 
@@ -20,7 +20,9 @@ export const run = internalMutation({
     const page = await ctx.db.query("noteBodies").paginate({ cursor: args.cursor ?? null, numItems: PAGE_SIZE });
     for (const body of page.page) {
       const owner = await ctx.db.get(body.userId);
-      if (owner === null) continue;
+      if (owner === null) {
+        continue;
+      }
       await indexTaskRefs({ db: ctx.db, owner }, body.noteId, parseDoc(body.doc));
     }
     if (!page.isDone) {

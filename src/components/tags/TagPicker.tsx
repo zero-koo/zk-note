@@ -5,16 +5,17 @@
  * typing. Nothing is chosen beforehand when what is typed is a 태그 already, or
  * begins none, so Enter still ends the line.
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
+
 import type { Editor } from "@tiptap/core";
 import { exitSuggestion } from "@tiptap/suggestion";
-import { withAbove } from "../../../convex/tagText";
-import { otherTagsIn, TAG_PICKER_KEY, type NoteTagsOptions } from "~/lib/editor/note-tags";
-import { useNewIds } from "../drafts/new-ids";
-import { createSuggestionBridge } from "../editor/suggestion-bridge";
-import { Popover, PopoverContent } from "../ui/popover";
-import { isBeginningOf, tagSuggestions } from "./tag-rows";
-import { useTaggedNotes } from "./use-tags";
+import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type NoteTagsOptions, otherTagsIn, TAG_PICKER_KEY } from "~/lib/editor/note-tags.ts";
+import { withAbove } from "../../../convex/tagText.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { createSuggestionBridge } from "../editor/suggestion-bridge.ts";
+import { Popover, PopoverContent } from "../ui/popover.tsx";
+import { isBeginningOf, tagSuggestions } from "./tag-rows.ts";
+import { useTaggedNotes } from "./use-tags.ts";
 
 interface PickerSession {
   query: string;
@@ -81,8 +82,12 @@ export function TagPicker({ bridge, noteId }: { bridge: TagPickerBridge; noteId:
   useEffect(() => {
     bridge.handleKeys((event) => {
       const { session, active } = latest.current;
-      if (!session || session.items.length === 0) return false;
-      if (event.isComposing || event.keyCode === 229) return false;
+      if (!session || session.items.length === 0) {
+        return false;
+      }
+      if (event.isComposing || event.keyCode === 229) {
+        return false;
+      }
       const count = session.items.length;
       if (event.key === "ArrowDown") {
         setActive((active + 1) % count);
@@ -102,10 +107,12 @@ export function TagPicker({ bridge, noteId }: { bridge: TagPickerBridge; noteId:
   }, [bridge]);
 
   const rect = session?.rect();
-  if (!session || items.length === 0 || !rect) return null;
+  if (!session || items.length === 0 || !rect) {
+    return null;
+  }
 
   return (
-    <Popover open onOpenChange={(open) => !open && session.close()}>
+    <Popover open={true} onOpenChange={(open) => !open && session.close()}>
       <PopoverContent
         anchor={{ getBoundingClientRect: () => session.rect() ?? rect }}
         align="start"

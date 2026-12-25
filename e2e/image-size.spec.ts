@@ -1,13 +1,13 @@
 /** An image has its place before it comes, so what is below it stays put (zk-note#55). */
 
 import type { Browser, Page } from "@playwright/test";
-import { drafts } from "./device-cache";
-import { attachElsewhere, pasteFile, picture, untilUploaded } from "./files";
-import { expect, test } from "./fixtures";
-import { shifts, untilLoaded, untilSeen, untilWaitShows, watchLoading } from "./layout-shift";
-import { Network } from "./network";
-import { ask, body, openNewNote, write } from "./notes";
-import { signIn, type User } from "./sign-in";
+import { drafts } from "./device-cache.ts";
+import { attachElsewhere, pasteFile, picture, untilUploaded } from "./files.ts";
+import { expect, test } from "./fixtures.ts";
+import { shifts, untilLoaded, untilSeen, untilWaitShows, watchLoading } from "./layout-shift.ts";
+import { Network } from "./network.ts";
+import { ask, body, openNewNote, write } from "./notes.ts";
+import { signIn, type User } from "./sign-in.ts";
 
 const PHOTO = { name: "사진.png", type: "image/png" };
 const BELOW = "사진 아래의 글";
@@ -40,12 +40,16 @@ async function openAnew(browser: Browser, user: User, page: Page, viewport?: { w
   const other = await context.newPage();
   await signIn(other, user);
   let release = () => {};
-  const released = new Promise<void>((resolve) => (release = resolve));
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await other.route("**/api/storage/*", async (route) => {
     await released;
     await route.continue();
   });
-  if (viewport) await other.setViewportSize(viewport);
+  if (viewport) {
+    await other.setViewportSize(viewport);
+  }
   await watchLoading(other);
   network.holdAnswersOnceAsked("attachments:get");
   await other.goto(page.url());
@@ -177,10 +181,15 @@ test("연결 없이 못 받은 이미지는 자리를 지키고 있다가 연결
   await saved(page);
   await drawn(page);
   // As if it had been dropped to make room.
-  await page.evaluate(() => new Promise((resolve) => (indexedDB.deleteDatabase("zk-note-files").onblocked = resolve)));
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        indexedDB.deleteDatabase("zk-note-files").onblocked = resolve;
+      }),
+  );
   await network.cutBackend();
   await page.reload();
-  await expect(page.getByRole("button", { name: /^사진/ })).toContainText("연결되면 볼 수 있습니다");
+  await expect(page.getByRole("button", { name: /^사진/u })).toContainText("연결되면 볼 수 있습니다");
   // The line that says the server is out of reach is above all this.
   const top = async () => (await placeOf(page)) - (await body(page).boundingBox())!.y;
   const waiting = await top();

@@ -4,11 +4,11 @@
  * the 소유자 through the app's functions, the 봇 through its webhook and POST /mcp.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { decodeSecret, sign } from "./botWebhook";
-import { identityOf, twoOwners } from "./fixtures.test";
-import { hashToken, newToken, type TokenScope } from "./tokenHash";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { decodeSecret, sign } from "./botWebhook.ts";
+import { identityOf, twoOwners } from "./fixtures.test.ts";
+import { hashToken, newToken, type TokenScope } from "./tokenHash.ts";
 
 const URL = "https://bot.test/hooks/wh_1/orcawh_key";
 // Published by Standard Webhooks for its libraries' own tests; it opens nothing.
@@ -47,11 +47,13 @@ async function chatting(scopes: TokenScope[] | undefined = ["chat"]) {
   /** A tool's result, or a throw carrying the error the 봇 would read. */
   const tool = async (name: string, args: Record<string, unknown>) => {
     const result = await rpc("tools/call", { name, arguments: args });
-    if (result.isError) throw new Error(result.content[0].text);
+    if (result.isError) {
+      throw new Error(result.content[0].text);
+    }
     return result.structuredContent;
   };
   const say = async (text: string, chatId?: Id<"chats">) => {
-    vi.advanceTimersByTime(1_000);
+    vi.advanceTimersByTime(1000);
     return await asMe.mutation(api.chats.send, { chatId, text });
   };
   const messages = async (chatId: Id<"chats">) =>
@@ -211,7 +213,9 @@ describe("the 봇's answer", () => {
   it("is told from the 소유자's 말 even when the token is named owner", async () => {
     const { t, say, tool } = await chatting();
     await t.run(async (ctx) => {
-      for (const token of await ctx.db.query("apiTokens").collect()) await ctx.db.patch(token._id, { name: "owner" });
+      for (const token of await ctx.db.query("apiTokens").collect()) {
+        await ctx.db.patch(token._id, { name: "owner" });
+      }
     });
     const chatId = await say("안녕");
     const { unanswered } = await tool("read_chat", { chat: chatId });
@@ -230,7 +234,7 @@ describe("the 봇's answer", () => {
     await tool("reply_chat", { chat: chatId, upTo: unanswered[0], text: "네" });
 
     await expect(tool("reply_chat", { chat: chatId, upTo: unanswered[0], text: "네" })).rejects.toThrow(
-      /answered it already/,
+      /answered it already/u,
     );
     expect((await tool("read_chat", { chat: chatId })).unanswered).toEqual([]);
     expect(await messages(chatId)).toHaveLength(2);
@@ -271,7 +275,7 @@ describe("the 봇's answer", () => {
     const { unanswered } = await tool("read_chat", { chat: chatId });
     await asMe.mutation(api.chats.remove, { chatId });
 
-    await expect(tool("reply_chat", { chat: chatId, upTo: unanswered[0], text: "네" })).rejects.toThrow(/No such chat/);
+    await expect(tool("reply_chat", { chat: chatId, upTo: unanswered[0], text: "네" })).rejects.toThrow(/No such chat/u);
   });
 });
 
@@ -315,9 +319,9 @@ describe("what the 봇 is doing", () => {
     const { say, tool, at, read } = await reading();
     const other = await say("다른 일");
     await read();
-    vi.advanceTimersByTime(1_000);
+    vi.advanceTimersByTime(1000);
     await tool("read_chat", { chat: other });
-    vi.advanceTimersByTime(1_000);
+    vi.advanceTimersByTime(1000);
     await tool("find_tasks", {});
     expect(await at(other)).toBe("finding_tasks");
     expect(await at()).toBe("thinking");
@@ -377,7 +381,7 @@ describe("an answer the 소유자 has not seen", () => {
     const chatId = await say("하나");
     const chat = async () => (await asMe.query(api.chats.list, {}))![0];
     const answer = async (text: string, done: boolean) => {
-      vi.advanceTimersByTime(1_000);
+      vi.advanceTimersByTime(1000);
       const { unanswered } = await tool("read_chat", { chat: chatId });
       await tool("reply_chat", { chat: chatId, upTo: unanswered[0], text, done });
     };
@@ -414,7 +418,9 @@ describe("which tokens reach 대화", () => {
     const { t, rpc, tool, say, messages } = await chatting(scopes ?? []);
     if (scopes === undefined) {
       await t.run(async (ctx) => {
-        for (const token of await ctx.db.query("apiTokens").collect()) await ctx.db.patch(token._id, { scopes: undefined });
+        for (const token of await ctx.db.query("apiTokens").collect()) {
+          await ctx.db.patch(token._id, { scopes: undefined });
+        }
       });
     }
     const chatId = await say("비밀");
@@ -423,8 +429,8 @@ describe("which tokens reach 대화", () => {
     expect(names).toContain("find_tasks");
     expect(names).not.toContain("read_chat");
     expect(names).not.toContain("reply_chat");
-    await expect(tool("read_chat", { chat: chatId })).rejects.toThrow(/lacks the "chat" permission/);
-    await expect(tool("reply_chat", { chat: chatId, upTo: "x", text: "네" })).rejects.toThrow(/lacks the "chat" permission/);
+    await expect(tool("read_chat", { chat: chatId })).rejects.toThrow(/lacks the "chat" permission/u);
+    await expect(tool("reply_chat", { chat: chatId, upTo: "x", text: "네" })).rejects.toThrow(/lacks the "chat" permission/u);
     expect(await messages(chatId)).toHaveLength(1);
   });
 
@@ -434,16 +440,16 @@ describe("which tokens reach 대화", () => {
     expect((await rpc("tools/list")).tools.map((tool: { name: string }) => tool.name)).toContain("read_chat");
     vi.stubEnv("CHAT_ALLOWED_USER_IDS", "");
 
-    await expect(tool("read_chat", { chat: chatId })).rejects.toThrow(/may not chat/);
-    await expect(tool("reply_chat", { chat: chatId, upTo: "x", text: "네" })).rejects.toThrow(/may not chat/);
+    await expect(tool("read_chat", { chat: chatId })).rejects.toThrow(/may not chat/u);
+    await expect(tool("reply_chat", { chat: chatId, upTo: "x", text: "네" })).rejects.toThrow(/may not chat/u);
   });
 
   it("not another 소유자's 대화", async () => {
     const { t, them, tool } = await chatting();
     const theirs = await t.withIdentity(identityOf(them)).mutation(api.chats.send, { text: "남의 말" });
 
-    await expect(tool("read_chat", { chat: theirs })).rejects.toThrow(/No such chat/);
-    await expect(tool("reply_chat", { chat: theirs, upTo: "x", text: "네" })).rejects.toThrow(/No such chat/);
+    await expect(tool("read_chat", { chat: theirs })).rejects.toThrow(/No such chat/u);
+    await expect(tool("reply_chat", { chat: theirs, upTo: "x", text: "네" })).rejects.toThrow(/No such chat/u);
   });
 
   it("nor through a 말 of another 대화", async () => {
@@ -452,6 +458,6 @@ describe("which tokens reach 대화", () => {
     const other = await say("둘");
     const { unanswered } = await tool("read_chat", { chat: other });
 
-    await expect(tool("reply_chat", { chat: one, upTo: unanswered[0], text: "네" })).rejects.toThrow(/upTo names no/);
+    await expect(tool("reply_chat", { chat: one, upTo: unanswered[0], text: "네" })).rejects.toThrow(/upTo names no/u);
   });
 });

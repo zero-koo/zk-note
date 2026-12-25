@@ -1,10 +1,10 @@
 /** The line that makes a 태스크 on Enter, then clears for the next one (DESIGN.md 「새 태스크 줄」). */
 import type { ReactElement } from "react";
-import { useOutboxLock } from "~/lib/connection";
-import { FINDS_EMOJI } from "../emoji/FieldEmojis";
-import { type UnsentField, useUnsentText } from "../drafts/use-unsent-text";
-import { Icon } from "../layout/icons";
-import { FOCUS_WITHIN_RING } from "../layout/ui";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import { type UnsentField, useUnsentText } from "../drafts/use-unsent-text.ts";
+import { FINDS_EMOJI } from "../emoji/FieldEmojis.tsx";
+import { Icon } from "../layout/icons.tsx";
+import { FOCUS_WITHIN_RING } from "../layout/ui.ts";
 
 export function NewTaskInput({
   onCreate,
@@ -38,9 +38,13 @@ export function NewTaskInput({
         onChange={(e) => unsent.write(e.target.value)}
         {...FINDS_EMOJI}
         onKeyDown={(e) => {
-          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          if (e.key !== "Enter" || e.nativeEvent.isComposing) {
+            return;
+          }
           const title = e.currentTarget.value.trim();
-          if (title === "") return;
+          if (title === "") {
+            return;
+          }
           onCreate(title);
           unsent.sent(unsent.text);
         }}

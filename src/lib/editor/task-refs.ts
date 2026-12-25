@@ -9,7 +9,7 @@
  * its blocks, a checkbox under it a reference too.
  */
 
-import { type DocNode, parseDetail } from "../../../convex/noteDoc";
+import { type DocNode, parseDetail } from "../../../convex/noteDoc.ts";
 
 /** Attributes the editor sets while it works and never stores. */
 const WORKING_ATTRS = ["waits", "filled"];
@@ -31,9 +31,13 @@ export function stripTasks(node: DocNode, { keepUnfilled = false } = {}): DocNod
     const out: DocNode = { ...node };
     if (node.attrs) {
       out.attrs = { ...node.attrs };
-      for (const key of WORKING_ATTRS) delete out.attrs[key];
+      for (const key of WORKING_ATTRS) {
+        delete out.attrs[key];
+      }
     }
-    if (node.content) out.content = node.content.map(strip);
+    if (node.content) {
+      out.content = node.content.map(strip);
+    }
     return out;
   };
   return strip(node);
@@ -91,7 +95,9 @@ export function unfilledTaskIds(doc: DocNode): string[] {
   const ids = new Set<string>();
   const walk = (node: DocNode) => {
     const taskId = isUnfilled(node) ? node.attrs?.taskId : undefined;
-    if (typeof taskId === "string") ids.add(taskId);
+    if (typeof taskId === "string") {
+      ids.add(taskId);
+    }
     node.content?.forEach(walk);
   };
   walk(doc);
@@ -108,7 +114,9 @@ export function withShownTasks(doc: DocNode, shown: DocNode): DocNode {
   const collect = (node: DocNode) => {
     const taskId = node.type === "taskItem" ? node.attrs?.taskId : undefined;
     if (typeof taskId === "string" && node.attrs?.filled === true) {
-      if (!views.has(taskId)) views.set(taskId, node);
+      if (!views.has(taskId)) {
+        views.set(taskId, node);
+      }
       return;
     }
     node.content?.forEach(collect);
@@ -117,7 +125,9 @@ export function withShownTasks(doc: DocNode, shown: DocNode): DocNode {
   const put = (node: DocNode): DocNode => {
     const taskId = node.type === "taskItem" ? node.attrs?.taskId : undefined;
     const view = typeof taskId === "string" ? views.get(taskId) : undefined;
-    if (view) return view;
+    if (view) {
+      return view;
+    }
     return node.content ? { ...node, content: node.content.map(put) } : node;
   };
   return put(doc);

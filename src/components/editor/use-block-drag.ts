@@ -6,12 +6,12 @@
  * so what another device changes meanwhile is moved as it is by the drop.
  */
 
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { Editor } from "@tiptap/core";
-import { follow, moveBlocksTo, setTarget, targetRows } from "~/lib/editor/block-menu";
-import { dropAt, type Drop } from "~/lib/editor/block-place";
-import { rangeOf, type Row } from "~/lib/editor/blocks";
-import { scrollerOf } from "../layout/scroller";
+import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { follow, moveBlocksTo, setTarget, targetRows } from "~/lib/editor/block-menu.ts";
+import { type Drop, dropAt } from "~/lib/editor/block-place.ts";
+import { type Row, rangeOf } from "~/lib/editor/blocks.ts";
+import { scrollerOf } from "../layout/scroller.ts";
 
 /** Less than this is a press, which opens the menu. */
 const SLOP_PX = 4;
@@ -38,7 +38,9 @@ export function useBlockDrag(editor: Editor): BlockDrag {
     (event: ReactPointerEvent, pressed: readonly Row[]) => {
       cancel.current();
       wasDragged.current = false;
-      if (event.button !== 0 || event.pointerType === "touch") return;
+      if (event.button !== 0 || event.pointerType === "touch") {
+        return;
+      }
       const handle = event.currentTarget;
       const followed = follow(editor, pressed);
       const start = { x: event.clientX, y: event.clientY };
@@ -51,7 +53,9 @@ export function useBlockDrag(editor: Editor): BlockDrag {
 
       const look = () => {
         const rows = editor.isDestroyed || !editor.isEditable ? null : targetRows(editor.state);
-        if (!rows) return end();
+        if (!rows) {
+          return end();
+        }
         drop = dropAt(editor.view, rows, mouse);
         setState({ isDragging: true, line: drop?.line ?? null });
       };
@@ -59,17 +63,27 @@ export function useBlockDrag(editor: Editor): BlockDrag {
         const scroller = scrollerOf(editor.view.dom);
         const box = scroller?.getBoundingClientRect();
         const past = box ? Math.min(0, mouse.y - box.top - EDGE_PX) + Math.max(0, mouse.y - box.bottom + EDGE_PX) : 0;
-        if (scroller && past !== 0) scroller.scrollTop += past * PER_FRAME;
+        if (scroller && past !== 0) {
+          scroller.scrollTop += past * PER_FRAME;
+        }
         frame = requestAnimationFrame(scrollAtEdges);
       };
       const onMove = ({ clientX: x, clientY: y, buttons }: PointerEvent) => {
         // A menu of the system's took the release for itself.
-        if ((buttons & 1) === 0) return end();
+        if ((buttons & 1) === 0) {
+          return end();
+        }
         mouse = { x, y };
-        if (wasDragged.current) return look();
-        if (Math.hypot(x - start.x, y - start.y) < SLOP_PX) return;
+        if (wasDragged.current) {
+          return look();
+        }
+        if (Math.hypot(x - start.x, y - start.y) < SLOP_PX) {
+          return;
+        }
         const rows = followed.rows();
-        if (!rows || rows.length === 0 || !editor.isEditable) return end();
+        if (!rows || rows.length === 0 || !editor.isEditable) {
+          return end();
+        }
         wasDragged.current = true;
         // The cursor stays the handle's, over whatever it goes.
         handle.setPointerCapture(event.pointerId);
@@ -83,11 +97,17 @@ export function useBlockDrag(editor: Editor): BlockDrag {
         const rows = wasDragged.current && drop ? targetRows(editor.state) : null;
         const gap = drop?.gap;
         end();
-        if (rows && gap !== undefined) moveBlocksTo(editor, rows, gap);
-        if (wasDragged.current) editor.view.focus();
+        if (rows && gap !== undefined) {
+          moveBlocksTo(editor, rows, gap);
+        }
+        if (wasDragged.current) {
+          editor.view.focus();
+        }
       };
       const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape") {
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         end();
@@ -102,11 +122,11 @@ export function useBlockDrag(editor: Editor): BlockDrag {
         setState(IDLE);
       };
       cancel.current = end;
-      window.addEventListener("pointermove", onMove, { signal });
-      window.addEventListener("pointerup", onUp, { signal });
-      window.addEventListener("pointercancel", end, { signal });
+      globalThis.addEventListener("pointermove", onMove, { signal });
+      globalThis.addEventListener("pointerup", onUp, { signal });
+      globalThis.addEventListener("pointercancel", end, { signal });
       window.addEventListener("blur", end, { signal });
-      window.addEventListener("keydown", onKeyDown, { signal, capture: true });
+      globalThis.addEventListener("keydown", onKeyDown, { signal, capture: true });
     },
     [editor],
   );

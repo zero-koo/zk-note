@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import process from "node:process";
 import type { Plugin } from "vite";
 import { git, versionOf } from "./version.ts";
 
@@ -34,7 +35,9 @@ export function buildInfo(): Plugin {
         };
         const meta = `<meta name="zk-note-build" content="${encodeURIComponent(JSON.stringify(info))}">`;
         const written = html.replace("</head>", `${meta}</head>`);
-        if (written === html) throw new Error(`${page} has no </head> to write the build into.`);
+        if (written === html) {
+          throw new Error(`${page} has no </head> to write the build into.`);
+        }
         writeFileSync(page, written);
       },
     },
@@ -43,14 +46,20 @@ export function buildInfo(): Plugin {
 
 /** A build by hand has the number of package.json, lower than any release, so that the app moves on to the next one. */
 function version(): string | undefined {
-  if (process.env.APP_VERSION) return process.env.APP_VERSION;
-  if (process.env.VERCEL) return maybe(versionOnVercel);
+  if (process.env.APP_VERSION) {
+    return process.env.APP_VERSION;
+  }
+  if (process.env.VERCEL) {
+    return maybe(versionOnVercel);
+  }
   return (JSON.parse(readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8")) as { version: string }).version;
 }
 
 /** Vercel clones the last few commits only. */
 function versionOnVercel(): string {
-  if (git(["rev-parse", "--is-shallow-repository"]) === "true") git(["fetch", "--unshallow", "--no-tags", REPO, "main"]);
+  if (git(["rev-parse", "--is-shallow-repository"]) === "true") {
+    git(["fetch", "--unshallow", "--no-tags", REPO, "main"]);
+  }
   return versionOf("HEAD");
 }
 

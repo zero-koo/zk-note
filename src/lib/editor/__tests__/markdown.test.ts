@@ -2,14 +2,15 @@
  * What a 노트 document is written as (`.md` export). The expected markdown is
  * what GitHub, Obsidian and VS Code all render as the 노트 shows it.
  */
-import { describe, it, expect } from "vitest";
+
 import type { JSONContent } from "@tiptap/core";
-import { toMarkdown } from "../markdown";
-import { noteExtensions } from "../extensions";
-import { linkName } from "../../../../convex/noteDoc";
-import { syncLinkNames } from "../wiki-link";
-import { openEditor } from "./editor";
-import { IMAGE, TABLE, link, task, tasks } from "./html";
+import { describe, expect, it } from "vitest";
+import { linkName } from "../../../../convex/noteDoc.ts";
+import { noteExtensions } from "../extensions.ts";
+import { toMarkdown } from "../markdown.ts";
+import { syncLinkNames } from "../wiki-link.ts";
+import { openEditor } from "./editor.ts";
+import { IMAGE, link, TABLE, task, tasks } from "./html.ts";
 
 function md(html: string): string {
   const editor = openEditor({ extensions: noteExtensions(), content: html });
@@ -131,14 +132,14 @@ describe("표", () => {
     const list = tasks(task("끝난 일", { id: "t1", done: true }, p("메모")), task("남은 일", { id: "t2" }));
 
     expect(md(table([p("a")], [list]) + p("뒤"))).toBe(
-      htmlTable(
+      `${htmlTable(
         1,
         cell("th", "<p>a</p>"),
         cell(
           "td",
           '<ul class="tight" data-tight="true"><li><p>[x] 끝난 일</p><p>메모</p></li><li><p>[ ] 남은 일</p></li></ul>',
         ),
-      ) + "\n\n뒤",
+      )}\n\n뒤`,
     );
   });
 
@@ -157,7 +158,7 @@ describe("표", () => {
 
 describe("글", () => {
   it("writes a line break as one, in any paragraph, heading or quote", () => {
-    expect(md(p("위") + p("아래<br>줄") + "<h2>큰<br>제목</h2>" + `<blockquote>${p("인<br>용")}</blockquote>`)).toBe(
+    expect(md(`${p("위") + p("아래<br>줄")}<h2>큰<br>제목</h2><blockquote>${p("인<br>용")}</blockquote>`)).toBe(
       "위\n\n아래<br>줄\n\n## 큰<br>제목\n\n> 인<br>용",
     );
   });
@@ -171,7 +172,7 @@ describe("글", () => {
   });
 
   it("keeps every character of a line that ends in bold", () => {
-    expect(md("<h2>할 일 <strong>굵게</strong></h2>" + tasks(task("장 보기 <em>꼭</em>")) + p("셋째 <s>취소</s>"))).toBe(
+    expect(md(`<h2>할 일 <strong>굵게</strong></h2>${tasks(task("장 보기 <em>꼭</em>"))}${p("셋째 <s>취소</s>")}`)).toBe(
       "## 할 일 **굵게**\n\n- [ ] 장 보기 *꼭*\n\n셋째 ~~취소~~",
     );
   });

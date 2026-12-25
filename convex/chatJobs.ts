@@ -4,11 +4,11 @@
 // no caller, so they are internal functions outside the 소유자 wrapper (ADR-0002).
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalAction, internalMutation } from "./_generated/server";
-import { botWebhook, callWebhook } from "./botWebhook";
-import { callFailureValidator } from "./chatStatus";
-import { unanswered, unfinished } from "./chats";
+import { internal } from "./_generated/api.js";
+import { internalAction, internalMutation } from "./_generated/server.js";
+import { botWebhook, callWebhook } from "./botWebhook.ts";
+import { callFailureValidator } from "./chatStatus.ts";
+import { unanswered, unfinished } from "./chats.ts";
 
 const PURGE_BATCH = 100;
 
@@ -18,7 +18,9 @@ export const callBot = internalAction({
   handler: async (ctx, { chatId, calledAt }) => {
     const webhook = botWebhook();
     const failure = webhook === null ? "not_connected" : await callWebhook(webhook, `chat_${chatId}_${calledAt}`, { chatId });
-    if (failure !== null) await ctx.runMutation(internal.chatJobs.callFailed, { chatId, calledAt, failure });
+    if (failure !== null) {
+      await ctx.runMutation(internal.chatJobs.callFailed, { chatId, calledAt, failure });
+    }
   },
 });
 
@@ -28,9 +30,13 @@ export const callFailed = internalMutation({
   handler: async (ctx, { chatId, calledAt, failure }) => {
     const draft = await unfinished(ctx, chatId);
     const activity = (await ctx.db.get(chatId))?.activity;
-    if (Math.max(draft?.updatedAt ?? 0, activity?.at ?? 0) >= calledAt) return;
+    if (Math.max(draft?.updatedAt ?? 0, activity?.at ?? 0) >= calledAt) {
+      return;
+    }
     for (const message of await unanswered(ctx, chatId)) {
-      if (message.calledAt === calledAt) await ctx.db.patch(message._id, { status: "failed", failure });
+      if (message.calledAt === calledAt) {
+        await ctx.db.patch(message._id, { status: "failed", failure });
+      }
     }
   },
 });
@@ -43,7 +49,11 @@ export const purgeMessages = internalMutation({
       .query("chatMessages")
       .withIndex("by_chat", (q) => q.eq("chatId", chatId))
       .take(PURGE_BATCH);
-    for (const message of batch) await ctx.db.delete(message._id);
-    if (batch.length === PURGE_BATCH) await ctx.scheduler.runAfter(0, internal.chatJobs.purgeMessages, { chatId });
+    for (const message of batch) {
+      await ctx.db.delete(message._id);
+    }
+    if (batch.length === PURGE_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.chatJobs.purgeMessages, { chatId });
+    }
   },
 });

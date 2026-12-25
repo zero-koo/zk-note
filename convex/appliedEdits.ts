@@ -5,9 +5,9 @@
 // here with what it was answered, so the same key is applied once and
 // answered the same again (ADR-0026).
 
-import { v, type Infer } from "convex/values";
-import type { OwnerMutationCtx } from "./owner";
-import { criterionValue } from "./taskChange";
+import { type Infer, v } from "convex/values";
+import type { OwnerMutationCtx } from "./owner.ts";
+import { criterionValue } from "./taskChange.ts";
 
 export const bodyResult = v.union(
   v.object({ status: v.literal("saved"), version: v.number() }),
@@ -114,7 +114,9 @@ export async function applyOnce<R extends Infer<typeof editResult>>(
     .withIndex("by_key", (q) => q.eq("userId", ctx.owner._id).eq("key", key))
     .unique();
   // A key names one edit, so what is kept is an answer to the same function.
-  if (applied !== null) return applied.result as R;
+  if (applied !== null) {
+    return applied.result as R;
+  }
   const result = await apply();
   await ctx.db.insert("appliedEdits", { userId: ctx.owner._id, key, result });
   return result;

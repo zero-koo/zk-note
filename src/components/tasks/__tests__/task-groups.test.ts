@@ -1,7 +1,7 @@
-import { describe, it, expect } from "vitest";
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import type { Status } from "../../../../convex/taskStatus";
-import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../../convex/limits";
+import { describe, expect, it } from "vitest";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel.js";
+import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../../convex/limits.ts";
+import type { Status } from "../../../../convex/taskStatus.ts";
 import {
   boardColumns,
   countTasks,
@@ -13,11 +13,11 @@ import {
   openByProject,
   projectRows,
   relationsOf,
-  withBlocked,
-  withLatestBlockers,
   segmentsFor,
   weekEnd,
-} from "../task-groups";
+  withBlocked,
+  withLatestBlockers,
+} from "../task-groups.ts";
 
 const MONDAY = "2026-12-14";
 

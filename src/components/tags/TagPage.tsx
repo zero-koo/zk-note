@@ -1,15 +1,16 @@
 /** The 노트 with one 태그 or with one under it (DESIGN.md 「태그」), latest edit first. */
-import type { ReactElement } from "react";
+
 import { Link, useNavigate } from "@tanstack/react-router";
-import { isWithin } from "../../../convex/tagText";
-import { EditLock } from "~/lib/connection";
-import { useNewIds } from "../drafts/new-ids";
-import { Icon } from "../layout/icons";
-import { Bar, barWidth, Loading } from "../layout/loading";
-import { BACK_LINK, FOCUS_RING, ICON_BUTTON } from "../layout/ui";
-import { noteName } from "../notes/note-name";
-import { TagMenu } from "./TagMenu";
-import { useTaggedNotes, type TaggedNote } from "./use-tags";
+import type { ReactElement } from "react";
+import { EditLock } from "~/lib/connection.tsx";
+import { isWithin } from "../../../convex/tagText.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Bar, barWidth, Loading } from "../layout/loading.tsx";
+import { BACK_LINK, FOCUS_RING, ICON_BUTTON } from "../layout/ui.ts";
+import { noteName } from "../notes/note-name.ts";
+import { TagMenu } from "./TagMenu.tsx";
+import { type TaggedNote, useTaggedNotes } from "./use-tags.ts";
 
 export function TagPage({ tag }: { tag: string }): ReactElement {
   const { notes: tagged, cut, isFromDevice } = useTaggedNotes();
@@ -49,11 +50,11 @@ export function TagPage({ tag }: { tag: string }): ReactElement {
           )}
         </div>
         {notes !== undefined && <p className="mt-[6px] text-[13px] leading-[21px] text-muted">노트 {notes.length}개</p>}
-        {cut && (
+        {cut ? (
           <p role="status" className="mt-[6px] text-[13px] text-muted">
             태그가 많아 일부가 보이지 않을 수 있습니다.
           </p>
-        )}
+        ) : null}
       </header>
       {notes === undefined ? (
         <Loading>

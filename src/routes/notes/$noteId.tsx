@@ -7,15 +7,15 @@
  *   navigate({ to: "/notes/$noteId", params: { noteId } })
  */
 
+import { createFileRoute, type ErrorComponentProps, useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { createFileRoute, useNavigate, type ErrorComponentProps } from "@tanstack/react-router";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { useNewIds } from "~/components/drafts/new-ids";
-import { NoteEditor } from "~/components/editor/NoteEditor";
-import { PAGE } from "~/components/layout/ui";
-import { useIsMobile } from "~/components/layout/use-mobile";
-import { useNoteArrival } from "~/components/notes/note-arrival";
-import { BacklinksFold } from "~/components/panel/Backlinks";
+import { useNewIds } from "~/components/drafts/new-ids.ts";
+import { NoteEditor } from "~/components/editor/NoteEditor.tsx";
+import { PAGE } from "~/components/layout/ui.ts";
+import { useIsMobile } from "~/components/layout/use-mobile.ts";
+import { useNoteArrival } from "~/components/notes/note-arrival.ts";
+import { BacklinksFold } from "~/components/panel/Backlinks.tsx";
+import type { Id } from "../../../convex/_generated/dataModel.js";
 
 export const Route = createFileRoute("/notes/$noteId")({
   component: NotePage,

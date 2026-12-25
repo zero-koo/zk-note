@@ -3,27 +3,28 @@
  * sidebar, and of the 노트 and 프로젝트 tabs of a phone, in the order the
  * 사용자 put them. Nothing at all while there are none.
  */
-import type { PointerEventHandler, ReactElement } from "react";
+
 import { Link, useParams } from "@tanstack/react-router";
-import { useEditLock } from "~/lib/connection";
-import { useNewIds } from "../drafts/new-ids";
-import { Icon } from "../layout/icons";
-import { FOCUS_RING, ROW_MENU_TRIGGER, ROW_SELECTED } from "../layout/ui";
-import { noteName } from "../notes/note-name";
-import { ProjectIcon, WholeName } from "../projects/ProjectIcon";
-import { useProjectOf } from "../projects/use-project-of";
-import { SectionHeader } from "../sidebar/SectionHeader";
-import { ShortList, useShownRow } from "../sidebar/ShortList";
+import type { PointerEventHandler, ReactElement } from "react";
+import { useEditLock } from "~/lib/connection.tsx";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { Icon } from "../layout/icons.tsx";
+import { FOCUS_RING, ROW_MENU_TRIGGER, ROW_SELECTED } from "../layout/ui.ts";
+import { noteName } from "../notes/note-name.ts";
+import { ProjectIcon, WholeName } from "../projects/ProjectIcon.tsx";
+import { useProjectOf } from "../projects/use-project-of.ts";
+import { SectionHeader } from "../sidebar/SectionHeader.tsx";
+import { ShortList, useShownRow } from "../sidebar/ShortList.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import { FavoriteItem } from "./FavoriteItem";
-import { useFavoriteDrag } from "./use-favorite-drag";
-import { useFavorites, type Favorite } from "./use-favorites";
+} from "../ui/dropdown-menu.tsx";
+import { FavoriteItem } from "./FavoriteItem.tsx";
+import { useFavoriteDrag } from "./use-favorite-drag.ts";
+import { type Favorite, useFavorites } from "./use-favorites.ts";
 
 export function Favorites({ className }: { className: string }): ReactElement | null {
   const { favorites = [], isOld, move } = useFavorites();
@@ -36,7 +37,9 @@ export function Favorites({ className }: { className: string }): ReactElement | 
   );
   const lock = useEditLock(isOld);
   const activeId = noteId ? idOf(noteId) : projectId;
-  if (shown.length === 0) return null;
+  if (shown.length === 0) {
+    return null;
+  }
 
   return (
     <nav
@@ -108,12 +111,12 @@ function Row({
         isActive ? ROW_SELECTED : ""
       } ${isDragged ? "opacity-40" : ""}`}
     >
-      {dropLine && (
+      {dropLine ? (
         <span
           data-slot="drop-line"
           className={`pointer-events-none absolute inset-x-0 h-[2px] rounded-full bg-accent ${dropLine === "above" ? "-top-[1px]" : "-bottom-[1px]"}`}
         />
-      )}
+      ) : null}
       {favorite.kind === "note" ? (
         <Link to="/notes/$noteId" params={{ noteId: favorite.id }} {...link}>
           <Icon name={favorite.isDailyNote ? "calendar" : "file"} className="text-subtle" />

@@ -1,8 +1,8 @@
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
 import { cn } from "cn";
 
-import { focusHighlighted, useFocusOnOpen } from "./focus-on-open";
-import { useBackClosesPopup } from "./use-back-closes";
+import { focusHighlighted, useFocusOnOpen } from "./focus-on-open.ts";
+import { useBackClosesPopup } from "./use-back-closes.ts";
 
 // A context menu is a menu opened at the pointer: its items are the
 // dropdown menu's (`dropdown-menu.tsx`), which Base UI shares between the two.
@@ -49,4 +49,4 @@ function ContextMenuContent({
   );
 }
 
-export { ContextMenu, ContextMenuTrigger, ContextMenuContent };
+export { ContextMenu, ContextMenuContent, ContextMenuTrigger };

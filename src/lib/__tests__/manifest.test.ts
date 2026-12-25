@@ -2,10 +2,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import vercel from "../../../vercel.json";
-import { STARTUP_IMAGES } from "../startup-images";
+import vercel from "../../../vercel.json" with { type: "json" };
+import { STARTUP_IMAGES } from "../startup-images.ts";
 
-const at = (path: string) => resolve(__dirname, "../../..", path);
+const at = (path: string) => resolve(import.meta.dirname, "../../..", path);
 const manifest = JSON.parse(readFileSync(at("public/manifest.webmanifest"), "utf8"));
 /** Width and height, from a PNG's header. */
 const sizeOf = (path: string) => {
@@ -21,17 +21,23 @@ describe("the manifest", () => {
   });
 
   it("names icons that are there, in the size it says", () => {
-    for (const { src, sizes } of manifest.icons) expect(sizeOf(at(`public${src}`))).toBe(sizes);
+    for (const { src, sizes } of manifest.icons) {
+      expect(sizeOf(at(`public${src}`))).toBe(sizes);
+    }
   });
 });
 
 it("draws the iPad's startup images in the size the page says", () => {
-  for (const { href, width, height } of STARTUP_IMAGES) expect(sizeOf(at(`public${href}`))).toBe(`${width}x${height}`);
+  for (const { href, width, height } of STARTUP_IMAGES) {
+    expect(sizeOf(at(`public${href}`))).toBe(`${width}x${height}`);
+  }
 });
 
 it("answers a missing file of an old version with an error, not with the page", () => {
   const [{ source }] = vercel.rewrites;
   const isPage = (path: string) => new RegExp(`^${source}$`).test(path);
   expect(isPage("/assets/index-gone.js")).toBe(false);
-  for (const path of ["/", "/tasks/abc", "/auth/callback"]) expect(isPage(path)).toBe(true);
+  for (const path of ["/", "/tasks/abc", "/auth/callback"]) {
+    expect(isPage(path)).toBe(true);
+  }
 });

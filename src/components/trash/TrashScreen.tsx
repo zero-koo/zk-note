@@ -3,12 +3,13 @@
  * most recently deleted first, each with the days left before it is purged and
  * a way back.
  */
-import { useNewIds } from "../drafts/new-ids";
+
 import type { ReactElement, ReactNode } from "react";
-import { useOutboxLock } from "~/lib/connection";
-import { Loading, RowsShape } from "../layout/loading";
-import { FOCUS_RING } from "../layout/ui";
-import { daysLeft } from "./days-left";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { Loading, RowsShape } from "../layout/loading.tsx";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { daysLeft } from "./days-left.ts";
 
 interface Trashed<Id extends string> {
   id: Id;

@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import type { EditLockProps } from "~/lib/connection";
-import { SEGMENTS, segmentLook } from "../layout/ui";
+import type { EditLockProps } from "~/lib/connection.tsx";
+import { SEGMENTS, segmentLook } from "../layout/ui.ts";
 
 /** One row of the settings: a name, and what there is to choose from. `lock` is for what the server has to take. */
 export function Steps<T extends string>({

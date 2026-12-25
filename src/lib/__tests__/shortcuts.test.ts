@@ -1,12 +1,13 @@
 /** The list of shortcuts (zk-note#84): which press is which, how they are shown, and that none is missing. */
+
+import { type AnyExtension, getExtensionField } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
-import { getExtensionField, type AnyExtension } from "@tiptap/core";
-import { BlockMenu } from "../editor/block-menu";
-import { openEditor } from "../editor/__tests__/editor";
-import { noteExtensions } from "../editor/extensions";
-import { TaskFold } from "../editor/task-fold";
-import { TaskStatus } from "../editor/task-status";
-import { isPressed, keysLabel, keysOf, SHORTCUT_GROUPS, SHORTCUTS, type ShortcutId } from "../shortcuts";
+import { openEditor } from "../editor/__tests__/editor.ts";
+import { BlockMenu } from "../editor/block-menu.ts";
+import { noteExtensions } from "../editor/extensions.ts";
+import { TaskFold } from "../editor/task-fold.ts";
+import { TaskStatus } from "../editor/task-status.ts";
+import { isPressed, keysLabel, keysOf, SHORTCUT_GROUPS, SHORTCUTS, type ShortcutId } from "../shortcuts.ts";
 
 const press = (key: string, code: string, ...held: ("metaKey" | "ctrlKey" | "altKey" | "shiftKey")[]) => ({
   key,
@@ -104,7 +105,7 @@ describe("the editor's own", () => {
 
   it("are all listed", () => {
     const listed = new Set(Object.keys(SHORTCUTS).flatMap((id) => keysOf(id as ShortcutId).map(inOrder)));
-    expect([...bound()].filter((keys) => !listed.has(keys) && !UNLISTED.has(keys))).toEqual([]);
+    expect([...bound()].filter((keys) => !(listed.has(keys) || UNLISTED.has(keys)))).toEqual([]);
   });
 
   it("are there when listed", () => {

@@ -5,9 +5,9 @@
  * pointed at has gone meanwhile.
  */
 import { describe, expect, it } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { identityOf, twoOwners } from "./fixtures.test";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { identityOf, twoOwners } from "./fixtures.test.ts";
 
 async function setup() {
   const owners = await twoOwners();

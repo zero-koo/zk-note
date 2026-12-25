@@ -4,17 +4,17 @@
  * to keep, or that this device has no room for, goes straight to the server.
  */
 
-import { useCallback, useRef } from "react";
 import { useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { startAttaching, type AttachingFile } from "~/lib/attaching";
-import { useConnection } from "~/lib/connection";
-import { measureImage } from "~/lib/image-size";
-import { mimeTypeOf, uploadFile } from "~/lib/upload-file";
-import { useDrafts } from "../drafts/DraftsProvider";
-import { whenNamed } from "../drafts/new-ids";
-import { NotAttachedError } from "./attach-failure";
+import { useCallback, useRef } from "react";
+import { type AttachingFile, startAttaching } from "~/lib/attaching.ts";
+import { useConnection } from "~/lib/connection.tsx";
+import { measureImage } from "~/lib/image-size.ts";
+import { mimeTypeOf, uploadFile } from "~/lib/upload-file.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { whenNamed } from "../drafts/new-ids.ts";
+import { NotAttachedError } from "./attach-failure.ts";
 
 /** The largest file kept on this device to be uploaded (ADR-0026). */
 const UNSENT_FILE_MAX_BYTES = 20 * 1024 * 1024;
@@ -35,9 +35,13 @@ export function useAttach(noteId: Id<"notes">): (file: File) => AttachingFile {
         return await outbox.makeAttachment(noteId, file, imageSize);
       } catch (error) {
         console.error("첨부를 이 기기에 저장하지 못했습니다:", error);
-        if (!isServerThere.current) throw new NotAttachedError("notKept");
+        if (!isServerThere.current) {
+          throw new NotAttachedError("notKept");
+        }
       }
-    } else if (!isServerThere.current) throw new NotAttachedError("tooLarge");
+    } else if (!isServerThere.current) {
+      throw new NotAttachedError("tooLarge");
+    }
     // One made just now is a moment ahead of the server, which may never make it.
     const named = whenNamed(outbox, noteId);
     const stop = new AbortController();

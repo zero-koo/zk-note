@@ -1,10 +1,10 @@
 /** Markdown an agent writes through MCP, as the app shows it (ADR-0035). */
 
 import type { Locator } from "@playwright/test";
-import { callTool, issueToken } from "./bot";
-import { expect, test } from "./fixtures";
-import { body } from "./notes";
-import { signIn } from "./sign-in";
+import { callTool, issueToken } from "./bot.ts";
+import { expect, test } from "./fixtures.ts";
+import { body } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const MARKDOWN = `# 배포 준비
 
@@ -76,7 +76,7 @@ test("상세의 슬래시 메뉴로 표를 넣는다", async ({ page }) => {
   await expect(detail).toHaveAttribute("contenteditable", "true");
   await detail.click();
   await page.keyboard.type("/");
-  await expect(page.getByRole("option")).toHaveText([/^체크박스/, /^코드블록/, /^표/, /^이모지/]);
+  await expect(page.getByRole("option")).toHaveText([/^체크박스/u, /^코드블록/u, /^표/u, /^이모지/u]);
   await page.keyboard.type("표");
   await page.keyboard.press("Enter");
   await expect(detail.getByRole("table")).toBeVisible();

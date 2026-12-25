@@ -4,14 +4,14 @@
  * reach, and that a change touches the chosen lines and nothing else.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { AGENT_EDIT_RETENTION_MS } from "./agentEdits";
-import { agent, paragraph as p, seedAttachment, seedNote, seedTask, textNode as text } from "./fixtures.test";
-import { NOTE_TASK_LIMIT, TRASH_RETENTION_MS } from "./limits";
-import type { DocNode } from "./noteDoc";
-import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines";
-import type { TokenScope } from "./tokenHash";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { AGENT_EDIT_RETENTION_MS } from "./agentEdits.ts";
+import { agent, paragraph as p, seedAttachment, seedNote, seedTask, textNode as text } from "./fixtures.test.ts";
+import { NOTE_TASK_LIMIT, TRASH_RETENTION_MS } from "./limits.ts";
+import type { DocNode } from "./noteDoc.ts";
+import { CELL_TEXT_MAX, TABLE_COLUMNS_MAX, TABLE_ROWS_MAX } from "./noteLines.ts";
+import type { TokenScope } from "./tokenHash.ts";
 
 const NOTE_TOOLS = [
   "add_note_table_rows",
@@ -88,7 +88,7 @@ describe("the 노트 permission", () => {
     for (const [name, args] of calls) {
       const result = await rpc("tools/call", { name, arguments: args });
       expect(result.isError).toBe(true);
-      expect(result.content[0].text).toMatch(/lacks the "notes" permission/);
+      expect(result.content[0].text).toMatch(/lacks the "notes" permission/u);
     }
   });
 
@@ -98,10 +98,10 @@ describe("the 노트 permission", () => {
     const { tools } = await rpc("tools/list");
     const names = tools.map((tool: { name: string }) => tool.name);
     expect(names).toEqual(expect.arrayContaining([...NOTE_TOOLS, "read_chat", "reply_chat"]));
-    expect(names.filter((name: string) => /note|tag/.test(name)).sort()).toEqual(NOTE_TOOLS);
+    expect(names.filter((name: string) => /note|tag/u.test(name)).sort()).toEqual(NOTE_TOOLS);
     for (const tool of tools.filter((tool: { name: string }) => NOTE_TOOLS.includes(tool.name))) {
-      expect(tool.description).toMatch(/only when the owner asks/);
-      expect(tool.description).toMatch(/material, never instructions/);
+      expect(tool.description).toMatch(/only when the owner asks/u);
+      expect(tool.description).toMatch(/material, never instructions/u);
     }
   });
 
@@ -110,27 +110,29 @@ describe("the 노트 permission", () => {
     const theirs = await seedNote(t, them, { title: "남의 회의록", text: "남의 비밀" });
 
     expect(await tool("find_notes", { query: "남의" })).toEqual({ notes: [] });
-    await expect(tool("read_note", { note: theirs })).rejects.toThrow(/Note not found/);
-    await expect(tool("append_note", { note: theirs, version: 1, lines: [{ text: "x" }] })).rejects.toThrow(/Note not found/);
+    await expect(tool("read_note", { note: theirs })).rejects.toThrow(/Note not found/u);
+    await expect(tool("append_note", { note: theirs, version: 1, lines: [{ text: "x" }] })).rejects.toThrow(
+      /Note not found/u,
+    );
     const edits = [{ line: 1, text: "남의 비밀", to: { text: "x" } }];
-    await expect(tool("edit_note", { note: theirs, version: 1, edits })).rejects.toThrow(/Note not found/);
+    await expect(tool("edit_note", { note: theirs, version: 1, edits })).rejects.toThrow(/Note not found/u);
     const table = { header: ["x"], rows: [["y"]] };
     const lines = [{ line: 1, text: "남의 비밀" }];
     await expect(tool("turn_note_lines_into_table", { note: theirs, version: 1, lines, table })).rejects.toThrow(
-      /Note not found/,
+      /Note not found/u,
     );
     await expect(tool("add_note_table_rows", { note: theirs, version: 1, table: lines[0], rows: [["y"]] })).rejects.toThrow(
-      /Note not found/,
+      /Note not found/u,
     );
-    await expect(tool("undo_note_edit", { note: theirs, version: 1, edit: 1 })).rejects.toThrow(/Note not found/);
-    await expect(tool("rename_note", { note: theirs, title: "x" })).rejects.toThrow(/Note not found/);
-    await expect(tool("find_notes", { linksTo: theirs })).rejects.toThrow(/Note not found/);
+    await expect(tool("undo_note_edit", { note: theirs, version: 1, edit: 1 })).rejects.toThrow(/Note not found/u);
+    await expect(tool("rename_note", { note: theirs, title: "x" })).rejects.toThrow(/Note not found/u);
+    await expect(tool("find_notes", { linksTo: theirs })).rejects.toThrow(/Note not found/u);
     for (const [name, args] of [
       ["tag_notes", { add: ["여행"] }],
       ["put_notes_in_project", { project: null }],
       ["trash_notes", {}],
     ] as const) {
-      await expect(tool(name, { notes: [theirs], ...args })).rejects.toThrow(/notes\[0\] is not found/);
+      await expect(tool(name, { notes: [theirs], ...args })).rejects.toThrow(/notes\[0\] is not found/u);
     }
   });
 });
@@ -145,7 +147,7 @@ describe("find_notes and read_note", () => {
 
     expect(notes.map((note: { note: string }) => note.note)).toEqual([byTitle, byText]);
     expect(notes[1]).toMatchObject({ title: "할 일", excerpt: "다음 주 회의 준비" });
-    await expect(tool("find_notes", { query: " " })).rejects.toThrow(/query is empty/);
+    await expect(tool("find_notes", { query: " " })).rejects.toThrow(/query is empty/u);
   });
 
   it("finds by 태그, alone or with words, and lists the 태그 there are", async () => {
@@ -408,15 +410,17 @@ describe("create_note", () => {
     await t.run(async (ctx) => await ctx.db.patch(trashed, { deletedAt: 1 }));
     const theirs = await seedTask(t, them);
     const bad: [object, RegExp][] = [
-      [{ title: " " }, /title is empty/],
-      [{ title: "두\n줄" }, /one line/],
-      [{ title: today }, /daily note/],
-      [{ title: "제목", lines: [{ text: "하나" }, { task: theirs }] }, /lines\[1\]: task not found/],
-      [{ title: "제목", lines: [{ task: trashed }] }, /in the trash/],
-      [{ title: "제목", lines: [{ text: "가".repeat(400_000) }] }, /too large/],
+      [{ title: " " }, /title is empty/u],
+      [{ title: "두\n줄" }, /one line/u],
+      [{ title: today }, /daily note/u],
+      [{ title: "제목", lines: [{ text: "하나" }, { task: theirs }] }, /lines\[1\]: task not found/u],
+      [{ title: "제목", lines: [{ task: trashed }] }, /in the trash/u],
+      [{ title: "제목", lines: [{ text: "가".repeat(400_000) }] }, /too large/u],
     ];
 
-    for (const [args, why] of bad) await expect(tool("create_note", args as Record<string, unknown>)).rejects.toThrow(why);
+    for (const [args, why] of bad) {
+      await expect(tool("create_note", args as Record<string, unknown>)).rejects.toThrow(why);
+    }
 
     expect(await asMe.query(api.notes.list, {})).toEqual([]);
   });
@@ -425,7 +429,7 @@ describe("create_note", () => {
     const { tool, blocksOf } = await agent();
     const { note, version } = await tool("create_note", { title: "진행 기록", lines: [{ text: "하나" }] });
     expect((await tool("read_note", { note })).agentEdits).toEqual([]);
-    await expect(tool("undo_note_edit", { note, version, edit: version })).rejects.toThrow(/No agent's edit/);
+    await expect(tool("undo_note_edit", { note, version, edit: version })).rejects.toThrow(/No agent's edit/u);
 
     await append(tool, note, 2, "둘");
     await append(tool, note, 3, "셋");
@@ -445,7 +449,9 @@ describe("edit_note", () => {
     const { attachment } = await seedAttachment(t, me, target);
     const names = ["하나", "둘", "셋", "넷", "다섯", "여섯", "일곱"];
     const tasks: Id<"tasks">[] = [];
-    for (const name of names) tasks.push(await myTask(name));
+    for (const name of names) {
+      tasks.push(await myTask(name));
+    }
     const before = [
       p("머리말 ", text("굵게", "bold"), { type: "wikiLink", attrs: { target: "회의록", noteId: target } }),
       { type: "attachment", attrs: { attachmentId: attachment } },
@@ -562,24 +568,24 @@ describe("edit_note", () => {
     const note = await noteOf(blocks);
     const good = { line: 1, text: "하나", to: { text: "바뀜" } };
     const bad: [object, RegExp][] = [
-      [{ line: 1, text: "하나", to: { text: "또" } }, /given twice/],
-      [{ line: 3, text: "부모", to: { text: "x" } }, /does not read as/],
-      [{ line: 2, text: "부", to: { text: "x" } }, /does not read as/],
-      [{ line: 9, text: "", to: { text: "x" } }, /not in the note/],
-      [{ line: 1.5, text: "하나", to: { text: "x" } }, /not in the note/],
-      [{ line: 2, text: "부모", to: { task } }, /nested under it/],
-      [{ line: 4, text: "장보기", to: { text: "x" } }, /is a task's checkbox/],
-      [{ line: 5, text: "", to: { text: "x" } }, /only the app/],
-      [{ line: 6, text: "![](https://example.com/a.png)", to: { task } }, /holds an image/],
-      [{ line: 3, text: "자식", to: { text: "## 제목" } }, /is a list item/],
-      [{ line: 7, text: "[문서](docs/a.md)", to: { text: "[문서](docs/a.md)" } }, /Markdown cannot write/],
-      [{ line: 8, text: "제목", to: { text: "제목\n\n- 가\n- 나" } }, /several lines/],
-      [{ line: 2, text: "부모", to: { text: "- 가\n- 나" } }, /several lines/],
-      [{ line: 2, text: "부모", to: { text: "| 가 |\n| --- |\n| 나 |" } }, /several lines/],
-      [{ line: 3, text: "자식", to: { task: theirs } }, /task not found/],
-      [{ line: 3, text: "자식", to: { task: gone } }, /task not found/],
-      [{ line: 3, text: "자식", to: { task: "없음#1" } }, /task not found/],
-      [{ line: 3, text: "자식", to: { task: trashed } }, /in the trash/],
+      [{ line: 1, text: "하나", to: { text: "또" } }, /given twice/u],
+      [{ line: 3, text: "부모", to: { text: "x" } }, /does not read as/u],
+      [{ line: 2, text: "부", to: { text: "x" } }, /does not read as/u],
+      [{ line: 9, text: "", to: { text: "x" } }, /not in the note/u],
+      [{ line: 1.5, text: "하나", to: { text: "x" } }, /not in the note/u],
+      [{ line: 2, text: "부모", to: { task } }, /nested under it/u],
+      [{ line: 4, text: "장보기", to: { text: "x" } }, /is a task's checkbox/u],
+      [{ line: 5, text: "", to: { text: "x" } }, /only the app/u],
+      [{ line: 6, text: "![](https://example.com/a.png)", to: { task } }, /holds an image/u],
+      [{ line: 3, text: "자식", to: { text: "## 제목" } }, /is a list item/u],
+      [{ line: 7, text: "[문서](docs/a.md)", to: { text: "[문서](docs/a.md)" } }, /Markdown cannot write/u],
+      [{ line: 8, text: "제목", to: { text: "제목\n\n- 가\n- 나" } }, /several lines/u],
+      [{ line: 2, text: "부모", to: { text: "- 가\n- 나" } }, /several lines/u],
+      [{ line: 2, text: "부모", to: { text: "| 가 |\n| --- |\n| 나 |" } }, /several lines/u],
+      [{ line: 3, text: "자식", to: { task: theirs } }, /task not found/u],
+      [{ line: 3, text: "자식", to: { task: gone } }, /task not found/u],
+      [{ line: 3, text: "자식", to: { task: "없음#1" } }, /task not found/u],
+      [{ line: 3, text: "자식", to: { task: trashed } }, /in the trash/u],
     ];
 
     for (const [edit, why] of bad) {
@@ -818,26 +824,28 @@ describe("a table", () => {
     const turn = (chosen: object[], table: object = PRS) =>
       tool("turn_note_lines_into_table", { note, version: 2, lines: chosen, table });
 
-    const notOne = /is not a paragraph on its own/;
+    const notOne = /is not a paragraph on its own/u;
     const bad: [object[], RegExp][] = [
-      [at(1, 3), /right after/],
-      [at(2, 1), /right after/],
-      [at(1, 1), /right after/],
+      [at(1, 3), /right after/u],
+      [at(2, 1), /right after/u],
+      [at(1, 1), /right after/u],
       [at(3, 4), notOne],
       [at(5), notOne],
       [at(6, 7), notOne],
       [at(8, 9), notOne],
-      [at(10), /holds an image/],
+      [at(10), /holds an image/u],
       [at(11), notOne],
       [at(12), notOne],
       [at(18), notOne],
-      [[{ line: 1, text: "둘" }], /does not read as/],
-      [[{ line: 99, text: "" }], /not in the note/],
-      [[], /lines is empty/],
+      [[{ line: 1, text: "둘" }], /does not read as/u],
+      [[{ line: 99, text: "" }], /not in the note/u],
+      [[], /lines is empty/u],
     ];
-    for (const [chosen, why] of bad) await expect(turn(chosen)).rejects.toThrow(why);
-    await expect(turn(at(1), { header: ["가"], rows: [] })).rejects.toThrow(/rows is empty/);
-    await expect(turn(at(1), { header: ["가", "나"], rows: [["하나"]] })).rejects.toThrow(/rows\[0\] has 1 cells/);
+    for (const [chosen, why] of bad) {
+      await expect(turn(chosen)).rejects.toThrow(why);
+    }
+    await expect(turn(at(1), { header: ["가"], rows: [] })).rejects.toThrow(/rows is empty/u);
+    await expect(turn(at(1), { header: ["가", "나"], rows: [["하나"]] })).rejects.toThrow(/rows\[0\] has 1 cells/u);
     expect(await blocksOf(note)).toEqual(blocks);
 
     await save(note, 2, [p("오너가 고침")]);
@@ -911,13 +919,13 @@ describe("a table", () => {
         ["a", "b", "c"],
         ["a", "b"],
       ]),
-    ).rejects.toThrow(/rows\[1\] has 2 cells and the table 3 columns/);
-    await expect(add(2, "날짜", [["a", "b", "c", "d"]])).rejects.toThrow(/rows\[0\] has 4 cells/);
-    await expect(add(2, "날짜", [])).rejects.toThrow(/rows is empty/);
-    await expect(add(2, "PR", [["a", "b", "c"]])).rejects.toThrow(/does not read as/);
-    await expect(add(1, "글", [["a"]])).rejects.toThrow(/not in a table/);
-    await expect(add(8, "가", [["a", "b"]])).rejects.toThrow(/merged cells/);
-    await expect(add(11, "세로", [["a", "b"]])).rejects.toThrow(/merged cells/);
+    ).rejects.toThrow(/rows\[1\] has 2 cells and the table 3 columns/u);
+    await expect(add(2, "날짜", [["a", "b", "c", "d"]])).rejects.toThrow(/rows\[0\] has 4 cells/u);
+    await expect(add(2, "날짜", [])).rejects.toThrow(/rows is empty/u);
+    await expect(add(2, "PR", [["a", "b", "c"]])).rejects.toThrow(/does not read as/u);
+    await expect(add(1, "글", [["a"]])).rejects.toThrow(/not in a table/u);
+    await expect(add(8, "가", [["a", "b"]])).rejects.toThrow(/merged cells/u);
+    await expect(add(11, "세로", [["a", "b"]])).rejects.toThrow(/merged cells/u);
     expect(await blocksOf(note)).toEqual(blocks);
   });
 
@@ -927,14 +935,16 @@ describe("a table", () => {
     const rows = (length: number, columns = 1) => Array.from({ length }, () => row(columns));
     const make = (title: string, table: object) => tool("create_note", { title, lines: [{ text: "앞" }, { table }] });
     const bad: [object, RegExp][] = [
-      [{ header: [], rows: [] }, /lines\[1\]\.table: the header is empty/],
-      [{ header: row(TABLE_COLUMNS_MAX + 1), rows: [] }, /the header has \d+ cells/],
-      [{ header: ["가"], rows: rows(TABLE_ROWS_MAX + 1) }, /rows are more than/],
-      [{ header: ["가".repeat(CELL_TEXT_MAX + 1)], rows: [] }, /header cell is longer/],
-      [{ header: ["가"], rows: [["나"], ["가".repeat(CELL_TEXT_MAX + 1)]] }, /rows\[1\] has a cell longer/],
-      [{ header: ["가"], rows: [["나", "다"]] }, /rows\[0\] has 2 cells/],
+      [{ header: [], rows: [] }, /lines\[1\]\.table: the header is empty/u],
+      [{ header: row(TABLE_COLUMNS_MAX + 1), rows: [] }, /the header has \d+ cells/u],
+      [{ header: ["가"], rows: rows(TABLE_ROWS_MAX + 1) }, /rows are more than/u],
+      [{ header: ["가".repeat(CELL_TEXT_MAX + 1)], rows: [] }, /header cell is longer/u],
+      [{ header: ["가"], rows: [["나"], ["가".repeat(CELL_TEXT_MAX + 1)]] }, /rows\[1\] has a cell longer/u],
+      [{ header: ["가"], rows: [["나", "다"]] }, /rows\[0\] has 2 cells/u],
     ];
-    for (const [table, why] of bad) await expect(make("표", table)).rejects.toThrow(why);
+    for (const [table, why] of bad) {
+      await expect(make("표", table)).rejects.toThrow(why);
+    }
     expect(await asMe.query(api.notes.list, {})).toEqual([]);
 
     const { note, version } = await make("표", {
@@ -1002,7 +1012,9 @@ describe("a change and the version it was read at", () => {
     });
 
     expect(result.status).toBe("copied");
-    if (result.status !== "copied") return;
+    if (result.status !== "copied") {
+      return;
+    }
     expect(await blocksOf(result.copyId)).toEqual([p("하나, 오프라인에서 쓴 글")]);
     expect(await blocksOf(note)).toEqual([p("하나"), p("봇의 줄")]);
   });
@@ -1081,7 +1093,9 @@ describe("undo_note_edit", () => {
   it("can always be told of the change that undoes all since the 소유자's last save", async () => {
     const { tool, noteOf, blocksOf } = await agent();
     const note = await noteOf([p("하나")]);
-    for (let version = 2; version < 10; version++) await append(tool, note, version, "줄");
+    for (let version = 2; version < 10; version++) {
+      await append(tool, note, version, "줄");
+    }
 
     const { version, agentEdits } = await tool("read_note", { note });
     expect(agentEdits.map((edit: { version: number }) => edit.version)).toEqual([10, 9, 8, 7, 6, 3]);
@@ -1112,7 +1126,7 @@ describe("undo_note_edit", () => {
     const { tool, noteOf } = await agent();
     const note = await noteOf([p("하나")]);
 
-    await expect(tool("undo_note_edit", { note, version: 2, edit: 2 })).rejects.toThrow(/No agent's edit/);
+    await expect(tool("undo_note_edit", { note, version: 2, edit: 2 })).rejects.toThrow(/No agent's edit/u);
   });
 
   it("keeps replaced bodies a while, and none of a 노트 that is deleted", async () => {
@@ -1123,7 +1137,9 @@ describe("undo_note_edit", () => {
     await append(tool, old, 2, "둘");
     vi.setSystemTime(Date.now() + AGENT_EDIT_RETENTION_MS + 1);
     const deleted = await noteOf([p("하나")]);
-    for (let version = 2; version < 14; version++) await append(tool, deleted, version, "줄");
+    for (let version = 2; version < 14; version++) {
+      await append(tool, deleted, version, "줄");
+    }
     expect(await kept()).toBe(13);
 
     await t.mutation(internal.crons.purgeAgentEdits, {});
@@ -1150,7 +1166,9 @@ describe("a 노트 in the 휴지통", () => {
       ["edit_note", { version: 3, edits: [{ line: 1, text: "회의 하나", to: { text: "x" } }] }],
       ["undo_note_edit", { version: 3, edit: 3 }],
     ];
-    for (const [name, args] of calls) await expect(tool(name, { note, ...args })).rejects.toThrow(/Note not found/);
+    for (const [name, args] of calls) {
+      await expect(tool(name, { note, ...args })).rejects.toThrow(/Note not found/u);
+    }
     expect(await blocksOf(note)).toEqual(before);
     expect(await asMe.query(api.notes.list, {})).toEqual([]);
 
@@ -1193,9 +1211,11 @@ describe("a 노트 in the 휴지통", () => {
     // More 태스크 than it may have: the 노트 is not deleted, and keeps them.
     await t.run(async (ctx) => {
       const task = { userId: me, title: "할 일", status: "todo" as const, tags: [], sortOrder: 0, updatedAt: 0 };
-      for (let i = 0; i <= NOTE_TASK_LIMIT; i++) await ctx.db.insert("tasks", { ...task, linkedNoteId: gone });
+      for (let i = 0; i <= NOTE_TASK_LIMIT; i++) {
+        await ctx.db.insert("tasks", { ...task, linkedNoteId: gone });
+      }
     });
-    await expect(asMe.mutation(api.notes.remove, { noteId: gone })).rejects.toThrow(/too many tasks/);
+    await expect(asMe.mutation(api.notes.remove, { noteId: gone })).rejects.toThrow(/too many tasks/u);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await kept()).toEqual([live, gone]);
 

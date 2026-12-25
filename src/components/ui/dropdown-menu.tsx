@@ -1,10 +1,10 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "cn";
 
-import { Icon } from "~/components/layout/icons";
-import { FOCUS_RING } from "~/components/layout/ui";
-import { focusHighlighted, useFocusOnOpen } from "./focus-on-open";
-import { useBackClosesPopup } from "./use-back-closes";
+import { Icon } from "~/components/layout/icons.tsx";
+import { FOCUS_RING } from "~/components/layout/ui.ts";
+import { focusHighlighted, useFocusOnOpen } from "./focus-on-open.ts";
+import { useBackClosesPopup } from "./use-back-closes.ts";
 
 function DropdownMenu(props: MenuPrimitive.Root.Props) {
   const back = useBackClosesPopup(props);

@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 /** 태그 (ADR-0038): text in a body, indexed on every save, renamed in every body that has it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedNote, twoOwners } from "./fixtures.test";
-import { BODY_MAX_BYTES } from "./noteDoc";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedNote, twoOwners } from "./fixtures.test.ts";
+import { BODY_MAX_BYTES } from "./noteDoc.ts";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -145,8 +145,10 @@ describe("tags.rename", () => {
   it("refuses a name that is no 태그, and changes nothing", async () => {
     const { note, tagged, rename } = await setup();
     await note("제주", `#여행/${"가".repeat(90)}`);
-    for (const name of ["", "두 낱말", "12", "fff", "여행/"]) await expect(rename("여행", name)).rejects.toThrow(/tag name/);
-    await expect(rename("여행", "나".repeat(20))).rejects.toThrow(/too long/);
+    for (const name of ["", "두 낱말", "12", "fff", "여행/"]) {
+      await expect(rename("여행", name)).rejects.toThrow(/tag name/u);
+    }
+    await expect(rename("여행", "나".repeat(20))).rejects.toThrow(/too long/u);
     expect(await tagged()).toEqual({ 제주: [`여행/${"가".repeat(90)}`] });
   });
 
@@ -238,7 +240,9 @@ describe("a save made before a rename, from another device or offline", () => {
 
     expect(late.status).toBe("conflict");
     expect((await bodyOf(trip)).doc).toBe(body("#휴가 다른 기기"));
-    if (late.status === "conflict") expect((await bodyOf(late.copyId)).doc).toBe(body("#휴가 이 기기"));
+    if (late.status === "conflict") {
+      expect((await bodyOf(late.copyId)).doc).toBe(body("#휴가 이 기기"));
+    }
   });
 
   it("goes into one under the new name when the edit came after the rename as well", async () => {
@@ -249,7 +253,9 @@ describe("a save made before a rename, from another device or offline", () => {
 
     const late = await save(trip, 2, body("#여행 이 기기"), "late");
 
-    if (late.status !== "conflict") throw new Error("expected a conflict");
+    if (late.status !== "conflict") {
+      throw new Error("expected a conflict");
+    }
     expect((await bodyOf(late.copyId)).doc).toBe(body("#휴가 이 기기"));
   });
 
@@ -261,7 +267,9 @@ describe("a save made before a rename, from another device or offline", () => {
 
     const other = await save(trip, 3, body("#여행/국내 다른 기기"), "other");
 
-    if (other.status !== "conflict") throw new Error("expected a conflict");
+    if (other.status !== "conflict") {
+      throw new Error("expected a conflict");
+    }
     expect((await bodyOf(other.copyId)).doc).toBe(body("#여행/국내 다른 기기"));
   });
 

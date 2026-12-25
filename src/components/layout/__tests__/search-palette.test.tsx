@@ -3,12 +3,13 @@
  * takes the 사용자. The backend read is tested in convex/search.test.ts;
  * here `convex/react` and the router are mocked boundaries.
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import { SearchPalette } from "../SearchPalette";
-import { draftsWrapper } from "../../drafts/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { draftsWrapper } from "../../drafts/testing.tsx";
+import { SearchPalette } from "../SearchPalette.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -73,7 +74,9 @@ afterEach(() => {
 });
 
 const open = () =>
-  render(<SearchPalette open onOpenChange={onOpenChange} onListShortcuts={onListShortcuts} />, { wrapper: draftsWrapper() });
+  render(<SearchPalette open={true} onOpenChange={onOpenChange} onListShortcuts={onListShortcuts} />, {
+    wrapper: draftsWrapper(),
+  });
 const input = () => screen.getByRole("combobox", { name: "검색어" });
 const type = (text: string) => fireEvent.change(input(), { target: { value: text } });
 const key = (k: string) => fireEvent.keyDown(input(), { key: k });
@@ -83,7 +86,7 @@ describe("SearchPalette", () => {
     open();
 
     expect(screen.getByText("최근 노트")).toBeTruthy();
-    expect(screen.getByRole("option", { name: /어제 쓴 것/ })).toBeTruthy();
+    expect(screen.getByRole("option", { name: /어제 쓴 것/u })).toBeTruthy();
   });
 
   it("lists 노트 and 태스크 under their own headings, the match highlighted", () => {

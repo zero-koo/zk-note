@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { PressExpiredError } from "../types";
-import { createWebAdapter } from "../web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PressExpiredError } from "../types.ts";
+import { createWebAdapter } from "../web.ts";
 
 describe("createWebAdapter", () => {
   it('returns an adapter with kind === "web"', () => {
@@ -10,7 +10,7 @@ describe("createWebAdapter", () => {
 
   describe("openExternal", () => {
     beforeEach(() => {
-      vi.spyOn(window, "open").mockReturnValue(null);
+      vi.spyOn(globalThis.window, "open").mockReturnValue(null);
     });
 
     afterEach(() => {
@@ -56,7 +56,9 @@ describe("createWebAdapter", () => {
       // Capture the anchor element created inside saveFile.
       anchor = document.createElement("a");
       vi.spyOn(document, "createElement").mockImplementation((tag: string) => {
-        if (tag === "a") return anchor;
+        if (tag === "a") {
+          return anchor;
+        }
         // Fall through for any other tags.
         return document.createElement.call(document, tag);
       });
@@ -192,7 +194,7 @@ describe("createWebAdapter", () => {
     });
 
     it("does not open a second window for the authorization URL", async () => {
-      const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+      const openSpy = vi.spyOn(globalThis.window, "open").mockReturnValue(null);
       const flow = await createWebAdapter().beginOAuthFlow();
 
       await flow.finish(new URL("https://accounts.google.com/o"));

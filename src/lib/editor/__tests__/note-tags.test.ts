@@ -1,13 +1,14 @@
 /** What the editor paints as a 태그, against what the server indexes, on the real extension set. */
-import { describe, expect, it, vi } from "vitest";
+
 import type { Editor } from "@tiptap/core";
-import { docTags } from "../../../../convex/tagText";
-import { adoptDoc } from "../adopt-doc";
-import { noteExtensions } from "../extensions";
-import { NoteTags } from "../note-tags";
-import { toMarkdown } from "../markdown";
-import { openEditor } from "./editor";
-import { link, task, tasks } from "./html";
+import { describe, expect, it, vi } from "vitest";
+import { docTags } from "../../../../convex/tagText.ts";
+import { adoptDoc } from "../adopt-doc.ts";
+import { noteExtensions } from "../extensions.ts";
+import { toMarkdown } from "../markdown.ts";
+import { NoteTags } from "../note-tags.ts";
+import { openEditor } from "./editor.ts";
+import { link, task, tasks } from "./html.ts";
 
 const open = (content: string, asked: string[] = []): Editor =>
   openEditor({
@@ -15,7 +16,10 @@ const open = (content: string, asked: string[] = []): Editor =>
       ...noteExtensions(),
       NoteTags.configure({
         picker: {
-          items: (_, query) => (asked.push(query), ["여행/제주"]),
+          items: (_, query) => {
+            asked.push(query);
+            return ["여행/제주"];
+          },
           render: () => ({}),
         },
       }),
@@ -58,7 +62,9 @@ describe("the list of 태그 to finish one from", () => {
       const editor = open(html, asked);
       let at = -1;
       editor.state.doc.descendants((node, pos) => {
-        if (node.isText && node.text!.includes(after)) at = pos + node.text!.indexOf(after) + after.length;
+        if (node.isText && node.text!.includes(after)) {
+          at = pos + node.text!.indexOf(after) + after.length;
+        }
       });
       asked.length = 0;
       editor.commands.setTextSelection(at);

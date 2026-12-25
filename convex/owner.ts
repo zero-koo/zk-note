@@ -11,12 +11,12 @@
 // `./_generated/server` (see owner.test.ts, which asserts exactly that).
 
 import { getAuthSessionId, getAuthUserId } from "@convex-dev/auth/server";
-import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
 import type { RegisteredMutation, RegisteredQuery } from "convex/server";
-import type { TokenScope } from "./tokenHash";
-import { ConvexError, v, type ObjectType, type PropertyValidators } from "convex/values";
+import { ConvexError, type ObjectType, type PropertyValidators, v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import type { MutationCtx, QueryCtx } from "./_generated/server.js";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server.js";
+import type { TokenScope } from "./tokenHash.ts";
 
 /** The 사용자 record that owns a document. */
 export type Owner = Doc<"users">;
@@ -41,7 +41,11 @@ export type OwnerMutationCtx = MutationCtx & { owner: Owner };
 /** An agent acting as the 소유자 through an API 토큰, `author` being the token's name (ADR-0020). */
 export type AgentQueryCtx = OwnerQueryCtx & Agent;
 export type AgentMutationCtx = OwnerMutationCtx & Agent;
-type Agent = { author: string; tokenId: Id<"apiTokens">; scopes: TokenScope[] };
+interface Agent {
+  author: string;
+  tokenId: Id<"apiTokens">;
+  scopes: TokenScope[];
+}
 
 /**
  * Who makes a change, for the helpers the app's functions and the agent's
@@ -95,10 +99,14 @@ export async function currentSession(ctx: QueryCtx | MutationCtx): Promise<Doc<"
  */
 async function resolveOwner(ctx: QueryCtx | MutationCtx): Promise<Owner> {
   const userId = await getAuthUserId(ctx);
-  if (userId === null) throw new Error("Not authenticated");
+  if (userId === null) {
+    throw new Error("Not authenticated");
+  }
 
   const owner = await ownerById(ctx, userId);
-  if (!owner) throw new Error("No user record for the authenticated identity");
+  if (!owner) {
+    throw new Error("No user record for the authenticated identity");
+  }
 
   return owner;
 }
@@ -152,7 +160,9 @@ async function resolveAgent(ctx: QueryCtx | MutationCtx, tokenHash: string): Pro
     .withIndex("by_hash", (q) => q.eq("hash", tokenHash))
     .unique();
   const owner = token && (await ctx.db.get(token.userId));
-  if (!token || !owner) throw new ConvexError("Invalid or revoked token");
+  if (!(token && owner)) {
+    throw new ConvexError("Invalid or revoked token");
+  }
   return { owner, author: token.name, tokenId: token._id, scopes: token.scopes ?? [] };
 }
 
@@ -176,7 +186,9 @@ async function asAgent<Ctx extends QueryCtx | MutationCtx, Args, Output>(
   try {
     return await handler({ ...ctx, ...agent }, args as Args);
   } catch (error) {
-    if (error instanceof ConvexError) throw error;
+    if (error instanceof ConvexError) {
+      throw error;
+    }
     throw new ConvexError(error instanceof Error ? error.message : String(error));
   }
 }
@@ -254,7 +266,9 @@ export async function findOwned<T extends OwnedTable>(
   const normalized = ctx.db.normalizeId(table, id);
   const doc = normalized === null ? null : await ctx.db.get(normalized);
 
-  if (doc === null || doc.userId !== ctx.owner._id) return null;
+  if (doc === null || doc.userId !== ctx.owner._id) {
+    return null;
+  }
   return doc as Doc<T>;
 }
 
@@ -274,6 +288,8 @@ export async function getOwnedIfPresent<T extends OwnedTable>(
   table: T,
   id: Id<T> | undefined,
 ): Promise<Doc<T> | undefined> {
-  if (id === undefined) return undefined;
+  if (id === undefined) {
+    return undefined;
+  }
   return await getOwned(ctx, table, id);
 }

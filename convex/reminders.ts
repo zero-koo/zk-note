@@ -5,14 +5,14 @@
 // desktop app tells itself, and only asks what there is to tell.
 
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
-import { internal } from "./_generated/api";
-import { assertCalendarDate } from "./dailyNotes";
-import { checkClock, noticeOf, setAlarm, type Notice } from "./dueReminder";
-import { OPEN_TASK_LIMIT, REMINDER_DEVICE_LIMIT } from "./limits";
-import { currentSession, ownerMutation, ownerQuery, type Reader } from "./owner";
-import { takeOpen } from "./tasks";
-import { checkTarget, vapidKey } from "./webPush";
+import { internal } from "./_generated/api.js";
+import type { Doc } from "./_generated/dataModel.js";
+import { assertCalendarDate } from "./dailyNotes.ts";
+import { checkClock, type Notice, noticeOf, setAlarm } from "./dueReminder.ts";
+import { OPEN_TASK_LIMIT, REMINDER_DEVICE_LIMIT } from "./limits.ts";
+import { currentSession, ownerMutation, ownerQuery, type Reader } from "./owner.ts";
+import { takeOpen } from "./tasks.ts";
+import { checkTarget, vapidKey } from "./webPush.ts";
 
 /** The key a browser subscribes with. Null where the deployment has none, and pushes nothing. */
 export const pushKey = ownerQuery({
@@ -61,7 +61,9 @@ export const turnOn = ownerMutation({
     checkTarget({ endpoint, p256dh, auth });
     checkClock({ time, timeZone });
     const session = await currentSession(ctx);
-    if (session === null) throw new Error("No session for the authenticated identity");
+    if (session === null) {
+      throw new Error("No session for the authenticated identity");
+    }
     const userId = ctx.owner._id;
 
     const row = await rowAt(ctx, endpoint);
@@ -70,16 +72,22 @@ export const turnOn = ownerMutation({
     const { toldOn, nextAt } = setAlarm({ time, timeZone }, Date.now(), before);
     const next = { userId, sessionId: session._id, endpoint, p256dh, auth, time, timeZone, showsTitles, toldOn, nextAt };
 
-    if (row) await ctx.db.replace(row._id, next);
+    if (row) {
+      await ctx.db.replace(row._id, next);
+    }
     const reminderId = row?._id ?? (await ctx.db.insert("dueReminders", next));
-    if (before?.nextAt !== nextAt) await ctx.scheduler.runAt(nextAt, internal.reminderJobs.tell, { reminderId });
+    if (before?.nextAt !== nextAt) {
+      await ctx.scheduler.runAt(nextAt, internal.reminderJobs.tell, { reminderId });
+    }
 
     const mine = await ctx.db
       .query("dueReminders")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .order("desc")
       .take(REMINDER_DEVICE_LIMIT + 1);
-    for (const old of mine.slice(REMINDER_DEVICE_LIMIT)) await ctx.db.delete(old._id);
+    for (const old of mine.slice(REMINDER_DEVICE_LIMIT)) {
+      await ctx.db.delete(old._id);
+    }
     return nextAt;
   },
 });
@@ -88,7 +96,9 @@ export const turnOff = ownerMutation({
   args: { endpoint: v.string() },
   handler: async (ctx, { endpoint }) => {
     const row = await rowAt(ctx, endpoint);
-    if (row?.userId === ctx.owner._id) await ctx.db.delete(row._id);
+    if (row?.userId === ctx.owner._id) {
+      await ctx.db.delete(row._id);
+    }
   },
 });
 

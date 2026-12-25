@@ -1,6 +1,6 @@
-import { useState, type ReactElement } from "react";
-import { ShortcutsDialog } from "../layout/ShortcutsDialog";
-import { BUTTON } from "../layout/ui";
+import { type ReactElement, useState } from "react";
+import { ShortcutsDialog } from "../layout/ShortcutsDialog.tsx";
+import { BUTTON } from "../layout/ui.ts";
 
 export function ShortcutSettings(): ReactElement {
   const [isOpen, setIsOpen] = useState(false);

@@ -1,21 +1,22 @@
 /** 구글 캘린더 (ADR-0049): the 소유자 connects it, picks which calendars the 캘린더 shows, and cuts it off. */
-import { useEffect, useEffectEvent, useRef, useState, type ReactElement, type ReactNode } from "react";
+
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import type { Finish, GoogleStatus } from "../../../convex/googleCalendar";
-import { useConnection, useEditLock } from "~/lib/connection";
-import { OAuthCancelledError, usePlatform, type OAuthFlow } from "~/lib/platform";
-import { useQueryResult } from "~/lib/query-cache";
-import { Loading } from "../layout/loading";
-import { BUTTON, DANGER_BUTTON, FOCUS_RING } from "../layout/ui";
+import { type ReactElement, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useConnection, useEditLock } from "~/lib/connection.tsx";
+import { OAuthCancelledError, type OAuthFlow, usePlatform } from "~/lib/platform/index.tsx";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Finish, GoogleStatus } from "../../../convex/googleCalendar.ts";
+import { Loading } from "../layout/loading.tsx";
+import { BUTTON, DANGER_BUTTON, FOCUS_RING } from "../layout/ui.ts";
 import {
   AlertDialog,
   AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-} from "../ui/alert-dialog";
+} from "../ui/alert-dialog.tsx";
 
 const WHY_NOT: Record<Exclude<Finish, "connected">, string> = {
   denied: "구글에서 허용하지 않아 연결하지 않았습니다.",
@@ -36,7 +37,9 @@ export function GoogleCalendarSettings(): ReactElement {
   const { connect, cancel, isConnecting, problem } = useConnect();
   const show = useMutation(api.googleCalendar.show).withOptimisticUpdate((store, { calendarId, isShown }) => {
     const status = store.getQuery(api.googleCalendar.status, {});
-    if (!status?.connection) return;
+    if (!status?.connection) {
+      return;
+    }
     const calendars = status.connection.calendars.map((one) => (one._id === calendarId ? { ...one, isShown } : one));
     store.setQuery(api.googleCalendar.status, {}, { ...status, connection: { ...status.connection, calendars } });
   });
@@ -73,20 +76,12 @@ export function GoogleCalendarSettings(): ReactElement {
           <Loading className="text-[13px]">
             <div className="h-[30px] pointer-coarse:h-[44px]" />
           </Loading>
-        ) : !connection ? (
-          status.isAvailable ? (
-            connectButton("구글 캘린더 연결")
-          ) : (
-            <p className="min-h-[30px] text-[14px] text-muted pointer-coarse:min-h-[44px]">
-              아직 쓸 수 없습니다. 서버에 구글 캘린더를 연결할 준비가 되지 않았습니다.
-            </p>
-          )
-        ) : (
+        ) : connection ? (
           <>
-            {!status.isAvailable ? (
-              <Alert>지금은 쓸 수 없습니다. 서버의 구글 캘린더 설정이 없어졌습니다.</Alert>
-            ) : (
+            {status.isAvailable ? (
               connection.trouble && <Alert>{TROUBLE[connection.trouble]}</Alert>
+            ) : (
+              <Alert>지금은 쓸 수 없습니다. 서버의 구글 캘린더 설정이 없어졌습니다.</Alert>
             )}
             {connection.calendars.length === 0 && !connection.trouble && (
               <p role="status" className="text-[14px] text-muted">
@@ -111,17 +106,23 @@ export function GoogleCalendarSettings(): ReactElement {
                         className={`size-[14px] shrink-0 accent-accent ${FOCUS_RING}`}
                       />
                       <span className="min-w-0 flex-1 break-words">{name}</span>
-                      {isPrimary && <span className="shrink-0 text-[12px] text-subtle">기본</span>}
+                      {isPrimary ? <span className="shrink-0 text-[12px] text-subtle">기본</span> : null}
                     </label>
                   </li>
                 ))}
               </ul>
             )}
             <div className="mt-[12px] flex flex-wrap items-center gap-[8px]">
-              {isLost && status.isAvailable && connectButton("다시 연결")}
+              {isLost && status.isAvailable ? connectButton("다시 연결") : null}
               <Disconnect onFail={() => setFailed("끊지 못했습니다. 다시 해 보세요.")} lock={lock} />
             </div>
           </>
+        ) : status.isAvailable ? (
+          connectButton("구글 캘린더 연결")
+        ) : (
+          <p className="min-h-[30px] text-[14px] text-muted pointer-coarse:min-h-[44px]">
+            아직 쓸 수 없습니다. 서버에 구글 캘린더를 연결할 준비가 되지 않았습니다.
+          </p>
         )}
         {(problem ?? failed) !== null && <Alert>{problem ?? failed}</Alert>}
       </div>
@@ -194,10 +195,15 @@ function useConnect() {
       flowRef.current = flow;
       const url = new URL(await start({ returnTo: flow.redirectTo }));
       const ticket = await flow.finish(url);
-      if (ticket === null) window.location.assign(url);
-      else await take(ticket);
+      if (ticket === null) {
+        globalThis.location.assign(url);
+      } else {
+        await take(ticket);
+      }
     } catch (error) {
-      if (!(error instanceof OAuthCancelledError)) setProblem("연결하지 못했습니다. 다시 해 보세요.");
+      if (!(error instanceof OAuthCancelledError)) {
+        setProblem("연결하지 못했습니다. 다시 해 보세요.");
+      }
     } finally {
       flow?.cancel();
       flowRef.current = null;
@@ -213,13 +219,17 @@ function useConnect() {
   const taken = useRef<string | null>(null);
   const takeBack = useEffectEvent((ticket: string) => {
     // It is good once.
-    if (taken.current === ticket) return;
+    if (taken.current === ticket) {
+      return;
+    }
     taken.current = ticket;
     void navigate({ to: "/settings", search: {}, hash: "google-calendar", replace: true });
     take(ticket).catch(() => setProblem(WHY_NOT.failed));
   });
   useEffect(() => {
-    if (ticket !== undefined && isReachable) takeBack(ticket);
+    if (ticket !== undefined && isReachable) {
+      takeBack(ticket);
+    }
   }, [ticket, isReachable]);
 
   return { connect, cancel: () => flowRef.current?.cancel(), isConnecting, problem };

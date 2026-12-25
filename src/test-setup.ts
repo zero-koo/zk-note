@@ -13,7 +13,7 @@
  */
 
 import { beforeEach } from "vitest";
-import { memoryLocks } from "./test-locks";
+import { memoryLocks } from "./test-locks.ts";
 
 function createMemoryStorage(): Storage {
   const entries = new Map<string, string>();
@@ -32,8 +32,8 @@ function createMemoryStorage(): Storage {
 
 // Tested by value, not by `in`: happy-dom declares the property and leaves it
 // undefined, so an `in` check reports storage that is not there.
-if (typeof window !== "undefined" && !window.localStorage) {
-  Object.defineProperty(window, "localStorage", {
+if (typeof globalThis.window !== "undefined" && !globalThis.localStorage) {
+  Object.defineProperty(globalThis.window, "localStorage", {
     value: createMemoryStorage(),
     configurable: true,
   });

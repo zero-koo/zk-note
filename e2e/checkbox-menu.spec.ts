@@ -1,10 +1,10 @@
 /** The menu of a checkbox under a finger, and where the cursor is once a menu closes (zk-note#109). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { body, openNewNote, withTask } from "./notes";
-import { signIn } from "./sign-in";
-import { tabs } from "./tabs";
+import { expect, test } from "./fixtures.ts";
+import { body, openNewNote, withTask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
+import { tabs } from "./tabs.ts";
 
 const menu = (page: Page) => page.getByRole("menu");
 const checkbox = (page: Page) => body(page).getByRole("checkbox");
@@ -129,7 +129,9 @@ test("상태 메뉴를 다른 체크박스의 오른쪽 클릭으로 닫아도, 
   await page.keyboard.press("Enter");
   await page.keyboard.type("우유");
   await expect(withTask(body(page))).toHaveCount(2);
-  for (const key of ["ArrowUp", "ArrowUp", "End", "ArrowLeft"]) await page.keyboard.press(key);
+  for (const key of ["ArrowUp", "ArrowUp", "End", "ArrowLeft"]) {
+    await page.keyboard.press(key);
+  }
   // The lower one first: its menu opens below it, clear of the other.
   await checkbox(page).last().click({ button: "right" });
   await expect(menu(page)).toBeVisible();

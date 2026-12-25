@@ -2,9 +2,9 @@
 
 import { randomUUID } from "node:crypto";
 import { test as base } from "@playwright/test";
-import { localStack } from "./local-stack";
-import { Network } from "./network";
-import type { User } from "./sign-in";
+import { localStack } from "./local-stack.ts";
+import { Network } from "./network.ts";
+import type { User } from "./sign-in.ts";
 
 export const test = base.extend<{ user: User; network: Network }>({
   baseURL: async ({}, use) => use(localStack().appUrl),

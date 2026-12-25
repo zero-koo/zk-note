@@ -11,11 +11,11 @@
 import { Editor, getHTMLFromFragment, type JSONContent } from "@tiptap/core";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Markdown } from "tiptap-markdown";
-import { plainCheck, type DocNode } from "../../../convex/noteDoc";
-import { noteExtensions } from "./extensions";
-import type { MarkdownSerializerState } from "./markdown-types";
-import { tonesAsKeys } from "./tones";
-import { wikiLinkText } from "./wiki-link";
+import { type DocNode, plainCheck } from "../../../convex/noteDoc.ts";
+import { noteExtensions } from "./extensions.ts";
+import type { MarkdownSerializerState } from "./markdown-types.ts";
+import { tonesAsKeys } from "./tones.ts";
+import { wikiLinkText } from "./wiki-link.ts";
 
 type Writer = (state: MarkdownSerializerState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) => void;
 
@@ -67,20 +67,22 @@ const WRITERS: Record<string, Writer> = {
     // escaped by prosemirror-markdown.
     const line = state.out
       .slice(start)
-      .replace(/^[ \t]+/, "")
-      .replace(/^(\d+)\)(?=\s|$)/, "$1\\)");
+      .replace(/^[ \t]+/u, "")
+      .replace(/^(\d+)\)(?=\s|$)/u, "$1\\)");
     state.out = state.out.slice(0, start) + line;
     state.closeBlock(node);
   },
 
   text(state, node) {
     // A line break in the text shows as a space, and would start a line here.
-    const text = (node.text ?? "").replace(/\s*\n\s*/g, " ");
-    if (state.inAutolink) return state.text(text, false);
+    const text = (node.text ?? "").replace(/\s*\n\s*/gu, " ");
+    if (state.inAutolink) {
+      return state.text(text, false);
+    }
     const escaped = text
-      .replace(/&(?=#?\w+;)/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
+      .replace(/&(?=#?\w+;)/gu, "&amp;")
+      .replace(/</gu, "&lt;")
+      .replace(/>/gu, "&gt;");
     // prosemirror-markdown spares the `_` within a word of English alone. Escaped, `#할\_일` is the 태그 `#할` to other apps.
     let done = 0;
     for (const { index, 0: around } of escaped.matchAll(/[\p{L}\p{N}]_(?=[\p{L}\p{N}])/gu)) {
@@ -97,12 +99,14 @@ const WRITERS: Record<string, Writer> = {
     // line, where `- ` or `# ` makes a list or a heading, and a heading or a
     // table row cannot hold one. A break with nothing after it shows nothing.
     for (let i = index + 1; i < parent.childCount; i++) {
-      if (parent.child(i).type !== node.type) return state.text("<br>", false);
+      if (parent.child(i).type !== node.type) {
+        return state.text("<br>", false);
+      }
     }
   },
 
   codeBlock(state, node) {
-    const runs = node.textContent.match(/`{3,}/g) ?? [];
+    const runs = node.textContent.match(/`{3,}/gu) ?? [];
     const fence = "`".repeat(Math.max(3, ...runs.map((run) => run.length + 1)));
     state.write(`${fence}${String(node.attrs.language ?? "")}\n`);
     state.text(node.textContent, false);
@@ -112,8 +116,11 @@ const WRITERS: Record<string, Writer> = {
   },
 
   table(state, node) {
-    if (fitsPipes(node)) writePipeTable(state, node);
-    else state.write(tableHtml(node));
+    if (fitsPipes(node)) {
+      writePipeTable(state, node);
+    } else {
+      state.write(tableHtml(node));
+    }
     state.closeBlock(node);
   },
 };
@@ -141,7 +148,7 @@ function writePipeTable(state: MarkdownSerializerState, table: ProseMirrorNode):
       state.renderInline(cell.child(0));
       // Every `|`, in code and URLs too: a row is split into cells before
       // anything in them is read.
-      state.out = state.out.slice(0, start) + state.out.slice(start).replace(/\|/g, "\\|");
+      state.out = state.out.slice(0, start) + state.out.slice(start).replace(/\|/gu, "\\|");
       state.write(" |");
     }
     state.ensureNewLine();
@@ -157,7 +164,7 @@ function tableHtml(table: ProseMirrorNode): string {
   const { schema } = table.type;
   const html = getHTMLFromFragment(Fragment.from(schema.nodeFromJSON(plainForHtml(table.toJSON()))), schema);
   // A blank line, which code can hold, would end the HTML block.
-  return html.replace(/\n/g, "&#10;");
+  return html.replace(/\n/gu, "&#10;");
 }
 
 /**
@@ -165,9 +172,13 @@ function tableHtml(table: ProseMirrorNode): string {
  * becomes its text, and a checkbox a list item starting with `[x]` or `[ ]`.
  */
 function plainForHtml(node: JSONContent): JSONContent {
-  if (node.type === "wikiLink") return { type: "text", text: wikiLinkText(node.attrs?.target), marks: node.marks };
+  if (node.type === "wikiLink") {
+    return { type: "text", text: wikiLinkText(node.attrs?.target), marks: node.marks };
+  }
   const content = node.content?.map(plainForHtml);
-  if (node.type === "taskList") return { type: "bulletList", content };
+  if (node.type === "taskList") {
+    return { type: "bulletList", content };
+  }
   if (node.type === "taskItem" || plainCheck(node as DocNode) !== null) {
     const [line, ...detail] = content ?? [];
     const box = { type: "text", text: node.attrs?.checked ? "[x] " : "[ ] " };

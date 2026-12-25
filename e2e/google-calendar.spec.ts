@@ -1,14 +1,14 @@
 /** The 구글 일정 beside the 태스크 (ADR-0049), with a Google of our own. */
 
 import type { Page } from "@playwright/test";
-import { Desktop, LOOPBACK_PORT } from "./desktop";
-import { kept, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { connectGoogle, FakeGoogle, section } from "./google";
-import { GOOGLE_CLIENT } from "./google-answers";
-import { expectNoFaults } from "./layout";
-import { ask } from "./notes";
-import { accountRow, loginButton, logOut, signIn } from "./sign-in";
+import { Desktop, LOOPBACK_PORT } from "./desktop.ts";
+import { kept, untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { connectGoogle, FakeGoogle, section } from "./google.ts";
+import { GOOGLE_CLIENT } from "./google-answers.ts";
+import { expectNoFaults } from "./layout.ts";
+import { ask } from "./notes.ts";
+import { accountRow, loginButton, logOut, signIn } from "./sign-in.ts";
 
 // One at a time: which Google the backend asks is one setting for all of it.
 test.describe.configure({ mode: "default" });
@@ -52,7 +52,7 @@ test("설정이 없는 서버에서는 아직 쓸 수 없다고 보이고, 캘�
 
   await page.goto(MONTH);
   await expect(cell(page, "5월 14일")).toBeVisible();
-  await expect(page.getByText(/구글/)).toHaveCount(0);
+  await expect(page.getByText(/구글/u)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -68,7 +68,7 @@ test.describe("설정이 있는 서버에서", () => {
     await signIn(page, user);
     await ask(page, "mutation", "tasks:create", { title: "계약서 검토", dueDate: "2031-05-14" });
     await connectGoogle(page);
-    await expect(page).toHaveURL(/\/settings#google-calendar$/);
+    await expect(page).toHaveURL(/\/settings#google-calendar$/u);
     await expect(accountRow(page)).toContainText(user.name);
     const mine = section(page).getByRole("checkbox", { name: "내 일정" });
     const team = section(page).getByRole("checkbox", { name: "팀" });
@@ -78,10 +78,14 @@ test.describe("설정이 있는 서버에서", () => {
     await page.goto(MONTH);
     await expect(cell(page, "5월 14일")).toContainText("10:00 치과");
     await expect(cell(page, "5월 14일")).toContainText("계약서 검토");
-    await expect(cell(page, "5월 14일")).toHaveAccessibleName(/태스크 1개 중 1개 남음, 구글 일정 1개/);
-    for (const day of ["5월 20일", "5월 21일", "5월 22일"]) await expect(cell(page, day)).toContainText("제주 여행");
+    await expect(cell(page, "5월 14일")).toHaveAccessibleName(/태스크 1개 중 1개 남음, 구글 일정 1개/u);
+    for (const day of ["5월 20일", "5월 21일", "5월 22일"]) {
+      await expect(cell(page, day)).toContainText("제주 여행");
+    }
     await expect(cell(page, "5월 23일")).not.toContainText("제주 여행");
-    for (const day of ["5월 5일", "5월 12일", "5월 19일"]) await expect(cell(page, day)).toContainText("분리수거");
+    for (const day of ["5월 5일", "5월 12일", "5월 19일"]) {
+      await expect(cell(page, day)).toContainText("분리수거");
+    }
     await expect(details(page)).toContainText("10:00 – 11:00 · 내 일정");
     await expect(details(page).getByRole("checkbox")).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: "계약서 검토" })).toBeVisible();
@@ -89,12 +93,14 @@ test.describe("설정이 있는 서버에서", () => {
     await page.goto("/settings");
     await team.check();
     await page.goto(MONTH);
-    await expect(details(page).getByRole("listitem")).toHaveText([/회고/, /치과/]);
+    await expect(details(page).getByRole("listitem")).toHaveText([/회고/u, /치과/u]);
     await untilKept(page, "googleCalendar:page", "치과");
 
     // What this browser holds of it all, on screen and off.
     const held = [await page.content(), ...(await kept(page))].join();
-    for (const secret of [...google.secrets, GOOGLE_CLIENT.secret]) expect(held).not.toContain(secret);
+    for (const secret of [...google.secrets, GOOGLE_CLIENT.secret]) {
+      expect(held).not.toContain(secret);
+    }
 
     const other = await (await browser.newContext({ baseURL: new URL(page.url()).origin })).newPage();
     await signIn(other, user);
@@ -121,7 +127,7 @@ test.describe("설정이 있는 서버에서", () => {
     await page.getByRole("link", { name: "취소" }).click();
     await expect(section(page).getByRole("alert")).toContainText("허용하지 않아");
     await expect(section(page).getByRole("button", { name: "구글 캘린더 연결" })).toBeVisible();
-    await expect(page).toHaveURL(/\/settings#google-calendar$/);
+    await expect(page).toHaveURL(/\/settings#google-calendar$/u);
   });
 
   test("연결이 풀리면 캘린더가 알리고, 고른 캘린더 그대로 다시 연결한다", async ({ page, user }) => {
@@ -140,7 +146,7 @@ test.describe("설정이 있는 서버에서", () => {
     await expect(section(page).getByRole("checkbox", { name: "팀" })).toBeChecked();
     await page.goto(MONTH);
     await expect(details(page)).toContainText("회고");
-    await expect(page.getByText(/연결이 풀렸습니다/)).toHaveCount(0);
+    await expect(page.getByText(/연결이 풀렸습니다/u)).toHaveCount(0);
   });
 
   test("끊긴 채로는 지난번에 본 일정이 보이고, 연결은 고치지 못한다", async ({ page, user, network }) => {
@@ -165,7 +171,7 @@ test.describe("설정이 있는 서버에서", () => {
     await section(page).getByRole("button", { name: "구글 캘린더 연결" }).click();
     await expect.poll(() => desktop.opened.length).toBe(1);
     await expect(section(page).getByRole("status")).toContainText("브라우저에서");
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings$/u);
 
     const answer = await fetch(google.consent(desktop.opened[0]), { redirect: "manual" });
     const back = new URL(answer.headers.get("Location")!);
@@ -182,10 +188,10 @@ test.describe("설정이 있는 서버에서", () => {
     await signIn(page, user);
     await page.goto(MONTH);
     await expect(cell(page, "5월 14일")).toBeVisible();
-    await expect(page.getByText(/구글/)).toHaveCount(0);
+    await expect(page.getByText(/구글/u)).toHaveCount(0);
     await logOut(page);
     await expect(loginButton(page)).toBeVisible();
-    await expect(page.getByText(/캘린더/)).toHaveCount(0);
+    await expect(page.getByText(/캘린더/u)).toHaveCount(0);
     await signIn(page, user);
     expect(google.secrets).toEqual([]);
   });

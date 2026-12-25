@@ -11,9 +11,10 @@
  *  - `release` — what decides on a desktop release, in Node.
  *  - `backup` — the daily backup of prod, in Node.
  */
-import { defineConfig } from "vitest/config";
-import react from "@vitejs/plugin-react";
+
 import { resolve } from "node:path";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
@@ -22,7 +23,7 @@ export default defineConfig({
         plugins: [react()],
         resolve: {
           alias: {
-            "~": resolve(__dirname, "./src"),
+            "~": resolve(import.meta.dirname, "./src"),
           },
         },
         test: {

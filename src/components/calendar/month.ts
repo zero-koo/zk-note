@@ -3,8 +3,8 @@
  * `YYYY-MM-DD` strings (`localDate`), so comparing them as strings orders them
  * and nothing here touches a time zone.
  */
-import { localDate } from "~/lib/local-date";
-import { isClosed, type Status } from "../../../convex/taskStatus";
+import { localDate } from "~/lib/local-date.ts";
+import { isClosed, type Status } from "../../../convex/taskStatus.ts";
 
 export const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
@@ -17,7 +17,7 @@ const parse = (date: string): Date => {
 };
 
 export function isDate(value: unknown): value is string {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && localDate(parse(value)) === value;
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value) && localDate(parse(value)) === value;
 }
 
 export function addDays(date: string, days: number): string {
@@ -64,7 +64,9 @@ export function daysOf<N extends { date: string }, T extends { status: Status; d
     days.set(date, day);
     return day;
   };
-  for (const note of dailyNotes) at(note.date).note = note;
+  for (const note of dailyNotes) {
+    at(note.date).note = note;
+  }
   for (const task of [...tasks].sort((a, b) => RANK[a.status] - RANK[b.status])) {
     const day = at(task.dueDate);
     (isClosed(task.status) ? day.closed : day.open).push(task);

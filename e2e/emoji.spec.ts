@@ -1,13 +1,13 @@
 /** Finding an emoji by typing `:…` and in the 이모지 창 (zk-note#67). */
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { untilInstalled } from "./host";
-import { compose } from "./ime";
-import { untilLoaded } from "./layout-shift";
-import { ask, body, openNewNote, untilWritable, withTask, write } from "./notes";
-import { chooseLogout, logOut, loginButton, signIn } from "./sign-in";
-import { expectNoFaults } from "./layout";
+import { expect, test } from "./fixtures.ts";
+import { untilInstalled } from "./host.ts";
+import { compose } from "./ime.ts";
+import { expectNoFaults } from "./layout.ts";
+import { untilLoaded } from "./layout-shift.ts";
+import { ask, body, openNewNote, untilWritable, withTask, write } from "./notes.ts";
+import { chooseLogout, loginButton, logOut, signIn } from "./sign-in.ts";
 
 const list = (page: Page) => page.getByRole("listbox", { name: "이모지" });
 const options = (page: Page) => list(page).getByRole("option");
@@ -95,7 +95,9 @@ test("한글을 조합하는 동안에도 걸러지고, 조합하던 글자가 �
     await expect(body(page)).toHaveText(`가 :${text}`);
   }
   await ime.send("Input.insertText", { text: "박" });
-  for (const text of ["ㅅ", "수"]) await compose(ime, text);
+  for (const text of ["ㅅ", "수"]) {
+    await compose(ime, text);
+  }
   await expect(body(page)).toHaveText("가 :박수");
   await expect(options(page).first()).toContainText("👏");
   // As a finger does, with the syllable not done.
@@ -171,7 +173,9 @@ test("태스크 제목 칸에서 고르는 Enter 와 닫는 Escape 는 제목을
   await page.keyboard.press("Backspace");
   const ime = await page.context().newCDPSession(page);
   await page.keyboard.type(":");
-  for (const text of ["ㅂ", "부", "불"]) await compose(ime, text);
+  for (const text of ["ㅂ", "부", "불"]) {
+    await compose(ime, text);
+  }
   await expect(options(page).first()).toHaveText("🔥불");
   await pressEndingComposition(title(page), "Enter");
   await expect(title(page)).toBeFocused();
@@ -236,7 +240,7 @@ test("이모지를 쓴 적 없는 기기에서도 네트워크 없이 찾는다"
 
 test("다른 기기가 바꾼 태스크 이름이 들어와도 치지 않은 목록은 뜨지 않는다", async ({ page }) => {
   await write(page, "[ ] 장보기");
-  await expect(withTask(body(page))).toHaveAttribute("data-task-id", /^(?!local-)/);
+  await expect(withTask(body(page))).toHaveAttribute("data-task-id", /^(?!local-)/u);
   const taskId = (await withTask(body(page)).getAttribute("data-task-id"))!;
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
@@ -290,7 +294,7 @@ test.describe("휴대폰", () => {
     await untilWritable(page);
     await body(page).tap();
     await page.keyboard.type(":하트");
-    await expect(options(page).first()).toHaveText(/^❤️/);
+    await expect(options(page).first()).toHaveText(/^❤️/u);
     await expectNoFaults(page, "이모지 목록", [[390, 844]]);
     await options(page).first().tap();
     await expect(body(page)).toHaveText("❤️");

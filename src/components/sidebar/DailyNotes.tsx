@@ -4,23 +4,24 @@
  * month (zk-note#78). 데일리 노트 stay out of the list of 노트
  * (convex/tree.ts), so this list is where a past day is found again.
  */
-import type { ReactElement, ReactNode } from "react";
+
 import { Link, useParams } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import { LIST_LIMIT } from "../../../convex/limits";
-import { isClosed } from "../../../convex/taskStatus";
-import { useNewIds } from "~/components/drafts/new-ids";
-import { Icon } from "~/components/layout/icons";
-import { Loading } from "~/components/layout/loading";
-import { SaidAs } from "~/components/layout/SaidAs";
-import { COUNT, ICON_BUTTON_SM, indent, ROW, ROW_SELECTED } from "~/components/layout/ui";
-import { useStoredOpen } from "~/components/layout/use-stored-open";
-import { useQuery } from "~/lib/query-cache";
-import { dayLabel } from "./day-label";
-import { foldDays, type Day, type Month } from "./past-days";
-import { SectionHeader } from "./SectionHeader";
-import { ShortList, useShownRow } from "./ShortList";
-import { SidebarRowsShape } from "./SidebarRowsShape";
+import type { ReactElement, ReactNode } from "react";
+import { useNewIds } from "~/components/drafts/new-ids.ts";
+import { Icon } from "~/components/layout/icons.tsx";
+import { Loading } from "~/components/layout/loading.tsx";
+import { SaidAs } from "~/components/layout/SaidAs.tsx";
+import { COUNT, ICON_BUTTON_SM, indent, ROW, ROW_SELECTED } from "~/components/layout/ui.ts";
+import { useStoredOpen } from "~/components/layout/use-stored-open.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import { LIST_LIMIT } from "../../../convex/limits.ts";
+import { isClosed } from "../../../convex/taskStatus.ts";
+import { dayLabel } from "./day-label.ts";
+import { type Day, foldDays, type Month } from "./past-days.ts";
+import { SectionHeader } from "./SectionHeader.tsx";
+import { ShortList, useShownRow } from "./ShortList.tsx";
+import { SidebarRowsShape } from "./SidebarRowsShape.tsx";
 
 export const RECENT_DAYS = 5;
 
@@ -69,12 +70,12 @@ export function DailyNotes(): ReactElement {
   );
 }
 
-type RowContext = {
+interface RowContext {
   activeId: string | undefined;
   keyOf: (id: string) => string;
   /** The oldest day the list reached, when there may be older ones. */
   lastListed: Day | undefined;
-};
+}
 
 function MonthRows({ ctx, months, depth }: { ctx: RowContext; months: Month[]; depth: number }): ReactElement {
   return (
@@ -145,11 +146,11 @@ function PeriodRow({
         {!isOpen && (
           <span className={COUNT}>
             {days.length}
-            {hasMore && "+"}
+            {hasMore ? "+" : null}
           </span>
         )}
       </button>
-      {isOpen && children}
+      {isOpen ? children : null}
     </li>
   );
 }

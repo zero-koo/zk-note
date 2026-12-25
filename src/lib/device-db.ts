@@ -25,7 +25,9 @@ export function deviceDatabase(
     (opening ??= new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => {
-        for (const [store, keyPath] of Object.entries(stores)) request.result.createObjectStore(store, { keyPath });
+        for (const [store, keyPath] of Object.entries(stores)) {
+          request.result.createObjectStore(store, { keyPath });
+        }
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

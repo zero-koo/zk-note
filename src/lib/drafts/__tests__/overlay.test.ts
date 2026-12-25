@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import type { TaskChange } from "../../../../convex/taskChange";
-import type { NewTask } from "../edits";
-import { overlayOf, type Unsent } from "../overlay";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import type { TaskChange } from "../../../../convex/taskChange.ts";
+import type { NewTask } from "../edits.ts";
+import { overlayOf, type Unsent } from "../overlay.ts";
 
 const NOTHING: Unsent = {
   ...{ titles: new Map(), taskChanges: [], arriving: [], names: new Map() },

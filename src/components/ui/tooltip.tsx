@@ -26,4 +26,4 @@ function TooltipContent({ className, ...props }: TooltipPrimitive.Popup.Props) {
   );
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent };
+export { Tooltip, TooltipContent, TooltipTrigger };

@@ -4,8 +4,8 @@
  * with no such tie, which are listed apart. The data may be in any state: a
  * 선행 작업 gone for good, or 태스크 that wait on each other.
  */
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import { isClosed, type Status } from "../../../../convex/taskStatus";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel.js";
+import { isClosed, type Status } from "../../../../convex/taskStatus.ts";
 
 type TaskId = Id<"tasks">;
 
@@ -58,10 +58,16 @@ export function taskGraph<R extends Row>(rows: readonly R[], findOutsider: FindO
   const unknown = new Set<TaskId>();
   for (const { task } of rows) {
     for (const id of task.blockedBy ?? []) {
-      if (all.has(id)) continue;
+      if (all.has(id)) {
+        continue;
+      }
       const outsider = findOutsider(id);
-      if (outsider === undefined) unknown.add(task._id);
-      if (outsider === undefined || outsider === "gone") continue;
+      if (outsider === undefined) {
+        unknown.add(task._id);
+      }
+      if (outsider === undefined || outsider === "gone") {
+        continue;
+      }
       all.set(id, { id, status: outsider.status, blocked: false, outsider });
       blockersOf.set(id, outsider.task?.blockedBy ?? []);
     }
@@ -69,25 +75,43 @@ export function taskGraph<R extends Row>(rows: readonly R[], findOutsider: FindO
 
   const edges: GraphEdge[] = [];
   for (const [to, blockers] of blockersOf) {
-    for (const from of new Set(blockers)) if (from !== to && all.has(from)) edges.push({ from, to });
+    for (const from of new Set(blockers)) {
+      if (from !== to && all.has(from)) {
+        edges.push({ from, to });
+      }
+    }
   }
   const isOpen = (id: TaskId) => !isClosed(all.get(id)!.status);
-  for (const { from, to } of edges) if (isOpen(from) && isOpen(to)) all.get(to)!.blocked = true;
+  for (const { from, to } of edges) {
+    if (isOpen(from) && isOpen(to)) {
+      all.get(to)!.blocked = true;
+    }
+  }
   // What one from elsewhere waits on need not be here itself.
   const isOpenAway = (id: TaskId) => {
     const found = all.has(id) ? undefined : findOutsider(id);
     return found !== undefined && found !== "gone" && !isClosed(found.status);
   };
   for (const node of all.values()) {
-    if (node.outsider && isOpen(node.id)) node.blocked ||= (node.outsider.task?.blockedBy ?? []).some(isOpenAway);
+    if (node.outsider && isOpen(node.id)) {
+      node.blocked ||= (node.outsider.task?.blockedBy ?? []).some(isOpenAway);
+    }
   }
-  for (const node of all.values()) if (unknown.has(node.id) && node.row) node.blocked ||= node.row.blocked;
+  for (const node of all.values()) {
+    if (unknown.has(node.id) && node.row) {
+      node.blocked ||= node.row.blocked;
+    }
+  }
 
   const tied = new Set(edges.flatMap(({ from, to }) => [from, to]));
   const shown = new Set(
     showsClosed ? all.keys() : edges.flatMap(({ from, to }) => (isOpen(from) || isOpen(to) ? [from, to] : [])),
   );
-  for (const id of all.keys()) if (isOpen(id)) shown.add(id);
+  for (const id of all.keys()) {
+    if (isOpen(id)) {
+      shown.add(id);
+    }
+  }
   return {
     nodes: [...all.values()].filter(({ id }) => tied.has(id) && shown.has(id)),
     edges: edges.filter(({ from, to }) => shown.has(from) && shown.has(to)),
@@ -121,8 +145,14 @@ export function lineOf(id: TaskId, { before, after }: Neighbors): ReadonlySet<Ta
   for (const next of [before, after]) {
     const reached = new Set([id]);
     // A set takes what is added while it is walked, and nothing twice, so a circle ends.
-    for (const at of reached) for (const found of next.get(at) ?? []) reached.add(found);
-    for (const found of reached) line.add(found);
+    for (const at of reached) {
+      for (const found of next.get(at) ?? []) {
+        reached.add(found);
+      }
+    }
+    for (const found of reached) {
+      line.add(found);
+    }
   }
   return line;
 }

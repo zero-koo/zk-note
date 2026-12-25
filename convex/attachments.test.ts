@@ -4,10 +4,10 @@
  * argument must belong to the 소유자 as well as the 첨부 itself
  * (ADR-0002).
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedAttachment, seedNote, twoOwners } from "./fixtures.test";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedAttachment, seedNote, twoOwners } from "./fixtures.test.ts";
 
 async function setup() {
   const { t, asMe, them } = await twoOwners();
@@ -20,7 +20,7 @@ describe("attachments", () => {
   it("refuses an upload URL to a caller with no identity", async () => {
     const { t } = await setup();
 
-    await expect(t.mutation(api.attachments.generateUploadUrl, {})).rejects.toThrow(/not authenticated/i);
+    await expect(t.mutation(api.attachments.generateUploadUrl, {})).rejects.toThrow(/not authenticated/iu);
   });
 
   it("refuses to attach to another 소유자's 노트", async () => {
@@ -34,7 +34,7 @@ describe("attachments", () => {
         mimeType: "image/png",
         size: 4,
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 
   // The stored file is a reference handed in as an argument just like the 노트
@@ -54,7 +54,7 @@ describe("attachments", () => {
         mimeType: "image/png",
         size: 9,
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("keeps another 소유자's stored file intact when that attach is refused", async () => {
@@ -91,7 +91,7 @@ describe("attachments", () => {
 
     const shown = await asMe.query(api.attachments.get, { attachmentId });
     expect(shown).toMatchObject({ fileName: "그림.png", mimeType: "image/png", size: 6 });
-    expect(shown?.url).toMatch(/^https?:/);
+    expect(shown?.url).toMatch(/^https?:/u);
   });
 
   it("shows nothing for another 소유자's 첨부, or an id that is not one", async () => {
@@ -108,7 +108,7 @@ describe("attachments", () => {
     const meta = { noteId: myNote, storageId, fileName: "그림.png", mimeType: "image/png", size: 6 };
     await asMe.mutation(api.attachments.create, meta);
 
-    await expect(asMe.mutation(api.attachments.create, meta)).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.mutation(api.attachments.create, meta)).rejects.toThrow(/not found or not owned/iu);
   });
 
   describe("the size of an image", () => {
@@ -140,14 +140,18 @@ describe("attachments", () => {
         return [await sizeOf(id), await sizeOf(attachmentId)];
       };
       expect(await made(SIZE)).toEqual([SIZE, SIZE]);
-      for (const bad of [undefined, ...BAD]) expect(await made(bad)).toEqual([undefined, undefined]);
+      for (const bad of [undefined, ...BAD]) {
+        expect(await made(bad)).toEqual([undefined, undefined]);
+      }
     });
 
     it("is recorded later for an image that has none, by the first to say", async () => {
       const { asMe, attachment, sizeOf } = await mine();
       const record = (imageSize: typeof SIZE) =>
         asMe.mutation(api.attachments.recordImageSize, { attachmentId: attachment, imageSize });
-      for (const bad of BAD) await record(bad);
+      for (const bad of BAD) {
+        await record(bad);
+      }
       expect(await sizeOf(attachment)).toBeUndefined();
       await record(SIZE);
       await record({ width: 1, height: 1 });
@@ -161,7 +165,7 @@ describe("attachments", () => {
       expect((await t.run((ctx) => ctx.db.get(theirs)))?.imageSize).toBeUndefined();
       await expect(
         t.mutation(api.attachments.recordImageSize, { attachmentId: attachment, imageSize: SIZE }),
-      ).rejects.toThrow(/not authenticated/i);
+      ).rejects.toThrow(/not authenticated/iu);
       await t.run((ctx) => ctx.db.delete(attachment));
       await asMe.mutation(api.attachments.recordImageSize, { attachmentId: attachment, imageSize: SIZE });
     });
@@ -205,7 +209,7 @@ describe("attachments", () => {
       const { asMe, theirs } = await uploaded();
       await expect(
         asMe.mutation(api.attachments.applyCreate, { key: "k", noteId: null, storageId: theirs.storageId, ...FILE }),
-      ).rejects.toThrow(/not found or not owned/i);
+      ).rejects.toThrow(/not found or not owned/iu);
     });
   });
 });

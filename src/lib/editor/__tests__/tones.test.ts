@@ -1,15 +1,16 @@
 /** Colors and 음영 as they are stored (ADR-0034), and bodies a newer app wrote with what this one does not know. */
-import { describe, expect, it } from "vitest";
+
 import { getSchema } from "@tiptap/core";
-import type { DocNode } from "../../../../convex/noteDoc";
-import { adoptDoc } from "../adopt-doc";
-import { noteExtensions, storedDoc } from "../extensions";
-import { linkAddress, setTone, toggleFormat } from "../format";
-import { toMarkdown } from "../markdown";
-import { detailCodec } from "../task-detail";
-import { fromStored } from "../tones";
-import { isKnown, knownPart } from "../unknown";
-import { openEditor } from "./editor";
+import { describe, expect, it } from "vitest";
+import type { DocNode } from "../../../../convex/noteDoc.ts";
+import { adoptDoc } from "../adopt-doc.ts";
+import { noteExtensions, storedDoc } from "../extensions.ts";
+import { linkAddress, setTone, toggleFormat } from "../format.ts";
+import { toMarkdown } from "../markdown.ts";
+import { detailCodec } from "../task-detail.ts";
+import { fromStored } from "../tones.ts";
+import { isKnown, knownPart } from "../unknown.ts";
+import { openEditor } from "./editor.ts";
 
 const p = (...content: DocNode[]): DocNode => ({ type: "paragraph", content });
 const t = (text: string, more: Partial<DocNode> = {}): DocNode => ({ type: "text", text, ...more });
@@ -89,7 +90,9 @@ describe("고른 글의 모양 바꾸기", () => {
 
     const marked: string[] = [];
     editor.state.doc.descendants((node) => {
-      if (node.isText && node.marks.length === 2) marked.push(node.text!);
+      if (node.isText && node.marks.length === 2) {
+        marked.push(node.text!);
+      }
     });
     expect(marked).toEqual(["앞", "상세", "뒤"]);
 

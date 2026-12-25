@@ -21,13 +21,17 @@ export async function claimLists(
   const prefix = `zk-note.edits.${userId}.`;
   const closed = new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
   const logFailure = (error: unknown) => {
-    if (!signal.aborted) console.error("다른 탭의 편집을 넘겨받지 못했습니다:", error);
+    if (!signal.aborted) {
+      console.error("다른 탭의 편집을 넘겨받지 못했습니다:", error);
+    }
   };
 
   const awaited = new Set([own]);
   /** Held by a living tab: next in line for when it closes. */
   const succeed = (list: string) => {
-    if (awaited.has(list)) return;
+    if (awaited.has(list)) {
+      return;
+    }
     awaited.add(list);
     locks
       .request(prefix + list, { signal }, async () => {
@@ -46,13 +50,18 @@ export async function claimLists(
   tabs.postMessage(own);
   for (const { name = "" } of (await locks.query()).held ?? []) {
     const list = name.slice(prefix.length);
-    if (name.startsWith(prefix) && !found.has(list)) succeed(list);
+    if (name.startsWith(prefix) && !found.has(list)) {
+      succeed(list);
+    }
   }
   const free = new Set<string>();
   await Promise.all(
     [...found].map(async (list) => {
-      if (await hold(list, { ifAvailable: true })) free.add(list);
-      else succeed(list);
+      if (await hold(list, { ifAvailable: true })) {
+        free.add(list);
+      } else {
+        succeed(list);
+      }
     }),
   );
   await adopt(free);

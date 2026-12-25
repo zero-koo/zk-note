@@ -13,9 +13,9 @@
  */
 
 import { createContext, useContext } from "react";
-import type { FileEntry, FileStorage } from "./attachment-files-storage";
-import type { ImageSize } from "../../convex/imageSize";
-import { isLocalId } from "./drafts/names";
+import type { ImageSize } from "../../convex/imageSize.ts";
+import type { FileEntry, FileStorage } from "./attachment-files-storage.ts";
+import { isLocalId } from "./drafts/names.ts";
 
 const FILES_MAX_BYTES = 500 * 1024 * 1024;
 const FILE_MAX_BYTES = 50 * 1024 * 1024;
@@ -23,7 +23,7 @@ const FILE_MAX_BYTES = 50 * 1024 * 1024;
 /** A download that brings nothing for this long is given up, so the next one is not kept waiting on it. */
 export const STALL_MS = 10_000;
 /** Reading takes milliseconds. A database that does not answer must not keep an image from being shown. */
-export const READ_MS = 2_000;
+export const READ_MS = 2000;
 
 /** In place of the URL of a file the server does not have yet. It is on this device. */
 export const NO_URL = "";
@@ -40,17 +40,17 @@ export interface RemoteFile {
 
 export interface AttachmentFiles {
   /** The kept file. */
-  read(id: string): Promise<Blob | undefined>;
-  has(id: string): Promise<boolean>;
+  read: (id: string) => Promise<Blob | undefined>;
+  has: (id: string) => Promise<boolean>;
   /** The kept file, or else the server's, which is kept from then on. */
-  fetch(file: RemoteFile): Promise<Blob | undefined>;
+  fetch: (file: RemoteFile) => Promise<Blob | undefined>;
   /** Keeps a file this device has already. */
-  keep(id: string, blob: Blob): void;
-  remove(id: string): void;
+  keep: (id: string, blob: Blob) => void;
+  remove: (id: string) => void;
   /** `bytes` of the room are the files' not uploaded yet, which are kept elsewhere and never dropped for these. */
-  leaveRoom(bytes: number): void;
+  leaveRoom: (bytes: number) => void;
   /** Nothing is kept from here on. */
-  close(): void;
+  close: () => void;
 }
 
 export function createAttachmentFiles(
@@ -67,7 +67,9 @@ export function createAttachmentFiles(
   const read = (id: string) => storage.read(owner, id, now()).catch(() => undefined);
 
   const download = async ({ _id: id, url, size }: RemoteFile): Promise<Blob | undefined> => {
-    if (url === NO_URL || size > FILE_MAX_BYTES) return undefined;
+    if (url === NO_URL || size > FILE_MAX_BYTES) {
+      return undefined;
+    }
     let blob: Blob;
     try {
       blob = await get(url);
@@ -79,7 +81,9 @@ export function createAttachmentFiles(
   };
   const keep = (id: string, blob: Blob) => {
     // What the uploading client said its size is may be wrong.
-    if (isClosed || blob.size > FILE_MAX_BYTES) return;
+    if (isClosed || blob.size > FILE_MAX_BYTES) {
+      return;
+    }
     const entry = { owner, id, bytes: blob.size, usedAt: now() };
     storage.put(entry, blob, (others) => leastUsed(others, room - blob.size)).catch(logFailure("첨부를 저장하지"));
   };
@@ -98,7 +102,9 @@ export function createAttachmentFiles(
     },
     keep,
     leaveRoom(bytes) {
-      if (isClosed || room === FILES_MAX_BYTES - bytes) return;
+      if (isClosed || room === FILES_MAX_BYTES - bytes) {
+        return;
+      }
       room = FILES_MAX_BYTES - bytes;
       storage.trim(owner, (entries) => leastUsed(entries, room)).catch(logFailure("오래 안 본 첨부를 지우지"));
     },
@@ -116,7 +122,9 @@ function leastUsed(entries: FileEntry[], room: number): string[] {
   let total = entries.reduce((sum, { bytes }) => sum + bytes, 0);
   const dropped: string[] = [];
   for (const { id, bytes } of [...entries].sort((a, b) => a.usedAt - b.usedAt)) {
-    if (total <= room) break;
+    if (total <= room) {
+      break;
+    }
     total -= bytes;
     dropped.push(id);
   }
@@ -137,7 +145,9 @@ async function get(url: string): Promise<Blob> {
     wait();
     // Kept here instead of in the browser's own cache, which logout cannot empty.
     const answer = await fetch(url, { cache: "no-store", signal: stalled.signal });
-    if (!answer.ok || answer.body === null) throw new Error(`file ${answer.status}`);
+    if (!answer.ok || answer.body === null) {
+      throw new Error(`file ${answer.status}`);
+    }
     const parts: BlobPart[] = [];
     const reader = answer.body.getReader();
     for (let part = await reader.read(); !part.done; part = await reader.read()) {
@@ -166,7 +176,7 @@ export const KEEPS_NOTHING: AttachmentFiles = {
 /** `files`, and those not uploaded yet, which `unsent` finds by the local id of the 첨부. */
 export function withUnsentFiles(
   files: AttachmentFiles,
-  unsent: { idOf(id: string): string; file(id: string): Promise<Blob | undefined> },
+  unsent: { idOf: (id: string) => string; file: (id: string) => Promise<Blob | undefined> },
 ): AttachmentFiles {
   const waiting = async (id: string) => (isLocalId(id) ? await unsent.file(id).catch(() => undefined) : undefined);
   return {

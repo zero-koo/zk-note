@@ -4,11 +4,11 @@
  * arrives, and none is lost to, or put over, what was saved elsewhere.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { APPLIED_EDIT_RETENTION_MS } from "./appliedEdits";
-import { identityOf, twoOwners } from "./fixtures.test";
-import { BODY_MAX_BYTES } from "./noteDoc";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { APPLIED_EDIT_RETENTION_MS } from "./appliedEdits.ts";
+import { identityOf, twoOwners } from "./fixtures.test.ts";
+import { BODY_MAX_BYTES } from "./noteDoc.ts";
 
 const doc = (text: string) =>
   JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
@@ -123,10 +123,10 @@ describe("applied keys", () => {
     vi.useFakeTimers();
     const { t, asMe, edit, applied } = await setup();
     await asMe.mutation(api.notes.applyBody, edit);
-    vi.setSystemTime(Date.now() + APPLIED_EDIT_RETENTION_MS - 1_000);
+    vi.setSystemTime(Date.now() + APPLIED_EDIT_RETENTION_MS - 1000);
     await t.mutation(internal.crons.purgeAppliedEdits, {});
     expect(await applied()).toBe(1);
-    vi.setSystemTime(Date.now() + 2_000);
+    vi.setSystemTime(Date.now() + 2000);
     await t.mutation(internal.crons.purgeAppliedEdits, {});
     expect(await applied()).toBe(0);
   });

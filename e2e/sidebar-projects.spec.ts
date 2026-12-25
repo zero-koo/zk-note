@@ -1,10 +1,10 @@
 /** The 프로젝트 listed in the sidebar, folded and unfolded (zk-note#62). */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask } from "./notes";
-import { signIn } from "./sign-in";
+import { untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { ask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "주요 화면" });
 const list = (page: Page) => sidebar(page).getByRole("list", { name: "프로젝트 바로가기" });
@@ -33,12 +33,12 @@ test("프로젝트를 이름 순으로 남은 태스크 수와 함께 보이고,
   const parentId = await ask(page, "mutation", "tasks:create", { title: "짐 싸기", projectId: moving });
   await ask(page, "mutation", "tasks:create", { title: "상자 사기", parentId });
   await ask(page, "mutation", "tasks:create", { title: "집 구하기", projectId: moving, status: "done" });
-  await expect(list(page).getByRole("link")).toHaveText(["결제 이전", /^이사/]);
+  await expect(list(page).getByRole("link")).toHaveText(["결제 이전", /^이사/u]);
 
   await list(page).getByRole("link", { name: "이사 남은 태스크 2개" }).click();
   await expect(title(page, "이사")).toBeVisible();
   await expect(page.getByText("열린 태스크 2개")).toBeVisible();
-  await expect(list(page).locator("[aria-current=page]")).toHaveText(/^이사/);
+  await expect(list(page).locator("[aria-current=page]")).toHaveText(/^이사/u);
   await expect(sidebar(page).locator("[aria-current=page]")).toHaveCount(1);
 
   await fold(page).click();
@@ -97,8 +97,12 @@ test("서버에 닿지 않아도 목록과 남은 태스크 수가 보이고 접
 
 test("프로젝트가 많아도 노트 목록의 자리가 남고, 보고 있는 프로젝트의 줄이 보인다", async ({ page }) => {
   let last = "";
-  for (let i = 10; i < 40; i++) last = await makeProject(page, `프로젝트 ${i}`);
-  for (let i = 0; i < 6; i++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${i + 1}` });
+  for (let i = 10; i < 40; i++) {
+    last = await makeProject(page, `프로젝트 ${i}`);
+  }
+  for (let i = 0; i < 6; i++) {
+    await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${i + 1}` });
+  }
   await ask(page, "mutation", "notes:create", { title: "계획" });
   await page.goto(`/projects/${last}`);
   await expect(list(page).getByRole("link")).toHaveCount(30);

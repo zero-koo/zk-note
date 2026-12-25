@@ -5,15 +5,15 @@
 
 import { cronJobs } from "convex/server";
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
-import { TRASH_RETENTION_MS } from "./limits";
-import { deleteTask } from "./tasks";
-import { deleteNote } from "./notes";
-import { continueRename } from "./tags";
-import { AGENT_EDIT_RETENTION_MS } from "./agentEdits";
-import { APPLIED_EDIT_RETENTION_MS } from "./appliedEdits";
-import { ORPHAN_RETENTION_MS, purgeAttachment } from "./attachments";
+import { internal } from "./_generated/api.js";
+import { internalMutation } from "./_generated/server.js";
+import { AGENT_EDIT_RETENTION_MS } from "./agentEdits.ts";
+import { APPLIED_EDIT_RETENTION_MS } from "./appliedEdits.ts";
+import { ORPHAN_RETENTION_MS, purgeAttachment } from "./attachments.ts";
+import { TRASH_RETENTION_MS } from "./limits.ts";
+import { deleteNote } from "./notes.ts";
+import { continueRename } from "./tags.ts";
+import { deleteTask } from "./tasks.ts";
 
 const PURGE_BATCH = 100;
 
@@ -32,7 +32,9 @@ export const purgeTrash = internalMutation({
       .query("tasks")
       .withIndex("by_deleted_at", (q) => q.gt("deletedAt", 0).lt("deletedAt", cutoff))
       .take(PURGE_BATCH);
-    for (const task of expired) await deleteTask(ctx, task._id);
+    for (const task of expired) {
+      await deleteTask(ctx, task._id);
+    }
     if (expired.length === PURGE_BATCH) {
       await ctx.scheduler.runAfter(0, internal.crons.purgeTrash, {});
     }
@@ -54,7 +56,9 @@ export const purgeTrashedNotes = internalMutation({
       .query("notes")
       .withIndex("by_deleted_at", (q) => q.gt("deletedAt", 0).lt("deletedAt", cutoff))
       .first();
-    if (expired === null) return;
+    if (expired === null) {
+      return;
+    }
     await deleteNote(ctx, expired._id, PURGE_BATCH);
     await ctx.scheduler.runAfter(0, internal.crons.purgeTrashedNotes, {});
   },
@@ -72,7 +76,9 @@ export const purgeOrphanedAttachments = internalMutation({
       .query("attachments")
       .withIndex("by_orphaned_at", (q) => q.gt("orphanedAt", 0).lt("orphanedAt", cutoff))
       .take(PURGE_BATCH);
-    for (const attachment of expired) await purgeAttachment(ctx, attachment);
+    for (const attachment of expired) {
+      await purgeAttachment(ctx, attachment);
+    }
     if (expired.length === PURGE_BATCH) {
       await ctx.scheduler.runAfter(0, internal.crons.purgeOrphanedAttachments, {});
     }
@@ -89,7 +95,9 @@ export const purgeAppliedEdits = internalMutation({
       .query("appliedEdits")
       .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
       .take(PURGE_BATCH);
-    for (const edit of expired) await ctx.db.delete(edit._id);
+    for (const edit of expired) {
+      await ctx.db.delete(edit._id);
+    }
     if (expired.length === PURGE_BATCH) {
       await ctx.scheduler.runAfter(0, internal.crons.purgeAppliedEdits, {});
     }
@@ -106,7 +114,9 @@ export const purgeAgentEdits = internalMutation({
       .query("agentEdits")
       .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
       .take(BODY_BATCH);
-    for (const edit of expired) await ctx.db.delete(edit._id);
+    for (const edit of expired) {
+      await ctx.db.delete(edit._id);
+    }
     if (expired.length === BODY_BATCH) {
       await ctx.scheduler.runAfter(0, internal.crons.purgeAgentEdits, {});
     }
@@ -123,7 +133,9 @@ export const purgeAgentNoteChanges = internalMutation({
       .query("agentNoteChanges")
       .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
       .take(PURGE_BATCH);
-    for (const row of expired) await ctx.db.delete(row._id);
+    for (const row of expired) {
+      await ctx.db.delete(row._id);
+    }
     if (expired.length === PURGE_BATCH) {
       await ctx.scheduler.runAfter(0, internal.crons.purgeAgentNoteChanges, {});
     }
@@ -139,7 +151,9 @@ export const purgeFileGrants = internalMutation({
       .query("fileGrants")
       .withIndex("by_expires_at", (q) => q.lte("expiresAt", Date.now()))
       .take(PURGE_BATCH);
-    for (const grant of expired) await ctx.db.delete(grant._id);
+    for (const grant of expired) {
+      await ctx.db.delete(grant._id);
+    }
     if (expired.length === PURGE_BATCH) {
       await ctx.scheduler.runAfter(0, internal.crons.purgeFileGrants, {});
     }
@@ -155,8 +169,12 @@ export const dropAgentEdits = internalMutation({
       .query("agentEdits")
       .withIndex("by_note_and_version", (q) => q.eq("noteId", noteId))
       .take(BODY_BATCH);
-    for (const edit of edits) await ctx.db.delete(edit._id);
-    if (edits.length === BODY_BATCH) await ctx.scheduler.runAfter(0, internal.crons.dropAgentEdits, { noteId });
+    for (const edit of edits) {
+      await ctx.db.delete(edit._id);
+    }
+    if (edits.length === BODY_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.crons.dropAgentEdits, { noteId });
+    }
   },
 });
 
@@ -166,7 +184,9 @@ export const renameTag = internalMutation({
   handler: async (ctx, { renameId }) => {
     const rename = await ctx.db.get(renameId);
     const owner = rename && (await ctx.db.get(rename.userId));
-    if (owner !== null) await continueRename({ ...ctx, owner }, renameId);
+    if (owner !== null) {
+      await continueRename({ ...ctx, owner }, renameId);
+    }
   },
 });
 

@@ -2,13 +2,13 @@
 
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { drafts } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { untilLoaded } from "./layout-shift";
-import { expectNoFaults } from "./layout";
-import { ask, body, openNewNote, write } from "./notes";
-import { loginButton, signIn } from "./sign-in";
-import { accountButton, accountMenu, tabs, toNotes } from "./tabs";
+import { drafts } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { expectNoFaults } from "./layout.ts";
+import { untilLoaded } from "./layout-shift.ts";
+import { ask, body, openNewNote, write } from "./notes.ts";
+import { loginButton, signIn } from "./sign-in.ts";
+import { accountButton, accountMenu, tabs, toNotes } from "./tabs.ts";
 
 test.use({ hasTouch: true, isMobile: true });
 
@@ -59,8 +59,9 @@ async function fill(page: Page) {
   await create("tasks", { title: "빵", projectId });
   await create("tasks", { title: "끝난 일", status: "done" });
   // Every status has its segment then, which together are wider than a phone.
-  for (const status of ["draft", "in_progress", "in_review", "canceled"])
+  for (const status of ["draft", "in_progress", "in_review", "canceled"]) {
     await create("tasks", { title: `다른 상태의 일 ${status}`, status });
+  }
   const gone = await create("notes", { title: "지운 노트" });
   await ask(page, "mutation", "notes:trash", { noteId: gone });
 
@@ -103,7 +104,7 @@ test("화면이 어느 폭에서도 옆으로 넘치지 않고, 손가락으로 
     ["/tasks", page.getByRole("checkbox", { name: LONG, exact: true })],
     [task, page.getByRole("list", { name: "완료 조건" }).getByText("짧은 조건")],
     [project, page.getByRole("checkbox", { name: LONG, exact: true })],
-    ["/projects", page.getByRole("main").getByRole("link", { name: /결제 이전/ })],
+    ["/projects", page.getByRole("main").getByRole("link", { name: /결제 이전/u })],
     ["/calendar", page.locator("[data-date]").first()],
     ["/tags?tag=여행", page.getByRole("main").getByRole("link", { name: LONG })],
     ["/settings", page.getByLabel("토큰 이름")],
@@ -171,10 +172,10 @@ test("시트와 메뉴도 어느 폭에서나 화면 안에 있고 44px 이상�
   for (const [width, height] of any) {
     await page.setViewportSize({ width, height });
     await page.locator(`[data-date="${today}"]`).tap();
-    await expect(page.getByLabel(/^새 태스크 · /)).toBeVisible();
+    await expect(page.getByLabel(/^새 태스크 · /u)).toBeVisible();
     await expectNoFaults(page, "그날의 시트", [[width, height]]);
     await page.keyboard.press("Escape");
-    await expect(page.getByLabel(/^새 태스크 · /)).toHaveCount(0);
+    await expect(page.getByLabel(/^새 태스크 · /u)).toHaveCount(0);
   }
 });
 
@@ -184,7 +185,7 @@ test("확인할 것도 어느 폭에서나 화면 안에 있고 44px 이상이�
   // What an older app left without a word of what it wrote over is asked about.
   await drafts(page, [{ key: `task-${taskId}`, value: { kind: "task", taskId, title: "옛 앱의 제목" } }]);
   await page.reload();
-  const open = page.getByRole("button", { name: /^확인할 것/ });
+  const open = page.getByRole("button", { name: /^확인할 것/u });
   await expect(open).toBeVisible();
   await page.setViewportSize({ width: 360, height: 780 });
   const account = page.getByRole("button", { name: "계정 메뉴, 확인할 것 1개" });
@@ -272,7 +273,9 @@ const showsCaret = (page: Page) =>
     caret.setStart(focusNode!, focusOffset);
     const line = caret.getClientRects()[0] ?? (focusNode as Element).getBoundingClientRect();
     let scroller = editor.parentElement!;
-    while (!/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement!;
+    while (!/auto|scroll/u.test(getComputedStyle(scroller).overflowY)) {
+      scroller = scroller.parentElement!;
+    }
     const { top, bottom } = scroller.getBoundingClientRect();
     return line.top >= top && line.bottom <= Math.min(bottom, innerHeight);
   });
@@ -283,7 +286,9 @@ test("쓰는 중에 돌리거나 펼치거나 키보드가 올라와도 쓰던 �
   await toNotes(page);
   await openNewNote(page);
   await body(page).tap();
-  for (let i = 1; i <= 25; i++) await page.keyboard.type(`문단 ${i}\n`);
+  for (let i = 1; i <= 25; i++) {
+    await page.keyboard.type(`문단 ${i}\n`);
+  }
   await page.keyboard.type("돌리기 전");
   const typed = ["돌리기 전"];
   for (const [width, height] of [
@@ -381,6 +386,6 @@ test("누를 것이 노치와 홈 표시줄 밑에 들어가지 않는다", asyn
     .toEqual([]);
   await page.goto("/calendar");
   await page.locator("[data-date]").first().tap();
-  await page.getByLabel(/^새 태스크 · /).scrollIntoViewIfNeeded();
+  await page.getByLabel(/^새 태스크 · /u).scrollIntoViewIfNeeded();
   await expect.poll(() => hidden("[data-slot=drawer-content] :is(button, label)")).toEqual([]);
 });

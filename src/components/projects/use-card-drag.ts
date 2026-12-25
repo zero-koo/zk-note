@@ -1,9 +1,9 @@
 /** Dragging a card of the 보드 to another column with a mouse (DESIGN.md 「프로젝트 보드」). */
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { STATUSES, type Status } from "../../../convex/taskStatus";
-import type { ShownTask } from "../drafts/use-task-edits";
-import { startMouseDrag } from "../ui/mouse-drag";
+import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { STATUSES, type Status } from "../../../convex/taskStatus.ts";
+import type { ShownTask } from "../drafts/use-task-edits.ts";
+import { startMouseDrag } from "../ui/mouse-drag.ts";
 
 interface Dragged {
   taskId: Id<"tasks">;
@@ -22,7 +22,9 @@ export function useCardDrag<T extends ShownTask>(onDrop: (task: T, to: Status) =
       cancel.current?.();
       const item = event.currentTarget.closest("li");
       const scroller = event.currentTarget.closest<HTMLElement>("[data-board]");
-      if (!item || !scroller) return;
+      if (!(item && scroller)) {
+        return;
+      }
       let over: Status | null | undefined;
       cancel.current = startMouseDrag(event, {
         item,
@@ -34,12 +36,16 @@ export function useCardDrag<T extends ShownTask>(onDrop: (task: T, to: Status) =
           const column = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-column]");
           const status = STATUSES.find((status) => status === column?.dataset.column) ?? null;
           const next = status === task.status ? null : status;
-          if (next !== over) setDragged({ taskId: task._id, over: next });
+          if (next !== over) {
+            setDragged({ taskId: task._id, over: next });
+          }
           over = next;
         },
         onEnd(isDrop) {
           setDragged(null);
-          if (isDrop && over) onDrop(task, over);
+          if (isDrop && over) {
+            onDrop(task, over);
+          }
         },
       });
     },

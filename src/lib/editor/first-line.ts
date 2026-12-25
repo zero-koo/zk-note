@@ -7,7 +7,7 @@ import { GapCursor } from "@tiptap/pm/gapcursor";
 import { NodeSelection, Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { exitSuggestion, SuggestionPluginKey } from "@tiptap/suggestion";
-import { SLASH_MENU_KEY } from "./slash-menu";
+import { SLASH_MENU_KEY } from "./slash-menu.ts";
 
 export function focusStart(view: EditorView): void {
   const start = Selection.atStart(view.state.doc);
@@ -23,7 +23,9 @@ export function focusEnd(view: EditorView): void {
   view.focus();
   // A body left ending in `/…` or `[[…` would open that menu, though nothing was typed.
   for (const key of [SLASH_MENU_KEY, SuggestionPluginKey]) {
-    if (key.getState(view.state)?.active) exitSuggestion(view, key);
+    if (key.getState(view.state)?.active) {
+      exitSuggestion(view, key);
+    }
   }
 }
 
@@ -31,8 +33,12 @@ export function focusEnd(view: EditorView): void {
 export function isOnFirstLine(view: EditorView): boolean {
   const { doc, selection } = view.state;
   const start = Selection.atStart(doc);
-  if (selection.eq(start)) return true;
-  if (!selection.empty) return false;
+  if (selection.eq(start)) {
+    return true;
+  }
+  if (!selection.empty) {
+    return false;
+  }
   // At 0 the cursor is in no block: it is the gap cursor before a 표, an 첨부 or a rule.
   return selection.head === 0 || (selection.$head.sameParent(start.$head) && view.endOfTextblock("up"));
 }

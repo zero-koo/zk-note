@@ -3,8 +3,8 @@
 // A 구글 일정 as the app keeps it, read out of what Google answers (ADR-0049).
 // Reference: https://developers.google.com/workspace/calendar/api/v3/reference/events
 
-import { v, type Infer } from "convex/values";
-import { addDays } from "./taskRepeat";
+import { type Infer, v } from "convex/values";
+import { addDays } from "./taskRepeat.ts";
 
 /**
  * When it is. An all-day one has dates, the same wherever it is read, both ends
@@ -33,7 +33,7 @@ const URL_MAX = 300;
 const HALF_LETTER = /[\uD800-\uDBFF]$/;
 const UNTITLED = "제목 없음";
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
 /** One item of `events.list`, or `null` for what is no plan of the 사용자's: declined, canceled, or where they work. */
 export function readEvent(item: unknown): Omit<GoogleEvent, "calendarId"> | null {
@@ -46,11 +46,16 @@ export function readEvent(item: unknown): Omit<GoogleEvent, "calendarId"> | null
     end?: { date?: unknown; dateTime?: unknown };
     attendees?: { self?: unknown; responseStatus?: unknown }[];
   } | null;
-  if (!event || event.status === "cancelled" || event.eventType === "workingLocation") return null;
-  if (Array.isArray(event.attendees) && event.attendees.some((one) => one.self && one.responseStatus === "declined"))
+  if (!event || event.status === "cancelled" || event.eventType === "workingLocation") {
     return null;
+  }
+  if (Array.isArray(event.attendees) && event.attendees.some((one) => one.self && one.responseStatus === "declined")) {
+    return null;
+  }
   const when = readWhen(event.start, event.end);
-  if (when === null) return null;
+  if (when === null) {
+    return null;
+  }
   const title = typeof event.summary === "string" ? event.summary.trim().slice(0, TITLE_MAX).replace(HALF_LETTER, "") : "";
   return { title: title || UNTITLED, when, ...(isGoogleUrl(event.htmlLink) && { url: event.htmlLink }) };
 }
@@ -60,7 +65,9 @@ function readWhen(
   end: { date?: unknown; dateTime?: unknown } | undefined,
 ): GoogleEvent["when"] | null {
   if (typeof start?.date === "string" && typeof end?.date === "string") {
-    if (!DATE.test(start.date) || !DATE.test(end.date)) return null;
+    if (!(DATE.test(start.date) && DATE.test(end.date))) {
+      return null;
+    }
     // Google's end is the day after the last.
     const last = addDays(end.date, -1);
     // biome-ignore lint/complexity/useMathMinMax: these are dates in text, which Math.max turns to NaN
@@ -73,7 +80,9 @@ function readWhen(
 
 /** The app opens it, so it is only ever Google's own. */
 function isGoogleUrl(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > URL_MAX || !URL.canParse(value)) return false;
+  if (typeof value !== "string" || value.length > URL_MAX || !URL.canParse(value)) {
+    return false;
+  }
   const { protocol, hostname } = new URL(value);
   return protocol === "https:" && (hostname === "google.com" || hostname.endsWith(".google.com"));
 }

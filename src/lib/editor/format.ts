@@ -7,11 +7,11 @@
  * formats the rest.
  */
 
-import { Extension, type Editor } from "@tiptap/core";
+import { type Editor, Extension } from "@tiptap/core";
 import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { TONE_MARK, type Tone } from "./tones";
+import { TONE_MARK, type Tone } from "./tones.ts";
 
 export type Format = "bold" | "italic" | "underline" | "strike" | "code";
 
@@ -40,7 +40,9 @@ function pieces({ doc, selection }: EditorState): Piece[] {
   for (const { $from, $to } of selection.ranges) {
     const [start, end] = [$from.pos, $to.pos];
     doc.nodesBetween(start, end, (node, pos, parent, index) => {
-      if (node.isTextblock) return !isPlainLine(node, parent, index);
+      if (node.isTextblock) {
+        return !isPlainLine(node, parent, index);
+      }
       if (node.isText) {
         found.push({ from: Math.max(pos, start), to: Math.min(pos + node.nodeSize, end), marks: node.marks });
       }
@@ -60,7 +62,9 @@ const FORMATS: readonly Format[] = ["bold", "italic", "underline", "strike", "co
 /** What the picked text has, or null when none of it takes a format. */
 export function formatsOf(state: EditorState): Formats | null {
   const all = pieces(state);
-  if (all.length === 0) return null;
+  if (all.length === 0) {
+    return null;
+  }
   const text = all.filter(({ marks }) => !has(marks, "code"));
   const nameOf = (tone: Tone) => {
     const names = new Set(text.map(({ marks }) => marks.find(({ type }) => type.name === TONE_MARK[tone])?.attrs.name));
@@ -80,15 +84,22 @@ export function formatsOf(state: EditorState): Formats | null {
 
 /** Puts a mark on the picked text, or with null takes it off. The selection stays. */
 function mark(editor: Editor, name: string, attrs: Record<string, unknown> | null): void {
-  if (!editor.isEditable) return;
+  if (!editor.isEditable) {
+    return;
+  }
   const { state } = editor;
   const type = state.schema.marks[name];
   const { tr } = state;
   for (const { from, to } of pieces(state)) {
-    if (attrs) tr.addMark(from, to, type.create(attrs));
-    else tr.removeMark(from, to, type);
+    if (attrs) {
+      tr.addMark(from, to, type.create(attrs));
+    } else {
+      tr.removeMark(from, to, type);
+    }
   }
-  if (tr.docChanged) editor.view.dispatch(tr);
+  if (tr.docChanged) {
+    editor.view.dispatch(tr);
+  }
 }
 
 export const toggleFormat = (editor: Editor, format: Format): void =>
@@ -102,9 +113,13 @@ export const setLink = (editor: Editor, href: string | null): void => mark(edito
 /** What is typed as an address, as one to link to, or null when it is none. A bare `example.com` is on the web. */
 export function linkAddress(typed: string): string | null {
   const text = typed.trim();
-  if (text === "" || /\s/.test(text)) return null;
+  if (text === "" || /\s/u.test(text)) {
+    return null;
+  }
   const scheme = /^([a-z][a-z\d+.-]*):(?!\d)/i.exec(text)?.[1].toLowerCase();
-  if (scheme === undefined) return `https://${text}`;
+  if (scheme === undefined) {
+    return `https://${text}`;
+  }
   return ["http", "https", "mailto", "tel"].includes(scheme) ? text : null;
 }
 
@@ -135,6 +150,8 @@ export const KeptSelection = Extension.create({
 });
 
 export function keepSelectionShown(editor: Editor, isKept: boolean): void {
-  if (editor.isDestroyed || keptKey.getState(editor.state) === isKept) return;
+  if (editor.isDestroyed || keptKey.getState(editor.state) === isKept) {
+    return;
+  }
   editor.view.dispatch(editor.state.tr.setMeta(keptKey, isKept).setMeta("addToHistory", false));
 }

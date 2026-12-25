@@ -5,10 +5,10 @@
  * once it has sat there past the retention.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedNote, twoOwners } from "./fixtures.test";
-import { LIST_LIMIT, NOTE_TASK_LIMIT, PALETTE_LIMIT, SEARCH_LIMIT, TRASH_RETENTION_MS } from "./limits";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedNote, twoOwners } from "./fixtures.test.ts";
+import { LIST_LIMIT, NOTE_TASK_LIMIT, PALETTE_LIMIT, SEARCH_LIMIT, TRASH_RETENTION_MS } from "./limits.ts";
 
 const text = (value: string) => ({ type: "paragraph", content: [{ type: "text", text: value }] });
 const linkTo = (noteId: string) => ({
@@ -132,7 +132,9 @@ describe("notes.trash", () => {
           deletedAt,
         });
         await ctx.db.insert("noteBodies", { userId: me, noteId, doc: doc(), version: 1, text: "분기", deletedAt });
-        if (deletedAt === undefined) live.push(noteId);
+        if (deletedAt === undefined) {
+          live.push(noteId);
+        }
       }
     });
     expect(ids((await asMe.query(api.tree.get, {})).notes)).toEqual([...live].reverse());
@@ -173,8 +175,8 @@ describe("notes.trash", () => {
   it("refuses another 소유자's 노트", async () => {
     const { t, them, asMe } = await setup();
     const theirs = await seedNote(t, them);
-    await expect(asMe.mutation(api.notes.trash, { noteId: theirs })).rejects.toThrow(/not owned/);
-    await expect(asMe.mutation(api.notes.restore, { noteId: theirs })).rejects.toThrow(/not owned/);
+    await expect(asMe.mutation(api.notes.trash, { noteId: theirs })).rejects.toThrow(/not owned/u);
+    await expect(asMe.mutation(api.notes.restore, { noteId: theirs })).rejects.toThrow(/not owned/u);
   });
 });
 
@@ -323,7 +325,9 @@ describe("crons.purgeTrashedNotes", () => {
   it("deletes only what has been there past the retention, however many", async () => {
     const { t, asMe, note, trash, purge } = await setup();
     const live = await note("그대로");
-    for (const title of ["하나", "둘", "셋"]) await trash(await note(title));
+    for (const title of ["하나", "둘", "셋"]) {
+      await trash(await note(title));
+    }
     vi.setSystemTime(1_000_000 + TRASH_RETENTION_MS / 2);
     const recent = await note("최근");
     await trash(recent);
@@ -364,7 +368,7 @@ describe("crons.purgeTrashedNotes", () => {
         await ctx.db.insert("tasks", { ...task, linkedNoteId: noteId });
       }
     });
-    await expect(asMe.mutation(api.notes.remove, { noteId })).rejects.toThrow(/too many/);
+    await expect(asMe.mutation(api.notes.remove, { noteId })).rejects.toThrow(/too many/u);
     await trash(noteId);
     vi.setSystemTime(1_000_000 + TRASH_RETENTION_MS + 1);
     await purge();

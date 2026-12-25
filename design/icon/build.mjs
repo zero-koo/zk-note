@@ -28,11 +28,21 @@ try {
         const svg = document.querySelector("svg");
         const unit = 100 / (size - 2 * margin);
         svg.setAttribute("viewBox", `${-margin * unit} ${-margin * unit} ${size * unit} ${size * unit}`);
-        if (square) svg.querySelector("#tile").removeAttribute("rx");
-        for (const group of svg.querySelectorAll("g")) if (group.id !== mark) group.remove();
+        if (square) {
+          svg.querySelector("#tile").removeAttribute("rx");
+        }
+        for (const group of svg.querySelectorAll("g")) {
+          if (group.id !== mark) {
+            group.remove();
+          }
+        }
         svg.querySelector("g").removeAttribute("display");
-        for (const node of svg.childNodes) if (node.nodeType === Node.COMMENT_NODE) node.remove();
-        return new XMLSerializer().serializeToString(svg).replace(/\n\s*/g, "");
+        for (const node of svg.childNodes) {
+          if (node.nodeType === Node.COMMENT_NODE) {
+            node.remove();
+          }
+        }
+        return new XMLSerializer().serializeToString(svg).replace(/\n\s*/gu, "");
       },
       { size, mark, square, margin },
     );

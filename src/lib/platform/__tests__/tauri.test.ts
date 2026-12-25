@@ -7,16 +7,16 @@
  * contract with it: which commands it calls, which event it trusts, and that
  * the authorization URL goes to the *system* browser — never to this WebView.
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createTauriAdapter,
   LOOPBACK_EVENT,
+  type LoopbackEvent,
   loopbackRedirect,
   openTauriAdapter,
   QUIT_EVENT,
-  type LoopbackEvent,
-} from "../tauri";
-import { OAuthCancelledError, type PendingUpdate } from "../types";
+} from "../tauri.ts";
+import { OAuthCancelledError, type PendingUpdate } from "../types.ts";
 
 const invoke = vi.fn();
 const openUrl = vi.fn();
@@ -52,7 +52,7 @@ vi.mock("@tauri-apps/plugin-fs", () => ({ writeFile: (...args: unknown[]) => wri
 const check = vi.fn();
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: (...args: unknown[]) => check(...args) }));
 
-const PORT = 51004;
+const PORT = 51_004;
 const AUTH_URL = new URL("https://elated-chipmunk-307.convex.site/api/auth/signin/google?code=v");
 
 describe("createTauriAdapter", () => {
@@ -77,7 +77,11 @@ describe("createTauriAdapter", () => {
     let finish = () => {};
     const adapter = await openTauriAdapter();
     expect(invoke).toHaveBeenCalledWith("listen_for_quit");
-    const save = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)).then(outcome));
+    const save = vi.fn(() =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }).then(outcome),
+    );
     const stop = adapter.onQuit(save);
     askToQuit();
     await new Promise((resolve) => setTimeout(resolve));
@@ -175,7 +179,7 @@ describe("createTauriAdapter", () => {
 
     // The WebView must never be pointed at Google (disallowed_useragent).
     it("never navigates the WebView itself", async () => {
-      const before = window.location.href;
+      const before = globalThis.location.href;
       const flow = await createTauriAdapter().beginOAuthFlow();
 
       const pending = flow.finish(AUTH_URL);
@@ -183,7 +187,7 @@ describe("createTauriAdapter", () => {
       emit!({ kind: "code", port: PORT, code: "c" });
       await pending;
 
-      expect(window.location.href).toBe(before);
+      expect(globalThis.location.href).toBe(before);
     });
 
     it("ignores a result from a listener it does not own", async () => {
@@ -204,7 +208,7 @@ describe("createTauriAdapter", () => {
       await vi.waitFor(() => expect(openUrl).toHaveBeenCalled());
       emit!({ kind: "timedOut", port: PORT });
 
-      await expect(pending).rejects.toThrow(/다시 시도/);
+      await expect(pending).rejects.toThrow(/다시 시도/u);
     });
 
     it("rejects when the browser came back without a code", async () => {
@@ -214,7 +218,7 @@ describe("createTauriAdapter", () => {
       await vi.waitFor(() => expect(openUrl).toHaveBeenCalled());
       emit!({ kind: "failed", port: PORT, reason: "access_denied" });
 
-      await expect(pending).rejects.toThrow(/access_denied/);
+      await expect(pending).rejects.toThrow(/access_denied/u);
     });
 
     it("cancel closes its own listener and rejects the wait as cancelled", async () => {
@@ -261,7 +265,7 @@ describe("createTauriAdapter", () => {
   describe("watchForUpdate", () => {
     let stop = () => {};
     const watch = (onFound: (update: PendingUpdate) => void) => (stop = createTauriAdapter().watchForUpdate(onFound));
-    const HOUR = 60 * 60 * 1_000;
+    const HOUR = 60 * 60 * 1000;
 
     beforeEach(() => void check.mockReset().mockResolvedValue(null));
     afterEach(() => {
@@ -298,11 +302,11 @@ describe("createTauriAdapter", () => {
     it("looks as the 사용자 comes back, but not each time they switch windows", async () => {
       vi.useFakeTimers();
       watch(() => {});
-      await vi.advanceTimersByTimeAsync(1_000);
-      window.dispatchEvent(new Event("focus"));
+      await vi.advanceTimersByTimeAsync(1000);
+      globalThis.dispatchEvent(new Event("focus"));
       expect(check).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(HOUR / 3);
-      window.dispatchEvent(new Event("focus"));
+      globalThis.dispatchEvent(new Event("focus"));
       await vi.advanceTimersByTimeAsync(0);
       expect(check).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(HOUR / 3);
@@ -316,7 +320,7 @@ describe("createTauriAdapter", () => {
       visibility.mockRestore();
       stop();
       await vi.advanceTimersByTimeAsync(3 * HOUR);
-      window.dispatchEvent(new Event("focus"));
+      globalThis.dispatchEvent(new Event("focus"));
       expect(check).toHaveBeenCalledTimes(3);
     });
   });

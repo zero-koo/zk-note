@@ -1,9 +1,9 @@
 /** How large an image is, for its place to be kept before it comes (zk-note#55). */
 
-import { plausibleSize, type ImageSize } from "../../convex/imageSize";
+import { type ImageSize, plausibleSize } from "../../convex/imageSize.ts";
 
 /** Its pixels are not drawn, so it takes milliseconds. A file that takes longer goes in unmeasured, and is measured when it is shown. */
-const MEASURE_MS = 2_000;
+const MEASURE_MS = 2000;
 
 /** The size `img` has upright. An SVG with none has what the browser gives it. */
 export const sizeOf = (img: HTMLImageElement): ImageSize | undefined =>
@@ -11,7 +11,9 @@ export const sizeOf = (img: HTMLImageElement): ImageSize | undefined =>
 
 /** The size of the image in `file`, or undefined for what this browser cannot draw. */
 export async function measureImage(file: Blob): Promise<ImageSize | undefined> {
-  if (!file.type.startsWith("image/")) return undefined;
+  if (!file.type.startsWith("image/")) {
+    return undefined;
+  }
   let url: string | undefined;
   try {
     url = URL.createObjectURL(file);
@@ -26,6 +28,8 @@ export async function measureImage(file: Blob): Promise<ImageSize | undefined> {
   } catch {
     return undefined;
   } finally {
-    if (url !== undefined) URL.revokeObjectURL(url);
+    if (url !== undefined) {
+      URL.revokeObjectURL(url);
+    }
   }
 }

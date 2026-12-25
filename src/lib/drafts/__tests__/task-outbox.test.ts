@@ -4,16 +4,16 @@
  * and can be made to lose its answers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import type { DetailResult, TaskResult } from "../../../../convex/appliedEdits";
-import { clashWith, isNoChange, type TaskChange } from "../../../../convex/taskChange";
-import type { Criterion } from "../../../../convex/criterion";
-import type { Status } from "../../../../convex/taskStatus";
-import { baseAt, type SeenTask } from "../edits";
-import { FORGET_MS, openOutbox, RETRY_MS, type Outbox, type SendEdit } from "../outbox";
-import { memoryDraftStorage } from "../storage";
-import { withChange } from "../task-change";
-import { UNANSWERING } from "./unanswering";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import type { DetailResult, TaskResult } from "../../../../convex/appliedEdits.ts";
+import type { Criterion } from "../../../../convex/criterion.ts";
+import { clashWith, isNoChange, type TaskChange } from "../../../../convex/taskChange.ts";
+import type { Status } from "../../../../convex/taskStatus.ts";
+import { baseAt, type SeenTask } from "../edits.ts";
+import { FORGET_MS, type Outbox, openOutbox, RETRY_MS, type SendEdit } from "../outbox.ts";
+import { memoryDraftStorage } from "../storage.ts";
+import { withChange } from "../task-change.ts";
+import { UNANSWERING } from "./unanswering.ts";
 
 const TASK = "t1" as Id<"tasks">;
 const SEEN: SeenTask = { title: "장보기", status: "todo", isInTrash: false };
@@ -32,7 +32,9 @@ interface Task {
 function fakeServer() {
   const applied = new Map<string, TaskResult | DetailResult>();
   const once = <R extends TaskResult | DetailResult>(key: string, apply: () => R): R => {
-    if (!applied.has(key)) applied.set(key, apply());
+    if (!applied.has(key)) {
+      applied.set(key, apply());
+    }
     return applied.get(key) as R;
   };
   const server = {
@@ -47,10 +49,16 @@ function fakeServer() {
       server.sent.push(change);
       return once(key, () => {
         const { task } = server;
-        if (task === null) return { status: "gone" };
+        if (task === null) {
+          return { status: "gone" };
+        }
         const clash = isNoChange(change) ? null : clashWith(task, change);
-        if (clash) return { status: "kept", value: clash.value };
-        if (!isNoChange(change)) server.task = withChange(task, change);
+        if (clash) {
+          return { status: "kept", value: clash.value };
+        }
+        if (!isNoChange(change)) {
+          server.task = withChange(task, change);
+        }
         return { status: "applied", isInTrash: task.isInTrash };
       });
     },
@@ -88,8 +96,14 @@ const answering = (): SendEdit => ({
 /** The server gets the edits, and its answers never come. */
 const answersLost = (): SendEdit => ({
   ...answering(),
-  task: (edit) => (server.change(edit), never()),
-  detail: (edit) => (server.detail(edit), never()),
+  task: (edit) => {
+    server.change(edit);
+    return never();
+  },
+  detail: (edit) => {
+    server.detail(edit);
+    return never();
+  },
 });
 const passes = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 /** The app closes as it is, and opens again on what is on disk. */
@@ -109,7 +123,9 @@ beforeEach(() => {
   onCopied.mockReset();
 });
 afterEach(() => {
-  for (const outbox of opened.splice(0)) outbox.close();
+  for (const outbox of opened.splice(0)) {
+    outbox.close();
+  }
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -193,7 +209,10 @@ describe("a 태스크 edited offline", () => {
     let answer = () => {};
     outbox.connect({
       ...answering(),
-      task: (edit) => new Promise((resolve) => (answer = () => resolve(server.change(edit)))),
+      task: (edit) =>
+        new Promise((resolve) => {
+          answer = () => resolve(server.change(edit));
+        }),
     });
     change(outbox, { kind: "title", from: "장보기", to: "하나" });
     change(outbox, { kind: "title", from: "하나", to: "둘" });
@@ -357,7 +376,10 @@ describe("완료 조건 changed on two devices", () => {
     let answer = () => {};
     outbox.connect({
       ...answering(),
-      task: (edit) => new Promise((resolve) => (answer = () => resolve(server.change(edit)))),
+      task: (edit) =>
+        new Promise((resolve) => {
+          answer = () => resolve(server.change(edit));
+        }),
     });
     server.task!.criteria[0].text = "우유 두 통";
     change(outbox, { kind: "criterion", id: "c1", from: text("우유"), to: text("우유 한 통") });
@@ -431,7 +453,9 @@ describe("a detail", () => {
     const outbox = await open();
     outbox.connect({ ...answering(), detail: () => Promise.reject(new Error("bug")) });
     outbox.changeDetail(TASK, SEEN, "하나", baseAt(3));
-    for (const wait of [0, ...RETRY_MS]) await passes(wait);
+    for (const wait of [0, ...RETRY_MS]) {
+      await passes(wait);
+    }
     expect(outbox.issues()).toMatchObject([{ trouble: { kind: "failed" }, edit: { doc: "하나" } }]);
     expect(outbox.details().get(TASK)?.doc).toBe("하나");
 

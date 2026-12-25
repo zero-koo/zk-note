@@ -7,11 +7,11 @@
 // A read answers `null` to anyone else, so a screen can say so. A change throws.
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { botWebhook } from "./botWebhook";
-import { CHAT_MESSAGE_LIMIT, CHAT_TEXT_MAX, LIST_LIMIT } from "./limits";
-import { findOwned, getOwned, ownerMutation, ownerQuery, type Owner, type OwnerMutationCtx, type Reader } from "./owner";
+import { internal } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { botWebhook } from "./botWebhook.ts";
+import { CHAT_MESSAGE_LIMIT, CHAT_TEXT_MAX, LIST_LIMIT } from "./limits.ts";
+import { findOwned, getOwned, type Owner, type OwnerMutationCtx, ownerMutation, ownerQuery, type Reader } from "./owner.ts";
 
 const TITLE_MAX = 60;
 
@@ -21,7 +21,9 @@ export function mayChat(owner: Owner): boolean {
 }
 
 export function requireChat(owner: Owner): void {
-  if (!mayChat(owner)) throw new Error("This user may not chat");
+  if (!mayChat(owner)) {
+    throw new Error("This user may not chat");
+  }
 }
 
 export const isAllowed = ownerQuery({
@@ -33,7 +35,9 @@ export const isAllowed = ownerQuery({
 export const list = ownerQuery({
   args: {},
   handler: async (ctx) => {
-    if (!mayChat(ctx.owner)) return null;
+    if (!mayChat(ctx.owner)) {
+      return null;
+    }
     return await ctx.db
       .query("chats")
       .withIndex("by_user_and_updated", (q) => q.eq("userId", ctx.owner._id))
@@ -47,7 +51,9 @@ export const get = ownerQuery({
   args: { chatId: v.string() },
   handler: async (ctx, args) => {
     const chat = mayChat(ctx.owner) ? await findOwned(ctx, "chats", args.chatId) : null;
-    if (chat === null) return null;
+    if (chat === null) {
+      return null;
+    }
     const newest = await ctx.db
       .query("chatMessages")
       .withIndex("by_chat", (q) => q.eq("chatId", chat._id))
@@ -92,9 +98,13 @@ export const markRead = ownerMutation({
   handler: async (ctx, args) => {
     requireChat(ctx.owner);
     const chat = await findOwned(ctx, "chats", args.chatId);
-    if (chat === null) return;
+    if (chat === null) {
+      return;
+    }
     const readAt = Math.min(args.answeredAt, chat.answeredAt ?? 0);
-    if (readAt > (chat.readAt ?? 0)) await ctx.db.patch(chat._id, { readAt });
+    if (readAt > (chat.readAt ?? 0)) {
+      await ctx.db.patch(chat._id, { readAt });
+    }
   },
 });
 
@@ -151,7 +161,9 @@ export async function unfinished(ctx: Pick<Reader, "db">, chatId: Id<"chats">): 
 /** One call covers every unanswered 말, so they all wait on this one, those an earlier call failed too. */
 async function callBot(ctx: OwnerMutationCtx, chatId: Id<"chats">): Promise<void> {
   const asked = await unanswered(ctx, chatId);
-  if (asked.length === 0) return;
+  if (asked.length === 0) {
+    return;
+  }
   const calledAt = Date.now();
   const isConnected = botWebhook() !== null;
   for (const message of asked) {
@@ -162,13 +174,19 @@ async function callBot(ctx: OwnerMutationCtx, chatId: Id<"chats">): Promise<void
         : { status: "failed", calledAt, failure: "not_connected" },
     );
   }
-  if (isConnected) await ctx.scheduler.runAfter(0, internal.chatJobs.callBot, { chatId, calledAt });
+  if (isConnected) {
+    await ctx.scheduler.runAfter(0, internal.chatJobs.callBot, { chatId, calledAt });
+  }
 }
 
 export function checkText(raw: string): string {
   const text = raw.trim();
-  if (text === "") throw new Error("Message is empty");
-  if (text.length > CHAT_TEXT_MAX) throw new Error(`Message is longer than ${CHAT_TEXT_MAX}`);
+  if (text === "") {
+    throw new Error("Message is empty");
+  }
+  if (text.length > CHAT_TEXT_MAX) {
+    throw new Error(`Message is longer than ${CHAT_TEXT_MAX}`);
+  }
   return text;
 }
 

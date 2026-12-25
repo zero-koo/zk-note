@@ -4,12 +4,12 @@
  * 프로젝트 and 번호, 선행 작업, 상위 태스크, links, the timeline, and the
  * one-off backfill of parents from details.
  */
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedTask, twoOwners } from "./fixtures.test";
-import { TASK_REF_LIMIT } from "./limits";
-import { STATUS_COALESCE_MS } from "./taskEvents";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedTask, twoOwners } from "./fixtures.test.ts";
+import { TASK_REF_LIMIT } from "./limits.ts";
+import { STATUS_COALESCE_MS } from "./taskEvents.ts";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 
@@ -104,9 +104,9 @@ describe("tasks.updateStatus", () => {
 
     await expect(
       asMe.mutation(api.tasks.updateStatus, { taskId, status: "done", closedReason: "duplicate" }),
-    ).rejects.toThrow(/closed reason/);
+    ).rejects.toThrow(/closed reason/u);
     await expect(asMe.mutation(api.tasks.updateStatus, { taskId, status: "canceled", duplicateOf: other })).rejects.toThrow(
-      /duplicate/,
+      /duplicate/u,
     );
     await expect(
       asMe.mutation(api.tasks.updateStatus, {
@@ -115,7 +115,7 @@ describe("tasks.updateStatus", () => {
         closedReason: "duplicate",
         duplicateOf: taskId,
       }),
-    ).rejects.toThrow(/itself/);
+    ).rejects.toThrow(/itself/u);
     await expect(
       asMe.mutation(api.tasks.updateStatus, {
         taskId,
@@ -123,7 +123,7 @@ describe("tasks.updateStatus", () => {
         closedReason: "duplicate",
         duplicateOf: theirs,
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
     expect((await read(t, taskId))?.status).toBe("todo");
   });
 });
@@ -204,10 +204,10 @@ describe("the timeline", () => {
     await asMe.mutation(api.tasks.updateStatus, { taskId, status: "done" });
     const comment = await asMe.mutation(api.taskEvents.addComment, { taskId, body: "끝" });
 
-    await expect(asMe.mutation(api.taskEvents.addComment, { taskId, body: "  " })).rejects.toThrow(/empty/);
+    await expect(asMe.mutation(api.taskEvents.addComment, { taskId, body: "  " })).rejects.toThrow(/empty/u);
     const [statusEvent] = await asMe.query(api.taskEvents.list, { taskId });
     await expect(asMe.mutation(api.taskEvents.removeComment, { eventId: statusEvent._id })).rejects.toThrow(
-      /only a comment/i,
+      /only a comment/iu,
     );
 
     await asMe.mutation(api.taskEvents.removeComment, { eventId: comment });
@@ -221,12 +221,12 @@ describe("the timeline", () => {
       ctx.db.insert("taskEvents", { userId: them, taskId: theirs, kind: "comment", body: "비밀" }),
     );
 
-    await expect(asMe.query(api.taskEvents.list, { taskId: theirs })).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.query(api.taskEvents.list, { taskId: theirs })).rejects.toThrow(/not found or not owned/iu);
     await expect(asMe.mutation(api.taskEvents.addComment, { taskId: theirs, body: "끼어들기" })).rejects.toThrow(
-      /not found or not owned/i,
+      /not found or not owned/iu,
     );
     await expect(asMe.mutation(api.taskEvents.removeComment, { eventId: theirComment })).rejects.toThrow(
-      /not found or not owned/i,
+      /not found or not owned/iu,
     );
   });
 });
@@ -267,8 +267,8 @@ describe("프로젝트 and 번호", () => {
     await asMe.mutation(api.projects.create, { name: " zk-note " });
     await asMe.mutation(api.projects.create, { name: "blog" });
 
-    await expect(asMe.mutation(api.projects.create, { name: "zk-note" })).rejects.toThrow(/already exists/);
-    await expect(asMe.mutation(api.projects.create, { name: " " })).rejects.toThrow(/empty/);
+    await expect(asMe.mutation(api.projects.create, { name: "zk-note" })).rejects.toThrow(/already exists/u);
+    await expect(asMe.mutation(api.projects.create, { name: " " })).rejects.toThrow(/empty/u);
 
     expect((await asMe.query(api.projects.list, {})).map((p) => p.name)).toEqual(["blog", "zk-note"]);
   });
@@ -281,10 +281,10 @@ describe("프로젝트 and 번호", () => {
     const mine = await asMe.mutation(api.tasks.create, { title: "내 태스크" });
 
     await expect(asMe.mutation(api.tasks.create, { title: "X", projectId: theirs })).rejects.toThrow(
-      /not found or not owned/i,
+      /not found or not owned/iu,
     );
     await expect(asMe.mutation(api.tasks.setProject, { taskId: mine, projectId: theirs })).rejects.toThrow(
-      /not found or not owned/i,
+      /not found or not owned/iu,
     );
     expect(await asMe.query(api.projects.list, {})).toEqual([]);
     expect((await t.run(async (ctx) => ctx.db.get(theirs)))?.nextNumber).toBe(7);
@@ -299,13 +299,13 @@ describe("선행 작업", () => {
     const theirs = await seedTask(t, them);
 
     await asMe.mutation(api.tasks.addBlocker, { taskId, blockerId: first });
-    await expect(asMe.mutation(api.tasks.addBlocker, { taskId, blockerId: first })).rejects.toThrow(/already/i);
-    await expect(asMe.mutation(api.tasks.addBlocker, { taskId, blockerId: taskId })).rejects.toThrow(/itself/);
+    await expect(asMe.mutation(api.tasks.addBlocker, { taskId, blockerId: first })).rejects.toThrow(/already/iu);
+    await expect(asMe.mutation(api.tasks.addBlocker, { taskId, blockerId: taskId })).rejects.toThrow(/itself/u);
     await expect(asMe.mutation(api.tasks.addBlocker, { taskId, blockerId: theirs })).rejects.toThrow(
-      /not found or not owned/i,
+      /not found or not owned/iu,
     );
     await expect(asMe.mutation(api.tasks.addBlocker, { taskId: theirs, blockerId: first })).rejects.toThrow(
-      /not found or not owned/i,
+      /not found or not owned/iu,
     );
     expect((await read(t, taskId))?.blockedBy).toEqual([first]);
 
@@ -351,11 +351,13 @@ describe("상위 태스크", () => {
     await asMe.mutation(api.tasks.update, { taskId: c, parentId: b });
     expect((await read(t, c))?.parentId).toBe(b);
 
-    await expect(asMe.mutation(api.tasks.update, { taskId: a, parentId: a })).rejects.toThrow(/ancestor/);
-    await expect(asMe.mutation(api.tasks.update, { taskId: a, parentId: c })).rejects.toThrow(/ancestor/);
-    await expect(asMe.mutation(api.tasks.update, { taskId: a, parentId: theirs })).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.mutation(api.tasks.update, { taskId: a, parentId: a })).rejects.toThrow(/ancestor/u);
+    await expect(asMe.mutation(api.tasks.update, { taskId: a, parentId: c })).rejects.toThrow(/ancestor/u);
+    await expect(asMe.mutation(api.tasks.update, { taskId: a, parentId: theirs })).rejects.toThrow(
+      /not found or not owned/iu,
+    );
     await expect(asMe.mutation(api.tasks.create, { title: "D", parentId: theirs })).rejects.toThrow(
-      /not found or not owned/i,
+      /not found or not owned/iu,
     );
 
     await asMe.mutation(api.tasks.update, { taskId: c, parentId: null });
@@ -448,7 +450,7 @@ describe("tasks.update", () => {
     expect(cleared?.links).toEqual([]);
 
     for (const url of [" ", "main", "javascript:alert(1)", "file:///etc/passwd", "ftp://example.com"]) {
-      await expect(asMe.mutation(api.tasks.update, { taskId, links: [{ url }] })).rejects.toThrow(/http/);
+      await expect(asMe.mutation(api.tasks.update, { taskId, links: [{ url }] })).rejects.toThrow(/http/u);
     }
     await expect(
       asMe.mutation(api.tasks.update, {

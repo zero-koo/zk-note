@@ -1,13 +1,15 @@
 import type { ReactElement } from "react";
-import { FOCUS_RING } from "~/components/layout/ui";
-import { useUpdates } from "./updates";
+import { FOCUS_RING } from "~/components/layout/ui.ts";
+import { useUpdates } from "./updates.tsx";
 
 const PROMPT_BUTTON = `rounded px-3 py-1.5 whitespace-nowrap disabled:cursor-wait disabled:opacity-60 pointer-coarse:min-h-[44px] ${FOCUS_RING}`;
 
 /** Tells of a new version at the foot of the screen, and of how installing it goes. */
 export function UpdatePrompt(): ReactElement | null {
   const { found, isQuiet, install, putOff } = useUpdates();
-  if (found === null || (isQuiet && found.stage === "found")) return null;
+  if (found === null || (isQuiet && found.stage === "found")) {
+    return null;
+  }
   const { update, stage } = found;
 
   return (

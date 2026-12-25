@@ -1,11 +1,11 @@
 /** Moving blocks by their handle, and by a finger with the bar at the foot of the screen (zk-note#44). */
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { compose } from "./ime";
-import { SCREEN_SIZES } from "./layout";
-import { ask, body, noteId, openNewNote, saveElsewhere, untilWritable } from "./notes";
-import { signIn } from "./sign-in";
+import { expect, test } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import { SCREEN_SIZES } from "./layout.ts";
+import { ask, body, noteId, openNewNote, saveElsewhere, untilWritable } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const handle = (page: Page) => page.getByRole("button", { name: "블록 메뉴" });
 const line = (page: Page) => page.locator('[data-slot="drop-line"]');
@@ -254,7 +254,7 @@ test.describe("손가락으로", () => {
   });
 
   test("긴 글을 쓰는 동안 커서가 막대에 가리지 않는다", async ({ page }) => {
-    await page.keyboard.type("줄\n".repeat(40) + "끝");
+    await page.keyboard.type(`${"줄\n".repeat(40)}끝`);
     const end = (await page.getByLabel("여행 상세").getByText("끝", { exact: true }).boundingBox())!;
     expect(end.y + end.height).toBeLessThanOrEqual((await bar(page).boundingBox())!.y);
   });

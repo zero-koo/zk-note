@@ -7,29 +7,35 @@
  * there, or a copy of a 태스크 that exists (ADR-0012).
  */
 
-import { useDrafts } from "../drafts/DraftsProvider";
-import { useNewIds } from "../drafts/new-ids";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import type { Editor, Range } from "@tiptap/core";
 import { exitSuggestion } from "@tiptap/suggestion";
-import { api } from "../../../convex/_generated/api";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import { localDate } from "~/lib/local-date";
-import { NEW_NOTE_TITLE } from "~/lib/note-title";
-import { insertEmoji } from "~/lib/editor/emoji-suggestion";
-import { insertLink } from "~/lib/editor/wiki-link";
-import { SLASH_MENU_KEY, insertCheckbox, insertSimpleBlock, type SlashBlock, type SlashItem } from "~/lib/editor/slash-menu";
-import { Popover, PopoverContent } from "~/components/ui/popover";
-import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
-import { ariaShortcut } from "~/lib/shortcuts";
-import { ShortcutHint } from "~/components/ui/shortcut-hint";
-import { useQuery, useSearchQuery } from "~/lib/query-cache";
-import { EmojiPanel } from "../emoji/EmojiPanel";
-import { Icon, type IconName } from "../layout/icons";
-import { useEnsureDaily } from "../notes/use-open-daily";
-import { useNavigate } from "@tanstack/react-router";
-import { KIND_LOOK } from "./block-kinds";
-import { createSuggestionBridge } from "./suggestion-bridge";
+import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command.tsx";
+import { Popover, PopoverContent } from "~/components/ui/popover.tsx";
+import { ShortcutHint } from "~/components/ui/shortcut-hint.tsx";
+import { insertEmoji } from "~/lib/editor/emoji-suggestion.ts";
+import {
+  insertCheckbox,
+  insertSimpleBlock,
+  SLASH_MENU_KEY,
+  type SlashBlock,
+  type SlashItem,
+} from "~/lib/editor/slash-menu.ts";
+import { insertLink } from "~/lib/editor/wiki-link.ts";
+import { localDate } from "~/lib/local-date.ts";
+import { NEW_NOTE_TITLE } from "~/lib/note-title.ts";
+import { useQuery, useSearchQuery } from "~/lib/query-cache.tsx";
+import { ariaShortcut } from "~/lib/shortcuts.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { useDrafts } from "../drafts/DraftsProvider.tsx";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { EmojiPanel } from "../emoji/EmojiPanel.tsx";
+import { Icon, type IconName } from "../layout/icons.tsx";
+import { useEnsureDaily } from "../notes/use-open-daily.ts";
+import { KIND_LOOK } from "./block-kinds.ts";
+import { createSuggestionBridge } from "./suggestion-bridge.ts";
 
 interface SlashSession {
   editor: Editor;
@@ -97,8 +103,11 @@ export function SlashMenu({
       case "task":
       case "emoji":
         editor.chain().focus().deleteRange(range).run();
-        if (item.block === "task" && !makesTasks) insertCheckbox(editor, { title: "" });
-        else setOpened({ block: item.block, editor });
+        if (item.block === "task" && !makesTasks) {
+          insertCheckbox(editor, { title: "" });
+        } else {
+          setOpened({ block: item.block, editor });
+        }
         return;
       case "dailyLink": {
         const date = localDate(new Date());
@@ -128,8 +137,12 @@ export function SlashMenu({
   useEffect(() => {
     bridge.handleKeys((event) => {
       const { session, active, choose } = latest.current;
-      if (!session || session.items.length === 0) return false;
-      if (event.isComposing || event.keyCode === 229) return false;
+      if (!session || session.items.length === 0) {
+        return false;
+      }
+      if (event.isComposing || event.keyCode === 229) {
+        return false;
+      }
       const count = session.items.length;
       switch (event.key) {
         case "ArrowDown":
@@ -154,7 +167,9 @@ export function SlashMenu({
       <Popover
         open={session !== null && items.length > 0}
         onOpenChange={(open) => {
-          if (!open && session) exitSuggestion(session.editor.view, SLASH_MENU_KEY);
+          if (!open && session) {
+            exitSuggestion(session.editor.view, SLASH_MENU_KEY);
+          }
         }}
       >
         <PopoverContent
@@ -190,8 +205,8 @@ export function SlashMenu({
                 >
                   <Icon name={ICON[item.block]} className="text-muted" />
                   <span className="flex-1">{item.name}</span>
-                  {item.hint && <kbd className="font-mono text-[11px] text-subtle">{item.hint}</kbd>}
-                  {item.shortcut && <ShortcutHint id={item.shortcut} />}
+                  {item.hint ? <kbd className="font-mono text-[11px] text-subtle">{item.hint}</kbd> : null}
+                  {item.shortcut ? <ShortcutHint id={item.shortcut} /> : null}
                 </CommandItem>
               ))}
             </CommandList>
@@ -213,14 +228,16 @@ export function SlashMenu({
       <input
         ref={filePicker}
         type="file"
-        multiple
-        hidden
+        multiple={true}
+        hidden={true}
         aria-label="첨부할 파일"
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = "";
           const editor = fileEditor.current;
-          if (editor && !editor.isDestroyed) editor.chain().focus().uploadFiles(files).run();
+          if (editor && !editor.isDestroyed) {
+            editor.chain().focus().uploadFiles(files).run();
+          }
         }}
       />
     </>
@@ -246,7 +263,9 @@ function TaskPicker({ editor, onDone }: { editor: Editor; onDone: () => void }):
     : recent?.filter((task) => task.status !== "done").slice(0, RECENT_TASKS);
   // Typing changes the subscription; keep the last answer until the next lands.
   const shown = useRef<PickableTask[]>([]);
-  if (live) shown.current = live;
+  if (live) {
+    shown.current = live;
+  }
   const tasks = shown.current;
 
   // A 태스크 titled exactly as typed is what Enter takes; otherwise a new one.
@@ -261,9 +280,11 @@ function TaskPicker({ editor, onDone }: { editor: Editor; onDone: () => void }):
 
   return (
     <Popover
-      open
+      open={true}
       onOpenChange={(open) => {
-        if (open) return;
+        if (open) {
+          return;
+        }
         // At once, not a frame later as `commands.focus()` does: keys typed
         // right after Esc would land nowhere.
         editor.view.focus();
@@ -276,7 +297,7 @@ function TaskPicker({ editor, onDone }: { editor: Editor; onDone: () => void }):
         finalFocus={false}
         className="w-[320px]"
       >
-        <Command label="태스크 넣기" shouldFilter={false} loop value={selected} onValueChange={setSelected}>
+        <Command label="태스크 넣기" shouldFilter={false} loop={true} value={selected} onValueChange={setSelected}>
           <CommandInput placeholder="태스크 찾기 또는 새로 만들기" value={query} onValueChange={setQuery} />
           <CommandList label="넣을 태스크">
             <CommandItem value={NEW_TASK} onSelect={() => put({ title })}>

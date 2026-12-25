@@ -9,7 +9,7 @@ export const ANDROID =
 /** Lets `pressBack` find what back would close. Must be called before the page opens the app. */
 export async function watchBack(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const Real = (window as unknown as { CloseWatcher: new () => EventTarget & { destroy(): void } }).CloseWatcher;
+    const Real = (globalThis.window as unknown as { CloseWatcher: new () => EventTarget & { destroy(): void } }).CloseWatcher;
     const watchers = new Set<EventTarget>();
     class Watched extends Real {
       constructor() {
@@ -22,16 +22,18 @@ export async function watchBack(page: Page): Promise<void> {
         super.destroy();
       }
     }
-    Object.assign(window, { CloseWatcher: Watched, watchers });
+    Object.assign(globalThis.window, { CloseWatcher: Watched, watchers });
   });
 }
 
 /** Presses back as Chrome does there. False when nothing takes it: it would leave the screen. */
 export const pressBack = (page: Page) =>
   page.evaluate(() => {
-    const open = (window as unknown as { watchers: Set<{ requestClose(): void }> }).watchers;
+    const open = (globalThis.window as unknown as { watchers: Set<{ requestClose(): void }> }).watchers;
     const last = [...open].at(-1);
-    if (last === undefined) return false;
+    if (last === undefined) {
+      return false;
+    }
     last.requestClose();
     return true;
   });

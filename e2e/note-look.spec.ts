@@ -1,10 +1,10 @@
 /** How a 노트 is drawn, where it takes a real browser to tell (DESIGN.md 「에디터 본문」). */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask, body, noteId, openNewNote, saveElsewhere, withTask } from "./notes";
-import { signIn } from "./sign-in";
+import { untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { ask, body, noteId, openNewNote, saveElsewhere, withTask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const saveState = (page: Page) => page.getByRole("banner").getByRole("status");
 
@@ -32,7 +32,7 @@ test("진행 중으로 바꾼 태스크는 노트에서도 진행 중 모양이�
   const look = () =>
     line.locator("input").evaluate((box) => {
       const mark = getComputedStyle(box, "::before");
-      return { line: getComputedStyle(box).borderColor, mark: mark.backgroundColor, size: parseFloat(mark.width) };
+      return { line: getComputedStyle(box).borderColor, mark: mark.backgroundColor, size: Number.parseFloat(mark.width) };
     });
   const todo = await look();
   await ask(page, "mutation", "tasks:updateStatus", {
@@ -76,7 +76,7 @@ test("제목 아래 줄은 연결 없이 켜도 보인다", async ({ page, user,
   await network.cutBackend();
   await page.reload();
   await expect(count).toBeVisible();
-  await expect(page.getByText(/^수정 \d\d:\d\d$/)).toBeVisible();
+  await expect(page.getByText(/^수정 \d\d:\d\d$/u)).toBeVisible();
 });
 
 test("표의 숫자 열은 오른쪽에 맞고, 코드블록 구석에 언어가 있고, 상세의 표는 상자 안에 든다", async ({ page, user }) => {
@@ -144,9 +144,9 @@ test("휴대폰 폭에서 코드블록의 언어는 오른쪽 위에 있고, 긴
       const label = getComputedStyle(block, "::after");
       const top = block.getBoundingClientRect().top;
       return {
-        labelRight: parseFloat(label.right),
-        labelTop: parseFloat(label.top),
-        labelBottom: parseFloat(label.top) + parseFloat(label.height),
+        labelRight: Number.parseFloat(label.right),
+        labelTop: Number.parseFloat(label.top),
+        labelBottom: Number.parseFloat(label.top) + Number.parseFloat(label.height),
         codeTop: Math.min(...[...text.getClientRects()].map((rect) => rect.top)) - top,
         scrolled: code.scrollLeft,
         // The page itself must not grow sideways with the line.

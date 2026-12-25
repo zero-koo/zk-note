@@ -6,10 +6,10 @@
 // another (`projects.remove`).
 
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import { applyOnce, type NoteProjectResult } from "./appliedEdits";
-import { NOTE_LIST_LIMIT } from "./limits";
-import { findOwned, ownerMutation, ownerQuery, type OwnerMutationCtx } from "./owner";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { applyOnce, type NoteProjectResult } from "./appliedEdits.ts";
+import { NOTE_LIST_LIMIT } from "./limits.ts";
+import { findOwned, type OwnerMutationCtx, ownerMutation, ownerQuery } from "./owner.ts";
 
 /** A 노트 as the list of its 프로젝트 shows it. */
 export interface ProjectNote {
@@ -23,7 +23,9 @@ export const list = ownerQuery({
   args: { projectId: v.string() },
   handler: async (ctx, args): Promise<{ notes: ProjectNote[]; cut: boolean } | null> => {
     const project = await findOwned(ctx, "projects", args.projectId);
-    if (project === null) return null;
+    if (project === null) {
+      return null;
+    }
     const notes = await ctx.db
       .query("notes")
       .withIndex("by_project_and_updated", (q) => q.eq("projectId", project._id).eq("deletedAt", undefined))
@@ -42,7 +44,9 @@ export async function putNoteInProject(
   note: Doc<"notes">,
   projectId: Id<"projects"> | null,
 ): Promise<void> {
-  if (note.isDailyNote && projectId !== null) throw new Error("A daily note is in no project");
+  if (note.isDailyNote && projectId !== null) {
+    throw new Error("A daily note is in no project");
+  }
   await ctx.db.patch(note._id, { projectId: projectId ?? undefined });
 }
 
@@ -63,11 +67,17 @@ export const apply = ownerMutation({
   handler: async (ctx, { key, noteId, from, to }): Promise<NoteProjectResult> =>
     await applyOnce(ctx, key, async (): Promise<NoteProjectResult> => {
       const note = await findOwned(ctx, "notes", noteId);
-      if (note === null) return { status: "gone" };
+      if (note === null) {
+        return { status: "gone" };
+      }
       const now = note.projectId ?? null;
-      if (now === to) return { status: "put" };
+      if (now === to) {
+        return { status: "put" };
+      }
       const target = to && (await findOwned(ctx, "projects", to));
-      if (to !== null && (target === null || target.archivedAt !== undefined)) return { status: "projectGone" };
+      if (to !== null && (target === null || target.archivedAt !== undefined)) {
+        return { status: "projectGone" };
+      }
       const wasLetGo = now === null && from !== null && (await findOwned(ctx, "projects", from)) === null;
       if (now !== from && !wasLetGo) {
         const project = now && (await findOwned(ctx, "projects", now));

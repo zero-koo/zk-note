@@ -1,7 +1,7 @@
 /** Putting files into a 노트, and looking at the 첨부 they become. */
 
 import { expect, type Page } from "@playwright/test";
-import { ask, body, noteId, saveElsewhere, untilWritable } from "./notes";
+import { ask, body, noteId, saveElsewhere, untilWritable } from "./notes.ts";
 
 interface FileToPut {
   name: string;

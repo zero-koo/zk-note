@@ -3,13 +3,14 @@
  * a stand-in for the deployment's WebSocket: what a reopened screen shows, and
  * that logout leaves nothing for the next 사용자 (ADR-0025).
  */
-import { describe, it, expect, vi, afterEach } from "vitest";
+
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 import { makeFunctionReference } from "convex/server";
 import { useCallback } from "react";
-import { useQuery } from "~/lib/query-cache";
-import { AuthGate } from "../AuthGate";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { AuthGate } from "../AuthGate.tsx";
 
 vi.mock("../SignInScreen", () => ({ SignInScreen: () => <p>로그인</p> }));
 
@@ -38,8 +39,11 @@ function fakeDeployment() {
     version = { ...version, ...next, ts: version.ts + 1 };
     const message = { type: "Transition", startVersion: wire(start), endVersion: wire(version), modifications };
     const send = () => socket.onmessage?.({ data: JSON.stringify(message) });
-    if (held) held.push(send);
-    else setTimeout(send);
+    if (held) {
+      held.push(send);
+    } else {
+      setTimeout(send);
+    }
   };
   const receive = (message: any) => {
     if (message.type === "Authenticate") {
@@ -92,7 +96,9 @@ function fakeDeployment() {
       return () => {
         const waiting = held!;
         held = null;
-        for (const send of waiting) send();
+        for (const send of waiting) {
+          send();
+        }
       };
     },
   };
@@ -159,7 +165,9 @@ describe("the query cache across a session", () => {
     const app = start();
     client = app.client;
     app.show(SCREENS);
-    for (const name of SCREENS) await screen.findByText(`alice ${name} r1`);
+    for (const name of SCREENS) {
+      await screen.findByText(`alice ${name} r1`);
+    }
 
     app.show([]);
     expect(app.deployment.subscribed()).toEqual([...SCREENS].sort());
@@ -177,7 +185,9 @@ describe("the query cache across a session", () => {
     const app = start();
     client = app.client;
     app.show(SCREENS);
-    for (const name of SCREENS) await screen.findByText(`alice ${name} r1`);
+    for (const name of SCREENS) {
+      await screen.findByText(`alice ${name} r1`);
+    }
     app.show([SCREENS[0]]);
 
     app.show([], null);
@@ -191,7 +201,9 @@ describe("the query cache across a session", () => {
     expect([...shown]).toEqual(["불러오는 중…"]);
 
     act(release);
-    for (const name of SCREENS) await screen.findByText(`bob ${name} r1`);
+    for (const name of SCREENS) {
+      await screen.findByText(`bob ${name} r1`);
+    }
     expect([...shown]).toEqual(["불러오는 중…", ...SCREENS.map((name) => `bob ${name} r1`)]);
   });
 });

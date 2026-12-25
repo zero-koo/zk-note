@@ -1,12 +1,16 @@
 import { renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test as it, vi } from "vitest";
 
 const FONT_SANS = () => document.documentElement.style.getPropertyValue("--font-sans");
 
 /** Answers to the files asked for, held until the test lets one font's go. */
 let held: { file: string; answer: (response: Response) => void }[];
 const arrive = (font: string) => {
-  for (const { file, answer } of held) if (file.includes(font)) answer(new Response("font"));
+  for (const { file, answer } of held) {
+    if (file.includes(font)) {
+      answer(new Response("font"));
+    }
+  }
 };
 
 beforeEach(() => {
@@ -19,8 +23,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-test("받는 중에 다른 글꼴을 고르면, 먼저 고른 것이 늦게 와도 나중 것으로 남는다", async () => {
-  const { chooseFont } = await import("../appearance");
+it("받는 중에 다른 글꼴을 고르면, 먼저 고른 것이 늦게 와도 나중 것으로 남는다", async () => {
+  const { chooseFont } = await import("../appearance.ts");
   const first = chooseFont("noto-serif-kr");
   const second = chooseFont("gowun-dodum");
   await vi.waitFor(() => expect(held).toHaveLength(4));
@@ -28,7 +32,7 @@ test("받는 중에 다른 글꼴을 고르면, 먼저 고른 것이 늦게 와�
   await second;
   arrive("noto-serif-kr");
   await first;
-  expect(FONT_SANS()).toMatch(/^"Gowun Dodum"/);
+  expect(FONT_SANS()).toMatch(/^"Gowun Dodum"/u);
   expect(localStorage.getItem("zk-note.font")).toBe("gowun-dodum");
 });
 
@@ -47,16 +51,19 @@ function stubCaches(): { kept: () => string[]; deleteAll: () => void } {
         delete: async (request: Request) => opened.delete(pathOf(request)),
       };
     },
-    delete: async () => ((files = new Map()), true),
+    delete: async () => {
+      files = new Map();
+      return true;
+    },
   });
   Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {} });
   return { kept: () => [...files.keys()], deleteAll: () => (files = new Map()) };
 }
 afterEach(() => void Reflect.deleteProperty(navigator, "serviceWorker"));
 
-test("늦게 온 글꼴은 남기지 않고, 쓰는 글꼴만 남긴다", async () => {
+it("늦게 온 글꼴은 남기지 않고, 쓰는 글꼴만 남긴다", async () => {
   const { kept } = stubCaches();
-  const { chooseFont } = await import("../appearance");
+  const { chooseFont } = await import("../appearance.ts");
   const first = chooseFont("noto-serif-kr");
   const second = chooseFont("gowun-dodum");
   await vi.waitFor(() => expect(held).toHaveLength(4));
@@ -68,9 +75,9 @@ test("늦게 온 글꼴은 남기지 않고, 쓰는 글꼴만 남긴다", async 
   expect(kept().every((file) => file.includes("gowun-dodum"))).toBe(true);
 });
 
-test("글꼴과 코드 글꼴을 함께 받아도 둘 다 입혀지고 남는다", async () => {
+it("글꼴과 코드 글꼴을 함께 받아도 둘 다 입혀지고 남는다", async () => {
   const { kept } = stubCaches();
-  const { chooseFont } = await import("../appearance");
+  const { chooseFont } = await import("../appearance.ts");
   const text = chooseFont("pen");
   const code = chooseFont("d2coding");
   await vi.waitFor(() => expect(held).toHaveLength(3));
@@ -79,19 +86,19 @@ test("글꼴과 코드 글꼴을 함께 받아도 둘 다 입혀지고 남는다
   expect(held).toHaveLength(3);
   arrive("pen");
   await text;
-  expect(FONT_SANS()).toMatch(/^"ZK Pen"/);
-  expect(document.documentElement.style.getPropertyValue("--font-mono")).toMatch(/^"D2Coding"/);
-  expect(kept().map((file) => /(pen|d2coding)-(common|rest|whole)/.exec(file)?.[0])).toEqual(
+  expect(FONT_SANS()).toMatch(/^"ZK Pen"/u);
+  expect(document.documentElement.style.getPropertyValue("--font-mono")).toMatch(/^"D2Coding"/u);
+  expect(kept().map((file) => /(pen|d2coding)-(common|rest|whole)/u.exec(file)?.[0])).toEqual(
     expect.arrayContaining(["pen-common", "pen-rest", "d2coding-whole"]),
   );
 });
 
-test("다른 탭에서 고른 글꼴을 지우지 않는다", async () => {
+it("다른 탭에서 고른 글꼴을 지우지 않는다", async () => {
   const { kept } = stubCaches();
-  const { chooseFont, useAppearance } = await import("../appearance");
+  const { chooseFont, useAppearance } = await import("../appearance.ts");
   renderHook(useAppearance);
   vi.resetModules();
-  const elsewhere = (await import("../appearance")).chooseFont("pen");
+  const elsewhere = (await import("../appearance.ts")).chooseFont("pen");
   await vi.waitFor(() => expect(held).toHaveLength(2));
   arrive("pen");
   await elsewhere;
@@ -102,9 +109,9 @@ test("다른 탭에서 고른 글꼴을 지우지 않는다", async () => {
   expect(kept()).toHaveLength(3);
 });
 
-test("받는 동안 다른 탭이 캐시를 지워도 고른 글꼴이 남는다", async () => {
+it("받는 동안 다른 탭이 캐시를 지워도 고른 글꼴이 남는다", async () => {
   const { kept, deleteAll } = stubCaches();
-  const { chooseFont } = await import("../appearance");
+  const { chooseFont } = await import("../appearance.ts");
   const chosen = chooseFont("gowun-dodum");
   await vi.waitFor(() => expect(held).toHaveLength(2));
   deleteAll();
@@ -115,28 +122,28 @@ test("받는 동안 다른 탭이 캐시를 지워도 고른 글꼴이 남는다
   expect(kept()).toHaveLength(2);
 });
 
-test("데스크톱 앱은 캐시에 담지 못하는 주소에서도 글꼴을 바꾼다", async () => {
+it("데스크톱 앱은 캐시에 담지 못하는 주소에서도 글꼴을 바꾼다", async () => {
   vi.stubGlobal("isTauri", true);
   const refuse = async () => {
     throw new TypeError("Request url is not HTTP/HTTPS");
   };
   vi.stubGlobal("caches", { open: async () => ({ match: refuse, put: refuse, keys: async () => [] }) });
   Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {} });
-  const { chooseFont } = await import("../appearance");
+  const { chooseFont } = await import("../appearance.ts");
   const chosen = chooseFont("noto-serif-kr");
   await vi.waitFor(() => expect(held).toHaveLength(2));
   arrive("noto-serif-kr");
   await chosen;
-  expect(FONT_SANS()).toMatch(/^"Noto Serif KR"/);
+  expect(FONT_SANS()).toMatch(/^"Noto Serif KR"/u);
 });
 
-test("모르는 값이 남아 있으면 기본 글꼴과 크기로 켜진다", async () => {
+it("모르는 값이 남아 있으면 기본 글꼴과 크기로 켜진다", async () => {
   localStorage.setItem("zk-note.theme", "sepia");
   localStorage.setItem("zk-note.font", "toString");
   localStorage.setItem("zk-note.text-size", "huge");
   localStorage.setItem("zk-note.code-font", "pen");
   localStorage.setItem("zk-note.line-height", "2");
-  const { APPLY_APPEARANCE, useAppearance } = await import("../appearance");
+  const { APPLY_APPEARANCE, useAppearance } = await import("../appearance.ts");
   new Function(APPLY_APPEARANCE)();
   expect(document.documentElement.getAttribute("style")).toBeNull();
   expect(renderHook(useAppearance).result.current).toMatchObject({

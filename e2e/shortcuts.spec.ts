@@ -1,10 +1,10 @@
 /** The shortcuts that make a 태스크 and a 체크박스, and the window that lists them all (zk-note#84). */
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { compose } from "./ime";
-import { ask, body, openNewNote, untilWritable, withTask } from "./notes";
-import { signIn } from "./sign-in";
+import { expect, test } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import { ask, body, openNewNote, untilWritable, withTask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 /** The app and the editor tell a Mac by this, so both sorts of keyboard are seen on any machine. */
 const onPlatform = (page: Page, platform: "MacIntel" | "Win32") =>
@@ -127,7 +127,9 @@ test("메뉴에 없는 제목 4~6 의 키를 태스크 줄에서 눌러도 태�
   await openNote(page, user);
   await page.keyboard.type("[ ] 장보기");
   await expect(withTask(body(page))).toHaveCount(1);
-  for (const level of [4, 5, 6]) await page.keyboard.press(`Meta+Alt+${level}`);
+  for (const level of [4, 5, 6]) {
+    await page.keyboard.press(`Meta+Alt+${level}`);
+  }
   // Comes after them, so what they did would be there by now.
   await page.keyboard.type(" 목록");
   await expect(withTask(body(page))).toHaveText("장보기 목록");
@@ -251,7 +253,7 @@ test("여러 줄에 걸쳐 고른 글은 바꾼 뒤에도 그대로 골라져 �
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Shift+ArrowUp");
-  const picked = () => page.evaluate(() => getSelection()!.toString().replace(/\s+/g, " ").trim());
+  const picked = () => page.evaluate(() => getSelection()!.toString().replace(/\s+/gu, " ").trim());
   const before = await picked();
   expect(before).toMatch(/^.*둘 셋$/);
   for (const [key, selector] of [

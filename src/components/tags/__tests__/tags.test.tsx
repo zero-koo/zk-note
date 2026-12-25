@@ -1,15 +1,16 @@
 /** 태그 on screen (ADR-0038): the list that leads to one, its 노트, and what a rename says before it is done. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { cleanup, fireEvent, render as renderBare, screen, waitFor, within } from "@testing-library/react";
-import type { ReactElement, ReactNode } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import type { Drafts } from "~/lib/drafts/drafts";
-import { baseAt } from "~/lib/drafts/edits";
-import { mutationOf } from "~/test-mutation";
-import { draftsWrapper, testDrafts } from "../../drafts/testing";
-import { SidebarTags } from "../SidebarTags";
-import { TagPage } from "../TagPage";
+import type { ReactElement, ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import { baseAt } from "~/lib/drafts/edits.ts";
+import { mutationOf } from "~/test-mutation.ts";
+import { draftsWrapper, testDrafts } from "../../drafts/testing.tsx";
+import { SidebarTags } from "../SidebarTags.tsx";
+import { TagPage } from "../TagPage.tsx";
 
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
@@ -35,7 +36,7 @@ vi.mock("@tanstack/react-router", () => ({
     "aria-current"?: "page";
   }) => (
     <a
-      href={to.replace(/\$(\w+)/g, (_, key: string) => params[key]) + (search ? `?tag=${search.tag}` : "")}
+      href={to.replace(/\$(\w+)/gu, (_, key: string) => params[key]) + (search ? `?tag=${search.tag}` : "")}
       aria-current={current}
     >
       {children}
@@ -144,7 +145,11 @@ describe("a 태그's screen", () => {
 
   it("does not call the 사용자 back who left before the server was done", async () => {
     let finish = () => {};
-    rename.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    rename.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
     const { unmount } = render(<TagPage tag="여행" />);
     const dialog = await openMenu("지우기");
     fireEvent.click(within(dialog).getByRole("button", { name: "태그 지우기" }));

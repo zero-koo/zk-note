@@ -3,29 +3,29 @@
  * are coalesced: while one is in flight, only the newest value waits behind it.
  */
 
-import type { DraftStorage } from "./storage";
+import type { DraftStorage } from "./storage.ts";
 
 export interface DraftWriter {
   /** `null` deletes. */
-  write(key: string, value: string | null): void;
+  write: (key: string, value: string | null) => void;
   /** Have on disk all that is not, before this returns, as far as there is room. */
-  keepNow(): void;
+  keepNow: () => void;
   /** Whether the last write of some draft failed, so it is only in memory. */
-  hasFailed(): boolean;
+  hasFailed: () => boolean;
   /** Whether the draft `key` is on disk as last written. */
-  isKept(key: string): boolean;
+  isKept: (key: string) => boolean;
   /**
    * Whether the disk may hold the draft `key` as it was before its last write.
    * Not once that has failed: no wait would help then.
    */
-  isOutdated(key: string): boolean;
+  isOutdated: (key: string) => boolean;
   /** Whether any draft is still on its way to disk. */
-  isWriting(): boolean;
+  isWriting: () => boolean;
   /** Resolves once every write made so far is over. */
-  idle(): Promise<void>;
+  idle: () => Promise<void>;
   /** Nothing is written from here on, until `resume`. */
-  stop(): void;
-  resume(): void;
+  stop: () => void;
+  resume: () => void;
 }
 
 /** The writes of one draft that are not over. */
@@ -56,9 +56,14 @@ export function createDraftWriter(
   /** @param value  What failed to be written, or null when nothing did. */
   const mark = (key: string, value: string | null) => {
     const hadFailed = failed.has(key);
-    if (value === null) failed.delete(key);
-    else failed.set(key, value);
-    if (hadFailed !== failed.has(key)) onHealth();
+    if (value === null) {
+      failed.delete(key);
+    } else {
+      failed.set(key, value);
+    }
+    if (hadFailed !== failed.has(key)) {
+      onHealth();
+    }
   };
   /** Returns whether there was room. */
   const putNow = (key: string, value: string): boolean => {
@@ -73,20 +78,30 @@ export function createDraftWriter(
 
   return {
     write(key, value) {
-      if (stopped) return;
+      if (stopped) {
+        return;
+      }
       const latest = { newest: value, isWaiting: true, hasOlder: written.has(key), isKeptNow: false };
       const slot: Slot = Object.assign(slots.get(key) ?? { running: null }, latest);
       slots.set(key, slot);
-      if (value === null) written.delete(key);
-      else written.add(key);
-      if (slot.running) return;
+      if (value === null) {
+        written.delete(key);
+      } else {
+        written.add(key);
+      }
+      if (slot.running) {
+        return;
+      }
       const drain = async () => {
         while (slot.isWaiting) {
           const value = slot.newest;
           slot.isWaiting = false;
           try {
-            if (value === null) await storage.remove(userId, key);
-            else await storage.put(userId, key, value);
+            if (value === null) {
+              await storage.remove(userId, key);
+            } else {
+              await storage.put(userId, key, value);
+            }
             mark(key, null);
           } catch (error) {
             console.error("임시 저장 실패:", error);
@@ -100,13 +115,19 @@ export function createDraftWriter(
       slot.running = drain();
     },
     keepNow() {
-      if (stopped || !storage.haste) return;
+      if (stopped || !storage.haste) {
+        return;
+      }
       for (const [key, slot] of slots) {
-        if (slot.newest !== null && !slot.isKeptNow) slot.isKeptNow = putNow(key, slot.newest);
+        if (slot.newest !== null && !slot.isKeptNow) {
+          slot.isKeptNow = putNow(key, slot.newest);
+        }
       }
       for (const [key, value] of [...failed]) {
         const slot = slots.get(key);
-        if (slot ? slot.isKeptNow : putNow(key, value)) mark(key, null);
+        if (slot ? slot.isKeptNow : putNow(key, value)) {
+          mark(key, null);
+        }
       }
     },
     hasFailed: () => failed.size > 0,
@@ -117,7 +138,9 @@ export function createDraftWriter(
     },
     isWriting: () => [...slots.values()].some((slot) => !slot.isKeptNow),
     async idle() {
-      while (slots.size > 0) await Promise.all([...slots.values()].map((slot) => slot.running));
+      while (slots.size > 0) {
+        await Promise.all([...slots.values()].map((slot) => slot.running));
+      }
     },
     stop() {
       stopped = true;

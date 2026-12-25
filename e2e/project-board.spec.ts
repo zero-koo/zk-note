@@ -1,12 +1,12 @@
 /** A 프로젝트 as a 보드 (zk-note#79, DESIGN.md 「프로젝트 보드」): the cards, the ways to move one, and what stays when the server is out of reach. */
 
 import type { Page } from "@playwright/test";
-import { drafts, forgetKept, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { expectNoFaults } from "./layout";
-import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
-import { ask } from "./notes";
-import { signIn } from "./sign-in";
+import { drafts, forgetKept, untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { expectNoFaults } from "./layout.ts";
+import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift.ts";
+import { ask } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const board = (page: Page) => page.getByRole("group", { name: "보드" });
 const column = (page: Page, name: string) => board(page).getByRole("region", { name, exact: true });
@@ -56,11 +56,15 @@ test.describe("보드", () => {
 
     await openBoard(page, projectId);
     await expect(board(page).getByRole("region")).toHaveCount(5);
-    for (const name of ["초안", "할 일", "진행 중", "리뷰 중", "완료"]) await expect(column(page, name)).toBeVisible();
+    for (const name of ["초안", "할 일", "진행 중", "리뷰 중", "완료"]) {
+      await expect(column(page, name)).toBeVisible();
+    }
     // The 선행 작업 was added to it last.
     await expect(cards(page, "할 일").getByRole("link")).toHaveText(["책 싸기", "상자 사기"]);
     const child = card(page, "책 싸기");
-    for (const text of ["#2", "짐 싸기", "버그", "막힘", "완료 조건 0/1", "1.2"]) await expect(child).toContainText(text);
+    for (const text of ["#2", "짐 싸기", "버그", "막힘", "완료 조건 0/1", "1.2"]) {
+      await expect(child).toContainText(text);
+    }
     await expect(page.getByText("그만둔 일")).toHaveCount(0);
 
     // The filters are the list's.
@@ -90,7 +94,7 @@ test.describe("보드", () => {
     await page.mouse.up();
     await dragOver(page, "짐 싸기", "할 일");
     await page.mouse.up();
-    await expect(cards(page, "할 일")).toHaveText(/짐 싸기/);
+    await expect(cards(page, "할 일")).toHaveText(/짐 싸기/u);
     await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`));
 
     // 막힘 is shown, and stops nothing.
@@ -133,14 +137,14 @@ test.describe("보드", () => {
     const projectId = await newProject(page);
     await create(page, projectId, "짐 싸기");
     await openBoard(page, projectId);
-    await page.getByRole("button", { name: /^할 일/ }).click();
+    await page.getByRole("button", { name: /^할 일/u }).click();
     await expect(board(page).getByRole("region")).toHaveCount(1);
     await card(page, "짐 싸기").getByRole("button", { name: "짐 싸기 메뉴" }).press("Enter");
     await page.getByRole("menuitemradio", { name: "진행 중" }).press("Enter");
     await expect(cards(page, "할 일")).toHaveCount(0);
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(board(page)).toBeFocused();
-    const all = page.getByRole("button", { name: /^전체/ });
+    const all = page.getByRole("button", { name: /^전체/u });
     await all.press("Enter");
     await expect(cards(page, "진행 중")).toHaveCount(1);
     await expect(all).toBeFocused();
@@ -178,7 +182,9 @@ test.describe("보드", () => {
   }) => {
     const projectId = await newProject(page);
     const taskId = await create(page, projectId, "짐 싸기");
-    for (const title of ["전기 신청", "수도 신청"]) await create(page, projectId, title, "in_progress");
+    for (const title of ["전기 신청", "수도 신청"]) {
+      await create(page, projectId, title, "in_progress");
+    }
     await openBoard(page, projectId);
     await untilKept(page, "projects:get", "수도 신청");
     await allSent(page);
@@ -225,8 +231,12 @@ test.describe("보드", () => {
   test("완료 칸은 최근에 닫은 열 개만 보이고 더 볼 수 있다", async ({ page }) => {
     const projectId = await newProject(page);
     const ids: string[] = [];
-    for (let i = 1; i <= 12; i++) ids.push(await create(page, projectId, `일 ${i}`));
-    for (const taskId of ids) await ask(page, "mutation", "tasks:updateStatus", { taskId, status: "done" });
+    for (let i = 1; i <= 12; i++) {
+      ids.push(await create(page, projectId, `일 ${i}`));
+    }
+    for (const taskId of ids) {
+      await ask(page, "mutation", "tasks:updateStatus", { taskId, status: "done" });
+    }
     await openBoard(page, projectId);
     await expect(cards(page, "완료")).toHaveCount(10);
     await expect(cards(page, "완료").getByRole("link").first()).toHaveText("일 12");
@@ -258,7 +268,7 @@ test.describe("보드: 좁은 창", () => {
 
     // Without a load, which would forget the place.
     await page.getByRole("navigation").getByRole("link", { name: "여행" }).click();
-    await expect(cards(page, "할 일")).toHaveText(/비행기 예약/);
+    await expect(cards(page, "할 일")).toHaveText(/비행기 예약/u);
     await expect.poll(() => board(page).evaluate((element) => element.scrollLeft)).toBe(0);
   });
 });
@@ -295,9 +305,9 @@ test.describe("보드: 손가락", () => {
     await expectNoFaults(page, "보드");
 
     // Back from one column to all, it is again at the first with a card.
-    await page.getByRole("button", { name: /^리뷰 중/ }).tap();
+    await page.getByRole("button", { name: /^리뷰 중/u }).tap();
     await expect(board(page).getByRole("region")).toHaveCount(1);
-    await page.getByRole("button", { name: /^전체/ }).tap();
+    await page.getByRole("button", { name: /^전체/u }).tap();
     await expect(column(page, "진행 중")).toBeInViewport({ ratio: 0.9 });
   });
 });

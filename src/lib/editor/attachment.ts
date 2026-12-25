@@ -13,11 +13,11 @@
  * so it is purged like any 첨부 no body shows (ADR-0019).
  */
 
-import { Node, type Editor, type NodeViewRenderer } from "@tiptap/core";
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { type Editor, Node, type NodeViewRenderer } from "@tiptap/core";
+import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import type { AttachingFile } from "../attaching";
-import { placeOf, positionOf, type LeftFile } from "./attachment-place";
+import type { AttachingFile } from "../attaching.ts";
+import { type LeftFile, placeOf, positionOf } from "./attachment-place.ts";
 
 /** What stands where a purged 첨부 was, on screen, in a copy and in an export (ADR-0024). */
 export const MISSING_ATTACHMENT = "첨부를 찾을 수 없습니다";
@@ -111,15 +111,23 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
         (files) =>
         ({ view, state, dispatch }) => {
           const uploader = uploaderOf(this.options);
-          if (!uploader || files.length === 0) return false;
-          if (!dispatch) return true;
-          for (const file of files) startUpload(view, file, state.selection.from, uploader);
+          if (!uploader || files.length === 0) {
+            return false;
+          }
+          if (!dispatch) {
+            return true;
+          }
+          for (const file of files) {
+            startUpload(view, file, state.selection.from, uploader);
+          }
           return true;
         },
       takeLeftFiles:
         (left) =>
         ({ view, state, dispatch }) => {
-          if (!dispatch) return true;
+          if (!dispatch) {
+            return true;
+          }
           for (const { attaching, place } of left) {
             follow(view, attaching, positionOf(state.doc, place), this.options.onUploadError);
           }
@@ -137,7 +145,9 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
 
   addProseMirrorPlugins() {
     const uploader = uploaderOf(this.options);
-    if (!uploader) return [];
+    if (!uploader) {
+      return [];
+    }
     return [
       new Plugin<DecorationSet>({
         key: UPLOADS,
@@ -164,17 +174,25 @@ export const Attachment = Node.create<AttachmentOptions, AttachmentStorage>({
             const files = [...(event.clipboardData?.files ?? [])];
             // Copying from an office app or a page puts a picture of the
             // selection next to its text. The text is what was meant.
-            if (files.length === 0 || event.clipboardData?.getData("text/plain")) return false;
+            if (files.length === 0 || event.clipboardData?.getData("text/plain")) {
+              return false;
+            }
             view.dispatch(view.state.tr.deleteSelection());
-            for (const file of files) startUpload(view, file, view.state.selection.from, uploader);
+            for (const file of files) {
+              startUpload(view, file, view.state.selection.from, uploader);
+            }
             return true;
           },
           handleDrop: (view, event, _slice, moved) => {
             const files = [...(event.dataTransfer?.files ?? [])];
-            if (moved || files.length === 0) return false;
+            if (moved || files.length === 0) {
+              return false;
+            }
             event.preventDefault();
             const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.from;
-            for (const file of files) startUpload(view, file, at, uploader);
+            for (const file of files) {
+              startUpload(view, file, at, uploader);
+            }
             return true;
           },
         },
@@ -194,7 +212,9 @@ export function areAttachmentsAnswered(editor: Editor): boolean {
   const { names } = editor.storage.attachment;
   let isWaiting = false;
   editor.state.doc.descendants(({ type, attrs }) => {
-    if (type.name === "attachment" && attrs.attachmentId && !names.has(attrs.attachmentId)) isWaiting = true;
+    if (type.name === "attachment" && attrs.attachmentId && !names.has(attrs.attachmentId)) {
+      isWaiting = true;
+    }
   });
   return !isWaiting;
 }
@@ -230,8 +250,12 @@ function follow(view: EditorView, attaching: AttachingFile, at: number, onUpload
   attaching.id.then(
     (attachmentId) => {
       const pos = placeholderAt(view.state, attaching);
-      if (pos === null) return attaching.end("done");
-      if (view.isDestroyed) return;
+      if (pos === null) {
+        return attaching.end("done");
+      }
+      if (view.isDestroyed) {
+        return;
+      }
       const tr = view.state.tr.setMeta(UPLOADS, remove);
       const block = view.state.schema.nodes.attachment.create({ attachmentId } satisfies AttachmentAttrs);
       const $pos = tr.doc.resolve(pos);
@@ -239,16 +263,25 @@ function follow(view: EditorView, attaching: AttachingFile, at: number, onUpload
       // An empty line becomes the 첨부. At either end of a line it goes
       // beside the line rather than leaving an empty one; mid-line, the line
       // splits around it.
-      if (line && $pos.parent.content.size === 0) tr.replaceWith($pos.before(), $pos.after(), block);
-      else if (line && pos === $pos.end()) tr.insert($pos.after(), block);
-      else if (line && pos === $pos.start()) tr.insert($pos.before(), block);
-      else tr.insert(pos, block);
+      if (line && $pos.parent.content.size === 0) {
+        tr.replaceWith($pos.before(), $pos.after(), block);
+      } else if (line && pos === $pos.end()) {
+        tr.insert($pos.after(), block);
+      } else if (line && pos === $pos.start()) {
+        tr.insert($pos.before(), block);
+      } else {
+        tr.insert(pos, block);
+      }
       view.dispatch(tr);
       attaching.end("done");
     },
     (error: unknown) => {
-      if (view.isDestroyed && placeholderAt(view.state, attaching) !== null) return;
-      if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(UPLOADS, remove));
+      if (view.isDestroyed && placeholderAt(view.state, attaching) !== null) {
+        return;
+      }
+      if (!view.isDestroyed) {
+        view.dispatch(view.state.tr.setMeta(UPLOADS, remove));
+      }
       onUploadError(attaching, error);
     },
   );

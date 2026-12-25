@@ -29,73 +29,73 @@
  * A 노트 in the 휴지통 shows as the server has it, and stays locked (ADR-0029).
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { FunctionReturnType } from "convex/server";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { useConnection, useOutboxLock } from "~/lib/connection";
-import { baseAt, type Base } from "~/lib/drafts/edits";
-import { isLocalId, withIds } from "~/lib/drafts/names";
-import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions";
-import { withShownTasks, withWaiting } from "~/lib/editor/task-refs";
-import { putAtEnd } from "~/lib/captured";
-import { focusStart, isOnFirstLine } from "~/lib/editor/first-line";
-import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc";
-import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link";
-import { parseDoc, withDropped, type DocNode } from "../../../convex/noteDoc";
-import { fromStored } from "~/lib/editor/tones";
-import { LinkPreview } from "./LinkPreview";
-import { NoteLinksContext, useNoteLinks, WikiLinkView, type LinkRefs } from "./note-links";
-import { AttachmentView } from "./AttachmentView";
-import { EditorBody, useIsFilled, useUnlockOnce } from "./EditorBody";
-import { LinkPicker, createLinkPicker } from "./LinkPicker";
-import { SlashMenu, createSlashMenu } from "./SlashMenu";
-import { EmojiList } from "../emoji/EmojiList";
-import { createEmojiBridge } from "./emoji-bridge";
-import { FINDS_EMOJI } from "../emoji/FieldEmojis";
-import { CheckboxStatusMenu } from "./CheckboxStatusMenu";
-import { SelectionMenu } from "./SelectionMenu";
-import { UnknownNote, firstUnknown } from "./UnknownBody";
-import { SlashMenuExtension } from "~/lib/editor/slash-menu";
-import { NoteTags } from "~/lib/editor/note-tags";
-import { TagPicker, createTagPicker } from "../tags/TagPicker";
-import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion";
-import { attachFailure } from "./attach-failure";
-import { useAttach } from "./use-attach";
-import { useOpeningCursor } from "./use-opening-cursor";
-import { NEW_IDS, useTaskSync } from "./use-task-sync";
-import { TaskFold } from "~/lib/editor/task-fold";
-import { TaskStatus } from "~/lib/editor/task-status";
-import { BlockMenu } from "~/lib/editor/block-menu";
-import { useDrafts, useOutbox } from "../drafts/DraftsProvider";
-import { useNewIds } from "../drafts/new-ids";
-import { FavoriteItem } from "../favorites/FavoriteItem";
-import { Icon } from "../layout/icons";
-import { Loading } from "../layout/loading";
-import { SaveState } from "../layout/save-state";
-import { ICON_BUTTON } from "../layout/ui";
+import type { FunctionReturnType } from "convex/server";
+import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { putAtEnd } from "~/lib/captured.ts";
+import { useConnection, useOutboxLock } from "~/lib/connection.tsx";
+import { type Base, baseAt } from "~/lib/drafts/edits.ts";
+import { isLocalId, withIds } from "~/lib/drafts/names.ts";
+import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc.ts";
+import { BlockMenu } from "~/lib/editor/block-menu.ts";
+import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion.ts";
+import { bodyKey, noteExtensions, storedDoc } from "~/lib/editor/extensions.ts";
+import { focusStart, isOnFirstLine } from "~/lib/editor/first-line.ts";
+import { NoteTags } from "~/lib/editor/note-tags.ts";
+import { SlashMenuExtension } from "~/lib/editor/slash-menu.ts";
+import { TaskFold } from "~/lib/editor/task-fold.ts";
+import { withShownTasks, withWaiting } from "~/lib/editor/task-refs.ts";
+import { TaskStatus } from "~/lib/editor/task-status.ts";
+import { fromStored } from "~/lib/editor/tones.ts";
+import { LINK_NAME_SYNC, linkedNoteIds, syncLinkNames, unlinkedNames } from "~/lib/editor/wiki-link.ts";
+import { NEW_NOTE_TITLE } from "~/lib/note-title.ts";
+import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { type DocNode, parseDoc, withDropped } from "../../../convex/noteDoc.ts";
+import { useDrafts, useOutbox } from "../drafts/DraftsProvider.tsx";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { EmojiList } from "../emoji/EmojiList.tsx";
+import { FINDS_EMOJI } from "../emoji/FieldEmojis.tsx";
+import { FavoriteItem } from "../favorites/FavoriteItem.tsx";
+import { Icon } from "../layout/icons.tsx";
+import { Loading } from "../layout/loading.tsx";
+import { SaveState } from "../layout/save-state.tsx";
+import { ICON_BUTTON } from "../layout/ui.ts";
+import type { NoteArrival } from "../notes/note-arrival.ts";
+import { TrashedNotice } from "../notes/TrashedNotice.tsx";
+import { TrashNoteItem } from "../notes/TrashNoteItem.tsx";
+import { useNoteTrash } from "../notes/trash.ts";
+import { inOpenProject } from "../projects/use-project-of.ts";
+import { createTagPicker, TagPicker } from "../tags/TagPicker.tsx";
+import { StartFromTemplate } from "../templates/StartFromTemplate.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import type { NoteArrival } from "../notes/note-arrival";
-import { useNoteTrash } from "../notes/trash";
-import { TrashedNotice } from "../notes/TrashedNotice";
-import { inOpenProject } from "../projects/use-project-of";
-import { TrashNoteItem } from "../notes/TrashNoteItem";
-import { StartFromTemplate } from "../templates/StartFromTemplate";
-import { NEW_NOTE_TITLE } from "~/lib/note-title";
-import { NoteMeta } from "./NoteMeta";
-import { NoteBodyShape, NoteShape } from "./NoteShape";
-import { TitleQuestion, useNoteTitle } from "./NoteTitle";
-import { NoteExportNotice } from "./NoteExportNotice";
-import { useNoteExport } from "./use-note-export";
+} from "../ui/dropdown-menu.tsx";
+import { AttachmentView } from "./AttachmentView.tsx";
+import { attachFailure } from "./attach-failure.ts";
+import { CheckboxStatusMenu } from "./CheckboxStatusMenu.tsx";
+import { EditorBody, useIsFilled, useUnlockOnce } from "./EditorBody.tsx";
+import { createEmojiBridge } from "./emoji-bridge.ts";
+import { createLinkPicker, LinkPicker } from "./LinkPicker.tsx";
+import { LinkPreview } from "./LinkPreview.tsx";
+import { NoteExportNotice } from "./NoteExportNotice.tsx";
+import { NoteMeta } from "./NoteMeta.tsx";
+import { NoteBodyShape, NoteShape } from "./NoteShape.tsx";
+import { TitleQuestion, useNoteTitle } from "./NoteTitle.tsx";
+import { type LinkRefs, NoteLinksContext, useNoteLinks, WikiLinkView } from "./note-links.tsx";
+import { SelectionMenu } from "./SelectionMenu.tsx";
+import { createSlashMenu, SlashMenu } from "./SlashMenu.tsx";
+import { firstUnknown, UnknownNote } from "./UnknownBody.tsx";
+import { useAttach } from "./use-attach.ts";
+import { useNoteExport } from "./use-note-export.ts";
+import { useOpeningCursor } from "./use-opening-cursor.ts";
+import { NEW_IDS, useTaskSync } from "./use-task-sync.ts";
 
 const NO_LINKS = JSON.stringify({ ids: [], names: [] } satisfies LinkRefs);
 type EditorDoc = Parameters<typeof linkedNoteIds>[0];
@@ -152,7 +152,7 @@ export function NoteEditor({ noteId, arrival = "opened", onOpenNote, below }: No
       key={`${keyOf(note._id)} ${note.deletedAt !== undefined}`}
       note={note}
       body={body}
-      isLive={!isOldNote && !isOldBody}
+      isLive={!(isOldNote || isOldBody)}
       isAwaited={isAwaited}
       isDayUnknown={note.isDailyNote && (isLocalId(note._id) || isAwaited || isBodyAwaited)}
       arrival={arrival}
@@ -247,9 +247,13 @@ function LoadedNoteEditor({
         },
         onLeft: (left) => leftFiles.leave(note._id, left),
         onUploadError: (attaching, error) => {
-          if (outbox.isGivenUp(note._id)) return attaching.end("done");
+          if (outbox.isGivenUp(note._id)) {
+            return attaching.end("done");
+          }
           // The editor outlives this screen by a moment. What it says then nobody sees.
-          if (!isOpen.current) return leftFiles.leave(note._id, { attaching, place: { index: 0, isEmptyLine: false } });
+          if (!isOpen.current) {
+            return leftFiles.leave(note._id, { attaching, place: { index: 0, isEmptyLine: false } });
+          }
           setNotAttached((others) => [...others, attachFailure(attaching.file, error)]);
           attaching.end("told");
         },
@@ -284,7 +288,9 @@ function LoadedNoteEditor({
         const menuOpen =
           picker.getSnapshot() !== null || Boolean(slash.getSnapshot()?.items.length) || tags.isOpen() || emoji.takesKeys();
         const title = titleRef.current;
-        if (!title || menuOpen || !isPlainKey(event, "ArrowUp") || !isOnFirstLine(view)) return false;
+        if (!title || menuOpen || !isPlainKey(event, "ArrowUp") || !isOnFirstLine(view)) {
+          return false;
+        }
         title.focus();
         title.setSelectionRange(title.value.length, title.value.length);
         return true;
@@ -302,12 +308,20 @@ function LoadedNoteEditor({
     },
     onUpdate: ({ editor, transaction }) => {
       trackLinks(editor.state.doc);
-      if (lastKey.current === null || transaction.getMeta(LINK_NAME_SYNC)) return;
+      if (lastKey.current === null || transaction.getMeta(LINK_NAME_SYNC)) {
+        return;
+      }
       const key = bodyKey(editor);
-      if (transaction.getMeta(ADOPTED_DOC) || transaction.getMeta(NEW_IDS)) lastKey.current = key;
-      if (key === lastKey.current) return;
+      if (transaction.getMeta(ADOPTED_DOC) || transaction.getMeta(NEW_IDS)) {
+        lastKey.current = key;
+      }
+      if (key === lastKey.current) {
+        return;
+      }
       lastKey.current = key;
-      if (!isLocked) outbox.changeBody(note._id, latestTitle.current, storedDoc(editor), base.current);
+      if (!isLocked) {
+        outbox.changeBody(note._id, latestTitle.current, storedDoc(editor), base.current);
+      }
     },
   });
 
@@ -336,19 +350,25 @@ function LoadedNoteEditor({
     () =>
       outbox.watchBody(note._id, {
         onSaved: (saveKey, next) => {
-          if (saveKey === base.current.saveKey) base.current = next;
+          if (saveKey === base.current.saveKey) {
+            base.current = next;
+          }
         },
         onCopied: setCopyId,
         // The server's body is taken in, whatever its version.
         onDropped: (saveKey) => {
-          if (saveKey === base.current.saveKey) base.current = baseAt(-1);
+          if (saveKey === base.current.saveKey) {
+            base.current = baseAt(-1);
+          }
         },
       }),
     [outbox, note._id],
   );
 
   useEffect(() => {
-    if (editor) editor.storage.taskStatus.onLocked = () => setHasPressedLocked(true);
+    if (editor) {
+      editor.storage.taskStatus.onLocked = () => setHasPressedLocked(true);
+    }
   }, [editor]);
 
   // Unsaved edits are never replaced: saving them either lands or makes a
@@ -357,7 +377,9 @@ function LoadedNoteEditor({
   const unsentRun = useOutbox((outbox) => outbox.body(note._id)?.base.saveKey);
   // biome-ignore lint/correctness/useExhaustiveDependencies(unsentBody): What it reads stays the same while this editor is mounted (see its key).
   useEffect(() => {
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
     // Checkboxes this editor already shows stay shown rather than drawn
     // again as placeholders: the body carries only their ids.
     const take = (doc: DocNode, from: Base) => {
@@ -366,10 +388,14 @@ function LoadedNoteEditor({
       adoptDoc(editor, withShownTasks(withWaiting(doc), shown));
     };
     const adopt = () => {
-      if (editor.isDestroyed || editor.view.composing) return;
+      if (editor.isDestroyed || editor.view.composing) {
+        return;
+      }
       const unsent = unsentBody();
       if (unsent) {
-        if (unsent.base.saveKey !== base.current.saveKey) take(unsentDoc(unsent.doc, body.doc), unsent.base);
+        if (unsent.base.saveKey !== base.current.saveKey) {
+          take(unsentDoc(unsent.doc, body.doc), unsent.base);
+        }
       } else if (body.version > base.current.version) {
         take(parseDoc(body.doc), baseAt(body.version));
       }
@@ -387,7 +413,9 @@ function LoadedNoteEditor({
     () => setWaiting("newTasks"),
   );
   useEffect(() => {
-    if (!editor || waiting !== "newTasks" || isBodyOnItsWay || !isAllLive()) return;
+    if (!editor || waiting !== "newTasks" || isBodyOnItsWay || !isAllLive()) {
+      return;
+    }
     setWaiting("none");
     setHasPressedLocked(false);
   });
@@ -408,18 +436,26 @@ function LoadedNoteEditor({
   // A 노트 in the 휴지통 takes no file.
   useEffect(() => (isTrashed ? undefined : leftFiles.attend(note._id)), [leftFiles, isTrashed, note._id]);
   useEffect(() => {
-    if (!editor || isLocked) return;
+    if (!editor || isLocked) {
+      return;
+    }
     const take = () => {
       const left = editor.isDestroyed ? [] : leftFiles.take(note._id);
-      if (left.length > 0) editor.commands.takeLeftFiles(left);
+      if (left.length > 0) {
+        editor.commands.takeLeftFiles(left);
+      }
     };
     take();
     return leftFiles.subscribe(take);
   }, [editor, leftFiles, isLocked, note._id]);
   useEffect(() => {
-    if (!editor || isLocked) return;
+    if (!editor || isLocked) {
+      return;
+    }
     const take = () => {
-      if (editor.isDestroyed || editor.view.composing) return;
+      if (editor.isDestroyed || editor.view.composing) {
+        return;
+      }
       arriving.take(note._id, (blocks) => putAtEnd(editor, blocks));
     };
     take();
@@ -436,7 +472,9 @@ function LoadedNoteEditor({
   // A renamed target renames the link in the editor (ADR-0011). That alone
   // is not saved; the next edit's save carries the new name (ADR-0014).
   useEffect(() => {
-    if (editor && !editor.isDestroyed) syncLinkNames(editor, links.titles);
+    if (editor && !editor.isDestroyed) {
+      syncLinkNames(editor, links.titles);
+    }
   }, [editor, links]);
 
   // Leaving the 노트 (navigation or unmount) sends what is pending rather than
@@ -445,7 +483,9 @@ function LoadedNoteEditor({
 
   /** The 노트 as it stands on screen, edits not saved yet included. */
   const onExport = () => {
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
     void noteExport.run(() => ({ title: title.current, doc: editor.getJSON() as DocNode }));
   };
 
@@ -465,14 +505,22 @@ function LoadedNoteEditor({
               {...FINDS_EMOJI}
               onChange={(e) => title.change(e.target.value)}
               onKeyDown={(e) => {
-                if (!editor || isLocked) return;
+                if (!editor || isLocked) {
+                  return;
+                }
                 const isEnter = isPlainKey(e.nativeEvent, "Enter");
-                if (e.key === "Enter" && !isEnter) imeEnterHeld.current = true;
-                if (isEnter ? imeEnterHeld.current : !isPlainKey(e.nativeEvent, "ArrowDown")) return;
+                if (e.key === "Enter" && !isEnter) {
+                  imeEnterHeld.current = true;
+                }
+                if (isEnter ? imeEnterHeld.current : !isPlainKey(e.nativeEvent, "ArrowDown")) {
+                  return;
+                }
                 e.preventDefault();
                 focusStart(editor.view);
               }}
-              onKeyUp={() => (imeEnterHeld.current = false)}
+              onKeyUp={() => {
+                imeEnterHeld.current = false;
+              }}
             />
             {!isTrashed && (
               <DropdownMenu>
@@ -505,7 +553,7 @@ function LoadedNoteEditor({
           <NoteMeta note={note} />
         </header>
         {!isTrashed && <SaveState noteId={note._id} taskIds={taskIds} isTaskTextWaiting={isTextWaiting} />}
-        {title.question && <TitleQuestion question={title.question} />}
+        {title.question ? <TitleQuestion question={title.question} /> : null}
         {!canCreate && hasPressedLocked && (
           <p role="alert" className="text-sm text-muted">
             이 태스크는 이 기기에서 연 적이 없어 연결되면 보이고 고칠 수 있습니다.

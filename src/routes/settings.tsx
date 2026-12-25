@@ -1,13 +1,13 @@
-import type { ReactElement } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { ApiTokens } from "~/components/settings/ApiTokens";
-import { AppInfo } from "~/components/settings/AppInfo";
-import { AppearanceSettings } from "~/components/settings/AppearanceSettings";
-import { CaptureSettings } from "~/components/settings/CaptureSettings";
-import { GoogleCalendarSettings } from "~/components/settings/GoogleCalendarSettings";
-import { ReminderSettings } from "~/components/settings/ReminderSettings";
-import { ShortcutSettings } from "~/components/settings/ShortcutSettings";
-import { TemplateSettings } from "~/components/settings/TemplateSettings";
+import type { ReactElement } from "react";
+import { ApiTokens } from "~/components/settings/ApiTokens.tsx";
+import { AppearanceSettings } from "~/components/settings/AppearanceSettings.tsx";
+import { AppInfo } from "~/components/settings/AppInfo.tsx";
+import { CaptureSettings } from "~/components/settings/CaptureSettings.tsx";
+import { GoogleCalendarSettings } from "~/components/settings/GoogleCalendarSettings.tsx";
+import { ReminderSettings } from "~/components/settings/ReminderSettings.tsx";
+import { ShortcutSettings } from "~/components/settings/ShortcutSettings.tsx";
+import { TemplateSettings } from "~/components/settings/TemplateSettings.tsx";
 
 export const Route = createFileRoute("/settings")({
   component: SettingsPage,

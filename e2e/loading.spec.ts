@@ -1,11 +1,11 @@
 /** What a screen shows until its content comes, and that nothing jumps as it does (zk-note#33). */
 
 import type { Page } from "@playwright/test";
-import { forgetKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { announced, opacities, shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift";
-import { ask, body, openNewNote, saveElsewhere } from "./notes";
-import { signIn } from "./sign-in";
+import { forgetKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { announced, opacities, shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shift.ts";
+import { ask, body, openNewNote, saveElsewhere } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 
@@ -28,11 +28,15 @@ const plainChecks = {
 /** What someone who has used the app for a while opens. */
 async function fill(page: Page) {
   const create = async (path: string, args: object) => (await ask(page, "mutation", `${path}:create`, args)) as string;
-  for (let day = 1; day <= 6; day++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
+  for (let day = 1; day <= 6; day++) {
+    await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
+  }
   const today = await page.evaluate(() => new Date().toLocaleDateString("sv"));
   const projectId = await create("projects", { name: "결제 이전" });
   // With that one, as many as the sidebar keeps room for.
-  for (const name of ["이사", "여행"]) await create("projects", { name });
+  for (const name of ["이사", "여행"]) {
+    await create("projects", { name });
+  }
   const note = await create("notes", { title: "회의록" });
   const taskId = await create("tasks", {
     title: "계약서 검토",
@@ -43,7 +47,9 @@ async function fill(page: Page) {
     detail: JSON.stringify([paragraph("상세 첫 줄"), paragraph("상세 둘째 줄"), plainChecks]),
   });
   await ask(page, "mutation", "taskEvents:addComment", { taskId, body: "댓글" });
-  for (let i = 0; i < 8; i++) await create("tasks", { title: `할 일 ${i}`, projectId });
+  for (let i = 0; i < 8; i++) {
+    await create("tasks", { title: `할 일 ${i}`, projectId });
+  }
   await ask(page, "mutation", "notes:trash", { noteId: await create("notes", { title: "지운 노트" }) });
   await saveElsewhere(page, note, {
     type: "doc",
@@ -78,7 +84,7 @@ for (const [name, viewport] of [
       [project, "projects:get", main.getByRole("checkbox", { name: "계약서 검토" })],
       ["/projects", "projects:overview", main.getByRole("link", { name: "결제 이전" })],
       ["/calendar", "calendar:range", page.locator("[data-date]").first()],
-      ["/tags?tag=여행", "tags:list", main.getByRole("link", { name: /회의록/ })],
+      ["/tags?tag=여행", "tags:list", main.getByRole("link", { name: /회의록/u })],
       ["/settings", "apiTokens:list", page.getByText("발급한 토큰이 없습니다.")],
       ["/templates", "noteTemplates:list", page.getByText("아직 템플릿이 없습니다.")],
       ["/notes/trash", "notes:trashed", main.getByRole("link", { name: "지운 노트" })],
@@ -97,15 +103,17 @@ for (const [name, viewport] of [
       network.releaseAnswers();
       await expect(content).toBeVisible();
       await untilLoaded(page);
-      if (path === note || path === task)
-        await expect(page.getByRole("checkbox", { name: /^체크박스/ })).toHaveCount(path === note ? 6 : 3);
+      if (path === note || path === task) {
+        await expect(page.getByRole("checkbox", { name: /^체크박스/u })).toHaveCount(path === note ? 6 : 3);
+      }
       // A placeholder of the wrong size leaves no shift behind: it goes, and what comes was not there before.
       if (place) {
         const row = (await firstRow.boundingBox())!;
         expect.soft(row.y - place.y, `${path} 첫 줄의 자리`).toBe(0);
         // How tall the first of the 태스크 is depends on what it is of.
-        if (path !== "/tasks")
+        if (path !== "/tasks") {
           expect.soft(Math.abs(row.height - place.height), `${path} 첫 줄의 높이`).toBeLessThan(ROW_SLACK);
+        }
       }
       expect.soft(await shifts(page), path).toEqual([]);
       const heard = (await announced(page)).filter((text) => text.includes("불러오는"));
@@ -148,7 +156,9 @@ for (const statuses of [[], ["todo"], ["draft", "todo", "in_progress", "in_revie
   }) => {
     await signIn(page, user);
     const projectId = (await ask(page, "mutation", "projects:create", { name: "이사" })) as string;
-    for (const status of statuses) await ask(page, "mutation", "tasks:create", { title: `${status} 일`, status, projectId });
+    for (const status of statuses) {
+      await ask(page, "mutation", "tasks:create", { title: `${status} 일`, status, projectId });
+    }
     // Of the placeholder, then of the field that comes in its place.
     const line = page.locator("main .loading-shape .border.rounded-lg:not(.border-dashed)");
     const field = page.getByRole("main").getByRole("textbox", { name: "새 태스크" }).locator("..");
@@ -180,15 +190,19 @@ test("금방 뜨면 기다리는 표시가 보이지 않는다", async ({ page, 
   // Every frame a placeholder is to be seen, for how long the screen has waited. Places less than 0.1 seconds apart are one wait.
   await page.evaluate(() => {
     const seen: number[] = [];
-    Object.assign(window, { seen });
+    Object.assign(globalThis.window, { seen });
     let since = 0;
-    let last = -Infinity;
+    let last = Number.NEGATIVE_INFINITY;
     const look = (now: number) => {
       const places = [...document.querySelectorAll("[data-loading]")];
       if (places.length > 0) {
-        if (now - last > 100) since = now;
+        if (now - last > 100) {
+          since = now;
+        }
         last = now;
-        if (places.some((el) => Number(getComputedStyle(el).opacity) > 0)) seen.push(now - since);
+        if (places.some((el) => Number(getComputedStyle(el).opacity) > 0)) {
+          seen.push(now - since);
+        }
       }
       requestAnimationFrame(look);
     };
@@ -198,7 +212,7 @@ test("금방 뜨면 기다리는 표시가 보이지 않는다", async ({ page, 
   await expect(page.getByText("아직 프로젝트가 없습니다")).toBeVisible();
   await page.getByRole("link", { name: "태스크", exact: true }).click();
   await expect(page.getByText("아직 태스크가 없습니다")).toBeVisible();
-  const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+  const seen = await page.evaluate(() => (globalThis.window as unknown as { seen: number[] }).seen);
   // On a slow machine an answer can take longer; what shows then has waited its 0.2 seconds.
   expect(seen.filter((ms) => ms < 150)).toEqual([]);
 });
@@ -217,11 +231,19 @@ test("오래 기다리던 화면에서 옮기면, 새 화면의 기다림은 처
     () =>
       new Promise<number>((resolve) => {
         const before = document.querySelector("main [data-loading]");
-        let clickedAt = Infinity;
-        addEventListener("click", () => (clickedAt = performance.now()), { capture: true, once: true });
+        let clickedAt = Number.POSITIVE_INFINITY;
+        addEventListener(
+          "click",
+          () => {
+            clickedAt = performance.now();
+          },
+          { capture: true, once: true },
+        );
         const look = (now: number) => {
           const place = document.querySelector("main [data-loading]");
-          if (place && place !== before && Number(getComputedStyle(place).opacity) > 0) return resolve(now - clickedAt);
+          if (place && place !== before && Number(getComputedStyle(place).opacity) > 0) {
+            return resolve(now - clickedAt);
+          }
           requestAnimationFrame(look);
         };
         requestAnimationFrame(look);
@@ -324,8 +346,12 @@ for (const [view, below] of [
     const create = async (path: string, args: object) => (await ask(page, "mutation", `${path}:create`, args)) as string;
     const projectId = await create("projects", { name: "이사" });
     // As much as the sidebar keeps room for. It does not name the archived 프로젝트.
-    for (let day = 1; day <= 6; day++) await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
-    for (const name of ["결제 이전", "여행", "공부"]) await create("projects", { name });
+    for (let day = 1; day <= 6; day++) {
+      await ask(page, "mutation", "dailyNotes:open", { date: `2026-01-0${day}` });
+    }
+    for (const name of ["결제 이전", "여행", "공부"]) {
+      await create("projects", { name });
+    }
     const pack = await create("tasks", { title: "책 싸기", projectId });
     await ask(page, "mutation", "tasks:addBlocker", {
       taskId: pack,

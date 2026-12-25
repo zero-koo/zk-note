@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import process from "node:process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const PAST_CACHE = [
@@ -70,14 +71,18 @@ beforeAll(() => {
   const biome = join(process.cwd(), "node_modules/@biomejs/biome/bin/biome");
   const args = [biome, "lint", "--reporter=json", "--max-diagnostics=none"];
   const { stdout, stderr } = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
-  if (!stdout.startsWith("{")) throw new Error(stderr);
+  if (!stdout.startsWith("{")) {
+    throw new Error(stderr);
+  }
   const { summary, diagnostics } = JSON.parse(stdout) as {
     summary: { unchanged: number };
     diagnostics: { category: string; severity: string; location: { path: string } }[];
   };
   expect(summary.unchanged).toBeGreaterThanOrEqual(Object.keys(files).length);
   for (const { category, severity, location } of diagnostics) {
-    if (severity !== "error") continue;
+    if (severity !== "error") {
+      continue;
+    }
     found.set(location.path, [...(found.get(location.path) ?? []), category]);
   }
 });

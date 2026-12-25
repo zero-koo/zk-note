@@ -4,7 +4,7 @@
  * (ADR-0047). The same 노트 and ties always come out the same.
  */
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force";
-import type { Point } from "../../projects/graph/layout";
+import type { Point } from "../../projects/graph/layout.ts";
 
 /** How far apart two are kept, middle to middle: a little under it at the least. */
 export const APART = 28;
@@ -55,7 +55,9 @@ export async function layoutNotes(
   for (let i = 0; i < ticks; i++) {
     if (performance.now() > sliceEnd) {
       await new Promise((resolve) => setTimeout(resolve));
-      if (signal?.aborted) return null;
+      if (signal?.aborted) {
+        return null;
+      }
       sliceEnd = performance.now() + SLICE_MS;
     }
     simulation.tick();
@@ -66,15 +68,17 @@ export async function layoutNotes(
 /** Where `id` stood, or beside one it is tied to. Undefined leaves it to d3. */
 function startOf(id: string, ties: readonly (readonly [string, string])[], { places }: NoteLayout): Point | undefined {
   const place = places.get(id);
-  if (place) return { ...place };
+  if (place) {
+    return { ...place };
+  }
   const tie = ties.find(([a, b]) => (a === id && places.has(b)) || (b === id && places.has(a)));
   const beside = tie && places.get(tie[0] === id ? tie[1] : tie[0]);
   return beside && { x: beside.x + APART, y: beside.y + APART };
 }
 
 function boxed(nodes: readonly (Point & { id: string })[]): NoteLayout {
-  const least = { x: Infinity, y: Infinity };
-  const most = { x: -Infinity, y: -Infinity };
+  const least = { x: Number.POSITIVE_INFINITY, y: Number.POSITIVE_INFINITY };
+  const most = { x: Number.NEGATIVE_INFINITY, y: Number.NEGATIVE_INFINITY };
   for (const { x, y } of nodes) {
     least.x = Math.min(least.x, x);
     least.y = Math.min(least.y, y);

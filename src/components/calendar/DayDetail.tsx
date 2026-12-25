@@ -4,29 +4,30 @@
  * and on mobile the sheet does. Checking a 태스크 here changes the 태스크, as
  * in the 태스크 목록 (ADR-0012).
  */
-import { useNewIds } from "../drafts/new-ids";
-import type { ReactElement } from "react";
+
 import { Link } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { docTaskIds, docText, parseDoc } from "../../../convex/noteDoc";
-import { isClosed } from "../../../convex/taskStatus";
-import { useTaskEdits } from "~/components/drafts/use-task-edits";
-import { SaidAs } from "~/components/layout/SaidAs";
-import { Icon } from "~/components/layout/icons";
-import { Bar, barWidth, Loading, WHEN_CONNECTED } from "~/components/layout/loading";
-import { FOCUS_RING } from "~/components/layout/ui";
-import { ProjectName } from "~/components/projects/ProjectIcon";
-import { useProjectOf } from "~/components/projects/use-project-of";
-import { dayLabel } from "~/components/sidebar/day-label";
-import { NewTaskInput } from "~/components/tasks/NewTaskInput";
-import { StatusBox } from "~/components/tasks/StatusMenu";
-import { fillTasks } from "~/lib/editor/task-refs";
-import { localDate } from "~/lib/local-date";
-import { EditLock, useConnection, useOutboxLock } from "~/lib/connection";
-import { useQuery } from "~/lib/query-cache";
-import { DayEvents } from "./DayEvents";
-import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar";
+import type { ReactElement } from "react";
+import { useTaskEdits } from "~/components/drafts/use-task-edits.ts";
+import { Icon } from "~/components/layout/icons.tsx";
+import { Bar, barWidth, Loading, WHEN_CONNECTED } from "~/components/layout/loading.tsx";
+import { SaidAs } from "~/components/layout/SaidAs.tsx";
+import { FOCUS_RING } from "~/components/layout/ui.ts";
+import { ProjectName } from "~/components/projects/ProjectIcon.tsx";
+import { useProjectOf } from "~/components/projects/use-project-of.ts";
+import { dayLabel } from "~/components/sidebar/day-label.ts";
+import { NewTaskInput } from "~/components/tasks/NewTaskInput.tsx";
+import { StatusBox } from "~/components/tasks/StatusMenu.tsx";
+import { EditLock, useConnection, useOutboxLock } from "~/lib/connection.tsx";
+import { fillTasks } from "~/lib/editor/task-refs.ts";
+import { localDate } from "~/lib/local-date.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { docTaskIds, docText, parseDoc } from "../../../convex/noteDoc.ts";
+import { isClosed } from "../../../convex/taskStatus.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { DayEvents } from "./DayEvents.tsx";
+import { useMonthData, useOpenDay, useSelectedDay } from "./use-calendar.ts";
 
 /** More than two lines of the note card hold. */
 const PREVIEW_CHARS = 200;
@@ -191,9 +192,11 @@ function useNotePreview(noteId: Id<"notes"> | null): string | undefined {
   const doc = body && parseDoc(body.doc);
   const taskIds = doc ? docTaskIds(doc).slice(0, PREVIEW_TASKS) : [];
   const found = useQuery(api.tasks.lookup, taskIds.length > 0 ? { taskIds } : "skip");
-  if (doc === undefined || (taskIds.length > 0 && found === undefined)) return undefined;
+  if (doc === undefined || (taskIds.length > 0 && found === undefined)) {
+    return undefined;
+  }
   const tasks = new Map(
     found?.flatMap(({ taskId, task }) => (task ? [[taskId, { title: task.title, done: isClosed(task.status) }]] : [])),
   );
-  return docText(fillTasks(doc, tasks)).replace(/\s+/g, " ").slice(0, PREVIEW_CHARS);
+  return docText(fillTasks(doc, tasks)).replace(/\s+/gu, " ").slice(0, PREVIEW_CHARS);
 }

@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
 import { useConvex } from "convex/react";
-import { useConnection } from "~/lib/connection";
-import { NotMadeError, withIds } from "~/lib/drafts/names";
-import type { ExportSource, NoteToExport } from "~/lib/editor/export-note";
-import { PressExpiredError, usePlatform } from "~/lib/platform";
-import { useKept } from "~/lib/query-cache";
-import { useDrafts } from "../drafts/DraftsProvider";
+import { useEffect, useRef, useState } from "react";
+import { useConnection } from "~/lib/connection.tsx";
+import { NotMadeError, withIds } from "~/lib/drafts/names.ts";
+import type { ExportSource, NoteToExport } from "~/lib/editor/export-note.ts";
+import { PressExpiredError, usePlatform } from "~/lib/platform/index.tsx";
+import { useKept } from "~/lib/query-cache.tsx";
+import { useDrafts } from "../drafts/DraftsProvider.tsx";
 
 /** The server is not waited for longer: a file that late would come as a surprise. */
 export const EXPORT_WAIT_MS = 10_000;
@@ -24,7 +24,7 @@ class UnreachableError extends Error {}
 export interface NoteExport {
   state: NoteExportState;
   /** `read` gives the 노트, from `source` unless the caller has it. Never rejects: `state` says how it went. */
-  run(read: (source: ExportSource) => NoteToExport | Promise<NoteToExport>): Promise<void>;
+  run: (read: (source: ExportSource) => NoteToExport | Promise<NoteToExport>) => Promise<void>;
 }
 
 /**
@@ -45,7 +45,9 @@ export function useNoteExport(): NoteExport {
   const giveUp = useRef(() => {});
 
   useEffect(() => {
-    if (isOffline) giveUp.current();
+    if (isOffline) {
+      giveUp.current();
+    }
   }, [isOffline]);
 
   const save = async (fileName: string, file: Blob): Promise<void> => {
@@ -53,7 +55,9 @@ export function useNoteExport(): NoteExport {
       await platform.saveFile(fileName, file);
       setState({ kind: "idle" });
     } catch (error) {
-      if (!(error instanceof PressExpiredError)) throw error;
+      if (!(error instanceof PressExpiredError)) {
+        throw error;
+      }
       setState({ kind: "ready", save: () => void attempt(() => save(fileName, file)) });
     }
   };
@@ -64,7 +68,9 @@ export function useNoteExport(): NoteExport {
       await work();
     } catch (error) {
       const isUnreachable = error instanceof UnreachableError;
-      if (!isUnreachable) console.error("노트를 내보내지 못했습니다:", error);
+      if (!isUnreachable) {
+        console.error("노트를 내보내지 못했습니다:", error);
+      }
       setState({ kind: isUnreachable ? "unreachable" : "failed" });
     }
   };
@@ -73,7 +79,7 @@ export function useNoteExport(): NoteExport {
     attempt(async () => {
       const make = async (from: "server" | "device") => {
         // Loaded when first used: the sidebar is on every screen, the markdown writer is not.
-        const { deviceSource, exportNote, serverSource } = await import("~/lib/editor/export-note");
+        const { deviceSource, exportNote, serverSource } = await import("~/lib/editor/export-note.ts");
         const source = from === "server" ? serverSource(convex) : deviceSource(latest.current.kept, outbox);
         const { title, doc } = await read(source);
         return exportNote(source, { title, doc: JSON.parse(withIds(JSON.stringify(doc), outbox.idOf)) });
@@ -86,7 +92,9 @@ export function useNoteExport(): NoteExport {
       const { fileName, markdown } = latest.current.isOffline
         ? await makeOffline()
         : await inTime(make("server"), giveUp).catch((error: unknown) => {
-            if (error instanceof UnreachableError || error instanceof NotMadeError) return makeOffline();
+            if (error instanceof UnreachableError || error instanceof NotMadeError) {
+              return makeOffline();
+            }
             throw error;
           });
       await save(fileName, new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
@@ -101,7 +109,9 @@ async function inTime<T>(work: Promise<T>, giveUp?: { current: () => void }): Pr
   const late = new Promise<never>((_, reject) => {
     const isLate = () => reject(new UnreachableError());
     timer = setTimeout(isLate, EXPORT_WAIT_MS);
-    if (giveUp) giveUp.current = isLate;
+    if (giveUp) {
+      giveUp.current = isLate;
+    }
   });
   try {
     return await Promise.race([work, late]);

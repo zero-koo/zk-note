@@ -1,18 +1,18 @@
-import { useState, type ReactElement } from "react";
 import { useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import { Icon } from "../layout/icons";
-import { BUTTON } from "../layout/ui";
+import { type ReactElement, useState } from "react";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { Icon } from "../layout/icons.tsx";
+import { BUTTON } from "../layout/ui.ts";
 import {
   AlertDialog,
   AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-} from "../ui/alert-dialog";
-import { useUnsentTexts } from "./chat-panel";
-import { useChatLock } from "./use-chat-lock";
+} from "../ui/alert-dialog.tsx";
+import { useUnsentTexts } from "./chat-panel.tsx";
+import { useChatLock } from "./use-chat-lock.ts";
 
 /** The button that deletes a 대화, asking first: there is no way back. */
 export function DeleteChat({ chat, className }: { chat: Doc<"chats">; className: string }): ReactElement {
@@ -43,11 +43,11 @@ export function DeleteChat({ chat, className }: { chat: Doc<"chats">; className:
           <AlertDialogDescription>
             「{chat.title}」에서 주고받은 말이 모두 지워집니다. 되돌릴 수 없습니다. 봇이 이미 시작한 일은 멈추지 않습니다.
           </AlertDialogDescription>
-          {failed && (
+          {failed ? (
             <p role="alert" className="mt-[8px] text-[13px] text-danger">
               지우지 못했습니다. 다시 해 보세요.
             </p>
-          )}
+          ) : null}
           <div className="mt-[20px] flex justify-end gap-[8px]">
             <AlertDialogClose className={BUTTON}>취소</AlertDialogClose>
             <button

@@ -3,14 +3,14 @@
  * the URL (`/calendar?d=YYYY-MM-DD`) so both read one value, and the shown
  * month's data. Both ask for the same range, so Convex serves them one subscription.
  */
-import { useNavigate, useRouter, useSearch, type HistoryState } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { localDate } from "~/lib/local-date";
-import { useQueryResult } from "~/lib/query-cache";
+import { type HistoryState, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
-import { useOpenDaily } from "../notes/use-open-daily";
-import { daysOf, isDate, monthGrid, type Day } from "./month";
+import { localDate } from "~/lib/local-date.ts";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { useOpenDaily } from "../notes/use-open-daily.ts";
+import { type Day, daysOf, isDate, monthGrid } from "./month.ts";
 
 type MonthRange = FunctionReturnType<typeof api.calendar.range>;
 export type CalendarDay = Day<MonthRange["dailyNotes"][number], MonthRange["tasks"][number]>;
@@ -38,12 +38,16 @@ export function useOpenDay(): (date: string, noteId: Id<"notes"> | null | undefi
   const { history } = useRouter();
   const show = (noteId: Id<"notes">, state?: HistoryState) => navigate({ to: "/notes/$noteId", params: { noteId }, state });
   return (date, noteId) => {
-    if (noteId) return void show(noteId);
+    if (noteId) {
+      return void show(noteId);
+    }
     const state = noteId === null ? { isNewNote: true as const } : undefined;
     const { href } = history.location;
     void open(date).then(
       (made) => {
-        if (history.location.href === href) void show(made, state);
+        if (history.location.href === href) {
+          void show(made, state);
+        }
       },
       () => {},
     );

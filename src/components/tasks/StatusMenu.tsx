@@ -6,13 +6,13 @@
  * a status set here shows in every 노트, the 태스크 목록 and the right panel.
  */
 import type { ReactElement } from "react";
-import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../ui/dropdown-menu";
-import type { Status } from "../../../convex/taskStatus";
-import { STATUS_OPTIONS } from "./labels";
-import { useOutboxLock } from "~/lib/connection";
-import { ariaShortcut, type ShortcutId } from "~/lib/shortcuts";
-import { ShortcutHint } from "../ui/shortcut-hint";
-import { Icon } from "../layout/icons";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import { ariaShortcut, type ShortcutId } from "~/lib/shortcuts.ts";
+import type { Status } from "../../../convex/taskStatus.ts";
+import { Icon } from "../layout/icons.tsx";
+import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../ui/dropdown-menu.tsx";
+import { ShortcutHint } from "../ui/shortcut-hint.tsx";
+import { STATUS_OPTIONS } from "./labels.ts";
 
 /** How each status's box is drawn (DESIGN.md 「태스크의 체크박스」): the box itself, then what sits in it. */
 const BOX: Record<Status, { box: string; mark?: "check" | "x" | "dot" | "hole" }> = {

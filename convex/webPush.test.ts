@@ -1,7 +1,7 @@
 /** A push message is read by the browser it is for, and says nothing to the service that carries it (ADR-0048). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { browser, browserWith, newVapidKey, type Browser } from "./push.fixtures.test";
-import { checkTarget, encrypt, fromBase64Url, push, vapidKey } from "./webPush";
+import { type Browser, browser, browserWith, newVapidKey } from "./push.fixtures.test.ts";
+import { checkTarget, encrypt, fromBase64Url, push, vapidKey } from "./webPush.ts";
 
 const TEXT = JSON.stringify({ title: "오늘 마감 1개", body: "여권 갱신" });
 let phone: Browser;
@@ -130,7 +130,7 @@ describe("push", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("fetch", async (url: string) => Promise.reject(new Error(`no route to ${url}`)));
     expect(await push(vapidKey()!, phone.target, TEXT, until())).toBe("later");
-    expect(JSON.stringify(logged.mock.calls)).not.toMatch(/push\.example|여권/);
+    expect(JSON.stringify(logged.mock.calls)).not.toMatch(/push\.example|여권/u);
   });
 });
 

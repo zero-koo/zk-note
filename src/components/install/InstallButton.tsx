@@ -1,9 +1,9 @@
-import { useState, type ReactElement } from "react";
-import { Icon } from "~/components/layout/icons";
-import { BUTTON } from "~/components/layout/ui";
-import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
-import { usePlatform } from "~/lib/platform";
-import { useInstallWay } from "~/lib/install";
+import { type ReactElement, useState } from "react";
+import { Icon } from "~/components/layout/icons.tsx";
+import { BUTTON } from "~/components/layout/ui.ts";
+import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog.tsx";
+import { useInstallWay } from "~/lib/install.ts";
+import { usePlatform } from "~/lib/platform/index.tsx";
 
 const STEPS = {
   ios: [
@@ -24,7 +24,9 @@ export function InstallButton({ className }: { className: string }): ReactElemen
   const { isInstallable } = usePlatform();
   const way = useInstallWay();
   const [guide, setGuide] = useState<"ios" | "android" | null>(null);
-  if (!isInstallable) return null;
+  if (!isInstallable) {
+    return null;
+  }
 
   return (
     <>

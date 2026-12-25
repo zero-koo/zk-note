@@ -4,10 +4,10 @@
  * that touches a note by id — or that is handed a 폴더 / 노트 reference as an
  * argument — refuses documents belonging to someone else (ADR-0002).
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedFolder, seedNote, twoOwners } from "./fixtures.test";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedFolder, seedNote, twoOwners } from "./fixtures.test.ts";
 
 async function setup() {
   const { t, asMe, them } = await twoOwners();
@@ -42,7 +42,7 @@ describe("notes", () => {
   it("refuses to get another 소유자's 노트", async () => {
     const { asMe, theirs } = await setup();
 
-    await expect(asMe.query(api.notes.get, { noteId: theirs.note })).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.query(api.notes.get, { noteId: theirs.note })).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to update another 소유자's 노트", async () => {
@@ -53,13 +53,13 @@ describe("notes", () => {
         noteId: theirs.note,
         title: "가로챈 제목",
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to remove another 소유자's 노트", async () => {
     const { asMe, theirs } = await setup();
 
-    await expect(asMe.mutation(api.notes.remove, { noteId: theirs.note })).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.mutation(api.notes.remove, { noteId: theirs.note })).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to create a 노트 inside another 소유자's 폴더", async () => {
@@ -70,7 +70,7 @@ describe("notes", () => {
         title: "내 노트",
         folderId: theirs.folder,
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to move my 노트 into another 소유자's 폴더", async () => {
@@ -84,13 +84,13 @@ describe("notes", () => {
         noteId: mine,
         folderId: theirs.folder,
       }),
-    ).rejects.toThrow(/not found or not owned/i);
+    ).rejects.toThrow(/not found or not owned/iu);
   });
 
   it("refuses to list 노트 in another 소유자's 폴더", async () => {
     const { asMe, theirs } = await setup();
 
-    await expect(asMe.query(api.notes.list, { folderId: theirs.folder })).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.query(api.notes.list, { folderId: theirs.folder })).rejects.toThrow(/not found or not owned/iu);
   });
 });
 
@@ -121,7 +121,7 @@ describe("notes.move", () => {
     })) as Id<"notes">;
 
     await expect(asMe.mutation(api.notes.move, { noteId: note, folderId: theirs.folder })).rejects.toThrow(
-      /not found or not owned/i,
+      /not found or not owned/iu,
     );
     expect((await t.run(async (ctx) => ctx.db.get(note)))?.folderId).toBeUndefined();
   });
@@ -129,6 +129,6 @@ describe("notes.move", () => {
   it("refuses to move another 소유자's 노트", async () => {
     const { asMe, theirs } = await setup();
 
-    await expect(asMe.mutation(api.notes.move, { noteId: theirs.note })).rejects.toThrow(/not found or not owned/i);
+    await expect(asMe.mutation(api.notes.move, { noteId: theirs.note })).rejects.toThrow(/not found or not owned/iu);
   });
 });

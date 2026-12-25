@@ -4,30 +4,31 @@
  * under it, and both where the latest of them would. 보관 ones are folded away
  * below, by their whole names.
  */
-import { useState, type ReactElement, type ReactNode } from "react";
-import { useMutation } from "convex/react";
+
 import { Link } from "@tanstack/react-router";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
-import { OPEN_STATUSES } from "../../../convex/taskStatus";
-import { EditLock, useEditLock } from "~/lib/connection";
-import { listGroupKey } from "~/lib/group-open";
-import { useQuery, useQueryResult } from "~/lib/query-cache";
-import { useUnsentText } from "../drafts/use-unsent-text";
-import { Icon } from "../layout/icons";
-import { Loading, RowsShape } from "../layout/loading";
-import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
-import { useStoredOpen } from "../layout/use-stored-open";
-import { STATUS_LABEL } from "../tasks/labels";
-import { FoldedGroup } from "../tasks/list-controls";
-import { StatusBox } from "../tasks/StatusMenu";
-import { absoluteTime, relativeTime } from "../tasks/timeline";
-import { FoldButton } from "./FoldButton";
-import { nameProblem } from "./names";
-import { OwnName, ProjectIcon } from "./ProjectIcon";
-import { ProjectMenu } from "./ProjectMenu";
-import { projectTree, type ProjectNode } from "./project-tree";
-import { useProjectOf } from "./use-project-of";
+import { type ReactElement, type ReactNode, useState } from "react";
+import { EditLock, useEditLock } from "~/lib/connection.tsx";
+import { listGroupKey } from "~/lib/group-open.ts";
+import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import { OPEN_STATUSES } from "../../../convex/taskStatus.ts";
+import { useUnsentText } from "../drafts/use-unsent-text.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Loading, RowsShape } from "../layout/loading.tsx";
+import { BUTTON, FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
+import { useStoredOpen } from "../layout/use-stored-open.ts";
+import { STATUS_LABEL } from "../tasks/labels.ts";
+import { FoldedGroup } from "../tasks/list-controls.tsx";
+import { StatusBox } from "../tasks/StatusMenu.tsx";
+import { absoluteTime, relativeTime } from "../tasks/timeline.ts";
+import { FoldButton } from "./FoldButton.tsx";
+import { nameProblem } from "./names.ts";
+import { OwnName, ProjectIcon } from "./ProjectIcon.tsx";
+import { ProjectMenu } from "./ProjectMenu.tsx";
+import { type ProjectNode, projectTree } from "./project-tree.ts";
+import { useProjectOf } from "./use-project-of.ts";
 
 type Overview = FunctionReturnType<typeof api.projects.overview>[number];
 
@@ -92,7 +93,9 @@ function NewProject(): ReactElement {
       className="mb-[24px]"
       onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim() === "" || making) return;
+        if (name.trim() === "" || making) {
+          return;
+        }
         const problem = nameProblem(name, projects ?? []);
         if (problem !== null) {
           setError(problem);
@@ -178,7 +181,7 @@ function ProjectRow({ node, depth, now }: { node: ProjectNode<Overview>; depth: 
           </>
         )}
       </Row>
-      {isOpen && <ProjectRows nodes={children} depth={depth + 1} now={now} />}
+      {isOpen ? <ProjectRows nodes={children} depth={depth + 1} now={now} /> : null}
     </>
   );
 }

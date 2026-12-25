@@ -11,14 +11,17 @@
  * step of the same transaction, one that changes no text (`TrashStep`).
  */
 
-import { Extension, type Editor, type Range } from "@tiptap/core";
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { type Editor, Extension, type Range } from "@tiptap/core";
 import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
-import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Step, StepResult } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import type { TrashedTask } from "../drafts/edits";
+import type { TrashedTask } from "../drafts/edits.ts";
+import { COMPOSED_MS, isComposing, newPresses } from "../keyboard.ts";
+import { isPressed, keymapFor } from "../shortcuts.ts";
 import {
+  type BlockRange,
   canMove,
   convertRows,
   deleteRows,
@@ -31,18 +34,15 @@ import {
   isTrailingLine,
   kindsFor,
   moveRows,
+  type Row,
   rangeOf,
   rowsBetween,
   sharedKind,
-  type BlockRange,
-  type Row,
-} from "./blocks";
-import { COMPOSED_MS, isComposing, newPresses } from "../keyboard";
-import { isPressed, keymapFor } from "../shortcuts";
-import { BLOCK_KINDS, type BlockKind } from "./kinds";
-import { SLASH_MENU_KEY, isTaskTitle } from "./slash-menu";
-import { makePlainCheckbox } from "./plain-checkbox";
-import { isInFrozen, isReady } from "./task-status";
+} from "./blocks.ts";
+import { BLOCK_KINDS, type BlockKind } from "./kinds.ts";
+import { makePlainCheckbox } from "./plain-checkbox.ts";
+import { isTaskTitle, SLASH_MENU_KEY } from "./slash-menu.ts";
+import { isInFrozen, isReady } from "./task-status.ts";
 
 export interface BlockMenuStorage {
   /** The 사용자 asked for the menu of the blocks the cursor is in. */
@@ -85,7 +85,10 @@ class TrashStep extends Step {
 
 /** Runs an edit once the syllable being composed, if there is one, is in the document: up to 20ms after it ends. */
 export function whenComposed(editor: Editor, isComposed: boolean, edit: () => void): void {
-  if (!isComposed) return edit();
+  if (!isComposed) {
+    edit();
+    return;
+  }
   if (editor.view.composing) {
     // Ends it. Focus comes back in the same press, or a phone would put its keyboard away.
     editor.view.dom.blur();
@@ -100,18 +103,29 @@ export function whenComposed(editor: Editor, isComposed: boolean, edit: () => vo
  * would leave the 태스크 of a line behind, and do nothing to a list.
  */
 function toggleKind(editor: Editor, kind: BlockKind): void {
-  if (!editor.isEditable) return;
+  if (!editor.isEditable) {
+    return;
+  }
   const slash = SLASH_MENU_KEY.getState(editor.state) as { active: boolean; range: Range } | undefined;
   // The menu names the shortcut, so it may be pressed over a line that says "/".
-  if (slash?.active) editor.commands.deleteRange(slash.range);
+  if (slash?.active) {
+    editor.commands.deleteRange(slash.range);
+  }
   const { state } = editor;
   const picked = pickedRows(state);
-  if (picked.every(isTable)) return toggleInCell(editor, kind);
+  if (picked.every(isTable)) {
+    toggleInCell(editor, kind);
+    return;
+  }
   const rows = picked.length > 1 && isTrailingLine(state.doc, picked[picked.length - 1]) ? picked.slice(0, -1) : picked;
-  if (rows.length === 0) return;
+  if (rows.length === 0) {
+    return;
+  }
   const { kind: now, kinds } = actionsFor(state, rows);
   const into = now === kind ? "paragraph" : kind;
-  if (into !== now && kinds.has(into)) editor.storage.blockMenu.onConvert(rows, into);
+  if (into !== now && kinds.has(into)) {
+    editor.storage.blockMenu.onConvert(rows, into);
+  }
 }
 
 const isTable = ({ node }: Row): boolean => node.type.name === "table";
@@ -129,8 +143,12 @@ const CELL_EDITS: Record<BlockKind, (commands: Commands, state: EditorState) => 
   task: (commands, { selection: { $from } }) =>
     !(isTaskTitle($from) && $from.node(-1).attrs.taskId !== null) && commands.toggleTaskList(),
   plainCheckbox: (commands, { selection: { $from } }) => {
-    if (isTaskTitle($from)) return false;
-    if (isPlainCheckbox($from.node(-1))) return commands.liftListItem("listItem");
+    if (isTaskTitle($from)) {
+      return false;
+    }
+    if (isPlainCheckbox($from.node(-1))) {
+      return commands.liftListItem("listItem");
+    }
     // Says no of a line that is one already.
     commands.setParagraph();
     return commands.command(({ tr }) => makePlainCheckbox(tr));
@@ -144,7 +162,9 @@ function toggleInCell(editor: Editor, kind: BlockKind): void {
   const { state } = editor;
   editor.commands.command(({ commands, tr }) => {
     const isDone = CELL_EDITS[kind](commands, state);
-    if (!hasSameTasks(state.doc, tr.doc)) tr.setMeta("preventDispatch", true);
+    if (!hasSameTasks(state.doc, tr.doc)) {
+      tr.setMeta("preventDispatch", true);
+    }
     return isDone;
   });
 }
@@ -161,7 +181,9 @@ function hasSameTasks(before: ProseMirrorNode, after: ProseMirrorNode): boolean 
 function tasksIn(doc: ProseMirrorNode): ProseMirrorNode[] {
   const found: ProseMirrorNode[] = [];
   doc.descendants((node) => {
-    if (isTask(node) && node.attrs.taskId !== null) found.push(node);
+    if (isTask(node) && node.attrs.taskId !== null) {
+      found.push(node);
+    }
   });
   return found;
 }
@@ -178,14 +200,18 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
   addKeyboardShortcuts() {
     const move = (direction: "up" | "down") => () => {
       const { view, state } = this.editor;
-      if (!view.composing) moveBlocks(this.editor, pickedRows(state), direction);
+      if (!view.composing) {
+        moveBlocks(this.editor, pickedRows(state), direction);
+      }
       return true;
     };
     return {
       ...keymapFor("moveUp", move("up")),
       ...keymapFor("moveDown", move("down")),
       ...keymapFor("blockMenu", () => {
-        if (this.editor.isEditable && !this.editor.view.composing) this.storage.onOpen();
+        if (this.editor.isEditable && !this.editor.view.composing) {
+          this.storage.onOpen();
+        }
         return true;
       }),
     };
@@ -194,8 +220,9 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
   onTransaction({ transaction }) {
     for (const step of transaction.steps) {
       // One is made before it is put in, so only undone and done again does it come back.
-      if (step instanceof TrashStep && (step.to || isHistoryTransaction(transaction)))
+      if (step instanceof TrashStep && (step.to || isHistoryTransaction(transaction))) {
         this.storage.onTrash(step.task, step.to);
+      }
     }
   },
 
@@ -209,7 +236,9 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
           init: () => null,
           apply(tr, prev) {
             const next: BlockRange | null | undefined = tr.getMeta(targetKey);
-            if (next !== undefined) return next;
+            if (next !== undefined) {
+              return next;
+            }
             return prev && tr.docChanged ? carried(prev, tr) : prev;
           },
         },
@@ -218,10 +247,14 @@ export const BlockMenu = Extension.create<unknown, BlockMenuStorage>({
             // Not a keymap, which ProseMirror asks nothing of while a syllable is being composed.
             keydown: (view, event) => {
               const kind = BLOCK_KINDS.find((kind) => isPressed(event, kind));
-              if (!kind) return false;
+              if (!kind) {
+                return false;
+              }
               event.preventDefault();
               const isComposed = isComposing(event) || view.composing;
-              if (!isNewPress(event, isComposed)) return true;
+              if (!isNewPress(event, isComposed)) {
+                return true;
+              }
               whenComposed(editor, isComposed, () => toggleKind(editor, kind));
               return true;
             },
@@ -251,7 +284,9 @@ const marked = ({ pos, node }: Row) => Decoration.node(pos, pos + node.nodeSize,
  */
 function carried({ from, to }: BlockRange, { mapping }: Transaction): BlockRange | null {
   // Not the blocks' own marks, which a change of their attributes puts in anew.
-  if (mapping.mapResult(from + 1, -1).deletedAcross || mapping.mapResult(to - 1, 1).deletedAcross) return null;
+  if (mapping.mapResult(from + 1, -1).deletedAcross || mapping.mapResult(to - 1, 1).deletedAcross) {
+    return null;
+  }
   const next = { from: mapping.map(from, 1), to: mapping.map(to, -1) };
   return next.from < next.to ? next : null;
 }
@@ -271,14 +306,18 @@ export function follow(editor: Editor, rows: readonly Row[]): { rows: () => Row[
 
 /** Marks the blocks the menu is for, or none. */
 export function setTarget(editor: Editor, range: BlockRange | null): void {
-  if (editor.isDestroyed || targetKey.getState(editor.state) === range) return;
+  if (editor.isDestroyed || targetKey.getState(editor.state) === range) {
+    return;
+  }
   editor.view.dispatch(editor.state.tr.setMeta(targetKey, range).setMeta("addToHistory", false));
 }
 
 /** The blocks marked, as they are now, or null when they are gone. */
 export function targetRows(state: EditorState): Row[] | null {
   const range = targetKey.getState(state);
-  if (!range) return null;
+  if (!range) {
+    return null;
+  }
   const rows = rowsBetween(state.doc, range.from, range.to);
   return rows.length > 0 ? rows : null;
 }
@@ -327,26 +366,33 @@ export const moveBlocksTo = (editor: Editor, rows: readonly Row[], gap: number):
     const { anchor, head } = tr.selection;
     const { from, to } = rangeOf(rows);
     const range = moveRows(tr, rows, gap);
-    if (!range) return false;
+    if (!range) {
+      return false;
+    }
     // What was picked in them stays picked.
     const isWithin = Math.min(anchor, head) >= from && Math.max(anchor, head) <= to;
     const shift = range.from - from;
     if (isWithin && range.to - range.from === to - from) {
       tr.setSelection(TextSelection.between(tr.doc.resolve(anchor + shift), tr.doc.resolve(head + shift)));
-    } else putCursor(tr, range.from);
+    } else {
+      putCursor(tr, range.from);
+    }
     return true;
   });
 
 /** How much is written from `from` to `pos`, a line's end counting as one. It stays the same when the blocks change kind. */
 function writtenBefore(doc: ProseMirrorNode, from: number, pos: number): number {
   let count = 0;
-  if (pos > from)
+  if (pos > from) {
     doc.nodesBetween(from, pos, (node, at) => {
-      if (!node.isTextblock) return true;
+      if (!node.isTextblock) {
+        return true;
+      }
       const size = node.content.size;
       count += pos > at + 1 + size ? size + 1 : Math.max(0, pos - at - 1);
       return false;
     });
+  }
   return count;
 }
 
@@ -355,8 +401,12 @@ function placeAfter(doc: ProseMirrorNode, { from, to }: BlockRange, count: numbe
   let place = from;
   let left = count;
   doc.nodesBetween(from, to, (node, at) => {
-    if (!node.isTextblock) return true;
-    if (left >= 0) place = at + 1 + Math.min(left, node.content.size);
+    if (!node.isTextblock) {
+      return true;
+    }
+    if (left >= 0) {
+      place = at + 1 + Math.min(left, node.content.size);
+    }
     left -= node.content.size + 1;
     return false;
   });
@@ -375,8 +425,12 @@ export const convertBlocks = (editor: Editor, rows: readonly Row[], kind: BlockK
     if (rows.length > 1 && isPicked) {
       const [$anchor, $head] = picked.map((count) => tr.doc.resolve(placeAfter(tr.doc, range, count)));
       tr.setSelection(TextSelection.between($anchor, $head));
-    } else putCursor(tr, range.from, offset);
-    for (const task of lost) tr.step(new TrashStep(task, true));
+    } else {
+      putCursor(tr, range.from, offset);
+    }
+    for (const task of lost) {
+      tr.step(new TrashStep(task, true));
+    }
     makeTasks(range);
     return true;
   });
@@ -407,13 +461,21 @@ export const insertBelow = (editor: Editor, rows: readonly Row[], blocks: readon
  * thrown away for an edit the editor does not take.
  */
 function edit(editor: Editor, change: (tr: Transaction, makeTasks: (range: BlockRange) => void) => boolean): boolean {
-  if (!editor.isEditable || editor.isDestroyed) return false;
+  if (!editor.isEditable || editor.isDestroyed) {
+    return false;
+  }
   const { state, view } = editor;
   const tr = closeHistory(state.tr);
   let made: BlockRange | null = null;
-  if (!change(tr, (range) => (made = range))) return false;
-  if (state.applyTransaction(tr).transactions.length === 0) return false;
-  if (made) makeTasksIn(tr, made, editor.storage.blockMenu.makeTask);
+  if (!change(tr, (range) => (made = range))) {
+    return false;
+  }
+  if (state.applyTransaction(tr).transactions.length === 0) {
+    return false;
+  }
+  if (made) {
+    makeTasksIn(tr, made, editor.storage.blockMenu.makeTask);
+  }
   view.dispatch(tr.scrollIntoView());
   // What is typed next is undone on its own.
   view.dispatch(closeHistory(view.state.tr));
@@ -423,9 +485,13 @@ function edit(editor: Editor, change: (tr: Transaction, makeTasks: (range: Block
 /** Gives each new checkbox in the range its 태스크 in the transaction itself, so that undo and redo know which it is. */
 function makeTasksIn(tr: Transaction, { from, to }: BlockRange, make: BlockMenuStorage["makeTask"]): void {
   tr.doc.nodesBetween(from, to, (node, pos) => {
-    if (!isTask(node) || node.attrs.taskId !== null || pos < from) return;
+    if (!isTask(node) || node.attrs.taskId !== null || pos < from) {
+      return;
+    }
     const task = make(tr.doc, pos);
-    if (!task) return;
+    if (!task) {
+      return;
+    }
     tr.setNodeMarkup(pos, undefined, { ...node.attrs, taskId: task._id, filled: true, waits: false });
     tr.step(new TrashStep(task, false));
   });
@@ -434,7 +500,9 @@ function makeTasksIn(tr: Transaction, { from, to }: BlockRange, make: BlockMenuS
 /** Where the text of a block's first line begins. */
 function lineStart(doc: ProseMirrorNode, pos: number): number {
   let at = pos;
-  for (let node = doc.nodeAt(at); node && !node.isTextblock && !node.isLeaf; node = doc.nodeAt(at)) at += 1;
+  for (let node = doc.nodeAt(at); node && !node.isTextblock && !node.isLeaf; node = doc.nodeAt(at)) {
+    at += 1;
+  }
   return at + 1;
 }
 

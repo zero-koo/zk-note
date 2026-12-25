@@ -8,12 +8,12 @@
 
 import type { FunctionReference, FunctionReturnType } from "convex/server";
 import type { Value } from "convex/values";
-import { api } from "../../convex/_generated/api";
-import type { Doc, Id } from "../../convex/_generated/dataModel";
-import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TRASH_RETENTION_MS } from "../../convex/limits";
-import { CLOSED_STATUSES, isClosed } from "../../convex/taskStatus";
-import { askedBy, cacheKey, cacheKeyStart } from "./cache-key";
-import type { DeviceCache } from "./device-cache";
+import { api } from "../../convex/_generated/api.js";
+import type { Doc, Id } from "../../convex/_generated/dataModel.js";
+import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TRASH_RETENTION_MS } from "../../convex/limits.ts";
+import { CLOSED_STATUSES, isClosed } from "../../convex/taskStatus.ts";
+import { askedBy, cacheKey, cacheKeyStart } from "./cache-key.ts";
+import type { DeviceCache } from "./device-cache.ts";
 
 type Task = Doc<"tasks">;
 type TaskId = Id<"tasks">;
@@ -74,8 +74,12 @@ const READINGS = new Map([
     shown(tasks, newest, at, { status, dueDate, linkedDate }) {
       const now = newest
         .members(tasks, at, ({ values }) => {
-          if (status !== undefined) return values.status === status;
-          if (linkedDate !== undefined) return values.linkedDate === linkedDate;
+          if (status !== undefined) {
+            return values.status === status;
+          }
+          if (linkedDate !== undefined) {
+            return values.linkedDate === linkedDate;
+          }
           return dueDate === undefined || values.dueDate === dueDate;
         })
         .map((known) => ({
@@ -89,13 +93,17 @@ const READINGS = new Map([
   reading(api.tasks.lookup, {
     tells: (found) =>
       found.flatMap(({ task }) => {
-        if (task === null) return [];
+        if (task === null) {
+          return [];
+        }
         const { _id, title, status, detail, detailVersion, deleted } = task;
         return { values: { _id, title, status, detail, detailVersion }, isTrashed: deleted, isWhole: false };
       }),
     shown: (found, newest) =>
       found.map(({ taskId, task }) => {
-        if (task === null) return { taskId, task };
+        if (task === null) {
+          return { taskId, task };
+        }
         const { values, isTrashed } = newest.get(task._id)!;
         const { title, status, detail, detailVersion } = values;
         return { taskId, task: { ...task, title, status, detail, detailVersion, deleted: isTrashed } };
@@ -158,7 +166,9 @@ const READINGS = new Map([
       const old = new Map(rows.map((row) => [row.task._id, row]));
       const tasks = rows.map(({ task }) => task);
       const below = new Map<TaskId | undefined, number>();
-      for (const { parentId } of tasks) below.set(parentId, (below.get(parentId) ?? 0) + 1);
+      for (const { parentId } of tasks) {
+        below.set(parentId, (below.get(parentId) ?? 0) + 1);
+      }
       const now = newest
         .members(tasks, at, (known) => newest.projectOf(known) === project._id)
         .map((known) => {
@@ -208,7 +218,9 @@ export function newestAnswers(device: DeviceCache): (key: string) => Value | und
   return (key) => {
     const value = device.get(key);
     const how = readingOf(key);
-    if (value === undefined || value === null || how === undefined) return value;
+    if (value === undefined || value === null || how === undefined) {
+      return value;
+    }
     newest ??= newestOf(device);
     return how.shown(value, newest, newest.placeOf(key), askedBy(key).args);
   };
@@ -222,12 +234,16 @@ function newestOf(device: DeviceCache) {
   const listedAt = answers.findIndex(({ key }) => key === cacheKey(api.tasks.list, {}));
   const list = (answers[listedAt]?.value ?? []) as Task[];
   const cap = capOf(list);
-  if (listedAt !== -1) trashLost(tasks, answers, cap, listedAt);
+  if (listedAt !== -1) {
+    trashLost(tasks, answers, cap, listedAt);
+  }
 
   const below = new Map<TaskId, Known[]>();
   for (const known of tasks.values()) {
     const { parentId } = known.values;
-    if (parentId !== undefined && !known.isTrashed) below.set(parentId, [...(below.get(parentId) ?? []), known]);
+    if (parentId !== undefined && !known.isTrashed) {
+      below.set(parentId, [...(below.get(parentId) ?? []), known]);
+    }
   }
 
   const get = (id: TaskId) => tasks.get(id);
@@ -235,9 +251,13 @@ function newestOf(device: DeviceCache) {
   function homeOf({ values: { projectId, parentId }, home }: Known, depth = 0): Known["home"] {
     const parent = projectId === undefined && parentId !== undefined ? get(parentId) : undefined;
     // Told at different times, two may each be above the other.
-    if (!home || !parent?.home || depth === TASK_DEPTH_LIMIT) return home;
+    if (!(home && parent?.home) || depth === TASK_DEPTH_LIMIT) {
+      return home;
+    }
     // An older one that says otherwise had moved by the time this was told.
-    if (parent.home.at >= home.at && parent.home.projectId !== home.projectId) return home;
+    if (parent.home.at >= home.at && parent.home.projectId !== home.projectId) {
+      return home;
+    }
     const above = homeOf(parent, depth + 1);
     return above && above.at < home.at ? above : home;
   }
@@ -251,7 +271,9 @@ function newestOf(device: DeviceCache) {
     /** Null too for one this device knows nothing of. */
     summary(id: TaskId | undefined): Summary | null {
       const known = id && get(id);
-      if (!known) return null;
+      if (!known) {
+        return null;
+      }
       const { _id, title, number, status } = known.values;
       return { _id, title, number, status, deleted: known.isTrashed };
     },
@@ -281,29 +303,39 @@ function newestOf(device: DeviceCache) {
       if (counted) {
         const { at, progress, here } = counted;
         const isListed = listedAt !== -1 && listedAt < at && cap === NO_CAP;
-        if ((progress?.total ?? 0) > here && !isListed) return progress;
-        children = children.filter(({ wholeAt = Infinity }) => wholeAt <= at);
+        if ((progress?.total ?? 0) > here && !isListed) {
+          return progress;
+        }
+        children = children.filter(({ wholeAt = Number.POSITIVE_INFINITY }) => wholeAt <= at);
       }
       const closed = children.filter(({ values }) => isClosed(values.status)).length;
       return children.length === 0 ? null : { closed, total: children.length };
     },
   };
 }
-type Progress = { closed: number; total: number };
+interface Progress {
+  closed: number;
+  total: number;
+}
 
 /** By 태스크. `answers` are the newest first. */
 function mergedFrom(answers: Answer[]): Map<TaskId, Known> {
   const tasks = new Map<TaskId, Known>();
   for (const [at, { key, value }] of answers.entries()) {
-    if (value === null) continue;
+    if (value === null) {
+      continue;
+    }
     for (const told of readingOf(key)!.tells(value)) {
       const id = told.values._id;
       const newer = tasks.get(id);
-      if (newer?.wholeAt !== undefined) continue;
+      if (newer?.wholeAt !== undefined) {
+        continue;
+      }
       const values = { ...told.values, ...newer?.values };
       // When and why it was closed is of the status it had then.
-      if (values.status !== told.values.status)
+      if (values.status !== told.values.status) {
         Object.assign(values, { closedAt: undefined, closedReason: undefined, duplicateOf: undefined });
+      }
       tasks.set(id, {
         values,
         isTrashed: newer?.isTrashed ?? told.isTrashed,
@@ -321,16 +353,22 @@ function trashLost(tasks: Map<TaskId, Known>, answers: Answer[], cap: number, li
   for (const known of tasks.values()) {
     const { status, closedAt, updatedAt = 0 } = known.values;
     // What was made here is told of before the server has answered for it.
-    if (known.seenAt <= listedAt || answers[known.seenAt].isExpected) continue;
+    if (known.seenAt <= listedAt || answers[known.seenAt].isExpected) {
+      continue;
+    }
     // One closed since was closed after that.
-    if ((closedAt ?? (isClosed(status) ? 0 : updatedAt)) > cap) known.isTrashed = true;
+    if ((closedAt ?? (isClosed(status) ? 0 : updatedAt)) > cap) {
+      known.isTrashed = true;
+    }
   }
 }
 
 const NO_CAP = -1;
 /** `list` has every 태스크 closed after this, and every open one. */
 function capOf(list: Task[]): number {
-  if (list.filter(({ status }) => !isClosed(status)).length >= OPEN_TASK_LIMIT) return Infinity;
+  if (list.filter(({ status }) => !isClosed(status)).length >= OPEN_TASK_LIMIT) {
+    return Number.POSITIVE_INFINITY;
+  }
   const caps = CLOSED_STATUSES.map((closed) => {
     const times = list.flatMap(({ status, closedAt = 0 }) => (status === closed ? closedAt : []));
     return times.length < LIST_LIMIT ? NO_CAP : Math.min(...times);

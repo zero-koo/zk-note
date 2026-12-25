@@ -28,9 +28,13 @@ const ALSO_NAMED = { "❤️": ["하트"], "🙏": ["감사"], "✅": ["확인",
 const temp = mkdtempSync(join(tmpdir(), "zk-note-emoji-"));
 try {
   const answer = await fetch(SOURCE);
-  if (!answer.ok) throw new Error(`${SOURCE}: ${answer.status}`);
+  if (!answer.ok) {
+    throw new Error(`${SOURCE}: ${answer.status}`);
+  }
   const archive = Buffer.from(await answer.arrayBuffer());
-  if (createHash("sha512").update(archive).digest("base64") !== SHA512) throw new Error("받은 자료의 해시가 다르다.");
+  if (createHash("sha512").update(archive).digest("base64") !== SHA512) {
+    throw new Error("받은 자료의 해시가 다르다.");
+  }
   writeFileSync(join(temp, "data.tgz"), archive);
   execFileSync("tar", ["-xzf", join(temp, "data.tgz"), "-C", temp]);
   const read = (file) => JSON.parse(readFileSync(join(temp, "package", file), "utf8"));
@@ -54,7 +58,9 @@ try {
   }));
 
   writeFileSync(resolve(import.meta.dirname, "../../src/lib/emoji/emoji.json"), `${JSON.stringify(kinds)}\n`);
-  for (const { name, emojis } of kinds) console.log(name, emojis.length);
+  for (const { name, emojis } of kinds) {
+    console.log(name, emojis.length);
+  }
 } finally {
   rmSync(temp, { recursive: true });
 }

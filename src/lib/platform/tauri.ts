@@ -17,11 +17,11 @@
  *   - `@tauri-apps/plugin-process` → capability: `process:default`
  */
 
-import type { DraftFiles, DraftStorage } from "../drafts/storage";
-import { IS_APPLE } from "../keyboard";
-import { tauriCapture } from "./tauri-capture";
-import { tauriNotices } from "./tauri-notices";
-import { CAPTURE_PATH, OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "./types";
+import type { DraftFiles, DraftStorage } from "../drafts/storage.ts";
+import { IS_APPLE } from "../keyboard.ts";
+import { tauriCapture } from "./tauri-capture.ts";
+import { tauriNotices } from "./tauri-notices.ts";
+import { CAPTURE_PATH, OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "./types.ts";
 
 /** Must match `LOOPBACK_EVENT` in src-tauri/src/lib.rs. */
 export const LOOPBACK_EVENT = "oauth-loopback";
@@ -40,12 +40,12 @@ export type LoopbackEvent =
   | { kind: "cancelled"; port: number };
 
 /** Asked for this often. Before macOS 14 WebKit stops the page of a window that does not show, so coming back asks too. */
-const LOOK_EVERY_MS = 60 * 60 * 1_000;
+const LOOK_EVERY_MS = 60 * 60 * 1000;
 /** Going back and forth between windows does not ask each time. */
-const LOOK_AGAIN_MS = 10 * 60 * 1_000;
+const LOOK_AGAIN_MS = 10 * 60 * 1000;
 /** The plugin sets no limit of its own, and a request that hangs would never let the next one go. */
 const LOOK_TIMEOUT_MS = 30_000;
-const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1_000;
+const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
  * The return address the deployment's redirect whitelist accepts for desktop
@@ -94,7 +94,9 @@ function tauriDraftFiles(call: <T>(command: string, args: Record<string, string>
       call<ArrayBuffer>("draft_file_read", { userId, id }).then(
         (bytes) => new Blob([bytes]),
         (error: unknown): Blob | undefined => {
-          if (error === MISSING_FILE) return undefined;
+          if (error === MISSING_FILE) {
+            return undefined;
+          }
           throw error;
         },
       ),
@@ -110,7 +112,9 @@ async function listenForQuit(): Promise<void> {
   const { listen } = await import("@tauri-apps/api/event");
   await listen(QUIT_EVENT, async () => {
     for (const saved of await Promise.allSettled([...quitSavers].map((save) => save()))) {
-      if (saved.status === "rejected") console.error("끄기 전에 저장하지 못했습니다:", saved.reason);
+      if (saved.status === "rejected") {
+        console.error("끄기 전에 저장하지 못했습니다:", saved.reason);
+      }
     }
     await invoke("quit_now");
   });
@@ -123,7 +127,9 @@ async function listenForQuit(): Promise<void> {
  */
 export async function openTauriAdapter(): Promise<PlatformAdapter> {
   // Rust asks one page. That of the 빠른 캡처 window has all it holds on disk.
-  if (window.location.pathname === CAPTURE_PATH) return createTauriAdapter();
+  if (globalThis.location.pathname === CAPTURE_PATH) {
+    return createTauriAdapter();
+  }
   await listenForQuit().catch((error: unknown) => console.error("앱이 꺼지는 것을 들을 수 없습니다:", error));
   return createTauriAdapter();
 }
@@ -176,7 +182,7 @@ export function createTauriAdapter(): PlatformAdapter {
 
       const port = await invoke<number>("start_oauth_listener");
 
-      let settle!: { resolve(code: string): void; reject(err: Error): void };
+      let settle!: { resolve: (code: string) => void; reject: (err: Error) => void };
       const outcome = new Promise<string>((resolve, reject) => {
         settle = { resolve, reject };
       });
@@ -187,11 +193,17 @@ export function createTauriAdapter(): PlatformAdapter {
       let unlisten: (() => void) | null = await listen<LoopbackEvent>(LOOPBACK_EVENT, (event) => {
         const result = event.payload;
         // A replaced flow's listener reports too (as cancelled); not ours.
-        if (result.port !== port) return;
+        if (result.port !== port) {
+          return;
+        }
         release();
-        if (result.kind === "code") settle.resolve(result.code);
-        else if (result.kind === "cancelled") settle.reject(new OAuthCancelledError());
-        else settle.reject(new Error(describeFailure(result)));
+        if (result.kind === "code") {
+          settle.resolve(result.code);
+        } else if (result.kind === "cancelled") {
+          settle.reject(new OAuthCancelledError());
+        } else {
+          settle.reject(new Error(describeFailure(result)));
+        }
       });
 
       function release(): void {
@@ -209,7 +221,9 @@ export function createTauriAdapter(): PlatformAdapter {
         },
 
         cancel(): void {
-          if (unlisten === null) return; // already settled
+          if (unlisten === null) {
+            return; // already settled
+          }
           release();
           settle.reject(new OAuthCancelledError());
           void invoke("cancel_oauth_listener", { port }).catch(() => {});
@@ -267,7 +281,9 @@ export function createTauriAdapter(): PlatformAdapter {
         lookedAt = Date.now();
         const { check } = await import("@tauri-apps/plugin-updater");
         const update = await check({ timeout: LOOK_TIMEOUT_MS });
-        if (update === null || signal.aborted) return;
+        if (update === null || signal.aborted) {
+          return;
+        }
         onFound({
           version: update.version,
           notes: update.body,
@@ -286,7 +302,9 @@ export function createTauriAdapter(): PlatformAdapter {
       const timer = setInterval(tryLook, LOOK_EVERY_MS);
       signal.addEventListener("abort", () => clearInterval(timer));
       const comeBack = () => {
-        if (document.visibilityState === "visible" && Date.now() - lookedAt >= LOOK_AGAIN_MS) tryLook();
+        if (document.visibilityState === "visible" && Date.now() - lookedAt >= LOOK_AGAIN_MS) {
+          tryLook();
+        }
       };
       window.addEventListener("focus", comeBack, { signal });
       document.addEventListener("visibilitychange", comeBack, { signal });

@@ -11,7 +11,7 @@ export async function watchLoading(page: Page): Promise<void> {
   await browser.send("Network.enable");
   await browser.send("Network.setBlockedURLs", { urls: ["*.woff2"] });
   await page.addInitScript(() => {
-    const watched = window as unknown as Watched;
+    const watched = globalThis.window as unknown as Watched;
     watched.shifts = [];
     watched.announced = [];
     type Shift = PerformanceEntry & {
@@ -20,7 +20,9 @@ export async function watchLoading(page: Page): Promise<void> {
     };
     const note = (entries: PerformanceEntryList) => {
       for (const { hadRecentInput, sources } of entries as Shift[]) {
-        if (hadRecentInput) continue;
+        if (hadRecentInput) {
+          continue;
+        }
         for (const { node, previousRect: from, currentRect: to } of sources) {
           const el = node instanceof Element ? node : node?.parentElement;
           const name = `${el?.closest("aside[aria-label=사이드바]") ? "sidebar " : ""}${el?.tagName.toLowerCase()} "${(el?.getAttribute("aria-label") ?? el?.textContent ?? "").trim().slice(0, 40)}"`;
@@ -37,18 +39,22 @@ export async function watchLoading(page: Page): Promise<void> {
       const regions = new Set(
         changes.map(({ target }) => (target instanceof Element ? target : target.parentElement)?.closest("[role=status]")),
       );
-      for (const region of regions) if (region?.textContent) watched.announced.push(region.textContent);
+      for (const region of regions) {
+        if (region?.textContent) {
+          watched.announced.push(region.textContent);
+        }
+      }
     }).observe(document, { childList: true, characterData: true, subtree: true });
   });
 }
 
 export const shifts = (page: Page) =>
   page.evaluate(() => {
-    const watched = window as unknown as Watched;
+    const watched = globalThis.window as unknown as Watched;
     watched.noteShifts();
     return watched.shifts;
   });
-export const announced = (page: Page) => page.evaluate(() => (window as unknown as Watched).announced);
+export const announced = (page: Page) => page.evaluate(() => (globalThis.window as unknown as Watched).announced);
 
 /** The placeholders on screen, each with how much of it is to be seen. */
 export const opacities = (page: Page) =>

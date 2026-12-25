@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Bar, barWidth } from "~/components/layout/loading";
+import { Bar, barWidth } from "~/components/layout/loading.tsx";
 
 /** Sidebar rows to come: an icon and a name each. */
 export function SidebarRowsShape({ count }: { count: number }): ReactElement {

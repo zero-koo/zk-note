@@ -4,7 +4,7 @@
  * the browser tests use it too. The reading is written from RFC 8291 and RFC 8188, apart
  * from webPush.ts.
  */
-import type { PushTarget } from "./webPush";
+import type { PushTarget } from "./webPush.ts";
 
 const CURVE = { name: "ECDH", namedCurve: "P-256" };
 const encoder = new TextEncoder();
@@ -23,7 +23,7 @@ export async function newVapidKey(): Promise<string> {
 export interface Browser {
   target: PushTarget;
   /** What the body of a push says. Rejects for one that is for another browser. */
-  read(body: Uint8Array): Promise<string>;
+  read: (body: Uint8Array) => Promise<string>;
 }
 
 export async function browser(endpoint: string): Promise<Browser> {

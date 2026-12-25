@@ -1,7 +1,7 @@
 /** A file whose editor closed has one owner until it ends: this list or an editor (zk-note#115). */
 import { expect, it, vi } from "vitest";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { createLeftFiles } from "../left-files";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { createLeftFiles } from "../left-files.ts";
 
 const [NOTE, LOCAL] = ["n1", "local-1"] as Id<"notes">[];
 const settles = () => new Promise((resolve) => setTimeout(resolve));

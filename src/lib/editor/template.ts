@@ -1,11 +1,11 @@
 /** A 템플릿 in an editor: written in one, and put in an empty 노트 (ADR-0046). */
 
-import { Extension, type Editor } from "@tiptap/core";
-import { Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { type Editor, Extension } from "@tiptap/core";
+import { type Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import { Plugin, Selection } from "@tiptap/pm/state";
-import type { DocNode } from "../../../convex/noteDoc";
-import { asTemplate, withDay } from "../../../convex/templateDoc";
-import { fromStored } from "./tones";
+import type { DocNode } from "../../../convex/noteDoc.ts";
+import { asTemplate, withDay } from "../../../convex/templateDoc.ts";
+import { fromStored } from "./tones.ts";
 
 /** Whether nothing is written in `doc`. A checkbox counts as something: it may be yet to show its 태스크. */
 export const isBlank = (doc: ProseMirrorNode): boolean =>
@@ -14,7 +14,9 @@ export const isBlank = (doc: ProseMirrorNode): boolean =>
 /** Put `template` in place of a blank document, as one step of undo. Does nothing to one that is not blank. */
 export function insertTemplate(editor: Editor, template: DocNode, date: string): void {
   const { state, schema, view } = editor;
-  if (!editor.isEditable || !isBlank(state.doc)) return;
+  if (!(editor.isEditable && isBlank(state.doc))) {
+    return;
+  }
   const next = schema.nodeFromJSON(fromStored(withDay(template, date)));
   const tr = state.tr.replaceWith(0, state.doc.content.size, next.content);
   view.dispatch(tr.setSelection(Selection.atEnd(tr.doc)).scrollIntoView());

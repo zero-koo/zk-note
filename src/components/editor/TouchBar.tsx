@@ -1,10 +1,10 @@
 /** A bar for fingers at the foot of the screen, over the on-screen keyboard or the 하단 탭, clear of the sidebar and the 대화, and under any sheet. It keeps the cursor in sight. */
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
-import { scrollerOf } from "../layout/scroller";
+import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { scrollerOf } from "../layout/scroller.ts";
 
 export function TouchBar({
   editor,
@@ -45,10 +45,14 @@ export function TouchBar({
     const giveBack = makeRoom(scroller, covered);
     const reveal = () => {
       const picked = editor.view.coordsAtPos(editor.state.selection.to, -1);
-      if (picked.bottom > top && picked.top < window.innerHeight) scroller.scrollBy({ top: picked.bottom - top });
+      if (picked.bottom > top && picked.top < window.innerHeight) {
+        scroller.scrollBy({ top: picked.bottom - top });
+      }
     };
     const onTransaction = ({ transaction }: { transaction: Transaction }) => {
-      if (transaction.selectionSet || transaction.scrolledIntoView) reveal();
+      if (transaction.selectionSet || transaction.scrolledIntoView) {
+        reveal();
+      }
     };
     // What was just picked is often right over the keyboard, where the bar comes. Asked again when either grows.
     reveal();
@@ -81,8 +85,10 @@ function makeRoom(scroller: HTMLElement, px: number): () => void {
   const room = { px };
   const lay = () => {
     scroller.style.paddingBottom = "";
-    if (taken.size === 0) return;
-    const own = parseFloat(getComputedStyle(scroller).paddingBottom);
+    if (taken.size === 0) {
+      return;
+    }
+    const own = Number.parseFloat(getComputedStyle(scroller).paddingBottom);
     scroller.style.paddingBottom = `${own + Math.max(...[...taken].map(({ px }) => px))}px`;
   };
   taken.add(room);
@@ -97,8 +103,10 @@ function makeRoom(scroller: HTMLElement, px: number): () => void {
 function useKeyboardHeight(): number {
   const [height, setHeight] = useState(coveredHeight);
   useEffect(() => {
-    const { visualViewport } = window;
-    if (!visualViewport) return;
+    const { visualViewport } = globalThis.window;
+    if (!visualViewport) {
+      return;
+    }
     const measure = () => setHeight(coveredHeight());
     visualViewport.addEventListener("resize", measure);
     visualViewport.addEventListener("scroll", measure);
@@ -111,6 +119,6 @@ function useKeyboardHeight(): number {
 }
 
 function coveredHeight(): number {
-  const { visualViewport, innerHeight } = window;
+  const { visualViewport, innerHeight } = globalThis.window;
   return visualViewport ? Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop) : 0;
 }

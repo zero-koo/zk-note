@@ -7,9 +7,9 @@
 
 import type { ConvexReactClient } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { LIST_LIMIT } from "../../../convex/limits";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { LIST_LIMIT } from "../../../convex/limits.ts";
 import {
   type DocNode,
   docAttachmentIds,
@@ -18,33 +18,35 @@ import {
   linkName,
   parseDetail,
   parseDoc,
-} from "../../../convex/noteDoc";
-import { isClosed } from "../../../convex/taskStatus";
-import type { Outbox } from "../drafts/outbox";
-import { isLocalId, NotMadeError } from "../drafts/names";
-import { NEW_NOTE_TITLE } from "../note-title";
-import { type KeptResults, newestById } from "../query-cache";
-import { NO_URL } from "../attachment-files";
-import { MISSING_ATTACHMENT } from "./attachment";
-import { toMarkdown } from "./markdown";
-import { fillTasks, unfilledTaskIds, type TaskContent } from "./task-refs";
+} from "../../../convex/noteDoc.ts";
+import { isClosed } from "../../../convex/taskStatus.ts";
+import { NO_URL } from "../attachment-files.ts";
+import { isLocalId, NotMadeError } from "../drafts/names.ts";
+import type { Outbox } from "../drafts/outbox.ts";
+import { NEW_NOTE_TITLE } from "../note-title.ts";
+import { type KeptResults, newestById } from "../query-cache.tsx";
+import { MISSING_ATTACHMENT } from "./attachment.ts";
+import { toMarkdown } from "./markdown.ts";
+import { fillTasks, type TaskContent, unfilledTaskIds } from "./task-refs.ts";
 
 type FoundTask = FunctionReturnType<typeof api.tasks.lookup>[number];
 type FoundTitle = FunctionReturnType<typeof api.notes.linkTargets>[number];
 
 /** Where an export gets what the ids in a body stand for. Each rejects when it cannot say. */
 export interface ExportSource {
-  note(noteId: Id<"notes">): Promise<NoteToExport>;
-  tasks(taskIds: string[]): Promise<FoundTask[]>;
+  note: (noteId: Id<"notes">) => Promise<NoteToExport>;
+  tasks: (taskIds: string[]) => Promise<FoundTask[]>;
   /** May leave out a 노트 whose title it does not know. */
-  titles(noteIds: string[]): Promise<FoundTitle[]>;
-  attachment(attachmentId: string): Promise<FunctionReturnType<typeof api.attachments.get>>;
+  titles: (noteIds: string[]) => Promise<FoundTitle[]>;
+  attachment: (attachmentId: string) => Promise<FunctionReturnType<typeof api.attachments.get>>;
 }
 
 /** Rejects with a `NotMadeError` when asked for what only this device has yet. */
 export function serverSource(client: Pick<ConvexReactClient, "query">): ExportSource {
   const needMade = (ids: string[]) => {
-    if (ids.some(isLocalId)) throw new NotMadeError();
+    if (ids.some(isLocalId)) {
+      throw new NotMadeError();
+    }
   };
   return {
     async note(noteId) {
@@ -76,7 +78,9 @@ export function serverSource(client: Pick<ConvexReactClient, "query">): ExportSo
  */
 export function deviceSource(kept: KeptResults, outbox: Pick<Outbox, "body" | "unsent" | "details">): ExportSource {
   const need = <T>(value: T | undefined, what: string): T => {
-    if (value === undefined) throw new Error(`This device has not kept the ${what}.`);
+    if (value === undefined) {
+      throw new Error(`This device has not kept the ${what}.`);
+    }
     return value;
   };
   // As the 노트's own screen has them first, so that the file says what the screen does.
@@ -118,7 +122,9 @@ export async function exportNote(
   const [titles, attachments] = await Promise.all([lookUpTitles(source, filled), lookUpAttachments(source, filled)]);
 
   const resolve = (node: DocNode): DocNode => {
-    if (node.type === "attachment") return attachmentLine(attachments.get(String(node.attrs?.attachmentId)));
+    if (node.type === "attachment") {
+      return attachmentLine(attachments.get(String(node.attrs?.attachmentId)));
+    }
     if (node.type === "wikiLink") {
       // An untitled target keeps the name it was last seen by, as on screen.
       const current = linkName(titles.get(String(node.attrs?.noteId)) ?? "");
@@ -139,9 +145,15 @@ async function lookUpTasks(source: ExportSource, doc: DocNode): Promise<Map<stri
     const answers = await source.tasks(ids);
     const inside = new Set<string>();
     for (const { taskId, task } of answers) {
-      if (!task) continue;
+      if (!task) {
+        continue;
+      }
       tasks.set(taskId, { title: task.title, done: isClosed(task.status), detail: task.detail });
-      for (const id of docTaskIds(parseDetail(task.detail ?? ""))) if (!asked.has(id)) inside.add(id);
+      for (const id of docTaskIds(parseDetail(task.detail ?? ""))) {
+        if (!asked.has(id)) {
+          inside.add(id);
+        }
+      }
     }
     ids = [...inside];
   }
@@ -164,17 +176,24 @@ async function lookUpAttachments(source: ExportSource, doc: DocNode) {
 /** Past a cap of its own, `LIST_LIMIT` or more, a call leaves ids out without saying so. */
 async function inChunks<T>(ids: string[], ask: (ids: string[]) => Promise<T[]>): Promise<T[]> {
   const chunks: string[][] = [];
-  for (let i = 0; i < ids.length; i += LIST_LIMIT) chunks.push(ids.slice(i, i + LIST_LIMIT));
+  for (let i = 0; i < ids.length; i += LIST_LIMIT) {
+    chunks.push(ids.slice(i, i + LIST_LIMIT));
+  }
   return (await Promise.all(chunks.map(ask))).flat();
 }
 
 /** An 첨부 as a line of its own: the image, or a link to the file (ADR-0024). One not uploaded yet has no address, and is named. */
 function attachmentLine(file: { fileName: string; mimeType: string; url: string } | null | undefined): DocNode {
   let shown: DocNode;
-  if (!file) shown = { type: "text", text: MISSING_ATTACHMENT };
-  else if (file.url === NO_URL) shown = { type: "text", text: `${file.fileName} (아직 올리지 않은 첨부)` };
-  else if (file.mimeType.startsWith("image/")) shown = { type: "image", attrs: { src: file.url, alt: file.fileName } };
-  else shown = { type: "text", text: file.fileName || file.url, marks: [{ type: "link", attrs: { href: file.url } }] };
+  if (!file) {
+    shown = { type: "text", text: MISSING_ATTACHMENT };
+  } else if (file.url === NO_URL) {
+    shown = { type: "text", text: `${file.fileName} (아직 올리지 않은 첨부)` };
+  } else if (file.mimeType.startsWith("image/")) {
+    shown = { type: "image", attrs: { src: file.url, alt: file.fileName } };
+  } else {
+    shown = { type: "text", text: file.fileName || file.url, marks: [{ type: "link", attrs: { href: file.url } }] };
+  }
   return { type: "paragraph", content: [shown] };
 }
 
@@ -182,7 +201,7 @@ function attachmentLine(file: { fileName: string; mimeType: string; url: string 
 const STEM_MAX_BYTES = 255 - ".md".length;
 
 /** Names Windows keeps for devices, whatever follows a dot. */
-const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?=\s*(\.|$))/i;
+const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?=\s*(\.|$))/iu;
 
 /**
  * A 노트's title as a file name without its extension. The same on every
@@ -193,17 +212,19 @@ export function fileStem(title: string): string {
     .normalize("NFC")
     .replace(/[/\\:*?"<>|\p{Cc}]/gu, " ")
     // Invisible, or turning the name around. Not all of \p{Cf}: emoji are joined by one of those.
-    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "")
-    .replace(/\s+/g, " ")
-    .replace(/^[. ]+/, "")
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu, "")
+    .replace(/\s+/gu, " ")
+    .replace(/^[. ]+/u, "")
     .replace(RESERVED, "_$1");
   let stem = "";
   let bytes = 0;
   // By grapheme, so an emoji made of several code points is not cut either.
   for (const { segment } of new Intl.Segmenter("ko", { granularity: "grapheme" }).segment(clean)) {
     bytes += new TextEncoder().encode(segment).length;
-    if (bytes > STEM_MAX_BYTES) break;
+    if (bytes > STEM_MAX_BYTES) {
+      break;
+    }
     stem += segment;
   }
-  return stem.replace(/[. ]+$/, "") || NEW_NOTE_TITLE;
+  return stem.replace(/[. ]+$/u, "") || NEW_NOTE_TITLE;
 }

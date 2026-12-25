@@ -1,9 +1,9 @@
 /** The 즐겨찾기 (zk-note#139): what goes in, in what order, and what hides or drops one. */
 import { describe, expect, it } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { twoOwners, seedNote } from "./fixtures.test";
-import { FAVORITE_LIMIT } from "./limits";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedNote, twoOwners } from "./fixtures.test.ts";
+import { FAVORITE_LIMIT } from "./limits.ts";
 
 type Target = Id<"notes"> | Id<"projects">;
 
@@ -21,7 +21,9 @@ async function withThree() {
   const shown = async () =>
     (await all()).flatMap((it) => (it.isHidden ? [] : [it.kind === "note" ? it.title : it.name])).join("");
   const rows = async () => await t.run(async (ctx) => await ctx.db.query("favorites").collect());
-  for (const id of [a, b, c]) await add(id);
+  for (const id of [a, b, c]) {
+    await add(id);
+  }
   return { ...setup, a, b, c, add, move, all, shown, rows };
 }
 
@@ -101,7 +103,9 @@ describe("favorites", () => {
 
   it(`takes ${FAVORITE_LIMIT} at most`, async () => {
     const { t, me, add, all } = await withThree();
-    for (let i = 3; i < FAVORITE_LIMIT; i++) await add(await seedNote(t, me));
+    for (let i = 3; i < FAVORITE_LIMIT; i++) {
+      await add(await seedNote(t, me));
+    }
     await expect(add(await seedNote(t, me))).rejects.toThrow("At most");
     expect(await all()).toHaveLength(FAVORITE_LIMIT);
   });

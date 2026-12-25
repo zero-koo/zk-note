@@ -3,11 +3,11 @@
  * Backlinks (#49): the 노트 whose bodies link to a 노트, kept in step with
  * every body save and filled once for bodies saved before they existed.
  */
-import { describe, it, expect } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedNote, twoOwners } from "./fixtures.test";
-import type { DocNode } from "./noteDoc";
+import { describe, expect, it } from "vitest";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { seedNote, twoOwners } from "./fixtures.test.ts";
+import type { DocNode } from "./noteDoc.ts";
 
 const text = (t: string): DocNode => ({ type: "text", text: t });
 const paragraph = (...content: DocNode[]): DocNode => ({ type: "paragraph", content });

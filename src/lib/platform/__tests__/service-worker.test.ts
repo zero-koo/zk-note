@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { watchServiceWorker } from "../service-worker";
+import { watchServiceWorker } from "../service-worker.ts";
 
 class Worker extends EventTarget {
   postMessage = vi.fn();
@@ -40,7 +40,7 @@ beforeEach(() => {
   onFound.mockClear();
   reload.mockClear();
   Object.defineProperty(navigator, "serviceWorker", { value: container, configurable: true });
-  vi.spyOn(window.location, "reload").mockImplementation(reload);
+  vi.spyOn(globalThis.location, "reload").mockImplementation(reload);
 });
 afterEach(() => {
   stop();
@@ -93,10 +93,10 @@ describe("watchServiceWorker", () => {
     await start();
     document.dispatchEvent(new Event("visibilitychange"));
     expect(container.registration.update).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(60 * 60 * 1_000);
+    vi.advanceTimersByTime(60 * 60 * 1000);
     expect(container.registration.update).toHaveBeenCalledTimes(2);
     stop();
-    vi.advanceTimersByTime(60 * 60 * 1_000);
+    vi.advanceTimersByTime(60 * 60 * 1000);
     document.dispatchEvent(new Event("visibilitychange"));
     expect(container.registration.update).toHaveBeenCalledTimes(2);
   });

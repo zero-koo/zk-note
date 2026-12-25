@@ -3,13 +3,16 @@
  * An all-day one has its dates from Google. Any other falls on the days it
  * touches where the 사용자 is, which the server cannot know.
  */
-import type { GoogleEvent } from "../../../convex/googleEvent";
-import { dayLabel } from "~/components/sidebar/day-label";
-import { localDate } from "~/lib/local-date";
+
+import { dayLabel } from "~/components/sidebar/day-label.ts";
+import { localDate } from "~/lib/local-date.ts";
+import type { GoogleEvent } from "../../../convex/googleEvent.ts";
 
 /** The first and the last day `when` is on. One that ends at midnight is not on the day that begins then. */
 export function daysSpanned(when: GoogleEvent["when"]): { first: string; last: string } {
-  if (when.kind === "days") return { first: when.from, last: when.to };
+  if (when.kind === "days") {
+    return { first: when.from, last: when.to };
+  }
   return { first: localDate(new Date(when.from)), last: localDate(new Date(Math.max(when.from, when.to - 1))) };
 }
 
@@ -22,10 +25,15 @@ export function eventsByDay(events: readonly GoogleEvent[], grid: readonly strin
   for (const event of sorted) {
     const { first, last } = daysSpanned(event.when);
     for (const day of grid) {
-      if (day < first || day > last) continue;
+      if (day < first || day > last) {
+        continue;
+      }
       const known = days.get(day);
-      if (known) known.push(event);
-      else days.set(day, [event]);
+      if (known) {
+        known.push(event);
+      } else {
+        days.set(day, [event]);
+      }
     }
   }
   return days;
@@ -42,8 +50,12 @@ export function startTime({ when }: GoogleEvent, day: string): string | null {
 /** All of when it is, for the selected day. */
 export function whenLabel({ when }: GoogleEvent): string {
   const { first, last } = daysSpanned(when);
-  if (when.kind === "days") return first === last ? "종일" : `${shortDay(first)} – ${shortDay(last)}`;
-  if (when.from === when.to) return timeOf(when.from);
+  if (when.kind === "days") {
+    return first === last ? "종일" : `${shortDay(first)} – ${shortDay(last)}`;
+  }
+  if (when.from === when.to) {
+    return timeOf(when.from);
+  }
   const [from, to] = [timeOf(when.from), timeOf(when.to)];
   // By the day it ends on, which for one until midnight is not one it is on.
   return first === last ? `${from} – ${to}` : `${shortDay(first)} ${from} – ${shortDay(localDate(new Date(when.to)))} ${to}`;

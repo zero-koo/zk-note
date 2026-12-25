@@ -1,24 +1,25 @@
 /** One 대화 (ADR-0027, DESIGN.md 「대화」): what was said, how the latest call stands, and the line to say more. */
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from "react";
+
 import { useMutation } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import type { ChatMessage } from "../../../convex/chats";
-import { BOT_SILENT_MS, type BotActivity, type CallFailure } from "../../../convex/chatStatus";
-import { CHAT_MESSAGE_LIMIT } from "../../../convex/limits";
-import { EditLock, useConnection } from "~/lib/connection";
-import { useQueryResult } from "~/lib/query-cache";
-import { Icon } from "../layout/icons";
-import { Bar, Loading, Spinner } from "../layout/loading";
-import { BUTTON, ICON_BUTTON } from "../layout/ui";
-import { absoluteTime, relativeTime } from "../tasks/timeline";
-import { AsWritten } from "./AsWritten";
-import { BotWords } from "./BotWords";
-import { ChatHeader } from "./ChatPanel";
-import { Composer } from "./Composer";
-import { isUnread, useChatPanel } from "./chat-panel";
-import { DeleteChat } from "./DeleteChat";
-import { useChatLock } from "./use-chat-lock";
+import { Fragment, type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { EditLock, useConnection } from "~/lib/connection.tsx";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { BOT_SILENT_MS, type BotActivity, type CallFailure } from "../../../convex/chatStatus.ts";
+import type { ChatMessage } from "../../../convex/chats.ts";
+import { CHAT_MESSAGE_LIMIT } from "../../../convex/limits.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Bar, Loading, Spinner } from "../layout/loading.tsx";
+import { BUTTON, ICON_BUTTON } from "../layout/ui.ts";
+import { absoluteTime, relativeTime } from "../tasks/timeline.ts";
+import { AsWritten } from "./AsWritten.tsx";
+import { BotWords } from "./BotWords.tsx";
+import { ChatHeader } from "./ChatPanel.tsx";
+import { Composer } from "./Composer.tsx";
+import { isUnread, useChatPanel } from "./chat-panel.tsx";
+import { DeleteChat } from "./DeleteChat.tsx";
+import { useChatLock } from "./use-chat-lock.ts";
 
 export function ChatPage({ chatId }: { chatId: string }): ReactElement {
   const { value: page, isFromDevice } = useQueryResult(api.chats.get, { chatId });
@@ -40,7 +41,7 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
           <Icon name="chevronLeft" />
         </button>
         <h2 className="min-w-0 flex-1 truncate font-semibold">{page?.chat.title}</h2>
-        {page && <DeleteChat chat={page.chat} className={ICON_BUTTON} />}
+        {page ? <DeleteChat chat={page.chat} className={ICON_BUTTON} /> : null}
       </ChatHeader>
       <div
         ref={scroller}
@@ -67,9 +68,9 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
             <p className="text-[14px] text-muted">이 대화를 찾을 수 없습니다.</p>
           ) : (
             <>
-              {page.hasEarlier && (
+              {page.hasEarlier ? (
                 <p className="mb-[20px] text-center text-[12px] text-subtle">최근 말 {CHAT_MESSAGE_LIMIT}개만 보입니다.</p>
-              )}
+              ) : null}
               <ol aria-label="주고받은 말" className="flex flex-col gap-[20px]">
                 {page.messages.map((message) => (
                   <Message key={message._id} message={message} />
@@ -80,11 +81,11 @@ export function ChatPage({ chatId }: { chatId: string }): ReactElement {
           )}
         </div>
       </div>
-      {page && (
+      {page ? (
         <div className="shrink-0 px-[16px] pb-[16px]">
           <Composer chatId={page.chat._id} />
         </div>
-      )}
+      ) : null}
     </EditLock>
   );
 }
@@ -156,13 +157,21 @@ function CallState({
   const { activity } = chat;
   const heardAt = Math.max(calledAt, wroteAt, activity?.at ?? 0);
   const isSilent = useHasPassed(heardAt + BOT_SILENT_MS) && !isOld;
-  if (asked === undefined || asked.status === "done") return null;
+  if (asked === undefined || asked.status === "done") {
+    return null;
+  }
 
   const state = () => {
-    if (isOffline) return "연결되면 답이 왔는지 확인합니다.";
-    if (isSilent) return "3분 넘게 소식이 없습니다. 맥이 꺼져 있을 수 있습니다.";
+    if (isOffline) {
+      return "연결되면 답이 왔는지 확인합니다.";
+    }
+    if (isSilent) {
+      return "3분 넘게 소식이 없습니다. 맥이 꺼져 있을 수 있습니다.";
+    }
     // A sign of it from before the latest call is what a run that stopped left behind.
-    if (activity !== undefined && activity.at > Math.max(calledAt, wroteAt)) return ACTIVITY_TEXT[activity.kind];
+    if (activity !== undefined && activity.at > Math.max(calledAt, wroteAt)) {
+      return ACTIVITY_TEXT[activity.kind];
+    }
     return draft !== undefined && wroteAt >= calledAt ? "쓰는 중…" : "답을 기다리는 중…";
   };
   return (
@@ -171,7 +180,7 @@ function CallState({
         <span className="text-danger">{FAILURE_TEXT[asked.failure ?? "unreachable"]}</span>
       ) : (
         <span className="flex items-center gap-[8px] text-muted">
-          {!isOffline && !isSilent && <Spinner size={14} />}
+          {!(isOffline || isSilent) && <Spinner size={14} />}
           {state()}
         </span>
       )}
@@ -217,9 +226,13 @@ function useFollowEnd(ref: RefObject<HTMLElement | null>, messages: ChatMessage[
     let last = scroller.scrollTop;
     const onScroll = () => {
       const top = scroller.scrollTop;
-      if (scroller.scrollHeight - top - scroller.clientHeight < NEAR_END) isAtEnd.current = true;
+      if (scroller.scrollHeight - top - scroller.clientHeight < NEAR_END) {
+        isAtEnd.current = true;
+      }
       // Far from the end without having gone up, it is the page that grew before this was told.
-      else if (top < last) isAtEnd.current = false;
+      else if (top < last) {
+        isAtEnd.current = false;
+      }
       last = top;
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
@@ -236,7 +249,9 @@ function useFollowEnd(ref: RefObject<HTMLElement | null>, messages: ChatMessage[
     const last = messages?.at(-1);
     const isJustSent = last?.from === "owner" && last._id !== lastShown.current;
     lastShown.current = last?._id;
-    if (isAtEnd.current || isJustSent) toEnd(ref.current!);
+    if (isAtEnd.current || isJustSent) {
+      toEnd(ref.current!);
+    }
   }, [ref, messages]);
 }
 
@@ -248,9 +263,13 @@ function useMarkRead(chat: Doc<"chats"> | undefined): void {
   const chatId = chat?._id;
   const answeredAt = chat !== undefined && isUnread(chat) ? chat.answeredAt : undefined;
   useEffect(() => {
-    if (chatId === undefined || answeredAt === undefined) return;
+    if (chatId === undefined || answeredAt === undefined) {
+      return;
+    }
     const mark = () => {
-      if (document.visibilityState === "visible") void markRead({ chatId, answeredAt }).catch(() => {});
+      if (document.visibilityState === "visible") {
+        void markRead({ chatId, answeredAt }).catch(() => {});
+      }
     };
     mark();
     document.addEventListener("visibilitychange", mark);

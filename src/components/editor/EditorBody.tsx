@@ -5,13 +5,14 @@
  * reach. An edit started on an old body while the
  * new one is on its way would be a false conflict.
  */
-import { useEffect, useReducer, useState, type ReactElement } from "react";
+
 import type { Editor } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
-import type { EditorSubject } from "./use-convert";
-import { EditLock, useConnection } from "~/lib/connection";
-import { areAttachmentsAnswered } from "~/lib/editor/attachment";
-import { BlockHandle } from "./BlockHandle";
+import { type ReactElement, useEffect, useReducer, useState } from "react";
+import { EditLock, useConnection } from "~/lib/connection.tsx";
+import { areAttachmentsAnswered } from "~/lib/editor/attachment.ts";
+import { BlockHandle } from "./BlockHandle.tsx";
+import type { EditorSubject } from "./use-convert.tsx";
 
 /**
  * Call it after the effects that put the server's content in the editor:
@@ -22,7 +23,9 @@ import { BlockHandle } from "./BlockHandle";
  */
 export function useUnlockOnce(editor: Editor | null, isLocked: boolean, isReady: () => boolean, unlock: () => void): void {
   useEffect(() => {
-    if (!editor || !isLocked || !isReady()) return;
+    if (!(editor && isLocked && isReady())) {
+      return;
+    }
     editor.setEditable(true, false);
     unlock();
   });
@@ -39,12 +42,16 @@ export function useIsFilled(editor: Editor | null, isAllShown: () => boolean): b
   const [isFilled, setIsFilled] = useState(false);
   const [, lookAgain] = useReducer((times: number) => times + 1, 0);
   useEffect(() => {
-    if (!editor || isFilled) return;
+    if (!editor || isFilled) {
+      return;
+    }
     editor.on("attachmentAnswered", lookAgain);
     return () => void editor.off("attachmentAnswered", lookAgain);
   }, [editor, isFilled]);
   useEffect(() => {
-    if (!isFilled && editor && (isOffline || (isAllShown() && areAttachmentsAnswered(editor)))) setIsFilled(true);
+    if (!isFilled && editor && (isOffline || (isAllShown() && areAttachmentsAnswered(editor)))) {
+      setIsFilled(true);
+    }
   });
   return isFilled;
 }

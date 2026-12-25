@@ -1,6 +1,6 @@
 /** The 그래프 before it is here: apart from it, for the page to show while the file with the rest is on its way. */
 import type { ReactElement } from "react";
-import { Bar, barWidth } from "../../layout/loading";
+import { Bar, barWidth } from "../../layout/loading.tsx";
 
 /** How large each 태스크 of the 그래프 is. */
 export const NODE_WIDTH = 216;

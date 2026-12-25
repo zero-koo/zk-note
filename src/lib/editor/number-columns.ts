@@ -14,7 +14,7 @@ const NUMBER = String.raw`[-+−]?[₩$€¥£]?\d[\d,]*(\.\d+)?\s*%?`;
 /** "1,284", "-3.5%", "₩12,000" or "812 / 1,284". */
 const NUMBERS = new RegExp(String.raw`^${NUMBER}(\s*/\s*${NUMBER})?$`);
 /** What stands for no number. */
-const BLANK = /^[-–—]?$/;
+const BLANK = /^[-–—]?$/u;
 
 export const NumberColumns = Extension.create({
   name: "numberColumns",
@@ -36,7 +36,9 @@ export const NumberColumns = Extension.create({
 function draw(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
-    if (node.type.name !== "table") return !node.isTextblock;
+    if (node.type.name !== "table") {
+      return !node.isTextblock;
+    }
     for (const at of numberCells(node)) {
       const from = pos + 1 + at;
       decorations.push(Decoration.node(from, from + node.nodeAt(at)!.nodeSize, { "data-number": "" }));
@@ -57,7 +59,9 @@ function numberCells(table: ProseMirrorNode): Set<number> {
       .filter((cell) => cell.type.name !== "tableHeader")
       .map((cell) => cell.textContent.trim())
       .filter((text) => !BLANK.test(text));
-    if (said.length > 0 && said.every((text) => NUMBERS.test(text))) cells.forEach((at) => found.add(at));
+    if (said.length > 0 && said.every((text) => NUMBERS.test(text))) {
+      cells.forEach((at) => found.add(at));
+    }
   }
   return found;
 }

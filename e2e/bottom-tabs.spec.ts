@@ -1,12 +1,12 @@
 /** Getting everywhere on a phone, which has the bottom tabs and no sidebar (zk-note#30, DESIGN.md 「모바일 하단 탭」). */
 
 import type { Page } from "@playwright/test";
-import { ANDROID, pressBack, watchBack } from "./android";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask, body, openNewNote, saveElsewhere, untilWritable, write } from "./notes";
-import { loginButton, logOut, signIn } from "./sign-in";
-import { accountButton, accountMenu, tabs, toNotes } from "./tabs";
+import { ANDROID, pressBack, watchBack } from "./android.ts";
+import { untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { ask, body, openNewNote, saveElsewhere, untilWritable, write } from "./notes.ts";
+import { loginButton, logOut, signIn } from "./sign-in.ts";
+import { accountButton, accountMenu, tabs, toNotes } from "./tabs.ts";
 
 test.use({ hasTouch: true, isMobile: true });
 
@@ -31,7 +31,7 @@ test("휴대폰에는 사이드바와 메뉴 버튼이 없고, 하단 메뉴로 
   for (const [name, path] of [
     ["노트", "/notes"],
     ["태스크", "/tasks"],
-    ["캘린더", /\/calendar/],
+    ["캘린더", /\/calendar/u],
     ["프로젝트", "/projects"],
     ["오늘", /\/notes\/.+/],
   ] as const) {
@@ -84,11 +84,11 @@ test("노트 탭에서 노트를 만들고 이름을 바꾸고 지우며, 지난
   await page.keyboard.type("장보기");
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "장보기 메뉴" }).tap();
-  await page.getByRole("menuitem", { name: /휴지통으로 옮기기/ }).tap();
+  await page.getByRole("menuitem", { name: /휴지통으로 옮기기/u }).tap();
   await expect(main.getByRole("link", { name: "장보기" })).toHaveCount(0);
 
   await main.getByRole("link", { name: "1월 5일" }).tap();
-  await expect(page.getByLabel("노트 제목")).toHaveValue(/1월 5일/);
+  await expect(page.getByLabel("노트 제목")).toHaveValue(/1월 5일/u);
 });
 
 test("노트 탭의 긴 태그 목록은 잘리지 않고 화면 전체가 스크롤되고, 넓은 화면에서는 안에서 스크롤된다", async ({

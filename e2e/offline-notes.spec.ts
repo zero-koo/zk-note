@@ -5,18 +5,18 @@
  */
 
 import type { Browser, Page } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { compose } from "./ime";
-import type { Network } from "./network";
-import { ask, body, noteId, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
-import { accountRow, chooseLogout, logOut, loginButton, signIn, unsentDialog, type User } from "./sign-in";
+import { drafts, untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { compose } from "./ime.ts";
+import type { Network } from "./network.ts";
+import { ask, body, noteId, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
+import { accountRow, chooseLogout, loginButton, logOut, signIn, type User, unsentDialog } from "./sign-in.ts";
 
 const KEPT = "이 기기에 저장됨 — 연결되면 보냅니다";
 const title = (page: Page) => page.getByLabel("노트 제목");
 const status = (page: Page, text: string) => page.getByRole("status").and(page.getByText(text, { exact: true }));
 const saved = (page: Page) => expect(status(page, "저장됨")).toBeVisible();
-const copies = (page: Page) => page.getByRole("link", { name: /충돌 사본/ });
+const copies = (page: Page) => page.getByRole("link", { name: /충돌 사본/u });
 const count = (network: Network, name: string) => network.mutations.filter((sent) => sent === name).length;
 
 /** Opens a new 노트 that says `text`, on the server and kept on this device. */
@@ -168,7 +168,7 @@ test.describe("네트워크 없이 태스크가 있는 노트를 고친다", () 
     await expect(body(page).locator("li[data-task-id]")).toHaveCount(1);
     await expect
       .poll(async () => JSON.stringify(await ask(page, "query", "notes:getBody")))
-      .toMatch(/taskId\\+":\\*"[a-z0-9]+/);
+      .toMatch(/taskId\\+":\\*"[a-z0-9]+/u);
     await untilKept(page, "tasks:lookup", "장보기");
 
     await network.cutBackend();
@@ -215,9 +215,11 @@ test.describe("새 체크박스를 쓰고 화면을 바로 떠나도 마지막 �
   }
   async function composeAndLeave(page: Page): Promise<void> {
     const ime = await page.context().newCDPSession(page);
-    for (const text of ["ㅇ", "아", "안"]) await compose(ime, text);
-    await expect(body(page).locator("li").last()).toHaveText(/새 안$/);
-    await page.getByRole("link", { name: /^태스크/ }).click();
+    for (const text of ["ㅇ", "아", "안"]) {
+      await compose(ime, text);
+    }
+    await expect(body(page).locator("li").last()).toHaveText(/새 안$/u);
+    await page.getByRole("link", { name: /^태스크/u }).click();
     await expect(body(page)).toHaveCount(0);
   }
   /** The 노트 and the 태스크 list on another device both have it, once. */
@@ -227,7 +229,7 @@ test.describe("새 체크박스를 쓰고 화면을 바로 떠나도 마지막 �
     await expect(body(other).locator("li[data-task-id] p")).toHaveText(["새 안"]);
     await expect(copies(other)).toHaveCount(0);
     await other.goto("/tasks");
-    await expect(other.getByRole("checkbox", { name: /^새/ })).toHaveCount(1);
+    await expect(other.getByRole("checkbox", { name: /^새/u })).toHaveCount(1);
     await expect(other.getByRole("checkbox", { name: "새 안", exact: true })).toHaveCount(1);
   }
 
@@ -272,7 +274,7 @@ test.describe("보내지 못한 편집은 잃거나 섞이지 않는다", () => 
 
     await network.restoreBackend();
     await page.getByRole("button", { name: "충돌 사본 열기" }).click();
-    await expect(body(page).locator("li[data-task-id]")).toHaveText([/새 일$/]);
+    await expect(body(page).locator("li[data-task-id]")).toHaveText([/새 일$/u]);
     await page.goto("/tasks");
     await expect(page.getByRole("checkbox", { name: "새 일", exact: true })).toHaveCount(1);
   });
@@ -313,7 +315,10 @@ test.describe("보내지 못한 편집은 잃거나 섞이지 않는다", () => 
     await expect(body(page)).toHaveText("옛 버전에서 쓴 글");
     await expect
       .poll(async () => (await drafts(page)).map(({ key }) => key).sort())
-      .toEqual([expect.stringMatching(/^edit-old-run-[0-9a-f]+$/), expect.stringMatching(/^edit-old-run-[0-9a-f]+-title$/)]);
+      .toEqual([
+        expect.stringMatching(/^edit-old-run-[0-9a-f]+$/u),
+        expect.stringMatching(/^edit-old-run-[0-9a-f]+-title$/u),
+      ]);
     // As if the app had closed after writing the new rows and before deleting the old one.
     await drafts(page, [{ key: "note-old-run", value: old }]);
     await page.reload();

@@ -11,23 +11,23 @@
 // 데일리 노트 are left out: they are reached by date (/daily), not filed in
 // 폴더, and listing one per day would bury everything else at root.
 
-import type { Id } from "./_generated/dataModel";
-import { ownerQuery } from "./owner";
-import { LIST_LIMIT, NOTE_LIST_LIMIT } from "./limits";
+import type { Id } from "./_generated/dataModel.js";
+import { LIST_LIMIT, NOTE_LIST_LIMIT } from "./limits.ts";
+import { ownerQuery } from "./owner.ts";
 
-export type TreeFolder = {
+export interface TreeFolder {
   _id: Id<"folders">;
   name: string;
   parentId?: Id<"folders">;
   sortOrder: number;
-};
+}
 
-export type TreeNote = {
+export interface TreeNote {
   _id: Id<"notes">;
   title: string;
   folderId?: Id<"folders">;
   projectId?: Id<"projects">;
-};
+}
 
 export const get = ownerQuery({
   args: {},

@@ -1,7 +1,8 @@
 /** What the 봇 wrote as formatting, and what of it is never let through. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { BotText } from "../BotText";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BotText } from "../BotText.tsx";
 
 const openExternal = vi.fn(async (_url: string) => {});
 vi.mock("~/lib/platform", () => ({ usePlatform: () => ({ openExternal }) }));
@@ -93,7 +94,7 @@ describe("what the 봇 wrote", () => {
     expect(container.textContent).toContain("셋");
 
     const wide = 70;
-    rerender(<BotText text={[`|${"a|".repeat(wide)}`, `|${"-|".repeat(wide)}`, ...Array(9000).fill("|")].join("\n")} />);
+    rerender(<BotText text={[`|${"a|".repeat(wide)}`, `|${"-|".repeat(wide)}`, ...new Array(9000).fill("|")].join("\n")} />);
     expect(container.querySelectorAll("*").length).toBeLessThan(10);
   });
 });

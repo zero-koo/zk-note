@@ -23,19 +23,19 @@
  * version ask about.
  */
 
-import { useSyncExternalStore } from "react";
-import { ConvexReactClient, useConvex, useMutation, type MutationOptions } from "convex/react";
+import { ConvexReactClient, type MutationOptions, useConvex, useMutation } from "convex/react";
 import {
-  getFunctionName,
   type ArgsAndOptions,
   type FunctionArgs,
   type FunctionReference,
   type FunctionReturnType,
+  getFunctionName,
   type OptionalRestArgs,
 } from "convex/server";
-import { api } from "../../convex/_generated/api";
+import { useSyncExternalStore } from "react";
+import { api } from "../../convex/_generated/api.js";
 
-const FIRST_WAIT_MS = 1_000;
+const FIRST_WAIT_MS = 1000;
 const LONGEST_WAIT_MS = 30_000;
 
 const UPDATE_TASK = getFunctionName(api.tasks.update);
@@ -51,7 +51,7 @@ type SetAuth = Parameters<ConvexReactClient["setAuth"]>;
 export class SessionClient extends ConvexReactClient {
   #auth = new AbortController();
   #retrying = false;
-  #listeners = new Set<() => void>();
+  readonly #listeners = new Set<() => void>();
   #isAccepted = false;
   #unsentEdits = 0;
 
@@ -64,14 +64,20 @@ export class SessionClient extends ConvexReactClient {
     let refreshesSinceRefused = 0;
 
     const refresh = async () => {
-      if (restarts > 0) await wait(restarts, signal);
+      if (restarts > 0) {
+        await wait(restarts, signal);
+      }
       for (let failures = 1; !signal.aborted; failures++) {
         try {
           const token = await Promise.race([fetchToken({ forceRefreshToken: true }), replaced]);
-          if (!signal.aborted) this.#setRetrying(restarts > 0);
+          if (!signal.aborted) {
+            this.#setRetrying(restarts > 0);
+          }
           return token;
         } catch {
-          if (signal.aborted) break;
+          if (signal.aborted) {
+            break;
+          }
           this.#setRetrying(true);
           await wait(failures, signal);
         }
@@ -83,15 +89,23 @@ export class SessionClient extends ConvexReactClient {
       super.setAuth(
         async ({ forceRefreshToken }) => {
           // With no token to reuse, the client refreshes and then opens a stopped socket.
-          if (!forceRefreshToken) return restarts > 0 ? null : fetchToken({ forceRefreshToken });
+          if (!forceRefreshToken) {
+            return restarts > 0 ? null : fetchToken({ forceRefreshToken });
+          }
           // The client gives up on the token after this one, with its socket open.
-          if (!refused || ++refreshesSinceRefused < 2) return refresh();
+          if (!refused || ++refreshesSinceRefused < 2) {
+            return refresh();
+          }
           restart();
           return null;
         },
         (isAuthenticated) => {
-          if (signal.aborted) return;
-          if (!isAuthenticated) return restart();
+          if (signal.aborted) {
+            return;
+          }
+          if (!isAuthenticated) {
+            return restart();
+          }
           restarts = 0;
           this.#isAccepted = true;
           this.#setRetrying(false);
@@ -105,7 +119,7 @@ export class SessionClient extends ConvexReactClient {
       );
     };
     const restart = () => {
-      restarts++;
+      restarts += 1;
       this.#setRetrying(true);
       super.clearAuth();
       start();
@@ -123,13 +137,15 @@ export class SessionClient extends ConvexReactClient {
     mutation: Mutation,
     ...argsAndOptions: ArgsAndOptions<Mutation, MutationOptions<FunctionArgs<Mutation>>>
   ): Promise<FunctionReturnType<Mutation>> {
-    if (carriesNothing(mutation, argsAndOptions[0])) return this.keptMutation(mutation, ...argsAndOptions);
+    if (carriesNothing(mutation, argsAndOptions[0])) {
+      return this.keptMutation(mutation, ...argsAndOptions);
+    }
     this.#checkAccepted();
-    this.#unsentEdits++;
+    this.#unsentEdits += 1;
     try {
       return await super.mutation(mutation, ...argsAndOptions);
     } finally {
-      this.#unsentEdits--;
+      this.#unsentEdits -= 1;
     }
   }
 
@@ -143,7 +159,9 @@ export class SessionClient extends ConvexReactClient {
   }
 
   #checkAccepted(): void {
-    if (!this.#isAccepted) throw new Error("No edit is taken before the server has accepted the session.");
+    if (!this.#isAccepted) {
+      throw new Error("No edit is taken before the server has accepted the session.");
+    }
   }
 
   /** Whether an edit that only this client holds has been made and not answered. The outbox tells of its own. */
@@ -164,9 +182,13 @@ export class SessionClient extends ConvexReactClient {
   }
 
   #setRetrying(retrying: boolean): void {
-    if (this.#retrying === retrying) return;
+    if (this.#retrying === retrying) {
+      return;
+    }
     this.#retrying = retrying;
-    for (const listener of this.#listeners) listener();
+    for (const listener of this.#listeners) {
+      listener();
+    }
   }
 }
 
@@ -175,14 +197,16 @@ function wait(nth: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer);
-      window.removeEventListener("online", done);
+      globalThis.removeEventListener("online", done);
       signal.removeEventListener("abort", done);
       resolve();
     };
     const timer = setTimeout(done, Math.min(FIRST_WAIT_MS * 2 ** (nth - 1), LONGEST_WAIT_MS));
-    window.addEventListener("online", done);
+    globalThis.addEventListener("online", done);
     signal.addEventListener("abort", done);
-    if (signal.aborted) done();
+    if (signal.aborted) {
+      done();
+    }
   });
 }
 
@@ -212,7 +236,7 @@ export function hasUnsentEdits(client: ConvexReactClient): boolean {
   return client instanceof SessionClient ? client.hasUnsentEdits() : client.connectionState().inflightMutations > 0;
 }
 
-const SEND_WAIT_MS = 3_000;
+const SEND_WAIT_MS = 3000;
 
 /** Waits a few seconds for edits on their way, while they can get there. */
 export async function untilSent(

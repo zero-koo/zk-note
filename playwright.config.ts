@@ -1,3 +1,4 @@
+import process from "node:process";
 import { defineConfig } from "@playwright/test";
 
 /** Browser tests against a Convex backend on this machine: docs/agents/e2e.md. */

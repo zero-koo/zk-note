@@ -1,7 +1,7 @@
 /** Finding an emoji by what is typed, on the names the app has. */
 import { describe, expect, it } from "vitest";
-import kinds from "../emoji.json";
-import { emojiBeingTyped, findEmojis, readEmojis, type EmojiFile } from "../emoji";
+import kinds from "../emoji.json" with { type: "json" };
+import { type EmojiFile, emojiBeingTyped, findEmojis, readEmojis } from "../emoji.ts";
 
 const EMOJIS = readEmojis(kinds as EmojiFile);
 const found = (query: string, recent: string[] = []) => findEmojis(EMOJIS, query, recent).map(({ char }) => char);
@@ -22,9 +22,13 @@ describe("findEmojis", () => {
   });
 
   it("keeps what a word finds while its last syllable is being composed", () => {
-    for (const composed of ["ㅇ", "우", "웃", "웃ㅇ", "웃으", "웃음"]) expect(found(composed)).toContain("😀");
+    for (const composed of ["ㅇ", "우", "웃", "웃ㅇ", "웃으", "웃음"]) {
+      expect(found(composed)).toContain("😀");
+    }
     // "바" on the way to "박수" takes its ㄱ before the next syllable starts, and "밗" its ㅅ too.
-    for (const composed of ["바", "박", "밗", "박수"]) expect(found(composed)).toContain("👏");
+    for (const composed of ["바", "박", "밗", "박수"]) {
+      expect(found(composed)).toContain("👏");
+    }
   });
 
   it("finds by initial consonants", () => {

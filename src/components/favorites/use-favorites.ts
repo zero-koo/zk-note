@@ -3,12 +3,13 @@
  * these (ADR-0026): with the connection lost Convex sends them once it is
  * back, and in an app opened without it they are locked.
  */
-import { useMutation } from "convex/react";
+
 import type { OptimisticLocalStore } from "convex/browser";
-import { api } from "../../../convex/_generated/api";
-import type { Favorite } from "../../../convex/favorites";
-import { reordered } from "../../../convex/reorder";
-import { useQueryResult } from "~/lib/query-cache";
+import { useMutation } from "convex/react";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Favorite } from "../../../convex/favorites.ts";
+import { reordered } from "../../../convex/reorder.ts";
 
 export type { Favorite };
 export type FavoriteId = Favorite["id"];
@@ -50,5 +51,7 @@ export function useFavorites() {
 
 function show(store: OptimisticLocalStore, change: (favorites: Favorite[]) => Favorite[]): void {
   const favorites = store.getQuery(api.favorites.list, {});
-  if (favorites) store.setQuery(api.favorites.list, {}, change(favorites));
+  if (favorites) {
+    store.setQuery(api.favorites.list, {}, change(favorites));
+  }
 }

@@ -19,14 +19,14 @@
  * listens to the event or uses its socket in another way.
  */
 
-import { isAndroid } from "./android";
-import type { SessionClient } from "./session-client";
+import { isAndroid } from "./android.ts";
+import type { SessionClient } from "./session-client.ts";
 
 /** The tries right after coming back, when the network is about to be there. */
 const FIRST_TRIES = 10;
-const FIRST_WAIT_MS = 1_000;
+const FIRST_WAIT_MS = 1000;
 /** After those the client's own waits would be at their longest, each try having failed. */
-const LATER_WAIT_MS = 5_000;
+const LATER_WAIT_MS = 5000;
 
 const isHidden = () => document.visibilityState === "hidden";
 
@@ -34,25 +34,37 @@ export function reconnectOnReturn(client: SessionClient): void {
   let timer: ReturnType<typeof setTimeout>;
   const hurry = (nth: number) => {
     const isConnected = client.connectionState().isWebSocketConnected;
-    if (!isConnected) window.dispatchEvent(new Event("online"));
-    if (nth < FIRST_TRIES) timer = setTimeout(hurry, FIRST_WAIT_MS, nth + 1);
+    if (!isConnected) {
+      globalThis.dispatchEvent(new Event("online"));
+    }
+    if (nth < FIRST_TRIES) {
+      timer = setTimeout(hurry, FIRST_WAIT_MS, nth + 1);
+    }
     // A deployment that refuses every token must not be asked this often for long.
-    else if (!isConnected && !client.isRetryingAuth()) timer = setTimeout(hurry, LATER_WAIT_MS, nth);
+    else if (!(isConnected || client.isRetryingAuth())) {
+      timer = setTimeout(hurry, LATER_WAIT_MS, nth);
+    }
   };
   document.addEventListener("visibilitychange", () => {
     clearTimeout(timer);
     // After every listener has run, so that a held try has ended.
-    if (!isHidden()) timer = setTimeout(hurry, 0, 1);
+    if (!isHidden()) {
+      timer = setTimeout(hurry, 0, 1);
+    }
   });
 }
 
 /** `WebSocket` for the Convex client. On Android it does not try to connect while the app is hidden. */
 export function createWebSocketForScreen(): typeof WebSocket {
   // A Linux laptop with a touchscreen passes for Android, but has a mouse or a touchpad.
-  if (!isAndroid() || !window.matchMedia("(pointer: coarse)").matches) return WebSocket;
+  if (!(isAndroid() && globalThis.matchMedia("(pointer: coarse)").matches)) {
+    return WebSocket;
+  }
   return new Proxy(WebSocket, {
     construct(target, [url]: [string]) {
-      if (isHidden()) return new HeldSocket();
+      if (isHidden()) {
+        return new HeldSocket();
+      }
       const socket = new target(url);
       giveUpWhenHidden(socket);
       return socket;
@@ -63,7 +75,9 @@ export function createWebSocketForScreen(): typeof WebSocket {
 /** The try on its way as the network is cut off would hang too. */
 function giveUpWhenHidden(socket: WebSocket): void {
   const giveUp = () => {
-    if (socket.readyState === WebSocket.CONNECTING) socket.close();
+    if (socket.readyState === WebSocket.CONNECTING) {
+      socket.close();
+    }
   };
   const stop = () => document.removeEventListener("visibilitychange", giveUp);
   document.addEventListener("visibilitychange", giveUp);
@@ -77,7 +91,9 @@ class HeldSocket implements Pick<WebSocket, "onclose"> {
 
   constructor() {
     const end = () => {
-      if (isHidden()) return;
+      if (isHidden()) {
+        return;
+      }
       document.removeEventListener("visibilitychange", end);
       this.onclose?.call(this as unknown as WebSocket, new CloseEvent("close", { code: 1000 }));
     };

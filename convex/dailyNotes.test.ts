@@ -3,10 +3,10 @@
  * 데일리 노트 (issue #8): one per date per 소유자, opened by date, and listed
  * so a past day can be found again.
  */
-import { describe, it, expect } from "vitest";
-import { api } from "./_generated/api";
-import { identityOf, twoOwners } from "./fixtures.test";
-import { EMPTY_DOC } from "./noteDoc";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import { identityOf, twoOwners } from "./fixtures.test.ts";
+import { EMPTY_DOC } from "./noteDoc.ts";
 
 describe("dailyNotes.open", () => {
   it("creates the 데일리 노트 for a date that has none, titled by the date", async () => {
@@ -65,13 +65,13 @@ describe("dailyNotes.open", () => {
   it.each(["2026-1-3", "2026-02-30", "2026-13-01", "today", ""])("refuses %j, which is not a calendar date", async (date) => {
     const { asMe } = await twoOwners();
 
-    await expect(asMe.mutation(api.dailyNotes.open, { date })).rejects.toThrow(/date/i);
+    await expect(asMe.mutation(api.dailyNotes.open, { date })).rejects.toThrow(/date/iu);
   });
 
   it("refuses a caller with no identity", async () => {
     const { t } = await twoOwners();
 
-    await expect(t.mutation(api.dailyNotes.open, { date: "2026-12-13" })).rejects.toThrow(/not authenticated/i);
+    await expect(t.mutation(api.dailyNotes.open, { date: "2026-12-13" })).rejects.toThrow(/not authenticated/iu);
   });
 });
 

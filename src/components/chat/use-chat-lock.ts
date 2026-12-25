@@ -1,4 +1,4 @@
-import { useConnection, useEditLock } from "~/lib/connection";
+import { useConnection, useEditLock } from "~/lib/connection.tsx";
 
 /**
  * `useEditLock`, and locked too whenever the server is out of reach. An edit

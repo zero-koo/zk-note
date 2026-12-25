@@ -10,40 +10,41 @@
  * sidebar only creates a 노트, names it, saves it as `.md`, moves it to the
  * 휴지통, and navigates to it.
  */
-import { useEffectEvent, useLayoutEffect, useState, type ReactElement } from "react";
+
 import { Link, useParams } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import { NOTE_LIST_LIMIT } from "../../../convex/limits";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import type { TreeNote } from "../../../convex/tree";
-import { Icon } from "~/components/layout/icons";
-import { SaidAs } from "~/components/layout/SaidAs";
-import { COUNT, FOCUS_RING, ICON_BUTTON_SM, ROW, ROW_MENU_TRIGGER, ROW_SELECTED } from "~/components/layout/ui";
-import { NoteExportNotice } from "~/components/editor/NoteExportNotice";
-import { useDrafts } from "~/components/drafts/DraftsProvider";
-import { useNewIds } from "~/components/drafts/new-ids";
-import { FavoriteItem } from "~/components/favorites/FavoriteItem";
-import { useNoteExport } from "~/components/editor/use-note-export";
-import { NEW_NOTE_TITLE } from "~/lib/note-title";
-import { useConnection, useOutboxLock } from "~/lib/connection";
-import { useQuery } from "~/lib/query-cache";
-import { Loading } from "~/components/layout/loading";
-import { useNewNote } from "~/components/notes/use-new-note";
-import { useNoteTrash } from "~/components/notes/trash";
-import { TrashNoteItem } from "~/components/notes/TrashNoteItem";
+import { type ReactElement, useEffectEvent, useLayoutEffect, useState } from "react";
+import { useDrafts } from "~/components/drafts/DraftsProvider.tsx";
+import { useNewIds } from "~/components/drafts/new-ids.ts";
+import { NoteExportNotice } from "~/components/editor/NoteExportNotice.tsx";
+import { useNoteExport } from "~/components/editor/use-note-export.ts";
+import { FavoriteItem } from "~/components/favorites/FavoriteItem.tsx";
+import { Icon } from "~/components/layout/icons.tsx";
+import { Loading } from "~/components/layout/loading.tsx";
+import { SaidAs } from "~/components/layout/SaidAs.tsx";
+import { COUNT, FOCUS_RING, ICON_BUTTON_SM, ROW, ROW_MENU_TRIGGER, ROW_SELECTED } from "~/components/layout/ui.ts";
+import { TrashNoteItem } from "~/components/notes/TrashNoteItem.tsx";
+import { useNoteTrash } from "~/components/notes/trash.ts";
+import { useNewNote } from "~/components/notes/use-new-note.ts";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
-import { useTextInPlace } from "~/components/ui/use-text-in-place";
-import { ProjectIcon } from "../projects/ProjectIcon";
-import { inOpenProject, useProjectOf } from "../projects/use-project-of";
-import { NoteFilterLine, NoteFilterMenu, useNoteFilter } from "./note-filter";
-import { SidebarRowsShape } from "./SidebarRowsShape";
-import { SectionHeader } from "./SectionHeader";
+} from "~/components/ui/dropdown-menu.tsx";
+import { useTextInPlace } from "~/components/ui/use-text-in-place.ts";
+import { useConnection, useOutboxLock } from "~/lib/connection.tsx";
+import { NEW_NOTE_TITLE } from "~/lib/note-title.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { NOTE_LIST_LIMIT } from "../../../convex/limits.ts";
+import type { TreeNote } from "../../../convex/tree.ts";
+import { ProjectIcon } from "../projects/ProjectIcon.tsx";
+import { inOpenProject, useProjectOf } from "../projects/use-project-of.ts";
+import { NoteFilterLine, NoteFilterMenu, useNoteFilter } from "./note-filter.tsx";
+import { SectionHeader } from "./SectionHeader.tsx";
+import { SidebarRowsShape } from "./SidebarRowsShape.tsx";
 
 export { NEW_NOTE_TITLE };
 
@@ -124,7 +125,7 @@ export function Sidebar(): ReactElement {
         {tree.notes.length >= NOTE_LIST_LIMIT && (
           <p className="px-[8px] py-[4px] text-[12px] break-keep text-subtle">
             최근에 만든 노트 {NOTE_LIST_LIMIT.toLocaleString("ko")}개까지만 보입니다. 더 오래된 것은{" "}
-            {isOffline && "연결되면 "}검색에서 찾습니다.
+            {isOffline ? "연결되면 " : null}검색에서 찾습니다.
           </p>
         )}
       </div>
@@ -186,12 +187,12 @@ function NoteRow({
           {title}
         </Link>
       )}
-      {project && (
+      {project ? (
         <span title={project.name} className="relative flex shrink-0">
           <ProjectIcon color={project.color} size={12} />
           <span className="sr-only">프로젝트 {project.name}</span>
         </span>
-      )}
+      ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger aria-label={`${title} 메뉴`} className={ROW_MENU_TRIGGER}>
           <Icon name="more" size={14} />
@@ -232,7 +233,7 @@ function RenameInput({
     <input
       {...field}
       aria-label="새 이름"
-      autoFocus
+      autoFocus={true}
       onFocus={(e) => e.currentTarget.select()}
       onBlur={() => {
         field.onBlur();

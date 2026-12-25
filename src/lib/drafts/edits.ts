@@ -3,13 +3,13 @@
  * how two of them stand to each other. outbox.ts keeps and sends them.
  */
 
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import type { MoveResult, NoteMade, TaskMade } from "../../../convex/appliedEdits";
-import type { ImageSize } from "../../../convex/imageSize";
-import { isNoChange, type TaskChange } from "../../../convex/taskChange";
-import type { Status, TaskKind } from "../../../convex/taskStatus";
-import { localIdsIn, withIds, type MadeTable } from "./names";
-import { isMadeOn, joined, type KeptValue } from "./task-change";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import type { MoveResult, NoteMade, TaskMade } from "../../../convex/appliedEdits.ts";
+import type { ImageSize } from "../../../convex/imageSize.ts";
+import { isNoChange, type TaskChange } from "../../../convex/taskChange.ts";
+import type { Status, TaskKind } from "../../../convex/taskStatus.ts";
+import { localIdsIn, type MadeTable, withIds } from "./names.ts";
+import { isMadeOn, joined, type KeptValue } from "./task-change.ts";
 
 /** The body version an edit was made on, and the key of the run of edits made on it. */
 export interface Base {
@@ -19,9 +19,20 @@ export interface Base {
 export const baseAt = (version: number): Base => ({ version, saveKey: crypto.randomUUID() });
 
 /** `title` names the copy, should the 노트 be gone. */
-export type BodyEdit = { kind: "body"; noteId: Id<"notes">; title: string; base: Base; doc: string };
+export interface BodyEdit {
+  kind: "body";
+  noteId: Id<"notes">;
+  title: string;
+  base: Base;
+  doc: string;
+}
 /** `from` is null in one kept by an app that did not note it. */
-export type TitleEdit = { kind: "title"; noteId: Id<"notes">; from: string | null; to: string };
+export interface TitleEdit {
+  kind: "title";
+  noteId: Id<"notes">;
+  from: string | null;
+  to: string;
+}
 
 /** The 태스크 as it was shown when it was edited, to show and tell of the edit by. */
 export interface SeenTask {
@@ -31,14 +42,42 @@ export interface SeenTask {
   isInTrash: boolean;
 }
 /** `at` is when the 사용자 made it. An app from before did not keep that. */
-export type ValueEdit = { kind: "task"; taskId: Id<"tasks">; seen: SeenTask; change: TaskChange; at?: number };
-export type DetailEdit = { kind: "detail"; taskId: Id<"tasks">; seen: SeenTask; base: Base; doc: string };
+export interface ValueEdit {
+  kind: "task";
+  taskId: Id<"tasks">;
+  seen: SeenTask;
+  change: TaskChange;
+  at?: number;
+}
+export interface DetailEdit {
+  kind: "detail";
+  taskId: Id<"tasks">;
+  seen: SeenTask;
+  base: Base;
+  doc: string;
+}
 
 /** These make what their id, a local one, stands for. One that was made without something has the real one. `at` is when the 사용자 did. */
-export type NewNote = { kind: "newNote"; noteId: Id<"notes">; title: string; folderId: Id<"folders"> | null; at: number };
+export interface NewNote {
+  kind: "newNote";
+  noteId: Id<"notes">;
+  title: string;
+  folderId: Id<"folders"> | null;
+  at: number;
+}
 /** The 데일리 노트 of `date`. The server may have one already, and then gives that. */
-export type NewDay = { kind: "newDay"; noteId: Id<"notes">; date: string; at: number };
-export type NewTask = { kind: "newTask"; taskId: Id<"tasks">; task: NewTaskValues; at: number };
+export interface NewDay {
+  kind: "newDay";
+  noteId: Id<"notes">;
+  date: string;
+  at: number;
+}
+export interface NewTask {
+  kind: "newTask";
+  taskId: Id<"tasks">;
+  task: NewTaskValues;
+  at: number;
+}
 export interface NewTaskValues {
   title: string;
   status?: Status;
@@ -71,7 +110,13 @@ export type NewEdit = NewNote | NewDay | NewTask | NewAttachment;
 
 /** Where a 노트 is filed. Null is root. */
 export type Place = { id: Id<"folders">; name: string } | null;
-export type MoveEdit = { kind: "move"; noteId: Id<"notes">; title: string; from: Place; to: Place };
+export interface MoveEdit {
+  kind: "move";
+  noteId: Id<"notes">;
+  title: string;
+  from: Place;
+  to: Place;
+}
 
 /** The 프로젝트 a 노트 is in. Null is none. */
 export type InProject = { id: Id<"projects">; name: string } | null;
@@ -89,8 +134,20 @@ export interface NoteProjectEdit {
 export type TrashedNote = Pick<Doc<"notes">, "_id" | "title" | "isDailyNote" | "dailyNoteDate" | "folderId" | "projectId">;
 export type TrashedTask = Doc<"tasks">;
 /** To the 휴지통, at the time `at`, or (`to` is false) back from it. */
-export type NoteTrash = { kind: "noteTrash"; noteId: Id<"notes">; note: TrashedNote; to: boolean; at: number };
-export type TaskTrash = { kind: "taskTrash"; taskId: Id<"tasks">; task: TrashedTask; to: boolean; at: number };
+export interface NoteTrash {
+  kind: "noteTrash";
+  noteId: Id<"notes">;
+  note: TrashedNote;
+  to: boolean;
+  at: number;
+}
+export interface TaskTrash {
+  kind: "taskTrash";
+  taskId: Id<"tasks">;
+  task: TrashedTask;
+  to: boolean;
+  at: number;
+}
 export type TrashEdit = NoteTrash | TaskTrash;
 
 export type NoteEdit = BodyEdit | TitleEdit | NewNote | NewDay | MoveEdit | NoteProjectEdit | NoteTrash;
@@ -148,13 +205,17 @@ export const isOfNote = (edit: Edit): edit is NoteEdit => "noteId" in edit && ed
 export const isOfTask = (edit: Edit): edit is TaskEdit => "taskId" in edit;
 /** The 노트, 태스크 or 첨부 an edit is of. */
 export function subjectOf(edit: Edit): string {
-  if (edit.kind === "newAttachment") return edit.attachmentId;
+  if (edit.kind === "newAttachment") {
+    return edit.attachmentId;
+  }
   return isOfNote(edit) ? edit.noteId : edit.taskId;
 }
 
 /** What an edit is of: the one text or value it changes. */
 export function slotOf(edit: Edit): string {
-  if (edit.kind !== "task") return `${edit.kind} ${subjectOf(edit)}`;
+  if (edit.kind !== "task") {
+    return `${edit.kind} ${subjectOf(edit)}`;
+  }
   const { change } = edit;
   return `task ${edit.taskId} ${change.kind}${"id" in change ? ` ${change.id}` : ""}`;
 }
@@ -172,15 +233,23 @@ export const mustFollow = (next: Edit, edit: Edit): boolean =>
 
 /** Whether `next` goes on from `edit`, so that it can stand for both. */
 export function isSameRun(next: Edit, edit: Edit): boolean {
-  if (slotOf(next) !== slotOf(edit)) return false;
-  if (next.kind === "task" && edit.kind === "task") return isMadeOn(next.change, edit.change);
-  if (isPlacing(next) && isPlacing(edit)) return next.from?.id === edit.to?.id;
+  if (slotOf(next) !== slotOf(edit)) {
+    return false;
+  }
+  if (next.kind === "task" && edit.kind === "task") {
+    return isMadeOn(next.change, edit.change);
+  }
+  if (isPlacing(next) && isPlacing(edit)) {
+    return next.from?.id === edit.to?.id;
+  }
   return !("base" in next && "base" in edit) || next.base.saveKey === edit.base.saveKey;
 }
 
 /** `next`, which goes on from `edit`, made to stand for both. Null when the two together change nothing. */
 export function mergedInto<E extends Edit>(next: E, edit: Edit): E | null {
-  if (next.kind === "title" && edit.kind === "title") return { ...next, from: edit.from };
+  if (next.kind === "title" && edit.kind === "title") {
+    return { ...next, from: edit.from };
+  }
   if (isPlacing(next) && isPlacing(edit)) {
     return edit.from?.id === next.to?.id ? null : { ...next, from: edit.from };
   }
@@ -189,7 +258,9 @@ export function mergedInto<E extends Edit>(next: E, edit: Edit): E | null {
     return isNoChange(change) ? null : { ...next, change };
   }
   // There and back again.
-  if (isTrashing(next) && isTrashing(edit)) return next.to === edit.to ? next : null;
+  if (isTrashing(next) && isTrashing(edit)) {
+    return next.to === edit.to ? next : null;
+  }
   return next;
 }
 
@@ -197,7 +268,9 @@ const localIds = new WeakMap<Edit, string[]>();
 /** The local ids an edit points at. Not the one it makes. */
 export function pointsAt(edit: Edit): string[] {
   const known = localIds.get(edit);
-  if (known) return known;
+  if (known) {
+    return known;
+  }
   const own = isMaking(edit) ? subjectOf(edit) : null;
   const found = localIdsIn(JSON.stringify(edit)).filter((id) => id !== own);
   localIds.set(edit, found);
@@ -210,13 +283,19 @@ export function pointsAt(edit: Edit): string[] {
  * said to be missing, and a new 태스크 is made without.
  */
 export function renamed<E extends Edit>(edit: E, idOf: (localId: string) => string | null): E {
-  if (pointsAt(edit).length === 0) return edit;
+  if (pointsAt(edit).length === 0) {
+    return edit;
+  }
   // A document is kept as text, inside which ids are quoted anew.
   const text = (value: unknown) => (typeof value === "string" ? withIds(value, idOf) : value);
   const own = isMaking(edit) ? subjectOf(edit) : null;
   const next = JSON.parse(withIds(JSON.stringify(edit), (id) => (id === own ? id : idOf(id)))) as E;
-  if ("doc" in next) return { ...next, doc: text(next.doc) };
-  if (next.kind !== "newTask") return next;
+  if ("doc" in next) {
+    return { ...next, doc: text(next.doc) };
+  }
+  if (next.kind !== "newTask") {
+    return next;
+  }
   const parent = next.task.parent?.id ? next.task.parent : undefined;
   const values = Object.entries({ ...next.task, parent, detail: text(next.task.detail) });
   return { ...next, task: Object.fromEntries(values.filter(([, value]) => value !== null && value !== undefined)) };

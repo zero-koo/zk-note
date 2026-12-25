@@ -5,6 +5,8 @@
  * @param mayAsk  Whether the browser may put the question to the 사용자, as Firefox does.
  */
 export function keepStorage({ mayAsk }: { mayAsk: boolean }): void {
-  if (!mayAsk && /Firefox\//.test(navigator.userAgent)) return;
+  if (!mayAsk && /Firefox\//u.test(navigator.userAgent)) {
+    return;
+  }
   void navigator.storage?.persist?.().catch(() => {});
 }

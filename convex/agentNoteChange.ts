@@ -5,10 +5,10 @@
 // what was there before, so it can be put back. Kept for
 // `AGENT_EDIT_RETENTION_MS`.
 
-import { v, type Infer } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
-import type { AgentMutationCtx, Reader } from "./owner";
+import { type Infer, v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import type { MutationCtx } from "./_generated/server.js";
+import type { AgentMutationCtx, Reader } from "./owner.ts";
 
 const fromTo = { from: v.string(), to: v.string() };
 
@@ -44,7 +44,11 @@ export async function recentChanges(ctx: Reader, noteId: Id<"notes">): Promise<D
 /** Whether an agent took `title` from a 노트, as far back as its changes are kept. */
 export async function wasTitled(ctx: Reader, noteId: Id<"notes">, title: string): Promise<boolean> {
   const rows = ctx.db.query("agentNoteChanges").withIndex("by_note", (q) => q.eq("noteId", noteId));
-  for await (const { change } of rows) if (change.kind === "title" && change.from === title) return true;
+  for await (const { change } of rows) {
+    if (change.kind === "title" && change.from === title) {
+      return true;
+    }
+  }
   return false;
 }
 

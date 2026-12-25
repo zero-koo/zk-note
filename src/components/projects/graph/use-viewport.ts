@@ -4,10 +4,11 @@
  * decides of them (ADR-0039). What moves is a style on `layer`, not React's.
  * The 노트 그래프 moves the same way (ADR-0047).
  */
-import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+
 import { select } from "d3-selection";
-import { zoom as d3Zoom, zoomIdentity, type D3ZoomEvent, type ZoomTransform } from "d3-zoom";
-import type { Point } from "./layout";
+import { type D3ZoomEvent, zoom as d3Zoom, type ZoomTransform, zoomIdentity } from "d3-zoom";
+import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import type { Point } from "./layout.ts";
 
 const MAX_SCALE = 2;
 const MIN_SCALE = 0.1;
@@ -54,13 +55,13 @@ interface Looking {
 const left = new Map<string, ZoomTransform>();
 
 export interface View {
-  zoomBy(steps: 1 | -1): void;
+  zoomBy: (steps: 1 | -1) => void;
   /** All of it, as far as `MIN_SCALE` goes. */
-  fit(): void;
+  fit: () => void;
   /** Moves as little as brings it in. */
-  reveal(box: Box): void;
+  reveal: (box: Box) => void;
   /** What of the 그래프 is at a point of the window, and how large it is drawn. */
-  at(clientX: number, clientY: number): Point & { scale: number };
+  at: (clientX: number, clientY: number) => Point & { scale: number };
 }
 
 /** How far to move what is `length` long for `seen` of it, or all where it is shorter, to be in a side of the frame. */
@@ -72,18 +73,22 @@ function shortOf(start: number, length: number, room: number, seen: number): num
 /** What brings the nearest thing in, with room around it, where none can be seen. */
 function toNearest(t: ZoomTransform, { places }: Drawing, node: Size, frame: Size): Point | undefined {
   const [width, height] = [node.width * t.k, node.height * t.k];
-  let least = Infinity;
+  let least = Number.POSITIVE_INFINITY;
   let nearest: Point | undefined;
   for (const place of places.values()) {
     const [x, y] = t.apply([place.x, place.y]);
     const isSeen = shortOf(x, width, frame.width, MARGIN) === 0 && shortOf(y, height, frame.height, MARGIN) === 0;
-    if (isSeen) return undefined;
+    if (isSeen) {
+      return undefined;
+    }
     const by = {
       x: shortOf(x - MARGIN, width + 2 * MARGIN, frame.width, frame.width / 2),
       y: shortOf(y - MARGIN, height + 2 * MARGIN, frame.height, frame.height / 2),
     };
     const far = Math.hypot(by.x, by.y);
-    if (far < least) [least, nearest] = [far, by];
+    if (far < least) {
+      [least, nearest] = [far, by];
+    }
   }
   return nearest;
 }
@@ -106,7 +111,9 @@ export function useViewport(
         // d3's own way keeps to a margin around the whole, so that one smaller than the frame hardly moves.
         .constrain((t, [, [w, h]]) => {
           // While it is hidden there is no frame to keep it in.
-          if (w === 0) return t;
+          if (w === 0) {
+            return t;
+          }
           const { width, height } = latest.current.size;
           const x = shortOf(t.x, width * t.k, w, w / 2);
           const y = shortOf(t.y, height * t.k, h, h / 2);
@@ -118,7 +125,7 @@ export function useViewport(
           return Math.max(-MAX_TURN, Math.min(MAX_TURN, turn));
         })
         // A wheel moves; with ⌘ or Ctrl, which is also how a browser tells of a trackpad's pinch, it zooms.
-        .filter((event) => (event.type === "wheel" ? event.ctrlKey || event.metaKey : !event.ctrlKey && !event.button)),
+        .filter((event) => (event.type === "wheel" ? event.ctrlKey || event.metaKey : !(event.ctrlKey || event.button))),
     [],
   );
   const selected = useCallback(() => select(frame.current!), [frame]);
@@ -128,7 +135,9 @@ export function useViewport(
     (least: number) => {
       const { clientWidth: w, clientHeight: h } = frame.current!;
       const { size, first } = latest.current;
-      if (w === 0) return;
+      if (w === 0) {
+        return;
+      }
       const whole = Math.min((w - 2 * MARGIN) / size.width, (h - 2 * MARGIN) / size.height, 1);
       const k = Math.max(whole, least);
       const place = (room: number, length: number, look: number) =>
@@ -147,7 +156,9 @@ export function useViewport(
     // A layer of its own moves without being drawn again, but keeps the size its letters were drawn at.
     let rest: ReturnType<typeof setTimeout>;
     behavior.on("zoom", ({ transform, sourceEvent }: D3ZoomEvent<HTMLElement, unknown>) => {
-      if (sourceEvent) isMoved.current = true;
+      if (sourceEvent) {
+        isMoved.current = true;
+      }
       const { style } = layer.current!;
       style.transform = `translate(${transform.x}px,${transform.y}px) scale(${transform.k})`;
       style.willChange = "transform";
@@ -156,7 +167,9 @@ export function useViewport(
         style.willChange = "";
         latest.current.onRest?.(transform.k);
       }, REST_MS);
-      if (isMoved.current) left.set(key, transform);
+      if (isMoved.current) {
+        left.set(key, transform);
+      }
     });
     // Only once it has come to rest: before that it may be on its way across a gap to the next one.
     let settling: ReturnType<typeof setTimeout>;
@@ -164,12 +177,16 @@ export function useViewport(
       clearTimeout(settling);
       settling = setTimeout(() => {
         // Still held: letting go of it ends in here again.
-        if ("__zooming" in element) return;
+        if ("__zooming" in element) {
+          return;
+        }
         const { clientWidth: width, clientHeight: height } = element;
         const { size, node } = latest.current;
         const by = width > 0 && toNearest(current(), size, node, { width, height });
         // In a frame too small to show any there is no end to bringing it in.
-        if (by && Math.hypot(by.x, by.y) >= 1) behavior.translateBy(selection, by.x / current().k, by.y / current().k);
+        if (by && Math.hypot(by.x, by.y) >= 1) {
+          behavior.translateBy(selection, by.x / current().k, by.y / current().k);
+        }
       }, REST_MS);
     });
     selection.call(behavior).on("dblclick.zoom", null);
@@ -177,7 +194,9 @@ export function useViewport(
     const onWheel = (event: WheelEvent) => {
       // Also where d3 would leave it to the page, which at the largest and the smallest zooms itself.
       event.preventDefault();
-      if (event.ctrlKey || event.metaKey) return;
+      if (event.ctrlKey || event.metaKey) {
+        return;
+      }
       const unit = (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE : 1) / current().k;
       isMoved.current = true;
       behavior.translateBy(selection, -event.deltaX * unit, -event.deltaY * unit);
@@ -191,26 +210,39 @@ export function useViewport(
       fingers = event.touches.length;
     };
     const touches = ["touchstart", "touchend", "touchcancel"] as const;
-    for (const type of touches) element.addEventListener(type, onTouch, { capture: true, passive: true });
+    for (const type of touches) {
+      element.addEventListener(type, onTouch, { capture: true, passive: true });
+    }
     let scale = 1;
     const onGesture = (event: Event) => {
       const gesture = event as Event & { scale: number; clientX: number; clientY: number };
       event.preventDefault();
-      if (fingers > 0) return;
-      if (event.type === "gesturestart") scale = current().k;
+      if (fingers > 0) {
+        return;
+      }
+      if (event.type === "gesturestart") {
+        scale = current().k;
+      }
       const { left: x, top: y } = element.getBoundingClientRect();
       isMoved.current = true;
       behavior.scaleTo(selection, scale * gesture.scale, [gesture.clientX - x, gesture.clientY - y]);
     };
     const gestures = ["gesturestart", "gesturechange"];
-    for (const type of gestures) element.addEventListener(type, onGesture, { passive: false });
+    for (const type of gestures) {
+      element.addEventListener(type, onGesture, { passive: false });
+    }
 
     const before = left.get(key);
-    if (before) behavior.transform(selection, before);
+    if (before) {
+      behavior.transform(selection, before);
+    }
     // Until it is moved by hand it is placed anew for each size, the first among them.
     const resized = new ResizeObserver(() => {
-      if (isMoved.current) behavior.translateBy(selection, 0, 0);
-      else fit(latest.current.least);
+      if (isMoved.current) {
+        behavior.translateBy(selection, 0, 0);
+      } else {
+        fit(latest.current.least);
+      }
     });
     resized.observe(element);
     return () => {
@@ -218,8 +250,12 @@ export function useViewport(
       clearTimeout(rest);
       clearTimeout(settling);
       element.removeEventListener("wheel", onWheel);
-      for (const type of gestures) element.removeEventListener(type, onGesture);
-      for (const type of touches) element.removeEventListener(type, onTouch, { capture: true });
+      for (const type of gestures) {
+        element.removeEventListener(type, onGesture);
+      }
+      for (const type of touches) {
+        element.removeEventListener(type, onTouch, { capture: true });
+      }
       selection.on(".zoom", null);
     };
   }, [behavior, current, fit, frame, key, layer]);
@@ -228,7 +264,9 @@ export function useViewport(
   const last = useRef(size);
   useLayoutEffect(() => {
     const before = last.current;
-    if (before === size) return;
+    if (before === size) {
+      return;
+    }
     last.current = size;
     const { node, least } = latest.current;
     const { clientWidth, clientHeight } = frame.current!;
@@ -239,7 +277,9 @@ export function useViewport(
       isMoved.current = true;
       return fit(MIN_SCALE);
     }
-    if (!isMoved.current) return fit(least);
+    if (!isMoved.current) {
+      return fit(least);
+    }
     const [id, from] = kept.reduce((nearest, one) => (far(one[1]) < far(nearest[1]) ? one : nearest));
     const to = size.places.get(id)!;
     behavior.translateBy(selected(), from.x - to.x, from.y - to.y);
@@ -262,7 +302,9 @@ export function useViewport(
           from < MARGIN ? MARGIN - from : to > room - MARGIN ? Math.max(room - MARGIN - to, MARGIN - from) : 0;
         const dx = short(t.applyX(x), t.applyX(x + width), clientWidth);
         const dy = short(t.applyY(y), t.applyY(y + height), clientHeight);
-        if (dx === 0 && dy === 0) return;
+        if (dx === 0 && dy === 0) {
+          return;
+        }
         isMoved.current = true;
         behavior.translateBy(selected(), dx / t.k, dy / t.k);
       },

@@ -1,10 +1,10 @@
 /** A look at the 노트 a link points at, without going there (zk-note#42). */
 
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { withoutFrames } from "./frames";
-import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes";
-import { signIn, type User } from "./sign-in";
+import { expect, test } from "./fixtures.ts";
+import { withoutFrames } from "./frames.ts";
+import { ask, body, noteId, openNewNote, saveElsewhere } from "./notes.ts";
+import { signIn, type User } from "./sign-in.ts";
 
 const text = (text: string, ...marks: string[]) => ({ type: "text", text, marks: marks.map((type) => ({ type })) });
 const line = (...content: object[]) => ({ type: "paragraph", content });
@@ -24,8 +24,9 @@ async function openLinks(page: Page, user: User): Promise<string> {
   for (const [title, status] of [
     ["숙소 예약", "done"],
     ["표 예매", "in_progress"],
-  ])
+  ]) {
     tasks.push(await ask(page, "mutation", "tasks:create", { title, status }));
+  }
   await saveElsewhere(page, plan, {
     type: "doc",
     content: [
@@ -110,7 +111,9 @@ test("커서가 링크 옆에 있으면 ⌥↵ 로 열고, Esc 로 쓰던 자리
     .first()
     .click({ position: { x: 2, y: 8 } });
   // Over 「글 」, onto the link, and past it.
-  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("ArrowRight");
+  }
   await page.keyboard.press("Alt+Enter");
   await expect(preview(page)).toContainText("바다를");
   await expect(preview(page).getByRole("button", { name: "노트 열기" })).toBeFocused();
@@ -228,8 +231,9 @@ test.describe("휴대폰", () => {
     const box = (await wikiLink(page, "여행 계획").boundingBox())!;
     const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
-    if (dy !== 0)
+    if (dy !== 0) {
       await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x, y: at.y + dy }] });
+    }
     await page.waitForTimeout(ms);
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   }

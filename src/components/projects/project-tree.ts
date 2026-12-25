@@ -30,7 +30,9 @@ export function projectTree<P extends { name: string }>(projects: readonly P[]):
   }
   const nodeAt = (siblings: ProjectNode<P>[], path: string, name: string): ProjectNode<P> => {
     const known = nodes.get(path);
-    if (known !== undefined) return known;
+    if (known !== undefined) {
+      return known;
+    }
     const node = { path, name, children: [], below: [] };
     nodes.set(path, node);
     siblings.push(node);

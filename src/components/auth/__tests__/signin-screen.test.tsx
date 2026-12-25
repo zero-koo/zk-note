@@ -6,10 +6,11 @@
  * `platform.beginOAuthFlow()` (ADR-0004, ADR-0007, ADR-0009). So the platform
  * adapter is a stub whose flow is varied to play each platform in turn.
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent, act } from "@testing-library/react";
-import { OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "~/lib/platform";
-import { SignInScreen } from "../SignInScreen";
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "~/lib/platform/index.tsx";
+import { SignInScreen } from "../SignInScreen.tsx";
 
 const signIn = vi.fn();
 const beginOAuthFlow = vi.fn();
@@ -37,7 +38,7 @@ async function clickSignIn() {
   // is wrapped rather than fired bare — otherwise assertions read the render
   // before the flow finished.
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: /로그인/ }));
+    fireEvent.click(screen.getByRole("button", { name: /로그인/u }));
   });
 }
 
@@ -126,9 +127,9 @@ describe("SignInScreen", () => {
     await clickSignIn();
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toMatch(/loopback listener timed out/);
+      expect(screen.getByRole("alert").textContent).toMatch(/loopback listener timed out/u);
     });
-    expect(screen.getByRole("button", { name: /로그인/ }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: /로그인/u }).hasAttribute("disabled")).toBe(false);
   });
 
   // While the system browser has the user, the app must offer a way out.
@@ -149,7 +150,7 @@ describe("SignInScreen", () => {
 
     expect(cancel).toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("button", { name: /로그인/ }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: /로그인/u }).hasAttribute("disabled")).toBe(false);
     expect(screen.queryByRole("button", { name: "취소" })).toBeNull();
   });
 });

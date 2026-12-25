@@ -1,10 +1,10 @@
 /** More 노트 than the lists of them once read (zk-note#94), with a real backend. */
 
 import type { Page } from "@playwright/test";
-import { untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask, body, untilWritable } from "./notes";
-import { signIn } from "./sign-in";
+import { untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { ask, body, untilWritable } from "./notes.ts";
+import { signIn } from "./sign-in.ts";
 
 const create = async (page: Page, title: string) => (await ask(page, "mutation", "notes:create", { title })) as string;
 const listed = (page: Page, title: string) =>

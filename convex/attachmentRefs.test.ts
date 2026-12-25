@@ -4,11 +4,11 @@
  * 태스크's detail, any number of them. Once none does for the retention, the
  * purge deletes it and its stored file. Showing it again before then keeps it.
  */
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { seedAttachment, twoOwners } from "./fixtures.test";
-import { ORPHAN_RETENTION_MS } from "./attachments";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { ORPHAN_RETENTION_MS } from "./attachments.ts";
+import { seedAttachment, twoOwners } from "./fixtures.test.ts";
 
 type Setup = Awaited<ReturnType<typeof twoOwners>>;
 

@@ -5,15 +5,15 @@
  * context rather than props.
  */
 
-import { createContext, useContext, useMemo, type MouseEvent, type ReactElement } from "react";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
-import { Icon, type IconName } from "../layout/icons";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { useQuery } from "~/lib/query-cache";
-import { isDate } from "../calendar/month";
-import { useNewIds } from "../drafts/new-ids";
-import type { WikiLinkAttrs } from "~/lib/editor/wiki-link";
+import { createContext, type MouseEvent, type ReactElement, useContext, useMemo } from "react";
+import type { WikiLinkAttrs } from "~/lib/editor/wiki-link.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { isDate } from "../calendar/month.ts";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { Icon, type IconName } from "../layout/icons.tsx";
 
 export interface NoteLinks {
   /** Linked id → current title, or null when the target is gone. Absent = not looked up yet. */
@@ -70,10 +70,14 @@ type LinkState = "linked" | "matched" | "broken" | "unlinked" | "loading";
 function linkState(attrs: WikiLinkAttrs, links: NoteLinks): LinkState {
   const { noteId, target } = attrs;
   if (noteId === null) {
-    if (!links.matches.has(target)) return "loading";
+    if (!links.matches.has(target)) {
+      return "loading";
+    }
     return links.matches.get(target) ? "matched" : "unlinked";
   }
-  if (!links.titles.has(noteId)) return "loading";
+  if (!links.titles.has(noteId)) {
+    return "loading";
+  }
   return links.titles.get(noteId) === null ? "broken" : "linked";
 }
 
@@ -114,9 +118,13 @@ export function WikiLinkView({ node, updateAttributes }: ReactNodeViewProps): Re
       title={LINK_HINT[state]}
       role={target ? "link" : undefined}
       onClick={(event: MouseEvent) => {
-        if (!target) return;
+        if (!target) {
+          return;
+        }
         event.preventDefault();
-        if (state === "matched") updateAttributes({ noteId: target });
+        if (state === "matched") {
+          updateAttributes({ noteId: target });
+        }
         links.open(target);
       }}
     >

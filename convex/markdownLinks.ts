@@ -4,12 +4,14 @@
 // says a name and not which 노트, so a link that was read and written back
 // takes its id from the body it was read in. Pure functions only.
 
-import { linkName, type DocNode } from "./noteDoc";
+import { type DocNode, linkName } from "./noteDoc.ts";
 
 /** `node` with each link by the name its 노트 has now, for those in `titles`. */
 export function withTitles(node: DocNode, titles: ReadonlyMap<string, string>): DocNode {
   const title = node.type === "wikiLink" ? linkName(titles.get(String(node.attrs?.noteId)) ?? "") : "";
-  if (title !== "") return { ...node, attrs: { ...node.attrs, target: title } };
+  if (title !== "") {
+    return { ...node, attrs: { ...node.attrs, target: title } };
+  }
   return node.content ? { ...node, content: node.content.map((child) => withTitles(child, titles)) } : node;
 }
 
@@ -21,9 +23,13 @@ export function withTitles(node: DocNode, titles: ReadonlyMap<string, string>): 
 export function relinked(nodes: DocNode[], sources: DocNode[]): DocNode[] {
   const known = sources.map(linkIds);
   const relink = (node: DocNode): DocNode => {
-    if (node.type !== "wikiLink") return node.content ? { ...node, content: node.content.map(relink) } : node;
+    if (node.type !== "wikiLink") {
+      return node.content ? { ...node, content: node.content.map(relink) } : node;
+    }
     const ids = known.map((names) => names.get(String(node.attrs?.target))).find((found) => found !== undefined);
-    if (ids === undefined) return node;
+    if (ids === undefined) {
+      return node;
+    }
     return { ...node, attrs: { ...node.attrs, noteId: ids.length > 1 ? ids.shift() : ids[0] } };
   };
   return nodes.map(relink);

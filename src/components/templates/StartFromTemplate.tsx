@@ -3,25 +3,26 @@
  * stands on the empty body, under its first line, and is gone with the first
  * letter. It goes by the 템플릿 this device kept, so it works offline.
  */
-import { useRef, type ReactElement } from "react";
+
 import { Link } from "@tanstack/react-router";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { api } from "../../../convex/_generated/api";
-import { parseDoc, type DocNode } from "../../../convex/noteDoc";
-import { insertTemplate, isBlank } from "~/lib/editor/template";
-import { localDate } from "~/lib/local-date";
-import { useQuery } from "~/lib/query-cache";
-import { firstUnknown } from "../editor/UnknownBody";
-import { Icon } from "../layout/icons";
-import { BUTTON } from "../layout/ui";
+import { type ReactElement, useRef } from "react";
+import { insertTemplate, isBlank } from "~/lib/editor/template.ts";
+import { localDate } from "~/lib/local-date.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import { type DocNode, parseDoc } from "../../../convex/noteDoc.ts";
+import { firstUnknown } from "../editor/UnknownBody.tsx";
+import { Icon } from "../layout/icons.tsx";
+import { BUTTON } from "../layout/ui.ts";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
+} from "../ui/dropdown-menu.tsx";
 
 export function StartFromTemplate({
   editor,
@@ -34,17 +35,23 @@ export function StartFromTemplate({
   // Put in once the menu has closed: it goes with this button, and would take the focus from the 노트 on its way.
   const chosen = useRef<DocNode | null>(null);
   const putIn = () => {
-    if (chosen.current) insertTemplate(editor, chosen.current, date ?? localDate(new Date()));
+    if (chosen.current) {
+      insertTemplate(editor, chosen.current, date ?? localDate(new Date()));
+    }
     chosen.current = null;
   };
   const templates = useQuery(api.noteTemplates.list, {});
   const isEmpty = useEditorState({ editor, selector: ({ editor }) => isBlank(editor.state.doc) });
-  if (!isEmpty || !templates) return null;
+  if (!(isEmpty && templates)) {
+    return null;
+  }
   // What a newer app put in one would be lost on the way.
   const usable = templates
     .map(({ _id, name, doc }) => ({ _id, name, doc: parseDoc(doc) }))
     .filter(({ doc }) => !firstUnknown([doc]));
-  if (usable.length === 0) return null;
+  if (usable.length === 0) {
+    return null;
+  }
   return (
     <div className="absolute top-[44px] left-0">
       <DropdownMenu onOpenChangeComplete={(isOpen) => !isOpen && putIn()}>
@@ -54,7 +61,12 @@ export function StartFromTemplate({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" finalFocus={() => chosen.current === null}>
           {usable.map(({ _id, name, doc }) => (
-            <DropdownMenuItem key={_id} onClick={() => (chosen.current = doc)}>
+            <DropdownMenuItem
+              key={_id}
+              onClick={() => {
+                chosen.current = doc;
+              }}
+            >
               <span className="max-w-[240px] truncate">{name}</span>
             </DropdownMenuItem>
           ))}

@@ -5,10 +5,10 @@
  */
 
 import type { Page } from "@playwright/test";
-import { kept, untilKept } from "./device-cache";
-import { expect, test } from "./fixtures";
-import { ask, body, onAnotherDevice, openNewNote, write } from "./notes";
-import { accountRow, chooseLogout, logOut, loginButton, signIn, unsentDialog } from "./sign-in";
+import { kept, untilKept } from "./device-cache.ts";
+import { expect, test } from "./fixtures.ts";
+import { ask, body, onAnotherDevice, openNewNote, write } from "./notes.ts";
+import { accountRow, chooseLogout, loginButton, logOut, signIn, unsentDialog } from "./sign-in.ts";
 
 const notice = (page: Page) => page.getByText("서버에 연결되지 않아 마지막으로 본 내용을 보여 줍니다");
 const shown = (page: Page) => page.getByRole("main").or(page.locator("article")).first();
@@ -164,7 +164,7 @@ test("앱을 켜다 연결이 끊겨도 쓴 글이 없으면 로그아웃할 때
     Date.prototype.getDate = () => otherDay;
   });
   await page.getByRole("link", { name: "오늘", exact: true }).click();
-  await expect(page).toHaveURL(/\/notes\/local-/);
+  await expect(page).toHaveURL(/\/notes\/local-/u);
   await expect(body(page)).toBeVisible();
   await logOut(page);
   await expect(loginButton(page)).toBeVisible();

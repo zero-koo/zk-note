@@ -20,15 +20,15 @@
  * A 체크박스 has no status, but its menu is asked for in the same way.
  */
 
-import { Extension, type Editor } from "@tiptap/core";
+import { type Editor, Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { isClosed, type ClosedStatus, type Status } from "../../../convex/taskStatus";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { keymapFor } from "../shortcuts";
-import { isPlainCheckbox } from "./blocks";
-import type { FrozenBy } from "./task-sync";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { type ClosedStatus, isClosed, type Status } from "../../../convex/taskStatus.ts";
+import { keymapFor } from "../shortcuts.ts";
+import { isPlainCheckbox } from "./blocks.ts";
+import type { FrozenBy } from "./task-sync.ts";
 
 /** A checkbox whose menu was asked for. The menu shows at `anchor`, its label, which also finds it again (`checkboxAt`). */
 export type CheckboxMenuTarget = { anchor: HTMLElement } & (
@@ -101,12 +101,18 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
         const { state } = editor;
         const { $from } = state.selection;
         const depth = $from.depth - 1;
-        if (depth < 1) return false;
+        if (depth < 1) {
+          return false;
+        }
         const item = $from.node(depth);
-        if (item.type.name !== "taskItem" || $from.index(depth) !== 0 || !showsTask(item)) return false;
+        if (item.type.name !== "taskItem" || $from.index(depth) !== 0 || !showsTask(item)) {
+          return false;
+        }
         const states = statesOf(state);
         // Swallowed, not passed on: nothing else should act on a frozen line.
-        if (isFrozen(states, item)) return true;
+        if (isFrozen(states, item)) {
+          return true;
+        }
         const next = checkboxStatus(item, states.statuses) === "in_progress" ? "todo" : "in_progress";
         setCheckboxStatus(editor, taskIdOf(item), next);
         return true;
@@ -117,8 +123,9 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
   addProseMirrorPlugins() {
     const storage = this.storage;
     const openMenu = (view: EditorView, { label: anchor, item }: PressedCheckbox) => {
-      if (isPlainCheckbox(item)) storage.onMenu({ kind: "plain", anchor });
-      else {
+      if (isPlainCheckbox(item)) {
+        storage.onMenu({ kind: "plain", anchor });
+      } else {
         const status = checkboxStatus(item, statesOf(view.state).statuses);
         storage.onMenu({ kind: "task", taskId: taskIdOf(item), status, anchor });
       }
@@ -126,7 +133,9 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
 
     let press: Press = { kind: "idle" };
     const cancelPress = () => {
-      if (press.kind !== "pressing") return;
+      if (press.kind !== "pressing") {
+        return;
+      }
       clearTimeout(press.timer);
       press = { kind: "idle" };
     };
@@ -138,7 +147,9 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
           init: (_, state) => ({ ...NO_STATES, decorations: draw(state.doc, NO_STATES) }),
           apply(tr, prev) {
             const fed: TaskStates | undefined = tr.getMeta(statusKey);
-            if (!fed && !tr.docChanged) return prev;
+            if (!(fed || tr.docChanged)) {
+              return prev;
+            }
             const next = fed ?? prev;
             return { ...next, decorations: draw(tr.doc, next) };
           },
@@ -149,12 +160,18 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
           handleDOMEvents: {
             contextmenu(view, event) {
               const box = checkboxAt(view, event.target);
-              if (!box) return false;
+              if (!box) {
+                return false;
+              }
               event.preventDefault();
-              if (isFrozen(statesOf(view.state), box.item)) return true;
+              if (isFrozen(statesOf(view.state), box.item)) {
+                return true;
+              }
               // A touch's long press brings this event too (Android), before
               // or after the press's own timer: the menu opens once either way.
-              if (press.kind === "opened") return true;
+              if (press.kind === "opened") {
+                return true;
+              }
               if (press.kind === "pressing") {
                 clearTimeout(press.timer);
                 press = { kind: "opened" };
@@ -165,9 +182,13 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
             pointerdown(view, event) {
               cancelPress();
               press = { kind: "idle" };
-              if (event.pointerType !== "touch") return false;
+              if (event.pointerType !== "touch") {
+                return false;
+              }
               const box = checkboxAt(view, event.target);
-              if (!box) return false;
+              if (!box) {
+                return false;
+              }
               press = {
                 kind: "pressing",
                 x: event.clientX,
@@ -175,7 +196,9 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
                 timer: setTimeout(() => {
                   press = { kind: "idle" };
                   const again = checkboxAt(view, box.label);
-                  if (!again || isFrozen(statesOf(view.state), again.item)) return;
+                  if (!again || isFrozen(statesOf(view.state), again.item)) {
+                    return;
+                  }
                   press = { kind: "opened" };
                   openMenu(view, again);
                 }, LONG_PRESS_MS),
@@ -206,14 +229,18 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
                 return true;
               }
               const box = checkboxAt(view, event.target);
-              if (!box) return false;
+              if (!box) {
+                return false;
+              }
               // A cancelled click leaves the box as it was and fires no change,
               // so the checkbox's own handler never ticks it.
               if (isFrozen(statesOf(view.state), box.item)) {
                 event.preventDefault();
                 return true;
               }
-              if (press.kind !== "opened") return false;
+              if (press.kind !== "opened") {
+                return false;
+              }
               press = { kind: "idle" };
               event.preventDefault();
               return true;
@@ -223,7 +250,9 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
         view: ({ dom }) => {
           // The browser follows a touch with a press at the same place, where the menu is by now.
           const endPress = (event: TouchEvent) => {
-            if (press.kind === "opened") event.preventDefault();
+            if (press.kind === "opened") {
+              event.preventDefault();
+            }
           };
           // Not in `handleDOMEvents`: ProseMirror listens to touches passively, so they cannot be prevented there.
           dom.addEventListener("touchend", endPress, { passive: false });
@@ -246,7 +275,9 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
  */
 export function checkboxStatus(item: ProseMirrorNode, statuses: ReadonlyMap<string, Status>): Status {
   const status = statuses.get(taskIdOf(item));
-  if (item.attrs.checked) return status !== undefined && isClosed(status) ? status : PLAIN_LOOK.closed;
+  if (item.attrs.checked) {
+    return status !== undefined && isClosed(status) ? status : PLAIN_LOOK.closed;
+  }
   return status !== undefined && !isClosed(status) ? status : PLAIN_LOOK.open;
 }
 
@@ -265,19 +296,29 @@ function overlayOf(status: Status): Status | null {
  * now has it.
  */
 export function setCheckboxStatus(editor: Editor, taskId: Id<"tasks">, status: Status): void {
-  if (editor.isDestroyed) return;
+  if (editor.isDestroyed) {
+    return;
+  }
   const checked = isClosed(status);
   const { tr } = editor.state;
   // A tick not sent yet gives way too, so the edit is of what was before it.
   const known = statesOf(editor.state).statuses.get(taskId);
   let task: { _id: Id<"tasks">; title: string; status: Status } | undefined;
   editor.state.doc.descendants((node, pos) => {
-    if (node.type.name !== "taskItem" || node.attrs.taskId !== taskId) return;
+    if (node.type.name !== "taskItem" || node.attrs.taskId !== taskId) {
+      return;
+    }
     task ??= { _id: taskId, title: node.firstChild?.textContent ?? "", status: known ?? checkboxStatus(node, new Map()) };
-    if (node.attrs.checked !== checked) tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked });
+    if (node.attrs.checked !== checked) {
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked });
+    }
   });
-  if (!task) return;
-  if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false));
+  if (!task) {
+    return;
+  }
+  if (tr.docChanged) {
+    editor.view.dispatch(tr.setMeta("addToHistory", false));
+  }
   editor.storage.taskStatus.onStatus(task, status);
 }
 
@@ -295,7 +336,9 @@ const isFrozen = ({ frozen, isLocked }: TaskStates, item: ProseMirrorNode) =>
 
 /** Whether every checkbox in `node` that stands for a 태스크 shows it and takes changes. Those under one are not asked. */
 export function isReady(state: EditorState, node: ProseMirrorNode): boolean {
-  if (node.type.name !== "taskItem") return node.children.every((child) => isReady(state, child));
+  if (node.type.name !== "taskItem") {
+    return node.children.every((child) => isReady(state, child));
+  }
   return !node.attrs.taskId || (showsTask(node) && !isFrozen(statesOf(state), node));
 }
 
@@ -317,11 +360,17 @@ export function isInFrozen(state: EditorState, pos: number): boolean {
  */
 function changesFrozenItem(tr: Transaction, state: EditorState): boolean {
   const states = statesOf(state);
-  if ((states.frozen.size === 0 && !states.isLocked) || !tr.docChanged || tr.getMeta("addToHistory") === false) return false;
+  if ((states.frozen.size === 0 && !states.isLocked) || !tr.docChanged || tr.getMeta("addToHistory") === false) {
+    return false;
+  }
   let changed = false;
   state.doc.descendants((node, pos) => {
-    if (changed) return false;
-    if (node.type.name !== "taskItem" || !isFrozen(states, node)) return true;
+    if (changed) {
+      return false;
+    }
+    if (node.type.name !== "taskItem" || !isFrozen(states, node)) {
+      return true;
+    }
     const from = tr.mapping.map(pos, 1);
     const to = tr.mapping.map(pos + node.nodeSize, -1);
     changed = from < to && !tr.doc.nodeAt(from)?.eq(node);
@@ -338,11 +387,15 @@ interface PressedCheckbox {
 
 /** The checkbox (the `li > label` of a 태스크 or a 체크박스) an event landed on, and its item. */
 export function checkboxAt(view: EditorView, target: EventTarget | null): PressedCheckbox | null {
-  if (!(target instanceof Element)) return null;
+  if (!(target instanceof Element)) {
+    return null;
+  }
   const label = target.closest("label");
   const li = label?.parentElement;
   const content = li?.lastElementChild;
-  if (!label || !li || li.tagName !== "LI" || !content || !view.dom.contains(li)) return null;
+  if (!(label && li) || li.tagName !== "LI" || !content || !view.dom.contains(li)) {
+    return null;
+  }
   const $content = view.state.doc.resolve(view.posAtDOM(content, 0));
   const item = $content.parent;
   const hasMenu = isPlainCheckbox(item) || (item.type.name === "taskItem" && showsTask(item));
@@ -364,7 +417,9 @@ export function lockUnfilled(editor: Editor, isLocked: boolean): void {
 
 function feed(editor: Editor, change: Partial<TaskStates>): void {
   const current = statusKey.getState(editor.state);
-  if (editor.isDestroyed || !current) return;
+  if (editor.isDestroyed || !current) {
+    return;
+  }
   const { statuses, frozen, isLocked } = { ...current, ...change };
   if (isSame(current.statuses, statuses) && isSame(current.frozen, frozen) && current.isLocked === isLocked) {
     return;
@@ -377,14 +432,20 @@ const isSame = <T>(a: ReadonlyMap<string, T>, b: ReadonlyMap<string, T>) =>
   a.size === b.size && [...b].every(([id, value]) => a.get(id) === value);
 
 function draw(doc: ProseMirrorNode, { statuses, frozen, isLocked }: TaskStates): DecorationSet {
-  if (statuses.size === 0 && frozen.size === 0 && !isLocked) return DecorationSet.empty;
+  if (statuses.size === 0 && frozen.size === 0 && !isLocked) {
+    return DecorationSet.empty;
+  }
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
-    if (node.type.name !== "taskItem" || !node.attrs.taskId) return;
+    if (node.type.name !== "taskItem" || !node.attrs.taskId) {
+      return;
+    }
     const id = String(node.attrs.taskId);
     const attrs: Record<string, string> = {};
     const overlay = overlayOf(checkboxStatus(node, statuses));
-    if (overlay) attrs["data-status"] = overlay;
+    if (overlay) {
+      attrs["data-status"] = overlay;
+    }
     const by = frozen.get(id);
     if (by) {
       // The whole item, detail too: the 태스크 wins every value (task-sync.ts),
@@ -393,7 +454,9 @@ function draw(doc: ProseMirrorNode, { statuses, frozen, isLocked }: TaskStates):
     } else if (isLocked && !node.attrs.filled) {
       Object.assign(attrs, { "data-task-locked": "", contenteditable: "false", title: LOCKED_HINT });
     }
-    if (Object.keys(attrs).length > 0) decorations.push(Decoration.node(pos, pos + node.nodeSize, attrs));
+    if (Object.keys(attrs).length > 0) {
+      decorations.push(Decoration.node(pos, pos + node.nodeSize, attrs));
+    }
   });
   return DecorationSet.create(doc, decorations);
 }

@@ -1,7 +1,7 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
-import { FIRST_CONTROL, useFocusOnOpen } from "./focus-on-open";
-import { useBackCloses } from "./use-back-closes";
+import { FIRST_CONTROL, useFocusOnOpen } from "./focus-on-open.ts";
+import { useBackCloses } from "./use-back-closes.ts";
 
 function Dialog(props: { open: boolean; onOpenChange: (open: boolean) => void; children: React.ReactNode }) {
   useBackCloses(props.open, () => props.onOpenChange(false));

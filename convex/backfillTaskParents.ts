@@ -8,9 +8,9 @@
 //   npx convex run backfillTaskParents:run
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
-import { adoptDetailChildren } from "./tasks";
+import { internal } from "./_generated/api.js";
+import { internalMutation } from "./_generated/server.js";
+import { adoptDetailChildren } from "./tasks.ts";
 
 const PAGE_SIZE = 50;
 
@@ -21,7 +21,9 @@ export const run = internalMutation({
     let adopted = 0;
     for (const parent of page.page) {
       const owner = await ctx.db.get(parent.userId);
-      if (owner === null || !parent.detail) continue;
+      if (owner === null || !parent.detail) {
+        continue;
+      }
       adopted += await adoptDetailChildren({ db: ctx.db, owner }, parent, parent.detail);
     }
     if (!page.isDone) {

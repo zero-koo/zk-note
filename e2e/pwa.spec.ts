@@ -1,12 +1,12 @@
 /** The app as installed (ADR-0031): it opens with no network at all, and moves to a new version when told to. */
 
 import type { Page } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache";
-import { expect, test as base } from "./fixtures";
-import { Host, untilInstalled } from "./host";
-import { localStack } from "./local-stack";
-import { ask, body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes";
-import { accountRow, loginButton, signIn } from "./sign-in";
+import { drafts, untilKept } from "./device-cache.ts";
+import { test as base, expect } from "./fixtures.ts";
+import { Host, untilInstalled } from "./host.ts";
+import { localStack } from "./local-stack.ts";
+import { ask, body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
+import { accountRow, loginButton, signIn } from "./sign-in.ts";
 
 const test = base.extend<{ host: Host }>({
   host: async ({}, use) => {
@@ -20,7 +20,7 @@ const test = base.extend<{ host: Host }>({
 const prompt = (page: Page) => page.getByTestId("update-prompt");
 const saved = (page: Page) => expect(page.getByRole("status").and(page.getByText("저장됨", { exact: true }))).toBeVisible();
 const versionOf = (page: Page) =>
-  page.evaluate(() => /~(\w+)\.js$/.exec(document.querySelector<HTMLLinkElement>("link[rel=modulepreload]")!.href)?.[1]);
+  page.evaluate(() => /~(\w+)\.js$/u.exec(document.querySelector<HTMLLinkElement>("link[rel=modulepreload]")!.href)?.[1]);
 
 /** Coming back to the app is when it looks for a new version. */
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
@@ -34,7 +34,9 @@ async function untilSwitched(page: Page, host: Host): Promise<void> {
   const browser = await page.context().newCDPSession(page);
   browser.on("ServiceWorker.workerVersionUpdated", (event) => {
     for (const { versionId, scriptURL, status } of event.versions) {
-      if (scriptURL.startsWith(host.url)) versions.set(versionId, status);
+      if (scriptURL.startsWith(host.url)) {
+        versions.set(versionId, status);
+      }
     }
   });
   await browser.send("ServiceWorker.enable");
@@ -43,8 +45,8 @@ async function untilSwitched(page: Page, host: Host): Promise<void> {
 }
 
 /** Marks the page, so that a reload shows. */
-const mark = (page: Page) => page.evaluate(() => void Object.assign(window, { isSamePage: true }));
-const isSamePage = (page: Page) => page.evaluate(() => "isSamePage" in window);
+const mark = (page: Page) => page.evaluate(() => void Object.assign(globalThis.window, { isSamePage: true }));
+const isSamePage = (page: Page) => page.evaluate(() => "isSamePage" in globalThis.window);
 
 test.describe("네트워크가 전혀 없을 때", () => {
   test.beforeEach(async ({ network: _, page, user }) => {
@@ -111,9 +113,9 @@ test.describe("네트워크가 전혀 없을 때", () => {
     await expect(reopened.getByRole("heading", { name: "설정" })).toBeVisible();
     await expect(accountRow(reopened)).toBeVisible();
     const info = reopened.getByRole("region", { name: "앱 정보" });
-    await expect(info).toContainText(/버전\d+\.\d+\.\d+/);
-    await expect(info).toContainText(/빌드한 날짜\d{4}년 \d+월 \d+일/);
-    await expect(info).toContainText(/커밋[0-9a-f]{7}$/);
+    await expect(info).toContainText(/버전\d+\.\d+\.\d+/u);
+    await expect(info).toContainText(/빌드한 날짜\d{4}년 \d+월 \d+일/u);
+    await expect(info).toContainText(/커밋[0-9a-f]{7}$/u);
     const loaded = await reopened.evaluate(async () => {
       const faces = await Promise.all(
         ["뷁", "a", "漢"].map((text) => document.fonts.load('15px "Pretendard Variable"', text)),
@@ -252,7 +254,7 @@ test.describe("새 버전이 배포되면", () => {
     await comeBack(page);
     await expect(prompt(page)).toBeVisible();
     host.deployFirst();
-    host.lose(/^ProjectMenu/);
+    host.lose(/^ProjectMenu/u);
     await comeBack(page);
     await expect.poll(() => host.requests).toContain("/sw.js");
     await expect
@@ -289,7 +291,7 @@ test.describe("새 버전이 배포되면", () => {
     await untilInstalled(page);
     await untilKept(page, "auth:currentUser", user.name);
     await host.deploy("v2");
-    host.lose(/^ProjectMenu/);
+    host.lose(/^ProjectMenu/u);
     await comeBack(page);
     await expect.poll(() => host.requests.some((path) => path.includes("ProjectMenu"))).toBe(true);
     await expect
@@ -344,7 +346,7 @@ test("브라우저가 설치를 권하면 앱 안의 버튼이 그 창을 연다
         return { outcome: "accepted" };
       },
     });
-    window.dispatchEvent(event);
+    globalThis.dispatchEvent(event);
   });
   await install.click();
   await expect(page).toHaveTitle("설치 창");

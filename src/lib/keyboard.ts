@@ -1,5 +1,6 @@
 /** Whether shortcuts here are pressed with ⌘, not Ctrl. */
-export const IS_APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export const IS_APPLE =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.platform || navigator.userAgent);
 
 /** How long after a press that ends a syllable another may still be the same one. */
 export const COMPOSED_MS = 50;
@@ -15,8 +16,12 @@ export const isComposing = (event: KeyboardEvent): boolean => event.isComposing 
 export function newPresses(): (event: KeyboardEvent, isComposed?: boolean) => boolean {
   let composedAt = Number.NEGATIVE_INFINITY;
   return (event, isComposed = isComposing(event)) => {
-    if (event.repeat || event.timeStamp - composedAt < COMPOSED_MS) return false;
-    if (isComposed) composedAt = event.timeStamp;
+    if (event.repeat || event.timeStamp - composedAt < COMPOSED_MS) {
+      return false;
+    }
+    if (isComposed) {
+      composedAt = event.timeStamp;
+    }
     return true;
   };
 }

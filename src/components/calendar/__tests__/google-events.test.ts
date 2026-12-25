@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { GoogleEvent } from "../../../../convex/googleEvent";
-import { daysSpanned, eventsByDay, startTime, whenLabel } from "../google-events";
-import { monthGrid } from "../month";
+import type { GoogleEvent } from "../../../../convex/googleEvent.ts";
+import { daysSpanned, eventsByDay, startTime, whenLabel } from "../google-events.ts";
+import { monthGrid } from "../month.ts";
 
 // The tests run in Asia/Seoul (vitest.config.ts).
 const at = (utc: string) => Date.parse(utc);

@@ -14,7 +14,7 @@ const CACHE = PREFIX + __SHELL__.version;
 const PAGE = "/";
 /** In the cache of a version that has opened with the network there, when it first did. */
 const USED_SINCE = "/__used-since";
-const NETWORK_MS = 3_000;
+const NETWORK_MS = 3000;
 /** These must match those of the same names in src/lib/platform/web-notices.ts. */
 const ARE_YOU_THERE = "are-you-there";
 const OPEN_DUE = "open-due";
@@ -25,7 +25,9 @@ const PAGE_MS = 400;
 self.addEventListener("install", (event) => event.waitUntil(keepShell()));
 self.addEventListener("activate", (event) => event.waitUntil(takeOver()));
 self.addEventListener("message", (event) => {
-  if (event.data === "take-over") event.waitUntil(self.skipWaiting());
+  if (event.data === "take-over") {
+    event.waitUntil(self.skipWaiting());
+  }
 });
 
 self.addEventListener("push", (event) => event.waitUntil(showDue(event.data)));
@@ -37,10 +39,14 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const { origin, pathname } = new URL(request.url);
-  if (request.method !== "GET" || origin !== self.location.origin) return;
+  if (request.method !== "GET" || origin !== self.location.origin) {
+    return;
+  }
   if (request.mode === "navigate") {
     const isFile = /\.[^/]+$/.test(pathname);
-    if (!isFile && !pathname.startsWith("/auth/")) event.respondWith(openPage(request));
+    if (!(isFile || pathname.startsWith("/auth/"))) {
+      event.respondWith(openPage(request));
+    }
   } else if (pathname.startsWith("/assets/")) {
     event.respondWith(kept(pathname, request));
   }
@@ -55,7 +61,9 @@ async function openPage(request: Request): Promise<Response> {
     const [before] = await otherShells();
     if (before !== undefined && before.since > 0 && !(await hasNetwork())) {
       const page = await caches.match(PAGE, { cacheName: before.name });
-      if (page) return page;
+      if (page) {
+        return page;
+      }
     }
     await markUsed();
   }
@@ -81,13 +89,17 @@ async function keepShell(): Promise<void> {
   if (await cache.match(PAGE)) {
     // A version gone back to, still here. It may be the one in use. If not, its first opening is yet to come.
     const [last] = await otherShells();
-    if (last !== undefined && last.since > (await usedSince(CACHE))) await cache.delete(USED_SINCE);
+    if (last !== undefined && last.since > (await usedSince(CACHE))) {
+      await cache.delete(USED_SINCE);
+    }
     return;
   }
   try {
     const page = await download(PAGE);
     const named = (await page.clone().text()).match(/\/assets\/[^"'\s)]+/g) ?? [];
-    if (!named.every((asset) => __SHELL__.assets.includes(asset))) throw new Error("The page is of another version.");
+    if (!named.every((asset) => __SHELL__.assets.includes(asset))) {
+      throw new Error("The page is of another version.");
+    }
     await Promise.all(
       __SHELL__.assets.map(async (asset) => {
         // The name has the content's hash, so the last version's copy will do.
@@ -106,15 +118,19 @@ async function keepShell(): Promise<void> {
 async function download(path: string): Promise<Response> {
   const response = await fetch(path, { cache: "no-cache" });
   const isPage = response.headers.get("Content-Type")?.includes("text/html") ?? false;
-  if (!response.ok || response.redirected || isPage !== (path === PAGE)) throw new Error(`${path} is not to be had.`);
+  if (!response.ok || response.redirected || isPage !== (path === PAGE)) {
+    throw new Error(`${path} is not to be had.`);
+  }
   return response;
 }
 
 async function takeOver(): Promise<void> {
   const others = await otherShells();
-  if (others.length === 0) await markUsed();
+  if (others.length === 0) {
+    await markUsed();
+  }
   // Keeps the version in use until now, which open tabs still run. One of the others may be the next, on its way in.
-  else if (!self.registration.installing && !self.registration.waiting) {
+  else if (!(self.registration.installing || self.registration.waiting)) {
     await Promise.all(others.slice(1).map(({ name }) => caches.delete(name)));
   }
   await self.clients.claim();
@@ -157,7 +173,9 @@ async function openDue(): Promise<void> {
   const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   const areThere = await Promise.all(pages.map(isThere));
   const page = pages.find((_, i) => areThere[i]);
-  if (page === undefined) return void (await self.clients.openWindow(DUE_PAGE));
+  if (page === undefined) {
+    return void (await self.clients.openWindow(DUE_PAGE));
+  }
   page.postMessage(OPEN_DUE);
   await page.focus().catch(() => {});
 }

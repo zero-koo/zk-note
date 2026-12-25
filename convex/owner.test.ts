@@ -8,11 +8,12 @@
  * so exercising it exercises the wrapper. Nothing here reaches into the
  * module's internals.
  */
-import { describe, it, expect } from "vitest";
+
 import { convexTest } from "convex-test";
-import schema from "./schema";
-import { api } from "./_generated/api";
-import { identityOf, seedFolder, twoOwners } from "./fixtures.test";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api.js";
+import { identityOf, seedFolder, twoOwners } from "./fixtures.test.ts";
+import schema from "./schema.ts";
 
 const modules = import.meta.glob("./**/*.*s");
 
@@ -44,7 +45,9 @@ function declaresRawFunctions(src: string): boolean {
   const importRe = /import\s+(type\s+)?([^;]*?)\s+from\s+['"][^'"]*_generated\/server(?:\.js)?['"]/g;
 
   for (const match of src.matchAll(importRe)) {
-    if (match[1]) continue; // `import type { ... } from ...`
+    if (match[1]) {
+      continue; // `import type { ... } from ...`
+    }
 
     // `import { type A, type B } from ...` also generates no code.
     const named = match[2].match(/^\{([\s\S]*)\}$/);
@@ -53,7 +56,7 @@ function declaresRawFunctions(src: string): boolean {
         .split(",")
         .map((binding) => binding.trim())
         .filter(Boolean);
-      if (bindings.length > 0 && bindings.every((b) => /^type\s/.test(b))) {
+      if (bindings.length > 0 && bindings.every((b) => /^type\s/u.test(b))) {
         continue;
       }
     }
@@ -80,25 +83,31 @@ function importsFromAuthLibrary(src: string, name: string): boolean {
   const importRe = /import\s+(type\s+)?\{([^;{}]*)\}\s+from\s+['"]@convex-dev\/auth\/server['"]/g;
 
   for (const match of src.matchAll(importRe)) {
-    if (match[1]) continue; // `import type { ... }` generates no code.
+    if (match[1]) {
+      continue; // `import type { ... }` generates no code.
+    }
     const bindings = match[2].split(",").map((binding) => binding.trim());
-    if (bindings.some((b) => new RegExp(`^${name}\\b`).test(b))) return true;
+    if (bindings.some((b) => new RegExp(`^${name}\\b`).test(b))) {
+      return true;
+    }
   }
   return false;
 }
 
 const backendFiles = Object.keys(sources).filter(
-  (path) => !path.endsWith(".test.ts") && !path.startsWith("./_generated/") && path !== "./schema.ts",
+  (path) => !(path.endsWith(".test.ts") || path.startsWith("./_generated/")) && path !== "./schema.ts",
 );
 
 /** Every non-generated source under convex/, schema included. */
-const allSourceFiles = Object.keys(sources).filter((path) => !path.endsWith(".test.ts") && !path.startsWith("./_generated/"));
+const allSourceFiles = Object.keys(sources).filter(
+  (path) => !(path.endsWith(".test.ts") || path.startsWith("./_generated/")),
+);
 
 describe("owner resolution", () => {
   it("rejects a caller with no identity", async () => {
     const t = convexTest(schema, modules);
 
-    await expect(t.query(api.folders.list, {})).rejects.toThrow(/not authenticated/i);
+    await expect(t.query(api.folders.list, {})).rejects.toThrow(/not authenticated/iu);
   });
 
   // Under Convex Auth (ADR-0007) signing in is what creates the record, so
@@ -195,20 +204,20 @@ describe("the wrapper is structural, not a convention", () => {
   // The audit is only as good as its detector, and the detector reads source
   // text. These pin the ways a bypass could dress itself up.
   it.each([
-    ["double quotes", 'import { mutation } from "./_generated/server";'],
+    ["double quotes", 'import { mutation } from "./_generated/server.js";'],
     ["single quotes", "import { mutation } from './_generated/server';"],
-    ["a subdirectory", 'import { query } from "../_generated/server";'],
-    ["an internal builder", 'import { internalMutation } from "./_generated/server";'],
-    ["a namespace import", 'import * as server from "./_generated/server";'],
-    ["a renamed binding", 'import { mutation as m } from "./_generated/server";'],
-    ["a multiline clause", 'import {\n  query,\n  mutation,\n} from "./_generated/server";'],
+    ["a subdirectory", 'import { query } from "../_generated/server.js";'],
+    ["an internal builder", 'import { internalMutation } from "./_generated/server.js";'],
+    ["a namespace import", 'import * as server from "./_generated/server.js";'],
+    ["a renamed binding", 'import { mutation as m } from "./_generated/server.js";'],
+    ["a multiline clause", 'import {\n  query,\n  mutation,\n} from "./_generated/server.js";'],
   ])("catches a bypass declared with %s", (_label, src) => {
     expect(declaresRawFunctions(src)).toBe(true);
   });
 
   it.each([
-    ["a type-only import", 'import type { QueryCtx } from "./_generated/server";'],
-    ["inline type bindings", 'import { type QueryCtx } from "./_generated/server";'],
+    ["a type-only import", 'import type { QueryCtx } from "./_generated/server.js";'],
+    ["inline type bindings", 'import { type QueryCtx } from "./_generated/server.js";'],
     ["the wrapper module", 'import { ownerQuery } from "./owner";'],
   ])("does not cry wolf over %s", (_label, src) => {
     expect(declaresRawFunctions(src)).toBe(false);
@@ -218,7 +227,7 @@ describe("the wrapper is structural, not a convention", () => {
     const src = [
       'import { v } from "convex/values";',
       'import { ownerQuery } from "./owner";',
-      'import type { QueryCtx } from "./_generated/server";',
+      'import type { QueryCtx } from "./_generated/server.js";',
     ].join("\n");
 
     expect(declaresRawFunctions(src)).toBe(false);

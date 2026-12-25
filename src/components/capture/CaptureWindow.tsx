@@ -1,11 +1,11 @@
 /** 빠른 캡처: one field over any app (DESIGN.md 「빠른 캡처」). Enter saves and closes, and Esc closes on what is written so far. */
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
-import { isComposing, newPresses } from "~/lib/keyboard";
-import { localDate } from "~/lib/local-date";
-import type { CaptureTarget, QuickCapture, UnsavedCapture } from "~/lib/platform/types";
-import { isPressed, shortcutLabel } from "~/lib/shortcuts";
-import { BUTTON, SEGMENTS, segmentLook } from "../layout/ui";
+import { type KeyboardEvent, type ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import { isComposing, newPresses } from "~/lib/keyboard.ts";
+import { localDate } from "~/lib/local-date.ts";
+import type { CaptureTarget, QuickCapture, UnsavedCapture } from "~/lib/platform/types.ts";
+import { isPressed, shortcutLabel } from "~/lib/shortcuts.ts";
+import { BUTTON, SEGMENTS, segmentLook } from "../layout/ui.ts";
 
 const TARGETS: Record<CaptureTarget, string> = { daily: "오늘 노트", task: "태스크" };
 
@@ -50,8 +50,12 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
   };
   const close = () => void capture.close().catch((error: unknown) => console.error("빠른 캡처 창을 닫지 못했습니다:", error));
   const save = async () => {
-    if (text.trim() === "") return close();
-    if (isSaving.current) return;
+    if (text.trim() === "") {
+      return close();
+    }
+    if (isSaving.current) {
+      return;
+    }
     isSaving.current = true;
     try {
       const at = new Date();
@@ -60,7 +64,9 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
       setHasFailed(false);
       // Null when another 사용자 logged in meanwhile. Typed meanwhile, it is for the next one.
       const now = latest.current;
-      if (now) write({ ...now, text: now.text.startsWith(text) ? now.text.slice(text.length) : now.text });
+      if (now) {
+        write({ ...now, text: now.text.startsWith(text) ? now.text.slice(text.length) : now.text });
+      }
     } catch (error) {
       console.error("빠른 캡처를 저장하지 못했습니다:", error);
       setHasFailed(true);
@@ -76,7 +82,9 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     const element = field.current!;
     const onBeforeInput = (event: InputEvent) => {
       const isBreak = event.inputType === "insertLineBreak" || event.inputType === "insertParagraph";
-      if (isBreak && !isBreakMeant.current) event.preventDefault();
+      if (isBreak && !isBreakMeant.current) {
+        event.preventDefault();
+      }
     };
     element.addEventListener("beforeinput", onBeforeInput);
     return () => element.removeEventListener("beforeinput", onBeforeInput);
@@ -85,11 +93,18 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
   const onKeyDown = (event: KeyboardEvent) => {
     const { nativeEvent } = event;
     isBreakMeant.current = isPressed(nativeEvent, "captureLineBreak");
-    if (!isNewPress(nativeEvent) || isComposing(nativeEvent)) return;
-    if (isPressed(nativeEvent, "saveCapture")) void save();
-    else if (isPressed(nativeEvent, "captureTarget")) write({ text, to: to === "daily" ? "task" : "daily" });
-    else if (isPressed(nativeEvent, "close")) close();
-    else return;
+    if (!isNewPress(nativeEvent) || isComposing(nativeEvent)) {
+      return;
+    }
+    if (isPressed(nativeEvent, "saveCapture")) {
+      void save();
+    } else if (isPressed(nativeEvent, "captureTarget")) {
+      write({ text, to: to === "daily" ? "task" : "daily" });
+    } else if (isPressed(nativeEvent, "close")) {
+      close();
+    } else {
+      return;
+    }
     event.preventDefault();
   };
 
@@ -98,7 +113,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
       <h1 className="sr-only">빠른 캡처</h1>
       <textarea
         ref={field}
-        autoFocus
+        autoFocus={true}
         aria-label="적을 글"
         aria-describedby="capture-keys"
         placeholder={to === "daily" ? "오늘 노트에 적을 글" : "할 일"}
@@ -108,11 +123,11 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
         onKeyDown={onKeyDown}
         className="min-h-0 flex-1 resize-none bg-transparent px-[4px] text-[16px] leading-[1.5] outline-hidden placeholder:text-subtle"
       />
-      {hasFailed && (
+      {hasFailed ? (
         <p role="alert" className="px-[4px] text-[13px] text-danger">
           이 기기에 저장하지 못했습니다. 글은 그대로 있습니다. 다시 저장해 보세요.
         </p>
-      )}
+      ) : null}
       <footer className="flex shrink-0 items-center gap-[12px]">
         <div role="group" aria-label="넣을 곳" className={SEGMENTS}>
           {(Object.keys(TARGETS) as CaptureTarget[]).map((target) => (

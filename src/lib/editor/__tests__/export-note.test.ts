@@ -3,15 +3,16 @@
  * backend that answers as `tasks.lookup`, `notes.linkTargets` and
  * `attachments.get` do.
  */
-import { describe, it, expect } from "vitest";
+
 import { getFunctionName } from "convex/server";
-import { deviceSource, exportNote, fileStem, serverSource } from "../export-note";
-import type { DocNode } from "../../../../convex/noteDoc";
-import { LIST_LIMIT } from "../../../../convex/limits";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { NotMadeError } from "../../drafts/names";
-import type { Outbox } from "../../drafts/outbox";
-import type { Unsent } from "../../drafts/overlay";
+import { describe, expect, it } from "vitest";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { LIST_LIMIT } from "../../../../convex/limits.ts";
+import type { DocNode } from "../../../../convex/noteDoc.ts";
+import { NotMadeError } from "../../drafts/names.ts";
+import type { Outbox } from "../../drafts/outbox.ts";
+import type { Unsent } from "../../drafts/overlay.ts";
+import { deviceSource, exportNote, fileStem, serverSource } from "../export-note.ts";
 
 interface Backend {
   tasks?: Record<string, { title: string; status: string; detail?: string; deleted?: boolean }>;
@@ -129,7 +130,7 @@ describe("exportNote", () => {
       tasks: Object.fromEntries(ids.map((id) => [id, { title: `할 일 ${id}`, status: "todo" }])),
       titles: Object.fromEntries(ids.map((id) => [id, `노트 ${id}`])),
     });
-    expect(text.match(/- \[ \] 할 일/g)).toHaveLength(ids.length);
+    expect(text.match(/- \[ \] 할 일/gu)).toHaveLength(ids.length);
     expect(text).not.toContain("옛 이름");
   });
 
@@ -175,7 +176,7 @@ describe("exportNote", () => {
     });
     expect(text).toContain("<table");
     expect(text).toContain("[x] 할 일");
-    expect(text).not.toMatch(/TASKID|NOTEID|FILEID|GONEID|data-(task|note|attachment)|<!--/);
+    expect(text).not.toMatch(/TASKID|NOTEID|FILEID|GONEID|data-(task|note|attachment)|<!--/u);
   });
 
   it("fails when something cannot be looked up", async () => {

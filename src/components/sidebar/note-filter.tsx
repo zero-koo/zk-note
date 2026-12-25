@@ -1,13 +1,13 @@
 /** Which 프로젝트's 노트 the 노트 list shows (DESIGN.md 「사이드바 · 노트 목록」). This device remembers it. */
-import { useState, type ReactElement } from "react";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import type { TreeNote } from "../../../convex/tree";
-import { useQuery } from "~/lib/query-cache";
-import { Icon } from "../layout/icons";
-import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui";
-import { readStored, writeStored } from "../layout/use-stored-open";
-import { ProjectIcon, WholeName } from "../projects/ProjectIcon";
+import { type ReactElement, useState } from "react";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import type { TreeNote } from "../../../convex/tree.ts";
+import { Icon } from "../layout/icons.tsx";
+import { FOCUS_RING, ICON_BUTTON_SM } from "../layout/ui.ts";
+import { readStored, writeStored } from "../layout/use-stored-open.ts";
+import { ProjectIcon, WholeName } from "../projects/ProjectIcon.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,7 +15,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
+} from "../ui/dropdown-menu.tsx";
 
 type Choice = "all" | "none" | Id<"projects">;
 
@@ -26,8 +26,8 @@ export interface NoteFilter {
   /** The 프로젝트 chosen, if one is. */
   project: Doc<"projects"> | undefined;
   projects: readonly Doc<"projects">[];
-  choose(choice: Choice): void;
-  shows(note: TreeNote): boolean;
+  choose: (choice: Choice) => void;
+  shows: (note: TreeNote) => boolean;
 }
 
 export function useNoteFilter(): NoteFilter {
@@ -84,7 +84,9 @@ export function NoteFilterMenu({
 
 /** What the list is narrowed to, and a button that shows all again. */
 export function NoteFilterLine({ filter: { choice, project, choose } }: { filter: NoteFilter }): ReactElement | null {
-  if (choice === "all") return null;
+  if (choice === "all") {
+    return null;
+  }
   return (
     <div className="flex h-[28px] shrink-0 items-center gap-[8px] rounded-md bg-hover pr-[4px] pl-[8px] text-[13px] text-muted pointer-coarse:h-[44px] pointer-coarse:pr-[11px]">
       <ProjectIcon color={project?.color} size={14} />

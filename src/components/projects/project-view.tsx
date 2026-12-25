@@ -1,7 +1,7 @@
 /** What a 프로젝트's page shows: its 태스크, one way or another, or its 노트 (DESIGN.md 「프로젝트」). This device remembers it for each 프로젝트. */
-import { useState, type ReactElement } from "react";
-import { SegmentSwitch } from "../layout/SegmentSwitch";
-import { readStored, writeStored } from "../layout/use-stored-open";
+import { type ReactElement, useState } from "react";
+import { SegmentSwitch } from "../layout/SegmentSwitch.tsx";
+import { readStored, writeStored } from "../layout/use-stored-open.ts";
 
 /** In the order the control shows them. */
 const VIEWS = [

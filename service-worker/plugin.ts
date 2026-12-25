@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { transformWithEsbuild, type Plugin } from "vite";
+import process from "node:process";
+import { type Plugin, transformWithEsbuild } from "vite";
 
 /** The fonts of src/fonts by the names their files have there, which the page keeps by itself, and only those in use (src/lib/appearance.ts). */
 const ONLY_IF_CHOSEN = /-(common|rest|whole)-.+\.woff2$/;

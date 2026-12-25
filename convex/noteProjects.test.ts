@@ -4,10 +4,10 @@
  * agents, and never lost with its 프로젝트.
  */
 import { describe, expect, it } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { agent, identityOf, paragraph as p, twoOwners } from "./fixtures.test";
-import { PROJECT_NOTE_LIMIT } from "./limits";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { agent, identityOf, paragraph as p, twoOwners } from "./fixtures.test.ts";
+import { PROJECT_NOTE_LIMIT } from "./limits.ts";
 
 async function setup() {
   const owners = await twoOwners();
@@ -19,7 +19,9 @@ async function setup() {
     asMe.mutation(api.noteProjects.apply, { key, noteId, from, to });
   const noteIn = async (projectId: Id<"projects"> | null, title = "회의") => {
     const noteId = await asMe.mutation(api.notes.create, { title });
-    if (projectId !== null) await put(noteId, null, projectId);
+    if (projectId !== null) {
+      await put(noteId, null, projectId);
+    }
     return noteId;
   };
   const note = (id: Id<"notes">) => t.run(async (ctx) => ctx.db.get(id));
@@ -78,7 +80,7 @@ describe("noteProjects.apply", () => {
     const { t, asMe, them, put, noteIn, project, projectOf, titlesIn } = await setup();
     const app = await project("앱");
     const daily = await asMe.mutation(api.dailyNotes.open, { date: "2026-12-25" });
-    await expect(put(daily, null, app)).rejects.toThrow(/daily note/);
+    await expect(put(daily, null, app)).rejects.toThrow(/daily note/u);
 
     const asThem = t.withIdentity(identityOf(them));
     const theirProject = await asThem.mutation(api.projects.create, { name: "남" });
@@ -194,7 +196,9 @@ describe("a 프로젝트 going away", () => {
     const taskId = hasTask && (await asMe.mutation(api.tasks.create, { title: "할 일", projectId: app }));
     await asMe.mutation(api.projects.remove, { projectId: app, placement: { to: "project", projectId: other } });
     expect([await projectOf(live), await projectOf(trashed)]).toEqual([other, other]);
-    if (taskId) expect(await asMe.query(api.tasks.get, { taskId })).toMatchObject({ task: { projectId: other } });
+    if (taskId) {
+      expect(await asMe.query(api.tasks.get, { taskId })).toMatchObject({ task: { projectId: other } });
+    }
   });
 
   it("is refused with more 노트 than one transaction takes", async () => {
@@ -202,10 +206,12 @@ describe("a 프로젝트 going away", () => {
     const app = await project("앱");
     await t.run(async (ctx) => {
       const note = { userId: me, tags: [], linkedNoteIds: [], isDailyNote: false, updatedAt: 0, projectId: app };
-      for (let i = 0; i <= PROJECT_NOTE_LIMIT; i++) await ctx.db.insert("notes", { ...note, title: `${i}` });
+      for (let i = 0; i <= PROJECT_NOTE_LIMIT; i++) {
+        await ctx.db.insert("notes", { ...note, title: `${i}` });
+      }
     });
     expect(await asMe.query(api.projects.contents, { projectId: app })).toMatchObject({ tooMany: true });
-    await expect(asMe.mutation(api.projects.remove, { projectId: app })).rejects.toThrow(/At most/);
+    await expect(asMe.mutation(api.projects.remove, { projectId: app })).rejects.toThrow(/At most/u);
   });
 });
 
@@ -244,11 +250,11 @@ describe("an agent", () => {
     const { tool, asMe, one, two, kept } = await withProjects();
     const daily = await asMe.mutation(api.dailyNotes.open, { date: "2026-12-25" });
     const refused: [string[], string, RegExp][] = [
-      [[one, daily], "앱", /daily note/],
-      [[one, "없는 id"], "앱", /notes\[1\] is not found/],
-      [[one], "지난 일", /archived/],
-      [[two, kept], "앱", /지난 일, which is archived/],
-      [[one], "없는 것", /Unknown project/],
+      [[one, daily], "앱", /daily note/u],
+      [[one, "없는 id"], "앱", /notes\[1\] is not found/u],
+      [[one], "지난 일", /archived/u],
+      [[two, kept], "앱", /지난 일, which is archived/u],
+      [[one], "없는 것", /Unknown project/u],
     ];
     for (const [notes, project, why] of refused) {
       await expect(tool("put_notes_in_project", { notes, project })).rejects.toThrow(why);

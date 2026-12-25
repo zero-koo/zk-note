@@ -9,16 +9,18 @@
 // loser, which then finds the winner's 노트 and returns it.
 
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
-import { ownerMutation, ownerQuery } from "./owner";
-import { LIST_LIMIT } from "./limits";
-import { insertEmptyBody, restoreNote } from "./notes";
-import { startFromTemplate } from "./noteTemplates";
+import type { Id } from "./_generated/dataModel.js";
+import { LIST_LIMIT } from "./limits.ts";
+import { insertEmptyBody, restoreNote } from "./notes.ts";
+import { startFromTemplate } from "./noteTemplates.ts";
+import { ownerMutation, ownerQuery } from "./owner.ts";
 
 /** Refuse anything that is not a real calendar day written `YYYY-MM-DD`. */
 export function assertCalendarDate(value: string): void {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (match === null) throw new Error(`Not a YYYY-MM-DD date: ${value}`);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value);
+  if (match === null) {
+    throw new Error(`Not a YYYY-MM-DD date: ${value}`);
+  }
   const [year, month, day] = match.slice(1).map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
@@ -48,7 +50,9 @@ export const open = ownerMutation({
       .withIndex("by_daily_date", (q) => q.eq("userId", ctx.owner._id).eq("isDailyNote", true).eq("dailyNoteDate", date))
       .unique();
     if (existing !== null) {
-      if (existing.deletedAt !== undefined && !args.leaveInTrash) await restoreNote(ctx, existing);
+      if (existing.deletedAt !== undefined && !args.leaveInTrash) {
+        await restoreNote(ctx, existing);
+      }
       return existing._id;
     }
 
@@ -62,7 +66,9 @@ export const open = ownerMutation({
       updatedAt: Date.now(),
     });
     await insertEmptyBody(ctx, noteId);
-    if (args.withTemplate) await startFromTemplate(ctx, noteId, date);
+    if (args.withTemplate) {
+      await startFromTemplate(ctx, noteId, date);
+    }
     return noteId;
   },
 });

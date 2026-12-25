@@ -5,34 +5,34 @@
  * and offline it is not (ADR-0026).
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import { parseDetail } from "../../../convex/noteDoc";
-import { useConnection, useIsEditLocked } from "~/lib/connection";
-import { baseAt, type Base } from "~/lib/drafts/edits";
-import { withIds } from "~/lib/drafts/names";
-import { noteExtensions } from "~/lib/editor/extensions";
-import { detailCodec, unsentOver } from "~/lib/editor/task-detail";
-import { SlashMenuExtension, type SlashBlock } from "~/lib/editor/slash-menu";
-import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion";
-import { TaskFold } from "~/lib/editor/task-fold";
-import { TaskStatus } from "~/lib/editor/task-status";
-import { BlockMenu } from "~/lib/editor/block-menu";
-import { nextRun, settle, type Side } from "~/lib/editor/task-sync";
-import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync";
-import { useOutbox, useUnsentDetails } from "../drafts/DraftsProvider";
-import { useNewIds } from "../drafts/new-ids";
-import { useTaskEdits } from "../drafts/use-task-edits";
-import { AttachmentView } from "../editor/AttachmentView";
-import { EditorBody, useIsFilled, useUnlockOnce } from "../editor/EditorBody";
-import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu";
-import { SelectionMenu } from "../editor/SelectionMenu";
-import { SlashMenu, createSlashMenu } from "../editor/SlashMenu";
-import { EmojiList } from "../emoji/EmojiList";
-import { createEmojiBridge } from "../editor/emoji-bridge";
-import { UnknownBody, firstUnknown } from "../editor/UnknownBody";
+import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import { useConnection, useIsEditLocked } from "~/lib/connection.tsx";
+import { type Base, baseAt } from "~/lib/drafts/edits.ts";
+import { withIds } from "~/lib/drafts/names.ts";
+import { BlockMenu } from "~/lib/editor/block-menu.ts";
+import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion.ts";
+import { noteExtensions } from "~/lib/editor/extensions.ts";
+import { type SlashBlock, SlashMenuExtension } from "~/lib/editor/slash-menu.ts";
+import { detailCodec, unsentOver } from "~/lib/editor/task-detail.ts";
+import { TaskFold } from "~/lib/editor/task-fold.ts";
+import { TaskStatus } from "~/lib/editor/task-status.ts";
+import { nextRun, type Side, settle } from "~/lib/editor/task-sync.ts";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { parseDetail } from "../../../convex/noteDoc.ts";
+import { useOutbox, useUnsentDetails } from "../drafts/DraftsProvider.tsx";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { useTaskEdits } from "../drafts/use-task-edits.ts";
+import { AttachmentView } from "../editor/AttachmentView.tsx";
+import { CheckboxStatusMenu } from "../editor/CheckboxStatusMenu.tsx";
+import { EditorBody, useIsFilled, useUnlockOnce } from "../editor/EditorBody.tsx";
+import { createEmojiBridge } from "../editor/emoji-bridge.ts";
+import { SelectionMenu } from "../editor/SelectionMenu.tsx";
+import { createSlashMenu, SlashMenu } from "../editor/SlashMenu.tsx";
+import { firstUnknown, UnknownBody } from "../editor/UnknownBody.tsx";
+import { useTaskSync, whenTypingPauses } from "../editor/use-task-sync.ts";
+import { EmojiList } from "../emoji/EmojiList.tsx";
 
 /** Marks the editor changes made to show the 태스크's detail. */
 const OWN_CHANGE = "detailSync";
@@ -66,7 +66,7 @@ function KnownDetailEditor({ task, isAwaited = false, onFilled }: TaskDetailEdit
   const [isLocked, setIsLocked] = useState(isOld && !isOffline);
   // As in a 노트, a checkbox stored with no 태스크 waits until the detail it is in is saved.
   const isUnsent = useOutbox((outbox) => outbox.details().has(outbox.idOf(task._id)));
-  const [canCreate, setCanCreate] = useState(!isOld && !isUnsent);
+  const [canCreate, setCanCreate] = useState(!(isOld || isUnsent));
   const [slash] = useState(createSlashMenu);
   const [emoji] = useState(createEmojiBridge);
   const [extensions] = useState(() => [
@@ -97,7 +97,9 @@ function KnownDetailEditor({ task, isAwaited = false, onFilled }: TaskDetailEdit
   const isFilled = useIsFilled(editor, isAllShown);
   // biome-ignore lint/correctness/useExhaustiveDependencies(onFilled): Told once.
   useEffect(() => {
-    if (isFilled) onFilled?.();
+    if (isFilled) {
+      onFilled?.();
+    }
   }, [isFilled]);
   const isAllLive = () => !isOld && hasLiveTasks();
   useUnlockOnce(
@@ -107,7 +109,9 @@ function KnownDetailEditor({ task, isAwaited = false, onFilled }: TaskDetailEdit
     () => setIsLocked(false),
   );
   useEffect(() => {
-    if (!canCreate && !isLocked && !isUnsent && isAllLive()) setCanCreate(true);
+    if (!(canCreate || isLocked || isUnsent) && isAllLive()) {
+      setCanCreate(true);
+    }
   });
 
   return (
@@ -157,13 +161,15 @@ function useDetailSync(
     // Read and written back, so it compares with what the editor holds.
     const server = codec.write(codec.read(text));
     // On first sight the 태스크 wins, as in a 노트.
-    const { shown, send } = prev ? settle(doc !== prev.doc ? doc : undefined, server, prev) : { shown: server, send: false };
+    const { shown, send } = prev ? settle(doc === prev.doc ? undefined : doc, server, prev) : { shown: server, send: false };
     const run = nextRun(prev, server, shown, base);
     // What is sent counts as seen: refused, it gives way to what the 태스크 holds.
     // Locked, nothing is settled: the server's detail comes as on first sight.
     last.current = isLocked ? null : { server: shown, doc: shown, run };
 
-    if (send) saveDetail(task, shown, run);
+    if (send) {
+      saveDetail(task, shown, run);
+    }
     if (shown !== doc && !closing && !editor.isDestroyed) {
       const { tr } = editor.state;
       tr.replaceWith(0, tr.doc.content.size, codec.read(shown));
@@ -172,7 +178,9 @@ function useDetailSync(
   };
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
     const stop = whenTypingPauses(editor, OWN_CHANGE, () => sync.current(editor));
     return () => {
       stop();
@@ -181,6 +189,8 @@ function useDetailSync(
   }, [editor]);
 
   useEffect(() => {
-    if (editor && !editor.view.composing) sync.current(editor);
+    if (editor && !editor.view.composing) {
+      sync.current(editor);
+    }
   }, [editor, detail, detailVersion, unsent, isLocked]);
 }

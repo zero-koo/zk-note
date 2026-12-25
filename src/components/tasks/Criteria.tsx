@@ -5,24 +5,24 @@
  * the 태스크's progress.
  */
 import type { ReactElement } from "react";
-import type { Doc } from "../../../convex/_generated/dataModel";
-import { criterionText, type Criterion } from "../../../convex/criterion";
-import { CRITERIA_LIMIT } from "../../../convex/limits";
-import { useOutboxLock } from "~/lib/connection";
-import { useTaskEdits } from "../drafts/use-task-edits";
-import { Icon } from "../layout/icons";
-import { SaidAs } from "../layout/SaidAs";
-import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import type { Doc } from "../../../convex/_generated/dataModel.js";
+import { type Criterion, criterionText } from "../../../convex/criterion.ts";
+import { CRITERIA_LIMIT } from "../../../convex/limits.ts";
+import { useTaskEdits } from "../drafts/use-task-edits.ts";
+import { Icon } from "../layout/icons.tsx";
+import { SaidAs } from "../layout/SaidAs.tsx";
+import { FOCUS_RING, ROW_MENU_TRIGGER } from "../layout/ui.ts";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import { NewTaskInput } from "./NewTaskInput";
-import { GrowingText, ProgressBar, Section } from "./page-parts";
-import { StatusBox } from "./StatusMenu";
+} from "../ui/dropdown-menu.tsx";
+import { NewTaskInput } from "./NewTaskInput.tsx";
+import { GrowingText, ProgressBar, Section } from "./page-parts.tsx";
+import { StatusBox } from "./StatusMenu.tsx";
 
 export function Criteria({ task }: { task: Doc<"tasks"> }): ReactElement {
   const lock = useOutboxLock();

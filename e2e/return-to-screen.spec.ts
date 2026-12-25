@@ -1,9 +1,9 @@
 import type { Browser, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import type { Network } from "./network";
-import { body, onAnotherDevice, openNewNote, write } from "./notes";
-import { show } from "./screen";
-import { signIn, type User } from "./sign-in";
+import { expect, test } from "./fixtures.ts";
+import type { Network } from "./network.ts";
+import { body, onAnotherDevice, openNewNote, write } from "./notes.ts";
+import { show } from "./screen.ts";
+import { signIn, type User } from "./sign-in.ts";
 
 /** Without help, the client would now wait 8 to 24 seconds before the next. */
 async function untilWaitsAreLong(network: Network): Promise<void> {
@@ -30,7 +30,7 @@ test("화면에 돌아오면 5초 안에 다시 연결하고 못 보낸 글을 �
   await network.restoreBackend();
   const before = network.connections;
   await show(page, "visible");
-  await expect.poll(() => network.connections - before, { timeout: 5_000 }).toBe(1);
+  await expect.poll(() => network.connections - before, { timeout: 5000 }).toBe(1);
   await expectSaved(browser, user, page);
 });
 
@@ -41,12 +41,12 @@ test("돌아와서 한 첫 시도가 실패해도 곧 다시 시도한다", asyn
   await show(page, "hidden");
   const triesBefore = network.tries;
   await show(page, "visible");
-  await expect.poll(() => network.tries - triesBefore, { timeout: 5_000 }).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => network.tries - triesBefore, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
   // Every failure makes the client's own next wait longer, so the help must not end before it is connected.
   await expect.poll(() => network.tries - triesBefore, { timeout: 20_000 }).toBeGreaterThanOrEqual(11);
   const before = network.connections;
   await network.restoreBackend();
-  await expect.poll(() => network.connections - before, { timeout: 7_000 }).toBe(1);
+  await expect.poll(() => network.connections - before, { timeout: 7000 }).toBe(1);
   await expectSaved(browser, user, page);
 });
 
@@ -72,14 +72,14 @@ test.describe("Android", () => {
     const triesBefore = network.tries;
     await network.cutBackend();
     // Long enough for the client's first two waits, of 1.5 and 3 seconds at most.
-    await page.waitForTimeout(5_000);
+    await page.waitForTimeout(5000);
     expect(network.tries).toBe(triesBefore);
 
     await write(page, "끊긴 동안 쓴 글");
     await network.restoreBackend();
     const before = network.connections;
     await show(page, "visible");
-    await expect.poll(() => network.connections - before, { timeout: 5_000 }).toBe(1);
+    await expect.poll(() => network.connections - before, { timeout: 5000 }).toBe(1);
     await expectSaved(browser, user, page);
   });
 
@@ -92,7 +92,7 @@ test.describe("Android", () => {
     await network.restoreBackend();
     const before = network.connections;
     await show(page, "visible");
-    await expect.poll(() => network.connections - before, { timeout: 5_000 }).toBe(1);
+    await expect.poll(() => network.connections - before, { timeout: 5000 }).toBe(1);
     await expectSaved(browser, user, page);
   });
 });

@@ -6,17 +6,18 @@
  * A 노트 already in the list opens without asking the server. Offline, one is
  * made on this device (ADR-0026).
  */
-import { useEffect, useState, type ReactElement } from "react";
+
 import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
-import { api } from "../../convex/_generated/api";
-import type { Id } from "../../convex/_generated/dataModel";
-import { useOpenDaily } from "~/components/notes/use-open-daily";
-import { NoteShape } from "~/components/editor/NoteShape";
-import { Loading } from "~/components/layout/loading";
-import { PAGE } from "~/components/layout/ui";
-import { useConnection } from "~/lib/connection";
-import { localDate } from "~/lib/local-date";
-import { useQuery } from "~/lib/query-cache";
+import { type ReactElement, useEffect, useState } from "react";
+import { NoteShape } from "~/components/editor/NoteShape.tsx";
+import { Loading } from "~/components/layout/loading.tsx";
+import { PAGE } from "~/components/layout/ui.ts";
+import { useOpenDaily } from "~/components/notes/use-open-daily.ts";
+import { useConnection } from "~/lib/connection.tsx";
+import { localDate } from "~/lib/local-date.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../convex/_generated/api.js";
+import type { Id } from "../../convex/_generated/dataModel.js";
 
 export const Route = createFileRoute("/daily")({
   component: DailyPage,
@@ -34,14 +35,18 @@ export function DailyPage(): ReactElement {
   const mustMake = noteId === null && (isConfirmed || isOffline);
 
   useEffect(() => {
-    if (!mustMake) return;
+    if (!mustMake) {
+      return;
+    }
     openDaily(today).then(setMade);
   }, [mustMake, openDaily, today]);
 
   // On the way to another screen the address is that one's already, and this one still shows.
   const isLeaving = useLocation({ select: ({ pathname }) => !pathname.startsWith("/daily") });
   useEffect(() => {
-    if (noteId !== null && !isLeaving) void navigate({ to: "/notes/$noteId", params: { noteId }, replace: true });
+    if (noteId !== null && !isLeaving) {
+      void navigate({ to: "/notes/$noteId", params: { noteId }, replace: true });
+    }
   }, [noteId, isLeaving, navigate]);
 
   return (

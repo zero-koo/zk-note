@@ -5,32 +5,32 @@
  * there at once, offline too (ADR-0025, ADR-0026). Only to be read.
  */
 
-import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { Editor } from "@tiptap/core";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { parseDoc } from "../../../convex/noteDoc";
-import { isClosed } from "../../../convex/taskStatus";
-import { noteExtensions } from "~/lib/editor/extensions";
-import { watchLinks, type AskedBy, type LinkPress } from "~/lib/editor/link-press";
-import { previewDoc } from "~/lib/editor/preview";
-import { showTaskStates, TaskStatus } from "~/lib/editor/task-status";
-import { fromStored } from "~/lib/editor/tones";
-import { knownPart } from "~/lib/editor/unknown";
-import { linkedNoteIds, unlinkedNames } from "~/lib/editor/wiki-link";
-import { useQuery } from "~/lib/query-cache";
-import { useOutbox } from "../drafts/DraftsProvider";
-import { useNewIds } from "../drafts/new-ids";
-import { Bar, Loading } from "../layout/loading";
-import { BUTTON } from "../layout/ui";
-import { noteName } from "../notes/note-name";
-import { Drawer, DrawerContent } from "../ui/drawer";
-import { useFocusOnOpen } from "../ui/focus-on-open";
-import { Popover, PopoverContent } from "../ui/popover";
-import { NoteLinksContext, useNoteLinks, WikiLinkView } from "./note-links";
-import { NoteMeta } from "./NoteMeta";
-import { noteSchema } from "./UnknownBody";
+import { type ReactElement, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { noteExtensions } from "~/lib/editor/extensions.ts";
+import { type AskedBy, type LinkPress, watchLinks } from "~/lib/editor/link-press.ts";
+import { previewDoc } from "~/lib/editor/preview.ts";
+import { showTaskStates, TaskStatus } from "~/lib/editor/task-status.ts";
+import { fromStored } from "~/lib/editor/tones.ts";
+import { knownPart } from "~/lib/editor/unknown.ts";
+import { linkedNoteIds, unlinkedNames } from "~/lib/editor/wiki-link.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import type { Id } from "../../../convex/_generated/dataModel.js";
+import { parseDoc } from "../../../convex/noteDoc.ts";
+import { isClosed } from "../../../convex/taskStatus.ts";
+import { useOutbox } from "../drafts/DraftsProvider.tsx";
+import { useNewIds } from "../drafts/new-ids.ts";
+import { Bar, Loading } from "../layout/loading.tsx";
+import { BUTTON } from "../layout/ui.ts";
+import { noteName } from "../notes/note-name.ts";
+import { Drawer, DrawerContent } from "../ui/drawer.tsx";
+import { useFocusOnOpen } from "../ui/focus-on-open.ts";
+import { Popover, PopoverContent } from "../ui/popover.tsx";
+import { NoteMeta } from "./NoteMeta.tsx";
+import { NoteLinksContext, useNoteLinks, WikiLinkView } from "./note-links.tsx";
+import { noteSchema } from "./UnknownBody.tsx";
 
 interface Shown {
   noteId: Id<"notes">;
@@ -50,7 +50,9 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
   const focusOnOpen = useFocusOnOpen("[data-slot=open-note]");
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
     press.current = watchLinks(editor, (link, by) => {
       const noteId = link?.dataset.preview as Id<"notes"> | undefined;
       const isGone = link?.dataset.linkState === "broken";
@@ -66,23 +68,32 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
 
   // A body saved elsewhere may take the link away.
   useEffect(() => {
-    if (!editor || !shown) return;
+    if (!(editor && shown)) {
+      return;
+    }
     const look = () => !shown.link.isConnected && setShown(null);
     editor.on("update", look);
     return () => void editor.off("update", look);
   }, [editor, shown]);
 
-  if (!shown) return null;
+  if (!shown) {
+    return null;
+  }
   const { noteId, name, isGone, link, by, refocus } = shown;
   const close = () => {
     setShown(null);
-    if (refocus) editor?.view.focus();
+    if (refocus) {
+      editor?.view.focus();
+    }
   };
   /** As pressing the link does, which may give it an id too. */
   const open = () => {
     // Back in the editor, a phone would bring its keyboard up on the way out.
-    if (by === "touch") setShown(null);
-    else close();
+    if (by === "touch") {
+      setShown(null);
+    } else {
+      close();
+    }
     link.click();
   };
   const content = (
@@ -97,7 +108,7 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
 
   if (by === "touch") {
     return (
-      <Drawer open onOpenChange={(open) => !open && close()}>
+      <Drawer open={true} onOpenChange={(open) => !open && close()}>
         <DrawerContent aria-label="노트 미리보기" finalFocus={false}>
           {content}
         </DrawerContent>
@@ -106,7 +117,7 @@ export function LinkPreview({ editor }: { editor: Editor | null }): ReactElement
   }
   return (
     // Opened anew by ⌥↵ over the mouse's, for the focus to go in.
-    <Popover key={by} open onOpenChange={(open) => !open && close()}>
+    <Popover key={by} open={true} onOpenChange={(open) => !open && close()}>
       <PopoverContent
         anchor={link}
         align="start"
@@ -215,13 +226,19 @@ function FirstLines({ stored, tasks }: { stored: string; tasks: NoteTask[] }): R
   const links = useNoteLinks(refs, noop);
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
     showTaskStates(editor, { statuses: tasks.map(({ _id, status }) => [_id, status]), frozen: [] });
     // It is to be read: Tab goes past what could be pressed in a 노트.
-    for (const control of editor.view.dom.querySelectorAll<HTMLElement>("a, button, input")) control.tabIndex = -1;
+    for (const control of editor.view.dom.querySelectorAll<HTMLElement>("a, button, input")) {
+      control.tabIndex = -1;
+    }
   }, [editor, tasks]);
 
-  if (!content) return <p className="mt-[12px] text-[13px] text-subtle">보일 글이 없습니다</p>;
+  if (!content) {
+    return <p className="mt-[12px] text-[13px] text-subtle">보일 글이 없습니다</p>;
+  }
   return (
     <NoteLinksContext.Provider value={links}>
       <EditorContent

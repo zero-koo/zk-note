@@ -4,15 +4,16 @@
 // browser back, and the calls to Google. The route finds the request by the
 // secret in the address, and the rest are internal and are told which row.
 
-import { v, type Infer } from "convex/values";
-import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { httpAction, internalAction, internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
-import { LOOPBACK_CALLBACK_PATH } from "./authRedirect";
+import { type Infer, v } from "convex/values";
+import { internal } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { httpAction, internalAction, internalMutation, internalQuery, type QueryCtx } from "./_generated/server.js";
+import { LOOPBACK_CALLBACK_PATH } from "./authRedirect.ts";
 import {
   accessToken,
   EVENTS_MAX,
   foundCalendarValidator,
+  type GoogleClient,
   GoogleError,
   googleClient,
   listCalendars,
@@ -21,14 +22,13 @@ import {
   redeemCode,
   revokeToken,
   sealToken,
-  troubleValidator,
-  type GoogleClient,
   type Trouble,
-} from "./googleApi";
-import { calendarsOf, dropPages, FRESH_MS, pageOf, requestOf } from "./googleCalendar";
-import { googleEventValidator, type GoogleEvent } from "./googleEvent";
-import { googleAnswerValidator } from "./googleState";
-import { newSecret, sha256 } from "./tokenHash";
+  troubleValidator,
+} from "./googleApi.ts";
+import { calendarsOf, dropPages, FRESH_MS, pageOf, requestOf } from "./googleCalendar.ts";
+import { type GoogleEvent, googleEventValidator } from "./googleEvent.ts";
+import { googleAnswerValidator } from "./googleState.ts";
+import { newSecret, sha256 } from "./tokenHash.ts";
 
 /** What nobody has looked at for this long is not worth keeping. */
 const PAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -39,7 +39,9 @@ type Answer = Infer<typeof googleAnswerValidator>;
 export const googleCallback = httpAction(async (ctx, request) => {
   const params = new URL(request.url).searchParams;
   const hash = await sha256(params.get("state") ?? "");
-  if (!(await ctx.runQuery(internal.googleJobs.isAsked, { hash }))) return staleRequest();
+  if (!(await ctx.runQuery(internal.googleJobs.isAsked, { hash }))) {
+    return staleRequest();
+  }
   const answer = await readAnswer(params);
   const ticket = newSecret();
   const returnTo: string | null = await ctx.runMutation(internal.googleJobs.keepAnswer, {
@@ -47,7 +49,9 @@ export const googleCallback = httpAction(async (ctx, request) => {
     ticketHash: await sha256(ticket),
     answer,
   });
-  if (returnTo === null) return staleRequest();
+  if (returnTo === null) {
+    return staleRequest();
+  }
   const url = new URL(returnTo);
   // The desktop app's listener takes `code` (oauth_loopback.rs), which on the web is sign-in's.
   url.searchParams.set(url.pathname === LOOPBACK_CALLBACK_PATH ? "code" : "google", ticket);
@@ -63,10 +67,14 @@ const staleRequest = () =>
   });
 
 async function readAnswer(params: URLSearchParams): Promise<Answer> {
-  if (params.get("error") === "access_denied") return { kind: "denied" };
+  if (params.get("error") === "access_denied") {
+    return { kind: "denied" };
+  }
   const client = googleClient();
   const code = params.get("code");
-  if (client === null || code === null) return { kind: "failed" };
+  if (client === null || code === null) {
+    return { kind: "failed" };
+  }
   try {
     const token = await redeemCode(client, code);
     return token === null ? { kind: "partial" } : { kind: "granted", token: await sealToken(client, token) };
@@ -99,7 +107,9 @@ export const keepAnswer = internalMutation({
   },
   handler: async (ctx, { hash, ticketHash, answer }): Promise<string | null> => {
     const request = await requestOf(ctx, hash);
-    if (request === null || request.answer !== undefined) return null;
+    if (request === null || request.answer !== undefined) {
+      return null;
+    }
     await ctx.db.patch(request._id, { hash: ticketHash, answer });
     return request.returnTo;
   },
@@ -108,7 +118,9 @@ export const keepAnswer = internalMutation({
 export const dropRequest = internalMutation({
   args: { requestId: v.id("googleRequests") },
   handler: async (ctx, { requestId }) => {
-    if ((await ctx.db.get(requestId)) !== null) await ctx.db.delete(requestId);
+    if ((await ctx.db.get(requestId)) !== null) {
+      await ctx.db.delete(requestId);
+    }
   },
 });
 
@@ -121,7 +133,9 @@ export const refresh = internalAction({
   handler: async (ctx, { connectionId, page }): Promise<void> => {
     const client = googleClient();
     const token: string | null = await ctx.runQuery(internal.googleJobs.tokenOf, { connectionId });
-    if (client === null || token === null) return;
+    if (client === null || token === null) {
+      return;
+    }
     try {
       const access = await accessToken(client, await openToken(client, token));
       const calendars = await listCalendars(client, access);
@@ -130,7 +144,9 @@ export const refresh = internalAction({
         token,
         calendars,
       });
-      if (page === undefined) return;
+      if (page === undefined) {
+        return;
+      }
       const read = await readPage(client, access, shown, page.from);
       await ctx.runMutation(internal.googleJobs.keepPage, { connectionId, token, ...page, ...read });
     } catch (error) {
@@ -150,7 +166,9 @@ async function readPage(client: GoogleClient, access: string, shown: ShownCalend
         return { events: events.map((event) => ({ ...event, calendarId: _id })), isCut };
       } catch (error) {
         // Google gave the list of calendars, so this is about the one, which must not keep the others from showing.
-        if (!(error instanceof GoogleError && error.trouble === "refused")) throw error;
+        if (!(error instanceof GoogleError && error.trouble === "refused")) {
+          throw error;
+        }
         logTrouble("reading one calendar", error);
         return { events: [], isCut: false };
       }
@@ -187,7 +205,9 @@ export const keepCalendars = internalMutation({
   },
   handler: async (ctx, { connectionId, token, calendars }): Promise<ShownCalendar[]> => {
     const connection = await askedConnection(ctx, connectionId, token);
-    if (connection === null) return [];
+    if (connection === null) {
+      return [];
+    }
     await ctx.db.patch(connectionId, { state: { kind: "live", token } });
     const unmatched = new Map((await calendarsOf(ctx, connectionId)).map((kept) => [kept.googleId, kept]));
     const shown: ShownCalendar[] = [];
@@ -199,10 +219,14 @@ export const keepCalendars = internalMutation({
       }
       const row = { userId: connection.userId, connectionId, googleId, name, isPrimary, isShown: isSelected };
       const _id: Id<"googleCalendars"> = kept?._id ?? (await ctx.db.insert("googleCalendars", row));
-      if (kept?.isShown ?? isSelected) shown.push({ _id, googleId });
+      if (kept?.isShown ?? isSelected) {
+        shown.push({ _id, googleId });
+      }
     }
     // Their 일정 no longer show, and go as each page is read again.
-    for (const { _id } of unmatched.values()) await ctx.db.delete(_id);
+    for (const { _id } of unmatched.values()) {
+      await ctx.db.delete(_id);
+    }
     return shown;
   },
 });
@@ -218,19 +242,28 @@ export const keepPage = internalMutation({
     isCut: v.boolean(),
   },
   handler: async (ctx, { connectionId, token, from, askedAt, ...read }) => {
-    if ((await askedConnection(ctx, connectionId, token)) === null) return;
+    if ((await askedConnection(ctx, connectionId, token)) === null) {
+      return;
+    }
     const known = await pageOf(ctx, connectionId, from);
     // Asked again since, maybe for other calendars.
-    if (known !== null && known.askedAt > askedAt) return;
-    if (known !== null) await ctx.db.patch(known._id, read);
-    else await ctx.db.insert("googlePages", { connectionId, from, askedAt, ...read });
+    if (known !== null && known.askedAt > askedAt) {
+      return;
+    }
+    if (known === null) {
+      await ctx.db.insert("googlePages", { connectionId, from, askedAt, ...read });
+    } else {
+      await ctx.db.patch(known._id, read);
+    }
     const old = await ctx.db
       .query("googlePages")
       .withIndex("by_connection_and_asked", (q) =>
         q.eq("connectionId", connectionId).lt("askedAt", Date.now() - PAGE_RETENTION_MS),
       )
       .take(2);
-    for (const { _id } of old) await ctx.db.delete(_id);
+    for (const { _id } of old) {
+      await ctx.db.delete(_id);
+    }
   },
 });
 
@@ -243,10 +276,14 @@ export const keepTrouble = internalMutation({
     from: v.optional(v.string()),
   },
   handler: async (ctx, { connectionId, token, trouble, from }) => {
-    if ((await askedConnection(ctx, connectionId, token)) === null) return;
+    if ((await askedConnection(ctx, connectionId, token)) === null) {
+      return;
+    }
     await ctx.db.patch(connectionId, { state: trouble === "lost" ? { kind: "lost" } : { kind: "live", token, trouble } });
     const known = from === undefined ? null : await pageOf(ctx, connectionId, from);
-    if (known !== null) await ctx.db.patch(known._id, { askedAt: Date.now() - FRESH_MS });
+    if (known !== null) {
+      await ctx.db.patch(known._id, { askedAt: Date.now() - FRESH_MS });
+    }
   },
 });
 
@@ -267,14 +304,17 @@ export const revoke = internalAction({
   handler: async (ctx, { userId, token, tries }) => {
     const client = googleClient();
     // Google takes back all that the 사용자 allowed the client, which one connected again needs.
-    if (client === null || (await ctx.runQuery(internal.googleJobs.isConnected, { userId }))) return;
+    if (client === null || (await ctx.runQuery(internal.googleJobs.isConnected, { userId }))) {
+      return;
+    }
     try {
       await revokeToken(client, await openToken(client, token));
     } catch (error) {
       const trouble = logTrouble("disconnecting", error);
       const wait = trouble === "unreachable" ? REVOKE_WAITS_MS[tries] : undefined;
-      if (wait !== undefined)
+      if (wait !== undefined) {
         await ctx.scheduler.runAfter(wait, internal.googleJobs.revoke, { userId, token, tries: tries + 1 });
+      }
     }
   },
 });

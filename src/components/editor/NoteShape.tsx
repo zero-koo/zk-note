@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Bar, TitleBar } from "../layout/loading";
+import { Bar, TitleBar } from "../layout/loading.tsx";
 
 /** A 노트 to come: its title, the line under it, and a few paragraphs. */
 export function NoteShape(): ReactElement {

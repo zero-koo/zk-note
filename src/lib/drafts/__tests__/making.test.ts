@@ -1,11 +1,11 @@
 /** What is made on this device goes by a local id until the server has made it, once (ADR-0026). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { baseAt } from "../edits";
-import { isLocalId } from "../names";
-import { openOutbox, RETRY_MS, SEND_DELAY_MS, type Outbox, type SendEdit } from "../outbox";
-import { memoryDraftStorage } from "../storage";
-import { UNANSWERING } from "./unanswering";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { baseAt } from "../edits.ts";
+import { isLocalId } from "../names.ts";
+import { type Outbox, openOutbox, RETRY_MS, SEND_DELAY_MS, type SendEdit } from "../outbox.ts";
+import { memoryDraftStorage } from "../storage.ts";
+import { UNANSWERING } from "./unanswering.ts";
 
 const FOLDER = { id: "f1" as Id<"folders">, name: "일" };
 const NOTE = { _id: "n1" as Id<"notes">, title: "회의", isDailyNote: false, updatedAt: 3 };
@@ -33,10 +33,15 @@ function fakeServer() {
     const isMade = edit.kind.startsWith("new");
     expect(JSON.stringify(isMade ? rest : edit)).not.toContain("local-");
     const key = edit.key ?? "";
-    if (edit.key === undefined || !answers.has(key)) answers.set(key, apply());
+    if (edit.key === undefined || !answers.has(key)) {
+      answers.set(key, apply());
+    }
     return answers.get(key) as T;
   };
-  const make = (kind: string) => (server.made++, `${kind}${++ids}`);
+  const make = (kind: string) => {
+    server.made += 1;
+    return `${kind}${++ids}`;
+  };
   const send: SendEdit = {
     ...UNANSWERING,
     newNote: async (e) =>
@@ -47,7 +52,9 @@ function fakeServer() {
       })),
     newDay: async (e) =>
       once(e, () => {
-        if (!server.days.has(e.date)) server.days.set(e.date, make("day") as Id<"notes">);
+        if (!server.days.has(e.date)) {
+          server.days.set(e.date, make("day") as Id<"notes">);
+        }
         return server.days.get(e.date)!;
       }),
     newTask: async (e) => once(e, () => ({ status: "made", taskId: make("task") as Id<"tasks">, without: [] })),
@@ -91,7 +98,9 @@ beforeEach(() => {
   storage = memoryDraftStorage();
 });
 afterEach(() => {
-  for (const outbox of opened.splice(0)) outbox.close();
+  for (const outbox of opened.splice(0)) {
+    outbox.close();
+  }
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -117,7 +126,13 @@ describe("a 노트 made offline", () => {
 
   it("is made once when the app closes before the answer", async () => {
     const first = await open();
-    first.connect({ ...fake.send, newNote: (edit) => (void fake.send.newNote(edit), new Promise(() => {})) });
+    first.connect({
+      ...fake.send,
+      newNote: (edit) => {
+        void fake.send.newNote(edit);
+        return new Promise(() => {});
+      },
+    });
     first.makeNote("제목 없음", null);
     await passes();
     const outbox = await restart(first);
@@ -253,7 +268,9 @@ describe("태스크 made offline", () => {
       ...fake.send,
       newTask: async (edit) => (edit.taskId === parentId ? Promise.reject(new Error("no")) : fake.send.newTask(edit)),
     });
-    for (const wait of [...RETRY_MS, 0]) await passes(wait);
+    for (const wait of [...RETRY_MS, 0]) {
+      await passes(wait);
+    }
     expect(fake.server.log).toEqual([]);
     expect(outbox.issues()).toMatchObject([{ trouble: { kind: "failed" }, edit: { kind: "newTask", taskId: parentId } }]);
 
@@ -272,7 +289,9 @@ describe("태스크 made offline", () => {
       ...fake.send,
       newNote: async (edit) => (isBroken ? Promise.reject(new Error("no")) : fake.send.newNote(edit)),
     });
-    for (const wait of [...RETRY_MS, 0]) await passes(wait);
+    for (const wait of [...RETRY_MS, 0]) {
+      await passes(wait);
+    }
     expect(outbox.issues()).toHaveLength(1);
 
     isBroken = false;
@@ -290,7 +309,7 @@ describe("태스크 made offline", () => {
     await storage.put("u1", "edit-k1", JSON.stringify(theirs));
     outbox.changeBody(NOTE._id, "회의", bodyWith(taskId), baseAt(1));
     outbox.connect(fake.send);
-    await passes(5_000);
+    await passes(5000);
     expect(fake.server.log).toEqual([]);
 
     await storage.put(
@@ -299,7 +318,7 @@ describe("태스크 made offline", () => {
       JSON.stringify({ kind: "made", localId: taskId, realId: "t9", at: Date.now() }),
     );
     await storage.remove("u1", "edit-k1");
-    await passes(1_000);
+    await passes(1000);
     expect(fake.server.received.map(({ doc }) => doc)).toEqual([bodyWith("t9")]);
   });
 

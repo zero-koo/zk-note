@@ -19,14 +19,14 @@
 // run on prod.
 
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
-import { internalMutation, type MutationCtx } from "./_generated/server";
-import { criterionText } from "./criterion";
-import { CRITERIA_LIMIT } from "./limits";
-import { docTaskIds } from "./noteDoc";
-import { isClosed } from "./taskStatus";
-import { readDetail } from "./tasks";
-import { liveChildren, trashTask } from "./taskTree";
+import type { Doc } from "./_generated/dataModel.js";
+import { internalMutation, type MutationCtx } from "./_generated/server.js";
+import { criterionText } from "./criterion.ts";
+import { CRITERIA_LIMIT } from "./limits.ts";
+import { docTaskIds } from "./noteDoc.ts";
+import { isClosed } from "./taskStatus.ts";
+import { readDetail } from "./tasks.ts";
+import { liveChildren, trashTask } from "./taskTree.ts";
 
 export const run = internalMutation({
   args: {
@@ -43,7 +43,9 @@ export const run = internalMutation({
       .filter((q) => q.eq(q.field("name"), args.project))
       .unique();
     const owner = project && (await ctx.db.get(project.userId));
-    if (!project || !owner) throw new Error(`Unknown project: ${args.project}`);
+    if (!(project && owner)) {
+      throw new Error(`Unknown project: ${args.project}`);
+    }
 
     const live = await ctx.db
       .query("tasks")
@@ -57,7 +59,9 @@ export const run = internalMutation({
         .query("tasks")
         .withIndex("by_number", (q) => q.eq("projectId", project._id).eq("number", number))
         .unique();
-      if (ticket === null || ticket.deletedAt !== undefined) throw new Error(`Task not found: ${args.project}#${number}`);
+      if (ticket === null || ticket.deletedAt !== undefined) {
+        throw new Error(`Task not found: ${args.project}#${number}`);
+      }
 
       const children = await liveChildren({ db: ctx.db, owner }, ticket._id);
       const moving = children.filter((child) => !args.keep?.includes(child._id));
@@ -67,26 +71,36 @@ export const run = internalMutation({
         const text = criterionText(child.title.trim() || "(제목 없음)");
         const item = { id: child._id as string, text, done: isClosed(child.status) };
         const loses = await beyondText(ctx, ticket, child);
-        if (pointedAt.has(child._id)) loses.push("a blocker or original of another task");
+        if (pointedAt.has(child._id)) {
+          loses.push("a blocker or original of another task");
+        }
         items.push({ ...item, loses });
-        if (!criteria.some(({ id }) => id === item.id)) criteria.push(item);
+        if (!criteria.some(({ id }) => id === item.id)) {
+          criteria.push(item);
+        }
       }
-      if (criteria.length > CRITERIA_LIMIT) throw new Error(`${args.project}#${number}: at most ${CRITERIA_LIMIT} criteria`);
+      if (criteria.length > CRITERIA_LIMIT) {
+        throw new Error(`${args.project}#${number}: at most ${CRITERIA_LIMIT} criteria`);
+      }
       tickets.push({ ticket, moving, criteria, items });
     }
 
     const losing = tickets.flatMap(({ items }) => items).filter(({ loses }) => loses.length > 0);
     if (args.apply && losing.length > 0 && !args.acceptLoss) {
       throw new Error(
-        `Nothing was changed. These hold more than a checklist item can: ` +
+        "Nothing was changed. These hold more than a checklist item can: " +
           losing.map(({ id, text, loses }) => `${id} "${text}" (${loses.join(", ")})`).join("; "),
       );
     }
     if (args.apply) {
       for (const { ticket, moving, criteria } of tickets) {
-        if (moving.length === 0) continue;
+        if (moving.length === 0) {
+          continue;
+        }
         await ctx.db.patch(ticket._id, { criteria });
-        for (const child of moving) await trashTask({ db: ctx.db, owner }, child);
+        for (const child of moving) {
+          await trashTask({ db: ctx.db, owner }, child);
+        }
       }
     }
     return {

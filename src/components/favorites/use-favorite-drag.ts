@@ -1,10 +1,12 @@
 /** Dragging a 즐겨찾기 to another place in its list with a mouse. */
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { startMouseDrag } from "../ui/mouse-drag";
-import type { FavoriteId } from "./use-favorites";
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { startMouseDrag } from "../ui/mouse-drag.ts";
+import type { FavoriteId } from "./use-favorites.ts";
 
 /** `beforeId` is the one it would go before, or null for last. */
-type Drop = { beforeId: FavoriteId | null };
+interface Drop {
+  beforeId: FavoriteId | null;
+}
 interface Dragged {
   id: FavoriteId;
   /** Null where it would stay. */
@@ -39,7 +41,9 @@ export function useFavoriteDrag(ids: FavoriteId[], onDrop: (id: FavoriteId, befo
       },
       onEnd(isDrop) {
         setDragged(null);
-        if (isDrop && drop) latest.current.onDrop(id, drop.beforeId);
+        if (isDrop && drop) {
+          latest.current.onDrop(id, drop.beforeId);
+        }
       },
     });
   };
@@ -54,7 +58,9 @@ function dropAt(
   { id, ids, list, scroller }: { id: FavoriteId; ids: FavoriteId[]; list: Element; scroller: Element },
 ): Drop | null {
   const box = scroller.getBoundingClientRect();
-  if (x < box.left || x > box.right || y < box.top - REACH_PX || y > box.bottom + REACH_PX) return null;
+  if (x < box.left || x > box.right || y < box.top - REACH_PX || y > box.bottom + REACH_PX) {
+    return null;
+  }
   const middles = [...list.children].map((row) => row.getBoundingClientRect()).map(({ top, height }) => top + height / 2);
   const under = middles.findIndex((middle) => y < middle);
   const at = under === -1 ? ids.length : under;

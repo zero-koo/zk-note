@@ -8,7 +8,7 @@ import { useCallback, useState } from "react";
 
 export function readStored(key: string): string | null {
   try {
-    return window.localStorage.getItem(key);
+    return globalThis.localStorage.getItem(key);
   } catch {
     return null;
   }
@@ -16,7 +16,7 @@ export function readStored(key: string): string | null {
 
 export function writeStored(key: string, value: string): void {
   try {
-    window.localStorage.setItem(key, value);
+    globalThis.localStorage.setItem(key, value);
   } catch {
     // Not remembered on this device; the current session still has it.
   }

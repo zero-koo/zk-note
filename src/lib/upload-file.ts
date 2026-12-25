@@ -1,4 +1,4 @@
-import type { Id } from "../../convex/_generated/dataModel";
+import type { Id } from "../../convex/_generated/dataModel.js";
 
 /** The server takes two minutes at most. One that hangs must not keep the next waiting. */
 const UPLOAD_MS = 150_000;
@@ -14,7 +14,9 @@ export async function uploadFile(url: string, file: Blob, stop?: AbortSignal): P
   // By hand: WebKit before 17.4 has no `AbortSignal.any`.
   const ended = new AbortController();
   for (const signal of [stop, AbortSignal.timeout(UPLOAD_MS)]) {
-    if (signal?.aborted) ended.abort();
+    if (signal?.aborted) {
+      ended.abort();
+    }
     signal?.addEventListener("abort", () => ended.abort());
   }
   const sent = await fetch(url, {
@@ -25,8 +27,12 @@ export async function uploadFile(url: string, file: Blob, stop?: AbortSignal): P
   }).catch((cause: unknown) => {
     throw new UnreachedError("upload", { cause });
   });
-  if (!sent.ok) throw new Error(`upload ${sent.status}`);
+  if (!sent.ok) {
+    throw new Error(`upload ${sent.status}`);
+  }
   const { storageId } = (await sent.json()) as { storageId?: unknown };
-  if (typeof storageId !== "string") throw new Error("upload answered no storageId");
+  if (typeof storageId !== "string") {
+    throw new Error("upload answered no storageId");
+  }
   return storageId as Id<"_storage">;
 }

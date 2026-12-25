@@ -1,16 +1,18 @@
 /** The 구글 일정 of the selected day (ADR-0049). They are only shown: one opens in Google Calendar, where it is changed. */
 import type { ReactElement } from "react";
-import { FOCUS_RING } from "~/components/layout/ui";
-import { usePlatform } from "~/lib/platform";
-import { whenLabel } from "./google-events";
-import { GoogleMark } from "./GoogleMark";
-import { monthGrid } from "./month";
-import { useGoogleEvents } from "./use-google-events";
+import { FOCUS_RING } from "~/components/layout/ui.ts";
+import { usePlatform } from "~/lib/platform/index.tsx";
+import { GoogleMark } from "./GoogleMark.tsx";
+import { whenLabel } from "./google-events.ts";
+import { monthGrid } from "./month.ts";
+import { useGoogleEvents } from "./use-google-events.ts";
 
 export function DayEvents({ day }: { day: string }): ReactElement | null {
   const { events, names } = useGoogleEvents(monthGrid(day));
   const onDay = events.get(day);
-  if (onDay === undefined) return null;
+  if (onDay === undefined) {
+    return null;
+  }
   return (
     <section aria-label="구글 일정">
       <h3 className="mb-[10px] text-[12px] font-semibold text-subtle">구글 일정</h3>

@@ -13,9 +13,11 @@ export function dropTokens(url: string): void {
 /** The 사용자 and session the stored token is for, or null without one. The server has not vouched for it. */
 export function storedSession(url: string): string | null {
   const token = localStorage.getItem(key("JWT", url));
-  if (token === null) return null;
+  if (token === null) {
+    return null;
+  }
   try {
-    const claims = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { sub?: unknown };
+    const claims = JSON.parse(atob(token.split(".")[1].replace(/-/gu, "+").replace(/_/gu, "/"))) as { sub?: unknown };
     return typeof claims.sub === "string" ? claims.sub : null;
   } catch {
     return null;

@@ -2,13 +2,13 @@
 import type { FunctionReturnType } from "convex/server";
 import type { Value } from "convex/values";
 import { describe, expect, it } from "vitest";
-import { api } from "../../../convex/_generated/api";
-import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { LIST_LIMIT, TRASH_RETENTION_MS } from "../../../convex/limits";
-import { memoryCacheStorage } from "~/test-cache-storage";
-import { cacheKey } from "../cache-key";
-import { createDeviceCache } from "../device-cache";
-import { newestAnswers } from "../newest-tasks";
+import { memoryCacheStorage } from "~/test-cache-storage.ts";
+import { api } from "../../../convex/_generated/api.js";
+import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { LIST_LIMIT, TRASH_RETENTION_MS } from "../../../convex/limits.ts";
+import { cacheKey } from "../cache-key.ts";
+import { createDeviceCache } from "../device-cache.ts";
+import { newestAnswers } from "../newest-tasks.ts";
 
 type Task = Doc<"tasks">;
 type Page = NonNullable<FunctionReturnType<typeof api.tasks.get>>;
@@ -59,7 +59,9 @@ const due = ({ _id, title, status, dueDate }: Task, projectId?: Id<"projects">) 
 /** Reads a device that got `rows` in that order. */
 function keeping(...rows: [key: string, answer: unknown][]) {
   const device = createDeviceCache("alice", memoryCacheStorage());
-  for (const [key, answer] of rows) device.put(key, answer as Value);
+  for (const [key, answer] of rows) {
+    device.put(key, answer as Value);
+  }
   return newestAnswers(device);
 }
 

@@ -3,15 +3,15 @@
  * first. Its search has the keyboard, and the arrows move among the emoji.
  */
 
-import { memo, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactElement } from "react";
-import { findEmojis, type Emoji } from "~/lib/emoji/emoji";
-import { recentEmojis, rememberEmoji } from "~/lib/emoji/recent";
-import { Icon } from "../layout/icons";
-import { Spinner } from "../layout/loading";
-import { FOCUS_RING } from "../layout/ui";
-import { Popover, PopoverContent } from "../ui/popover";
-import { COLUMNS, moveInGrid, type ArrowKey } from "./grid";
-import { useEmojis } from "./use-emojis";
+import { type ComponentProps, memo, type ReactElement, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type Emoji, findEmojis } from "~/lib/emoji/emoji.ts";
+import { recentEmojis, rememberEmoji } from "~/lib/emoji/recent.ts";
+import { Icon } from "../layout/icons.tsx";
+import { Spinner } from "../layout/loading.tsx";
+import { FOCUS_RING } from "../layout/ui.ts";
+import { Popover, PopoverContent } from "../ui/popover.tsx";
+import { type ArrowKey, COLUMNS, moveInGrid } from "./grid.ts";
+import { useEmojis } from "./use-emojis.ts";
 
 interface PanelSection {
   name: string;
@@ -38,14 +38,18 @@ export function EmojiPanel({
   const { kinds, isLoading } = useEmojis(true);
 
   const all = useMemo<PanelSection[]>(() => {
-    if (!kinds) return [];
+    if (!kinds) {
+      return [];
+    }
     const byChar = new Map(kinds.flatMap(({ emojis }) => emojis).map((emoji) => [emoji.char, emoji]));
     const used = recent.flatMap((char) => byChar.get(char) ?? []);
     return used.length > 0 ? [{ name: "최근", emojis: used }, ...kinds] : kinds;
   }, [kinds, recent]);
   const isSearching = query.trim() !== "";
   const sections = useMemo<PanelSection[]>(() => {
-    if (!isSearching || !kinds) return all;
+    if (!(isSearching && kinds)) {
+      return all;
+    }
     const emojis = findEmojis(kinds, query, recent);
     return emojis.length > 0 ? [{ name: "찾은 이모지", emojis }] : [];
   }, [all, kinds, recent, query, isSearching]);
@@ -65,11 +69,13 @@ export function EmojiPanel({
     document.getElementById(`${id}-${at}`)?.scrollIntoView({ block: "nearest" });
   };
   useEffect(() => {
-    if (list.current) list.current.scrollTop = 0;
+    if (list.current) {
+      list.current.scrollTop = 0;
+    }
   }, [query]);
 
   return (
-    <Popover open onOpenChange={(open) => !open && onClose()}>
+    <Popover open={true} onOpenChange={(open) => !open && onClose()}>
       <PopoverContent anchor={anchor} align="start" finalFocus={false} aria-label="이모지 넣기" className="w-[320px]">
         <div className="flex h-[44px] shrink-0 items-center gap-[8px] border-b px-[14px] text-muted">
           <Icon name="search" />
@@ -86,16 +92,22 @@ export function EmojiPanel({
               setActive(0);
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                return;
+              }
               if (isArrow(e.key)) {
                 e.preventDefault();
                 const sizes = sections.map(({ emojis }) => emojis.length);
-                if (sizes.length > 0) goTo(moveInGrid(sizes, active, e.key));
+                if (sizes.length > 0) {
+                  goTo(moveInGrid(sizes, active, e.key));
+                }
               }
               if (e.key === "Enter") {
                 e.preventDefault();
                 const chosen = sections.flatMap(({ emojis }) => emojis)[active];
-                if (chosen) pick(chosen);
+                if (chosen) {
+                  pick(chosen);
+                }
               }
             }}
             className="min-w-0 flex-1 bg-transparent text-foreground outline-hidden placeholder:text-subtle pointer-coarse:self-stretch"
@@ -112,7 +124,9 @@ export function EmojiPanel({
                 onClick={() => {
                   setActive(starts[i]);
                   const section = list.current?.children[i] as HTMLElement | undefined;
-                  if (list.current && section) list.current.scrollTop = section.offsetTop;
+                  if (list.current && section) {
+                    list.current.scrollTop = section.offsetTop;
+                  }
                 }}
                 className={`h-[32px] shrink-0 rounded-md px-[4px] text-[12px] text-muted hover:text-foreground pointer-coarse:h-[44px] pointer-coarse:min-w-[48px] ${FOCUS_RING}`}
               >
@@ -128,7 +142,7 @@ export function EmojiPanel({
           aria-label="이모지"
           className="relative h-[min(288px,45dvh)] min-h-0 overflow-y-auto overscroll-contain px-[6px] pb-[6px] pointer-coarse:px-[5px] [--cell:36px] pointer-coarse:[--cell:44px]"
         >
-          {isLoading && <Spinner className="h-full" />}
+          {isLoading ? <Spinner className="h-full" /> : null}
           {!isLoading && sections.length === 0 && (
             <p className="py-[24px] text-center text-[13px] text-subtle">
               {kinds ? "일치하는 이모지가 없습니다" : "이모지를 불러오지 못했습니다"}

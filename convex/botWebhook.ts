@@ -5,7 +5,7 @@
 // names it: `CHAT_BOT_WEBHOOK_URL` and `CHAT_BOT_WEBHOOK_SECRET`. The URL
 // holds a key of its own, so neither is ever logged, nor an error that may quote it.
 
-import type { CallFailure } from "./chatStatus";
+import type { CallFailure } from "./chatStatus.ts";
 
 const SECRET_PREFIX = "whsec_";
 const TIMEOUT_MS = 10_000;
@@ -19,7 +19,9 @@ export interface BotWebhook {
 export function botWebhook(): BotWebhook | null {
   const url = process.env.CHAT_BOT_WEBHOOK_URL?.trim() ?? "";
   const secret = process.env.CHAT_BOT_WEBHOOK_SECRET?.trim() ?? "";
-  if (url === "" || secret === "") return null;
+  if (url === "" || secret === "") {
+    return null;
+  }
   const key = decodeSecret(secret);
   if (key === null || !URL.canParse(url)) {
     console.error("CHAT_BOT_WEBHOOK_URL is not a URL, or CHAT_BOT_WEBHOOK_SECRET is not base64");

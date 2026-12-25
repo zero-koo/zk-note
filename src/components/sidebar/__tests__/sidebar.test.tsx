@@ -6,21 +6,22 @@
  * backend's own rules (ownership, cycles, the delete policy) are tested
  * against convex-test in convex/*.test.ts, not here.
  */
-import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from "vitest";
-import { act, render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
-import React from "react";
+
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { getFunctionName } from "convex/server";
-import { NOTE_LIST_LIMIT } from "../../../../convex/limits";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { PlatformProvider, getPlatform } from "~/lib/platform";
-import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing";
-import type { Drafts } from "~/lib/drafts/drafts";
-import type { SendEdit } from "~/lib/drafts/outbox";
-import { ConnectionProvider, SLOW_MS } from "~/lib/connection";
+import type React from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConnectionProvider, SLOW_MS } from "~/lib/connection.tsx";
+import type { Drafts } from "~/lib/drafts/drafts.ts";
+import type { SendEdit } from "~/lib/drafts/outbox.ts";
+import { getPlatform, PlatformProvider } from "~/lib/platform/index.tsx";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { NOTE_LIST_LIMIT } from "../../../../convex/limits.ts";
+import { draftsWrapper, takingAll, testDrafts } from "../../drafts/testing.tsx";
 // The first export loads this, with the whole editor. Loaded here it is not on the clock of the test that exports.
-import "~/lib/editor/export-note";
-import { Sidebar, NEW_NOTE_TITLE } from "../Sidebar";
+import "~/lib/editor/export-note.ts";
+import { NEW_NOTE_TITLE, Sidebar } from "../Sidebar.tsx";
 
 // Few enough rows to draw in a test.
 vi.mock("../../../../convex/limits", async (importOriginal) => ({
@@ -152,7 +153,7 @@ describe("Sidebar", () => {
         .map((link) => link.textContent),
     ).toEqual(["계획", "루트 노트"]);
     expect(screen.queryByText("업무")).toBeNull();
-    expect(screen.queryByRole("button", { name: /폴더/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /폴더/u })).toBeNull();
   });
 
   it("says where to look for older 노트 once the list is as long as it gets, and that it takes a connection", async () => {
@@ -162,7 +163,7 @@ describe("Sidebar", () => {
     };
     upTo(NOTE_LIST_LIMIT - 1);
     show();
-    expect(screen.queryByText(/검색에서 찾습니다/)).toBeNull();
+    expect(screen.queryByText(/검색에서 찾습니다/u)).toBeNull();
     cleanup();
 
     upTo(NOTE_LIST_LIMIT);
@@ -182,7 +183,7 @@ describe("Sidebar", () => {
     );
     await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
     vi.useRealTimers();
-    expect(screen.getByText(/연결되면 검색에서 찾습니다/)).toBeTruthy();
+    expect(screen.getByText(/연결되면 검색에서 찾습니다/u)).toBeTruthy();
   });
 
   it("links each 노트 to the 노트 화면", () => {
@@ -249,7 +250,7 @@ describe("프로젝트", () => {
     });
   });
   afterEach(() => localStorage.clear());
-  const titles = () => screen.getAllByRole("link", { name: /노트|계획/ }).map((link) => link.textContent);
+  const titles = () => screen.getAllByRole("link", { name: /노트|계획/u }).map((link) => link.textContent);
   const filter = async (option: string) => {
     fireEvent.click(screen.getByRole("button", { name: "프로젝트로 거르기" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: option }));
@@ -258,7 +259,7 @@ describe("프로젝트", () => {
   it("of a 노트 is a dot with its name on the row", () => {
     show();
     expect(within(row("계획")).getByTitle("앱").querySelector("svg")?.getAttribute("class")).toContain("text-project-red");
-    expect(within(row("루트 노트")).queryByText(/프로젝트/)).toBeNull();
+    expect(within(row("루트 노트")).queryByText(/프로젝트/u)).toBeNull();
   });
 
   it("narrows the list, and is remembered until all are asked for", async () => {
@@ -310,7 +311,7 @@ describe("휴지통", () => {
   it("links to it, with how many 노트 it holds", () => {
     trashed = [{ _id: "x1" }, { _id: "x2" }];
     show();
-    expect(screen.getByRole("link", { name: /휴지통/ }).getAttribute("href")).toBe("/notes/trash");
+    expect(screen.getByRole("link", { name: /휴지통/u }).getAttribute("href")).toBe("/notes/trash");
     expect(screen.getByRole("link", { name: "휴지통 휴지통의 노트 2개" })).toBeTruthy();
   });
 
@@ -335,7 +336,7 @@ describe("휴지통", () => {
 
     expect(named("계획")).toBeNull();
     expect(row(NEW_NOTE_TITLE)).toBeTruthy();
-    expect(navigate.mock.calls[0][0].params.noteId).toMatch(/^local-/);
+    expect(navigate.mock.calls[0][0].params.noteId).toMatch(/^local-/u);
   });
 });
 
@@ -354,7 +355,9 @@ describe("내보내기", () => {
     vi.mocked(useConvex).mockReturnValue({
       query: async (ref: never) => {
         const name = getFunctionName(ref);
-        if (!(name in answers)) throw new Error(`cannot answer ${name}`);
+        if (!(name in answers)) {
+          throw new Error(`cannot answer ${name}`);
+        }
         return answers[name];
       },
     } as never);

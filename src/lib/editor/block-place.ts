@@ -1,8 +1,8 @@
 /** Where blocks are on screen: which one is at a height, where its handle goes, and where one is dropped (DESIGN.md 「블록 손잡이」). */
 
 import type { EditorView } from "@tiptap/pm/view";
-import { canMoveTo } from "./block-menu";
-import { gapAfter, gapBefore, holderOf, isItem, isTrailingLine, rowsIn, type Row } from "./blocks";
+import { canMoveTo } from "./block-menu.ts";
+import { gapAfter, gapBefore, holderOf, isItem, isTrailingLine, type Row, rowsIn } from "./blocks.ts";
 
 /** What a line is taken to be high where it has no line height, and where the first line of code is. */
 const LINE_PX = 32;
@@ -31,11 +31,16 @@ function rowAtHeight(view: EditorView, y: number): Row | null {
     while (low < high) {
       const middle = (low + high) >> 1;
       const box = elementOf(view, rows[middle])?.getBoundingClientRect();
-      if (box && box.bottom > y) high = middle;
-      else low = middle + 1;
+      if (box && box.bottom > y) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
     }
     const row = rows[low];
-    if (!row) return null;
+    if (!row) {
+      return null;
+    }
     const line = row.node.isTextblock ? null : view.nodeDOM(row.pos + 1);
     const isBelowLine = isItem(row.node) && line instanceof HTMLElement && line.getBoundingClientRect().bottom < y;
     const under = isBelowLine ? rowsIn(row.node, row.pos) : [];
@@ -54,15 +59,19 @@ export function rowAtPoint(view: EditorView, { x, y }: { x: number; y: number })
 /** Where the handle of a row goes on screen: left of all there is in front of the first line, in the middle of it. */
 export function handleRect(view: EditorView, row: Row): DOMRect | null {
   const element = elementOf(view, row);
-  if (!element) return null;
+  if (!element) {
+    return null;
+  }
   const isItem = element.tagName === "LI";
   const line = (isItem && view.nodeDOM(row.pos + 1)) || element;
-  if (!(line instanceof HTMLElement)) return null;
+  if (!(line instanceof HTMLElement)) {
+    return null;
+  }
   const inFront = (selector: string) => (isItem ? element.querySelector<HTMLElement>(`:scope > ${selector}`) : null);
   const front = inFront("div > .task-fold") ?? inFront("label");
   const left = front ? front.getBoundingClientRect().left : element.getBoundingClientRect().left - (isItem ? MARKER_PX : 0);
   const { top, height } = line.getBoundingClientRect();
-  const lineHeight = row.node.type.isTextblock || isItem ? parseFloat(getComputedStyle(line).lineHeight) : NaN;
+  const lineHeight = row.node.type.isTextblock || isItem ? Number.parseFloat(getComputedStyle(line).lineHeight) : Number.NaN;
   const middle =
     top + (line.tagName === "PRE" ? CODE_LINE_AT_PX : Math.min(height, Number.isNaN(lineHeight) ? LINE_PX : lineHeight) / 2);
   return new DOMRect(left - BESIDE_PX - HANDLE.width, middle - HANDLE.height / 2, HANDLE.width, HANDLE.height);
@@ -74,7 +83,10 @@ export interface Drop {
   line: DOMRect;
 }
 
-type Place = { row: Row; side: "before" | "after" };
+interface Place {
+  row: Row;
+  side: "before" | "after";
+}
 
 /** Where blocks dropped at a point go. Null where they cannot go, or already are. */
 export function dropAt(view: EditorView, rows: readonly Row[], point: { x: number; y: number }): Drop | null {
@@ -84,7 +96,9 @@ export function dropAt(view: EditorView, rows: readonly Row[], point: { x: numbe
   // Nothing goes below the empty last line.
   const isAbove = side === "before" || isTrailingLine(state.doc, row);
   const gap = isAbove ? gapBefore(state.doc, row) : gapAfter(state.doc, row);
-  if (!box || !canMoveTo(state, rows, gap)) return null;
+  if (!(box && canMoveTo(state, rows, gap))) {
+    return null;
+  }
   const top = isAbove ? box.top - LINE_GAP_PX - DROP_LINE_PX : box.bottom + LINE_GAP_PX;
   return { gap, line: new DOMRect(box.left, top, view.dom.getBoundingClientRect().right - box.left, DROP_LINE_PX) };
 }
@@ -100,11 +114,19 @@ function placeAt(view: EditorView, { x, y }: { x: number; y: number }): Place {
   const row = rowAtHeight(view, y) ?? rowsIn(doc, null).at(-1)!;
   const under = isItem(row.node) ? rowsIn(row.node, row.pos).filter((one) => elementOf(view, one)) : [];
   const line = under.length > 0 ? view.nodeDOM(row.pos + 1) : elementOf(view, row);
-  if (!(line instanceof HTMLElement)) return { row, side: "before" };
+  if (!(line instanceof HTMLElement)) {
+    return { row, side: "before" };
+  }
   const { top, bottom } = line.getBoundingClientRect();
-  if (y < (top + bottom) / 2) return { row, side: "before" };
-  if (under.length === 0) return { row: outerAt(view, row, x), side: "after" };
-  if (y <= bottom) return { row: under[0], side: "before" };
+  if (y < (top + bottom) / 2) {
+    return { row, side: "before" };
+  }
+  if (under.length === 0) {
+    return { row: outerAt(view, row, x), side: "after" };
+  }
+  if (y <= bottom) {
+    return { row: under[0], side: "before" };
+  }
   return { row: outerAt(view, under[under.length - 1], x), side: "after" };
 }
 

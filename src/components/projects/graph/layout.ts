@@ -4,9 +4,9 @@
  * wait on each other, one of the lines runs back.
  */
 import { graphlib, layout } from "@dagrejs/dagre";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { NODE_HEIGHT, NODE_WIDTH } from "./shape";
-import type { GraphEdge } from "./task-graph";
+import type { Id } from "../../../../convex/_generated/dataModel.js";
+import { NODE_HEIGHT, NODE_WIDTH } from "./shape.tsx";
+import type { GraphEdge } from "./task-graph.ts";
 
 type TaskId = Id<"tasks">;
 
@@ -29,8 +29,12 @@ export interface GraphLayout {
 export function layoutGraph(ids: readonly TaskId[], edges: readonly GraphEdge[]): GraphLayout {
   const graph = new graphlib.Graph();
   graph.setGraph({ rankdir: "LR", ranksep: 56, nodesep: 16, edgesep: 12 });
-  for (const id of ids) graph.setNode(id, { width: NODE_WIDTH, height: NODE_HEIGHT });
-  for (const { from, to } of edges) graph.setEdge(from, to, {});
+  for (const id of ids) {
+    graph.setNode(id, { width: NODE_WIDTH, height: NODE_HEIGHT });
+  }
+  for (const { from, to } of edges) {
+    graph.setEdge(from, to, {});
+  }
   layout(graph);
 
   const places = new Map<TaskId, Point>();
@@ -62,11 +66,15 @@ export function layoutGraph(ids: readonly TaskId[], edges: readonly GraphEdge[])
 function pathOf(from: Point, to: Point, points: readonly Point[], isColumn: (x: number) => boolean): string {
   const start = { x: from.x + NODE_WIDTH, y: from.y + NODE_HEIGHT / 2 };
   const end = { x: to.x, y: to.y + NODE_HEIGHT / 2 };
-  if (end.x < start.x) return `M${at(start)}${bend(start, end, 80)}`;
+  if (end.x < start.x) {
+    return `M${at(start)}${bend(start, end, 80)}`;
+  }
   let path = `M${at(start)}`;
   let last = start;
   for (const { x, y } of points.slice(1, -1)) {
-    if (!isColumn(x)) continue;
+    if (!isColumn(x)) {
+      continue;
+    }
     const enter = { x: x - NODE_WIDTH / 2, y };
     const leave = { x: x + NODE_WIDTH / 2, y };
     path += `${bend(last, enter)}L${at(leave)}`;

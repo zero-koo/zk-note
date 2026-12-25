@@ -1,6 +1,6 @@
 /** One of a few ways to see a screen, all in sight (DESIGN.md 「세그먼트 · 필터 칩」). */
 import type { ReactElement } from "react";
-import { SEGMENTS, segmentLook } from "./ui";
+import { SEGMENTS, segmentLook } from "./ui.ts";
 
 export function SegmentSwitch<K extends string>({
   label,

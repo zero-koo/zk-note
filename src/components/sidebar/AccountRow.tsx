@@ -5,14 +5,15 @@
  * Mounted inside `<AuthGate>`, so its `currentUser` subscription only ever
  * opens for a signed-in 사용자.
  */
-import type { ReactElement } from "react";
+
 import { useNavigate } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
-import { Icon } from "~/components/layout/icons";
-import { ICON_BUTTON_SM } from "~/components/layout/ui";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
-import { useQuery } from "~/lib/query-cache";
-import { useLogOut } from "./use-log-out";
+import type { ReactElement } from "react";
+import { Icon } from "~/components/layout/icons.tsx";
+import { ICON_BUTTON_SM } from "~/components/layout/ui.ts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu.tsx";
+import { useQuery } from "~/lib/query-cache.tsx";
+import { api } from "../../../convex/_generated/api.js";
+import { useLogOut } from "./use-log-out.tsx";
 
 export function AccountRow(): ReactElement {
   const name = useAccountName();

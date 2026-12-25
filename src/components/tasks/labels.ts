@@ -3,7 +3,7 @@
  * (ADR-0018). Each table is keyed by the whole vocabulary, so a value added
  * there fails the typecheck here until it has a name.
  */
-import { STATUSES, TASK_KINDS, type ClosedReason, type Status, type TaskKind } from "../../../convex/taskStatus";
+import { type ClosedReason, STATUSES, type Status, TASK_KINDS, type TaskKind } from "../../../convex/taskStatus.ts";
 
 export const STATUS_LABEL: Record<Status, string> = {
   draft: "초안",
