@@ -73,6 +73,9 @@ export const NOTE_TASK_LIMIT = 1000;
  */
 export const PROJECT_TASK_LIMIT = 1000;
 
+/** How many 노트, in the 휴지통 or not, a 프로젝트 may have and still be deleted in one transaction. */
+export const PROJECT_NOTE_LIMIT = 1000;
+
 /** How many 선행 작업 or links one 태스크 may hold (issue #71). */
 export const TASK_REF_LIMIT = 50;
 

@@ -6,7 +6,7 @@ import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { PROJECT_TASK_LIMIT } from "../../../convex/limits";
+import { PROJECT_NOTE_LIMIT, PROJECT_TASK_LIMIT } from "../../../convex/limits";
 import { PROJECT_COLORS, type ProjectColor } from "../../../convex/projectColors";
 import type { Placement } from "../../../convex/projects";
 import { useEditLock } from "~/lib/connection";
@@ -206,7 +206,7 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
             <RemoveShape />
           </Loading>
         ) : contents.tooMany ? (
-          `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 태스크를 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`
+          `하위 태스크와 휴지통에 있는 것까지 태스크가 ${PROJECT_TASK_LIMIT}개를 넘거나 노트가 ${PROJECT_NOTE_LIMIT}개를 넘어 한 번에 지울 수 없습니다. 다른 프로젝트로 옮겨 줄이거나 프로젝트를 보관하세요.`
         ) : holds ? (
           `태스크 ${contents.tasks}개가 남아 있습니다. 어떻게 할지 고르세요. 프로젝트를 지우는 것은 되돌릴 수 없습니다.`
         ) : (
@@ -216,6 +216,12 @@ function RemoveForm({ project, onDone }: { project: MenuProject; onDone: () => v
       {!!contents && !contents.tooMany && contents.stranded > 0 && (
         <p className="mt-[8px] text-[13px] text-muted">
           상위가 이미 휴지통에 있는 하위 태스크 {contents.stranded}개는 상위를 따라 휴지통으로 갑니다.
+        </p>
+      )}
+      {!!contents && !contents.tooMany && contents.notes > 0 && (
+        <p className="mt-[8px] text-[13px] text-muted">
+          노트 {contents.notes}개는 지워지지 않고{" "}
+          {to === "project" ? "태스크와 함께 고른 프로젝트로 옮깁니다." : "프로젝트 없이 남습니다."}
         </p>
       )}
       {holds && !contents.tooMany && (

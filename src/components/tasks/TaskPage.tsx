@@ -37,6 +37,7 @@ import {
 import { Popover, PopoverContent } from "../ui/popover";
 import { nameProblem } from "../projects/names";
 import { ProjectIcon, WholeName } from "../projects/ProjectIcon";
+import { openProjects, ProjectOptions } from "../projects/ProjectOptions";
 import { useProjectOf } from "../projects/use-project-of";
 import { WEEKDAYS } from "../calendar/month";
 import { Criteria } from "./Criteria";
@@ -411,11 +412,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
   /** Whether "새 프로젝트 만들기" was chosen: what is typed is then only a name, not a search. */
   const [naming, setNaming] = useState(false);
   const name = query.trim();
-  const shown = naming
-    ? []
-    : projects
-        .filter((p) => p.archivedAt === undefined && p.name.toLowerCase().includes(name.toLowerCase()))
-        .sort((a, b) => a.name.localeCompare(b.name));
+  const shown = naming ? [] : openProjects(projects, name);
   const problem = nameProblem(name, projects);
   const close = () => {
     setOpen(false);
@@ -452,13 +449,7 @@ function ProjectProperty({ page, projects }: { page: Page; projects: readonly Do
               onValueChange={setQuery}
             />
             <CommandList>
-              {shown.map((project) => (
-                <CommandItem key={project._id} value={project._id} onSelect={() => choose(project._id)}>
-                  <ProjectIcon color={project.color} />
-                  <WholeName name={project.name} className="flex-1" />
-                  {project._id === task.projectId && <Icon name="check" size={14} className="text-accent" />}
-                </CommandItem>
-              ))}
+              <ProjectOptions projects={shown} chosen={task.projectId} onChoose={choose} />
               {current && name === "" && !naming && (
                 <CommandItem value="clear" onSelect={() => choose(null)}>
                   <Icon name="x" size={14} className="text-subtle" />

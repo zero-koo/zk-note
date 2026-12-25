@@ -82,12 +82,13 @@ export function parseEdit(value: string): StoredEdit | null {
   return raw as unknown as StoredEdit;
 }
 
-function isStoredAnswer({ kind, title, value, folder, without }: Raw): boolean {
+function isStoredAnswer({ kind, title, value, folder, project, without }: Raw): boolean {
   if (kind === "titleKept") return isText(title);
   if (kind === "taskKept") return isTextOrNull(value) || isCriterion(value);
   if (kind === "moveKept") return isPlace(folder);
+  if (kind === "projectKept") return isPlace(project);
   if (kind === "madeWithout") return Array.isArray(without) && without.every(isText);
-  return kind === "noteGone" || kind === "folderGone" || kind === "taskGone" || kind === "inTrash";
+  return ["noteGone", "folderGone", "projectGone", "taskGone", "inTrash"].includes(String(kind));
 }
 
 const isImageSize = ({ width, height }: Raw) => typeof width === "number" && typeof height === "number";
@@ -121,6 +122,14 @@ function isEdit(edit: Raw): boolean {
       );
     case "move":
       return isText(edit.noteId) && isText(edit.title) && isPlace(edit.from) && isPlace(edit.to);
+    case "noteProject":
+      return (
+        isText(edit.noteId) &&
+        isText(edit.title) &&
+        isPlace(edit.from) &&
+        isPlace(edit.to) &&
+        typeof edit.updatedAt === "number"
+      );
     case "noteTrash":
       return isText(edit.noteId) && isText(asObject(edit.note)._id) && isText(asObject(edit.note).title) && isTrashing(edit);
     case "taskTrash":

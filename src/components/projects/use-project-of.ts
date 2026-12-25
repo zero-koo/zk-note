@@ -1,5 +1,6 @@
 import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import type { InProject } from "~/lib/drafts/edits";
 import { useQuery } from "~/lib/query-cache";
 
 /**
@@ -12,3 +13,11 @@ export function useProjectOf(): (id: Id<"projects"> | undefined) => Doc<"project
   const projects = new Map(useQuery(api.projects.list, {})?.map((project) => [project._id, project]));
   return (id) => id && projects.get(id);
 }
+
+/** `project` as an edit of a 노트 keeps it. */
+export const inProject = (project: Doc<"projects"> | undefined): InProject =>
+  project === undefined ? null : { id: project._id, name: project.name };
+
+/** `project`, or none when it is in 보관 and takes nothing new. */
+export const inOpenProject = (project: Doc<"projects"> | undefined): InProject =>
+  project?.archivedAt === undefined ? inProject(project) : null;

@@ -25,6 +25,7 @@ export const takingAll = (answers: Partial<SendEdit> = {}): SendEdit => ({
   newAttachment: async ({ attachmentId }) => ({ status: "made", attachmentId: madeId(attachmentId) }),
   onUploaded: () => {},
   move: async () => ({ status: "moved" }),
+  noteProject: async () => ({ status: "put" }),
   trash: async () => ({ status: "moved" }),
   onCopied: () => {},
   ...answers,

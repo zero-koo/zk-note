@@ -305,6 +305,8 @@ describe("the wrapper is structural, not a convention", () => {
       "./noteLines.ts",
       // The tools agents keep 노트 in order with (ADR-0040).
       "./noteOrganizing.ts",
+      // Which 프로젝트 a 노트 is in (zk-note#147).
+      "./noteProjects.ts",
       // The tools agents read and change 노트 with (ADR-0030).
       "./noteTools.ts",
       "./notes.ts",

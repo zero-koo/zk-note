@@ -8,7 +8,7 @@ import { memoryDraftStorage } from "../storage";
 import { UNANSWERING } from "./unanswering";
 
 const FOLDER = { id: "f1" as Id<"folders">, name: "일" };
-const NOTE = { _id: "n1" as Id<"notes">, title: "회의", isDailyNote: false };
+const NOTE = { _id: "n1" as Id<"notes">, title: "회의", isDailyNote: false, updatedAt: 3 };
 
 /** What the server was sent, in order, and what it says: every edit once for its key. */
 function fakeServer() {
@@ -20,6 +20,8 @@ function fakeServer() {
     made: 0,
     days: new Map<string, Id<"notes">>(),
     move: { status: "moved" } as Awaited<ReturnType<SendEdit["move"]>>,
+    noteProject: { status: "put" } as Awaited<ReturnType<SendEdit["noteProject"]>>,
+    archived: null as string | null,
     trash: { status: "moved" } as Awaited<ReturnType<SendEdit["trash"]>>,
     isFolderGone: false,
   };
@@ -54,6 +56,10 @@ function fakeServer() {
     task: async (e) => once(e, () => ({ status: "applied", isInTrash: false })),
     detail: async (e) => once(e, () => ({ status: "saved", isInTrash: false })),
     move: async (e) => once(e, () => server.move),
+    noteProject: async (e) =>
+      once(e, () =>
+        server.archived !== null && e.to?.id === server.archived ? { status: "projectGone" } : server.noteProject,
+      ),
     trash: async (e) => once(e, () => server.trash),
   };
   return { ...server, send, server };
@@ -348,6 +354,86 @@ describe("moving a 노트 offline", () => {
       await passes();
       expect(outbox.issues()).toMatchObject([{ trouble: { kind } }]);
       expect(outbox.hasUnsent()).toBe(true);
+    }
+  });
+});
+
+describe("the 프로젝트 of a 노트 offline", () => {
+  const APP = { id: "p1" as Id<"projects">, name: "앱" };
+  const HOME = { id: "p2" as Id<"projects">, name: "이사" };
+
+  it("is kept across a restart and sent once, the last one chosen", async () => {
+    const first = await open();
+    first.putInProject(NOTE, null, APP);
+    first.putInProject(NOTE, APP, HOME);
+    const outbox = await restart(first);
+    expect(outbox.unsent().noteProjects.get("n1")).toMatchObject({ from: null, to: HOME });
+    outbox.connect(fake.send);
+    await passes();
+    expect(fake.server.received).toMatchObject([{ noteId: "n1", from: null, to: HOME }]);
+    expect(outbox.hasUnsent()).toBe(false);
+  });
+
+  it("there and back is nothing", async () => {
+    const outbox = await open();
+    outbox.putInProject(NOTE, APP, null);
+    outbox.putInProject(NOTE, null, APP);
+    expect(outbox.hasUnsent()).toBe(false);
+  });
+
+  it("chosen again after a restart goes from where the 노트 is, when the first one chosen takes it no more", async () => {
+    const first = await open();
+    first.putInProject(NOTE, null, APP);
+    const outbox = await restart(first);
+    outbox.putInProject(NOTE, APP, HOME);
+    fake.server.archived = APP.id;
+    outbox.connect(fake.send);
+    await passes();
+    expect(fake.server.received).toMatchObject([{ to: APP }, { from: null, to: HOME }]);
+    expect(outbox.issues()).toEqual([]);
+    expect(outbox.hasUnsent()).toBe(false);
+  });
+
+  it("of a 노트 made there too goes after the 노트, by its real id", async () => {
+    const first = await open();
+    const noteId = first.makeNote("제목 없음", null, APP);
+    expect(first.unsent().noteProjects.get(noteId)).toMatchObject({ to: APP });
+    const outbox = await restart(first);
+    outbox.connect(fake.send);
+    await passes();
+    expect(fake.server.log).toEqual(["newNote", "noteProject"]);
+    expect(fake.server.received[1]).toMatchObject({ noteId: "note1", from: null, to: APP });
+  });
+
+  it("over one chosen elsewhere asks, across a restart, and is that when told to", async () => {
+    fake.server.noteProject = { status: "kept", project: { _id: HOME.id, name: HOME.name } };
+    const first = await open();
+    first.connect(fake.send);
+    first.putInProject(NOTE, null, APP);
+    await passes();
+    const outbox = await restart(first);
+    const [issue] = outbox.issues();
+    expect(issue.trouble).toEqual({ kind: "projectKept", project: HOME });
+    expect(outbox.unsent().noteProjects.size).toBe(0);
+    fake.server.noteProject = { status: "put" };
+    outbox.connect(fake.send);
+    outbox.insist(issue.key);
+    await passes();
+    expect(fake.server.received.at(-1)).toMatchObject({ from: HOME, to: APP });
+    expect(outbox.issues()).toEqual([]);
+  });
+
+  it("that is gone, or of a 노트 that is, waits for the 사용자", async () => {
+    const outbox = await open();
+    outbox.connect(fake.send);
+    for (const [status, kind] of [
+      ["projectGone", "projectGone"],
+      ["gone", "noteGone"],
+    ] as const) {
+      fake.server.noteProject = { status };
+      outbox.putInProject(NOTE, null, APP);
+      await passes();
+      expect(outbox.issues()).toMatchObject([{ trouble: { kind } }]);
     }
   });
 });

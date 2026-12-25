@@ -73,15 +73,27 @@ export type NewEdit = NewNote | NewDay | NewTask | NewAttachment;
 export type Place = { id: Id<"folders">; name: string } | null;
 export type MoveEdit = { kind: "move"; noteId: Id<"notes">; title: string; from: Place; to: Place };
 
+/** The 프로젝트 a 노트 is in. Null is none. */
+export type InProject = { id: Id<"projects">; name: string } | null;
+/** `updatedAt` is the 노트's: this is no edit of it. */
+export interface NoteProjectEdit {
+  kind: "noteProject";
+  noteId: Id<"notes">;
+  title: string;
+  from: InProject;
+  to: InProject;
+  updatedAt: number;
+}
+
 /** A 노트 and a 태스크 as the lists they leave and join show them. */
-export type TrashedNote = Pick<Doc<"notes">, "_id" | "title" | "isDailyNote" | "dailyNoteDate" | "folderId">;
+export type TrashedNote = Pick<Doc<"notes">, "_id" | "title" | "isDailyNote" | "dailyNoteDate" | "folderId" | "projectId">;
 export type TrashedTask = Doc<"tasks">;
 /** To the 휴지통, at the time `at`, or (`to` is false) back from it. */
 export type NoteTrash = { kind: "noteTrash"; noteId: Id<"notes">; note: TrashedNote; to: boolean; at: number };
 export type TaskTrash = { kind: "taskTrash"; taskId: Id<"tasks">; task: TrashedTask; to: boolean; at: number };
 export type TrashEdit = NoteTrash | TaskTrash;
 
-export type NoteEdit = BodyEdit | TitleEdit | NewNote | NewDay | MoveEdit | NoteTrash;
+export type NoteEdit = BodyEdit | TitleEdit | NewNote | NewDay | MoveEdit | NoteProjectEdit | NoteTrash;
 export type TaskEdit = ValueEdit | DetailEdit | NewTask | TaskTrash;
 export type Edit = NoteEdit | TaskEdit | NewAttachment;
 
@@ -100,6 +112,10 @@ export type Trouble =
   | { kind: "moveKept"; folder: Place }
   /** The 폴더 the 노트 was to go to was deleted elsewhere. */
   | { kind: "folderGone" }
+  /** The 노트 was put in `project` elsewhere first. */
+  | { kind: "projectKept"; project: InProject }
+  /** The 프로젝트 the 노트 was to go in was deleted, or put in 보관, elsewhere. */
+  | { kind: "projectGone" }
   /** The 태스크 was given `value` elsewhere first. */
   | { kind: "taskKept"; value: KeptValue }
   /** The 태스크 was deleted for good elsewhere. */
@@ -126,6 +142,7 @@ export const MAKES = {
   newAttachment: { id: "attachmentId", table: "attachments" },
 } as const satisfies Record<NewEdit["kind"], { id: string; table: MadeTable }>;
 export const isMaking = (edit: Edit): edit is NewEdit => edit.kind in MAKES;
+const isPlacing = (edit: Edit): edit is MoveEdit | NoteProjectEdit => edit.kind === "move" || edit.kind === "noteProject";
 const isTrashing = (edit: Edit): edit is TrashEdit => edit.kind === "noteTrash" || edit.kind === "taskTrash";
 export const isOfNote = (edit: Edit): edit is NoteEdit => "noteId" in edit && edit.kind !== "newAttachment";
 export const isOfTask = (edit: Edit): edit is TaskEdit => "taskId" in edit;
@@ -157,14 +174,14 @@ export const mustFollow = (next: Edit, edit: Edit): boolean =>
 export function isSameRun(next: Edit, edit: Edit): boolean {
   if (slotOf(next) !== slotOf(edit)) return false;
   if (next.kind === "task" && edit.kind === "task") return isMadeOn(next.change, edit.change);
-  if (next.kind === "move" && edit.kind === "move") return next.from?.id === edit.to?.id;
+  if (isPlacing(next) && isPlacing(edit)) return next.from?.id === edit.to?.id;
   return !("base" in next && "base" in edit) || next.base.saveKey === edit.base.saveKey;
 }
 
 /** `next`, which goes on from `edit`, made to stand for both. Null when the two together change nothing. */
 export function mergedInto<E extends Edit>(next: E, edit: Edit): E | null {
   if (next.kind === "title" && edit.kind === "title") return { ...next, from: edit.from };
-  if (next.kind === "move" && edit.kind === "move") {
+  if (isPlacing(next) && isPlacing(edit)) {
     return edit.from?.id === next.to?.id ? null : { ...next, from: edit.from };
   }
   if (next.kind === "task" && edit.kind === "task") {

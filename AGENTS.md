@@ -12,7 +12,7 @@ ZK-Note 레포에서 에이전트가 참고하는 규약 파일.
 
 `src/` 에서 Convex 쿼리는 `~/lib/query-cache` 의 `useQuery` 로 읽는다. `convex/react` 의 `useQuery` 를 바로 가져오면 `pnpm lint` 가 실패한다(`biome/no-uncached-query.grit`). 캐시하면 안 되는 쿼리만 같은 파일의 `useUncachedQuery` 로 읽고, 부르는 줄 위에 `// biome-ignore lint/plugin/no-uncached-query: <이유>` 를 적는다. 서버 쿼리 안에서 `Date.now()` 를 읽지 않는다. 배경은 ADR-0025.
 
-`useQuery` 의 결과는 기기에도 남아, 서버의 답이 오기 전에는 지난번 값이 나온다(ADR-0026). 그 값으로 편집을 시작하는 화면은 `useQueryResult` 의 `isFromDevice` 를 보고 `<EditLock>` 으로 감싼다. 고치는 버튼과 입력에는 `useEditLock()` 을 편다. 예외는 노트의 본문과 제목, 태스크의 제목·상태·기한·상세·완료 조건, 노트와 태스크를 만들고 옮기고 휴지통에 넣고 빼는 일, 그리고 첨부를 넣고 빼는 일이다. `src/lib/drafts/outbox.ts` 에 담겨 오프라인에서도 된다. 버튼과 입력에는 `useOutboxLock()` 을 편다.
+`useQuery` 의 결과는 기기에도 남아, 서버의 답이 오기 전에는 지난번 값이 나온다(ADR-0026). 그 값으로 편집을 시작하는 화면은 `useQueryResult` 의 `isFromDevice` 를 보고 `<EditLock>` 으로 감싼다. 고치는 버튼과 입력에는 `useEditLock()` 을 편다. 예외는 노트의 본문과 제목과 프로젝트, 태스크의 제목·상태·기한·상세·완료 조건, 노트와 태스크를 만들고 옮기고 휴지통에 넣고 빼는 일, 그리고 첨부를 넣고 빼는 일이다. `src/lib/drafts/outbox.ts` 에 담겨 오프라인에서도 된다. 버튼과 입력에는 `useOutboxLock()` 을 편다.
 
 태스크의 그 값들은 mutation 을 바로 부르지 않고 `useTaskEdits()` 로 고친다. 노트, 태스크, 첨부를 주는 쿼리를 더하면 `src/lib/drafts/overlay.ts` 에도 더해 못 보낸 편집이 보이게 한다. 태스크를 주는 쿼리는 `src/lib/newest-tasks.ts` 의 `READINGS` 에도 더해 끊긴 채 옛 값이 보이지 않게 한다. 답이 태스크의 무엇을 말하는지(`tells`)와 가장 새 값으로 다시 만든 답(`shown`)을 적는다.
 

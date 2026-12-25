@@ -1,7 +1,7 @@
 // convex/noteOrganizing.ts
 //
 // How an agent keeps 노트 in order, through the MCP route (ADR-0040): titles,
-// 태그 and the 휴지통. Each tool takes a token with the 노트 permission, and does
+// 태그, the 프로젝트 and the 휴지통. Each tool takes a token with the 노트 permission, and does
 // only what can be taken back. Errors never quote a 노트, as in `noteTools.ts`.
 
 import { v } from "convex/values";
@@ -9,15 +9,25 @@ import type { Doc } from "./_generated/dataModel";
 import { editAsAgent, hasMade } from "./agentEdits";
 import { recordChange, wasTitled } from "./agentNoteChange";
 import { docBytes, parseDoc } from "./noteDoc";
+import { putNoteInProject } from "./noteProjects";
 import { bodyOf, restoreNote, setTitle, trashNote } from "./notes";
-import { assertTitleFree, noteAt, reachableNote, reachableNotes, tagName, titleOf, trashTimes } from "./noteTools";
+import {
+  assertTitleFree,
+  noteAt,
+  openProjectNamed,
+  reachableNote,
+  reachableNotes,
+  tagName,
+  titleOf,
+  trashTimes,
+} from "./noteTools";
 import { agentMutation, findOwned, getOwned, type AgentMutationCtx, type Reader } from "./owner";
 import { withoutTags, withTags } from "./tagLines";
 import { isReversible, notesToRename, renameIn, runningRenames } from "./tags";
 import { docTags, isTag } from "./tagText";
 
 /**
- * How many 노트 `tag_notes` and `trash_notes` change at a time, and how much
+ * How many 노트 a tool for several changes at a time, and how much
  * text and how many links to 노트 those may hold together. A transaction reads
  * 16 MiB, each body several times over with the one kept before it, and 4,096
  * index ranges, one for each link.
@@ -104,6 +114,8 @@ function tagNames(name: string, given: string[] = []): Set<string> {
   return new Set(tags);
 }
 
+const NOTHING_CHANGED = "Nothing was changed.";
+
 const NOT_A_TAG =
   "is not a tag: letters, digits, `_`, `-`, and `/` between one and what is under it, with a letter in it and no spaces, " +
   "and not a color like fff. Nothing was changed.";
@@ -180,6 +192,35 @@ export const rename_tag = agentMutation({
     await renameIn(ctx, noteIds, { from, to });
     for (const noteId of noteIds) await recordChange(ctx, noteId, { kind: "tag", from, to });
     return { ...about, renamed: true };
+  },
+});
+
+export const putNotesInProjectArgs = { notes: v.array(v.string()), project: v.union(v.string(), v.null()) };
+
+/** Put 노트 in a 프로젝트, or out of the one they are in. One already so stays as it is. None leaves a 프로젝트 in 보관, which would not take it back. */
+export const put_notes_in_project = agentMutation({
+  scope: "notes",
+  args: putNotesInProjectArgs,
+  handler: async (ctx, { notes: ids, project: name }) => {
+    const project = name === null ? null : await openProjectNamed(ctx, name, NOTHING_CHANGED);
+    const put = [];
+    for (const { note } of await notesAtOnce(ctx, ids, reachableNote)) {
+      if (note.isDailyNote) throw new Error(`Note ${note._id} is a daily note, which is in no project. ${NOTHING_CHANGED}`);
+      const had = note.projectId === undefined ? null : await findOwned(ctx, "projects", note.projectId);
+      const [was, now] = [had?.name ?? null, project?.name ?? null];
+      const alreadyApplied = had?._id === project?._id;
+      if (!alreadyApplied) {
+        if (had?.archivedAt !== undefined) {
+          throw new Error(
+            `Note ${note._id} is in ${had.name}, which is archived: only the owner takes it out. ${NOTHING_CHANGED}`,
+          );
+        }
+        await putNoteInProject(ctx, note, project?._id ?? null);
+        await recordChange(ctx, note._id, { kind: "project", from: was, to: now });
+      }
+      put.push({ note: note._id, title: note.title, was, project: now, alreadyApplied });
+    }
+    return { notes: put };
   },
 });
 

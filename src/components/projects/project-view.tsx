@@ -1,4 +1,4 @@
-/** Which way a 프로젝트's 태스크 are looked at (DESIGN.md 「프로젝트」). This device remembers it for each 프로젝트. */
+/** What a 프로젝트's page shows: its 태스크, one way or another, or its 노트 (DESIGN.md 「프로젝트」). This device remembers it for each 프로젝트. */
 import { useState, type ReactElement } from "react";
 import { SEGMENTS, segmentLook } from "../layout/ui";
 import { readStored, writeStored } from "../layout/use-stored-open";
@@ -8,6 +8,7 @@ const VIEWS = [
   { key: "list", label: "목록" },
   { key: "board", label: "보드" },
   { key: "graph", label: "그래프" },
+  { key: "notes", label: "노트" },
 ] as const;
 export type ProjectView = (typeof VIEWS)[number]["key"];
 

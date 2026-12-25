@@ -132,9 +132,10 @@ export async function undoEdit(
   const retagsSince = (body.retags ?? []).filter(({ made }) => made > edit);
   const before = renamed(undone.doc, retagsSince);
   if (version === body.version && isOwnersSince) {
-    const { title, folderId } = note;
+    const { title, folderId, projectId } = note;
     const saveKey = `agent-undo-${undone._id}`;
-    return { restored: false, copy: await saveConflictCopy(ctx, { title, folderId, doc: JSON.stringify(before), saveKey }) };
+    const doc = JSON.stringify(before);
+    return { restored: false, copy: await saveConflictCopy(ctx, { title, folderId, projectId, doc, saveKey }) };
   }
   const applied = await editAsAgent(ctx, note, { version, request: { undo: edit } }, async () => before);
   return { restored: true, ...applied };

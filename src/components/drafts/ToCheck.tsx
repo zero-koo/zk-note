@@ -13,7 +13,16 @@ import { docText, parseDetail, parseDoc, type DocNode } from "../../../convex/no
 import type { TaskChange } from "../../../convex/taskChange";
 import type { Status } from "../../../convex/taskStatus";
 import { useQuery } from "~/lib/query-cache";
-import { isMaking, isOfNote, isOfTask, type Edit, type Place, type Trouble, type Without } from "~/lib/drafts/edits";
+import {
+  isMaking,
+  isOfNote,
+  isOfTask,
+  type Edit,
+  type InProject,
+  type Place,
+  type Trouble,
+  type Without,
+} from "~/lib/drafts/edits";
 import type { Issue } from "~/lib/drafts/outbox";
 import type { KeptValue } from "~/lib/drafts/task-change";
 import { NoticeLine } from "../layout/ConnectionNotice";
@@ -173,6 +182,8 @@ const REASON: Record<Exclude<Trouble["kind"], "madeWithout">, string> = {
   titleKept: "다른 곳에서 먼저 바꿨습니다. 먼저 저장된 값을 그대로 두었습니다.",
   taskKept: "다른 곳에서 먼저 바꿨습니다. 먼저 저장된 값을 그대로 두었습니다.",
   moveKept: "다른 곳에서 먼저 옮겼습니다. 먼저 옮긴 곳에 그대로 두었습니다.",
+  projectKept: "다른 곳에서 프로젝트를 먼저 바꿨습니다. 먼저 고른 프로젝트에 그대로 두었습니다.",
+  projectGone: "고른 프로젝트를 다른 곳에서 지우거나 보관해 넣지 못했습니다. 노트는 있던 곳에 있습니다.",
   folderGone: "옮길 폴더가 다른 곳에서 지워져 옮기지 못했습니다. 노트는 있던 곳에 있습니다.",
   noteGone: "노트가 다른 곳에서 지워져 저장하지 못했습니다.",
   taskGone: "태스크가 다른 곳에서 완전히 지워져 저장하지 못했습니다.",
@@ -212,8 +223,16 @@ function targetTitle({ edit, trouble }: Issue, taskTitles: ReadonlyMap<string, s
 
 /** Whether what the 사용자 made it is words they may want to keep. */
 const isText = ({ kind }: Edit) => !WORDLESS.has(kind);
-const WORDLESS: ReadonlySet<Edit["kind"]> = new Set(["move", "noteTrash", "taskTrash", "newDay", "newAttachment"]);
+const WORDLESS: ReadonlySet<Edit["kind"]> = new Set([
+  "move",
+  "noteProject",
+  "noteTrash",
+  "taskTrash",
+  "newDay",
+  "newAttachment",
+]);
 
+const projectName = (project: InProject) => project?.name ?? "프로젝트 없음";
 const placeName = (place: Place) => place?.name ?? "최상위";
 
 /** What `edit` is of, and what the 사용자 made it, in words. */
@@ -235,6 +254,8 @@ function describe(edit: Edit): { subject: string; mine: string } {
       return { subject: "새 첨부", mine: edit.fileName };
     case "move":
       return { subject: "노트의 폴더", mine: placeName(edit.to) };
+    case "noteProject":
+      return { subject: "노트의 프로젝트", mine: projectName(edit.to) };
     case "noteTrash":
     case "taskTrash":
       return { subject: "휴지통", mine: edit.to ? "휴지통으로 옮기기" : "복원하기" };
@@ -267,6 +288,7 @@ const changeText = (change: TaskChange) =>
 function keptText(edit: Edit, trouble: Trouble): string | null {
   if (trouble.kind === "titleKept") return trouble.title;
   if (trouble.kind === "moveKept") return placeName(trouble.folder);
+  if (trouble.kind === "projectKept") return projectName(trouble.project);
   if (trouble.kind === "taskKept") return valueText(edit.kind === "task" ? edit.change.kind : "title", trouble.value);
   return null;
 }
