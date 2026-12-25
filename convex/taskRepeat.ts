@@ -26,7 +26,7 @@ export const repeatValidator = v.object({
 });
 export type Repeat = Infer<typeof repeatValidator>;
 
-export const WEEKDAYS = [1, 2, 3, 4, 5];
+export const MONDAY_TO_FRIDAY = [1, 2, 3, 4, 5];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The longest a rule goes without a day, and then some. */
@@ -76,10 +76,9 @@ function fallsOn(rule: RepeatRule, date: string): boolean {
  */
 export function nextDue(
   rule: RepeatRule,
-  { due, closedOn, today }: { due?: string; closedOn: string; today: string },
+  { due, closedOn, today }: { due: string; closedOn: string; today: string },
 ): string | undefined {
-  const isDue = due !== undefined && timeOf(due) !== undefined;
-  const after = addDays(isDue && due > closedOn ? due : closedOn, 1);
+  const after = addDays(timeOf(due) !== undefined && due > closedOn ? due : closedOn, 1);
   const first = after > today ? after : today;
   for (let i = 0; i < LONGEST_WAIT; i++) {
     const date = addDays(first, i);

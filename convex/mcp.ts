@@ -170,7 +170,7 @@ const TOOLS: Tool[] = [
       "Everything about a task: fields, detail as Markdown, acceptance criteria, project, parent, children, blockers, links, and its " +
       "timeline of comments and status changes, oldest first. The detail written back as it was read keeps its look; `<br>` alone is an " +
       "empty line. `notInDetail` names what the detail holds that its Markdown does not show, such as attachments and subtask checkboxes: " +
-      "update_task then refuses to replace it, but for text colors, which it drops. `repeat` is null for a task that does not repeat. `attachments` are the files it shows. `createdBy` and each " +
+      "update_task then refuses to replace it, but for text colors, which it drops. `repeat` is null for a task that does not repeat; its `on` counts days of the week from 0, Sunday, and `day` 31 is the last day of any month. `attachments` are the files it shows. `createdBy` and each " +
       "timeline entry's `author` are the API token's name when an agent did it, and null when the owner did it in the app. Times are ISO 8601.",
     describe: { task: TASK_REF },
   }),
@@ -183,7 +183,7 @@ const TOOLS: Tool[] = [
     description:
       "Change a task. Give only what changes. All of it applies or none does. A status change goes on the timeline " +
       "under this token's name. Checking every criterion does not change the status. Closing a task with a `repeat` makes the next one, " +
-      "due on its next day, unless it is a duplicate; opening it again takes that back. Only the owner sets a repeat, in the app. Returns the task with its criteria.",
+      "due on its next day, unless it is a duplicate; opening it again takes that back unless it was changed since. Only the owner sets a repeat, in the app. Returns the task with its criteria.",
     describe: {
       task: TASK_REF,
       closedReason: "Only with status canceled. Defaults to not_planned.",

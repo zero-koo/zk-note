@@ -11,11 +11,12 @@
 // or late, makes one.
 
 import type { Doc, Id } from "./_generated/dataModel";
+import { indexAttachmentRefs } from "./attachments";
 import { changeCriteria } from "./criteria";
 import { LIST_LIMIT } from "./limits";
 import { parseDetail, type DocNode } from "./noteDoc";
 import { findOwned, getOwned, type Actor } from "./owner";
-import { createTask, deleteTask, liveChildren, updateTask } from "./tasks";
+import { createTask, deleteTask, liveChildren, readDetail } from "./tasks";
 import { addDays, dayIn, daysBetween, nextDue } from "./taskRepeat";
 import { isClosed, type ClosedReason, type Status } from "./taskStatus";
 
@@ -38,9 +39,10 @@ export async function keepNext(ctx: Actor, before: Doc<"tasks">, at: number): Pr
 
 async function makeNext(ctx: Actor, task: Doc<"tasks">, at: number): Promise<void> {
   const { repeat, next } = task;
-  if (repeat === undefined || task.deletedAt !== undefined) return;
+  if (repeat === undefined || task.dueDate === undefined || task.deletedAt !== undefined) return;
   const last = next && (await findOwned(ctx, "tasks", next.taskId));
-  if (last && last.deletedAt === undefined) return;
+  // One in the 휴지통 that was closed before has passed the 반복 on.
+  if (last && (last.deletedAt === undefined || last.next !== undefined)) return;
 
   const now = Date.now();
   const dueDate = nextDue(repeat.rule, {
@@ -51,7 +53,7 @@ async function makeNext(ctx: Actor, task: Doc<"tasks">, at: number): Promise<voi
   if (dueDate === undefined) return;
   const copying = {
     madeAt: now,
-    days: task.dueDate === undefined ? 0 : daysBetween(task.dueDate, dueDate),
+    days: daysBetween(task.dueDate, dueDate),
     room: LIST_LIMIT,
   };
   const taskId = await copyAnew(ctx, task, { parentId: task.parentId, dueDate }, copying);
@@ -65,6 +67,8 @@ async function takeNextBack(ctx: Actor, task: Doc<"tasks">): Promise<void> {
   const { taskId, madeAt } = task.next;
   const made = await findOwned(ctx, "tasks", taskId);
   if (made !== null) {
+    // A 상세 its checkbox was put in is its 상위 now.
+    if (made.parentId !== task.parentId) return;
     const tree = await asMade(ctx, made, madeAt);
     if (tree === null) return;
     for (const id of tree) await deleteTask(ctx, id);
@@ -128,7 +132,12 @@ async function copyAnew(
   }
   const { criteria = [], detail } = task;
   if (criteria.length > 0) await changeCriteria(ctx, taskId, () => criteria.map((item) => ({ ...item, done: false })));
-  if (detail) await updateTask(ctx, await getOwned(ctx, "tasks", taskId), { detail: detailAnew(detail, copies) });
+  if (detail) {
+    // Not by `updateTask`: a 태스크 its checkbox shows that is no 하위 태스크 of `task` must not become one of the copy.
+    const anew = detailAnew(detail, copies);
+    await ctx.db.patch(taskId, { detail: anew, detailVersion: 1 });
+    await indexAttachmentRefs(ctx, taskId, readDetail(anew));
+  }
   await ctx.db.patch(taskId, { updatedAt: copying.madeAt });
   return taskId;
 }

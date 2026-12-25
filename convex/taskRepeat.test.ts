@@ -1,6 +1,6 @@
 /** The days a 반복 falls on (ADR-0042). */
 import { describe, expect, it } from "vitest";
-import { dayIn, nextDue, WEEKDAYS, type RepeatRule } from "./taskRepeat";
+import { dayIn, nextDue, MONDAY_TO_FRIDAY, type RepeatRule } from "./taskRepeat";
 
 const month = (day: number): RepeatRule => ({ every: "month", day });
 const week = (...on: number[]): RepeatRule => ({ every: "week", on });
@@ -10,7 +10,7 @@ const after = (rule: RepeatRule, due: string) => nextDue(rule, { due, closedOn: 
 describe("the next 기한", () => {
   it.each<[string, RepeatRule, string, string]>([
     ["매일", { every: "day" }, "2026-12-31", "2027-01-01"],
-    ["평일, over a weekend", week(...WEEKDAYS), "2026-12-25", "2026-12-28"],
+    ["평일, over a weekend", week(...MONDAY_TO_FRIDAY), "2026-12-25", "2026-12-28"],
     ["매주 금요일", week(5), "2026-12-25", "2027-01-01"],
     ["매주 월·금", week(1, 5), "2026-12-25", "2026-12-28"],
     ["매달 15일", month(15), "2026-12-15", "2027-01-15"],
@@ -46,7 +46,6 @@ describe("the next 기한", () => {
   it("goes by the day it was closed when the 기한 is no day", () => {
     const at = { closedOn: "2026-12-25", today: "2026-12-25" };
     expect(nextDue({ every: "day" }, { due: "2026-02-31", ...at })).toBe("2026-12-26");
-    expect(nextDue({ every: "day" }, at)).toBe("2026-12-26");
   });
 });
 

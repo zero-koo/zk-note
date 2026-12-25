@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { agent, seedTask } from "./fixtures.test";
+import { agent, seedAttachment, seedTask } from "./fixtures.test";
 import type { Repeat, RepeatRule } from "./taskRepeat";
 import type { Status } from "./taskStatus";
 
@@ -129,6 +129,18 @@ describe("closing a 태스크 that repeats", () => {
     expect((await asMe.query(api.tasks.get, { taskId }))!.children.map(({ _id }) => _id)).toEqual([childId, own]);
   });
 
+  it("holds on to the 첨부 of its 상세, which the next shows too", async () => {
+    const { asMe, t, me, taskId, press, get } = await setup();
+    const { attachment } = await seedAttachment(t, me, await asMe.mutation(api.notes.create, { title: "메모" }));
+    const detail = JSON.stringify([{ type: "attachment", attrs: { attachmentId: attachment } }]);
+    await asMe.mutation(api.tasks.update, { taskId, detail });
+    await press("todo", "done");
+    const { taskId: madeId } = (await get(taskId)).next!;
+    await asMe.mutation(api.tasks.remove, { taskId });
+    expect((await get(madeId)).detail).toBe(detail);
+    expect((await t.run(async (ctx) => await ctx.db.get(attachment)))!.orphanedAt).toBeUndefined();
+  });
+
   it("goes on when it is not to be done this time, and not when it is a 중복", async () => {
     const { asMe, taskId, press, next, others, later } = await setup();
     await press("todo", "canceled");
@@ -235,6 +247,48 @@ describe("opening it again", () => {
     ]);
     await press("done", "todo");
     expect(await next()).toMatchObject({ _id });
+  });
+
+  it("keeps a next one put in the 상세 of another 태스크", async () => {
+    const { asMe, press, next, later, all } = await setup();
+    await press("todo", "done");
+    later();
+    const { _id } = await next();
+    const holder = await asMe.mutation(api.tasks.create, { title: "이번 주" });
+    const detail = JSON.stringify([
+      { type: "taskList", content: [{ type: "taskItem", attrs: { taskId: _id }, content: [{ type: "paragraph" }] }] },
+    ]);
+    await asMe.mutation(api.tasks.update, { taskId: holder, detail });
+    await press("done", "todo");
+    expect((await all()).map((task) => task._id)).toContain(_id);
+  });
+
+  it("makes no second series when the last was closed before it went to the 휴지통", async () => {
+    const { asMe, press, next, later, all } = await setup();
+    await press("todo", "done");
+    later();
+    const { _id } = await next();
+    await press("todo", "done", { id: _id });
+    await asMe.mutation(api.tasks.trash, { taskId: _id });
+    await press("done", "todo");
+    await press("todo", "done");
+    expect((await all()).filter(({ status }) => status === "todo")).toMatchObject([{ dueDate: "2026-12-27" }]);
+  });
+
+  it("takes the next back when its 상세 shows a 태스크 of no 상위, which stays so", async () => {
+    const { asMe, taskId, press, others, get, later } = await setup();
+    const shown = await asMe.mutation(api.tasks.create, { title: "따로 하는 일" });
+    const detail = JSON.stringify([
+      { type: "taskList", content: [{ type: "taskItem", attrs: { taskId: shown }, content: [{ type: "paragraph" }] }] },
+    ]);
+    await asMe.mutation(api.tasks.update, { taskId, detail });
+    await asMe.mutation(api.tasks.update, { taskId: shown, parentId: null });
+    later();
+    await press("todo", "done");
+    expect((await get(shown)).parentId).toBeUndefined();
+    later();
+    await press("done", "todo");
+    expect((await others()).map(({ _id }) => _id)).toEqual([shown]);
   });
 
   it("makes a new one when the last went to the 휴지통", async () => {
