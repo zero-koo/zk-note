@@ -57,7 +57,7 @@ test("키가 없는 서버에서는 아직 쓸 수 없다고 보이고 오류가
   await signIn(page, user);
   await page.goto("/settings");
   await expect(section(page).getByText("아직 쓸 수 없습니다")).toBeVisible();
-  await expect(choice(page, "켬")).toHaveCount(0);
+  await expect(choice(page, "켬")).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
@@ -200,7 +200,7 @@ test("막은 브라우저와 지원하지 않는 브라우저에서는 까닭을
   await page.addInitScript(() => void Reflect.deleteProperty(window, "PushManager"));
   await page.reload();
   await expect(section(page).getByText("지원하지 않습니다")).toBeVisible();
-  await expect(choice(page, "켬")).toHaveCount(0);
+  await expect(choice(page, "켬")).toBeDisabled();
 });
 
 test.describe("휴대폰과 폴드에서", () => {

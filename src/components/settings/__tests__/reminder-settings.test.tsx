@@ -130,7 +130,7 @@ it.each([
   permission = now;
   await open();
   expect(screen.getByText(why, { exact: false, selector: "p" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "켬" })).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "켬" }).disabled).toBe(true);
 });
 
 it("says it cannot be used yet on a server without a key", async () => {
@@ -138,7 +138,7 @@ it("says it cannot be used yet on a server without a key", async () => {
   await open();
   expect(screen.getByText(/아직 쓸 수 없습니다/)).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.queryByRole("button", { name: "켬" })).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "켬" }).disabled).toBe(true);
 });
 
 it("says so when it is on and the browser has blocked it since", async () => {

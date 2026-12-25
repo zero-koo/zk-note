@@ -27,8 +27,8 @@ const WHY_NOT: Record<Exclude<Refusal, "denied">, string> = {
 };
 
 const DENIED = {
-  server: "이 브라우저가 ZK-Note 의 알림을 막고 있습니다. 브라우저의 사이트 설정에서 알림을 허용한 뒤 「켬」을 누르세요.",
-  app: "macOS 가 ZK-Note 의 알림을 막고 있습니다. 시스템 설정의 「알림」에서 ZK-Note 를 허용한 뒤 「켬」을 누르세요.",
+  server: "이 브라우저가 알림을 막고 있습니다. 사이트 설정에서 허용한 뒤 「켬」을 누르세요.",
+  app: "macOS 가 알림을 막고 있습니다. 시스템 설정의 「알림」에서 ZK-Note 를 허용한 뒤 「켬」을 누르세요.",
 };
 
 const FAILED = {
@@ -109,14 +109,16 @@ function Settings({
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  // The rows are there while the permission is read, so as not to push away what is below.
-  const lock: EditLockProps = { ...serverLock, ...((isBusy || permission === undefined) && { disabled: true }) };
   const why = (refusal: Refusal) => (refusal === "denied" ? DENIED[notices.by] : WHY_NOT[refusal]);
   const isOff = reminder === null;
   // Said without a press: it cannot be turned on, or is on and tells nothing.
   const cannot = permission === "unsupported" || permission === "notInstalled" ? permission : hasNoKey ? "noKey" : null;
   const isAmiss = permission === "denied" || (!isOff && permission === "notAsked");
   const standing = cannot ?? (isAmiss ? permission : null);
+
+  // One already on can always be turned off.
+  const isUseless = isBusy || permission === undefined || (cannot !== null && isOff);
+  const lock: EditLockProps = { ...serverLock, ...(isUseless && { disabled: true }) };
 
   const change = async (work: () => Promise<Refusal | null | void>) => {
     setProblem(null);
@@ -137,45 +139,45 @@ function Settings({
   const said = problem ?? (standing && why(standing));
   return (
     <>
-      {/* One already on can always be turned off. */}
-      {(cannot === null || !isOff) && (
-        <div className="mt-[12px] overflow-hidden rounded-xl border *:first:border-t-0">
-          <Steps
-            title="알림"
-            options={ON_OFF}
-            chosen={isOff ? "off" : "on"}
-            onChoose={(chosen) => void (chosen === "on" ? choose({}) : change(turnOff))}
-            lock={lock}
-          />
-          {reminder && cannot === null && (
-            <>
-              <TimeRow key={reminder.time} time={reminder.time} lock={lock} onChoose={(time) => choose({ time })} />
-              <Steps
-                title="보이는 것"
-                options={SHOWN}
-                chosen={reminder.showsTitles ? "titles" : "counts"}
-                onChoose={(chosen) => void choose({ showsTitles: chosen === "titles" })}
-                lock={lock}
-              />
-            </>
-          )}
-        </div>
-      )}
-      {said && <Why isAlert={cannot === null}>{said}</Why>}
+      <div className="mt-[12px] overflow-hidden rounded-xl border *:first:border-t-0">
+        <Steps
+          title="알림"
+          options={ON_OFF}
+          chosen={isOff ? "off" : "on"}
+          onChoose={(chosen) => void (chosen === "on" ? choose({}) : change(turnOff))}
+          lock={lock}
+        />
+        {reminder && cannot === null && (
+          <>
+            <TimeRow key={reminder.time} time={reminder.time} lock={lock} onChoose={(time) => choose({ time })} />
+            <Steps
+              title="보이는 것"
+              options={SHOWN}
+              chosen={reminder.showsTitles ? "titles" : "counts"}
+              onChoose={(chosen) => void choose({ showsTitles: chosen === "titles" })}
+              lock={lock}
+            />
+          </>
+        )}
+      </div>
       {reminder && standing === null && (
         <p className="mt-[8px] text-[13px] text-muted">
           다음 확인: {WHEN.format(reminder.nextAt > Date.now() ? reminder.nextAt : nextAt(reminder, Date.now()))}. 잠금 화면에
           제목이 보이는 것이 싫으면 「개수만」을 고르세요.
         </p>
       )}
-      {cannot === null && <p className="mt-[8px] text-[13px] text-muted">{children}</p>}
+      {/* The box and this are there from the start, or what is below would be pushed away once the key and the permission are known. */}
+      <Why isAlert={said !== null && cannot === null}>{said ?? (permission !== undefined && children)}</Why>
     </>
   );
 }
 
 function Why({ isAlert = false, children }: { isAlert?: boolean; children: ReactNode }): ReactElement {
   return (
-    <p role={isAlert ? "alert" : undefined} className={`mt-[8px] text-[13px] ${isAlert ? "text-danger" : "text-muted"}`}>
+    <p
+      role={isAlert ? "alert" : undefined}
+      className={`mt-[8px] min-h-[21px] text-[13px] mobile:min-h-[42px] ${isAlert ? "text-danger" : "text-muted"}`}
+    >
       {children}
     </p>
   );
