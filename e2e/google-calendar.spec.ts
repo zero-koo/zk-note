@@ -4,10 +4,12 @@ import { expect, type Page } from "@playwright/test";
 import { Desktop, LOOPBACK_PORT } from "./desktop.ts";
 import { kept, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { connectGoogle, FakeGoogle, section } from "./google.ts";
+import { connectGoogle, FakeGoogle, isShown, section, showCalendar } from "./google.ts";
 import { GOOGLE_CLIENT } from "./google-answers.ts";
 import { expectNoFaults } from "./layout.ts";
 import { ask } from "./notes.ts";
+import { letPass } from "./pause.ts";
+import { asksToLeave } from "./screen.ts";
 import { accountRow, loginButton, logOut, signIn } from "./sign-in.ts";
 
 // One at a time: which Google the backend asks is one setting for all of it.
@@ -91,7 +93,7 @@ test.describe("설정이 있는 서버에서", () => {
     await expect(page.getByRole("checkbox", { name: "계약서 검토" })).toBeVisible();
 
     await page.goto("/settings");
-    await team.check();
+    await showCalendar(page, "팀");
     await page.goto(MONTH);
     await expect(details(page).getByRole("listitem")).toHaveText([/회고/u, /치과/u]);
     await untilKept(page, "googleCalendar:page", "치과");
@@ -133,7 +135,7 @@ test.describe("설정이 있는 서버에서", () => {
   test("연결이 풀리면 캘린더가 알리고, 고른 캘린더 그대로 다시 연결한다", async ({ page, user }) => {
     await signIn(page, user);
     await connectGoogle(page);
-    await section(page).getByRole("checkbox", { name: "팀" }).check();
+    await showCalendar(page, "팀");
     google.forgetTokens();
     await page.goto(MONTH);
     await page.getByRole("main").getByRole("link", { name: "다시 연결" }).click();
@@ -162,6 +164,41 @@ test.describe("설정이 있는 서버에서", () => {
     await page.goto("/settings");
     await expect(section(page).getByRole("checkbox", { name: "팀" })).toBeDisabled();
     await expect(section(page).getByRole("button", { name: "연결 끊기" })).toBeDisabled();
+  });
+
+  test("고른 것이 서버에 닿기 전에 연결이 끊기면 알리고, 떠나려 하면 묻고, 연결되면 저장한다", async ({
+    page,
+    user,
+    network,
+  }) => {
+    await signIn(page, user);
+    await connectGoogle(page);
+    await network.cutBackend();
+    await section(page).getByRole("checkbox", { name: "팀" }).check();
+    expect(await asksToLeave(page)).toBe(true);
+    await expect(page.getByText("아직 저장하지 못한 변경이 있습니다")).toBeVisible();
+
+    await network.restoreBackend();
+    await expect.poll(() => isShown(page, "팀")).toBe(true);
+    await expect(page.getByText("아직 저장하지 못한 변경이 있습니다")).toHaveCount(0);
+  });
+
+  test("데스크톱 앱은 고르자마자 꺼도 저장한 뒤에 꺼진다", async ({ page, context, user, network }) => {
+    await signIn(page, user);
+    await connectGoogle(page);
+    const desktop = await Desktop.of(context);
+    await page.goto("/settings");
+    network.holdMutations();
+    await section(page).getByRole("checkbox", { name: "팀" }).check();
+    const quitting = desktop.quit(page);
+    await letPass(page, 300);
+    network.releaseMutations();
+    await quitting;
+
+    const reopened = await context.newPage();
+    await reopened.goto("/settings");
+    await expect(section(reopened).getByRole("checkbox", { name: "팀" })).toBeChecked();
+    expect(await isShown(reopened, "팀")).toBe(true);
   });
 
   test("데스크톱 앱은 시스템 브라우저에서 연결한다", async ({ page, context, user }) => {

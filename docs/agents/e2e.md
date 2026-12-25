@@ -38,6 +38,8 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다. 페이지를 새로 연 뒤 「연결된 채 답만 늦는 것」을 보려면 프로젝트 화면의 「새 프로젝트 이름」 칸이 풀리기를 먼저 기다린다. 그 전에 붙잡으면 앱은 3초 뒤 끊긴 것으로 본다 |
 | `network.holdAnswersOnceAsked(query)` | 브라우저가 그 쿼리를 물은 때부터 서버의 답을 붙잡는다. 그 전의 답은 그대로 간다. 붙잡기 시작했는지는 `isHoldingAnswers`, 보내기는 `releaseAnswers()` |
 | `network.refuse(mutation)` | 돌려준 함수를 부를 때까지 서버가 그 mutation 을 거절한다. 앱은 1초, 5초, 30초 뒤에 다시 보낸 다음 「확인할 것」에 남긴다. 다 기다리지 않으려면 `page.clock` 으로 넘긴다 |
+| `network.holdMutations()` / `releaseMutations()` | 브라우저가 보내는 mutation 을 붙잡았다가 순서대로 보낸다. 저장이 서버에 닿기 전에 떠나는 것을 볼 때 쓴다. 그사이 페이지가 닫히면 보내지 않는다 |
+| `asksToLeave(page)` | 탭을 닫으려 할 때 브라우저가 떠날지 묻는지 본다. 물으면 머문다. 듣는 것이 없으면 Playwright 는 `goto` 와 `reload` 에서 저절로 떠난다. 그래서 바꾼 것을 서버가 받기 전에 부르면 잃는다. 사용자는 그때 물음을 본다 |
 | `openNewNote`, `write`, `body` | 노트를 열고 쓴다. `openNewNote` 와 `write` 는 편집기가 풀리기를 기다린다. `openNewNote` 는 전에 열려 있던 노트가 사라지기도 기다린다 |
 | `withTask(editor)` | 서버가 만든 태스크의 체크박스. 체크박스의 id 를 읽을 때 쓴다. 답이 오기 전의 id 는 `local-` 로 시작하고 곧 바뀐다 |
 | `makeNote(page)` | `openNewNote` 와 같지만 서버의 id 를 기다리지 않는다. 끊긴 채 만들 때 쓴다 |

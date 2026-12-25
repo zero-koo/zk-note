@@ -463,7 +463,7 @@ describe("opening on what this device kept", () => {
 });
 
 describe("edits still on their way", () => {
-  it("are what only this client holds, not what the outbox keeps nor a fold", async () => {
+  it("are what only this client holds, not what the outbox keeps, a fold, nor what the app sends of itself", async () => {
     await openApp();
     const { hasUnsentEdits, SessionClient } = await import("~/lib/session-client.ts");
     cutNetwork();
@@ -471,6 +471,12 @@ describe("edits still on their way", () => {
     const body = { key: "k1", noteId: "note1" as never, title: "장보기", baseVersion: 1, doc: "{}", saveKey: "s1" };
     void (client as InstanceType<typeof SessionClient>).keptMutation(api.notes.applyBody, body);
     void client.mutation(api.tasks.update, { taskId: "task1" as never, detailFolded: true });
+    void client.mutation(api.googleCalendar.look, { from: "2026-12-27" });
+    void client.mutation(api.chats.markRead, { chatId: "chat1" as never, answeredAt: 1 });
+    void client.mutation(api.attachments.recordImageSize, {
+      attachmentId: "image1" as never,
+      imageSize: { width: 1, height: 1 },
+    });
     expect(hasUnsentEdits(client)).toBe(false);
     void client.mutation(api.tasks.create, { title: "장보기" });
     expect(hasUnsentEdits(client)).toBe(true);

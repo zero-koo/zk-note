@@ -8,9 +8,10 @@
  */
 
 import { Link } from "@tanstack/react-router";
+import { useConvex } from "convex/react";
 import type { FunctionReference } from "convex/server";
 import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { forgetLost, isAttaching, type LostFile, untilAttached, watchLostFiles } from "~/lib/attaching.ts";
+import { forgetLost, type LostFile, untilAttached, watchLostFiles } from "~/lib/attaching.ts";
 import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files.ts";
 import { useConnection } from "~/lib/connection.tsx";
 import { type Drafts, openDrafts } from "~/lib/drafts/drafts.ts";
@@ -24,7 +25,7 @@ import { writeTyped } from "~/lib/leaving.ts";
 import { usePlatform } from "~/lib/platform/index.tsx";
 import { OverlayContext, useKeep, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache.tsx";
 import { hasUnsubmitted } from "~/lib/reload.ts";
-import { useKeptMutation } from "~/lib/session-client.ts";
+import { untilSent, useHasUnsentEdits, useKeptMutation } from "~/lib/session-client.ts";
 import { uploadFile } from "~/lib/upload-file.ts";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
@@ -34,6 +35,7 @@ import { DraftsContext, useDrafts, useOutbox } from "./drafts-context.ts";
 import { PutCapturesIn } from "./PutCapturesIn.tsx";
 import { PutLeftFilesIn } from "./PutLeftFilesIn.tsx";
 import { StayingNotice } from "./StayingNotice.tsx";
+import { wouldLose } from "./would-lose.ts";
 
 function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const applyBody = useKeptMutation(api.notes.applyBody);
@@ -194,6 +196,7 @@ export function WithUnsentEdits({ children }: { children: ReactNode }): ReactEle
 /** What the 사용자 should know of edits the server does not have, wherever they are in the app. */
 function UnsentNotice(): ReactElement {
   const { outbox } = useDrafts();
+  const convex = useConvex();
   const { isOffline } = useConnection();
   const count = useOutbox((current) => current.count());
   useLeaveRoom(useOutbox((current) => current.size()));
@@ -208,10 +211,13 @@ function UnsentNotice(): ReactElement {
     }
   }, [isOnlyHere]);
   const hasFailedToKeep = useOutbox((current) => current.hasFailedToKeep());
+  const isUnsavedOffline = useHasUnsentEdits() && isOffline;
 
   // Edits on this device go out the next time the app opens here. Closing is
   // held up where they can go out now, and where they are not on the device,
-  // as are a file on its way into a 노트 and text `hasUnsubmitted` finds.
+  // as are a file on its way into a 노트, text `hasUnsubmitted` finds and an
+  // edit that does not go through the outbox. Convex asks about that one too,
+  // but not when it was made with the connection lost.
   useEffect(() => {
     const leave = () => {
       writeTyped();
@@ -220,7 +226,7 @@ function UnsentNotice(): ReactElement {
     };
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       leave();
-      const isHeldUp = outbox.isAtRisk() || (outbox.isSending() && !isOffline) || isAttaching() || hasUnsubmitted();
+      const isHeldUp = wouldLose(convex, outbox) || (outbox.isSending() && !isOffline) || hasUnsubmitted();
       if (isHeldUp) {
         event.preventDefault();
       }
@@ -239,7 +245,7 @@ function UnsentNotice(): ReactElement {
       window.removeEventListener("pagehide", leave);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [outbox, isOffline]);
+  }, [outbox, convex, isOffline]);
 
   const platform = usePlatform();
   // Before the screen it comes with can be typed in.
@@ -248,14 +254,17 @@ function UnsentNotice(): ReactElement {
       platform.onQuit(async () => {
         writeTyped();
         await untilAttached();
-        await Promise.all([outbox.untilKept(), untilOnDisk()]);
+        await Promise.all([outbox.untilKept(), untilOnDisk(), untilSent(convex)]);
       }),
-    [platform, outbox],
+    [platform, outbox, convex],
   );
 
   return (
     <>
       {isOnlyHere ? <NoticeLine>보내지 못한 편집 {count}개가 이 기기에 있습니다. 연결되면 보냅니다.</NoticeLine> : null}
+      {isUnsavedOffline ? (
+        <NoticeLine>아직 저장하지 못한 변경이 있습니다. 연결되어 저장될 때까지 앱을 끄지 마세요.</NoticeLine>
+      ) : null}
       {hasFailedToKeep && (
         <NoticeLine>
           <span className="text-danger">이 기기에 편집을 저장하지 못했습니다. 서버에 저장될 때까지 앱을 끄지 마세요.</span>

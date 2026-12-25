@@ -11,7 +11,7 @@ import { drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import { ask, saveElsewhere, untilWritable } from "./notes.ts";
-import { show } from "./screen.ts";
+import { asksToLeave, show } from "./screen.ts";
 import { signIn } from "./sign-in.ts";
 
 const taskTitle = (page: Page) => page.getByLabel("태스크 제목");
@@ -168,17 +168,6 @@ test("사이드바에서 바꾸던 노트 이름이 새로 고쳐도 남는다",
   await page.reload();
   await expect(tree(page).getByRole("link", { name: "여행 계획", exact: true })).toBeVisible();
 });
-
-/** Whether the browser asks before the page goes. The page stays if it does. */
-async function asksToLeave(page: Page): Promise<boolean> {
-  const asked = page.waitForEvent("dialog").then(async (dialog) => {
-    await dialog.dismiss();
-    return true;
-  });
-  const closed = page.waitForEvent("close").then(() => false);
-  await page.close({ runBeforeUnload: true });
-  return await Promise.race([asked, closed]);
-}
 
 test("눌러야 남는 글은 기기에 남지 못했을 때만 떠나기 전에 브라우저가 묻는다", async ({ page }) => {
   await page.addInitScript(() => {
