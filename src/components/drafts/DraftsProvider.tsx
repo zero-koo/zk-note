@@ -32,7 +32,7 @@ import { lookedUp, overlayOf } from "~/lib/drafts/overlay";
 import { refusingDraftStorage } from "~/lib/drafts/storage";
 import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files";
 import { forgetLost, isAttaching, untilAttached, watchLostFiles, type LostFile } from "~/lib/attaching";
-import { useConnection } from "~/lib/connection";
+import { useConnection, useUntilReachable } from "~/lib/connection";
 import { OverlayContext, useKeep, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache";
 import { keepStorage } from "~/lib/keep-storage";
 import { untilOnDisk } from "~/lib/kept-at-once";
@@ -86,6 +86,7 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const trashTask = useKeptMutation(api.taskEdits.applyTrash);
   const generateUploadUrl = useKeptMutation(api.attachments.generateUploadUrl);
   const createAttachment = useKeptMutation(api.attachments.applyCreate);
+  const untilReachable = useUntilReachable();
   const files = useAttachmentFiles();
   const keep = useKeep();
   return {
@@ -97,8 +98,11 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
     detail: ({ key, taskId, seen, base, doc }) =>
       applyDetail({ key, taskId, title: seen.title, baseVersion: base.version, saveKey: base.saveKey, detail: doc }),
     newNote: ({ key, title, folderId }) => createNote({ key, title, folderId: folderId ?? undefined }),
-    // Written in here first, the day is not to start from the 템플릿 as well (ADR-0045).
-    newDay: ({ date, isWritten }) => openDay({ date, leaveInTrash: true, withTemplate: !isWritten }),
+    newDay: async ({ date, isWritten }) => {
+      // A day written in here first is not to start from the 템플릿 as well (ADR-0045). It may be, until the server hears of it.
+      await untilReachable();
+      return await openDay({ date, leaveInTrash: true, withTemplate: !isWritten() });
+    },
     newTask: async ({ key, ...edit }) => {
       const { linkedDate: _, project, parent, ...task } = edit.task;
       const made = await createTask({ key, ...task, projectId: project?.id, parentId: parent?.id });

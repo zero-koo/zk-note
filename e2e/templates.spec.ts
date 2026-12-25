@@ -50,7 +50,7 @@ async function makeTemplate(page: Page, name: string, { isForDaily = false } = {
 }
 
 test.beforeEach(async ({ network: _, page, user }) => {
-  await page.clock.setFixedTime(TODAY);
+  await page.clock.setSystemTime(TODAY);
   await signIn(page, user);
 });
 
@@ -61,7 +61,10 @@ test("템플릿을 설정에서 만들고 고치고 지우며, 체크박스를 �
   await page.keyboard.press("Enter");
   await untilWritable(page, templateBody(page));
   await page.getByRole("button", { name: "날짜 넣기" }).click();
-  await page.keyboard.type(" 회의\n[ ] 안건 모으기\n\n/태스크\n");
+  await expect(templateBody(page)).toBeFocused();
+  await page.keyboard.type(" 회의\n[ ] 안건 모으기\n\n/태스크");
+  await expect(page.getByRole("option", { name: /^태스크/ })).toBeVisible();
+  await page.keyboard.press("Enter");
   await page.keyboard.type("회의실 잡기");
   await expect(templateBody(page).getByRole("checkbox")).toHaveCount(2);
   await saved(page);
@@ -126,7 +129,7 @@ test("정해 둔 템플릿으로 새 데일리 노트가 시작하고, 이미 �
   await expect(body(page)).toHaveText("오늘 쓴 글");
   expect(await tasks(page)).toEqual([]);
 
-  await page.clock.setFixedTime(TOMORROW);
+  await page.clock.setSystemTime(TOMORROW);
   await page.goto("/daily");
   await expect(body(page)).toContainText("2026-12-26 토요일");
   await expect(withTask(body(page))).toHaveText(["물 마시기"]);
@@ -149,7 +152,7 @@ test("두 기기에서 함께 처음 열어도 템플릿과 태스크가 한 번
   for (const device of devices) {
     await device.goto("/projects");
     await expect(device.getByRole("textbox", { name: "새 프로젝트 이름" })).toBeEnabled();
-    await device.clock.setFixedTime(TOMORROW);
+    await device.clock.setSystemTime(TOMORROW);
   }
 
   await Promise.all(devices.map(toToday));
@@ -183,7 +186,7 @@ test("끊긴 채 빈 노트에 넣은 템플릿의 태스크가 연결되면 한
 test("끊긴 채 처음 연 데일리 노트는 비어 있다가, 쓰지 않았으면 연결된 뒤 템플릿으로 시작한다", async ({ page, network }) => {
   await makeTemplate(page, "하루", { isForDaily: true });
   await cut(page, network);
-  await page.clock.setFixedTime(TOMORROW);
+  await page.clock.setSystemTime(TOMORROW);
   await toToday(page);
   await untilWritable(page);
   await expect(putIn(page)).toBeVisible();
@@ -197,7 +200,7 @@ test("끊긴 채 처음 연 데일리 노트는 비어 있다가, 쓰지 않았�
 test("끊긴 채 쓴 데일리 노트에는 연결된 뒤에도 템플릿이 끼어들지 않는다", async ({ page, network }) => {
   await makeTemplate(page, "하루", { isForDaily: true });
   await cut(page, network);
-  await page.clock.setFixedTime(TOMORROW);
+  await page.clock.setSystemTime(TOMORROW);
   await toToday(page);
   await write(page, "밖에서 쓴 글");
   await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("밖에서 쓴 글");

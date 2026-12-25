@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
+import type { Transaction } from "@tiptap/pm/state";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { TEMPLATE_CHECKBOX_LIMIT } from "../../../convex/limits";
 import { parseDoc } from "../../../convex/noteDoc";
@@ -142,16 +143,18 @@ function TemplateEditor({ template }: { template: Template }): ReactElement {
     const next = { ids: linkedNoteIds(editor.state.doc), names: unlinkedNames(editor.state.doc) };
     setRefs((refs) => (JSON.stringify(refs) === JSON.stringify(next) ? refs : next));
   };
+  // The editor is made a moment later, and a newer `doc` may come in between.
+  const [firstDoc] = useState(template.doc);
   const editor = useEditor({
     extensions,
-    content: fromStored(parseDoc(template.doc)),
+    content: fromStored(parseDoc(firstDoc)),
     editable: !isLocked,
     immediatelyRender: false,
     editorProps: { attributes: { class: "note-body", "aria-label": "템플릿 본문" } },
     onCreate: ({ editor }) => trackLinks(editor),
     onUpdate: ({ editor }) => trackLinks(editor),
   });
-  const status = useSaving(editor, template);
+  const status = useSaving(editor, template, firstDoc);
   useEffect(() => editor?.setEditable(!isLocked, false), [editor, isLocked]);
   const links = useNoteLinks(refs, (noteId) => void navigate({ to: "/notes/$noteId", params: { noteId } }));
 
@@ -201,45 +204,56 @@ const PROBLEM: Partial<Record<Status, string>> = {
 };
 
 /** Saves what is written, and takes in what was saved elsewhere while nothing here waits to be. */
-function useSaving(editor: Editor | null, { _id: templateId, doc }: Template): Status {
+function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, firstDoc: string): Status {
   const { save } = useTemplates();
   const { outbox } = useDrafts();
   const [status, setStatus] = useState<Status>("saved");
   /** The editor's document as it last was saved or taken in, and the `doc` last taken in. */
   const settled = useRef<{ written: string; doc: string } | null>(null);
   const latest = useRef(0);
+  const isSending = useRef(false);
 
   const send = useRef((_editor: Editor) => {});
   send.current = (editor) => {
     const written = storedDoc(editor);
-    if (settled.current === null || written === settled.current.written) return;
+    if (settled.current === null) return;
+    if (written === settled.current.written) return setStatus(isSending.current ? "saving" : "saved");
     const problem = templateProblem(parseDoc(written));
     if (problem) return setStatus(problem);
     settled.current.written = written;
     const turn = ++latest.current;
+    isSending.current = true;
     setStatus("saving");
     save(templateId, sendable(written, outbox.idOf)).then(
-      () => turn === latest.current && setStatus("saved"),
       () => {
         if (turn !== latest.current) return;
+        isSending.current = false;
+        // What was typed since is told of when it is sent.
+        if (storedDoc(editor) === settled.current?.written) setStatus("saved");
+      },
+      () => {
+        if (turn !== latest.current) return;
+        isSending.current = false;
         if (settled.current) settled.current.written = "";
         setStatus("failed");
       },
     );
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies(doc): The effect below takes in a later one.
   useEffect(() => {
     if (!editor) return;
     // Plugins that settle a fresh document do so on its first transaction.
     editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
-    settled.current = { written: storedDoc(editor), doc };
-    const stop = whenTypingPauses(editor, ADOPTED_DOC, () => send.current(editor));
+    settled.current = { written: storedDoc(editor), doc: firstDoc };
+    const onUpdate = (transaction: Transaction) => {
+      if (!transaction.getMeta(ADOPTED_DOC)) setStatus((status) => (status === "saved" ? "saving" : status));
+    };
+    const stop = whenTypingPauses(editor, ADOPTED_DOC, () => send.current(editor), onUpdate);
     return () => {
       stop();
       send.current(editor);
     };
-  }, [editor]);
+  }, [editor, firstDoc]);
 
   useEffect(() => {
     const last = settled.current;

@@ -3,12 +3,12 @@
  * stands on the empty body, under its first line, and is gone with the first
  * letter. It goes by the 템플릿 this device kept, so it works offline.
  */
-import type { ReactElement } from "react";
+import { useRef, type ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { api } from "../../../convex/_generated/api";
-import { parseDoc } from "../../../convex/noteDoc";
+import { parseDoc, type DocNode } from "../../../convex/noteDoc";
 import { insertTemplate, isBlank } from "~/lib/editor/template";
 import { localDate } from "~/lib/local-date";
 import { useQuery } from "~/lib/query-cache";
@@ -31,6 +31,12 @@ export function StartFromTemplate({
   /** Of a 데일리 노트. Another 노트 goes by today. */
   date: string | undefined;
 }): ReactElement | null {
+  // Put in once the menu has closed: it goes with this button, and would take the focus from the 노트 on its way.
+  const chosen = useRef<DocNode | null>(null);
+  const putIn = () => {
+    if (chosen.current) insertTemplate(editor, chosen.current, date ?? localDate(new Date()));
+    chosen.current = null;
+  };
   const templates = useQuery(api.noteTemplates.list, {});
   const isEmpty = useEditorState({ editor, selector: ({ editor }) => isBlank(editor.state.doc) });
   // What a newer app put in one would be lost on the way.
@@ -38,15 +44,14 @@ export function StartFromTemplate({
   if (!isEmpty || usable.length === 0) return null;
   return (
     <div className="absolute top-[44px] left-0">
-      <DropdownMenu>
+      <DropdownMenu onOpenChangeComplete={(isOpen) => !isOpen && putIn()}>
         <DropdownMenuTrigger className={`${BUTTON} flex items-center gap-[6px] text-muted`}>
           <Icon name="fileDashed" size={14} />
           템플릿 넣기
         </DropdownMenuTrigger>
-        {/* Once one is put in, the cursor is in the 노트 and the button is gone. */}
-        <DropdownMenuContent align="start" finalFocus={() => !editor.isFocused}>
+        <DropdownMenuContent align="start" finalFocus={() => chosen.current === null}>
           {usable.map(({ _id, name, doc }) => (
-            <DropdownMenuItem key={_id} onClick={() => insertTemplate(editor, parseDoc(doc), date ?? localDate(new Date()))}>
+            <DropdownMenuItem key={_id} onClick={() => (chosen.current = parseDoc(doc))}>
               <span className="max-w-[240px] truncate">{name}</span>
             </DropdownMenuItem>
           ))}
