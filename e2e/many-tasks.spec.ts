@@ -87,9 +87,19 @@ test("태스크가 한도에 이른 프로젝트도 불러온 뒤 아래가 움�
   test.setTimeout(180_000);
   await signIn(page, user);
   const projectId = (await ask(page, "mutation", "projects:create", { name: "이사" })) as string;
-  // One at a time: they take their numbers from the 프로젝트.
-  for (let i = 0; i < 1000; i++) {
-    await ask(page, "mutation", "tasks:create", { title: `할 일 ${i}`, projectId });
+  // Those of one 프로젝트 can only be made one at a time, as it numbers them. So 25 are filled at once,
+  // and then each is deleted into this one, which moves its 태스크 here.
+  const parts = await Promise.all(
+    Array.from({ length: 25 }, async (_, i) => {
+      const part = await ask(page, "mutation", "projects:create", { name: `나눈 것 ${i}` });
+      for (let j = 0; j < 40; j++) {
+        await ask(page, "mutation", "tasks:create", { title: `할 일 ${i * 40 + j}`, projectId: part });
+      }
+      return part;
+    }),
+  );
+  for (const part of parts) {
+    await ask(page, "mutation", "projects:remove", { projectId: part, placement: { to: "project", projectId } });
   }
   const emulation = await page.context().newCDPSession(page);
   const row = page.locator("main [class*='@container/row']").first();
