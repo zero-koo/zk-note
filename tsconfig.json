@@ -18,6 +18,6 @@
       "~/*": ["./src/*"]
     }
   },
-  "include": ["src", "e2e", "release", "backup", "vite.config.ts", "playwright.config.ts"],
+  "include": [".githooks", "src", "e2e", "release", "backup", "vite.config.ts", "playwright.config.ts"],
   "exclude": ["node_modules", "dist", "src-tauri"]
 }

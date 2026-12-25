@@ -11,6 +11,7 @@
     "format": "biome check --write --linter-enabled=false",
     "format:check": "biome check --linter-enabled=false",
     "lint": "node biome/strict.mjs lint",
+    "prepare": "node .githooks/install.mjs",
     "test": "vitest run",
     "e2e": "playwright test",
     "tauri": "tauri",
