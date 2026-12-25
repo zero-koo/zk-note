@@ -116,7 +116,12 @@ function isEdit(edit: Raw): boolean {
     case "body":
       return isText(edit.noteId) && isText(edit.title) && isText(edit.doc) && isBase(asObject(edit.base));
     case "task":
-      return isText(edit.taskId) && isSeen(asObject(edit.seen)) && isChange(asObject(edit.change));
+      return (
+        isText(edit.taskId) &&
+        isSeen(asObject(edit.seen)) &&
+        isChange(asObject(edit.change)) &&
+        (edit.duplicate === undefined || isTextOrNull(asObject(edit.duplicate).of))
+      );
     case "detail":
       return isText(edit.taskId) && isSeen(asObject(edit.seen)) && isText(edit.doc) && isBase(asObject(edit.base));
     case "newNote":

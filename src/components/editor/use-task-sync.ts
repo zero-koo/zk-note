@@ -55,6 +55,7 @@ import type { Status } from "../../../convex/taskStatus.ts";
 import { useUnsentDetails } from "../drafts/drafts-context.ts";
 import { type ShownTask, useTaskEdits } from "../drafts/use-task-edits.ts";
 import { useTaskTrash } from "../tasks/trash.ts";
+import { useDuplicates } from "./use-duplicates.ts";
 
 /**
  * How long typing must pause before a checkbox's text is sent as its title.
@@ -130,6 +131,8 @@ export function useTaskSync(
       ),
     [answer, codec],
   );
+
+  const duplicateFor = useDuplicates(knownTasks.values());
 
   const agreed = useRef(new Map<string, Agreed>());
   // The 태스크 whose text is in the editor only because this device kept it,
@@ -281,7 +284,7 @@ export function useTaskSync(
           taskEdits.rename(shownTask(step.taskId, { title: step.from }), step.title);
           break;
         case "setStatus":
-          taskEdits.setStatus(shownTask(step.taskId, { status: step.from }), step.to);
+          taskEdits.setStatus(shownTask(step.taskId, { status: step.from }), step.to, duplicateFor(step));
           break;
       }
     }

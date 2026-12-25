@@ -15,6 +15,7 @@ import { forgetLost, type LostFile, untilAttached, watchLostFiles } from "~/lib/
 import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files.ts";
 import { useConnection } from "~/lib/connection.tsx";
 import { type Drafts, openDrafts } from "~/lib/drafts/drafts.ts";
+import type { Duplicate } from "~/lib/drafts/edits.ts";
 import type { MadeTable } from "~/lib/drafts/names.ts";
 import type { CopyReason, SendEdit } from "~/lib/drafts/outbox.ts";
 import { lookedUp, overlayOf } from "~/lib/drafts/overlay.ts";
@@ -41,6 +42,7 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const applyBody = useKeptMutation(api.notes.applyBody);
   const applyTitle = useKeptMutation(api.notes.applyTitle);
   const applyTask = useKeptMutation(api.taskEdits.apply);
+  const updateStatus = useKeptMutation(api.tasks.updateStatus);
   const applyDetail = useKeptMutation(api.taskEdits.applyDetail);
   const createNote = useKeptMutation(api.notes.applyCreate);
   const openDay = useKeptMutation(api.dailyNotes.open);
@@ -53,12 +55,29 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const createAttachment = useKeptMutation(api.attachments.applyCreate);
   const files = useAttachmentFiles();
   const keep = useKeep();
+  const convex = useConvex();
+  /** Gives a 태스크 just closed the reason that `taskEdits.apply` cannot carry. */
+  const closeAs = async (taskId: Id<"tasks">, { of }: Duplicate) => {
+    const [closed, original] = await Promise.all(
+      [taskId, of].map(async (id) => id && (await convex.query(api.tasks.get, { taskId: id }))?.task),
+    );
+    // An edit sent again is answered as the first time, whatever became of the 태스크 since: what another device made of it stays.
+    if (closed && closed.status === "canceled" && closed.closedReason === "not_planned") {
+      await updateStatus({ taskId, status: "canceled", closedReason: "duplicate", duplicateOf: original?._id });
+    }
+  };
   return {
     body: ({ key, noteId, title, base, doc }) =>
       applyBody({ key, noteId, title, baseVersion: base.version, saveKey: base.saveKey, doc }),
     title: ({ key, noteId, from, to }) => applyTitle({ key, noteId, from, to }),
     // Closed offline, a 태스크 that repeats goes on from the day it was closed (ADR-0042).
-    task: ({ key, taskId, change, at }) => applyTask({ key, taskId, change, ...(change.kind === "status" && { at }) }),
+    task: async ({ key, taskId, change, at, duplicate }) => {
+      const result = await applyTask({ key, taskId, change, ...(change.kind === "status" && { at }) });
+      if (duplicate && result.status === "applied") {
+        await closeAs(taskId, duplicate);
+      }
+      return result;
+    },
     detail: ({ key, taskId, seen, base, doc }) =>
       applyDetail({ key, taskId, title: seen.title, baseVersion: base.version, saveKey: base.saveKey, detail: doc }),
     newNote: ({ key, title, folderId }) => createNote({ key, title, folderId: folderId ?? undefined }),

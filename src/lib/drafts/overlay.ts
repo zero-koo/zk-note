@@ -55,7 +55,10 @@ const byId = (item: { _id: string }) => item._id;
 const byNote = (item: { noteId: string }) => item.noteId;
 
 const changed = <T extends TaskValues & { _id: string }>(task: T, { taskChanges }: Unsent): T =>
-  taskChanges.reduce((sofar, { taskId, change }) => (taskId === sofar._id ? withChange(sofar, change) : sofar), task);
+  taskChanges.reduce(
+    (sofar, { taskId, change, duplicate }) => (taskId === sofar._id ? withChange(sofar, change, duplicate) : sofar),
+    task,
+  );
 
 const changedAll = <T extends TaskValues & { _id: string }>(tasks: T[], unsent: Unsent): T[] =>
   unsent.taskChanges.length === 0 ? tasks : tasks.map((task) => changed(task, unsent));
