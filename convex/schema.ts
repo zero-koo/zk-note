@@ -260,6 +260,8 @@ export default defineSchema({
     detailSaveKey: v.optional(v.string()),
     detailFolded: v.optional(v.boolean()), // detail hidden under its line (ADR-0013)
     dueDate: v.optional(v.string()), // YYYY-MM-DD
+    // When `dueDate` was last changed, and from which day if it had one. Absent while it is as made.
+    dueChange: v.optional(v.object({ at: v.number(), from: v.optional(v.string()) })),
     tags: v.array(v.string()),
     linkedNoteId: v.optional(v.id("notes")), // note reference
     linkedDate: v.optional(v.string()), // Daily Note date
@@ -283,8 +285,8 @@ export default defineSchema({
     criteria: v.optional(v.array(criterionValidator)),
     // Closing it makes the next one (ADR-0042). Only with a `dueDate`.
     repeat: v.optional(repeatValidator),
-    // The 기한 its 반복 has it on, once it was moved to another day. Only with `repeat`.
-    repeatDue: v.optional(v.string()),
+    // The first time its 기한 was moved since it repeats, and from which day. Only with `repeat`.
+    firstMove: v.optional(v.object({ at: v.number(), from: v.string() })),
     // The one closing it made, and the `updatedAt` that has while nobody has touched it (`keepNext`).
     next: v.optional(v.object({ taskId: v.id("tasks"), madeAt: v.number() })),
     // The API 토큰 name of the agent that made it (ADR-0020). Absent when the

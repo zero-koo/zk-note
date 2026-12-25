@@ -89,23 +89,25 @@ export function nextDue(
 }
 
 /**
- * The 기한 of a 하위 태스크 in the next of its 태스크: as many days from that of
- * the 태스크 as before that was moved. For one that was moved, it is not after
- * `next` unless it was after the 태스크, since then it was moved along, and it
- * is not gone by.
+ * The 기한 of the copy of a 하위 태스크 under the next of its 태스크: as many days
+ * from `next` as `child` is from the 태스크. For a 태스크 moved since `child` was
+ * given its 기한, those are the days there were before the move, and the copy is
+ * never overdue from the start.
  *
- * @param planned  The 기한 the 반복 has the 태스크 on, and `due` the one it was closed with.
+ * @param due  The 기한 the 태스크 was closed with.
  */
 export function childDueNext(
-  childDue: string,
-  { planned, due, next, today }: { planned: string; due: string; next: string; today: string },
+  child: { dueDate: string; setAt: number; from?: string },
+  { due, firstMove, next, today }: { due: string; firstMove?: { at: number; from: string }; next: string; today: string },
 ): string {
-  const kept = addDays(childDue, daysBetween(planned, next));
-  if (planned === due) {
-    return kept;
+  if (firstMove === undefined || firstMove.from === due) {
+    return addDays(child.dueDate, daysBetween(due, next));
   }
-  const inTime = childDue <= due && kept > next ? next : kept;
-  return inTime < today ? today : inTime;
+  // One moved past the old day of the 태스크 first, which then followed, was moved along with it.
+  const isAlong = child.from !== undefined && child.dueDate > firstMove.from && child.dueDate <= due;
+  const isFromBefore = child.setAt < firstMove.at && !isAlong;
+  const kept = addDays(child.dueDate, daysBetween(isFromBefore ? firstMove.from : due, next));
+  return kept < today ? today : kept;
 }
 
 /** The day it is at `time` in `timeZone`. Throws for a zone that is none. */

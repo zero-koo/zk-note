@@ -48,7 +48,7 @@ import {
   statusValidator,
   taskKindValidator,
 } from "./taskStatus.ts";
-import { asMade, liveChildren, trashTask, untouchedSince } from "./taskTree.ts";
+import { asMade, liveChildren, madeStamp, trashTask } from "./taskTree.ts";
 
 export const linkValidator = v.object({ url: v.string(), title: v.optional(v.string()) });
 
@@ -367,6 +367,8 @@ export const update = ownerMutation({
     await updateTask(ctx, await getOwned(ctx, "tasks", taskId), args, OLD_APP_SAVE_KEY),
 });
 
+const NO_REPEAT = { repeat: undefined, firstMove: undefined };
+
 /** `detailSaveKey` of a detail from an app that does not send one, to tell it from an agent's. */
 const OLD_APP_SAVE_KEY = "app";
 
@@ -395,11 +397,16 @@ export async function updateTask(
   }
   if (args.dueDate !== undefined) {
     patch.dueDate = args.dueDate ?? undefined;
-    patch.repeatDue = task.repeat && (task.repeatDue ?? task.dueDate);
+  }
+  if (args.dueDate !== undefined && patch.dueDate !== task.dueDate) {
+    const at = Date.now();
+    patch.dueChange = { at, from: task.dueDate };
+    if (task.repeat !== undefined && task.dueDate !== undefined) {
+      patch.firstMove = task.firstMove ?? { at, from: task.dueDate };
+    }
   }
   if (args.dueDate === null) {
-    patch.repeat = undefined;
-    patch.repeatDue = undefined;
+    Object.assign(patch, NO_REPEAT);
   }
   if (args.tags !== undefined) {
     patch.tags = args.tags;
@@ -467,8 +474,7 @@ export const setRepeat = ownerMutation({
     if (repeat !== null && task.dueDate === undefined) {
       throw new Error("Only a task with a due date repeats");
     }
-    const kept = repeat === null ? { repeat: undefined, repeatDue: undefined } : { repeat: checkRepeat(repeat) };
-    await ctx.db.patch(task._id, { ...kept, updatedAt: Date.now() });
+    await ctx.db.patch(task._id, { ...(repeat ? { repeat: checkRepeat(repeat) } : NO_REPEAT), updatedAt: Date.now() });
   },
 });
 
@@ -827,7 +833,7 @@ async function keepNext(ctx: Actor, before: Doc<"tasks">, at: number): Promise<v
 }
 
 async function makeNext(ctx: Actor, task: Doc<"tasks">, at: number): Promise<void> {
-  const { repeat, next, dueDate: due } = task;
+  const { repeat, next, dueDate: due, firstMove } = task;
   if (repeat === undefined || due === undefined || task.deletedAt !== undefined) {
     return;
   }
@@ -844,8 +850,13 @@ async function makeNext(ctx: Actor, task: Doc<"tasks">, at: number): Promise<voi
     return;
   }
   const copying = {
-    madeAt: untouchedSince(now),
-    childDue: (childDue: string) => childDueNext(childDue, { planned: task.repeatDue ?? due, due, next: dueDate, today }),
+    madeAt: madeStamp(now),
+    dueOfCopy: ({ dueDate: childDue, dueChange, _creationTime }: Doc<"tasks">) =>
+      childDue &&
+      childDueNext(
+        { dueDate: childDue, setAt: dueChange?.at ?? _creationTime, from: dueChange?.from },
+        { due, firstMove, next: dueDate, today },
+      ),
     room: LIST_LIMIT,
   };
   const taskId = await copyAnew(ctx, task, { parentId: task.parentId, dueDate }, copying);
@@ -879,8 +890,8 @@ async function takeNextBack(ctx: Actor, task: Doc<"tasks">): Promise<void> {
 interface Copying {
   /** The `updatedAt` of every copy, to tell later whether one was touched. */
   madeAt: number;
-  /** The 기한 for the copy of a 하위 태스크 with this one. */
-  childDue: (childDue: string) => string;
+  /** The 기한 for the copy of a 하위 태스크. */
+  dueOfCopy: (child: Doc<"tasks">) => string | undefined;
   /** How many more may be made. */
   room: number;
 }
@@ -912,8 +923,7 @@ async function copyAnew(
     if (child.repeat !== undefined || copying.room <= 0) {
       continue;
     }
-    const due = child.dueDate && copying.childDue(child.dueDate);
-    copies.set(child._id, await copyAnew(ctx, child, { parentId: taskId, dueDate: due }, copying));
+    copies.set(child._id, await copyAnew(ctx, child, { parentId: taskId, dueDate: copying.dueOfCopy(child) }, copying));
   }
   const { criteria = [], detail } = task;
   if (criteria.length > 0) {
