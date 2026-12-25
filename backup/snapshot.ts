@@ -1,14 +1,14 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { text } from "node:stream/consumers";
+import type { Doc, TableNames } from "../convex/_generated/dataModel";
 
 /** How many rows each table of a Convex snapshot has. `_storage` is the stored files. */
 export type RowCounts = Map<string, number>;
 
 /** What the app cannot have none of while anyone uses it. */
-const NEVER_EMPTY = ["users", "notes", "noteBodies", "projects", "tasks"];
+const NEVER_EMPTY: TableNames[] = ["users", "notes", "noteBodies", "projects", "tasks"];
 
 /**
  * Reads the whole of the ZIP file `npx convex export` made, and throws unless it could bring everything back. The
@@ -19,19 +19,20 @@ export async function readSnapshot(zip: string): Promise<RowCounts> {
   const rows: RowCounts = new Map();
   const stored = new Map<string, string>();
   const attached: string[] = [];
+  const attachments: TableNames = "attachments";
 
   for (const entry of entries) {
     const table = /^(\w+)\/documents\.jsonl$/.exec(entry)?.[1];
     if (table === undefined || table === "_tables") continue;
     let count = 0;
     await unzip(["-p", zip, entry], async (out) => {
-      for await (const line of createInterface({ input: out })) {
+      for await (const line of linesOf(out)) {
         count++;
         if (table === "_storage") {
           const { _id, sha256 } = parse<{ _id: string; sha256: string }>(line, table);
           stored.set(_id, sha256);
         }
-        if (table === "attachments") attached.push(parse<{ storageId: string }>(line, table).storageId);
+        if (table === attachments) attached.push(parse<Doc<"attachments">>(line, table).storageId);
       }
     });
     rows.set(table, count);
@@ -56,6 +57,17 @@ export async function readSnapshot(zip: string): Promise<RowCounts> {
     if (hash.digest("base64") !== sha256) throw new Error("저장된 파일 하나의 내용이 서버의 것과 다르다");
   }
   return rows;
+}
+
+/** `node:readline` ends a line at U+2028 and U+2029 too, which JSON may have inside a string. */
+async function* linesOf(out: Readable): AsyncGenerator<string> {
+  let rest = "";
+  for await (const chunk of out.setEncoding("utf8")) {
+    const lines = (rest + chunk).split("\n");
+    rest = lines.pop()!;
+    yield* lines;
+  }
+  if (rest !== "") yield rest;
 }
 
 /** `JSON.parse` quotes what it could not read. */

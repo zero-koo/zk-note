@@ -18,7 +18,7 @@ node backup/install.ts     # 켠다. backup/ 이나 Convex CLI 를 바꿨을 때
 
 ```sh
 launchctl bootout gui/$(id -u)/com.zerokoo.zk-note.backup                      # 끈다
-rm ~/Library/LaunchAgents/com.zerokoo.zk-note.backup.plist                     # 다시 로그인해도 켜지지 않게 한다
+rm ~/Library/LaunchAgents/com.zerokoo.zk-note.backup.plist                     # 다시 로그인해도 켜지지 않는다
 ```
 
 ## 잘 되고 있는지 보기
@@ -33,6 +33,9 @@ launchctl print gui/$(id -u)/com.zerokoo.zk-note.backup | grep -E 'runs|last exi
 
 `backup.log` 의 마지막 까닭을 본다. 한 시간마다 저절로 다시 한다. 바로 다시 하려면
 `launchctl kickstart gui/$(id -u)/com.zerokoo.zk-note.backup`.
+
+알림은 macOS 에서 「스크립트 편집기」의 이름으로 온다. 시스템 설정 → 알림에서 이것을 끄면 실패를 알 수 없다. 화면이 꺼져 있던 때의 알림은 알림 센터에
+남는다.
 
 | 기록 | 할 일 |
 |---|---|

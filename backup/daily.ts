@@ -4,7 +4,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
@@ -41,7 +41,8 @@ export interface Job {
 
 /** Makes the backup of `today` unless there is one. Says what it did, if anything. */
 export async function backUp({ folder, today, exportTo, retryAfterMs = RETRY_AFTER_MS }: Job): Promise<string | undefined> {
-  await mkdir(folder, { recursive: true, mode: 0o700 });
+  await mkdir(folder, { recursive: true });
+  await chmod(folder, 0o700);
   if ((await readdir(folder)).includes(fileOf(today))) return;
 
   const partial = join(folder, PARTIAL);

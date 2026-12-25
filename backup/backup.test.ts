@@ -80,7 +80,16 @@ describe("with a deployment", () => {
     });
   });
 
-  it("makes one backup a day, which only the owner can read", async () => {
+  it("counts a row once whatever its text, and reads it", async () => {
+    const zip = join(dir, "a.zip");
+    const row = `${JSON.stringify({ storageId: "f1", fileName: "a\u2028b\u2029c\r.png" })}\n`;
+    await exportOf({ ...TABLES, notes: row, attachments: row })(zip);
+    const rows = await readSnapshot(zip);
+    expect([rows.get("notes"), rows.get("attachments")]).toEqual([1, 1]);
+  });
+
+  it("makes one backup a day, in a folder only the owner can open", async () => {
+    mkdirSync(folder, { mode: 0o755 });
     await on("2026-12-24");
     await on("2026-12-25");
     expect(await on("2026-12-25", refuse)).toBeUndefined();

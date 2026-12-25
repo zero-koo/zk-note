@@ -7,7 +7,7 @@
  * from its URL as it does after Google.
  *
  * Nothing in `convex/` knows of this, so no deployment has a way in to turn
- * on: the only key that opens it is the one `local-stack.ts` makes for its own
+ * on: the only key that opens it is the one `backend.ts` makes for its own
  * backend.
  */
 
