@@ -27,6 +27,7 @@ export function pickCommit(commits: string[], runs: CiRun[]): Pick {
 
 /** What the app is not made of. Anything else that changed, a new directory too, is worth a version. */
 const NOT_IN_THE_APP = [
+  "backup",
   "docs",
   "e2e",
   "design",
