@@ -3,9 +3,12 @@
 // A 태스크 with those under it, for `tasks.ts` and for `notes.ts`, which
 // `tasks.ts` imports: it imports neither.
 
+import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
+import type { MutationCtx } from "./_generated/server.js";
 import { LIST_LIMIT } from "./limits.ts";
 import { type Actor, findOwned, getOwned, type Reader } from "./owner.ts";
+import { setTextDeletedAt } from "./taskTexts.ts";
 
 /** The 하위 태스크 directly under a 태스크, outside the 휴지통. */
 export async function liveChildren(ctx: Reader, taskId: Id<"tasks">): Promise<Doc<"tasks">[]> {
@@ -17,7 +20,23 @@ export async function liveChildren(ctx: Reader, taskId: Id<"tasks">): Promise<Do
 
 /** Move a 태스크 to the 휴지통 (ADR-0017). Every reader but `lookup` and `trashed` stops showing it. */
 export async function trashTask(ctx: Actor, task: Doc<"tasks">): Promise<void> {
-  await ctx.db.patch(task._id, { deletedAt: Date.now() });
+  const deletedAt = Date.now();
+  await ctx.db.patch(task._id, { deletedAt });
+  await setTextDeletedAt(ctx, task._id, deletedAt);
+}
+
+/**
+ * `trashTask` for as many as a 프로젝트 may hold, whose search text would not
+ * fit in one transaction with them: it follows a batch at a time.
+ */
+export async function trashTasks(ctx: Actor & Pick<MutationCtx, "scheduler">, tasks: Doc<"tasks">[]): Promise<void> {
+  const deletedAt = Date.now();
+  for (const task of tasks) {
+    await ctx.db.patch(task._id, { deletedAt });
+  }
+  if (tasks.length > 0) {
+    await ctx.scheduler.runAfter(0, internal.crons.indexTaskTexts, { taskIds: tasks.map(({ _id }) => _id) });
+  }
 }
 
 /**

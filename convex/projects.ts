@@ -12,7 +12,7 @@ import { type Actor, findOwned, getOwned, ownerMutation, ownerQuery, type Reader
 import { type ProjectColor, projectColorValidator } from "./projectColors.ts";
 import { isClosed, OPEN_STATUSES } from "./taskStatus.ts";
 import { openTasks, projectFollower, takeNumber, takeOpen } from "./tasks.ts";
-import { trashTask } from "./taskTree.ts";
+import { trashTasks } from "./taskTree.ts";
 
 /** The 소유자's 프로젝트, by name, 보관 ones among them. */
 export const list = ownerQuery({
@@ -249,9 +249,7 @@ export const remove = ownerMutation({
       await ctx.db.patch(task._id, none);
     }
     const going = placement?.to === "trash" ? [...live, ...followers, ...stranded] : stranded;
-    for (const task of going) {
-      await trashTask(ctx, task);
-    }
+    await trashTasks(ctx, going);
     await dropFavorite(ctx, project._id);
     await ctx.db.delete(project._id);
   },

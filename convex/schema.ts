@@ -311,9 +311,24 @@ export default defineSchema({
     .index("by_project_and_status", ["projectId", "deletedAt", "status"])
     .index("by_project_and_updated", ["projectId", "deletedAt", "updatedAt"])
     // 태스크 text is not in any 노트 body (ADR-0014), so the ⌘K palette
-    // searches 태스크 titles here.
+    // searches 태스크 titles here, and the rest of them in `taskTexts`.
     .searchIndex("search_title", {
       searchField: "title",
+      filterFields: ["userId", "deletedAt"],
+    }),
+
+  // The text of a 태스크's 상세 and 완료 조건, one per 태스크 with any, matched to
+  // it on every change (taskTexts.ts). Kept off `tasks` so lists never read it.
+  taskTexts: defineTable({
+    userId: v.id("users"),
+    taskId: v.id("tasks"),
+    text: v.string(),
+    // The 태스크's own `deletedAt`, written with it, for the search to filter by.
+    deletedAt: v.optional(v.number()),
+  })
+    .index("by_task", ["taskId"])
+    .searchIndex("search_text", {
+      searchField: "text",
       filterFields: ["userId", "deletedAt"],
     }),
 
