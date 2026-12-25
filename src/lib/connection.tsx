@@ -97,7 +97,7 @@ const LOCKED_HINT = "연결되면 할 수 있습니다";
 export interface EditLockProps {
   disabled?: true;
   title?: string;
-  /** "waiting" looks as usual: a normal start unlocks before anyone could press. */
+  /** On "waiting" only a field shows it, and only once the wait is long: a normal start unlocks before anyone could press. */
   "data-locked"?: "waiting" | "offline";
 }
 

@@ -98,6 +98,8 @@ function Header({ template }: { template: Template }): ReactElement {
           {...field}
           aria-label="템플릿 이름"
           {...lock}
+          // A title is there to be read, so it does not fade.
+          data-locked={undefined}
           className="min-w-0 flex-1 bg-transparent text-[32px] leading-[1.25] font-bold tracking-[-0.025em] outline-none pointer-coarse:min-h-[44px] mobile:text-[26px]"
         />
         <TemplateMenu
