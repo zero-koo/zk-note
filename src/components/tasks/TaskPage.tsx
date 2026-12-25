@@ -51,6 +51,7 @@ import { TaskPageShape, TimelineShape } from "./shapes.tsx";
 import { CheckButton, checkedOf, StatusBox, StatusRadioItems } from "./status-menu.tsx";
 import { TaskDetailEditor } from "./TaskDetailEditor.tsx";
 import { type PickableTask, TaskPicker } from "./TaskPicker.tsx";
+import { FIRST_DUE_DATE, LAST_DUE_DATE } from "./task-groups.ts";
 import { type LinkKind, readLink } from "./task-links.ts";
 import { absoluteTime, closedLabel, relativeTime, statusChangeText } from "./timeline.ts";
 import { useTaskTrash } from "./trash.ts";
@@ -277,7 +278,7 @@ function DueDateProperty({ task }: { task: Task }): ReactElement {
         type="date"
         aria-label="기한"
         min={FIRST_DUE_DATE}
-        max="9999-12-31"
+        max={LAST_DUE_DATE}
         value={typed ?? task.dueDate ?? ""}
         onChange={(e) => {
           const { value } = e.currentTarget;
@@ -304,7 +305,6 @@ function DueDateProperty({ task }: { task: Task }): ReactElement {
     </Property>
   );
 }
-const FIRST_DUE_DATE = "1900-01-01";
 
 /** The 반복 (ADR-0042). A closed 태스크 has passed it on, so it is changed on the next one. */
 function RepeatProperty({ task }: { task: Task }): ReactElement {

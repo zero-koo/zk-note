@@ -67,6 +67,7 @@ let referred: Record<string, { title: string; status: string }>;
 
 const setStatus = vi.fn();
 const updateTask = vi.fn();
+const setDueDate = vi.fn();
 const saveDetail = vi.fn();
 const createTask = vi.fn();
 const trashTask = vi.fn();
@@ -134,6 +135,9 @@ beforeEach(async () => {
         }
         if (change.kind === "status") {
           setStatus({ taskId, status: change.to });
+        }
+        if (change.kind === "dueDate") {
+          setDueDate({ taskId, dueDate: change.to });
         }
         return { status: "applied", isInTrash: false };
       },
@@ -269,6 +273,118 @@ describe("<TaskList />", () => {
         .getByRole("checkbox")
         .getAttribute("aria-label"),
     ).toBe("보고서 쓰기");
+  });
+
+  describe("moving what is overdue", () => {
+    const overdue = () => [
+      task("t3", "회고 쓰기", "todo", { sortOrder: 3, dueDate: "2026-12-12", kind: "docs" }),
+      task("t4", "리뷰 반영", "in_progress", { sortOrder: 4, dueDate: "2026-12-10" }),
+      task("t5", "리뷰 답 쓰기", "todo", { sortOrder: 5, parentId: "t4", projectId: "p1" }),
+      task("t6", "끝난 일", "done", { sortOrder: 6, dueDate: "2026-12-10" }),
+    ];
+    const titles = (group: string) => {
+      const list = screen.queryByRole("list", { name: group });
+      return (
+        list &&
+        within(list)
+          .getAllByRole("checkbox")
+          .map((box) => box.getAttribute("aria-label"))
+      );
+    };
+    const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
+    const sent = () => setDueDate.mock.calls.map(([{ taskId, dueDate }]) => [taskId, dueDate]);
+
+    it("moves all to today in one press, and back in one", async () => {
+      others = overdue();
+      const { rerender } = render(<TaskList />);
+      fireEvent.click(screen.getByRole("button", { name: "모두 오늘로" }));
+
+      expect(titles("지난 기한")).toBeNull();
+      expect(titles("오늘")).toEqual(["회고 쓰기", "리뷰 반영", "리뷰 답 쓰기"]);
+      expect(screen.getByText("2개를 오늘로 옮겼습니다.")).toBeTruthy();
+      await settle();
+      others = others.map((each) => (each.dueDate && each.status !== "done" ? { ...each, dueDate: "2026-12-14" } : each));
+      rerender(<TaskList />);
+      setDueDate.mockClear();
+
+      fireEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+      expect(titles("지난 기한")).toEqual(["리뷰 반영", "리뷰 답 쓰기", "회고 쓰기"]);
+      expect(screen.getByText("2개를 원래 기한으로 되돌렸습니다.")).toBeTruthy();
+      await settle();
+      expect(sent()).toEqual([
+        ["t4", "2026-12-10"],
+        ["t3", "2026-12-12"],
+      ]);
+    });
+
+    it("moves all to a day picked", async () => {
+      others = overdue();
+      render(<TaskList />);
+      fireEvent.click(screen.getByRole("button", { name: "다른 날로" }));
+      const day = await screen.findByLabelText<HTMLInputElement>("옮길 날");
+      expect(day.value).toBe("2026-12-15");
+      fireEvent.change(day, { target: { value: "2026-12-21" } });
+      fireEvent.submit(day.form!);
+      await settle();
+      expect(sent()).toEqual([
+        ["t4", "2026-12-21"],
+        ["t3", "2026-12-21"],
+      ]);
+      expect(screen.getByText("2개를 12.21 월요일로 옮겼습니다.")).toBeTruthy();
+    });
+
+    it("moves to the day it is when pressed, in a list open since yesterday", async () => {
+      others = overdue();
+      render(<TaskList />);
+      vi.setSystemTime(new Date(2026, 11, 15, 9));
+      fireEvent.click(screen.getByRole("button", { name: "모두 오늘로" }));
+      await settle();
+      expect(sent()).toEqual([
+        ["t4", "2026-12-15"],
+        ["t3", "2026-12-15"],
+      ]);
+    });
+
+    it("has the button that takes it back in focus after each move", () => {
+      others = overdue();
+      const { rerender } = render(<TaskList />);
+      const undoButton = () => screen.getByRole("button", { name: "되돌리기" });
+      fireEvent.click(screen.getByRole("button", { name: "모두 오늘로" }));
+      expect(document.activeElement).toBe(undoButton());
+      others = [...others, task("t7", "나중에 밀린 일", "todo", { sortOrder: 7, dueDate: "2026-12-11" })];
+      rerender(<TaskList />);
+      const again = screen.getByRole("button", { name: "모두 오늘로" });
+      again.focus();
+      fireEvent.click(again);
+      expect(document.activeElement).toBe(undoButton());
+    });
+
+    it("moves only what a filter leaves", async () => {
+      others = overdue();
+      render(<TaskList />);
+      fireEvent.click(screen.getByRole("button", { name: "종류" }));
+      fireEvent.click(await screen.findByRole("menuitemradio", { name: "문서" }));
+      fireEvent.click(screen.getByRole("button", { name: "모두 오늘로" }));
+      await settle();
+      expect(sent()).toEqual([["t3", "2026-12-14"]]);
+    });
+
+    it("leaves one whose 기한 was taken away or that went to the 휴지통 since, and says so", async () => {
+      others = [...overdue(), task("t7", "버릴 일", "todo", { sortOrder: 7, dueDate: "2026-12-11" })];
+      const { rerender } = render(<TaskList />);
+      fireEvent.click(screen.getByRole("button", { name: "모두 오늘로" }));
+      await settle();
+      others = [
+        task("t3", "회고 쓰기", "todo", { sortOrder: 3 }),
+        task("t4", "리뷰 반영", "in_progress", { sortOrder: 4, dueDate: "2026-12-14" }),
+      ];
+      rerender(<TaskList />);
+      setDueDate.mockClear();
+      fireEvent.keyDown(document.body, { key: "z", code: "KeyZ", ctrlKey: true });
+      expect(screen.getByText("1개를 원래 기한으로 되돌렸습니다. 2개는 그사이 바뀌어 그대로 두었습니다.")).toBeTruthy();
+      await settle();
+      expect(sent()).toEqual([["t4", "2026-12-10"]]);
+    });
   });
 
   it("narrows the list to one status with the segment, 완료 and 안 하기로 함 apart", () => {
