@@ -22,7 +22,7 @@ const opacityAt = (field: Locator, times: number[]) =>
     });
   }, times);
 
-/** Opens `path` in a tab whose session the server never comes to accept. */
+/** Opens `path` in a tab whose session the server never comes to accept. The app does not notice until its clock moves. */
 async function openSlowly(page: Page, path: string): Promise<Page> {
   // Without it the app does not open until the server says who this is.
   await untilKept(page, "auth:currentUser", "앨리스");
@@ -30,6 +30,9 @@ async function openSlowly(page: Page, path: string): Promise<Page> {
   await tab.routeWebSocket(/\/api\/[^/]+\/sync$/u, () => {
     // Taken, and never answered.
   });
+  // Its timers alone. A slow machine would otherwise get here after the app has given up waiting.
+  await tab.clock.install();
+  await tab.clock.pauseAt(Date.now() + 60_000);
   await tab.goto(path);
   return tab;
 }
@@ -37,7 +40,8 @@ async function openSlowly(page: Page, path: string): Promise<Page> {
 test.beforeEach(({ page, user }) => signIn(page, user));
 
 test("「새 태스크」 칸은 잠긴 채 기다림이 길어지면 흐려졌다 돌아오고, 풀리면 평소와 같다", async ({ page }) => {
-  const field = newTask(await openSlowly(page, "/tasks"));
+  const tab = await openSlowly(page, "/tasks");
+  const field = newTask(tab);
   await expect(field).toBeDisabled();
   const [atOnce, quick, long, back] = await opacityAt(field, [0, 450, 1200, 2100]);
   expect(atOnce).toBe(1);
@@ -47,6 +51,7 @@ test("「새 태스크」 칸은 잠긴 채 기다림이 길어지면 흐려졌�
   await expect(field).toHaveCSS("cursor", "progress");
 
   // It opens once the app says it is offline.
+  await tab.clock.runFor(4000);
   await expect(field).toBeEnabled();
   await expect(locked(field)).toHaveCount(0);
 });
@@ -68,6 +73,17 @@ test("같은 까닭으로 잠긴 다른 입력 칸도 그렇다", async ({ page 
     await expect(field).toBeDisabled();
     expect((await opacityAt(field, [1200]))[0], path).toBeCloseTo(0.5);
   }
+});
+
+test("읽는 글인 제목은 잠겨 있어도 흐려지지 않는다", async ({ page }) => {
+  await page.goto("/templates");
+  await page.getByLabel("새 템플릿 이름").fill("회의록");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/templates\/./u);
+  await untilKept(page, "noteTemplates:list", "회의록");
+  const title = (await openSlowly(page, new URL(page.url()).pathname)).getByLabel("템플릿 이름");
+  await expect(title).toBeDisabled();
+  expect(await title.evaluate((field) => field.getAnimations().length)).toBe(0);
 });
 
 test.describe("움직임 줄이기에서", () => {

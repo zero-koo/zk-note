@@ -633,18 +633,16 @@
     filter: opacity(0.5);
     cursor: not-allowed;
   }
-  /* A field looks open to a press, so one that waits breathes as a place still loading does. A normal start is over before the delay. */
+  /* A field looks open to a press, so one that waits breathes as a place still loading does. A normal start is over before it fades enough to notice. */
   [data-locked="waiting"]:is(input, textarea, label, form):not([type="checkbox"]) {
     animation: loading-breathe 1.8s 300ms ease-in-out infinite;
     cursor: progress;
+    @media (prefers-reduced-motion: reduce) {
+      animation: locked-fade 0s 500ms forwards;
+    }
   }
   [data-locked] :is(input, textarea):disabled {
     cursor: inherit;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    [data-locked="waiting"]:is(input, textarea, label, form):not([type="checkbox"]) {
-      animation: locked-fade 0s 500ms forwards;
-    }
   }
   .note-body[contenteditable="false"] li > label {
     cursor: not-allowed;
