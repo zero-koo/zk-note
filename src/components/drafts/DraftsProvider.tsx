@@ -74,7 +74,10 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
     task: async ({ key, taskId, change, at, duplicate }) => {
       const result = await applyTask({ key, taskId, change, ...(change.kind === "status" && { at }) });
       if (duplicate && result.status === "applied") {
-        await closeAs(taskId, duplicate);
+        // The status is saved. Failing here would have the outbox take it for not saved, and lose the next change of it.
+        await closeAs(taskId, duplicate).catch((error: unknown) =>
+          console.error("무엇의 중복인지 되돌리지 못했습니다:", error),
+        );
       }
       return result;
     },
