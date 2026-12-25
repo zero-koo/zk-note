@@ -5,10 +5,13 @@
  */
 
 import type { BrowserContext, Page } from "@playwright/test";
-import { QUIT_EVENT } from "../src/lib/platform/tauri";
+import { LOOPBACK_EVENT, QUIT_EVENT } from "../src/lib/platform/tauri";
 import { OWNER_EVENT, SAVED_EVENT } from "../src/lib/platform/tauri-capture";
 
 type Args = Record<string, string>;
+
+/** Nothing listens there: what comes back to it is told with `comeBack`. */
+export const LOOPBACK_PORT = 51_234;
 
 export class Desktop {
   /** The version on the update channel, or null when the app has the newest. */
@@ -35,6 +38,8 @@ export class Desktop {
   captureCloses = 0;
   /** Has the next 빠른 캡처 find no room on the disk. */
   refusesCapture = false;
+  /** What it opened in the system browser. */
+  readonly opened: string[] = [];
   /** What was written there and not put anywhere yet, by 사용자 and id. */
   readonly #captures = new Map<string, string>();
   #captureOwner = "nobody";
@@ -69,12 +74,12 @@ export class Desktop {
           body?: number[],
         ): Promise<{ bytes: number[] } | { value: unknown } | { error: string }>;
       };
-      const callbacks: (() => void)[] = [];
+      const callbacks: ((event?: object) => void)[] = [];
       Object.assign(window, {
         __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
         __TAURI_INTERNALS__: {
-          transformCallback: (callback: () => void) => callbacks.push(callback) - 1,
-          runCallback: (id: number) => callbacks[id](),
+          transformCallback: (callback: (event?: object) => void) => callbacks.push(callback) - 1,
+          runCallback: (id: number, event?: object) => callbacks[id](event),
           unregisterCallback: () => {},
           async invoke(command: string, args: object = {}, options?: { headers: object }) {
             const answer =
@@ -98,20 +103,28 @@ export class Desktop {
     await closed;
   }
 
-  #run(page: Page, handler: number): Promise<void> {
-    return page.evaluate((id) => {
-      const { __TAURI_INTERNALS__: tauri } = window as unknown as {
-        __TAURI_INTERNALS__: { runCallback(id: number): void };
-      };
-      tauri.runCallback(id);
-    }, handler);
+  #run(page: Page, handler: number, payload?: object): Promise<void> {
+    return page.evaluate(
+      ([id, payload]) => {
+        const { __TAURI_INTERNALS__: tauri } = window as unknown as {
+          __TAURI_INTERNALS__: { runCallback(id: number, event: object): void };
+        };
+        tauri.runCallback(id, { payload });
+      },
+      [handler, payload] as const,
+    );
+  }
+
+  /** The system browser comes back to the listener with `code` (src-tauri/src/oauth_loopback.rs). */
+  comeBack(code: string): Promise<void> {
+    return this.emit(LOOPBACK_EVENT, { kind: "code", port: LOOPBACK_PORT, code });
   }
 
   /** Tells the pages that listen for it. */
-  async emit(event: string): Promise<void> {
+  async emit(event: string, payload?: object): Promise<void> {
     for (const [page, handlers] of this.#handlers) {
       const handler = handlers.get(event);
-      if (handler !== undefined && !page.isClosed()) await this.#run(page, handler);
+      if (handler !== undefined && !page.isClosed()) await this.#run(page, handler, payload);
     }
   }
 
@@ -227,6 +240,11 @@ export class Desktop {
         return { value: null };
       case "quit_now":
         await page.close();
+        return { value: null };
+      case "start_oauth_listener":
+        return { value: LOOPBACK_PORT };
+      case "plugin:opener|open_url":
+        this.opened.push(args.url);
         return { value: null };
       case "plugin:updater|check":
         return { value: this.released && { rid: 1, currentVersion: "0.1.2", version: this.released, rawJson: {} } };
