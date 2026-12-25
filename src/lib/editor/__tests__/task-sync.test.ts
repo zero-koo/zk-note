@@ -109,7 +109,7 @@ describe("planTaskSync", () => {
   it("ticks every copy and the 태스크 when one copy is ticked", () => {
     const { steps } = plan(two(["장보기", false], ["장보기", true]), task("장보기"), settled());
     expect(steps).toEqual([
-      { kind: "setDone", taskId: "a", from: "todo", done: true },
+      { kind: "setStatus", taskId: "a", from: "todo", to: "done" },
       { kind: "check", pos: expect.any(Number), checked: true },
     ]);
   });

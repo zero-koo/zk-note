@@ -18,11 +18,17 @@
  * `setCheckboxStatus`, which tells the screen (`storage.taskStatus`) to
  * change the 태스크; the look follows from the 태스크 like any other change.
  * A 체크박스 has no status, but its menu is asked for in the same way.
+ *
+ * A tick changes the status too, which the 노트 does not hold, so undo would
+ * only know closed or not. The status goes along with the tick as a step of
+ * its own (`StatusStep`, ADR-0036).
  */
 
 import { type Editor, Extension } from "@tiptap/core";
+import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
+import { type Mappable, Step, StepResult } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { type ClosedStatus, isClosed, type Status } from "../../../convex/taskStatus.ts";
@@ -59,11 +65,50 @@ export interface TaskStates {
   isLocked: boolean;
 }
 
-interface StatusState extends TaskStates {
+/** By its place, the status that undoing or redoing a checkbox's last tick brought back. */
+export type Restored = ReadonlyMap<number, Status>;
+
+interface CheckboxStates extends TaskStates {
+  restored: Restored;
+}
+
+interface StatusState extends CheckboxStates {
   decorations: DecorationSet;
 }
 
-const NO_STATES: TaskStates = { statuses: new Map(), frozen: new Map(), isLocked: false };
+const NO_STATES: CheckboxStates = {
+  statuses: new Map(),
+  frozen: new Map(),
+  isLocked: false,
+  restored: new Map(),
+};
+
+/** A tick took the 태스크 of the checkbox at `pos` from one status to another. Undoing it goes the other way. The 노트 stays as it is. */
+class StatusStep extends Step {
+  readonly pos: number;
+  readonly from: Status;
+  readonly to: Status;
+
+  constructor(pos: number, from: Status, to: Status) {
+    super();
+    this.pos = pos;
+    this.from = from;
+    this.to = to;
+  }
+  // biome-ignore lint/style/useThisInClassMethods: ProseMirror calls it on the step, and this one leaves the text alone.
+  apply(doc: ProseMirrorNode): StepResult {
+    return StepResult.ok(doc);
+  }
+  invert(): StatusStep {
+    return new StatusStep(this.pos, this.to, this.from);
+  }
+  map(mapping: Mappable): StatusStep {
+    return new StatusStep(mapping.map(this.pos, -1), this.from, this.to);
+  }
+  toJSON(): object {
+    return { stepType: "taskStatus", pos: this.pos, from: this.from, to: this.to };
+  }
+}
 
 /** How a frozen checkbox is marked, and what it says when pointed at or read out. */
 const FROZEN_LOOK: Record<FrozenBy, Record<string, string>> = {
@@ -114,7 +159,7 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
         if (isFrozen(states, item)) {
           return true;
         }
-        const next = checkboxStatus(item, states.statuses) === "in_progress" ? "todo" : "in_progress";
+        const next = checkboxStatus(item, $from.before(depth), states) === "in_progress" ? "todo" : "in_progress";
         setCheckboxStatus(editor, taskIdOf(item), next);
         return true;
       }),
@@ -123,11 +168,11 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
 
   addProseMirrorPlugins() {
     const { storage } = this;
-    const openMenu = (view: EditorView, { label: anchor, item }: PressedCheckbox) => {
+    const openMenu = (view: EditorView, { label: anchor, item, pos }: PressedCheckbox) => {
       if (isPlainCheckbox(item)) {
         storage.onMenu({ kind: "plain", anchor });
       } else {
-        const status = checkboxStatus(item, statesOf(view.state).statuses);
+        const status = checkboxStatus(item, pos, statesOf(view.state));
         storage.onMenu({ kind: "task", taskId: taskIdOf(item), status, anchor });
       }
     };
@@ -151,9 +196,16 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
             if (!(fed || tr.docChanged)) {
               return prev;
             }
-            const next = fed ?? prev;
+            const next = { ...(fed ?? prev), restored: restoredBy(tr, prev.restored) };
             return { ...next, decorations: draw(tr.doc, next) };
           },
+        },
+        appendTransaction: (trs, before, state) => {
+          const { tr } = state;
+          for (const step of statusSteps(trs, before)) {
+            tr.step(step);
+          }
+          return tr.docChanged ? tr : null;
         },
         filterTransaction: (tr, state) => !changesFrozenItem(tr, state),
         props: {
@@ -272,15 +324,61 @@ export const TaskStatus = Extension.create<unknown, TaskStatusStorage>({
 /**
  * The status a checkbox shows. Its own tick says closed or open, which is
  * the truth a moment before its 태스크 answers; the 태스크 tells which
- * closed or open status it is.
+ * closed or open status it is, or an undo not sent yet does.
  */
-export function checkboxStatus(item: ProseMirrorNode, statuses: ReadonlyMap<string, Status>): Status {
-  const status = statuses.get(taskIdOf(item));
-  if (item.attrs.checked) {
-    return status !== undefined && isClosed(status) ? status : PLAIN_LOOK.closed;
-  }
-  return status !== undefined && !isClosed(status) ? status : PLAIN_LOOK.open;
+function checkboxStatus(item: ProseMirrorNode, pos: number, { statuses, restored }: CheckboxStates): Status {
+  const isTicked = item.attrs.checked === true;
+  const known = [statuses.get(taskIdOf(item)), restored.get(pos)];
+  return (
+    known.find((status) => status !== undefined && isClosed(status) === isTicked) ?? PLAIN_LOOK[isTicked ? "closed" : "open"]
+  );
 }
+
+/** The steps that go with what the 사용자 ticked or unticked by hand in `trs`, made on `before`. */
+function statusSteps(trs: readonly Transaction[], before: EditorState): StatusStep[] {
+  const states = statesOf(before);
+  return trs.flatMap((tr, index) => {
+    if (!tr.docChanged || tr.getMeta("addToHistory") === false || isHistoryTransaction(tr)) {
+      return [];
+    }
+    const steps: StatusStep[] = [];
+    tr.before.descendants((item, pos) => {
+      if (item.type.name !== "taskItem" || !showsTask(item)) {
+        return;
+      }
+      const at = tr.mapping.map(pos, -1);
+      const now = tr.doc.nodeAt(at);
+      if (now?.attrs.taskId !== item.attrs.taskId || now?.attrs.checked === item.attrs.checked) {
+        return;
+      }
+      const after = trs.slice(index + 1).reduce((last, { mapping }) => mapping.map(last, -1), at);
+      steps.push(
+        new StatusStep(after, checkboxStatus(item, pos, states), PLAIN_LOOK[item.attrs.checked ? "open" : "closed"]),
+      );
+    });
+    return steps;
+  });
+}
+
+/** `last` after `tr`: a checkbox ticked or unticked since stands for what that says. */
+function restoredBy(tr: Transaction, last: Restored): Restored {
+  const restored = new Map([...last].map(([pos, status]) => [tr.mapping.map(pos, -1), status]));
+  if (isHistoryTransaction(tr)) {
+    for (const [index, step] of tr.steps.entries()) {
+      if (step instanceof StatusStep) {
+        restored.set(tr.mapping.slice(index + 1).map(step.pos, -1), step.to);
+      }
+    }
+  }
+  return new Map(
+    [...restored].filter(([pos, status]) => {
+      const item = tr.doc.nodeAt(pos);
+      return item?.type.name === "taskItem" && item.attrs.checked === isClosed(status);
+    }),
+  );
+}
+
+export const restoredStatuses = (state: EditorState): Restored => statesOf(state).restored;
 
 /** What the plain box says by itself: ticked or not. */
 const PLAIN_LOOK: { closed: ClosedStatus; open: Exclude<Status, ClosedStatus> } = { closed: "done", open: "todo" };
@@ -309,7 +407,11 @@ export function setCheckboxStatus(editor: Editor, taskId: Id<"tasks">, status: S
     if (node.type.name !== "taskItem" || node.attrs.taskId !== taskId) {
       return;
     }
-    task ??= { _id: taskId, title: node.firstChild?.textContent ?? "", status: known ?? checkboxStatus(node, new Map()) };
+    task ??= {
+      _id: taskId,
+      title: node.firstChild?.textContent ?? "",
+      status: known ?? checkboxStatus(node, pos, NO_STATES),
+    };
     if (node.attrs.checked !== checked) {
       tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked });
     }
@@ -329,7 +431,7 @@ const taskIdOf = (item: ProseMirrorNode) => String(item.attrs.taskId) as Id<"tas
 /** Whether a checkbox stands for a 태스크 already looked up, so it has one to change. */
 const showsTask = (item: ProseMirrorNode) => Boolean(item.attrs.taskId) && item.attrs.filled === true;
 
-const statesOf = (state: EditorState): TaskStates => statusKey.getState(state) ?? NO_STATES;
+const statesOf = (state: EditorState): CheckboxStates => statusKey.getState(state) ?? NO_STATES;
 
 /** Whether a checkbox takes no change: its 태스크 is frozen, or not shown and locked. */
 const isFrozen = ({ frozen, isLocked }: TaskStates, item: ProseMirrorNode) =>
@@ -436,7 +538,8 @@ export const isDrawnInProgress = (decorations: readonly Decoration[]): boolean =
 const isSame = <T>(a: ReadonlyMap<string, T>, b: ReadonlyMap<string, T>) =>
   a.size === b.size && [...b].every(([id, value]) => a.get(id) === value);
 
-function draw(doc: ProseMirrorNode, { statuses, frozen, isLocked }: TaskStates): DecorationSet {
+function draw(doc: ProseMirrorNode, states: CheckboxStates): DecorationSet {
+  const { statuses, frozen, isLocked } = states;
   if (statuses.size === 0 && frozen.size === 0 && !isLocked) {
     return DecorationSet.empty;
   }
@@ -447,7 +550,7 @@ function draw(doc: ProseMirrorNode, { statuses, frozen, isLocked }: TaskStates):
     }
     const id = String(node.attrs.taskId);
     const attrs: Record<string, string> = {};
-    const overlay = overlayOf(checkboxStatus(node, statuses));
+    const overlay = overlayOf(checkboxStatus(node, pos, states));
     if (overlay) {
       attrs["data-status"] = overlay;
     }

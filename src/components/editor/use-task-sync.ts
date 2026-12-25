@@ -29,7 +29,7 @@ import { taskOf } from "~/lib/drafts/overlay.ts";
 import { ADOPTED_DOC } from "~/lib/editor/adopt-doc.ts";
 import { type DetailCodec, detailCodec, unsentOver } from "~/lib/editor/task-detail.ts";
 import { showFolded } from "~/lib/editor/task-fold.ts";
-import { lockUnfilled, showTaskStates } from "~/lib/editor/task-status.ts";
+import { lockUnfilled, restoredStatuses, showTaskStates } from "~/lib/editor/task-status.ts";
 import {
   type Agreed,
   checkboxes,
@@ -178,7 +178,12 @@ export function useTaskSync(
         }
       }
     }
-    const plan = planTaskSync(checkboxes(shownIn.state.doc, details.write), current, agreed.current);
+    const plan = planTaskSync(
+      checkboxes(shownIn.state.doc, details.write),
+      current,
+      agreed.current,
+      restoredStatuses(shownIn.state),
+    );
     // First, so that what is sent below has the ids of the 태스크 made.
     if (!isLocked && make(shownIn, plan.steps)) {
       return sync.current(shownIn, isLeaving);
@@ -275,8 +280,8 @@ export function useTaskSync(
         case "rename":
           taskEdits.rename(shownTask(step.taskId, { title: step.from }), step.title);
           break;
-        case "setDone":
-          taskEdits.setStatus(shownTask(step.taskId, { status: step.from }), step.done ? "done" : "todo");
+        case "setStatus":
+          taskEdits.setStatus(shownTask(step.taskId, { status: step.from }), step.to);
           break;
       }
     }

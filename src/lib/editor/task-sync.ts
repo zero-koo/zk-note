@@ -89,11 +89,11 @@ export interface Agreed {
 export type TaskSyncStep =
   /** One 태스크 for every checkbox at `positions`: a checkbox and its copies. */
   | { kind: "create"; positions: number[]; title: string; done: boolean; detail: string }
-  /** `from` is what the 노트 showed before the edit, here and in `setDone`. */
+  /** `from` is what the 노트 showed before the edit, here and in `setStatus`. */
   | { kind: "rename"; taskId: Id<"tasks">; from: string; title: string }
   | { kind: "setDetail"; taskId: Id<"tasks">; detail: string }
   /** The checkbox was toggled: carry it to the 태스크. */
-  | { kind: "setDone"; taskId: Id<"tasks">; from: Status; done: boolean }
+  | { kind: "setStatus"; taskId: Id<"tasks">; from: Status; to: Status }
   /** Show the 태스크's done-ness in the checkbox. */
   | { kind: "check"; pos: number; checked: boolean }
   /** Show the 태스크's title as the checkbox's text, replacing what is there. */
@@ -163,12 +163,15 @@ function titleOf(line: ProseMirrorNode): string {
  * @param known   Answers for the ids looked up so far; an absent id has not
  *                been answered yet and is left alone.
  * @param agreed  Per 태스크, what this 노트 last settled on.
+ * @param restored  By a checkbox's `pos`, the status an undo or redo toggled
+ *                it back to. A toggle by hand makes it 완료 or 할 일.
  * @returns the steps, and `agreed` as it stands once they are carried out.
  */
 export function planTaskSync(
   items: readonly Checkbox[],
   known: ReadonlyMap<string, KnownTask>,
   agreed: ReadonlyMap<string, Agreed>,
+  restored: ReadonlyMap<number, Status> = new Map(),
 ): { steps: TaskSyncStep[]; agreed: Map<string, Agreed> } {
   const steps: TaskSyncStep[] = [];
   const nextAgreed = new Map(agreed);
@@ -249,14 +252,15 @@ export function planTaskSync(
         steps.push({ kind: "rename", taskId: task.id, from: last.doc.title, title: title.shown });
       }
 
-      const done = settle(edited.find((c) => c.checked !== last.doc.done)?.checked, server.done, side(last, "done"));
+      const toggled = edited.find((c) => c.checked !== last.doc.done);
+      const done = settle(toggled?.checked, server.done, side(last, "done"));
       shown.done = done.shown;
       if (done.shown !== server.done) {
-        const sent = done.shown ? "done" : "todo";
-        status = done.send ? sent : last.status;
+        ({ status } = last);
       }
-      if (done.send) {
-        steps.push({ kind: "setDone", taskId: task.id, from: last.status, done: done.shown });
+      if (toggled && done.send) {
+        status = restored.get(toggled.pos) ?? (done.shown ? "done" : "todo");
+        steps.push({ kind: "setStatus", taskId: task.id, from: last.status, to: status });
       }
 
       const detail = settle(edited.find((c) => c.detail !== last.doc.detail)?.detail, server.detail, side(last, "detail"));
