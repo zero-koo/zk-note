@@ -201,7 +201,7 @@ test("두 기기가 각각 만든 오늘의 데일리 노트는 하나가 되고
   const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
   for (const device of [page, other]) {
     await device.goto("/tasks");
-    await expect(device.getByRole("textbox", { name: "새 태스크" })).toBeVisible();
+    await expect(device.getByRole("textbox", { name: "새 태스크" })).toBeEnabled();
     await device.clock.setFixedTime(tomorrow);
   }
   await cut(page, network);

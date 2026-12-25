@@ -179,14 +179,16 @@ test("글꼴을 받지 못하면 알리고 쓰던 글꼴로 남는다", async ({
   await openFonts(page);
   await expect(fontRadio(page, "Pretendard")).toBeChecked();
   await network.goOffline();
+  // Not the one of 마감 알림, which is there while the server has yet to answer.
+  const alert = page.getByRole("alert").filter({ hasText: "「고운 돋움」 글꼴을 받지 못했습니다" });
   await fontRadio(page, "고운 돋움").click();
-  await expect(page.getByRole("alert")).toContainText("「고운 돋움」 글꼴을 받지 못했습니다");
+  await expect(alert).toBeVisible();
   await expect(fontRadio(page, "Pretendard")).toBeChecked();
   await expect(page.locator("body")).toHaveCSS("font-family", /^"Pretendard Variable"/u);
 
   await network.goOnline();
   await fontRadio(page, "고운 돋움").check();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
   await expect.poll(() => drawnWith(page, "main h1")).toEqual(["Gowun Dodum"]);
 });
 

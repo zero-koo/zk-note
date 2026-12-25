@@ -71,6 +71,7 @@ test("기기에 남은 노트를 내려 보는 동안 서버의 글이 오고 �
 
   network.holdAnswersOnceAsked("notes:getBody");
   await inTree(page, "긴 노트").click();
+  await expect.poll(() => network.isHoldingAnswers).toBe(true);
   await expect(body(page)).toHaveAttribute("contenteditable", "false");
   await scroller(page).evaluate((el) => el.scrollTo(0, 500));
   await expect.poll(() => scrolled(page)).toBe(500);
