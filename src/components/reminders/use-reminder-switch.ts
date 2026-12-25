@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { type DueReminder, forgetDueReminder, keepDueReminder, readDueReminder, timeZoneHere } from "~/lib/due-reminder.ts";
 import { noop } from "~/lib/noop.ts";
 import type { NoticePermission, Notices } from "~/lib/platform/types.ts";
+import { sendKept } from "~/lib/session-client.ts";
 import { api } from "../../../convex/_generated/api.js";
 import { setAlarm } from "../../../convex/dueReminder.ts";
 import { useDrafts } from "../drafts/drafts-context.ts";
@@ -33,7 +34,7 @@ export function useReminderSwitch(notices: Notices): ReminderSwitch {
   const { userId } = useDrafts();
   const convex = useConvex();
   return useMemo(() => {
-    const set = async ({ time, showsTitles }: Choice): Promise<Refusal | null> => {
+    const set = async ({ time, showsTitles }: Choice, isRenewal = false): Promise<Refusal | null> => {
       const clock = { time, timeZone: timeZoneHere() };
       if (notices.by === "app") {
         const alarm = setAlarm(clock, Date.now(), readDueReminder(userId) ?? undefined);
@@ -45,7 +46,11 @@ export function useReminderSwitch(notices: Notices): ReminderSwitch {
         return "noKey";
       }
       const target = await notices.subscribe(key);
-      const nextAt = await convex.mutation(api.reminders.turnOn, { ...target, ...clock, showsTitles });
+      const args = { ...target, ...clock, showsTitles };
+      // The app renews of itself, and again the next time it opens.
+      const nextAt = await (isRenewal
+        ? sendKept(convex, api.reminders.turnOn, args)
+        : convex.mutation(api.reminders.turnOn, args));
       keepDueReminder({ ...clock, userId, showsTitles, nextAt });
       return null;
     };
@@ -69,7 +74,7 @@ export function useReminderSwitch(notices: Notices): ReminderSwitch {
         inTurn(async () => {
           const kept = readDueReminder(userId);
           if (kept && (await notices.permission()) === "granted") {
-            await set(kept);
+            await set(kept, true);
           }
         }),
     };

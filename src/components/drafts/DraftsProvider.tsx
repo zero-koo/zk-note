@@ -11,7 +11,7 @@ import { Link } from "@tanstack/react-router";
 import { useConvex } from "convex/react";
 import type { FunctionReference } from "convex/server";
 import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { forgetLost, isAttaching, type LostFile, untilAttached, watchLostFiles } from "~/lib/attaching.ts";
+import { forgetLost, type LostFile, untilAttached, watchLostFiles } from "~/lib/attaching.ts";
 import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files.ts";
 import { useConnection } from "~/lib/connection.tsx";
 import { type Drafts, openDrafts } from "~/lib/drafts/drafts.ts";
@@ -25,7 +25,7 @@ import { writeTyped } from "~/lib/leaving.ts";
 import { usePlatform } from "~/lib/platform/index.tsx";
 import { OverlayContext, useKeep, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache.tsx";
 import { hasUnsubmitted } from "~/lib/reload.ts";
-import { hasUnsentEdits, untilSent, useHasUnsentEdits, useKeptMutation } from "~/lib/session-client.ts";
+import { untilSent, useHasUnsentEdits, useKeptMutation } from "~/lib/session-client.ts";
 import { uploadFile } from "~/lib/upload-file.ts";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
@@ -35,6 +35,7 @@ import { DraftsContext, useDrafts, useOutbox } from "./drafts-context.ts";
 import { PutCapturesIn } from "./PutCapturesIn.tsx";
 import { PutLeftFilesIn } from "./PutLeftFilesIn.tsx";
 import { StayingNotice } from "./StayingNotice.tsx";
+import { wouldLose } from "./would-lose.ts";
 
 function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const applyBody = useKeptMutation(api.notes.applyBody);
@@ -210,7 +211,7 @@ function UnsentNotice(): ReactElement {
     }
   }, [isOnlyHere]);
   const hasFailedToKeep = useOutbox((current) => current.hasFailedToKeep());
-  const isInMemoryOnly = useHasUnsentEdits() && isOffline;
+  const isUnsavedOffline = useHasUnsentEdits() && isOffline;
 
   // Edits on this device go out the next time the app opens here. Closing is
   // held up where they can go out now, and where they are not on the device,
@@ -225,12 +226,7 @@ function UnsentNotice(): ReactElement {
     };
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       leave();
-      const isHeldUp =
-        outbox.isAtRisk() ||
-        (outbox.isSending() && !isOffline) ||
-        hasUnsentEdits(convex) ||
-        isAttaching() ||
-        hasUnsubmitted();
+      const isHeldUp = wouldLose(convex, outbox) || (outbox.isSending() && !isOffline) || hasUnsubmitted();
       if (isHeldUp) {
         event.preventDefault();
       }
@@ -266,10 +262,8 @@ function UnsentNotice(): ReactElement {
   return (
     <>
       {isOnlyHere ? <NoticeLine>보내지 못한 편집 {count}개가 이 기기에 있습니다. 연결되면 보냅니다.</NoticeLine> : null}
-      {isInMemoryOnly ? (
-        <NoticeLine>
-          <span className="text-danger">아직 저장하지 못한 변경이 있습니다. 서버에 저장될 때까지 앱을 끄지 마세요.</span>
-        </NoticeLine>
+      {isUnsavedOffline ? (
+        <NoticeLine>아직 저장하지 못한 변경이 있습니다. 연결되어 저장될 때까지 앱을 끄지 마세요.</NoticeLine>
       ) : null}
       {hasFailedToKeep && (
         <NoticeLine>

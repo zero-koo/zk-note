@@ -473,6 +473,10 @@ describe("edits still on their way", () => {
     void client.mutation(api.tasks.update, { taskId: "task1" as never, detailFolded: true });
     void client.mutation(api.googleCalendar.look, { from: "2026-12-27" });
     void client.mutation(api.chats.markRead, { chatId: "chat1" as never, answeredAt: 1 });
+    void client.mutation(api.attachments.recordImageSize, {
+      attachmentId: "image1" as never,
+      imageSize: { width: 1, height: 1 },
+    });
     expect(hasUnsentEdits(client)).toBe(false);
     void client.mutation(api.tasks.create, { title: "장보기" });
     expect(hasUnsentEdits(client)).toBe(true);
