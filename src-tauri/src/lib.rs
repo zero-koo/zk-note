@@ -151,6 +151,7 @@ pub fn run() {
             capture::capture_set_shortcut,
             #[cfg(target_os = "macos")]
             capture::capture_pause_shortcut,
+            #[cfg(target_os = "macos")]
             capture::capture_resume_shortcut,
             #[cfg(target_os = "macos")]
             capture::capture_unsaved,
