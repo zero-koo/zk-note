@@ -488,13 +488,13 @@ function LoadedNoteEditor({
                     <Icon name="download" size={14} className="text-muted" />
                     마크다운으로 내보내기
                   </DropdownMenuItem>
+                  <FavoriteItem
+                    target={{ kind: "note", id: note._id, title: title.current, isDailyNote: note.isDailyNote }}
+                  />
                   <DropdownMenuItem onClick={() => void navigate({ to: "/notes/graph", search: { note: note._id } })}>
                     <Icon name="graph" size={14} className="text-muted" />
                     이어진 노트를 그래프로 보기
                   </DropdownMenuItem>
-                  <FavoriteItem
-                    target={{ kind: "note", id: note._id, title: title.current, isDailyNote: note.isDailyNote }}
-                  />
                   <DropdownMenuSeparator />
                   <TrashNoteItem onClick={() => trash({ ...note, title: title.current })} />
                 </DropdownMenuContent>
