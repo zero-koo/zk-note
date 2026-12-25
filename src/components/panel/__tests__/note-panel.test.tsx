@@ -90,6 +90,16 @@ describe("NotePanel", () => {
     ).toEqual(["PR 리뷰 반영", "서명 키 교체", "다음 책 고르기"]);
   });
 
+  it("tells a screen reader that a 태스크 진행 중 is half checked (zk-note#155)", () => {
+    panel();
+
+    expect(screen.getAllByRole("checkbox").map((box) => box.getAttribute("aria-checked"))).toEqual([
+      "mixed",
+      "false",
+      "false",
+    ]);
+  });
+
   it("marks a 태스크 done when its checkbox is checked", () => {
     panel();
 
