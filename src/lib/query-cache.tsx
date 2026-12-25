@@ -24,6 +24,7 @@
 // biome-ignore lint/plugin/no-uncached-query: This file is the cache.
 import { type ConvexReactClient, type OptionalRestArgsOrSkip, useConvex, useQuery as useConvexQuery } from "convex/react";
 import { type FunctionReference, type FunctionReturnType, getFunctionName } from "convex/server";
+import type { Value } from "convex/values";
 import { createContext, type ReactElement, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { cacheKey, cacheKeyStart } from "./cache-key.ts";
 import { useConnection } from "./connection.tsx";
@@ -49,6 +50,15 @@ interface Entry {
 export interface QueryCache {
   /** Keeps `query(args)` subscribed until the returned release is called. */
   hold: (query: Query, args: Query["_args"]) => () => void;
+  /**
+   * Has `value` stand for the answer to `query(args)` until the first one
+   * comes, and holds the query until then: left with neither, `value` would
+   * pass for what the server says long after it says otherwise. For the same
+   * reason it is not kept on the device.
+   */
+  standIn: (query: Query, args: Query["_args"], value: Value) => void;
+  /** What stands for the answer to the query of `key`. */
+  standingIn: (key: string) => Value | undefined;
   clear: () => void;
 }
 
@@ -88,6 +98,7 @@ export function createQueryCache(
   // An entry nobody holds, with the timer that drops it. Insertion order is
   // idle order: the first key is the least recently idled.
   const idle = new Map<string, ReturnType<typeof setTimeout>>();
+  const standIns = new Map<string, { value: Value; release: () => void }>();
 
   function wake(key: string) {
     clearTimeout(idle.get(key));
@@ -121,7 +132,13 @@ export function createQueryCache(
     }
   }
 
-  return {
+  function answered(key: string) {
+    const standIn = standIns.get(key);
+    standIns.delete(key);
+    standIn?.release();
+  }
+
+  const cache: QueryCache = {
     hold(query, args) {
       const key = cacheKey(query, args);
       let entry = entries.get(key);
@@ -132,7 +149,11 @@ export function createQueryCache(
         // biome-ignore lint/plugin/no-uncached-query: This is how the cache holds a query.
         const watch = client.watchQuery(query, args);
         const keep = device === null ? noop : keepOn(device, client, key, watch);
-        entry = { holders: 1, unsubscribe: watch.onUpdate(keep) };
+        const onUpdate = () => {
+          keep();
+          answered(key);
+        };
+        entry = { holders: 1, unsubscribe: watch.onUpdate(onUpdate) };
         entries.set(key, entry);
         // Another subscriber's answer may be here already, and is not told again.
         keep();
@@ -146,12 +167,20 @@ export function createQueryCache(
         release(key);
       };
     },
+    standIn(query, args, value) {
+      const key = cacheKey(query, args);
+      answered(key);
+      standIns.set(key, { value, release: cache.hold(query, args) });
+    },
+    standingIn: (key) => standIns.get(key)?.value,
     clear() {
+      standIns.clear();
       for (const key of [...entries.keys()]) {
         drop(key);
       }
     },
   };
+  return cache;
 }
 
 // null means no caching: components rendered without the provider (tests,
@@ -286,21 +315,21 @@ export function useQueryResult<Q extends Query>(
     }
   }, [givenKey, shown]);
   // What was made here has just got its real id, and the server has yet to
-  // answer for that one: until then it is what it was.
+  // answer for that one: until then it is what it was on this screen or, on
+  // one opened since, as it was made.
   // biome-ignore lint/correctness/useExhaustiveDependencies(query): `givenKey` stands for it.
   // biome-ignore lint/correctness/useExhaustiveDependencies(given): `givenKey` stands for it, a fresh object each render.
-  // biome-ignore lint/correctness/useExhaustiveDependencies(held): `key` stands for it, a fresh object each render.
   const before = useMemo(() => {
-    if (shown !== undefined || given === null || held === null || last.current === null) {
+    if (shown !== undefined || given === null || key === null) {
       return;
     }
-    const asked = askable(last.current.given, overlay.names);
-    if (asked === null || cacheKey(query, asked) !== key || cacheKey(query, last.current.given) === key) {
-      return;
-    }
-    const renamed = JSON.parse(withIds(JSON.stringify(last.current.value), (id) => nameOf(overlay.names, id)));
-    return overlay.shown(getFunctionName(query), renamed as FunctionReturnType<Q>, given, false);
-  }, [overlay, givenKey, key, shown]);
+    const asked = last.current && askable(last.current.given, overlay.names);
+    const isSame = asked !== null && cacheKey(query, asked) === key && cacheKey(query, last.current?.given) !== key;
+    const was: FunctionReturnType<Q> | undefined = isSame
+      ? JSON.parse(withIds(JSON.stringify(last.current?.value), (id) => nameOf(overlay.names, id)))
+      : caches?.cache.standingIn(key);
+    return overlay.shown(getFunctionName(query), was, given, false);
+  }, [caches, overlay, givenKey, key, shown]);
   return { value: shown === undefined ? before : shown, served: value, isFromDevice, isAwaited: before !== undefined };
 }
 
@@ -324,6 +353,12 @@ export function useWarmed(queries: readonly [query: Query, args: Query["_args"]]
 export function useKeep(): <Q extends Query>(query: Q, args: Q["_args"], value: FunctionReturnType<Q>) => void {
   const device = useContext(QueryCacheContext)?.device;
   return (query, args, value) => device?.expect(cacheKey(query, args), value);
+}
+
+/** Has a value stand for the server's answer about something just made, until that answer: `QueryCache.standIn`. */
+export function useStandIn(): <Q extends Query>(query: Q, args: Q["_args"], value: FunctionReturnType<Q>) => void {
+  const caches = useContext(QueryCacheContext);
+  return (query, args, value) => caches?.cache.standIn(query, args, value);
 }
 
 /** Has this device keep no answer to `query`, whatever it was asked with, while `isOver`. */

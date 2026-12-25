@@ -17,7 +17,19 @@ import { EMPTY_DOC, FIRST_VERSION } from "../../../convex/noteDoc.ts";
 import { isClosed } from "../../../convex/taskStatus.ts";
 import { NO_URL } from "../attachment-files.ts";
 import type { Overlay } from "../query-cache.tsx";
-import type { MoveEdit, NewEdit, NewTask, NoteProjectEdit, NoteTrash, TaskTrash, TrashEdit, ValueEdit } from "./edits.ts";
+import type {
+  MoveEdit,
+  NewAttachment,
+  NewDay,
+  NewEdit,
+  NewNote,
+  NewTask,
+  NoteProjectEdit,
+  NoteTrash,
+  TaskTrash,
+  TrashEdit,
+  ValueEdit,
+} from "./edits.ts";
 import { isLocalId, type Names, nameOf } from "./names.ts";
 import { type TaskValues, withChange } from "./task-change.ts";
 
@@ -75,18 +87,23 @@ const inProjects = <T extends { _id: string; projectId?: Id<"projects"> }>(notes
 /** The server fills in whose it is. No screen reads it. */
 const NOBODY = "" as Id<"users">;
 
-function madeNotes({ made }: Unsent): Note[] {
-  return [...made.values()].flatMap((edit): Note[] => {
-    if (edit.kind === "newTask" || edit.kind === "newAttachment") {
-      return [];
-    }
-    const { noteId: _id, at } = edit;
-    const base = { _id, _creationTime: at, userId: NOBODY, tags: [], linkedNoteIds: [], updatedAt: at };
-    return edit.kind === "newDay"
-      ? [{ ...base, title: edit.date, isDailyNote: true, dailyNoteDate: edit.date }]
-      : [{ ...base, title: edit.title, isDailyNote: false, folderId: edit.folderId ?? undefined }];
-  });
+/** A 노트 made here, as the server will have it. */
+export function noteOf(edit: NewNote | NewDay): Note {
+  const { noteId: _id, at } = edit;
+  const base = { _id, _creationTime: at, userId: NOBODY, tags: [], linkedNoteIds: [], updatedAt: at };
+  return edit.kind === "newDay"
+    ? { ...base, title: edit.date, isDailyNote: true, dailyNoteDate: edit.date }
+    : { ...base, title: edit.title, isDailyNote: false, folderId: edit.folderId ?? undefined };
 }
+/** An 첨부 made here, whose file is on this device. */
+export function attachmentOf({ attachmentId: _id, fileName, mimeType, size, imageSize }: NewAttachment) {
+  return { _id, fileName, mimeType, size, url: NO_URL, imageSize };
+}
+/** The body of a 노트 made here. */
+export const NEW_BODY = { doc: EMPTY_DOC, version: FIRST_VERSION };
+
+const madeNotes = ({ made }: Unsent): Note[] =>
+  [...made.values()].flatMap((edit) => (edit.kind === "newTask" || edit.kind === "newAttachment" ? [] : [noteOf(edit)]));
 
 /** A 태스크 made here, as the lists show it. */
 export function taskOf({ taskId: _id, at, task: { project, parent, status = "todo", ...values } }: NewTask): Task {
@@ -316,7 +333,7 @@ const OVERLAYS = new Map([
   lay(
     api.notes.getBody,
     (body) => body,
-    () => ({ doc: EMPTY_DOC, version: FIRST_VERSION }),
+    () => NEW_BODY,
   ),
   lay(
     api.attachments.get,
@@ -326,8 +343,7 @@ const OVERLAYS = new Map([
       if (edit?.kind !== "newAttachment") {
         return null;
       }
-      const { attachmentId: _id, fileName, mimeType, size, imageSize } = edit;
-      return { _id, fileName, mimeType, size, url: NO_URL, imageSize };
+      return attachmentOf(edit);
     },
   ),
 

@@ -18,13 +18,13 @@ import { type Drafts, openDrafts } from "~/lib/drafts/drafts.ts";
 import type { Duplicate } from "~/lib/drafts/edits.ts";
 import type { MadeTable } from "~/lib/drafts/names.ts";
 import type { CopyReason, SendEdit } from "~/lib/drafts/outbox.ts";
-import { lookedUp, overlayOf } from "~/lib/drafts/overlay.ts";
+import { attachmentOf, lookedUp, NEW_BODY, noteOf, overlayOf } from "~/lib/drafts/overlay.ts";
 import { refusingDraftStorage } from "~/lib/drafts/storage.ts";
 import { keepStorage } from "~/lib/keep-storage.ts";
 import { untilOnDisk } from "~/lib/kept-at-once.ts";
 import { writeTyped } from "~/lib/leaving.ts";
 import { usePlatform } from "~/lib/platform/index.tsx";
-import { OverlayContext, useKeep, useLeaveRoom, useQuery, useWarmed } from "~/lib/query-cache.tsx";
+import { OverlayContext, useKeep, useLeaveRoom, useQuery, useStandIn, useWarmed } from "~/lib/query-cache.tsx";
 import { hasUnsubmitted } from "~/lib/reload.ts";
 import { untilSent, useHasUnsentEdits, useKeptMutation } from "~/lib/session-client.ts";
 import { uploadFile } from "~/lib/upload-file.ts";
@@ -55,6 +55,7 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const createAttachment = useKeptMutation(api.attachments.applyCreate);
   const files = useAttachmentFiles();
   const keep = useKeep();
+  const standIn = useStandIn();
   const convex = useConvex();
   /** Gives a 태스크 just closed the reason that `taskEdits.apply` cannot carry. */
   const closeAs = async (taskId: Id<"tasks">, { of }: Duplicate) => {
@@ -83,7 +84,15 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
     },
     detail: ({ key, taskId, seen, base, doc }) =>
       applyDetail({ key, taskId, title: seen.title, baseVersion: base.version, saveKey: base.saveKey, detail: doc }),
-    newNote: ({ key, title, folderId }) => createNote({ key, title, folderId: folderId ?? undefined }),
+    newNote: async ({ key, ...edit }) => {
+      const made = await createNote({ key, title: edit.title, folderId: edit.folderId ?? undefined });
+      // Left and opened again before the server has answered for its real id, it would be blank (zk-note#179).
+      // Not so a 데일리 노트: the server may have had one, or started it from a 템플릿.
+      const { noteId } = made;
+      standIn(api.notes.get, { noteId, withTrashed: true }, noteOf({ ...edit, noteId }));
+      standIn(api.notes.getBody, { noteId }, NEW_BODY);
+      return made;
+    },
     newDay: ({ date }) => openDay({ date, leaveInTrash: true, withTemplate: true }),
     newTask: async ({ key, ...edit }) => {
       const { linkedDate: _, project, parent, ...task } = edit.task;
@@ -94,8 +103,13 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
       return made;
     },
     upload: async (file) => uploadFile(await generateUploadUrl(), file),
-    newAttachment: ({ key, noteId, storageId, fileName, mimeType, size, imageSize }) =>
-      createAttachment({ key, noteId, storageId, fileName, mimeType, size, imageSize }),
+    newAttachment: async ({ key, ...edit }) => {
+      const { noteId, storageId, fileName, mimeType, size, imageSize } = edit;
+      const made = await createAttachment({ key, noteId, storageId, fileName, mimeType, size, imageSize });
+      const { attachmentId } = made;
+      standIn(api.attachments.get, { attachmentId }, attachmentOf({ ...edit, attachmentId }));
+      return made;
+    },
     onUploaded: files.keep,
     move: ({ key, noteId, from, to }) => moveNote({ key, noteId, from: from?.id ?? null, to: to?.id ?? null }),
     noteProject: ({ key, noteId, from, to }) => putInProject({ key, noteId, from: from?.id ?? null, to: to?.id ?? null }),
