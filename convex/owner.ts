@@ -26,6 +26,7 @@ export type OwnedTable =
   | "folders"
   | "notes"
   | "noteBodies"
+  | "noteVersions"
   | "tasks"
   | "attachments"
   | "projects"

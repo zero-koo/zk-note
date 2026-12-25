@@ -33,6 +33,7 @@ import {
   RowGroup,
   Segments,
 } from "./list-controls.tsx";
+import { MoveOverdue } from "./MoveOverdue.tsx";
 import { NewTaskInput } from "./NewTaskInput.tsx";
 import { TaskListShape } from "./shapes.tsx";
 import { TaskRow, useOpenRows, useTaskSources } from "./TaskRow.tsx";
@@ -47,6 +48,8 @@ import {
   relationsOf,
   type Segment,
 } from "./task-groups.ts";
+import { UndoNotice } from "./UndoNotice.tsx";
+import { useDueMoves } from "./use-due-moves.ts";
 
 type Task = Doc<"tasks"> & { followedProjectId?: Id<"projects"> };
 
@@ -63,6 +66,7 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
   const [segment, setSegment] = useState<Segment>("all");
   const [filters, setFilters] = useState<Filters>({ due: startsWith });
   const openRows = useOpenRows();
+  const moves = useDueMoves(tasks ?? []);
   const [closedOpen, setClosedOpen] = useState(false);
 
   const { total, remaining } = countTasks(tasks ?? []);
@@ -107,8 +111,8 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
   }
 
   const today = localDate(new Date());
-  const create = (title: string) => {
-    const made = newTask(segment, filters, today);
+  const create = (title: string, dueDate?: string) => {
+    const made = newTask(segment, filters, today, dueDate);
     const { projectId, ...values } = made.task;
     const project = projects?.find(({ _id }) => _id === projectId);
     taskEdits.make({ title, ...values, project: project && { id: project._id, name: project.name } });
@@ -119,6 +123,11 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
     filters.note === "none" ? tasks.map((t) => (source(t) === null ? { ...t, linkedNoteId: undefined } : t)) : tasks;
   const { open: groups, closed } = groupTasks(listed, segment, filters, today);
   const relations = relationsOf(tasks);
+  /** What 「지난 기한」 shows, but for a 하위 태스크 that is there only to sit under its 상위. */
+  const overdue = groups
+    .filter(({ key }) => key === "overdue")
+    .flatMap(({ rows }) => rows.map(({ task }) => task))
+    .filter(({ dueDate }) => dueDate !== undefined);
   const row = ({ task, depth }: Nested<{ task: Task }>) => (
     <TaskRow
       key={keyOf(task._id)}
@@ -184,6 +193,7 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
       </div>
       <NewTaskInput
         field="task"
+        readsDue={true}
         onCreate={create}
         className={`gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px] ${NEW_TASK_PLACE}`}
       />
@@ -204,6 +214,7 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
               <Count n={group.rows.length} />
             </>
           }
+          actions={group.key === "overdue" && <MoveOverdue count={overdue.length} onMove={(to) => moves.move(overdue, to)} />}
         >
           <ul aria-label={group.label} className="overflow-hidden rounded-xl border">
             {group.rows.map(row)}
@@ -235,6 +246,7 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
           검색에서 제목으로 찾습니다.
         </p>
       )}
+      <UndoNotice notice={moves.notice} onDismiss={moves.dismiss} />
     </EditLock>
   );
 }

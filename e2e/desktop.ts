@@ -8,7 +8,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { LOOPBACK_EVENT, QUIT_EVENT } from "../src/lib/platform/tauri.ts";
 import { OWNER_EVENT, SAVED_EVENT } from "../src/lib/platform/tauri-capture.ts";
 import { NOTICE_OPENED_EVENT } from "../src/lib/platform/tauri-notices.ts";
-import type { NoticePermission } from "../src/lib/platform/types.ts";
+import type { NoticePermission, UnsavedCapture } from "../src/lib/platform/types.ts";
 
 type Args = Record<string, string>;
 
@@ -62,7 +62,7 @@ export class Desktop {
   readonly #captures = new Map<string, string>();
   #captureOwner = "nobody";
   /** What is being written there, by 사용자. */
-  readonly #unsavedCaptures = new Map<string, { text: string; to: string }>();
+  readonly #unsavedCaptures = new Map<string, UnsavedCapture>();
 
   /**
    * Must be called before the browser opens the app.
@@ -153,6 +153,11 @@ export class Desktop {
     return [...this.#captures.values()];
   }
 
+  /** What the 사용자 is writing there. */
+  get unsavedCapture(): UnsavedCapture | undefined {
+    return this.#unsavedCaptures.get(this.#captureOwner);
+  }
+
   /** It takes this long for a page to be known to listen for a quit. */
   slowToListen(ms: number): void {
     this.#listenDelay = ms;
@@ -238,14 +243,14 @@ export class Desktop {
       case "capture_unsaved":
         return { value: this.#unsavedCaptures.get(this.#captureOwner) ?? null };
       case "capture_keep_unsaved":
-        this.#unsavedCaptures.set(this.#captureOwner, args.unsaved as unknown as { text: string; to: string });
+        this.#unsavedCaptures.set(this.#captureOwner, args.unsaved as unknown as UnsavedCapture);
         return { value: null };
       case "capture_save":
         if (this.refusesCapture) {
           return { error: "No space left on device" };
         }
         this.#captures.set(`${this.#captureOwner}/${args.id}`, args.value);
-        this.#unsavedCaptures.set(this.#captureOwner, { text: "", to: JSON.parse(args.value).to });
+        this.#unsavedCaptures.set(this.#captureOwner, { text: "", to: JSON.parse(args.value).to, asTyped: [] });
         this.captureCloses += 1;
         await this.emit(SAVED_EVENT);
         return { value: null };

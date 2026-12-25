@@ -103,6 +103,10 @@ export function dueGroup(dueDate: string | undefined, today: string): DueGroup {
   return dueDate <= weekEnd(today) ? "week" : "later";
 }
 
+/** The days a 기한 field takes. One being typed is of the year 2 for a while. */
+export const FIRST_DUE_DATE = "1900-01-01";
+export const LAST_DUE_DATE = "9999-12-31";
+
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** "오늘", or the day as the list shows it: "12.16 수". */
@@ -389,16 +393,23 @@ export interface NewTask {
  * A 태스크 made at the top of the list takes the segment's status (전체
  * makes 할 일), the due filter's day when that filter names one day or
  * none (today, for 오늘까지), and the 프로젝트 and 종류 the filters name. A filter it cannot meet
- * is dropped, so the new 태스크 is in view.
+ * is dropped, so the new 태스크 is in view. A `dueDate` of its own goes before the due filter's.
  */
-export function newTask(segment: Segment, filters: Filters, today: string): { task: NewTask; filters: Filters } {
+export function newTask(
+  segment: Segment,
+  filters: Filters,
+  today: string,
+  dueDate?: string,
+): { task: NewTask; filters: Filters } {
   const task: NewTask = { status: segment === "all" ? "todo" : segment };
   const kept: Filters = {};
-  if (filters.due === "today" || filters.due === "byToday" || filters.due === "none") {
-    kept.due = filters.due;
-  }
-  if (kept.due === "today" || kept.due === "byToday") {
+  if (dueDate !== undefined) {
+    task.dueDate = dueDate;
+  } else if (filters.due === "today" || filters.due === "byToday") {
     task.dueDate = today;
+  }
+  if (matchesDue(filters.due, dueGroup(task.dueDate, today))) {
+    kept.due = filters.due;
   }
   if (filters.note === "none") {
     kept.note = "none";

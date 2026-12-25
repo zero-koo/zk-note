@@ -130,7 +130,8 @@ function SelectedDay({ selected }: { selected: string }): ReactElement {
             field="dayTask"
             of={selected}
             label={`새 태스크 · ${dayLabel(selected, "none")} 기한`}
-            onCreate={(title) => taskEdits.make({ title, dueDate: selected })}
+            readsDue={true}
+            onCreate={(title, dueDate = selected) => taskEdits.make({ title, dueDate })}
             className="mt-[8px] h-[32px] gap-[8px] px-[10px] text-[13px] mobile:h-[40px] mobile:text-[14px]"
           />
         </section>

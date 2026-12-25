@@ -153,8 +153,8 @@ function ProjectBody({
   const today = localDate(new Date());
   const remaining = tasks.filter((task) => !isClosed(task.status)).length;
   const noteCount = notes ? `노트 ${notes.notes.length}개` : "노트";
-  const create = (title: string) => {
-    const made = newTask(segment, { ...filters, project: project._id }, today);
+  const create = (title: string, dueDate?: string) => {
+    const made = newTask(segment, { ...filters, project: project._id }, today, dueDate);
     const { projectId: _, ...values } = made.task;
     taskEdits.make({ title, ...values, project: { id: project._id, name: project.name } });
     setFilters({ kind: made.filters.kind, blockers: made.filters.blockers });
@@ -254,6 +254,7 @@ function ProjectBody({
             ) : (
               <NewTaskInput
                 field="projectTask"
+                readsDue={true}
                 of={project._id}
                 onCreate={create}
                 className={`gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px] ${NEW_TASK_PLACE}`}

@@ -436,6 +436,16 @@ describe("newTask", () => {
     expect(newTask("all", { note: "none" }, MONDAY).filters).toEqual({ note: "none" });
   });
 
+  it("is due on a day of its own whatever the filter, which stays only if it has that day", () => {
+    const made = (due?: Parameters<typeof newTask>[1]["due"]) => newTask("todo", { due }, MONDAY, "2026-12-15");
+    const task = { status: "todo", dueDate: "2026-12-15" };
+    expect(made()).toEqual({ task, filters: {} });
+    expect(made("week")).toEqual({ task, filters: { due: "week" } });
+    for (const due of ["today", "byToday", "later", "none"] as const) {
+      expect(made(due)).toEqual({ task, filters: {} });
+    }
+  });
+
   it("lets go of 막힘, and keeps 시작 가능 only when it is made 할 일", () => {
     expect(newTask("all", { blockers: "blocked", kind: "bug" }, MONDAY).filters).toEqual({ kind: "bug" });
     expect(newTask("all", { blockers: "ready" }, MONDAY).filters).toEqual({ blockers: "ready" });

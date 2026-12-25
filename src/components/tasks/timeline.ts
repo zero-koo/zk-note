@@ -2,6 +2,7 @@
  * How the 태스크 page words its 타임라인 (ADR-0018): when a line happened,
  * and what a status change did.
  */
+import { localDate } from "~/lib/local-date.ts";
 import type { ClosedReason, Status } from "../../../convex/taskStatus.ts";
 import { CANCELED_REASON_LABEL, STATUS_LABEL } from "./labels.ts";
 
@@ -38,6 +39,12 @@ export function dayOf(at: number, now: number): string {
 export function clock(at: number): string {
   const date = new Date(at);
   return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+/** "오늘 19:05", "12월 3일 19:05". */
+export function dayAndClock(at: number, now: number): string {
+  const day = localDate(new Date(at)) === localDate(new Date(now)) ? "오늘" : dayOf(at, now);
+  return `${day} ${clock(at)}`;
 }
 
 /** "2026년 12월 21일 19:05", for where the relative time is not enough. */

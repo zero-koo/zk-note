@@ -52,6 +52,7 @@ export const SHORTCUTS = {
   leaveCode: { name: "코드블록에서 나가기", keys: ["Mod-Enter"] },
 
   inProgress: { name: "진행 중으로, 다시 할 일로", keys: ["Mod-Shift-Enter"] },
+  dueAsTyped: { name: "새 태스크에서 날짜로 읽은 말을 글자로 두기", keys: ["Backspace"] },
   comment: { name: "댓글 달기", keys: ["Mod-Enter"], appleKeys: ["Mod-Enter", "Ctrl-Enter"] },
 
   bold: { name: "굵게", keys: ["Mod-b"] },
@@ -117,7 +118,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     ids: ["blockMenu", "moveUp", "moveDown", "indent", "outdent", "lineBreak", "nextCell", "previousCell", "leaveCode"],
   },
   { title: "글", ids: ["bold", "italic", "underline", "strike", "code", "selectionMenu", "previewLink", "undo", "redo"] },
-  { title: "태스크", ids: ["inProgress", "comment"] },
+  { title: "태스크", ids: ["inProgress", "dueAsTyped", "comment"] },
   { title: "대화", ids: ["chat", "sendChat", "chatLineBreak"], needs: "chat" },
   { title: "빠른 캡처", ids: ["saveCapture", "captureLineBreak", "captureTarget"], needs: "capture" },
 ];
@@ -136,6 +137,7 @@ const APPLE_NAMES: Record<string, string> = {
   ArrowUp: "↑",
   ArrowDown: "↓",
   Escape: "Esc",
+  Backspace: "⌫",
 };
 const OTHER_NAMES: Record<string, string> = { Mod: "Ctrl", ArrowUp: "↑", ArrowDown: "↓", Escape: "Esc" };
 

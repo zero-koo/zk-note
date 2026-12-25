@@ -433,7 +433,7 @@ export const create_note = agentMutation({
         baseVersion: FIRST_VERSION,
         doc: JSON.stringify(doc),
         saveKey,
-        writer: "agent",
+        by: { kind: "agent", name: ctx.author },
       });
       if (saved.status !== "saved") {
         throw new Error("The note changed while it was being made");

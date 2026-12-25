@@ -1,6 +1,7 @@
 /**
  * A body or a 상세 a newer app wrote with something this one does not know
- * (ADR-0034): shown to be read, never saved, so nothing of it is lost.
+ * (ADR-0034): shown to be read, never saved, so nothing of it is lost. The
+ * 지난 기록 shows a body the same way (ADR-0052).
  */
 
 import { getSchema } from "@tiptap/core";
@@ -31,18 +32,16 @@ export const noteSchema = (): Schema => {
 /** The first of `docs` this app cannot open for editing without losing some of it. */
 export const firstUnknown = (docs: DocNode[]): DocNode | undefined => docs.find((doc) => !isKnown(noteSchema(), doc));
 
-export function UnknownBody({
-  doc,
-  label,
-  className = "",
-  onFilled,
-}: {
+interface ReadBodyProps {
   doc: DocNode;
   label: string;
   className?: string;
   /** Once it is as tall as it opens. */
   onFilled?: () => void;
-}): ReactElement {
+}
+
+/** A body or a 상세 as a 노트 shows it, only to be read, without what this app does not know. */
+export function ReadBody({ doc, label, className = "", onFilled }: ReadBodyProps): ReactElement {
   const [extensions] = useState(() => [
     ...noteExtensions({ attachments: { nodeView: ReactNodeViewRenderer(AttachmentView) } }),
     TaskFold,
@@ -67,12 +66,16 @@ export function UnknownBody({
       onFilled?.();
     }
   }, [isFilled]);
+  return <EditorBody editor={editor} isLocked={true} />;
+}
+
+export function UnknownBody(props: ReadBodyProps): ReactElement {
   return (
     <>
       <p role="status" className="mb-[12px] rounded-lg border bg-sidebar px-[14px] py-[10px] text-[13px] text-muted">
         새 버전에서 쓴 내용이 있어 여기서는 읽기만 할 수 있습니다. 앱을 업데이트하거나 화면을 새로 고치면 고칠 수 있습니다.
       </p>
-      <EditorBody editor={editor} isLocked={true} />
+      <ReadBody {...props} />
     </>
   );
 }

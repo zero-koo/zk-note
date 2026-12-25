@@ -316,6 +316,9 @@ describe("the wrapper is structural, not a convention", () => {
       // imageSize.ts declares no functions — it says how large an image can be,
       // for the backend and the app (zk-note#55).
       "./imageSize.ts",
+      // keptVersions.ts declares no functions — it says what goes into the 지난
+      // 기록 of a 노트, for notes.ts and crons.ts (ADR-0052).
+      "./keptVersions.ts",
       // limits.ts declares no functions — it holds the read caps the list
       // queries take(). It is in the audit's scope so that adding functions
       // to it later cannot slip past the wrapper check.
@@ -345,6 +348,8 @@ describe("the wrapper is structural, not a convention", () => {
       "./noteTemplates.ts",
       // The tools agents read and change 노트 with (ADR-0030).
       "./noteTools.ts",
+      // The 지난 기록 of a 노트 (ADR-0052).
+      "./noteVersions.ts",
       "./notes.ts",
       "./owner.ts",
       // projectColors.ts declares no functions — it names the colors a

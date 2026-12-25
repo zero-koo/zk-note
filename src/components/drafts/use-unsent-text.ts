@@ -6,7 +6,17 @@ import { useNewIds } from "./new-ids.ts";
 
 /** Part of the key the text is kept under: a renamed one leaves what was typed behind. */
 export type UnsentField =
-  "comment" | "criterion" | "linkUrl" | "linkTitle" | "task" | "projectTask" | "dayTask" | "project" | "template" | "token";
+  | "comment"
+  | "criterion"
+  | "linkUrl"
+  | "linkTitle"
+  | "task"
+  | "projectTask"
+  | "dayTask"
+  | "asTyped"
+  | "project"
+  | "template"
+  | "token";
 
 export interface UnsentText {
   text: string;
