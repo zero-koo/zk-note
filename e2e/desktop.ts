@@ -6,6 +6,7 @@
 
 import type { BrowserContext, Page } from "@playwright/test";
 import { QUIT_EVENT } from "../src/lib/platform/tauri";
+import { SAVED_EVENT } from "../src/lib/platform/tauri-capture";
 
 type Args = Record<string, string>;
 
@@ -24,16 +25,39 @@ export class Desktop {
   /** Whether it has said so (src-tauri/src/quit.rs). */
   #isListening = false;
   #listenDelay = 0;
+  /** What each open page listens for, but for a quit. */
+  readonly #handlers = new Map<Page, Map<string, number>>();
+  /** The shortcuts that cannot be had, and why. */
+  readonly takenShortcuts = new Map<string, "system" | "otherApp">();
+  /** The shortcut in force (src-tauri/src/capture). */
+  captureShortcut: string | null = "Ctrl-Alt-KeyN";
+  /** How often the 빠른 캡처 window has closed. */
+  captureCloses = 0;
+  /** Has the next 빠른 캡처 find no room on the disk. */
+  refusesCapture = false;
+  /** What was written there and not put anywhere yet, by 사용자 and id. */
+  readonly #captures = new Map<string, string>();
+  #captureOwner = "nobody";
+  #unsavedCapture: unknown = null;
 
-  /** Must be called before the browser opens the app. */
-  static async of(context: BrowserContext): Promise<Desktop> {
+  /**
+   * Must be called before the browser opens the app.
+   *
+   * @param isMac  Only there is a 빠른 캡처. The tests may run elsewhere.
+   */
+  static async of(context: BrowserContext, { isMac = false } = {}): Promise<Desktop> {
     const desktop = new Desktop();
+    if (isMac) {
+      await context.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
+    }
     await context.exposeBinding("rust", ({ page }, command: string, args: Args, body?: number[]) =>
       desktop.#answer(page, command, args, body),
     );
     context.on("page", (page) =>
       page.on("request", (request) => {
-        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) desktop.#isListening = false;
+        if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
+        desktop.#isListening = false;
+        desktop.#handlers.delete(page);
       }),
     );
     await context.addInitScript(() => {
@@ -46,6 +70,7 @@ export class Desktop {
       };
       const callbacks: (() => void)[] = [];
       Object.assign(window, {
+        __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
         __TAURI_INTERNALS__: {
           transformCallback: (callback: () => void) => callbacks.push(callback) - 1,
           runCallback: (id: number) => callbacks[id](),
@@ -68,13 +93,30 @@ export class Desktop {
   async quit(page: Page): Promise<void> {
     if (!this.#isListening || this.#quitHandler === null) return page.close();
     const closed = page.waitForEvent("close");
-    await page.evaluate((id) => {
+    await this.#run(page, this.#quitHandler);
+    await closed;
+  }
+
+  #run(page: Page, handler: number): Promise<void> {
+    return page.evaluate((id) => {
       const { __TAURI_INTERNALS__: tauri } = window as unknown as {
         __TAURI_INTERNALS__: { runCallback(id: number): void };
       };
       tauri.runCallback(id);
-    }, this.#quitHandler);
-    await closed;
+    }, handler);
+  }
+
+  /** Tells the pages that listen for it. */
+  async emit(event: string): Promise<void> {
+    for (const [page, handlers] of this.#handlers) {
+      const handler = handlers.get(event);
+      if (handler !== undefined && !page.isClosed()) await this.#run(page, handler);
+    }
+  }
+
+  /** The 빠른 캡처 not put into a 노트 or made a 태스크 yet. */
+  get captures(): string[] {
+    return [...this.#captures.values()];
   }
 
   /** It takes this long for a page to be known to listen for a quit. */
@@ -133,7 +175,46 @@ export class Desktop {
         return { value: null };
       case "plugin:event|listen":
         if (args.event === QUIT_EVENT) this.#quitHandler = Number(args.handler);
+        else this.#handlers.set(page, (this.#handlers.get(page) ?? new Map()).set(args.event, Number(args.handler)));
         return { value: 1 };
+      case "plugin:event|unlisten":
+        this.#handlers.get(page)?.delete(args.event);
+        return { value: null };
+      case "capture_shortcut":
+        return {
+          value: { keys: this.captureShortcut, problem: this.takenShortcuts.get(this.captureShortcut ?? "") ?? null },
+        };
+      case "capture_set_shortcut": {
+        const problem = this.takenShortcuts.get(args.keys) ?? null;
+        if (problem === null) this.captureShortcut = args.keys;
+        return { value: problem };
+      }
+      case "capture_rest_shortcut":
+        return { value: null };
+      case "capture_unsaved":
+        return { value: this.#unsavedCapture };
+      case "capture_keep_unsaved":
+        this.#unsavedCapture = args.unsaved;
+        return { value: null };
+      case "capture_save":
+        if (this.refusesCapture) return { error: "No space left on device" };
+        this.#captures.set(`${this.#captureOwner}/${args.id}`, args.value);
+        this.captureCloses++;
+        await this.emit(SAVED_EVENT);
+        return { value: null };
+      case "capture_close":
+        this.captureCloses++;
+        return { value: null };
+      case "captures_waiting":
+        for (const [path, value] of [...this.#captures].filter(([path]) => path.startsWith("nobody/"))) {
+          this.#captures.delete(path);
+          this.#captures.set(path.replace("nobody", userId), value);
+        }
+        this.#captureOwner = userId;
+        return { value: mine(this.#captures.keys()).map((path) => [nameOf(path), this.#captures.get(path)]) };
+      case "captures_remove":
+        this.#captures.delete(`${userId}/${args.id}`);
+        return { value: null };
       case "listen_for_quit":
         await new Promise((resolve) => setTimeout(resolve, this.#listenDelay));
         this.#isListening = true;

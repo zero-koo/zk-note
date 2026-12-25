@@ -109,7 +109,7 @@ describe("the editor's own", () => {
 
   it("are there when listed", () => {
     const keys = bound();
-    const ofEditor = SHORTCUT_GROUPS.filter(({ needsChat }) => !needsChat).flatMap(({ ids }) => ids);
+    const ofEditor = SHORTCUT_GROUPS.filter(({ needs }) => !needs).flatMap(({ ids }) => ids);
     const missing = ofEditor.filter((id) => !keysOf(id).every((one) => keys.has(inOrder(one))));
     // Heard elsewhere: AppShell.tsx, each popup, block-menu.ts, use-picked.ts and link-press.ts.
     expect(missing).toEqual(["search", "close", "plainCheckbox", "selectionMenu", "previewLink"]);

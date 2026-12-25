@@ -42,6 +42,7 @@ import { useKeptMutation } from "~/lib/session-client";
 import { uploadFile } from "~/lib/upload-file";
 import { NoticeLine } from "../layout/ConnectionNotice";
 import { BootLoading } from "../layout/loading";
+import { PutCapturesIn } from "./PutCapturesIn";
 import { PutLeftFilesIn } from "./PutLeftFilesIn";
 import { StayingNotice } from "./StayingNotice";
 
@@ -180,6 +181,7 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
       <WithUnsentEdits>
         {children}
         <PutLeftFilesIn />
+        {platform.capture && <PutCapturesIn capture={platform.capture} />}
       </WithUnsentEdits>
       <LostFilesNotice />
       {copies.length > 0 && <CopyNotice copies={copies} onDismiss={() => setCopies([])} />}

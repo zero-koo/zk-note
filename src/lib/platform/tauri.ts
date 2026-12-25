@@ -18,7 +18,9 @@
  */
 
 import type { DraftFiles, DraftStorage } from "../drafts/storage";
-import { OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "./types";
+import { IS_APPLE } from "../keyboard";
+import { tauriCapture } from "./tauri-capture";
+import { CAPTURE_PATH, OAuthCancelledError, type OAuthFlow, type PlatformAdapter } from "./types";
 
 /** Must match `LOOPBACK_EVENT` in src-tauri/src/lib.rs. */
 export const LOOPBACK_EVENT = "oauth-loopback";
@@ -36,7 +38,7 @@ export type LoopbackEvent =
   | { kind: "timedOut"; port: number }
   | { kind: "cancelled"; port: number };
 
-/** Asked for this often while the window shows. WebKit stops the page of one that does not, so coming back asks too. */
+/** Asked for this often. Before macOS 14 WebKit stops the page of a window that does not show, so coming back asks too. */
 const LOOK_EVERY_MS = 60 * 60 * 1_000;
 /** Going back and forth between windows does not ask each time. */
 const LOOK_AGAIN_MS = 10 * 60 * 1_000;
@@ -119,6 +121,8 @@ async function listenForQuit(): Promise<void> {
  * If it cannot be told, the app opens all the same and ends unasked.
  */
 export async function openTauriAdapter(): Promise<PlatformAdapter> {
+  // Rust asks one page. That of the 빠른 캡처 window has all it holds on disk.
+  if (window.location.pathname === CAPTURE_PATH) return createTauriAdapter();
   await listenForQuit().catch((error: unknown) => console.error("앱이 꺼지는 것을 들을 수 없습니다:", error));
   return createTauriAdapter();
 }
@@ -129,6 +133,8 @@ export function createTauriAdapter(): PlatformAdapter {
     kind: "tauri",
 
     isInstallable: false,
+
+    capture: IS_APPLE ? tauriCapture : null,
 
     drafts: tauriDraftStorage(),
 

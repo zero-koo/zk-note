@@ -11,7 +11,7 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager};
 
 /// Extensions of the two kinds of file in a user's directory.
-const DRAFT: &str = "json";
+pub const DRAFT: &str = "json";
 const FILE: &str = "bin";
 
 /// User ids and draft keys become path segments, so only plain names pass.
@@ -100,7 +100,7 @@ fn paths(root: &Path, user_id: &str, ext: &str) -> Result<Vec<(String, PathBuf)>
     Ok(found)
 }
 
-fn list(root: &Path, user_id: &str) -> Result<Vec<(String, String)>, String> {
+pub fn list(root: &Path, user_id: &str) -> Result<Vec<(String, String)>, String> {
     let mut drafts = Vec::new();
     for (key, path) in paths(root, user_id, DRAFT)? {
         // One that cannot be read stays where it is, and does not hold back the others.
@@ -119,7 +119,7 @@ fn read(root: &Path, user_id: &str, id: &str) -> Result<Vec<u8>, String> {
 
 /// Written to a temporary file and renamed over the old one, so a crash
 /// mid-write leaves the previous draft rather than half of the new one.
-fn put(root: &Path, user_id: &str, key: &str, ext: &str, value: impl AsRef<[u8]>) -> Result<(), String> {
+pub fn put(root: &Path, user_id: &str, key: &str, ext: &str, value: impl AsRef<[u8]>) -> Result<(), String> {
     let dir = root.join(segment(user_id)?);
     let key = segment(key)?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -128,7 +128,7 @@ fn put(root: &Path, user_id: &str, key: &str, ext: &str, value: impl AsRef<[u8]>
     fs::rename(&tmp, dir.join(format!("{key}.{ext}"))).map_err(|e| e.to_string())
 }
 
-fn remove(root: &Path, user_id: &str, key: &str, ext: &str) -> Result<(), String> {
+pub fn remove(root: &Path, user_id: &str, key: &str, ext: &str) -> Result<(), String> {
     let path = root.join(segment(user_id)?).join(format!("{}.{ext}", segment(key)?));
     match fs::remove_file(path) {
         Err(e) if e.kind() != ErrorKind::NotFound => Err(e.to_string()),

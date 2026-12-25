@@ -3,20 +3,15 @@
  * says which could not be (zk-note#115).
  */
 
-import { Component, useLayoutEffect, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore, type ReactElement } from "react";
 import { Link } from "@tanstack/react-router";
-import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { parseDoc } from "../../../convex/noteDoc";
-import { useConnection } from "~/lib/connection";
-import { baseAt } from "~/lib/drafts/edits";
 import type { WaitingFile } from "~/lib/drafts/left-files";
-import { isLocalId } from "~/lib/drafts/names";
 import { placeIn, withAttachmentAt } from "~/lib/editor/attachment-place";
-import { useQueryResult } from "~/lib/query-cache";
 import { attachFailure, NotAttachedError } from "../editor/attach-failure";
 import { useDrafts } from "./DraftsProvider";
 import { StayingNotice } from "./StayingNotice";
+import { IfReadable, useUnopenedBody } from "./unopened-body";
 
 interface Failure {
   noteId: Id<"notes">;
@@ -62,46 +57,23 @@ export function PutLeftFilesIn(): ReactElement {
 }
 
 function PutIn({ file, onFail }: { file: WaitingFile; onFail: (error: unknown) => void }): null {
-  const { outbox, leftFiles } = useDrafts();
-  const { isOffline } = useConnection();
-  const { noteId, outcome } = file;
-  const note = useQueryResult(api.notes.get, { noteId, withTrashed: true });
-  const body = useQueryResult(api.notes.getBody, { noteId });
-  // Put into a body that is about to change, it would make a 충돌 사본 for nothing.
-  const isOld = note.isFromDevice || body.isFromDevice || note.isAwaited || body.isAwaited;
-  const isDayUnknown = note.value?.isDailyNote === true && isLocalId(note.value._id);
-  const isKnown = isOffline || !(isOld || isDayUnknown);
+  const { leftFiles } = useDrafts();
+  const { outcome } = file;
+  const body = useUnopenedBody(file.noteId);
 
   // Before anything else can change the body just rendered.
   useLayoutEffect(() => {
     // An editor may have taken it since, and an effect may run twice.
     if (outcome === null || !leftFiles.unattended().includes(file)) return;
     if ("error" in outcome) return onFail(outcome.error);
-    if (!note.value || !body.value || !isKnown) return;
-    if (note.value.deletedAt !== undefined) return onFail(new NotAttachedError("inTrash"));
-    const unsent = outbox.body(noteId);
-    const doc = parseDoc(unsent?.doc ?? body.value.doc);
-    const place = placeIn(doc, file.place);
-    const title = unsent?.title ?? outbox.unsent().titles.get(outbox.idOf(noteId)) ?? note.value.title;
-    const next = JSON.stringify(withAttachmentAt(doc, place, outcome.attachmentId));
-    outbox.changeBody(noteId, title, next, unsent?.base ?? baseAt(body.value.version));
-    outbox.flush(noteId);
+    if (body.state === "unknown") return;
+    if (body.state === "inTrash") return onFail(new NotAttachedError("inTrash"));
+    let place = file.place;
+    body.change((doc) => {
+      place = placeIn(doc, file.place);
+      return withAttachmentAt(doc, place, outcome.attachmentId);
+    });
     leftFiles.putIn(file, place);
   });
   return null;
-}
-
-/** The queries of a 노트 deleted for good throw. */
-class IfReadable extends Component<{ onUnreadable: () => void; children: ReactNode }, { isUnreadable: boolean }> {
-  override state = { isUnreadable: false };
-  static getDerivedStateFromError() {
-    return { isUnreadable: true };
-  }
-  override componentDidCatch(error: unknown) {
-    console.error("파일을 넣을 노트를 읽지 못했습니다:", error);
-    this.props.onUnreadable();
-  }
-  override render() {
-    return this.state.isUnreadable ? null : this.props.children;
-  }
 }
