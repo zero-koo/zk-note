@@ -453,8 +453,9 @@ test("로그아웃을 마무리하는 사이에 다른 탭이 대화를 열어�
   );
   await other.goto("/");
   await expect(chatButton(other)).toBeVisible();
-  await logOut(page);
-  await expect.poll(() => other.evaluate(() => sessionStorage.getItem("pressed"))).toBe("yes");
+  // That tab reloads by itself. Asked for a value meanwhile, it would have no page to answer from.
+  await Promise.all([other.waitForEvent("domcontentloaded"), logOut(page)]);
+  expect(await other.evaluate(() => sessionStorage.getItem("pressed"))).toBe("yes");
   await expect(loginButton(other)).toBeVisible();
   await expect.poll(() => keptPlace(other)).toEqual([null, null, null]);
 });
