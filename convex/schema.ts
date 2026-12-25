@@ -10,6 +10,7 @@ import { agentNoteChangeValidator } from "./agentNoteChange";
 import { editResult } from "./appliedEdits";
 import { botActivityValidator, callFailureValidator } from "./chatStatus";
 import { criterionValidator } from "./criterion";
+import { googleEventValidator } from "./googleEvent";
 import { imageSizeValidator } from "./imageSize";
 import { projectColorValidator } from "./projectColors";
 import { retagFields } from "./tagText";
@@ -421,6 +422,55 @@ export default defineSchema({
   )
     .index("by_chat", ["chatId"])
     .index("by_chat_and_status", ["chatId", "status"]),
+
+  // A 소유자's 구글 연결 (ADR-0049), at most one. Everything kept of it names
+  // this row, so with the row gone nothing of it is read or written again.
+  googleConnections: defineTable({
+    userId: v.id("users"),
+    // The refresh token, sealed (googleApi.ts). Gone once Google no longer takes it.
+    token: v.optional(v.string()),
+    // Why the last call got nothing, until one does.
+    trouble: v.optional(v.union(v.literal("refused"), v.literal("unreachable"))),
+  }).index("by_user", ["userId"]),
+
+  // A connection being made. `hash` is of the secret the next step must show:
+  // the one Google hands back with its answer, and from then on the one the
+  // browser that came back has for the app.
+  googleRequests: defineTable({
+    userId: v.id("users"),
+    hash: v.string(),
+    returnTo: v.string(),
+    answer: v.optional(
+      v.union(
+        v.object({ kind: v.literal("granted"), token: v.string() }), // sealed
+        v.object({ kind: v.union(v.literal("denied"), v.literal("partial"), v.literal("failed")) }),
+      ),
+    ),
+  }).index("by_hash", ["hash"]),
+
+  googleCalendars: defineTable({
+    userId: v.id("users"),
+    connectionId: v.id("googleConnections"),
+    googleId: v.string(),
+    name: v.string(),
+    isPrimary: v.boolean(),
+    // The 소유자's choice. Google's own tick is what it starts as.
+    isShown: v.boolean(),
+  }).index("by_connection", ["connectionId"]),
+
+  // The 구글 일정 of the six weeks a 캘린더 shows from `from`, replaced whole.
+  // It holds `EVENTS_MAX` at most, which fit in one document.
+  googlePages: defineTable({
+    connectionId: v.id("googleConnections"),
+    from: v.string(),
+    // When Google was last asked for it, and for which calendars.
+    askedAt: v.number(),
+    calendarIds: v.array(v.id("googleCalendars")),
+    events: v.array(googleEventValidator),
+    isCut: v.boolean(), // there were more
+  })
+    .index("by_connection_and_from", ["connectionId", "from"])
+    .index("by_connection_and_asked", ["connectionId", "askedAt"]),
 
   attachments: defineTable({
     userId: v.id("users"),
