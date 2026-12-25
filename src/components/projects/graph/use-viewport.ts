@@ -2,7 +2,7 @@
  * Moving about the 그래프 and zooming it: a drag, a wheel, a pinch of two
  * fingers or of a trackpad. d3-zoom reads the gestures; here is what the app
  * decides of them (ADR-0039). What moves is a style on `layer`, not React's.
- * The 노트 그래프 moves the same way (ADR-0046).
+ * The 노트 그래프 moves the same way (ADR-0047).
  */
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { select } from "d3-selection";

@@ -1,5 +1,5 @@
 /**
- * The 노트 그래프, drawn (DESIGN.md 「노트 그래프」, ADR-0046). What is always
+ * The 노트 그래프, drawn (DESIGN.md 「노트 그래프」, ADR-0047). What is always
  * there is drawn once for each zoom, and what is pointed at is drawn over it,
  * so that pointing draws a few 노트 and not a thousand. A pointer takes the
  * 노트 nearest to it, as from afar one is smaller than a finger. It is an image

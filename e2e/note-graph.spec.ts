@@ -227,7 +227,7 @@ test.describe("노트 그래프", () => {
     await page.mouse.wheel(60, 40);
     await expect.poll(async () => (await middleOf(page, "이사")).x).toBeCloseTo(before.x - 60, 0);
     await page.mouse.move(before.x - 60, before.y - 40);
-    // Moving draws nothing anew, or a thousand 노트 would not keep up with the hand (ADR-0046).
+    // Moving draws nothing anew, or a thousand 노트 would not keep up with the hand (ADR-0047).
     const redrawn = await graph(page)
       .locator("svg")
       .evaluateHandle((svg) => {

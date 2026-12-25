@@ -1,7 +1,7 @@
 /**
  * Where each 노트 of the 노트 그래프 stands: what is tied is drawn together
  * and all else pushed apart, so that what belongs together lies together
- * (ADR-0046). The same 노트 and ties always come out the same.
+ * (ADR-0047). The same 노트 and ties always come out the same.
  */
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force";
 import type { Point } from "../../projects/graph/layout";

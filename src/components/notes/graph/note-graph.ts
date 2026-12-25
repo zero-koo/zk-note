@@ -1,4 +1,4 @@
-/** Which 노트 the 노트 그래프 shows and what ties them (ADR-0046). Pure functions only. */
+/** Which 노트 the 노트 그래프 shows and what ties them (ADR-0047). Pure functions only. */
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { GraphNote } from "../../../../convex/noteGraph";
 import { isWithin } from "../../../../convex/tagText";

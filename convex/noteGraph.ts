@@ -1,6 +1,6 @@
 // convex/noteGraph.ts
 //
-// The read model behind the 노트 그래프 (zk-note#144, ADR-0046): the 노트 and
+// The read model behind the 노트 그래프 (zk-note#144, ADR-0047): the 노트 and
 // what each links to. All of it comes from `notes`, whose `linkedNoteIds` and
 // `tags` are derived from the body on every save.
 
