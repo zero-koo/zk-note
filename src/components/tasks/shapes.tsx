@@ -73,7 +73,7 @@ export function TaskPageShape(): ReactElement {
         </div>
       </div>
       <div className="flex flex-col gap-[4px]">
-        {Array.from({ length: 8 }, (_, i) => (
+        {Array.from({ length: 9 }, (_, i) => (
           <div
             key={i}
             className="flex h-[32px] items-center gap-[12px] pointer-coarse:h-[44px] mobile:h-[53px] mobile:flex-col mobile:items-start mobile:justify-center pointer-coarse:mobile:h-[69px]"

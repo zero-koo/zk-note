@@ -92,7 +92,8 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
     body: ({ key, noteId, title, base, doc }) =>
       applyBody({ key, noteId, title, baseVersion: base.version, saveKey: base.saveKey, doc }),
     title: ({ key, noteId, from, to }) => applyTitle({ key, noteId, from, to }),
-    task: ({ key, taskId, change }) => applyTask({ key, taskId, change }),
+    // Closed offline, a 태스크 that repeats goes on from the day it was closed (ADR-0042).
+    task: ({ key, taskId, change, at }) => applyTask({ key, taskId, change, ...(change.kind === "status" && { at }) }),
     detail: ({ key, taskId, seen, base, doc }) =>
       applyDetail({ key, taskId, title: seen.title, baseVersion: base.version, saveKey: base.saveKey, detail: doc }),
     newNote: ({ key, title, folderId }) => createNote({ key, title, folderId: folderId ?? undefined }),

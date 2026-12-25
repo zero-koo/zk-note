@@ -297,6 +297,71 @@ describe("<TaskPage />", () => {
     expect(drafts.outbox.unsent().taskChanges.at(-1)?.change).toEqual({ kind: "dueDate", from: "2026-12-24", to: null });
   });
 
+  describe("반복", () => {
+    const shown = () => within(property("반복"));
+    const menu = async () => fireEvent.click(await shown().findByRole("button", { name: "반복 바꾸기" }));
+    const show = (more: Record<string, unknown>) => {
+      page = { ...page, task: taskDoc(more) };
+      render(<TaskPage taskId="t1" />);
+    };
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    const weekly = { rule: { every: "week", on: [1] }, timeZone };
+
+    it("is chosen from the days the 기한 falls on", async () => {
+      show({ dueDate: "2027-02-28" });
+      await menu();
+      const options = await screen.findAllByRole("menuitemradio");
+      expect(options.map((option) => option.textContent)).toEqual([
+        ...["매일", "평일", "매주 일요일", "매달 28일", "매달 마지막 날", "매년 2월 28일"],
+      ]);
+      fireEvent.click(options[4]);
+      expect(called("tasks:setRepeat")).toHaveBeenCalledWith({
+        taskId: "t1",
+        repeat: { rule: { every: "month", day: 31 }, timeZone },
+      });
+    });
+
+    it("takes more days of the week, each choice on top of the last, and never none", () => {
+      show({ dueDate: "2026-12-28", repeat: weekly });
+      expect(shown().getByRole("button", { name: "반복 바꾸기" }).textContent).toBe("매주 월요일");
+      fireEvent.click(shown().getByRole("button", { name: "월요일" }));
+      expect(called("tasks:setRepeat")).not.toHaveBeenCalled();
+      fireEvent.click(shown().getByRole("button", { name: "금요일" }));
+      fireEvent.click(shown().getByRole("button", { name: "수요일" }));
+      expect(called("tasks:setRepeat")).toHaveBeenLastCalledWith({
+        taskId: "t1",
+        repeat: { rule: { every: "week", on: [1, 3, 5] }, timeZone },
+      });
+      expect(shown().getByRole("button", { name: "반복 바꾸기" }).textContent).toBe("매주 월·수·금");
+    });
+
+    it("is ended apart from closing", async () => {
+      show({ dueDate: "2026-12-28", repeat: weekly });
+      await menu();
+      fireEvent.click(await screen.findByRole("menuitem", { name: "반복 끝내기" }));
+      expect(called("tasks:setRepeat")).toHaveBeenCalledWith({ taskId: "t1", repeat: null });
+    });
+
+    it("needs a 기한", () => {
+      show({});
+      expect(shown().queryByRole("button")).toBeNull();
+      expect(shown().getByText("기한을 정하면 반복할 수 있습니다")).toBeTruthy();
+    });
+
+    it("of a closed 태스크 is only shown, with the way to the next", () => {
+      show({ status: "done", dueDate: "2026-12-28", repeat: weekly, next: { taskId: "t7", madeAt: 1 } });
+      expect(shown().getByText("매주 월요일")).toBeTruthy();
+      expect(shown().queryByRole("button")).toBeNull();
+      expect(shown().getByRole("link", { name: "다음 태스크 열기" }).getAttribute("href")).toBe("/tasks/t7");
+    });
+
+    it("goes with the 기한 before the server has answered", () => {
+      show({ dueDate: "2026-12-28", repeat: weekly });
+      fireEvent.click(screen.getByRole("button", { name: "기한 빼기" }));
+      expect(shown().queryByText("매주 월요일")).toBeNull();
+    });
+  });
+
   it("offline takes edits of the 태스크's own values, and none of what ties it to others", async () => {
     vi.mocked(useConvex).mockReturnValue({
       connectionState: () => ({ isWebSocketConnected: false }),
