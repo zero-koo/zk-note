@@ -1,4 +1,4 @@
-/** 빠른 캡처: what is written over another app is in today's 노트 or a 태스크, whatever the app is doing (ADR-0043, zk-note#143). */
+/** 빠른 캡처: what is written over another app is in today's 노트 or a 태스크, whatever the app is doing (ADR-0045, zk-note#143). */
 
 import type { BrowserContext, Page } from "@playwright/test";
 import { OPENED_EVENT } from "../src/lib/platform/tauri-capture";

@@ -195,7 +195,7 @@ pub fn run() {
         });
 }
 
-/// On a Mac the app stays without its window, for the 빠른 캡처 shortcut to be heard (ADR-0043). The Dock opens it again.
+/// On a Mac the app stays without its window, for the 빠른 캡처 shortcut to be heard (ADR-0045). The Dock opens it again.
 #[cfg(target_os = "macos")]
 fn close(window: &tauri::Window) {
     // Hidden while it fills the screen, it would leave an empty one behind.

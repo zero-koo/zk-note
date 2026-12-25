@@ -1,4 +1,4 @@
-/** The shortcut for every app: how a press is written, shown and refused (ADR-0043). */
+/** The shortcut for every app: how a press is written, shown and refused (ADR-0045). */
 import { describe, expect, it } from "vitest";
 import { doneInApp, globalKeysLabel, isPlainCommand, pressedKeys } from "../global-shortcut";
 

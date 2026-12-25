@@ -1,5 +1,5 @@
 //! 빠른 캡처: a shortcut opens a small window over any app, and what is written there is on disk before it closes
-//! (ADR-0043). This half knows no 노트. The main window's page puts what waits here into the 노트 and 태스크, as the one
+//! (ADR-0045). This half knows no 노트. The main window's page puts what waits here into the 노트 and 태스크, as the one
 //! that writes them (src/components/drafts/PutCapturesIn.tsx).
 //!
 //! `<app data>/captures/<user id>/<id>.json` holds what waits, and `<app data>/capture.json` the rest.

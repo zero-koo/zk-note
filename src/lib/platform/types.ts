@@ -101,7 +101,7 @@ export interface Capture extends UnsavedCapture {
 }
 
 /**
- * 빠른 캡처 (ADR-0043): a small window over any app, opened by a shortcut. It
+ * 빠른 캡처 (ADR-0045): a small window over any app, opened by a shortcut. It
  * only keeps what is written on this device. The main window puts that into
  * the 노트 and 태스크, so that one page alone writes them.
  */

@@ -1,4 +1,4 @@
-/** What a 빠른 캡처 becomes, in a stored body and in an open editor (ADR-0043). */
+/** What a 빠른 캡처 becomes, in a stored body and in an open editor (ADR-0045). */
 import { describe, expect, it } from "vitest";
 import { paragraphsOf, putAtEnd, taskOf, withAtEnd } from "../captured";
 import { openEditor } from "../editor/__tests__/editor";

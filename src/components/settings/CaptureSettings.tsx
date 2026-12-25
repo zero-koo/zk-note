@@ -1,4 +1,4 @@
-/** 빠른 캡처: the shortcut that opens its window from any app (ADR-0043). Only where the app can have one. */
+/** 빠른 캡처: the shortcut that opens its window from any app (ADR-0045). Only where the app can have one. */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { doneInApp, globalKeysLabel, isPlainCommand, pressedKeys } from "~/lib/global-shortcut";
 import { usePlatform } from "~/lib/platform";

@@ -1,4 +1,4 @@
-/** Puts what was written in the 빠른 캡처 window into the 데일리 노트 of its day, or makes a 태스크 of it (ADR-0043). */
+/** Puts what was written in the 빠른 캡처 window into the 데일리 노트 of its day, or makes a 태스크 of it (ADR-0045). */
 
 import {
   useCallback,

@@ -1,5 +1,5 @@
 /**
- * A shortcut for every app, which the 사용자 presses to choose (ADR-0043). It
+ * A shortcut for every app, which the 사용자 presses to choose (ADR-0045). It
  * is kept as "Ctrl-Alt-KeyN", by the place of the key and not by what it
  * writes: src-tauri/src/capture/hotkey.rs reads it, and knows which keys can
  * be one.
