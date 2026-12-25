@@ -7,6 +7,7 @@
 
 import { type Infer, v } from "convex/values";
 import { type Criterion, criterionValidator, dropCriterion, moveCriterion } from "./criterion.ts";
+import { repeatValidator } from "./taskRepeat.ts";
 import { isClosed, type Status, statusValidator } from "./taskStatus.ts";
 
 /** What a 완료 조건 says. */
@@ -24,8 +25,13 @@ export const taskChange = v.union(
   v.object({ kind: v.literal("title"), from: textOrNull, to: v.string() }),
   /** `from` as in a title. That app only knew closed from not. */
   v.object({ kind: v.literal("status"), from: v.union(statusValidator, v.null()), to: statusValidator }),
-  /** `null` is no 기한. */
-  v.object({ kind: v.literal("dueDate"), from: textOrNull, to: textOrNull }),
+  /** `null` is no 기한, and takes the 반복 with it (ADR-0042). `repeat` is the one that comes back with a 기한 given back. */
+  v.object({
+    kind: v.literal("dueDate"),
+    from: textOrNull,
+    to: textOrNull,
+    repeat: v.optional(repeatValidator),
+  }),
   /** One 완료 조건 made (`from` null), changed, or deleted (`to` null). Its device names it by `id`. */
   v.object({ kind: v.literal("criterion"), id: v.string(), from: criterionOrNull, to: criterionOrNull }),
   /** One 완료 조건 put right before another, or last (`null`). */

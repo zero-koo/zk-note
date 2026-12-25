@@ -19,6 +19,7 @@ import { useTaskEdits } from "../drafts/use-task-edits.ts";
 import { Icon } from "../layout/icons.tsx";
 import { Bar, Loading, TitleBar } from "../layout/loading.tsx";
 import { BACK_LINK, FOCUS_RING, ICON_BUTTON, PAGE_OF_ROWS, WHOLE_SCREEN } from "../layout/ui.ts";
+import { ListFoot } from "../tasks/ListFoot.tsx";
 import { KIND_OPTIONS, STATUS_LABEL } from "../tasks/labels.ts";
 import {
   BlockerChip,
@@ -42,6 +43,8 @@ import {
   withBlocked,
   withLatestBlockers,
 } from "../tasks/task-groups.ts";
+import { usePicks } from "../tasks/use-picks.ts";
+import { useTogether } from "../tasks/use-together.ts";
 import { ProjectGraphShape } from "./graph/shape.tsx";
 import { ProjectBoard, ProjectBoardShape } from "./ProjectBoard.tsx";
 import { ProjectIcon } from "./ProjectIcon.tsx";
@@ -159,8 +162,10 @@ function ProjectBody({
     taskEdits.make({ title, ...values, project: { id: project._id, name: project.name } });
     setFilters({ kind: made.filters.kind, blockers: made.filters.blockers });
   };
-  let shown: ReactElement;
-  if (tasks.length === 0) {
+  let shown: ReactElement | null = null;
+  if (view === "list") {
+    shown = <ProjectRows rows={rows} segment={segment} filters={filters} today={today} />;
+  } else if (tasks.length === 0) {
     shown = <p className="text-[14px] text-muted">아직 태스크가 없습니다.</p>;
   } else if (view === "board") {
     shown = (
@@ -178,8 +183,6 @@ function ProjectBody({
         <ProjectGraph projectId={project._id} rows={rows} segment={segment} filters={filters} />
       </Suspense>
     );
-  } else {
-    shown = <ProjectRows rows={rows} segment={segment} filters={filters} today={today} />;
   }
 
   return (
@@ -305,8 +308,11 @@ function ProjectRows({
   const { keyOf } = useNewIds();
   const [closedOpen, setClosedOpen] = useState(false);
   const openRows = useOpenRows();
-  const { source } = useTaskSources(rows.map(({ task }) => task));
+  const tasks = rows.map(({ task }) => task);
+  const { source } = useTaskSources(tasks);
   const { open, closed } = projectRows(rows, segment, filters);
+  const picks = usePicks([...open, ...(segment === "all" && !closedOpen ? [] : closed)].map(({ task }) => task));
+  const together = useTogether(tasks);
   const row = ({ task, blocked, progress, depth }: Nested<Page["rows"][number]>) => (
     <TaskRow
       key={keyOf(task._id)}
@@ -316,6 +322,7 @@ function ProjectRows({
       today={today}
       blocked={blocked}
       progress={progress ?? undefined}
+      picks={picks}
       isOpen={openRows.isOpen(keyOf(task._id))}
       onToggleOpen={() => openRows.toggle(keyOf(task._id))}
     />
@@ -324,7 +331,11 @@ function ProjectRows({
 
   return (
     <>
-      {open.length === 0 && closed.length === 0 && <p className="text-[14px] text-muted">조건에 맞는 태스크가 없습니다.</p>}
+      {open.length === 0 && closed.length === 0 && (
+        <p className="text-[14px] text-muted">
+          {rows.length === 0 ? "아직 태스크가 없습니다." : "조건에 맞는 태스크가 없습니다."}
+        </p>
+      )}
       {open.length > 0 && (
         <RowGroup label={openLabel} count={open.length}>
           {open.map(row)}
@@ -340,6 +351,7 @@ function ProjectRows({
             {closed.map(row)}
           </RowGroup>
         ))}
+      <ListFoot picks={picks} together={together} tasks={tasks} />
     </>
   );
 }

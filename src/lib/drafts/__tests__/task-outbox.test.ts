@@ -12,7 +12,7 @@ import type { Status } from "../../../../convex/taskStatus.ts";
 import { baseAt, type SeenTask } from "../edits.ts";
 import { FORGET_MS, type Outbox, openOutbox, RETRY_MS, type SendEdit } from "../outbox.ts";
 import { memoryDraftStorage } from "../storage.ts";
-import { withChange } from "../task-change.ts";
+import { joined, withChange } from "../task-change.ts";
 import { UNANSWERING } from "./unanswering.ts";
 
 const TASK = "t1" as Id<"tasks">;
@@ -621,4 +621,15 @@ it("says of a 노트 what became of the title, status and detail its checkboxes 
     expect(status()).toBe("saved");
     disconnect();
   }
+});
+
+it("gives a 반복 back with a 기한 taken away and given back unsent, and keeps it as that is moved again", () => {
+  const repeat = { rule: { every: "day" as const }, timeZone: "Asia/Seoul" };
+  const none = { kind: "dueDate" as const, from: "2026-12-24", to: null };
+  const back = { kind: "dueDate" as const, from: null, to: "2026-12-25", repeat };
+  const moved = joined(joined(none, back), { kind: "dueDate", from: "2026-12-25", to: "2026-12-26" });
+  expect(moved).toEqual({ kind: "dueDate", from: "2026-12-24", to: "2026-12-26", repeat });
+  const task = { title: "물 주기", status: "todo" as const, dueDate: "2026-12-24", repeat };
+  expect(withChange(withChange(task, none), back)).toEqual({ ...task, dueDate: "2026-12-25" });
+  expect(joined(back, { ...none, from: "2026-12-25" })).toEqual({ kind: "dueDate", from: null, to: null });
 });

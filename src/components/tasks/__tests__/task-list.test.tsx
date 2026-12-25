@@ -18,6 +18,7 @@ import { baseAt } from "~/lib/drafts/edits.ts";
 import * as h from "~/lib/editor/__tests__/html.ts";
 import { noteExtensions } from "~/lib/editor/extensions.ts";
 import { detailCodec } from "~/lib/editor/task-detail.ts";
+import { noop } from "~/lib/noop.ts";
 import { mutationOf } from "~/test-mutation.ts";
 import type { Id } from "../../../../convex/_generated/dataModel.js";
 import { draftsWrapper, madeId, takingAll, testDrafts } from "../../drafts/testing.tsx";
@@ -71,8 +72,11 @@ const setDueDate = vi.fn();
 const saveDetail = vi.fn();
 const createTask = vi.fn();
 const trashTask = vi.fn();
+const restoreTask = vi.fn();
 /** tasks.references's answer: how many 노트 have a checkbox for the 태스크. */
 const references = vi.fn();
+const inNotes = vi.fn();
+const applyTogether = vi.fn();
 
 /** Has each save wait. Returns what answers the oldest one still waiting. */
 function holdSaves(): () => Promise<void> {
@@ -152,8 +156,8 @@ beforeEach(async () => {
         return { status: "made", taskId: madeId(taskId), without: [] };
       },
       trash: async (edit) => {
-        if (edit.kind === "taskTrash" && edit.to) {
-          trashTask({ taskId: edit.taskId });
+        if (edit.kind === "taskTrash") {
+          (edit.to ? trashTask : restoreTask)({ taskId: edit.taskId });
         }
         return { status: "moved" };
       },
@@ -170,10 +174,14 @@ beforeEach(async () => {
   referred = {};
   saveDetail.mockResolvedValue({ status: "saved" });
   references.mockResolvedValue(0);
-  vi.mocked(useMutation).mockImplementation((() => mutationOf(setStatus)) as never);
+  inNotes.mockResolvedValue([]);
+  vi.mocked(useMutation).mockImplementation(((ref: never) =>
+    mutationOf(getFunctionName(ref) === "tasksTogether:apply" ? applyTogether : setStatus)) as never);
   vi.mocked(useConvex).mockReturnValue({
-    query: (ref: never, args: unknown) =>
-      getFunctionName(ref) === "tasks:references" ? references(args) : Promise.reject(new Error("unexpected query")),
+    query: (ref: never, args: unknown) => {
+      const answers: Record<string, typeof references> = { "tasks:references": references, "tasksTogether:inNotes": inNotes };
+      return answers[getFunctionName(ref)]?.(args) ?? Promise.reject(new Error("unexpected query"));
+    },
   } as never);
   vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) => {
     if (args === "skip") {
@@ -309,7 +317,7 @@ describe("<TaskList />", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "되돌리기" }));
       expect(titles("지난 기한")).toEqual(["리뷰 반영", "리뷰 답 쓰기", "회고 쓰기"]);
-      expect(screen.getByText("2개를 원래 기한으로 되돌렸습니다.")).toBeTruthy();
+      expect(screen.getByText("2개를 되돌렸습니다.")).toBeTruthy();
       await settle();
       expect(sent()).toEqual([
         ["t4", "2026-12-10"],
@@ -381,9 +389,261 @@ describe("<TaskList />", () => {
       rerender(<TaskList />);
       setDueDate.mockClear();
       fireEvent.keyDown(document.body, { key: "z", code: "KeyZ", ctrlKey: true });
-      expect(screen.getByText("1개를 원래 기한으로 되돌렸습니다. 2개는 그사이 바뀌어 그대로 두었습니다.")).toBeTruthy();
+      expect(screen.getByText("1개를 되돌렸습니다. 2개는 그사이 바뀌어 그대로 두었습니다.")).toBeTruthy();
       await settle();
       expect(sent()).toEqual([["t4", "2026-12-10"]]);
+    });
+  });
+
+  describe("picking several", () => {
+    const three = () => [
+      task("t3", "회고 쓰기", "todo", { sortOrder: 3, dueDate: "2026-12-12" }),
+      task("t4", "리뷰 반영", "in_progress", { sortOrder: 4, dueDate: "2026-12-13" }),
+      task("t5", "안 할 일", "canceled", { sortOrder: 5 }),
+    ];
+    const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
+    const title = (name: string) => screen.getByText(name);
+    const pickBox = (name: string) => screen.getByRole("checkbox", { name: `${name} 고르기` });
+    const picked = () =>
+      screen
+        .queryAllByRole("checkbox", { name: /고르기$/u, checked: true })
+        .map((box) => box.getAttribute("aria-label")?.replace(" 고르기", ""));
+    const bar = () => screen.queryByRole("group", { name: "고른 태스크" });
+    const openMenu = (name: string) => fireEvent.click(within(bar()!).getByRole("button", { name }));
+
+    it("picks with Ctrl and a click, then with any click, and lets go of all with Escape or beside the rows", () => {
+      others = three();
+      render(<TaskList />);
+      fireEvent.click(title("회고 쓰기"), { ctrlKey: true });
+      expect(picked()).toEqual(["회고 쓰기"]);
+      // The title is not reworded, and the box of the 상태 is not pressed.
+      fireEvent.click(title("장보기"));
+      fireEvent.click(screen.getByRole("checkbox", { name: "리뷰 반영" }));
+      expect(picked()).toEqual(["회고 쓰기", "리뷰 반영", "장보기"]);
+      expect(within(bar()!).getByRole("status").textContent).toBe("3개 고름");
+      expect(screen.queryByRole("textbox", { name: "태스크 제목" })).toBeNull();
+      expect(setStatus).not.toHaveBeenCalled();
+      fireEvent.click(title("장보기"));
+      expect(picked()).toEqual(["회고 쓰기", "리뷰 반영"]);
+
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(bar()).toBeNull();
+      fireEvent.click(title("회고 쓰기"), { ctrlKey: true });
+      fireEvent.pointerDown(document.body);
+      fireEvent.pointerUp(document.body);
+      expect(bar()).toBeNull();
+    });
+
+    it("picks all between with Shift, and less again nearer to where it began", () => {
+      others = three();
+      render(<TaskList />);
+      fireEvent.click(title("회고 쓰기"), { ctrlKey: true });
+      fireEvent.click(title("장보기"), { shiftKey: true });
+      expect(picked()).toEqual(["회고 쓰기", "리뷰 반영", "장보기"]);
+      // On the box that picks as anywhere else on the row.
+      fireEvent.click(pickBox("리뷰 반영"), { shiftKey: true });
+      expect(picked()).toEqual(["회고 쓰기", "리뷰 반영"]);
+    });
+
+    it("picks by key alone, whose focus goes along and comes back to the row", () => {
+      others = three();
+      render(<TaskList />);
+      const fold = screen.getByRole("button", { name: "회고 쓰기 상세" });
+      fold.focus();
+      // As a 한글 keyboard sends it.
+      fireEvent.keyDown(fold, { key: "ㅌ", code: "KeyX" });
+      expect(document.activeElement).toBe(pickBox("회고 쓰기"));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown", shiftKey: true });
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown", shiftKey: true });
+      expect(picked()).toEqual(["회고 쓰기", "리뷰 반영", "장보기"]);
+      expect(document.activeElement).toBe(pickBox("장보기"));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowUp", shiftKey: true });
+      expect(picked()).toEqual(["회고 쓰기", "리뷰 반영"]);
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "리뷰 반영 상세" }));
+    });
+
+    it("leaves the focus where it went since, when a row let go moves to another group", () => {
+      others = three();
+      const { rerender } = render(<TaskList />);
+      fireEvent.click(title("회고 쓰기"), { ctrlKey: true });
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      const field = screen.getByPlaceholderText("새 태스크");
+      field.focus();
+      others = others.map((each) => (each._id === "t3" ? { ...each, dueDate: "2026-12-14" } : each));
+      rerender(<TaskList />);
+      expect(document.activeElement).toBe(field);
+    });
+
+    it("picks the one pressed with Shift when the last one is off the screen", () => {
+      others = three();
+      render(<TaskList />);
+      fireEvent.click(title("회고 쓰기"), { ctrlKey: true });
+      fireEvent.click(title("회고 쓰기"));
+      fireEvent.click(screen.getByRole("button", { name: "진행 중" }));
+      fireEvent.click(title("리뷰 반영"), { shiftKey: true });
+      expect(picked()).toEqual(["리뷰 반영"]);
+    });
+
+    it("closes a 중복 as that again when it is taken back", async () => {
+      others = [
+        { ...task("t3", "겹친 일", "canceled", { sortOrder: 3, closedReason: "duplicate" }), duplicateOf: "t1" } as never,
+      ];
+      const { rerender } = render(<TaskList />);
+      fireEvent.click(screen.getByRole("button", { name: "안 하기로 함" }));
+      fireEvent.click(title("겹친 일"), { ctrlKey: true });
+      openMenu("상태");
+      fireEvent.click(await screen.findByRole("menuitemradio", { name: "할 일" }));
+      await settle();
+      others = [task("t3", "겹친 일", "todo", { sortOrder: 3 })];
+      rerender(<TaskList />);
+      fireEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+      expect(screen.getByText("중복")).toBeTruthy();
+    });
+
+    it("types an x in the title being reworded", () => {
+      render(<TaskList />);
+      fireEvent.click(title("장보기"));
+      fireEvent.keyDown(screen.getByRole("textbox", { name: "태스크 제목" }), { key: "x", code: "KeyX" });
+      expect(bar()).toBeNull();
+    });
+
+    it("picks by holding a finger on a row, whose lift does not let it go", () => {
+      others = three();
+      render(<TaskList />);
+      const touches = [{ clientX: 5, clientY: 5 }];
+      fireEvent.pointerDown(title("회고 쓰기"));
+      fireEvent.touchStart(title("회고 쓰기"), { touches });
+      act(() => vi.advanceTimersByTime(600));
+      fireEvent.touchEnd(title("회고 쓰기"));
+      fireEvent.click(title("회고 쓰기"));
+      expect(picked()).toEqual(["회고 쓰기"]);
+      expect(screen.queryByRole("menu")).toBeNull();
+      fireEvent.pointerDown(title("리뷰 반영"));
+      fireEvent.click(title("리뷰 반영"));
+      expect(picked()).toEqual(["회고 쓰기", "리뷰 반영"]);
+    });
+
+    it("lets go of one a filter or a segment takes off the screen", () => {
+      others = three();
+      render(<TaskList />);
+      fireEvent.click(title("회고 쓰기"), { ctrlKey: true });
+      fireEvent.click(title("리뷰 반영"));
+      fireEvent.click(screen.getByRole("button", { name: "진행 중" }));
+      expect(picked()).toEqual(["리뷰 반영"]);
+      fireEvent.click(screen.getByRole("button", { name: /^전체/u }));
+      expect(picked()).toEqual(["리뷰 반영"]);
+    });
+
+    it("picks no more than can be changed at once, nearest first, and says so", () => {
+      others = Array.from({ length: 205 }, (_, i) =>
+        task(`m${i}`, `일 ${i}`, "todo", { sortOrder: i + 10, dueDate: "2026-12-14" }),
+      );
+      render(<TaskList />);
+      fireEvent.click(title("일 0"), { ctrlKey: true });
+      fireEvent.click(title("일 204"), { shiftKey: true });
+      expect(picked()).toHaveLength(200);
+      expect(within(bar()!).getByRole("status").textContent).toBe("200개 고름 · 한 번에 200개까지");
+      expect(pickBox("일 204").getAttribute("aria-checked")).toBe("false");
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      fireEvent.click(title("일 204"), { ctrlKey: true });
+      fireEvent.click(title("일 0"), { shiftKey: true });
+      expect(pickBox("일 204").getAttribute("aria-checked")).toBe("true");
+      expect(pickBox("일 0").getAttribute("aria-checked")).toBe("false");
+    }, 20_000);
+
+    it("changes the 상태 of all, and back in one press, but for one changed since", async () => {
+      others = three();
+      const { rerender } = render(<TaskList />);
+      fireEvent.click(title("회고 쓰기"), { ctrlKey: true });
+      fireEvent.click(title("리뷰 반영"));
+      // The server has it as it was: someone put it back.
+      fireEvent.click(title("장보기"));
+      openMenu("상태");
+      fireEvent.click(await screen.findByRole("menuitemradio", { name: "진행 중" }));
+      await settle();
+      expect(setStatus.mock.calls).toEqual([
+        [{ taskId: "t3", status: "in_progress" }],
+        [{ taskId: "t1", status: "in_progress" }],
+      ]);
+      expect(screen.getByText("2개를 진행 중으로 바꿨습니다. 1개는 이미 그렇습니다.")).toBeTruthy();
+      expect(picked()).toHaveLength(3);
+
+      setStatus.mockClear();
+      others = others.map((each) => (each._id === "t3" ? { ...each, status: "in_progress" } : each));
+      rerender(<TaskList />);
+      fireEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+      await settle();
+      expect(setStatus.mock.calls).toEqual([[{ taskId: "t3", status: "todo" }]]);
+      expect(screen.getByText("1개를 되돌렸습니다. 1개는 그사이 바뀌어 그대로 두었습니다.")).toBeTruthy();
+    });
+
+    it("asks once of those 노트 show, moves all to the 휴지통, and back", async () => {
+      others = three();
+      inNotes.mockResolvedValue(["t4"]);
+      const { rerender } = render(<TaskList />);
+      fireEvent.click(title("회고 쓰기"), { ctrlKey: true });
+      fireEvent.click(title("리뷰 반영"));
+      openMenu("휴지통");
+      const dialog = await screen.findByRole("alertdialog", { name: "고른 태스크 2개를 휴지통으로 옮길까요?" });
+      expect(dialog.textContent).toContain("그중 1개가 노트에 있습니다.");
+      expect(trashTask).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole("button", { name: "휴지통으로 옮기기" }));
+      await settle();
+      expect(trashTask.mock.calls).toEqual([[{ taskId: "t3" }], [{ taskId: "t4" }]]);
+      expect(bar()).toBeNull();
+      others = [];
+      rerender(<TaskList />);
+      fireEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+      await settle();
+      expect(restoreTask.mock.calls).toEqual([[{ taskId: "t3" }], [{ taskId: "t4" }]]);
+      expect(screen.getByText("2개를 되돌렸습니다.")).toBeTruthy();
+    });
+
+    it("puts all in a 프로젝트 and gives them a 태그 through the server, and says of those it left", async () => {
+      others = [task("t3", "회고 쓰기", "todo", { sortOrder: 3 }), task("t4", "리뷰 반영", "todo", { sortOrder: 4 })];
+      const undo = [{ taskId: "t3", change: { kind: "project", to: null, back: { from: "p1" } } }];
+      applyTogether.mockResolvedValueOnce({ undo, left: ["t4"] });
+      render(<TaskList />);
+      fireEvent.click(title("회고 쓰기"), { ctrlKey: true });
+      fireEvent.click(title("리뷰 반영"));
+      openMenu("프로젝트");
+      fireEvent.click(await screen.findByRole("option", { name: "zk-note" }));
+      await settle();
+      const change = { kind: "project", to: "p1" };
+      expect(applyTogether).toHaveBeenLastCalledWith({
+        changes: [
+          { taskId: "t3", change },
+          { taskId: "t4", change },
+        ],
+      });
+      expect(screen.getByText("1개를 zk-note 프로젝트로 옮겼습니다. 1개는 바꾸지 못했습니다.")).toBeTruthy();
+
+      // One that fails can be tried again.
+      applyTogether.mockRejectedValueOnce(new Error("down"));
+      fireEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+      await settle();
+      let answer: (result: object) => void = noop;
+      applyTogether.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+      // Nothing else is done meanwhile, whose 되돌리기 the answer would take away.
+      expect(within(bar()!).getByRole<HTMLButtonElement>("button", { name: "상태" }).disabled).toBe(true);
+      await act(async () => answer({ undo: [], left: [] }));
+      expect(applyTogether).toHaveBeenLastCalledWith({ changes: undo });
+      expect(screen.getByText("1개를 되돌렸습니다.")).toBeTruthy();
+
+      applyTogether.mockRejectedValueOnce(new Error("down"));
+      openMenu("태그");
+      fireEvent.change(await screen.findByPlaceholderText("태그 찾기 또는 새로 적기"), { target: { value: "#급함" } });
+      fireEvent.click(screen.getByRole("option", { name: "새 태그 “급함” 달기" }));
+      await settle();
+      expect(applyTogether.mock.lastCall?.[0].changes[0].change).toEqual({ kind: "tags", add: ["급함"], remove: [] });
+      expect(screen.getByText("바꾸지 못했습니다. 바뀐 것은 없습니다.")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "되돌리기" })).toBeNull();
     });
   });
 
