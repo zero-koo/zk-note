@@ -1,16 +1,19 @@
 /** 빠른 캡처: one field over any app (DESIGN.md 「빠른 캡처」). Enter saves and closes, and Esc closes on what is written so far. */
 
 import { type KeyboardEvent, type ReactElement, useCallback, useEffect, useId, useRef, useState } from "react";
+import { titleIn } from "~/lib/captured.ts";
+import { stillAsTyped } from "~/lib/due-in-title.ts";
 import { isComposing, newPresses } from "~/lib/keyboard.ts";
 import { known } from "~/lib/known.ts";
 import { localDate } from "~/lib/local-date.ts";
 import type { CaptureTarget, QuickCapture, UnsavedCapture } from "~/lib/platform/types.ts";
 import { isPressed, shortcutLabel } from "~/lib/shortcuts.ts";
 import { BUTTON, SEGMENTS, segmentLook } from "../layout/ui.ts";
+import { DueChip, useDueInTitle } from "../tasks/use-due-in-title.tsx";
 
 const TARGETS: Record<CaptureTarget, string> = { daily: "오늘 노트", task: "태스크" };
 
-const NOTHING: UnsavedCapture = { text: "", to: "daily" };
+const NOTHING: UnsavedCapture = { text: "", to: "daily", asTyped: [] };
 
 export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElement {
   const field = useRef<HTMLTextAreaElement>(null);
@@ -18,10 +21,11 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
   const [unsaved, setUnsaved] = useState<UnsavedCapture | null>(null);
   const latest = useRef(unsaved);
   const [hasFailed, setHasFailed] = useState(false);
-  const { text, to } = unsaved ?? NOTHING;
+  const { text, to, asTyped } = unsaved ?? NOTHING;
   // The same one until it is saved: tried again, it is not there twice.
   const id = useRef(crypto.randomUUID());
   const isSaving = useRef(false);
+  const { title, from } = titleIn(text);
   const [isNewPress] = useState(newPresses);
   const [inOrder] = useState(oneAtATime);
 
@@ -41,7 +45,12 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
       );
     };
     load();
-    const stops = [capture.onOwnerChanged(load), capture.onOpened(() => field.current?.focus())];
+    const open = () => {
+      field.current?.focus();
+      // The window only hides. By now 「내일」 may be another day.
+      setUnsaved((shown) => shown && { ...shown });
+    };
+    const stops = [capture.onOwnerChanged(load), capture.onOpened(open)];
     return () => {
       for (const stop of stops) {
         stop();
@@ -49,10 +58,19 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     };
   }, [capture, show]);
 
-  const write = (next: UnsavedCapture) => {
+  const keep = (next: UnsavedCapture) => {
     show(next);
     inOrder(() => capture.keepUnsaved(next));
   };
+  const write = (next: Pick<UnsavedCapture, "text" | "to">) => {
+    const words = latest.current?.asTyped ?? [];
+    keep({ ...next, asTyped: stillAsTyped(words, titleIn(next.text).title, localDate(new Date())) });
+  };
+  const {
+    due,
+    cancel,
+    onKeyDown: takesDueBack,
+  } = useDueInTitle(to === "task" ? title : null, asTyped, (words) => keep({ text, to, asTyped: words }));
   const close = () => void capture.close().catch((error: unknown) => console.error("빠른 캡처 창을 닫지 못했습니다:", error));
   const save = async () => {
     if (text.trim() === "") {
@@ -64,13 +82,14 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     isSaving.current = true;
     try {
       const at = new Date();
-      await capture.save({ id: id.current, text, to, date: localDate(at), at: at.getTime() });
+      const said = due && { text: due.title + text.slice(from + title.length), dueDate: due.dueDate };
+      await capture.save({ id: id.current, text, to, date: localDate(at), at: at.getTime(), ...said });
       id.current = crypto.randomUUID();
       setHasFailed(false);
       // Null when another 사용자 logged in meanwhile. Typed meanwhile, it is for the next one.
       const now = latest.current;
       if (now) {
-        write({ ...now, text: now.text.startsWith(text) ? now.text.slice(text.length) : now.text });
+        write({ to: now.to, text: now.text.startsWith(text) ? now.text.slice(text.length) : now.text });
       }
     } catch (error) {
       console.error("빠른 캡처를 저장하지 못했습니다:", error);
@@ -95,10 +114,13 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     return () => element.removeEventListener("beforeinput", onBeforeInput);
   }, []);
 
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const { nativeEvent } = event;
     isBreakMeant.current = isPressed(nativeEvent, "captureLineBreak");
     if (!isNewPress(nativeEvent) || isComposing(nativeEvent)) {
+      return;
+    }
+    if (takesDueBack(event, from)) {
       return;
     }
     if (isPressed(nativeEvent, "saveCapture")) {
@@ -129,6 +151,14 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
         onChange={(event) => write({ text: event.target.value, to })}
         onKeyDown={onKeyDown}
         className="min-h-0 flex-1 resize-none bg-transparent px-[4px] text-[16px] leading-[1.5] outline-hidden placeholder:text-subtle"
+      />
+      <DueChip
+        due={due}
+        onCancel={() => {
+          cancel();
+          field.current?.focus();
+        }}
+        className="self-start"
       />
       {hasFailed ? (
         <p role="alert" className="px-[4px] text-[13px] text-danger">

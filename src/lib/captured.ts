@@ -6,6 +6,11 @@ import type { NewTaskValues } from "./drafts/edits.ts";
 
 const linesOf = (text: string): string[] => text.trim().split("\n");
 
+/** Its title as written, and where that begins. */
+export function titleIn(text: string): { title: string; from: number } {
+  return { title: linesOf(text)[0], from: text.length - text.trimStart().length };
+}
+
 const paragraphOf = (line: string): DocNode =>
   line === "" ? { type: "paragraph" } : { type: "paragraph", content: [{ type: "text", text: line }] };
 

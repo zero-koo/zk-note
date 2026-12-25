@@ -1,6 +1,6 @@
 /** What a 빠른 캡처 becomes, in a stored body and in an open editor (ADR-0045). */
 import { describe, expect, it } from "vitest";
-import { paragraphsOf, putAtEnd, taskOf, withAtEnd } from "../captured.ts";
+import { paragraphsOf, putAtEnd, taskOf, titleIn, withAtEnd } from "../captured.ts";
 import { openEditor } from "../editor/__tests__/editor.ts";
 import { noteExtensions } from "../editor/extensions.ts";
 
@@ -14,6 +14,12 @@ it("is a paragraph for each line, less the empty ones around it", () => {
 it("is a 태스크 named by its first line, with the rest in its 상세", () => {
   expect(taskOf(" 장보기 ")).toEqual({ title: "장보기" });
   expect(taskOf("장보기\n\n우유\n빵")).toEqual({ title: "장보기", detail: JSON.stringify([p("우유"), p("빵")]) });
+});
+
+it("has its title in the first line that is not empty, and knows where", () => {
+  expect(titleIn("내일 장보기\n모레")).toEqual({ title: "내일 장보기", from: 0 });
+  expect(titleIn("\n  내일 장보기\n모레")).toEqual({ title: "내일 장보기", from: 3 });
+  expect(titleIn("")).toEqual({ title: "", from: 0 });
 });
 
 describe("at the end of a 노트", () => {

@@ -728,6 +728,66 @@ describe("<TaskList />", () => {
     expect(screen.getByRole("button", { name: "기한: 오늘" })).toBeTruthy();
   });
 
+  describe("a day in the title of a new 태스크", () => {
+    const line = () => screen.getByRole<HTMLInputElement>("textbox", { name: "새 태스크" });
+    const type = (value: string) => {
+      fireEvent.change(line(), { target: { value } });
+      line().setSelectionRange(value.length, value.length);
+    };
+    const chip = () => screen.queryByRole("button", { name: /기한으로 쓰지 않기$/u });
+    const make = () => fireEvent.keyDown(line(), { key: "Enter" });
+
+    it("shows as its 기한 before it is made, and is not in the title after", () => {
+      render(<TaskList />);
+      type("내일 회의 준비");
+      expect(chip()?.textContent).toBe("내일12.15 화");
+      expect(line().value).toBe("내일 회의 준비");
+
+      type("1월 4일까지 회의 준비");
+      expect(chip()?.textContent).toBe("1월 4일까지2027.1.4 월");
+      make();
+
+      expect(createTask.mock.calls).toEqual([[{ title: "회의 준비", status: "todo", dueDate: "2027-01-04" }]]);
+      expect(line().value).toBe("");
+      expect(chip()).toBeNull();
+    });
+
+    it("stays as it was typed once the chip is pressed, however the title goes on", () => {
+      render(<TaskList />);
+      type("월요일 회의록");
+      fireEvent.click(chip()!);
+      expect(chip()).toBeNull();
+      expect(document.activeElement).toBe(line());
+
+      type("월요일 회의록 정리");
+      make();
+      expect(createTask.mock.calls).toEqual([[{ title: "월요일 회의록 정리", status: "todo" }]]);
+
+      type("월요일 회의");
+      expect(chip()).not.toBeNull();
+    });
+
+    it("is taken back by Backspace right after it, which else deletes", () => {
+      render(<TaskList />);
+      type("회의 내일");
+      line().setSelectionRange(2, 2);
+      expect(fireEvent.keyDown(line(), { key: "Backspace" })).toBe(true);
+      line().setSelectionRange(5, 5);
+      expect(fireEvent.keyDown(line(), { key: "Backspace", isComposing: true })).toBe(true);
+      expect(fireEvent.keyDown(line(), { key: "Backspace", repeat: true })).toBe(true);
+      expect(chip()).not.toBeNull();
+
+      expect(fireEvent.keyDown(line(), { key: "Backspace" })).toBe(false);
+      expect(chip()).toBeNull();
+      expect(line().value).toBe("회의 내일");
+      expect(fireEvent.keyDown(line(), { key: "Backspace" })).toBe(true);
+
+      type("회의 모레");
+      make();
+      expect(createTask.mock.calls).toEqual([[{ title: "회의", status: "todo", dueDate: "2026-12-16" }]]);
+    });
+  });
+
   it("lets go of a filter the new 태스크 cannot meet, so it shows", async () => {
     render(<TaskList />);
     fireEvent.click(screen.getByRole("button", { name: "노트" }));
