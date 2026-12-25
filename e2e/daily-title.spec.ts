@@ -169,3 +169,38 @@ test("끊긴 채 만들고 휴지통에 넣은 데일리 노트는 머리글도 
   await expect(place).toHaveText(`휴지통/${day}`);
   await expect(page.getByRole("link", { name: "오늘", exact: true })).not.toHaveAttribute("aria-current", "page");
 });
+
+test("휴지통에 있는 날을 서버가 id 를 답하기 전에 버렸다가 바로 복원하면 휴지통에서 나온다 (zk-note#182)", async ({
+  page,
+  user,
+  network,
+}) => {
+  await signIn(page, user);
+  const { day } = await today(page);
+  const id = noteId(page);
+  await ask(page, "mutation", "notes:trash", { noteId: id });
+  const notice = page.getByText("휴지통에 있는 데일리 노트입니다");
+  await expect(notice).toBeVisible();
+  await forgetKept(page);
+  network.holdAnswersOnceAsked("dailyNotes:list");
+  network.holdMutations();
+  await page.goto("/daily");
+  await expect(page).toHaveURL(/\/notes\/local-/u);
+  await page.getByRole("button", { name: "노트 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "휴지통으로 옮기기" }).click();
+  await page.getByRole("button", { name: "복원" }).click();
+  await expect(notice).toHaveCount(0);
+
+  network.releaseAnswers();
+  const place = page.getByRole("navigation", { name: "위치" });
+  const row = page.getByRole("list", { name: "날짜별 데일리 노트" }).getByRole("link");
+  await expect(row).toHaveCount(1);
+  await expect(place).toHaveText(`데일리 노트/${day}`);
+
+  network.releaseMutations();
+  await expect(page).toHaveURL(new RegExp(`/notes/${id}$`, "u"));
+  await expect.poll(() => ask(page, "query", "dailyNotes:list", {})).toMatchObject([{ _id: id }]);
+  await expect(notice).toHaveCount(0);
+  await expect(place).toHaveText(`데일리 노트/${day}`);
+  await expect(row).toHaveCount(1);
+});

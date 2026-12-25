@@ -28,6 +28,7 @@ import type {
   NoteTrash,
   TaskTrash,
   TrashEdit,
+  TrashedNote,
   ValueEdit,
 } from "./edits.ts";
 import { isLocalId, type Names, nameOf } from "./names.ts";
@@ -134,6 +135,14 @@ const tasksOf = ({ trashes }: Unsent, to: boolean) =>
   [...trashes.values()].filter((edit): edit is TaskTrash => edit.kind === "taskTrash" && edit.to === to);
 const restoredTasks = (unsent: Unsent): Task[] => tasksOf(unsent, false).map(({ task: { deletedAt: _, ...task } }) => task);
 
+/** The 노트 the answers may be without: made here, or back from the 휴지통. A 데일리 노트 may be both. */
+const joiningNotes = (unsent: Unsent): TrashedNote[] =>
+  joinedBy<TrashedNote, TrashedNote>(
+    madeNotes(unsent),
+    notesOf(unsent, false).map(({ note }) => note),
+    byId,
+  );
+
 /** `items`, and those of `more` that are not among them. */
 function joinedBy<T, M extends T>(items: T[], more: M[], idOf: (item: T) => string): T[] {
   if (more.length === 0) {
@@ -143,24 +152,27 @@ function joinedBy<T, M extends T>(items: T[], more: M[], idOf: (item: T) => stri
   return [...items, ...more.filter((item) => !known.has(idOf(item)))];
 }
 
-/** What the 휴지통 lists, with what went there and without what came back since. */
+/** What the 휴지통 lists, with what went there and without what came `back` since. */
 function inTrash<T extends { _id: string; deletedAt: number }, G extends { _id: string }>(
   items: T[],
   gone: { item: G; at: number }[],
-  { trashes }: Unsent,
+  back: string[],
+  idOf: (item: T | G) => string = byId,
 ): (T | (G & { deletedAt: number; purgeAt: number }))[] {
-  const known = new Set(items.map(byId));
+  const known = new Set(items.map(idOf));
   const added = gone.flatMap(({ item, at }) =>
-    known.has(item._id) ? [] : [{ ...item, deletedAt: at, purgeAt: at + TRASH_RETENTION_MS }],
+    known.has(idOf(item)) ? [] : [{ ...item, deletedAt: at, purgeAt: at + TRASH_RETENTION_MS }],
   );
-  return [...added.reverse(), ...items.filter(({ _id }) => trashes.get(_id)?.to !== false)];
+  const returned = new Set(back);
+  return [...added.reverse(), ...items.filter((item) => !returned.has(idOf(item)))];
 }
+
+/** One made here for a day goes by another id than the server's of that day, which it becomes. */
+const byDay = ({ _id, dailyNoteDate }: Pick<TrashedNote, "_id" | "dailyNoteDate">) => dailyNoteDate ?? _id;
 
 /** The days with a 데일리 노트. One made here for a day that has one becomes that one. */
 function withDays(days: { _id: Id<"notes">; date: string }[], unsent: Unsent): typeof days {
-  const mine = [...madeNotes(unsent), ...notesOf(unsent, false).map(({ note }) => note)].flatMap(
-    ({ _id, dailyNoteDate: date }) => (date === undefined ? [] : [{ _id, date }]),
-  );
+  const mine = joiningNotes(unsent).flatMap(({ _id, dailyNoteDate: date }) => (date === undefined ? [] : [{ _id, date }]));
   const all = joinedBy(live(days, unsent, byId), live(mine, unsent, byId), ({ date }) => date);
   return mine.length === 0 ? all : all.sort((a, b) => b.date.localeCompare(a.date));
 }
@@ -196,8 +208,8 @@ export function taskPageOf(edit: NewTask, made: Unsent["made"] = new Map()) {
 const OVERLAYS = new Map([
   lay(api.tree.get, (tree, unsent) => {
     const { moves } = unsent;
-    const mine = [...madeNotes(unsent), ...notesOf(unsent, false).map(({ note }) => note)].flatMap(
-      ({ _id, title, folderId, projectId, isDailyNote }) => (isDailyNote ? [] : [{ _id, title, folderId, projectId }]),
+    const mine = joiningNotes(unsent).flatMap(({ _id, title, folderId, projectId, isDailyNote }) =>
+      isDailyNote ? [] : [{ _id, title, folderId, projectId }],
     );
     const notes = withTitles(live(joinedBy(tree.notes, mine, byId), unsent, byId), unsent, byId).map((note) => {
       const move = moves.get(note._id);
@@ -228,9 +240,14 @@ const OVERLAYS = new Map([
   // The links of a body not sent yet are not there, as they are not among the 백링크, nor those of one on its way
   // back from the 휴지통. The 태그 written here are laid over by the screen.
   lay(api.noteGraph.get, (graph, unsent) => {
-    const mine = [...madeNotes(unsent), ...notesOf(unsent, false).map(({ note }) => note)].map(
-      ({ _id, title, isDailyNote, projectId }) => ({ _id, title, isDailyNote, projectId, tags: [], links: [] }),
-    );
+    const mine = joiningNotes(unsent).map(({ _id, title, isDailyNote, projectId }) => ({
+      _id,
+      title,
+      isDailyNote,
+      projectId,
+      tags: [],
+      links: [],
+    }));
     const notes = withTitles(live(joinedBy(graph.notes, mine, byId), unsent, byId), unsent, byId);
     return { ...graph, notes: inProjects(notes, unsent) };
   }),
@@ -291,7 +308,8 @@ const OVERLAYS = new Map([
       },
       at,
     }));
-    return inProjects(withTitles(inTrash(notes, gone, unsent), unsent, byId), unsent);
+    const back = notesOf(unsent, false).map(({ note }) => byDay(note));
+    return inProjects(withTitles(inTrash(notes, gone, back, byDay), unsent, byId), unsent);
   }),
   lay(
     api.notes.linkTargets,
@@ -396,7 +414,7 @@ const OVERLAYS = new Map([
   ),
   lay(api.tasks.trashed, (tasks, unsent) => {
     const gone = tasksOf(unsent, true).map(({ task, at }) => ({ item: task, at }));
-    return changedAll(inTrash(tasks, gone, unsent), unsent);
+    return changedAll(inTrash(tasks, gone, restoredTasks(unsent).map(byId)), unsent);
   }),
   lay(
     api.tasks.lookup,

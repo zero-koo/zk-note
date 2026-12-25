@@ -467,6 +467,72 @@ describe("the 휴지통 offline", () => {
     expect(outbox.hasUnsent()).toBe(false);
   });
 
+  describe("of a day made here, which the server may have had there all along (zk-note#182)", () => {
+    const today = (_id: Id<"notes">) => ({ ...NOTE, _id, title: "2026-12-26", isDailyNote: true });
+
+    it("brings it back when it was moved there and back", async () => {
+      const outbox = await open();
+      const day = today(outbox.makeDay("2026-12-26"));
+      outbox.trashNote(day, true);
+      outbox.trashNote(day, false);
+      outbox.connect(fake.send);
+      await passes();
+      expect(fake.server.log).toEqual(["newDay", "noteTrash"]);
+      expect(fake.server.received[1]).toMatchObject({ noteId: "day1", to: false });
+    });
+
+    it.each([
+      [false, 2],
+      [true, 3],
+    ])("goes by what was pressed last after the server has given its id (to the 휴지통: %s)", async (to, presses) => {
+      const first = await open();
+      const day = today(first.makeDay("2026-12-26"));
+      first.changeBody(day._id, "2026-12-26", "글", baseAt(1));
+      first.trashNote(day, true);
+      first.connect({ ...UNANSWERING, newDay: fake.send.newDay });
+      await passes(0);
+      expect(first.idOf(day._id)).toBe("day1");
+      for (let press = 2; press <= presses; press += 1) {
+        first.trashNote(day, press % 2 === 1);
+      }
+      const outbox = await restart(first);
+      outbox.connect(fake.send);
+      await passes();
+      expect(fake.server.received.at(-1)).toMatchObject({ kind: "noteTrash", noteId: "day1", to });
+    });
+
+    it("brings it back though the server failed on moving it there", async () => {
+      const outbox = await open();
+      const day = today(outbox.makeDay("2026-12-26"));
+      outbox.connect({
+        ...fake.send,
+        trash: async (edit) => (edit.to ? Promise.reject(new Error("down")) : fake.send.trash(edit)),
+      });
+      outbox.trashNote(day, true);
+      await passes(0);
+      expect(fake.server.log).toEqual(["newDay"]);
+      outbox.trashNote(day, false);
+      await passes(RETRY_MS[0] + RETRY_MS[1]);
+      expect(fake.server.received.at(-1)).toMatchObject({ kind: "noteTrash", noteId: "day1", to: false });
+      expect(outbox.hasUnsent()).toBe(false);
+    });
+  });
+
+  it("there and back is nothing for a 노트 made here, and for a day the server has", async () => {
+    const outbox = await open();
+    const noteId = outbox.makeNote("제목 없음", null);
+    for (const note of [
+      { ...NOTE, _id: noteId },
+      { ...NOTE, isDailyNote: true },
+    ]) {
+      outbox.trashNote(note, true);
+      outbox.trashNote(note, false);
+    }
+    outbox.connect(fake.send);
+    await passes();
+    expect(fake.server.log).toEqual(["newNote"]);
+  });
+
   it("takes what was typed before along, and what is typed after a restore waits for it", async () => {
     const outbox = await open();
     outbox.changeBody(NOTE._id, "회의", "앞", baseAt(3));

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Id } from "../../../../convex/_generated/dataModel.js";
 import type { TaskChange } from "../../../../convex/taskChange.ts";
 import type { NewTask } from "../edits.ts";
+import { newLocalId } from "../names.ts";
 import { overlayOf, type Unsent } from "../overlay.ts";
 
 const NOTHING: Unsent = {
@@ -376,6 +377,25 @@ describe("what was moved offline", () => {
     expect(show<{ deletedAt?: number }>("notes:get", note).deletedAt).toBe(AT);
     expect(show<{ _id: string }[]>("notes:trashed", []).map(byId)).toEqual(["n2", "n1"]);
     expect(show("tasks:trashed", [])).toMatchObject([{ _id: "t1", deletedAt: AT, purgeAt: AT + 30 * 86_400_000 }]);
+  });
+
+  it("of a day made here is of the day the server has, by whatever id (zk-note#182)", () => {
+    const _id = newLocalId<"notes">();
+    const own = { ...day, _id };
+    const show = (to: boolean, query: string, value: unknown) =>
+      laid(
+        {
+          made: new Map([[_id, { kind: "newDay", noteId: _id, date: "2026-12-24", at: AT } as const]]),
+          trashes: new Map([[_id, { kind: "noteTrash", noteId: _id, note: own, to, at: AT } as const]]),
+        },
+        query,
+        value,
+      );
+    const row = { ...day, deletedAt: 1, purgeAt: 2 };
+    expect(show(true, "notes:trashed", [row])).toMatchObject([{ _id: "n2" }]);
+    expect(show(false, "notes:trashed", [row])).toEqual([]);
+    expect(show(false, "dailyNotes:list", [])).toEqual([{ _id, date: "2026-12-24" }]);
+    expect(show(false, "noteGraph:get", { notes: [], cut: false })).toMatchObject({ notes: [{ _id }] });
   });
 
   it("back from the 휴지통 is where it was", () => {
