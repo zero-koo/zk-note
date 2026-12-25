@@ -821,8 +821,20 @@ describe("참조만 남기기 전에 저장된 노트 (ADR-0014)", () => {
     const answered = vi.mocked(useQuery).getMockImplementation()!;
     vi.mocked(useQuery).mockImplementation(((ref: never, args: unknown) =>
       getFunctionName(ref) === "tasks:lookup" ? undefined : answered(ref, args)) as never);
-    render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+    // With the server there, it takes no edit until they are.
+    vi.mocked(useConvex).mockReturnValue({
+      connectionState: () => ({ inflightMutations: 0, isWebSocketConnected: false }),
+      subscribeToConnectionState: () => () => {},
+    } as never);
+    render(
+      <ConnectionProvider isConfirmed={true}>
+        <NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />
+      </ConnectionProvider>,
+    );
     const editor = await editorInstance();
+    expect(editor.isEditable).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+    expect(editor.isEditable).toBe(true);
 
     act(() => {
       editor.commands.insertContentAt(editor.state.doc.content.size, "<p>추가</p>");

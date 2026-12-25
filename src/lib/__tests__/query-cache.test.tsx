@@ -26,6 +26,7 @@ import {
   useQuery,
   useQueryResult,
   useSearchQuery,
+  useStandIn,
   useUncachedQuery,
 } from "../query-cache.tsx";
 
@@ -406,6 +407,59 @@ it("what is kept, asked for rather than shown, has the newest titles too", () =>
   );
   expect(kept.get(api.tasks.lookup, { taskIds: ["t1"] })).toEqual(found("새 제목"));
   expect(kept.all(api.tasks.lookup)).toEqual([found("새 제목")]);
+});
+
+it("shows what was made here on a screen opened since, and only until the first answer", () => {
+  const listeners: (() => void)[] = [];
+  let open = 0;
+  const client = {
+    connectionState: () => ({ inflightMutations: 0 }),
+    watchQuery: () => ({
+      localQueryResult: () => undefined,
+      onUpdate: (listener: () => void) => {
+        open += 1;
+        listeners.push(listener);
+        return () => {
+          open -= 1;
+        };
+      },
+    }),
+  } as unknown as ConvexReactClient;
+  let standIn!: ReturnType<typeof useStandIn>;
+  let seen: unknown;
+  function Maker() {
+    standIn = useStandIn();
+    return null;
+  }
+  function Reader() {
+    seen = useQueryResult(getNote, { noteId: "n1" });
+    return null;
+  }
+  const app = (isOpen: boolean) => (
+    <ConvexProvider client={client}>
+      <QueryCacheProvider>
+        <Maker />
+        {isOpen ? <Reader /> : null}
+      </QueryCacheProvider>
+    </ConvexProvider>
+  );
+  const view = render(app(false));
+  standIn(getNote, { noteId: "n1" }, "만든 모습");
+  // However long the answer takes, what stands for it is not left without the query.
+  vi.advanceTimersByTime(QUERY_CACHE_IDLE_MS * 2);
+  expect(open).toBe(1);
+  view.rerender(app(true));
+  expect(seen).toEqual({ value: "만든 모습", served: undefined, isFromDevice: false, isAwaited: true });
+
+  view.rerender(app(false));
+  for (const listener of listeners) {
+    listener();
+  }
+  view.rerender(app(true));
+  expect(seen).toEqual({ value: undefined, served: undefined, isFromDevice: false, isAwaited: false });
+  view.rerender(app(false));
+  vi.advanceTimersByTime(QUERY_CACHE_IDLE_MS);
+  expect(open).toBe(0);
 });
 
 describe("a query about what the server has not made yet", () => {

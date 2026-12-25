@@ -53,7 +53,7 @@ import { NEW_NOTE_TITLE } from "~/lib/note-title.ts";
 import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
-import { type DocNode, parseDoc, withDropped } from "../../../convex/noteDoc.ts";
+import { type DocNode, docTaskIds, parseDoc, withDropped } from "../../../convex/noteDoc.ts";
 import { useDrafts, useOutbox } from "../drafts/drafts-context.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { EmojiList } from "../emoji/EmojiList.tsx";
@@ -203,9 +203,13 @@ function LoadedNoteEditor({
   // is saved, it would be made another from the 충돌 사본, should there be one.
   const isBodyOnItsWay = useOutbox((current) => current.isBodyOnItsWay(note._id));
   const { isOffline } = useConnection();
+  const [openedOn] = useState(() => docTaskIds(parseDoc(outbox.body(note._id)?.doc ?? body.doc)));
+  const tasks = useQueryResult(api.tasks.lookup, openedOn.length > 0 ? { taskIds: openedOn } : "skip");
   // What has to wait. It only ever goes on to the next.
   const [waiting, setWaiting] = useState<"edits" | "newTasks" | "none">(() => {
-    if (!isLive || isTrashed || (isDayUnknown && !isOffline)) {
+    // Its checkboxes show what this device kept until the server's answer, and only a locked editor shows that.
+    const isTaskUnknown = openedOn.length > 0 && (tasks.value === undefined || tasks.isFromDevice);
+    if (!isLive || isTrashed || ((isTaskUnknown || isDayUnknown) && !isOffline)) {
       return "edits";
     }
     return isBodyOnItsWay ? "newTasks" : "none";
