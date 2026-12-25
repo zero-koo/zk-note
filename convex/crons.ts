@@ -6,11 +6,11 @@
 import { cronJobs } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import { internalMutation } from "./_generated/server.js";
+import type { Doc } from "./_generated/dataModel.js";
+import { internalMutation, type MutationCtx } from "./_generated/server.js";
 import { AGENT_EDIT_RETENTION_MS } from "./agentEdits.ts";
 import { APPLIED_EDIT_RETENTION_MS } from "./appliedEdits.ts";
 import { ORPHAN_RETENTION_MS, purgeAttachment } from "./attachments.ts";
-import { dropSome } from "./keptVersions.ts";
 import { NOTE_VERSION_RETENTION_MS, TRASH_RETENTION_MS } from "./limits.ts";
 import { deleteNote } from "./notes.ts";
 import { continueRename } from "./tags.ts";
@@ -18,7 +18,7 @@ import { deleteTask } from "./tasks.ts";
 
 const PURGE_BATCH = 100;
 
-/** `agentEdits` rows hold a whole body each, up to 1 MB: this many fit in what one mutation may read. */
+/** `agentEdits` and `noteVersions` rows hold or name a whole body each, up to 1 MB: this many fit in what one mutation may read. */
 const BODY_BATCH = 10;
 
 /**
@@ -179,13 +179,26 @@ export const dropAgentEdits = internalMutation({
   },
 });
 
+/** Delete a batch of `versions`, bodies and all. Returns whether there may be more. */
+async function dropVersions(
+  ctx: MutationCtx,
+  versions: { take: (n: number) => Promise<Doc<"noteVersions">[]> },
+): Promise<boolean> {
+  const some = await versions.take(BODY_BATCH);
+  for (const { _id, bodyId } of some) {
+    await ctx.db.delete(bodyId);
+    await ctx.db.delete(_id);
+  }
+  return some.length === BODY_BATCH;
+}
+
 /** Forget the 지난 기록 older than `NOTE_VERSION_RETENTION_MS`, a batch at a time (ADR-0052). */
 export const purgeNoteVersions = internalMutation({
   args: {},
   handler: async (ctx) => {
     const cutoff = Date.now() - NOTE_VERSION_RETENTION_MS;
     const expired = ctx.db.query("noteVersions").withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff));
-    if (await dropSome(ctx, expired)) {
+    if (await dropVersions(ctx, expired)) {
       await ctx.scheduler.runAfter(0, internal.crons.purgeNoteVersions, {});
     }
   },
@@ -196,7 +209,7 @@ export const dropNoteVersions = internalMutation({
   args: { noteId: v.id("notes") },
   handler: async (ctx, { noteId }) => {
     if (
-      await dropSome(
+      await dropVersions(
         ctx,
         ctx.db.query("noteVersions").withIndex("by_note", (q) => q.eq("noteId", noteId)),
       )

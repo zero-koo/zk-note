@@ -27,7 +27,7 @@ import {
 } from "./appliedEdits.ts";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments.ts";
 import { dropFavorite } from "./favorites.ts";
-import { type BodyAuthor, dropVersions, keepReplaced } from "./keptVersions.ts";
+import { type BodyAuthor, keepReplaced } from "./keptVersions.ts";
 import {
   LINK_PICKER_LIMIT,
   LINK_TARGET_LIMIT,
@@ -248,7 +248,8 @@ export const saveBody = ownerMutation({
     doc: v.string(),
     saveKey: v.string(),
   },
-  handler: async (ctx, { noteId, ...save }) => await saveOver(ctx, await getOwned(ctx, "notes", noteId), save),
+  handler: async (ctx, { noteId, ...save }) =>
+    await saveOver(ctx, await getOwned(ctx, "notes", noteId), { ...save, by: undefined }),
 });
 
 /**
@@ -264,7 +265,7 @@ export const saveBody = ownerMutation({
 export async function saveOver(
   ctx: OwnerMutationCtx,
   note: Doc<"notes">,
-  { baseVersion, doc: sent, saveKey, by }: { baseVersion: number; doc: string; saveKey: string; by?: BodyAuthor },
+  { baseVersion, doc: sent, saveKey, by }: { baseVersion: number; doc: string; saveKey: string; by: BodyAuthor | undefined },
 ): Promise<{ status: "saved"; version: number } | { status: "conflict"; version: number; copyId: Id<"notes"> }> {
   const body = await bodyOf(ctx, note._id);
   const current = body.version;
@@ -315,7 +316,7 @@ export const applyBody = ownerMutation({
         const copyId = await saveConflictCopy(ctx, { title, doc, saveKey });
         return { status: "copied", copyId, isNoteGone: true };
       }
-      const saved = await saveOver(ctx, note, { baseVersion, doc, saveKey });
+      const saved = await saveOver(ctx, note, { baseVersion, doc, saveKey, by: undefined });
       if (saved.status === "saved") {
         return saved;
       }
@@ -387,7 +388,7 @@ export async function saveConflictCopy(
       saveKey,
       updatedAt: Date.now(),
     }));
-  await writeBody(ctx, copyId, body, { doc, saveKey });
+  await writeBody(ctx, copyId, body, { doc, saveKey, by: undefined });
   return copyId;
 }
 
@@ -401,7 +402,12 @@ export async function writeBody(
   ctx: OwnerMutationCtx,
   noteId: Id<"notes">,
   body: Doc<"noteBodies"> | null,
-  { doc, saveKey, by, missedRetags = [] }: { doc: string; saveKey: string; by?: BodyAuthor; missedRetags?: Retags },
+  {
+    doc,
+    saveKey,
+    by,
+    missedRetags = [],
+  }: { doc: string; saveKey: string; by: BodyAuthor | undefined; missedRetags?: Retags },
 ): Promise<number> {
   const size = docBytes(doc);
   if (size > BODY_MAX_BYTES) {
@@ -420,21 +426,22 @@ export async function writeBody(
     ...(body?.retags ?? []).filter((retag) => !missedRetags.includes(retag)),
     ...missedRetags.map((retag, i) => ({ ...retag, version: saved + 1 + i })),
   ];
+  // A save that changes nothing leaves whose it is, and since when.
+  const written = body?.doc === doc ? { savedAt: body.savedAt, by: body.by } : { savedAt: Date.now(), by };
   const next = {
     doc,
     version: saved + missedRetags.length,
     text,
     saveKey,
-    savedAt: Date.now(),
-    by,
+    ...written,
     retags,
     templateAt: undefined,
   };
   if (body === null) {
     await ctx.db.insert("noteBodies", { userId: ctx.owner._id, noteId, ...next });
   } else {
-    await keepReplaced(ctx, body, next);
-    await ctx.db.patch(body._id, next);
+    const longest = await keepReplaced(ctx, body, next);
+    await ctx.db.patch(body._id, { ...next, longest });
   }
   await ctx.db.patch(noteId, { linkedNoteIds: linked, updatedAt: Date.now() });
   return saved;
@@ -745,7 +752,7 @@ export async function deleteNote(
   await dropChanges(ctx, noteId);
   await dropFavorite(ctx, noteId);
   await ctx.scheduler.runAfter(0, internal.crons.dropAgentEdits, { noteId });
-  await dropVersions(ctx, noteId);
+  await ctx.scheduler.runAfter(0, internal.crons.dropNoteVersions, { noteId });
   const body = await findBody(ctx, noteId);
   if (body !== null) {
     await ctx.db.delete(body._id);

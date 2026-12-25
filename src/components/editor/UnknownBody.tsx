@@ -1,6 +1,7 @@
 /**
  * A body or a 상세 a newer app wrote with something this one does not know
- * (ADR-0034): shown to be read, never saved, so nothing of it is lost.
+ * (ADR-0034): shown to be read, never saved, so nothing of it is lost. The
+ * 지난 기록 shows a body the same way (ADR-0052).
  */
 
 import { getSchema } from "@tiptap/core";

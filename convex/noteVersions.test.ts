@@ -41,7 +41,6 @@ async function setup() {
   /** What each says, newest first. */
   const history = async (noteId: Id<"notes">) => await Promise.all((await versions(noteId)).map(({ _id }) => said(_id)));
   const restore = (versionId: Id<"noteVersions">) => asMe.mutation(api.noteVersions.restore, { versionId });
-  /** Puts back the newest one that says `text`. */
   const restoreText = async (noteId: Id<"notes">, text: string) => {
     for (const { _id } of await versions(noteId)) {
       if ((await said(_id)) === text) {
@@ -103,6 +102,42 @@ describe("what is kept", () => {
     expect(await history(note)).toEqual([`하나\n${LONG.trim()}`]);
   });
 
+  it("is what other text took the place of, as long as it was", async () => {
+    const { noteOf, write, later, history } = await setup();
+    const note = await noteOf([p("하나")]);
+    later(1000);
+    await write(note, p("가".repeat(500)));
+    later(1000);
+    await write(note, p("나".repeat(500)));
+
+    expect(await history(note)).toEqual(["가".repeat(500)]);
+  });
+
+  it("is what was cut a little at a time, once that is much", async () => {
+    const { noteOf, write, later, history } = await setup();
+    const text = "가".repeat(200);
+    const note = await noteOf([p(text)]);
+    for (let left = 190; left >= 100; left -= 10) {
+      later(1000);
+      await write(note, p("가".repeat(left)));
+    }
+
+    // The first time 80 were gone, what was there just before.
+    expect(await history(note)).toEqual(["가".repeat(130)]);
+  });
+
+  it("is no more for correcting what is being typed", async () => {
+    const { noteOf, write, later, history } = await setup();
+    const note = await noteOf([p("글")]);
+    for (let i = 1; i <= 100; i++) {
+      later(1000);
+      await write(note, p(`글${"가나".repeat(i)}다`));
+      await write(note, p(`글${"가나".repeat(i)}`));
+    }
+
+    expect(await history(note)).toEqual([]);
+  });
+
   it("has nothing of a 노트 that was empty, or saved as it was", async () => {
     const { asMe, noteOf, write, later, history } = await setup();
     const empty = await asMe.mutation(api.notes.create, { title: "빈 노트" });
@@ -136,6 +171,31 @@ describe("what is kept", () => {
 
     expect(await history(note)).toEqual(["내 글\n봇 하나\n봇 둘", "내 글"]);
     expect((await versions(note)).map(({ by }) => by)).toEqual([{ kind: "agent", name: "제로" }, undefined]);
+  });
+
+  it("has what one agent left when another goes on", async () => {
+    const { t, noteOf, tool, history, versions } = await setup();
+    const note = await noteOf([p("내 글")]);
+    await tool("append_note", { note, version: 2, lines: [{ text: "봇 하나" }] });
+    await t.run(async (ctx) => {
+      for await (const token of ctx.db.query("apiTokens")) {
+        await ctx.db.patch(token._id, { name: "다른 봇" });
+      }
+    });
+    await tool("append_note", { note, version: 3, lines: [{ text: "봇 둘" }] });
+
+    expect(await history(note)).toEqual(["내 글\n봇 하나", "내 글"]);
+    expect((await versions(note))[0].by).toEqual({ kind: "agent", name: "제로" });
+  });
+
+  it("has what an agent left, though the 소유자 saved it as it was in between", async () => {
+    const { noteOf, tool, write, blocksOf, history } = await setup();
+    const note = await noteOf([p("내 글")]);
+    await tool("append_note", { note, version: 2, lines: [{ text: "봇 하나" }] });
+    await write(note, ...(await blocksOf(note)));
+    await write(note, p("내 글"), p("봇 하나 고침"));
+
+    expect(await history(note)).toEqual(["내 글\n봇 하나", "내 글"]);
   });
 
   it("is only the 소유자's to see and to put back", async () => {
@@ -344,7 +404,7 @@ describe("the end of the 지난 기록", () => {
     }
     expect(await rows()).toEqual([25, 25]);
     // The last was replaced just now, the one before it ten minutes ago.
-    later(NOTE_VERSION_RETENTION_MS - A_WHILE + 1000);
+    later(30 * 24 * 60 * 60 * 1000 - A_WHILE + 1000);
     await t.mutation(internal.crons.purgeNoteVersions, {});
     await t.finishAllScheduledFunctions(vi.runAllTimers);
 
@@ -367,7 +427,7 @@ describe("the end of the 지난 기록", () => {
     expect(await rows()).toEqual([1, 1]);
   });
 
-  it("fits in a transaction with the largest bodies", async () => {
+  it("fits in a transaction with the largest bodies, and so does the list of them", async () => {
     const { t, noteOf, write, later, versions, rows } = await setup();
     const note = await noteOf([p("0")]);
     for (let i = 0; i < 25; i++) {

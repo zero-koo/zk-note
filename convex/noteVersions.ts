@@ -8,9 +8,8 @@ import type { BodyAuthor } from "./keptVersions.ts";
 import { NOTE_VERSION_LIMIT } from "./limits.ts";
 import type { DocNode } from "./noteDoc.ts";
 import { bodyOf, renamed, saveOver } from "./notes.ts";
-import { findOwned, getOwned, ownerMutation, ownerQuery } from "./owner.ts";
+import { findOwned, getOwned, ownerMutation, ownerQuery, type Reader } from "./owner.ts";
 
-/** Newest first, without their bodies. */
 export const list = ownerQuery({
   args: { noteId: v.id("notes") },
   handler: async (ctx, args) => {
@@ -39,7 +38,8 @@ export const get = ownerQuery({
  * into the 지난 기록. An edit another device made on that is refused when it
  * arrives, and goes into a 충돌 사본 like any late one (ADR-0014).
  *
- * The 태그 renamed since are renamed in it too, as in a late save (ADR-0038).
+ * The 태그 the 노트 had when they were renamed since are renamed in it too, as
+ * in a late save (ADR-0038).
  */
 export const restore = ownerMutation({
   args: { versionId: v.id("noteVersions") },
@@ -74,7 +74,7 @@ export const restore = ownerMutation({
  * saved. That one was made right after, and would be made again. Such a
  * checkbox becomes a 체크박스 (ADR-0032), which keeps what it says.
  */
-async function withoutNewTasks(ctx: Parameters<typeof findOwned>[0], doc: DocNode): Promise<DocNode> {
+async function withoutNewTasks(ctx: Reader, doc: DocNode): Promise<DocNode> {
   const hasTask = async ({ attrs }: DocNode) =>
     typeof attrs?.taskId === "string" && (await findOwned(ctx, "tasks", attrs.taskId)) !== null;
   const put = async (node: DocNode): Promise<DocNode[]> => {

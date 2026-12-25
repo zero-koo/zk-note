@@ -63,13 +63,14 @@ import { Icon } from "../layout/icons.tsx";
 import { Loading } from "../layout/loading.tsx";
 import { SaveState } from "../layout/save-state.tsx";
 import { ICON_BUTTON } from "../layout/ui.ts";
-import { NoteHistory, timeOf } from "../notes/NoteHistory.tsx";
+import { NoteHistory } from "../notes/NoteHistory.tsx";
 import type { NoteArrival } from "../notes/note-arrival.ts";
 import { TrashedNotice } from "../notes/TrashedNotice.tsx";
 import { TrashNoteItem } from "../notes/TrashNoteItem.tsx";
 import { useNoteTrash } from "../notes/trash.ts";
 import { inOpenProject } from "../projects/use-project-of.ts";
 import { createTagPicker, TagPicker } from "../tags/TagPicker.tsx";
+import { dayAndClock } from "../tasks/timeline.ts";
 import { StartFromTemplate } from "../templates/StartFromTemplate.tsx";
 import {
   DropdownMenu,
@@ -583,7 +584,7 @@ function LoadedNoteEditor({
         )}
         {restoredFrom !== null && (
           <p role="status" className="text-sm">
-            {timeOf(restoredFrom, Date.now())} 모습으로 되돌렸습니다. 되돌리기 전 모습은 지난 기록에 있습니다.{" "}
+            {dayAndClock(restoredFrom, Date.now())} 모습으로 되돌렸습니다. 되돌리기 전 모습은 지난 기록에 있습니다.{" "}
             <button type="button" className="underline" onClick={() => setIsHistoryOpen(true)}>
               지난 기록 열기
             </button>

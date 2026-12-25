@@ -125,6 +125,8 @@ export default defineSchema({
     // When `doc` was saved, and by whom if not by the 소유자 in the app (ADR-0052). Absent from before.
     savedAt: v.optional(v.number()),
     by: v.optional(bodyAuthorValidator),
+    // The most characters `doc` had since one was last kept: how much was cut goes by it.
+    longest: v.optional(v.number()),
     // While `doc` is as a new 데일리 노트 started from the 템플릿 (ADR-0046): the `updatedAt` its 태스크 were made with.
     templateAt: v.optional(v.number()),
     // The latest renames of 태그 in it, oldest first (ADR-0038). Each is a

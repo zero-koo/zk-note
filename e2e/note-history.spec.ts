@@ -134,6 +134,36 @@ test.describe("넓은 화면", () => {
     await expect(putBack(page)).toBeDisabled();
     await network.restoreBackend();
     await expect(putBack(page)).toBeEnabled();
+    // Nor while it is only lost for now, with the app still open.
+    await network.cutBackend();
+    await expect(putBack(page)).toBeDisabled();
+  });
+
+  test("못 보낸 글이 있으면 그 글을 저장할 때까지 되돌리지 않고, 그 글도 지난 기록에 남는다", async ({ page, network }) => {
+    await cutElsewhere(page);
+    network.holdMutations();
+    await write(page, ", 방금 쓴 글");
+    await openHistory(page);
+    await expect(preview(page)).toHaveText(LONG);
+    await expect(putBack(page)).toBeDisabled();
+    await expect(history(page)).toContainText("방금 고친 글을 저장하면 되돌릴 수 있습니다.");
+    network.releaseMutations();
+    await putBack(page).click();
+
+    await expect(body(page)).toHaveText(LONG);
+    await openHistory(page);
+    await expect(preview(page)).toHaveText("남은 글, 방금 쓴 글");
+    await expect(copies(page)).toHaveCount(0);
+  });
+
+  test("보는 동안 새 기록이 생겨도 보던 것이 그대로다", async ({ page }) => {
+    await cutElsewhere(page);
+    await openHistory(page);
+    await expect(preview(page)).toHaveText(LONG);
+    await saveElsewhere(page, noteId(page), doc(p("다른 글로 ".repeat(30).trim())));
+    await saveElsewhere(page, noteId(page), doc(p("또 지움")));
+    await expect(versions(page)).toHaveCount(2);
+    await expect(preview(page)).toHaveText(LONG);
   });
 
   test("고친 적이 없는 노트에는 없다고 알린다", async ({ page }) => {
@@ -156,6 +186,8 @@ test.describe("휴대폰", () => {
     await expect(preview(page)).toHaveCount(0);
     await expectNoFaults(page, "지난 기록의 목록");
     await page.setViewportSize({ width: 390, height: 844 });
+    // On the wide screens of that check the newest was chosen.
+    await history(page).getByRole("button", { name: "목록" }).click();
     await versions(page).click();
     await expect(preview(page)).toHaveText(LONG);
     await expectNoFaults(page, "지난 모습");

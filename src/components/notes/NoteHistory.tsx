@@ -10,29 +10,22 @@
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { type ReactElement, useEffect, useMemo, useState } from "react";
-import { useEditLock } from "~/lib/connection.tsx";
-import { localDate } from "~/lib/local-date.ts";
-import { useQuery } from "~/lib/query-cache.tsx";
+import { useConnection, useEditLock } from "~/lib/connection.tsx";
+import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { docTaskIds, parseDoc } from "../../../convex/noteDoc.ts";
 import { useDrafts, useOutbox } from "../drafts/drafts-context.ts";
 import { NoteBodyShape } from "../editor/NoteShape.tsx";
-import { ReadBody } from "../editor/UnknownBody.tsx";
+import { firstUnknown, ReadBody } from "../editor/UnknownBody.tsx";
 import { Icon } from "../layout/icons.tsx";
 import { Bar, barWidth, Loading } from "../layout/loading.tsx";
 import { BACK_LINK, BUTTON, FOCUS_RING, ICON_BUTTON, ROW_SELECTED } from "../layout/ui.ts";
 import { useIsMobile } from "../layout/use-mobile.ts";
-import { absoluteTime, clock, dayOf } from "../tasks/timeline.ts";
+import { absoluteTime, dayAndClock } from "../tasks/timeline.ts";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog.tsx";
 
 type Version = FunctionReturnType<typeof api.noteVersions.list>[number];
-
-/** "오늘 19:05", "12월 3일 19:05". */
-export function timeOf(at: number, now: number): string {
-  const day = localDate(new Date(at)) === localDate(new Date(now)) ? "오늘" : dayOf(at, now);
-  return `${day} ${clock(at)}`;
-}
 
 export function NoteHistory({
   noteId,
@@ -41,15 +34,18 @@ export function NoteHistory({
 }: {
   noteId: Id<"notes">;
   onClose: () => void;
-  /** Told when the one put back was saved. */
   onRestored: (savedAt: number) => void;
 }): ReactElement {
   const { outbox } = useDrafts();
   useEffect(() => outbox.flush(noteId), [outbox, noteId]);
-  const versions = useQuery(api.noteVersions.list, { noteId });
+  const { value: versions, isFromDevice } = useQueryResult(api.noteVersions.list, { noteId });
   const isMobile = useIsMobile();
   const [chosenId, setChosenId] = useState<Id<"noteVersions"> | null>(null);
   const chosen = versions?.find(({ _id }) => _id === chosenId) ?? (isMobile ? undefined : versions?.[0]);
+  // One kept while this is open must not take the place of the one being read.
+  if (chosen !== undefined && chosen._id !== chosenId && !isFromDevice) {
+    setChosenId(chosen._id);
+  }
   const isEmpty = versions?.length === 0;
 
   return (
@@ -124,7 +120,7 @@ function VersionList({
                   version._id === chosen?._id ? ROW_SELECTED : ""
                 }`}
               >
-                <span>{timeOf(version.savedAt, now)}</span>
+                <span>{dayAndClock(version.savedAt, now)}</span>
                 <span className="text-[12px] font-normal break-words text-muted">{aboutOf(version, now)}</span>
               </button>
             </li>
@@ -136,13 +132,12 @@ function VersionList({
   );
 }
 
-/** Who wrote it, where that was not the 소유자 typing, and how much there is. */
 function aboutOf({ by, length }: Version, now: number): string {
   const size = `${length.toLocaleString("ko-KR")}자`;
   if (by === undefined) {
     return size;
   }
-  return `${by.kind === "agent" ? `${by.name} 에이전트가 고침` : `${timeOf(by.savedAt, now)} 모습으로 되돌림`} · ${size}`;
+  return `${by.kind === "agent" ? `${by.name} 에이전트가 고침` : `${dayAndClock(by.savedAt, now)} 모습으로 되돌림`} · ${size}`;
 }
 
 function Chosen({
@@ -159,7 +154,9 @@ function Chosen({
   const kept = useQuery(api.noteVersions.get, { versionId: version._id });
   const restore = useMutation(api.noteVersions.restore);
   const isUnsent = useOutbox((outbox) => outbox.body(noteId) !== undefined);
-  const lock = useEditLock();
+  // Not left for Convex to hold: what is written elsewhere meanwhile is newer than this.
+  const { isReachable } = useConnection();
+  const lock = useEditLock(!isReachable);
   const [outcome, setOutcome] = useState<"restoring" | "same" | "failed" | null>(null);
 
   const putBack = async () => {
@@ -178,7 +175,7 @@ function Chosen({
   };
 
   return (
-    <section aria-label={`${timeOf(version.savedAt, Date.now())} 모습`} className="flex min-w-0 flex-1 flex-col">
+    <section aria-label={`${dayAndClock(version.savedAt, Date.now())} 모습`} className="flex min-w-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-x-[12px] gap-y-[6px] border-b px-[20px] py-[10px]">
         {onBack !== undefined && (
           <button type="button" onClick={onBack} className={BACK_LINK}>
@@ -186,7 +183,7 @@ function Chosen({
             목록
           </button>
         )}
-        <h3 className="font-semibold tabular-nums">{timeOf(version.savedAt, Date.now())}</h3>
+        <h3 className="font-semibold tabular-nums">{dayAndClock(version.savedAt, Date.now())}</h3>
         <button
           type="button"
           onClick={() => void putBack()}
@@ -228,8 +225,13 @@ function Kept({ stored }: { stored: string }): ReactElement {
     <>
       {taskIds.length > 0 && (
         <p className="mb-[16px] text-[13px] text-muted">
-          태스크는 지금의 제목과 상태로 보입니다. 되돌려도 태스크는 바뀌지 않습니다.
+          태스크는 지금의 제목, 상태, 상세로 보입니다. 되돌려도 태스크는 바뀌지 않습니다.
           {gone > 0 && ` 완전히 지워진 태스크 ${gone}개는 빈 체크박스로 남습니다.`}
+        </p>
+      )}
+      {firstUnknown([doc]) !== undefined && (
+        <p className="mb-[16px] text-[13px] text-muted">
+          새 버전에서 쓴 내용이 있어 일부가 보이지 않습니다. 되돌리면 그 내용도 함께 돌아옵니다.
         </p>
       )}
       <ReadBody doc={doc} label="지난 모습" />
