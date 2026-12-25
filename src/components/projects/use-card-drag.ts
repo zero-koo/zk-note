@@ -28,6 +28,7 @@ export function useCardDrag<T extends ShownTask>(onDrop: (task: T, to: Status) =
         item,
         scroller,
         axis: "x",
+        edge: 48,
         ghostClassName: "",
         onOver({ x, y }) {
           const column = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-column]");

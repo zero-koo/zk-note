@@ -53,7 +53,7 @@ export const remove = ownerMutation({
   },
 });
 
-/** Move one to before another, or last. Nothing happens to one taken out meanwhile. */
+/** Move one to before another, or last. Nothing happens when either was taken out meanwhile. */
 export const move = ownerMutation({
   args: { targetId: targetValidator, beforeId: v.union(targetValidator, v.null()) },
   handler: async (ctx, { targetId, beforeId }) => {

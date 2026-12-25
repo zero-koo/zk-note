@@ -30,6 +30,8 @@ export function useFavoriteDrag(ids: FavoriteId[], onDrop: (id: FavoriteId, befo
       item,
       scroller,
       axis: "y",
+      // The list shows five rows and a half: the middle of the outer ones holds still to drop at.
+      edge: 14,
       ghostClassName: "bg-surface text-[14px] leading-normal",
       onOver(mouse) {
         drop = dropAt(mouse, { id, ids: latest.current.ids, list, scroller });

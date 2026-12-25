@@ -8,8 +8,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 
 /** Less than this is a press on the item. */
 const SLOP_PX = 4;
-/** This near an edge of what scrolls it scrolls, by a part of how near each frame. */
-const EDGE_PX = 48;
+/** Each frame it scrolls by this part of how far into the edge the mouse is. */
 const PER_FRAME = 1 / 4;
 
 type Point = { x: number; y: number };
@@ -21,6 +20,8 @@ interface MouseDrag {
   /** Scrolls along `axis` while the mouse is near its edge. */
   scroller: HTMLElement;
   axis: "x" | "y";
+  /** How near its edge, in px. */
+  edge: number;
   /** Called as the drag starts, and each time something else may be under the mouse. */
   onOver: (mouse: Point) => void;
   /** @param isDrop  The mouse let go of the item, which was dragged. */
@@ -30,7 +31,7 @@ interface MouseDrag {
 /** Returns what ends the drag without a drop. Null where the press starts none. */
 export function startMouseDrag(
   event: ReactPointerEvent,
-  { item, ghostClassName, scroller, axis, onOver, onEnd }: MouseDrag,
+  { item, ghostClassName, scroller, axis, edge, onOver, onEnd }: MouseDrag,
 ): (() => void) | null {
   const target = event.target as Element;
   // React also tells the item of a press in its open menu, which is elsewhere on the page.
@@ -50,7 +51,7 @@ export function startMouseDrag(
   const scrollAtEdges = () => {
     const box = scroller.getBoundingClientRect();
     const [from, to] = axis === "x" ? [box.left, box.right] : [box.top, box.bottom];
-    const past = Math.min(0, mouse[axis] - from - EDGE_PX) + Math.max(0, mouse[axis] - to + EDGE_PX);
+    const past = Math.min(0, mouse[axis] - from - edge) + Math.max(0, mouse[axis] - to + edge);
     if (past !== 0) {
       scroller[axis === "x" ? "scrollLeft" : "scrollTop"] += past * PER_FRAME;
       look();

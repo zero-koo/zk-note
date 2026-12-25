@@ -21,11 +21,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { FavoriteItem } from "./FavoriteItem";
 import { useFavoriteDrag } from "./use-favorite-drag";
 import { useFavorites, type Favorite } from "./use-favorites";
 
 export function Favorites({ className }: { className: string }): ReactElement | null {
-  const { favorites = [], isOld, move, remove } = useFavorites();
+  const { favorites = [], isOld, move } = useFavorites();
   const { noteId, projectId } = useParams({ strict: false }) as { noteId?: string; projectId?: string };
   const { idOf, keyOf } = useNewIds();
   const shown = favorites.filter(({ isHidden }) => !isHidden);
@@ -38,7 +39,10 @@ export function Favorites({ className }: { className: string }): ReactElement | 
   if (shown.length === 0) return null;
 
   return (
-    <nav aria-label="즐겨찾기" className={`shrink-0 ${className} ${dragged ? "**:cursor-grabbing" : ""}`}>
+    <nav
+      aria-label="즐겨찾기"
+      className={`shrink-0 text-[14px] leading-normal ${className} ${dragged ? "**:cursor-grabbing" : ""}`}
+    >
       <SectionHeader title="즐겨찾기" />
       <ShortList>
         <ul aria-label="즐겨찾기 목록">
@@ -57,7 +61,6 @@ export function Favorites({ className }: { className: string }): ReactElement | 
                 onPointerDown={lock.disabled ? undefined : (event) => onPointerDown(event, id)}
                 onUp={i === 0 ? null : () => move(id, shown[i - 1].id)}
                 onDown={isLast ? null : () => move(id, shown[i + 2]?.id ?? null)}
-                onRemove={() => remove(id)}
               />
             );
           })}
@@ -76,7 +79,6 @@ function Row({
   onPointerDown,
   onUp,
   onDown,
-  onRemove,
 }: {
   favorite: Favorite;
   isActive: boolean;
@@ -88,7 +90,6 @@ function Row({
   /** Null at that end of the list. */
   onUp: (() => void) | null;
   onDown: (() => void) | null;
-  onRemove: () => void;
 }): ReactElement {
   const row = useShownRow(isActive);
   const colorOf = useProjectOf();
@@ -140,10 +141,7 @@ function Row({
             아래로 옮기기
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={onRemove} {...lock}>
-            <Icon name="star" size={14} className="text-muted" />
-            즐겨찾기에서 빼기
-          </DropdownMenuItem>
+          <FavoriteItem target={favorite} />
         </DropdownMenuContent>
       </DropdownMenu>
     </li>

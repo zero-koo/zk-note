@@ -58,8 +58,8 @@ describe("favorites", () => {
     await asMe.mutation(api.favorites.remove, { targetId: b });
     await move(b, a);
     expect(await shown()).toBe("가다");
-    await move(a, b);
-    expect(await shown()).toBe("다가");
+    await move(c, b);
+    expect(await shown()).toBe("가다");
   });
 
   it("hides a 노트 in the 휴지통 and brings it back to its place", async () => {
@@ -87,12 +87,15 @@ describe("favorites", () => {
   });
 
   it("refuses another 소유자's 노트, and leaves theirs alone", async () => {
-    const { t, them, asMe, add, all, rows } = await withThree();
+    const { t, them, asMe, add, move, all, rows, a } = await withThree();
     const theirs = await seedNote(t, them);
     await expect(add(theirs)).rejects.toThrow("Not found or not owned");
     await t.run(async (ctx) => await ctx.db.insert("favorites", { userId: them, targetId: theirs, sortOrder: 0 }));
+    const before = await rows();
     await asMe.mutation(api.favorites.remove, { targetId: theirs });
-    expect(await rows()).toHaveLength(4);
+    await move(theirs, null);
+    await move(a, theirs);
+    expect(await rows()).toEqual(before);
     expect(await all()).toHaveLength(3);
   });
 

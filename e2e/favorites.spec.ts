@@ -227,7 +227,7 @@ test.describe("사이드바", () => {
     await page.mouse.move(box.x + 100, box.y + box.height - 12, { steps: 5 });
     await expect(rows(page).last()).toBeInViewport({ ratio: 1 });
     await page.mouse.up();
-    await expect.poll(async () => (await names(page)).indexOf("노트 1")).toBeGreaterThan(8);
+    await expect.poll(() => names(page)).toEqual([...Array.from({ length: 11 }, (_, i) => `노트 ${i + 2}`), "노트 1"]);
   });
 });
 
