@@ -7,6 +7,8 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { QUIT_EVENT } from "../src/lib/platform/tauri";
 import { OWNER_EVENT, SAVED_EVENT } from "../src/lib/platform/tauri-capture";
+import { NOTICE_OPENED_EVENT } from "../src/lib/platform/tauri-notices";
+import type { NoticePermission } from "../src/lib/platform/types";
 
 type Args = Record<string, string>;
 
@@ -35,6 +37,11 @@ export class Desktop {
   captureCloses = 0;
   /** Has the next 빠른 캡처 find no room on the disk. */
   refusesCapture = false;
+  /** What macOS says of notices, and what the 사용자 answers when asked (src-tauri/src/notices.rs). */
+  noticePermission: NoticePermission = "notAsked";
+  noticeAnswer: NoticePermission = "granted";
+  readonly notices: { title: string; body: string }[] = [];
+  #isNoticeOpened = false;
   /** What was written there and not put anywhere yet, by 사용자 and id. */
   readonly #captures = new Map<string, string>();
   #captureOwner = "nobody";
@@ -44,7 +51,7 @@ export class Desktop {
   /**
    * Must be called before the browser opens the app.
    *
-   * @param isMac  Only there is a 빠른 캡처. The tests may run elsewhere.
+   * @param isMac  Only there are a 빠른 캡처 and notices. The tests may run elsewhere.
    */
   static async of(context: BrowserContext, { isMac = false } = {}): Promise<Desktop> {
     const desktop = new Desktop();
@@ -96,6 +103,12 @@ export class Desktop {
     const closed = page.waitForEvent("close");
     await this.#run(page, this.#quitHandler);
     await closed;
+  }
+
+  /** Presses the notice on screen. With no page open yet, that opens the app. */
+  async pressNotice(): Promise<void> {
+    this.#isNoticeOpened = true;
+    await this.emit(NOTICE_OPENED_EVENT);
   }
 
   #run(page: Page, handler: number): Promise<void> {
@@ -221,6 +234,19 @@ export class Desktop {
       case "captures_remove":
         this.#captures.delete(`${userId}/${args.id}`);
         return { value: null };
+      case "notice_permission":
+        return { value: this.noticePermission };
+      case "notice_ask":
+        if (this.noticePermission === "notAsked") this.noticePermission = this.noticeAnswer;
+        return { value: this.noticePermission };
+      case "notice_show":
+        this.notices.push({ title: args.title, body: args.body });
+        return { value: null };
+      case "notice_take_opened": {
+        const isOpened = this.#isNoticeOpened;
+        this.#isNoticeOpened = false;
+        return { value: isOpened };
+      }
       case "listen_for_quit":
         await new Promise((resolve) => setTimeout(resolve, this.#listenDelay));
         this.#isListening = true;

@@ -91,6 +91,7 @@ zk-note/
 │   │   ├── navigation_guard.rs    # 메인 WebView 가 앱 밖으로 나가지 못하게 (ADR-0009)
 │   │   ├── menu.rs                # 앱 메뉴 정의
 │   │   ├── capture/               # 빠른 캡처: 전역 단축키와 작은 창 (ADR-0045)
+│   │   ├── notices.rs             # macOS 알림 (ADR-0046)
 │   │   └── commands.rs            # IPC 커맨드 (향후 터미널/FS 등)
 │   ├── icons/                     # 앱 아이콘 (모든 플랫폼)
 │   ├── tauri.conf.json            # Tauri 설정 (윈도우, 권한, 업데이터)
@@ -530,6 +531,8 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
 3. **`npx convex env set AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`** — 클라이언트 자격증명.
    앱 번들이 아니라 배포에 둔다. `.env.local` 에 넣으면 브라우저로 새어 나간다.
 
+웹의 마감 알림에는 `PUSH_VAPID_KEY` 도 있어야 한다. 없어도 다른 것은 다 된다(`docs/due-reminder.md`).
+
 ### 8.2.2 배포는 둘이다 (2026-12-21)
 
 | | dev `elated-chipmunk-307` | prod `dependable-dragon-182` |
@@ -661,6 +664,7 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 쓰다 만 말 (`src/lib/chat-place.ts`) | `localStorage`, 대화마다 하나 (ADR-0027) | 하나 20,000자. 보내거나 로그아웃하면 지운다 |
 | 눌러야 남는 칸에 쓰다 만 글 (`src/lib/unsent-text.ts`) | `localStorage`, 칸마다 하나 (ADR-0026) | 보내거나 로그아웃하면 지운다 |
 | 빠른 캡처로 적고 아직 넣지 않은 글 (ADR-0045) | 데스크탑: 앱 데이터 디렉터리의 `captures/<사용자>/<id>.json`, 쓰다 만 글과 단축키는 `capture.json` | 노트나 태스크에 넣으면 지운다 |
+| 마감 알림을 켰는지와 시각 (`src/lib/due-reminder.ts`) | `localStorage` (ADR-0046) | 끄거나 로그아웃하면 지운다. 세션이 만료되기만 하면 남는다 |
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
 
 - **메모리 캐시**: `~/lib/query-cache` 의 `useQuery` 가 화면을 떠난 뒤에도 구독을 5분(최대 200개) 남긴다. 캐시하지 않는 쿼리는 `useUncachedQuery` 로 읽고 이유를 억제 주석에 적는다. 로그아웃하면 모두 끊는다(ADR-0025).

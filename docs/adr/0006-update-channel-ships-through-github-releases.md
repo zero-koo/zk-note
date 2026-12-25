@@ -157,6 +157,9 @@ manifest 가 가리키는 파일이 그 릴리스 안에 있으므로 둘이 어
 실행하지 않으므로 툴체인이 빌드 시 ad-hoc 서명(`adhoc, linker-signed`)을 자동으로 붙인다. 따라서
 이 질문은 실질적으로 "Apple Developer ID 서명·공증 없이 되는가"였고, 답은 된다.
 
+**2026-12-25 부터는 번들도 ad-hoc 으로 서명한다**(`signingIdentity: "-"`, ADR-0046). 실행 파일에만 붙는 서명으로는 macOS 가 알림을
+받지 않는다. 공증이 없는 것과 업데이트의 동작은 같다.
+
 **왜 Gatekeeper 에 안 막히나.** `spctl` 은 이 번들을 거부한다. 그런데도 실행된다 — Gatekeeper 차단은
 `com.apple.quarantine` 이 붙은 번들에 걸리는데, updater 는 Rust 파일 I/O 로 번들을 쓰므로 quarantine 이
 붙지 않는다. **자가 업데이트 경로는 구조적으로 Gatekeeper 를 지나간다.**
