@@ -429,9 +429,9 @@ function feed(editor: Editor, change: Partial<TaskStates>): void {
   editor.view.dispatch(editor.state.tr.setMeta(statusKey, next).setMeta("addToHistory", false));
 }
 
-/** The status drawn over a checkbox by `decorations`, or none where the plain box already says it. */
-export const drawnStatus = (decorations: readonly Decoration[]): Status | undefined =>
-  decorations.map(({ spec }) => spec.status as Status | undefined).find(Boolean);
+/** Whether `decorations` draw a checkbox as 진행 중. */
+export const isDrawnInProgress = (decorations: readonly Decoration[]): boolean =>
+  decorations.some(({ spec }) => spec.status === "in_progress");
 
 const isSame = <T>(a: ReadonlyMap<string, T>, b: ReadonlyMap<string, T>) =>
   a.size === b.size && [...b].every(([id, value]) => a.get(id) === value);
