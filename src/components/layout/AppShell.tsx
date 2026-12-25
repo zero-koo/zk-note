@@ -10,7 +10,6 @@
 
 import { useRouterState } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
-import { DayDetail } from "~/components/calendar/DayDetail.tsx";
 import { ChatPanelProvider, useChatPanel } from "~/components/chat/chat-panel.tsx";
 import { ChatAside, ChatSheet } from "~/components/chat/chat-places.tsx";
 import { ToCheckNotice, ToCheckRow } from "~/components/drafts/to-check.tsx";
@@ -30,7 +29,7 @@ import { closePopups } from "../ui/use-back-closes.ts";
 import { BreadcrumbBar, MobileBreadcrumbBar } from "./BreadcrumbBar.tsx";
 import { Icon } from "./icons.tsx";
 import logo from "./logo.svg?inline";
-import { RightPanelShownContext } from "./right-panel.ts";
+import { CalendarPanelContext, RightPanelShownContext } from "./right-panel.ts";
 import { SearchPalette } from "./SearchPalette.tsx";
 import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
 import { SaveStateSlotContext } from "./save-state.tsx";
@@ -67,6 +66,7 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
   const [searching, setSearching] = useState(false);
   const [listsShortcuts, setListsShortcuts] = useState(false);
   const [saveStateSlot, setSaveStateSlot] = useState<HTMLElement | null>(null);
+  const [calendarPanel, setCalendarPanel] = useState<HTMLElement | null>(null);
   useRevealTask();
 
   const chat = useChatPanel();
@@ -138,7 +138,9 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
             className={`flex-1 overflow-auto ${chatShown ? "min-w-[270px]" : "min-w-0"}`}
           >
             <RightPanelShownContext value={panelShown}>
-              <SaveStateSlotContext value={saveStateSlot}>{children}</SaveStateSlotContext>
+              <CalendarPanelContext value={calendarPanel}>
+                <SaveStateSlotContext value={saveStateSlot}>{children}</SaveStateSlotContext>
+              </CalendarPanelContext>
             </RightPanelShownContext>
           </div>
           {panelShown ? (
@@ -148,7 +150,7 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
               style={{ width: "var(--panel-width)" }}
             >
               {screen.kind === "note" && <NotePanel key={keyOf(screen.noteId)} noteId={screen.noteId} />}
-              {screen.kind === "calendar" && <DayDetail />}
+              {screen.kind === "calendar" && <div ref={setCalendarPanel} />}
             </aside>
           ) : null}
           {chatShown ? <ChatAside /> : null}

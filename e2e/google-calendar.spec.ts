@@ -1,6 +1,6 @@
 /** The 구글 일정 beside the 태스크 (ADR-0049), with a Google of our own. */
 
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { Desktop, LOOPBACK_PORT } from "./desktop.ts";
 import { kept, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
@@ -118,6 +118,33 @@ test.describe("설정이 있는 서버에서", () => {
     }
     await expect(cell(other, "5월 14일")).not.toContainText("치과");
     await other.context().close();
+  });
+
+  test("일정은 끌리지 않는다", async ({ page, user }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await signIn(page, user);
+    await ask(page, "mutation", "tasks:create", { title: "계약서 검토", dueDate: "2031-05-14" });
+    await connectGoogle(page);
+    await page.goto(MONTH);
+    await expect(page.getByRole("button", { name: "계약서 검토 다른 날로 옮기기" })).toBeEnabled();
+    const copy = page.locator("body > .shadow-popover[inert]");
+    const drag = async (from: Locator) => {
+      const [start, end] = [(await from.boundingBox())!, (await cell(page, "5월 21일").boundingBox())!];
+      await page.mouse.move(start.x + 10, start.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(end.x + 40, end.y + 60, { steps: 5 });
+    };
+    for (const event of [cell(page, "5월 14일").getByText("치과"), details(page).getByText("치과")]) {
+      await drag(event);
+      await expect(copy).toHaveCount(0);
+      await page.mouse.up();
+    }
+    await expect(cell(page, "5월 21일")).not.toContainText("치과");
+    // The 태스크 beside it does follow.
+    await drag(cell(page, "5월 14일").getByText("계약서 검토"));
+    await expect(copy).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
   });
 
   test("구글에서 취소하면 까닭을 말하고, 연결되지 않는다", async ({ page, user }) => {

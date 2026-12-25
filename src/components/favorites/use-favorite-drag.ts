@@ -2,7 +2,7 @@
 
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { known } from "~/lib/known.ts";
-import { startMouseDrag } from "../ui/mouse-drag.ts";
+import { startItemDrag } from "../ui/item-drag.ts";
 import type { FavoriteId } from "./use-favorites.ts";
 
 /** `beforeId` is the one it would go before, or null for last. */
@@ -32,7 +32,7 @@ export function useFavoriteDrag(ids: FavoriteId[], onDrop: (id: FavoriteId, befo
     const list = known(item.parentElement, "the list of the 즐겨찾기");
     const scroller = known(list.parentElement, "what scrolls the 즐겨찾기");
     let drop: Drop | null = null;
-    cancel.current = startMouseDrag(event, {
+    cancel.current = startItemDrag(event, {
       item,
       scroller,
       axis: "y",
