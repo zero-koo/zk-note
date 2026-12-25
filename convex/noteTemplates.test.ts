@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 /** 템플릿 (zk-note#140, ADR-0046): kept apart from 노트, and what a new 데일리 노트 starts from. */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { identityOf, twoOwners } from "./fixtures.test.ts";
@@ -35,6 +35,8 @@ const bodyOf = async (asMe: Me, noteId: Id<"notes">) => {
   return { doc: parseDoc(doc), version };
 };
 const titles = (tasks: Doc<"tasks">[]) => tasks.map(({ title }) => title).sort();
+
+afterEach(() => void vi.useRealTimers());
 
 describe("템플릿", () => {
   it("is made, renamed, written and deleted", async () => {
@@ -234,8 +236,13 @@ describe("a new 데일리 노트", () => {
       expect(await asMe.query(api.notes.list, {})).toHaveLength(1);
     });
 
-    it("keeps the 태스크 of the 템플릿 that was touched meanwhile", async () => {
+    it.each([
+      ["in the very millisecond they were made", 0],
+      ["later", 1000],
+    ])("keeps the 태스크 of the 템플릿 that was touched meanwhile, %s", async (_, ms) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
       const { asMe, save } = await start();
+      vi.setSystemTime(Date.now() + ms);
       const walk = (await asMe.query(api.tasks.list, {})).find(({ title }) => title === "산책")!;
       await asMe.mutation(api.tasks.update, { taskId: walk._id, title: "긴 산책" });
 

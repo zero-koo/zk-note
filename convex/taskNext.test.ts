@@ -215,6 +215,86 @@ describe("closing a 태스크 that repeats", () => {
   });
 });
 
+describe("the 기한 of the 하위 태스크 of the next", () => {
+  const MONDAYS: RepeatRule = { every: "week", on: [1] };
+  /** A 태스크 for Monday the 4th, with one 하위 태스크. */
+  async function withChild(childDue: string, rule = MONDAYS) {
+    vi.setSystemTime(at("2027-01-03T08:00"));
+    const made = await setup(rule, "2027-01-04");
+    const { asMe, taskId, get } = made;
+    const childId = await asMe.mutation(api.tasks.create, { title: "흙 고르기", parentId: taskId, dueDate: childDue });
+    const move = (id: Id<"tasks">, dueDate: string) => asMe.mutation(api.tasks.update, { taskId: id, dueDate });
+    /** Close the one of `id` on `day`, for the 기한 of the next and of what is under it. */
+    const closeOn = async (day: string, id = taskId) => {
+      vi.setSystemTime(at(`${day}T21:00`));
+      await made.press("todo", "done", { id });
+      const next = await get((await get(id)).next!.taskId);
+      const [child] = (await asMe.query(api.tasks.get, { taskId: next._id }))!.children;
+      return { id: next._id, childId: child._id, dues: [next.dueDate, (await get(child._id)).dueDate] };
+    };
+    return { ...made, childId, move, closeOn };
+  }
+
+  it("keeps the days between them from before the 태스크 was moved, however often", async () => {
+    const { taskId, move, closeOn } = await withChild("2027-01-03");
+    await move(taskId, "2027-01-07");
+    await move(taskId, "2027-01-09");
+    const next = await closeOn("2027-01-09");
+    expect(next.dues).toEqual(["2027-01-11", "2027-01-10"]);
+    expect((await closeOn("2027-01-11", next.id)).dues).toEqual(["2027-01-18", "2027-01-17"]);
+  });
+
+  it("does so when the 태스크 was moved to an earlier day, or on a device that was offline", async () => {
+    const { asMe, taskId, closeOn } = await withChild("2027-01-03");
+    const change = { kind: "dueDate", from: "2027-01-04", to: "2027-01-02" } as const;
+    await asMe.mutation(api.taskEdits.apply, { key: "옮기기", taskId, change });
+    expect((await closeOn("2027-01-03")).dues).toEqual(["2027-01-04", "2027-01-03"]);
+  });
+
+  it("is not after that of the next when both were moved, in either order", async () => {
+    for (const isChildFirst of [true, false]) {
+      const { taskId, childId, move, closeOn } = await withChild("2027-01-03");
+      for (const id of isChildFirst ? [childId, taskId] : [taskId, childId]) {
+        await move(id, "2027-01-09");
+      }
+      expect((await closeOn("2027-01-09")).dues).toEqual(["2027-01-11", "2027-01-11"]);
+    }
+  });
+
+  it("is not gone by from the start when the 태스크 was moved, though the days between them are many", async () => {
+    const { taskId, move, closeOn } = await withChild("2026-12-25");
+    await move(taskId, "2027-01-09");
+    expect((await closeOn("2027-01-09")).dues).toEqual(["2027-01-11", "2027-01-09"]);
+  });
+
+  it("stays after that of the next when it was after that of the 태스크", async () => {
+    const { taskId, move, closeOn } = await withChild("2027-01-12");
+    await move(taskId, "2027-01-09");
+    expect((await closeOn("2027-01-09")).dues).toEqual(["2027-01-11", "2027-01-19"]);
+  });
+
+  it.each([
+    ["2026-12-25", "2027-01-01"],
+    ["2027-01-03", "2027-01-10"],
+    ["2027-01-06", "2027-01-13"],
+  ])("moves on as far as the 태스크 does when that was not moved: %s to %s", async (due, nextDue) => {
+    const { closeOn } = await withChild(due);
+    expect((await closeOn("2027-01-04")).dues).toEqual(["2027-01-11", nextDue]);
+    const back = await withChild(due);
+    await back.move(back.taskId, "2027-01-09");
+    await back.move(back.taskId, "2027-01-04");
+    expect((await back.closeOn("2027-01-04")).dues).toEqual(["2027-01-11", nextDue]);
+  });
+
+  it("goes by the 기한 the 태스크 has when it is made to repeat, whatever it was before", async () => {
+    const { asMe, taskId, move, closeOn } = await withChild("2027-01-03");
+    await move(taskId, "2027-01-06");
+    await asMe.mutation(api.tasks.setRepeat, { taskId, repeat: null });
+    await asMe.mutation(api.tasks.setRepeat, { taskId, repeat: seoul(MONDAYS) });
+    expect((await closeOn("2027-01-06")).dues).toEqual(["2027-01-11", "2027-01-08"]);
+  });
+});
+
 describe("opening it again", () => {
   it("takes the next back, 하위 태스크 and all, and closing makes one again", async () => {
     const { asMe, taskId, press, all, get, later } = await setup();
@@ -231,10 +311,13 @@ describe("opening it again", () => {
     expect(await all()).toHaveLength(4);
   });
 
-  it("keeps a next one that was written in, and makes no other", async () => {
+  it.each([
+    ["in the very millisecond it was made", 0],
+    ["later", 1000],
+  ])("keeps a next one that was written in, %s, and makes no other", async (_, ms) => {
     const { asMe, press, next, later } = await setup();
     await press("todo", "done");
-    later();
+    later(ms);
     const { _id } = await next();
     await asMe.mutation(api.tasks.update, { taskId: _id, title: "물 듬뿍 주기" });
     await press("done", "todo");
