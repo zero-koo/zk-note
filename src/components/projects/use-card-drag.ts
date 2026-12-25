@@ -3,7 +3,7 @@ import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef,
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { STATUSES, type Status } from "../../../convex/taskStatus.ts";
 import type { ShownTask } from "../drafts/use-task-edits.ts";
-import { startMouseDrag } from "../ui/mouse-drag.ts";
+import { startItemDrag } from "../ui/item-drag.ts";
 
 interface Dragged {
   taskId: Id<"tasks">;
@@ -26,7 +26,7 @@ export function useCardDrag<T extends ShownTask>(onDrop: (task: T, to: Status) =
         return;
       }
       let over: Status | null | undefined;
-      cancel.current = startMouseDrag(event, {
+      cancel.current = startItemDrag(event, {
         item,
         scroller,
         axis: "x",

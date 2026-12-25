@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Status } from "../../../../convex/taskStatus.ts";
-import { addMonths, cellLines, daysOf, isDate, isOverdue, monthGrid, share } from "../month.ts";
+import { addDays, addMonths, cellLines, daysOf, isDate, isOverdue, monthGrid, share, titleOf, weekOf } from "../month.ts";
 
 describe("monthGrid", () => {
   it("starts on the Sunday on or before the 1st and runs six weeks", () => {
@@ -68,6 +68,43 @@ describe("daysOf", () => {
   });
 });
 
+describe("weekOf", () => {
+  it("runs from Sunday, past the end of a year", () => {
+    expect(weekOf("2027-01-01")).toEqual(
+      [27, 28, 29, 30, 31].map((day) => `2026-12-${day}`).concat("2027-01-01", "2027-01-02"),
+    );
+    expect(weekOf("2026-12-13")[0]).toBe("2026-12-13");
+  });
+
+  it("is among the six weeks of the month its first day is in, whatever the day", () => {
+    for (let date = "2026-01-01"; date < "2029-01-01"; date = addDays(date, 1)) {
+      const week = weekOf(date);
+      const grid = monthGrid(week[0]);
+      expect(week.filter((day) => !grid.includes(day))).toEqual([]);
+    }
+  });
+});
+
+describe("titleOf", () => {
+  it.each([
+    ["month", "2026-12-14", "2026년 12월"],
+    ["week", "2026-12-14", "2026년 12월 13일 – 19일"],
+    ["week", "2026-12-01", "2026년 11월 29일 – 12월 5일"],
+    ["week", "2027-01-01", "2026년 12월 27일 – 2027년 1월 2일"],
+  ] as const)("%s of %s: %s", (view, date, title) => {
+    expect(titleOf(view, date)).toBe(title);
+  });
+});
+
+describe("cellLines of a week", () => {
+  it("names the closed too, and counts only what is past twenty lines", () => {
+    const few = cellLines({ open: ["a"], closed: ["x"] }, ["1"], "week");
+    expect(few).toMatchObject({ tasks: ["a", "x"], events: ["1"], footer: "" });
+    const many = cellLines({ open: Array.from({ length: 25 }, (_, i) => i), closed: [] }, ["1", "2"], "week");
+    expect([many.tasks.length, many.events.length, many.footer]).toEqual([18, 1, "+8개 더"]);
+  });
+});
+
 describe("cellLines", () => {
   it.each([
     { open: "", closed: "", events: "", shown: "", footer: "" },
@@ -81,14 +118,14 @@ describe("cellLines", () => {
     { open: "", closed: "", events: "1234", shown: "12", footer: "+2개 더" },
     { open: "", closed: "x", events: "1", shown: "1", footer: "모두 닫음 1" },
   ])("open $open, closed $closed, 구글 일정 $events → $shown $footer", ({ open, closed, events, shown, footer }) => {
-    const lines = cellLines({ open: [...open], closed: [...closed] }, [...events]);
+    const lines = cellLines({ open: [...open], closed: [...closed] }, [...events], "month");
     expect([...lines.tasks, ...lines.events].join("")).toBe(shown);
     expect(lines.footer).toBe(footer);
   });
 
   it("ticks off only a day with nothing left to name", () => {
-    expect(cellLines({ open: [], closed: ["x"] }, []).isAllClosed).toBe(true);
-    expect(cellLines({ open: [], closed: ["x"] }, ["1", "2", "3"]).isAllClosed).toBe(false);
+    expect(cellLines({ open: [], closed: ["x"] }, [], "month").isAllClosed).toBe(true);
+    expect(cellLines({ open: [], closed: ["x"] }, ["1", "2", "3"], "month").isAllClosed).toBe(false);
   });
 });
 
