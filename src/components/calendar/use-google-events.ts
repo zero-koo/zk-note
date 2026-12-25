@@ -6,7 +6,7 @@ import { useConnection } from "~/lib/connection";
 import { useQuery } from "~/lib/query-cache";
 import { eventsByDay } from "./google-events";
 
-/** As long as the server takes what it has for new (`FRESH_MS`): asked sooner it does nothing. */
+/** A little longer than the server takes what it has for new (`FRESH_MS`): asked sooner it does nothing. */
 const LOOK_EVERY_MS = 5 * 60 * 1000;
 
 export function useGoogleEvents(grid: string[]) {

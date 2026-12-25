@@ -88,15 +88,18 @@ export function cellLines<T, E>(
   const hasFooter = open.length + events.length > CELL_LINES || closed.length > 0;
   const shown = share(open.length, events.length, hasFooter ? CELL_LINES - 1 : CELL_LINES);
   const more = open.length + events.length - shown.tasks - shown.events;
-  const isAllClosed = open.length === 0 && closed.length > 0;
-  const footer = [more > 0 && `+${more}개 더`, closed.length > 0 && `${isAllClosed ? "모두 닫음" : "닫힘"} ${closed.length}`]
+  const areTasksClosed = open.length === 0 && closed.length > 0;
+  const footer = [
+    more > 0 && `+${more}개 더`,
+    closed.length > 0 && `${areTasksClosed ? "모두 닫음" : "닫힘"} ${closed.length}`,
+  ]
     .filter(Boolean)
     .join(" · ");
   return {
     tasks: open.slice(0, shown.tasks),
     events: events.slice(0, shown.events),
     footer,
-    isAllClosed: isAllClosed && more === 0,
+    isAllClosed: areTasksClosed && more === 0,
   };
 }
 

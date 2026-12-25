@@ -13,6 +13,9 @@
 | 심사가 필요한가 | **아니다.** [개인 모드](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding)는 심사도, 확인되지 않은 앱이라는 경고도 없다. 그 대신 프로젝트를 만든 구글 계정만 연결할 수 있다 |
 | 돈이 드나 | **아니다.** Calendar API 의 기본 등급은 요금을 만들지 않는다([한도](https://developers.google.com/workspace/calendar/api/guides/quota)). 프로젝트 전체 1분에 10,000번, 한 사람 1분에 600번이 한도다. 유료 등급(Scaled Tier)에는 등록하지 않는다 |
 
+로그인에 쓰는 프로젝트의 동의 화면이 지금 「테스트」인지 「프로덕션」인지는 레포에서 알 수 없다. 구글 클라우드의 **Google Auth Platform → Audience** 에
+보인다. 새 프로젝트를 쓰므로 어느 쪽이어도 이 연결에는 상관없다.
+
 회사나 학교 계정이면 관리자가 막을 수 있다. 볼 일정이 있는 계정으로 준비한다.
 
 ## 순서

@@ -22,8 +22,8 @@ function SettingsPage(): ReactElement {
       <TemplateSettings />
       <ShortcutSettings />
       <CaptureSettings />
-      <GoogleCalendarSettings />
       <AppInfo />
+      <GoogleCalendarSettings />
       <ApiTokens />
     </main>
   );

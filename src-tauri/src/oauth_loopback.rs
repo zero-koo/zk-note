@@ -198,7 +198,7 @@ const SUCCESS_PAGE: &str = "<!doctype html><html lang=\"ko\"><meta charset=\"utf
 const FAILURE_PAGE: &str = "<!doctype html><html lang=\"ko\"><meta charset=\"utf-8\">\
 <title>ZK-Note</title>\
 <body style=\"font-family:system-ui,sans-serif;padding:3rem;text-align:center\">\
-<h1>연결하지 못했습니다</h1><p>ZK-Note 로 돌아가 다시 시도하세요.</p></body></html>";
+<h1>끝내지 못했습니다</h1><p>ZK-Note 로 돌아가 다시 시도하세요.</p></body></html>";
 
 const NOT_FOUND_PAGE: &str = "<!doctype html><html><meta charset=\"utf-8\"><title>404</title></html>";
 

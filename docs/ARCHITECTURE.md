@@ -205,7 +205,7 @@ zk-note/
 | `googleConnections` | 구글 연결 하나. 잠근 갱신 토큰과 마지막 문제 (ADR-0049) | `userId` |
 | `googleRequests` | 맺는 중인 구글 연결. 비밀은 해시만 두고 10분 뒤 지운다 (ADR-0049) | `userId` |
 | `googleCalendars` | 연결한 구글 계정의 캘린더와, 보일지 고른 것 (ADR-0049) | `userId` |
-| `googlePages` | 캘린더 화면 한 장(여섯 주)의 구글 일정. 볼 때 통째로 바꾸고, 한 달 동안 안 보면 지운다 (ADR-0049) | 연결의 소유자 |
+| `googlePages` | 캘린더 화면 한 장(여섯 주)의 구글 일정. 볼 때 통째로 바꾸고, 한 달 넘게 안 본 것은 다른 장을 받을 때 지운다 (ADR-0049) | 연결의 소유자 |
 | `attachments` | 노트에 딸린 파일. 실제 바이트는 Convex File Storage | `userId` |
 
 불변식:

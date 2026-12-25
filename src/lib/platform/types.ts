@@ -41,7 +41,7 @@ export interface PendingUpdate {
   installLabel: string;
 }
 
-/** One OAuth sign-in in progress. See {@link PlatformAdapter.beginOAuthFlow}. */
+/** One trip to Google and back, to sign in or to connect the calendars (ADR-0049). See {@link PlatformAdapter.beginOAuthFlow}. */
 export interface OAuthFlow {
   /** Pass to `signIn(provider, { redirectTo })`. */
   redirectTo: string;

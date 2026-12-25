@@ -159,6 +159,7 @@ function Disconnect({ onFail, lock }: { onFail: () => void; lock: ReturnType<typ
                 setIsAsking(false);
                 void disconnect({}).catch(onFail);
               }}
+              {...lock}
               className={DANGER_BUTTON}
             >
               끊기

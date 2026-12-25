@@ -9,13 +9,13 @@ import { useGoogleEvents } from "./use-google-events";
 
 export function DayEvents({ day }: { day: string }): ReactElement | null {
   const { events, names } = useGoogleEvents(monthGrid(day));
-  const today = events.get(day);
-  if (today === undefined) return null;
+  const onDay = events.get(day);
+  if (onDay === undefined) return null;
   return (
     <section aria-label="구글 일정">
       <h3 className="mb-[10px] text-[12px] font-semibold text-subtle">구글 일정</h3>
       <ul aria-label="구글 일정">
-        {today.map((event, i) => (
+        {onDay.map((event, i) => (
           <li
             key={i}
             className="flex items-start gap-[8px] py-[4px] mobile:py-[7px] pointer-coarse:py-[12px] pointer-coarse:mobile:py-[12px] mobile:text-[14px]"
