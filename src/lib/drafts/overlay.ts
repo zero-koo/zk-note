@@ -174,10 +174,22 @@ const summaryOf = ({ _id, title, number, status, deletedAt }: Task) => ({
   deleted: deletedAt !== undefined,
 });
 
-function parentSummary(parent: NonNullable<NewTask["task"]["parent"]>, { made }: Unsent) {
+function parentSummary(parent: NonNullable<NewTask["task"]["parent"]>, made: Unsent["made"]) {
   const own = made.get(parent.id);
   const { title, status } = own?.kind === "newTask" ? taskOf(own) : parent;
   return { _id: parent.id, title, number: undefined, status, deleted: false };
+}
+
+/** The page of a 태스크 made here, whose 상위 may be one of `made`. */
+export function taskPageOf(edit: NewTask, made: Unsent["made"] = new Map()) {
+  const { project, parent } = edit.task;
+  return {
+    task: taskOf(edit),
+    project: project ? { _id: project.id, name: project.name } : null,
+    followedProject: null,
+    parent: parent ? parentSummary(parent, made) : null,
+    ...{ duplicateOf: null, blockers: [], children: [] },
+  };
 }
 
 /** What to do with the results of each query that shows titles or 태스크, by its name. */
@@ -438,17 +450,7 @@ const OVERLAYS = new Map([
     },
     ({ taskId }, unsent) => {
       const edit = unsent.made.get(taskId);
-      if (edit?.kind !== "newTask") {
-        return null;
-      }
-      const { project, parent } = edit.task;
-      return {
-        task: taskOf(edit),
-        project: project ? { _id: project.id, name: project.name } : null,
-        followedProject: null,
-        parent: parent ? parentSummary(parent, unsent) : null,
-        ...{ duplicateOf: null, blockers: [], children: [] },
-      };
+      return edit?.kind === "newTask" ? taskPageOf(edit, unsent.made) : null;
     },
   ),
   lay(
