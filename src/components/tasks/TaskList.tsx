@@ -96,7 +96,7 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
       <>
         {header}
         <Loading>
-          <div className="-mt-[18px] mb-[24px] flex h-[21px] items-center">
+          <div className="-mt-[18px] mb-[24px] flex h-[20.8px] items-center">
             <Bar className="w-[260px]" />
           </div>
           <TaskListShape chips={5} />
