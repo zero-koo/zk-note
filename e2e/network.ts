@@ -113,9 +113,10 @@ export class Network {
     for (const deliver of held) deliver();
   }
 
-  /** The backend refuses `mutation` from here on: it arrives without what it needs. */
-  refuse(mutation: string): void {
+  /** The backend refuses `mutation` until the returned function is called: it arrives without what it needs. */
+  refuse(mutation: string): () => void {
     this.#refusedMutations.add(mutation);
+    return () => this.#refusedMutations.delete(mutation);
   }
 
   /** Token refreshes fail on the network, while the socket still connects. */

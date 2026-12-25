@@ -94,6 +94,38 @@ test("템플릿을 설정에서 만들고 고치고 지우며, 체크박스를 �
   expect(await ask(page, "query", "noteTemplates:list", {})).toEqual([]);
 });
 
+test("저장하지 못한 템플릿은 이유를 보이고, 다른 화면에 다녀와도 쓴 글이 남아 다시 저장된다", async ({ page, network }) => {
+  const templateId = await makeTemplate(page, "하루");
+  const kept = async () => JSON.stringify(await ask(page, "query", "noteTemplates:list", {}));
+  await page.goto("/templates");
+  await page.getByRole("link", { name: "하루", exact: true }).click();
+  await untilWritable(page, templateBody(page));
+  const release = network.refuse("noteTemplates:save");
+  await templateBody(page).getByText("끝").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" 거절된 글");
+  await expect(page.getByRole("alert")).toContainText("템플릿을 저장하지 못했습니다.");
+  await expect(templateBody(page)).toContainText("끝 거절된 글");
+
+  release();
+  await page.getByRole("link", { name: "템플릿", exact: true }).first().click();
+  await page.getByRole("link", { name: "하루", exact: true }).click();
+  await expect(templateBody(page)).toContainText("끝 거절된 글");
+  await expect.poll(kept).toContain("끝 거절된 글");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  const box = { type: "taskItem", attrs: { checked: false, taskId: null }, content: [line("칸")] };
+  const full = JSON.stringify({ type: "doc", content: [{ type: "taskList", content: Array(100).fill(box) }, line("끝")] });
+  await ask(page, "mutation", "noteTemplates:save", { templateId, doc: full });
+  await expect(templateBody(page).getByRole("checkbox")).toHaveCount(100);
+  await templateBody(page).getByText("끝", { exact: true }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("\n[ ] 하나 더");
+  await expect(page.getByRole("alert")).toContainText("태스크 체크박스는 100개까지");
+  expect(await kept()).not.toContain("하나 더");
+  await page.keyboard.press("ControlOrMeta+z");
+});
+
 test("빈 노트에만 넣을 수 있고, 넣을 때마다 다른 태스크가 되며 그날의 날짜가 들어간다", async ({ page }) => {
   await makeTemplate(page, "하루");
   for (let count = 1; count <= 2; count++) {
@@ -195,6 +227,40 @@ test("끊긴 채 처음 연 데일리 노트는 비어 있다가, 쓰지 않았�
   await expect(body(page)).toContainText("2026-12-26 토요일", { timeout: 45_000 });
   await expect(withTask(body(page))).toHaveText(["물 마시기"]);
   expect(await taskTitles(page)).toEqual(["물 마시기"]);
+});
+
+test("끊긴 채 쓴 날을 다른 기기가 먼저 열어 템플릿이 들어갔어도, 쓴 글이 본문이 된다", async ({
+  page,
+  network,
+  browser,
+  user,
+}) => {
+  await makeTemplate(page, "하루", { isForDaily: true });
+  const other = await onAnotherDevice(browser, user, page);
+  await cut(page, network);
+  await page.clock.setSystemTime(TOMORROW);
+  await toToday(page);
+  await write(page, "밖에서 쓴 글");
+  await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("밖에서 쓴 글");
+  await other.clock.setSystemTime(TOMORROW);
+  await toToday(other);
+  await expect(withTask(body(other))).toHaveText(["물 마시기"]);
+
+  await network.restoreBackend();
+  await expect.poll(() => drafts(page), { timeout: 45_000 }).toEqual([]);
+  for (const device of [page, other]) await expect(body(device)).toHaveText("밖에서 쓴 글");
+  expect(await tasks(page)).toEqual([]);
+  expect(await copies(page)).toEqual([]);
+  await other.context().close();
+});
+
+test("다른 날의 빈 데일리 노트에 넣은 템플릿에는 그 노트의 날짜가 들어간다", async ({ page }) => {
+  await makeTemplate(page, "하루");
+  const noteId = await ask(page, "mutation", "dailyNotes:open", { date: "2026-12-28" });
+  await page.goto(`/notes/${noteId}`);
+  await untilWritable(page);
+  await choose(page, "하루");
+  await expect(body(page)).toContainText("2026-12-28 월요일");
 });
 
 test("끊긴 채 쓴 데일리 노트에는 연결된 뒤에도 템플릿이 끼어들지 않는다", async ({ page, network }) => {

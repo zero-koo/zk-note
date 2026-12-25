@@ -35,8 +35,8 @@ export function assertCalendarDate(value: string): void {
  * before the 휴지통 had 노트, which could only fail to open it, it is restored.
  *
  * `withTemplate` starts one made now from the 템플릿 for 데일리 노트 (ADR-0046).
- * An app that has written in the day already does not say so, nor does one from
- * before there were 템플릿.
+ * What the app has written in the day already takes its place as it is saved
+ * (`saveOver`). An app from before there were 템플릿 does not say so.
  */
 export const open = ownerMutation({
   args: { date: v.string(), leaveInTrash: v.optional(v.boolean()), withTemplate: v.optional(v.boolean()) },

@@ -119,6 +119,8 @@ export default defineSchema({
     // The `saveKey` of the save that wrote `doc`. A 충돌 사본 written by
     // any other key has been edited since, and is not written over.
     saveKey: v.optional(v.string()),
+    // While `doc` is as a new 데일리 노트 started from the 템플릿 (ADR-0046): the `updatedAt` its 태스크 were made with.
+    templateAt: v.optional(v.number()),
     // The latest renames of 태그 in it, oldest first (ADR-0038). Each is a
     // version of its own, `version`. A late save put under one takes the place
     // before it, and `version` moves up; `made` is what it was at first.

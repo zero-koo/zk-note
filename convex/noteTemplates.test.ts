@@ -169,8 +169,8 @@ describe("a new 데일리 노트", () => {
     expect(ids.size).toBe(6);
   });
 
-  // convex-test runs mutations one at a time; that one of two at once waits for the other is Convex's.
-  it("has it once when two devices open the day at once", async () => {
+  // Convex runs one of two at once after the other, as here. `e2e/templates.spec.ts` has two devices.
+  it("has it once when the day is opened twice", async () => {
     const { asMe } = await twoOwners();
     await makeTemplate(asMe, docOf(line("오늘"), boxes(box("물 마시기"))));
 
@@ -195,6 +195,58 @@ describe("a new 데일리 노트", () => {
     expect(await openDay(asMe)).toBe(noteId);
 
     expect((await bodyOf(asMe, noteId)).doc).toEqual(parseDoc(doc));
+  });
+
+  it("stays empty when it was there and empty", async () => {
+    const { asMe } = await twoOwners();
+    const noteId = await asMe.mutation(api.dailyNotes.open, { date: FRIDAY });
+    await makeTemplate(asMe, docOf(line("템플릿")));
+
+    expect(await openDay(asMe)).toBe(noteId);
+
+    expect(await bodyOf(asMe, noteId)).toEqual({ doc: parseDoc(EMPTY_DOC), version: 1 });
+  });
+
+  describe("written in on a device that had it blank", () => {
+    const written = docOf(line("밖에서 쓴 글"));
+    const start = async () => {
+      const { asMe } = await twoOwners();
+      await makeTemplate(asMe, docOf(line("오늘"), boxes(box("물 마시기", boxes(box("한 잔"))), box("산책"))));
+      const noteId = await openDay(asMe);
+      const save = (baseVersion: number, doc = written) =>
+        asMe.mutation(api.notes.applyBody, { key: `k${baseVersion}`, noteId, title: FRIDAY, baseVersion, doc, saveKey: "k" });
+      return { asMe, noteId, save };
+    };
+
+    it("keeps that, and not the 템플릿 another device started it from", async () => {
+      const { asMe, noteId, save } = await start();
+
+      expect(await save(1)).toEqual({ status: "saved", version: 3 });
+
+      expect(await bodyOf(asMe, noteId)).toEqual({ doc: parseDoc(written), version: 3 });
+      expect(await asMe.query(api.tasks.list, {})).toEqual([]);
+      expect(await asMe.query(api.notes.list, {})).toHaveLength(1);
+    });
+
+    it("keeps the 태스크 of the 템플릿 that was touched meanwhile", async () => {
+      const { asMe, save } = await start();
+      const walk = (await asMe.query(api.tasks.list, {})).find(({ title }) => title === "산책")!;
+      await asMe.mutation(api.tasks.update, { taskId: walk._id, title: "긴 산책" });
+
+      await save(1);
+
+      expect(titles(await asMe.query(api.tasks.list, {}))).toEqual(["긴 산책"]);
+    });
+
+    it("keeps the 템플릿 once someone has written in it, and what was written blank goes into a 충돌 사본", async () => {
+      const { asMe, noteId, save } = await start();
+      const theirs = docOf(line("오늘"), line("다른 기기에서 쓴 글"));
+      await save(2, theirs);
+
+      expect(await save(1)).toMatchObject({ status: "copied" });
+
+      expect((await bodyOf(asMe, noteId)).doc).toEqual(parseDoc(theirs));
+    });
   });
 
   it("can start from the fullest 템플릿 there can be", async () => {

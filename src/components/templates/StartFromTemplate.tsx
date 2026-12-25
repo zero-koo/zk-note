@@ -39,9 +39,12 @@ export function StartFromTemplate({
   };
   const templates = useQuery(api.noteTemplates.list, {});
   const isEmpty = useEditorState({ editor, selector: ({ editor }) => isBlank(editor.state.doc) });
+  if (!isEmpty || !templates) return null;
   // What a newer app put in one would be lost on the way.
-  const usable = (templates ?? []).filter(({ doc }) => !firstUnknown([parseDoc(doc)]));
-  if (!isEmpty || usable.length === 0) return null;
+  const usable = templates
+    .map(({ _id, name, doc }) => ({ _id, name, doc: parseDoc(doc) }))
+    .filter(({ doc }) => !firstUnknown([doc]));
+  if (usable.length === 0) return null;
   return (
     <div className="absolute top-[44px] left-0">
       <DropdownMenu onOpenChangeComplete={(isOpen) => !isOpen && putIn()}>
@@ -51,7 +54,7 @@ export function StartFromTemplate({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" finalFocus={() => chosen.current === null}>
           {usable.map(({ _id, name, doc }) => (
-            <DropdownMenuItem key={_id} onClick={() => (chosen.current = parseDoc(doc))}>
+            <DropdownMenuItem key={_id} onClick={() => (chosen.current = doc)}>
               <span className="max-w-[240px] truncate">{name}</span>
             </DropdownMenuItem>
           ))}

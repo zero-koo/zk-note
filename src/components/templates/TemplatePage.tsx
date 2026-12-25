@@ -23,6 +23,7 @@ import { TaskStatus } from "~/lib/editor/task-status";
 import { TemplatePaste } from "~/lib/editor/template";
 import { fromStored } from "~/lib/editor/tones";
 import { linkedNoteIds, unlinkedNames } from "~/lib/editor/wiki-link";
+import { guardReload } from "~/lib/reload";
 import { useDrafts } from "../drafts/DraftsProvider";
 import { createEmojiBridge } from "../editor/emoji-bridge";
 import { EditorBody } from "../editor/EditorBody";
@@ -203,38 +204,47 @@ const PROBLEM: Partial<Record<Status, string>> = {
   tooManyCheckboxes: `태스크 체크박스는 ${TEMPLATE_CHECKBOX_LIMIT}개까지 넣을 수 있습니다. 줄이면 저장합니다.`,
 };
 
+/** What was written in a 템플릿 and could not be saved, for as long as the app is open. */
+const unsaved = new Map<Template["_id"], string>();
+
 /** Saves what is written, and takes in what was saved elsewhere while nothing here waits to be. */
 function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, firstDoc: string): Status {
   const { save } = useTemplates();
   const { outbox } = useDrafts();
   const [status, setStatus] = useState<Status>("saved");
-  /** The editor's document as it last was saved or taken in, and the `doc` last taken in. */
-  const settled = useRef<{ written: string; doc: string } | null>(null);
-  const latest = useRef(0);
-  const isSending = useRef(false);
+  /** The editor's document as it last was sent or taken in, null where that was refused, and the `doc` last taken in. */
+  const settled = useRef<{ written: string | null; doc: string } | null>(null);
+  /** The last save, until it is answered. */
+  const inFlight = useRef<symbol | null>(null);
 
   const send = useRef((_editor: Editor) => {});
   send.current = (editor) => {
+    const last = settled.current;
+    if (last === null) return;
     const written = storedDoc(editor);
-    if (settled.current === null) return;
-    if (written === settled.current.written) return setStatus(isSending.current ? "saving" : "saved");
+    unsaved.delete(templateId);
+    if (written === last.written) return setStatus(inFlight.current ? "saving" : "saved");
     const problem = templateProblem(parseDoc(written));
-    if (problem) return setStatus(problem);
-    settled.current.written = written;
-    const turn = ++latest.current;
-    isSending.current = true;
+    if (problem) {
+      unsaved.set(templateId, written);
+      return setStatus(problem);
+    }
+    last.written = written;
+    const turn = Symbol();
+    inFlight.current = turn;
     setStatus("saving");
     save(templateId, sendable(written, outbox.idOf)).then(
       () => {
-        if (turn !== latest.current) return;
-        isSending.current = false;
+        if (turn !== inFlight.current) return;
+        inFlight.current = null;
         // What was typed since is told of when it is sent.
         if (storedDoc(editor) === settled.current?.written) setStatus("saved");
       },
       () => {
-        if (turn !== latest.current) return;
-        isSending.current = false;
-        if (settled.current) settled.current.written = "";
+        if (turn !== inFlight.current) return;
+        inFlight.current = null;
+        if (settled.current) settled.current.written = null;
+        unsaved.set(templateId, written);
         setStatus("failed");
       },
     );
@@ -245,6 +255,11 @@ function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, fi
     // Plugins that settle a fresh document do so on its first transaction.
     editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
     settled.current = { written: storedDoc(editor), doc: firstDoc };
+    const left = unsaved.get(templateId);
+    if (left !== undefined) {
+      adoptDoc(editor, parseDoc(left));
+      send.current(editor);
+    }
     const onUpdate = (transaction: Transaction) => {
       if (!transaction.getMeta(ADOPTED_DOC)) setStatus((status) => (status === "saved" ? "saving" : status));
     };
@@ -253,15 +268,27 @@ function useSaving(editor: Editor | null, { _id: templateId, doc }: Template, fi
       stop();
       send.current(editor);
     };
-  }, [editor, firstDoc]);
+  }, [editor, templateId, firstDoc]);
 
   useEffect(() => {
     const last = settled.current;
     if (!editor || editor.isDestroyed || editor.view.composing || last === null || doc === last.doc) return;
-    if (storedDoc(editor) !== last.written) return;
+    if (last.written === null || storedDoc(editor) !== last.written) return;
     if (doc !== sendable(last.written, outbox.idOf)) adoptDoc(editor, parseDoc(doc));
     settled.current = { written: storedDoc(editor), doc };
   }, [editor, doc, outbox]);
+
+  const isRefused = PROBLEM[status] !== undefined;
+  useEffect(() => {
+    if (!isRefused) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    const stopGuarding = guardReload(async () => false);
+    return () => {
+      window.removeEventListener("beforeunload", ask);
+      stopGuarding();
+    };
+  }, [isRefused]);
 
   return status;
 }

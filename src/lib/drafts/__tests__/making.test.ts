@@ -206,24 +206,6 @@ describe("데일리 노트 made offline", () => {
     expect(fake.server.received.at(-1)).toMatchObject({ kind: "body", noteId: "theirs" });
   });
 
-  it.each([true, false])("can tell whether it is written in here by the time the server is asked: %s", async (isWritten) => {
-    const outbox = await open();
-    const noteId = outbox.makeDay("2026-12-24");
-    const told: boolean[] = [];
-    outbox.connect({
-      ...fake.send,
-      newDay: async (edit) => {
-        // Asked once the server is there, which may be long after it is handed over.
-        await Promise.resolve();
-        told.push(edit.isWritten());
-        return await fake.send.newDay(edit);
-      },
-    });
-    if (isWritten) outbox.changeBody(noteId, "2026-12-24", "글", baseAt(1));
-    await passes();
-    expect(told).toEqual([isWritten]);
-  });
-
   it("holds nothing to lose until something is written", async () => {
     const outbox = await open();
     const noteId = outbox.makeDay("2026-12-24");

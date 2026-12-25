@@ -17,7 +17,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactElement,
@@ -38,21 +37,6 @@ interface Connection {
 const ConnectionContext = createContext<Connection>({ isReachable: true, isConfirmed: true, isOffline: false });
 
 export const useConnection = (): Connection => useContext(ConnectionContext);
-
-/** A promise for when the server is there to answer, for what must be decided no sooner: Convex takes a mutation at any time, and holds it. */
-export function useUntilReachable(): () => Promise<void> {
-  const { isReachable } = useConnection();
-  const isReachableNow = useRef(isReachable);
-  const waiting = useRef<(() => void)[]>([]);
-  useEffect(() => {
-    isReachableNow.current = isReachable;
-    if (isReachable) for (const go of waiting.current.splice(0)) go();
-  }, [isReachable]);
-  return useCallback(
-    () => (isReachableNow.current ? Promise.resolve() : new Promise((resolve) => waiting.current.push(resolve))),
-    [],
-  );
-}
 
 /** A wait this long means the server is out of reach. */
 export const SLOW_MS = 3_000;

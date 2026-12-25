@@ -80,6 +80,7 @@ export function TemplateMenu({
                   () => setHasFailed(true),
                 )
               }
+              {...lock}
               className={DANGER_BUTTON}
             >
               템플릿 지우기

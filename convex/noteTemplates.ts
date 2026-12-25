@@ -74,8 +74,11 @@ export async function startFromTemplate(ctx: OwnerMutationCtx, noteId: Id<"notes
   const template = (await templatesOf(ctx)).find(({ isForDaily }) => isForDaily);
   if (template === undefined) return;
   const doc = withDay(parseDoc(template.doc), date);
-  const content = await withTasks(ctx, doc.content ?? [], noteId);
-  await writeBody(ctx, noteId, await bodyOf(ctx, noteId), JSON.stringify({ ...doc, content }), "template");
+  const madeAt = Date.now();
+  const content = await withTasks(ctx, doc.content ?? [], { linkedNoteId: noteId, madeAt });
+  const body = await bodyOf(ctx, noteId);
+  await writeBody(ctx, noteId, body, JSON.stringify({ ...doc, content }), "template");
+  await ctx.db.patch(body._id, { templateAt: madeAt });
 }
 
 async function templatesOf(ctx: Reader): Promise<Doc<"noteTemplates">[]> {
@@ -95,7 +98,7 @@ function checkName(raw: string): string {
 async function withTasks(
   ctx: OwnerMutationCtx,
   blocks: DocNode[],
-  linkedNoteId: Id<"notes">,
+  { linkedNoteId, madeAt }: { linkedNoteId: Id<"notes">; madeAt: number },
   parentId?: Id<"tasks">,
 ): Promise<DocNode[]> {
   const made: DocNode[] = [];
@@ -104,15 +107,16 @@ async function withTasks(
     const [line, ...under] = content ?? [];
     const title = type === "taskItem" ? titleOf(line) : "";
     if (title === "") {
-      made.push(content ? { ...block, content: await withTasks(ctx, content, linkedNoteId, parentId) } : block);
+      made.push(content ? { ...block, content: await withTasks(ctx, content, { linkedNoteId, madeAt }, parentId) } : block);
       continue;
     }
     const status = attrs?.checked === true ? "done" : "todo";
     const taskId = await createTask(ctx, { title, status, linkedNoteId, parentId });
     // Empty lines at its end are no part of a 상세 (`detailCodec`).
     while (under.at(-1)?.type === "paragraph" && !under.at(-1)?.content?.length) under.pop();
-    const detail = knowingTones(await withTasks(ctx, under, linkedNoteId, taskId));
+    const detail = knowingTones(await withTasks(ctx, under, { linkedNoteId, madeAt }, taskId));
     if (detail.length > 0) await updateTask(ctx, await getOwned(ctx, "tasks", taskId), { detail: JSON.stringify(detail) });
+    await ctx.db.patch(taskId, { updatedAt: madeAt });
     made.push(checkbox(taskId));
   }
   return made;

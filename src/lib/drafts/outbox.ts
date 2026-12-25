@@ -101,8 +101,8 @@ export interface SendEdit {
   task(edit: ValueEdit & { key: string }): Promise<TaskResult>;
   detail(edit: DetailEdit & { key: string }): Promise<DetailResult>;
   newNote(edit: NewNote & { key: string }): Promise<NoteMade>;
-  /** Asked twice it answers with the same 노트, so it needs no key. `isWritten` says whether a body for it is to follow, as of when it is asked. */
-  newDay(edit: NewDay & { isWritten: () => boolean }): Promise<Id<"notes">>;
+  /** Asked twice it answers with the same 노트, so it needs no key. */
+  newDay(edit: NewDay): Promise<Id<"notes">>;
   newTask(edit: NewTask & { key: string }): Promise<TaskMade>;
   /** Uploads a file, for `newAttachment` to make an 첨부 of. */
   upload(file: Blob): Promise<Id<"_storage">>;
@@ -537,8 +537,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         return () => madeAnswered(entry, edit, noteId, without);
       }
       case "newDay": {
-        const isWritten = () => entries.some((other) => other.edit.kind === "body" && other.edit.noteId === edit.noteId);
-        const noteId = await send.newDay({ ...edit, isWritten });
+        const noteId = await send.newDay(edit);
         return () => madeAnswered(entry, edit, noteId, []);
       }
       case "newTask": {
