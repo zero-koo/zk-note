@@ -2,7 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { watchServiceWorker } from "../service-worker.ts";
 
 class Worker extends EventTarget {
-  postMessage = vi.fn();
+  readonly version: string;
+  constructor(version = "new") {
+    super();
+    this.version = version;
+  }
+  postMessage = vi.fn((message: string, ports?: MessagePort[]) => {
+    if (message === "which-version") {
+      ports![0].postMessage(this.version);
+    }
+  });
 }
 class Registration extends EventTarget {
   installing: Worker | null = null;
@@ -11,8 +20,8 @@ class Registration extends EventTarget {
   update = vi.fn(async () => {});
 
   /** A version arrives, and waits where another is in charge. */
-  receive(): void {
-    const worker = new Worker();
+  receive(version?: string): void {
+    const worker = new Worker(version);
     this.installing = worker;
     this.dispatchEvent(new Event("updatefound"));
     this.installing = null;
@@ -38,6 +47,7 @@ const start = async () => {
 
 beforeEach(() => {
   container = new Container();
+  document.head.innerHTML = '<meta name="zk-note-shell" content="old">';
   onFound.mockClear();
   reload.mockClear();
   Object.defineProperty(navigator, "serviceWorker", { value: container, configurable: true });
@@ -51,7 +61,7 @@ afterEach(() => {
 });
 
 const running = () => {
-  const worker = new Worker();
+  const worker = new Worker("old");
   container.registration.active = worker;
   container.controller = worker;
 };
@@ -68,8 +78,8 @@ describe("watchServiceWorker", () => {
     running();
     await start();
     container.registration.receive();
-    expect(onFound).toHaveBeenCalledOnce();
-    expect(container.registration.waiting!.postMessage).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onFound).toHaveBeenCalledOnce());
+    expect(container.registration.waiting!.postMessage).not.toHaveBeenCalledWith("take-over");
 
     void onFound.mock.calls[0][0].installAndRelaunch();
     await vi.waitFor(() => expect(container.registration.waiting!.postMessage).toHaveBeenCalledWith("take-over"));
@@ -82,14 +92,38 @@ describe("watchServiceWorker", () => {
     running();
     container.registration.waiting = new Worker();
     await start();
+    await vi.waitFor(() => expect(onFound).toHaveBeenCalledOnce());
+  });
+
+  it("says nothing of the version the page already is, waiting or taking over", async () => {
+    running();
+    await start();
+    container.registration.receive("old");
+    const { waiting } = container.registration;
+    await vi.waitFor(() => expect(waiting!.postMessage).toHaveBeenCalled());
+    container.controller = waiting;
+    container.dispatchEvent(new Event("controllerchange"));
+    await vi.waitFor(() => expect(waiting!.postMessage).toHaveBeenCalledTimes(2));
+    await new Promise((passed) => setTimeout(passed, 20));
+    expect(onFound).not.toHaveBeenCalled();
+  });
+
+  it("tells of a waiting version that does not say which it is", async () => {
+    vi.useFakeTimers();
+    running();
+    container.registration.waiting = new Worker();
+    container.registration.waiting.postMessage.mockImplementation(() => {});
+    stop = watchServiceWorker(onFound);
+    await vi.advanceTimersByTimeAsync(5000);
     expect(onFound).toHaveBeenCalledOnce();
   });
 
   it("tells, without reloading, when another tab applied a version", async () => {
     running();
     await start();
+    container.controller = new Worker();
     container.dispatchEvent(new Event("controllerchange"));
-    expect(onFound).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(onFound).toHaveBeenCalledOnce());
     expect(reload).not.toHaveBeenCalled();
   });
 

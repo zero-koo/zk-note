@@ -7,6 +7,8 @@ import { type Plugin, transformWithEsbuild } from "vite";
 /** The fonts of src/fonts by the names their files have there, which the page keeps by itself, and only those in use (src/lib/appearance.ts). */
 const ONLY_IF_CHOSEN = /-(?:common|rest|whole)-.+\.woff2$/u;
 
+const VERSION_IN_PAGE = /<meta name="zk-note-shell"[^>]*>/u;
+
 /** The files of the build in `dir` that the app needs to open. */
 function shellOf(dir: string): { version: string; assets: string[] } {
   const assets = readdirSync(join(dir, "assets"))
@@ -20,13 +22,25 @@ function shellOf(dir: string): { version: string; assets: string[] } {
 
 export async function writeServiceWorker(dir: string, { off }: { off: boolean }): Promise<void> {
   const file = off ? "off.ts" : "worker.ts";
+  const shell = shellOf(dir);
   const { code } = await transformWithEsbuild(source(file), file, {
     target: "es2022",
-    define: { __SHELL__: JSON.stringify(shellOf(dir)) },
+    define: { __SHELL__: JSON.stringify(shell) },
     tsconfigRaw: {},
     sourcemap: false,
   });
   writeFileSync(join(dir, "sw.js"), code);
+  writeVersion(join(dir, "index.html"), shell.version);
+}
+
+/** So that the page can tell whether a worker is of its own version (src/lib/platform/service-worker.ts). */
+function writeVersion(page: string, version: string): void {
+  const html = readFileSync(page, "utf8").replace(VERSION_IN_PAGE, "");
+  const written = html.replace("</head>", `<meta name="zk-note-shell" content="${version}"></head>`);
+  if (written === html) {
+    throw new Error(`${page} has no </head> to write the version into.`);
+  }
+  writeFileSync(page, written);
 }
 
 const source = (file: string) => readFileSync(join(import.meta.dirname, file), "utf8");
@@ -35,6 +49,8 @@ export function serviceWorker(): Plugin {
   return {
     name: "zk-note:service-worker",
     apply: "build",
+    // As TanStack Start's plugin that makes the page, which comes before it in vite.config.ts.
+    enforce: "post",
     buildApp: {
       order: "post",
       handler: (builder) =>

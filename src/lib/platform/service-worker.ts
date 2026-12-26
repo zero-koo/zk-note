@@ -1,7 +1,7 @@
 /**
  * The page's side of the service worker (service-worker/worker.ts, ADR-0031): registers it, and tells of a deployment
- * once all of it is on this device. The old version keeps running until the 사용자 accepts, or until every window of
- * the app is closed.
+ * once all of it is on this device. A screen keeps running its version until the 사용자 accepts. The app opened anew has
+ * the new one.
  */
 
 import { noop } from "../noop.ts";
@@ -11,6 +11,10 @@ import type { PendingUpdate } from "./types.ts";
 /** The browser looks for a new version only when a page loads, which an installed app may not do for days. */
 const LOOK_EVERY_MS = 60 * 60 * 1000;
 const TAKE_OVER_MS = 5000;
+/** This must match that of the same name in service-worker/worker.ts. */
+const WHICH_VERSION = "which-version";
+/** One from before it was asked does not answer. It is then of another version than this page. */
+const ANSWER_MS = 5000;
 const LABEL = "다시 불러오기";
 
 export function watchServiceWorker(onFound: (update: PendingUpdate) => void): () => void {
@@ -26,11 +30,12 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
   let isControlled = container.controller !== null;
   container.addEventListener(
     "controllerchange",
-    () => {
-      if (isControlled) {
+    async () => {
+      const isFirst = !isControlled;
+      isControlled = true;
+      if (!isFirst && (await isNews(container.controller)) && !signal.aborted) {
         onFound({ installLabel: LABEL, installAndRelaunch: async () => reload() });
       }
-      isControlled = true;
     },
     { signal },
   );
@@ -40,16 +45,16 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
       if (signal.aborted) {
         return;
       }
-      const tell = () => {
-        if (registration.waiting === null || registration.active === null) {
-          return;
+      const tell = async () => {
+        const { waiting, active } = registration;
+        if (active !== null && (await isNews(waiting)) && !signal.aborted) {
+          onFound({ installLabel: LABEL, installAndRelaunch: () => takeOver(container, registration) });
         }
-        onFound({ installLabel: LABEL, installAndRelaunch: () => takeOver(container, registration) });
       };
       const follow = () => registration.installing?.addEventListener("statechange", tell, { signal });
       registration.addEventListener("updatefound", follow, { signal });
       follow();
-      tell();
+      void tell();
 
       const look = () => {
         if (document.visibilityState === "visible") {
@@ -63,6 +68,20 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
     (error: unknown) => console.warn("서비스 워커를 등록하지 못했습니다:", error),
   );
   return () => watching.abort();
+}
+
+/** Whether `worker` brings another version than this page. The app opened anew has the new one before its worker is let in. */
+async function isNews(worker: ServiceWorker | null): Promise<boolean> {
+  if (worker === null) {
+    return false;
+  }
+  const { port1, port2 } = new MessageChannel();
+  const version = await new Promise<unknown>((resolve) => {
+    port1.onmessage = ({ data }) => resolve(data);
+    setTimeout(resolve, ANSWER_MS);
+    worker.postMessage(WHICH_VERSION, [port2]);
+  });
+  return version !== document.querySelector<HTMLMetaElement>('meta[name="zk-note-shell"]')?.content;
 }
 
 function lookForUpdate(registration: ServiceWorkerRegistration): void {
