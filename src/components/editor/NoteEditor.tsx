@@ -287,6 +287,8 @@ function LoadedNoteEditor({
 
   // Chrome on macOS sends a second, plain keydown for the same press of the Enter that ends a composition.
   const imeEnterHeld = useRef(false);
+  /** Asked for from the title while the body was locked. Leaving the title takes it back. */
+  const goesToBody = useRef(false);
   const editor = useEditor({
     extensions,
     content: fromStored(withWaiting(unsent ? unsentDoc(unsent.doc, body.doc) : parseDoc(body.doc))),
@@ -422,7 +424,12 @@ function LoadedNoteEditor({
     editor,
     isLocked,
     () => !isTrashed && (isOffline || (isAllLive() && !isDayUnknown)),
-    () => setWaiting("newTasks"),
+    () => {
+      setWaiting("newTasks");
+      if (editor && goesToBody.current) {
+        focusStart(editor.view);
+      }
+    },
   );
   useEffect(() => {
     if (!editor || waiting !== "newTasks" || isBodyOnItsWay || !isAllLive()) {
@@ -519,7 +526,7 @@ function LoadedNoteEditor({
               {...FINDS_EMOJI}
               onChange={(e) => title.change(e.target.value)}
               onKeyDown={(e) => {
-                if (!editor || isLocked) {
+                if (!editor) {
                   return;
                 }
                 const isEnter = isPlainKey(e.nativeEvent, "Enter");
@@ -530,7 +537,14 @@ function LoadedNoteEditor({
                   return;
                 }
                 e.preventDefault();
-                focusStart(editor.view);
+                if (isLocked) {
+                  goesToBody.current = true;
+                } else {
+                  focusStart(editor.view);
+                }
+              }}
+              onBlur={() => {
+                goesToBody.current = false;
               }}
               onKeyUp={() => {
                 imeEnterHeld.current = false;
