@@ -106,7 +106,7 @@ interface WorkerScope extends EventTarget {
   registration: { showNotification: (title: string, options: NotificationOptions) => Promise<void> };
   ExtendableEvent: new (type: string) => Event & { waitUntil: (work: Promise<unknown>) => void };
   /** Those on the screen of the device, by tag. */
-  shown?: Map<string, { title: string; body?: string }>;
+  shown?: Map<string, { title: string; body?: string; data?: unknown }>;
 }
 
 const workerOf = (page: Page): Worker =>
@@ -121,7 +121,8 @@ export async function deliver(page: Page, text: string): Promise<void> {
     const worker = globalThis as unknown as WorkerScope;
     worker.shown ??= new Map();
     const { shown } = worker;
-    worker.registration.showNotification = async (title, { tag = "", body }) => void shown.set(tag, { title, body });
+    worker.registration.showNotification = async (title, { tag = "", body, data }) =>
+      void shown.set(tag, { title, body, data });
   });
   const cdp = await page.context().newCDPSession(page);
   const { origin } = new URL(page.url());
@@ -140,9 +141,11 @@ export async function deliver(page: Page, text: string): Promise<void> {
 
 /** What is on the screen of the device. */
 export const noticesOf = (page: Page) =>
-  workerOf(page).evaluate(() => [...((globalThis as unknown as WorkerScope).shown?.values() ?? [])]);
+  workerOf(page).evaluate(() =>
+    [...((globalThis as unknown as WorkerScope).shown?.values() ?? [])].map(({ title, body }) => ({ title, body })),
+  );
 
-/** Presses the notice there is. Returns what the worker opened a window for, which only a real press lets it do. */
+/** Presses the last notice there is, and none is left. Returns what the worker opened a window for, which only a real press lets it do. */
 export const pressNotice = (page: Page): Promise<string[]> =>
   workerOf(page).evaluate(async () => {
     const worker = globalThis as unknown as WorkerScope;
@@ -153,7 +156,7 @@ export const pressNotice = (page: Page): Promise<string[]> =>
     };
     const done: Promise<unknown>[] = [];
     const event = Object.assign(new worker.ExtendableEvent("notificationclick"), {
-      notification: { close: () => worker.shown?.clear() },
+      notification: { data: [...(worker.shown?.values() ?? [])].at(-1)?.data, close: () => worker.shown?.clear() },
       waitUntil: (work: Promise<unknown>) => void done.push(work),
     });
     worker.dispatchEvent(event);

@@ -56,8 +56,8 @@ export class Desktop {
   /** What macOS says of notices, and what the 사용자 answers when asked (src-tauri/src/notices.rs). */
   noticePermission: NoticePermission = "notAsked";
   noticeAnswer: NoticePermission = "granted";
-  readonly notices: { title: string; body: string }[] = [];
-  #isNoticeOpened = false;
+  readonly notices: { title: string; body: string; tag?: string; taskId?: string }[] = [];
+  #openedNotice: { taskId: string | null } | null = null;
   /** What was written there and not put anywhere yet, by 사용자 and id. */
   readonly #captures = new Map<string, string>();
   #captureOwner = "nobody";
@@ -127,9 +127,9 @@ export class Desktop {
     await closed;
   }
 
-  /** Presses the notice on screen. With no page open yet, that opens the app. */
+  /** Presses the last notice on screen. With no page open yet, that opens the app. */
   async pressNotice(): Promise<void> {
-    this.#isNoticeOpened = true;
+    this.#openedNotice = { taskId: this.notices.at(-1)?.taskId ?? null };
     await this.emit(NOTICE_OPENED_EVENT);
   }
 
@@ -278,12 +278,12 @@ export class Desktop {
         }
         return { value: this.noticePermission };
       case "notice_show":
-        this.notices.push({ title: args.title, body: args.body });
+        this.notices.push({ title: args.title, body: args.body, ...(args.tag && { tag: args.tag, taskId: args.taskId }) });
         return { value: null };
       case "notice_take_opened": {
-        const isOpened = this.#isNoticeOpened;
-        this.#isNoticeOpened = false;
-        return { value: isOpened };
+        const opened = this.#openedNotice;
+        this.#openedNotice = null;
+        return { value: opened };
       }
       case "listen_for_quit":
         await new Promise((resolve) => setTimeout(resolve, this.#listenDelay));

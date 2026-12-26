@@ -302,6 +302,8 @@ export default defineSchema({
     .index("by_deleted", ["userId", "deletedAt"])
     .index("by_deleted_at", ["deletedAt"])
     .index("by_due_date", ["userId", "deletedAt", "dueDate"])
+    // Those with a 시각 (timeNotices.ts), without reading the others of that day.
+    .index("by_due_time", ["userId", "deletedAt", "dueDate", "dueTime"])
     .index("by_linked_date", ["userId", "deletedAt", "linkedDate"])
     .index("by_linked_note", ["linkedNoteId"])
     .index("by_parent", ["parentId", "deletedAt"])
@@ -415,6 +417,8 @@ export default defineSchema({
     timeZone: v.string(),
     toldOn: v.optional(v.string()), // YYYY-MM-DD
     nextAt: v.number(),
+    // The 시각 it is told of next, `YYYY-MM-DDTHH:MM` in `timeZone`, if one comes before `nextAt` (timeNotices.ts).
+    nextTime: v.optional(v.string()),
   })
     .index("by_user", ["userId"])
     .index("by_endpoint", ["endpoint"])

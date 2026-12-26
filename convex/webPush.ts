@@ -163,9 +163,14 @@ async function authorization({ jwk, publicKey }: VapidKey, endpoint: string, sub
 
 /**
  * Sends `text` once. The push service keeps it for a browser it cannot reach
- * until `until`, and lets a newer one take its place.
+ * until `until`, and lets a newer one of its `topic`, up to 32 letters and
+ * digits, take its place.
  */
-export async function push(key: VapidKey, target: PushTarget, text: string, until: number): Promise<PushResult> {
+export async function push(
+  key: VapidKey,
+  target: PushTarget,
+  { text, topic = "due", until }: { text: string; topic?: string; until: number },
+): Promise<PushResult> {
   const giveUp = new AbortController();
   const timer = setTimeout(() => giveUp.abort(), TIMEOUT_MS);
   try {
@@ -177,7 +182,7 @@ export async function push(key: VapidKey, target: PushTarget, text: string, unti
         "Content-Encoding": "aes128gcm",
         "Content-Type": "application/octet-stream",
         TTL: `${Math.max(0, Math.floor((until - Date.now()) / 1000))}`,
-        Topic: "due",
+        Topic: topic,
         // A phone at rest is woken for it: it is for a set time.
         Urgency: "high",
       },

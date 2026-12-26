@@ -51,6 +51,7 @@ import {
 } from "./taskStatus.ts";
 import { dropTaskText, indexTaskText, setTextDeletedAt } from "./taskTexts.ts";
 import { asMade, liveChildren, madeStamp, trashTask } from "./taskTree.ts";
+import { tellInTime } from "./timeNotices.ts";
 
 export const linkValidator = v.object({ url: v.string(), title: v.optional(v.string()) });
 
@@ -299,6 +300,7 @@ export async function createTask(
     await indexAttachmentRefs(ctx, taskId, readDetail(args.detail));
     await indexTaskText(ctx, taskId);
   }
+  await tellInTime(ctx, taskId);
   return taskId;
 }
 
@@ -357,6 +359,7 @@ export async function setStatus(
     author: ctx.author,
   });
   await keepNext(ctx, task, at ?? now);
+  await tellInTime(ctx, task._id);
 }
 
 const updateFields = {
@@ -440,6 +443,9 @@ export async function updateTask(
     patch.links = checkLinks(args.links);
   }
   await ctx.db.patch(task._id, patch);
+  if ("dueDate" in patch || "dueTime" in patch) {
+    await tellInTime(ctx, task._id);
+  }
   if (args.detail !== undefined) {
     await adoptDetailChildren(ctx, task, args.detail);
     await indexAttachmentRefs(ctx, task._id, readDetail(args.detail));
@@ -781,6 +787,7 @@ export const restore = ownerMutation({
 export async function restoreTask(ctx: Actor, task: Doc<"tasks">): Promise<void> {
   await ctx.db.patch(task._id, { deletedAt: undefined });
   await setTextDeletedAt(ctx, task._id, undefined);
+  await tellInTime(ctx, task._id);
 }
 
 /**

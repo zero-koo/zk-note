@@ -152,8 +152,8 @@ interface AnyNotices {
   permission: () => Promise<NoticePermission>;
   /** Asks the 사용자 where it has to. Call it in the press itself, before anything is awaited. */
   ask: () => Promise<NoticePermission>;
-  /** Tells of a notice pressed, one that opened the app too. */
-  onOpened: (listener: () => void) => () => void;
+  /** Tells of a notice pressed, one that opened the app too, and of which 태스크 if it told of one. */
+  onOpened: (listener: (taskId?: string) => void) => () => void;
 }
 
 /** The server pushes them, so the app need not run. */

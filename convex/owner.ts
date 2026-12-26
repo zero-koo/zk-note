@@ -52,7 +52,7 @@ interface Agent {
  * Who makes a change, for the helpers the app's functions and the agent's
  * tools share: the 소유자, and the token's name when an agent makes it.
  */
-export type Actor = Pick<OwnerMutationCtx, "db" | "owner"> & { author?: string };
+export type Actor = Pick<OwnerMutationCtx, "db" | "owner" | "scheduler"> & { author?: string };
 export type Reader = Pick<OwnerQueryCtx, "db" | "owner">;
 
 /**

@@ -1,5 +1,5 @@
 /** What the open app does for the 마감 알림: the desktop app tells by its own clock, and a browser keeps the server told of itself (ADR-0048). */
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { useConvex } from "convex/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useConnection } from "~/lib/connection.tsx";
@@ -10,6 +10,7 @@ import { useQuery } from "~/lib/query-cache.tsx";
 import { setAlarm } from "../../../../convex/dueReminder.ts";
 import { draftsWrapper } from "../../drafts/testing.tsx";
 import { KeepDueReminder } from "../KeepDueReminder.tsx";
+import { useReminderSwitch } from "../use-reminder-switch.ts";
 
 const navigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
@@ -24,7 +25,7 @@ const HOUR = 60 * MINUTE;
 
 const show = vi.fn();
 const query = vi.fn();
-const onOpened = vi.fn((_listener: () => void) => () => {});
+const onOpened = vi.fn((_listener: (taskId?: string) => void) => () => {});
 const connect = (isReachable: boolean) =>
   vi.mocked(useConnection).mockReturnValue({ isReachable, isConfirmed: isReachable, isOffline: !isReachable });
 
@@ -171,6 +172,128 @@ it("opens the 태스크 a pressed notice told of", () => {
   open();
   onOpened.mock.calls.at(-1)![0]();
   expect(navigate).toHaveBeenCalledWith({ to: "/tasks", search: { due: "byToday" } });
+});
+
+it("opens the one 태스크 a pressed notice told of", () => {
+  open();
+  onOpened.mock.calls.at(-1)![0]("k57");
+  expect(navigate).toHaveBeenCalledWith({ to: "/tasks/$taskId", params: { taskId: "k57" } });
+});
+
+/** ADR-0055, zk-note#187. The 마감 알림 is out of the way at 23:00. */
+describe("at a 시각", () => {
+  const AT_THREE = { title: "15:00 마감 1개", body: "서버의 태스크", tag: "due-202612101500", taskId: "k57" };
+  const TODAY = localDate(at(10, 9));
+  const timed = (dueTime: string, more: object = {}) => ({
+    ...{ _id: dueTime, title: `${dueTime} 것`, dueDate: TODAY, dueTime, status: "todo" },
+    ...more,
+  });
+  const has = (...tasks: object[]) => vi.mocked(useQuery).mockReturnValue(tasks);
+  const asked = () => query.mock.calls.map(([, args]) => args);
+
+  beforeEach(() => {
+    query.mockResolvedValue(AT_THREE);
+    turnOn("23:00");
+  });
+
+  it("tells once at the time, of what the server says is due then", async () => {
+    has(timed("15:00"));
+    open();
+    await wakeAt(at(10, 14, 59));
+    expect(query).not.toHaveBeenCalled();
+    await pass(MINUTE);
+    expect(show.mock.calls).toEqual([[AT_THREE]]);
+    expect(asked()).toEqual([{ wall: `${TODAY}T15:00`, showsTitles: true }]);
+    await pass(5 * HOUR);
+    cleanup();
+    open();
+    await pass(HOUR);
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells late of each time a computer slept through, but not once their day is over", async () => {
+    has(timed("15:00"), timed("16:00"), timed("16:00"), timed("20:00", { status: "done" }));
+    open();
+    await pass(MINUTE);
+    await wakeAt(at(10, 21));
+    await pass(MINUTE);
+    expect(asked().map(({ wall }) => wall)).toEqual([`${TODAY}T15:00`, `${TODAY}T16:00`]);
+    has(timed("22:00"));
+    cleanup();
+    vi.setSystemTime(at(11, 8));
+    open();
+    await pass(HOUR);
+    expect(asked().filter(({ wall }) => wall?.endsWith("22:00"))).toEqual([]);
+  });
+
+  it("tells of one made elsewhere while it slept, though the list comes after it wakes", async () => {
+    has();
+    open();
+    await pass(5 * MINUTE);
+    await wakeAt(at(10, 16));
+    has(timed("15:00"));
+    cleanup();
+    open();
+    await pass(MINUTE);
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not tell of one given a time gone by, now or once started again", async () => {
+    has();
+    open();
+    await wakeAt(at(10, 16));
+    await pass(5 * MINUTE);
+    has(timed("15:00"));
+    cleanup();
+    open();
+    await pass(HOUR);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("says nothing of one the server has closed by then", async () => {
+    query.mockResolvedValue(null);
+    has(timed("15:00"));
+    open();
+    await pass(0);
+    await wakeAt(at(10, 15));
+    await pass(HOUR);
+    expect(show).not.toHaveBeenCalled();
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells what this device has a minute after the server does not answer", async () => {
+    connect(false);
+    keepDueReminder({ ...readDueReminder("user")!, showsTitles: false });
+    has(timed("15:00"), timed("15:00", { status: "done" }), timed("18:00"));
+    open();
+    await pass(0);
+    await wakeAt(at(10, 15));
+    expect(show).not.toHaveBeenCalled();
+    await pass(75_000);
+    expect(show.mock.calls).toEqual([[{ title: "15:00 마감 1개", body: "", tag: "due-202612101500", taskId: "15:00" }]]);
+  });
+
+  it("does not lose one that is due as its settings are changed", async () => {
+    vi.mocked(usePlatform).mockReturnValue({
+      notices: { by: "app", show, onOpened, ask: async () => "granted" },
+    } as never);
+    vi.setSystemTime(at(10, 14, 59));
+    const { result } = renderHook(() => useReminderSwitch(usePlatform().notices!), { wrapper: draftsWrapper() });
+    await act(() => result.current.turnOn({ time: "22:30", showsTitles: true }));
+    vi.setSystemTime(at(10, 15));
+    await act(() => result.current.turnOn({ time: "22:00", showsTitles: true }));
+    has(timed("15:00"));
+    open();
+    await pass(MINUTE);
+    expect(show.mock.calls).toEqual([[AT_THREE]]);
+  });
+
+  it("tells of none that came before it was turned on", async () => {
+    has(timed("07:00"));
+    open();
+    await pass(HOUR);
+    expect(query).not.toHaveBeenCalled();
+  });
 });
 
 describe("in a browser", () => {
