@@ -492,13 +492,13 @@ describe("MCP tools", () => {
   });
 
   describe("in a 프로젝트 with more 태스크 than are read at a time", () => {
-    /** 태스크 1 to `count` of 프로젝트 `p`, each named by its 번호. Those `isOpen` picks are `todo`, the rest `done`. */
-    const project = async (count: number, isOpen: (number: number) => boolean) => {
+    /** 태스크 1 to `count` of 프로젝트 `p`, each named by its 번호. Those `isTodo` picks are `todo`, the rest `other`. */
+    const project = async (count: number, isTodo: (number: number) => boolean, other: "done" | "draft" = "done") => {
       const { t, me, tool } = await agent();
       await t.run(async (ctx) => {
         const projectId = await ctx.db.insert("projects", { userId: me, name: "p", nextNumber: count + 1 });
         for (let number = 1; number <= count; number++) {
-          const status = isOpen(number) ? "todo" : "done";
+          const status = isTodo(number) ? "todo" : other;
           const place = { projectId, number, sortOrder: number, updatedAt: 0 };
           await ctx.db.insert("tasks", { userId: me, title: `일 ${number}`, status, tags: [], ...place });
         }
@@ -509,6 +509,8 @@ describe("MCP tools", () => {
       };
     };
 
+    const run = (from: number, to: number) => Array.from({ length: from - to + 1 }, (_, i) => from - i);
+
     it("finds the open ones however old, newest 번호 first", async () => {
       const find = await project(250, (number) => number <= 2 || number === 240);
 
@@ -517,15 +519,27 @@ describe("MCP tools", () => {
       expect(await find({ status: "draft" })).toEqual({ numbers: [], cut: false });
     });
 
-    it("keeps the open ones beside the newest closed ones, and says that there are more", async () => {
-      const find = await project(250, (number) => number <= 2);
+    it("gives open and closed ones as one run of 번호, and says that there are more", async () => {
+      const oldOnesOpen = await project(250, (number) => number <= 100);
 
-      const { numbers, cut } = await find({ includeClosed: true, limit: 200 });
+      expect(await oldOnesOpen({ includeClosed: true, limit: 200 })).toEqual({ numbers: run(250, 51), cut: true });
+      expect(await oldOnesOpen({ includeClosed: true, limit: 5 })).toEqual({ numbers: run(250, 246), cut: true });
+      expect(await oldOnesOpen({ status: "done", limit: 200 })).toEqual({ numbers: run(250, 101), cut: false });
+      expect(await oldOnesOpen({ status: ["todo", "todo"], limit: 200 })).toEqual({ numbers: run(100, 1), cut: false });
+    });
 
-      expect(numbers.slice(0, 3)).toEqual([250, 249, 248]);
-      expect(numbers.slice(-2)).toEqual([2, 1]);
-      expect(cut).toBe(true);
-      expect((await find({ status: "done" })).cut).toBe(true);
+    it("gives them all when they are no more than are read, however many are open", async () => {
+      const mostlyOpen = await project(120, (number) => number > 10);
+      expect(await mostlyOpen({ includeClosed: true, limit: 200 })).toEqual({ numbers: run(120, 1), cut: false });
+
+      const full = await project(200, () => true);
+      expect(await full({ limit: 200 })).toEqual({ numbers: run(200, 1), cut: false });
+    });
+
+    it("gives the newest open ones when there are too many, whatever their status", async () => {
+      const find = await project(250, (number) => number <= 200, "draft");
+
+      expect(await find({ limit: 200 })).toEqual({ numbers: run(250, 51), cut: true });
     });
 
     it("says that there are more than it gives", async () => {

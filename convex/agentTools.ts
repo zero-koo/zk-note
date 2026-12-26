@@ -100,7 +100,8 @@ export const findTasksArgs = {
 
 /**
  * The 소유자's 태스크 outside the 휴지통: by relevance when there is a query,
- * by 번호 (newest first) within a 프로젝트, else newest first.
+ * by 번호 (newest first) within a 프로젝트, else newest first. `cut` when there
+ * are others that fit, or may be: what lies past a full read is not looked at.
  */
 export const find_tasks = agentQuery({
   args: findTasksArgs,
@@ -114,6 +115,7 @@ export const find_tasks = agentQuery({
     const limit = Math.min(Math.max(Math.floor(args.limit ?? DEFAULT_FIND_LIMIT), 1), LIST_LIMIT);
 
     let candidates: Doc<"tasks">[];
+    let isFull: boolean;
     if (query !== "") {
       candidates = await ctx.db
         .query("tasks")
@@ -121,6 +123,7 @@ export const find_tasks = agentQuery({
           q.search("title", query).eq("userId", ctx.owner._id).eq("deletedAt", undefined),
         )
         .take(LIST_LIMIT);
+      isFull = candidates.length === LIST_LIMIT;
     } else if (project === undefined) {
       const byStatus = await Promise.all(
         statuses.map((status) =>
@@ -131,28 +134,56 @@ export const find_tasks = agentQuery({
         ),
       );
       candidates = byStatus.flat().sort((a, b) => b._creationTime - a._creationTime);
+      isFull = byStatus.some((read) => read.length === LIST_LIMIT);
     } else {
-      candidates = await ctx.db
-        .query("tasks")
-        .withIndex("by_number", (q) => q.eq("projectId", project._id))
-        .order("desc")
-        .take(LIST_LIMIT);
+      ({ tasks: candidates, isFull } = await inProject(ctx, project._id, statuses));
     }
 
-    const found = candidates
-      .filter(
-        (task) =>
-          task.userId === ctx.owner._id &&
-          task.deletedAt === undefined &&
-          statuses.includes(task.status) &&
-          (project === undefined || task.projectId === project._id) &&
-          (args.kind === undefined || task.kind === args.kind),
-      )
-      .slice(0, limit);
+    const found = candidates.filter(
+      (task) =>
+        task.userId === ctx.owner._id &&
+        task.deletedAt === undefined &&
+        statuses.includes(task.status) &&
+        (project === undefined || task.projectId === project._id) &&
+        (args.kind === undefined || task.kind === args.kind),
+    );
     const describe = describer(ctx);
-    return { tasks: await Promise.all(found.map(describe.summary)) };
+    return {
+      tasks: await Promise.all(found.slice(0, limit).map(describe.summary)),
+      cut: isFull || found.length > limit,
+    };
   },
 });
+
+/**
+ * The newest `LIST_LIMIT` 태스크 of `statuses` in a 프로젝트, newest 번호 first, and
+ * whether there are more. Each status is read on its own, so that 태스크 of the
+ * others neither hide these nor are read.
+ */
+async function inProject(ctx: Reader, projectId: Id<"projects">, statuses: readonly Status[]) {
+  const reads = [...new Set(statuses)].map((status) =>
+    ctx.db
+      .query("tasks")
+      .withIndex("by_project_and_status", (q) => q.eq("projectId", projectId).eq("deletedAt", undefined).eq("status", status))
+      .order("desc")
+      [Symbol.asyncIterator](),
+  );
+  const next = async (read: (typeof reads)[number]) => {
+    const { done, value } = await read.next();
+    return done ? [] : [{ read, task: value }];
+  };
+  const byNumber = (a: Doc<"tasks">, b: Doc<"tasks">) => (b.number ?? 0) - (a.number ?? 0);
+
+  let heads = (await Promise.all(reads.map(next))).flat();
+  const tasks: Doc<"tasks">[] = [];
+  while (heads.length > 0 && tasks.length < LIST_LIMIT) {
+    const [newest, ...rest] = heads.sort((a, b) => byNumber(a.task, b.task));
+    tasks.push(newest.task);
+    heads = [...rest, ...(await next(newest.read))];
+  }
+  // A status is read by when its 태스크 were made, and one moved here has a newer 번호 than that.
+  return { tasks: tasks.sort(byNumber), isFull: heads.length > 0 };
+}
 
 export const getTaskArgs = { task: v.string() };
 

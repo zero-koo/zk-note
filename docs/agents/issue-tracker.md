@@ -65,7 +65,7 @@ zk find_tasks '{"project":"zk-note","status":"todo"}'   # 상태로 거르기
 zk find_tasks '{"project":"zk-note","query":"Export","includeClosed":true}'  # 제목 검색, 닫힌 것 포함
 ```
 
-`find_tasks` 는 새 번호부터 주고, `limit` 을 주지 않으면 50개다. 서버는 프로젝트에서 번호가 큰 200개(`query` 를 주면 모든 프로젝트에서 관련 높은 200개)만 고른 뒤 나머지 조건으로 거른다. 티켓이 200개를 넘으면 오래된 열린 티켓이 빠질 수 있다. 태그로 거르는 인자는 없으니 `jq` 로 거른다.
+`find_tasks` 는 새 번호부터 주고, `limit` 을 주지 않으면 50개다. 서버는 프로젝트에서 물은 상태의 티켓을 번호가 큰 것부터 200개까지 보고, `query` 를 주면 모든 프로젝트에서 관련 높은 200개만 고른 뒤 나머지 조건으로 거른다. 다 주지 못했거나 못했을 수 있으면 답의 `cut` 이 `true` 다. 닫힌 것까지 물으면 새 티켓이 200개를 채워 오래된 열린 티켓이 빠질 수 있으니, 열린 티켓은 `includeClosed` 없이 찾는다. 태그로 거르는 인자는 없으니 `jq` 로 거른다.
 
 ```bash
 zk find_tasks '{"project":"zk-note","limit":200}' |
