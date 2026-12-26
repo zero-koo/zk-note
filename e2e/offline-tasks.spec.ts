@@ -25,6 +25,7 @@ interface Task {
   title: string;
   status: string;
   dueDate?: string;
+  dueTime?: string;
   detail?: string;
   criteria?: { id: string; text: string; done: boolean }[];
 }
@@ -284,6 +285,53 @@ test.describe("다른 기기에서도 고친 태스크", () => {
     await toCheck(page).getByRole("button", { name: "내 값으로 바꾸기" }).click();
     await allSent(page);
     expect((await served(page, id))?.criteria?.[0]).toMatchObject({ text: "귀리 우유", done: true });
+  });
+
+  test("「확인할 것」이 뜬 뒤 다른 곳에서 또 바꾼 체크가 「내 값」에 보이고 그대로 저장된다", async ({ page, network }) => {
+    const id = await begin(page);
+    const [milk] = (await served(page, id))!.criteria!;
+    await reopenCut(page, network);
+    await page.getByLabel("완료 조건 고치기: 우유").fill("귀리 우유");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await drafts(page)).length).toBe(1);
+    const elsewhere = (key: string, from: object, to: object) =>
+      ask(page, "mutation", "taskEdits:apply", { taskId: id, key, change: { kind: "criterion", id: milk.id, from, to } });
+    const [plain, checked] = [false, true].map((done) => ({ text: "우유 두 통", done }));
+    await elsewhere("elsewhere-1", { text: "우유", done: false }, checked);
+
+    await network.restoreBackend();
+    await openToCheck(page);
+    const values = toCheck(page).getByRole("definition");
+    await expect(values).toHaveText(["귀리 우유 (체크함)", "우유 두 통 (체크함)"]);
+    await elsewhere("elsewhere-2", checked, plain);
+    await expect(values).toHaveText(["귀리 우유 (체크 안 함)", "우유 두 통 (체크 안 함)"]);
+
+    // Out of reach, it is asked about as it last was.
+    await network.cutBackend();
+    await page.reload();
+    await openToCheck(page);
+    await expect(values).toHaveText(["귀리 우유 (체크 안 함)", "우유 두 통 (체크 안 함)"]);
+    await toCheck(page).getByRole("button", { name: "내 값으로 바꾸기" }).click();
+    await network.restoreBackend();
+    await allSent(page);
+    expect((await served(page, id))?.criteria?.[0]).toMatchObject({ text: "귀리 우유", done: false });
+  });
+
+  test("시각이 없던 기한에 다른 곳에서 넣은 시각이 「내 값」에 보이고 그대로 저장된다", async ({ page, network }) => {
+    const id = await begin(page);
+    await ask(page, "mutation", "tasks:update", { taskId: id, dueDate: "2031-05-14" });
+    await untilKept(page, "tasks:get", "2031-05-14");
+    await reopenCut(page, network);
+    await dueDate(page).fill("2031-05-15");
+    await expect.poll(async () => (await drafts(page)).length).toBe(1);
+    await ask(page, "mutation", "tasks:update", { taskId: id, dueDate: "2031-05-16", dueTime: "15:00" });
+
+    await network.restoreBackend();
+    await openToCheck(page);
+    await expect(toCheck(page).getByRole("definition")).toHaveText(["2031-05-15 15:00", "2031-05-16 15:00"]);
+    await toCheck(page).getByRole("button", { name: "내 값으로 바꾸기" }).click();
+    await allSent(page);
+    expect(await served(page, id)).toMatchObject({ dueDate: "2031-05-15", dueTime: "15:00" });
   });
 
   test("상세가 겹치면 둘 다 남는다", async ({ browser, page, user, network }) => {
