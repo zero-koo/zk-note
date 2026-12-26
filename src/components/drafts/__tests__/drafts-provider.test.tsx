@@ -418,6 +418,20 @@ describe("<DraftsProvider />", () => {
       expect(item.getAllByRole("definition").map((value) => value.textContent)).toEqual([mine, "2026-12-29 15:00"]);
     });
 
+    it.each([
+      [{ text: "귀리 우유", done: false }, { text: "우유 두 통", done: true }, "귀리 우유 (체크함)"],
+      [{ text: "귀리 우유", done: true }, { text: "우유 두 통", done: false }, "귀리 우유 (체크함)"],
+      [null, { text: "우유 두 통", done: true }, "지움"],
+      [{ text: "귀리 우유", done: false }, null, "귀리 우유 (체크 안 함)"],
+    ])("shows the 완료 조건 that putting %o over %o would save", async (to, value, mine) => {
+      apply.mockResolvedValueOnce({ status: "kept", value });
+      await leave({ kind: "criterion", id: "c1", from: { text: "우유", done: false }, to });
+      open();
+      await openToCheck();
+      const item = within(await screen.findByRole("listitem"));
+      expect(item.getAllByRole("definition")[0].textContent).toBe(mine);
+    });
+
     it("says a 태스크 is in the 휴지통, and goes once it is brought back", async () => {
       const answered = vi.mocked(useQuery).getMockImplementation()!;
       vi.mocked(useQuery).mockImplementation(((ref: never, args: never) =>
