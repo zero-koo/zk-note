@@ -273,7 +273,9 @@ test.describe("다른 기기에서도 고친 태스크", () => {
     await expect.poll(async () => (await drafts(page)).length).toBe(1);
     await other.getByLabel("완료 조건 고치기: 우유").fill("우유 두 통");
     await other.keyboard.press("Enter");
-    await criteria(other).getByRole("checkbox", { name: "우유 두 통" }).click();
+    const checked = criteria(other).getByRole("checkbox", { name: "우유 두 통" });
+    await checked.click();
+    await expect(checked).toBeChecked();
     await allSent(other);
 
     await network.restoreBackend();

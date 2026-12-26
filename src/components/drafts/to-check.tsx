@@ -278,7 +278,7 @@ function describe(edit: Edit): { subject: string; mine: string } {
   }
 }
 
-/** What 「내 값으로 바꾸기」 saves is made on the value kept: the part not changed here, as a 시각 or a check, is that one's. */
+/** What 「내 값으로 바꾸기」 saves is made on the value kept: the part not changed here, as a check or a 시각, is that one's (ADR-0026). */
 const asInsisted = (edit: Edit, trouble: Trouble): Edit =>
   edit.kind === "task" && trouble.kind === "taskKept" ? { ...edit, change: madeOver(trouble.value, edit.change) } : edit;
 
