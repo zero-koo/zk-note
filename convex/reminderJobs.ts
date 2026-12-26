@@ -42,7 +42,7 @@ export const tell = internalMutation({
     await ctx.db.patch(reminderId, { nextAt, toldOn });
     await ctx.scheduler.runAt(nextAt, internal.reminderJobs.tell, { reminderId });
     if (turn && notice) {
-      await sendSoon(ctx, reminderId, notice, turn.until);
+      await sendSoon(ctx, reminderId, { notice, until: turn.until });
     }
     await watchTimes(ctx, { ...row, nextAt }, row.nextAt);
   },
@@ -57,7 +57,7 @@ export const tellAtTime = internalMutation({
   args: { reminderId: v.id("dueReminders"), wall: v.string() },
   handler: async (ctx, { reminderId, wall }) => {
     const row = await ctx.db.get(reminderId);
-    if (row === null || row.nextTime !== wall || vapidKey() === null) {
+    if (row === null || row.nextTime !== wall) {
       return;
     }
     const owner = await loggedIn(ctx, row);
@@ -65,9 +65,11 @@ export const tellAtTime = internalMutation({
       return;
     }
     const until = lastMomentOf(row.timeZone, wall);
-    const notice = Date.now() <= until ? await timeNoticeFor({ ...ctx, owner }, wall, row.showsTitles) : null;
+    // Without a key it still goes on, to be there for the next time once there is one again.
+    const isWorthIt = Date.now() <= until && vapidKey() !== null;
+    const notice = isWorthIt ? await timeNoticeFor({ ...ctx, owner }, wall, row.showsTitles) : null;
     if (notice) {
-      await sendSoon(ctx, reminderId, notice, until);
+      await sendSoon(ctx, reminderId, { notice, until, wall });
     }
     await goOn(ctx, row, wall);
   },
@@ -83,9 +85,13 @@ async function loggedIn(ctx: MutationCtx, row: Doc<"dueReminders">): Promise<Own
   return owner;
 }
 
-async function sendSoon(ctx: MutationCtx, reminderId: Id<"dueReminders">, notice: Notice, until: number): Promise<void> {
-  const message = { text: JSON.stringify(notice), topic: notice.tag, until };
-  await ctx.scheduler.runAfter(0, internal.reminderJobs.send, { reminderId, ...message, tries: 0 });
+async function sendSoon(
+  ctx: MutationCtx,
+  reminderId: Id<"dueReminders">,
+  { notice, ...message }: { notice: Notice; until: number; wall?: string },
+): Promise<void> {
+  const said = { text: JSON.stringify(notice), topic: notice.tag };
+  await ctx.scheduler.runAfter(0, internal.reminderJobs.send, { reminderId, ...said, ...message, tries: 0 });
 }
 
 /** Tell those whose own run never came, as after a restore, which brings back rows and not what was scheduled. */
@@ -110,35 +116,43 @@ export const send = internalAction({
     reminderId: v.id("dueReminders"),
     text: v.string(),
     topic: v.optional(v.string()),
+    /** The 시각 it tells of (ADR-0055). */
+    wall: v.optional(v.string()),
     until: v.number(),
     tries: v.number(),
   },
-  handler: async (ctx, { reminderId, text, topic, until, tries }): Promise<void> => {
+  handler: async (ctx, { reminderId, text, topic, wall, until, tries }): Promise<void> => {
     const key = vapidKey();
-    // Read now: it may have been turned off, or logged out, since.
-    const target = await ctx.runQuery(internal.reminderJobs.target, { reminderId });
+    // Read now: it may have been turned off, or logged out, or the 태스크 closed, since.
+    const target = await ctx.runQuery(internal.reminderJobs.target, { reminderId, wall });
     if (key === null || target === null || Date.now() > until) {
       return;
     }
-    const result = await push(key, target, { text, topic, until });
+    const result = await push(key, target, { text: target.text ?? text, topic, until });
     if (result === "gone") {
       await ctx.runMutation(internal.reminderJobs.forget, { reminderId, endpoint: target.endpoint });
     } else if (result === "later" && tries < TRY_AGAIN_MS.length) {
-      const again = { reminderId, text, topic, until, tries: tries + 1 };
+      const again = { reminderId, text, topic, wall, until, tries: tries + 1 };
       await ctx.scheduler.runAfter(TRY_AGAIN_MS[tries], internal.reminderJobs.send, again);
     }
   },
 });
 
+/** Where to push, and of a 시각 what there is to say by now. Null when there is no longer anywhere or anything. */
 export const target = internalQuery({
-  args: { reminderId: v.id("dueReminders") },
-  handler: async (ctx, { reminderId }) => {
+  args: { reminderId: v.id("dueReminders"), wall: v.optional(v.string()) },
+  handler: async (ctx, { reminderId, wall }) => {
     const row = await ctx.db.get(reminderId);
-    if (row === null || (await ctx.db.get(row.sessionId)) === null) {
+    const owner = row && (await ctx.db.get(row.userId));
+    if (row === null || owner === null || (await ctx.db.get(row.sessionId)) === null) {
       return null;
     }
     const { endpoint, p256dh, auth } = row;
-    return { endpoint, p256dh, auth };
+    if (wall === undefined) {
+      return { endpoint, p256dh, auth };
+    }
+    const notice = await timeNoticeFor({ ...ctx, owner }, wall, row.showsTitles);
+    return notice && { endpoint, p256dh, auth, text: JSON.stringify(notice) };
   },
 });
 

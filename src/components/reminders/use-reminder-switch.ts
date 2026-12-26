@@ -37,8 +37,9 @@ export function useReminderSwitch(notices: Notices): ReminderSwitch {
     const set = async ({ time, showsTitles }: Choice, isRenewal = false): Promise<Refusal | null> => {
       const clock = { time, timeZone: timeZoneHere() };
       if (notices.by === "app") {
-        const alarm = setAlarm(clock, Date.now(), readDueReminder(userId) ?? undefined);
-        keepDueReminder({ ...alarm, userId, showsTitles });
+        const before = readDueReminder(userId) ?? undefined;
+        const timesToldTo = before?.timesToldTo ?? Date.now();
+        keepDueReminder({ ...setAlarm(clock, Date.now(), before), userId, showsTitles, timesToldTo });
         return null;
       }
       const key = await convex.query(api.reminders.pushKey, {});

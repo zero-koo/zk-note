@@ -63,14 +63,20 @@ export const wallAt = (timeZone: string, at: number): string =>
 export const wallOf = ({ dueDate, dueTime }: { dueDate?: string; dueTime?: string }): string | null =>
   dueDate === undefined || dueTime === undefined ? null : `${dueDate}T${dueTime}`;
 
+/** The 기한 and the 시각 of such a time, as a 태스크 has them. */
+export function dueOf(wall: string): { dueDate: string; dueTime: string } {
+  const [dueDate, dueTime] = wall.split("T");
+  return { dueDate, dueTime };
+}
+
 export function momentOfWall(timeZone: string, wall: string): number {
-  const [date, time] = wall.split("T");
-  return momentOf(timeZone, date, time);
+  const { dueDate, dueTime } = dueOf(wall);
+  return momentOf(timeZone, dueDate, dueTime);
 }
 
 /** How long it is worth being told of what was due at `wall`. */
 export const lastMomentOf = (timeZone: string, wall: string): number =>
-  lastMoment(timeZone, wall.split("T")[0], momentOfWall(timeZone, wall));
+  lastMoment(timeZone, dueOf(wall).dueDate, momentOfWall(timeZone, wall));
 
 /** The first time the clock goes off after `now`, but on no day it has told of. */
 export function nextAt({ time, timeZone, toldOn = "" }: Clock, now: number): number {
@@ -109,6 +115,28 @@ export function dayToTell(
     }
   }
   return null;
+}
+
+/**
+ * The first time any of `tasks` is due that came after `toldTo`, and is still
+ * worth telling of. By the moment and not the wall: an hour the clock is set
+ * back over comes twice.
+ */
+export function timeToTell(
+  tasks: readonly { dueDate?: string; dueTime?: string }[],
+  { timeZone, toldTo }: { timeZone: string; toldTo: number },
+  now: number,
+): string | undefined {
+  const [from, today] = [dayIn(timeZone, toldTo), dayIn(timeZone, now)];
+  return tasks
+    .filter(({ dueDate = "" }) => dueDate >= from && dueDate <= today)
+    .map((task) => wallOf(task) ?? "")
+    .filter((wall) => wall !== "")
+    .sort()
+    .find((wall) => {
+      const at = momentOfWall(timeZone, wall);
+      return at > toldTo && at <= now && now <= lastMomentOf(timeZone, wall);
+    });
 }
 
 /** `clock` as it is set now. Set to what it was, it goes off when it was going to. */
@@ -185,7 +213,7 @@ export function timeNoticeOf(
     return null;
   }
   return {
-    title: `${wall.split("T")[1]} 마감 ${due.length}개`,
+    title: `${dueOf(wall).dueTime} 마감 ${due.length}개`,
     body: showsTitles ? linesOf(due) : "",
     tag: `due-${wall.replace(/\D/gu, "")}`,
     ...(due.length === 1 && { taskId: due[0]._id }),

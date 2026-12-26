@@ -8,7 +8,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc } from "./_generated/dataModel.js";
 import { assertCalendarDate } from "./dailyNotes.ts";
-import { checkClock, type Notice, noticeOf, setAlarm } from "./dueReminder.ts";
+import { checkClock, dueOf, type Notice, noticeOf, setAlarm } from "./dueReminder.ts";
+import { checkTime } from "./dueTime.ts";
 import { OPEN_TASK_LIMIT, REMINDER_DEVICE_LIMIT } from "./limits.ts";
 import { currentSession, ownerMutation, ownerQuery, type Reader } from "./owner.ts";
 import { takeOpen } from "./tasks.ts";
@@ -33,7 +34,12 @@ export const due = ownerQuery({
 /** What to tell the 소유자 at `wall`, `YYYY-MM-DDTHH:MM` where they are, of what is due then (ADR-0055). */
 export const dueAt = ownerQuery({
   args: { wall: v.string(), showsTitles: v.boolean() },
-  handler: async (ctx, { wall, showsTitles }) => await timeNoticeFor(ctx, wall, showsTitles),
+  handler: async (ctx, { wall, showsTitles }) => {
+    const { dueDate, dueTime } = dueOf(wall);
+    assertCalendarDate(dueDate);
+    checkTime(dueTime);
+    return await timeNoticeFor(ctx, wall, showsTitles);
+  },
 });
 
 /** Of the open 태스크 due on `day` or before, as many as the 태스크 list shows. */

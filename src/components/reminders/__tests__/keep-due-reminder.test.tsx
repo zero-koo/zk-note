@@ -1,5 +1,5 @@
 /** What the open app does for the 마감 알림: the desktop app tells by its own clock, and a browser keeps the server told of itself (ADR-0048). */
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { useConvex } from "convex/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useConnection } from "~/lib/connection.tsx";
@@ -10,6 +10,7 @@ import { useQuery } from "~/lib/query-cache.tsx";
 import { setAlarm } from "../../../../convex/dueReminder.ts";
 import { draftsWrapper } from "../../drafts/testing.tsx";
 import { KeepDueReminder } from "../KeepDueReminder.tsx";
+import { useReminderSwitch } from "../use-reminder-switch.ts";
 
 const navigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
@@ -270,6 +271,21 @@ describe("at a 시각", () => {
     expect(show).not.toHaveBeenCalled();
     await pass(75_000);
     expect(show.mock.calls).toEqual([[{ title: "15:00 마감 1개", body: "", tag: "due-202612101500", taskId: "15:00" }]]);
+  });
+
+  it("does not lose one that is due as its settings are changed", async () => {
+    vi.mocked(usePlatform).mockReturnValue({
+      notices: { by: "app", show, onOpened, ask: async () => "granted" },
+    } as never);
+    vi.setSystemTime(at(10, 14, 59));
+    const { result } = renderHook(() => useReminderSwitch(usePlatform().notices!), { wrapper: draftsWrapper() });
+    await act(() => result.current.turnOn({ time: "22:30", showsTitles: true }));
+    vi.setSystemTime(at(10, 15));
+    await act(() => result.current.turnOn({ time: "22:00", showsTitles: true }));
+    has(timed("15:00"));
+    open();
+    await pass(MINUTE);
+    expect(show.mock.calls).toEqual([[AT_THREE]]);
   });
 
   it("tells of none that came before it was turned on", async () => {

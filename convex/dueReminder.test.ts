@@ -10,6 +10,7 @@ import {
   noticeOf,
   setAlarm,
   timeNoticeOf,
+  timeToTell,
   wallAt,
   wentOff,
 } from "./dueReminder.ts";
@@ -189,5 +190,26 @@ describe("timeNoticeOf", () => {
 
   it("has a tag that a push service takes for a topic", () => {
     expect(timeNoticeOf(tasks, WALL, true)?.tag).toMatch(/^[\w-]{1,32}$/u);
+  });
+});
+
+describe("timeToTell", () => {
+  const due = (dueDate: string, dueTime?: string) => ({ dueDate, dueTime });
+  const told = (tasks: ReturnType<typeof due>[], timeZone: string, toldTo: string, now: string) =>
+    timeToTell(tasks, { timeZone, toldTo: at(toldTo) }, at(now));
+
+  it("is the first that came since, and none to come or of a day that is over", () => {
+    const tasks = [due("2026-12-25", "16:00"), due("2026-12-25", "15:00"), due("2026-12-25"), due("2026-12-25", "18:00")];
+    const at17 = "2026-12-25T17:00:00+09:00";
+    expect(told(tasks, SEOUL, "2026-12-25T12:00:00+09:00", at17)).toBe("2026-12-25T15:00");
+    expect(told(tasks, SEOUL, "2026-12-25T15:00:00+09:00", at17)).toBe("2026-12-25T16:00");
+    expect(told(tasks, SEOUL, "2026-12-25T16:00:00+09:00", at17)).toBeUndefined();
+    expect(told(tasks, SEOUL, "2026-12-25T12:00:00+09:00", "2026-12-26T08:00:00+09:00")).toBeUndefined();
+  });
+
+  it("comes once in an hour the clock is set back over", () => {
+    const tasks = [due("2026-11-01", "01:30")];
+    expect(told(tasks, NEW_YORK, "2026-11-01T01:00:00-04:00", "2026-11-01T01:30:00-04:00")).toBe("2026-11-01T01:30");
+    expect(told(tasks, NEW_YORK, "2026-11-01T01:30:00-04:00", "2026-11-01T01:30:00-05:00")).toBeUndefined();
   });
 });

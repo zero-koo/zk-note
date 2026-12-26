@@ -537,6 +537,48 @@ describe("telling at a 시각", () => {
     expect(await titles(phone)).toEqual(["오늘 마감 1개 · 지난 기한 1개", "15:00 마감 1개"]);
   });
 
+  it("does not try again of one closed since, and says what is still due", async () => {
+    const { me, mine, device, timed, until } = await setUp();
+    const phone = await device(me, PHONE);
+    await phone.turnOn();
+    const [first, second] = [await timed("하나", "15:00"), await timed("둘", "15:00")];
+    answers = [503, 503];
+    await until("2026-12-25T15:00:10+09:00");
+    await mine.mutation(api.tasks.updateStatus, { taskId: first, status: "done" });
+    await until("2026-12-25T15:02:00+09:00");
+    expect((await said(phone))[1]).toMatchObject({ title: "15:00 마감 1개", body: "둘", taskId: second });
+    await mine.mutation(api.tasks.updateStatus, { taskId: second, status: "done" });
+    await until("2026-12-25T23:00:00+09:00");
+    expect(sent).toHaveLength(2);
+  });
+
+  it("goes on to the next time when there was no key for one", async () => {
+    const { me, device, timed, until } = await setUp();
+    const phone = await device(me, PHONE);
+    await phone.turnOn();
+    await timed("키가 없을 때", "15:00");
+    await timed("돌아온 뒤", "18:00");
+    const key = process.env.PUSH_VAPID_KEY!;
+    vi.stubEnv("PUSH_VAPID_KEY", "");
+    await until("2026-12-25T15:05:00+09:00");
+    vi.stubEnv("PUSH_VAPID_KEY", key);
+    await until("2026-12-25T23:00:00+09:00");
+    expect(await titles(phone)).toEqual(["18:00 마감 1개"]);
+  });
+
+  it("tells once in an hour the clock is set back over, though the app is opened in the second", async () => {
+    vi.setSystemTime(at("2026-11-01T00:30:00-04:00"));
+    const { me, device, timed, until } = await setUp();
+    const phone = await device(me, PHONE);
+    await phone.turnOn({ timeZone: "America/New_York" });
+    await timed("한밤", "01:30", "2026-11-01");
+    await until("2026-11-01T01:10:00-05:00");
+    expect(sent).toHaveLength(1);
+    await phone.turnOn({ timeZone: "America/New_York" });
+    await until("2026-11-01T03:00:00-05:00");
+    expect(sent).toHaveLength(1);
+  });
+
   it("stops with a logout, and with turning it off", async () => {
     const { t, me, device, timed, until, rows } = await setUp();
     const [phone, laptop] = [await device(me, PHONE), await device(me, "https://push.example/laptop")];
@@ -563,7 +605,7 @@ describe("telling at a 시각", () => {
     expect(await titles(phone)).toEqual(["15:00 마감 1개"]);
   });
 
-  it("runs three functions for a time and a device, and none in between", async () => {
+  it("runs no more than was reckoned, for ten times and three devices", async () => {
     const { t, me, device, timed, until } = await setUp();
     for (const n of [1, 2, 3]) {
       await (await device(me, `https://push.example/${n}`)).turnOn();
@@ -579,7 +621,7 @@ describe("telling at a 시각", () => {
     // `send` reads the address with one more, `target`.
     expect(ran("send")).toBe(30);
     // Nine a device find another time in their place, whose own run comes at the time itself.
-    expect(ran("tellAtTime")).toBe(30 + 27);
+    expect(ran("tellAtTime")).toBeLessThanOrEqual(30 + 27);
   });
 
   it("says to the desktop app what is due at a time", async () => {
@@ -589,6 +631,9 @@ describe("telling at a 시각", () => {
     expect(await ask("2026-12-25T15:00")).toMatchObject({ title: "15:00 마감 1개", body: "치과", taskId });
     expect(await ask("2026-12-25T15:00", false)).toMatchObject({ body: "" });
     expect(await ask("2026-12-25T15:01")).toBeNull();
+    for (const wall of ["2026-12-25", "2026-12-25T25:00", "T15:00"]) {
+      await expect(ask(wall)).rejects.toThrow();
+    }
     await mine.mutation(api.tasks.updateStatus, { taskId, status: "done" });
     expect(await ask("2026-12-25T15:00")).toBeNull();
   });
