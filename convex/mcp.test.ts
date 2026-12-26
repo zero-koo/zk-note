@@ -491,6 +491,86 @@ describe("MCP tools", () => {
     expect((await tool("find_tasks", { status: "done" })).tasks[0]).toMatchObject({ ref: "zk-note#2", id: done.id });
   });
 
+  describe("in a 프로젝트 with more 태스크 than are read at a time", () => {
+    /** 태스크 1 to `count` of 프로젝트 `p`, each named by its 번호. Those `isTodo` picks are `todo`, the rest `other`. */
+    const project = async (count: number, isTodo: (number: number) => boolean, other: "done" | "draft" = "done") => {
+      const { t, me, tool } = await agent();
+      await t.run(async (ctx) => {
+        const projectId = await ctx.db.insert("projects", { userId: me, name: "p", nextNumber: count + 1 });
+        for (let number = 1; number <= count; number++) {
+          const status = isTodo(number) ? "todo" : other;
+          const place = { projectId, number, sortOrder: number, updatedAt: 0 };
+          await ctx.db.insert("tasks", { userId: me, title: `일 ${number}`, status, tags: [], ...place });
+        }
+      });
+      return async (args: Record<string, unknown>) => {
+        const { tasks, cut } = await tool("find_tasks", { project: "p", ...args });
+        return { numbers: tasks.map((task: { number: number }) => task.number), cut };
+      };
+    };
+
+    const run = (from: number, to: number) => Array.from({ length: from - to + 1 }, (_, i) => from - i);
+
+    it("finds the open ones however old, newest 번호 first", async () => {
+      const find = await project(250, (number) => number <= 2 || number === 240);
+
+      expect(await find({})).toEqual({ numbers: [240, 2, 1], cut: false });
+      expect(await find({ status: ["todo", "in_progress"] })).toEqual({ numbers: [240, 2, 1], cut: false });
+      expect(await find({ status: "draft" })).toEqual({ numbers: [], cut: false });
+    });
+
+    it("gives open and closed ones as one run of 번호, and says that there are more", async () => {
+      const oldOnesOpen = await project(250, (number) => number <= 100);
+
+      expect(await oldOnesOpen({ includeClosed: true, limit: 200 })).toEqual({ numbers: run(250, 51), cut: true });
+      expect(await oldOnesOpen({ includeClosed: true, limit: 5 })).toEqual({ numbers: run(250, 246), cut: true });
+      expect(await oldOnesOpen({ status: "done", limit: 200 })).toEqual({ numbers: run(250, 101), cut: false });
+      expect(await oldOnesOpen({ status: ["todo", "todo"], limit: 200 })).toEqual({ numbers: run(100, 1), cut: false });
+    });
+
+    it("gives them all when they are no more than are read, however many are open", async () => {
+      const mostlyOpen = await project(120, (number) => number > 10);
+      expect(await mostlyOpen({ includeClosed: true, limit: 200 })).toEqual({ numbers: run(120, 1), cut: false });
+
+      const full = await project(200, () => true);
+      expect(await full({ limit: 200 })).toEqual({ numbers: run(200, 1), cut: false });
+    });
+
+    it("gives the newest open ones when there are too many, whatever their status", async () => {
+      const find = await project(250, (number) => number <= 200, "draft");
+
+      expect(await find({ limit: 200 })).toEqual({ numbers: run(250, 51), cut: true });
+    });
+
+    it("counts one moved here as the newest, though it was made before the others", async () => {
+      const { t, me, tool } = await agent();
+      const moved = await tool("create_task", { title: "옮길 일" });
+      await t.run(async (ctx) => {
+        const projectId = await ctx.db.insert("projects", { userId: me, name: "p", nextNumber: 202 });
+        for (let number = 1; number <= 201; number++) {
+          const place = { projectId, number, sortOrder: number, updatedAt: 0 };
+          await ctx.db.insert("tasks", { userId: me, title: `일 ${number}`, status: "todo", tags: [], ...place });
+        }
+      });
+      await tool("update_task", { task: moved.id, project: "p" });
+
+      const { tasks, cut } = await tool("find_tasks", { project: "p", limit: 200 });
+
+      expect(tasks.map((task: { number: number }) => task.number)).toEqual(run(202, 3));
+      expect(cut).toBe(true);
+    });
+
+    it("says that there are more than it gives", async () => {
+      const find = await project(3, () => true);
+
+      expect(await find({ limit: 2 })).toEqual({ numbers: [3, 2], cut: true });
+      expect(await find({ limit: 3 })).toEqual({ numbers: [3, 2, 1], cut: false });
+      const many = await project(201, () => true);
+      expect((await many({ limit: 200 })).cut).toBe(true);
+      expect((await many({ query: "일", limit: 200 })).cut).toBe(true);
+    });
+  });
+
   it("makes 완료 조건, reads them, and changes one without touching the others", async () => {
     const { asMe, tool, call } = await agent();
     const made = await tool("create_task", { title: "티켓", criteria: ["재현된다", "고쳐진다", "문서가 맞다"] });

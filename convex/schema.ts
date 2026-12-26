@@ -311,6 +311,8 @@ export default defineSchema({
     .index("by_number", ["projectId", "number"])
     // What the 프로젝트 list says of each: open 태스크 by status, and the latest change.
     .index("by_project_and_status", ["projectId", "deletedAt", "status"])
+    // Those of some statuses by 번호, for an agent (`find_tasks`). One moved here has a newer 번호 than its age tells.
+    .index("by_project_status_and_number", ["projectId", "deletedAt", "status", "number"])
     .index("by_project_and_updated", ["projectId", "deletedAt", "updatedAt"])
     // 태스크 text is not in any 노트 body (ADR-0014), so the ⌘K palette
     // searches 태스크 titles here, and the rest of them in `taskTexts`.
