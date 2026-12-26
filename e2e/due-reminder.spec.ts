@@ -168,6 +168,8 @@ test("시각이 있는 태스크는 그 시각에 오고, 누르면 그 태스�
 
   // A page from before this says only that it is there, and knows only the list.
   await page.goto("/settings");
+  // It hears the worker once it is up.
+  await isOn(page);
   await page.evaluate(() => {
     const { postMessage } = MessagePort.prototype;
     MessagePort.prototype.postMessage = function (this: MessagePort) {
