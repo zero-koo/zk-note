@@ -278,6 +278,57 @@ test.describe("새 버전이 배포되면", () => {
     await expect(comment).toHaveValue("쓰다 만 댓글");
   });
 
+  test("되돌린 배포 뒤에 다른 탭에서 새 버전으로 바꿔도, 옛 탭에서 열어 보지 않은 화면이 열린다", async ({
+    host,
+    context,
+    network: _,
+    page,
+    user,
+  }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    await host.deploy("v2");
+    await comeBack(page);
+    await untilWaiting(page, host);
+    const newer = await context.newPage();
+    await newer.goto("/");
+    await expect(accountRow(newer)).toBeVisible();
+    expect(await versionOf(newer)).toBe("v2");
+    host.deployFirst();
+    await comeBack(newer);
+    await untilWaiting(newer, host);
+    await host.deploy("v3");
+    await comeBack(newer);
+    await untilWaiting(newer, host);
+    await prompt(newer).getByRole("button", { name: "다시 불러오기" }).click();
+    await expect.poll(() => versionOf(newer).catch(() => undefined)).toBe("v3");
+    await page.getByRole("link", { name: "캘린더" }).click();
+    await expect(page.getByRole("button", { name: "다음 달" })).toBeVisible();
+  });
+
+  test("기기의 시계가 앞서 있을 때 받은 버전보다 나중에 받은 버전이 열린다", async ({
+    host,
+    context,
+    network: _,
+    page,
+    user,
+  }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    await page.evaluate(async () => {
+      const [name] = (await caches.keys()).filter((cache) => cache.startsWith("zk-note-shell-"));
+      const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
+      await (await caches.open(name)).put("/__came-at", new Response(String(tomorrow)));
+    });
+    await host.deploy("v2");
+    await comeBack(page);
+    await untilWaiting(page, host);
+    const reopened = await context.newPage();
+    await reopened.goto("/");
+    await expect(accountRow(reopened)).toBeVisible();
+    expect(await versionOf(reopened)).toBe("v2");
+  });
+
   test("다른 탭이 열린 채 네트워크 없이 켜면 하던 버전이 본 내용과 함께 열리고, 새 버전을 한 번 연 뒤에는 새 버전이다", async ({
     host,
     context,

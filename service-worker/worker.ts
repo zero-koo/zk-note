@@ -12,10 +12,13 @@ declare const __SHELL__: { version: string; assets: string[] };
 const PREFIX = "zk-note-shell-";
 const CACHE = PREFIX + __SHELL__.version;
 const PAGE = "/";
-/** In the cache of a version that has opened with the network there, when it first did. */
-const USED_SINCE = "/__used-since";
-/** In the cache of a version, when the whole of it was last here to be moved to. The latest is the one the app opens. */
-const CAME_AT = "/__came-at";
+/** Times kept in the cache of a version. */
+const TIMES = {
+  /** When it first opened with the network there. */
+  usedSince: "/__used-since",
+  /** When the whole of it was last here to be moved to. The latest is the one the app opens. */
+  cameAt: "/__came-at",
+};
 const NETWORK_MS = 3000;
 /** This must match that of the same name in src/lib/platform/service-worker.ts. */
 const WHICH_VERSION = "which-version";
@@ -72,15 +75,15 @@ async function openPage(request: Request): Promise<Response> {
   if (newest === undefined) {
     return fetch(request);
   }
-  if (newest.since === 0) {
-    const [before] = await shells("since");
-    if (before.since > 0 && !(await hasNetwork())) {
+  if (newest.usedSince === 0) {
+    const [before] = await shells("usedSince");
+    if (before.usedSince > 0 && !(await hasNetwork())) {
       const page = await pageOf(before.name);
       if (page) {
         return page;
       }
     }
-    await mark(newest.name, USED_SINCE);
+    await markTime(newest.name, "usedSince");
   }
   return (await pageOf(newest.name)) ?? fetch(request);
 }
@@ -97,7 +100,7 @@ async function hasNetwork(): Promise<boolean> {
 
 async function kept(path: string, request: Request): Promise<Response> {
   const own = await caches.match(path, { cacheName: CACHE, ignoreVary: true });
-  // A page of the version before still asks for that version's files.
+  // A page may be of a newer version than this worker, or of one before.
   return own ?? (await caches.match(path, { ignoreVary: true })) ?? fetch(request);
 }
 
@@ -105,11 +108,11 @@ async function keepShell(): Promise<void> {
   const cache = await caches.open(CACHE);
   if (await cache.match(PAGE)) {
     // A version gone back to, still here. It may be the one in use. If not, its first opening is yet to come.
-    const [last] = await shells("since");
+    const [last] = await shells("usedSince");
     if (last.name !== CACHE) {
-      await cache.delete(USED_SINCE);
+      await cache.delete(TIMES.usedSince);
     }
-    await mark(CACHE, CAME_AT);
+    await markTime(CACHE, "cameAt");
     return;
   }
   try {
@@ -127,7 +130,7 @@ async function keepShell(): Promise<void> {
     );
     // Last: a cache with a page has everything.
     await cache.put(PAGE, page);
-    await mark(CACHE, CAME_AT);
+    await markTime(CACHE, "cameAt");
   } catch (error) {
     await caches.delete(CACHE);
     throw error;
@@ -144,16 +147,17 @@ async function download(path: string): Promise<Response> {
 }
 
 async function takeOver(): Promise<void> {
-  const others = (await shells("since")).filter(({ name }) => name !== CACHE);
+  const others = (await shells("usedSince")).filter(({ name }) => name !== CACHE);
   if (others.length === 0) {
-    await mark(CACHE, USED_SINCE);
+    await markTime(CACHE, "usedSince");
   }
   // Keeps the version in use until now. One of the others may be the next, on its way in.
   else if (!(self.registration.installing || self.registration.waiting)) {
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    // The one window there may be is about to reload. More of them may run any version ever opened.
-    const unused = others.slice(1).filter(({ since }) => windows.length <= 1 || since === 0);
-    await Promise.all(unused.map(({ name }) => caches.delete(name)));
+    // The one window there may be is about to reload. More of them may run any of the versions.
+    if (windows.length <= 1) {
+      await Promise.all(others.slice(1).map(({ name }) => caches.delete(name)));
+    }
   }
   await self.clients.claim();
 }
@@ -161,27 +165,34 @@ async function takeOver(): Promise<void> {
 interface Shell {
   name: string;
   /** 0 for a version not opened yet. */
-  since: number;
+  usedSince: number;
   /** 0 for a version not all here. */
   cameAt: number;
 }
 
 /** The versions on this device, the latest `by` first. */
-async function shells(by: "since" | "cameAt"): Promise<Shell[]> {
+async function shells(by: keyof typeof TIMES): Promise<Shell[]> {
   const names = (await caches.keys()).filter((name) => name.startsWith(PREFIX));
   const all = await Promise.all(
-    names.map(async (name) => ({ name, since: await timeOf(name, USED_SINCE), cameAt: await timeOf(name, CAME_AT) })),
+    names.map(async (name) => ({
+      name,
+      usedSince: await timeOf(name, "usedSince"),
+      cameAt: await timeOf(name, "cameAt"),
+    })),
   );
   return all.sort((a, b) => b[by] - a[by]);
 }
 
-async function timeOf(cacheName: string, what: string): Promise<number> {
-  const time = await caches.match(what, { cacheName });
+async function timeOf(cacheName: string, what: keyof typeof TIMES): Promise<number> {
+  const time = await caches.match(TIMES[what], { cacheName });
   return Number((await time?.text()) ?? 0);
 }
 
-async function mark(cacheName: string, what: string): Promise<void> {
-  await (await caches.open(cacheName)).put(what, new Response(String(Date.now())));
+/** Later than any other, though the clock was set back since. */
+async function markTime(cacheName: string, what: keyof typeof TIMES): Promise<void> {
+  const [last] = await shells(what);
+  const time = Math.max(Date.now(), last[what] + 1);
+  await (await caches.open(cacheName)).put(TIMES[what], new Response(String(time)));
 }
 
 /** The browser takes away the right to push from one that shows nothing, so what cannot be read is shown too. */

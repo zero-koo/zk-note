@@ -2,7 +2,7 @@
 
 import { expect, type Page } from "@playwright/test";
 
-/** The queries this browser keeps results of, each after whose it is and of which version of `convex/`. Read past the app, which may not be open. */
+/** The queries this browser keeps results of, each after its owner, which starts with the version of `convex/`. Read past the app, which may not be open. */
 export const kept = (page: Page) =>
   page.evaluate(
     () =>

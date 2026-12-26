@@ -13,7 +13,7 @@ const LOOK_EVERY_MS = 60 * 60 * 1000;
 const TAKE_OVER_MS = 5000;
 /** This must match that of the same name in service-worker/worker.ts. */
 const WHICH_VERSION = "which-version";
-/** One from before it was asked does not answer. It is then of another version than this page. */
+/** A worker of a version from before this was asked never answers. */
 const ANSWER_MS = 5000;
 const LABEL = "다시 불러오기";
 
@@ -70,7 +70,7 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
   return () => watching.abort();
 }
 
-/** Whether `worker` brings another version than this page. The app opened anew has the new one before its worker is let in. */
+/** Whether `worker` is of another version than this page, which service-worker/plugin.ts wrote into it. The app opened anew has the new one before its worker is let in. */
 async function isNews(worker: ServiceWorker | null): Promise<boolean> {
   if (worker === null) {
     return false;

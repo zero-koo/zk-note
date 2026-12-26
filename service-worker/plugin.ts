@@ -7,6 +7,7 @@ import { type Plugin, transformWithEsbuild } from "vite";
 /** The fonts of src/fonts by the names their files have there, which the page keeps by itself, and only those in use (src/lib/appearance.ts). */
 const ONLY_IF_CHOSEN = /-(?:common|rest|whole)-.+\.woff2$/u;
 
+/** There already where a build was written once before (e2e/host.ts). The page reads it in src/lib/platform/service-worker.ts. */
 const VERSION_IN_PAGE = /<meta name="zk-note-shell"[^>]*>/u;
 
 /** The files of the build in `dir` that the app needs to open. */
@@ -33,7 +34,7 @@ export async function writeServiceWorker(dir: string, { off }: { off: boolean })
   writeVersion(join(dir, "index.html"), shell.version);
 }
 
-/** So that the page can tell whether a worker is of its own version (src/lib/platform/service-worker.ts). */
+/** So that the page can tell whether a worker is of its own version. */
 function writeVersion(page: string, version: string): void {
   const html = readFileSync(page, "utf8").replace(VERSION_IN_PAGE, "");
   const written = html.replace("</head>", `<meta name="zk-note-shell" content="${version}"></head>`);
