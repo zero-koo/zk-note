@@ -18,6 +18,8 @@ export interface DueReminder extends Alarm {
   userId: string;
   /** Without them a notice has only the numbers, for a lock screen others see. */
   showsTitles: boolean;
+  /** Up to when the desktop app has told of 태스크 at their 시각 (ADR-0055). Missing until it first looks. */
+  timesToldTo?: number;
 }
 
 const listeners = new Set<() => void>();

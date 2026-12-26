@@ -12,6 +12,7 @@ import { checkClock, type Notice, noticeOf, setAlarm } from "./dueReminder.ts";
 import { OPEN_TASK_LIMIT, REMINDER_DEVICE_LIMIT } from "./limits.ts";
 import { currentSession, ownerMutation, ownerQuery, type Reader } from "./owner.ts";
 import { takeOpen } from "./tasks.ts";
+import { timeNoticeFor, watchTimes } from "./timeNotices.ts";
 import { checkTarget, vapidKey } from "./webPush.ts";
 
 /** The key a browser subscribes with. Null where the deployment has none, and pushes nothing. */
@@ -27,6 +28,12 @@ export const due = ownerQuery({
     assertCalendarDate(day);
     return await noticeFor(ctx, day, showsTitles);
   },
+});
+
+/** What to tell the 소유자 at `wall`, `YYYY-MM-DDTHH:MM` where they are, of what is due then (ADR-0055). */
+export const dueAt = ownerQuery({
+  args: { wall: v.string(), showsTitles: v.boolean() },
+  handler: async (ctx, { wall, showsTitles }) => await timeNoticeFor(ctx, wall, showsTitles),
 });
 
 /** Of the open 태스크 due on `day` or before, as many as the 태스크 list shows. */
@@ -70,7 +77,11 @@ export const turnOn = ownerMutation({
     // A browser has one address. What another 사용자 left there is theirs no more.
     const before = row?.userId === userId ? row : undefined;
     const { toldOn, nextAt } = setAlarm({ time, timeZone }, Date.now(), before);
-    const next = { userId, sessionId: session._id, endpoint, p256dh, auth, time, timeZone, showsTitles, toldOn, nextAt };
+    const nextTime = before?.timeZone === timeZone ? before.nextTime : undefined;
+    const next = {
+      ...{ userId, sessionId: session._id, endpoint, p256dh, auth },
+      ...{ time, timeZone, showsTitles, toldOn, nextAt, nextTime },
+    };
 
     if (row) {
       await ctx.db.replace(row._id, next);
@@ -79,6 +90,7 @@ export const turnOn = ownerMutation({
     if (before?.nextAt !== nextAt) {
       await ctx.scheduler.runAt(nextAt, internal.reminderJobs.tell, { reminderId });
     }
+    await watchTimes(ctx, { _id: reminderId, ...next }, Date.now());
 
     const mine = await ctx.db
       .query("dueReminders")

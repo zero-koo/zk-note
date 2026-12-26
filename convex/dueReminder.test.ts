@@ -1,6 +1,18 @@
 /** When a 마감 알림 comes and in what words (ADR-0048, zk-note#142). */
 import { describe, expect, it } from "vitest";
-import { type Alarm, checkClock, dayToTell, nextAt, noticeOf, setAlarm, wentOff } from "./dueReminder.ts";
+import {
+  type Alarm,
+  checkClock,
+  dayToTell,
+  lastMomentOf,
+  momentOfWall,
+  nextAt,
+  noticeOf,
+  setAlarm,
+  timeNoticeOf,
+  wallAt,
+  wentOff,
+} from "./dueReminder.ts";
 import { addDays } from "./taskRepeat.ts";
 
 const at = (moment: string) => Date.parse(moment);
@@ -142,5 +154,40 @@ describe("noticeOf", () => {
   it("cuts a long title, and names one without", () => {
     const { body } = noticeOf([task("가".repeat(200), DAY), task("  ", DAY)], DAY, true)!;
     expect(body).toBe(`${"가".repeat(59)}…\n제목 없는 태스크`);
+  });
+});
+
+describe("a 시각 on the wall (ADR-0055)", () => {
+  it("is a moment of its own in each time zone, and reads as what it was", () => {
+    expect(iso(momentOfWall(SEOUL, "2026-12-25T15:00"))).toBe("2026-12-25T06:00:00Z");
+    expect(iso(momentOfWall(NEW_YORK, "2026-12-25T15:00"))).toBe("2026-12-25T20:00:00Z");
+    expect(wallAt(NEW_YORK, at("2026-12-25T15:00:59-05:00"))).toBe("2026-12-25T15:00");
+  });
+
+  it("is worth telling of until the day is over, and for an hour at least", () => {
+    expect(iso(lastMomentOf(SEOUL, "2026-12-25T15:00"))).toBe("2026-12-25T15:00:00Z");
+    expect(iso(lastMomentOf(SEOUL, "2026-12-25T23:50"))).toBe("2026-12-25T15:50:00Z");
+  });
+});
+
+describe("timeNoticeOf", () => {
+  const WALL = "2026-12-25T15:00";
+  const tasks = ["하나", "둘", "셋", "넷"].map((title, n) => ({ _id: `task${n}`, title }));
+
+  it("says how many are due at that time and names three", () => {
+    expect(timeNoticeOf(tasks, WALL, true)).toEqual({
+      title: "15:00 마감 4개",
+      body: "하나\n둘\n셋\n외 1개",
+      tag: "due-202612251500",
+    });
+    expect(timeNoticeOf([], WALL, true)).toBeNull();
+  });
+
+  it("names the 태스크 to open when it is of one, titles or not", () => {
+    expect(timeNoticeOf(tasks.slice(0, 1), WALL, false)).toMatchObject({ body: "", taskId: "task0" });
+  });
+
+  it("has a tag that a push service takes for a topic", () => {
+    expect(timeNoticeOf(tasks, WALL, true)?.tag).toMatch(/^[\w-]{1,32}$/u);
   });
 });

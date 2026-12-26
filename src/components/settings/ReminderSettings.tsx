@@ -49,7 +49,8 @@ export function ReminderSettings(): ReactElement {
         마감 알림
       </h2>
       <p className="mt-[6px] text-[13px] text-muted">
-        정한 시각에 오늘 마감과 지난 기한의 태스크를 하루 한 번 알립니다. 이 기기에만 적용됩니다.
+        정한 시각에 오늘 마감과 지난 기한의 태스크를 하루 한 번 알리고, 시각이 있는 태스크는 그 시각에도 알립니다. 이 기기에만
+        적용됩니다.
       </p>
       {notices?.by === "server" && <Pushed notices={notices} />}
       {notices?.by === "app" && (

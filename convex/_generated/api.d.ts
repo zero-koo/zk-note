@@ -86,6 +86,7 @@ import type * as taskTree from "../taskTree.js";
 import type * as tasks from "../tasks.js";
 import type * as tasksTogether from "../tasksTogether.js";
 import type * as templateDoc from "../templateDoc.js";
+import type * as timeNotices from "../timeNotices.js";
 import type * as tokenHash from "../tokenHash.js";
 import type * as tree from "../tree.js";
 import type * as webPush from "../webPush.js";
@@ -175,6 +176,7 @@ declare const fullApi: ApiFromModules<{
   tasks: typeof tasks;
   tasksTogether: typeof tasksTogether;
   templateDoc: typeof templateDoc;
+  timeNotices: typeof timeNotices;
   tokenHash: typeof tokenHash;
   tree: typeof tree;
   webPush: typeof webPush;

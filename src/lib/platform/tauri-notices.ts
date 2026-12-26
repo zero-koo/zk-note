@@ -10,11 +10,11 @@ export const tauriNotices: OwnNotices = {
   by: "app",
   permission: () => call<NoticePermission>("notice_permission"),
   ask: () => call<NoticePermission>("notice_ask"),
-  show: ({ title, body }) => call("notice_show", { title, body }),
+  show: ({ title, body, tag, taskId }) => call("notice_show", { title, body, tag, taskId }),
   onOpened(listener) {
     const take = () =>
-      void call<boolean>("notice_take_opened").then(
-        (wasOpened) => wasOpened && listener(),
+      void call<{ taskId: string | null } | null>("notice_take_opened").then(
+        (opened) => opened && listener(opened.taskId ?? undefined),
         (error: unknown) => console.error("누른 알림을 알 수 없습니다:", error),
       );
     const stop = on(NOTICE_OPENED_EVENT, take);

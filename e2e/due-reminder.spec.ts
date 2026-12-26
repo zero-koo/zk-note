@@ -1,6 +1,6 @@
 /**
  * The 마감 알림 (ADR-0048, zk-note#142): each browser is told once by the server at its time, and the desktop app tells
- * itself.
+ * itself. Of a 태스크 with a 시각 they are told at that time too (ADR-0055, zk-note#187).
  */
 
 import type { Page } from "@playwright/test";
@@ -38,7 +38,8 @@ function wall(moment: number, timeZone: string): { day: string; time: string } {
 }
 const dayBefore = (day: string) => new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
 
-const make = (page: Page, title: string, dueDate?: string) => ask(page, "mutation", "tasks:create", { title, dueDate });
+const make = (page: Page, title: string, dueDate?: string, dueTime?: string) =>
+  ask(page, "mutation", "tasks:create", { title, dueDate, dueTime });
 
 async function turnOn(page: Page, time?: string): Promise<void> {
   await page.goto("/settings");
@@ -138,6 +139,53 @@ test("앱이 답하지 않으면 누른 알림이 그 태스크를 새 창으로
   await expect(row(page, "지난 것")).toBeVisible();
   await expect(row(page, "먼 것")).toHaveCount(0);
   await expect(page).toHaveURL(/\/tasks$/u);
+});
+
+test("시각이 있는 태스크는 그 시각에 오고, 누르면 그 태스크가 열린다", async ({ push, context, page, user }) => {
+  test.setTimeout(240_000);
+  const mine = await push.serve(context);
+  await signIn(page, user);
+  await turnOn(page);
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  const { day, time } = wall(Date.now() + 90_000, timeZone);
+  const taskId = await make(page, "치과", day, time);
+  await make(page, "다른 것", day);
+  const done = await make(page, "끝낸 것", day, time);
+  await ask(page, "mutation", "tasks:updateStatus", { taskId: done, status: "done" });
+
+  await expect.poll(() => mine.count, { timeout: 120_000 }).toBe(1);
+  const [text] = await mine.pushed();
+  const tag = `due-${day}${time}`.replace(/(?<=\d)\D/gu, "");
+  expect(JSON.parse(text)).toEqual({ title: `${time} 마감 1개`, body: "치과", tag, taskId });
+
+  await untilInstalled(page);
+  await deliver(page, JSON.stringify({ title: "오늘 마감 2개", body: "" }));
+  await deliver(page, text);
+  // Neither takes the place of the other.
+  await expect.poll(() => noticesOf(page)).toHaveLength(2);
+  expect(await pressNotice(page)).toEqual([]);
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`, "u"));
+
+  // A page from before this says only that it is there, and knows only the list.
+  await page.goto("/settings");
+  await page.evaluate(() => {
+    const { postMessage } = MessagePort.prototype;
+    MessagePort.prototype.postMessage = function (this: MessagePort) {
+      postMessage.call(this, true);
+    };
+  });
+  await deliver(page, text);
+  await expect.poll(() => noticesOf(page)).toHaveLength(1);
+  expect(await pressNotice(page)).toEqual([]);
+  await expect(page).toHaveURL(/\/tasks$/u);
+  await expect(row(page, "치과")).toBeVisible();
+
+  await page.evaluate(() => {
+    MessagePort.prototype.postMessage = () => {};
+  });
+  await deliver(page, text);
+  await expect.poll(() => noticesOf(page)).toHaveLength(1);
+  expect(await pressNotice(page)).toEqual([`/tasks/${taskId}`]);
 });
 
 test("끄고 켜고 바꾼 것이 다시 열어도 남고, 끊긴 채 로그아웃해도 구독이 지워진다", async ({
@@ -250,6 +298,35 @@ test("데스크톱 앱은 창을 닫아 둔 채 스스로 한 번 알리고, 알
   await next.goto("/");
   await expect(row(next, "오늘 낼 것")).toBeVisible();
   await expect(row(next, "먼 것")).toHaveCount(0);
+});
+
+test("데스크톱 앱은 시각이 있는 태스크를 그 시각에 알리고, 누르면 그 태스크를 연다", async ({ context, page, user }) => {
+  const desktop = await Desktop.of(context, { isMac: true });
+  await page.clock.install();
+  await signIn(page, user);
+  await turnOn(page);
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  const { day, time } = wall((await page.evaluate(() => Date.now())) + 180_000, timeZone);
+  const taskId = await make(page, "치과", day, time);
+  await expect(page.getByRole("textbox", { name: "토큰 이름" })).toBeEnabled();
+  // The app has seen it once it is in its own list.
+  await page.goto("/tasks");
+  await expect(row(page, "치과")).toBeVisible();
+  await page.clock.fastForward(20_000);
+  expect(desktop.notices).toEqual([]);
+
+  await page.clock.fastForward(180_000);
+  await expect.poll(() => desktop.notices).toMatchObject([{ title: `${time} 마감 1개`, body: "치과", taskId }]);
+  await page.clock.fastForward(600_000);
+  expect(desktop.notices).toHaveLength(1);
+  await desktop.pressNotice();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`, "u"));
+
+  await page.close();
+  await desktop.pressNotice();
+  const next = await context.newPage();
+  await next.goto("/");
+  await expect(next).toHaveURL(new RegExp(`/tasks/${taskId}$`, "u"));
 });
 
 test("데스크톱 앱의 알림을 macOS 에서 막았으면 까닭을 알린다", async ({ context, page, user }) => {
