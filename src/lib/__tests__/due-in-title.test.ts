@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueIn, dueWords } from "../due-in-title.ts";
+import { dueIn, dueWords, stillAsTyped } from "../due-in-title.ts";
 
 /** A Saturday, days before the year is over. */
 const TODAY = "2026-12-26";
@@ -109,7 +109,60 @@ describe("dueIn", () => {
     expect(dueWords("12월 30일 수요일 회의", TODAY)).toEqual(["12월 30일 수요일"]);
   });
 
+  it.each([
+    ["내일 오후 3시 회의", "회의", "2026-12-27", "15:00"],
+    ["금요일 15:30 회의", "회의", "2027-01-01", "15:30"],
+    ["회의 내일 오전 9시 30분까지", "회의", "2026-12-27", "09:30"],
+    ["12월 30일 (수) 저녁 7시에 모임", "모임", "2026-12-30", "19:00"],
+    ["내일 오후3시반 회의", "회의", "2026-12-27", "15:30"],
+    ["내일 정오 점심", "점심", "2026-12-27", "12:00"],
+    ["내일 오전 12시 배포", "배포", "2026-12-27", "00:00"],
+    ["내일 오후 12시 점심", "점심", "2026-12-27", "12:00"],
+    ["내일 밤 11시 배포", "배포", "2026-12-27", "23:00"],
+    ["내일 21시 배포", "배포", "2026-12-27", "21:00"],
+    ["내일 0시 배포", "배포", "2026-12-27", "00:00"],
+    ["내일 오후 15시 회의", "회의", "2026-12-27", "15:00"],
+    // Without its half of the day, the hour most are awake at.
+    ["내일 3시 회의", "회의", "2026-12-27", "15:00"],
+    ["내일 9시 회의", "회의", "2026-12-27", "09:00"],
+    ["내일 12시 점심", "점심", "2026-12-27", "12:00"],
+    ["내일 03:30 배포", "배포", "2026-12-27", "03:30"],
+  ])("reads 「%s」 as %s due %s at %s", (text, title, dueDate, dueTime) => {
+    expect(dueIn(text, TODAY)).toMatchObject({ title, dueDate, dueTime });
+  });
+
+  it.each([
+    ["내일 회의 오후 3시", "회의 오후 3시"],
+    ["내일까지 3시 회의록 정리", "3시 회의록 정리"],
+    ["내일 3시간 공부", "3시간 공부"],
+    ["내일 3시 ~ 5시 회의", "3시 ~ 5시 회의"],
+    ["내일 3시 이후 방문", "3시 이후 방문"],
+    ["내일 25시 편의점", "25시 편의점"],
+    ["내일 오전 15시 회의", "오전 15시 회의"],
+    ["내일 오전 13:30 회의", "오전 13:30 회의"],
+    ["내일 오후 25시 회의", "오후 25시 회의"],
+    ["내일 10:75 확인", "10:75 확인"],
+    ["내일 밤 12시 배포", "밤 12시 배포"],
+    ["내일 오후 회의", "오후 회의"],
+  ])("reads only the day of 「%s」", (text, title) => {
+    const found = dueIn(text, TODAY);
+    expect(found).toMatchObject({ title, dueDate: "2026-12-27" });
+    expect(found?.dueTime).toBeUndefined();
+  });
+
+  it("finds nothing in a time without a day, nor where a title would be left empty", () => {
+    expect(dueIn("오후 3시 회의", TODAY)).toBeUndefined();
+    expect(dueIn("내일 오후 3시", TODAY)).toBeUndefined();
+  });
+
+  it("goes on leaving a day taken back as typed when a time is typed after it", () => {
+    expect(dueWords("내일 오후 3시 회의", TODAY)).toEqual(["내일"]);
+    expect(dueIn("내일 오후 3시 회의", TODAY, ["내일"])).toBeUndefined();
+    expect(stillAsTyped(["내일"], "내일 오후 3시 회의", TODAY)).toEqual(["내일"]);
+  });
+
   it("says where the word ends", () => {
     expect(dueIn("회의 내일까지 준비", TODAY)).toMatchObject({ word: "내일까지", end: 7 });
+    expect(dueIn("회의 내일 오후 3시에 준비", TODAY)).toMatchObject({ word: "내일 오후 3시에", end: 12 });
   });
 });

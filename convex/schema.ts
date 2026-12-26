@@ -260,6 +260,8 @@ export default defineSchema({
     detailSaveKey: v.optional(v.string()),
     detailFolded: v.optional(v.boolean()), // detail hidden under its line (ADR-0013)
     dueDate: v.optional(v.string()), // YYYY-MM-DD
+    // HH:MM on the clock where the 사용자 is (ADR-0054). Only with a `dueDate`.
+    dueTime: v.optional(v.string()),
     tags: v.array(v.string()),
     linkedNoteId: v.optional(v.id("notes")), // note reference
     linkedDate: v.optional(v.string()), // Daily Note date

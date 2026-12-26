@@ -185,7 +185,13 @@ const READINGS = new Map([
   }),
   reading(api.calendar.range, {
     tells: ({ tasks }) =>
-      tasks.map(({ projectId, ...values }) => ({ values, isTrashed: false, home: { projectId }, isWhole: false })),
+      tasks.map(({ projectId, ...task }) => ({
+        // Said even where there is none: a value left out keeps the older one.
+        values: { ...task, dueTime: task.dueTime },
+        isTrashed: false,
+        home: { projectId },
+        isWhole: false,
+      })),
     shown: ({ dailyNotes, tasks }, newest, at, { from, to }) => ({
       dailyNotes,
       tasks: newest
@@ -193,8 +199,8 @@ const READINGS = new Map([
           toldAt: ({ home }) => home?.at,
         })
         .map((known) => {
-          const { _id, title, status, dueDate } = known.values as Task & { dueDate: string };
-          return { _id, title, status, dueDate, projectId: newest.projectOf(known) };
+          const { _id, title, status, dueDate, dueTime } = known.values as Task & { dueDate: string };
+          return { _id, title, status, dueDate, dueTime, projectId: newest.projectOf(known) };
         }),
     }),
   }),

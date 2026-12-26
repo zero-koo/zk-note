@@ -19,6 +19,9 @@ export interface ShownTask {
   deletedAt?: number;
 }
 
+/** With its 시각 where it has one: an edit made without it could not tell that it was changed elsewhere. */
+type DueTask = ShownTask & { dueDate?: string; dueTime?: string };
+
 const seenOf = ({ title, status, deletedAt }: ShownTask): SeenTask => ({
   title,
   status,
@@ -33,8 +36,13 @@ export interface TaskEdits {
   setStatus: (task: ShownTask, status: Status, duplicate?: Duplicate) => void;
   /** What pressing its checkbox does. */
   toggle: (task: ShownTask) => void;
-  /** @param repeat  The 반복 to come back with a 기한 given back. */
-  setDueDate: (task: ShownTask & { dueDate?: string }, dueDate: string | null, repeat?: Repeat) => void;
+  /**
+   * Its 시각 stays with it on another day, and goes with a 기한 taken away.
+   * @param back  What comes back with a 기한 given back.
+   */
+  setDueDate: (task: DueTask, dueDate: string | null, back?: { dueTime?: string; repeat?: Repeat }) => void;
+  /** `null` leaves only the day (ADR-0054). */
+  setDueTime: (task: DueTask & { dueDate: string }, dueTime: string | null) => void;
   /** `from` null makes the 완료 조건 `id`, and `to` null deletes it. */
   changeCriterion: (task: ShownTask, id: string, from: CriterionValue | null, to: CriterionValue | null) => void;
   /** Put a 완료 조건 right before another, or last (`null`). */
@@ -50,13 +58,23 @@ export function useTaskEdits(): TaskEdits {
       outbox.changeTask(task._id, seenOf(task), to, duplicate);
     const setStatus = (task: ShownTask, to: Status, duplicate?: Duplicate) =>
       change(task, { kind: "status", from: task.status, to }, duplicate);
+    const changeDue = (task: DueTask, to: string | null, toTime: string | null, repeat?: Repeat) => {
+      const time = { from: task.dueTime ?? null, to: toTime };
+      const hasTime = time.from !== null || time.to !== null;
+      change(task, {
+        ...{ kind: "dueDate", from: task.dueDate ?? null, to },
+        ...(hasTime && { time }),
+        ...(repeat && { repeat }),
+      });
+    };
     return {
       make: (task) => outbox.makeTask(task),
       rename: (task, to) => change(task, { kind: "title", from: task.title, to }),
       setStatus,
       toggle: (task) => setStatus(task, isClosed(task.status) ? "todo" : "done"),
-      setDueDate: (task, to, repeat) =>
-        change(task, { kind: "dueDate", from: task.dueDate ?? null, to, ...(repeat && { repeat }) }),
+      setDueDate: (task, to, { dueTime = task.dueTime, repeat } = {}) =>
+        changeDue(task, to, to === null ? null : (dueTime ?? null), repeat),
+      setDueTime: (task, to) => changeDue(task, task.dueDate, to),
       changeCriterion: (task, id, from, to) => change(task, { kind: "criterion", id, from, to }),
       moveCriterion: (task, id, beforeId) => change(task, { kind: "criterionMove", id, beforeId }),
       saveDetail: (task, detail, base) => outbox.changeDetail(task._id, seenOf(task), detail, base),

@@ -405,6 +405,19 @@ describe("<DraftsProvider />", () => {
       expect(apply.mock.calls[1][0].change).toEqual({ kind: "status", from: "in_review", to: "done" });
     });
 
+    it.each([
+      [{ to: "2026-12-28", time: { from: "09:00", to: "09:00" } }, "2026-12-28 15:00"],
+      [{ to: "2026-12-27", time: { from: "09:00", to: "10:00" } }, "2026-12-29 10:00"],
+      [{ to: null, time: { from: "09:00", to: null } }, "기한 없음"],
+    ])("shows the 기한 that putting %o would save", async (change, mine) => {
+      apply.mockResolvedValueOnce({ status: "kept", value: { date: "2026-12-29", time: "15:00" } });
+      await leave({ kind: "dueDate", from: "2026-12-27", ...change });
+      open();
+      await openToCheck();
+      const item = within(await screen.findByRole("listitem"));
+      expect(item.getAllByRole("definition").map((value) => value.textContent)).toEqual([mine, "2026-12-29 15:00"]);
+    });
+
     it("says a 태스크 is in the 휴지통, and goes once it is brought back", async () => {
       const answered = vi.mocked(useQuery).getMockImplementation()!;
       vi.mocked(useQuery).mockImplementation(((ref: never, args: never) =>

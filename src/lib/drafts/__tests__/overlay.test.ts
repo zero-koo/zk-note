@@ -133,7 +133,7 @@ describe("an unsent change of a 태스크", () => {
     ]);
     expect(show("search:palette", { notes: [], tasks: [task({ dueDate: null })] }, [DONE])).toEqual({
       notes: [],
-      tasks: [{ ...done, dueDate: null }],
+      tasks: [{ ...done, dueDate: null, dueTime: null }],
     });
     expect(show("projects:get", { rows: [{ task: task(), blocked: false }] }, [DONE])).toEqual({
       rows: [{ task: done, blocked: false }],
@@ -195,6 +195,36 @@ describe("an unsent change of a 태스크", () => {
 
   it("takes the 태스크 out of a list it no longer belongs in", () => {
     expect(show("tasks:list", [task(), other], [DONE], { status: "todo" })).toEqual([other]);
+  });
+
+  it("keeps the 시각 on another day, shows a new one, and drops it with the 기한", () => {
+    const timed = task({ dueDate: "2026-12-24", dueTime: "15:00" });
+    const dueWith = (change: Omit<Extract<TaskChange, { kind: "dueDate" }>, "kind">, served = timed) => {
+      const [{ dueDate, dueTime }] = show("tasks:list", [served], [{ kind: "dueDate", ...change }]) as Record<
+        string,
+        unknown
+      >[];
+      return [dueDate, dueTime];
+    };
+    const [from, to] = ["2026-12-24", "2026-12-25"];
+    expect(dueWith({ from, to })).toEqual([to, "15:00"]);
+    expect(dueWith({ from, to: from, time: { from: "15:00", to: "16:30" } })).toEqual([from, "16:30"]);
+    expect(dueWith({ from, to: null, time: { from: "15:00", to: null } })).toEqual([undefined, undefined]);
+    // Moved elsewhere since: the 시각 alone was changed here.
+    const moved = task({ dueDate: "2026-12-31", dueTime: "15:00" });
+    expect(dueWith({ from, to: from, time: { from: "15:00", to: "16:30" } }, moved)).toEqual(["2026-12-31", "16:30"]);
+  });
+
+  it("takes its 시각 along to a day of the 캘린더 the server did not have it on, but goes nowhere for a 시각 alone", () => {
+    const range = { from: "2026-12-01", to: "2026-12-31" };
+    const nothing = { dailyNotes: [], tasks: [] };
+    const time = { from: "15:00", to: "15:00" };
+    const moved: TaskChange = { kind: "dueDate", from: "2027-02-01", to: "2026-12-24", time };
+    expect(show("calendar:range", nothing, [moved], range)).toMatchObject({
+      tasks: [{ _id: "t1", dueDate: "2026-12-24", dueTime: "15:00" }],
+    });
+    const later: TaskChange = { ...moved, from: "2026-12-24", time: { from: "15:00", to: "16:00" } };
+    expect(show("calendar:range", nothing, [later], range)).toEqual(nothing);
   });
 
   it("moves it to its new day in the 캘린더, into the range and out of it", () => {

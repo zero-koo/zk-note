@@ -4,6 +4,7 @@
  * and nothing here touches a time zone.
  */
 import { localDate } from "~/lib/local-date.ts";
+import { byCodeUnit } from "../../../convex/codeUnitOrder.ts";
 import { isClosed, type Status } from "../../../convex/taskStatus.ts";
 
 export const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
@@ -39,6 +40,10 @@ export function addMonths(date: string, months: number): string {
   return localDate(first);
 }
 
+/** Those without a 시각 first. */
+export const byDueTime = (a: { dueTime?: string }, b: { dueTime?: string }): number =>
+  byCodeUnit(a.dueTime ?? "", b.dueTime ?? "");
+
 export const monthOf = (date: string): string => date.slice(0, 7);
 
 /** The 42 days shown for `date`'s month, Sunday first. */
@@ -72,7 +77,7 @@ export function titleOf(shown: CalendarView, date: string): string {
   return `${from.year}${from.month}${from.day} – ${isSameYear ? "" : to.year}${toMonth}${to.day}`;
 }
 
-/** The order a day lists its 태스크 in: what is nearest to closing first, the closed ones last. */
+/** What is nearest to closing first. */
 const RANK: Record<Status, number> = { in_review: 0, in_progress: 1, todo: 2, draft: 3, done: 4, canceled: 5 };
 
 export interface Day<N, T> {
@@ -81,8 +86,12 @@ export interface Day<N, T> {
   closed: T[];
 }
 
-/** Each day's 데일리 노트 and its due 태스크, keyed by date; a day with neither is absent. */
-export function daysOf<N extends { date: string }, T extends { status: Status; dueDate: string }>(
+/**
+ * Each day's 데일리 노트 and its due 태스크, keyed by date; a day with neither
+ * is absent. Those without a 시각 are first, as the 종일 일정 of Google are,
+ * then they go by the 시각.
+ */
+export function daysOf<N extends { date: string }, T extends { status: Status; dueDate: string; dueTime?: string }>(
   dailyNotes: readonly N[],
   tasks: readonly T[],
 ): Map<string, Day<N, T>> {
@@ -95,7 +104,7 @@ export function daysOf<N extends { date: string }, T extends { status: Status; d
   for (const note of dailyNotes) {
     at(note.date).note = note;
   }
-  for (const task of [...tasks].sort((a, b) => RANK[a.status] - RANK[b.status])) {
+  for (const task of [...tasks].sort((a, b) => byDueTime(a, b) || RANK[a.status] - RANK[b.status])) {
     const day = at(task.dueDate);
     (isClosed(task.status) ? day.closed : day.open).push(task);
   }

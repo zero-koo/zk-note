@@ -58,7 +58,7 @@ describe("search.palette", () => {
     const { tasks } = await asMe.query(api.search.palette, { query: "보고서" });
 
     expect(tasks).toEqual([
-      { _id: task, title: "보고서 쓰기", status: "todo", noteId, dueDate: "2026-12-20", excerpt: null },
+      { _id: task, title: "보고서 쓰기", status: "todo", noteId, dueDate: "2026-12-20", dueTime: null, excerpt: null },
     ]);
   });
 

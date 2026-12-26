@@ -28,6 +28,7 @@ export interface PaletteTask {
   /** The 노트 its checkbox is in, if any outside the 휴지통. */
   noteId: Id<"notes"> | null;
   dueDate: string | null;
+  dueTime: string | null;
   /** Set when the 상세 or a 완료 조건 matched and the title did not. */
   excerpt: string | null;
 }
@@ -116,6 +117,7 @@ async function paletteTask(ctx: OwnerQueryCtx, task: Doc<"tasks">, textExcerpt: 
     status: task.status,
     noteId: (task.linkedNoteId && (await findLiveNote(ctx, task.linkedNoteId))?._id) ?? null,
     dueDate: task.dueDate ?? null,
+    dueTime: task.dueTime ?? null,
     excerpt: textExcerpt,
   };
 }

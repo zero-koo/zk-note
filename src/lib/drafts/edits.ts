@@ -89,6 +89,8 @@ export interface NewTaskValues {
   status?: Status;
   detail?: string;
   dueDate?: string;
+  /** Only with a `dueDate`. */
+  dueTime?: string;
   kind?: TaskKind;
   project?: { id: Id<"projects">; name: string };
   /** The 상위 태스크, as it was shown. */

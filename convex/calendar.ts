@@ -45,7 +45,7 @@ export const range = ownerQuery({
           return [];
         }
         const projectId = t.projectId ?? (await followed(t));
-        return [{ _id: t._id, title: t.title, status: t.status, dueDate: t.dueDate, projectId }];
+        return [{ _id: t._id, title: t.title, status: t.status, dueDate: t.dueDate, dueTime: t.dueTime, projectId }];
       }),
     );
     return {

@@ -71,6 +71,71 @@ describe("a change of a title, status or 기한", () => {
     expect(await task()).toMatchObject({ dueDate: "2026-12-25", repeat: monthly });
   });
 
+  describe("with a 시각", () => {
+    const DAY = "2026-12-24";
+    const timed = async () => {
+      const made = await setup();
+      await made.apply({ kind: "dueDate", from: DAY, to: DAY, time: { from: null, to: "15:00" } });
+      expect(await made.task()).toMatchObject({ dueDate: DAY, dueTime: "15:00" });
+      const due = async () => {
+        const { dueDate, dueTime } = await made.task();
+        return [dueDate, dueTime];
+      };
+      return { ...made, due };
+    };
+
+    it("is changed and taken away, and leaves with its 기한", async () => {
+      const { apply, due } = await timed();
+      await apply({ kind: "dueDate", from: DAY, to: DAY, time: { from: "15:00", to: "16:30" } });
+      expect(await due()).toEqual([DAY, "16:30"]);
+      await apply({ kind: "dueDate", from: DAY, to: DAY, time: { from: "16:30", to: null } });
+      expect(await due()).toEqual([DAY, undefined]);
+      await apply({ kind: "dueDate", from: DAY, to: null, time: { from: null, to: null } });
+      await apply({ kind: "dueDate", from: null, to: DAY, time: { from: null, to: "15:00" } });
+      expect(await due()).toEqual([DAY, "15:00"]);
+    });
+
+    it("stays when an app that knows of none moves the 기한, and goes when that takes it away", async () => {
+      const { asMe, taskId, apply, due } = await timed();
+      await apply({ kind: "dueDate", from: DAY, to: "2026-12-25" });
+      expect(await due()).toEqual(["2026-12-25", "15:00"]);
+      await asMe.mutation(api.tasks.update, { taskId, dueDate: "2026-12-26" });
+      expect(await due()).toEqual(["2026-12-26", "15:00"]);
+      await apply({ kind: "dueDate", from: "2026-12-26", to: null });
+      await apply({ kind: "dueDate", from: null, to: DAY });
+      expect(await due()).toEqual([DAY, undefined]);
+    });
+
+    it("and its day are changed on two devices, and both changes hold", async () => {
+      const { apply, due } = await timed();
+      await apply({ kind: "dueDate", from: DAY, to: "2026-12-25", time: { from: "15:00", to: "15:00" } });
+      expect(await apply({ kind: "dueDate", from: DAY, to: DAY, time: { from: "15:00", to: "16:30" } })).toEqual(applied);
+      expect(await due()).toEqual(["2026-12-25", "16:30"]);
+    });
+
+    it("given elsewhere first is left, and answered with its day", async () => {
+      const { apply, due } = await timed();
+      const change = { kind: "dueDate", from: DAY, to: DAY, time: { from: "09:00", to: "10:00" } } as const;
+      expect(await apply(change)).toEqual({ status: "kept", value: { date: DAY, time: "15:00" } });
+      expect(await apply({ ...change, to: null, time: { from: "09:00", to: null } })).toMatchObject({ status: "kept" });
+      expect(await due()).toEqual([DAY, "15:00"]);
+      await apply({ kind: "dueDate", from: DAY, to: null });
+      expect(await apply(change)).toEqual({ status: "kept", value: null });
+      expect(await due()).toEqual([undefined, undefined]);
+    });
+
+    it("is refused where it is none, or there is no 기한 for it", async () => {
+      const { asMe, taskId, apply, due } = await timed();
+      await expect(apply({ kind: "dueDate", from: DAY, to: DAY, time: { from: "15:00", to: "25:00" } })).rejects.toThrow(
+        /HH:MM/u,
+      );
+      await expect(asMe.mutation(api.tasks.create, { title: "x", dueTime: "15:00" })).rejects.toThrow(/due date/u);
+      await expect(asMe.mutation(api.tasks.create, { title: "x", dueDate: DAY, dueTime: "" })).rejects.toThrow(/HH:MM/u);
+      await expect(asMe.mutation(api.tasks.update, { taskId, dueDate: null, dueTime: "15:00" })).rejects.toThrow(/due date/u);
+      expect(await due()).toEqual([DAY, "15:00"]);
+    });
+  });
+
   it("leaves a value given elsewhere, and answers with it", async () => {
     const { asMe, taskId, apply, task } = await setup();
     await asMe.mutation(api.tasks.update, { taskId, title: "먼저", dueDate: "2026-12-31" });

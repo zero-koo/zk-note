@@ -93,7 +93,7 @@ function isStoredAnswer({ kind, title, value, folder, project, without }: Raw): 
     return isText(title);
   }
   if (kind === "taskKept") {
-    return isTextOrNull(value) || isCriterion(value);
+    return isTextOrNull(value) || isCriterion(value) || isDue(value);
   }
   if (kind === "moveKept") {
     return isPlace(folder);
@@ -169,16 +169,20 @@ const isPlace = (value: unknown) => value === null || (isText(asObject(value).id
 const isSeen = ({ title, status, isInTrash }: Raw) =>
   isText(title) && isStatusOrNull(status) && typeof isInTrash === "boolean";
 
+const isDue = (value: unknown) => isText(asObject(value).date) && isTextOrNull(asObject(value).time);
+
 const isCriterion = (value: unknown) => isText(asObject(value).text) && typeof asObject(value).done === "boolean";
 
-function isChange({ kind, from, to, id, beforeId }: Raw): boolean {
+const isFromTo = ({ from, to }: Raw) => isTextOrNull(from) && isTextOrNull(to);
+
+function isChange({ kind, from, to, time, id, beforeId }: Raw): boolean {
   switch (kind as TaskChange["kind"]) {
     case "title":
       return isTextOrNull(from) && isText(to);
     case "status":
       return isStatusOrNull(from) && to !== null && isStatusOrNull(to);
     case "dueDate":
-      return isTextOrNull(from) && isTextOrNull(to);
+      return isFromTo({ from, to }) && (time === undefined || isFromTo(asObject(time)));
     case "criterion":
       return isText(id) && (from === null || isCriterion(from)) && (to === null || isCriterion(to));
     case "criterionMove":

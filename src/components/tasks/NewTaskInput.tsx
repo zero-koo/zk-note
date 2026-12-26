@@ -1,7 +1,7 @@
 /** The line that makes a 태스크 on Enter, then clears for the next one (DESIGN.md 「새 태스크 줄」). */
 import { type ReactElement, useRef } from "react";
 import { useOutboxLock } from "~/lib/connection.tsx";
-import { stillAsTyped } from "~/lib/due-in-title.ts";
+import { type NewDue, stillAsTyped } from "~/lib/due-in-title.ts";
 import { isComposing } from "~/lib/keyboard.ts";
 import { localDate } from "~/lib/local-date.ts";
 import { type UnsentField, useUnsentText } from "../drafts/use-unsent-text.ts";
@@ -18,9 +18,9 @@ export function NewTaskInput({
   label = "새 태스크",
   className,
 }: {
-  /** `dueDate` is the day the title said, which it is without. */
-  onCreate: (title: string, dueDate?: string) => void;
-  /** Whether a day in the title is the 기한. */
+  /** `due` is what the title said, which it is without. */
+  onCreate: (title: string, due?: NewDue) => void;
+  /** Whether a day in the title, and a time after it, is the 기한. */
   readsDue?: boolean;
   /** These two as in `useUnsentText`. */
   field: UnsentField;
@@ -63,7 +63,7 @@ export function NewTaskInput({
           if (title === "") {
             return;
           }
-          onCreate(due?.title ?? title, due?.dueDate);
+          onCreate(due?.title ?? title, due && { dueDate: due.dueDate, dueTime: due.dueTime });
           unsent.sent(unsent.text);
           asTyped.write("");
         }}

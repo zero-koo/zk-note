@@ -203,7 +203,7 @@ function Palette({ onDone, onListShortcuts }: { onDone: () => void; onListShortc
                   </span>
                   <Excerpt text={task.excerpt} terms={terms} />
                 </span>
-                {task.dueDate ? <Place>{task.dueDate}</Place> : null}
+                {task.dueDate ? <Place>{[task.dueDate, task.dueTime].filter(Boolean).join(" ")}</Place> : null}
               </CommandItem>
             ))}
           </CommandGroup>

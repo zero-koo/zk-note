@@ -61,7 +61,7 @@ export function DueChip({
   return (
     <>
       <span role="status" className="sr-only">
-        {due ? `기한 ${dayTitle(due.dueDate)}` : null}
+        {due ? ["기한", dayTitle(due.dueDate), due.dueTime].filter(Boolean).join(" ") : null}
       </span>
       {due ? (
         <button
@@ -79,7 +79,7 @@ export function DueChip({
           <span className="@max-[480px]/new-task:hidden min-w-0 truncate">{due.word}</span>
           <span className="shrink-0 font-semibold tabular-nums">
             {isThisYear ? null : `${due.dueDate.slice(0, 4)}.`}
-            {dueLabel(due.dueDate, today)}
+            {dueLabel(due, today)}
           </span>
           <Icon name="x" size={12} className="shrink-0" />
         </button>

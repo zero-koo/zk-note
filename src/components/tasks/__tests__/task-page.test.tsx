@@ -304,6 +304,35 @@ describe("<TaskPage />", () => {
     expect(drafts.outbox.unsent().taskChanges.at(-1)?.change).toEqual({ kind: "dueDate", from: "2026-12-24", to: null });
   });
 
+  it("adds, changes and takes away the 시각 of a 기한, and offers none without one", () => {
+    const { unmount } = render(<TaskPage taskId="t1" />);
+    expect(screen.queryByRole("button", { name: "시각" })).toBeNull();
+    unmount();
+
+    page = { ...page, task: taskDoc({ dueDate: "2026-12-24" }) };
+    render(<TaskPage taskId="t1" />);
+    const time = () => screen.getByLabelText<HTMLInputElement>("기한의 시각");
+    const last = () => drafts.outbox.unsent().taskChanges.at(-1)?.change;
+    const day = { kind: "dueDate", from: "2026-12-24", to: "2026-12-24" };
+    fireEvent.click(screen.getByRole("button", { name: "시각" }));
+    expect(document.activeElement).toBe(time());
+    fireEvent.blur(time());
+    expect(screen.queryByLabelText("기한의 시각")).toBeNull();
+    expect(sent).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "시각" }));
+    fireEvent.change(time(), { target: { value: "15:00" } });
+    fireEvent.blur(time());
+    expect(time().value).toBe("15:00");
+    expect(last()).toEqual({ ...day, time: { from: null, to: "15:00" } });
+    fireEvent.change(time(), { target: { value: "" } });
+    fireEvent.blur(time());
+    expect(time().value).toBe("15:00");
+    fireEvent.click(screen.getByRole("button", { name: "시각 빼기" }));
+    expect(screen.queryByLabelText("기한의 시각")).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>("기한").value).toBe("2026-12-24");
+  });
+
   describe("반복", () => {
     const shown = () => within(property("반복"));
     const menu = async () => fireEvent.click(await shown().findByRole("button", { name: "반복 바꾸기" }));

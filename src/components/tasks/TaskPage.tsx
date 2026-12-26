@@ -17,6 +17,7 @@ import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
 import { isPressed, shortcutLabel } from "~/lib/shortcuts.ts";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { isTime } from "../../../convex/dueTime.ts";
 import { isWebUrl } from "../../../convex/taskLinks.ts";
 import type { RepeatRule } from "../../../convex/taskRepeat.ts";
 import { isClosed, type Status } from "../../../convex/taskStatus.ts";
@@ -309,7 +310,55 @@ function DueDateProperty({ task }: { task: Task }): ReactElement {
           }}
         />
       )}
+      {task.dueDate !== undefined && <DueTime task={{ ...task, dueDate: task.dueDate }} />}
     </Property>
+  );
+}
+
+/** The 시각 of a 기한 (ADR-0054), a small button until there is one. */
+function DueTime({ task }: { task: Task & { dueDate: string } }): ReactElement {
+  const lock = useOutboxLock();
+  const taskEdits = useTaskEdits();
+  /** What is being typed while it is no time yet, or null. */
+  const [typed, setTyped] = useState<string | null>(null);
+  if (task.dueTime === undefined && typed === null) {
+    return (
+      <button type="button" onClick={() => setTyped("")} {...lock} className={`${PROPERTY_BUTTON} text-muted`}>
+        <Icon name="plus" size={14} className="text-subtle" />
+        시각
+      </button>
+    );
+  }
+  return (
+    <>
+      <input
+        type="time"
+        aria-label="기한의 시각"
+        // biome-ignore lint/a11y/noAutofocus: The 사용자 has just pressed to add one.
+        autoFocus={typed !== null}
+        value={typed ?? task.dueTime}
+        onChange={(e) => {
+          const { value } = e.currentTarget;
+          setTyped(isTime(value) ? null : value);
+          if (isTime(value)) {
+            taskEdits.setDueTime(task, value);
+          }
+        }}
+        onBlur={() => setTyped(null)}
+        {...lock}
+        className={`${PROPERTY_BUTTON} bg-transparent tabular-nums`}
+      />
+      {task.dueTime !== undefined && (
+        <RemoveButton
+          label="시각 빼기"
+          lock={lock}
+          onClick={() => {
+            setTyped(null);
+            taskEdits.setDueTime(task, null);
+          }}
+        />
+      )}
+    </>
   );
 }
 

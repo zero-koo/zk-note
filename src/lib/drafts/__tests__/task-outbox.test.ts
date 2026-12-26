@@ -22,6 +22,7 @@ interface Task {
   title: string;
   status: Status;
   dueDate?: string;
+  dueTime?: string;
   criteria: Criterion[];
   detail: string;
   detailVersion: number;
@@ -195,6 +196,40 @@ describe("a 태스크 edited offline", () => {
     expect(outbox.unsent().taskChanges.map((edit) => edit.change)).toEqual([{ kind: "status", from: "todo", to: "done" }]);
   });
 
+  it("puts a day and a 시각 chosen one after the other into one edit, and takes both back in one", async () => {
+    const outbox = await open();
+    const day = "2026-12-24";
+    change(outbox, { kind: "dueDate", from: null, to: day });
+    change(outbox, { kind: "dueDate", from: day, to: day, time: { from: null, to: "15:00" } });
+    change(outbox, { kind: "dueDate", from: day, to: "2026-12-25", time: { from: "15:00", to: "15:00" } });
+    const again = await restart(outbox);
+    const disconnect = again.connect(answering());
+    await passes();
+    expect(server.sent).toEqual([{ kind: "dueDate", from: null, to: "2026-12-25", time: { from: null, to: "15:00" } }]);
+    expect(server.task).toMatchObject({ dueDate: "2026-12-25", dueTime: "15:00" });
+
+    // Taken away and given back with another 시각, it is a change of the 시각.
+    disconnect();
+    change(again, { kind: "dueDate", from: "2026-12-25", to: null, time: { from: "15:00", to: null } });
+    change(again, { kind: "dueDate", from: null, to: "2026-12-25" });
+    expect(again.unsent().taskChanges[0].change).toMatchObject({ from: "2026-12-25", time: { from: "15:00", to: null } });
+    change(again, { kind: "dueDate", from: "2026-12-25", to: "2026-12-25", time: { from: null, to: "15:00" } });
+    expect(again.hasUnsent()).toBe(false);
+  });
+
+  it("moved or timed by a view that has not shown the last edit yet keeps what that did", async () => {
+    const [day, next] = ["2026-12-24", "2026-12-25"];
+    server.task = { ...server.task!, dueDate: day, dueTime: "09:00" };
+    const outbox = await open();
+    outbox.connect(answering());
+    change(outbox, { kind: "dueDate", from: day, to: day, time: { from: "09:00", to: "15:00" } });
+    change(outbox, { kind: "dueDate", from: day, to: next, time: { from: "09:00", to: "09:00" } });
+    change(outbox, { kind: "dueDate", from: day, to: day, time: { from: "09:00", to: "16:30" } });
+    await passes();
+    expect(server.task).toMatchObject({ dueDate: next, dueTime: "16:30" });
+    expect(outbox.issues()).toEqual([]);
+  });
+
   it("changed back is gone at once, and does not return when the app closes", async () => {
     const outbox = await open();
     change(outbox, { kind: "status", from: "todo", to: "done" });
@@ -284,6 +319,33 @@ describe("a value given elsewhere first", () => {
     again.close();
     await passes();
     expect((await open()).hasUnsent()).toBe(false);
+  });
+
+  it("is a 시각 the 사용자 may still put theirs over, on the day it is on by then", async () => {
+    const [day, moved] = ["2026-12-24", "2026-12-31"];
+    server.task = { ...server.task!, dueDate: moved, dueTime: "09:00" };
+    const outbox = await open();
+    change(outbox, { kind: "dueDate", from: day, to: day, time: { from: null, to: "15:00" } });
+    outbox.connect(answering());
+    await passes();
+    const again = await restart(outbox);
+    expect(again.issues()).toMatchObject([{ trouble: { kind: "taskKept", value: { date: moved, time: "09:00" } } }]);
+    again.connect(answering());
+    again.insist(again.issues()[0].key);
+    await passes();
+    expect(server.task).toMatchObject({ dueDate: moved, dueTime: "15:00" });
+    expect(again.hasUnsent()).toBe(false);
+  });
+
+  it("takes its 시각 along when the 사용자 puts a moved 기한 back that was taken away elsewhere", async () => {
+    const [day, next] = ["2026-12-24", "2026-12-25"];
+    const outbox = await open();
+    change(outbox, { kind: "dueDate", from: day, to: next, time: { from: "09:00", to: "09:00" } });
+    outbox.connect(answering());
+    await passes();
+    outbox.insist(outbox.issues()[0].key);
+    await passes();
+    expect(server.task).toMatchObject({ dueDate: next, dueTime: "09:00" });
   });
 
   it("is not in the way of a new edit made over it", async () => {

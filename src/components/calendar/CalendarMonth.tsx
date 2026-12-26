@@ -477,6 +477,7 @@ function TaskLine({
         </>
       }
     >
+      {task.dueTime !== undefined && `${task.dueTime} `}
       {task.title}
     </Line>
   );

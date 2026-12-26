@@ -97,6 +97,7 @@ const MARKDOWN =
   "fenced code, | tables |, [links](https://…), quotes, ---. A line break stays one. `- [ ]` and `- [x]` are plain " +
   "checkboxes and make no task. A mark to be shown as typed takes a backslash before it (`\\# `, `\\*`, `1\\.`) or goes in `code`, " +
   "as should paths with * in them. Items under `1.` are indented three spaces. A bar in a table cell is `\\|`.";
+const DUE_TIME = "When on the due date: HH:MM, 00:00 to 23:59, on the owner's own clock.";
 const CRITERIA =
   "Acceptance criteria: a checklist of its own, apart from the detail and not subtasks. One line of text each.";
 
@@ -135,6 +136,7 @@ const TOOLS: Tool[] = [
       status: "Defaults to todo.",
       detail: MARKDOWN,
       dueDate: "YYYY-MM-DD.",
+      dueTime: `${DUE_TIME} Needs dueDate.`,
       project: "A project name from list_projects.",
       parent: `The parent task. ${TASK_REF}`,
       blockedBy: `Tasks this one waits on. ${TASK_REF}`,
@@ -194,7 +196,9 @@ const TOOLS: Tool[] = [
         "detail holds what Markdown cannot carry, `notInDetail` in get_task: use appendDetail.",
       appendDetail:
         "Added below the detail, which stays as it is; a list goes on with the list the detail ends in. Markdown, as detail. Not together with detail.",
-      dueDate: "YYYY-MM-DD, or null to clear, which ends its repeat too.",
+      dueDate:
+        "YYYY-MM-DD, or null to clear, which clears dueTime and ends its repeat too. A new date leaves dueTime as it is.",
+      dueTime: `${DUE_TIME} Or null to leave only the date. Needs a due date.`,
       tags: "Replaces all tags.",
       project: "A project name from list_projects, or null to take the task out. Moving takes the new project's next number.",
       kind: "Or null to clear.",

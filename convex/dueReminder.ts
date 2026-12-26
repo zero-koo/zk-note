@@ -6,6 +6,7 @@
 //
 // Days are the 사용자's `YYYY-MM-DD`, and `time` is what their clock says.
 
+import { checkTime } from "./dueTime.ts";
 import { addDays, dayIn } from "./taskRepeat.ts";
 
 export const DEFAULT_TIME = "09:00";
@@ -29,13 +30,9 @@ const DAY_MS = 24 * HOUR_MS;
 /** One late in the evening may still come this much later, though the day is over. */
 const SHORTEST_MS = HOUR_MS;
 
-const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
-
 /** Throws for a time that is none, or a zone that is none. */
 export function checkClock({ time, timeZone }: Clock): void {
-  if (!TIME.test(time)) {
-    throw new Error("A time is HH:MM, 00:00 to 23:59");
-  }
+  checkTime(time);
   dayIn(timeZone, 0);
 }
 

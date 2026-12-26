@@ -7,7 +7,7 @@
 
 import { type Infer, v } from "convex/values";
 import type { OwnerMutationCtx } from "./owner.ts";
-import { criterionValue } from "./taskChange.ts";
+import { criterionValue, dueValue } from "./taskChange.ts";
 
 export const bodyResult = v.union(
   v.object({ status: v.literal("saved"), version: v.number() }),
@@ -27,7 +27,7 @@ export const taskResult = v.union(
   /** `isInTrash`: the 태스크 has it, and is in the 휴지통. */
   v.object({ status: v.literal("applied"), isInTrash: v.boolean() }),
   /** The 태스크 was given `value` elsewhere and keeps it: `null` is no 기한, or a 완료 조건 deleted. */
-  v.object({ status: v.literal("kept"), value: v.union(v.string(), criterionValue, v.null()) }),
+  v.object({ status: v.literal("kept"), value: v.union(v.string(), criterionValue, dueValue, v.null()) }),
   v.object({ status: v.literal("gone") }),
 );
 export type TaskResult = Infer<typeof taskResult>;

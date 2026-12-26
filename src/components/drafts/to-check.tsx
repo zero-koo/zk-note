@@ -18,7 +18,7 @@ import {
   type Without,
 } from "~/lib/drafts/edits.ts";
 import type { Issue } from "~/lib/drafts/outbox.ts";
-import type { KeptValue } from "~/lib/drafts/task-change.ts";
+import { type KeptValue, madeOver } from "~/lib/drafts/task-change.ts";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
@@ -115,7 +115,7 @@ function Issues({ issues }: { issues: readonly Issue[] }): ReactElement {
 
 function IssueItem({ issue: { key, edit, trouble }, title }: { issue: Issue; title: string }): ReactElement {
   const { outbox } = useDrafts();
-  const { subject, mine } = describe(edit);
+  const { subject, mine } = describe(asInsisted(edit, trouble));
   const drop = () => outbox.drop(key);
   const kept = keptText(edit, trouble);
   // The server has these edits, and only what came of them is told.
@@ -278,6 +278,12 @@ function describe(edit: Edit): { subject: string; mine: string } {
   }
 }
 
+/** A 기한 that 「내 값으로 바꾸기」 saves is on the one kept: where only the 시각 was changed here, the day is that one's (ADR-0054). */
+const asInsisted = (edit: Edit, trouble: Trouble): Edit =>
+  edit.kind === "task" && edit.change.kind === "dueDate" && trouble.kind === "taskKept"
+    ? { ...edit, change: madeOver(trouble.value, edit.change) }
+    : edit;
+
 /** One kept on the device that cannot be read is shown as it is, to be copied. */
 function textOf(stored: string, parse: (stored: string) => DocNode): string {
   try {
@@ -296,7 +302,10 @@ const SUBJECT: Record<TaskChange["kind"], string> = {
 };
 
 const changeText = (change: TaskChange) =>
-  change.kind === "criterionMove" ? "완료 조건을 옮겼습니다" : valueText(change.kind, change.to);
+  change.kind === "criterionMove" ? "완료 조건을 옮겼습니다" : valueText(change.kind, toOf(change));
+
+const toOf = (change: Exclude<TaskChange, { kind: "criterionMove" }>): KeptValue =>
+  change.kind === "dueDate" && change.to !== null ? { date: change.to, time: change.time?.to ?? null } : change.to;
 
 /** The value given elsewhere first, which the 사용자 may still put theirs over. Null where there is none. */
 function keptText(edit: Edit, trouble: Trouble): string | null {
@@ -317,6 +326,9 @@ function keptText(edit: Edit, trouble: Trouble): string | null {
 
 function valueText(kind: TaskChange["kind"], value: KeptValue): string {
   if (typeof value === "object" && value !== null) {
+    if ("date" in value) {
+      return [value.date, value.time].filter(Boolean).join(" ");
+    }
     return `${value.text} (${value.done ? "체크함" : "체크 안 함"})`;
   }
   if (value === null) {

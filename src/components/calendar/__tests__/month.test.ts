@@ -60,6 +60,17 @@ describe("daysOf", () => {
     expect(days.has("2026-12-16")).toBe(false);
   });
 
+  it("orders a day by 시각 after those without one, the closed still last", () => {
+    const at = (name: string, status: Status, dueTime?: string) => ({ name, status, dueDate: "2026-12-14", dueTime });
+    const tasks = [
+      ...[at("오후", "in_review", "15:00"), at("끝남", "done", "08:00"), at("초안", "draft"), at("아침", "todo", "09:30")],
+      at("하는 중", "in_progress"),
+    ];
+    const day = daysOf([], tasks).get("2026-12-14");
+    expect(day?.open.map(({ name }) => name)).toEqual(["하는 중", "초안", "아침", "오후"]);
+    expect(day?.closed.map(({ name }) => name)).toEqual(["끝남"]);
+  });
+
   it("calls a past day overdue only while 태스크 are left on it", () => {
     const today = "2026-12-14";
     expect(isOverdue("2026-12-13", { open: [1] }, today)).toBe(true);

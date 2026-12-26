@@ -8,6 +8,7 @@ import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { lazy, type ReactElement, Suspense, useMemo, useState } from "react";
 import { EditLock, useEditLock } from "~/lib/connection.tsx";
+import type { NewDue } from "~/lib/due-in-title.ts";
 import { localDate } from "~/lib/local-date.ts";
 import { noop } from "~/lib/noop.ts";
 import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
@@ -156,8 +157,8 @@ function ProjectBody({
   const today = localDate(new Date());
   const remaining = tasks.filter((task) => !isClosed(task.status)).length;
   const noteCount = notes ? `노트 ${notes.notes.length}개` : "노트";
-  const create = (title: string, dueDate?: string) => {
-    const made = newTask(segment, { ...filters, project: project._id }, today, dueDate);
+  const create = (title: string, due?: NewDue) => {
+    const made = newTask(segment, { ...filters, project: project._id }, today, due);
     const { projectId: _, ...values } = made.task;
     taskEdits.make({ title, ...values, project: { id: project._id, name: project.name } });
     setFilters({ kind: made.filters.kind, blockers: made.filters.blockers });

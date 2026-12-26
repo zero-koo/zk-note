@@ -17,6 +17,10 @@ export const criterionValue = v.object({
 });
 export type CriterionValue = Infer<typeof criterionValue>;
 
+/** A 기한, and its 시각 where it has one (ADR-0054). */
+export const dueValue = v.object({ date: v.string(), time: v.union(v.string(), v.null()) });
+export type Due = Infer<typeof dueValue>;
+
 const textOrNull = v.union(v.string(), v.null());
 const criterionOrNull = v.union(criterionValue, v.null());
 
@@ -25,11 +29,17 @@ export const taskChange = v.union(
   v.object({ kind: v.literal("title"), from: textOrNull, to: v.string() }),
   /** `from` as in a title. That app only knew closed from not. */
   v.object({ kind: v.literal("status"), from: v.union(statusValidator, v.null()), to: statusValidator }),
-  /** `null` is no 기한, and takes the 반복 with it (ADR-0042). `repeat` is the one that comes back with a 기한 given back. */
+  /**
+   * `null` is no 기한, and takes the 시각 and the 반복 with it (ADR-0054,
+   * ADR-0042). `time` is the 시각 before and after. Without one, as from an
+   * app that knows of none, the 시각 stays. `repeat` is the one that comes
+   * back with a 기한 given back.
+   */
   v.object({
     kind: v.literal("dueDate"),
     from: textOrNull,
     to: textOrNull,
+    time: v.optional(v.object({ from: textOrNull, to: textOrNull })),
     repeat: v.optional(repeatValidator),
   }),
   /** One 완료 조건 made (`from` null), changed, or deleted (`to` null). Its device names it by `id`. */
@@ -39,18 +49,29 @@ export const taskChange = v.union(
 );
 export type TaskChange = Infer<typeof taskChange>;
 type CriterionChange = Pick<Extract<TaskChange, { kind: "criterion" }>, "from" | "to">;
+export type DueChange = Extract<TaskChange, { kind: "dueDate" }>;
+/** What a value a change is of may be. */
+export type TaskValue = string | CriterionValue | Due | null;
 
 /** Whether `change` leaves the value as it was. */
-export const isNoChange = (change: TaskChange): boolean =>
-  change.kind === "criterion"
-    ? isSameCriterion(change.from, change.to)
-    : change.kind !== "criterionMove" && change.from === change.to;
+export function isNoChange(change: TaskChange): boolean {
+  switch (change.kind) {
+    case "criterion":
+      return isSameCriterion(change.from, change.to);
+    case "criterionMove":
+      return false;
+    case "dueDate":
+      return change.from === change.to && change.time?.from === change.time?.to;
+    default:
+      return change.from === change.to;
+  }
+}
 
 /** The value `change` would be put over unseen, given elsewhere since it was made. Null when there is none. */
 export function clashWith(
-  task: { title: string; status: Status; dueDate?: string; criteria?: readonly Criterion[] },
+  task: { title: string; status: Status; dueDate?: string; dueTime?: string; criteria?: readonly Criterion[] },
   change: TaskChange,
-): { value: string | CriterionValue | null } | null {
+): { value: TaskValue } | null {
   switch (change.kind) {
     case "title":
       return clashes(task.title, change.from, change.to) ? { value: task.title } : null;
@@ -60,8 +81,9 @@ export function clashWith(
       return isClash ? { value: task.status } : null;
     }
     case "dueDate": {
-      const current = task.dueDate ?? null;
-      return clashes(current, change.from, change.to) ? { value: current } : null;
+      const current = dueOf(task);
+      // An app that says nothing of the 시각 knows no more than the day.
+      return dueClashes(current, change) ? { value: change.time ? current : (current?.date ?? null) } : null;
     }
     case "criterion": {
       const current = criterionOf(task.criteria ?? [], change.id);
@@ -71,6 +93,30 @@ export function clashWith(
     case "criterionMove":
       return null;
   }
+}
+
+export const dueOf = ({ dueDate, dueTime }: { dueDate?: string; dueTime?: string }): Due | null =>
+  dueDate === undefined ? null : { date: dueDate, time: dueTime ?? null };
+
+/** The 기한 `current` once it was changed: its day or its 시각 stays as it is where that was not. */
+export function dueAfter(current: Due | null, { from, to, time }: DueChange): Due | null {
+  if (to === null) {
+    return null;
+  }
+  return {
+    date: to === from && current !== null ? current.date : to,
+    time: current !== null && (time === undefined || time.to === time.from) ? current.time : (time?.to ?? null),
+  };
+}
+
+/** Whether a 기한 was changed elsewhere in what the change changes, to something else. */
+function dueClashes(current: Due | null, { from, to, time }: DueChange): boolean {
+  // A 시각 has no day to be on any more.
+  if (current === null && from !== null && to !== null) {
+    return true;
+  }
+  const isTimeClash = current !== null && time !== undefined && clashes(current.time, time.from, time.to);
+  return isTimeClash || clashes(current?.date ?? null, from, to);
 }
 
 /** The 완료 조건 `current` once `from` was changed to `to`: what was not changed stays as it is. */

@@ -123,6 +123,9 @@ function SelectedDay({ selected, monthDay, moves }: DayDetailProps & { selected:
                       <span className={`block break-words ${done ? "text-subtle line-through" : "text-foreground"}`}>
                         {task.title}
                       </span>
+                      {task.dueTime !== undefined && (
+                        <span className="block text-[12px] text-muted tabular-nums">{task.dueTime}</span>
+                      )}
                       {project && <ProjectName project={project} />}
                     </span>
                     {number !== undefined && (
@@ -148,7 +151,7 @@ function SelectedDay({ selected, monthDay, moves }: DayDetailProps & { selected:
             of={selected}
             label={`새 태스크 · ${dayLabel(selected, "none")} 기한`}
             readsDue={true}
-            onCreate={(title, dueDate = selected) => taskEdits.make({ title, dueDate })}
+            onCreate={(title, due = { dueDate: selected }) => taskEdits.make({ title, ...due })}
             className="mt-[8px] h-[32px] gap-[8px] px-[10px] text-[13px] mobile:h-[40px] mobile:text-[14px]"
           />
         </section>

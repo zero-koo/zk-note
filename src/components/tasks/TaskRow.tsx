@@ -244,7 +244,7 @@ export function TaskRow({
           {...pickHandlers}
           // An iPhone sends a click only to what listens for one itself.
           onClick={noop}
-          className="group grid min-h-[40px] grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_64px_var(--end)_var(--end)] items-center gap-x-[var(--gap)] gap-y-[2px] py-[6px] pr-[var(--edge)] pl-[calc(var(--edge)+var(--indent))] [--box:18px] [--edge:10px] [--end:22px] [--fold:20px] [--gap:10px] hover:bg-hover/40 pointer-coarse:min-h-[44px] pointer-coarse:[--box:36px] pointer-coarse:[--edge:4px] pointer-coarse:[--end:36px] pointer-coarse:[--fold:36px] narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_var(--end)_var(--end)] narrow:py-[8px] narrow:[--gap:8px] narrow:not-pointer-coarse:[--edge:12px] pointer-coarse:[--gap:8px] pointer-coarse:narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_var(--end)_var(--end)] pointer-coarse:narrow:py-[6px] pointer-coarse:select-none"
+          className="group grid min-h-[40px] grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_minmax(64px,auto)_var(--end)_var(--end)] items-center gap-x-[var(--gap)] gap-y-[2px] py-[6px] pr-[var(--edge)] pl-[calc(var(--edge)+var(--indent))] [--box:18px] [--edge:10px] [--end:22px] [--fold:20px] [--gap:10px] hover:bg-hover/40 pointer-coarse:min-h-[44px] pointer-coarse:[--box:36px] pointer-coarse:[--edge:4px] pointer-coarse:[--end:36px] pointer-coarse:[--fold:36px] narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_var(--end)_var(--end)] narrow:py-[8px] narrow:[--gap:8px] narrow:not-pointer-coarse:[--edge:12px] pointer-coarse:[--gap:8px] pointer-coarse:narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_var(--end)_var(--end)] pointer-coarse:narrow:py-[6px] pointer-coarse:select-none"
         >
           {isPicking ? (
             <PickBox task={task} isPicked={isPicked} today={today} />
@@ -387,7 +387,7 @@ function PickBox({ task, isPicked, today }: { task: Task; isPicked: boolean; tod
   const about = [
     task.number !== undefined && taskNumber(task),
     STATUS_LABEL[task.status],
-    task.dueDate && dueLabel(task.dueDate, today),
+    task.dueDate && dueLabel({ ...task, dueDate: task.dueDate }, today),
   ];
   return (
     <>
@@ -419,16 +419,26 @@ function PickBox({ task, isPicked, today }: { task: Task; isPicked: boolean; tod
 
 /** 오늘 stands out, and so does a day an open 태스크 is past. */
 export function DueDate({ task, today }: { task: Task; today: string }): ReactElement | null {
-  if (task.dueDate === undefined) {
+  const { dueDate, dueTime } = task;
+  if (dueDate === undefined) {
     return null;
   }
-  const group = dueGroup(task.dueDate, today);
+  const group = dueGroup(dueDate, today);
+  const label = dueLabel({ dueDate, dueTime }, today);
   if (group === "today") {
-    return <span className="rounded-sm bg-accent-subtle px-[6px] py-[1px] font-semibold text-accent-fg">오늘</span>;
+    return (
+      <span className="whitespace-nowrap rounded-sm bg-accent-subtle px-[6px] py-[1px] font-semibold text-accent-fg">
+        {label}
+      </span>
+    );
   }
   return (
-    <span className={group === "overdue" && !isClosed(task.status) ? "font-semibold text-warning" : "text-muted"}>
-      {dueLabel(task.dueDate, today)}
+    <span
+      className={`whitespace-nowrap ${
+        group === "overdue" && !isClosed(task.status) ? "font-semibold text-warning" : "text-muted"
+      }`}
+    >
+      {label}
     </span>
   );
 }

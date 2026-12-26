@@ -38,9 +38,14 @@ describe("dueGroup", () => {
 
 describe("dueLabel", () => {
   it("names today, and any other day by month, day and weekday", () => {
-    expect(dueLabel(MONDAY, MONDAY)).toBe("오늘");
-    expect(dueLabel("2026-12-12", MONDAY)).toBe("12.12 토");
-    expect(dueLabel("2027-01-03", MONDAY)).toBe("1.3 일");
+    expect(dueLabel({ dueDate: MONDAY }, MONDAY)).toBe("오늘");
+    expect(dueLabel({ dueDate: "2026-12-12" }, MONDAY)).toBe("12.12 토");
+    expect(dueLabel({ dueDate: "2027-01-03" }, MONDAY)).toBe("1.3 일");
+  });
+
+  it("says the 시각 after the day where there is one", () => {
+    expect(dueLabel({ dueDate: MONDAY, dueTime: "15:00" }, MONDAY)).toBe("오늘 15:00");
+    expect(dueLabel({ dueDate: "2026-12-12", dueTime: "09:30" }, MONDAY)).toBe("12.12 토 09:30");
   });
 });
 
@@ -77,6 +82,13 @@ describe("groupTasks", () => {
     expect(groupTasks([a, b, c], "all", {}, MONDAY).open).toEqual([
       { key: "week", label: "이번 주", rows: [c, a, b].map((task) => ({ task, depth: 0 })) },
     ]);
+  });
+
+  it("orders a day by 시각, those without one first as they were", () => {
+    const at = (sortOrder: number, dueTime?: string) => ({ ...t("todo", sortOrder, { dueDate: MONDAY }), dueTime });
+    const [late, plain, early, alsoPlain] = [at(1, "15:00"), at(4), at(3, "09:30"), at(2)];
+    const { open } = groupTasks([late, plain, early, alsoPlain], "all", {}, MONDAY);
+    expect(open).toMatchObject([{ key: "today", rows: [alsoPlain, plain, early, late].map((task) => ({ task })) }]);
   });
 
   it("narrows by due group and by 노트, done ones included", () => {
@@ -437,7 +449,7 @@ describe("newTask", () => {
   });
 
   it("is due on a day of its own whatever the filter, which stays only if it has that day", () => {
-    const made = (due?: Parameters<typeof newTask>[1]["due"]) => newTask("todo", { due }, MONDAY, "2026-12-15");
+    const made = (due?: Parameters<typeof newTask>[1]["due"]) => newTask("todo", { due }, MONDAY, { dueDate: "2026-12-15" });
     const task = { status: "todo", dueDate: "2026-12-15" };
     expect(made()).toEqual({ task, filters: {} });
     expect(made("week")).toEqual({ task, filters: { due: "week" } });

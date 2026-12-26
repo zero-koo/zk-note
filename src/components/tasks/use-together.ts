@@ -16,7 +16,7 @@ import type { Status } from "../../../convex/taskStatus.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { useTaskEdits } from "../drafts/use-task-edits.ts";
 import { STATUS_LABEL } from "./labels.ts";
-import { dueLabel } from "./task-groups.ts";
+import { dayInList } from "./task-groups.ts";
 import { withRo } from "./timeline.ts";
 import { useTaskTrash } from "./trash.ts";
 import { type Notice, newNotice } from "./UndoNotice.tsx";
@@ -138,13 +138,13 @@ export function useTogether(shown: readonly Task[]): Together {
         taskEdits.setDueDate(task, to);
       }
       const today = localDate(new Date());
-      const day = to !== null && (to === today ? "오늘로" : `${dueLabel(to, today)}요일로`);
+      const day = to !== null && (to === today ? "오늘로" : `${dayInList(to, today)}요일로`);
       const said = day ? `${changed.length}개를 ${day} 옮겼습니다.` : `${changed.length}개의 기한을 없앴습니다.`;
       saidOf(tasks, changed, said, (was, task) => {
-        if (!task || (task.dueDate ?? null) !== to) {
+        if (!task || (task.dueDate ?? null) !== to || task.dueTime !== (to === null ? undefined : was.dueTime)) {
           return false;
         }
-        taskEdits.setDueDate(task, was.dueDate ?? null, to === null ? was.repeat : undefined);
+        taskEdits.setDueDate(task, was.dueDate ?? null, to === null ? was : undefined);
         return true;
       });
     },

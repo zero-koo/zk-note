@@ -35,6 +35,7 @@ import type * as criterion from "../criterion.js";
 import type * as crons from "../crons.js";
 import type * as dailyNotes from "../dailyNotes.js";
 import type * as dueReminder from "../dueReminder.js";
+import type * as dueTime from "../dueTime.js";
 import type * as favorites from "../favorites.js";
 import type * as fileGrants from "../fileGrants.js";
 import type * as fileRoutes from "../fileRoutes.js";
@@ -123,6 +124,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   dailyNotes: typeof dailyNotes;
   dueReminder: typeof dueReminder;
+  dueTime: typeof dueTime;
   favorites: typeof favorites;
   fileGrants: typeof fileGrants;
   fileRoutes: typeof fileRoutes;

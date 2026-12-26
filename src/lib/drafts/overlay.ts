@@ -292,17 +292,17 @@ const OVERLAYS = new Map([
         [
           ...mineToDo
             .filter(({ title }) => matches(title, text))
-            .map(({ _id, title, status, linkedNoteId, dueDate }) => ({
-              ...{ _id, title, status, noteId: linkedNoteId ?? null, dueDate, excerpt: null },
+            .map(({ _id, title, status, linkedNoteId, dueDate, dueTime }) => ({
+              ...{ _id, title, status, noteId: linkedNoteId ?? null, dueDate, dueTime, excerpt: null },
             })),
           ...changedAll(
-            tasks.map((task) => ({ ...task, dueDate: task.dueDate ?? undefined })),
+            tasks.map((task) => ({ ...task, dueDate: task.dueDate ?? undefined, dueTime: task.dueTime ?? undefined })),
             unsent,
           ),
         ],
         unsent,
         byId,
-      ).map((task) => ({ ...task, dueDate: task.dueDate ?? null })),
+      ).map((task) => ({ ...task, dueDate: task.dueDate ?? null, dueTime: task.dueTime ?? null })),
     };
   }),
   lay(api.notes.searchTitles, (notes, unsent, { query }) => {
@@ -506,16 +506,19 @@ const OVERLAYS = new Map([
   lay(api.calendar.range, ({ dailyNotes, tasks }, unsent, { from, to }) => {
     const isIn = (date: string | undefined): date is string => date !== undefined && date >= from && date <= to;
     const mine = [...madeTasks(unsent).map(taskOf), ...restoredTasks(unsent)].map(
-      ({ _id, title, status, dueDate, projectId }) => ({
-        ...{ _id, title, status, dueDate, projectId },
+      ({ _id, title, status, dueDate, dueTime, projectId }) => ({
+        ...{ _id, title, status, dueDate, dueTime, projectId },
       }),
     );
     const joining = unsent.taskChanges.flatMap(({ taskId, seen: { title, status, isInTrash }, change }) => {
-      if (change.kind !== "dueDate" || change.to === null || status === null || isInTrash) {
+      // One whose 시각 alone was changed is among the answer's, or was moved elsewhere since.
+      if (change.kind !== "dueDate" || change.to === null || change.to === change.from || status === null || isInTrash) {
         return [];
       }
       // The edit does not say which 프로젝트 it is in: the server's answer will.
-      return [{ _id: taskId, title, status, dueDate: change.to, projectId: undefined }];
+      return [
+        { _id: taskId, title, status, dueDate: change.to, dueTime: change.time?.to ?? undefined, projectId: undefined },
+      ];
     });
     const all = [...new Map([...joining, ...mine, ...tasks].map((task) => [task._id, task])).values()];
     return {
