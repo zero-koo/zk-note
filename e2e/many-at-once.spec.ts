@@ -15,6 +15,7 @@ interface Task {
   title: string;
   status: string;
   dueDate?: string;
+  dueTime?: string;
   repeat?: object;
   projectId?: string;
   number?: number;
@@ -25,8 +26,8 @@ const tasks = async (page: Page) => (await ask(page, "query", "tasks:list", {}))
 /** What of each may change here, by title and then 기한. */
 const values = async (page: Page) =>
   (await tasks(page))
-    .map(({ title, status, dueDate, repeat, projectId, number, tags, criteria }) => ({
-      ...{ title, status, dueDate, repeat, projectId, number, tags },
+    .map(({ title, status, dueDate, dueTime, repeat, projectId, number, tags, criteria }) => ({
+      ...{ title, status, dueDate, dueTime, repeat, projectId, number, tags },
       criteria: criteria?.map(({ text, done }) => ({ text, done })),
     }))
     .sort((a, b) => `${a.title} ${a.dueDate}`.localeCompare(`${b.title} ${b.dueDate}`));
@@ -100,6 +101,44 @@ test("기한을 함께 없앴다 되돌리면 반복도 돌아온다", async ({ 
   await allSent(page);
   expect((await tasks(page)).filter(({ dueDate, repeat }) => dueDate ?? repeat)).toEqual([]);
 
+  await undo(page);
+  await allSent(page);
+  await expect.poll(() => values(page)).toEqual(before);
+});
+
+test("기한을 함께 옮겨도 시각은 저마다 남고, 없앴다 되돌리면 시각도 돌아온다", async ({ page }) => {
+  await begin(page);
+  for (const { _id: taskId, title } of await tasks(page)) {
+    if (title !== "책 반납") {
+      await ask(page, "mutation", "tasks:update", { taskId, dueTime: title === "물 주기" ? "07:30" : "15:00" });
+    }
+  }
+  await expect(row(page, "물 주기")).toContainText("07:30");
+  await expect(row(page, "회고 쓰기")).toContainText("15:00");
+  const before = await values(page);
+  const dues = async () => (await values(page)).map(({ title, dueDate, dueTime }) => [title, dueDate, dueTime]);
+
+  await pickAll(page);
+  await bar(page).getByRole("button", { name: "기한" }).click();
+  await page.getByLabel("정할 날").fill("2099-02-10");
+  await page.getByRole("button", { name: "정하기" }).click();
+  await expect(row(page, "회고 쓰기")).toContainText("2.10");
+  await allSent(page);
+  expect(await dues()).toEqual([
+    ["물 주기", "2099-02-10", "07:30"],
+    ["책 반납", "2099-02-10", undefined],
+    ["회고 쓰기", "2099-02-10", "15:00"],
+  ]);
+  await undo(page);
+  await expect(page.getByText("3개를 되돌렸습니다.")).toBeVisible();
+  await allSent(page);
+  await expect.poll(() => values(page)).toEqual(before);
+
+  await bar(page).getByRole("button", { name: "기한" }).click();
+  await page.getByRole("button", { name: "기한 없애기" }).click();
+  await expect(page.getByText("3개의 기한을 없앴습니다.")).toBeVisible();
+  await allSent(page);
+  expect((await tasks(page)).filter(({ dueDate, dueTime }) => dueDate ?? dueTime)).toEqual([]);
   await undo(page);
   await allSent(page);
   await expect.poll(() => values(page)).toEqual(before);
