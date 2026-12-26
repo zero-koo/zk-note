@@ -24,6 +24,9 @@ import type { Duplicate } from "./edits.ts";
 /** The value the server kept instead. */
 export type KeptValue = Extract<TaskResult, { status: "kept" }>["value"];
 
+/** A change of a value, which the order of the 완료 조건 is not. */
+export type ValueChange = Exclude<TaskChange, { kind: "criterionMove" }>;
+
 /** Whether `next` was made on what `change`, of the same value, made. */
 export function isMadeOn(next: TaskChange, change: TaskChange): boolean {
   if (next.kind === "criterionMove" || change.kind === "criterionMove") {
@@ -107,13 +110,54 @@ export function madeOver(value: KeptValue, change: TaskChange): TaskChange {
     return { ...change, from: value } as TaskChange;
   }
   const from = value as CriterionValue | null;
-  return { ...change, from, to: criterionAfter(from, change) };
+  return { ...change, from, to: valueOver(from, change) as CriterionValue | null };
 }
 
-/** `value` is the day alone where `change` says nothing of the 시각. What was not changed stays as it was kept. */
+/** What the 태스크 has once `change` is made over `kept`: the part it leaves alone, as a check or a 시각, is that one's. */
+export function valueOver(kept: KeptValue, change: ValueChange): KeptValue {
+  switch (change.kind) {
+    case "criterion":
+      return criterionAfter(kept as CriterionValue | null, change);
+    case "dueDate":
+      return dueAfter(asDue(kept as string | Due | null), change);
+    default:
+      return change.to;
+  }
+}
+
+/** The value of `task` that `change` is of. */
+export function valueIn(task: TaskValues, change: ValueChange): KeptValue {
+  switch (change.kind) {
+    case "title":
+      return task.title;
+    case "status":
+      return task.status;
+    case "dueDate":
+      return dueOf(task);
+    case "criterion": {
+      const item = task.criteria?.find(({ id }) => id === change.id);
+      return item ? { text: item.text, done: item.done } : null;
+    }
+  }
+}
+
+export function isSameValue(a: KeptValue, b: KeptValue): boolean {
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+    return a === b;
+  }
+  if ("date" in a || "date" in b) {
+    return "date" in a && "date" in b && a.date === b.date && a.time === b.time;
+  }
+  return isSameCriterion(a, b);
+}
+
+/** The server answers with the day alone to a change that says nothing of the 시각. */
+const asDue = (value: string | Due | null): Due | null => (typeof value === "string" ? { date: value, time: null } : value);
+
+/** What was not changed stays as it was kept. */
 function dueMadeOver(value: string | Due | null, change: DueChange): DueChange {
-  const kept = typeof value === "string" ? { date: value, time: null } : value;
-  const { date: to = null, time = null } = dueAfter(kept, change) ?? {};
+  const kept = asDue(value);
+  const { date: to = null, time = null } = (valueOver(kept, change) as Due | null) ?? {};
   return { ...change, from: kept?.date ?? null, to, ...(change.time && { time: { from: kept?.time ?? null, to: time } }) };
 }
 

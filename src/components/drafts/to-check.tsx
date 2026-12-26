@@ -7,6 +7,7 @@
 
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, useState } from "react";
+import { useOutboxLock } from "~/lib/connection.tsx";
 import {
   type Edit,
   type InProject,
@@ -18,7 +19,7 @@ import {
   type Without,
 } from "~/lib/drafts/edits.ts";
 import type { Issue } from "~/lib/drafts/outbox.ts";
-import { type KeptValue, madeOver } from "~/lib/drafts/task-change.ts";
+import { type KeptValue, type ValueChange, valueOver } from "~/lib/drafts/task-change.ts";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
@@ -32,6 +33,7 @@ import { noteName } from "../notes/note-name.ts";
 import { STATUS_LABEL } from "../tasks/labels.ts";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog.tsx";
 import { useDrafts, useOutbox } from "./drafts-context.ts";
+import { useIsKeptOld } from "./kept-now.tsx";
 
 export function ToCheckRow({ className }: { className?: string }): ReactElement {
   return (
@@ -113,9 +115,11 @@ function Issues({ issues }: { issues: readonly Issue[] }): ReactElement {
   );
 }
 
-function IssueItem({ issue: { key, edit, trouble }, title }: { issue: Issue; title: string }): ReactElement {
+function IssueItem({ issue, title }: { issue: Issue; title: string }): ReactElement {
+  const { key, edit, trouble } = issue;
   const { outbox } = useDrafts();
-  const { subject, mine } = describe(asInsisted(edit, trouble));
+  const { subject, mine } = describe(edit, trouble);
+  const insistLock = useOutboxLock(useIsKeptOld(issue));
   const drop = () => outbox.drop(key);
   const kept = keptText(edit, trouble);
   // The server has these edits, and only what came of them is told.
@@ -152,7 +156,7 @@ function IssueItem({ issue: { key, edit, trouble }, title }: { issue: Issue; tit
             {kept === null ? (
               isText(edit) && <Copy text={mine} />
             ) : (
-              <button type="button" className={`${BUTTON} font-semibold`} onClick={() => outbox.insist(key)}>
+              <button type="button" className={`${BUTTON} font-semibold`} onClick={() => outbox.insist(key)} {...insistLock}>
                 내 값으로 바꾸기
               </button>
             )}
@@ -250,7 +254,7 @@ const projectName = (project: InProject) => project?.name ?? "프로젝트 없�
 const placeName = (place: Place) => place?.name ?? "최상위";
 
 /** What `edit` is of, and what the 사용자 made it, in words. */
-function describe(edit: Edit): { subject: string; mine: string } {
+function describe(edit: Edit, trouble: Trouble): { subject: string; mine: string } {
   switch (edit.kind) {
     case "body":
       return { subject: "노트의 글", mine: textOf(edit.doc, parseDoc) };
@@ -274,13 +278,9 @@ function describe(edit: Edit): { subject: string; mine: string } {
     case "taskTrash":
       return { subject: "휴지통", mine: edit.to ? "휴지통으로 옮기기" : "복원하기" };
     case "task":
-      return { subject: SUBJECT[edit.change.kind], mine: changeText(edit.change) };
+      return { subject: SUBJECT[edit.change.kind], mine: changeText(edit.change, trouble) };
   }
 }
-
-/** What 「내 값으로 바꾸기」 saves is made on the value kept: the part not changed here, as a check or a 시각, is that one's (ADR-0026). */
-const asInsisted = (edit: Edit, trouble: Trouble): Edit =>
-  edit.kind === "task" && trouble.kind === "taskKept" ? { ...edit, change: madeOver(trouble.value, edit.change) } : edit;
 
 /** One kept on the device that cannot be read is shown as it is, to be copied. */
 function textOf(stored: string, parse: (stored: string) => DocNode): string {
@@ -299,10 +299,15 @@ const SUBJECT: Record<TaskChange["kind"], string> = {
   criterionMove: "완료 조건의 순서",
 };
 
-const changeText = (change: TaskChange) =>
-  change.kind === "criterionMove" ? "완료 조건을 옮겼습니다" : valueText(change.kind, toOf(change));
+/** Where 「내 값으로 바꾸기」 is offered, it is what that saves (ADR-0026). */
+function changeText(change: TaskChange, trouble: Trouble): string {
+  if (change.kind === "criterionMove") {
+    return "완료 조건을 옮겼습니다";
+  }
+  return valueText(change.kind, trouble.kind === "taskKept" ? valueOver(trouble.value, change) : toOf(change));
+}
 
-const toOf = (change: Exclude<TaskChange, { kind: "criterionMove" }>): KeptValue =>
+const toOf = (change: ValueChange): KeptValue =>
   change.kind === "dueDate" && change.to !== null ? { date: change.to, time: change.time?.to ?? null } : change.to;
 
 /** The value given elsewhere first, which the 사용자 may still put theirs over. Null where there is none. */

@@ -348,6 +348,19 @@ describe("a value given elsewhere first", () => {
     expect(server.task).toMatchObject({ dueDate: next, dueTime: "09:00" });
   });
 
+  it("is asked about as the 태스크 has it by now, after a restart too", async () => {
+    const outbox = await clash();
+    outbox.keptNow(outbox.issues()[0].key, { date: "2027-01-02", time: "15:00" });
+    const again = await restart(outbox);
+    expect(again.issues()).toMatchObject([{ trouble: { kind: "taskKept", value: { date: "2027-01-02", time: "15:00" } } }]);
+    server.task = { ...server.task!, dueDate: "2027-01-02", dueTime: "15:00" };
+    again.connect(answering());
+    again.insist(again.issues()[0].key);
+    await passes();
+    expect(server.task).toMatchObject({ dueDate: "2026-12-24", dueTime: "15:00" });
+    expect(again.hasUnsent()).toBe(false);
+  });
+
   it("is not in the way of a new edit made over it", async () => {
     const outbox = await clash();
     change(outbox, { kind: "dueDate", from: "2026-12-31", to: null });
