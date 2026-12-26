@@ -3,12 +3,12 @@
 import { randomUUID } from "node:crypto";
 import { test as base } from "@playwright/test";
 import { localStack } from "./local-stack.ts";
-import { Network } from "./network.ts";
+import { LATE_MS, Network } from "./network.ts";
 import type { User } from "./sign-in.ts";
 
 export const test = base.extend<{ user: User; network: Network }>({
   baseURL: async ({}, use) => use(localStack().appUrl),
   user: async ({}, use) => use({ id: randomUUID(), name: "앨리스" }),
-  /** The network of the test's own `page`. */
-  network: async ({ context }, use) => use(await Network.of(context)),
+  /** The network of the test's own `page`. Its answers are late in a test that does not ask for it too. */
+  network: [async ({ context }, use) => use(await Network.of(context)), { auto: LATE_MS > 0 }],
 });

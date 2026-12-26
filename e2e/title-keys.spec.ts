@@ -5,7 +5,7 @@ import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
-import { body, openNewNote } from "./notes.ts";
+import { body, openNewNote, untilWritable, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
@@ -99,6 +99,43 @@ test("연결 없이 켜진 노트에서도 오가고, 아직 잠겨 있을 때 �
   await page.keyboard.press("Enter");
   await expect(body(page)).toBeFocused();
   expect(errors).toEqual([]);
+});
+
+test.describe("답이 오기 전이라 아직 잠긴 노트", () => {
+  test.beforeEach(async ({ page, user, network }) => {
+    await signIn(page, user);
+    await openNewNote(page);
+    await title(page).fill("보던 노트");
+    await write(page, "보던 글");
+    await untilKept(page, "notes:get", "보던 노트");
+    await untilKept(page, "notes:getBody", "보던 글");
+    network.holdAnswersOnceAsked("notes:getBody");
+    await page.reload();
+    await expect(body(page)).toHaveText("보던 글");
+    await expect.poll(() => network.isHoldingAnswers).toBe(true);
+    await title(page).click();
+  });
+
+  for (const key of ["ArrowDown", "Enter"]) {
+    test(`제목에서 누른 ${key} 는 풀리면 본문 맨 앞으로 간다`, async ({ page, network }) => {
+      await page.keyboard.press(key);
+      await expect(body(page)).toHaveAttribute("contenteditable", "false");
+      network.releaseAnswers();
+      await expect(body(page)).toBeFocused();
+      await page.keyboard.type("맨앞 ");
+      await expect(body(page)).toHaveText("맨앞 보던 글");
+    });
+  }
+
+  test("누른 뒤 제목을 떠났다 돌아왔으면 본문으로 가지 않는다", async ({ page, network }) => {
+    await page.keyboard.press("ArrowDown");
+    await title(page).blur();
+    await title(page).focus();
+    await expect(body(page)).toHaveAttribute("contenteditable", "false");
+    network.releaseAnswers();
+    await untilWritable(page);
+    await expect(title(page)).toBeFocused();
+  });
 });
 
 test("본문이 구분선으로 시작해도 이어 쓴 글이 구분선을 지우지 않는다", async ({ page, user }) => {
