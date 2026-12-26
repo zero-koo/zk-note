@@ -259,6 +259,33 @@ test.describe("다른 기기에서도 고친 태스크", () => {
     expect((await served(page, id))?.criteria?.map(({ text }) => text)).toEqual(["우유 두 통", "빵", "치즈", "잼"]);
   });
 
+  test("글이 겹친 완료 조건은 다른 곳에서 바꾼 체크를 「내 값」에 보이고 그대로 저장한다", async ({
+    browser,
+    page,
+    user,
+    network,
+  }) => {
+    const id = await begin(page);
+    const other = await sameTaskElsewhere(browser, user, page);
+    await reopenCut(page, network);
+    await page.getByLabel("완료 조건 고치기: 우유").fill("귀리 우유");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await drafts(page)).length).toBe(1);
+    await other.getByLabel("완료 조건 고치기: 우유").fill("우유 두 통");
+    await other.keyboard.press("Enter");
+    const checked = criteria(other).getByRole("checkbox", { name: "우유 두 통" });
+    await checked.click();
+    await expect(checked).toBeChecked();
+    await allSent(other);
+
+    await network.restoreBackend();
+    await openToCheck(page);
+    await expect(toCheck(page).getByRole("definition")).toHaveText(["귀리 우유 (체크함)", "우유 두 통 (체크함)"]);
+    await toCheck(page).getByRole("button", { name: "내 값으로 바꾸기" }).click();
+    await allSent(page);
+    expect((await served(page, id))?.criteria?.[0]).toMatchObject({ text: "귀리 우유", done: true });
+  });
+
   test("상세가 겹치면 둘 다 남는다", async ({ browser, page, user, network }) => {
     await begin(page);
     const other = await sameTaskElsewhere(browser, user, page);
