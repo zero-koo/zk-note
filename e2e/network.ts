@@ -8,7 +8,7 @@ import type { BrowserContext, WebSocketRoute } from "@playwright/test";
 import { localStack } from "./local-stack.ts";
 
 /** How much later than it should each answer comes, to find a test that does not wait for one (docs/agents/e2e.md). */
-const LATE_MS = Number(process.env.E2E_LATE_MS ?? 0);
+export const LATE_MS = Number(process.env.E2E_LATE_MS ?? 0);
 
 export class Network {
   readonly #context: BrowserContext;
