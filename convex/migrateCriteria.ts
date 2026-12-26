@@ -104,7 +104,7 @@ export const run = internalMutation({
         await ctx.db.patch(ticket._id, { criteria });
         await indexTaskText(ctx, ticket._id);
         for (const child of moving) {
-          await trashTask({ db: ctx.db, owner }, child);
+          await trashTask({ db: ctx.db, scheduler: ctx.scheduler, owner }, child);
         }
       }
     }

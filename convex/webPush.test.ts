@@ -70,7 +70,7 @@ describe("push", () => {
 
   it("signs for that push service with the key the browser subscribed with", async () => {
     const fetched = answer(201);
-    expect(await push(vapidKey()!, phone.target, TEXT, until())).toBe("sent");
+    expect(await push(vapidKey()!, phone.target, { text: TEXT, until: until() })).toBe("sent");
     const [url, init] = fetched.mock.calls[0];
     const headers = init.headers as Record<string, string>;
     expect(url).toBe("https://push.example/send/1");
@@ -100,13 +100,13 @@ describe("push", () => {
   ])("takes %i as %s", async (status, result) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     answer(status);
-    expect(await push(vapidKey()!, phone.target, TEXT, until())).toBe(result);
+    expect(await push(vapidKey()!, phone.target, { text: TEXT, until: until() })).toBe(result);
   });
 
   it("does not follow a push service to another address", async () => {
     const asked = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 201 }));
     vi.stubGlobal("fetch", asked);
-    await push(vapidKey()!, phone.target, TEXT, until());
+    await push(vapidKey()!, phone.target, { text: TEXT, until: until() });
     expect(asked.mock.calls[0]![1].redirect).toBe("manual");
   });
 
@@ -119,7 +119,7 @@ describe("push", () => {
       });
     });
     const silent = await browser("https://push.example/phone");
-    const result = push(vapidKey()!, silent.target, TEXT, until());
+    const result = push(vapidKey()!, silent.target, { text: TEXT, until: until() });
     await asked;
     await vi.runAllTimersAsync();
     expect(await result).toBe("refused");
@@ -129,7 +129,7 @@ describe("push", () => {
   it("logs neither the address nor the text when it cannot be reached", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("fetch", async (url: string) => Promise.reject(new Error(`no route to ${url}`)));
-    expect(await push(vapidKey()!, phone.target, TEXT, until())).toBe("later");
+    expect(await push(vapidKey()!, phone.target, { text: TEXT, until: until() })).toBe("later");
     expect(JSON.stringify(logged.mock.calls)).not.toMatch(/push\.example|여권/u);
   });
 });

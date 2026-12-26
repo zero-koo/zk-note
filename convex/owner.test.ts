@@ -406,6 +406,9 @@ describe("the wrapper is structural, not a convention", () => {
       // templateDoc.ts declares no functions — it says what a 템플릿 may hold and
       // what it becomes in a 노트, for the backend and the app (ADR-0046).
       "./templateDoc.ts",
+      // timeNotices.ts declares no functions — it has browsers told of a 태스크
+      // at its 시각, for tasks.ts and reminderJobs.ts (ADR-0055).
+      "./timeNotices.ts",
       // tokenHash.ts declares no functions — it makes and hashes API 토큰,
       // for the app and the MCP route.
       "./tokenHash.ts",

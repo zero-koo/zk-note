@@ -26,6 +26,8 @@ const FILE_PATH = /\.[^/]+$/u;
 /** These must match those of the same names in src/lib/platform/web-notices.ts. */
 const ARE_YOU_THERE = "are-you-there";
 const OPEN_DUE = "open-due";
+/** What a page that can open one 태스크 answers with. One from before says `true`, and opens all that is due. */
+const OPENS_TASKS = "opens-tasks";
 const DUE_PAGE = "/tasks?due=byToday";
 /** A page put to sleep does not answer. A press lets the worker open a window for a second in Firefox. */
 const PAGE_MS = 400;
@@ -43,7 +45,7 @@ self.addEventListener("message", (event) => {
 self.addEventListener("push", (event) => event.waitUntil(showDue(event.data)));
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(openDue());
+  event.waitUntil(openDue((event.notification.data as Notice | null)?.taskId));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -195,9 +197,17 @@ async function markTime(cacheName: string, what: keyof typeof TIMES): Promise<vo
   await (await caches.open(cacheName)).put(TIMES[what], new Response(String(time)));
 }
 
+/** As the server sends it (convex/dueReminder.ts). One before ADR-0055 has neither `tag` nor `taskId`. */
+interface Notice {
+  title?: string;
+  body?: string;
+  tag?: string;
+  taskId?: string;
+}
+
 /** The browser takes away the right to push from one that shows nothing, so what cannot be read is shown too. */
 async function showDue(data: PushMessageData | null): Promise<void> {
-  let notice: { title?: string; body?: string } = {};
+  let notice: Notice = {};
   try {
     notice = data?.json() ?? {};
   } catch (error) {
@@ -206,30 +216,33 @@ async function showDue(data: PushMessageData | null): Promise<void> {
   await self.registration.showNotification(notice.title ?? "마감이 온 태스크가 있습니다", {
     body: notice.body ?? "",
     icon: "/icon-192.png",
-    // Takes the place of yesterday's, and is told of like a new one. Not in the DOM types.
-    ...{ tag: "due", renotify: true },
+    data: { taskId: notice.taskId },
+    // Takes the place of the one before with the same tag, as of yesterday's, and is told of like a new one. Not in the DOM types.
+    ...{ tag: notice.tag ?? "due", renotify: true },
   });
 }
 
 /** In the window last used of those that answer. Only one may be brought forward or opened for a press, so they are asked first. */
-async function openDue(): Promise<void> {
+async function openDue(taskId?: string): Promise<void> {
   const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  const areThere = await Promise.all(pages.map(isThere));
-  const page = pages.find((_, i) => areThere[i]);
-  if (page === undefined) {
-    return void (await self.clients.openWindow(DUE_PAGE));
+  const answers = await Promise.all(pages.map(answerOf));
+  const at = answers.findIndex((answer) => answer !== undefined);
+  if (at === -1) {
+    return void (await self.clients.openWindow(taskId === undefined ? DUE_PAGE : `/tasks/${taskId}`));
   }
-  page.postMessage(OPEN_DUE);
+  const page = pages[at];
+  page.postMessage(taskId !== undefined && answers[at] === OPENS_TASKS ? { openTask: taskId } : OPEN_DUE);
   await page.focus().catch(() => {
     // The browser may keep it where it is. It has been told to open the page by then.
   });
 }
 
-function isThere(page: WindowClient): Promise<boolean> {
+/** Undefined when it is asleep. */
+function answerOf(page: WindowClient): Promise<unknown> {
   const { port1, port2 } = new MessageChannel();
   return new Promise((resolve) => {
-    port1.onmessage = () => resolve(true);
-    setTimeout(() => resolve(false), PAGE_MS);
+    port1.onmessage = ({ data }) => resolve(data);
+    setTimeout(() => resolve(undefined), PAGE_MS);
     page.postMessage(ARE_YOU_THERE, [port2]);
   });
 }

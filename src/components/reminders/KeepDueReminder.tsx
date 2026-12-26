@@ -1,15 +1,26 @@
-/** Keeps the 마감 알림 of this device going while the app is open, and opens the 태스크 it told of (ADR-0048). */
+/** Keeps the 마감 알림 of this device going while the app is open, and opens the 태스크 it told of (ADR-0048, ADR-0055). */
 
 import { useNavigate } from "@tanstack/react-router";
 import { useConvex } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { type ReactElement, useEffect, useRef } from "react";
 import { useConnection } from "~/lib/connection.tsx";
-import { keepDueReminder, readDueReminder, timeZoneHere } from "~/lib/due-reminder.ts";
+import { type DueReminder, keepDueReminder, readDueReminder, timeZoneHere } from "~/lib/due-reminder.ts";
 import { usePlatform } from "~/lib/platform/index.tsx";
 import type { Notices, OwnNotices, PushedNotices } from "~/lib/platform/types.ts";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
-import { dayToTell, type Notice, noticeOf, setAlarm, wentOff } from "../../../convex/dueReminder.ts";
+import {
+  dayToTell,
+  momentOfWall,
+  type Notice,
+  noticeOf,
+  setAlarm,
+  timeNoticeOf,
+  timeToTell,
+  wallOf,
+  wentOff,
+} from "../../../convex/dueReminder.ts";
 import { isClosed } from "../../../convex/taskStatus.ts";
 import { useDrafts } from "../drafts/drafts-context.ts";
 import { useReminderSwitch } from "./use-reminder-switch.ts";
@@ -35,7 +46,17 @@ export function KeepDueReminder(): ReactElement | null {
 
 function OpenDue({ notices }: { notices: Notices }): null {
   const navigate = useNavigate();
-  useEffect(() => notices.onOpened(() => void navigate({ to: "/tasks", search: { due: "byToday" } })), [notices, navigate]);
+  useEffect(
+    () =>
+      notices.onOpened((taskId) => {
+        const page =
+          taskId === undefined
+            ? ({ to: "/tasks", search: { due: "byToday" } } as const)
+            : ({ to: "/tasks/$taskId", params: { taskId } } as const);
+        void navigate(page);
+      }),
+    [notices, navigate],
+  );
   return null;
 }
 
@@ -68,6 +89,20 @@ function Renew({ notices }: { notices: PushedNotices }): null {
   return null;
 }
 
+type Listed = FunctionReturnType<typeof api.tasks.list>;
+
+/** Something it is time to tell of. */
+interface Telling {
+  kept: DueReminder;
+  ask: () => Promise<Notice | null>;
+  /** Of the open 태스크 this device has, when the server does not answer. */
+  ofTasks: (open: Listed) => Notice | null;
+  /** What to keep so that it is not told of again. */
+  marked: (notice: Notice | null) => Partial<DueReminder>;
+}
+
+const isOpen = ({ status }: Listed[number]) => !isClosed(status);
+
 /** Tells what is due from this page, which runs on while its window is closed (ADR-0045). */
 function TellHere({ notices }: { notices: OwnNotices }): null {
   const { userId } = useDrafts();
@@ -82,13 +117,15 @@ function TellHere({ notices }: { notices: OwnNotices }): null {
   useEffect(() => {
     let isOver = false;
     let isLooking = false;
-    let dueSince: number | null = null;
+    let lookedAt = Number.NEGATIVE_INFINITY;
+    /** Since when the list has been the server's. What was changed elsewhere while this slept takes a while to come. */
+    let isFreshSince = 0;
 
-    /** Undefined while it is not known. */
-    const whatIsDue = async (day: string, showsTitles: boolean, since: number): Promise<Notice | null | undefined> => {
+    /** What the server answers, or else what this device has. Undefined while it is not known. */
+    const whatIsDue = async ({ ask, ofTasks }: Telling, since: number): Promise<Notice | null | undefined> => {
       if (known.current.isReachable) {
         const late = new Promise<undefined>((resolve) => setTimeout(resolve, ANSWER_MS));
-        const answer = await Promise.race([convex.query(api.reminders.due, { day, showsTitles }), late]).catch(
+        const answer = await Promise.race([ask(), late]).catch(
           (error: unknown) => void console.error("마감이 온 태스크를 서버에 묻지 못했습니다:", error),
         );
         if (answer !== undefined) {
@@ -96,15 +133,33 @@ function TellHere({ notices }: { notices: OwnNotices }): null {
         }
       }
       const { tasks: listed } = known.current;
-      if (listed === undefined || Date.now() - since < SERVER_MS) {
-        return undefined;
-      }
-      return noticeOf(
-        listed.filter(({ status }) => !isClosed(status)),
-        day,
-        showsTitles,
-      );
+      return listed === undefined || Date.now() - since < SERVER_MS ? undefined : ofTasks(listed.filter(isOpen));
     };
+
+    /** Tells of one thing at a time. */
+    const teller = () => {
+      let since: number | null = null;
+      const rest = () => {
+        since = null;
+      };
+      const tell = async (telling: Telling) => {
+        since ??= Date.now();
+        const { kept, marked } = telling;
+        const notice = await whatIsDue(telling, since);
+        // Turned off or changed while the server was asked.
+        if (notice === undefined || isOver || JSON.stringify(readDueReminder(userId)) !== JSON.stringify(kept)) {
+          return;
+        }
+        rest();
+        // Marked first: twice is worse than not at all.
+        keepDueReminder({ ...kept, ...marked(notice) });
+        if (notice) {
+          await notices.show(notice);
+        }
+      };
+      return { tell, rest };
+    };
+    const [ofDay, ofTime] = [teller(), teller()];
 
     const look = async () => {
       const kept = readDueReminder(userId);
@@ -114,32 +169,68 @@ function TellHere({ notices }: { notices: OwnNotices }): null {
       const here = { ...kept, timeZone: timeZoneHere() };
       const turn = dayToTell(here, Date.now());
       if (turn === null) {
-        dueSince = null;
+        ofDay.rest();
         if (kept.timeZone !== here.timeZone) {
           const { time, timeZone } = here;
           keepDueReminder({ ...kept, ...setAlarm({ time, timeZone }, Date.now(), kept) });
         }
         return;
       }
-      dueSince ??= Date.now();
-      const notice = await whatIsDue(turn.day, kept.showsTitles, dueSince);
-      // Turned off or changed while the server was asked.
-      if (notice === undefined || isOver || JSON.stringify(readDueReminder(userId)) !== JSON.stringify(kept)) {
+      const { day } = turn;
+      const { showsTitles } = kept;
+      await ofDay.tell({
+        kept,
+        ask: () => convex.query(api.reminders.due, { day, showsTitles }),
+        ofTasks: (open) => noticeOf(open, day, showsTitles),
+        marked: (notice) => wentOff(here, Date.now(), notice ? day : undefined),
+      });
+    };
+
+    /** Tells of the 태스크 at their 시각 (ADR-0055), those of one time in a look. */
+    const lookAtTimes = async () => {
+      const now = Date.now();
+      const { isReachable: isOnline, tasks: listed } = known.current;
+      if (now - lookedAt > SERVER_MS || !isOnline || listed === undefined) {
+        isFreshSince = now;
+      }
+      lookedAt = now;
+      const kept = readDueReminder(userId);
+      if (kept === null) {
         return;
       }
-      dueSince = null;
-      // Marked first: twice is worse than not at all.
-      keepDueReminder({ ...kept, ...wentOff(here, Date.now(), notice ? turn.day : undefined) });
-      if (notice) {
-        await notices.show(notice);
+      const { showsTitles, timesToldTo: toldTo = now } = kept;
+      const timeZone = timeZoneHere();
+      const wall = timeToTell((listed ?? []).filter(isOpen), { timeZone, toldTo }, now);
+      if (wall === undefined) {
+        ofTime.rest();
+        // So that a 태스크 given a time gone by is not told of.
+        const hasSettled = now - isFreshSince >= SERVER_MS && now - toldTo >= SERVER_MS;
+        if (hasSettled || kept.timesToldTo === undefined) {
+          keepDueReminder({ ...kept, timesToldTo: now });
+        }
+        return;
       }
+      await ofTime.tell({
+        kept,
+        ask: () => convex.query(api.reminders.dueAt, { wall, showsTitles }),
+        ofTasks: (open) =>
+          timeNoticeOf(
+            open.filter((task) => wallOf(task) === wall),
+            wall,
+            showsTitles,
+          ),
+        marked: () => ({ timesToldTo: momentOfWall(timeZone, wall) }),
+      });
     };
+
     const tryLook = async () => {
       if (isLooking) {
         return;
       }
       isLooking = true;
-      await look().catch((error: unknown) => console.error("마감 알림을 보이지 못했습니다:", error));
+      for (const lookAt of [look, lookAtTimes]) {
+        await lookAt().catch((error: unknown) => console.error("마감 알림을 보이지 못했습니다:", error));
+      }
       isLooking = false;
     };
 

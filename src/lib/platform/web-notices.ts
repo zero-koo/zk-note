@@ -9,6 +9,7 @@ import type { NoticePermission, PushedNotices } from "./types.ts";
 /** What the service worker says when a notice is pressed. These must match those in service-worker/worker.ts. */
 export const ARE_YOU_THERE = "are-you-there";
 export const OPEN_DUE = "open-due";
+export const OPENS_TASKS = "opens-tasks";
 
 /** On the first visit the service worker has the whole app to fetch before it is ready. */
 const READY_MS = 30_000;
@@ -90,10 +91,12 @@ export const webNotices: PushedNotices = {
     const hear = ({ data, ports }: MessageEvent) => {
       // Without an answer the worker opens a window of its own.
       if (data === ARE_YOU_THERE) {
-        ports[0].postMessage(true);
+        ports[0].postMessage(OPENS_TASKS);
       }
       if (data === OPEN_DUE) {
         listener();
+      } else if (typeof data?.openTask === "string") {
+        listener(data.openTask);
       }
     };
     navigator.serviceWorker.addEventListener("message", hear);
