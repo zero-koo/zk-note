@@ -49,6 +49,20 @@ async function untilSwitched(page: Page, host: Host): Promise<void> {
   await browser.detach();
 }
 
+/** The version deployed last answers for the windows open now, whichever version they run. */
+const untilInCharge = (page: Page, host: Host) =>
+  expect
+    .poll(async () => {
+      const deployed = await (await fetch(`${host.url}/sw.js`)).text();
+      const inCharge = await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        const isAlone = registration?.installing === null && registration.waiting === null;
+        return isAlone && registration.active?.state === "activated" ? (await caches.keys()).join() : "";
+      });
+      return inCharge.includes(/version: ?"(?<version>\w+)"/u.exec(deployed)!.groups!.version);
+    })
+    .toBe(true);
+
 /** Marks the page, so that a reload shows. */
 const mark = (page: Page) => page.evaluate(() => void Object.assign(globalThis.window, { isSamePage: true }));
 const isSamePage = (page: Page) => page.evaluate(() => "isSamePage" in globalThis.window);
@@ -219,6 +233,59 @@ test.describe("새 버전이 배포되면", () => {
     await untilSwitched(reopened, host);
     await reopened.goto("/");
     expect(await versionOf(reopened)).toBe("v2");
+  });
+
+  test("다른 탭이 열려 있고 미뤘어도 다시 켜면 새 버전이고, 그 탭과 쓰다 만 댓글은 그대로다", async ({
+    host,
+    context,
+    network: _,
+    page,
+    user,
+  }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    const taskId = await ask(page, "mutation", "tasks:create", { title: "장보기" });
+    const other = await context.newPage();
+    await other.goto(`/tasks/${taskId as string}`);
+    const comment = other.getByRole("textbox", { name: "댓글" });
+    await comment.fill("쓰다 만 댓글");
+    await mark(other);
+    await host.deploy("v2");
+    await comeBack(page);
+    await prompt(page).getByRole("button", { name: "나중에" }).click();
+    await untilInCharge(page, host);
+    const reopened = await context.newPage();
+    await page.close();
+    await reopened.goto("/");
+    await expect(accountRow(reopened)).toBeVisible();
+    expect(await versionOf(reopened)).toBe("v2");
+
+    expect(await isSamePage(other)).toBe(true);
+    expect(await versionOf(other)).toBeUndefined();
+    await expect(comment).toHaveValue("쓰다 만 댓글");
+  });
+
+  test("두 버전 뒤처진 탭도 열어 보지 않은 화면이 열린다", async ({ host, context, network: _, page, user }) => {
+    await signIn(page, user);
+    await untilInstalled(page);
+    await mark(page);
+    const newer = await context.newPage();
+    for (const version of ["v2", "v3"]) {
+      await host.deploy(version);
+      await comeBack(page);
+      await untilInCharge(page, host);
+      await newer.goto("/");
+      await expect(accountRow(newer)).toBeVisible();
+      expect(await versionOf(newer)).toBe(version);
+    }
+    await host.deploy("v4");
+    await comeBack(page);
+    await untilInCharge(page, host);
+    await page.getByRole("link", { name: "캘린더" }).click();
+    await expect(page.getByRole("button", { name: "다음 달" })).toBeVisible();
+    expect(await isSamePage(page)).toBe(true);
+    // Those of v1, v3 and v4: no window runs v2 any more.
+    await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(3);
   });
 
   test("미룬 채 네트워크 없이 켜면 하던 버전이 본 내용과 함께 열리고, 연결되면 새 버전이다", async ({
