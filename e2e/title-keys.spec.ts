@@ -2,10 +2,10 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { untilKept } from "./device-cache.ts";
+import { allSent, forgetKept, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
-import { body, openNewNote, untilWritable, write } from "./notes.ts";
+import { body, openNewNote, untilWritable, withTask, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
@@ -127,6 +127,15 @@ test.describe("답이 오기 전이라 아직 잠긴 노트", () => {
     });
   }
 
+  test("누른 뒤 제목을 다시 클릭했으면 본문으로 가지 않는다", async ({ page, network }) => {
+    await page.keyboard.press("ArrowDown");
+    await title(page).click();
+    await expect(body(page)).toHaveAttribute("contenteditable", "false");
+    network.releaseAnswers();
+    await untilWritable(page);
+    await expect(title(page)).toBeFocused();
+  });
+
   test("누른 뒤 제목을 떠났다 돌아왔으면 본문으로 가지 않는다", async ({ page, network }) => {
     await page.keyboard.press("ArrowDown");
     await title(page).blur();
@@ -136,6 +145,26 @@ test.describe("답이 오기 전이라 아직 잠긴 노트", () => {
     await untilWritable(page);
     await expect(title(page)).toBeFocused();
   });
+});
+
+test("태스크를 아직 받지 못해 본문이 보이지 않을 때 누른 ↓ 도 본문으로 간다", async ({ page, user, network }) => {
+  await signIn(page, user);
+  await openNewNote(page);
+  await title(page).fill("장보기");
+  await write(page, "[ ] 우유");
+  await expect(withTask(body(page))).toHaveCount(1);
+  await allSent(page);
+  await forgetKept(page);
+  network.holdAnswersOnceAsked("tasks:lookup");
+  await page.reload();
+  await expect(title(page)).toHaveValue("장보기");
+  await expect.poll(() => network.isHoldingAnswers).toBe(true);
+  await title(page).click();
+  await page.keyboard.press("ArrowDown");
+  network.releaseAnswers();
+  await expect(body(page)).toBeFocused();
+  await page.keyboard.type("귀리 ");
+  await expect(body(page)).toContainText("귀리 우유");
 });
 
 test("본문이 구분선으로 시작해도 이어 쓴 글이 구분선을 지우지 않는다", async ({ page, user }) => {

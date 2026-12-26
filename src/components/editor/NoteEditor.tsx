@@ -287,8 +287,11 @@ function LoadedNoteEditor({
 
   // Chrome on macOS sends a second, plain keydown for the same press of the Enter that ends a composition.
   const imeEnterHeld = useRef(false);
-  /** Asked for from the title while the body was locked. Leaving the title takes it back. */
+  /** Asked for from the title before the body was ready. Leaving the title, or clicking in it, takes it back. */
   const goesToBody = useRef(false);
+  const stayInTitle = () => {
+    goesToBody.current = false;
+  };
   const editor = useEditor({
     extensions,
     content: fromStored(withWaiting(unsent ? unsentDoc(unsent.doc, body.doc) : parseDoc(body.doc))),
@@ -424,12 +427,7 @@ function LoadedNoteEditor({
     editor,
     isLocked,
     () => !isTrashed && (isOffline || (isAllLive() && !isDayUnknown)),
-    () => {
-      setWaiting("newTasks");
-      if (editor && goesToBody.current) {
-        focusStart(editor.view);
-      }
-    },
+    () => setWaiting("newTasks"),
   );
   useEffect(() => {
     if (!editor || waiting !== "newTasks" || isBodyOnItsWay || !isAllLive()) {
@@ -439,9 +437,17 @@ function LoadedNoteEditor({
     setHasPressedLocked(false);
   });
 
+  // Until then the body takes no focus.
+  const isBodyReady = !isLocked && isFilled;
+  useEffect(() => {
+    if (editor && isBodyReady && goesToBody.current) {
+      goesToBody.current = false;
+      focusStart(editor.view);
+    }
+  }, [editor, isBodyReady]);
   useOpeningCursor({
     editor,
-    isLocked: isLocked || !isFilled,
+    isLocked: !isBodyReady,
     isDailyNote: note.isDailyNote,
     title: title.current,
     titleRef,
@@ -526,7 +532,7 @@ function LoadedNoteEditor({
               {...FINDS_EMOJI}
               onChange={(e) => title.change(e.target.value)}
               onKeyDown={(e) => {
-                if (!editor) {
+                if (!editor || isTrashed) {
                   return;
                 }
                 const isEnter = isPlainKey(e.nativeEvent, "Enter");
@@ -537,15 +543,14 @@ function LoadedNoteEditor({
                   return;
                 }
                 e.preventDefault();
-                if (isLocked) {
-                  goesToBody.current = true;
-                } else {
+                if (isBodyReady) {
                   focusStart(editor.view);
+                } else {
+                  goesToBody.current = true;
                 }
               }}
-              onBlur={() => {
-                goesToBody.current = false;
-              }}
+              onBlur={stayInTitle}
+              onPointerDown={stayInTitle}
               onKeyUp={() => {
                 imeEnterHeld.current = false;
               }}
