@@ -164,7 +164,9 @@ async function inProject(ctx: Reader, projectId: Id<"projects">, statuses: reado
   const reads = [...new Set(statuses)].map((status) =>
     ctx.db
       .query("tasks")
-      .withIndex("by_project_and_status", (q) => q.eq("projectId", projectId).eq("deletedAt", undefined).eq("status", status))
+      .withIndex("by_project_status_and_number", (q) =>
+        q.eq("projectId", projectId).eq("deletedAt", undefined).eq("status", status),
+      )
       .order("desc")
       [Symbol.asyncIterator](),
   );
@@ -172,17 +174,15 @@ async function inProject(ctx: Reader, projectId: Id<"projects">, statuses: reado
     const { done, value } = await read.next();
     return done ? [] : [{ read, task: value }];
   };
-  const byNumber = (a: Doc<"tasks">, b: Doc<"tasks">) => (b.number ?? 0) - (a.number ?? 0);
 
   let heads = (await Promise.all(reads.map(next))).flat();
   const tasks: Doc<"tasks">[] = [];
   while (heads.length > 0 && tasks.length < LIST_LIMIT) {
-    const [newest, ...rest] = heads.sort((a, b) => byNumber(a.task, b.task));
+    const [newest, ...rest] = heads.sort((a, b) => (b.task.number ?? 0) - (a.task.number ?? 0));
     tasks.push(newest.task);
     heads = [...rest, ...(await next(newest.read))];
   }
-  // A status is read by when its 태스크 were made, and one moved here has a newer 번호 than that.
-  return { tasks: tasks.sort(byNumber), isFull: heads.length > 0 };
+  return { tasks, isFull: heads.length > 0 };
 }
 
 export const getTaskArgs = { task: v.string() };

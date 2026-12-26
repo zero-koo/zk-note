@@ -168,8 +168,8 @@ const TOOLS: Tool[] = [
       "Find tasks, leaving out those in the trash. With a query, by relevance; within a project, newest number first; " +
       "a subtask with no project of its own is not among a project's tasks: get_task on its parent lists it; " +
       `otherwise newest first. A query looks at its best ${LIST_LIMIT} tasks before the other filters, ` +
-      `a project at its newest ${LIST_LIMIT} of the statuses asked for. \`cut\` is true when others fit, or may: raise the limit, or ask ` +
-      "for fewer statuses. Returns summaries; use get_task for detail, criteria, links and the timeline.",
+      `a project at its newest ${LIST_LIMIT} of the statuses asked for. \`cut\` is true when others fit, or may: raise the limit or narrow the search. ` +
+      "Returns summaries; use get_task for detail, criteria, links and the timeline.",
     describe: {
       query: "Words in the title.",
       status: "One status or several. Overrides includeClosed.",

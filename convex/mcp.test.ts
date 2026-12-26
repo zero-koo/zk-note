@@ -542,6 +542,24 @@ describe("MCP tools", () => {
       expect(await find({ limit: 200 })).toEqual({ numbers: run(250, 51), cut: true });
     });
 
+    it("counts one moved here as the newest, though it was made before the others", async () => {
+      const { t, me, tool } = await agent();
+      const moved = await tool("create_task", { title: "옮길 일" });
+      await t.run(async (ctx) => {
+        const projectId = await ctx.db.insert("projects", { userId: me, name: "p", nextNumber: 202 });
+        for (let number = 1; number <= 201; number++) {
+          const place = { projectId, number, sortOrder: number, updatedAt: 0 };
+          await ctx.db.insert("tasks", { userId: me, title: `일 ${number}`, status: "todo", tags: [], ...place });
+        }
+      });
+      await tool("update_task", { task: moved.id, project: "p" });
+
+      const { tasks, cut } = await tool("find_tasks", { project: "p", limit: 200 });
+
+      expect(tasks.map((task: { number: number }) => task.number)).toEqual(run(202, 3));
+      expect(cut).toBe(true);
+    });
+
     it("says that there are more than it gives", async () => {
       const find = await project(3, () => true);
 
