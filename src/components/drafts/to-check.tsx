@@ -6,7 +6,7 @@
  */
 
 import { Link } from "@tanstack/react-router";
-import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { useOutboxLock } from "~/lib/connection.tsx";
 import {
   type Edit,
@@ -19,8 +19,8 @@ import {
   type Without,
 } from "~/lib/drafts/edits.ts";
 import type { Issue } from "~/lib/drafts/outbox.ts";
-import { type KeptValue, type ValueChange, valueIn, valueOver } from "~/lib/drafts/task-change.ts";
-import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
+import { type KeptValue, type ValueChange, valueOver } from "~/lib/drafts/task-change.ts";
+import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { type DocNode, docText, parseDetail, parseDoc } from "../../../convex/noteDoc.ts";
@@ -33,6 +33,7 @@ import { noteName } from "../notes/note-name.ts";
 import { STATUS_LABEL } from "../tasks/labels.ts";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog.tsx";
 import { useDrafts, useOutbox } from "./drafts-context.ts";
+import { useIsKeptOld } from "./kept-now.tsx";
 
 export function ToCheckRow({ className }: { className?: string }): ReactElement {
   return (
@@ -118,7 +119,7 @@ function IssueItem({ issue, title }: { issue: Issue; title: string }): ReactElem
   const { key, edit, trouble } = issue;
   const { outbox } = useDrafts();
   const { subject, mine } = describe(edit, trouble);
-  const insistLock = useOutboxLock(!useKeptNow(issue));
+  const insistLock = useOutboxLock(useIsKeptOld(issue));
   const drop = () => outbox.drop(key);
   const kept = keptText(edit, trouble);
   // The server has these edits, and only what came of them is told.
@@ -167,27 +168,6 @@ function IssueItem({ issue, title }: { issue: Issue; title: string }): ReactElem
       </div>
     </li>
   );
-}
-
-/**
- * Keeps up the value a 태스크 was left with, which may change again while the
- * 사용자 is asked. Returns whether it is what the server has now. Out of the
- * server's reach, it is the last one that came here.
- */
-function useKeptNow({ key, edit, trouble }: Issue): boolean {
-  const { outbox } = useDrafts();
-  const change =
-    trouble.kind === "taskKept" && edit.kind === "task" && edit.change.kind !== "criterionMove" ? edit.change : null;
-  const taskId = "taskId" in edit ? edit.taskId : null;
-  const page = useQueryResult(api.tasks.get, change === null || taskId === null ? "skip" : { taskId });
-  const isNow = page.value !== undefined && !page.isFromDevice;
-  const task = isNow ? page.value?.task : undefined;
-  useEffect(() => {
-    if (task && change) {
-      outbox.keptNow(key, valueIn(task, change));
-    }
-  }, [outbox, key, task, change]);
-  return change === null || isNow;
 }
 
 function reason(edit: Edit, trouble: Trouble): string {

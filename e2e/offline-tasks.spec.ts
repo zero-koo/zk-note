@@ -327,9 +327,14 @@ test.describe("다른 기기에서도 고친 태스크", () => {
     await ask(page, "mutation", "tasks:update", { taskId: id, dueDate: "2031-05-16", dueTime: "15:00" });
 
     await network.restoreBackend();
+    // The refusal says only the day. The 시각 comes after it, with 「확인할 것」 not opened yet.
+    await expect.poll(async () => JSON.stringify(await drafts(page))).toContain("15:00");
+    await network.cutBackend();
+    await page.reload();
     await openToCheck(page);
     await expect(toCheck(page).getByRole("definition")).toHaveText(["2031-05-15 15:00", "2031-05-16 15:00"]);
     await toCheck(page).getByRole("button", { name: "내 값으로 바꾸기" }).click();
+    await network.restoreBackend();
     await allSent(page);
     expect(await served(page, id)).toMatchObject({ dueDate: "2031-05-15", dueTime: "15:00" });
   });

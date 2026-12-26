@@ -33,6 +33,7 @@ import type { Id } from "../../../convex/_generated/dataModel.js";
 import { NoticeLine } from "../layout/ConnectionNotice.tsx";
 import { BootLoading } from "../layout/loading.tsx";
 import { DraftsContext, useDrafts, useOutbox } from "./drafts-context.ts";
+import { KeepUpKept } from "./kept-now.tsx";
 import { PutCapturesIn } from "./PutCapturesIn.tsx";
 import { PutLeftFilesIn } from "./PutLeftFilesIn.tsx";
 import { StayingNotice } from "./StayingNotice.tsx";
@@ -196,6 +197,7 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
       <WithUnsentEdits trashed={trashed}>
         {children}
         <PutLeftFilesIn />
+        <KeepUpKept />
         {platform.capture ? <PutCapturesIn capture={platform.capture} /> : null}
       </WithUnsentEdits>
       <LostFilesNotice />

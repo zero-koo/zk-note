@@ -110,7 +110,7 @@ export function madeOver(value: KeptValue, change: TaskChange): TaskChange {
     return { ...change, from: value } as TaskChange;
   }
   const from = value as CriterionValue | null;
-  return { ...change, from, to: criterionAfter(from, change) };
+  return { ...change, from, to: valueOver(from, change) as CriterionValue | null };
 }
 
 /** What the 태스크 has once `change` is made over `kept`: the part it leaves alone, as a check or a 시각, is that one's. */
@@ -157,7 +157,7 @@ const asDue = (value: string | Due | null): Due | null => (typeof value === "str
 /** What was not changed stays as it was kept. */
 function dueMadeOver(value: string | Due | null, change: DueChange): DueChange {
   const kept = asDue(value);
-  const { date: to = null, time = null } = dueAfter(kept, change) ?? {};
+  const { date: to = null, time = null } = (valueOver(kept, change) as Due | null) ?? {};
   return { ...change, from: kept?.date ?? null, to, ...(change.time && { time: { from: kept?.time ?? null, to: time } }) };
 }
 
