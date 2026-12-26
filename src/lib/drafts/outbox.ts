@@ -89,7 +89,7 @@ import { isLocalId, type MadeTable, type Names, nameOf, newLocalId } from "./nam
 import type { Unsent } from "./overlay.ts";
 import type { DraftStorage } from "./storage.ts";
 import { digest, MADE_PREFIX, parseEdit, parseLegacyDraft, parseMade, storedEdit, storedMade } from "./stored.ts";
-import { joined, madeOver, onTopOf, typesOn } from "./task-change.ts";
+import { isSameValue, joined, type KeptValue, madeOver, onTopOf, typesOn } from "./task-change.ts";
 import { type UnsentTags, unsentTags } from "./unsent-tags.ts";
 import { createDraftWriter } from "./writer.ts";
 
@@ -198,6 +198,8 @@ export interface Outbox {
   tags: () => ReadonlyMap<string, UnsentTags>;
   /** Oldest first. The same array until one comes or goes. */
   issues: () => readonly Issue[];
+  /** The 태스크 has `value` by now, not the one the server kept when it refused the edit: the 사용자 is asked about this one. */
+  keptNow: (key: string, value: KeptValue) => void;
   /** Give the 노트 or 태스크 the 사용자's value after all. */
   insist: (key: string) => void;
   /** Give the edit up. */
@@ -1191,6 +1193,13 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     details: () => details,
     tags: () => tags,
     issues: () => issues,
+    keptNow(key, value) {
+      const entry = entries.find((other) => other.key === key);
+      if (entry?.trouble?.kind === "taskKept" && !isSameValue(entry.trouble.value, value)) {
+        settled(entry, { kind: "taskKept", value });
+        tell();
+      }
+    },
     insist(key) {
       const entry = entries.find((other) => other.key === key);
       if (!entry) {

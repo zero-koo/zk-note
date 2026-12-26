@@ -85,16 +85,16 @@ function Editing(): ReactElement {
   );
 }
 
-const open = () =>
-  render(
-    <PlatformProvider>
-      <DraftsProvider>
-        <Editing />
-        <ToCheckRow />
-        <ReloadGuard />
-      </DraftsProvider>
-    </PlatformProvider>,
-  );
+const wholeApp = () => (
+  <PlatformProvider>
+    <DraftsProvider>
+      <Editing />
+      <ToCheckRow />
+      <ReloadGuard />
+    </DraftsProvider>
+  </PlatformProvider>
+);
+const open = () => render(wholeApp());
 /**
  * Resolves once the effects have run too. Whether a reload is safe is told in
  * one, and on a busy machine `findBy…` finds the screen before it.
@@ -430,6 +430,26 @@ describe("<DraftsProvider />", () => {
       await openToCheck();
       const item = within(await screen.findByRole("listitem"));
       expect(item.getAllByRole("definition")[0].textContent).toBe(mine);
+    });
+
+    it("puts none of the 사용자's until the server has said what is there now", async () => {
+      const answered = vi.mocked(useQuery).getMockImplementation()!;
+      let page: object | undefined;
+      vi.mocked(useQuery).mockImplementation(((ref: never, args: never) =>
+        getFunctionName(ref) === "tasks:get" ? page : answered(ref, args)) as never);
+      apply.mockResolvedValueOnce({ status: "kept", value: "2026-12-26" });
+      await leave({ kind: "dueDate", from: "2026-12-24", to: "2026-12-25" });
+      const { rerender } = open();
+      await openToCheck();
+      const item = within(await screen.findByRole("listitem"));
+      const insist = item.getByRole<HTMLButtonElement>("button", { name: "내 값으로 바꾸기" });
+      expect(insist.disabled).toBe(true);
+
+      page = { task: { _id: "t1", title: "장보기", status: "todo", dueDate: "2026-12-26", dueTime: "15:00" } };
+      rerender(wholeApp());
+      await waitFor(() => expect(insist.disabled).toBe(false));
+      const values = item.getAllByRole("definition").map((value) => value.textContent);
+      expect(values).toEqual(["2026-12-25 15:00", "2026-12-26 15:00"]);
     });
 
     it("says a 태스크 is in the 휴지통, and goes once it is brought back", async () => {
