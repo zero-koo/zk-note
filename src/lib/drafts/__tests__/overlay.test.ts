@@ -3,7 +3,7 @@ import type { Id } from "../../../../convex/_generated/dataModel.js";
 import type { TaskChange } from "../../../../convex/taskChange.ts";
 import type { NewTask } from "../edits.ts";
 import { newLocalId } from "../names.ts";
-import { overlayOf, type Unsent } from "../overlay.ts";
+import { overlayOf, type Unsent, withDaysInTrash } from "../overlay.ts";
 
 const NOTHING: Unsent = {
   ...{ titles: new Map(), taskChanges: [], arriving: [], names: new Map() },
@@ -396,6 +396,27 @@ describe("what was moved offline", () => {
     expect(show(false, "notes:trashed", [row])).toEqual([]);
     expect(show(false, "dailyNotes:list", [])).toEqual([{ _id, date: "2026-12-24" }]);
     expect(show(false, "noteGraph:get", { notes: [], cut: false })).toMatchObject({ notes: [{ _id }] });
+  });
+
+  it("leaves a day made here out of the lists where the 휴지통 has it, until it is brought back (zk-note#183)", () => {
+    const _id = newLocalId<"notes">();
+    const made = new Map([[_id, { kind: "newDay", noteId: _id, date: "2026-12-24", at: AT } as const]]);
+    const row = { ...day, folderId: undefined, projectId: undefined, deletedAt: 1, purgeAt: 2 };
+    const show = (unsent: Partial<Unsent>, query: string, value: unknown, args = {}) =>
+      laid(withDaysInTrash({ ...NOTHING, made, ...unsent }, [row]), query, value, args);
+    expect(show({}, "dailyNotes:list", [])).toEqual([]);
+    expect(show({}, "calendar:range", { dailyNotes: [], tasks: [] }, range)).toMatchObject({ dailyNotes: [] });
+    expect(show({}, "notes:get", undefined, { noteId: _id })).toMatchObject({ deletedAt: 1 });
+    expect(show({}, "notes:trashed", [row])).toEqual([row]);
+
+    const back = { kind: "noteTrash", noteId: _id, note: { ...day, _id }, to: false, at: AT } as const;
+    const restored = { trashes: new Map([[_id, back]]) };
+    expect(show(restored, "dailyNotes:list", [])).toEqual([{ _id, date: "2026-12-24" }]);
+    expect(show(restored, "notes:get", undefined, { noteId: _id })).not.toHaveProperty("deletedAt");
+
+    // Moved by the id the server has it by.
+    expect(laid(withDaysInTrash({ ...NOTHING, made, ...trashes(true) }, []), "dailyNotes:list", [])).toEqual([]);
+    expect(show(trashes(false), "notes:get", undefined, { noteId: _id })).not.toHaveProperty("deletedAt");
   });
 
   it("back from the 휴지통 is where it was", () => {

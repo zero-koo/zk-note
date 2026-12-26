@@ -9,7 +9,7 @@
 
 import { Link } from "@tanstack/react-router";
 import { useConvex } from "convex/react";
-import type { FunctionReference } from "convex/server";
+import type { FunctionReference, FunctionReturnType } from "convex/server";
 import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { forgetLost, type LostFile, untilAttached, watchLostFiles } from "~/lib/attaching.ts";
 import { AttachmentFilesContext, useAttachmentFiles, withUnsentFiles } from "~/lib/attachment-files.ts";
@@ -18,7 +18,7 @@ import { type Drafts, openDrafts } from "~/lib/drafts/drafts.ts";
 import type { Duplicate } from "~/lib/drafts/edits.ts";
 import type { MadeTable } from "~/lib/drafts/names.ts";
 import type { CopyReason, SendEdit } from "~/lib/drafts/outbox.ts";
-import { attachmentOf, lookedUp, NEW_BODY, noteOf, overlayOf, taskPageOf } from "~/lib/drafts/overlay.ts";
+import { attachmentOf, lookedUp, NEW_BODY, noteOf, overlayOf, taskPageOf, withDaysInTrash } from "~/lib/drafts/overlay.ts";
 import { refusingDraftStorage } from "~/lib/drafts/storage.ts";
 import { keepStorage } from "~/lib/keep-storage.ts";
 import { untilOnDisk } from "~/lib/kept-at-once.ts";
@@ -155,6 +155,7 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
     [],
   );
   const sendEdit = useSendEdit();
+  const trashed = useQuery(api.notes.trashed, {});
 
   useEffect(() => {
     let isOver = false;
@@ -192,7 +193,7 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
   return (
     <DraftsContext.Provider value={drafts}>
       <UnsentNotice />
-      <WithUnsentEdits>
+      <WithUnsentEdits trashed={trashed}>
         {children}
         <PutLeftFilesIn />
         {platform.capture ? <PutCapturesIn capture={platform.capture} /> : null}
@@ -217,12 +218,19 @@ const LANDED: Record<MadeTable, (id: string) => [FunctionReference<"query">, obj
 };
 
 /** Lays the unsent edits over every query read inside, and the files not uploaded yet over those kept. */
-export function WithUnsentEdits({ children }: { children: ReactNode }): ReactElement {
+export function WithUnsentEdits({
+  trashed,
+  children,
+}: {
+  /** The 노트 in the 휴지통 as the server last had them, once known. */
+  trashed?: FunctionReturnType<typeof api.notes.trashed>;
+  children: ReactNode;
+}): ReactElement {
   const { outbox } = useDrafts();
   const unsent = useOutbox((current) => current.unsent());
   const seen = useAttachmentFiles();
   const files = useMemo(() => withUnsentFiles(seen, outbox), [seen, outbox]);
-  const overlay = useMemo(() => overlayOf(unsent), [unsent]);
+  const overlay = useMemo(() => overlayOf(trashed ? withDaysInTrash(unsent, trashed) : unsent), [unsent, trashed]);
   // To open again without the server, like all that was once on screen.
   useWarmed(
     [...useOutbox((current) => current.landed())].flatMap(([id, table]): [FunctionReference<"query">, object][] =>
