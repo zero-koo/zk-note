@@ -40,7 +40,7 @@ export const useIsKeptOld = (issue: Issue): boolean => {
   return change !== null && !isNow;
 };
 
-/** `task` is with the edits made since, which go out before the 사용자's answer does. What this device kept of it may be older than the refusal. */
+/** `task` is with the edits made since, which go out before the 사용자's answer does unless they have failed. What this device kept of it may be older than the refusal. */
 function useTaskNow({ edit, trouble }: Issue): { change: ValueChange | null; task?: Doc<"tasks">; isNow: boolean } {
   const isAsked = edit.kind === "task" && trouble.kind === "taskKept";
   const page = useQueryResult(api.tasks.get, isAsked ? { taskId: edit.taskId } : "skip");

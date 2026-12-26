@@ -196,7 +196,7 @@ export interface Outbox {
   details: () => ReadonlyMap<string, DetailEdit>;
   /** The 태그 of the bodies not yet answered for, by 노트. The same map until one changes. */
   tags: () => ReadonlyMap<string, UnsentTags>;
-  /** Oldest first. The same array until one comes or goes. */
+  /** Oldest first. The same array until one comes, goes or changes. */
   issues: () => readonly Issue[];
   /** The 태스크 has `value` by now, not the one the server kept when it refused the edit: the 사용자 is asked about this one. */
   keptNow: (key: string, value: KeptValue) => void;
