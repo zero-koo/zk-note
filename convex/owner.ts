@@ -151,6 +151,19 @@ export function ownerMutation<Args extends PropertyValidators, Output>(fn: {
   });
 }
 
+/** An object, where what a tool itself throws is text: no tool's error can pass for it. */
+const REFUSED_TOKEN = { refused: "token" };
+
+/** Whether an agent's function threw `error` because its token is unknown or revoked. */
+export const isTokenRefusal = (error: unknown): boolean =>
+  error instanceof ConvexError && error.data?.refused === REFUSED_TOKEN.refused;
+
+/** What an agent's function hands the MCP route, so that the route needs no query of its own for the token. */
+export interface Answered<Output> {
+  answer: Output;
+  scopes: TokenScope[];
+}
+
 /**
  * The 소유자 behind an API 토큰's hash, and the token's name (ADR-0020). A
  * revoked token is a deleted row, so it is refused like one never made.
@@ -162,7 +175,7 @@ async function resolveAgent(ctx: QueryCtx | MutationCtx, tokenHash: string): Pro
     .unique();
   const owner = token && (await ctx.db.get(token.userId));
   if (!(token && owner)) {
-    throw new ConvexError("Invalid or revoked token");
+    throw new ConvexError(REFUSED_TOKEN);
   }
   return { owner, author: token.name, tokenId: token._id, scopes: token.scopes ?? [] };
 }
@@ -177,7 +190,7 @@ async function asAgent<Ctx extends QueryCtx | MutationCtx, Args, Output>(
   { tokenHash, ...args }: Args & { tokenHash: string },
   scope: TokenScope | undefined,
   handler: (ctx: Ctx & { owner: Owner } & Agent, args: Args) => Promise<Output>,
-): Promise<Output> {
+): Promise<Answered<Output>> {
   const agent = await resolveAgent(ctx, tokenHash);
   if (scope !== undefined && !agent.scopes.includes(scope)) {
     throw new ConvexError(
@@ -185,7 +198,7 @@ async function asAgent<Ctx extends QueryCtx | MutationCtx, Args, Output>(
     );
   }
   try {
-    return await handler({ ...ctx, ...agent }, args as Args);
+    return { answer: await handler({ ...ctx, ...agent }, args as Args), scopes: agent.scopes };
   } catch (error) {
     if (error instanceof ConvexError) {
       throw error;
@@ -205,7 +218,7 @@ export function agentQuery<Args extends PropertyValidators, Output>(fn: {
   scope?: TokenScope;
   args: Args;
   handler: (ctx: AgentQueryCtx, args: ObjectType<Args>) => Promise<Output>;
-}): RegisteredQuery<"internal", ObjectType<Args> & { tokenHash: string }, Promise<Output>> {
+}): RegisteredQuery<"internal", ObjectType<Args> & { tokenHash: string }, Promise<Answered<Output>>> {
   return internalQuery({
     args: { ...fn.args, tokenHash: v.string() },
     handler: ((ctx: QueryCtx, args: ObjectType<Args> & { tokenHash: string }) =>
@@ -218,7 +231,7 @@ export function agentMutation<Args extends PropertyValidators, Output>(fn: {
   scope?: TokenScope;
   args: Args;
   handler: (ctx: AgentMutationCtx, args: ObjectType<Args>) => Promise<Output>;
-}): RegisteredMutation<"internal", ObjectType<Args> & { tokenHash: string }, Promise<Output>> {
+}): RegisteredMutation<"internal", ObjectType<Args> & { tokenHash: string }, Promise<Answered<Output>>> {
   return internalMutation({
     args: { ...fn.args, tokenHash: v.string() },
     handler: ((ctx: MutationCtx, args: ObjectType<Args> & { tokenHash: string }) =>

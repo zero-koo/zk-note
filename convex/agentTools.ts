@@ -39,11 +39,8 @@ import { trashTask } from "./taskTree.ts";
 
 const DEFAULT_FIND_LIMIT = 50;
 
-/** Lets `mcp.ts` refuse a revoked or unknown token before it reads a request. */
-export const whoami = agentQuery({
-  args: {},
-  handler: async (ctx) => ({ name: ctx.author, scopes: ctx.scopes }),
-});
+/** For `mcp.ts` to check a token when no tool runs to do it. The wrapper answers with the token's scopes. */
+export const whoami = agentQuery({ args: {}, handler: async () => null });
 
 export const createTaskArgs = {
   title: v.string(),

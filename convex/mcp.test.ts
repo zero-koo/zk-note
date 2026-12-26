@@ -4,12 +4,13 @@
  * POST /mcp with an API 토큰. What an agent does must show in the app the
  * same way, under the token's name, and never reach another 소유자's data.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api.js";
 import type { Id } from "./_generated/dataModel.js";
 import { seedAttachment, seedNote, seedTask, twoOwners } from "./fixtures.test.ts";
+import { mcp } from "./mcp.ts";
 import type { DocNode } from "./noteDoc.ts";
-import { hashToken, newToken } from "./tokenHash.ts";
+import { hashToken, newToken, type TokenScope } from "./tokenHash.ts";
 
 const BOT = "오르카 봇";
 
@@ -22,16 +23,17 @@ async function agent() {
   const tokenId = await setup.asMe.mutation(api.apiTokens.create, { name: BOT, hash: await hashToken(token) });
   let lastId = 0;
 
-  const post = (body: unknown, auth: string | null = token) =>
-    setup.t.fetch("/mcp", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-        ...(auth === null ? {} : { Authorization: `Bearer ${auth}` }),
-      },
-      body: typeof body === "string" ? body : JSON.stringify(body),
-    });
+  const sent = (body: unknown, auth: string | null = token, headers: Record<string, string> = {}): RequestInit => ({
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      ...(auth === null ? {} : { Authorization: `Bearer ${auth}` }),
+      ...headers,
+    },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+  const post = (...args: Parameters<typeof sent>) => setup.t.fetch("/mcp", sent(...args));
   const rpc = async (method: string, params?: unknown) => {
     lastId += 1;
     return await (await post({ jsonrpc: "2.0", id: lastId, method, params })).json();
@@ -47,7 +49,22 @@ async function agent() {
     return result.structuredContent;
   };
 
-  return { ...setup, token, tokenId, post, rpc, call, tool };
+  return { ...setup, token, tokenId, sent, post, rpc, call, tool };
+}
+
+/** A request the way an agent that speaks 2026-07-28 sends it, as arguments for `post`. */
+function stateless(
+  method: string,
+  params: Record<string, unknown> = {},
+  { version = "2026-07-28" } = {},
+): [{ params: Record<string, unknown> }, string | undefined, Record<string, string>] {
+  const meta = { "io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientCapabilities": {} };
+  const headers: Record<string, string> = { "MCP-Protocol-Version": version, "Mcp-Method": method };
+  if (typeof params.name === "string") {
+    headers["Mcp-Name"] = params.name;
+  }
+  const body = { jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: meta } };
+  return [body, undefined, headers];
 }
 
 const theirProject = async (t: Setup["t"], them: Id<"users">) =>
@@ -92,6 +109,175 @@ describe("MCP authentication", () => {
     await asMe.mutation(api.apiTokens.revoke, { tokenId });
 
     expect((await post({ jsonrpc: "2.0", id: 2, method: "ping" })).status).toBe(401);
+  });
+
+  it("tells a dead token nothing but that, whatever it asks", async () => {
+    const { asMe, post, tokenId } = await agent();
+    await asMe.mutation(api.apiTokens.revoke, { tokenId });
+    const call = (params: unknown) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params });
+    const [, , headers] = stateless("tools/list");
+
+    const answers = await Promise.all([
+      post({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+      post({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      post({ jsonrpc: "2.0", id: 1, method: "no/such" }),
+      post(call({ name: "find_tasks", arguments: {} })),
+      post(call({ name: "create_task", arguments: { title: "몰래" } })),
+      post(call({ name: "find_tasks", arguments: { nope: 1 } })),
+      post(call({ name: "no_such_tool" })),
+      post("{not json"),
+      post([]),
+      post({ jsonrpc: "2.0", id: 1, result: {} }),
+      post({ jsonrpc: "2.0" }),
+      post(...stateless("server/discover")),
+      post(...stateless("tools/list")),
+      post(...stateless("tools/call", { name: "find_tasks", arguments: {} })),
+      post(...stateless("tools/list", {}, { version: "2030-01-01" })),
+      post({ jsonrpc: "2.0", id: 1, method: "server/discover" }, undefined, headers),
+    ]);
+
+    const seen = await Promise.all(answers.map(async (answer) => [answer.status, (await answer.json()).error.code]));
+    expect(seen).toEqual(answers.map(() => [401, -32_001]));
+    expect(await asMe.query(api.tasks.list, {})).toEqual([]);
+  });
+
+  it("answers a notification the same with any token, and refuses it with none", async () => {
+    const { post } = await agent();
+    const notification = { jsonrpc: "2.0", method: "notifications/initialized" };
+
+    const stranger = await post(notification, newToken());
+    expect([stranger.status, await stranger.text()]).toEqual([202, ""]);
+    expect((await post(notification, null)).status).toBe(401);
+  });
+});
+
+describe("the functions a request runs, each of which Convex counts", () => {
+  type Sent = Parameters<Awaited<ReturnType<typeof agent>>["post"]>;
+  /** Sends a request to the route itself: only its own `ctx` shows what it runs. `failing` makes the tool break before it looks at the token. */
+  const watched = async (
+    [body, auth, headers]: Sent,
+    { failing = false, scopes = undefined as TokenScope[] | undefined } = {},
+  ) => {
+    const { t, asMe, sent } = await agent();
+    const token = newToken();
+    await asMe.mutation(api.apiTokens.create, { name: "재는 봇", hash: await hashToken(token), scopes });
+    let run = 0;
+    const running =
+      <Args>(real: (ref: never, args: Args) => Promise<unknown>) =>
+      async (ref: unknown, args: Args) => {
+        run += 1;
+        if (failing && run === 1) {
+          throw new Error("Refused by Convex");
+        }
+        return await real(ref as never, args);
+      };
+    const ctx = { runQuery: running(t.query as never), runMutation: running(t.mutation as never) };
+    const route = mcp as unknown as { _handler: (ctx: unknown, request: Request) => Promise<Response> };
+    const response = await route._handler(ctx, new Request("https://test/mcp", sent(body, auth ?? token, headers)));
+    return { status: response.status, run };
+  };
+  const handshake = (method: string, params = {}): Sent => [{ jsonrpc: "2.0", id: 1, method, params }];
+  const finding = { name: "find_tasks", arguments: {} };
+
+  it.each<[string, Sent, number]>([
+    ["server/discover", stateless("server/discover"), 1],
+    ["tools/list", stateless("tools/list"), 1],
+    ["initialize", handshake("initialize"), 1],
+    ["tools/list after a handshake", handshake("tools/list"), 1],
+    ["a notification", [{ jsonrpc: "2.0", method: "notifications/initialized" }], 0],
+    ["a tool", stateless("tools/call", finding), 1],
+    ["a tool after a handshake", handshake("tools/call", finding), 1],
+  ])("%s", async (_name, sent, run) => {
+    expect((await watched(sent)).run).toBe(run);
+  });
+
+  it("notes what a 봇 with the 대화 permission does in one more", async () => {
+    expect((await watched(handshake("tools/call", finding), { scopes: ["chat"] })).run).toBe(2);
+  });
+
+  it("checks the token when a tool broke before it did", async () => {
+    const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params: finding };
+    const silent = vi.spyOn(console, "error").mockReturnValue();
+    expect(await watched([call, newToken()], { failing: true })).toEqual({ status: 401, run: 2 });
+    expect(await watched([call], { failing: true })).toEqual({ status: 200, run: 2 });
+    silent.mockRestore();
+  });
+});
+
+describe("MCP 2026-07-28, which has no handshake", () => {
+  const read = async (response: Response) => ({ status: response.status, ...(await response.json()) });
+  const complete = {
+    resultType: "complete",
+    _meta: { "io.modelcontextprotocol/serverInfo": { name: "zk-note", version: expect.any(String) } },
+  };
+
+  it("says what it speaks, and may be remembered for this token alone", async () => {
+    const { post } = await agent();
+
+    const { status, result } = await read(await post(...stateless("server/discover")));
+
+    expect(status).toBe(200);
+    expect(result).toMatchObject({ ...complete, capabilities: { tools: {} }, cacheScope: "private" });
+    expect(result.supportedVersions).toContain("2026-07-28");
+    expect(result.ttlMs).toBeGreaterThan(0);
+  });
+
+  it("lists the tools and calls them as the versions before do", async () => {
+    const { post, rpc } = await agent();
+
+    const { result: listed } = await read(await post(...stateless("tools/list")));
+    expect(listed).toMatchObject({ ...complete, cacheScope: "private" });
+    expect(listed.tools).toEqual((await rpc("tools/list")).result.tools);
+
+    const made = await read(await post(...stateless("tools/call", { name: "create_task", arguments: { title: "새 일" } })));
+    expect(made.result).toMatchObject({ ...complete, structuredContent: { title: "새 일" } });
+    const wrong = await read(await post(...stateless("tools/call", { name: "create_task", arguments: {} })));
+    expect(wrong).toMatchObject({ status: 200, result: { ...complete, isError: true } });
+  });
+
+  it("shakes hands with whoever asks to, whatever its header says", async () => {
+    const { post } = await agent();
+    const hello = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25" } };
+
+    const { status, result } = await read(await post(hello, undefined, { "MCP-Protocol-Version": "2026-07-28" }));
+
+    expect([status, result.protocolVersion]).toEqual([200, "2025-11-25"]);
+  });
+
+  it("reads a tool's name that came encoded", async () => {
+    const { post } = await agent();
+    const [body, auth, headers] = stateless("tools/call", { name: "find_tasks", arguments: {} });
+
+    const response = await post(body, auth, { ...headers, "Mcp-Name": `=?base64?${btoa("find_tasks")}?=` });
+
+    expect(response.status).toBe(200);
+  });
+
+  it("refuses what the version has it refuse", async () => {
+    const { post } = await agent();
+    const [body, auth, headers] = stateless("tools/call", { name: "find_tasks", arguments: {} });
+    const { "Mcp-Method": _left, ...withoutMethod } = headers;
+    const noCapabilities = {
+      ...body,
+      params: { ...body.params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } },
+    };
+
+    expect(await read(await post(body, auth, { ...headers, "Mcp-Name": "delete_task" }))).toMatchObject({
+      status: 400,
+      error: { code: -32_020 },
+    });
+    expect(await read(await post(body, auth, withoutMethod))).toMatchObject({ status: 400, error: { code: -32_020 } });
+    expect(await read(await post(noCapabilities, auth, headers))).toMatchObject({ status: 400, error: { code: -32_602 } });
+    expect(await read(await post(...stateless("tools/list", {}, { version: "2030-01-01" })))).toMatchObject({
+      status: 400,
+      error: { code: -32_022, data: { supported: expect.arrayContaining(["2026-07-28"]), requested: "2030-01-01" } },
+    });
+    const olderInBody = stateless("tools/list", {}, { version: "2025-11-25" });
+    expect(await read(await post(olderInBody[0], auth, stateless("tools/list")[2]))).toMatchObject({
+      status: 400,
+      error: { code: -32_020 },
+    });
+    expect(await read(await post(...stateless("initialize")))).toMatchObject({ status: 404, error: { code: -32_601 } });
   });
 });
 

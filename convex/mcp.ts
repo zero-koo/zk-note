@@ -1,10 +1,14 @@
 // convex/mcp.ts
 //
 // The MCP route (ADR-0020): Streamable HTTP, stateless, JSON-RPC by hand.
-// An agent sends `Authorization: Bearer <API 토큰>` with every request; the
-// route hashes it and has `agentTools.whoami` look the hash up before it
-// reads the request at all, so a missing, unknown or revoked token gets 401
-// and nothing else.
+// An agent sends `Authorization: Bearer <API 토큰>` with every request. A
+// request whose token is missing, unknown or revoked gets 401 and nothing else.
+// A notification is answered without looking its token up: the answer is the
+// same empty 202 for all.
+//
+// Convex counts every function an action runs, and agents connect far more
+// often than they call a tool, so a request runs as few as it can: a tool's own
+// function checks the token, and `agentTools.whoami` does where no tool runs.
 //
 // WRAPPER NOTE (ADR-0002): this file imports `httpAction` and so declares a
 // raw function, but it resolves no 소유자 and touches no table. Every read
@@ -60,11 +64,21 @@ import {
   turnNoteLinesIntoTableArgs,
   undoNoteEditArgs,
 } from "./noteTools.ts";
+import { type Answered, isTokenRefusal } from "./owner.ts";
 import { hashToken, newSecret, sha256, type TokenScope } from "./tokenHash.ts";
 
-const LATEST_PROTOCOL_VERSION = "2025-11-25";
-const PROTOCOL_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", LATEST_PROTOCOL_VERSION];
+/** The version without a handshake: every request says in its `_meta` which version it is of. */
+const STATELESS_VERSION = "2026-07-28";
+const LATEST_HANDSHAKE_VERSION = "2025-11-25";
+const HANDSHAKE_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", LATEST_HANDSHAKE_VERSION];
+const VERSIONS = [STATELESS_VERSION, ...HANDSHAKE_VERSIONS];
 const SERVER_INFO = { name: "zk-note", version: "0.1.0" };
+const CAPABILITIES = { tools: {} };
+/**
+ * How long an agent may go on with the tools it was given. They change only when
+ * the backend is deployed. Private, as they differ by the token's permissions.
+ */
+const CACHE_HINTS = { ttlMs: 60 * 60 * 1000, cacheScope: "private" };
 
 type Tool<Args extends PropertyValidators = PropertyValidators> = {
   name: string;
@@ -578,10 +592,12 @@ const TOOLS: Tool[] = [
     ref: internal.noteFiles.get_note_files,
     withAddress: (answer, address) => ({
       ...answer,
-      files: (answer.files as FunctionReturnType<typeof internal.noteFiles.get_note_files>["files"]).map((file) => ({
-        ...file,
-        url: file.tooLarge ? null : `${address}/${file.file}`,
-      })),
+      files: (answer.files as FunctionReturnType<typeof internal.noteFiles.get_note_files>["answer"]["files"]).map(
+        (file) => ({
+          ...file,
+          url: file.tooLarge ? null : `${address}/${file.file}`,
+        }),
+      ),
     }),
     args: getNoteFilesArgs,
     scope: "notes",
@@ -628,72 +644,159 @@ const TOOLS: Tool[] = [
   }),
 ];
 
-/** A JSON-RPC error a method answers with, as opposed to a failure. */
-class RpcError extends Error {
-  readonly code: number;
+type Params = Record<string, unknown>;
 
-  constructor(code: number, message: string) {
-    super(message);
-    this.code = code;
+interface RpcRequest {
+  id: unknown;
+  method: string;
+  params: Params;
+}
+interface RpcError {
+  code: number;
+  message: string;
+  data?: unknown;
+}
+type Reply = { result: Params } | { error: RpcError };
+
+/** What differs between the versions with a handshake and the one without. */
+interface Dialect {
+  /** The methods that call no tool. */
+  methods: Record<string, (params: Params, scopes: TokenScope[]) => Params>;
+  unknownMethodStatus: number;
+  /** What it has a server refuse a request for, with 400. */
+  problem: (headers: Headers, request: RpcRequest) => RpcError | null;
+  finish: (result: Params) => Params;
+}
+
+const HANDSHAKE: Dialect = {
+  methods: {
+    initialize: (params) => ({
+      protocolVersion:
+        typeof params.protocolVersion === "string" && HANDSHAKE_VERSIONS.includes(params.protocolVersion)
+          ? params.protocolVersion
+          : LATEST_HANDSHAKE_VERSION,
+      capabilities: CAPABILITIES,
+      serverInfo: SERVER_INFO,
+    }),
+    ping: () => ({}),
+    "tools/list": (_params, scopes) => ({ tools: toolsFor(scopes) }),
+  },
+  unknownMethodStatus: 200,
+  problem: () => null,
+  finish: (result) => result,
+};
+
+const META = "io.modelcontextprotocol/";
+const VERSION_META = `${META}protocolVersion`;
+
+const STATELESS: Dialect = {
+  methods: {
+    "server/discover": () => ({ supportedVersions: VERSIONS, capabilities: CAPABILITIES, ...CACHE_HINTS }),
+    "tools/list": (_params, scopes) => ({ tools: toolsFor(scopes), ...CACHE_HINTS }),
+  },
+  unknownMethodStatus: 404,
+  problem: statelessProblem,
+  finish: (result) => ({ ...result, resultType: "complete", _meta: { [`${META}serverInfo`]: SERVER_INFO } }),
+};
+
+const metaOf = (params: Params): Params => (isRecord(params._meta) ? params._meta : {});
+
+function dialectOf(headers: Headers, { method, params }: RpcRequest): Dialect {
+  const inBody = metaOf(params)[VERSION_META];
+  if (inBody === undefined && method === "initialize") {
+    return HANDSHAKE;
+  }
+  if (headers.get("MCP-Protocol-Version") === STATELESS_VERSION) {
+    return STATELESS;
+  }
+  // A version not known here is a later one, which gets told what this server speaks.
+  return inBody === undefined || HANDSHAKE_VERSIONS.includes(String(inBody)) ? HANDSHAKE : STATELESS;
+}
+
+/** https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#server-validation */
+function statelessProblem(headers: Headers, { method, params }: RpcRequest): RpcError | null {
+  const meta = metaOf(params);
+  const mirrored = [
+    ["MCP-Protocol-Version", headers.get("MCP-Protocol-Version"), meta[VERSION_META]],
+    ["Mcp-Method", headers.get("Mcp-Method"), method],
+    ...(method === "tools/call" ? [["Mcp-Name", decoded(headers.get("Mcp-Name")), params.name]] : []),
+  ];
+  const mismatched = mirrored.find(([, inHeader, inBody]) => inHeader !== inBody);
+  if (mismatched !== undefined) {
+    return { code: -32_020, message: `Header mismatch: ${mismatched[0]} is not what the body says` };
+  }
+  if (meta[VERSION_META] !== STATELESS_VERSION) {
+    const data = { supported: VERSIONS, requested: meta[VERSION_META] };
+    return { code: -32_022, message: "Unsupported protocol version", data };
+  }
+  if (!isRecord(meta[`${META}clientCapabilities`])) {
+    return { code: -32_602, message: `_meta lacks ${META}clientCapabilities` };
+  }
+  return null;
+}
+
+const ENCODED = /^=\?base64\?(?<base64>.*)\?=$/u;
+
+/** The name in a header, which a client may have had to encode. */
+function decoded(value: string | null): string | null {
+  const base64 = value === null ? undefined : ENCODED.exec(value)?.groups?.base64;
+  if (base64 === undefined) {
+    return value;
+  }
+  try {
+    return new TextDecoder().decode(Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)));
+  } catch {
+    return null;
   }
 }
 
-type Params = Record<string, unknown>;
-interface Agent {
-  tokenHash: string;
-  scopes: TokenScope[];
+const toolsFor = (scopes: TokenScope[]) =>
+  TOOLS.filter(({ scope }) => scope === undefined || scopes.includes(scope)).map(({ name, description, args, describe }) => ({
+    name,
+    description,
+    inputSchema: objectSchema(args, describe ?? {}),
+  }));
+
+/** The call a `tools/call` asks for, or what is wrong with it. */
+function toolCallOf(params: Params): { tool: Tool; args: Params } | Reply {
+  const called = TOOLS.find((candidate) => candidate.name === params.name);
+  if (called === undefined) {
+    return { error: { code: -32_602, message: `Unknown tool: ${String(params.name)}` } };
+  }
+  const args = params.arguments ?? {};
+  const problem = objectProblem(called.args, args, "");
+  return problem === null ? { tool: called, args: args as Params } : toolError(problem);
 }
 
-const METHODS: Record<string, (ctx: ActionCtx, agent: Agent, params: Params) => Promise<unknown>> = {
-  initialize: async (_ctx, _agent, params) => ({
-    protocolVersion:
-      typeof params.protocolVersion === "string" && PROTOCOL_VERSIONS.includes(params.protocolVersion)
-        ? params.protocolVersion
-        : LATEST_PROTOCOL_VERSION,
-    capabilities: { tools: {} },
-    serverInfo: SERVER_INFO,
-  }),
-  ping: async () => ({}),
-  "tools/list": async (_ctx, { scopes }) => ({
-    tools: TOOLS.filter(({ scope }) => scope === undefined || scopes.includes(scope)).map(
-      ({ name, description, args, describe }) => ({
-        name,
-        description,
-        inputSchema: objectSchema(args, describe ?? {}),
-      }),
-    ),
-  }),
-  "tools/call": async (ctx, { tokenHash, scopes }, params) => {
-    const called = TOOLS.find((candidate) => candidate.name === params.name);
-    if (called === undefined) {
-      throw new RpcError(-32_602, `Unknown tool: ${String(params.name)}`);
+/** Calls the tool, whose function checks the token before anything else. */
+async function callTool(ctx: ActionCtx, tokenHash: string, called: Tool, args: Params): Promise<Reply> {
+  const call = { ...args, tokenHash };
+  try {
+    const { answer, scopes } = await answerOf(ctx, called, call);
+    if (scopes.includes("chat")) {
+      await recordActivity(ctx, called, call);
     }
-    const args = params.arguments ?? {};
-    const problem = objectProblem(called.args, args, "");
-    if (problem !== null) {
-      return toolError(problem);
-    }
-    const call = { ...(args as Params), tokenHash };
-    // Beside the call. Only the answer waits for both, and this failing fails nothing.
-    const recorded = scopes.includes("chat") ? recordActivity(ctx, called, call) : undefined;
-    try {
-      const result = await answerOf(ctx, called, call);
-      return {
-        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-        ...(isRecord(result) ? { structuredContent: result } : {}),
-      };
-    } catch (error) {
-      if (error instanceof ConvexError) {
-        return toolError(typeof error.data === "string" ? error.data : error.message);
-      }
+    return {
+      result: {
+        content: [{ type: "text", text: JSON.stringify(answer, null, 2) }],
+        ...(isRecord(answer) ? { structuredContent: answer } : {}),
+      },
+    };
+  } catch (error) {
+    if (isTokenRefusal(error)) {
       throw error;
-    } finally {
-      await recorded;
     }
-  },
-};
+    if (error instanceof ConvexError) {
+      return toolError(typeof error.data === "string" ? error.data : error.message);
+    }
+    console.error(`MCP ${called.name} failed`, error);
+    // Convex may have refused the call before its function looked at the token.
+    await scopesOf(ctx, tokenHash);
+    return { error: { code: -32_603, message: "Internal error" } };
+  }
+}
 
-async function answerOf(ctx: ActionCtx, called: Tool, call: Params): Promise<unknown> {
+async function answerOf(ctx: ActionCtx, called: Tool, call: Params): Promise<Answered<unknown>> {
   if (called.kind === "query") {
     return await ctx.runQuery(called.ref, call);
   }
@@ -701,11 +804,11 @@ async function answerOf(ctx: ActionCtx, called: Tool, call: Params): Promise<unk
     return await ctx.runMutation(called.ref, call);
   }
   const secret = newSecret();
-  const answer = await ctx.runMutation(called.ref, { ...call, grantHash: await sha256(secret) });
-  return called.withAddress(answer, `${process.env.CONVEX_SITE_URL}${FILES_PATH}${secret}`);
+  const { answer, scopes } = await ctx.runMutation(called.ref, { ...call, grantHash: await sha256(secret) });
+  return { answer: called.withAddress(answer, `${process.env.CONVEX_SITE_URL}${FILES_PATH}${secret}`), scopes };
 }
 
-/** Shows the 소유자 who waits in a 대화 what the 봇 is doing (ADR-0028). */
+/** Shows the 소유자 who waits in a 대화 what the 봇 is doing (ADR-0028). This failing fails nothing. */
 async function recordActivity(ctx: ActionCtx, { name, activity }: Tool, call: Params & { tokenHash: string }): Promise<void> {
   if (activity === null) {
     return;
@@ -719,46 +822,76 @@ async function recordActivity(ctx: ActionCtx, { name, activity }: Tool, call: Pa
 }
 
 export const mcp = httpAction(async (ctx, request) => {
-  const agent = await agentOf(ctx, request);
-  if (agent === null) {
-    return rpcResponse(401, rpcError(null, -32_001, "Missing, invalid or revoked API token"), {
-      "WWW-Authenticate": "Bearer",
-    });
+  const tokenHash = await bearerHash(request);
+  if (tokenHash === null) {
+    return unauthorized();
   }
-
-  let message: unknown;
-  try {
-    message = await request.json();
-  } catch {
-    return rpcResponse(400, rpcError(null, -32_700, "Parse error"));
-  }
-  if (Array.isArray(message)) {
-    return rpcResponse(400, rpcError(null, -32_600, "Batch requests are not supported"));
-  }
-  if (!isRecord(message) || message.jsonrpc !== "2.0") {
-    return rpcResponse(400, rpcError(null, -32_600, "Invalid request"));
-  }
-  // A notification, or a response to a request this server never sends.
-  if (!("id" in message) || typeof message.method !== "string") {
-    return new Response(null, { status: 202 });
-  }
-
-  const { id } = message;
-  const method = METHODS[message.method];
-  if (method === undefined) {
-    return rpcResponse(200, rpcError(id, -32_601, `Method not found: ${message.method}`));
+  const message = await request.json().catch(() => undefined);
+  if (isRpc(message) && typeof message.method === "string" && !("id" in message)) {
+    return accepted();
   }
   try {
-    const result = await method(ctx, agent, isRecord(message.params) ? message.params : {});
-    return rpcResponse(200, { jsonrpc: "2.0", id, result });
+    return await respond(ctx, tokenHash, request.headers, message);
   } catch (error) {
-    if (error instanceof RpcError) {
-      return rpcResponse(200, rpcError(id, error.code, error.message));
+    if (isTokenRefusal(error)) {
+      return unauthorized();
     }
-    console.error(`MCP ${message.method} failed`, error);
-    return rpcResponse(200, rpcError(id, -32_603, "Internal error"));
+    throw error;
   }
 });
+
+/** Throws the token's refusal. A well-formed call of a tool leaves the check to the tool, and all else waits for `scopesOf`. */
+async function respond(ctx: ActionCtx, tokenHash: string, headers: Headers, message: unknown): Promise<Response> {
+  const request = requestOf(message);
+  if (request === null) {
+    await scopesOf(ctx, tokenHash);
+    // What is left of JSON-RPC is a response, to a request this server never sends.
+    return isRpc(message) ? accepted() : rpcResponse(400, rpcError(null, notRpc(message)));
+  }
+
+  const { id, method, params } = request;
+  const dialect = dialectOf(headers, request);
+  const problem = dialect.problem(headers, request);
+  const reply = (answer: Reply) =>
+    rpcResponse(
+      200,
+      "error" in answer ? rpcError(id, answer.error) : { jsonrpc: "2.0", id, result: dialect.finish(answer.result) },
+    );
+  const call = problem === null && method === "tools/call" ? toolCallOf(params) : null;
+  if (call !== null && "tool" in call) {
+    return reply(await callTool(ctx, tokenHash, call.tool, call.args));
+  }
+
+  const scopes = await scopesOf(ctx, tokenHash);
+  if (problem !== null) {
+    return rpcResponse(400, rpcError(id, problem));
+  }
+  if (call !== null) {
+    return reply(call);
+  }
+  if (!Object.hasOwn(dialect.methods, method)) {
+    return rpcResponse(dialect.unknownMethodStatus, rpcError(id, { code: -32_601, message: `Method not found: ${method}` }));
+  }
+  return reply({ result: dialect.methods[method](params, scopes) });
+}
+
+const accepted = () => new Response(null, { status: 202 });
+
+const isRpc = (message: unknown): message is Params => isRecord(message) && message.jsonrpc === "2.0";
+
+function requestOf(message: unknown): RpcRequest | null {
+  if (!(isRpc(message) && "id" in message && typeof message.method === "string")) {
+    return null;
+  }
+  return { id: message.id, method: message.method, params: isRecord(message.params) ? message.params : {} };
+}
+
+function notRpc(message: unknown): RpcError {
+  if (message === undefined) {
+    return { code: -32_700, message: "Parse error" };
+  }
+  return { code: -32_600, message: Array.isArray(message) ? "Batch requests are not supported" : "Invalid request" };
+}
 
 export const mcpMethodNotAllowed = httpAction(async () => new Response(null, { status: 405, headers: { Allow: "POST" } }));
 
@@ -769,26 +902,20 @@ async function bearerHash(request: Request): Promise<string | null> {
   return match === null ? null : await hashToken(match[1]);
 }
 
-/** Who holds the request's token, or `null` when it has none that is live. */
-async function agentOf(ctx: ActionCtx, request: Request): Promise<Agent | null> {
-  const tokenHash = await bearerHash(request);
-  if (tokenHash === null) {
-    return null;
-  }
-  try {
-    const { scopes } = await ctx.runQuery(internal.agentTools.whoami, { tokenHash });
-    return { tokenHash, scopes };
-  } catch (error) {
-    if (error instanceof ConvexError) {
-      return null;
-    }
-    throw error;
-  }
+/** What the token may reach, or a throw that `isTokenRefusal` knows when it is not live. */
+async function scopesOf(ctx: ActionCtx, tokenHash: string): Promise<TokenScope[]> {
+  const { scopes } = await ctx.runQuery(internal.agentTools.whoami, { tokenHash });
+  return scopes;
 }
 
-const toolError = (text: string) => ({ content: [{ type: "text", text }], isError: true });
+const unauthorized = () =>
+  rpcResponse(401, rpcError(null, { code: -32_001, message: "Missing, invalid or revoked API token" }), {
+    "WWW-Authenticate": "Bearer",
+  });
 
-const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
+const toolError = (text: string): Reply => ({ result: { content: [{ type: "text", text }], isError: true } });
+
+const rpcError = (id: unknown, error: RpcError) => ({ jsonrpc: "2.0", id, error });
 
 function rpcResponse(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
