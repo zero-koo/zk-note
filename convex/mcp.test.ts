@@ -252,6 +252,32 @@ describe("MCP tools", () => {
     expect(read.blocked).toBe(true);
   });
 
+  it("reads and writes the 시각 of a 기한, and goes on as before for those who write only the day", async () => {
+    const { tool, call } = await agent();
+    const { id } = await tool("create_task", { title: "회의", dueDate: "2027-01-05", dueTime: "15:00" });
+    const read = async () => {
+      const { dueDate, dueTime } = await tool("get_task", { task: id });
+      return [dueDate, dueTime];
+    };
+    expect(await read()).toEqual(["2027-01-05", "15:00"]);
+    await tool("update_task", { task: id, dueDate: "2027-01-06" });
+    expect(await read()).toEqual(["2027-01-06", "15:00"]);
+    await tool("update_task", { task: id, dueTime: "09:30" });
+    expect(await read()).toEqual(["2027-01-06", "09:30"]);
+    await tool("update_task", { task: id, dueTime: null });
+    expect(await read()).toEqual(["2027-01-06", null]);
+    await tool("update_task", { task: id, dueTime: "09:30" });
+    await tool("update_task", { task: id, dueDate: null });
+    expect(await read()).toEqual([null, null]);
+
+    const noDay = await call("update_task", { task: id, dueTime: "09:30" });
+    expect(noDay.isError).toBe(true);
+    expect(noDay.content[0].text).toMatch(/due date/u);
+    const noTime = await call("update_task", { task: id, dueDate: "2027-01-05", dueTime: "3pm" });
+    expect(noTime.content[0].text).toMatch(/HH:MM/u);
+    expect(await read()).toEqual([null, null]);
+  });
+
   it("applies none of an update when one part of it is refused", async () => {
     const { tool } = await agent();
     const { id } = await tool("create_task", { title: "그대로" });

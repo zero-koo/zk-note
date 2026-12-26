@@ -6,10 +6,12 @@
  * strings compares the days.
  */
 
+import type { NewDue } from "~/lib/due-in-title.ts";
 import { localDate } from "~/lib/local-date.ts";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
 import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../../convex/limits.ts";
 import { CLOSED_STATUSES, isClosed, STATUSES, type Status, type TaskKind } from "../../../convex/taskStatus.ts";
+import { byDueTime } from "../calendar/month.ts";
 import type { Outsiders } from "../projects/use-outsiders.ts";
 import { STATUS_LABEL } from "./labels.ts";
 
@@ -110,13 +112,17 @@ export const LAST_DUE_DATE = "9999-12-31";
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** "오늘", or the day as the list shows it: "12.16 수". */
-export function dueLabel(dueDate: string, today: string): string {
-  if (dueDate === today) {
+export function dayInList(day: string, today: string): string {
+  if (day === today) {
     return "오늘";
   }
-  const date = toDate(dueDate);
+  const date = toDate(day);
   return `${date.getMonth() + 1}.${date.getDate()} ${WEEKDAYS[date.getDay()]}`;
 }
+
+/** The same with the 시각 of a 기한 that has one: "오늘 15:00". */
+export const dueLabel = ({ dueDate, dueTime }: NewDue, today: string): string =>
+  [dayInList(dueDate, today), dueTime].filter(Boolean).join(" ");
 
 /** A row of a list, set in `depth` steps under the row of its 상위. */
 export type Nested<R> = R & { depth: number };
@@ -130,7 +136,7 @@ export interface Grouped<T> {
 
 type Groupable = Pick<
   Doc<"tasks">,
-  "_id" | "status" | "dueDate" | "sortOrder" | "linkedNoteId" | "projectId" | "kind" | "parentId" | "blockedBy"
+  "_id" | "status" | "dueDate" | "dueTime" | "sortOrder" | "linkedNoteId" | "projectId" | "kind" | "parentId" | "blockedBy"
 > & { followedProjectId?: Id<"projects"> };
 
 /**
@@ -227,7 +233,7 @@ export function groupTasks<T extends Groupable>(
   };
   const inView = matching
     .filter((t) => matchesDue(filters.due, groupOf(t)))
-    .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? "") || a.sortOrder - b.sortOrder);
+    .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? "") || byDueTime(a, b) || a.sortOrder - b.sortOrder);
   const rows = withRow(inView);
   const nested = (some: readonly T[]) => nest(some.map((task) => ({ task })));
 
@@ -382,9 +388,8 @@ export function withBlocked<R extends { task: Doc<"tasks">; blocked: boolean }>(
 }
 
 /** What a 태스크 made from the 태스크 탭 is created with. It has no 노트 (ADR-0017). */
-export interface NewTask {
+export interface NewTask extends Partial<NewDue> {
   status: Status;
-  dueDate?: string;
   projectId?: Id<"projects">;
   kind?: TaskKind;
 }
@@ -393,18 +398,18 @@ export interface NewTask {
  * A 태스크 made at the top of the list takes the segment's status (전체
  * makes 할 일), the due filter's day when that filter names one day or
  * none (today, for 오늘까지), and the 프로젝트 and 종류 the filters name. A filter it cannot meet
- * is dropped, so the new 태스크 is in view. A `dueDate` of its own goes before the due filter's.
+ * is dropped, so the new 태스크 is in view. A `due` of its own goes before the due filter's.
  */
 export function newTask(
   segment: Segment,
   filters: Filters,
   today: string,
-  dueDate?: string,
+  due?: NewDue,
 ): { task: NewTask; filters: Filters } {
   const task: NewTask = { status: segment === "all" ? "todo" : segment };
   const kept: Filters = {};
-  if (dueDate !== undefined) {
-    task.dueDate = dueDate;
+  if (due !== undefined) {
+    Object.assign(task, due);
   } else if (filters.due === "today" || filters.due === "byToday") {
     task.dueDate = today;
   }

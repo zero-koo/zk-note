@@ -106,6 +106,7 @@ export interface Capture {
   at: number;
   /** Of a 태스크 whose title said it. */
   dueDate?: string;
+  dueTime?: string;
 }
 
 /**

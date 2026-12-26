@@ -6,7 +6,7 @@
 //
 // Task model per REQUIREMENTS §6.4:
 //   title, status (`taskStatus.ts`), detail (JSON blocks, ADR-0014), dueDate,
-//   tags, linkedNoteId, linkedDate (Daily Note date), sortOrder.
+//   dueTime (ADR-0054), tags, linkedNoteId, linkedDate (Daily Note date), sortOrder.
 // Issue #71 adds what managing a project's issues takes: 프로젝트 and 번호,
 // six statuses with a closed reason and time, 종류, 상위 태스크, 선행 작업,
 // links, and a timeline (`taskEvents.ts`).
@@ -21,6 +21,7 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
 import { dropAttachmentRefs, indexAttachmentRefs } from "./attachments.ts";
 import { changeCriteria } from "./criteria.ts";
+import { checkTime } from "./dueTime.ts";
 import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_DEPTH_LIMIT, TASK_REF_LIMIT, TRASH_RETENTION_MS } from "./limits.ts";
 import { type DocNode, docTaskIds, parseDetail, parseDoc, withDropped } from "./noteDoc.ts";
 import { findLiveNote, saveConflictCopy } from "./notes.ts";
@@ -243,6 +244,7 @@ export const createArgs = {
   status: v.optional(statusValidator),
   detail: v.optional(v.string()),
   dueDate: v.optional(v.string()),
+  dueTime: v.optional(v.string()),
   tags: v.optional(v.array(v.string())),
   linkedNoteId: v.optional(v.id("notes")),
   linkedDate: v.optional(v.string()),
@@ -251,6 +253,8 @@ export const createArgs = {
   projectId: v.optional(v.id("projects")),
   kind: v.optional(taskKindValidator),
 };
+
+const TIME_NEEDS_A_DAY = "Only a task with a due date has a due time";
 
 export const create = ownerMutation({ args: createArgs, handler: createTask });
 
@@ -263,6 +267,9 @@ export async function createTask(
   args: ObjectType<typeof createArgs>,
   detailSaveKey?: string,
 ): Promise<Id<"tasks">> {
+  if (args.dueTime !== undefined && args.dueDate === undefined) {
+    throw new Error(TIME_NEEDS_A_DAY);
+  }
   const note = await getOwnedIfPresent(ctx, "notes", args.linkedNoteId);
   const parent = await getOwnedIfPresent(ctx, "tasks", args.parentId);
   const numbered = args.projectId === undefined ? {} : await takeNumber(ctx, args.projectId);
@@ -277,6 +284,7 @@ export async function createTask(
     detail: args.detail,
     detailSaveKey,
     dueDate: args.dueDate,
+    dueTime: args.dueTime === undefined ? undefined : checkTime(args.dueTime),
     tags: args.tags ?? [],
     linkedNoteId: args.linkedNoteId,
     linkedDate: args.linkedDate ?? note?.dailyNoteDate,
@@ -356,6 +364,7 @@ const updateFields = {
   detail: v.optional(v.string()),
   detailFolded: v.optional(v.boolean()),
   dueDate: v.optional(v.union(v.string(), v.null())),
+  dueTime: v.optional(v.union(v.string(), v.null())),
   tags: v.optional(v.array(v.string())),
   sortOrder: v.optional(v.number()),
   kind: v.optional(v.union(taskKindValidator, v.null())),
@@ -375,9 +384,10 @@ const NO_REPEAT = { repeat: undefined, movedFrom: undefined };
 const OLD_APP_SAVE_KEY = "app";
 
 /**
- * Update 태스크 detail fields. `null` clears `dueDate`, and the 반복 with it,
- * `kind` and `parentId`; `links` replaces the whole list. A new `detail` replaces what
- * is there, whatever that is: `saveDetail` is what looks first.
+ * Update 태스크 detail fields. `null` clears `dueDate`, and the 시각 and the
+ * 반복 with it, `dueTime`, `kind` and `parentId`. A new `dueDate` alone leaves
+ * `dueTime` as it is. `links` replaces the whole list. A new `detail` replaces
+ * what is there, whatever that is: `saveDetail` is what looks first.
  */
 export async function updateTask(
   ctx: Actor,
@@ -404,8 +414,15 @@ export async function updateTask(
       patch.movedFrom = from === args.dueDate ? undefined : from;
     }
   }
+  if (args.dueTime !== undefined) {
+    patch.dueTime = args.dueTime === null ? undefined : checkTime(args.dueTime);
+    const day = args.dueDate === undefined ? task.dueDate : (args.dueDate ?? undefined);
+    if (args.dueTime !== null && day === undefined) {
+      throw new Error(TIME_NEEDS_A_DAY);
+    }
+  }
   if (args.dueDate === null) {
-    Object.assign(patch, NO_REPEAT);
+    Object.assign(patch, NO_REPEAT, { dueTime: undefined });
   }
   if (args.tags !== undefined) {
     patch.tags = args.tags;
@@ -919,6 +936,7 @@ async function copyAnew(
     // As one made offline: a 프로젝트 in 보관 takes none (ADR-0022).
     projectId: project && project.archivedAt === undefined ? project._id : undefined,
     dueDate,
+    dueTime: dueDate && task.dueTime,
   });
   const copies = new Map<string, Id<"tasks">>();
   for (const child of await liveChildren(ctx, task._id)) {

@@ -9,6 +9,7 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
 import { EditLock, useConnection } from "~/lib/connection.tsx";
+import type { NewDue } from "~/lib/due-in-title.ts";
 import { localDate } from "~/lib/local-date.ts";
 import { useQuery, useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
@@ -121,8 +122,8 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
     );
   }
 
-  const create = (title: string, dueDate?: string) => {
-    const made = newTask(segment, filters, today, dueDate);
+  const create = (title: string, due?: NewDue) => {
+    const made = newTask(segment, filters, today, due);
     const { projectId, ...values } = made.task;
     const project = projects?.find(({ _id }) => _id === projectId);
     taskEdits.make({ title, ...values, project: project && { id: project._id, name: project.name } });

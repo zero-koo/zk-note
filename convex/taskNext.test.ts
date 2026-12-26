@@ -135,6 +135,20 @@ describe("closing a 태스크 that repeats", () => {
     expect((await asMe.query(api.tasks.get, { taskId }))!.children.map(({ _id }) => _id)).toEqual([childId, own]);
   });
 
+  it("gives the next and its 하위 태스크 the 시각 of each", async () => {
+    const { asMe, taskId, press, others } = await setup();
+    await asMe.mutation(api.tasks.update, { taskId, dueTime: "07:30" });
+    await asMe.mutation(api.tasks.create, { title: "물 받기", parentId: taskId, dueDate: "2026-12-25", dueTime: "07:00" });
+    await asMe.mutation(api.tasks.create, { title: "화분 옮기기", parentId: taskId });
+    await press("todo", "done");
+    const copies = (await others()).slice(-3).map(({ title, dueDate, dueTime }) => [title, dueDate, dueTime]);
+    expect(copies).toEqual([
+      ["물 주기", "2026-12-26", "07:30"],
+      ["물 받기", "2026-12-26", "07:00"],
+      ["화분 옮기기", undefined, undefined],
+    ]);
+  });
+
   it("holds on to the 첨부 of its 상세, which the next shows too", async () => {
     const { asMe, t, me, taskId, press, get } = await setup();
     const { attachment } = await seedAttachment(t, me, await asMe.mutation(api.notes.create, { title: "메모" }));

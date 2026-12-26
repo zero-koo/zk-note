@@ -15,7 +15,7 @@ function parseCapture(id: string, value: string): Capture | null {
   try {
     const raw = JSON.parse(value) as Partial<Capture>;
     const isWhole = typeof raw.text === "string" && isTarget(raw.to) && typeof raw.date === "string";
-    const isDue = raw.dueDate === undefined || typeof raw.dueDate === "string";
+    const isDue = [raw.dueDate, raw.dueTime].every((each) => each === undefined || typeof each === "string");
     if (isWhole && isDue && typeof raw.at === "number") {
       return { ...(raw as Capture), id };
     }

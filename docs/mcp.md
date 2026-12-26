@@ -60,7 +60,7 @@ orca bot tools --bot <봇 이름>    # zk-note 가 보이고 시작 오류가 �
 | `find_tasks` | 제목·상태·프로젝트·종류로 찾기. 닫힌 태스크는 묻지 않으면 빠진다 |
 | `get_task` | 한 태스크의 속성·상세·상세 속 첨부·완료 조건·반복·하위·선행·링크·타임라인 |
 | `create_task` | 만들기. 프로젝트를 주면 번호를 받는다 |
-| `update_task` | 제목·상태·닫힌 사유·상세·완료 조건·기한·태그·프로젝트·종류·상위·선행·링크 고치기 |
+| `update_task` | 제목·상태·닫힌 사유·상세·완료 조건·기한·시각·태그·프로젝트·종류·상위·선행·링크 고치기 |
 | `delete_task` | 휴지통으로 옮기기. 30일 안에 앱에서 복원할 수 있다 |
 | `comment_task` | 댓글 달기 |
 | `read_chat` | 대화의 최근 말 50개와 답을 기다리는 말의 id. **대화 권한이 있는 토큰만** |
@@ -102,6 +102,15 @@ orca bot tools --bot <봇 이름>    # zk-note 가 보이고 시작 오류가 �
 - `update_task` 의 `updateCriteria` 는 `id` 로 가리킨 항목만 체크하거나(`done`) 고친다(`text`). `addCriteria` 는 맨 뒤에
   더하고 `removeCriteria` 는 지운다. 부르지 않은 항목은 그대로라서, 동시에 다른 항목을 체크해도 서로 지우지 않는다.
 - 모두 체크해도 태스크의 상태는 바뀌지 않는다. 순서 바꾸기는 앱에서만 한다.
+
+### 기한의 시각
+
+`create_task` 와 `update_task` 는 `dueDate`(`YYYY-MM-DD`) 옆에 `dueTime`(`HH:MM`, 00:00 부터 23:59)을 받는다. 시간대는 없고 사용자가 있는 곳의 시각이다(ADR-0054).
+`get_task` 와 `find_tasks` 처럼 태스크를 돌려주는 도구는 `dueTime` 을 함께 주고, 없으면 `null` 이다.
+
+- `dueTime` 을 주지 않으면 날짜만 다룬다. `update_task` 로 `dueDate` 만 바꾸면 있던 시각은 남는다.
+- `dueTime: null` 은 시각만 지운다. `dueDate: null` 은 시각도 지운다.
+- 기한이 없는 태스크에 `dueTime` 을 주면 오류다.
 
 ### 반복
 

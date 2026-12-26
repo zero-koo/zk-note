@@ -281,6 +281,12 @@ describe("a month", () => {
     expect(read(APRIL)).toEqual(range(due(moved, P1)));
   });
 
+  it("has the newest 시각 of a 태스크, or none once that was taken away", () => {
+    const timed = { ...moved, dueTime: "15:00" };
+    expect(keeping([APRIL, range(due(moved))], [LIST, [timed]])(APRIL)).toMatchObject({ tasks: [{ dueTime: "15:00" }] });
+    expect(keeping([LIST, [timed]], [APRIL, range(due(moved))])(LIST)).toMatchObject([{ dueTime: undefined }]);
+  });
+
   it("takes in one from its own page too, with the 프로젝트 it follows", () => {
     const own = page(moved, { followedProject: { _id: P1, name: "집" } });
     expect(keeping([APRIL, range()], [pageOf(T1), own])(APRIL)).toEqual(range(due(moved, P1)));

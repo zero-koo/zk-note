@@ -293,6 +293,9 @@ describe("the wrapper is structural, not a convention", () => {
       // dueReminder.ts declares no functions — it says when a 마감 알림 comes and
       // in what words, for the backend and the app (ADR-0048).
       "./dueReminder.ts",
+      // dueTime.ts declares no functions — it says what a 시각 of a 기한 is
+      // (ADR-0054).
+      "./dueTime.ts",
       // The 즐겨찾기 at the top of the sidebar (zk-note#139).
       "./favorites.ts",
       // Where the bytes of an 첨부 go to and from an agent, and the grants

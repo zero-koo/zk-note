@@ -12,7 +12,7 @@ import type { Id } from "../../../convex/_generated/dataModel.js";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { useTaskEdits } from "../drafts/use-task-edits.ts";
 import { SCREEN_SCROLLER } from "../layout/screen.ts";
-import { dueLabel } from "../tasks/task-groups.ts";
+import { dayInList } from "../tasks/task-groups.ts";
 import { type Notice, newNotice } from "../tasks/UndoNotice.tsx";
 import { startItemDrag, useHeldItems } from "../ui/item-drag.ts";
 import type { CalendarTask } from "./use-calendar.ts";
@@ -40,7 +40,7 @@ export interface TaskDrag {
   onPointerDown: ((event: ReactPointerEvent<HTMLElement>, task: CalendarTask) => void) | undefined;
 }
 
-const toDay = (to: string, today: string) => (to === today ? "오늘로" : `${dueLabel(to, today)}요일로`);
+const toDay = (to: string, today: string) => (to === today ? "오늘로" : `${dayInList(to, today)}요일로`);
 
 /**
  * @param tasks  Those of the days that are loaded, or undefined until they are.
@@ -73,7 +73,7 @@ export function useDayMoves(
     const _id = idOf(task._id);
     const now = tasks?.find((each) => each._id === _id);
     // Changed again since, or put in the 휴지통: that is the later wish. Of a day not loaded the server tells, and asks.
-    const isChanged = now ? now.dueDate !== to : tasks !== undefined && isLoaded(to);
+    const isChanged = now ? now.dueDate !== to || now.dueTime !== task.dueTime : tasks !== undefined && isLoaded(to);
     if (!isChanged) {
       taskEdits.setDueDate({ ...(now ?? task), _id, dueDate: to }, task.dueDate);
     }

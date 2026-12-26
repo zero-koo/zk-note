@@ -82,7 +82,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     isSaving.current = true;
     try {
       const at = new Date();
-      const said = due && { text: due.title + text.slice(from + title.length), dueDate: due.dueDate };
+      const said = due && { text: due.title + text.slice(from + title.length), dueDate: due.dueDate, dueTime: due.dueTime };
       await capture.save({ id: id.current, text, to, date: localDate(at), at: at.getTime(), ...said });
       id.current = crypto.randomUUID();
       setHasFailed(false);

@@ -16,7 +16,16 @@ import { changeCriteria } from "./criteria.ts";
 import { criterionText } from "./criterion.ts";
 import { saveConflictCopy } from "./notes.ts";
 import { findOwned, type OwnerMutationCtx, ownerMutation } from "./owner.ts";
-import { changeCriterion, clashWith, isNoChange, reorderCriteria, type TaskChange, taskChange } from "./taskChange.ts";
+import {
+  changeCriterion,
+  clashWith,
+  dueAfter,
+  dueOf,
+  isNoChange,
+  reorderCriteria,
+  type TaskChange,
+  taskChange,
+} from "./taskChange.ts";
 import {
   createArgs,
   createTask,
@@ -118,14 +127,16 @@ async function changeTask(
         await setStatus(ctx, task, { status: change.to }, at);
       }
       return null;
-    case "dueDate":
-      if ((task.dueDate ?? null) !== change.to) {
-        await updateTask(ctx, task, { dueDate: change.to });
+    case "dueDate": {
+      const [due, next] = [dueOf(task), dueAfter(dueOf(task), change)];
+      if (due?.date !== next?.date || due?.time !== next?.time) {
+        await updateTask(ctx, task, next === null ? { dueDate: null } : { dueDate: next.date, dueTime: next.time });
       }
       if (change.repeat !== undefined && change.to !== null && task.repeat === undefined) {
         await repeatTask(ctx, task, change.repeat);
       }
       return null;
+    }
     case "criterion":
       await changeCriteria(ctx, task._id, (list) => changeCriterion(list, change));
       return null;

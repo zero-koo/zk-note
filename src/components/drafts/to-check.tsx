@@ -296,7 +296,10 @@ const SUBJECT: Record<TaskChange["kind"], string> = {
 };
 
 const changeText = (change: TaskChange) =>
-  change.kind === "criterionMove" ? "완료 조건을 옮겼습니다" : valueText(change.kind, change.to);
+  change.kind === "criterionMove" ? "완료 조건을 옮겼습니다" : valueText(change.kind, toOf(change));
+
+const toOf = (change: Exclude<TaskChange, { kind: "criterionMove" }>): KeptValue =>
+  change.kind === "dueDate" && change.to !== null ? { date: change.to, time: change.time?.to ?? null } : change.to;
 
 /** The value given elsewhere first, which the 사용자 may still put theirs over. Null where there is none. */
 function keptText(edit: Edit, trouble: Trouble): string | null {
@@ -317,6 +320,9 @@ function keptText(edit: Edit, trouble: Trouble): string | null {
 
 function valueText(kind: TaskChange["kind"], value: KeptValue): string {
   if (typeof value === "object" && value !== null) {
+    if ("date" in value) {
+      return [value.date, value.time].filter(Boolean).join(" ");
+    }
     return `${value.text} (${value.done ? "체크함" : "체크 안 함"})`;
   }
   if (value === null) {

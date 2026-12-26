@@ -9,6 +9,10 @@ import {
   type CriterionValue,
   changeCriterion,
   criterionAfter,
+  type Due,
+  type DueChange,
+  dueAfter,
+  dueOf,
   isSameCriterion,
   reorderCriteria,
   type TaskChange,
@@ -20,18 +24,29 @@ import type { Duplicate } from "./edits.ts";
 /** The value the server kept instead. */
 export type KeptValue = Extract<TaskResult, { status: "kept" }>["value"];
 
-const isSame = (a: KeptValue, b: KeptValue) =>
-  a === b || (typeof a === "object" && typeof b === "object" && isSameCriterion(a, b));
-
 /** Whether `next` was made on what `change`, of the same value, made. */
-export const isMadeOn = (next: TaskChange, change: TaskChange): boolean =>
-  next.kind !== "criterionMove" && change.kind !== "criterionMove" && isSame(next.from, change.to);
+export function isMadeOn(next: TaskChange, change: TaskChange): boolean {
+  if (next.kind === "criterionMove" || change.kind === "criterionMove") {
+    return false;
+  }
+  if (next.kind === "criterion" && change.kind === "criterion") {
+    return isSameCriterion(next.from, change.to);
+  }
+  // One that says nothing of the 시각 was made on whatever there was.
+  const isTimeSame =
+    next.kind !== "dueDate" || change.kind !== "dueDate" || !(next.time && change.time) || next.time.from === change.time.to;
+  return isTimeSame && next.from === change.to;
+}
 
 /** `next`, made while a view showed what `before` made of the same value, as a change of that. */
 export function onTopOf(before: TaskChange, next: TaskChange): TaskChange {
   if (before.kind === "criterion" && next.kind === "criterion") {
     const from = seenAt("to", before, next);
     return { ...next, from, to: criterionAfter(from, next) };
+  }
+  if (before.kind === "dueDate" && next.kind === "dueDate") {
+    const time = next.time && { from: before.time ? before.time.to : next.time.from, to: next.time.to };
+    return { ...next, from: before.to, ...(time && { time }) };
   }
   return before.kind === "criterionMove" ? next : ({ ...next, from: before.to } as TaskChange);
 }
@@ -44,7 +59,8 @@ export function joined(before: TaskChange, next: TaskChange): TaskChange {
   if (before.kind === "dueDate" && next.kind === "dueDate") {
     // The 반복 `before` gives back has not come back yet, and `next` was made on a 태스크 that shows it.
     const repeat = next.repeat ?? before.repeat;
-    return { ...next, from: before.from, ...(next.to !== null && repeat && { repeat }) };
+    const time = before.time && next.time ? { from: before.time.from, to: next.time.to } : (next.time ?? before.time);
+    return { ...next, from: before.from, ...(time && { time }), ...(next.to !== null && repeat && { repeat }) };
   }
   return before.kind === "criterionMove" ? next : ({ ...next, from: before.from } as TaskChange);
 }
@@ -84,11 +100,21 @@ export function madeOver(value: KeptValue, change: TaskChange): TaskChange {
   if (change.kind === "criterionMove") {
     return change;
   }
+  if (change.kind === "dueDate") {
+    return dueMadeOver(value as string | Due | null, change);
+  }
   if (change.kind !== "criterion") {
     return { ...change, from: value } as TaskChange;
   }
   const from = value as CriterionValue | null;
   return { ...change, from, to: criterionAfter(from, change) };
+}
+
+/** `value` is the day alone where `change` says nothing of the 시각. What was not changed stays as it was kept. */
+function dueMadeOver(value: string | Due | null, change: DueChange): DueChange {
+  const kept = typeof value === "string" ? { date: value, time: null } : value;
+  const { date: to = null, time = null } = dueAfter(kept, change) ?? {};
+  return { ...change, from: kept?.date ?? null, to, ...(change.time && { time: { from: kept?.time ?? null, to: time } }) };
 }
 
 /** A 태스크 as a query answers it, some with all of the values a change can be of and some with these two. */
@@ -99,6 +125,7 @@ export interface TaskValues {
   duplicateOf?: unknown;
   closedAt?: number;
   dueDate?: string;
+  dueTime?: string;
   repeat?: Repeat;
   criteria?: Criterion[];
 }
@@ -122,13 +149,12 @@ export function withChange<T extends TaskValues>(task: T, change: TaskChange, du
       const { closedAt: _at, closedReason: _reason, duplicateOf: _of, ...rest } = task;
       return { ...(rest as T), status: change.to, ...reason };
     }
-    case "dueDate":
+    case "dueDate": {
+      const due = dueAfter(dueOf(task), change);
       // Without a 기한 it repeats no more.
-      return {
-        ...task,
-        dueDate: change.to ?? undefined,
-        repeat: change.to === null ? undefined : (task.repeat ?? change.repeat),
-      };
+      const repeat = due === null ? undefined : (task.repeat ?? change.repeat);
+      return { ...task, dueDate: due?.date, dueTime: due?.time ?? undefined, repeat };
+    }
     case "criterion":
       return { ...task, criteria: changeCriterion(task.criteria ?? [], change) };
     case "criterionMove":
