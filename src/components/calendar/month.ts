@@ -77,11 +77,7 @@ export function titleOf(shown: CalendarView, date: string): string {
   return `${from.year}${from.month}${from.day} – ${isSameYear ? "" : to.year}${toMonth}${to.day}`;
 }
 
-/**
- * The order a day lists its 태스크 in, the closed ones last: those without a
- * 시각 first, as the 종일 일정 of Google are, then by the 시각. Of the same,
- * what is nearest to closing first.
- */
+/** What is nearest to closing first. */
 const RANK: Record<Status, number> = { in_review: 0, in_progress: 1, todo: 2, draft: 3, done: 4, canceled: 5 };
 
 export interface Day<N, T> {
@@ -90,7 +86,11 @@ export interface Day<N, T> {
   closed: T[];
 }
 
-/** Each day's 데일리 노트 and its due 태스크, keyed by date; a day with neither is absent. */
+/**
+ * Each day's 데일리 노트 and its due 태스크, keyed by date; a day with neither
+ * is absent. Those without a 시각 are first, as the 종일 일정 of Google are,
+ * then they go by the 시각.
+ */
 export function daysOf<N extends { date: string }, T extends { status: Status; dueDate: string; dueTime?: string }>(
   dailyNotes: readonly N[],
   tasks: readonly T[],

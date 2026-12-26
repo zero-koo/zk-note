@@ -98,12 +98,16 @@ function timeAt(text: string): { dueTime: string; end: number } | undefined {
   const said = noon ? "12" : known(hour ?? clockHour, "the hour of a time");
   const minutes = isHalfPast ? 30 : Number(minute ?? clockMinute ?? 0);
   const [from, to] = half ? HOURS_OF[half] : WAKING_HOURS;
-  const isOf24 = !half && (said.startsWith("0") || Number(said) > 12);
-  const hours = isOf24
-    ? Number(said)
-    : [Number(said) % 12, (Number(said) % 12) + 12, Number(said)].find((each) => each >= from && each <= to);
+  const asSaid = Number(said);
+  const isOf24 = asSaid > 12 || (!half && said.startsWith("0"));
+  const hours = (isOf24 ? [asSaid] : [asSaid % 12, (asSaid % 12) + 12]).find(
+    (each) => (isOf24 && !half) || (each >= from && each <= to),
+  );
+  if (hours === undefined) {
+    return undefined;
+  }
   const pad = (n: number) => String(n).padStart(2, "0");
-  const dueTime = hours === undefined ? "" : `${pad(hours)}:${pad(minutes)}`;
+  const dueTime = `${pad(hours)}:${pad(minutes)}`;
   return isTime(dueTime) ? { dueTime, end: match[0].length } : undefined;
 }
 

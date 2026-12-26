@@ -105,7 +105,7 @@ export function dueAfter(current: Due | null, { from, to, time }: DueChange): Du
   }
   return {
     date: to === from && current !== null ? current.date : to,
-    time: time === undefined || time.to === time.from ? (current?.time ?? null) : time.to,
+    time: current !== null && (time === undefined || time.to === time.from) ? current.time : (time?.to ?? null),
   };
 }
 

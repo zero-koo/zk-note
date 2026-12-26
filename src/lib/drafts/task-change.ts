@@ -45,8 +45,8 @@ export function onTopOf(before: TaskChange, next: TaskChange): TaskChange {
     return { ...next, from, to: criterionAfter(from, next) };
   }
   if (before.kind === "dueDate" && next.kind === "dueDate") {
-    const time = next.time && { from: before.time ? before.time.to : next.time.from, to: next.time.to };
-    return { ...next, from: before.to, ...(time && { time }) };
+    const time = before.time ? before.time.to : (next.time?.from ?? null);
+    return dueMadeOver(before.to === null ? null : { date: before.to, time }, next);
   }
   return before.kind === "criterionMove" ? next : ({ ...next, from: before.to } as TaskChange);
 }

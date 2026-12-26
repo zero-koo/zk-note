@@ -186,6 +186,7 @@ const READINGS = new Map([
   reading(api.calendar.range, {
     tells: ({ tasks }) =>
       tasks.map(({ projectId, ...task }) => ({
+        // Said even where there is none: a value left out keeps the older one.
         values: { ...task, dueTime: task.dueTime },
         isTrashed: false,
         home: { projectId },

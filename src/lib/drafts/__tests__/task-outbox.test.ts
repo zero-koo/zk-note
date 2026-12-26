@@ -217,6 +217,19 @@ describe("a 태스크 edited offline", () => {
     expect(again.hasUnsent()).toBe(false);
   });
 
+  it("moved or timed by a view that has not shown the last edit yet keeps what that did", async () => {
+    const [day, next] = ["2026-12-24", "2026-12-25"];
+    server.task = { ...server.task!, dueDate: day, dueTime: "09:00" };
+    const outbox = await open();
+    outbox.connect(answering());
+    change(outbox, { kind: "dueDate", from: day, to: day, time: { from: "09:00", to: "15:00" } });
+    change(outbox, { kind: "dueDate", from: day, to: next, time: { from: "09:00", to: "09:00" } });
+    change(outbox, { kind: "dueDate", from: day, to: day, time: { from: "09:00", to: "16:30" } });
+    await passes();
+    expect(server.task).toMatchObject({ dueDate: next, dueTime: "16:30" });
+    expect(outbox.issues()).toEqual([]);
+  });
+
   it("changed back is gone at once, and does not return when the app closes", async () => {
     const outbox = await open();
     change(outbox, { kind: "status", from: "todo", to: "done" });
@@ -322,6 +335,17 @@ describe("a value given elsewhere first", () => {
     await passes();
     expect(server.task).toMatchObject({ dueDate: moved, dueTime: "15:00" });
     expect(again.hasUnsent()).toBe(false);
+  });
+
+  it("takes its 시각 along when the 사용자 puts a moved 기한 back that was taken away elsewhere", async () => {
+    const [day, next] = ["2026-12-24", "2026-12-25"];
+    const outbox = await open();
+    change(outbox, { kind: "dueDate", from: day, to: next, time: { from: "09:00", to: "09:00" } });
+    outbox.connect(answering());
+    await passes();
+    outbox.insist(outbox.issues()[0].key);
+    await passes();
+    expect(server.task).toMatchObject({ dueDate: next, dueTime: "09:00" });
   });
 
   it("is not in the way of a new edit made over it", async () => {

@@ -18,7 +18,7 @@ import {
   type Without,
 } from "~/lib/drafts/edits.ts";
 import type { Issue } from "~/lib/drafts/outbox.ts";
-import type { KeptValue } from "~/lib/drafts/task-change.ts";
+import { type KeptValue, madeOver } from "~/lib/drafts/task-change.ts";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
@@ -115,7 +115,7 @@ function Issues({ issues }: { issues: readonly Issue[] }): ReactElement {
 
 function IssueItem({ issue: { key, edit, trouble }, title }: { issue: Issue; title: string }): ReactElement {
   const { outbox } = useDrafts();
-  const { subject, mine } = describe(edit);
+  const { subject, mine } = describe(asInsisted(edit, trouble));
   const drop = () => outbox.drop(key);
   const kept = keptText(edit, trouble);
   // The server has these edits, and only what came of them is told.
@@ -277,6 +277,12 @@ function describe(edit: Edit): { subject: string; mine: string } {
       return { subject: SUBJECT[edit.change.kind], mine: changeText(edit.change) };
   }
 }
+
+/** A 기한 that 「내 값으로 바꾸기」 saves is on the one kept: where only the 시각 was changed here, the day is that one's (ADR-0054). */
+const asInsisted = (edit: Edit, trouble: Trouble): Edit =>
+  edit.kind === "task" && edit.change.kind === "dueDate" && trouble.kind === "taskKept"
+    ? { ...edit, change: madeOver(trouble.value, edit.change) }
+    : edit;
 
 /** One kept on the device that cannot be read is shown as it is, to be copied. */
 function textOf(stored: string, parse: (stored: string) => DocNode): string {

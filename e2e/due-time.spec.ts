@@ -45,8 +45,8 @@ test("태스크 화면에서 시각을 쳐 넣고, 고치고, 빼며, 날짜를 
   await expect(time(page)).toHaveValue("15:15");
   await time(page).fill("15:00");
   await page.getByLabel("기한", { exact: true }).fill("2031-05-20");
+  await expect.poll(() => dues(page)).toEqual(["회의 2031-05-20 15:00"]);
   await allSent(page);
-  expect(await dues(page)).toEqual(["회의 2031-05-20 15:00"]);
 
   await page.reload();
   await expect(time(page)).toHaveValue("15:00");
@@ -150,8 +150,9 @@ test("에이전트가 쓴 시각이 화면에 보이고, 날짜만 써도 시각
   await expect(page.getByLabel("기한", { exact: true })).toHaveValue("2031-05-20");
   await expect(time(page)).toHaveValue("15:00");
   await time(page).fill("16:30");
-  await allSent(page);
-  expect(await callTool(token, "get_task", { task: id })).toMatchObject({ dueDate: "2031-05-20", dueTime: "16:30" });
+  await expect
+    .poll(() => callTool(token, "get_task", { task: id }))
+    .toMatchObject({ dueDate: "2031-05-20", dueTime: "16:30" });
 });
 
 test.describe("터치", () => {
