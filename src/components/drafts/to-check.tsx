@@ -278,11 +278,9 @@ function describe(edit: Edit): { subject: string; mine: string } {
   }
 }
 
-/** A 기한 that 「내 값으로 바꾸기」 saves is on the one kept: where only the 시각 was changed here, the day is that one's (ADR-0054). */
+/** What 「내 값으로 바꾸기」 saves is made on the value kept: the part not changed here, as a 시각 or a check, is that one's. */
 const asInsisted = (edit: Edit, trouble: Trouble): Edit =>
-  edit.kind === "task" && edit.change.kind === "dueDate" && trouble.kind === "taskKept"
-    ? { ...edit, change: madeOver(trouble.value, edit.change) }
-    : edit;
+  edit.kind === "task" && trouble.kind === "taskKept" ? { ...edit, change: madeOver(trouble.value, edit.change) } : edit;
 
 /** One kept on the device that cannot be read is shown as it is, to be copied. */
 function textOf(stored: string, parse: (stored: string) => DocNode): string {
