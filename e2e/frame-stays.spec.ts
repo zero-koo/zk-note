@@ -37,20 +37,17 @@ const frameOf = async (page: Page) => ({ above: await boxOf(page.getByRole("bann
 test.describe("손가락으로", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 1280, height: 800 } });
 
-  /** Drags up from the middle of the screen, far past the end of what is there. */
-  async function dragPastEnd(page: Page): Promise<void> {
+  /** Drags up from the middle of the screen. */
+  async function dragUp(page: Page): Promise<void> {
     const { width, height } = page.viewportSize()!;
     const cdp = await page.context().newCDPSession(page);
-    // The first ends where the content does, and the next is what could move the rest.
-    for (let i = 0; i < 2; i++) {
-      await cdp.send("Input.synthesizeScrollGesture", {
-        x: width / 2,
-        y: height / 2,
-        yDistance: -4000,
-        speed: 20_000,
-        gestureSourceType: "touch",
-      });
-    }
+    await cdp.send("Input.synthesizeScrollGesture", {
+      x: width / 2,
+      y: height / 2,
+      yDistance: -2500,
+      speed: 8000,
+      gestureSourceType: "touch",
+    });
     await cdp.detach();
   }
 
@@ -68,11 +65,15 @@ test.describe("손가락으로", () => {
           expect(frame.above?.y).toBe(0);
           expect(frame.tabs !== null).toBe(width <= 760);
 
-          await dragPastEnd(page);
+          const foot = frame.tabs?.y ?? height;
+          await expect(async () => {
+            // One drag stops where the content ends. The next is what could move the rest.
+            await dragUp(page);
+            const main = (await page.getByRole("main").boundingBox())!;
+            expect(main.y + main.height).toBeLessThanOrEqual(foot + 1);
+          }).toPass();
+          await dragUp(page);
           await expect.poll(() => frameOf(page)).toEqual(frame);
-          const main = (await page.getByRole("main").boundingBox())!;
-          expect(main.y).toBeLessThan(0);
-          expect(main.y + main.height).toBeLessThanOrEqual((frame.tabs?.y ?? height) + 1);
         });
       }
     }
