@@ -60,8 +60,8 @@ test("손잡이가 가리킨 줄 왼쪽에 나오고, 접기 단추와 글을 �
     let clearOf = Number.POSITIVE_INFINITY;
     if (text === "빵") {
       const fold = (await body(page).getByRole("button", { name: "상세 접기" }).boundingBox())!;
-      // A narrow page has no room for both whole. The mark in the middle of the button stays clear.
-      clearOf = fold.x + (width === 390 ? fold.width / 2 - 2 : 1);
+      // There is no room for them whole. The mark in the middle of the button stays clear.
+      clearOf = fold.x + fold.width / 2 - 2;
     }
     expect(at.x + at.width).toBeLessThanOrEqual(clearOf);
     // Nothing else is there to be pressed instead of it.

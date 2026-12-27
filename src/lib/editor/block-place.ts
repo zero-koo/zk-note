@@ -1,13 +1,17 @@
 /** Where blocks are on screen: which one is at a height, where its handle goes, and where one is dropped (DESIGN.md 「블록 손잡이」). */
 
 import type { EditorView } from "@tiptap/pm/view";
-import { canMoveTo } from "./block-menu.ts";
+import { canAddBlock, canMoveTo } from "./block-menu.ts";
 import { gapAfter, gapBefore, holderOf, isItem, isTrailingLine, lastOf, type Row, rowsIn } from "./blocks.ts";
 
 /** What a line is taken to be high where it has no line height, and where the first line of code is. */
 const LINE_PX = 32;
 const CODE_LINE_AT_PX = 24;
-export const HANDLE = { width: 18, height: 24 };
+const HANDLE = { width: 18, height: 24 };
+/** How wide the handle and the + are where there is no room for two whole ones. */
+const NARROW_PX = 12;
+/** What the mark of a fold button takes to each side of its middle. The rest of the button may be covered. */
+const FOLD_MARK_PX = 5;
 /** Left of the text, of a list's marker, or of a 태스크's fold button. */
 const BESIDE_PX = 4;
 /** What a bullet or a number takes of the room left of its text. */
@@ -56,6 +60,37 @@ export function rowAtPoint(view: EditorView, { x, y }: { x: number; y: number })
   return isNear ? rowAtHeight(view, y) : null;
 }
 
+const foldOf = (element: HTMLElement | null) => element?.querySelector("li:scope > div > .task-fold") ?? null;
+
+export interface Beside {
+  left: number;
+  top: number;
+  /** Of each button. */
+  width: number;
+  height: number;
+  hasPlus: boolean;
+}
+
+/** Where the handle of a row and the + left of it go on screen, no further left than `edge`. */
+export function besideRow(view: EditorView, row: Row, edge: number): Beside | null {
+  const canAdd = canAddBlock(view.state, row);
+  const rect = handleRect(view, row);
+  if (!rect) {
+    return null;
+  }
+  const { left, top, width, height } = rect;
+  if (canAdd && left - width >= edge) {
+    return { left: left - width, top, width, height, hasPlus: true };
+  }
+  const fold = foldOf(elementOf(view, row))?.getBoundingClientRect();
+  // As in `handleRect`, it may be at the other end.
+  const isInFront = fold && fold.left < rect.right + HANDLE.width;
+  const end = isInFront ? fold.left + fold.width / 2 - FOLD_MARK_PX : rect.right;
+  return canAdd && edge + 2 * NARROW_PX <= end
+    ? { left: edge, top, width: NARROW_PX, height, hasPlus: true }
+    : { left: Math.max(left, edge), top, width, height, hasPlus: false };
+}
+
 /** Where the handle of a row goes on screen: left of all there is in front of the first line, in the middle of it. */
 export function handleRect(view: EditorView, row: Row): DOMRect | null {
   const element = elementOf(view, row);
@@ -67,9 +102,9 @@ export function handleRect(view: EditorView, row: Row): DOMRect | null {
   if (!(line instanceof HTMLElement)) {
     return null;
   }
-  const inFront = (selector: string) => (isListItem ? element.querySelector<HTMLElement>(`:scope > ${selector}`) : null);
+  const label = isListItem ? element.querySelector(":scope > label") : null;
   // A finger's fold button is at the other end of the line.
-  const front = [inFront("div > .task-fold"), inFront("label")].flatMap((part) => part?.getBoundingClientRect().left ?? []);
+  const front = [foldOf(element), label].flatMap((part) => part?.getBoundingClientRect().left ?? []);
   const left = front.length > 0 ? Math.min(...front) : element.getBoundingClientRect().left - (isListItem ? MARKER_PX : 0);
   const { top, height } = line.getBoundingClientRect();
   const lineHeight =
