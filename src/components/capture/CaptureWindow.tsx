@@ -6,74 +6,118 @@ import { stillAsTyped } from "~/lib/due-in-title.ts";
 import { isComposing, newPresses } from "~/lib/keyboard.ts";
 import { known } from "~/lib/known.ts";
 import { localDate } from "~/lib/local-date.ts";
-import type { QuickCapture, UnsavedCapture } from "~/lib/platform/types.ts";
+import type { CaptureTarget, QuickCapture, UnsavedCapture } from "~/lib/platform/types.ts";
+import { addedTo } from "~/lib/shared.ts";
 import { isPressed, shortcutLabel } from "~/lib/shortcuts.ts";
 import { BUTTON } from "../layout/ui.ts";
 import { DueChip, useDueInTitle } from "../tasks/use-due-in-title.tsx";
 import { TargetPicker } from "./TargetPicker.tsx";
 
-const NOTHING: UnsavedCapture = { text: "", to: "daily", asTyped: [] };
+/** Until what was left unsaved is read into it, it is not kept, which would take the place of that. */
+type Written =
+  (UnsavedCapture & { isRead: true }) | (Omit<UnsavedCapture, "to"> & { isRead: false; to: CaptureTarget | null });
+
+const NOTHING: Written = { text: "", to: null, asTyped: [], isRead: false };
+
+/** What was typed before `kept` was read goes after it. */
+function readInto(written: Written, kept: UnsavedCapture | null): Written {
+  const to = written.to ?? kept?.to ?? "daily";
+  if (kept === null || kept.text.trim() === "") {
+    return { ...written, to, isRead: true };
+  }
+  const text = written.text === "" ? kept.text : addedTo(kept.text, written.text);
+  return { text, to, asTyped: kept.asTyped, isRead: true };
+}
 
 export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElement {
   const field = useRef<HTMLTextAreaElement>(null);
-  /** Null until it is known. Nothing can be typed before that, which would take its place. */
-  const [unsaved, setUnsaved] = useState<UnsavedCapture | null>(null);
-  const latest = useRef(unsaved);
+  const [written, setWritten] = useState<Written>(NOTHING);
+  const latest = useRef(written);
   const [hasFailed, setHasFailed] = useState(false);
-  const { text, to, asTyped } = unsaved ?? NOTHING;
+  const { text, asTyped, isRead } = written;
+  const to = written.to ?? "daily";
   // The same one until it is saved: tried again, it is not there twice.
   const id = useRef(crypto.randomUUID());
   const isSaving = useRef(false);
+  /** What was in the field when it was to be saved before all was read. */
+  const askedToSave = useRef<string | null>(null);
+  const isInSyllable = useRef(false);
   const { from } = titleIn(text);
   const [isNewPress] = useState(newPresses);
   const [inOrder] = useState(oneAtATime);
 
-  const show = useCallback((next: UnsavedCapture | null) => {
+  const show = useCallback((next: Written) => {
     latest.current = next;
-    setUnsaved(next);
+    setWritten(next);
   }, []);
+  const keep = useCallback(
+    (next: Written) => {
+      show(next);
+      if (next.isRead) {
+        const { isRead: _, ...unsaved } = next;
+        inOrder(() => capture.keepUnsaved(unsaved));
+      }
+    },
+    [capture, show, inOrder],
+  );
   useEffect(() => {
-    const load = () => {
-      show(null);
-      void capture.unsaved().then(
-        (kept) => show(kept ?? NOTHING),
-        (error: unknown) => {
-          console.error("쓰다 만 빠른 캡처를 읽지 못했습니다:", error);
-          show(NOTHING);
-        },
-      );
+    let latestRead = 0;
+    const load = async () => {
+      latestRead += 1;
+      const thisRead = latestRead;
+      askedToSave.current = null;
+      if (latest.current.isRead) {
+        show(NOTHING);
+      }
+      const kept = await capture.unsaved().catch((error: unknown) => {
+        console.error("쓰다 만 빠른 캡처를 읽지 못했습니다:", error);
+        return null;
+      });
+      // Text put before a syllable being composed would break it. Once it is done, the next may have begun.
+      while (kept?.text && isInSyllable.current) {
+        await new Promise((done) =>
+          field.current?.addEventListener("compositionend", () => setTimeout(done), { once: true }),
+        );
+      }
+      if (thisRead !== latestRead) {
+        return;
+      }
+      const before = latest.current;
+      const isTouched = before.text !== "" || before.to !== null;
+      (isTouched ? keep : show)(readInto(before, kept));
     };
-    load();
+    void load();
     const open = () => {
       field.current?.focus();
       // The window only hides. By now 「내일」 may be another day.
-      setUnsaved((shown) => shown && { ...shown });
+      setWritten((shown) => ({ ...shown }));
     };
-    const stops = [capture.onOwnerChanged(load), capture.onOpened(open)];
+    const stops = [capture.onOwnerChanged(() => void load()), capture.onOpened(open)];
     return () => {
+      latestRead += 1;
       for (const stop of stops) {
         stop();
       }
     };
-  }, [capture, show]);
+  }, [capture, show, keep]);
 
-  const keep = (next: UnsavedCapture) => {
-    show(next);
-    inOrder(() => capture.keepUnsaved(next));
-  };
-  const write = (next: Pick<UnsavedCapture, "text" | "to">) => {
-    const words = latest.current?.asTyped ?? [];
-    keep({ ...next, asTyped: stillAsTyped(words, titleIn(next.text).title, localDate(new Date())) });
+  const write = (change: Partial<Pick<UnsavedCapture, "text" | "to">>) => {
+    const next = { ...latest.current, ...change };
+    keep({ ...next, asTyped: stillAsTyped(next.asTyped, titleIn(next.text).title, localDate(new Date())) });
   };
   const {
     due,
     cancel,
     onKeyDown: takesDueBack,
-  } = useDueInTitle(dueSourceIn(text, to), asTyped, (words) => keep({ text, to, asTyped: words }));
+  } = useDueInTitle(dueSourceIn(text, to), asTyped, (words) => keep({ ...latest.current, asTyped: words }));
   const close = () => void capture.close().catch((error: unknown) => console.error("빠른 캡처 창을 닫지 못했습니다:", error));
   const save = async () => {
     if (text.trim() === "") {
       return close();
+    }
+    if (!isRead) {
+      askedToSave.current = text;
+      return;
     }
     if (isSaving.current) {
       return;
@@ -83,10 +127,10 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
       await capture.save(captureOf(id.current, { text, to, due }));
       id.current = crypto.randomUUID();
       setHasFailed(false);
-      // Null when another 사용자 logged in meanwhile. Typed meanwhile, it is for the next one.
+      // Not when another 사용자 logged in meanwhile. Typed meanwhile, it is for the next one.
       const now = latest.current;
-      if (now) {
-        write({ to: now.to, text: now.text.startsWith(text) ? now.text.slice(text.length) : now.text });
+      if (now.isRead) {
+        write({ text: now.text.startsWith(text) ? now.text.slice(text.length) : now.text });
       }
     } catch (error) {
       console.error("빠른 캡처를 저장하지 못했습니다:", error);
@@ -95,6 +139,18 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
       isSaving.current = false;
     }
   };
+
+  // Where to save is known only once it is read. With more in the field than the 사용자 saw, they are to press again.
+  useEffect(() => {
+    if (!isRead || askedToSave.current === null) {
+      return;
+    }
+    const isAsSeen = text === askedToSave.current;
+    askedToSave.current = null;
+    if (isAsSeen) {
+      void save();
+    }
+  });
 
   // The Enter that ends a syllable must not save, and breaks the line by itself in WebKit. Refusing that key would be
   // refusing the syllable with it, so what is refused is the break.
@@ -123,7 +179,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     if (isPressed(nativeEvent, "saveCapture")) {
       void save();
     } else if (isPressed(nativeEvent, "captureTarget")) {
-      write({ text, to: to === "daily" ? "task" : "daily" });
+      write({ to: to === "daily" ? "task" : "daily" });
     } else if (isPressed(nativeEvent, "close")) {
       close();
     } else {
@@ -144,8 +200,13 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
         aria-describedby={keysId}
         placeholder={to === "daily" ? "오늘 노트에 적을 글" : "할 일"}
         value={text}
-        readOnly={unsaved === null}
-        onChange={(event) => write({ text: event.target.value, to })}
+        onChange={(event) => write({ text: event.target.value })}
+        onCompositionStart={() => {
+          isInSyllable.current = true;
+        }}
+        onCompositionEnd={() => {
+          isInSyllable.current = false;
+        }}
         onKeyDown={onKeyDown}
         className="min-h-0 flex-1 resize-none bg-transparent px-[4px] text-[16px] leading-[1.5] outline-hidden placeholder:text-subtle"
       />
@@ -166,7 +227,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
         <TargetPicker
           chosen={to}
           onChoose={(target) => {
-            write({ text, to: target });
+            write({ to: target });
             field.current?.focus();
           }}
         />

@@ -273,6 +273,13 @@ test.describe("쓰다 만 글을 아직 읽는 중에", () => {
   const target = (window: Page, name: string) => window.getByRole("button", { name });
   const expectTask = (window: Page) => expect(target(window, "태스크")).toHaveAttribute("aria-pressed", "true");
 
+  async function leaveUnsaved(context: BrowserContext, desktop: Desktop): Promise<void> {
+    const window = await captureWindow(context);
+    await field(window).fill("어제 쓰다 만 글");
+    await expect.poll(() => desktop.unsavedCapture?.text).toBe("어제 쓰다 만 글");
+    await window.close();
+  }
+
   test("친 글과 고른 곳이 읽은 뒤에도 남는다", async ({ context, desktop }) => {
     const arrive = desktop.slowUnsaved();
     const window = await captureWindow(context);
@@ -287,13 +294,9 @@ test.describe("쓰다 만 글을 아직 읽는 중에", () => {
   });
 
   test("쓰다 만 글은 친 글의 앞에 남고, 읽기 전에 닫아도 디스크에서 지워지지 않는다", async ({ context, desktop }) => {
-    let window = await captureWindow(context);
-    await field(window).fill("어제 쓰다 만 글");
-    await expect.poll(() => desktop.unsavedCapture?.text).toBe("어제 쓰다 만 글");
-    await window.close();
-
+    await leaveUnsaved(context, desktop);
     const arrive = desktop.slowUnsaved();
-    window = await captureWindow(context);
+    const window = await captureWindow(context);
     await field(window).press("Tab");
     await window.keyboard.type("우유");
     await field(window).press("Escape");
@@ -306,13 +309,9 @@ test.describe("쓰다 만 글을 아직 읽는 중에", () => {
   });
 
   test("한글을 조합하고 있으면 다 친 뒤에 쓰다 만 글을 앞에 붙인다", async ({ context, desktop }) => {
-    let window = await captureWindow(context);
-    await field(window).fill("어제 쓰다 만 글");
-    await expect.poll(() => desktop.unsavedCapture?.text).toBe("어제 쓰다 만 글");
-    await window.close();
-
+    await leaveUnsaved(context, desktop);
     const arrive = desktop.slowUnsaved();
-    window = await captureWindow(context);
+    const window = await captureWindow(context);
     const ime = await context.newCDPSession(window);
     await compose(ime, "우");
     arrive();
@@ -349,11 +348,20 @@ test.describe("쓰다 만 글을 아직 읽는 중에", () => {
     await expect.poll(() => desktop.captures).toHaveLength(2);
   });
 
-  test("다른 사용자가 로그인해도 막 친 글이 남는다", async ({ context, desktop, network: _, page, user }) => {
+  test("그사이 다른 사용자가 로그인하면 막 친 글은 남고, 앞 사용자가 쓰다 만 글은 보이지 않는다", async ({
+    context,
+    desktop,
+    network: _,
+    page,
+    user,
+  }) => {
+    await signIn(page, user);
+    await leaveUnsaved(context, desktop);
+    await logOut(page);
     const arrive = desktop.slowUnsaved();
     const window = await captureWindow(context);
     await window.keyboard.type("우유");
-    await signIn(page, user);
+    await signIn(page, { id: crypto.randomUUID(), name: "밥" });
     await untilWritable(page);
     arrive();
     await expect.poll(() => desktop.unsavedCapture?.text).toBe("우유");
