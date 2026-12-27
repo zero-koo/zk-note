@@ -132,10 +132,11 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
           />
         )}
         {!(mobile || sidebarOpen) && <ToCheckNotice />}
+        {/* The screen and the right panel are `relative`, or what is `absolute` in them, as `sr-only` is, lengthens the page. */}
         <div className="flex min-h-0 flex-1">
           <div
             data-scroll-restoration-id={SCREEN_SCROLL_ID}
-            className={`flex-1 overflow-auto ${chatShown ? "min-w-[270px]" : "min-w-0"}`}
+            className={`relative flex-1 overflow-auto ${chatShown ? "min-w-[270px]" : "min-w-0"}`}
           >
             <RightPanelShownContext value={panelShown}>
               <CalendarPanelContext value={calendarPanel}>
@@ -146,7 +147,7 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
           {panelShown ? (
             <aside
               aria-label="우측 패널"
-              className="shrink-0 overflow-y-auto border-l bg-canvas p-[20px]"
+              className="relative shrink-0 overflow-y-auto border-l bg-canvas p-[20px]"
               style={{ width: "var(--panel-width)" }}
             >
               {screen.kind === "note" && <NotePanel key={keyOf(screen.noteId)} noteId={screen.noteId} />}
