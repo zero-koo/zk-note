@@ -25,6 +25,8 @@ const store = deviceDatabase("zk-note-texts", { [STORE]: ["key"] });
 
 const STAMP_KEY = "zk-note.texts-stamp";
 const COPY_MS = 500;
+/** The app opens without them after this long. */
+const READ_MS = 3000;
 /** By then localStorage is on disk without a text let go of. */
 const LET_GO_MS = 24 * 60 * 60 * 1000;
 
@@ -73,14 +75,21 @@ const logFailure = (error: unknown) => console.error("쓰다 만 글의 사본�
 /** Without waiting for more to change, where there may be no later. Never fails. */
 export const copyTextsNow = (): void => void copyTexts().catch(logFailure);
 
-/** Says that localStorage has another text under `key`, or none. */
-export function textChanged(key: string): void {
-  changed.add(key);
+/** Moves the stamp on, and returns it. */
+export function nextStamp(): number {
+  const stamp = Math.max(stampNow() + 1, Date.now());
   try {
-    localStorage.setItem(STAMP_KEY, `${Math.max(stampNow() + 1, Date.now())}`);
+    localStorage.setItem(STAMP_KEY, `${stamp}`);
   } catch (error) {
     logFailure(error);
   }
+  return stamp;
+}
+
+/** Says that localStorage has another text under `key`, or none. */
+export function textChanged(key: string): void {
+  changed.add(key);
+  nextStamp();
   if (textNow(key) === "") {
     copyTextsNow();
   } else {
@@ -104,7 +113,11 @@ function takeRows(tx: IDBTransaction): IDBRequest<Row[]> {
 /** Gives localStorage back what it lost. Must be done before any text is read or changed. Never rejects. */
 export async function restoreTexts(): Promise<void> {
   try {
-    const rows = (await store(takeRows)) ?? [];
+    // Read later than that, they would take the place of what is typed by then.
+    const rows = await Promise.race([store(takeRows), new Promise<undefined>((done) => setTimeout(done, READ_MS))]);
+    if (rows === undefined) {
+      throw new Error("no answer");
+    }
     const kept = stampNow();
     for (const { key, text, stamp } of rows) {
       if (stamp > kept && text === "") {
@@ -130,13 +143,26 @@ export async function restoreTexts(): Promise<void> {
   }
 }
 
-/** For a logout: localStorage has none at once, and what this returns waits for the copies to go. Never rejects. */
-export async function forgetTexts(): Promise<void> {
-  for (const key of typedKeys()) {
+/**
+ * For a logout, which began at `stamp`: localStorage has no text at once, and what this returns waits for the copies to
+ * have none. A copy with a later stamp is of what was typed after it, by whoever logged in next. Never rejects.
+ */
+export async function forgetTexts(stamp: number): Promise<void> {
+  const keys = typedKeys();
+  for (const key of keys) {
     localStorage.removeItem(key);
   }
   changed.clear();
-  await store((tx) => void tx.objectStore(STORE).clear()).catch((error: unknown) =>
-    console.error("쓰다 만 글의 사본을 지우지 못했습니다:", error),
-  );
+  // That a text was let go of stays: localStorage may yet lose that it was.
+  const letGo = (tx: IDBTransaction) => {
+    const rows = tx.objectStore(STORE);
+    const all = rows.getAll() as IDBRequest<Row[]>;
+    all.addEventListener("success", () => {
+      const later = new Set(all.result.filter((row) => row.stamp > stamp).map(({ key }) => key));
+      for (const key of [...keys, ...all.result.map((row) => row.key)].filter((each) => !later.has(each))) {
+        rows.put({ key, text: "", stamp });
+      }
+    });
+  };
+  await store(letGo).catch((error: unknown) => console.error("쓰다 만 글의 사본을 지우지 못했습니다:", error));
 }

@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Drafts } from "~/lib/drafts/drafts.ts";
 import { keysUnder } from "~/lib/kept-at-once.ts";
-import { forgetTexts } from "~/lib/text-backup.ts";
+import { forgetTexts, nextStamp } from "~/lib/text-backup.ts";
 import { hasUnkeptText } from "~/lib/unsent-text.ts";
 import { draftsWrapper, madeId, takingAll, testDrafts } from "../testing.tsx";
 import { useUnsentText } from "../use-unsent-text.ts";
@@ -56,7 +56,7 @@ it("is there again for the same thing alone, and does not hold up leaving", () =
   expect(open("t2").result.current.text).toBe("");
   expect(open("t1").result.current.text).toBe("쓰다 만 글");
   cleanup();
-  void forgetTexts();
+  void forgetTexts(nextStamp());
   expect(open("t1").result.current.text).toBe("");
 });
 

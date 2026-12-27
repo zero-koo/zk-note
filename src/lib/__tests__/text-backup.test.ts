@@ -1,13 +1,14 @@
 /** What localStorage lost of the texts being typed comes back, and nothing that was let go of does (zk-note#203). */
 import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vitest";
-import { copyTexts, forgetTexts, restoreTexts } from "../text-backup.ts";
+import { keysUnder } from "../kept-at-once.ts";
+import { copyTexts, forgetTexts, nextStamp, restoreTexts } from "../text-backup.ts";
 import { isTextKept, keepText } from "../unsent-text.ts";
 
 const [KEY, OTHER] = ["zk-note.unsent.u1.capture", "zk-note.unsent.u2.comment.t1"];
 
 /** Chrome was killed: localStorage is as it was when `saved` was taken. */
-const diskNow = () => Object.entries({ ...localStorage }) as [string, string][];
+const diskNow = () => keysUnder("").map((key): [string, string] => [key, localStorage.getItem(key) ?? ""]);
 function killedWith(saved: [string, string][]): void {
   localStorage.clear();
   for (const [key, value] of saved) {
@@ -19,7 +20,17 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   localStorage.clear();
-  await forgetTexts();
+  await new Promise<void>((resolve) => {
+    const request = indexedDB.open("zk-note-texts");
+    request.onsuccess = () => {
+      const tx = request.result.transaction("texts", "readwrite");
+      tx.objectStore("texts").clear();
+      tx.oncomplete = () => {
+        request.result.close();
+        resolve();
+      };
+    };
+  });
 });
 
 it("gives back what was typed since, whoever's it is", async () => {
@@ -106,13 +117,43 @@ it("keeps the later of two copies when the earlier is written after it", async (
   expect(isTextKept(KEY, "뒤의 글")).toBe(true);
 });
 
-it("gives back nothing after a logout", async () => {
-  keepText(KEY, "쓰던 글");
+it("gives back nothing after a logout, not even what was sent before it", async () => {
+  keepText(KEY, "보낸 글");
+  keepText(OTHER, "쓰던 글");
   await copyTexts();
-  await forgetTexts();
-  killedWith([]);
+  const saved = diskNow();
+  keepText(KEY, "");
+  await forgetTexts(nextStamp());
+  killedWith(saved);
   await restoreTexts();
-  expect(isTextKept(KEY, "")).toBe(true);
+  expect([KEY, OTHER].map((key) => localStorage.getItem(key))).toEqual([null, null]);
+});
+
+it("keeps what was typed after a logout that is finished again", async () => {
+  keepText(OTHER, "앞 사용자의 글");
+  await copyTexts();
+  const mark = nextStamp();
+  const saved = diskNow();
+  await forgetTexts(nextStamp());
+  keepText(KEY, "다시 로그인해 쓴 글");
+  await copyTexts();
+  killedWith(saved);
+  void forgetTexts(mark);
+  await restoreTexts();
+  expect(isTextKept(KEY, "다시 로그인해 쓴 글")).toBe(true);
+  expect(isTextKept(OTHER, "")).toBe(true);
+});
+
+it("does not hold up the app when IndexedDB never answers", async () => {
+  const said = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(indexedDB, "open").mockReturnValue({} as IDBOpenDBRequest);
+  vi.resetModules();
+  const { restoreTexts: restore } = await import("../text-backup.ts");
+  vi.useFakeTimers();
+  const restored = restore();
+  await vi.advanceTimersByTimeAsync(3000);
+  await restored;
+  expect(said).toHaveBeenCalledOnce();
 });
 
 it("forgets in a day that a text was let go of, once localStorage has too", async () => {

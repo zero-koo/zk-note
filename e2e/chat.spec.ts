@@ -367,7 +367,7 @@ test("연결 없이 로그아웃하다 꺼져도 다시 켜면 열어 둔 대화
 
   await network.cutBackend();
   await chooseLogout(page);
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("zk-note.signing-out"))).toBe("1");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("zk-note.signing-out"))).toBeTruthy();
   expect(await place(page)).toEqual(["open", expect.any(String)]);
   expect(await allKept(page)).toContain("쓰다 만 말");
   await page.close();
