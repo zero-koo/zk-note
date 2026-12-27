@@ -1,4 +1,4 @@
-/** IndexedDB databases keyed by whose each row is (ADR-0026). */
+/** IndexedDB databases (ADR-0026), most of them keyed by whose each row is. */
 
 // biome-ignore lint/suspicious/noConfusingVoidType: most only write, and return nothing.
 type Act<T> = (tx: IDBTransaction) => IDBRequest<T> | void;

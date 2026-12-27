@@ -1,11 +1,12 @@
 /** What 적기 saved is on this device before it says so, and stays until it is in its 노트 (ADR-0056, zk-note#199). */
 
 import { expect, type Page } from "@playwright/test";
+import { openBrowser, reopenKilled } from "./browser.ts";
 import { heldNotice, saveInWrite, textsKept, withTodayInTrash } from "./captures.ts";
 import { userIdOf } from "./chats.ts";
 import { test } from "./fixtures.ts";
 import { body } from "./notes.ts";
-import { chooseLogout, comeBackSignedIn, logOut } from "./sign-in.ts";
+import { chooseLogout, logOut } from "./sign-in.ts";
 
 /** As a version before kept it. */
 async function keepAsBefore(page: Page, id: string, text: string): Promise<string> {
@@ -23,22 +24,15 @@ async function keepAsBefore(page: Page, id: string, text: string): Promise<strin
 const inLocalStorage = (page: Page) =>
   page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("zk-note.captures.")));
 
-test("저장하자마자 브라우저가 죽어도 글이 남는다", async ({ baseURL, playwright, user }, testInfo) => {
-  const open = () => playwright.chromium.launchPersistentContext(testInfo.outputPath("profile"), { baseURL });
-  let context = await open();
-  let page = await context.newPage();
-  await withTodayInTrash(page, user);
-  await saveInWrite(page, "우유");
-  const isGone = context.waitForEvent("close");
-  const cdp = await context.newCDPSession(page);
-  await Promise.all([isGone, cdp.send("Browser.crash").catch(() => {})]);
-
-  context = await open();
-  page = await context.newPage();
-  await comeBackSignedIn(page, user);
-  await expect(heldNotice(page)).toBeVisible();
-  expect(await textsKept(page)).toEqual(["우유"]);
-  await context.close();
+test("저장하자마자 브라우저가 죽어도 글이 남는다", async ({ baseURL, user }, testInfo) => {
+  const profile = testInfo.outputPath("profile");
+  let own = await openBrowser(profile, baseURL);
+  await withTodayInTrash(own.page, user);
+  await saveInWrite(own.page, "우유");
+  own = await reopenKilled(own, profile, baseURL, user);
+  await expect(heldNotice(own.page)).toBeVisible();
+  expect(await textsKept(own.page)).toEqual(["우유"]);
+  await own.context.close();
 });
 
 test("전에 localStorage 에 둔 글도 옮겨 두었다가 한 번만 들어간다", async ({ page, user }) => {

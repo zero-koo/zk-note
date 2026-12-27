@@ -5,6 +5,7 @@ import process from "node:process";
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { FakeBot } from "./bot.ts";
+import { openBrowser, reopenKilled } from "./browser.ts";
 import { allowChat, chat, chatButton, chatId, chatInput, openChat, say, toChats, userIdOf } from "./chats.ts";
 import { drafts, forgetKept, kept, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
@@ -334,6 +335,20 @@ test("쓰다 만 말은 새로 고치거나 닫았다 열어도 대화마다 남
   expect(await again.evaluate(() => JSON.stringify(localStorage))).not.toContain("다른 말");
 });
 
+test("치던 말은 멈추고 1초 뒤에 크롬이 죽어도 남는다", async ({ baseURL, user }, testInfo) => {
+  const profile = testInfo.outputPath("profile");
+  let own = await openBrowser(profile, baseURL);
+  await signIn(own.page, user);
+  await allowChat(own.page);
+  await chatButton(own.page).click();
+  await chatInput(own.page).pressSequentially("치던 말");
+  await letPass(own.page, 1000);
+  own = await reopenKilled(own, profile, baseURL, user);
+  await chatButton(own.page).click();
+  await expect(chatInput(own.page)).toHaveValue("치던 말");
+  await own.context.close();
+});
+
 test("연결 없이 로그아웃하다 꺼져도 다시 켜면 열어 둔 대화와 쓰다 만 말이 기기에 남지 않는다", async ({
   context,
   page,
@@ -352,7 +367,7 @@ test("연결 없이 로그아웃하다 꺼져도 다시 켜면 열어 둔 대화
 
   await network.cutBackend();
   await chooseLogout(page);
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("zk-note.signing-out"))).toBe("1");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("zk-note.signing-out"))).toBeTruthy();
   expect(await place(page)).toEqual(["open", expect.any(String)]);
   expect(await allKept(page)).toContain("쓰다 만 말");
   await page.close();

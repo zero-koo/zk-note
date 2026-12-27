@@ -22,13 +22,13 @@
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvex } from "convex/react";
 import { dropTokens } from "./auth-tokens.ts";
-import { forgetChatPlace, forgetUnsent } from "./chat-place.ts";
+import { forgetChatPlace } from "./chat-place.ts";
 import { wipeDevice } from "./device.ts";
 import { endDueReminder } from "./due-reminder.ts";
 import { forgetRecentEmojis } from "./emoji/recent.ts";
 import { forgetGroupsOpen } from "./group-open.ts";
 import { reload } from "./reload.ts";
-import { forgetUnsentTexts } from "./unsent-text.ts";
+import { forgetTexts, nextStamp } from "./text-backup.ts";
 
 const SIGNING_OUT_KEY = "zk-note.signing-out";
 const WAIT_MS = 3000;
@@ -42,12 +42,12 @@ export function forgetLastUser(): void {
   forgetGroupsOpen();
 }
 
-function dropSession(url: string): void {
+/** At once, but for the copies of what was typed, which the answer waits for. */
+function dropSession(url: string, stamp: number): Promise<void> {
   dropTokens(url);
   forgetLastUser();
-  forgetUnsent();
-  forgetUnsentTexts();
   void endDueReminder();
+  return forgetTexts(stamp);
 }
 
 /**
@@ -61,14 +61,14 @@ export function useSignOut(
   const { signOut } = useAuthActions();
   const { url } = useConvex();
   return async ({ tellServer } = { tellServer: true }) => {
-    localStorage.setItem(SIGNING_OUT_KEY, "1");
+    localStorage.setItem(SIGNING_OUT_KEY, `${nextStamp()}`);
     await atMost(wipeDevice());
     await atMost(endDueReminder());
     if (tellServer) {
       await atMost(signOut());
     }
     await beforeReload();
-    dropSession(url);
+    await atMost(dropSession(url, nextStamp()));
     // The auth library, too, asks whether to leave the page while it refreshes. This does not.
     reload();
   };
@@ -76,10 +76,11 @@ export function useSignOut(
 
 /** Finish a logout an earlier run began. Must run before anything reads the tokens. */
 export function finishSignOut(url: string): void {
-  if (localStorage.getItem(SIGNING_OUT_KEY) === null) {
+  const mark = localStorage.getItem(SIGNING_OUT_KEY);
+  if (mark === null) {
     return;
   }
-  dropSession(url);
+  void dropSession(url, Number(mark));
   localStorage.removeItem(SIGNING_OUT_KEY);
 }
 

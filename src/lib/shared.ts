@@ -30,6 +30,10 @@ export function textOf(shared: Shared): string {
 export const addedTo = (written: string, text: string): string =>
   [written.trimEnd(), text].filter((part) => part !== "").join("\n\n");
 
+/** `addedTo`, unless `text` was the last to be added: the app can end after that and before what was shared is let go of. */
+export const addedOnce = (written: string, text: string): string =>
+  `\n\n${written.trimEnd()}`.endsWith(`\n\n${text}`) ? written : addedTo(written, text);
+
 function parsed(json: string): Shared {
   const { title, text, url } = JSON.parse(json) as Partial<Record<keyof Shared, unknown>>;
   const said = (value: unknown) => (typeof value === "string" ? value : "");
@@ -49,7 +53,7 @@ export async function hasShared(): Promise<boolean> {
  *
  * @returns whether there was any.
  */
-export async function takeShared(keep: (text: string) => boolean): Promise<boolean> {
+export async function takeShared(keep: (text: string) => Promise<boolean>): Promise<boolean> {
   if (!(await hasShared())) {
     return false;
   }
@@ -58,7 +62,7 @@ export async function takeShared(keep: (text: string) => boolean): Promise<boole
     const waiting = await cache.keys();
     for (const request of waiting) {
       const json = await (await cache.match(request))?.text();
-      if (json === undefined || keep(textOf(parsed(json)))) {
+      if (json === undefined || (await keep(textOf(parsed(json))))) {
         await cache.delete(request);
       }
     }

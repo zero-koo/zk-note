@@ -4,14 +4,14 @@
  * What is written stays for its writer when the session ends otherwise.
  */
 import { keysUnder } from "./kept-at-once.ts";
+import { CHAT_TEXTS } from "./text-backup.ts";
 import { isTextKept, keepText } from "./unsent-text.ts";
 
 export const CHAT_OPEN_KEY = "zk-note.shell.chat";
 export const CHAT_AT_KEY = "zk-note.chat.at";
-const UNSENT = "zk-note.chat.unsent.";
 
 /** By 사용자 too: a session can end without a logout, and another 사용자 log in then. */
-const unsentKey = (userId: string, chat: string) => `${UNSENT}${userId}.${chat}`;
+const unsentKey = (userId: string, chat: string) => `${CHAT_TEXTS}${userId}.${chat}`;
 
 /** What `keepUnsent` kept, by 대화. */
 export function keptUnsent(userId: string): [chat: string, text: string][] {
@@ -28,12 +28,6 @@ export const isUnsentKept = (userId: string, chat: string, text: string): boolea
 /** Kept for whoever uses this device, so it goes when a session ends in any way. */
 export function forgetChatPlace(): void {
   for (const key of [CHAT_OPEN_KEY, CHAT_AT_KEY]) {
-    localStorage.removeItem(key);
-  }
-}
-
-export function forgetUnsent(): void {
-  for (const key of keysUnder(UNSENT)) {
     localStorage.removeItem(key);
   }
 }

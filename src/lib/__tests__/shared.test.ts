@@ -1,7 +1,7 @@
 /** What another app shared, until 적기 has it (ADR-0056). The way here from the service worker is in e2e/writing.spec.ts. */
 import { describe, expect, it } from "vitest";
 import { POST } from "../../../api/share.ts";
-import { addedTo, textOf } from "../shared.ts";
+import { addedOnce, addedTo, textOf } from "../shared.ts";
 
 describe("the text of what was shared", () => {
   const url = "https://example.com/a";
@@ -22,6 +22,12 @@ describe("the text of what was shared", () => {
     expect(addedTo("쓰던 글\n", "우유")).toBe("쓰던 글\n\n우유");
     expect(addedTo("", "우유")).toBe("우유");
     expect(addedTo("쓰던 글", "")).toBe("쓰던 글");
+  });
+
+  it("goes in once when the app ended before it was let go of", () => {
+    expect(addedOnce("우유", "우유")).toBe("우유");
+    expect(addedOnce("쓰던 글\n\n우유\n", "우유")).toBe("쓰던 글\n\n우유\n");
+    expect(addedOnce("바나나우유", "우유")).toBe("바나나우유\n\n우유");
   });
 });
 

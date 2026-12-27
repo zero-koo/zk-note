@@ -275,7 +275,7 @@ test("로그아웃이 서버의 답을 기다리는 동안 고른 이모지도 �
   await logOut(page, async () => {
     await chooseLogout(page);
     // Typed before it, the emoji would be an edit the logout asks about.
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("zk-note.signing-out"))).toBe("1");
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("zk-note.signing-out"))).toBeTruthy();
     await expect(page.getByRole("menu")).toHaveCount(0);
     await body(page).click();
     await page.keyboard.type(":불");
