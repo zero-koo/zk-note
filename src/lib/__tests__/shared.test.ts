@@ -10,6 +10,8 @@ describe("the text of what was shared", () => {
     ["a link given as one", { title: "기사", text: "", url }, `기사\n${url}`],
     ["a name and a link the text has already", { title: "기사", text: `기사 ${url}`, url }, `기사 ${url}`],
     ["the same thing three times", { title: url, text: url, url }, url],
+    ["a link to a page and one to its site", { title: "", text: `${url}/b`, url }, `${url}/b\n${url}`],
+    ["a name that is only part of a word", { title: "기사", text: "기사님께", url: "" }, "기사\n기사님께"],
     ["lines as a form sends them", { title: "", text: "우유\r\n빵", url: "" }, "우유\n빵"],
     ["nothing", { title: " ", text: "", url: "" }, ""],
   ])("is %s", (_, shared, text) => {

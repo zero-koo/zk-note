@@ -3,10 +3,10 @@
  * installed app and by the Android app, and must stay (ADR-0056). Text never comes in the address.
  */
 
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { WriteScreen } from "~/components/capture/WriteScreen.tsx";
-import { usePlatform } from "~/lib/platform/index.tsx";
+import { readStored, writeStored } from "~/components/layout/use-stored-open.ts";
 import type { CaptureTarget } from "~/lib/platform/types.ts";
 
 const TARGET_KEY = "zk-note.write.to";
@@ -20,15 +20,11 @@ export const Route = createFileRoute("/write")({
 function WritePage(): ReactElement {
   const { to } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { kind } = usePlatform();
-  if (kind === "tauri") {
-    return <Navigate to="/" replace={true} />;
-  }
   return (
     <WriteScreen
-      to={to ?? targetIn(localStorage.getItem(TARGET_KEY)) ?? "daily"}
+      to={to ?? targetIn(readStored(TARGET_KEY)) ?? "daily"}
       onChooseTarget={(chosen) => {
-        localStorage.setItem(TARGET_KEY, chosen);
+        writeStored(TARGET_KEY, chosen);
         void navigate({ search: { to: chosen }, replace: true });
       }}
     />

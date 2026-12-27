@@ -1,7 +1,7 @@
 /** 빠른 캡처: one field over any app (DESIGN.md 「빠른 캡처」). Enter saves and closes, and Esc closes on what is written so far. */
 
 import { type KeyboardEvent, type ReactElement, useCallback, useEffect, useId, useRef, useState } from "react";
-import { captureOf, titleIn } from "~/lib/captured.ts";
+import { captureOf, dueSourceIn, titleIn } from "~/lib/captured.ts";
 import { stillAsTyped } from "~/lib/due-in-title.ts";
 import { isComposing, newPresses } from "~/lib/keyboard.ts";
 import { known } from "~/lib/known.ts";
@@ -24,7 +24,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
   // The same one until it is saved: tried again, it is not there twice.
   const id = useRef(crypto.randomUUID());
   const isSaving = useRef(false);
-  const { title, from } = titleIn(text);
+  const { from } = titleIn(text);
   const [isNewPress] = useState(newPresses);
   const [inOrder] = useState(oneAtATime);
 
@@ -69,7 +69,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     due,
     cancel,
     onKeyDown: takesDueBack,
-  } = useDueInTitle(to === "task" ? title : null, asTyped, (words) => keep({ text, to, asTyped: words }));
+  } = useDueInTitle(dueSourceIn(text, to), asTyped, (words) => keep({ text, to, asTyped: words }));
   const close = () => void capture.close().catch((error: unknown) => console.error("빠른 캡처 창을 닫지 못했습니다:", error));
   const save = async () => {
     if (text.trim() === "") {

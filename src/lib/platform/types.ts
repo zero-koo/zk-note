@@ -111,7 +111,7 @@ export interface Capture {
 
 /** What was written to go into a 노트 or 태스크, and is not in it yet. */
 export interface WaitingCaptures {
-  /** Oldest first. From here on what is written in the 빠른 캡처 window while logged out is this 사용자's. */
+  /** Oldest first. */
   waiting: (userId: string) => Promise<Capture[]>;
   remove: (userId: string, id: string) => Promise<void>;
   onSaved: (listener: () => void) => () => void;
@@ -123,6 +123,9 @@ export interface WaitingCaptures {
  * the 노트 and 태스크, so that one page alone writes them.
  */
 export interface QuickCapture extends WaitingCaptures {
+  /** From here on what is written while logged out is this 사용자's. */
+  waiting: WaitingCaptures["waiting"];
+
   /** As `src/lib/global-shortcut.ts` writes keys. Null when it is off. */
   shortcut: () => Promise<{ keys: string | null; problem: ShortcutProblem | null }>;
   /** Null turns it off. With a problem, the one before stays. */

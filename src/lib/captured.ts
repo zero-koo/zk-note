@@ -23,7 +23,13 @@ export const paragraphsOf = (text: string): DocNode[] => linesOf(text).map(parag
 const TITLE_MAX = 200;
 /** What is left of an emoji cut in two, which Convex refuses. */
 const HALF_LETTER = /[\uD800-\uDBFF]$/u;
-export const isTitle = (line: string): boolean => line.length <= TITLE_MAX;
+const isTitle = (line: string): boolean => line.length <= TITLE_MAX;
+
+/** Where a 기한 may be said in what is being written: the title of a 태스크, if it has one. */
+export function dueSourceIn(text: string, to: CaptureTarget): string | null {
+  const { title } = titleIn(text);
+  return to === "task" && isTitle(title) ? title : null;
+}
 
 /** The first line is its title, and the rest its 상세, which has all of it when that line is too long for one. */
 export function taskOf(text: string): NewTaskValues {

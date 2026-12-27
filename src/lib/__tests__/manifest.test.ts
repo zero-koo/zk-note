@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import vercel from "../../../vercel.json" with { type: "json" };
-import { SHARE_PATH } from "../shared.ts";
 import { STARTUP_IMAGES } from "../startup-images.ts";
 
 const at = (path: string) => resolve(import.meta.dirname, "../../..", path);
@@ -21,9 +20,9 @@ describe("the manifest", () => {
     expect(purposes).toEqual(expect.arrayContaining(["192x192 any", "512x512 any", "512x512 maskable"]));
   });
 
-  it("has shared text sent in no address, to where the service worker takes it", () => {
+  it("has shared text sent in no address", () => {
     const { action, method, params } = manifest.share_target;
-    expect([action, method]).toEqual([SHARE_PATH, "POST"]);
+    expect([action, method]).toEqual(["/api/share", "POST"]);
     expect(params).toEqual({ title: "title", text: "text", url: "url" });
   });
 

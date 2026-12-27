@@ -1,6 +1,6 @@
 /** What a 빠른 캡처 becomes, in a stored body and in an open editor (ADR-0045). */
 import { describe, expect, it } from "vitest";
-import { captureOf, isTooLong, paragraphsOf, putAtEnd, taskOf, titleIn, withAtEnd } from "../captured.ts";
+import { captureOf, dueSourceIn, isTooLong, paragraphsOf, putAtEnd, taskOf, titleIn, withAtEnd } from "../captured.ts";
 import { openEditor } from "../editor/__tests__/editor.ts";
 import { noteExtensions } from "../editor/extensions.ts";
 
@@ -21,6 +21,12 @@ it("is a 태스크 with all of a first line too long for a title in its 상세",
   const { title, detail } = taskOf(`${line}\n빵`);
   expect(title).toBe(`${"가".repeat(199)}…`);
   expect(detail).toBe(JSON.stringify([p(line), p("빵")]));
+});
+
+it("says a 기한 only in what is the title of a 태스크", () => {
+  expect(dueSourceIn("내일 장보기\n모레", "task")).toBe("내일 장보기");
+  expect(dueSourceIn("내일 장보기", "daily")).toBeNull();
+  expect(dueSourceIn(`내일 ${"가".repeat(200)}`, "task")).toBeNull();
 });
 
 it("is too long when it would fill most of a 노트", () => {

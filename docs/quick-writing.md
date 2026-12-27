@@ -29,7 +29,7 @@ Content-Type: application/x-www-form-urlencoded
 title=…&text=…&url=…
 ```
 
-- 셋 다 없어도 된다. 제목, 글, 링크의 순서로 한 줄씩 채우고, 다른 것에 이미 들어 있는 것은 뺀다.
+- 셋 다 없어도 된다. 제목, 글, 링크의 순서로 한 줄씩 채우고, 글에 이미 적혀 있는 제목과 링크는 뺀다.
 - 브라우저의 화면 이동이어야 한다. `fetch` 나 앱의 HTTP 요청으로 보내면 글이 기기의 브라우저에 남지 않는다.
 - 답은 적기로 가는 이동이다. 저장은 사람이 적기에서 누를 때만 된다.
 - 안드로이드 앱(TWA)에서는 `TrustedWebActivityIntentBuilder.setShareParams` 에 `ShareTarget`(위의 주소, POST, 같은 매개변수)과 `ShareData` 를 준다. 크롬이 위의 폼을
@@ -39,7 +39,7 @@ title=…&text=…&url=…
 
 | 때 | 받는 것 | 글이 서버에 |
 |---|---|---|
-| 서비스 워커가 있다 | `service-worker/worker.ts` | 가지 않는다 |
+| 서비스 워커가 있다 | `service-worker/worker.ts` | 가지 않는다. 기기에 두지 못한 때만 아래의 것으로 보낸다 |
 | 없거나 옛것이다 | `api/share.ts` | 요청 본문으로 지나간다. 저장하지도 기록하지도 않는다 |
 
 ## 확인하기

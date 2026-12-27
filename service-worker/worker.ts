@@ -30,8 +30,9 @@ const OPEN_DUE = "open-due";
 /** What a page that can open one 태스크 answers with. One from before says `true`, and opens all that is due. */
 const OPENS_TASKS = "opens-tasks";
 const DUE_PAGE = "/tasks?due=byToday";
-/** These two must match those of the same names in src/lib/shared.ts. */
+/** This must match that of the same name in src/lib/shared.ts. */
 const SHARED_CACHE = "zk-note-shared";
+/** Where public/manifest.webmanifest has the text sent. */
 const SHARE_PATH = "/api/share";
 /** A page put to sleep does not answer. A press lets the worker open a window for a second in Firefox. */
 const PAGE_MS = 400;
@@ -74,17 +75,19 @@ self.addEventListener("fetch", (event) => {
 
 /** The text stays on this device: 적기 takes it from there, once someone is logged in (src/lib/shared.ts). */
 async function keepShared(request: Request): Promise<Response> {
-  const unread = request.clone();
+  const unsent = request.clone();
+  const form = await request.formData();
+  const [title, text, url] = ["title", "text", "url"].map((name) => form.get(name) ?? "");
   try {
-    const form = await request.formData();
-    const [title, text, url] = ["title", "text", "url"].map((name) => form.get(name) ?? "");
     const cache = await caches.open(SHARED_CACHE);
     await cache.put(`/shared/${crypto.randomUUID()}`, Response.json({ title, text, url }));
     return Response.redirect("/write", 303);
   } catch (error) {
     console.error("공유한 글을 이 기기에 두지 못했습니다:", error);
     // Its page tries once more, and else shows the text to be copied (api/share.ts).
-    return fetch(unread);
+    return fetch(unsent).catch(
+      () => new Response([title, text, url].join("\n"), { headers: { "Content-Type": "text/plain; charset=utf-8" } }),
+    );
   }
 }
 

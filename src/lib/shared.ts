@@ -3,9 +3,8 @@
  * they are, for there may be no one logged in. They wait there until 적기 has them.
  */
 
-/** These must match those in service-worker/worker.ts, and the first that in api/share.ts. */
-export const SHARED_CACHE = "zk-note-shared";
-export const SHARE_PATH = "/api/share";
+/** This must match those of the same name in service-worker/worker.ts and api/share.ts. */
+const SHARED_CACHE = "zk-note-shared";
 
 const LOCK = "zk-note.shared";
 
@@ -16,12 +15,15 @@ export interface Shared {
   url: string;
 }
 
-/** The name first, for it is the title of a 태스크. What another part has already is not said twice. */
-export function textOf({ title, text, url }: Shared): string {
-  const parts = [title, text, url].map((part) => part.replace(/\r\n?/gu, "\n").trim());
-  const isSaid = (part: string, at: number) =>
-    parts.some((other, i) => i !== at && other.includes(part) && (other !== part || i < at));
-  return parts.filter((part, at) => part !== "" && !isSaid(part, at)).join("\n");
+const inOneLine = (text: string) => ` ${text.replace(/\s+/gu, " ")} `;
+/** Whether `part` is in `text` between spaces: a link to a page is not one to its site. */
+const says = (text: string, part: string) => inOneLine(text).includes(inOneLine(part));
+
+/** The name first, for it is the title of a 태스크. What the text says already is not said twice. */
+export function textOf(shared: Shared): string {
+  const [title, text, url] = [shared.title, shared.text, shared.url].map((part) => part.replace(/\r\n?/gu, "\n").trim());
+  const named = says(text, title) ? text : [title, text].join("\n").trim();
+  return says(named, url) ? named : [named, url].join("\n").trim();
 }
 
 /** `text` after what is in the field already, which was not saved yet. */

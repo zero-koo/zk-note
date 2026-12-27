@@ -5,12 +5,13 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactElement, useEffect, useRef, useState } from "react";
-import { captureOf, isTitle, isTooLong, titleIn } from "~/lib/captured.ts";
+import { captureOf, dueSourceIn, isTooLong, titleIn } from "~/lib/captured.ts";
 import { stillAsTyped } from "~/lib/due-in-title.ts";
 import { keepCapture } from "~/lib/kept-captures.ts";
 import { localDate } from "~/lib/local-date.ts";
 import type { CaptureTarget } from "~/lib/platform/types.ts";
 import { hasShared } from "~/lib/shared.ts";
+import { unsentKey } from "~/lib/unsent-text.ts";
 import { useDrafts } from "../drafts/drafts-context.ts";
 import { useUnsentText } from "../drafts/use-unsent-text.ts";
 import { BUTTON } from "../layout/ui.ts";
@@ -32,13 +33,14 @@ export function WriteScreen({
   const { userId } = useDrafts();
   const navigate = useNavigate();
   const field = useRef<HTMLTextAreaElement>(null);
-  const { text, write: writeText } = useUnsentText("capture");
+  const { text, write: writeText, sent } = useUnsentText("capture");
   const asTyped = useUnsentText("asTyped", "capture");
   const words = asTyped.text === "" ? [] : asTyped.text.split("\n");
   const keepWords = (next: readonly string[]) => asTyped.write(next.join("\n"));
   const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null);
   /** What 「비우기」 took away, until something else is written. */
-  const [emptied, setEmptied] = useState("");
+  const [emptied, setEmptied] = useState<{ text: string; words: readonly string[] } | null>(null);
+  useFollowTabs(unsentKey(userId, "capture"), text, writeText);
   useEffect(() => {
     // Text that was shared is there to be read, and a keyboard would cover it. It may still be on its way here.
     const typeUnlessShared = (isShared: boolean) => {
@@ -49,8 +51,8 @@ export function WriteScreen({
     void hasShared().then(typeUnlessShared, () => typeUnlessShared(false));
   }, []);
 
-  const { title, from } = titleIn(text);
-  const { due, cancel, onKeyDown } = useDueInTitle(to === "task" && isTitle(title) ? title : null, words, keepWords);
+  const { from } = titleIn(text);
+  const { due, cancel, onKeyDown } = useDueInTitle(dueSourceIn(text, to), words, keepWords);
   const isBlank = text.trim() === "";
 
   const write = (next: string) => {
@@ -70,7 +72,8 @@ export function WriteScreen({
       setProblem("notKept");
       return;
     }
-    write("");
+    sent(text);
+    keepWords([]);
     void navigate({ to: to === "daily" ? "/daily" : "/tasks", replace: true });
   };
 
@@ -84,7 +87,7 @@ export function WriteScreen({
         value={text}
         onChange={(event) => {
           write(event.target.value);
-          setEmptied("");
+          setEmptied(null);
         }}
         onKeyDown={(event) => onKeyDown(event, from)}
         className="min-h-0 flex-1 resize-none bg-transparent text-[16px] leading-[1.5] outline-hidden placeholder:text-subtle"
@@ -104,12 +107,13 @@ export function WriteScreen({
       )}
       <footer className="flex shrink-0 items-center gap-[8px]">
         <TargetPicker chosen={to} onChoose={onChooseTarget} />
-        {isBlank && emptied !== "" ? (
+        {isBlank && emptied !== null ? (
           <button
             type="button"
             onClick={() => {
-              write(emptied);
-              setEmptied("");
+              write(emptied.text);
+              keepWords(emptied.words);
+              setEmptied(null);
             }}
             className={`ml-auto ${BUTTON}`}
           >
@@ -120,7 +124,7 @@ export function WriteScreen({
             type="button"
             disabled={isBlank}
             onClick={() => {
-              setEmptied(text);
+              setEmptied({ text, words });
               write("");
             }}
             className={`ml-auto ${BUTTON}`}
@@ -134,4 +138,17 @@ export function WriteScreen({
       </footer>
     </main>
   );
+}
+
+/** Follows what another tab does to the same text, as long as both had the same: one shared there would be written over here. */
+function useFollowTabs(key: string, text: string, write: (text: string) => void): void {
+  useEffect(() => {
+    const follow = (event: StorageEvent) => {
+      if (event.key === key && (event.oldValue ?? "") === text) {
+        write(event.newValue ?? "");
+      }
+    };
+    globalThis.addEventListener("storage", follow);
+    return () => globalThis.removeEventListener("storage", follow);
+  }, [key, text, write]);
 }

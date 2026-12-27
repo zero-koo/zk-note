@@ -1,4 +1,4 @@
-/** Puts what was written in the 빠른 캡처 window into the 데일리 노트 of its day, or makes a 태스크 of it (ADR-0045). */
+/** Puts what was written in the 빠른 캡처 window, or in 적기 (ADR-0056), into the 데일리 노트 of its day, or makes a 태스크 of it (ADR-0045). */
 
 import { Link } from "@tanstack/react-router";
 import {
@@ -20,7 +20,14 @@ import { useOpenDaily } from "../notes/use-open-daily.ts";
 import { useDrafts } from "./drafts-context.ts";
 import { IfReadable, useUnopenedBody } from "./unopened-body.tsx";
 
-export function PutCapturesIn({ capture }: { capture: WaitingCaptures }): ReactElement {
+export function PutCapturesIn({
+  capture,
+  name,
+}: {
+  capture: WaitingCaptures;
+  /** What the 사용자 knows them by. */
+  name: string;
+}): ReactElement {
   const { userId, outbox } = useDrafts();
   const [waiting, setWaiting] = useState<Capture[]>([]);
   // Those in the outbox by now, which may still be on disk.
@@ -78,13 +85,21 @@ export function PutCapturesIn({ capture }: { capture: WaitingCaptures }): ReactE
   return (
     <>
       {[...new Set(forDays.map(({ date }) => date))].map((date) => (
-        <PutInDay key={date} date={date} captures={forDays.filter((other) => other.date === date)} take={take} onPut={done} />
+        <PutInDay
+          key={date}
+          date={date}
+          name={name}
+          captures={forDays.filter((other) => other.date === date)}
+          take={take}
+          onPut={done}
+        />
       ))}
     </>
   );
 }
 
 interface PutProps {
+  name: string;
   captures: Capture[];
   take: (captures: Capture[]) => Capture[];
   onPut: (captures: Capture[]) => Promise<void>;
@@ -104,7 +119,7 @@ function PutInDay({ date, ...put }: PutProps & { date: string }): ReactElement |
   }, [mayOpen, openDaily, date]);
 
   if (isUnreadable) {
-    return <Held count={put.captures.length} why="노트를 읽지 못해" until="앱을 다시 켜면 넣습니다." />;
+    return <Held count={put.captures.length} name={put.name} why="노트를 읽지 못해" until="앱을 다시 켜면 넣습니다." />;
   }
   if (noteId === null) {
     return null;
@@ -116,7 +131,7 @@ function PutInDay({ date, ...put }: PutProps & { date: string }): ReactElement |
   );
 }
 
-function PutIn({ noteId, captures, take, onPut }: PutProps & { noteId: Id<"notes"> }): ReactElement | null {
+function PutIn({ noteId, name, captures, take, onPut }: PutProps & { noteId: Id<"notes"> }): ReactElement | null {
   const { leftFiles, arriving } = useDrafts();
   const { isReachable, isOffline } = useConnection();
   // Just cut off, or only now waking, it may be seconds from what another device wrote: put in before that, it is
@@ -150,7 +165,7 @@ function PutIn({ noteId, captures, take, onPut }: PutProps & { noteId: Id<"notes
   }
   if (body.state === "inTrash") {
     return (
-      <Held count={captures.length} why="그날의 노트가 휴지통에 있어" until="노트를 복원하면 들어갑니다.">
+      <Held count={captures.length} name={name} why="그날의 노트가 휴지통에 있어" until="노트를 복원하면 들어갑니다.">
         {" "}
         <Link to="/notes/$noteId" params={{ noteId }} className="underline">
           노트 열기
@@ -159,25 +174,27 @@ function PutIn({ noteId, captures, take, onPut }: PutProps & { noteId: Id<"notes
     );
   }
   if (isOffline && body.state === "unknown") {
-    return <Held count={captures.length} why="그날의 노트가 이 기기에 없어" until="연결되면 넣습니다." />;
+    return <Held count={captures.length} name={name} why="그날의 노트가 이 기기에 없어" until="연결되면 넣습니다." />;
   }
   return null;
 }
 
 function Held({
   count,
+  name,
   why,
   until,
   children,
 }: {
   count: number;
+  name: string;
   why: string;
   until: string;
   children?: ReactNode;
 }): ReactElement {
   return (
     <NoticeLine>
-      {why} 빠른 캡처 {count}개를 이 기기에 두었습니다. {until}
+      {why} {name} {count}개를 이 기기에 두었습니다. {until}
       {children}
     </NoticeLine>
   );

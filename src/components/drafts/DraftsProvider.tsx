@@ -199,7 +199,8 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
         {children}
         <PutLeftFilesIn />
         <KeepUpKept />
-        <PutCapturesIn capture={platform.capture ?? keptCaptures} />
+        {platform.capture ? <PutCapturesIn capture={platform.capture} name="빠른 캡처" /> : null}
+        <PutCapturesIn capture={keptCaptures} name="적은 글" />
       </WithUnsentEdits>
       <LostFilesNotice />
       {copies.length > 0 && <CopyNotice copies={copies} onDismiss={() => setCopies([])} />}

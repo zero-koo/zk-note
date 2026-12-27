@@ -1,8 +1,10 @@
 /** 적기: text shared from another app, and the shortcuts of the installed app's icon (ADR-0056, zk-note#194). */
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { allSent } from "./device-cache.ts";
+import { allSent, untilKept } from "./device-cache.ts";
 import { test as base } from "./fixtures.ts";
 import { Host, untilInstalled } from "./host.ts";
 import { expectNoFaults } from "./layout.ts";
@@ -19,6 +21,9 @@ const test = base.extend<{ host: Host }>({
   baseURL: async ({ host }, use) => use(host.url),
 });
 
+/** What the browser reads to install the app. */
+const manifest = JSON.parse(readFileSync(resolve(import.meta.dirname, "../public/manifest.webmanifest"), "utf8"));
+
 const field = (page: Page) => page.getByLabel("적을 글");
 const save = (page: Page) => page.getByRole("button", { name: "저장", exact: true }).click();
 const lines = (page: Page) => body(page).locator("p");
@@ -27,19 +32,22 @@ const lines = (page: Page) => body(page).locator("p");
 async function share(page: Page, fields: { title?: string; text?: string; url?: string }): Promise<void> {
   await Promise.all([
     page.waitForURL("**/write"),
-    page.evaluate((entries) => {
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = "/api/share";
-      for (const [name, value] of entries) {
-        const input = document.createElement("textarea");
-        input.name = name;
-        input.value = value;
-        form.append(input);
-      }
-      document.body.append(form);
-      form.submit();
-    }, Object.entries(fields)),
+    page.evaluate(
+      ([target, entries]) => {
+        const form = document.createElement("form");
+        form.method = target.method;
+        form.action = target.action;
+        for (const [name, value] of entries) {
+          const input = document.createElement("textarea");
+          input.name = name;
+          input.value = value;
+          form.append(input);
+        }
+        document.body.append(form);
+        form.submit();
+      },
+      [manifest.share_target, Object.entries(fields)] as const,
+    ),
   ]);
 }
 
@@ -146,6 +154,40 @@ test.describe("로그인한 앱에서", () => {
     await expect(lines(other).filter({ hasText: "우유" })).toHaveCount(1);
   });
 
+  test("적기가 두 탭에 열려 있어도, 한쪽에 공유한 글을 다른 쪽이 덮거나 두 번 넣지 않는다", async ({ context, page }) => {
+    await share(page, { text: "첫째" });
+    await expect(field(page)).toHaveValue("첫째");
+    const other = await context.newPage();
+    await other.goto("/tasks");
+    await share(other, { text: "둘째" });
+    await expect(field(page)).toHaveValue("첫째\n\n둘째");
+    await save(page);
+    await expect(lines(page).filter({ hasText: "둘째" })).toHaveCount(1);
+    await expect(field(other)).toHaveValue("");
+  });
+
+  test("비웠다가 되돌려도 기한으로 쓰지 않기로 한 말은 그대로다", async ({ page }) => {
+    await page.goto("/write?to=task");
+    await field(page).fill("내일 장보기");
+    const chip = page.getByRole("button", { name: /기한으로 쓰지 않기/u });
+    await chip.click();
+    await page.getByRole("button", { name: "비우기" }).click();
+    await page.getByRole("button", { name: "되돌리기" }).click();
+    await expect(field(page)).toHaveValue("내일 장보기");
+    await expect(chip).toHaveCount(0);
+  });
+
+  test("세션이 끝난 줄 모르고 연 앱에 공유한 글도, 다시 로그인하면 적기에 있다", async ({ network, page, user }) => {
+    await untilKept(page, "auth:currentUser", user.name);
+    await ask(page, "action", "auth:signOut", {});
+    network.expireNextTokens(1);
+    await share(page, { text: "세션이 끝난 뒤" });
+    await expect(loginButton(page)).toBeVisible();
+    await expect(page.getByText("공유한 글을 이 기기에 두었습니다.")).toBeVisible();
+    await comeBackSignedIn(page, user);
+    await expect(field(page)).toHaveValue("세션이 끝난 뒤");
+  });
+
   test("로그아웃하면 저장하지 않은 글은 다음 사용자에게 보이지 않는다", async ({ page }) => {
     await share(page, { text: "비밀" });
     await expect(field(page)).toHaveValue("비밀");
@@ -156,7 +198,6 @@ test.describe("로그인한 앱에서", () => {
   });
 
   test("길게 누르기의 셋은 켜져 있던 앱과 꺼져 있던 앱에서 모두 된다", async ({ context, page }) => {
-    const manifest = await (await page.request.get("/manifest.webmanifest")).json();
     const [note, task, daily] = manifest.shortcuts.map(({ url }: { url: string }) => url);
     const today = noteId(page);
     await openNewNote(page);
