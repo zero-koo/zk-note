@@ -673,8 +673,9 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 본 이미지, 연 파일, 여기서 올린 파일 (`src/lib/attachment-files.ts`) | IndexedDB `zk-note-files` | 500MB |
 | 쓰다 만 말 (`src/lib/chat-place.ts`) | `localStorage`, 대화마다 하나 (ADR-0027) | 하나 20,000자. 보내거나 로그아웃하면 지운다 |
 | 눌러야 남는 칸에 쓰다 만 글 (`src/lib/unsent-text.ts`) | `localStorage`, 칸마다 하나 (ADR-0026) | 보내거나 로그아웃하면 지운다 |
+| 위 두 줄의 사본 (`src/lib/text-backup.ts`) | IndexedDB `zk-note-texts` (ADR-0026) | 비운 것은 빈 글로 하루 남긴다. 로그아웃하면 모두 지운다 |
 | 빠른 캡처로 적고 아직 넣지 않은 글 (ADR-0045) | 데스크탑: 앱 데이터 디렉터리의 `captures/<사용자>/<id>.json`, 쓰다 만 글과 단축키는 `capture.json` | 노트나 태스크에 넣거나, 로그아웃할 때 버리면 지운다 |
-| 다른 앱에서 공유했고 적기에 아직 없는 글 (`src/lib/shared.ts`) | Cache Storage `zk-note-shared` (ADR-0056) | 적기로 옮기면 지운다 |
+| 다른 앱에서 공유했고 적기에 아직 없는 글 (`src/lib/shared.ts`) | Cache Storage `zk-note-shared` (ADR-0056) | 적기로 옮겨 디스크에 적히면 지운다 |
 | 적기에서 저장했고 아직 넣지 않은 글 (`src/lib/kept-captures.ts`) | IndexedDB `zk-note-captures`, 하나씩 (ADR-0056) | 노트나 태스크에 넣거나, 로그아웃할 때 버리면 지운다 |
 | 마감 알림을 켰는지와 시각 (`src/lib/due-reminder.ts`) | `localStorage` (ADR-0048) | 끄거나 로그아웃하면 지운다. 세션이 만료되기만 하면 남는다 |
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
